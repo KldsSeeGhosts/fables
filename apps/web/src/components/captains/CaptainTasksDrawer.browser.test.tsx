@@ -48,6 +48,11 @@ const state = vi.hoisted(() => ({
   },
   historyCursors: [] as Array<string | null>,
   historyInputs: [] as unknown[],
+  historyScopes: [] as unknown[],
+  historyCache: new Map<
+    string,
+    { subagents: OrchestrationV2Subagent[]; nextCursor: string | null; hasMore: boolean }
+  >(),
   historyPending: false,
   environments: {} as Record<string, { label: string; connection: { phase: string } }>,
   linkedEnvironments: new Map<string, string>(),
@@ -114,10 +119,17 @@ vi.mock(import("../../state/query"), async (importOriginal) => ({
         : null;
     if (historyInput !== null) {
       state.historyCursors.push(historyInput.cursor);
+      const cacheScope =
+        atom !== null && typeof atom === "object" && "historyCacheScope" in atom
+          ? (atom as { historyCacheScope?: unknown }).historyCacheScope
+          : undefined;
+      const cacheKey = JSON.stringify([historyInput, cacheScope]);
+      const cachedPage = state.historyCache.get(cacheKey);
+      const page =
+        cachedPage ?? state.historyPages[historyInput.cursor ?? "first"] ?? state.emptyHistoryPage;
+      if (cachedPage === undefined) state.historyCache.set(cacheKey, page);
       return {
-        data: state.historyPending
-          ? null
-          : (state.historyPages[historyInput.cursor ?? "first"] ?? state.emptyHistoryPage),
+        data: state.historyPending ? null : page,
         error: null,
         failure: null,
         isPending: state.historyPending,
@@ -150,9 +162,14 @@ vi.mock(import("../../state/server"), async (importOriginal) => {
       setScheduledTaskEnabled: command(state.setEnabled),
       deleteScheduledTask: command(state.deleteTask),
       upsertScheduledTask: command(vi.fn()),
-      captainsDelegatedTasksPage: ({ input }: { input: unknown }) => {
+      captainsDelegatedTasksPage: ({ input }: { input: unknown }, scope?: unknown) => {
         state.historyInputs.push(input);
-        return { historyInput: input };
+        state.historyScopes.push(scope);
+        const cacheScope =
+          scope !== null && typeof scope === "object" && "cacheScope" in scope
+            ? (scope as { cacheScope?: unknown }).cacheScope
+            : undefined;
+        return { historyInput: input, historyCacheScope: cacheScope };
       },
     } as never,
   };
@@ -301,6 +318,8 @@ function resetState() {
   state.historyPages = {};
   state.historyCursors = [];
   state.historyInputs = [];
+  state.historyScopes = [];
+  state.historyCache = new Map();
   state.historyPending = false;
   state.environments = {};
   state.linkedEnvironments = new Map();
@@ -557,8 +576,67 @@ it("renders the right-panel add-surface button in its header when panel tabs are
   }
 });
 
+it("refreshes a fresh cached history page after reset with the stable Duet id", async () => {
+  resetState();
+  state.children = [];
+  state.historyPages = {
+    first: { subagents: [], nextCursor: null, hasMore: false },
+  };
+  {
+    await using firstScreen = await render(
+      <CaptainTasksDrawer threadRef={threadRef} onClose={() => {}} />,
+    );
+    await firstScreen.getByRole("tab", { name: "All" }).click();
+    await expect
+      .element(firstScreen.getByText("No delegated tasks yet.", { exact: true }))
+      .toBeVisible();
+  }
+
+  const currentThreadId = ThreadId.make("captain:maria:1");
+  state.captains = {
+    captains: [
+      {
+        ...captain,
+        primaryThreadId: currentThreadId,
+        earlierThreadIds: [captain.primaryThreadId],
+      },
+    ],
+    documents: [],
+    memories: [],
+  };
+  state.parent = makeThreadFixture({
+    id: currentThreadId,
+    environmentId,
+    projectId: ProjectId.make("project"),
+    title: "Maria",
+  });
+  state.historyPages = {
+    first: {
+      subagents: [{ ...remoteHistoryTask(), threadId: captain.primaryThreadId }],
+      nextCursor: null,
+      hasMore: false,
+    },
+  };
+
+  await using screen = await render(
+    <CaptainTasksDrawer
+      threadRef={{ environmentId, threadId: currentThreadId }}
+      onClose={() => {}}
+    />,
+  );
+  await screen.getByRole("tab", { name: "All" }).click();
+  await screen.getByRole("button", { name: /Thursday/ }).click();
+
+  await expect.element(screen.getByText("Paged remote Solo", { exact: true })).toBeVisible();
+  expect(state.historyInputs.length).toBeGreaterThan(1);
+  for (const input of state.historyInputs) {
+    expect(input).toMatchObject({ captainId: captain.id, cursor: null, limit: 100 });
+  }
+});
+
 it("pages earlier-conversation remote delegation history into All", async () => {
   resetState();
+  state.children = [];
   const currentThreadId = ThreadId.make("captain:maria:1");
   const resetCaptain = {
     ...captain,
@@ -589,6 +667,10 @@ it("pages earlier-conversation remote delegation history into All", async () => 
     />,
   );
   await screen.getByRole("tab", { name: "All" }).click();
+  await expect.element(screen.getByRole("button", { name: "Load more" })).toBeVisible();
+  await expect
+    .element(screen.getByText("No delegated tasks yet.", { exact: true }))
+    .not.toBeInTheDocument();
   await screen.getByRole("button", { name: "Load more" }).click();
   await screen.getByRole("button", { name: /Thursday/ }).click();
   await expect.element(screen.getByText("Paged remote Solo", { exact: true })).toBeVisible();
@@ -647,6 +729,21 @@ it("reads a historical linked Solo through the delegating environment when there
   });
 });
 
+it("shows first-page loading in Today instead of calling recent history empty", async () => {
+  resetState();
+  state.children = [];
+  state.historyPending = true;
+  await using screen = await render(
+    <CaptainTasksDrawer threadRef={threadRef} onClose={() => {}} />,
+  );
+
+  await screen.getByRole("tab", { name: "Today" }).click();
+  await expect.element(screen.getByText("Loading delegated tasks…")).toBeVisible();
+  await expect
+    .element(screen.getByText("No recent tasks.", { exact: true }))
+    .not.toBeInTheDocument();
+});
+
 it("shows a first-page loading state in All instead of calling history empty", async () => {
   resetState();
   state.children = [];
@@ -665,6 +762,7 @@ it("shows a first-page loading state in All instead of calling history empty", a
 
 it("marks delegated history incomplete when the server cannot page it", async () => {
   resetState();
+  state.children = [];
   state.historySupported = false;
   await using screen = await render(
     <CaptainTasksDrawer threadRef={threadRef} onClose={() => {}} />,
@@ -673,4 +771,7 @@ it("marks delegated history incomplete when the server cannot page it", async ()
   await expect
     .element(screen.getByText("Some older delegated tasks are not available from this server."))
     .toBeVisible();
+  await expect
+    .element(screen.getByText("No delegated tasks yet.", { exact: true }))
+    .not.toBeInTheDocument();
 });
