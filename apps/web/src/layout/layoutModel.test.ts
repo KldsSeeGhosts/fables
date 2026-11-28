@@ -912,6 +912,30 @@ describe("replaceFocusedLayoutContent", () => {
     expect(autoKeptDuetSourceOf(kept, "captain:beta:0")).toBeUndefined();
   });
 
+  it.each(["split", "pane"] as const)(
+    "lets the destination retain a new source after moving a Duet into a %s",
+    (kind) => {
+      const retained = replaceFocusedLayoutContent(
+        layoutOf([[["captain:alpha:0", "~captain:beta:0!"], ["destination"]]]),
+        chatOf("storage"),
+      );
+      const beta = findChatTab(retained, "captain:beta:0")!;
+      const moved = moveLayoutTab(
+        retained,
+        beta.tab.id,
+        kind === "split"
+          ? { kind, paneId: beta.pane.id, side: "right" }
+          : { kind, paneId: findChatTab(retained, "destination")!.pane.id },
+      );
+      const previewed = replaceFocusedLayoutContent(moved, chatOf("captain:gamma:0"));
+      const detoured = replaceFocusedLayoutContent(previewed, chatOf("fleet-review"));
+
+      expect(findChatTab(detoured, "captain:beta:0")).not.toBeNull();
+      expect(autoKeptDuetSourceOf(detoured, "captain:beta:0")).toBeUndefined();
+      expect(autoKeptDuetSourceOf(detoured, "captain:gamma:0")).toBe(true);
+    },
+  );
+
   it("does not carry automatic source provenance across tab content replacement", () => {
     const retained = retainedPassiveDuet();
     const beta = findChatTab(retained, "captain:beta:0")!.tab;

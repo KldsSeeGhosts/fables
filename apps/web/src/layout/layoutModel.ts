@@ -1891,7 +1891,7 @@ export function moveLayoutTab(
         : pane.activeTabId;
     return { ...pane, tabs, activeTabId };
   });
-  const tab = keepLayoutTabObject(location.tab);
+  const tab = withoutAutoKeptDuetSource(keepLayoutTabObject(location.tab));
   if (destination.kind === "pane") {
     return normalizeLayout(
       insertTabIntoPane(detached, destination.paneId, tab, destination.index ?? "end"),
