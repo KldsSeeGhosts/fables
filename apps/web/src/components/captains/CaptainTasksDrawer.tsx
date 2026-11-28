@@ -6,7 +6,10 @@ import {
   captainScheduledTasks,
   type CaptainDelegatedLocalTask,
 } from "@t3tools/client-runtime/state/captains";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import {
+  presentThreadShell,
+  type EnvironmentThreadShell,
+} from "@t3tools/client-runtime/state/models";
 import {
   type EnvironmentId,
   type OrchestrationV2Subagent,
@@ -48,6 +51,7 @@ import {
   useQuietThreadShells,
 } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
+import { useArchivedThreadSnapshots } from "../../lib/archivedThreadsState";
 import { serverEnvironment } from "../../state/server";
 import { threadEnvironment, threadFamilies } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -531,7 +535,15 @@ export function CaptainTasksDrawer({
   }, [conversationIds, threadRef.environmentId]);
 
   const parentShell = useQuietThreadShell(threadRef);
-  const shells = useQuietThreadShells();
+  const liveShells = useQuietThreadShells();
+  const archived = useArchivedThreadSnapshots([threadRef.environmentId]);
+  const archivedShells =
+    archived.snapshots.find((entry) => entry.environmentId === threadRef.environmentId)?.snapshot
+      .threads ?? [];
+  const shells = [
+    ...liveShells,
+    ...archivedShells.map((thread) => presentThreadShell(threadRef.environmentId, thread)),
+  ];
   const projects = useProjects();
   const projectsById = new Map(
     projects
@@ -576,6 +588,7 @@ export function CaptainTasksDrawer({
       captain,
       shells,
       subagents: delegated,
+      includeArchived: true,
     }).flatMap((entry) => {
       const row = localTaskRow(entry);
       return row === null ? [] : [row];
