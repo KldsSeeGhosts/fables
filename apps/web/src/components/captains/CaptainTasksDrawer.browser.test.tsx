@@ -54,6 +54,7 @@ const state = vi.hoisted(() => ({
     { subagents: OrchestrationV2Subagent[]; nextCursor: string | null; hasMore: boolean }
   >(),
   historyPending: false,
+  historyError: null as string | null,
   environments: {} as Record<string, { label: string; connection: { phase: string } }>,
   linkedEnvironments: new Map<string, string>(),
 }));
@@ -130,7 +131,7 @@ vi.mock(import("../../state/query"), async (importOriginal) => ({
       if (cachedPage === undefined) state.historyCache.set(cacheKey, page);
       return {
         data: state.historyPending ? null : page,
-        error: null,
+        error: state.historyError,
         failure: null,
         isPending: state.historyPending,
         refresh: () => {},
@@ -321,6 +322,7 @@ function resetState() {
   state.historyScopes = [];
   state.historyCache = new Map();
   state.historyPending = false;
+  state.historyError = null;
   state.environments = {};
   state.linkedEnvironments = new Map();
   useRightPanelStore.setState(useRightPanelStore.getInitialState());
@@ -755,6 +757,29 @@ it("shows a first-page loading state in All instead of calling history empty", a
   await screen.getByRole("tab", { name: "All" }).click();
 
   await expect.element(screen.getByText("Loading delegated tasks…")).toBeVisible();
+  await expect
+    .element(screen.getByText("No delegated tasks yet.", { exact: true }))
+    .not.toBeInTheDocument();
+});
+
+it("keeps failed partial delegated history distinct from genuine empty history", async () => {
+  resetState();
+  state.children = [];
+  state.historyError = "The environment request failed.";
+  state.historyPages = {
+    first: { subagents: [remoteHistoryTask()], nextCursor: null, hasMore: false },
+  };
+  await using screen = await render(
+    <CaptainTasksDrawer threadRef={threadRef} onClose={() => {}} />,
+  );
+
+  await screen.getByRole("tab", { name: "All" }).click();
+  await screen.getByRole("button", { name: /Thursday/ }).click();
+
+  await expect.element(screen.getByText("Paged remote Solo", { exact: true })).toBeVisible();
+  await expect
+    .element(screen.getByText("Some older delegated tasks are not available from this server."))
+    .toBeVisible();
   await expect
     .element(screen.getByText("No delegated tasks yet.", { exact: true }))
     .not.toBeInTheDocument();
