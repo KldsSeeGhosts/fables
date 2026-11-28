@@ -22,15 +22,21 @@ type TaskThread = Pick<
   | "runtime"
   | "latestRun"
   | "settledAt"
+  | "archivedAt"
 >;
 
 /** A task the client has no shell for is unknown, never ready or done. */
 export function captainThreadTaskStatus(thread: TaskThread | null | undefined): CaptainTaskStatus {
   if (!thread) return "unknown";
-  if (thread.hasPendingUserInput || thread.hasPendingApprovals || thread.pendingSubagentRequest) {
-    return "needs-input";
+  // An archived task cannot use an answer or continue, so stale requests and runs are history.
+  if (thread.archivedAt === null) {
+    if (thread.hasPendingUserInput || thread.hasPendingApprovals || thread.pendingSubagentRequest) {
+      return "needs-input";
+    }
+    if (threadRuntimeIsActive(thread.runtime)) return "working";
+  } else if (threadRuntimeIsActive(thread.runtime) || thread.latestRun?.status === "running") {
+    return "stopped";
   }
-  if (threadRuntimeIsActive(thread.runtime)) return "working";
   if (thread.settledAt !== null) return "done";
   switch (thread.latestRun?.status) {
     case "completed":
@@ -118,6 +124,18 @@ export function captainTaskDetail(input: {
     );
   }
   return input.thread?.branch ?? null;
+}
+
+/** The task's actual finish time, independent of later settlement or metadata updates. */
+export function captainTaskFinishedMs(input: {
+  readonly thread?: Pick<EnvironmentThreadShell, "latestRun"> | null;
+  readonly subagent?: Pick<OrchestrationV2Subagent, "completedAt"> | null | undefined;
+}): number | null {
+  if (input.subagent?.completedAt != null) {
+    return DateTime.toEpochMillis(input.subagent.completedAt);
+  }
+  const completedAt = input.thread?.latestRun?.completedAt;
+  return completedAt == null ? null : Date.parse(completedAt);
 }
 
 /** The time a task age describes: work started, outcomes finished, and requests last changed. */

@@ -1,10 +1,12 @@
 import type { EnvironmentThreadShell } from "./models.ts";
+import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   captainLocalTaskStatus,
   captainSubagentTaskStatus,
   captainTaskDetail,
+  captainTaskFinishedMs,
   captainTaskIsRecent,
   captainThreadTaskStatus,
   compareCaptainTasks,
@@ -17,6 +19,7 @@ const idle = {
   runtime: null,
   latestRun: null,
   settledAt: null,
+  archivedAt: null,
 } satisfies Parameters<typeof captainThreadTaskStatus>[0];
 
 const withRun = (status: string) =>
@@ -45,6 +48,24 @@ describe("captainThreadTaskStatus", () => {
   it("is unknown when the task's thread is not loaded", () => {
     expect(captainThreadTaskStatus(null)).toBe("unknown");
     expect(captainThreadTaskStatus(undefined)).toBe("unknown");
+  });
+
+  it("treats an archived task's stale request and active-looking run as history", () => {
+    expect(
+      captainThreadTaskStatus({
+        ...withRun("running"),
+        runtime: { status: "running" } as EnvironmentThreadShell["runtime"],
+        hasPendingUserInput: true,
+        archivedAt: "2026-11-25T00:00:00.000Z",
+      }),
+    ).toBe("stopped");
+    expect(
+      captainThreadTaskStatus({
+        ...withRun("completed"),
+        hasPendingApprovals: true,
+        archivedAt: "2026-11-25T00:00:00.000Z",
+      }),
+    ).toBe("ready");
   });
 });
 
@@ -83,6 +104,28 @@ describe("captainLocalTaskStatus", () => {
     expect(captainLocalTaskStatus(idle, { status: "failed" })).toBe("failed");
     expect(captainLocalTaskStatus(null, { status: "running" })).toBe("working");
     expect(captainLocalTaskStatus(withRun("completed"), null)).toBe("ready");
+  });
+});
+
+describe("captainTaskFinishedMs", () => {
+  it("prefers the delegation completion and otherwise uses the child run's completion", () => {
+    const completedAt = "2026-11-25T10:00:00.000Z";
+    expect(
+      captainTaskFinishedMs({
+        thread: {
+          latestRun: { completedAt: "2026-11-25T09:00:00.000Z" },
+        } as never,
+        subagent: { completedAt: DateTime.makeUnsafe(completedAt) },
+      }),
+    ).toBe(Date.parse(completedAt));
+    expect(
+      captainTaskFinishedMs({
+        thread: {
+          latestRun: { completedAt },
+        } as never,
+      }),
+    ).toBe(Date.parse(completedAt));
+    expect(captainTaskFinishedMs({ thread: { latestRun: null } as never })).toBeNull();
   });
 });
 

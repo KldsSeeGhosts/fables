@@ -305,6 +305,28 @@ it("lists shell tasks from every Captain conversation and projection tasks whose
     { thread: earlierChild, subagent: null },
     { thread: null, subagent: missingShell },
   ]);
+
+  const archivedChild = {
+    ...currentChild,
+    id: ThreadId.make("archived-child"),
+    archivedAt: laterAt,
+  };
+  const historyRows = captainDelegatedLocalTasks({
+    environmentId,
+    captain: maria,
+    shells: [archivedChild],
+    subagents: [],
+    includeArchived: true,
+  });
+  expect(historyRows).toEqual([{ thread: archivedChild, subagent: null }]);
+  expect(
+    captainDelegatedLocalTasks({
+      environmentId,
+      captain: maria,
+      shells: [archivedChild],
+      subagents: [],
+    }),
+  ).toEqual([]);
 });
 
 it("keeps tasks targeting both current and earlier Captain conversations", () => {
