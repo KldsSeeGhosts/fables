@@ -50,6 +50,7 @@ vi.mock(import("../../state/entities"), async (original) => ({
   useThreadRelationshipShells: () => [child],
   // The parent is absent from this client's shell, as for a parent never loaded here.
   useQuietThreadShell: () => null,
+  useQuietThreadShellsWhen: () => [],
 }));
 vi.mock(import("../../state/environments"), async (original) => ({
   ...(await original()),

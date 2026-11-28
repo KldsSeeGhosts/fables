@@ -17,7 +17,6 @@ import {
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
 import {
   captainLocalTaskStatus,
-  captainSubagentTaskStatus,
   captainTaskActivityMs,
   captainTaskFinishedMs,
   type CaptainTaskStatus,
@@ -82,6 +81,7 @@ import {
   useProjects,
   useQuietThreadProjection,
   useQuietThreadShell,
+  useQuietThreadShellsWhen,
   useThreadRelationshipShells,
   useHiddenThreadKeys,
   useAnyEnvironmentHiding,
@@ -369,9 +369,11 @@ function RemoteSubagentRow(props: {
     props.soloMeta?.status === "done" ||
     props.soloMeta?.status === "failed" ||
     props.soloMeta?.status === "stopped";
-  const soloFinishMs = props.soloMeta?.finishedAtMs ?? props.soloMeta?.activityAtMs ?? null;
+  const soloFinishMs = props.soloMeta?.finishedAtMs ?? null;
   const soloStatusLabel = soloNeedsInput
-    ? gt("Needs input")
+    ? props.soloMeta?.needsApproval === true
+      ? gt("Needs approval")
+      : gt("Needs input")
     : props.soloMeta?.status === "failed"
       ? gt("Failed", { $context: "agent status" })
       : props.soloMeta?.status === "stopped"
@@ -610,11 +612,12 @@ function useThreadLineage(props: {
   const m = useMessages();
   const ref = scopeThreadRef(props.environmentId, props.threadId);
   const captain = useCaptain(ref);
-  const nowMs = Date.parse(`${useNowMinute()}Z`);
+  const nowMs = Date.parse(`${useNowMinute(captain !== undefined)}Z`);
   const projection = useQuietThreadProjection(ref)?.projection ?? null;
   const providersByEnvironment = useEnvironmentProviders();
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(props.environmentId));
   const relationshipShells = useThreadRelationshipShells(ref);
+  const connectedShells = useQuietThreadShellsWhen(captain !== undefined);
   const hiddenKeys = useHiddenThreadKeys();
   const hidingAnywhere = useAnyEnvironmentHiding();
   const allProjects = useProjects();
@@ -654,6 +657,12 @@ function useThreadLineage(props: {
   const [stoppingId, setStoppingId] = useState<string | null>(null);
   // Derive graphs after hooks to preserve their compiler cache.
   const providers = providersByEnvironment.get(props.environmentId);
+  const connectedShellByKey = new Map(
+    connectedShells.map((thread) => [
+      threadKey({ environmentId: thread.environmentId, threadId: thread.id }),
+      thread,
+    ]),
+  );
   const derivedProviderEntries = deriveProviderInstanceEntries(providers ?? []);
   const providerEntries = settings
     ? applyProviderInstanceSettings(
@@ -779,12 +788,18 @@ function useThreadLineage(props: {
   const soloMetaForRow = (row: LineageRow): DuetSoloTaskMeta | null => {
     if ("remote" in row) {
       if (row.remote.origin !== "app_owned") return null;
-      const status = captainSubagentTaskStatus(row.remote);
+      const childRef = scopeThreadRef(
+        row.remote.remoteChild.environmentId,
+        row.remote.remoteChild.threadId,
+      );
+      const thread = connectedShellByKey.get(threadKey(childRef)) ?? null;
+      const status = captainLocalTaskStatus(thread, row.remote);
       return {
         status,
-        activityAtMs: captainTaskActivityMs({ status, subagent: row.remote }),
-        finishedAtMs: captainTaskFinishedMs({ subagent: row.remote }),
-        needsApproval: false,
+        activityAtMs: captainTaskActivityMs({ status, thread, subagent: row.remote }),
+        finishedAtMs: captainTaskFinishedMs({ thread, subagent: row.remote }),
+        needsApproval:
+          thread?.hasPendingApprovals === true || thread?.pendingSubagentRequest === "approval",
       };
     }
     if (row.edge.kind !== "subagent" || isParentThreadRelationship(row.edge, props.threadId))
@@ -796,13 +811,19 @@ function useThreadLineage(props: {
     } else if (shell == null || isProviderNativeSubagentThread(shell)) {
       return null;
     }
-    const thread = shell == null ? null : presentThreadShell(ref.environmentId, shell);
+    const thread =
+      shell == null
+        ? null
+        : (connectedShellByKey.get(
+            threadKey({ environmentId: ref.environmentId, threadId: shell.id }),
+          ) ?? presentThreadShell(ref.environmentId, shell));
     const status = captainLocalTaskStatus(thread, subagent ?? null);
     return {
       status,
       activityAtMs: captainTaskActivityMs({ status, thread, subagent }),
       finishedAtMs: captainTaskFinishedMs({ thread, subagent }),
-      needsApproval: thread?.hasPendingApprovals === true,
+      needsApproval:
+        thread?.hasPendingApprovals === true || thread?.pendingSubagentRequest === "approval",
     };
   };
   const soloMetaByRowKey = new Map<string, DuetSoloTaskMeta>();
@@ -828,8 +849,11 @@ function useThreadLineage(props: {
       meta.status === "failed" ||
       meta.status === "stopped"
     ) {
-      const finishMs = meta.finishedAtMs ?? meta.activityAtMs;
-      if (finishMs >= nowMs - DUET_RECENTLY_FINISHED_WINDOW_MS) duetFinishedRows.push(row);
+      if (
+        meta.finishedAtMs !== null &&
+        meta.finishedAtMs >= nowMs - DUET_RECENTLY_FINISHED_WINDOW_MS
+      )
+        duetFinishedRows.push(row);
     }
   };
   if (captain === undefined) {
@@ -845,7 +869,7 @@ function useThreadLineage(props: {
       (soloMetaByRowKey.get(lineageRowKey(left))?.activityAtMs ?? 0);
     const outcomeMs = (row: LineageRow) => {
       const meta = soloMetaByRowKey.get(lineageRowKey(row));
-      return meta?.finishedAtMs ?? meta?.activityAtMs ?? 0;
+      return meta?.finishedAtMs ?? 0;
     };
     duetNeedsYouRows.sort(compareByActivity);
     duetWorkingRows.sort(compareByActivity);
@@ -1090,12 +1114,11 @@ export function ThreadRelationshipsPanel(props: {
   const delegatedFrom = currentThread?.delegatedFrom;
 
   // The card lists this thread's relatives, never the thread itself, and stays hidden with none.
-  const hasSoloHistory = soloMetaByRowKey.size > 0;
   const hasRelatives =
     delegatedFrom !== undefined ||
     groups.some((group) => group.rows.length > 0) ||
     duetSoloSections.length > 0 ||
-    hasSoloHistory ||
+    duetParent ||
     unlinkedRunningCount > 0;
   const lineageVisible = (props.showLineage ?? true) && currentThread !== undefined && hasRelatives;
   const sideChatsVisible = (props.showSideChats ?? true) && sideChats.length > 0;
@@ -1130,7 +1153,7 @@ export function ThreadRelationshipsPanel(props: {
       soloMeta?.status === "done" ||
       soloMeta?.status === "failed" ||
       soloMeta?.status === "stopped";
-    const soloFinishMs = soloMeta?.finishedAtMs ?? soloMeta?.activityAtMs ?? null;
+    const soloFinishMs = soloMeta?.finishedAtMs ?? null;
     const soloStatusLabel = soloNeedsInput
       ? soloMeta.needsApproval
         ? gt("Needs approval")
@@ -1538,7 +1561,7 @@ export function ThreadRelationshipsPanel(props: {
               </ThreadLineageRowList>
             </div>
           ))}
-          {duetParent && hasSoloHistory ? (
+          {duetParent ? (
             <ThreadDetailsControl onClick={() => openCaptainTasks(ref, "all")} tone="muted">
               <HistoryIcon aria-hidden className="size-4 shrink-0" />
               <T>View Solo history</T>
