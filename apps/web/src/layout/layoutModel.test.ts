@@ -854,6 +854,20 @@ describe("replaceFocusedLayoutContent", () => {
     expect(shapeOf(state)).toEqual([[[["captain:alpha:0", "~captain:gamma:0!"]]]]);
   });
 
+  it("keeps only the source Duet when regular browsing intervenes", () => {
+    let state = layoutOf([[["~captain:alpha:0!"]]]);
+    for (const content of [
+      chatOf("storage"),
+      chatOf("captain:beta:0"),
+      chatOf("fleet-review"),
+      chatOf("captain:gamma:0"),
+    ]) {
+      state = replaceFocusedLayoutContent(state, content);
+    }
+
+    expect(shapeOf(state)).toEqual([[[["captain:alpha:0", "~captain:gamma:0!"]]]]);
+  });
+
   it("focuses content already open elsewhere instead of duplicating it", () => {
     const base = layoutOf([[["A!"], ["B"]]]);
     const replaced = replaceFocusedLayoutContent(base, chatOf("B"));

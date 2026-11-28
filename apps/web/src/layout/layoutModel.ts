@@ -1552,19 +1552,30 @@ export function pruneInactiveDuetPreviews(state: LayoutState): LayoutState {
   });
 }
 
-/**
- * Duet navigation gives chats the pane's ordinary passive position, so a kept
- * tab stays open and a passive tab remains replaceable. Other route content
- * reuses the active tab instead of leaving a sibling behind.
- */
+/** Duet chat navigation uses the pane's ordinary passive position. A regular
+ * detour keeps the passive Duet it left as that pane's one source context;
+ * other route content reuses the active tab. */
 export function replaceFocusedLayoutContent(
   state: LayoutState,
   content: LayoutTabContent,
 ): LayoutState {
-  if (content.kind === "chat") return showLayoutContent(state, content);
   const existing = findLayoutTabByContent(state, content);
   if (existing) return focusLayoutTab(state, existing.tab.id);
   const anchor = selectLayoutOpenAnchor(state);
+  if (content.kind === "chat") {
+    const keepsSourceDuet =
+      !isDuetChat(content) &&
+      anchor !== null &&
+      isLayoutGhostTab(anchor.tab) &&
+      isDuetChat(anchor.tab.content) &&
+      !anchor.pane.tabs.some(
+        (tab) => tab.id !== anchor.tab.id && isDuetChat(tab.content) && !isLayoutGhostTab(tab),
+      );
+    return showLayoutContent(
+      keepsSourceDuet ? keepLayoutTab(state, anchor.tab.id) : state,
+      content,
+    );
+  }
   if (!anchor) {
     const workspace = selectFocusedWorkspace(state);
     return insertColumn(
