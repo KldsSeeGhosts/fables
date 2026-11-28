@@ -212,35 +212,45 @@ it.effect("round-trips coordinatorOnly and decodes rows that omit it as false", 
   }),
 );
 
-it.effect("preserves a palette on legacy saves until the color changes or a palette is explicit", () =>
-  Effect.gen(function* () {
-    const { layer } = fixture();
-    yield* Effect.gen(function* () {
-      const service = yield* CaptainService.CaptainService;
-      const captain = yield* service.create({
-        ...input,
-        avatar: { preset: "circle", color: "green", palette: "teal" },
-      });
-      const legacySave = yield* service.update({
-        captainId: captain.id,
-        name: "Renamed",
-        avatar: { preset: "flower", color: "green" },
-      });
-      assert.deepStrictEqual(legacySave.avatar, { preset: "flower", color: "green", palette: "teal" });
+it.effect(
+  "preserves a palette on legacy saves until the color changes or a palette is explicit",
+  () =>
+    Effect.gen(function* () {
+      const { layer } = fixture();
+      yield* Effect.gen(function* () {
+        const service = yield* CaptainService.CaptainService;
+        const captain = yield* service.create({
+          ...input,
+          avatar: { preset: "circle", color: "green", palette: "teal" },
+        });
+        const legacySave = yield* service.update({
+          captainId: captain.id,
+          name: "Renamed",
+          avatar: { preset: "flower", color: "green" },
+        });
+        assert.deepStrictEqual(legacySave.avatar, {
+          preset: "flower",
+          color: "green",
+          palette: "teal",
+        });
 
-      const explicit = yield* service.update({
-        captainId: captain.id,
-        avatar: { preset: "flower", color: "green", palette: "sage" },
-      });
-      assert.deepStrictEqual(explicit.avatar, { preset: "flower", color: "green", palette: "sage" });
+        const explicit = yield* service.update({
+          captainId: captain.id,
+          avatar: { preset: "flower", color: "green", palette: "sage" },
+        });
+        assert.deepStrictEqual(explicit.avatar, {
+          preset: "flower",
+          color: "green",
+          palette: "sage",
+        });
 
-      const legacyRecolor = yield* service.update({
-        captainId: captain.id,
-        avatar: { preset: "flower", color: "blue" },
-      });
-      assert.deepStrictEqual(legacyRecolor.avatar, { preset: "flower", color: "blue" });
-    }).pipe(Effect.provide(layer));
-  }),
+        const legacyRecolor = yield* service.update({
+          captainId: captain.id,
+          avatar: { preset: "flower", color: "blue" },
+        });
+        assert.deepStrictEqual(legacyRecolor.avatar, { preset: "flower", color: "blue" });
+      }).pipe(Effect.provide(layer));
+    }),
 );
 
 it.effect("forces Chorus fields for automatic creation and rejects client creation", () =>
@@ -1286,4 +1296,85 @@ it.effect(
         assert.notInclude(crew, "Chorus-only crew rule");
       }).pipe(Effect.provide(layer));
     }),
+);
+
+it.effect("pages delegated tasks only across the Duet's own conversations", () =>
+  Effect.gen(function* () {
+    const { layer } = fixture();
+    yield* Effect.gen(function* () {
+      const service = yield* CaptainService.CaptainService;
+      const sql = yield* SqlClient.SqlClient;
+      const captain = yield* service.create(input);
+      const next = yield* service.resetConversation({
+        captainId: captain.id,
+        expectedThreadId: captain.primaryThreadId,
+      });
+      const payload = (id: string, threadId: ThreadId, startedAt: string) =>
+        JSON.stringify({
+          id,
+          threadId,
+          runId: null,
+          parentNodeId: "parent",
+          origin: "app_owned",
+          createdBy: "agent",
+          driver: "codex",
+          providerInstanceId: "codex",
+          providerThreadId: null,
+          childThreadId: null,
+          remoteChild: { environmentId: "remote", threadId: `remote-${id}`, label: "Remote" },
+          nativeTaskRef: null,
+          prompt: "prompt",
+          title: id,
+          model: null,
+          status: "completed",
+          result: null,
+          startedAt,
+          completedAt: startedAt,
+          updatedAt: startedAt,
+        });
+      const insert = (id: string, threadId: ThreadId, startedAt: string) => sql`
+        INSERT INTO orchestration_v2_projection_subagents (
+          subagent_id, thread_id, parent_node_id, provider, origin, status,
+          started_at, completed_at, updated_at, payload_json
+        ) VALUES (${id}, ${threadId}, 'parent', 'codex', 'app_owned', 'completed',
+          ${startedAt}, ${startedAt}, ${startedAt}, ${payload(id, threadId, startedAt)})
+      `;
+      yield* insert("oldest", captain.primaryThreadId, "2026-11-24T09:00:00.000Z");
+      yield* insert("middle", next.primaryThreadId, "2026-11-24T10:00:00.000Z");
+      yield* insert("newest", captain.primaryThreadId, "2026-11-24T11:00:00.000Z");
+
+      const first = yield* service.delegatedTasksPage({
+        threadIds: [next.primaryThreadId, captain.primaryThreadId],
+        cursor: null,
+        limit: 2,
+      });
+      assert.deepStrictEqual(
+        first.subagents.map((task) => task.title),
+        ["newest", "middle"],
+      );
+      assert.isTrue(first.hasMore);
+      assert.isNotNull(first.nextCursor);
+      const second = yield* service.delegatedTasksPage({
+        threadIds: [next.primaryThreadId, captain.primaryThreadId],
+        cursor: first.nextCursor,
+        limit: 2,
+      });
+      assert.deepStrictEqual(
+        second.subagents.map((task) => task.title),
+        ["oldest"],
+      );
+      assert.isFalse(second.hasMore);
+      assert.isNull(second.nextCursor);
+      assert.equal(second.subagents[0]?.remoteChild?.threadId, "remote-oldest");
+
+      const foreign = yield* Effect.flip(
+        service.delegatedTasksPage({
+          threadIds: [next.primaryThreadId, ThreadId.make("foreign")],
+          cursor: null,
+          limit: 2,
+        }),
+      );
+      assert.equal(foreign.code, "invalid_request");
+    }).pipe(Effect.provide(layer));
+  }),
 );

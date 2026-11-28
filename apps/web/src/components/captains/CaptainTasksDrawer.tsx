@@ -49,6 +49,7 @@ import {
   useQuietThreadProjection,
   useQuietThreadShell,
   useQuietThreadShells,
+  useServerConfigs,
 } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
 import { useArchivedThreadSnapshots } from "../../lib/archivedThreadsState";
@@ -100,6 +101,22 @@ function compactElapsed(
   resolve: ReturnType<typeof useMessages>,
 ): string {
   return formatRelativeElapsed(Math.max(0, nowMs - timestampMs), resolve).value;
+}
+
+function useCaptainDelegatedTasksPage(
+  environmentId: EnvironmentId,
+  threadIds: ReadonlyArray<ThreadId>,
+  cursor: string | null,
+  enabled: boolean,
+) {
+  return useEnvironmentQuery(
+    enabled
+      ? serverEnvironment.captainsDelegatedTasksPage({
+          environmentId,
+          input: { threadIds, cursor, limit: 100 },
+        })
+      : null,
+  );
 }
 
 interface BaseTaskRow {
@@ -519,12 +536,12 @@ export function CaptainTasksDrawer({
   const captain = captainForThread(captains.data, threadRef.threadId);
 
   // Joined so a Captain snapshot refresh with the same conversations keeps the mounts.
-  const conversationIds =
+  const conversationIdsKey =
     captain === undefined ? "" : [captain.primaryThreadId, ...captain.earlierThreadIds].join("\n");
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds each Captain conversation's family rows in shell state while the drawer is open
   useEffect(() => {
-    if (conversationIds === "") return;
-    const releases = conversationIds
+    if (conversationIdsKey === "") return;
+    const releases = conversationIdsKey
       .split("\n")
       .map((threadId) =>
         threadFamilies.mount(appAtomRegistry, threadRef.environmentId, ThreadId.make(threadId)),
@@ -532,7 +549,7 @@ export function CaptainTasksDrawer({
     return () => {
       for (const release of releases) release();
     };
-  }, [conversationIds, threadRef.environmentId]);
+  }, [conversationIdsKey, threadRef.environmentId]);
 
   const parentShell = useQuietThreadShell(threadRef);
   const liveShells = useQuietThreadShells();
@@ -551,7 +568,9 @@ export function CaptainTasksDrawer({
       .map((project) => [project.id, project] as const),
   );
   const projection = useQuietThreadProjection(threadRef)?.projection;
-  const delegated = (projection?.subagents ?? []).filter((task) => task.origin === "app_owned");
+  const currentDelegated = (projection?.subagents ?? []).filter(
+    (task) => task.origin === "app_owned",
+  );
   const tasksQuery = useEnvironmentQuery(
     serverEnvironment.scheduledTasksLive({ environmentId: threadRef.environmentId, input: {} }),
     messages,
@@ -564,6 +583,50 @@ export function CaptainTasksDrawer({
   const [taskText, setTaskText] = useState("");
   const [addingTask, setAddingTask] = useState(false);
   const [groupExpansion, setGroupExpansion] = useState<Readonly<Record<string, boolean>>>({});
+  const serverConfigs = useServerConfigs();
+  const historySupported =
+    serverConfigs.get(threadRef.environmentId)?.environment.capabilities
+      .captainDelegatedTaskHistory === true;
+  const captainConversationIds =
+    captain === undefined ? [] : [captain.primaryThreadId, ...captain.earlierThreadIds];
+  const historyPage1 = useCaptainDelegatedTasksPage(
+    threadRef.environmentId,
+    captainConversationIds,
+    null,
+    historySupported && captain !== undefined,
+  );
+  const historyPage2 = useCaptainDelegatedTasksPage(
+    threadRef.environmentId,
+    captainConversationIds,
+    historyPage1.data?.nextCursor ?? null,
+    historySupported &&
+      historyPage1.data?.hasMore === true &&
+      historyPage1.data.nextCursor !== null,
+  );
+  const historyPage3 = useCaptainDelegatedTasksPage(
+    threadRef.environmentId,
+    captainConversationIds,
+    historyPage2.data?.nextCursor ?? null,
+    historySupported &&
+      historyPage2.data?.hasMore === true &&
+      historyPage2.data.nextCursor !== null,
+  );
+  const historyPage4 = useCaptainDelegatedTasksPage(
+    threadRef.environmentId,
+    captainConversationIds,
+    historyPage3.data?.nextCursor ?? null,
+    historySupported &&
+      historyPage3.data?.hasMore === true &&
+      historyPage3.data.nextCursor !== null,
+  );
+  const historyPage5 = useCaptainDelegatedTasksPage(
+    threadRef.environmentId,
+    captainConversationIds,
+    historyPage4.data?.nextCursor ?? null,
+    historySupported &&
+      historyPage4.data?.hasMore === true &&
+      historyPage4.data.nextCursor !== null,
+  );
   if (captain === undefined) {
     return (
       <div className="flex h-full flex-col bg-background dark:bg-[#1f1f1f]">
@@ -582,6 +645,16 @@ export function CaptainTasksDrawer({
   }
 
   const cutoff = nowMs - DAY_MS;
+  const delegatedById = new Map<string, OrchestrationV2Subagent>();
+  for (const page of [historyPage1, historyPage2, historyPage3, historyPage4, historyPage5]) {
+    for (const task of page.data?.subagents ?? []) delegatedById.set(task.id, task);
+  }
+  for (const task of currentDelegated) delegatedById.set(task.id, task);
+  const delegated = [...delegatedById.values()];
+  const historyIncomplete =
+    !historySupported ||
+    historyPage5.data?.hasMore === true ||
+    historyPage5.data?.nextCursor !== null;
   const rows: TaskRow[] = [
     ...captainDelegatedLocalTasks({
       environmentId: threadRef.environmentId,
@@ -700,6 +773,11 @@ export function CaptainTasksDrawer({
         ))}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-4">
+        {tab === "all" && historyIncomplete ? (
+          <div className="mb-2 text-[12px] text-[#737373] dark:text-[#9a9a9a]">
+            <T>Some older delegated tasks are not available from this server.</T>
+          </div>
+        ) : null}
         {tab === "today" ? (
           visibleRows.length === 0 ? (
             <DrawerEmpty>
