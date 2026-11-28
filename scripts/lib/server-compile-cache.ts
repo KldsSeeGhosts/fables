@@ -7,6 +7,13 @@ import * as NodeV8 from "node:v8";
 import * as NodeZlib from "node:zlib";
 import * as NodeURL from "node:url";
 
+export const serverCompileCacheRootsFile = "server-compile-cache-roots.json";
+export const serverCompileCacheRoots = {
+  cli: "src/binCli.ts",
+  desktop: "src/cli/server.ts",
+  server: "src/server.ts",
+} as const;
+
 export const runtimeIdentity = () =>
   [
     process.versions.electron,
@@ -148,23 +155,34 @@ export async function generatePreparedServerCache(resourcesInput: string): Promi
     ? "server.asar"
     : "app.asar";
   const dist = NodePath.join(resources, archive, "apps/server/dist");
+  const rootFiles: unknown = JSON.parse(
+    NodeFS.readFileSync(NodePath.join(dist, serverCompileCacheRootsFile), "utf8"),
+  );
+  if (typeof rootFiles !== "object" || rootFiles === null || Array.isArray(rootFiles)) {
+    throw new Error("Invalid bundled server compile cache roots");
+  }
+  const files = new Set(NodeFS.readdirSync(dist));
+  const roots = Object.keys(serverCompileCacheRoots).map((name) => {
+    const file: unknown = Reflect.get(rootFiles, name);
+    if (typeof file !== "string" || !/^[\w.-]+\.mjs$/.test(file)) {
+      throw new Error(`Invalid bundled server compile cache root: ${name}`);
+    }
+    if (!files.has(file) || !NodeFS.statSync(NodePath.join(dist, file)).isFile()) {
+      throw new Error(`Missing bundled server compile cache root: ${name} (${file})`);
+    }
+    return file;
+  });
   NodeFS.mkdirSync(prepared, { recursive: true });
   const result = NodeModule.enableCompileCache({ directory: prepared, portable: true });
   if (result.status !== NodeModule.constants.compileCacheStatus.ENABLED)
     throw new Error("Cannot enable release compile cache");
-  const files = NodeFS.readdirSync(dist);
-  const cli = files.find((file) => /^binCli-.*\.mjs$/.test(file));
-  if (!cli) throw new Error("Missing bundled server CLI");
-  const servers = files.filter((file) => /^server-.*\.mjs$/.test(file));
-  if (servers.length > 1) throw new Error("Ambiguous bundled server entry");
-  const server = servers[0];
-  if (!server) throw new Error("Missing bundled server entry");
-  await import(NodeURL.pathToFileURL(NodePath.join(dist, cli)).href);
-  // The CLI loads the server dynamically; importing its declarative layers does not launch them.
-  await import(NodeURL.pathToFileURL(NodePath.join(dist, server)).href);
+  // Import the layers directly so bytecode generation never invokes a CLI or server command.
+  for (const file of new Set(roots)) {
+    await import(NodeURL.pathToFileURL(NodePath.join(dist, file)).href);
+  }
   NodeModule.flushCompileCache();
   const active = NodeModule.getCompileCacheDir()!;
-  const entries = files
+  const entries = [...files]
     .filter((file) => file.endsWith(".mjs"))
     .flatMap((file) => {
       const key = cacheKey(active, NodePath.join(dist, file));
@@ -172,7 +190,7 @@ export async function generatePreparedServerCache(resourcesInput: string): Promi
       NodeFS.copyFileSync(NodePath.join(active, key), NodePath.join(prepared, key));
       return [{ module: `${archive}/apps/server/dist/${file}`, file: key }];
     });
-  if (![cli, server].every((file) => entries.some((entry) => entry.module.endsWith(`/${file}`))))
+  if (!roots.every((file) => entries.some((entry) => entry.module.endsWith(`/${file}`))))
     throw new Error("Packaged engine cache key format is unsupported");
   NodeFS.writeFileSync(
     NodePath.join(prepared, "manifest.json"),

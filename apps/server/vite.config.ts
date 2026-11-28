@@ -5,6 +5,10 @@ import { defineConfig, mergeConfig } from "vite-plus";
 
 import baseConfig from "../../vite.config.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
+import {
+  serverCompileCacheRoots,
+  serverCompileCacheRootsFile,
+} from "../../scripts/lib/server-compile-cache.ts";
 import { resolveTaggedSourceVersion } from "../../scripts/lib/tagged-source-version.ts";
 import rootPackageJson from "../../package.json" with { type: "json" };
 import packageJson from "./package.json" with { type: "json" };
@@ -107,6 +111,30 @@ export default mergeConfig(
               code: JSON.stringify({ ...packageJson, version: buildVersion }),
               moduleType: "json",
             };
+          },
+        },
+        {
+          name: "t3code:server-compile-cache-roots",
+          generateBundle(_options, bundle) {
+            if (packExecutable) return;
+            const chunks = Object.values(bundle).filter((output) => output.type === "chunk");
+            const roots = Object.entries(serverCompileCacheRoots).map(([name, source]) => {
+              const id = NodePath.resolve(import.meta.dirname, source);
+              // A dynamic entry can be a facade that re-exports code from a shared chunk.
+              const matches = chunks.filter(
+                (chunk) => chunk.facadeModuleId && NodePath.normalize(chunk.facadeModuleId) === id,
+              );
+              const [chunk] = matches;
+              if (!chunk || matches.length !== 1) {
+                throw new Error(`Expected one bundled compile cache entry for ${source}`);
+              }
+              return [name, chunk.fileName];
+            });
+            this.emitFile({
+              type: "asset",
+              fileName: serverCompileCacheRootsFile,
+              source: JSON.stringify(Object.fromEntries(roots)),
+            });
           },
         },
       ],
