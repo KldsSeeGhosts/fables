@@ -329,6 +329,30 @@ it("lists shell tasks from every Captain conversation and projection tasks whose
   ).toEqual([]);
 });
 
+it("dedupes overlapping archived and live shells with live precedence", () => {
+  const liveChild = {
+    ...scopeThreadShell(environmentId, v2ThreadShell),
+    id: ThreadId.make("overlap-child"),
+    archivedAt: null,
+    deletedAt: null,
+    lineage: {
+      rootThreadId: maria.primaryThreadId,
+      parentThreadId: maria.primaryThreadId,
+      relationshipToParent: "subagent" as const,
+    },
+  };
+  const archivedCopy = { ...liveChild, archivedAt: laterAt };
+  expect(
+    captainDelegatedLocalTasks({
+      environmentId,
+      captain: maria,
+      shells: [archivedCopy, liveChild],
+      subagents: [],
+      includeArchived: true,
+    }),
+  ).toEqual([{ thread: liveChild, subagent: null }]);
+});
+
 it("keeps tasks targeting both current and earlier Captain conversations", () => {
   const scheduledTask = (id: string, threadId: ThreadId | null): ScheduledTask => ({
     id: ScheduledTaskId.make(id),
