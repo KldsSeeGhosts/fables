@@ -3,6 +3,7 @@ import { NodeHttpServer } from "@effect/platform-node";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
+  CaptainId,
   EnvironmentId,
   type OrchestrationV2Run,
   type OrchestrationV2ThreadShell,
@@ -13,6 +14,7 @@ import {
   RunId,
   ThreadId,
 } from "@t3tools/contracts";
+import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -24,10 +26,12 @@ import * as TestClock from "effect/testing/TestClock";
 import { McpSchema, McpServer } from "effect/ai";
 
 import * as ServerConfig from "../config.ts";
+import * as CaptainStore from "../captains/CaptainStore.ts";
 import type { ProjectionTimelinePageOptions } from "../orchestration-v2/ProjectionStore.ts";
 import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadSearch from "../orchestration-v2/ThreadSearch.ts";
+import * as Sqlite from "../persistence/Sqlite.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as SourceControlRepositoryService from "../sourceControl/SourceControlRepositoryService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
@@ -51,8 +55,10 @@ import { descriptorOf, layerLinkingEnvironment, linkTo, servePeer } from "./Peer
 const laptop = descriptorOf("environment-laptop", "Laptop");
 const box = descriptorOf("environment-box", "Box");
 const boxProject = ProjectId.make("project:box");
+const boxScratch = ProjectId.make("project:box-scratch");
 const boxThread = ThreadId.make("thread:box-auto");
 const boxRun = RunId.make("run:box-auto");
+const chorusThread = ThreadId.make("captain:chorus:0");
 
 /** What B's thread service was asked to do. */
 interface Seen {
@@ -189,11 +195,11 @@ const boxProjects = (seen: Ref.Ref<Seen>) =>
     Layer.mock(ProjectService.ProjectService)({
       getById: (id) =>
         Effect.succeed(
-          id === boxProject
+          id === boxProject || id === boxScratch
             ? Option.some({
                 id,
-                title: "t3code",
-                workspaceRoot: "/box/t3code",
+                title: id === boxScratch ? "No project" : "t3code",
+                workspaceRoot: id === boxScratch ? "/box/scratch" : "/box/t3code",
                 defaultModelSelection: null,
                 scripts: [],
                 createdAt: "2026-10-18T00:00:00.000Z",
@@ -250,7 +256,10 @@ const serveBox = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
       Layer.provide(Layer.mock(ThreadSearch.ThreadSearch)({})),
       Layer.provide(boxLaunches(seen)),
       Layer.provide(
-        Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({ namedProjectsRoot: "/projects" }),
+        Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
+          namedProjectsRoot: "/projects",
+          ensureScratchProject: Effect.succeed({ projectId: boxScratch }),
+        }),
       ),
       Layer.provide(Layer.merge(layerNoTaskFolders, Layer.mock(GitVcsDriver.GitVcsDriver)({}))),
       Layer.provide(boxProjects(seen)),
@@ -294,6 +303,26 @@ const mcpClient = McpSchema.McpServerClient.of({
  */
 const makeLaptop = Effect.gen(function* () {
   const linking = yield* layerLinkingEnvironment(laptop).pipe(Layer.build);
+  const captainLayer = yield* CaptainStore.layer.pipe(
+    Layer.provide(Sqlite.layerMemory),
+    Layer.build,
+  );
+  yield* Context.get(captainLayer, CaptainStore.CaptainStore).save({
+    id: CaptainId.make("chorus"),
+    primaryThreadId: chorusThread,
+    name: "Chorus",
+    role: "",
+    instructions: "",
+    avatar: { preset: "compass", color: "violet" },
+    scopedProjectIds: [],
+    earlierThreadIds: [],
+    kind: "chorus",
+    coordinatorOnly: true,
+    reportPolicy: "react",
+    createdAt: "2026-11-24T00:00:00.000Z",
+    updatedAt: "2026-11-24T00:00:00.000Z",
+    archivedAt: null,
+  });
   const layerHere = Layer.mergeAll(
     McpHttpServer.layerOrchestratorToolkit,
     McpHttpServer.layerProjectRegistration,
@@ -315,6 +344,7 @@ const makeLaptop = Effect.gen(function* () {
     ),
     Layer.provide(NodeServices.layer),
     Layer.provide(PeerForwarding.layer),
+    Layer.provide(Layer.succeedContext(captainLayer)),
     Layer.provide(Layer.succeedContext(linking)),
     Layer.provide(NodeCrypto.layer),
     Layer.provideMerge(
@@ -372,6 +402,7 @@ const makeLaptop = Effect.gen(function* () {
       providerInstanceId: ProviderInstanceId.make("codex"),
     },
     client: undefined,
+    ...(caller === chorusThread ? { captain: true, chorus: true } : {}),
     capabilities,
     issuedAt: 1,
   });
@@ -578,6 +609,90 @@ it.effect("launches in a linked environment with the caller's modes, retry-safe"
       expect(failureOf(withUpload)).toMatchObject({ code: "invalid_request" });
       expect(yield* Ref.get(b.bearers)).toEqual([]);
       expect((yield* Ref.get(seen)).launches).toHaveLength(2);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("allows Chorus to launch only standalone Scratch threads through a link", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const seen = yield* Ref.make<Seen>(nothingSeen);
+      const b = yield* serveBox(seen, yield* Ref.make(""));
+      const a = yield* makeLaptop;
+      yield* linkTo(a.links, b, "full-access");
+      yield* Ref.set(b.bearers, []);
+      const modelSelection = {
+        instanceId: ProviderInstanceId.make("codex"),
+        model: "opencode-go/deepseek-v4.1-flash",
+        options: [{ id: "reasoningEffort", value: "max" }],
+      };
+      const title = "Scratch launch probe";
+      const args = {
+        environmentId: box.environmentId,
+        title,
+        modelSelection,
+        message: "Reply with scratch-ok.",
+      };
+      const launch = (params: Record<string, unknown>) =>
+        a.call(chorusThread, "t3_thread_launch", { ...args, ...params });
+
+      for (const params of [
+        { projectId: boxProject },
+        { scratch: true, projectId: boxProject },
+        { scratch: true, environmentId: laptop.environmentId },
+        {
+          scratch: true,
+          delegatedFrom: { environmentId: laptop.environmentId, threadId: chorusThread, title },
+        },
+      ]) {
+        expect(failureOf(yield* launch(params))).toMatchObject({ code: "capability_denied" });
+      }
+      expect(yield* Ref.get(b.bearers)).toEqual([]);
+
+      const result = yield* launch({ scratch: true });
+      expect(result.isError, JSON.stringify(result.content)).toBe(false);
+      const [launched] = (yield* Ref.get(seen)).launches;
+      expect(launched).toMatchObject({
+        projectId: boxScratch,
+        modelSelection,
+        workspaceStrategy: { type: "root" },
+        initialMessage: { text: args.message },
+        linkOrigin: { access: "full-access" },
+      });
+      expect(launched).not.toHaveProperty("delegatedFrom");
+      expect(launched).not.toHaveProperty("workflowRun");
+      expect(result.structuredContent).toMatchObject({
+        projectId: boxScratch,
+        modelSelection,
+        threadId: launched!.threadId,
+        link: formatThreadLink(
+          { environmentId: box.environmentId, threadId: launched!.threadId! },
+          title,
+        ),
+      });
+
+      yield* linkTo(a.links, b, "read-only");
+      expect(failureOf(yield* launch({ scratch: true }))).toMatchObject({
+        code: "capability_denied",
+        message: expect.stringContaining("read-only"),
+      });
+
+      yield* linkTo(a.links, b, "approval-required");
+      expect(failureOf(yield* launch({ scratch: true, runtimeMode: "full-access" }))).toMatchObject(
+        {
+          code: "runtime_mode_escalation_denied",
+          message: expect.stringContaining("approval-required"),
+        },
+      );
+      expect((yield* Ref.get(seen)).launches).toHaveLength(1);
+      expect((yield* launch({ scratch: true, runtimeMode: "approval-required" })).isError).toBe(
+        false,
+      );
+      expect((yield* Ref.get(seen)).launches[1]).toMatchObject({
+        projectId: boxScratch,
+        runtimeMode: "approval-required",
+        linkOrigin: { access: "approval-required" },
+      });
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
