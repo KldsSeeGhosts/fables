@@ -160,6 +160,18 @@ describe("captainLocalTaskStatus", () => {
     );
   });
 
+  it("does not treat an older shell's update time as a recorded finish time", () => {
+    const thread = {
+      ...childWithRun("completed", "2026-11-25T11:00:00.000Z", "2026-11-25T13:00:00.000Z"),
+      latestRun: {
+        ...childWithRun("completed", "2026-11-25T11:00:00.000Z", "2026-11-25T13:00:00.000Z")
+          .latestRun!,
+        completedAtFallback: true as const,
+      },
+    };
+    expect(captainTaskFinishedMs({ thread, subagent: null })).toBeNull();
+  });
+
   it("keeps live child requests and work ahead of a terminal delegation", () => {
     const delegated = delegation(
       "completed",

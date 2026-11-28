@@ -369,6 +369,7 @@ export function captainDelegatedLocalTasks(input: {
   const seen = new Set<ThreadId>();
   const shellsById = new Map<ThreadId, EnvironmentThreadShell>();
   for (const thread of input.shells) {
+    if (thread.environmentId !== input.environmentId) continue;
     const existing = shellsById.get(thread.id);
     // Archive snapshots can lag the live shell. The live row is the task; the stale copy is not another one.
     if (existing === undefined || (existing.archivedAt !== null && thread.archivedAt === null)) {

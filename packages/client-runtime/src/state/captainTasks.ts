@@ -190,15 +190,18 @@ export function captainTaskFinishedMs(input: {
     | null
     | undefined;
 }): number | null {
+  const childRun = input.thread?.latestRun;
+  const childFinishedMs =
+    childRun?.completedAt == null || childRun.completedAtFallback === true
+      ? null
+      : Date.parse(childRun.completedAt);
   if (captainChildRunSupersedesDelegation(input.thread, input.subagent)) {
-    const childCompletedAt = input.thread?.latestRun?.completedAt;
-    return childCompletedAt == null ? null : Date.parse(childCompletedAt);
+    return childFinishedMs;
   }
   if (input.subagent?.completedAt != null) {
     return DateTime.toEpochMillis(input.subagent.completedAt);
   }
-  const completedAt = input.thread?.latestRun?.completedAt;
-  return completedAt == null ? null : Date.parse(completedAt);
+  return childFinishedMs;
 }
 
 /** The time a task age describes: work started, outcomes finished, and requests last changed. */

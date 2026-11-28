@@ -84,6 +84,12 @@ describe("RPC authorization scopes", () => {
     }
   });
 
+  it("lets thread readers page Duet delegation history without operating threads", () => {
+    expect(requiredScopeForRpcMethod(WS_METHODS.captainsDelegatedTasksPage)).toBe(
+      AuthOrchestrationReadScope,
+    );
+  });
+
   it("lets thread readers observe and refresh checkout branches", () => {
     for (const method of [WS_METHODS.subscribeVcsBranch, WS_METHODS.vcsRefreshBranch]) {
       expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationReadScope);

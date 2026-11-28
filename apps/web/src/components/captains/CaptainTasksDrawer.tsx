@@ -70,7 +70,6 @@ import { CaptainTaskPreview, type CaptainTaskPreviewProps } from "./CaptainTaskP
 import { CaptainTaskRing, useCaptainTaskStatusLabel } from "./CaptainTaskRing";
 import {
   captainLocalTaskStatus,
-  captainSubagentTaskStatus,
   captainTaskActivityMs,
   captainTaskDetail,
   captainTaskIsRecent,
@@ -103,20 +102,46 @@ function compactElapsed(
   return formatRelativeElapsed(Math.max(0, nowMs - timestampMs), resolve).value;
 }
 
-function useCaptainDelegatedTasksPage(
+function useCaptainDelegatedTasksHistory(
   environmentId: EnvironmentId,
   threadIds: ReadonlyArray<ThreadId>,
-  cursor: string | null,
   enabled: boolean,
 ) {
-  return useEnvironmentQuery(
-    enabled
+  const key = threadIds.join("\n");
+  const [request, setRequest] = useState<{ key: string; cursor: string | null } | null>(null);
+  const [loadedPages, setLoadedPages] = useState<
+    ReadonlyArray<{
+      key: string;
+      cursor: string | null;
+      subagents: ReadonlyArray<OrchestrationV2Subagent>;
+    }>
+  >([]);
+  const cursor = request?.key === key ? request.cursor : null;
+  const query = useEnvironmentQuery(
+    enabled && threadIds.length > 0
       ? serverEnvironment.captainsDelegatedTasksPage({
           environmentId,
           input: { threadIds, cursor, limit: 100 },
         })
       : null,
   );
+  const loadMore = () => {
+    const page = query.data;
+    if (!page?.hasMore || page.nextCursor === null) return;
+    setLoadedPages((current) => [...current, { key, cursor, subagents: page.subagents }]);
+    setRequest({ key, cursor: page.nextCursor });
+  };
+  return {
+    subagents: [
+      ...loadedPages.filter((page) => page.key === key).flatMap((page) => page.subagents),
+      ...(query.data?.subagents ?? []),
+    ],
+    hasMore: query.data?.hasMore === true && query.data.nextCursor !== null,
+    isPending: query.isPending,
+    loadMore,
+    incomplete:
+      query.error !== null || (query.data?.hasMore === true && query.data.nextCursor === null),
+  };
 }
 
 interface BaseTaskRow {
@@ -159,9 +184,12 @@ function localTaskRow(entry: CaptainDelegatedLocalTask): LocalTaskRow | null {
   };
 }
 
-function remoteTaskRow(task: OrchestrationV2Subagent): RemoteTaskRow {
-  const status = captainSubagentTaskStatus(task);
-  const activityAtMs = captainTaskActivityMs({ status, subagent: task });
+function remoteTaskRow(
+  task: OrchestrationV2Subagent,
+  thread: EnvironmentThreadShell | null,
+): RemoteTaskRow {
+  const status = captainLocalTaskStatus(thread, task);
+  const activityAtMs = captainTaskActivityMs({ status, thread, subagent: task });
   return {
     kind: "remote",
     key: task.id,
@@ -588,44 +616,13 @@ export function CaptainTasksDrawer({
     serverConfigs.get(threadRef.environmentId)?.environment.capabilities
       .captainDelegatedTaskHistory === true;
   const captainConversationIds =
-    captain === undefined ? [] : [captain.primaryThreadId, ...captain.earlierThreadIds];
-  const historyPage1 = useCaptainDelegatedTasksPage(
+    conversationIdsKey === ""
+      ? []
+      : conversationIdsKey.split("\n").map((threadId) => ThreadId.make(threadId));
+  const history = useCaptainDelegatedTasksHistory(
     threadRef.environmentId,
     captainConversationIds,
-    null,
     historySupported && captain !== undefined,
-  );
-  const historyPage2 = useCaptainDelegatedTasksPage(
-    threadRef.environmentId,
-    captainConversationIds,
-    historyPage1.data?.nextCursor ?? null,
-    historySupported &&
-      historyPage1.data?.hasMore === true &&
-      historyPage1.data.nextCursor !== null,
-  );
-  const historyPage3 = useCaptainDelegatedTasksPage(
-    threadRef.environmentId,
-    captainConversationIds,
-    historyPage2.data?.nextCursor ?? null,
-    historySupported &&
-      historyPage2.data?.hasMore === true &&
-      historyPage2.data.nextCursor !== null,
-  );
-  const historyPage4 = useCaptainDelegatedTasksPage(
-    threadRef.environmentId,
-    captainConversationIds,
-    historyPage3.data?.nextCursor ?? null,
-    historySupported &&
-      historyPage3.data?.hasMore === true &&
-      historyPage3.data.nextCursor !== null,
-  );
-  const historyPage5 = useCaptainDelegatedTasksPage(
-    threadRef.environmentId,
-    captainConversationIds,
-    historyPage4.data?.nextCursor ?? null,
-    historySupported &&
-      historyPage4.data?.hasMore === true &&
-      historyPage4.data.nextCursor !== null,
   );
   if (captain === undefined) {
     return (
@@ -646,15 +643,10 @@ export function CaptainTasksDrawer({
 
   const cutoff = nowMs - DAY_MS;
   const delegatedById = new Map<string, OrchestrationV2Subagent>();
-  for (const page of [historyPage1, historyPage2, historyPage3, historyPage4, historyPage5]) {
-    for (const task of page.data?.subagents ?? []) delegatedById.set(task.id, task);
-  }
+  for (const task of history.subagents) delegatedById.set(task.id, task);
   for (const task of currentDelegated) delegatedById.set(task.id, task);
   const delegated = [...delegatedById.values()];
-  const historyIncomplete =
-    !historySupported ||
-    historyPage5.data?.hasMore === true ||
-    historyPage5.data?.nextCursor !== null;
+  const historyIncomplete = !historySupported || history.incomplete;
   const rows: TaskRow[] = [
     ...captainDelegatedLocalTasks({
       environmentId: threadRef.environmentId,
@@ -666,7 +658,18 @@ export function CaptainTasksDrawer({
       const row = localTaskRow(entry);
       return row === null ? [] : [row];
     }),
-    ...delegated.filter((task) => task.remoteChild !== undefined).map(remoteTaskRow),
+    ...delegated
+      .filter((task) => task.remoteChild !== undefined)
+      .map((task) =>
+        remoteTaskRow(
+          task,
+          liveShells.find(
+            (thread) =>
+              thread.environmentId === task.remoteChild?.environmentId &&
+              thread.id === task.remoteChild.threadId,
+          ) ?? null,
+        ),
+      ),
   ];
   const recent = tab === "today";
   const visibleRows = visibleTaskRows(rows, recent ? cutoff : null);
@@ -853,6 +856,16 @@ export function CaptainTasksDrawer({
               })}
             </div>
           )
+        ) : null}
+        {tab === "all" && history.hasMore ? (
+          <button
+            type="button"
+            disabled={history.isPending}
+            className="mt-3 h-7 cursor-pointer rounded-md border border-border px-2 text-[12px] text-muted-foreground hover:text-foreground disabled:cursor-default disabled:opacity-60"
+            onClick={history.loadMore}
+          >
+            <T>Load more</T>
+          </button>
         ) : null}
         {tab === "scheduled" ? (
           <div className="flex flex-col gap-3">

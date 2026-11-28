@@ -206,7 +206,7 @@ export const CaptainSubscribeInput = Schema.Struct({
 export type CaptainSubscribeInput = typeof CaptainSubscribeInput.Type;
 
 export const CaptainDelegatedTasksInput = Schema.Struct({
-  threadIds: Schema.Array(ThreadId).check(Schema.isMinLength(1), Schema.isMaxLength(20)),
+  threadIds: Schema.Array(ThreadId).check(Schema.isMinLength(1), Schema.isMaxLength(100)),
   cursor: Schema.NullOr(Schema.String),
   limit: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(100)),
 });
