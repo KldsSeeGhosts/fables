@@ -21,6 +21,7 @@ import {
   openLayoutTab,
   placeLayoutContent,
   placeLayoutTabs,
+  pruneInactiveDuetPreviews,
   replaceFocusedLayoutContent,
   replaceLayoutTabContent,
   resizeLayoutColumnEdge,
@@ -827,10 +828,30 @@ describe("moveLayoutTabToWorkspace", () => {
 });
 
 describe("replaceFocusedLayoutContent", () => {
-  it("replaces the focused tab instead of accumulating a sibling", () => {
+  it("replaces a passive chat in place instead of accumulating a sibling", () => {
+    const replaced = replaceFocusedLayoutContent(layoutOf([[["~A!"]]]), chatOf("B"));
+
+    expect(shapeOf(replaced)).toEqual([[[["~B!"]]]]);
+  });
+
+  it("opens beside a kept chat instead of replacing it", () => {
     const replaced = replaceFocusedLayoutContent(layoutOf([[["A!"]]]), chatOf("B"));
 
-    expect(shapeOf(replaced)).toEqual([[[["B!"]]]]);
+    expect(shapeOf(replaced)).toEqual([[[["A", "~B!"]]]]);
+  });
+
+  it("keeps passive Duet browsing to one preview through regular threads", () => {
+    let state = layoutOf([[["captain:alpha:0!"]]]);
+    for (const content of [
+      chatOf("storage"),
+      chatOf("captain:beta:0"),
+      chatOf("fleet-review"),
+      chatOf("captain:gamma:0"),
+    ]) {
+      state = replaceFocusedLayoutContent(state, content);
+    }
+
+    expect(shapeOf(state)).toEqual([[[["captain:alpha:0", "~captain:gamma:0!"]]]]);
   });
 
   it("focuses content already open elsewhere instead of duplicating it", () => {
@@ -839,6 +860,20 @@ describe("replaceFocusedLayoutContent", () => {
 
     expect(selectFocusedTab(replaced)?.content).toEqual(chatOf("B"));
     expect(shapeOf(replaced)).toEqual([[[["A"], ["B!"]]]]);
+  });
+});
+
+describe("pruneInactiveDuetPreviews", () => {
+  it("drops only inactive regular previews in the Duet pane", () => {
+    const state = layoutOf([
+      [["captain:ye:0!", "~storage", "kept"]],
+      [["t:captain:ye:0"]],
+      [["visible"]],
+    ]);
+
+    expect(shapeOf(pruneInactiveDuetPreviews(state))).toEqual([
+      [[["captain:ye:0!", "kept"]], [["t:captain:ye:0"]], [["visible"]]],
+    ]);
   });
 });
 
