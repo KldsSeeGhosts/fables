@@ -364,6 +364,7 @@ function RemoteSubagentRow(props: {
     isSubagent: true,
   });
   const soloNeedsInput = props.soloMeta?.status === "needs-input";
+  const soloWorking = props.soloMeta?.status === "working";
   const soloOutcome =
     props.soloMeta?.status === "ready" ||
     props.soloMeta?.status === "done" ||
@@ -383,6 +384,7 @@ function RemoteSubagentRow(props: {
           : gt("Done", { $context: "agent status" });
   const running =
     !soloNeedsInput &&
+    !soloWorking &&
     !soloOutcome &&
     (status === "pending" || status === "running" || status === "waiting");
   const [timing] = projectedSubagentsToRuntime([props.agent]);
@@ -443,9 +445,9 @@ function RemoteSubagentRow(props: {
               <span className="min-w-0 flex-1 truncate text-left text-label leading-4">
                 {title}
               </span>
-              {(failed && !soloOutcome) || running ? (
+              {(failed && !soloNeedsInput && !soloWorking && !soloOutcome) || running ? (
                 <span className={THREAD_DETAILS_PANEL_META_CLASS}>
-                  {failed && !soloOutcome ? (
+                  {failed && !soloNeedsInput && !soloWorking && !soloOutcome ? (
                     <span className="text-destructive-foreground">
                       <T context="agent status">Failed</T>
                     </span>
@@ -462,9 +464,9 @@ function RemoteSubagentRow(props: {
             <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-caption leading-4 text-muted-foreground">
               {props.agent.model ? <span className="min-w-0 truncate">{modelLabel}</span> : null}
               {effort ? <span className="shrink-0">{effort}</span> : null}
-              {failed && !soloOutcome ? null : (
+              {failed && !soloNeedsInput && !soloWorking && !soloOutcome ? null : (
                 <span className={THREAD_DETAILS_PANEL_META_CLASS}>
-                  {soloNeedsInput || soloOutcome ? (
+                  {soloNeedsInput || soloWorking || soloOutcome ? (
                     <>
                       <span className="shrink-0">{soloStatusLabel}</span>
                       {soloOutcome && soloFinishMs !== null ? (
@@ -1148,6 +1150,7 @@ export function ThreadRelationshipsPanel(props: {
     const projectedAgent = isSubagent && !isParent ? subagentsByThreadId.get(threadId) : undefined;
     const soloMeta = duetParent ? soloMetaByRowKey.get(`thread:${threadId}`) : undefined;
     const soloNeedsInput = soloMeta?.status === "needs-input";
+    const soloWorking = soloMeta?.status === "working";
     const soloOutcome =
       soloMeta?.status === "ready" ||
       soloMeta?.status === "done" ||
@@ -1174,9 +1177,10 @@ export function ThreadRelationshipsPanel(props: {
     const running =
       childAgent &&
       !soloNeedsInput &&
+      !soloWorking &&
       !soloOutcome &&
       (rowStatus === "running" || rowStatus === "in_progress");
-    const childFailed = childAgent && !soloOutcome && failed;
+    const childFailed = childAgent && !soloNeedsInput && !soloWorking && !soloOutcome && failed;
     const canStop =
       agent &&
       (agent.origin === "app_owned" ||
@@ -1322,9 +1326,9 @@ export function ThreadRelationshipsPanel(props: {
               </span>
             ) : null}
             {relationshipEffort ? <span className="shrink-0">{relationshipEffort}</span> : null}
-            {childAgent && (!failed || soloOutcome) ? (
+            {childAgent && (!failed || soloNeedsInput || soloWorking || soloOutcome) ? (
               <span className={`${THREAD_DETAILS_PANEL_META_CLASS} ${trailingVisibilityClass}`}>
-                {soloNeedsInput || soloOutcome ? (
+                {soloNeedsInput || soloWorking || soloOutcome ? (
                   <>
                     <span className="shrink-0">{soloStatusLabel}</span>
                     {soloOutcome && soloFinishMs !== null ? (

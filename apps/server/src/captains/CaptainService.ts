@@ -45,6 +45,9 @@ import {
 const decodeSubagentPayload = Schema.decodeUnknownEffect(
   Schema.fromJsonString(OrchestrationV2SubagentJson),
 );
+const encodeConversationIds = Schema.encodeEffect(
+  Schema.fromJsonString(Schema.Array(Schema.String)),
+);
 
 const invalid = (message: string) => new CaptainError({ code: "invalid_request", message });
 const timestamp = Effect.map(DateTime.now, DateTime.formatIso);
@@ -410,19 +413,11 @@ const make = Effect.gen(function* () {
   const delegatedTasksPage = Effect.fn("CaptainService.delegatedTasksPage")(function* (
     input: CaptainDelegatedTasksInput,
   ) {
-    const threadIds = [...new Set(input.threadIds)];
-    if (threadIds.length !== input.threadIds.length) {
-      return yield* invalid("Duplicate Duet conversation ids are not allowed.");
-    }
-    const captains = yield* Effect.forEach(threadIds, (threadId) =>
-      store.findByConversation(threadId),
-    );
-    const captain = captains[0];
-    if (captain === undefined || captains.some((candidate) => candidate?.id !== captain.id)) {
-      return yield* invalid(
-        "Every conversation must belong to this Duet's current or earlier conversations.",
-      );
-    }
+    const captain = yield* store.requireCaptain(input.captainId);
+    const conversationIds = yield* encodeConversationIds([
+      captain.primaryThreadId,
+      ...captain.earlierThreadIds,
+    ]).pipe(Effect.catch(CaptainStore.captainUnavailable));
     const [cursorStartedAt = "", cursorSubagentId = ""] = (input.cursor ?? "").split("|");
     const rows = yield* sql<{
       readonly payloadJson: string;
@@ -432,7 +427,7 @@ const make = Effect.gen(function* () {
       SELECT payload_json AS payloadJson, started_at AS startedAt, subagent_id AS subagentId
       FROM orchestration_v2_projection_subagents
       WHERE origin = 'app_owned'
-        AND thread_id IN ${sql.in(threadIds)}
+        AND thread_id IN (SELECT value FROM json_each(${conversationIds}))
         AND ${
           input.cursor === null
             ? sql`1 = 1`

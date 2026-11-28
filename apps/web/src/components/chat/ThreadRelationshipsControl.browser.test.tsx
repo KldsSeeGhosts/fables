@@ -751,7 +751,7 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
   );
 
   await expect.element(screen.getByText("Needs you", { exact: true })).toBeVisible();
-  await expect.element(screen.getByText("Working", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("Working", { exact: true }).first()).toBeVisible();
   await expect.element(screen.getByText("Recently finished", { exact: true })).toBeVisible();
   await expect.element(screen.getByRole("button", { name: /Old question/ })).toBeVisible();
   await expect.element(screen.getByRole("button", { name: /Old active Solo/ })).toBeVisible();

@@ -11,6 +11,7 @@ import {
   type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/models";
 import {
+  type CaptainId,
   type EnvironmentId,
   type OrchestrationV2Subagent,
   type ScheduledTask,
@@ -43,6 +44,7 @@ import { useLayoutPane } from "../../layout/layoutPaneContext";
 import { cn } from "../../lib/utils";
 import { newMessageId } from "../../lib/utils";
 import { useRightPanelStore } from "../../rightPanelStore";
+import { useLinkedThreadOpener } from "../../state/linkedThreadView";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import {
   useProjects,
@@ -104,10 +106,10 @@ function compactElapsed(
 
 function useCaptainDelegatedTasksHistory(
   environmentId: EnvironmentId,
-  threadIds: ReadonlyArray<ThreadId>,
+  captainId: CaptainId | undefined,
   enabled: boolean,
 ) {
-  const key = threadIds.join("\n");
+  const key = captainId ?? "";
   const [request, setRequest] = useState<{ key: string; cursor: string | null } | null>(null);
   const [loadedPages, setLoadedPages] = useState<
     ReadonlyArray<{
@@ -118,10 +120,10 @@ function useCaptainDelegatedTasksHistory(
   >([]);
   const cursor = request?.key === key ? request.cursor : null;
   const query = useEnvironmentQuery(
-    enabled && threadIds.length > 0
+    enabled && captainId !== undefined
       ? serverEnvironment.captainsDelegatedTasksPage({
           environmentId,
-          input: { threadIds, cursor, limit: 100 },
+          input: { captainId, cursor, limit: 100 },
         })
       : null,
   );
@@ -138,6 +140,7 @@ function useCaptainDelegatedTasksHistory(
     ],
     hasMore: query.data?.hasMore === true && query.data.nextCursor !== null,
     isPending: query.isPending,
+    isFirstPagePending: query.isPending && cursor === null,
     loadMore,
     incomplete:
       query.error !== null || (query.data?.hasMore === true && query.data.nextCursor === null),
@@ -374,23 +377,26 @@ function RemoteTaskCard({
   const gt = useGT();
   const messages = useMessages();
   const child = row.task.remoteChild;
-  if (!child) return null;
   const title = row.title ?? gt("Subagent");
+  const opener = useLinkedThreadOpener(
+    parent,
+    child === undefined
+      ? undefined
+      : {
+          environmentId: child.environmentId,
+          threadId: child.threadId,
+          label: child.label,
+        },
+    title,
+  );
+  if (!child) return null;
   return (
     <TaskCardLayout
       status={row.status}
       title={title}
       elapsed={compactElapsed(row.activityAtMs, nowMs, messages)}
       detail={row.detail}
-      onOpen={() =>
-        useRightPanelStore.getState().openLinkedThread(parent, {
-          viaEnvironmentId: parent.environmentId,
-          environmentId: child.environmentId,
-          threadId: child.threadId,
-          label: child.label,
-          title,
-        })
-      }
+      onOpen={() => opener?.open("primary")}
     />
   );
 }
@@ -615,13 +621,9 @@ export function CaptainTasksDrawer({
   const historySupported =
     serverConfigs.get(threadRef.environmentId)?.environment.capabilities
       .captainDelegatedTaskHistory === true;
-  const captainConversationIds =
-    conversationIdsKey === ""
-      ? []
-      : conversationIdsKey.split("\n").map((threadId) => ThreadId.make(threadId));
   const history = useCaptainDelegatedTasksHistory(
     threadRef.environmentId,
-    captainConversationIds,
+    captain?.id,
     historySupported && captain !== undefined,
   );
   if (captain === undefined) {
@@ -806,9 +808,15 @@ export function CaptainTasksDrawer({
         ) : null}
         {tab === "all" ? (
           visibleRows.length === 0 ? (
-            <DrawerEmpty>
-              <T>No delegated tasks yet.</T>
-            </DrawerEmpty>
+            history.isFirstPagePending ? (
+              <DrawerEmpty>
+                <T>Loading delegated tasks…</T>
+              </DrawerEmpty>
+            ) : historyIncomplete ? null : (
+              <DrawerEmpty>
+                <T>No delegated tasks yet.</T>
+              </DrawerEmpty>
+            )
           ) : (
             <div className="flex flex-col gap-3">
               {groups.map((group) => {
