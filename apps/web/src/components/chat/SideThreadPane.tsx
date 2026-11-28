@@ -52,6 +52,7 @@ export default function SideThreadPane(props: {
   readonly parentRef: ScopedThreadRef;
   readonly surface: ThreadSurface;
   readonly parentPanel: SideChatParentPanel;
+  readonly headerActionsHost?: HTMLElement | null | undefined;
   readonly onClose: () => void;
 }) {
   const { parentRef, surface } = props;
@@ -227,6 +228,7 @@ export default function SideThreadPane(props: {
               threadId={threadId}
               routeKind="server"
               embedded={props.parentPanel}
+              embeddedHeaderActionsHost={props.headerActionsHost}
             />
           </ComposerHandleContext>
         </BackgroundThreadContext>

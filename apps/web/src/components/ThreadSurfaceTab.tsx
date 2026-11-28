@@ -719,6 +719,7 @@ function ThreadSurfaceContent({
   const shortcutLabels = useTerminalShortcutLabels();
   const shell = context.serverThread;
   const isDuetShell = useDuetShell();
+  const [sideThreadActionsHost, setSideThreadActionsHost] = useState<HTMLDivElement | null>(null);
   const captainsQuery = useCaptains(
     isDuetShell && isCaptainThreadId(threadRef.threadId) ? threadRef.environmentId : null,
   );
@@ -743,6 +744,7 @@ function ThreadSurfaceContent({
         </Suspense>
       );
     case "thread": {
+      const hasTaskHeader = isDuetShell && isCaptainThreadId(threadRef.threadId);
       // Not lazy: revealing a suspended tiptap editor tears down its view and crashes the composer.
       const pane = (
         <SideThreadPane
@@ -750,15 +752,17 @@ function ThreadSurfaceContent({
           parentRef={threadRef}
           surface={surface}
           parentPanel={sideChatParentPanel}
+          headerActionsHost={hasTaskHeader ? sideThreadActionsHost : undefined}
           onClose={() => void closeThreadSurface(threadRef, surface.id)}
         />
       );
-      if (!isDuetShell || !isCaptainThreadId(threadRef.threadId)) return pane;
+      if (!hasTaskHeader) return pane;
       return (
         <DuetTaskDrawerHeader
           parentThreadRef={threadRef}
           childThreadId={surface.threadId}
           channelName={captain?.name ?? null}
+          actionsRef={setSideThreadActionsHost}
           onBack={() => void closeThreadSurface(threadRef, surface.id)}
           onClose={() => void closeThreadSurface(threadRef, surface.id)}
         >

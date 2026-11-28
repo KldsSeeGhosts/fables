@@ -4,7 +4,7 @@ import type { ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT, T } from "gt-react";
 import { ChevronLeftIcon, EllipsisVerticalIcon, XIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 import { isElectron } from "../../env";
 import { useLayoutPane } from "../../layout/layoutPaneContext";
@@ -37,6 +37,7 @@ export function DuetTaskDrawerHeader({
   parentThreadRef,
   childThreadId,
   channelName,
+  actionsRef,
   onBack,
   onClose,
   children,
@@ -44,6 +45,7 @@ export function DuetTaskDrawerHeader({
   readonly parentThreadRef: ScopedThreadRef;
   readonly childThreadId: ThreadId;
   readonly channelName: string | null;
+  readonly actionsRef?: Ref<HTMLDivElement>;
   readonly onBack: () => void;
   readonly onClose: () => void;
   readonly children: ReactNode;
@@ -96,6 +98,7 @@ export function DuetTaskDrawerHeader({
         </div>
         <div className="flex shrink-0 items-center gap-0.5 [-webkit-app-region:no-drag]">
           {addSurfaceButton}
+          {actionsRef ? <div ref={actionsRef} className="flex empty:hidden" /> : null}
           <Menu>
             <MenuTrigger
               render={

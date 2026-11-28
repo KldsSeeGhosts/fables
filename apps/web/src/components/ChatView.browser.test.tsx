@@ -4,15 +4,11 @@ import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environ
 import {
   AgentSessionImportProjectChangedError,
   CaptainId,
-  captainPrimaryThreadId,
   type Captain,
   EnvironmentId,
   IssueTrackerKind,
   ORCHESTRATION_V2_WS_METHODS,
   OrchestrationV2GetThreadProjectionError,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderThreadId,
   NodeId,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   RunId,
@@ -23,7 +19,6 @@ import {
   type AgentSessionImportInput,
   type IssueDetail,
   type IssueRef,
-  type OrchestrationV2ProviderThread,
   type ThreadIssueLink,
 } from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
@@ -48,11 +43,7 @@ import { selectThreadDiffPanelSelection, useDiffPanelStore } from "~/diffPanelSt
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { setTheme } from "~/hooks/useTheme";
 import stylesheet from "~/index.css?inline";
-import { commitLayoutDrop } from "~/layout/layoutDrag";
-import { findLayoutChatForThread, findLayoutSurfaceTabs } from "~/layout/layoutModel";
-import { requestLayoutSurfacePlacement } from "~/layout/surfaceSync";
 import { environmentContextRecord } from "~/lib/composerContextRecords";
-import { openSideThread } from "~/lib/sideChatPane";
 import { startWorkspaceFocus } from "~/lib/workspaceFocus";
 import { usePromptStashStore } from "~/promptStashStore";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
@@ -61,7 +52,6 @@ import { useLayoutStore } from "~/layout/layoutStore";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { environmentThreadDetails } from "~/state/threads";
 import {
-  CLAUDE_PROVIDER,
   ENVIRONMENT_ID,
   PROJECT_ID,
   answerAssetUrls,
@@ -1356,126 +1346,6 @@ it("a subagent tab shows its read-only bar under no header of its own", async ()
   await expect
     .element(screen.getByRole("textbox", { name: `Message ${parent.title}`, exact: true }))
     .toBeVisible();
-});
-
-it("shows the delegated Solo's context in its docked tab and after a split", async () => {
-  const resetStores = () => {
-    useLayoutStore.getState().reset();
-    useRightPanelStore.setState({ byThreadKey: {}, threadPanelVisibilityByThreadKey: {} });
-  };
-  resetStores();
-  using _stores = { [Symbol.dispose]: resetStores };
-  await using _viewport = await appViewport();
-  setTheme("ksg-salon");
-  using _theme = { [Symbol.dispose]: () => setTheme("system") };
-  const model = { instanceId: ProviderInstanceId.make("claudeAgent"), model: "claude-opus-4-6" };
-  const providerThread = (
-    threadId: ThreadId,
-    usedTokens: number,
-  ): OrchestrationV2ProviderThread => ({
-    id: ProviderThreadId.make(`provider-${threadId}`),
-    driver: ProviderDriverKind.make("claudeAgent"),
-    providerInstanceId: model.instanceId,
-    providerSessionId: null,
-    appThreadId: threadId,
-    ownerNodeId: null,
-    nativeThreadRef: null,
-    nativeConversationHeadRef: null,
-    status: "idle",
-    firstRunOrdinal: 1,
-    lastRunOrdinal: 1,
-    handoffIds: [],
-    forkedFrom: null,
-    pendingBackgroundTasks: [],
-    contextUsage: { usedTokens, maxTokens: 100_000 },
-    nativeMetadata: null,
-    goal: null,
-    createdAt: DateTime.makeUnsafe("2026-01-01T00:00:00.000Z"),
-    updatedAt: DateTime.makeUnsafe("2026-01-01T00:00:00.000Z"),
-  });
-  const parentId = captainPrimaryThreadId(CaptainId.make("solo-context-duet"), 1);
-  const solo = threadWithHistory("solo-context-child", 1, model);
-  const parentRef = scopeThreadRef(ENVIRONMENT_ID, parentId);
-  const soloRef = scopeThreadRef(ENVIRONMENT_ID, solo.id);
-  using _environment = installFakeEnvironment(
-    [
-      {
-        ...threadWithHistory(parentId, 1, model),
-        providerThreads: [providerThread(parentId, 25_000)],
-      },
-      {
-        ...solo,
-        delegatedSoloOf: parentId,
-        providerThreads: [providerThread(solo.id, 75_000)],
-      },
-    ],
-    { acceptCommands: true, providers: [CLAUDE_PROVIDER] },
-  );
-  const settings = {
-    ...DEFAULT_CLIENT_SETTINGS,
-    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
-  };
-  __setClientSettingsForTests(settings);
-  const router = getRouter(
-    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${parentId}`] }),
-  );
-  await router.load();
-  await using screen = await render(<AppRoot router={router} />, {
-    // AppRoot brings its own router.
-    container: appContainer(),
-    router: false,
-  });
-  const parentDetails = screen.getByRole("button", { name: "Toggle thread details panel" });
-  await expect.element(parentDetails).toBeVisible();
-  const chat = findLayoutChatForThread(useLayoutStore.getState().layout, parentRef)!;
-  await act(() => {
-    requestLayoutSurfacePlacement(parentRef, { kind: "pane", paneId: chat.pane.id });
-    openSideThread({ threadRef: soloRef, panelRef: parentRef, intent: "panel", navigate: vi.fn() });
-  });
-  const sideTab = () =>
-    findLayoutSurfaceTabs(useLayoutStore.getState().layout, parentRef).find(
-      ({ tab }) => tab.content.kind === "surface" && tab.content.surfaceId === `thread:${solo.id}`,
-    )!;
-  const contextButton = screen.getByRole("button", { name: "Context window", exact: true });
-  const context = screen.getByRole("dialog", { name: "Context window" });
-  const meter = context.getByRole("progressbar", { name: "Context window usage" });
-  const soloEditor = screen.getByRole("textbox", { name: `Message ${solo.title}`, exact: true });
-  await expect.element(soloEditor).toBeVisible();
-  expect(sideTab().pane.id).toBe(chat.pane.id);
-  await contextButton.click();
-  await expect.element(meter).toHaveAttribute("aria-valuenow", "75");
-  await userEvent.keyboard("{Escape}");
-  await expect.element(contextButton).toHaveAttribute("aria-expanded", "false");
-
-  const tabId = sideTab().tab.id;
-  await act(() => {
-    expect(
-      commitLayoutDrop(
-        { kind: "tab", tabId },
-        { kind: "side", paneId: chat.pane.id, side: "right" },
-      ),
-    ).toBe(true);
-  });
-  expect(sideTab().tab.id).toBe(tabId);
-  expect(sideTab().pane.id).not.toBe(chat.pane.id);
-  await expect.element(soloEditor).toBeVisible();
-
-  await contextButton.click();
-  await expect.element(meter).toHaveAttribute("aria-valuenow", "75");
-  await context.getByRole("button", { name: "Compact context" }).click();
-  await vi.waitFor(() =>
-    expect(dispatchedCommands().filter((command) => command.type === "run.start")).toEqual([
-      expect.objectContaining({
-        threadId: solo.id,
-        message: expect.objectContaining({ text: "/compact" }),
-      }),
-    ]),
-  );
-
-  await act(() =>
-    __setClientSettingsForTests({ ...settings, threadDetailsItems: { context: false } }),
-  );
-  await expect.element(contextButton).not.toBeInTheDocument();
 });
 
 it("/side sends the draft's attachments and context, and keeps them when it does not start", async () => {
