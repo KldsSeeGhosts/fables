@@ -825,7 +825,7 @@ it("uses an already connected remote child shell for live approval state", async
         prompt: "Remote approval",
         title: "Remote approval",
         model: null,
-        status: "completed",
+        status: "failed",
         result: null,
         startedAt: at("2026-11-24T09:00:00.000Z"),
         completedAt: at("2026-11-24T10:00:00.000Z"),
@@ -870,9 +870,9 @@ it("uses an already connected remote child shell for live approval state", async
     />,
   );
   await expect.element(screen.getByText("Needs you", { exact: true })).toBeVisible();
-  expect(screen.getByRole("button", { name: /Remote approval/ }).element().textContent).toContain(
-    "Needs approval",
-  );
+  const rowText = screen.getByRole("button", { name: /Remote approval/ }).element().textContent;
+  expect(rowText).toContain("Needs approval");
+  expect(rowText).not.toContain("Failed");
 });
 
 it("keeps Solo history available in an empty current Duet lineage", async () => {

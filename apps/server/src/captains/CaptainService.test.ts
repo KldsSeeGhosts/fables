@@ -1344,7 +1344,7 @@ it.effect("pages delegated tasks only across the Duet's own conversations", () =
       yield* insert("newest", captain.primaryThreadId, "2026-11-24T11:00:00.000Z");
 
       const first = yield* service.delegatedTasksPage({
-        threadIds: [next.primaryThreadId, captain.primaryThreadId],
+        captainId: captain.id,
         cursor: null,
         limit: 2,
       });
@@ -1355,7 +1355,7 @@ it.effect("pages delegated tasks only across the Duet's own conversations", () =
       assert.isTrue(first.hasMore);
       assert.isNotNull(first.nextCursor);
       const second = yield* service.delegatedTasksPage({
-        threadIds: [next.primaryThreadId, captain.primaryThreadId],
+        captainId: captain.id,
         cursor: first.nextCursor,
         limit: 2,
       });
@@ -1369,12 +1369,35 @@ it.effect("pages delegated tasks only across the Duet's own conversations", () =
 
       const foreign = yield* Effect.flip(
         service.delegatedTasksPage({
-          threadIds: [next.primaryThreadId, ThreadId.make("foreign")],
+          captainId: CaptainId.make("foreign"),
           cursor: null,
           limit: 2,
         }),
       );
-      assert.equal(foreign.code, "invalid_request");
+      assert.equal(foreign.code, "not_found");
+
+      let centennial = yield* service.create({
+        ...input,
+        captainId: CaptainId.make("centennial"),
+      });
+      const firstCentennialThreadId = centennial.primaryThreadId;
+      for (let index = 0; index < 100; index++) {
+        centennial = yield* service.resetConversation({
+          captainId: centennial.id,
+          expectedThreadId: centennial.primaryThreadId,
+        });
+      }
+      yield* insert("earliest-linked", firstCentennialThreadId, "2026-11-24T08:00:00.000Z");
+      const deep = yield* service.delegatedTasksPage({
+        captainId: centennial.id,
+        cursor: null,
+        limit: 10,
+      });
+      assert.deepStrictEqual(
+        deep.subagents.map((task) => task.title),
+        ["earliest-linked"],
+      );
+      assert.equal(deep.subagents[0]?.remoteChild?.threadId, "remote-earliest-linked");
     }).pipe(Effect.provide(layer));
   }),
 );

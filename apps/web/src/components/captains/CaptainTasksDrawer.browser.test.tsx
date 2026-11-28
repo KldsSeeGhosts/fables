@@ -21,6 +21,7 @@ import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
+import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
 import { makeThreadFixture } from "../../test-fixtures";
 
 const state = vi.hoisted(() => ({
@@ -46,6 +47,10 @@ const state = vi.hoisted(() => ({
     hasMore: boolean;
   },
   historyCursors: [] as Array<string | null>,
+  historyInputs: [] as unknown[],
+  historyPending: false,
+  environments: {} as Record<string, { label: string; connection: { phase: string } }>,
+  linkedEnvironments: new Map<string, string>(),
 }));
 
 vi.mock(import("../../hooks/useDuetShell"), () => ({ useDuetShell: () => state.duetShell }));
@@ -85,6 +90,17 @@ vi.mock(import("../../state/entities"), async (importOriginal) => ({
     ])) as never,
 }));
 
+vi.mock(import("../../state/environments"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useEnvironment: ((id: string | null) =>
+    id === null ? null : (state.environments[id] ?? null)) as never,
+}));
+
+vi.mock(import("../../state/peerLinks"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useLinkedEnvironments: (() => state.linkedEnvironments) as never,
+}));
+
 vi.mock(import("../../state/query"), async (importOriginal) => ({
   ...(await importOriginal()),
   useEnvironmentQuery: ((atom: unknown) => {
@@ -99,10 +115,12 @@ vi.mock(import("../../state/query"), async (importOriginal) => ({
     if (historyInput !== null) {
       state.historyCursors.push(historyInput.cursor);
       return {
-        data: state.historyPages[historyInput.cursor ?? "first"] ?? state.emptyHistoryPage,
+        data: state.historyPending
+          ? null
+          : (state.historyPages[historyInput.cursor ?? "first"] ?? state.emptyHistoryPage),
         error: null,
         failure: null,
-        isPending: false,
+        isPending: state.historyPending,
         refresh: () => {},
       };
     }
@@ -132,7 +150,10 @@ vi.mock(import("../../state/server"), async (importOriginal) => {
       setScheduledTaskEnabled: command(state.setEnabled),
       deleteScheduledTask: command(state.deleteTask),
       upsertScheduledTask: command(vi.fn()),
-      captainsDelegatedTasksPage: ({ input }: { input: unknown }) => ({ historyInput: input }),
+      captainsDelegatedTasksPage: ({ input }: { input: unknown }) => {
+        state.historyInputs.push(input);
+        return { historyInput: input };
+      },
     } as never,
   };
 });
@@ -223,6 +244,27 @@ function delegatedTask(
   };
 }
 
+function remoteHistoryTask(
+  title = "Paged remote Solo",
+  remoteThreadId = ThreadId.make("remote-solo"),
+): OrchestrationV2Subagent {
+  const now = DateTime.makeUnsafe("2100-01-01T00:00:00.000Z");
+  return {
+    ...delegatedTask("completed", "Remote result"),
+    id: NodeId.make(`remote-${title}`),
+    childThreadId: null,
+    title,
+    remoteChild: {
+      environmentId: EnvironmentId.make("remote-env"),
+      threadId: remoteThreadId,
+      label: "Remote VM",
+    },
+    startedAt: now,
+    completedAt: now,
+    updatedAt: now,
+  };
+}
+
 function routine(
   id: string,
   title: string,
@@ -258,6 +300,11 @@ function resetState() {
   state.historySupported = true;
   state.historyPages = {};
   state.historyCursors = [];
+  state.historyInputs = [];
+  state.historyPending = false;
+  state.environments = {};
+  state.linkedEnvironments = new Map();
+  useRightPanelStore.setState(useRightPanelStore.getInitialState());
   state.captains = { captains: [captain], documents: [], memories: [] };
   state.parent = makeThreadFixture({
     id: captain.primaryThreadId,
@@ -526,21 +573,9 @@ it("pages earlier-conversation remote delegation history into All", async () => 
     title: "Maria",
   });
   state.subagents = [];
-  const now = DateTime.makeUnsafe("2100-01-01T00:00:00.000Z");
   const remoteTask = {
-    ...delegatedTask("completed", "Remote result"),
-    id: NodeId.make("paged-remote"),
+    ...remoteHistoryTask(),
     threadId: captain.primaryThreadId,
-    childThreadId: null,
-    title: "Paged remote Solo",
-    remoteChild: {
-      environmentId: EnvironmentId.make("remote-env"),
-      threadId: ThreadId.make("remote-solo"),
-      label: "Remote VM",
-    },
-    startedAt: now,
-    completedAt: now,
-    updatedAt: now,
   } satisfies OrchestrationV2Subagent;
   state.historyPages = {
     first: { subagents: [], nextCursor: "cursor-2", hasMore: true },
@@ -559,6 +594,73 @@ it("pages earlier-conversation remote delegation history into All", async () => 
   await expect.element(screen.getByText("Paged remote Solo", { exact: true })).toBeVisible();
   expect(state.historyCursors).toContain(null);
   expect(state.historyCursors).toContain("cursor-2");
+});
+
+it("opens a directly paired historical linked Solo on its environment without a server link", async () => {
+  resetState();
+  state.children = [];
+  state.environments = {
+    "remote-env": { label: "Remote VM", connection: { phase: "connected" } },
+  };
+  state.linkedEnvironments = new Map();
+  state.historyPages = {
+    first: { subagents: [remoteHistoryTask()], nextCursor: null, hasMore: false },
+  };
+  await using screen = await render(
+    <CaptainTasksDrawer threadRef={threadRef} onClose={() => {}} />,
+    { router: "/environment/captain%3Amaria%3A0" },
+  );
+
+  await screen.getByRole("tab", { name: "All" }).click();
+  await screen.getByRole("button", { name: /Thursday/ }).click();
+  await screen.getByRole("button", { name: /Paged remote Solo/ }).click();
+
+  await vi.waitFor(() =>
+    expect(screen.router?.state.location.pathname).toBe("/remote-env/remote-solo"),
+  );
+  expect(state.linkedEnvironments.size).toBe(0);
+  expect(state.historyInputs[0]).toMatchObject({ captainId: captain.id, cursor: null });
+});
+
+it("reads a historical linked Solo through the delegating environment when there is no direct pairing", async () => {
+  resetState();
+  state.children = [];
+  state.environments = {};
+  state.linkedEnvironments = new Map([["remote-env", "Remote VM"]]);
+  state.historyPages = {
+    first: { subagents: [remoteHistoryTask()], nextCursor: null, hasMore: false },
+  };
+  await using screen = await render(
+    <CaptainTasksDrawer threadRef={threadRef} onClose={() => {}} />,
+  );
+
+  await screen.getByRole("tab", { name: "All" }).click();
+  await screen.getByRole("button", { name: /Thursday/ }).click();
+  await screen.getByRole("button", { name: /Paged remote Solo/ }).click();
+
+  const panel = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef);
+  expect(panel.surfaces[0]).toMatchObject({
+    kind: "linked-thread",
+    viaEnvironmentId: environmentId,
+    environmentId: "remote-env",
+    threadId: "remote-solo",
+  });
+});
+
+it("shows a first-page loading state in All instead of calling history empty", async () => {
+  resetState();
+  state.children = [];
+  state.historyPending = true;
+  await using screen = await render(
+    <CaptainTasksDrawer threadRef={threadRef} onClose={() => {}} />,
+  );
+
+  await screen.getByRole("tab", { name: "All" }).click();
+
+  await expect.element(screen.getByText("Loading delegated tasks…")).toBeVisible();
+  await expect
+    .element(screen.getByText("No delegated tasks yet.", { exact: true }))
+    .not.toBeInTheDocument();
 });
 
 it("marks delegated history incomplete when the server cannot page it", async () => {
