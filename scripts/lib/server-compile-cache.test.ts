@@ -6,6 +6,19 @@ import * as NodeURL from "node:url";
 import { expect, it } from "vite-plus/test";
 import { cacheKey, seedPreparedCache } from "./server-compile-cache.ts";
 
+const fixtureRoots = {
+  cli: "binCli-fixture.mjs",
+  desktop: "server-desktop.mjs",
+  server: "server-fixture.mjs",
+};
+
+function writeCacheRoots(dist: string, roots = fixtureRoots) {
+  NodeFS.writeFileSync(
+    NodePath.join(dist, "server-compile-cache-roots.json"),
+    JSON.stringify(roots),
+  );
+}
+
 it.each([
   { platform: "freebsd", hostArch: "x64", arch: 1, reason: "unsupported target freebsd" },
   { platform: "linux", hostArch: "x64", arch: 3, reason: "unexecutable target linux/arm64" },
@@ -59,8 +72,18 @@ it.each([
     const helper = NodePath.join(archive, "apps/desktop/dist-electron/serverCompileCache.cjs");
     NodeFS.mkdirSync(dist, { recursive: true });
     NodeFS.mkdirSync(NodePath.dirname(helper), { recursive: true });
-    NodeFS.writeFileSync(NodePath.join(dist, "binCli-fixture.mjs"), "export const answer = 42;");
-    NodeFS.writeFileSync(NodePath.join(dist, "server-fixture.mjs"), "export const answer = 43;");
+    writeCacheRoots(dist);
+    NodeFS.writeFileSync(NodePath.join(dist, fixtureRoots.cli), "export const answer = 42;");
+    NodeFS.writeFileSync(
+      NodePath.join(dist, fixtureRoots.desktop),
+      "export { answer } from './server-shared.mjs';",
+    );
+    NodeFS.writeFileSync(NodePath.join(dist, "server-shared.mjs"), "export const answer = 43;");
+    NodeFS.writeFileSync(NodePath.join(dist, fixtureRoots.server), "export const answer = 44;");
+    NodeFS.writeFileSync(
+      NodePath.join(dist, "server-unrelated.mjs"),
+      "throw Error('Unexpected import');",
+    );
     NodeFS.writeFileSync(
       helper,
       `module.exports = require(${JSON.stringify(NodeURL.fileURLToPath(new URL("./server-compile-cache.ts", import.meta.url)))});`,
@@ -104,7 +127,15 @@ it.each([
         file: expect.stringMatching(/^[a-f0-9]{8}$/),
       },
       {
+        module: "app.asar/apps/server/dist/server-desktop.mjs",
+        file: expect.stringMatching(/^[a-f0-9]{8}$/),
+      },
+      {
         module: "app.asar/apps/server/dist/server-fixture.mjs",
+        file: expect.stringMatching(/^[a-f0-9]{8}$/),
+      },
+      {
+        module: "app.asar/apps/server/dist/server-shared.mjs",
         file: expect.stringMatching(/^[a-f0-9]{8}$/),
       },
     ]);
