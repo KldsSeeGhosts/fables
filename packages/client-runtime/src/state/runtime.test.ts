@@ -1382,6 +1382,31 @@ describe("environment query lifecycle", () => {
     }),
   );
 
+  it.effect("keeps fresh cached values inside their caller cache scope", () =>
+    Effect.gen(function* () {
+      let contents = "before reset";
+      let fetches = 0;
+      const harness = yield* makeEnvironmentQueryHarness(
+        Effect.sync(() => {
+          fetches += 1;
+          return contents;
+        }),
+      );
+      const registry = AtomRegistry.make();
+      yield* Effect.addFinalizer(() => Effect.sync(() => registry.dispose()));
+      const target = { environmentId: QUERY_ENVIRONMENT.environmentId, input: undefined };
+      const beforeReset = harness.family(target, { cacheScope: "captain:maria:0" });
+      const afterReset = harness.family(target, { cacheScope: "captain:maria:1" });
+
+      registry.mount(beforeReset);
+      expect(yield* readEnvironmentQuery(registry, beforeReset)).toBe("before reset");
+      contents = "after reset";
+      registry.mount(afterReset);
+      expect(yield* readEnvironmentQuery(registry, afterReset)).toBe("after reset");
+      expect(fetches).toBe(2);
+    }),
+  );
+
   it.effect("refetches a stale query on remount while another view keeps the cache live", () =>
     Effect.gen(function* () {
       let now = 0;

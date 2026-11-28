@@ -107,9 +107,10 @@ function compactElapsed(
 function useCaptainDelegatedTasksHistory(
   environmentId: EnvironmentId,
   captainId: CaptainId | undefined,
+  historyScope: ThreadId | undefined,
   enabled: boolean,
 ) {
-  const key = captainId ?? "";
+  const key = JSON.stringify([captainId ?? null, historyScope ?? null]);
   const [request, setRequest] = useState<{ key: string; cursor: string | null } | null>(null);
   const [loadedPages, setLoadedPages] = useState<
     ReadonlyArray<{
@@ -121,10 +122,13 @@ function useCaptainDelegatedTasksHistory(
   const cursor = request?.key === key ? request.cursor : null;
   const query = useEnvironmentQuery(
     enabled && captainId !== undefined
-      ? serverEnvironment.captainsDelegatedTasksPage({
-          environmentId,
-          input: { captainId, cursor, limit: 100 },
-        })
+      ? serverEnvironment.captainsDelegatedTasksPage(
+          {
+            environmentId,
+            input: { captainId, cursor, limit: 100 },
+          },
+          { cacheScope: historyScope },
+        )
       : null,
   );
   const loadMore = () => {
@@ -140,7 +144,7 @@ function useCaptainDelegatedTasksHistory(
     ],
     hasMore: query.data?.hasMore === true && query.data.nextCursor !== null,
     isPending: query.isPending,
-    isFirstPagePending: query.isPending && cursor === null,
+    isFirstPagePending: query.isPending && query.data === null && cursor === null,
     loadMore,
     incomplete:
       query.error !== null || (query.data?.hasMore === true && query.data.nextCursor === null),
@@ -624,6 +628,7 @@ export function CaptainTasksDrawer({
   const history = useCaptainDelegatedTasksHistory(
     threadRef.environmentId,
     captain?.id,
+    captain?.primaryThreadId,
     historySupported && captain !== undefined,
   );
   if (captain === undefined) {
@@ -785,9 +790,15 @@ export function CaptainTasksDrawer({
         ) : null}
         {tab === "today" ? (
           visibleRows.length === 0 ? (
-            <DrawerEmpty>
-              <T>No recent tasks.</T>
-            </DrawerEmpty>
+            history.isFirstPagePending ? (
+              <DrawerEmpty>
+                <T>Loading delegated tasks…</T>
+              </DrawerEmpty>
+            ) : (
+              <DrawerEmpty>
+                <T>No recent tasks.</T>
+              </DrawerEmpty>
+            )
           ) : (
             <ul className="flex flex-col gap-[18px]">
               {visibleRows.map((row) => (
@@ -808,11 +819,11 @@ export function CaptainTasksDrawer({
         ) : null}
         {tab === "all" ? (
           visibleRows.length === 0 ? (
-            history.isFirstPagePending ? (
+            history.isPending ? (
               <DrawerEmpty>
                 <T>Loading delegated tasks…</T>
               </DrawerEmpty>
-            ) : historyIncomplete ? null : (
+            ) : historyIncomplete || history.hasMore ? null : (
               <DrawerEmpty>
                 <T>No delegated tasks yet.</T>
               </DrawerEmpty>

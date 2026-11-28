@@ -543,12 +543,31 @@ function environmentRpcKey<Input>(target: {
 function parseEnvironmentRpcKey<Input>(key: string): {
   readonly environmentId: EnvironmentIdType;
   readonly input: Input;
+  readonly cacheScope: string | undefined;
 } {
-  const decoded = JSON.parse(key) as [EnvironmentIdType, Input];
+  const decoded = JSON.parse(key) as [EnvironmentIdType, Input, string | undefined];
   return {
     environmentId: EnvironmentId.make(decoded[0]),
     input: decoded[1],
+    cacheScope: decoded[2],
   };
+}
+
+function environmentRpcQueryKey<Input>(
+  target: {
+    readonly environmentId: EnvironmentIdType;
+    readonly input: Input;
+  },
+  cacheScope: string | undefined,
+): string {
+  return cacheScope === undefined
+    ? environmentRpcKey(target)
+    : JSON.stringify([target.environmentId, target.input, cacheScope]);
+}
+
+export interface EnvironmentQueryScope {
+  readonly mountScope?: string | undefined;
+  readonly cacheScope?: string | undefined;
 }
 
 function runInEnvironment<A, E, R>(
@@ -763,7 +782,7 @@ export function createEnvironmentQueryAtomFamily<R, ER, Input, A, E>(
   >,
 ): (
   target: { readonly environmentId: EnvironmentIdType; readonly input: Input },
-  mountScope?: string,
+  scope?: string | EnvironmentQueryScope,
 ) => Atom.Atom<AsyncResult.AsyncResult<A, E | ER | Error>> {
   const connectionAtom = environmentConnectionAtoms(runtime);
   // `Atom.family` holds members weakly and the mounted layer has no TTL, so each member lives
@@ -879,7 +898,10 @@ export function createEnvironmentQueryAtomFamily<R, ER, Input, A, E>(
               );
         if (!options.persistence) return answer();
         const persistence = options.persistence;
-        const cacheKey = queryPersistenceKey(options.label, target.input);
+        const cacheKey = queryPersistenceKey(
+          options.label,
+          target.cacheScope === undefined ? target.input : [target.input, target.cacheScope],
+        );
         const previous = Option.flatMap(
           get.self<AsyncResult.AsyncResult<A, unknown>>(),
           AsyncResult.value,
@@ -920,8 +942,10 @@ export function createEnvironmentQueryAtomFamily<R, ER, Input, A, E>(
   });
   type QueryAtom = ReturnType<typeof cacheFamily>;
   const membersByCache = new WeakMap<QueryAtom, Map<string | undefined, QueryAtom>>();
-  return (target, mountScope) => {
-    const key = environmentRpcKey(target);
+  return (target, scope) => {
+    const mountScope = typeof scope === "string" ? scope : scope?.mountScope;
+    const cacheScope = typeof scope === "string" ? undefined : scope?.cacheScope;
+    const key = environmentRpcQueryKey(target, cacheScope);
     const cache = cacheFamily(key);
     let members = membersByCache.get(cache);
     if (members === undefined) {
