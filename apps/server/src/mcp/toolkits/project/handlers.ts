@@ -229,15 +229,24 @@ const withSavedProjectSettingsAfterCreate = withSavedProjectSettings.pipe(
   Effect.orElseSucceed(() => (project: ProjectRecord) => project),
 );
 
+type ThreadLaunchParameters = typeof ProjectToolkit.tools.t3_thread_launch.parametersSchema.Type;
+
+const isStandaloneScratch = (input: ThreadLaunchParameters) =>
+  input.scratch === true &&
+  input.projectId === undefined &&
+  input.workspaceStrategy === undefined &&
+  input.delegatedFrom === undefined &&
+  input.workflowRun === undefined;
+
 const launchThread = (requiresChorus: boolean) =>
   McpToolAccess.startsThreads(
-    (input: typeof ProjectToolkit.tools.t3_thread_launch.parametersSchema.Type) => input,
+    (input: ThreadLaunchParameters) => input,
     (input, { runtimeMode, interactionMode, linkOrigin }) =>
       Effect.gen(function* () {
         const scope = yield* McpInvocationContext.McpInvocationContext;
         const context = yield* readCaller();
         const { caller } = context;
-        const chorus = McpInvocationContext.forwardedChorus(scope);
+        const chorus = requiresChorus ? McpInvocationContext.forwardedChorus(scope) : undefined;
         if (
           chorus !== undefined &&
           (input.delegatedFrom?.environmentId !== chorus.environmentId ||
@@ -439,6 +448,7 @@ const launchThread = (requiresChorus: boolean) =>
         // An outside caller that names no workspace follows the new-threads-in-a-worktree
         // default, as the composer does.
         const requestedStrategy =
+          input.scratch !== true &&
           workspaceStrategy === undefined &&
           caller === undefined &&
           project !== undefined &&
@@ -597,7 +607,12 @@ const launchThread = (requiresChorus: boolean) =>
                 }),
               )
             : Effect.void
-      : assertChorusUsesDelegateTask,
+      : (scope, input) =>
+          isStandaloneScratch(input) &&
+          ((input.environmentId !== undefined && McpInvocationContext.chorusOnly(scope)) ||
+            McpInvocationContext.forwardedChorus(scope) !== undefined)
+            ? Effect.void
+            : assertChorusUsesDelegateTask(scope),
   );
 
 export const layer = McpToolAccess.toLayer(ProjectToolkit, {

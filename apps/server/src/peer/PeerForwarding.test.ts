@@ -47,9 +47,11 @@ import * as RemoteDelegation from "./RemoteDelegation.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import { liveThreadShell } from "../mcp/McpToolAccess.testkit.ts";
+import { ProjectToolkit } from "../mcp/toolkits/project/tools.ts";
 import * as PeerForwarding from "./PeerForwarding.ts";
 import * as PeerLinks from "./PeerLinks.ts";
 import * as PeerLinkRequests from "./PeerLinkRequests.ts";
+import * as PeerMcpClient from "./PeerMcpClient.ts";
 import { descriptorOf, layerLinkingEnvironment, linkTo, servePeer } from "./PeerLinks.testkit.ts";
 
 const laptop = descriptorOf("environment-laptop", "Laptop");
@@ -201,6 +203,7 @@ const boxProjects = (seen: Ref.Ref<Seen>) =>
                 title: id === boxScratch ? "No project" : "t3code",
                 workspaceRoot: id === boxScratch ? "/box/scratch" : "/box/t3code",
                 defaultModelSelection: null,
+                ...(id === boxScratch ? { defaultThreadEnvMode: "worktree" as const } : {}),
                 scripts: [],
                 createdAt: "2026-10-18T00:00:00.000Z",
                 updatedAt: "2026-10-18T00:00:00.000Z",
@@ -431,7 +434,12 @@ const makeLaptop = Effect.gen(function* () {
       }),
       Effect.provideService(McpSchema.McpServerClient, mcpClient),
     );
-  return { links: Context.get(linking, PeerLinks.PeerLinks), call, callAsClient };
+  return {
+    links: Context.get(linking, PeerLinks.PeerLinks),
+    peer: Context.get(linking, PeerMcpClient.PeerMcpClient),
+    call,
+    callAsClient,
+  };
 });
 
 const failureOf = (result: McpSchema.CallToolResult) => {
@@ -639,15 +647,38 @@ it.effect("allows Chorus to launch only standalone Scratch threads through a lin
       for (const params of [
         { projectId: boxProject },
         { scratch: true, projectId: boxProject },
+        { scratch: true, workspaceStrategy: { type: "root" } },
         { scratch: true, environmentId: laptop.environmentId },
         {
           scratch: true,
           delegatedFrom: { environmentId: laptop.environmentId, threadId: chorusThread, title },
         },
+        {
+          scratch: true,
+          workflowRun: {
+            environmentId: laptop.environmentId,
+            runId: "workflow-run",
+            workflow: "Work",
+            step: "Launch",
+          },
+        },
       ]) {
         expect(failureOf(yield* launch(params))).toMatchObject({ code: "capability_denied" });
       }
       expect(yield* Ref.get(b.bearers)).toEqual([]);
+
+      const directProject = yield* a.peer
+        .call({
+          environmentId: box.environmentId,
+          tool: "t3_thread_launch",
+          arguments: { projectId: boxProject, title },
+          limits: { runtimeMode: "full-access", interactionMode: "default" },
+          sender: { environmentId: laptop.environmentId, threadId: chorusThread, title: "Chorus" },
+          senderCaptainKind: "chorus",
+          success: ProjectToolkit.tools.t3_thread_launch.successSchema,
+        })
+        .pipe(Effect.flip);
+      expect(directProject).toMatchObject({ code: "capability_denied" });
 
       const result = yield* launch({ scratch: true });
       expect(result.isError, JSON.stringify(result.content)).toBe(false);

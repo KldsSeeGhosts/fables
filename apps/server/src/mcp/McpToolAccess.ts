@@ -308,10 +308,11 @@ export const startsThreads = <P, A, E, R>(
   linked: "stamped" | { readonly refused: string },
   checkCaller?: (
     scope: McpInvocationContext.McpInvocationScope,
+    params: P,
   ) => Effect.Effect<void, OrchestratorMcpFailure>,
 ) => {
   const started = Effect.fn("McpToolAccess.started")(function* (caller: Caller, params: P) {
-    if (checkCaller !== undefined) yield* checkCaller(caller.scope);
+    if (checkCaller !== undefined) yield* checkCaller(caller.scope, params);
     const requested = modes(params);
     return {
       runtimeMode: yield* resolveRuntimeMode(caller.limits.runtimeMode, requested.runtimeMode),
@@ -503,13 +504,14 @@ const routed = Effect.fn("McpToolAccess.routed")(function* <Tools extends Record
     const here = handlers[name] as (
       params: object,
     ) => Effect.Effect<unknown, Tool.Failure<Tools[keyof Tools]>>;
-    handlers[name] = ({ environmentId, ...params }: { readonly environmentId?: EnvironmentId }) =>
+    handlers[name] = (request: { readonly environmentId?: EnvironmentId }) =>
       Effect.gen(function* () {
+        const { environmentId, ...params } = request;
         const scope = yield* McpInvocationContext.McpInvocationContext;
         const target = PeerForwarding.remoteTarget(scope, environmentId);
         if (target === undefined) return yield* here(params);
         if (scope.linkedEnvironments === false) return yield* PeerForwarding.linkedEnvironmentsOff;
-        yield* (remote as RemoteCheck<typeof params>)(params);
+        yield* (remote as RemoteCheck<typeof request>)(request);
         if (Option.isNone(forwarding)) return yield* linksUnavailable;
         const result = yield* forwarding.value.call(scope, tool, target, {
           ...params,
