@@ -184,6 +184,11 @@ function chatFor(id: string): LayoutTabContent {
   };
 }
 
+function autoKeptDuetSourceOf(state: LayoutState, tabId: string): true | undefined {
+  const tab = findLayoutTab(state, (candidate) => candidate.id === tabId)?.tab;
+  return (tab as (LayoutTab & { autoKeptDuetSource?: true }) | undefined)?.autoKeptDuetSource;
+}
+
 function tabContents(state: LayoutState) {
   return state.workspaces.map((workspace) =>
     workspace.columns
@@ -840,7 +845,17 @@ describe("replaceFocusedLayoutContent", () => {
     expect(shapeOf(replaced)).toEqual([[[["A", "~B!"]]]]);
   });
 
-  it("keeps passive Duet browsing to one preview through regular threads", () => {
+  it("keeps the current passive Duet through a regular detour beside a deliberately kept Duet", () => {
+    const state = layoutOf([[["captain:alpha:0", "~captain:beta:0!"]]]);
+
+    const replaced = replaceFocusedLayoutContent(state, chatOf("storage"));
+
+    expect(shapeOf(replaced)).toEqual([[[["captain:alpha:0", "captain:beta:0", "~storage!"]]]]);
+    expect(autoKeptDuetSourceOf(replaced, "captain:alpha:0")).toBeUndefined();
+    expect(autoKeptDuetSourceOf(replaced, "captain:beta:0")).toBe(true);
+  });
+
+  it("does not treat a deliberately kept Duet as the pane's automatic source", () => {
     let state = layoutOf([[["captain:alpha:0!"]]]);
     for (const content of [
       chatOf("storage"),
@@ -851,10 +866,14 @@ describe("replaceFocusedLayoutContent", () => {
       state = replaceFocusedLayoutContent(state, content);
     }
 
-    expect(shapeOf(state)).toEqual([[[["captain:alpha:0", "~captain:gamma:0!"]]]]);
+    expect(shapeOf(state)).toEqual([
+      [[["captain:alpha:0", "captain:beta:0", "~captain:gamma:0!"]]],
+    ]);
+    expect(autoKeptDuetSourceOf(state, "captain:alpha:0")).toBeUndefined();
+    expect(autoKeptDuetSourceOf(state, "captain:beta:0")).toBe(true);
   });
 
-  it("keeps only the source Duet when regular browsing intervenes", () => {
+  it("keeps only one automatically retained source Duet when regular browsing intervenes", () => {
     let state = layoutOf([[["~captain:alpha:0!"]]]);
     for (const content of [
       chatOf("storage"),
@@ -866,6 +885,8 @@ describe("replaceFocusedLayoutContent", () => {
     }
 
     expect(shapeOf(state)).toEqual([[[["captain:alpha:0", "~captain:gamma:0!"]]]]);
+    expect(autoKeptDuetSourceOf(state, "captain:alpha:0")).toBe(true);
+    expect(findLayoutTab(state, (tab) => tab.id === "captain:beta:0")).toBeNull();
   });
 
   it("focuses content already open elsewhere instead of duplicating it", () => {
