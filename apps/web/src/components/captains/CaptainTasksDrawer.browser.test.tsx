@@ -627,7 +627,7 @@ it("refreshes a fresh cached history page after reset with the stable Duet id", 
     />,
   );
   await screen.getByRole("tab", { name: "All" }).click();
-  await screen.getByRole("button", { name: /Thursday/ }).click();
+  await screen.getByRole("button", { expanded: false }).click();
 
   await expect.element(screen.getByText("Paged remote Solo", { exact: true })).toBeVisible();
   expect(state.historyInputs.length).toBeGreaterThan(1);
@@ -674,7 +674,7 @@ it("pages earlier-conversation remote delegation history into All", async () => 
     .element(screen.getByText("No delegated tasks yet.", { exact: true }))
     .not.toBeInTheDocument();
   await screen.getByRole("button", { name: "Load more" }).click();
-  await screen.getByRole("button", { name: /Thursday/ }).click();
+  await screen.getByRole("button", { expanded: false }).click();
   await expect.element(screen.getByText("Paged remote Solo", { exact: true })).toBeVisible();
   expect(state.historyCursors).toContain(null);
   expect(state.historyCursors).toContain("cursor-2");
@@ -696,7 +696,7 @@ it("opens a directly paired historical linked Solo on its environment without a 
   );
 
   await screen.getByRole("tab", { name: "All" }).click();
-  await screen.getByRole("button", { name: /Thursday/ }).click();
+  await screen.getByRole("button", { expanded: false }).click();
   await screen.getByRole("button", { name: /Paged remote Solo/ }).click();
 
   await vi.waitFor(() =>
@@ -719,7 +719,7 @@ it("reads a historical linked Solo through the delegating environment when there
   );
 
   await screen.getByRole("tab", { name: "All" }).click();
-  await screen.getByRole("button", { name: /Thursday/ }).click();
+  await screen.getByRole("button", { expanded: false }).click();
   await screen.getByRole("button", { name: /Paged remote Solo/ }).click();
 
   const panel = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef);
@@ -774,7 +774,7 @@ it("keeps failed partial delegated history distinct from genuine empty history",
   );
 
   await screen.getByRole("tab", { name: "All" }).click();
-  await screen.getByRole("button", { name: /Thursday/ }).click();
+  await screen.getByRole("button", { expanded: false }).click();
 
   await expect.element(screen.getByText("Paged remote Solo", { exact: true })).toBeVisible();
   await expect

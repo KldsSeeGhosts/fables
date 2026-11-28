@@ -69,6 +69,7 @@ import {
   createRuntimeCommand,
   environmentSessionGenerationAtom,
   executeAtomQuery,
+  queryPersistenceKey,
   type QueryAnswerHandler,
 } from "./runtime.ts";
 
@@ -1381,6 +1382,15 @@ describe("environment query lifecycle", () => {
       expect(yield* read).toBe(3);
     }),
   );
+
+  it("keeps scoped persistence keys separate from existing unscoped keys", () => {
+    expect(queryPersistenceKey("history", ["x", "generation"])).toBe(
+      JSON.stringify(["history", ["x", "generation"]]),
+    );
+    expect(queryPersistenceKey("history", "x", "generation")).not.toBe(
+      queryPersistenceKey("history", ["x", "generation"]),
+    );
+  });
 
   it.effect("keeps fresh cached values inside their caller cache scope", () =>
     Effect.gen(function* () {
