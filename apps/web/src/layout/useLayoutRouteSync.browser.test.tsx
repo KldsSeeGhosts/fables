@@ -83,6 +83,25 @@ it("drops the temporary tab when an unrelated sidebar thread opened from a Duet 
   expect(tab(duet)).not.toBeNull();
 });
 
+it("keeps the current passive Duet beside a deliberately kept Duet through a regular route detour", async () => {
+  using _store = setup();
+  const alpha = chat("captain:alpha:0");
+  const beta = chat("captain:beta:0");
+  const regular = chat("storage");
+  useLayoutStore.getState().openTab(alpha);
+  await using screen = await render(<RoutedPane thread={alpha.target} />);
+  await expect.element(screen.getByText("captain:alpha:0")).toBeVisible();
+
+  await screen.rerender(<RoutedPane thread={beta.target} />);
+  await expect.element(screen.getByText("captain:beta:0")).toBeVisible();
+  await screen.rerender(<RoutedPane thread={regular.target} />);
+  await expect.element(screen.getByText("storage")).toBeVisible();
+
+  expect(tab(alpha)?.tab.autoKeptDuetSource).toBeUndefined();
+  expect(tab(beta)?.tab.autoKeptDuetSource).toBe(true);
+  expect(tab(beta)?.pane.id).toBe(tab(regular)?.pane.id);
+});
+
 it("repairs a saved Duet pane on load and keeps intentional tabs and visible previews", async () => {
   using _store = setup();
   const store = useLayoutStore.getState();

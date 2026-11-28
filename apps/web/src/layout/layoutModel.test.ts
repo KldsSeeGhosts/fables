@@ -13,6 +13,7 @@ import {
   focusLayoutTab,
   ghostLoneLayoutChats,
   isBlankLayoutWorkspace,
+  keepLayoutTab,
   layoutChatSwaps,
   moveLayoutTab,
   moveLayoutTabToWorkspace,
@@ -184,9 +185,18 @@ function chatFor(id: string): LayoutTabContent {
   };
 }
 
-function autoKeptDuetSourceOf(state: LayoutState, tabId: string): true | undefined {
-  const tab = findLayoutTab(state, (candidate) => candidate.id === tabId)?.tab;
-  return (tab as (LayoutTab & { autoKeptDuetSource?: true }) | undefined)?.autoKeptDuetSource;
+function findChatTab(state: LayoutState, threadId: string) {
+  return findLayoutTab(
+    state,
+    (candidate) =>
+      candidate.content.kind === "chat" &&
+      candidate.content.target.kind === "server" &&
+      candidate.content.target.threadRef.threadId === threadId,
+  );
+}
+
+function autoKeptDuetSourceOf(state: LayoutState, threadId: string): true | undefined {
+  return findChatTab(state, threadId)?.tab.autoKeptDuetSource;
 }
 
 function tabContents(state: LayoutState) {
@@ -833,6 +843,12 @@ describe("moveLayoutTabToWorkspace", () => {
 });
 
 describe("replaceFocusedLayoutContent", () => {
+  const retainedPassiveDuet = () =>
+    replaceFocusedLayoutContent(
+      layoutOf([[["captain:alpha:0", "~captain:beta:0!"]]]),
+      chatOf("storage"),
+    );
+
   it("replaces a passive chat in place instead of accumulating a sibling", () => {
     const replaced = replaceFocusedLayoutContent(layoutOf([[["~A!"]]]), chatOf("B"));
 
@@ -846,9 +862,7 @@ describe("replaceFocusedLayoutContent", () => {
   });
 
   it("keeps the current passive Duet through a regular detour beside a deliberately kept Duet", () => {
-    const state = layoutOf([[["captain:alpha:0", "~captain:beta:0!"]]]);
-
-    const replaced = replaceFocusedLayoutContent(state, chatOf("storage"));
+    const replaced = retainedPassiveDuet();
 
     expect(shapeOf(replaced)).toEqual([[[["captain:alpha:0", "captain:beta:0", "~storage!"]]]]);
     expect(autoKeptDuetSourceOf(replaced, "captain:alpha:0")).toBeUndefined();
@@ -886,7 +900,58 @@ describe("replaceFocusedLayoutContent", () => {
 
     expect(shapeOf(state)).toEqual([[[["captain:alpha:0", "~captain:gamma:0!"]]]]);
     expect(autoKeptDuetSourceOf(state, "captain:alpha:0")).toBe(true);
-    expect(findLayoutTab(state, (tab) => tab.id === "captain:beta:0")).toBeNull();
+    expect(findChatTab(state, "captain:beta:0")).toBeNull();
+  });
+
+  it("clears automatic source provenance when the Duet is deliberately kept", () => {
+    const retained = retainedPassiveDuet();
+    const beta = findChatTab(retained, "captain:beta:0")!.tab;
+
+    const kept = keepLayoutTab(retained, beta.id);
+
+    expect(autoKeptDuetSourceOf(kept, "captain:beta:0")).toBeUndefined();
+  });
+
+  it("does not carry automatic source provenance across tab content replacement", () => {
+    const retained = retainedPassiveDuet();
+    const beta = findChatTab(retained, "captain:beta:0")!.tab;
+
+    const replaced = replaceLayoutTabContent(retained, beta.id, chatOf("captain:delta:0"));
+
+    expect(findChatTab(replaced, "captain:delta:0")).not.toBeNull();
+    expect(autoKeptDuetSourceOf(replaced, "captain:delta:0")).toBeUndefined();
+  });
+
+  it("restores automatic source provenance and treats opaque saved Duets as deliberate", () => {
+    const saved = JSON.parse(JSON.stringify(retainedPassiveDuet())) as LayoutState;
+    const alpha = saved.workspaces[0]!.columns[0]!.panes[0]!.tabs[0]! as LayoutTab & {
+      opaqueSavedValue?: { owner: string };
+    };
+    alpha.opaqueSavedValue = { owner: "test" };
+
+    const restored = decodePersistedLayoutState(saved);
+    const previewed = replaceFocusedLayoutContent(restored, chatOf("captain:gamma:0"));
+    const detoured = replaceFocusedLayoutContent(previewed, chatOf("fleet-review"));
+
+    expect(autoKeptDuetSourceOf(restored, "captain:alpha:0")).toBeUndefined();
+    expect(autoKeptDuetSourceOf(restored, "captain:beta:0")).toBe(true);
+    expect(
+      (findChatTab(restored, "captain:alpha:0")!.tab as LayoutTab & { opaqueSavedValue?: unknown })
+        .opaqueSavedValue,
+    ).toEqual({ owner: "test" });
+    expect(shapeOf(detoured)).toEqual([
+      [[["captain:alpha:0", "captain:beta:0", "~fleet-review!"]]],
+    ]);
+  });
+
+  it("drops source provenance saved on a ghost without rejecting the tab", () => {
+    const saved = JSON.parse(JSON.stringify(layoutOf([[["~captain:alpha:0!"]]]))) as LayoutState;
+    saved.workspaces[0]!.columns[0]!.panes[0]!.tabs[0]!.autoKeptDuetSource = true;
+
+    const restored = decodePersistedLayoutState(saved);
+
+    expect(findChatTab(restored, "captain:alpha:0")).not.toBeNull();
+    expect(autoKeptDuetSourceOf(restored, "captain:alpha:0")).toBeUndefined();
   });
 
   it("focuses content already open elsewhere instead of duplicating it", () => {
