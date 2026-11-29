@@ -34,7 +34,11 @@ import type {
 } from "@t3tools/client-runtime/state/shell";
 import { draftModelPickMatchesThread } from "@t3tools/shared/model";
 
-import { writeFileAtomically } from "../lib/atomic-file";
+import {
+  recoverInterruptedFileReplacement,
+  stageFileAtomically,
+  type StagedFile,
+} from "../lib/atomic-file";
 import { createComposerContextHistory, referencedComposerContext } from "../lib/composerContext";
 import { isQueuedEditDraftKey } from "./queued-edit-draft-key";
 import {
@@ -818,6 +822,14 @@ async function loadPersistedComposerState(): Promise<
   let operation: ComposerDraftPersistenceError["operation"] = "open";
   try {
     const file = await getComposerDraftsFile();
+    try {
+      await recoverInterruptedFileReplacement(file, (contents) => {
+        decodePersistedComposerState(JSON.parse(contents) as unknown);
+        return true;
+      });
+    } catch (error) {
+      console.warn("[composer-drafts] could not check interrupted draft saves", error);
+    }
     if (!file.exists) {
       return {
         drafts: {},
@@ -840,11 +852,33 @@ async function loadPersistedComposerState(): Promise<
   }
 }
 
+function persistenceError(operation: ComposerDraftPersistenceError["operation"], cause: unknown) {
+  return new ComposerDraftPersistenceError({
+    operation,
+    directory: COMPOSER_DRAFTS_DIRECTORY,
+    fileName: COMPOSER_DRAFTS_FILE,
+    cause,
+  });
+}
+
 async function writePersistedComposerState(
   drafts: Record<string, ComposerDraft>,
   stickyModelSelection: ModelSelection | null,
-  cloudDrafts = appAtomRegistry.get(composerCloudDraftsAtom),
 ): Promise<void> {
+  const staged = await stagePersistedComposerState(drafts, stickyModelSelection);
+  try {
+    staged.install();
+  } catch (cause) {
+    throw persistenceError("write", cause);
+  }
+}
+
+/** Writes the drafts file beside the committed one; nothing changes on disk until install. */
+async function stagePersistedComposerState(
+  drafts: Record<string, ComposerDraft>,
+  stickyModelSelection: ModelSelection | null,
+  cloudDrafts = appAtomRegistry.get(composerCloudDraftsAtom),
+): Promise<StagedFile> {
   let operation: ComposerDraftPersistenceError["operation"] = "open";
   try {
     const file = await getComposerDraftsFile();
@@ -876,14 +910,9 @@ async function writePersistedComposerState(
     } as const;
     const encoded = JSON.stringify(document);
     operation = "write";
-    await writeFileAtomically(file, encoded);
+    return await stageFileAtomically(file, encoded);
   } catch (cause) {
-    throw new ComposerDraftPersistenceError({
-      operation,
-      directory: COMPOSER_DRAFTS_DIRECTORY,
-      fileName: COMPOSER_DRAFTS_FILE,
-      cause,
-    });
+    throw persistenceError(operation, cause);
   }
 }
 
@@ -1916,26 +1945,34 @@ function transferComposerDraftContentState(
   targetKey: string,
 ): Record<string, ComposerDraft> {
   const source = normalizeDraft(current[sourceKey]);
+  const target = normalizeDraft(current[targetKey]);
   const merged = mergeComposerDraftContentState(current, targetKey, {
     text: source.text,
     ...(source.context === undefined ? {} : { context: source.context }),
     attachments: [],
   });
-  const target = normalizeDraft(merged[targetKey]);
   const targetIds = new Set(target.attachments.map((attachment) => attachment.id));
-  // Recovery may exceed send caps; keep every file and let the editor ask for trimming.
+  // Recovery may exceed send caps; keep every file, including the target's, and let the editor ask for trimming.
   const moved = source.attachments.filter((attachment) => !targetIds.has(attachment.id));
-  const withTarget =
-    moved.length === 0
-      ? merged
-      : { ...merged, [targetKey]: { ...target, attachments: [...target.attachments, ...moved] } };
+  const withTarget = {
+    ...merged,
+    [targetKey]: {
+      ...normalizeDraft(merged[targetKey]),
+      attachments: [...target.attachments, ...moved],
+    },
+  };
   return clearComposerDraftContentState(withTarget, sourceKey);
 }
 
+function hasTransferableContent(draft: ComposerDraft | undefined): draft is ComposerDraft {
+  return draft !== undefined && (draft.text.length > 0 || draft.attachments.length > 0);
+}
+
 /**
- * Moves one draft's content into another. The drafts file is written whole and atomically, so
- * the cleared source and the merged target reach disk together; the atom only adopts that state
- * if neither draft changed while it was saving, otherwise the newer source is transferred instead.
+ * Moves one draft's content into another. Inside the persistence queue it composes from the
+ * latest drafts, stages the whole file, and installs it only if neither draft changed while
+ * staging; otherwise it discards the staged file and composes again. Disk therefore holds either
+ * the state before the move or the moved state, never a cleared source with older content moved.
  */
 export async function transferComposerDraftContent(
   sourceKey: string,
@@ -1945,41 +1982,43 @@ export async function transferComposerDraftContent(
   if (loadPromise !== null) {
     await loadPromise;
   }
-  let previousAttachments: ReadonlyArray<DraftComposerAttachment> = [];
-  for (;;) {
-    const current = appAtomRegistry.get(composerDraftsAtom);
-    const source = current[sourceKey];
-    const target = current[targetKey];
-    if (source === undefined || (source.text.length === 0 && source.attachments.length === 0)) {
-      break;
-    }
-    const next = transferComposerDraftContentState(current, sourceKey, targetKey);
-    const adopted = await persistenceQueue.run(async () => {
-      await writePersistedComposerState(
+  const movedAttachments = await persistenceQueue.run(async () => {
+    for (;;) {
+      const current = appAtomRegistry.get(composerDraftsAtom);
+      const source = current[sourceKey];
+      const target = current[targetKey];
+      if (!hasTransferableContent(source)) return null;
+      const next = transferComposerDraftContentState(current, sourceKey, targetKey);
+      const staged = await stagePersistedComposerState(
         next,
         appAtomRegistry.get(stickyComposerModelSelectionAtom),
       );
-      // Adopt inside the queue so no older snapshot can be written between this write and the publish.
       const latest = appAtomRegistry.get(composerDraftsAtom);
-      if (latest[sourceKey] !== source || latest[targetKey] !== target) return false;
-      const adoptedDrafts = { ...latest };
+      if (latest[sourceKey] !== source || latest[targetKey] !== target) {
+        staged.discard();
+        continue;
+      }
+      try {
+        staged.install();
+      } catch (cause) {
+        throw persistenceError("write", cause);
+      }
+      // Install and publish run without a yield, so no edit can fall between them.
+      const adopted = { ...latest };
       for (const key of [sourceKey, targetKey]) {
         const draft = next[key];
-        if (draft === undefined) delete adoptedDrafts[key];
-        else adoptedDrafts[key] = draft;
+        if (draft === undefined) delete adopted[key];
+        else adopted[key] = draft;
       }
-      appAtomRegistry.set(composerDraftsAtom, adoptedDrafts);
-      return true;
-    });
-    if (adopted) {
-      previousAttachments = source.attachments;
-      markComposerDraftReset(sourceKey);
-      // The write captured other drafts as they were; persist any edits made to them meanwhile.
-      schedulePersistComposerState();
-      break;
+      appAtomRegistry.set(composerDraftsAtom, adopted);
+      return source.attachments;
     }
-  }
-  scheduleUnusedComposerAttachmentCleanup(previousAttachments);
+  });
+  if (movedAttachments === null) return;
+  markComposerDraftReset(sourceKey);
+  // The staged file captured other drafts as they were; persist any edits made to them meanwhile.
+  schedulePersistComposerState();
+  scheduleUnusedComposerAttachmentCleanup(movedAttachments);
 }
 
 export function sameComposerDraftState(a: ComposerDraft, b: ComposerDraft): boolean {

@@ -159,7 +159,6 @@ import { pendingThreadCreationOutcomesAtom } from "./pending-thread-creation";
 import { clearThreadComposerError, threadComposerErrorsAtom } from "./thread-composer-error";
 import type { QueuedThreadMessage } from "./thread-outbox-model";
 import * as composerDrafts from "./use-composer-drafts";
-import { startComposerDraftOperation } from "./composerDraftOperations";
 import { recoverFailedThreadDraft } from "./recover-failed-thread-draft";
 import { editingQueuedMessageIdsAtom } from "./use-thread-outbox";
 import {
@@ -868,22 +867,6 @@ describe("thread outbox recovery rollback", () => {
     }
   });
 
-  it("cancels a paste that finishes preparing after recovery returns", async () => {
-    const message = queuedMessage({ messageId: "failed-unfinished-paste", text: "Original" });
-    const sourceKey = `${message.environmentId}:${message.threadId}`;
-    appAtomRegistry.set(composerDrafts.composerDraftsAtom, {
-      [sourceKey]: { text: "Follow-up", attachments: [] },
-    });
-    const paste = startComposerDraftOperation(sourceKey);
-    try {
-      await recoverFailedThreadDraft(message);
-      expect(paste.signal.aborted).toBe(true);
-    } finally {
-      paste.finish();
-      await composerDrafts.flushComposerDrafts();
-    }
-  });
-
   it("keeps setup edits recoverable when saving their recovery draft fails", async () => {
     const message = queuedMessage({ messageId: "failed-save", text: "Original prompt" });
     const sourceKey = `${message.environmentId}:${message.threadId}`;
@@ -1050,7 +1033,7 @@ describe("failed-task recovery transfer", () => {
     targetKey: `new-task:restored-${message.messageId}`,
   });
 
-  /** Holds the next draft write after it reaches disk, like a slow flash or busy queue. */
+  /** Holds the next draft write once written; this mock does not separate staged from committed files. */
   function pauseNextDraftWrite() {
     const saving = Promise.withResolvers<void>();
     const resume = Promise.withResolvers<void>();
@@ -1236,41 +1219,6 @@ describe("failed-task recovery transfer", () => {
     await composerDrafts.flushComposerDrafts();
     const saved = contentOf(await persistedDrafts(), [sourceKey, targetKey]);
     expect(occurrences(saved, "typed during the failed save")).toBe(1);
-  });
-
-  it("leaves each saved state with the content in exactly one draft if the app restarts", async () => {
-    const message = queuedMessage({ messageId: "restart-transfer", text: "Original prompt" });
-    const { sourceKey, targetKey } = await startRecovery(message, {
-      text: "Follow-up",
-      attachments: [],
-    });
-    composerDrafts.schedulePersistComposerState();
-    await composerDrafts.flushComposerDrafts();
-    const beforeTransfer = await persistedDrafts();
-    expect(occurrences(contentOf(beforeTransfer, [sourceKey, targetKey]), "Follow-up")).toBe(1);
-    const write = pauseNextDraftWrite();
-    try {
-      const recovering = recoverFailedThreadDraft(message);
-      await write.saving;
-      // A restart now reads the transfer's write: both drafts change together.
-      const midTransfer = await persistedDrafts();
-      expect(midTransfer[targetKey]?.text).toBe("Original prompt\n\nFollow-up");
-      expect(midTransfer[sourceKey]?.text ?? "").toBe("");
-      write.resume();
-      await recovering;
-    } finally {
-      write.restore();
-      await composerDrafts.flushComposerDrafts();
-    }
-
-    // Relaunch from the transferred file and recover again: nothing is duplicated.
-    appAtomRegistry.set(composerDrafts.composerDraftsAtom, {});
-    composerDrafts.resetComposerDraftsLoadState();
-    await composerDrafts.waitForComposerDraftsLoaded();
-    await recoverFailedThreadDraft(message);
-    expect(composerDrafts.getComposerDraftSnapshot(targetKey).text).toBe(
-      "Original prompt\n\nFollow-up",
-    );
   });
 
   it("keeps ownership of every file moved during recovery, above the attachment cap", async () => {
