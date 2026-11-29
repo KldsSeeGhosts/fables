@@ -13,6 +13,7 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomMount, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { environmentPresentations } from "../../state/presentation";
+import { retainVisibleThreadCache } from "../../persistence/imperative";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import { createThreadVisitTracker } from "@t3tools/client-runtime/state/thread-visits";
@@ -1278,6 +1279,15 @@ function ThreadDetailBody(
     }
   };
   const showContent = props.showContent ?? true;
+  const cacheEnvironmentId = props.environmentId;
+  const cacheThreadId = props.selectedThread.id;
+  const retainCache = showContent && !props.draftMode;
+  useFocusEffect(
+    useCallback(
+      () => (retainCache ? retainVisibleThreadCache(cacheEnvironmentId, cacheThreadId) : undefined),
+      [cacheEnvironmentId, cacheThreadId, retainCache],
+    ),
+  );
   // Showing the thread counts as viewing it, before its live shell arrives too.
   useAtomMount(
     threadVisitTracker(
