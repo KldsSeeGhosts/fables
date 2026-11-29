@@ -726,6 +726,9 @@ const serveScratchBox = Effect.gen(function* () {
       openSession: (input) =>
         Effect.gen(function* () {
           const now = yield* DateTime.now;
+          const cwd = input.runtimePolicy.cwd;
+          if (cwd === null)
+            return yield* Effect.die("Scratch execution requires a destination workspace.");
           return {
             instanceId,
             driver,
@@ -735,7 +738,7 @@ const serveScratchBox = Effect.gen(function* () {
               driver,
               providerInstanceId: instanceId,
               status: "ready",
-              cwd: input.runtimePolicy.cwd,
+              cwd,
               model: scratchModel.model,
               capabilities: CodexProviderCapabilitiesV2,
               createdAt: now,
