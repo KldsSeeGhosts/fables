@@ -18,6 +18,7 @@ import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { act, render } from "../../../test/render";
 import { readLocalApi } from "../../localApi";
+import { useCaptainActivity } from "../../state/captainActivity";
 import { useProjects } from "../../state/entities";
 
 vi.mock(import("../../hooks/useTheme"), async (original) => {
@@ -27,6 +28,7 @@ vi.mock(import("../../hooks/useTheme"), async (original) => {
 vi.mock(import("../../hooks/useNowMinute"), () => ({ useNowMinute: () => "2026-11-24T10:00" }));
 vi.mock("../../localApi", { spy: true });
 vi.mock("../../state/entities", { spy: true });
+vi.mock("../../state/captainActivity", { spy: true });
 
 import { CaptainShelfList } from "./CaptainsShelf";
 
@@ -539,4 +541,122 @@ it("pins the fleet Chorus above Duets without a machine label or a context menu"
     button: "right",
   });
   expect(show).not.toHaveBeenCalled();
+});
+
+const chorus = {
+  ...captainNamed("chorus", "Chorus"),
+  role: "",
+  kind: "chorus" as const,
+  avatar: { preset: "circle" as const, color: "orange" as const },
+};
+const chorusPrimary = { ...primary, id: chorus.primaryThreadId, title: "Chorus" };
+
+function renderChorus(
+  live: ReturnType<typeof useCaptainActivity>,
+  row: Partial<Parameters<typeof CaptainShelfList>[0]["rows"][number]> = {},
+) {
+  vi.mocked(useCaptainActivity).mockReturnValue(live);
+  return renderList(
+    {},
+    {
+      rows: [
+        {
+          environmentId,
+          captain: chorus,
+          attention: 0,
+          working: false,
+          fleetState: "ready",
+          activityKey: "chorus-key",
+          ...row,
+        },
+      ],
+    },
+  );
+}
+
+const liveChorus = (
+  activity: Partial<NonNullable<ReturnType<typeof useCaptainActivity>>> = {},
+): NonNullable<ReturnType<typeof useCaptainActivity>> => ({
+  primary: chorusPrimary,
+  children: [],
+  attention: 0,
+  working: false,
+  ...activity,
+});
+
+it("shows a running Chorus from its live activity, not the row's placeholder", async () => {
+  await using screen = await renderChorus(liveChorus({ working: true }));
+  const row = screen.getByRole("button", { name: "Chorus, Working" });
+  await expect.element(row).toBeVisible();
+  expect(vi.mocked(useCaptainActivity)).toHaveBeenCalledWith("chorus-key");
+  expect(
+    row.element().querySelector("[data-captain-avatar]")?.getAttribute("data-captain-state"),
+  ).toBe("working");
+  expect(row.element().textContent).toContain("Fleet coordinator");
+});
+
+it("counts a Chorus approval and a Chorus question as requests", async () => {
+  for (const pending of [{ hasPendingApprovals: true }, { hasPendingUserInput: true }]) {
+    await using screen = await renderChorus(
+      liveChorus({ primary: { ...chorusPrimary, ...pending }, attention: 1, working: true }),
+    );
+    const row = screen.getByRole("button", { name: "Chorus, Needs input" });
+    await expect.element(row).toBeVisible();
+    expect(
+      row.element().querySelector('[data-duet-live="needs-input"]')?.getAttribute("aria-label"),
+    ).toBe("1 request");
+    expect(
+      row.element().querySelector("[data-captain-avatar]")?.getAttribute("data-captain-state"),
+    ).toBe("waiting");
+    // Only a working row moves; a waiting one holds still.
+    const body = row.element().querySelector("[data-captain-creature-body]");
+    expect(body && getComputedStyle(body).animationName).toBe("none");
+  }
+});
+
+it("shows a Chorus Solo, here or on a linked machine, as running work", async () => {
+  const solo = {
+    ...child,
+    title: "Route the release check",
+    environmentId: EnvironmentId.make("linked"),
+  };
+  await using screen = await renderChorus(liveChorus({ children: [solo], working: true }));
+  await expect
+    .element(
+      screen.getByRole("button", { name: "Chorus, Working, 1 running, Route the release check" }),
+    )
+    .toBeVisible();
+});
+
+it("returns a Chorus to ready once its request is answered", async () => {
+  await using screen = await renderChorus(liveChorus());
+  const row = screen.getByRole("button", { name: "Chorus, Ready, Fleet coordinator" });
+  await expect.element(row).toBeVisible();
+  expect(screen.container.querySelector("[data-duet-live]")).toBeNull();
+});
+
+it("says a Chorus seen only through a relay has unknown activity, not that it is idle", async () => {
+  vi.mocked(useCaptainActivity).mockClear();
+  await using screen = await renderChorus(null, { activityKey: undefined, activityUnknown: true });
+  const row = screen.getByRole("button", { name: "Chorus, Activity unknown, Fleet coordinator" });
+  await expect.element(row).toBeVisible();
+  expect(vi.mocked(useCaptainActivity)).not.toHaveBeenCalled();
+  expect(
+    row.element().querySelector("[data-captain-avatar]")?.getAttribute("data-captain-state"),
+  ).toBe("idle");
+  expect(screen.container.querySelector("[data-duet-live]")).toBeNull();
+});
+
+it("keeps an offline Chorus home's reachability apart from its work", async () => {
+  await using screen = await renderChorus(null, {
+    activityKey: undefined,
+    activityUnknown: true,
+    fleetState: "offline",
+  });
+  const row = screen.getByRole("button", { name: "Chorus, Home machine offline" });
+  await expect.element(row).toBeVisible();
+  expect(row.element().getAttribute("aria-disabled")).toBe("true");
+  expect(screen.container.querySelector("[data-duet-live]")).toBeNull();
+  await userEvent.hover(row);
+  await expect.element(page.getByText("Activity unknown", { exact: true })).toBeVisible();
 });
