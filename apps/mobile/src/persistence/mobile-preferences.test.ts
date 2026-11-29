@@ -104,3 +104,17 @@ describe("mobile preferences tool-call visibility", () => {
     }),
   );
 });
+
+describe("mobile preferences Duet finished expansion", () => {
+  it.effect("keeps string Duet keys and drops anything else", () =>
+    Effect.gen(function* () {
+      const memory = makeStores(
+        JSON.stringify({ expandedDuetFinished: ["env:duet", 4, null, "", "env:duet"] }),
+      );
+      const store = yield* MobilePreferences.MobilePreferencesStore.pipe(memory.provide);
+      expect(yield* store.load.pipe(memory.provide)).toEqual({
+        expandedDuetFinished: ["env:duet"],
+      });
+    }),
+  );
+});

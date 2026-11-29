@@ -7,6 +7,7 @@ import {
   type WorktreeSubmodules,
 } from "@t3tools/contracts";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import type { environmentLifetimeDescriptor } from "@t3tools/client-runtime/environment-lifetime";
 import type { ThreadStructureRuntime } from "@t3tools/client-runtime/state/shell";
 import * as Schema from "effect/Schema";
 import { msg } from "gt-react";
@@ -34,6 +35,7 @@ export interface EnvironmentOption {
   label: string;
   isPrimary: boolean;
   machine: EnvironmentMachineKind;
+  lifetimeDescriptor?: ReturnType<typeof environmentLifetimeDescriptor>;
 }
 
 /** "Add to another machine" stays muted until hovered: easy to find, quieter than the machines. */

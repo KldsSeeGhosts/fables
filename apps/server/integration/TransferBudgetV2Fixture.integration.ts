@@ -75,15 +75,17 @@ export function turnEvents(
   provider: ProviderDriverKind,
   index: number,
   measured: boolean,
+  threadId = THREAD_ID,
 ): ReadonlyArray<OrchestrationV2DomainEvent> {
   const now = DateTime.makeUnsafe(`2026-06-01T00:${String(index + 1).padStart(2, "0")}:00Z`);
-  const runId = RunId.make(`run-${index}`);
-  const nodeId = NodeId.make(`node-${index}`);
-  const userMessageId = MessageId.make(`user-${index}`);
+  const id = (value: string) => (threadId === THREAD_ID ? value : `${threadId}:${value}`);
+  const runId = RunId.make(id(`run-${index}`));
+  const nodeId = NodeId.make(id(`node-${index}`));
+  const userMessageId = MessageId.make(id(`user-${index}`));
   const providerInstanceId = ProviderInstanceId.make(provider);
   const run = {
     id: runId,
-    threadId: THREAD_ID,
+    threadId,
     ordinal: index + 1,
     providerInstanceId,
     modelSelection: {
@@ -102,7 +104,7 @@ export function turnEvents(
     contextHandoffId: null,
   };
   const common = {
-    threadId: THREAD_ID,
+    threadId,
     runId,
     nodeId,
     driver: provider,
@@ -110,7 +112,7 @@ export function turnEvents(
     occurredAt: now,
   };
   const events: OrchestrationV2DomainEvent[] = [
-    { ...common, id: EventId.make(`run-${index}`), type: "run.created", payload: run },
+    { ...common, id: EventId.make(id(`run-${index}`)), type: "run.created", payload: run },
   ];
   const answer =
     `Completed ${provider} inspection ${index}. ` +
@@ -118,11 +120,11 @@ export function turnEvents(
   for (const role of ["user", "assistant"] as const) {
     events.push({
       ...common,
-      id: EventId.make(`${role}-${index}`),
+      id: EventId.make(id(`${role}-${index}`)),
       type: "message.updated",
       payload: {
-        id: MessageId.make(`${role}-${index}`),
-        threadId: THREAD_ID,
+        id: MessageId.make(id(`${role}-${index}`)),
+        threadId,
         runId,
         nodeId,
         role,
@@ -137,9 +139,9 @@ export function turnEvents(
     });
   }
   const toolCount = measured ? TRANSFER_MEASURED_TOOLS : TRANSFER_HISTORY_TOOLS_PER_TURN;
-  const item = (id: string, ordinal: number, title: string | null) => ({
-    id: TurnItemId.make(id),
-    threadId: THREAD_ID,
+  const item = (key: string, ordinal: number, title: string | null) => ({
+    id: TurnItemId.make(id(key)),
+    threadId,
     runId,
     nodeId,
     providerThreadId: null,
@@ -172,7 +174,7 @@ export function turnEvents(
     );
     events.push({
       ...common,
-      id: EventId.make(`tool-${index}-${tool}`),
+      id: EventId.make(id(`tool-${index}-${tool}`)),
       type: "turn-item.updated",
       payload: mcp
         ? {
@@ -196,19 +198,19 @@ export function turnEvents(
   if (measured)
     events.push({
       ...common,
-      id: EventId.make(`answer-item-${index}`),
+      id: EventId.make(id(`answer-item-${index}`)),
       type: "turn-item.updated",
       payload: {
         ...item(`item-${index}-answer`, toolCount + 2, null),
         type: "assistant_message",
-        messageId: MessageId.make(`assistant-${index}`),
+        messageId: MessageId.make(id(`assistant-${index}`)),
         text: answer,
         streaming: false,
       },
     });
   events.push({
     ...common,
-    id: EventId.make(`complete-${index}`),
+    id: EventId.make(id(`complete-${index}`)),
     type: "run.updated",
     payload: { ...run, status: "completed", completedAt: now },
   });
@@ -855,7 +857,7 @@ export const FLEET_PROJECT_IDENTITY: RepositoryIdentity = {
  * The project every fixture thread belongs to. The test resolves it to FLEET_PROJECT_IDENTITY,
  * which a shell resume sends again unless the client names the identities it already holds.
  */
-export const fleetProjectCreated: ApplicationProjectEvent = {
+export const fleetProjectCreated: Extract<ApplicationProjectEvent, { type: "project.created" }> = {
   sequence: 0,
   eventId: EventId.make("project-created:transfer-project"),
   aggregateKind: "project",

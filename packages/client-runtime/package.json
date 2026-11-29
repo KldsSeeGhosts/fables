@@ -659,6 +659,10 @@
       "types": "./src/pullRequestReply.ts",
       "default": "./src/pullRequestReply.ts"
     },
+    "./environment-lifetime": {
+      "types": "./src/environmentLifetime.ts",
+      "default": "./src/environmentLifetime.ts"
+    },
     "./issue-presentation": {
       "types": "./src/issuePresentation.ts",
       "default": "./src/issuePresentation.ts"

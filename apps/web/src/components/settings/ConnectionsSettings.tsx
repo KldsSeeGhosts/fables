@@ -86,6 +86,7 @@ import { stackedThreadToast, toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Button } from "../ui/button";
+import { EnvironmentLifetimeBadge } from "../EnvironmentLifetimeBadge";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { type ServerClientSessionRecord } from "~/environments/primary";
 import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
@@ -1307,6 +1308,7 @@ function ConnectionsSettingsContent({
                 className="size-4"
               />
             }
+            titleAction={<EnvironmentLifetimeBadge environmentId={accessEnvironmentId} />}
             headerAction={
               accessEnvironmentId !== null ? (
                 <Menu>

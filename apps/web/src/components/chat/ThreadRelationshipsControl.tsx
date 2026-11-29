@@ -19,8 +19,15 @@ import {
   captainLocalTaskStatus,
   captainTaskActivityMs,
   captainTaskFinishedMs,
+  captainWorkingVisibleCount,
+  duetFinishedExpansionKey,
+  foldCaptainFinishedTasks,
+  normalizeExpandedDuetKeys,
+  toggleExpandedDuetKey,
   type CaptainTaskStatus,
 } from "@t3tools/client-runtime/state/captain-tasks";
+import * as Schema from "effect/Schema";
+import { useLocalStorage } from "../../hooks/useLocalStorage";
 import {
   captainScratchStatusLabel,
   type CaptainScratchLineageRow,
@@ -45,6 +52,7 @@ import {
   resolveLatestMergeBackRun,
 } from "@t3tools/client-runtime/state/thread-workflows";
 import {
+  AuthOrchestrationOperateScope,
   isOrchestrationV2WorkActive,
   isProviderNativeSubagentThread,
   NodeId,
@@ -105,6 +113,7 @@ import {
   shouldShowInstanceBadge,
   type ProviderInstanceEntry,
 } from "../../providerInstances";
+import { useEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
 import { orchestrationEnvironment, threadTitlesRead } from "../../state/orchestration";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -133,6 +142,7 @@ import {
 
 const DUET_RECENTLY_FINISHED_LIMIT = 3;
 const DUET_RECENTLY_FINISHED_WINDOW_MS = 24 * 60 * 60_000;
+const DUET_FINISHED_EXPANDED_KEY = "t3code:duet-lineage-finished-expanded";
 
 // Page inline relationships and previous agents so long histories stay bounded inside the card.
 const THREAD_LINEAGE_INITIAL_COUNT = 6;
@@ -261,6 +271,88 @@ function ThreadLineageGroup<Row extends LineageRow>(props: {
       </ThreadDetailsControl>
       {expanded ? rows : null}
     </>
+  );
+}
+
+/** A Duet section; Working caps its rows so a busy Duet keeps the card bounded. */
+function DuetSoloSection(props: {
+  readonly label: string;
+  readonly rows: ReadonlyArray<LineageRow>;
+  readonly capped: boolean;
+  readonly renderRow: (row: LineageRow) => ReactNode;
+}) {
+  const [extra, setExtra] = useState(0);
+  const visibleCount = props.capped
+    ? captainWorkingVisibleCount(props.rows.length, THREAD_LINEAGE_INITIAL_COUNT + extra)
+    : props.rows.length;
+  return (
+    <div className="not-first:mt-1.5">
+      <div className="px-2 pb-0.5 pt-1 text-caption text-muted-foreground">{props.label}</div>
+      <ThreadLineageRowList
+        hiddenCount={props.rows.length - visibleCount}
+        onShowMore={() => setExtra((count) => count + THREAD_LINEAGE_PAGE_COUNT)}
+      >
+        {props.rows.slice(0, visibleCount).map((row) => props.renderRow(row))}
+      </ThreadLineageRowList>
+    </div>
+  );
+}
+
+/** Finished Solos fold behind one summary line, remembered per Duet; failures stay in view. */
+function DuetFinishedSection(props: {
+  readonly duetKey: string;
+  readonly rows: ReadonlyArray<LineageRow>;
+  readonly soloMetaByRowKey: ReadonlyMap<string, DuetSoloTaskMeta>;
+  readonly latestFinishedMs: number | null;
+  readonly nowMs: number;
+  readonly renderRow: (row: LineageRow) => ReactNode;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const listId = useId();
+  const [storedKeys, setStoredKeys] = useLocalStorage<unknown, unknown>(
+    DUET_FINISHED_EXPANDED_KEY,
+    null,
+    Schema.Unknown,
+  );
+  const expanded = normalizeExpandedDuetKeys(storedKeys).includes(props.duetKey);
+  const { visible } = foldCaptainFinishedTasks(
+    props.rows,
+    (row) => props.soloMetaByRowKey.get(lineageRowKey(row))?.status ?? "done",
+    expanded,
+  );
+  return (
+    <div className="not-first:mt-1.5">
+      <ThreadDetailsControl
+        part="choice"
+        chevronAlign="icon"
+        tone="muted"
+        className="h-8 min-h-8 sm:min-h-8 aria-expanded:[&>svg:last-child]:rotate-90"
+        aria-expanded={expanded}
+        aria-controls={expanded ? listId : undefined}
+        onClick={() =>
+          setStoredKeys((current: unknown) => toggleExpandedDuetKey(current, props.duetKey))
+        }
+      >
+        <span className="min-w-0 flex-1 truncate text-caption">
+          {gt("{count} finished", { count: props.rows.length, $context: "finished Solo tasks" })}
+        </span>
+        {props.latestFinishedMs === null ? null : (
+          <span className={THREAD_DETAILS_PANEL_META_CLASS}>
+            {gt("latest {elapsed}", {
+              elapsed: formatRelativeElapsed(Math.max(0, props.nowMs - props.latestFinishedMs), m)
+                .label,
+              $context: "when the most recent Solo task finished",
+            })}
+          </span>
+        )}
+      </ThreadDetailsControl>
+      {visible.length > 0 ? (
+        <ThreadLineageRowList id={listId} hiddenCount={0} onShowMore={() => {}}>
+          {visible.map((row) => props.renderRow(row))}
+        </ThreadLineageRowList>
+      ) : null}
+    </div>
   );
 }
 
@@ -759,6 +851,7 @@ function useThreadLineage(props: {
   const trigger = useSideThreadTrigger();
   const mergeBack = useAtomCommand(threadEnvironment.mergeBack);
   const stopSession = useAtomCommand(threadEnvironment.stopSession);
+  const canOperate = useEnvironmentScope(props.environmentId, AuthOrchestrationOperateScope);
   const interruptTurn = useAtomCommand(threadEnvironment.interruptTurn);
   const stopWorkflowCommand = useAtomCommand(orchestrationEnvironment.stopWorkflow);
   const canOperateWorkflow = useAtomValue(
@@ -878,7 +971,7 @@ function useThreadLineage(props: {
       threadTitles.isPending ||
       Object.hasOwn(resolvedThreadTitles, threadId),
   );
-  const canDetach = projection ? canDetachThreadProviderSession(projection) : false;
+  const canDetach = canOperate && projection !== null && canDetachThreadProviderSession(projection);
 
   const {
     related = [],
@@ -963,8 +1056,9 @@ function useThreadLineage(props: {
       meta.status === "stopped"
     ) {
       if (
-        meta.finishedAtMs !== null &&
-        meta.finishedAtMs >= nowMs - DUET_RECENTLY_FINISHED_WINDOW_MS
+        meta.status === "failed" ||
+        (meta.finishedAtMs !== null &&
+          meta.finishedAtMs >= nowMs - DUET_RECENTLY_FINISHED_WINDOW_MS)
       )
         duetFinishedRows.push(row);
     }
@@ -987,7 +1081,6 @@ function useThreadLineage(props: {
     duetNeedsYouRows.sort(compareByActivity);
     duetWorkingRows.sort(compareByActivity);
     duetFinishedRows.sort((left, right) => outcomeMs(right) - outcomeMs(left));
-    duetFinishedRows.splice(DUET_RECENTLY_FINISHED_LIMIT);
   }
   const duetSoloSections =
     captain === undefined
@@ -995,7 +1088,15 @@ function useThreadLineage(props: {
       : [
           { id: "needs-you", label: gt("Needs you"), rows: duetNeedsYouRows },
           { id: "working", label: gt("Working"), rows: duetWorkingRows },
-          { id: "recently-finished", label: gt("Recently finished"), rows: duetFinishedRows },
+          {
+            id: "recently-finished",
+            label: gt("Recently finished"),
+            rows: duetFinishedRows.filter(
+              (row, index) =>
+                index < DUET_RECENTLY_FINISHED_LIMIT ||
+                soloMetaByRowKey.get(lineageRowKey(row))?.status === "failed",
+            ),
+          },
         ].filter((section) => section.rows.length > 0);
   const groups: ReadonlyArray<{
     id: string;
@@ -1149,7 +1250,7 @@ function useThreadLineage(props: {
     duetSoloSections,
     soloMetaByRowKey,
     scratchRows,
-    duetParent: captain !== undefined,
+    duetId: captain?.id,
     nowMs,
     sideChats,
     unlinkedRunningCount,
@@ -1202,7 +1303,7 @@ export function ThreadRelationshipsPanel(props: {
     duetSoloSections,
     soloMetaByRowKey,
     scratchRows,
-    duetParent,
+    duetId,
     nowMs,
     sideChats,
     unlinkedRunningCount,
@@ -1226,6 +1327,7 @@ export function ThreadRelationshipsPanel(props: {
   const gt = useGT();
   const m = useMessages();
 
+  const duetParent = duetId !== undefined;
   const delegatedFrom = currentThread?.delegatedFrom;
 
   // The card lists this thread's relatives, never the thread itself, and stays hidden with none.
@@ -1633,7 +1735,7 @@ export function ThreadRelationshipsPanel(props: {
               : undefined
           }
           action={
-            canDetach ? (
+            canDetach || duetParent ? (
               <Menu>
                 <MenuTrigger
                   render={<ThreadDetailsControl part="icon" aria-label={gt("Lineage actions")} />}
@@ -1641,12 +1743,22 @@ export function ThreadRelationshipsPanel(props: {
                   <EllipsisIcon />
                 </MenuTrigger>
                 <MenuPopup align="end">
-                  <MenuItem disabled={busyAction !== null} onClick={() => void detach()}>
-                    <UnplugIcon />
-                    <MenuItemLabel>
-                      <T>Disconnect agent session</T>
-                    </MenuItemLabel>
-                  </MenuItem>
+                  {duetParent ? (
+                    <MenuItem onClick={() => openCaptainTasks(ref, "all")}>
+                      <HistoryIcon />
+                      <MenuItemLabel>
+                        <T>View Solo history</T>
+                      </MenuItemLabel>
+                    </MenuItem>
+                  ) : null}
+                  {canDetach ? (
+                    <MenuItem disabled={busyAction !== null} onClick={() => void detach()}>
+                      <UnplugIcon />
+                      <MenuItemLabel>
+                        <T>Disconnect agent session</T>
+                      </MenuItemLabel>
+                    </MenuItem>
+                  ) : null}
                 </MenuPopup>
               </Menu>
             ) : undefined
@@ -1669,16 +1781,29 @@ export function ThreadRelationshipsPanel(props: {
                 {(visibleRows) => visibleRows.map((row) => renderLineageRow(row))}
               </ThreadLineageGroup>
             ))}
-          {duetSoloSections.map((section) => (
-            <div key={`${scopedThreadKey(ref)}:${section.id}`} className="not-first:mt-1.5">
-              <div className="px-2 pb-0.5 pt-1 text-caption text-muted-foreground">
-                {section.label}
-              </div>
-              <ThreadLineageRowList hiddenCount={0} onShowMore={() => {}}>
-                {section.rows.map((row) => renderLineageRow(row))}
-              </ThreadLineageRowList>
-            </div>
-          ))}
+          {duetSoloSections.map((section) =>
+            section.id === "recently-finished" && duetId !== undefined ? (
+              <DuetFinishedSection
+                key={`${scopedThreadKey(ref)}:${section.id}`}
+                duetKey={duetFinishedExpansionKey(ref.environmentId, duetId)}
+                rows={section.rows}
+                soloMetaByRowKey={soloMetaByRowKey}
+                latestFinishedMs={
+                  soloMetaByRowKey.get(lineageRowKey(section.rows[0]!))?.finishedAtMs ?? null
+                }
+                nowMs={nowMs}
+                renderRow={renderLineageRow}
+              />
+            ) : (
+              <DuetSoloSection
+                key={`${scopedThreadKey(ref)}:${section.id}`}
+                label={section.label}
+                rows={section.rows}
+                capped={section.id === "working"}
+                renderRow={renderLineageRow}
+              />
+            ),
+          )}
           {scratchRows.length > 0 ? (
             <div className="not-first:mt-1.5">
               <div className="px-2 pb-0.5 pt-1 text-caption text-muted-foreground">
@@ -1695,12 +1820,6 @@ export function ThreadRelationshipsPanel(props: {
                 ))}
               </ThreadLineageRowList>
             </div>
-          ) : null}
-          {duetParent ? (
-            <ThreadDetailsControl onClick={() => openCaptainTasks(ref, "all")} tone="muted">
-              <HistoryIcon aria-hidden className="size-4 shrink-0" />
-              <T>View Solo history</T>
-            </ThreadDetailsControl>
           ) : null}
           {groups
             .filter((group) => group.id === "previous" && group.rows.length > 0)
