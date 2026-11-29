@@ -4267,6 +4267,8 @@
   "22bf66da85844cc2": "Anexar a saída selecionada",
   "90de47fa94f44b62": "Toque na primeira e na última linha para selecionar um intervalo.",
   "59d1d5892fa0fffc": "Selecione menos linhas para caber no limite de contexto.",
+  "fc2c289f4e8ff1f9": "Skipped {size} of output to keep up",
+  "bc1e8acb5bc1da95": "Some output may be missing because the terminal fell behind",
   "40cf84b0dfd5c39e": "Nenhuma saída do terminal",
   "2b0026cf52513911": "Não há saída visível para anexar.",
   "44f2d3f1fa6061b8": "Terminal",
@@ -4563,6 +4565,7 @@
     }
   ],
   "bfa67bf6b0dd1bdf": "Trocando de branch...",
+  "a250feff5c1708bf": "Não foi possível restaurar o rascunho",
   "bfb226487ee3e3da": "Thread anexada indisponível",
   "3d047cec50a41e9f": "\"{title}\" está em outra máquina. Volte para a máquina dela ou remova-a do rascunho.",
   "6c43021ec1cd0d05": "\"{title}\" está em outra máquina. Volte para {owner} ou remova-a do rascunho.",
@@ -4947,7 +4950,6 @@
   "41ca8f475c481866": "Subagente de {title}",
   "f3e00e6c416eab38": "De {origin}",
   "bdfb9e7660ab25d3": "Não foi possível retomar a thread",
-  "a250feff5c1708bf": "Não foi possível restaurar o rascunho",
   "4bd1d0b0a42c2ded": "Padrão",
   "015bd262912de387": "Legado",
   "577ded7f7bf1fa28": "Oculto",
@@ -5878,7 +5880,5 @@
   "9e73d8549e37b36a": "In Duets",
   "dce19fc26faad5a2": "Choose a different tool-call view for a Duet's current and earlier conversations. Solo and other subagent threads keep the main setting.",
   "856812e7e1fc445e": "Chamadas de ferramentas no chat",
-  "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem.",
-  "fc2c289f4e8ff1f9": "Skipped {size} of output to keep up",
-  "bc1e8acb5bc1da95": "Some output may be missing because the terminal fell behind"
+  "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem."
 }

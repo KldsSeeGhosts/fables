@@ -4274,6 +4274,8 @@
   "22bf66da85844cc2": "Attach selected output",
   "90de47fa94f44b62": "Tap the first and last line to select a range.",
   "59d1d5892fa0fffc": "Select fewer lines to fit the context limit.",
+  "fc2c289f4e8ff1f9": "Skipped {size} of output to keep up",
+  "bc1e8acb5bc1da95": "Some output may be missing because the terminal fell behind",
   "40cf84b0dfd5c39e": "No terminal output",
   "2b0026cf52513911": "There is no visible output to attach.",
   "44f2d3f1fa6061b8": "Terminal",
@@ -4571,6 +4573,7 @@
     }
   ],
   "bfa67bf6b0dd1bdf": "Switching branch...",
+  "a250feff5c1708bf": "Could not restore draft",
   "bfb226487ee3e3da": "Attached thread unavailable",
   "3d047cec50a41e9f": "\"{title}\" is on another machine. Switch back to its machine or remove it from the draft.",
   "6c43021ec1cd0d05": "\"{title}\" is on another machine. Switch back to {owner} or remove it from the draft.",
@@ -4955,7 +4958,6 @@
   "41ca8f475c481866": "Subagent of {title}",
   "f3e00e6c416eab38": "From {origin}",
   "bdfb9e7660ab25d3": "Could not resume thread",
-  "a250feff5c1708bf": "Could not restore draft",
   "4bd1d0b0a42c2ded": "Default",
   "015bd262912de387": "Legacy",
   "577ded7f7bf1fa28": "Hidden",
@@ -5886,7 +5888,5 @@
   "9e73d8549e37b36a": "In Duets",
   "dce19fc26faad5a2": "Choose a different tool-call view for a Duet's current and earlier conversations. Solo and other subagent threads keep the main setting.",
   "856812e7e1fc445e": "Tool calls in chat",
-  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
-  "fc2c289f4e8ff1f9": "Skipped {size} of output to keep up",
-  "bc1e8acb5bc1da95": "Some output may be missing because the terminal fell behind"
+  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show."
 }

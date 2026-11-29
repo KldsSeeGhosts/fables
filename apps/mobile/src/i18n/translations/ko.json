@@ -4267,6 +4267,8 @@
   "22bf66da85844cc2": "선택한 출력 첨부",
   "90de47fa94f44b62": "범위를 선택하려면 첫 줄과 마지막 줄을 탭하세요.",
   "59d1d5892fa0fffc": "컨텍스트 한도에 맞게 줄을 더 적게 선택하세요.",
+  "fc2c289f4e8ff1f9": "Skipped {size} of output to keep up",
+  "bc1e8acb5bc1da95": "Some output may be missing because the terminal fell behind",
   "40cf84b0dfd5c39e": "터미널 출력 없음",
   "2b0026cf52513911": "첨부할 표시된 출력이 없습니다.",
   "44f2d3f1fa6061b8": "터미널",
@@ -4558,6 +4560,7 @@
     }
   ],
   "bfa67bf6b0dd1bdf": "브랜치 전환 중...",
+  "a250feff5c1708bf": "초안을 복원할 수 없습니다",
   "bfb226487ee3e3da": "첨부된 스레드를 사용할 수 없음",
   "3d047cec50a41e9f": "\"{title}\"은(는) 다른 머신에 있습니다. 해당 머신으로 다시 전환하거나 초안에서 제거하세요.",
   "6c43021ec1cd0d05": "\"{title}\"은(는) 다른 머신에 있습니다. {owner}(으)로 다시 전환하거나 초안에서 제거하세요.",
@@ -4931,7 +4934,6 @@
   "41ca8f475c481866": "{title}의 서브에이전트",
   "f3e00e6c416eab38": "출처: {origin}",
   "bdfb9e7660ab25d3": "스레드를 재개할 수 없습니다",
-  "a250feff5c1708bf": "초안을 복원할 수 없습니다",
   "4bd1d0b0a42c2ded": "기본값",
   "015bd262912de387": "레거시",
   "577ded7f7bf1fa28": "숨김",
@@ -5862,7 +5864,5 @@
   "9e73d8549e37b36a": "In Duets",
   "dce19fc26faad5a2": "Choose a different tool-call view for a Duet's current and earlier conversations. Solo and other subagent threads keep the main setting.",
   "856812e7e1fc445e": "채팅의 도구 호출",
-  "8d545d54c0a9e950": "에이전트가 실행하는 명령, 편집, 검색을 숨깁니다. 성공한 항목 숨기기는 실패를 남겨 둡니다. Zen은 최종 답변만 표시합니다. 승인, 질문, 오류는 항상 표시됩니다.",
-  "fc2c289f4e8ff1f9": "Skipped {size} of output to keep up",
-  "bc1e8acb5bc1da95": "Some output may be missing because the terminal fell behind"
+  "8d545d54c0a9e950": "에이전트가 실행하는 명령, 편집, 검색을 숨깁니다. 성공한 항목 숨기기는 실패를 남겨 둡니다. Zen은 최종 답변만 표시합니다. 승인, 질문, 오류는 항상 표시됩니다."
 }

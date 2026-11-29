@@ -4273,6 +4273,8 @@
   "22bf66da85844cc2": "Bifoga markerad utdata",
   "90de47fa94f44b62": "Tryck på första och sista raden för att markera ett intervall.",
   "59d1d5892fa0fffc": "Markera färre rader för att hålla dig inom kontextgränsen.",
+  "fc2c289f4e8ff1f9": "Skipped {size} of output to keep up",
+  "bc1e8acb5bc1da95": "Some output may be missing because the terminal fell behind",
   "40cf84b0dfd5c39e": "Ingen terminalutdata",
   "2b0026cf52513911": "Det finns ingen synlig utdata att bifoga.",
   "44f2d3f1fa6061b8": "Terminal",
@@ -4569,6 +4571,7 @@
     }
   ],
   "bfa67bf6b0dd1bdf": "Byter gren...",
+  "a250feff5c1708bf": "Kunde inte återställa utkastet",
   "bfb226487ee3e3da": "Den bifogade tråden är inte tillgänglig",
   "3d047cec50a41e9f": "”{title}” finns på en annan dator. Byt tillbaka till dess dator eller ta bort den från utkastet.",
   "6c43021ec1cd0d05": "”{title}” finns på en annan dator. Byt tillbaka till {owner} eller ta bort den från utkastet.",
@@ -4953,7 +4956,6 @@
   "41ca8f475c481866": "Subagent till {title}",
   "f3e00e6c416eab38": "Från {origin}",
   "bdfb9e7660ab25d3": "Kunde inte återuppta tråden",
-  "a250feff5c1708bf": "Kunde inte återställa utkastet",
   "4bd1d0b0a42c2ded": "Standard",
   "015bd262912de387": "Äldre",
   "577ded7f7bf1fa28": "Dold",
@@ -5884,7 +5886,5 @@
   "9e73d8549e37b36a": "In Duets",
   "dce19fc26faad5a2": "Choose a different tool-call view for a Duet's current and earlier conversations. Solo and other subagent threads keep the main setting.",
   "856812e7e1fc445e": "Verktygsanrop i chatten",
-  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
-  "fc2c289f4e8ff1f9": "Skipped {size} of output to keep up",
-  "bc1e8acb5bc1da95": "Some output may be missing because the terminal fell behind"
+  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid."
 }

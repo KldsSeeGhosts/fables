@@ -13467,6 +13467,8 @@
   "b9b15712aeaa3872": "Fables is still on {current}. Install {version} again from the update button.",
   "c71800d2ac63d3a7": "KSG {targetVersion} is not published or could not be verified yet",
   "49214c047fbb1606": "Anbieter-Update unterbrochen",
+  "fc2c289f4e8ff1f9": "Skipped {size} of output to keep up",
+  "bc1e8acb5bc1da95": "Some output may be missing because the terminal fell behind",
   "52adbc863aeb5e59": "Kopieren fehlgeschlagen",
   "0944728904d886d2": "Sättigung und Helligkeit von {label}",
   "dded2cb4e4d26338": "Sättigung von {label}",
@@ -14183,7 +14185,5 @@
   "27d76249d09eb69f": "Review-Leitfaden bereit",
   "faa3bb26abb39c93": "Review-Leitfaden fehlgeschlagen",
   "b7df38b7d8792d78": "Leitfaden öffnen",
-  "9e91e9a77b664e4e": "Review-Leitfaden konnte nicht gestartet werden",
-  "fc2c289f4e8ff1f9": "Skipped {size} of output to keep up",
-  "bc1e8acb5bc1da95": "Some output may be missing because the terminal fell behind"
+  "9e91e9a77b664e4e": "Review-Leitfaden konnte nicht gestartet werden"
 }

@@ -4263,6 +4263,8 @@
   "22bf66da85844cc2": "選択した出力を添付",
   "90de47fa94f44b62": "最初と最後の行をタップして範囲を選択してください。",
   "59d1d5892fa0fffc": "コンテキストの上限に収まるように、選択する行を減らしてください。",
+  "fc2c289f4e8ff1f9": "Skipped {size} of output to keep up",
+  "bc1e8acb5bc1da95": "Some output may be missing because the terminal fell behind",
   "40cf84b0dfd5c39e": "ターミナルの出力はありません",
   "2b0026cf52513911": "添付できる表示中の出力はありません。",
   "44f2d3f1fa6061b8": "ターミナル",
@@ -4554,6 +4556,7 @@
     }
   ],
   "bfa67bf6b0dd1bdf": "ブランチを切り替えています...",
+  "a250feff5c1708bf": "下書きを復元できませんでした",
   "bfb226487ee3e3da": "添付されたスレッドを利用できません",
   "3d047cec50a41e9f": "「{title}」は別のマシンにあります。そのマシンに切り替えるか、下書きから削除してください。",
   "6c43021ec1cd0d05": "「{title}」は別のマシンにあります。{owner} に切り替えるか、下書きから削除してください。",
@@ -4926,7 +4929,6 @@
   "41ca8f475c481866": "{title} のサブエージェント",
   "f3e00e6c416eab38": "{origin} から",
   "bdfb9e7660ab25d3": "スレッドを再開できませんでした",
-  "a250feff5c1708bf": "下書きを復元できませんでした",
   "4bd1d0b0a42c2ded": "デフォルト",
   "015bd262912de387": "旧版",
   "577ded7f7bf1fa28": "非表示",
@@ -5855,7 +5857,5 @@
   "9e73d8549e37b36a": "In Duets",
   "dce19fc26faad5a2": "Choose a different tool-call view for a Duet's current and earlier conversations. Solo and other subagent threads keep the main setting.",
   "856812e7e1fc445e": "チャット内のツール呼び出し",
-  "8d545d54c0a9e950": "エージェントが実行するコマンド、編集、検索を非表示にします。「成功したものを非表示」では失敗は表示されます。Zen では最終的な回答だけを表示します。承認、質問、エラーは常に表示されます。",
-  "fc2c289f4e8ff1f9": "Skipped {size} of output to keep up",
-  "bc1e8acb5bc1da95": "Some output may be missing because the terminal fell behind"
+  "8d545d54c0a9e950": "エージェントが実行するコマンド、編集、検索を非表示にします。「成功したものを非表示」では失敗は表示されます。Zen では最終的な回答だけを表示します。承認、質問、エラーは常に表示されます。"
 }

@@ -13418,6 +13418,8 @@
   "b9b15712aeaa3872": "Fables is still on {current}. Install {version} again from the update button.",
   "c71800d2ac63d3a7": "KSG {targetVersion} is not published or could not be verified yet",
   "49214c047fbb1606": "제공자 업데이트가 중단되었습니다",
+  "fc2c289f4e8ff1f9": "Skipped {size} of output to keep up",
+  "bc1e8acb5bc1da95": "Some output may be missing because the terminal fell behind",
   "52adbc863aeb5e59": "복사하지 못했습니다",
   "0944728904d886d2": "{label} 채도 및 밝기",
   "dded2cb4e4d26338": "{label} 채도",
@@ -14123,7 +14125,5 @@
   "27d76249d09eb69f": "검토 가이드 준비됨",
   "faa3bb26abb39c93": "검토 가이드 실패",
   "b7df38b7d8792d78": "가이드 열기",
-  "9e91e9a77b664e4e": "검토 가이드를 시작할 수 없습니다",
-  "fc2c289f4e8ff1f9": "Skipped {size} of output to keep up",
-  "bc1e8acb5bc1da95": "Some output may be missing because the terminal fell behind"
+  "9e91e9a77b664e4e": "검토 가이드를 시작할 수 없습니다"
 }

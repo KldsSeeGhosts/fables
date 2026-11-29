@@ -4269,6 +4269,8 @@
   "22bf66da85844cc2": "附加所选输出",
   "90de47fa94f44b62": "轻点第一行和最后一行以选择范围。",
   "59d1d5892fa0fffc": "请选择更少的行以符合上下文限制。",
+  "fc2c289f4e8ff1f9": "Skipped {size} of output to keep up",
+  "bc1e8acb5bc1da95": "Some output may be missing because the terminal fell behind",
   "40cf84b0dfd5c39e": "没有终端输出",
   "2b0026cf52513911": "没有可附加的可见输出。",
   "44f2d3f1fa6061b8": "终端",
@@ -4563,6 +4565,7 @@
     }
   ],
   "bfa67bf6b0dd1bdf": "正在切换分支...",
+  "a250feff5c1708bf": "无法恢复草稿",
   "bfb226487ee3e3da": "附加的会话不可用",
   "3d047cec50a41e9f": "“{title}”位于另一台机器上。请切换回其所在机器，或将其从草稿中移除。",
   "6c43021ec1cd0d05": "“{title}”位于另一台机器上。请切换回 {owner}，或将其从草稿中移除。",
@@ -4935,7 +4938,6 @@
   "41ca8f475c481866": "{title} 的子智能体",
   "f3e00e6c416eab38": "来自 {origin}",
   "bdfb9e7660ab25d3": "无法继续会话",
-  "a250feff5c1708bf": "无法恢复草稿",
   "4bd1d0b0a42c2ded": "默认",
   "015bd262912de387": "旧版",
   "577ded7f7bf1fa28": "已隐藏",
@@ -5865,7 +5867,5 @@
   "9e73d8549e37b36a": "In Duets",
   "dce19fc26faad5a2": "Choose a different tool-call view for a Duet's current and earlier conversations. Solo and other subagent threads keep the main setting.",
   "856812e7e1fc445e": "聊天中的工具调用",
-  "8d545d54c0a9e950": "隐藏智能体执行的命令、编辑和搜索。“隐藏成功的调用”仍保留失败项；“专注模式”仅显示最终回答。审批、提问和错误始终显示。",
-  "fc2c289f4e8ff1f9": "Skipped {size} of output to keep up",
-  "bc1e8acb5bc1da95": "Some output may be missing because the terminal fell behind"
+  "8d545d54c0a9e950": "隐藏智能体执行的命令、编辑和搜索。“隐藏成功的调用”仍保留失败项；“专注模式”仅显示最终回答。审批、提问和错误始终显示。"
 }

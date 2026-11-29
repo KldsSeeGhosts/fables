@@ -4267,6 +4267,8 @@
   "22bf66da85844cc2": "Joindre la sortie sélectionnée",
   "90de47fa94f44b62": "Touchez la première et la dernière ligne pour sélectionner une plage.",
   "59d1d5892fa0fffc": "Sélectionnez moins de lignes pour respecter la limite de contexte.",
+  "fc2c289f4e8ff1f9": "Skipped {size} of output to keep up",
+  "bc1e8acb5bc1da95": "Some output may be missing because the terminal fell behind",
   "40cf84b0dfd5c39e": "Aucune sortie du terminal",
   "2b0026cf52513911": "Aucune sortie visible à joindre.",
   "44f2d3f1fa6061b8": "Terminal",
@@ -4563,6 +4565,7 @@
     }
   ],
   "bfa67bf6b0dd1bdf": "Changement de branche...",
+  "a250feff5c1708bf": "Impossible de restaurer le brouillon",
   "bfb226487ee3e3da": "Fil joint indisponible",
   "3d047cec50a41e9f": "« {title} » est sur une autre machine. Revenez sur sa machine ou retirez-le du brouillon.",
   "6c43021ec1cd0d05": "« {title} » est sur une autre machine. Revenez sur {owner} ou retirez-le du brouillon.",
@@ -4947,7 +4950,6 @@
   "41ca8f475c481866": "Sous-agent de {title}",
   "f3e00e6c416eab38": "Depuis {origin}",
   "bdfb9e7660ab25d3": "Impossible de reprendre le fil",
-  "a250feff5c1708bf": "Impossible de restaurer le brouillon",
   "4bd1d0b0a42c2ded": "Par défaut",
   "015bd262912de387": "Ancien",
   "577ded7f7bf1fa28": "Masqué",
@@ -5878,7 +5880,5 @@
   "9e73d8549e37b36a": "In Duets",
   "dce19fc26faad5a2": "Choose a different tool-call view for a Duet's current and earlier conversations. Solo and other subagent threads keep the main setting.",
   "856812e7e1fc445e": "Appels d’outils dans la discussion",
-  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours.",
-  "fc2c289f4e8ff1f9": "Skipped {size} of output to keep up",
-  "bc1e8acb5bc1da95": "Some output may be missing because the terminal fell behind"
+  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours."
 }
