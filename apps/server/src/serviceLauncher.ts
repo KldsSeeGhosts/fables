@@ -420,19 +420,65 @@ const CLONED_BACKUP_HEADROOM_FRACTION = 0.1;
 // While the online backup holds its snapshot, the live WAL and its copy can each reach the server's 128 MiB gate.
 const ONLINE_BACKUP_WAL_HEADROOM_BYTES = 2 * 128 * 1024 ** 2;
 
-// SQLite keeps -wal and -shm beside the resolved database file, not beside a symlink to it.
-async function databaseFilePaths(
-  dbPath: string,
-): Promise<
-  ReadonlyArray<{ readonly suffix: (typeof DB_FILE_SUFFIXES)[number]; readonly path: string }>
-> {
-  const canonicalPath = await NodeFSP.realpath(dbPath);
-  return DB_FILE_SUFFIXES.map((suffix) => ({ suffix, path: `${canonicalPath}${suffix}` }));
+const DB_ROLLBACK_JOURNAL_SUFFIX = "-journal";
+const WINDOWS_TARGET_CONFLICT_SUFFIXES = ["-wal", DB_ROLLBACK_JOURNAL_SUFFIX] as const;
+
+interface DatabaseFilePlan {
+  readonly sqlitePath: string;
+  readonly mainTargetPath: string;
+  readonly conflictingTargetPaths: ReadonlyArray<string>;
+  readonly files: ReadonlyArray<{
+    readonly suffix: (typeof DB_FILE_SUFFIXES)[number];
+    readonly path: string;
+  }>;
 }
 
-async function statDatabaseFiles(dbPath: string): Promise<ReadonlyArray<NodeFS.Stats>> {
+// SQLite derives sidecar names from xFullPathname: Unix resolves symlinks there,
+// while Windows GetFullPathNameW only makes the supplied name absolute.
+async function databaseFilePlan(dbPath: string): Promise<DatabaseFilePlan> {
+  let sqlitePath: string;
+  let mainTargetPath: string;
+  const conflictingTargetPaths: Array<string> = [];
+  // oxlint-disable-next-line t3code/no-global-process-runtime -- Standalone launcher has no Effect runtime.
+  if (process.platform === "win32") {
+    sqlitePath = NodePath.resolve(dbPath);
+    mainTargetPath = await restoreTarget(sqlitePath);
+    if ((await NodeFSP.lstat(sqlitePath)).isSymbolicLink()) {
+      for (const suffix of WINDOWS_TARGET_CONFLICT_SUFFIXES) {
+        const targetSidecar = `${mainTargetPath}${suffix}`;
+        if (await pathExists(targetSidecar)) conflictingTargetPaths.push(targetSidecar);
+      }
+    }
+  } else {
+    sqlitePath = await restoreTarget(dbPath);
+    mainTargetPath = sqlitePath;
+  }
+  return {
+    sqlitePath,
+    mainTargetPath,
+    conflictingTargetPaths,
+    files: DB_FILE_SUFFIXES.map((suffix) => ({
+      suffix,
+      path: suffix === "" ? mainTargetPath : `${sqlitePath}${suffix}`,
+    })),
+  };
+}
+
+function unsafeDatabaseLayoutReason(dbPath: string, plan: DatabaseFilePlan): string | undefined {
+  if (plan.conflictingTargetPaths.length === 0) return undefined;
+  return `SQLite on Windows uses sidecars beside the database name (${plan.sqlitePath}-wal and ${plan.sqlitePath}${DB_ROLLBACK_JOURNAL_SUFFIX}), but target-side rollback state exists at ${plan.conflictingTargetPaths.join(", ")}. Opening ${dbPath} does not use that state, so backing up this layout could lose committed data. Back up both locations, close every program using either path, reconcile or remove the target-side state, then retry the update.`;
+}
+
+function assertDatabaseLayoutSafe(dbPath: string, plan: DatabaseFilePlan): void {
+  const reason = unsafeDatabaseLayoutReason(dbPath, plan);
+  if (reason !== undefined) throw new Error(reason);
+}
+
+async function statDatabaseFiles(
+  files: DatabaseFilePlan["files"],
+): Promise<ReadonlyArray<NodeFS.Stats>> {
   const stats: Array<NodeFS.Stats> = [];
-  for (const file of await databaseFilePaths(dbPath)) {
+  for (const file of files) {
     const stat = await NodeFSP.stat(file.path).catch((cause: unknown) => {
       if (file.suffix !== "" && (cause as NodeJS.ErrnoException).code === "ENOENT")
         return undefined;
@@ -447,6 +493,9 @@ async function statDatabaseFiles(dbPath: string): Promise<ReadonlyArray<NodeFS.S
 async function backupCanClone(dbPath: string, backupRoot: string): Promise<boolean> {
   // oxlint-disable-next-line t3code/no-global-process-runtime -- Standalone launcher has no Effect runtime.
   const platform = process.platform;
+  if (platform !== "darwin" && platform !== "linux") return false;
+  const plan = await databaseFilePlan(dbPath);
+  assertDatabaseLayoutSafe(dbPath, plan);
   if (platform === "darwin") {
     const [backupDirectory, backupFs, systemFs] = await Promise.all([
       NodeFSP.stat(backupRoot),
@@ -454,14 +503,13 @@ async function backupCanClone(dbPath: string, backupRoot: string): Promise<boole
       NodeFSP.statfs("/"),
     ]);
     if (backupFs.type !== systemFs.type) return false;
-    return (await statDatabaseFiles(dbPath)).every(
+    return (await statDatabaseFiles(plan.files)).every(
       (source) => source.dev === backupDirectory.dev && source.nlink === 1,
     );
   }
-  if (platform !== "linux") return false;
   const probe = NodePath.join(backupRoot, `.clone-probe-${NodeCrypto.randomUUID()}`);
   try {
-    for (const file of await databaseFilePaths(dbPath)) {
+    for (const file of plan.files) {
       if (file.suffix !== "" && !(await pathExists(file.path))) continue;
       if (!(await runCp(["--reflink=always", file.path, `${probe}${file.suffix}`]))) return false;
     }
@@ -508,7 +556,13 @@ export async function databaseBackupBlocker(
   await NodeFSP.mkdir(backupRoot, { recursive: true, mode: 0o700 });
   if (await isNoCopyOnWrite(dbPath)) await markNoCopyOnWrite(backupRoot);
   await removeAbandonedBackupCopies(backupRoot);
-  const [files, free] = await Promise.all([statDatabaseFiles(dbPath), readFreeBytes(backupRoot)]);
+  const plan = await databaseFilePlan(dbPath);
+  const unsafeLayout = unsafeDatabaseLayoutReason(dbPath, plan);
+  if (unsafeLayout !== undefined) return `${unsafeLayout} The server was not stopped.`;
+  const [files, free] = await Promise.all([
+    statDatabaseFiles(plan.files),
+    readFreeBytes(backupRoot),
+  ]);
   const size = files.reduce((total, file) => total + file.size, 0);
   const fullCopyBytes = size * 1.05 + ONLINE_BACKUP_WAL_HEADROOM_BYTES;
   if (free >= fullCopyBytes) return undefined;
@@ -557,8 +611,8 @@ async function startOnlineDatabaseBackup(
     return undefined;
   };
   let snapshot: InstanceType<typeof NodeSqlite.DatabaseSync> | undefined;
-  // SQLite keeps -wal beside the resolved file, not beside a symlink to it.
   let dbPath = pending.dbPath;
+  let mainTargetPath = pending.dbPath;
   const release = () => {
     try {
       snapshot?.close();
@@ -568,14 +622,17 @@ async function startOnlineDatabaseBackup(
   try {
     await discardStaging();
     await NodeFSP.mkdir(stagingDir, { recursive: true, mode: 0o700 });
-    dbPath = await NodeFSP.realpath(pending.dbPath);
+    const plan = await databaseFilePlan(pending.dbPath);
+    assertDatabaseLayoutSafe(pending.dbPath, plan);
+    dbPath = plan.sqlitePath;
+    mainTargetPath = plan.mainTargetPath;
     snapshot = new NodeSqlite.DatabaseSync(dbPath, { readOnly: true });
     const mode = String(snapshot.prepare("PRAGMA journal_mode").get()?.journal_mode);
     if (mode.toLowerCase() !== "wal") throw new Error(`journal_mode is ${mode}, not wal.`);
     snapshot.exec("BEGIN");
     snapshot.prepare("SELECT count(*) FROM sqlite_schema").get();
     const mainCopy = databaseBackupFile(stagingDir, "");
-    await copyWithoutOpening(dbPath, mainCopy);
+    await copyWithoutOpening(mainTargetPath, mainCopy);
     await syncFile(mainCopy);
   } catch (cause) {
     release();
@@ -612,7 +669,19 @@ async function backupDatabaseOnce(
   await NodeFSP.rm(stagingDir, { recursive: true, force: true });
   await NodeFSP.mkdir(stagingDir, { recursive: true, mode: 0o700 });
   try {
-    for (const file of await databaseFilePaths(pending.dbPath)) {
+    const plan = await databaseFilePlan(pending.dbPath);
+    assertDatabaseLayoutSafe(pending.dbPath, plan);
+    const rollbackJournal = `${plan.sqlitePath}${DB_ROLLBACK_JOURNAL_SUFFIX}`;
+    const journalStat = await NodeFSP.stat(rollbackJournal).catch((cause: unknown) => {
+      if ((cause as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+      throw cause;
+    });
+    if (journalStat !== undefined && journalStat.size > 0) {
+      throw new Error(
+        `Cannot safely back up the SQLite database at ${pending.dbPath}: rollback journal ${rollbackJournal} exists. Copying the main database without that journal can expose interrupted, uncommitted changes as committed. The trial was not started; let the previous server finish SQLite recovery, then retry the update.`,
+      );
+    }
+    for (const file of plan.files) {
       signal.throwIfAborted();
       if (file.suffix !== "" && !(await pathExists(file.path))) continue;
       const destination = databaseBackupFile(stagingDir, file.suffix);
@@ -679,22 +748,25 @@ async function restoreDatabaseBackup(
 
   await markDatabaseRestorePending(backupDir);
   const directories = new Set([NodePath.dirname(pending.dbPath)]);
-  // SQLite keeps -wal and -shm beside the resolved database file, not beside a symlink to it.
-  const mainTarget = await restoreTarget(pending.dbPath);
+  const plan = await databaseFilePlan(pending.dbPath);
+  assertDatabaseLayoutSafe(pending.dbPath, plan);
   for (const suffix of DB_FILE_SUFFIXES) {
-    const livePath = suffix === "" ? pending.dbPath : `${mainTarget}${suffix}`;
-    if (livePath !== `${pending.dbPath}${suffix}`) {
-      await NodeFSP.rm(`${pending.dbPath}${suffix}`, { force: true });
+    const livePath = suffix === "" ? pending.dbPath : `${plan.sqlitePath}${suffix}`;
+    const suppliedPath = `${pending.dbPath}${suffix}`;
+    // oxlint-disable-next-line t3code/no-global-process-runtime -- Standalone launcher has no Effect runtime.
+    if (process.platform !== "win32" && livePath !== suppliedPath) {
+      await NodeFSP.rm(suppliedPath, { force: true });
     }
     const source = databaseBackupFile(backupDir, suffix);
     if (await pathExists(source)) {
       // Restore into the symlink target; cloning would replace the link.
-      const target = await restoreTarget(livePath);
+      const target = suffix === "" ? plan.mainTargetPath : await restoreTarget(livePath);
       await copyDatabaseFile(source, target);
       await syncFile(target);
       directories.add(NodePath.dirname(target));
     } else {
       await NodeFSP.rm(livePath, { force: true });
+      directories.add(NodePath.dirname(livePath));
     }
   }
   for (const directory of directories) await syncDirectory(directory);
@@ -1202,9 +1274,12 @@ export class Launcher {
     if (await this.#deferForDiskSpace(() => this.#startTrial(pending))) return;
     try {
       await backupDatabaseOnce(this.#baseDir, pending, this.#stopSignal.signal);
-    } catch {
+    } catch (cause) {
       // A stop aborts the copy and leaves the update pending for the next start.
       if (this.#stopRequested) return;
+      this.#log(
+        `[service-launcher] Database backup failed: ${cause instanceof Error ? cause.message : String(cause)}\n`,
+      );
       await this.#returnToPrevious(pending, "failed", "db-backup-failed");
       return;
     }
