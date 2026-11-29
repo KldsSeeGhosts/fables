@@ -117,6 +117,29 @@ export function captainThreadActivity(
   };
 }
 
+/**
+ * What a Duet row reports at a glance. Requests outrank work, and `done` means the conversation's
+ * latest run completed after the user last viewed it; failed, stopped or unvisited runs stay idle.
+ * `unknown` is a Duet whose conversation shell has not arrived, so nothing is claimed for it.
+ */
+export type DuetPresence = "waiting" | "working" | "done" | "idle" | "unknown";
+
+export function duetPresence(activity: {
+  readonly primary: Pick<EnvironmentThreadShell, "latestRun" | "lastVisitedAt"> | undefined;
+  readonly attention: number;
+  readonly working: boolean;
+}): DuetPresence {
+  if (activity.attention > 0) return "waiting";
+  if (activity.working) return "working";
+  const { primary } = activity;
+  if (primary === undefined) return "unknown";
+  const run = primary.latestRun;
+  if (run?.status !== "completed" || !run.completedAt || !primary.lastVisitedAt) return "idle";
+  const completedAt = Date.parse(run.completedAt);
+  const visitedAt = Date.parse(primary.lastVisitedAt);
+  return completedAt > visitedAt ? "done" : "idle";
+}
+
 type CaptainEnvironment = {
   readonly environmentId: EnvironmentId;
   readonly captains: ReadonlyArray<

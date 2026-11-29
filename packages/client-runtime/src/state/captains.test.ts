@@ -24,6 +24,7 @@ import {
   captainRecentlyFinishedTasks,
   captainScheduledTasks,
   captainThreadActivity,
+  duetPresence,
 } from "./captains.ts";
 import { threadKey } from "./entities.ts";
 import { scopeThreadShell } from "./models.ts";
@@ -365,4 +366,85 @@ it("finds a named document belonging to the selected Captain", () => {
   expect(captainDocument(snapshot, maria.id, "DIGEST.md")).toBe(digest);
   expect(captainDocument(snapshot, maria.id, "CREW.md")).toBeUndefined();
   expect(captainDocument(null, maria.id, "DIGEST.md")).toBeUndefined();
+});
+
+it("moves a Duet from working to unseen done to idle once the user views it", () => {
+  const environments = [{ environmentId, captains: [maria] }];
+  const base = scopeThreadShell(environmentId, v2ThreadShell);
+  const doneAt = "2026-11-24T10:00:00.000Z";
+  const run = {
+    runId: "run:maria" as never,
+    requestedAt: earlierAt,
+    startedAt: earlierAt,
+    assistantMessageId: null,
+  };
+  const primary = {
+    ...base,
+    id: maria.primaryThreadId,
+    lastVisitedAt: laterAt,
+    latestRun: { ...run, status: "running" as const, completedAt: null },
+    runtime: { ...base.runtime!, status: "running" as const },
+  };
+  const presence = (shell: typeof primary) =>
+    duetPresence(captainThreadActivity(environmentId, maria, [shell]));
+
+  expect(presence(primary)).toBe("working");
+  const finished = {
+    ...primary,
+    latestRun: { ...run, status: "completed" as const, completedAt: doneAt },
+    runtime: null,
+  };
+  expect(presence(finished)).toBe("done");
+  expect(presence({ ...finished, lastVisitedAt: doneAt })).toBe("idle");
+  expect(captainAttentionTotal(environments, [finished])).toBe(0);
+});
+
+it("lets a waiting request outrank work and an unseen completion", () => {
+  const finished = {
+    latestRun: {
+      runId: "run:maria" as never,
+      status: "completed" as const,
+      requestedAt: null,
+      startedAt: null,
+      completedAt: laterAt,
+      assistantMessageId: null,
+    },
+    lastVisitedAt: earlierAt,
+  };
+  expect(duetPresence({ primary: finished, attention: 1, working: true })).toBe("waiting");
+  expect(duetPresence({ primary: finished, attention: 0, working: true })).toBe("working");
+});
+
+it("never reports failed, stopped, unvisited or missing conversations as done", () => {
+  const ended = (status: "failed" | "cancelled" | "interrupted" | "rolled_back") => ({
+    latestRun: {
+      runId: "run:maria" as never,
+      status,
+      requestedAt: null,
+      startedAt: null,
+      completedAt: laterAt,
+      assistantMessageId: null,
+    },
+    lastVisitedAt: earlierAt,
+  });
+  for (const status of ["failed", "cancelled", "interrupted", "rolled_back"] as const) {
+    expect(duetPresence({ primary: ended(status), attention: 0, working: false })).toBe("idle");
+  }
+  const completed = ended("failed");
+  const unvisited = { latestRun: { ...completed.latestRun, status: "completed" as const } };
+  // Servers without visit tracking, and threads never opened, carry no watermark to compare.
+  expect(duetPresence({ primary: unvisited, attention: 0, working: false })).toBe("idle");
+  expect(
+    duetPresence({ primary: { ...unvisited, lastVisitedAt: null }, attention: 0, working: false }),
+  ).toBe("idle");
+  expect(
+    duetPresence({
+      primary: { ...unvisited, lastVisitedAt: "not a date" },
+      attention: 0,
+      working: false,
+    }),
+  ).toBe("idle");
+  expect(duetPresence({ primary: { latestRun: null }, attention: 0, working: false })).toBe("idle");
+  // An offline or still-loading environment has no conversation shell yet.
+  expect(duetPresence({ primary: undefined, attention: 0, working: false })).toBe("unknown");
 });
