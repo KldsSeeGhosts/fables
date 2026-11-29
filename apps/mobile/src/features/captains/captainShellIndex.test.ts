@@ -108,3 +108,33 @@ describe("withoutCaptainConversations", () => {
     ).toBe(threads);
   });
 });
+
+it("files a Solo on a linked machine under the Captain conversation that delegated it", () => {
+  const captain = shell(home, "captain:maria:1");
+  const linkedSolo = {
+    ...shell(work, "linked-solo"),
+    delegatedFrom: { environmentId: home, threadId: maria.primaryThreadId, title: "Maria" },
+  } as EnvironmentThreadShell;
+  const registry = AtomRegistry.make();
+  const directory = createCaptainDirectoryShellsAtom(
+    Atom.make<ReadonlyArray<EnvironmentThreadShell>>([captain, linkedSolo, shell(work, "plain")]),
+  );
+  expect(registry.get(directory)).toEqual([captain, linkedSolo]);
+  expect(captainShells(captainShellsByConversation([captain, linkedSolo]), home, maria)).toEqual([
+    captain,
+    linkedSolo,
+  ]);
+  const localSolo = {
+    ...linkedSolo,
+    environmentId: home,
+    lineage: {
+      rootThreadId: maria.primaryThreadId,
+      parentThreadId: maria.primaryThreadId,
+      relationshipToParent: "subagent" as const,
+    },
+  };
+  expect(captainShells(captainShellsByConversation([captain, localSolo]), home, maria)).toEqual([
+    captain,
+    localSolo,
+  ]);
+});

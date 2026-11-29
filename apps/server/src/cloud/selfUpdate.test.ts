@@ -1,3 +1,5 @@
+// @effect-diagnostics-next-line nodeBuiltinImport:off - the portable test fixture needs a Windows junction.
+import * as NodeFSP from "node:fs/promises";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import type { ManagedPolicyDocument } from "@t3tools/contracts";
@@ -20,7 +22,7 @@ import * as DesktopAppUpdate from "../desktopUpdate/DesktopAppUpdate.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as ServiceLauncherClient from "./serviceLauncherClient.ts";
-import { SERVICE_LAUNCHER_PROTOCOL } from "./serviceProtocol.ts";
+import { SERVICE_LAUNCHER_PROTOCOL, SERVICE_STATE_FILE } from "./serviceProtocol.ts";
 import * as ServerSelfUpdate from "./selfUpdate.ts";
 
 interface HarnessOptions {
@@ -153,6 +155,7 @@ const makeHarness = Effect.fn("test.make_self_update_harness")(function* (
           order.push("accept");
           return "launcher-id";
         })),
+    updateCancellations: Stream.empty,
     prepareTrial: () => Effect.undefined,
   });
   const config = yield* ServerConfig.ServerConfig.pipe(
@@ -205,6 +208,38 @@ it.layer(NodeServices.layer)("server self update", (it) => {
           `https://github.com/KldsSeeGhosts/fables/releases/download/v${targetVersion}/t3-${targetVersion}-linux-x64.tar.gz`,
         ]);
       }),
+  );
+
+  it.effect("retries a cancelled handoff in the same server only for the matching update ID", () =>
+    Effect.gen(function* () {
+      const currentVersion = "1.0.0";
+      const targetVersion = "1.1.0";
+      const { selfUpdate, order, baseDir } = yield* makeHarness({
+        currentVersion,
+        targetVersion,
+        launcherProtocol: 3,
+      });
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const statePath = path.join(baseDir, "runtime", SERVICE_STATE_FILE);
+      const first = yield* selfUpdate.update({ targetVersion });
+      const outcome = { fromVersion: currentVersion, targetVersion, status: "failed" };
+      const record = (id: string) =>
+        fs.writeFileString(
+          statePath,
+          JSON.stringify({
+            protocol: 3,
+            activeVersion: currentVersion,
+            update: { ...outcome, id },
+          }),
+        );
+      yield* record("some-other-update");
+      const refused = yield* selfUpdate.update({ targetVersion }).pipe(Effect.flip);
+      expect(refused.reason).toBe("A server update is already in progress.");
+      yield* record(first.updateId!);
+      expect(yield* selfUpdate.update({ targetVersion })).toMatchObject({ targetVersion });
+      expect(order.filter((event) => event === "accept")).toHaveLength(2);
+    }),
   );
 
   it.effect.each([
@@ -425,16 +460,22 @@ it.layer(NodeServices.layer)("server self update", (it) => {
     Effect.gen(function* () {
       const releaseDownload = yield* Deferred.make<void>();
       const sawDownloading = yield* Deferred.make<void>();
-      const accepted = yield* Deferred.make<void>();
+      const finished = yield* Deferred.make<void>();
       const { selfUpdate, order } = yield* makeHarness({
         beforeDownload: Deferred.await(releaseDownload),
         requestUpdate: () =>
           Effect.sync(() => {
             order.push("accept");
-          }).pipe(Effect.andThen(Deferred.succeed(accepted, undefined)), Effect.as("launcher-id")),
+            return "launcher-id";
+          }),
       });
 
-      const consumed = yield* ServerSelfUpdate.updateProgressStream(selfUpdate, {
+      const observedSelfUpdate = {
+        ...selfUpdate,
+        update: (...args: Parameters<typeof selfUpdate.update>) =>
+          selfUpdate.update(...args).pipe(Effect.ensuring(Deferred.succeed(finished, undefined))),
+      };
+      const consumed = yield* ServerSelfUpdate.updateProgressStream(observedSelfUpdate, {
         targetVersion: "1.1.0",
       }).pipe(
         Stream.tap((event) =>
@@ -453,7 +494,7 @@ it.layer(NodeServices.layer)("server self update", (it) => {
       );
 
       yield* Deferred.succeed(releaseDownload, undefined);
-      yield* Deferred.await(accepted);
+      yield* Deferred.await(finished);
       expect(order).toEqual(["download", "extract", "preflight", "accept"]);
       expect((yield* selfUpdate.update({ targetVersion: "1.1.0" }).pipe(Effect.flip)).reason).toBe(
         "A server update is already in progress.",
@@ -487,6 +528,11 @@ it.layer(NodeServices.layer)("pruning runtimes on start", (it) => {
   }) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+    const windows = (yield* HostProcess.Platform) === "win32";
+    const linkHome = (target: string, link: string) =>
+      windows
+        ? Effect.promise(() => NodeFSP.symlink(target, link, "junction"))
+        : fs.symlink(target, link);
     const tempDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-prune-on-start-" });
     const realHome = path.join(tempDir, "home");
     const baseDir = input.symlinkedHome ? path.join(tempDir, "linked-home") : realHome;
@@ -500,7 +546,7 @@ it.layer(NodeServices.layer)("pruning runtimes on start", (it) => {
       yield* fs.writeFileString(sentinel, `${version}\n`);
       yield* fs.utimes(sentinel, 0, 0);
     }
-    if (input.symlinkedHome) yield* fs.symlink(realHome, baseDir);
+    if (input.symlinkedHome) yield* linkHome(realHome, baseDir);
     const userHome = path.join(tempDir, "user");
     if (input.servicePlistStarts !== undefined) {
       const agentsDir = path.join(userHome, "Library", "LaunchAgents");
@@ -508,7 +554,7 @@ it.layer(NodeServices.layer)("pruning runtimes on start", (it) => {
       const programHome = input.servicePlistThroughLink
         ? path.join(tempDir, "alias-home")
         : baseDir;
-      if (input.servicePlistThroughLink) yield* fs.symlink(realHome, programHome);
+      if (input.servicePlistThroughLink) yield* linkHome(realHome, programHome);
       const program = path.join(programHome, "runtime", "versions", input.servicePlistStarts, "t3");
       yield* fs.writeFileString(
         path.join(agentsDir, "com.t3tools.t3code.service.plist"),

@@ -5,6 +5,7 @@ import { DEFAULT_SIGNAL_EXPORT } from "@t3tools/shared/observability";
 import * as OtelEnvironment from "@t3tools/shared/otelEnvironment";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
@@ -147,6 +148,7 @@ it.effect("parks automatic pull until activation without delaying command readin
       Layer.mock(ServiceLauncherClient.ServiceLauncherClient)({
         managed: true,
         protocol: SERVICE_LAUNCHER_PROTOCOL,
+        updateCancellations: Stream.empty,
         prepareTrial: () =>
           Deferred.succeed(prepared, undefined).pipe(
             Effect.andThen(Deferred.await(commitTrial)),

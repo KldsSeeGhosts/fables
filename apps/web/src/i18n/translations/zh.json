@@ -3834,6 +3834,7 @@
   "2a546119bf3879ee": "归档",
   "da49b8271b9dffa0": "Delete",
   "90585f4150afc7b3": "Archived",
+  "a237c2f8596768d9": "Activity unknown",
   "c68fa95eb2c37ce4": "运行中",
   "a553be36e93303cd": "Ready",
   "a23f6a80bc8334c5": "Actions for {name}",
@@ -5141,7 +5142,6 @@
     },
     " 失败"
   ],
-  "ce575e16bf9a673a": "查看 Solo 历史",
   "894c5dd152e17602": "Failed",
   "0bc72950072ee1aa": [
     "位于 ",
@@ -5152,6 +5152,7 @@
     }
   ],
   "3237699bd13dd4bb": "停止子智能体",
+  "ce575e16bf9a673a": "查看 Solo 历史",
   "075398ac562d74b0": "断开智能体会话",
   "f169e59fe234e9f1": "无法添加 {name}",
   "1de933b25248e5aa": "仓库 {name}",
