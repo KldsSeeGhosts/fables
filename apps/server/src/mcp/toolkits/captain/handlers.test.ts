@@ -4,6 +4,7 @@ import {
   CaptainId,
   CaptainMemoryId,
   EnvironmentId,
+  MessageId,
   ProjectId,
   ProviderInstanceId,
   ThreadId,
@@ -16,6 +17,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 import { McpSchema, McpServer } from "effect/ai";
 import { HttpClient, HttpClientResponse } from "effect/http";
@@ -165,7 +167,7 @@ const layers = (honcho: Layer.Layer<CaptainHonchoMemory.CaptainHonchoMemory> = h
     ),
     Layer.provideMerge(honcho),
     Layer.provideMerge(fleetLayers),
-    Layer.provide(Sqlite.layerMemory),
+    Layer.provideMerge(Sqlite.layerMemory),
     Layer.provide(NodeCrypto.layer),
   );
 
@@ -614,8 +616,9 @@ it.effect("reports an older Chorus peer without falling back to a legacy send", 
   }).pipe(Effect.scoped, Effect.provide(layers())),
 );
 
-it.effect("retains expired unconfirmed request IDs without dispatching again", () =>
+it.effect("keeps reconciling unconfirmed request IDs after fifteen minutes", () =>
   Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
     const store = yield* CaptainStore.CaptainStore;
     const mcp = yield* McpServer.McpServer;
     yield* store.save(chorus);
@@ -667,25 +670,29 @@ it.effect("retains expired unconfirmed request IDs without dispatching again", (
     expect(yield* store.listChorusDeliveriesToCheck(32)).toHaveLength(1);
 
     yield* TestClock.adjust("15 minutes");
+    yield* sql`UPDATE chorus_delivery_intents SET tracking_expired = 1 WHERE request_id = ${requestId}`;
     yield* store.maintainChorusDeliveries();
-    expect(yield* store.listChorusDeliveriesToCheck(32)).toEqual([]);
+    expect(yield* store.listChorusDeliveriesToCheck(32)).toHaveLength(1);
     const unkeyed = yield* call("duet_send", input);
     const byId = yield* call("duet_send", { ...input, requestId });
     const byKey = yield* call("duet_send", { ...input, clientRequestId: "checkout-key" });
     for (const retry of [unkeyed, byId, byKey]) {
-      expect(retry.structuredContent).toMatchObject({ requestId, deliveryState: "unconfirmed" });
+      expect(retry.structuredContent).toMatchObject({
+        requestId,
+        deliveryState: "confirmation_pending",
+      });
     }
     const freshKey = yield* call("duet_send", { ...input, clientRequestId: "fresh-key" });
     expect(freshKey.isError).toBe(true);
     expect(JSON.stringify(freshKey.content)).toContain(requestId);
     const list = yield* call("duet_route_status", {});
     expect(list.structuredContent).toMatchObject({
-      routes: [{ requestId, deliveryState: "unconfirmed" }],
+      routes: [{ requestId, deliveryState: "confirmation_pending" }],
     });
-    expect(tools).toEqual(["chorus_route_deliver", "chorus_route_deliver"]);
+    expect(tools).toEqual(Array(4).fill("chorus_route_deliver"));
     const status = yield* call("duet_route_status", { requestId });
     expect(status.structuredContent).toEqual(list.structuredContent);
-    expect(tools).toEqual(["chorus_route_deliver", "chorus_route_deliver", "chorus_route_receipt"]);
+    expect(tools).toEqual([...Array(4).fill("chorus_route_deliver"), "chorus_route_receipt"]);
     expect(
       (yield* callAs(mcp, createCaller(captain.primaryThreadId))("duet_route_status", {
         requestId,
@@ -730,6 +737,25 @@ it.effect("retains explicit keys and terminal receipts for 30 days", () =>
     const first = yield* call("duet_send", input);
     const { requestId } = first.structuredContent as { requestId: string };
     const accepted = yield* store.readChorusDeliveryIntent(requestId);
+    yield* TestClock.adjust("25 hours");
+    expect(yield* store.listChorusDeliveriesToCheck(32)).toMatchObject([{ requestId }]);
+    yield* store.checkChorusDelivery(requestId, {
+      messageId: MessageId.make("message:wrong-receipt"),
+      threadId: accepted.threadId!,
+      runId: accepted.runId!,
+      status: "completed",
+      terminal: true,
+      result: null,
+    });
+    expect(yield* store.listChorusDeliveriesToCheck(32)).toEqual([]);
+    expect(yield* store.readChorusDeliveryIntent(requestId)).toMatchObject({
+      messageId: accepted.messageId,
+      status: "queued",
+      terminal: 0,
+      statusUnavailable: 1,
+    });
+    yield* TestClock.adjust("1 minute");
+    expect(yield* store.listChorusDeliveriesToCheck(32)).toMatchObject([{ requestId }]);
     yield* store.checkChorusDelivery(requestId, {
       messageId: accepted.messageId!,
       threadId: accepted.threadId!,

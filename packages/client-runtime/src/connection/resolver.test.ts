@@ -185,7 +185,7 @@ describe("ConnectionResolver", () => {
       const error = yield* Effect.flip(broker.prepare(catalogEntry(target)));
 
       expect(error).toMatchObject({ reason: "unsupported" });
-      expect(error.message).toContain("Update T3 Code on Compatible environment");
+      expect(error.message).toContain("Update Fables on Compatible environment");
     }),
   );
 
@@ -357,5 +357,63 @@ describe("ConnectionResolver", () => {
         }
         expect(yield* permissions.get(entry)).toBe(scenario === "changed" ? "off" : "read-write");
       }),
+  );
+  it.effect("marks an SSH-managed host as client-owned without changing an external host", () =>
+    Effect.gen(function* () {
+      const target = new SshConnectionTarget({
+        environmentId: ENVIRONMENT_ID,
+        label: "SSH",
+        connectionId: "ssh-1",
+      });
+      const profile = new SshConnectionProfile({
+        connectionId: "ssh-1",
+        environmentId: ENVIRONMENT_ID,
+        label: "SSH",
+        target: SSH_TARGET,
+      });
+      const entry = catalogEntry(target, Option.some(profile));
+      const descriptor = {
+        environmentId: ENVIRONMENT_ID,
+        label: "SSH",
+        platform: { os: "linux" as const, arch: "x64" as const },
+        executionLifetime: "standalone" as const,
+        serverVersion: "0.0.0-test",
+        orchestrationProtocolVersion: ORCHESTRATION_PROTOCOL_VERSION,
+        capabilities: { repositoryIdentity: true },
+      };
+      const prepareWith = (remoteServerKind: "external" | "managed") =>
+        makeDependencies({
+          prepareSsh: () =>
+            Effect.succeed({
+              bootstrap: {
+                target: SSH_TARGET,
+                httpBaseUrl: "http://127.0.0.1:4010",
+                wsBaseUrl: "ws://127.0.0.1:4010",
+                pairingToken: null,
+                remoteServerKind,
+              },
+              bearerToken: "ssh-bearer",
+            }),
+          authorizeBearer: (input) =>
+            Effect.succeed({
+              environmentId: input.expectedEnvironmentId,
+              label: "SSH",
+              httpBaseUrl: input.httpBaseUrl,
+              socketUrl: "ws://127.0.0.1:4010/ws?wsTicket=ssh",
+              descriptor,
+              httpAuthorization: { _tag: "Bearer" as const, token: input.bearerToken },
+            }),
+        }).pipe(
+          Effect.flatMap((layerBroker) =>
+            ConnectionResolver.ConnectionResolver.pipe(
+              Effect.flatMap((broker) => broker.prepare(entry)),
+              Effect.provide(layerBroker),
+            ),
+          ),
+        );
+
+      expect((yield* prepareWith("managed")).descriptor?.executionLifetime).toBe("ssh-client");
+      expect((yield* prepareWith("external")).descriptor?.executionLifetime).toBe("standalone");
+    }),
   );
 });
