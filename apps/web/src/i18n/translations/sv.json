@@ -14191,5 +14191,7 @@
   "27d76249d09eb69f": "Granskningsguiden är klar",
   "faa3bb26abb39c93": "Granskningsguiden misslyckades",
   "b7df38b7d8792d78": "Öppna guiden",
-  "9e91e9a77b664e4e": "Kunde inte starta en granskningsguide"
+  "9e91e9a77b664e4e": "Kunde inte starta en granskningsguide",
+  "fc2c289f4e8ff1f9": "Skipped {size} of output to keep up",
+  "bc1e8acb5bc1da95": "Some output may be missing because the terminal fell behind"
 }

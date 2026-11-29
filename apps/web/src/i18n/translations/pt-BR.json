@@ -14183,5 +14183,7 @@
   "27d76249d09eb69f": "Guia de revisão pronto",
   "faa3bb26abb39c93": "O guia de revisão falhou",
   "b7df38b7d8792d78": "Abrir guia",
-  "9e91e9a77b664e4e": "Não foi possível iniciar um guia de revisão"
+  "9e91e9a77b664e4e": "Não foi possível iniciar um guia de revisão",
+  "fc2c289f4e8ff1f9": "Skipped {size} of output to keep up",
+  "bc1e8acb5bc1da95": "Some output may be missing because the terminal fell behind"
 }

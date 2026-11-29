@@ -109,6 +109,7 @@ import { terminalEnvironment } from "../state/terminal";
 import { useEnvironmentScope } from "../state/session";
 import { openTerminalLinkInPreview } from "./preview/openTerminalLinkInPreview";
 import { terminalInputWriter } from "./terminal/terminalInputWriter";
+import { TerminalOutputIncompleteNotice } from "./terminal/TerminalOutputIncompleteNotice";
 import { useAtomCommand } from "../state/use-atom-command";
 import { preventTerminalCloseShortcut } from "../lib/terminalCloseShortcut";
 import { observeResize } from "../lib/observeResize";
@@ -1322,11 +1323,14 @@ function TerminalSessionViewport({
   };
 
   return (
-    <div
-      ref={attachContainer}
-      tabIndex={-1}
-      className="relative h-full w-full overflow-hidden bg-(--terminal-background)"
-    />
+    <div className="flex h-full w-full flex-col overflow-hidden">
+      <TerminalOutputIncompleteNotice sessionAtom={terminalSessionAtom} />
+      <div
+        ref={attachContainer}
+        tabIndex={-1}
+        className="relative min-h-0 w-full flex-1 overflow-hidden bg-(--terminal-background)"
+      />
+    </div>
   );
 }
 
