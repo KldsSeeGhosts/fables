@@ -141,6 +141,7 @@ export function withOutputWindow(
 }
 
 const MAX_QUEUED_OUTPUT = 8 * 1024 * 1024;
+const RESYNC_NOTICE = "[Live terminal output was skipped; showing retained history.]\r\n";
 // Output that follows an emission this closely waits and rides along in one batch,
 // so a PTY that delivers one line per callback (ConPTY) is not sent one frame per line.
 const OUTPUT_WINDOW_NANOS = 2_000_000n;
@@ -184,13 +185,20 @@ export function terminalOutputStream<A extends TerminalEvent | TerminalAttachStr
       const urgent = () => lifecycle > 0 || queued >= MAX_PENDING_BYTES;
       yield* Effect.addFinalizer(() => Effect.sync(release));
 
-      const listen = (from: Subscribe<A, E>) =>
+      const listen = (from: Subscribe<A, E>, recovering = false) =>
         Effect.suspend(() => {
           const id = ++subscription;
           return from(
             (event) =>
               Effect.sync(() => {
                 if (id !== subscription) return;
+                // Use the existing snapshot format, before the replay (which can end mid-control).
+                if (recovering && event.type === "snapshot") {
+                  event = {
+                    ...event,
+                    snapshot: { ...event.snapshot, history: RESYNC_NOTICE + event.snapshot.history },
+                  };
+                }
                 const wasEmpty = head === pending.length;
                 const size = queuedSize(event);
                 pending.push(event);
@@ -243,7 +251,7 @@ export function terminalOutputStream<A extends TerminalEvent | TerminalAttachStr
         () => {
           if (overflowed) {
             overflowed = false;
-            return resync ? listen(resync).pipe(Effect.andThen(pull)) : Cause.done();
+            return resync ? listen(resync, true).pipe(Effect.andThen(pull)) : Cause.done();
           }
           ready.closeUnsafe();
           if (head === pending.length) return ready.await.pipe(Effect.andThen(pull));
