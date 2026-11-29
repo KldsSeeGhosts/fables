@@ -63,6 +63,7 @@ const spawnHook = vi.hoisted(() => ({
 const failRm = vi.hoisted(() => ({ path: undefined as string | undefined }));
 const interruptAfterRm = vi.hoisted(() => ({ path: undefined as string | undefined }));
 const failAccess = vi.hoisted(() => ({ run: undefined as ((path: string) => void) | undefined }));
+const failDirectorySync = vi.hoisted(() => ({ path: undefined as string | undefined }));
 
 const slowRm = vi.hoisted(() => ({
   path: undefined as string | undefined,
@@ -85,7 +86,16 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     failAccess.run?.(String(path));
     await actual.access(path, mode);
   };
-  return { ...actual, access, rm };
+  const open: typeof actual.open = async (...args) => {
+    const handle = await actual.open(...args);
+    if (args[0] === failDirectorySync.path) {
+      handle.sync = async () => {
+        throw Object.assign(new Error("Directory sync failed."), { code: "EIO" });
+      };
+    }
+    return handle;
+  };
+  return { ...actual, access, open, rm };
 });
 
 vi.mock("node:child_process", async (importOriginal) => {
@@ -1965,6 +1975,68 @@ if (context.update?.status === "pending") {
           restored.close();
         }
       }),
+  );
+
+  it.effect("does not start a trial if publishing the online backup fails to sync", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-backup-sync-" });
+      const statePath = path.join(root, "runtime", "service-state.json");
+      const databasePath = path.join(root, "userdata", "state.sqlite");
+      const trialMarker = path.join(root, "trial-started");
+      yield* fs.makeDirectory(path.dirname(databasePath), { recursive: true });
+      const seed = new NodeSqlite.DatabaseSync(databasePath);
+      seed.exec("PRAGMA journal_mode = wal; CREATE TABLE events (id INTEGER PRIMARY KEY);");
+      seed.close();
+      const childSource = `
+import { writeFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+const { databasePath, trialMarker } = ${JSON.stringify({ databasePath, trialMarker })};
+const context = JSON.parse(process.env.T3_SERVICE_LAUNCHER_CONTEXT);
+if (context.update?.status === "pending") {
+  writeFileSync(trialMarker, "started");
+} else if (context.update === undefined) {
+  const db = new DatabaseSync(databasePath);
+  db.exec("INSERT INTO events VALUES (1);");
+  const stop = () => process.kill(process.pid, "SIGKILL");
+  process.once("SIGTERM", stop);
+  process.on("message", (message) => { if (message.type === "stop") stop(); });
+  process.send({ type: "request-update", targetVersion: "1.1.0", dbPath: databasePath });
+  setInterval(() => {}, 1_000);
+} else {
+  const db = new DatabaseSync(databasePath);
+  db.close();
+}
+`;
+      for (const version of ["1.0.0", "1.1.0"]) {
+        yield* writeFakeRuntime(
+          fs,
+          path,
+          path.join(root, "runtime", "versions", version),
+          childSource,
+        );
+      }
+      const state = { protocol: SERVICE_LAUNCHER_PROTOCOL, activeVersion: "1.0.0" } as const;
+      yield* Effect.promise(() => writeServiceState(statePath, state));
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          failDirectorySync.path = path.join(root, "runtime", "db-backup");
+        }),
+        () =>
+          Effect.sync(() => {
+            failDirectorySync.path = undefined;
+          }),
+      );
+      const launcher = new Launcher(root, state, {
+        backupSpaceProbe: { canClone: async () => false },
+      });
+      yield* Effect.addFinalizer(() => Effect.promise(() => launcher.stop("SIGTERM")));
+      yield* Effect.promise(() => expect(launcher.run()).rejects.toThrow("Active child exited"));
+      assert.isFalse(yield* fs.exists(trialMarker));
+      const { update } = yield* Effect.promise(() => readServiceState(statePath));
+      assert.equal(update?.status, "failed");
+    }),
   );
 
   it.effect("fails closed when an offline backup finds a rollback journal", () =>

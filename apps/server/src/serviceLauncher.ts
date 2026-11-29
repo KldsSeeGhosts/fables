@@ -895,7 +895,7 @@ async function startOnlineDatabaseBackup(
   baseDir: string,
   pending: PendingServiceUpdate,
   probe: Partial<BackupSpaceProbe> = {},
-): Promise<((discard?: boolean) => Promise<void>) | undefined> {
+): Promise<((discard?: boolean) => Promise<boolean>) | undefined> {
   const backupDir = databaseBackupDir(baseDir, pending.id);
   const { canClone } = { ...filesystemBackupSpaceProbe, ...probe };
 
@@ -949,7 +949,7 @@ async function startOnlineDatabaseBackup(
     if (discard) {
       release();
       await discardStaging();
-      return;
+      return false;
     }
     try {
       if (backupPlan === undefined) throw new Error("The online snapshot lost its database plan.");
@@ -966,9 +966,11 @@ async function startOnlineDatabaseBackup(
       await writeDatabaseBackupSnapshot(stagingDir, pending, backupPlan, present);
       await NodeFSP.rename(stagingDir, backupDir);
       await syncDirectory(NodePath.dirname(backupDir));
+      return true;
     } catch (cause) {
       release();
       await fallBack(cause);
+      return false;
     }
   };
 }
@@ -1776,7 +1778,7 @@ export class Launcher {
 
   async #startTrial(
     pending: PendingServiceUpdate,
-    finishOnlineBackup?: (discard?: boolean) => Promise<void>,
+    finishOnlineBackup?: (discard?: boolean) => Promise<boolean>,
   ): Promise<void> {
     if (pending.phase !== "backup" || (await databaseRestorePending(this.#baseDir, pending.id))) {
       await this.#returnToPrevious(pending, "rolled-back", "rollback-interrupted");
@@ -1794,12 +1796,12 @@ export class Launcher {
     try {
       await reserveServiceUpdateOwnership(stateDir, this.#statePath, pending.id);
       try {
-        await finishOnlineBackup?.();
+        const publishedOnlineBackup = await finishOnlineBackup?.();
         await backupDatabaseOnce(
           this.#baseDir,
           pending,
           this.#stopSignal.signal,
-          finishOnlineBackup !== undefined,
+          publishedOnlineBackup === true,
         );
       } catch (cause) {
         backupFailure = { cause };
@@ -2011,7 +2013,7 @@ export class Launcher {
         // The offline path retries ordinary I/O failures after stopping the child.
       }
     };
-    let finishOnlineBackup: ((discard?: boolean) => Promise<void>) | undefined;
+    let finishOnlineBackup: ((discard?: boolean) => Promise<boolean>) | undefined;
     try {
       const before = await checkBackup();
       finishOnlineBackup = await startOnlineDatabaseBackup(
