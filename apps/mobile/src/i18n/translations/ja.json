@@ -5855,5 +5855,7 @@
   "9e73d8549e37b36a": "In Duets",
   "dce19fc26faad5a2": "Choose a different tool-call view for a Duet's current and earlier conversations. Solo and other subagent threads keep the main setting.",
   "856812e7e1fc445e": "チャット内のツール呼び出し",
-  "8d545d54c0a9e950": "エージェントが実行するコマンド、編集、検索を非表示にします。「成功したものを非表示」では失敗は表示されます。Zen では最終的な回答だけを表示します。承認、質問、エラーは常に表示されます。"
+  "8d545d54c0a9e950": "エージェントが実行するコマンド、編集、検索を非表示にします。「成功したものを非表示」では失敗は表示されます。Zen では最終的な回答だけを表示します。承認、質問、エラーは常に表示されます。",
+  "fc2c289f4e8ff1f9": "Skipped {size} of output to keep up",
+  "bc1e8acb5bc1da95": "Some output may be missing because the terminal fell behind"
 }

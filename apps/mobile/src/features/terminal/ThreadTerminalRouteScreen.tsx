@@ -22,6 +22,7 @@ import { Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText as Text } from "../../components/ui/AppText";
 import { TerminalContextSheet } from "./TerminalContextSheet";
+import { TerminalOutputIncompleteNotice } from "./TerminalOutputIncompleteNotice";
 import { hasNativeTerminalSurface, supportsNativeTerminalOutput } from "./nativeTerminalModule";
 import * as Clipboard from "expo-clipboard";
 import * as Schema from "effect/Schema";
@@ -980,6 +981,7 @@ function ThreadTerminal(props: {
             <EmptyState title={gt("Terminal unavailable")} detail={terminal.error} />
           ) : (
             <>
+              <TerminalOutputIncompleteNotice notice={terminal.outputIncomplete} />
               <View
                 style={{
                   flex: 1,
