@@ -6,6 +6,7 @@ import {
   McpCapabilityUnavailableError,
   OrchestratorMcpFailure,
   PreviewAutomationUnavailableError,
+  type ProjectId,
   type ProviderInstanceId,
   type ProviderInteractionMode,
   type OrchestrationV2LinkedSender,
@@ -173,6 +174,8 @@ export interface McpInvocationScope {
   readonly workflows?: boolean;
   readonly captain?: boolean;
   readonly chorus?: boolean;
+  /** The local project selected for this scoped Duet's peer Solo launch. */
+  readonly duetSoloProjectId?: ProjectId;
   /**
    * The origin this `/mcp` request reached, e.g. a T3 Connect tunnel. Hosted clients cannot
    * see the URL they were configured with, so links they must fetch carry it. Unset in-process.

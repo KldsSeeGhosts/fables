@@ -40,7 +40,10 @@ import { resolveProjectScripts } from "@t3tools/shared/projectScripts";
 import * as CaptainStore from "../../../captains/CaptainStore.ts";
 import { ScratchLineage } from "../../../captains/ScratchLineage.ts";
 import { isStandaloneScratch } from "../../../captains/scratchLineageProtocol.ts";
-import { assertChorusProjectUncovered } from "../../../captains/captainDelegation.ts";
+import {
+  assertChorusProjectUncovered,
+  soloRepositoryKey,
+} from "../../../captains/captainDelegation.ts";
 import { parseT3ProjectFile } from "@t3tools/shared/t3ProjectFile";
 import {
   providerOptionDescriptors,
@@ -52,11 +55,13 @@ import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as OrchestrationMcp from "../../OrchestratorMcpService.ts";
 import {
   assertChorusUsesDelegateTask,
+  assertTargetWithinLimits,
   newCommandId,
   readCaller,
   resolveProjectId,
   unavailable,
 } from "../../threadAccess.ts";
+import { assertSameLink } from "../../linkOrigin.ts";
 import { ProjectToolkit } from "./tools.ts";
 
 const isAboveCeilingError = Schema.is(OrchestratorRuntimeModeAboveCeilingError);
@@ -624,9 +629,98 @@ const launchThread = (requiresChorus: boolean) =>
               : assertChorusUsesDelegateTask(scope),
   );
 
+const launchDuetSolo = Effect.fn("ProjectMcp.launchDuetSolo")(function* (
+  input: typeof ProjectToolkit.tools.duet_solo_launch.parametersSchema.Type,
+  modes: McpToolAccess.StartedModes,
+) {
+  const context = yield* readCaller();
+  const client = context.scope.client;
+  const sender = client?.senderThread;
+  if (client?.linked !== true || client.senderCaptainKind !== "duet" || sender === undefined) {
+    return yield* new OrchestratorMcpFailure({
+      code: "capability_denied",
+      message: "This tool belongs to the active primary thread of a linked Duet.",
+    });
+  }
+  const { repositoryKey, isolation, repositories, clientRequestId, ...args } = input;
+  const commandId = yield* launchCommandId(
+    `duet-solo:${encodeURIComponent(sender.environmentId)}:${encodeURIComponent(sender.threadId)}`,
+    clientRequestId,
+  );
+  const previous = yield* context.threads
+    .getThreadShell(ThreadId.make(commandId))
+    .pipe(Effect.mapError(unavailable));
+  if (previous !== null) {
+    yield* assertSameLink(context, previous);
+    yield* assertTargetWithinLimits(context.limits, previous);
+    if (previous.deletedAt !== null) {
+      return yield* new OrchestratorMcpFailure({
+        code: "thread_not_found",
+        message: "The Solo accepted for this request was deleted.",
+      });
+    }
+  }
+  const projectId =
+    previous?.projectId ??
+    (yield* Effect.gen(function* () {
+      const projects = yield* Project.ProjectService;
+      const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
+      const listed = yield* projects.listShells().pipe(Effect.mapError(unavailable));
+      const matches = yield* Effect.filter(
+        listed,
+        (project) =>
+          soloRepositoryKey(project.workspaceRoot).pipe(Effect.map((key) => key === repositoryKey)),
+        { concurrency: 4 },
+      );
+      if (matches.length !== 1 || (yield* folders.isScratchProject(matches[0]!.id))) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message:
+            matches.length > 1
+              ? `Several projects on the linked machine match ${repositoryKey}. Register only one counterpart for this repository.`
+              : `No registered Git project on the linked machine matches ${repositoryKey}. Register its checkout and verify both Git remotes.`,
+        });
+      }
+      return matches[0]!.id;
+    }));
+  if (repositories !== undefined && isolation !== "worktree") {
+    return yield* new OrchestratorMcpFailure({
+      code: "invalid_request",
+      message: 'Repositories apply only with isolation "worktree". No Solo was created.',
+    });
+  }
+  return yield* performLaunch(
+    false,
+    {
+      ...args,
+      clientRequestId,
+      projectId,
+      delegatedFrom: sender,
+      workspaceStrategy:
+        isolation === "worktree"
+          ? {
+              type: "worktree",
+              baseRef: "HEAD",
+              startFromOrigin: false,
+              ...(repositories === undefined
+                ? {}
+                : { repositories: repositories.map((path) => ({ path })) }),
+            }
+          : { type: "root" },
+    },
+    modes,
+    commandId,
+  );
+});
+
 export const layer = McpToolAccess.toLayer(ProjectToolkit, {
   t3_thread_launch: launchThread(false),
   chorus_solo_launch: launchThread(true),
+  duet_solo_launch: McpToolAccess.startsThreads(
+    (input: typeof ProjectToolkit.tools.duet_solo_launch.parametersSchema.Type) => input,
+    launchDuetSolo,
+    "stamped",
+  ),
   captain_scratch_launch: McpToolAccess.startsThreads(
     (input: typeof ProjectToolkit.tools.captain_scratch_launch.parametersSchema.Type) => input,
     ({ requestId, ...args }, modes) =>

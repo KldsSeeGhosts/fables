@@ -1,4 +1,5 @@
 import {
+  type Captain,
   CommandId,
   type EnvironmentId,
   NodeId,
@@ -27,12 +28,15 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Schedule from "effect/Schedule";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as Tool from "effect/ai/Tool";
 import { withExecutedModelNote } from "@t3tools/provider-core/server/subagentProjection";
+import { derive } from "@t3tools/provider-core/server/IdAllocator";
 
+import { captainDelegationProject, soloRepositoryKey } from "../captains/captainDelegation.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import { ProjectToolkit } from "../mcp/toolkits/project/tools.ts";
 import {
@@ -52,6 +56,7 @@ import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolv
 import { forkParked } from "../serverActivation.ts";
 import * as PeerForwarding from "./PeerForwarding.ts";
 import * as PeerLinks from "./PeerLinks.ts";
+import { PeerCallRefusal } from "./PeerMcpClient.ts";
 
 /** How long one follow of a remote task waits on its thread there before checking again. */
 const FOLLOW_WAIT_MS = 10 * 60 * 1_000;
@@ -98,6 +103,7 @@ export class RemoteDelegation extends Context.Service<
           readonly environmentId: EnvironmentId;
         };
       },
+      scopedDuet?: Captain,
     ) => Effect.Effect<{ readonly taskId: NodeId }, OrchestratorMcpFailure>;
     /**
      * A `t3_thread_send` there that started or queued a run on the thread of
@@ -164,6 +170,7 @@ const make = Effect.gen(function* () {
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const projects = yield* ProjectService.ProjectService;
   const repositoryIdentities = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
+  const path = yield* Path.Path;
   const random = yield* SecureRandom.SecureRandom;
   const hereId = yield* ServerEnvironment.ServerEnvironment.pipe(
     Effect.flatMap((environment) => environment.getEnvironmentId),
@@ -267,7 +274,7 @@ const make = Effect.gen(function* () {
   });
 
   const delegate: RemoteDelegation["Service"]["delegate"] = Effect.fn("RemoteDelegation.delegate")(
-    function* (scope, input) {
+    function* (scope, input, scopedDuet) {
       const parent = yield* threads.getThreadRecords(scope.thread.threadId, ["runs"]).pipe(
         Effect.mapError(
           () =>
@@ -293,19 +300,73 @@ const make = Effect.gen(function* () {
       const parentNodeId = parentRun.rootNodeId;
       const { target } = input;
       const chorusSolo = McpInvocationContext.chorusOnly(scope);
+      const duetProjectId =
+        scopedDuet === undefined
+          ? undefined
+          : yield* captainDelegationProject({
+              captain: scopedDuet,
+              currentProjectId: parent.thread.projectId,
+              requestedProjectId: target.projectId,
+            });
       if (chorusSolo && (input.isolation !== "worktree" || target.projectId === undefined)) {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
           message: 'A linked Chorus Solo requires isolation "worktree" and target.projectId.',
         });
       }
-      if (!chorusSolo && input.isolation === "worktree") {
+      if (!chorusSolo && duetProjectId === undefined && input.isolation === "worktree") {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
           message:
             'A task in a linked environment runs in that project\'s checkout; isolation "worktree" is not supported there. Omit isolation, or use t3_thread_launch with environmentId and a worktree workspaceStrategy.',
         });
       }
+      const key = input.clientRequestId ?? (yield* random.uuidV4());
+      const commandId = CommandId.make(
+        duetProjectId === undefined
+          ? `command:mcp:${encodeURIComponent(scope.requestNamespace)}:remote-delegate:${encodeURIComponent(key)}`
+          : `command:mcp:${encodeURIComponent(scope.thread.threadId)}:duet-solo:${encodeURIComponent(target.environmentId)}:${encodeURIComponent(key)}`,
+      );
+      if (duetProjectId !== undefined && input.clientRequestId !== undefined) {
+        const taskId = derive.delegatedTaskNode({ commandId });
+        const { task } = yield* readTask(scope.thread.threadId, taskId).pipe(
+          Effect.mapError(
+            () =>
+              new OrchestratorMcpFailure({
+                code: "orchestration_error",
+                message: "Unable to check for an existing linked Solo.",
+              }),
+          ),
+        );
+        if (task !== undefined) return { taskId };
+      }
+      const repositoryKey =
+        duetProjectId === undefined
+          ? undefined
+          : yield* Effect.gen(function* () {
+              const project = yield* projects.getById(duetProjectId).pipe(
+                Effect.map(Option.getOrUndefined),
+                Effect.orElseSucceed(() => undefined),
+              );
+              const identity =
+                project === undefined || project.deletedAt !== null
+                  ? undefined
+                  : yield* soloRepositoryKey(project.workspaceRoot).pipe(
+                      Effect.provideService(
+                        RepositoryIdentityResolver.RepositoryIdentityResolver,
+                        repositoryIdentities,
+                      ),
+                      Effect.provideService(Path.Path, path),
+                    );
+              if (identity === undefined) {
+                return yield* new OrchestratorMcpFailure({
+                  code: "invalid_request",
+                  message:
+                    "The scoped project must be a registered Git checkout with a repository remote to match on the linked machine.",
+                });
+              }
+              return identity;
+            });
       // The provider and model inherit as they do for a task here. Another
       // provider there has no model to inherit, so the caller names one.
       const inherited = parent.thread.modelSelection;
@@ -359,63 +420,95 @@ const make = Effect.gen(function* () {
         input.interactionMode === undefined || input.interactionMode === "inherit"
           ? undefined
           : yield* resolveInteractionMode(parent.thread.interactionMode, input.interactionMode);
-      const projectId = yield* resolveRemoteProject(
-        scope,
-        target.environmentId,
-        parent.thread.projectId,
-        target.projectId,
-      );
-      // One key for the launch there and the record here, so a retry finds both.
-      // Both are scoped to the provider session, as every key a caller passes is:
-      // the forwarder scopes the launch's, and the record's names it.
-      const key = input.clientRequestId ?? (yield* random.uuidV4());
       const task = taskPrompt(input);
       const title = input.title ?? parent.thread.title;
-      const launched = yield* forwarding.call(
-        scope,
-        chorusSolo
-          ? ProjectToolkit.tools.chorus_solo_launch
-          : ProjectToolkit.tools.t3_thread_launch,
-        target.environmentId,
-        {
-          projectId,
-          title,
-          modelSelection: { instanceId, model, ...(options === undefined ? {} : { options }) },
-          ...(runtimeMode === undefined ? {} : { runtimeMode }),
-          ...(interactionMode === undefined ? {} : { interactionMode }),
-          message: task,
-          ...(chorusSolo
-            ? {
-                workspaceStrategy: {
-                  type: "worktree" as const,
-                  baseRef: "HEAD",
-                  startFromOrigin: false,
-                  ...(input.repositories === undefined
-                    ? {}
-                    : { repositories: input.repositories.map((path) => ({ path })) }),
-                },
-              }
-            : {}),
-          clientRequestId: `delegate:${scope.thread.threadId}:${key}`,
-          // The thread there shows it is this thread's subagent, with a way back.
-          delegatedFrom: {
-            environmentId: hereId,
-            threadId: parent.thread.id,
-            title: parent.thread.title,
-          },
-        },
-      );
+      const launchArgs = {
+        title,
+        modelSelection: { instanceId, model, ...(options === undefined ? {} : { options }) },
+        ...(runtimeMode === undefined ? {} : { runtimeMode }),
+        ...(interactionMode === undefined ? {} : { interactionMode }),
+        message: task,
+        clientRequestId: `delegate:${scope.thread.threadId}:${key}`,
+      };
+      const launch =
+        repositoryKey !== undefined && duetProjectId !== undefined
+          ? forwarding.call(
+              { ...scope, duetSoloProjectId: duetProjectId },
+              ProjectToolkit.tools.duet_solo_launch,
+              target.environmentId,
+              {
+                ...launchArgs,
+                repositoryKey,
+                ...(input.isolation === undefined ? {} : { isolation: input.isolation }),
+                ...(input.repositories === undefined ? {} : { repositories: input.repositories }),
+              },
+            )
+          : resolveRemoteProject(
+              scope,
+              target.environmentId,
+              parent.thread.projectId,
+              target.projectId,
+            ).pipe(
+              Effect.flatMap((projectId) =>
+                forwarding.call(
+                  scope,
+                  chorusSolo
+                    ? ProjectToolkit.tools.chorus_solo_launch
+                    : ProjectToolkit.tools.t3_thread_launch,
+                  target.environmentId,
+                  {
+                    ...launchArgs,
+                    projectId,
+                    ...(chorusSolo
+                      ? {
+                          workspaceStrategy: {
+                            type: "worktree" as const,
+                            baseRef: "HEAD",
+                            startFromOrigin: false,
+                            ...(input.repositories === undefined
+                              ? {}
+                              : { repositories: input.repositories.map((path) => ({ path })) }),
+                          },
+                        }
+                      : {}),
+                    // The thread there shows it is this thread's subagent, with a way back.
+                    delegatedFrom: {
+                      environmentId: hereId,
+                      threadId: parent.thread.id,
+                      title: parent.thread.title,
+                    },
+                  },
+                ),
+              ),
+            );
+      const launched = yield* duetProjectId === undefined
+        ? launch
+        : launch.pipe(
+            // A lost reply can follow acceptance. Replay once with the exact same request key.
+            Effect.retry({
+              times: 1,
+              while: (error) => !PeerCallRefusal.is(error) && error.code === "orchestration_error",
+            }),
+            Effect.catchIf(
+              (error) => PeerCallRefusal.is(error) && error.reason === "unsupported_tool",
+              () =>
+                Effect.fail(
+                  new OrchestratorMcpFailure({
+                    code: "invalid_request",
+                    message:
+                      "Upgrade the linked machine before delegating a scoped Duet Solo there.",
+                  }),
+                ),
+            ),
+          );
       const link = yield* links.get(target.environmentId).pipe(
         Effect.map(Option.getOrUndefined),
         Effect.orElseSucceed(() => undefined),
       );
-      const commandId = CommandId.make(
-        `command:mcp:${encodeURIComponent(scope.requestNamespace)}:remote-delegate:${encodeURIComponent(key)}`,
-      );
       const remoteChild: OrchestrationV2RemoteTaskChild = {
         environmentId: target.environmentId,
         threadId: launched.threadId,
-        ...(chorusSolo ? { projectId: launched.projectId } : {}),
+        ...(chorusSolo || duetProjectId !== undefined ? { projectId: launched.projectId } : {}),
         label: link?.label ?? target.environmentId,
         title,
         ...(launched.runId === null ? {} : { runId: launched.runId }),

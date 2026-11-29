@@ -182,6 +182,7 @@ const make = Effect.gen(function* () {
     const prepared = yield* Effect.gen(function* () {
       const { caller, limits } = yield* forwardingCaller(scope);
       const chorus = McpInvocationContext.chorusOnly(scope);
+      const duetSolo = toolName === "duet_solo_launch";
       const captainThread =
         scope.thread !== undefined &&
         scope.thread.subagent !== true &&
@@ -190,7 +191,7 @@ const make = Effect.gen(function* () {
           ? caller.id
           : undefined;
       const captain =
-        (chorus || toolName === "t3_thread_launch") &&
+        (chorus || duetSolo || toolName === "t3_thread_launch") &&
         captainThread !== undefined &&
         Option.isSome(captains)
           ? yield* captains.value
@@ -206,6 +207,19 @@ const make = Effect.gen(function* () {
         return yield* new OrchestratorMcpFailure({
           code: "capability_denied",
           message: "This thread is no longer the active Chorus.",
+        });
+      }
+      if (
+        duetSolo &&
+        (scope.duetSoloProjectId === undefined ||
+          captain?.kind !== "duet" ||
+          captain.primaryThreadId !== captainThread ||
+          captain.archivedAt !== null ||
+          !captain.scopedProjectIds.includes(scope.duetSoloProjectId))
+      ) {
+        return yield* new OrchestratorMcpFailure({
+          code: "capability_denied",
+          message: "The active Duet must own the source project to launch this linked Solo.",
         });
       }
       const encoded = (yield* Schema.encodeUnknownEffect(parameters as Schema.Encoder<unknown>)(
@@ -235,7 +249,10 @@ const make = Effect.gen(function* () {
         };
       }
       if (typeof args.clientRequestId === "string") {
-        args.clientRequestId = yield* scopedRequestId(scope.requestNamespace, args.clientRequestId);
+        args.clientRequestId = yield* scopedRequestId(
+          duetSolo && captainThread !== undefined ? captainThread : scope.requestNamespace,
+          args.clientRequestId,
+        );
       }
       // So a message sent there names the thread that sent it, even to a client that cannot reach here.
       const sender =
@@ -251,7 +268,11 @@ const make = Effect.gen(function* () {
         arguments: args,
         limits,
         ...(sender === undefined ? {} : { sender }),
-        ...(chorus ? { senderCaptainKind: "chorus" as const } : {}),
+        ...(duetSolo
+          ? { senderCaptainKind: "duet" as const }
+          : chorus
+            ? { senderCaptainKind: "chorus" as const }
+            : {}),
       };
     }).pipe(Effect.mapError(PeerMcpClient.beforeTool));
     if (prepared.kind === "scratch") {

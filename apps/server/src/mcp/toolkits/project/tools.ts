@@ -14,12 +14,14 @@ import {
   ProjectUpdatePayload,
   ProjectId,
   OrchestratorMcpClientRequestId,
+  OrchestratorMcpDelegateTaskInput,
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
   SourceControlCloneRepositoryInput,
   SourceControlCloneRepositoryResult,
 } from "@t3tools/contracts";
 import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import * as DocumentText from "../../../provider/DocumentText.ts";
 import * as ServerConfig from "../../../config.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
@@ -30,6 +32,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Schema from "effect/Schema";
 import { Tool, Toolkit } from "effect/ai";
 import * as ProjectService from "../../../project/ProjectService.ts";
+import * as RepositoryIdentityResolver from "../../../project/RepositoryIdentityResolver.ts";
 import * as ProjectCloneTracker from "../../../project/ProjectCloneTracker.ts";
 import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
@@ -201,6 +204,30 @@ const ChorusSoloLaunchTool = Tool.make("chorus_solo_launch", {
   .annotate(McpInvocationContext.ListedWhen, () => false);
 
 const scratchFields = threadLaunchOptions.parameters.fields;
+const DuetSoloLaunchTool = Tool.make("duet_solo_launch", {
+  ...threadLaunchOptions,
+  description: "Launch a scoped Duet's Solo in its verified linked project.",
+  parameters: Schema.Struct({
+    repositoryKey: TrimmedNonEmptyString,
+    title: scratchFields.title,
+    modelSelection: ModelSelection,
+    runtimeMode: scratchFields.runtimeMode,
+    interactionMode: scratchFields.interactionMode,
+    message: Schema.String.check(Schema.isMaxLength(120000)),
+    isolation: OrchestratorMcpDelegateTaskInput.fields.isolation,
+    repositories: OrchestratorMcpDelegateTaskInput.fields.repositories,
+    clientRequestId: OrchestratorMcpClientRequestId,
+  }),
+  dependencies: [
+    ...threadLaunchOptions.dependencies,
+    RepositoryIdentityResolver.RepositoryIdentityResolver,
+    Path.Path,
+  ],
+})
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpInvocationContext.ListedWhen, () => false);
+
 const ScratchLaunchTool = Tool.make(launchTool, {
   ...threadLaunchOptions,
   description: "Accept a linked Captain's standalone Scratch launch.",
@@ -234,6 +261,7 @@ const ScratchReceiptTool = Tool.make(receiptTool, {
 export const ProjectToolkit = Toolkit.make(
   ThreadLaunchTool,
   ChorusSoloLaunchTool,
+  DuetSoloLaunchTool,
   ScratchLaunchTool,
   ScratchReceiptTool,
   ProjectListTool,

@@ -3180,7 +3180,11 @@ const make = Effect.gen(function* () {
               return primary ?? (yield* callerCaptainStore.findByConversation(callerThreadId));
             }).pipe(Effect.mapError((error) => failure("orchestration_error", error.message)))
           : undefined;
-      if (captain?.kind === "chorus" && captain.primaryThreadId !== callerThreadId) {
+      const scopedDuet = captain?.kind === "duet" && captain.scopedProjectIds.length > 0;
+      if (
+        (captain?.kind === "chorus" || (scopedDuet && environmentId !== undefined)) &&
+        captain.primaryThreadId !== callerThreadId
+      ) {
         return yield* failure(
           "parent_not_active",
           "The Duet's primary conversation has already changed.",
@@ -3192,12 +3196,6 @@ const make = Effect.gen(function* () {
       }
       const chorusStore = currentCaptain?.kind === "chorus" ? callerCaptainStore : undefined;
       if (input.target !== undefined && environmentId !== undefined) {
-        if (currentCaptain?.scopedProjectIds.length) {
-          return yield* failure(
-            "invalid_request",
-            "A scoped Duet can delegate only to its local workspace projects.",
-          );
-        }
         yield* requireCapability(callerScope);
         const scope = yield* requireThreadScope(callerScope, "delegate_task");
         // The task's child runs as an ordinary thread there; this thread keeps the task.
@@ -3211,6 +3209,7 @@ const make = Effect.gen(function* () {
               : {}),
             target: { ...input.target, environmentId },
           },
+          scopedDuet ? currentCaptain : undefined,
         );
         return yield* input.mode === "wait"
           ? awaitTask(scope, taskId, taskId, input.timeoutMs)
