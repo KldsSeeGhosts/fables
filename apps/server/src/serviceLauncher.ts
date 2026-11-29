@@ -442,11 +442,15 @@ async function databaseFilePlan(dbPath: string): Promise<DatabaseFilePlan> {
   // oxlint-disable-next-line t3code/no-global-process-runtime -- Standalone launcher has no Effect runtime.
   if (process.platform === "win32") {
     sqlitePath = NodePath.resolve(dbPath);
-    mainTargetPath = await restoreTarget(sqlitePath);
+    const resolution = await resolveRestoreTarget(sqlitePath);
+    mainTargetPath = resolution.target;
     if ((await NodeFSP.lstat(sqlitePath)).isSymbolicLink()) {
-      for (const suffix of WINDOWS_TARGET_CONFLICT_SUFFIXES) {
-        const targetSidecar = `${mainTargetPath}${suffix}`;
-        if (await pathExists(targetSidecar)) conflictingTargetPaths.push(targetSidecar);
+      const alternateBases = new Set([...resolution.linkPaths.slice(1), mainTargetPath]);
+      for (const base of alternateBases) {
+        for (const suffix of WINDOWS_TARGET_CONFLICT_SUFFIXES) {
+          const targetSidecar = `${base}${suffix}`;
+          if (await pathExists(targetSidecar)) conflictingTargetPaths.push(targetSidecar);
+        }
       }
     }
   } else {
@@ -716,27 +720,40 @@ async function markDatabaseRestorePending(backupDir: string): Promise<void> {
   }
 }
 
+interface RestoreTargetResolution {
+  readonly target: string;
+  readonly linkPaths: ReadonlyArray<string>;
+}
+
 // Resolve symlink targets even if a crashed cp -c left the final target missing.
-async function restoreTarget(path: string): Promise<string> {
+async function resolveRestoreTarget(path: string): Promise<RestoreTargetResolution> {
   let current = path;
+  const linkPaths: Array<string> = [];
   for (let hops = 0; hops < 40; hops++) {
-    try {
-      return await NodeFSP.realpath(current);
-    } catch (cause) {
-      if ((cause as NodeJS.ErrnoException).code !== "ENOENT") throw cause;
-    }
     const link = await NodeFSP.readlink(current).catch((cause: unknown) => {
       const code = (cause as NodeJS.ErrnoException).code;
       if (code === "ENOENT" || code === "EINVAL") return undefined;
       throw cause;
     });
-    if (link === undefined) return current;
+    if (link === undefined) {
+      try {
+        return { target: await NodeFSP.realpath(current), linkPaths };
+      } catch (cause) {
+        if ((cause as NodeJS.ErrnoException).code !== "ENOENT") throw cause;
+        return { target: current, linkPaths };
+      }
+    }
+    linkPaths.push(current);
     // Do not normalize .. before following directory symlinks; match filesystem resolution.
     current = NodePath.isAbsolute(link)
       ? link
       : `${await NodeFSP.realpath(NodePath.dirname(current))}${NodePath.sep}${link}`;
   }
   throw new Error(`Too many symbolic links resolving ${path}.`);
+}
+
+async function restoreTarget(path: string): Promise<string> {
+  return (await resolveRestoreTarget(path)).target;
 }
 
 async function restoreDatabaseBackup(

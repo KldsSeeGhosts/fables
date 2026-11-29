@@ -2743,6 +2743,35 @@ setInterval(() => {}, 1_000);
       }),
   );
 
+  it.effect("refuses a simulated Windows file-link chain with intermediate rollback state", () =>
+    Effect.gen(function* () {
+      yield* stubProcessPlatform("win32");
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-windows-chain-" });
+      const databasePath = path.join(root, "userdata", "state.sqlite");
+      const intermediatePath = path.join(root, "userdata", "intermediate.sqlite");
+      const targetPath = path.join(root, "target", "actual.sqlite");
+      yield* fs.makeDirectory(path.dirname(databasePath), { recursive: true });
+      yield* fs.makeDirectory(path.dirname(targetPath), { recursive: true });
+      yield* fs.writeFileString(targetPath, "database");
+      yield* fs.symlink(targetPath, intermediatePath);
+      yield* fs.symlink(intermediatePath, databasePath);
+      yield* fs.writeFileString(`${intermediatePath}-wal`, "intermediate rollback state");
+
+      const blocker = yield* Effect.promise(() =>
+        databaseBackupBlocker(root, databasePath, {
+          readFreeBytes: () => Promise.resolve(1024 ** 3),
+          canClone: () => Promise.resolve(false),
+        }),
+      );
+
+      assert.include(blocker ?? "", "SQLite on Windows");
+      assert.include(blocker ?? "", `${intermediatePath}-wal`);
+      assert.include(blocker ?? "", "The server was not stopped");
+    }),
+  );
+
   it.effect.skipIf(!["darwin", "linux"].includes(HostProcess.Platform.defaultValue()))(
     "checks cloneability through the database file's resolved sidecars",
     () =>
