@@ -35,9 +35,10 @@ restarts never depend on npm cache eviction or a moving tag.
 
 Install a launcher with these safeguards locally before relying on them for remote updates. A
 remote update runs under the launcher already installed on the host, including on the first update
-to a runtime containing this change. Upgrade the launcher with no update pending. A local install
-or repair checks a cancelled update's recorded database layout before replacing the selection.
-Resolve any layout error on the host before retrying the install.
+to a runtime containing this change. With no update pending, run `t3 update` on the host and accept
+the restart, or run `t3 service install` from the desired CLI. Run `t3 service restart` if the update
+deferred the restart. A local install or repair checks a cancelled update's recorded database
+layout before replacing the selection. Resolve any layout error on the host before retrying.
 
 The server IPC protocol is unchanged. An older child that uses the SQLite owner lock can still
 run under the upgraded launcher and complete the usual prepare and commit exchange. Independent
@@ -49,9 +50,9 @@ cancelled.
 
 An older pending record without a phase is treated as a possibly started trial. A trial without a
 matching reservation, a pending trial with a missing or metadata-free snapshot, or an older
-ambiguous terminal record requires manual recovery. A valid snapshot identifies which files were
-captured but cannot establish who wrote to the database afterward. Keep the launcher at this
-version or newer while an update or recovery is pending.
+ambiguous terminal record requires manual recovery. Snapshot provenance covers the captured files.
+The reservation establishes ownership after the copy. Keep the launcher at this version or newer
+while an update or recovery is pending.
 
 ## Client acknowledgement
 

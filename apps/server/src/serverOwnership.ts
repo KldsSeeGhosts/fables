@@ -236,7 +236,7 @@ const checkUpdateReservation = Effect.fn("checkUpdateReservation")(function* (
   const reservation = yield* Effect.tryPromise({
     try: () => readServiceUpdateReservation(stateDir),
     catch: (cause) => new ServerOwnershipError({ stateDir, cause }),
-  });
+  }).pipe(Effect.uninterruptible);
   if (reservation === undefined) return;
   const { update } = reservation;
   const trial =
