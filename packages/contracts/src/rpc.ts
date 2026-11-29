@@ -658,7 +658,9 @@ export const WS_METHODS = {
   workflowsDeleteDefinition: "workflows.deleteDefinition",
 
   captainsSubscribe: "captains.subscribe",
+  captainsDelegatedTasksPage: "captains.delegatedTasksPage",
   captainsFleetChorus: "captains.fleetChorus",
+  captainsScratchLineage: "captains.scratchLineage",
   captainsCreate: "captains.create",
   captainsUpdate: "captains.update",
   captainsArchive: "captains.archive",
@@ -2438,9 +2440,22 @@ const WsCaptainsSubscribeRpc = Rpc.make(WS_METHODS.captainsSubscribe, {
   stream: true,
 });
 
+const WsCaptainsDelegatedTasksPageRpc = Rpc.make(WS_METHODS.captainsDelegatedTasksPage, {
+  payload: Captains.CaptainDelegatedTasksInput,
+  success: Captains.CaptainDelegatedTasksPage,
+  error: Schema.Union([Captains.CaptainError, EnvironmentAuthorizationError]),
+});
+
 const WsCaptainsFleetChorusRpc = Rpc.make(WS_METHODS.captainsFleetChorus, {
   payload: Schema.Struct({}),
   success: Captains.FleetChorusStatus,
+  error: Schema.Union([Captains.CaptainError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsCaptainsScratchLineageRpc = Rpc.make(WS_METHODS.captainsScratchLineage, {
+  payload: Captains.CaptainScratchLineageInput,
+  success: Captains.CaptainScratchLineageSnapshot,
   error: Schema.Union([Captains.CaptainError, EnvironmentAuthorizationError]),
   stream: true,
 });
@@ -2686,7 +2701,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsWorkflowsSaveDefinitionRpc,
   WsWorkflowsDeleteDefinitionRpc,
   WsCaptainsSubscribeRpc,
+  WsCaptainsDelegatedTasksPageRpc,
   WsCaptainsFleetChorusRpc,
+  WsCaptainsScratchLineageRpc,
   WsCaptainsCreateRpc,
   WsCaptainsUpdateRpc,
   WsCaptainsArchiveRpc,

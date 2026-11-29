@@ -4,19 +4,32 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   CaptainId,
+  type CaptainScratchLineageSnapshot,
+  CommandId,
+  ProviderDriverKind,
   EnvironmentId,
+  EventId,
   type OrchestrationV2Run,
   type OrchestrationV2ThreadShell,
   type SourceControlCloneRepositoryInput,
   ProjectId,
   OrchestratorMcpFailure,
   ProviderInstanceId,
+  ProviderThreadId,
   RunId,
+  RuntimeRequestId,
   ThreadId,
 } from "@t3tools/contracts";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -27,6 +40,28 @@ import { McpSchema, McpServer } from "effect/ai";
 
 import * as ServerConfig from "../config.ts";
 import * as CaptainStore from "../captains/CaptainStore.ts";
+import * as ScratchLineage from "../captains/ScratchLineage.ts";
+import {
+  launchTool,
+  receiptTool,
+  ScratchDeliveryResult,
+  ScratchReceiptResult,
+  ThreadLaunchResult,
+} from "../captains/scratchLineageProtocol.ts";
+import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
+import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
+import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
+import * as EventSink from "../orchestration-v2/EventSink.ts";
+import * as ProviderReplayHarness from "../orchestration-v2/testkit/ProviderReplayHarness.ts";
+import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as GitWorkflow from "../git/GitWorkflowService.ts";
+import * as TerminalManager from "../terminal/Manager.ts";
+import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
+import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
+import * as TextGeneration from "../textGeneration/TextGeneration.ts";
+import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import type { ProjectionTimelinePageOptions } from "../orchestration-v2/ProjectionStore.ts";
 import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
@@ -47,7 +82,6 @@ import * as RemoteDelegation from "./RemoteDelegation.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import { liveThreadShell } from "../mcp/McpToolAccess.testkit.ts";
-import { ProjectToolkit } from "../mcp/toolkits/project/tools.ts";
 import * as PeerForwarding from "./PeerForwarding.ts";
 import * as PeerLinks from "./PeerLinks.ts";
 import * as PeerLinkRequests from "./PeerLinkRequests.ts";
@@ -61,6 +95,8 @@ const boxScratch = ProjectId.make("project:box-scratch");
 const boxThread = ThreadId.make("thread:box-auto");
 const boxRun = RunId.make("run:box-auto");
 const chorusThread = ThreadId.make("captain:chorus:0");
+const duetThread = ThreadId.make("captain:duet:0");
+const rolledChorusThread = ThreadId.make("captain:chorus:1");
 
 /** What B's thread service was asked to do. */
 interface Seen {
@@ -306,11 +342,43 @@ const mcpClient = McpSchema.McpServerClient.of({
  */
 const makeLaptop = Effect.gen(function* () {
   const linking = yield* layerLinkingEnvironment(laptop).pipe(Layer.build);
-  const captainLayer = yield* CaptainStore.layer.pipe(
-    Layer.provide(Sqlite.layerMemory),
+  const realPeer = Context.get(linking, PeerMcpClient.PeerMcpClient);
+  const loseReply = yield* Ref.make(false);
+  const dropsReceipt = yield* Ref.make(false);
+  const ids = yield* Ref.make<ReadonlyArray<string>>([]);
+  const peer = PeerMcpClient.PeerMcpClient.of({
+    call: (input) =>
+      Effect.gen(function* () {
+        if (input.tool === receiptTool && (yield* Ref.get(dropsReceipt))) {
+          return yield* new OrchestratorMcpFailure({
+            code: "orchestration_error",
+            message: "Peer disconnected.",
+          });
+        }
+        const response = yield* realPeer.call(input);
+        if (input.tool === launchTool && typeof input.arguments.requestId === "string") {
+          const requestId = input.arguments.requestId;
+          yield* Ref.update(ids, (current) => [...current, requestId]);
+          if (yield* Ref.getAndSet(loseReply, false)) {
+            yield* Ref.set(dropsReceipt, true);
+            return yield* new OrchestratorMcpFailure({
+              code: "orchestration_error",
+              message: "Reply lost after commit.",
+            });
+          }
+        }
+        return response;
+      }),
+  });
+  const layerLinking = Layer.succeedContext(
+    Context.add(linking, PeerMcpClient.PeerMcpClient, peer),
+  );
+  const captainLayer = yield* Layer.merge(CaptainStore.layer, ScratchLineage.layer).pipe(
+    Layer.provideMerge(layerLinking),
     Layer.build,
   );
-  yield* Context.get(captainLayer, CaptainStore.CaptainStore).save({
+  const store = Context.get(captainLayer, CaptainStore.CaptainStore);
+  const chorus = {
     id: CaptainId.make("chorus"),
     primaryThreadId: chorusThread,
     name: "Chorus",
@@ -325,6 +393,14 @@ const makeLaptop = Effect.gen(function* () {
     createdAt: "2026-11-24T00:00:00.000Z",
     updatedAt: "2026-11-24T00:00:00.000Z",
     archivedAt: null,
+  } as const;
+  yield* store.save(chorus);
+  yield* store.save({
+    ...chorus,
+    id: CaptainId.make("duet"),
+    primaryThreadId: duetThread,
+    name: "Duet",
+    kind: "duet",
   });
   const layerHere = Layer.mergeAll(
     McpHttpServer.layerOrchestratorToolkit,
@@ -348,7 +424,7 @@ const makeLaptop = Effect.gen(function* () {
     Layer.provide(NodeServices.layer),
     Layer.provide(PeerForwarding.layer),
     Layer.provide(Layer.succeedContext(captainLayer)),
-    Layer.provide(Layer.succeedContext(linking)),
+
     Layer.provide(NodeCrypto.layer),
     Layer.provideMerge(
       Layer.mock(ThreadManagement.ThreadManagementService)({
@@ -405,7 +481,10 @@ const makeLaptop = Effect.gen(function* () {
       providerInstanceId: ProviderInstanceId.make("codex"),
     },
     client: undefined,
-    ...(caller === chorusThread ? { captain: true, chorus: true } : {}),
+    ...(caller === chorusThread || caller === rolledChorusThread
+      ? { captain: true, chorus: true }
+      : {}),
+    ...(caller === duetThread ? { captain: true } : {}),
     capabilities,
     issuedAt: 1,
   });
@@ -436,7 +515,14 @@ const makeLaptop = Effect.gen(function* () {
     );
   return {
     links: Context.get(linking, PeerLinks.PeerLinks),
-    peer: Context.get(linking, PeerMcpClient.PeerMcpClient),
+    peer: realPeer,
+    lineage: Context.get(captainLayer, ScratchLineage.ScratchLineage),
+    sourceSql: Context.get(linking, SqlClient.SqlClient),
+    store,
+    chorus,
+    loseReply,
+    dropsReceipt,
+    ids,
     call,
     callAsClient,
   };
@@ -621,109 +707,541 @@ it.effect("launches in a linked environment with the caller's modes, retry-safe"
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
-it.effect("allows Chorus to launch only standalone Scratch threads through a link", () =>
+const scratchModel = { instanceId: ProviderInstanceId.make("codex"), model: "scratch-test" };
+
+const serveScratchBox = Effect.gen(function* () {
+  const layerDatabase = Sqlite.layerMemory;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const workspace = yield* fs.makeTempDirectoryScoped({ prefix: "t3-scratch-lineage-box-" });
+  const turns = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2TurnInput>();
+  const instanceId = scratchModel.instanceId;
+  const driver = ProviderDriverKind.make("codex");
+  const layerAdapters = ProviderAdapterRegistry.layerFromAdapters([
+    {
+      instanceId,
+      driver,
+      getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+      planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
+      openSession: (input) =>
+        Effect.gen(function* () {
+          const now = yield* DateTime.now;
+          const cwd = input.runtimePolicy.cwd;
+          if (cwd === null)
+            return yield* Effect.die("Scratch execution requires a destination workspace.");
+          return {
+            instanceId,
+            driver,
+            providerSessionId: input.providerSessionId,
+            providerSession: {
+              id: input.providerSessionId,
+              driver,
+              providerInstanceId: instanceId,
+              status: "ready",
+              cwd,
+              model: scratchModel.model,
+              capabilities: CodexProviderCapabilitiesV2,
+              createdAt: now,
+              updatedAt: now,
+              lastError: null,
+            },
+            events: Stream.never,
+            ensureThread: ({ threadId }) =>
+              Effect.succeed({
+                id: ProviderThreadId.make(`provider-thread:${threadId}`),
+                driver,
+                providerInstanceId: instanceId,
+                providerSessionId: input.providerSessionId,
+                appThreadId: threadId,
+                ownerNodeId: null,
+                nativeThreadRef: { driver, nativeId: threadId, strength: "strong" },
+                nativeConversationHeadRef: null,
+                status: "idle",
+                firstRunOrdinal: null,
+                lastRunOrdinal: null,
+                handoffIds: [],
+                forkedFrom: null,
+                createdAt: now,
+                updatedAt: now,
+              }),
+            resumeThread: ({ providerThread }) => Effect.succeed(providerThread),
+            startTurn: (turn) => Queue.offer(turns, turn).pipe(Effect.asVoid),
+            steerTurn: () => Effect.die("unexpected steer"),
+            interruptTurn: () => Effect.die("unexpected interrupt"),
+            respondToRuntimeRequest: () => Effect.die("unexpected approval response"),
+            readThreadSnapshot: () => Effect.die("unexpected snapshot"),
+            rollbackThread: () => Effect.die("unexpected rollback"),
+            forkThread: () => Effect.die("unexpected fork"),
+          };
+        }),
+    },
+  ]);
+  const replay = ProviderReplayHarness.layerWithRegistry(
+    { name: "linked-scratch-lineage" },
+    layerAdapters,
+    { databaseLayer: layerDatabase },
+  );
+  const layerThreadServices = ThreadManagement.layer.pipe(
+    Layer.provide(replay),
+    Layer.provide(CommandReceiptStore.layer.pipe(Layer.provide(layerDatabase))),
+    Layer.provide(ServerSettings.layerTest()),
+  );
+  const projects = Layer.mock(ProjectService.ProjectService)({
+    getById: (id) =>
+      Effect.succeed(
+        id === boxScratch
+          ? Option.some({
+              id,
+              title: "No project",
+              workspaceRoot: workspace,
+              defaultModelSelection: scratchModel,
+              defaultThreadEnvMode: "worktree",
+              scripts: [],
+              createdAt: "2026-11-24T00:00:00.000Z",
+              updatedAt: "2026-11-24T00:00:00.000Z",
+              deletedAt: null,
+            })
+          : Option.none(),
+      ),
+  });
+  const folders = Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
+    namedProjectsRoot: workspace,
+    ensureScratchProject: Effect.succeed({ projectId: boxScratch }),
+    isScratchProject: (id) => Effect.succeed(id === boxScratch),
+    folderForThread: ({ threadId }) => {
+      const folder = path.join(workspace, threadId);
+      return fs
+        .makeDirectory(folder, { recursive: true })
+        .pipe(Effect.orDie, Effect.as(Option.some(folder)));
+    },
+  });
+  const settings = ServerSettings.layerTest();
+  const models = Layer.mock(ProviderRegistry.ProviderRegistry)({
+    getProviders: Effect.succeed([]),
+  });
+  const clones = Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({
+    get: () => Effect.succeed(null),
+  });
+  const layerLaunch = ThreadLaunch.layer.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        projects,
+        folders,
+        settings,
+        models,
+        clones,
+        replay,
+        layerThreadServices,
+        WorktreeSetupTracker.layer,
+        layerNoTaskFolders,
+        IdAllocator.layer,
+        CommandReceiptStore.layer.pipe(Layer.provide(layerDatabase)),
+        ProjectionStore.layer.pipe(Layer.provide(layerDatabase)),
+        Layer.mock(TerminalManager.TerminalManager)({}),
+        Layer.mock(GitWorkflow.GitWorkflowService)({ currentBranch: () => Effect.succeed(null) }),
+        Layer.mock(CheckpointStore.CheckpointStore)({
+          isGitRepository: () => Effect.succeed(false),
+        }),
+        Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({
+          runForThread: () => Effect.succeed({ status: "no-script" }),
+        }),
+        Layer.mock(TextGeneration.TextGeneration)({}),
+        NodeServices.layer,
+        NodeCrypto.layer,
+      ),
+    ),
+  );
+  const layerScratch = ScratchLineage.layer.pipe(
+    Layer.provide(layerDatabase),
+    Layer.provide(NodeCrypto.layer),
+    Layer.provide(Layer.mock(PeerMcpClient.PeerMcpClient)({})),
+    Layer.provide(Layer.mock(PeerLinks.PeerLinks)({})),
+  );
+  const services = yield* Layer.build(
+    Layer.mergeAll(
+      layerDatabase,
+      replay,
+      layerThreadServices,
+      layerLaunch,
+      projects,
+      folders,
+      settings,
+      models,
+      clones,
+      layerScratch,
+    ),
+  );
+  const peer = yield* servePeer(
+    box,
+    McpHttpServer.layerProjectRegistration.pipe(
+      Layer.provide(Layer.succeedContext(services)),
+      Layer.provide(DocumentText.layer.pipe(Layer.provideMerge(NodeServices.layer))),
+      Layer.provide(NodeCrypto.layer),
+      Layer.provide(
+        Layer.mergeAll(
+          Layer.mock(GitVcsDriver.GitVcsDriver)({}),
+          Layer.mock(SourceControlRepositoryService.SourceControlRepositoryService)({}),
+        ),
+      ),
+    ),
+  );
+  return {
+    ...peer,
+    workspace,
+    turns,
+    sql: Context.get(services, SqlClient.SqlClient),
+    orchestrator: Context.get(services, Orchestrator.OrchestratorV2),
+    sink: Context.get(services, EventSink.EventSinkV2),
+  };
+});
+
+it.effect(
+  "tracks exactly the linked Captain conversation that launched standalone Scratch work",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const b = yield* serveScratchBox;
+        const a = yield* makeLaptop;
+        yield* linkTo(a.links, b, "approval-required");
+        const decode = Schema.decodeUnknownEffect(ThreadLaunchResult);
+        const launchArgs = {
+          environmentId: box.environmentId,
+          scratch: true,
+          title: "Scratch probe",
+          modelSelection: scratchModel,
+          message: "Reply with scratch-ok.",
+          clientRequestId: "original",
+        };
+        const launch = (threadId: ThreadId, fields: Record<string, unknown> = {}) =>
+          a.call(
+            threadId,
+            "t3_thread_launch",
+            Object.fromEntries(
+              Object.entries({ ...launchArgs, ...fields }).filter(
+                ([, value]) => value !== undefined,
+              ),
+            ),
+          );
+        const lineage = (conversationThreadId: ThreadId, captainId = a.chorus.id) =>
+          a.lineage.subscribe({ captainId, conversationThreadId }, a.store);
+        const updates = yield* Queue.unbounded<CaptainScratchLineageSnapshot>();
+        yield* lineage(chorusThread).pipe(
+          Stream.runForEach((snapshot) => Queue.offer(updates, snapshot)),
+          Effect.forkScoped,
+        );
+        expect(yield* Queue.take(updates)).toEqual({ entries: [] });
+
+        for (const fields of [
+          { projectId: boxProject },
+          { workspaceStrategy: { type: "root" } },
+          { environmentId: laptop.environmentId },
+          {
+            delegatedFrom: {
+              environmentId: laptop.environmentId,
+              threadId: duetThread,
+              title: "Duet",
+            },
+          },
+          {
+            workflowRun: {
+              environmentId: laptop.environmentId,
+              runId: "run",
+              workflow: "Work",
+              step: "Launch",
+            },
+          },
+        ]) {
+          expect(failureOf(yield* launch(chorusThread, fields))).toMatchObject({
+            code: "capability_denied",
+          });
+        }
+        expect(
+          failureOf(
+            yield* launch(duetThread, {
+              delegatedFrom: {
+                environmentId: laptop.environmentId,
+                threadId: chorusThread,
+                title: "Chorus",
+              },
+            }),
+          ),
+        ).toMatchObject({ code: "capability_denied" });
+        expect(
+          failureOf(yield* launch(chorusThread, { runtimeMode: "full-access" })),
+        ).toMatchObject({
+          code: "runtime_mode_escalation_denied",
+        });
+        const withoutAttestation = yield* a.peer
+          .call({
+            environmentId: box.environmentId,
+            tool: launchTool,
+            arguments: {
+              requestId: "00000000-0000-4000-8000-000000000001",
+              title: "Forged source",
+            },
+            limits: { runtimeMode: "approval-required", interactionMode: "default" },
+            success: ScratchDeliveryResult,
+          })
+          .pipe(Effect.flip);
+        expect(withoutAttestation.code).toBe("capability_denied");
+
+        const response = yield* launch(chorusThread);
+        expect(response.isError, JSON.stringify(response.content)).toBe(false);
+        const first = yield* decode(response.structuredContent);
+        expect(first).toMatchObject({ projectId: boxScratch, modelSelection: scratchModel });
+        expect(first.runId).not.toBeNull();
+        expect(first.link).toBe(
+          formatThreadLink(
+            {
+              environmentId: box.environmentId,
+              threadId: first.threadId,
+            },
+            "Scratch probe",
+          ),
+        );
+        expect((yield* Queue.take(updates)).entries).toMatchObject([
+          {
+            origin: {
+              captainId: a.chorus.id,
+              kind: "chorus",
+              threadId: chorusThread,
+              environmentId: laptop.environmentId,
+            },
+            destination: {
+              environmentId: box.environmentId,
+              label: box.label,
+              threadId: first.threadId,
+              link: first.link,
+            },
+            statusAvailable: true,
+          },
+        ]);
+
+        const thread = yield* b.orchestrator.getThreadProjection(first.threadId);
+        expect(thread.thread).toMatchObject({
+          projectId: boxScratch,
+          runtimeMode: "approval-required",
+          lineage: {
+            parentThreadId: null,
+            relationshipToParent: null,
+            rootThreadId: first.threadId,
+          },
+          linkOrigin: { access: "approval-required" },
+        });
+        expect(thread.thread).not.toHaveProperty("delegatedFrom");
+        expect(thread.thread).not.toHaveProperty("workflowRun");
+        expect(thread.thread.worktreePath).toContain(b.workspace);
+        const turn = yield* Queue.take(b.turns);
+        expect(turn.providerThread.appThreadId).toBe(first.threadId);
+        expect(turn.runtimePolicy.cwd).toBe(thread.thread.worktreePath);
+
+        const [requestId] = yield* Ref.get(a.ids);
+        const forgedReceipt = yield* a.peer
+          .call({
+            environmentId: box.environmentId,
+            tool: receiptTool,
+            arguments: { requestId },
+            limits: { runtimeMode: "approval-required", interactionMode: "default" },
+            sender: { environmentId: laptop.environmentId, threadId: duetThread, title: "Duet" },
+            senderCaptainKind: "duet",
+            success: ScratchReceiptResult,
+          })
+          .pipe(Effect.flip);
+        expect(forgedReceipt.code).toBe("capability_denied");
+
+        const replayAtDestination = (title: string) =>
+          a.peer.call({
+            environmentId: box.environmentId,
+            tool: launchTool,
+            arguments: {
+              requestId,
+              title,
+              modelSelection: scratchModel,
+              message: launchArgs.message,
+            },
+            limits: { runtimeMode: "approval-required", interactionMode: "default" },
+            sender: {
+              environmentId: laptop.environmentId,
+              threadId: chorusThread,
+              title: "Chorus",
+            },
+            senderCaptainKind: "chorus",
+            success: ScratchDeliveryResult,
+          });
+        expect(yield* replayAtDestination(launchArgs.title)).toMatchObject({
+          receipt: { launch: { threadId: first.threadId, runId: first.runId } },
+        });
+        expect((yield* replayAtDestination("Changed launch").pipe(Effect.flip)).code).toBe(
+          "invalid_request",
+        );
+
+        const duplicate = yield* launch(chorusThread);
+        expect(yield* decode(duplicate.structuredContent)).toEqual(first);
+        expect(failureOf(yield* launch(chorusThread, { message: "Changed prompt" }))).toMatchObject(
+          {
+            code: "invalid_request",
+          },
+        );
+        expect(yield* Stream.runHead(lineage(duetThread)).pipe(Effect.flip)).toMatchObject({
+          code: "not_found",
+        });
+        const duetArgs = { message: undefined, title: "Duet Scratch", clientRequestId: undefined };
+        const duet = yield* launch(duetThread, duetArgs);
+        const duetResult = yield* decode(duet.structuredContent);
+        const unkeyedRetry = yield* launch(duetThread, duetArgs);
+        expect(yield* decode(unkeyedRetry.structuredContent)).toEqual(duetResult);
+        expect(duetResult.runId).toBeNull();
+        expect(yield* Stream.runHead(lineage(duetThread, CaptainId.make("duet")))).toMatchObject({
+          value: {
+            entries: [
+              {
+                origin: { kind: "duet", threadId: duetThread },
+                destination: { threadId: duetResult.threadId },
+              },
+            ],
+          },
+        });
+
+        yield* Ref.set(a.loseReply, true);
+        const lost = yield* launch(chorusThread, {
+          title: "Lost reply",
+          message: undefined,
+          clientRequestId: "lost",
+        });
+        expect(failureOf(lost)).toMatchObject({
+          message: expect.stringContaining("has not confirmed"),
+        });
+        expect(yield* b.sql`SELECT count(*) AS count FROM captain_scratch_launch_receipts`).toEqual(
+          [{ count: 3 }],
+        );
+        yield* a.store.save({
+          ...a.chorus,
+          primaryThreadId: rolledChorusThread,
+          earlierThreadIds: [chorusThread],
+        });
+
+        yield* Ref.set(a.dropsReceipt, false);
+        const sessions = yield* b.linkedSessions;
+        yield* b.auth.revokeSession(sessions[0]!.sessionId);
+        yield* a.lineage.refresh();
+        const offline = yield* Queue.take(updates);
+        expect(offline.entries).toMatchObject([
+          {
+            destination: { threadId: first.threadId, label: box.label, link: first.link },
+            state: { title: "Scratch probe" },
+            statusAvailable: false,
+          },
+        ]);
+
+        yield* TestClock.adjust("1 second");
+        yield* b.orchestrator.dispatch({
+          type: "thread.metadata.update",
+          commandId: CommandId.make("scratch-renamed"),
+          threadId: first.threadId,
+          title: "Renamed while offline",
+        });
+        const now = yield* DateTime.now;
+        yield* b.sink.write({
+          events: [
+            {
+              id: EventId.make("scratch-approval"),
+              type: "runtime-request.updated",
+              threadId: first.threadId,
+              runId: turn.runId,
+              occurredAt: now,
+              payload: {
+                id: RuntimeRequestId.make("scratch-approval"),
+                nodeId: turn.rootNodeId,
+                providerTurnId: null,
+                nativeRequestRef: null,
+                kind: "command",
+                status: "pending",
+                responseCapability: { type: "message" },
+                createdAt: now,
+                resolvedAt: null,
+              },
+            },
+          ],
+        });
+        yield* linkTo(a.links, b, "read-only");
+        yield* a.lineage.refresh();
+        const original = yield* Stream.runHead(lineage(chorusThread));
+        expect(original).toMatchObject({
+          value: {
+            entries: [
+              {
+                origin: { threadId: chorusThread },
+                state: { title: "Lost reply" },
+                statusAvailable: true,
+              },
+              {
+                origin: { threadId: chorusThread },
+                state: { title: "Renamed while offline", pendingRequestKind: "command" },
+                statusAvailable: true,
+              },
+            ],
+          },
+        });
+        expect(yield* Stream.runHead(lineage(rolledChorusThread))).toEqual(
+          Option.some({ entries: [] }),
+        );
+        const recovered = yield* launch(rolledChorusThread, {
+          title: "Lost reply",
+          message: undefined,
+          clientRequestId: "lost",
+        });
+        expect(recovered.isError, JSON.stringify(recovered.content)).toBe(false);
+        expect(
+          failureOf(yield* launch(rolledChorusThread, { clientRequestId: "denied" })),
+        ).toMatchObject({
+          code: "capability_denied",
+          message: expect.stringContaining("read-only"),
+        });
+        yield* linkTo(a.links, b, "approval-required");
+        const legacyLaunch = (arguments_: Record<string, unknown>) =>
+          a.peer.call({
+            environmentId: box.environmentId,
+            tool: "t3_thread_launch",
+            arguments: { title: "Legacy sender", modelSelection: scratchModel, ...arguments_ },
+            limits: { runtimeMode: "approval-required", interactionMode: "default" },
+            sender: {
+              environmentId: laptop.environmentId,
+              threadId: rolledChorusThread,
+              title: "Chorus",
+            },
+            senderCaptainKind: "chorus",
+            success: ThreadLaunchResult,
+          });
+        expect((yield* legacyLaunch({ projectId: boxProject }).pipe(Effect.flip)).code).toBe(
+          "capability_denied",
+        );
+        expect((yield* legacyLaunch({ scratch: true })).projectId).toBe(boxScratch);
+        expect(yield* b.sql`SELECT count(*) AS count FROM captain_scratch_launch_receipts`).toEqual(
+          [{ count: 3 }],
+        );
+        expect(
+          yield* a.sourceSql`SELECT count(*) AS count FROM captain_scratch_launches WHERE receipt_json IS NOT NULL`,
+        ).toEqual([{ count: 3 }]);
+      }),
+    ).pipe(Effect.provide(Layer.merge(NodeHttpServer.layerTest, NodeServices.layer))),
+);
+
+it.effect("refuses a Captain Scratch launch on a receiver without durable acceptance", () =>
   Effect.scoped(
     Effect.gen(function* () {
-      const seen = yield* Ref.make<Seen>(nothingSeen);
-      const b = yield* serveBox(seen, yield* Ref.make(""));
+      const b = yield* servePeer(box, Layer.empty);
       const a = yield* makeLaptop;
       yield* linkTo(a.links, b, "full-access");
-      yield* Ref.set(b.bearers, []);
-      const modelSelection = {
-        instanceId: ProviderInstanceId.make("codex"),
-        model: "opencode-go/deepseek-v4.1-flash",
-        options: [{ id: "reasoningEffort", value: "max" }],
-      };
-      const title = "Scratch launch probe";
-      const args = {
-        environmentId: box.environmentId,
-        title,
-        modelSelection,
-        message: "Reply with scratch-ok.",
-      };
-      const launch = (params: Record<string, unknown>) =>
-        a.call(chorusThread, "t3_thread_launch", { ...args, ...params });
-
-      for (const params of [
-        { projectId: boxProject },
-        { scratch: true, projectId: boxProject },
-        { scratch: true, workspaceStrategy: { type: "root" } },
-        { scratch: true, environmentId: laptop.environmentId },
-        {
-          scratch: true,
-          delegatedFrom: { environmentId: laptop.environmentId, threadId: chorusThread, title },
-        },
-        {
-          scratch: true,
-          workflowRun: {
-            environmentId: laptop.environmentId,
-            runId: "workflow-run",
-            workflow: "Work",
-            step: "Launch",
-          },
-        },
-      ]) {
-        expect(failureOf(yield* launch(params))).toMatchObject({ code: "capability_denied" });
-      }
-      expect(yield* Ref.get(b.bearers)).toEqual([]);
-
-      const directProject = yield* a.peer
-        .call({
-          environmentId: box.environmentId,
-          tool: "t3_thread_launch",
-          arguments: { projectId: boxProject, title },
-          limits: { runtimeMode: "full-access", interactionMode: "default" },
-          sender: { environmentId: laptop.environmentId, threadId: chorusThread, title: "Chorus" },
-          senderCaptainKind: "chorus",
-          success: ProjectToolkit.tools.t3_thread_launch.successSchema,
-        })
-        .pipe(Effect.flip);
-      expect(directProject).toMatchObject({ code: "capability_denied" });
-
-      const result = yield* launch({ scratch: true });
-      expect(result.isError, JSON.stringify(result.content)).toBe(false);
-      const [launched] = (yield* Ref.get(seen)).launches;
-      expect(launched).toMatchObject({
-        projectId: boxScratch,
-        modelSelection,
-        workspaceStrategy: { type: "root" },
-        initialMessage: { text: args.message },
-        linkOrigin: { access: "full-access" },
-      });
-      expect(launched).not.toHaveProperty("delegatedFrom");
-      expect(launched).not.toHaveProperty("workflowRun");
-      expect(result.structuredContent).toMatchObject({
-        projectId: boxScratch,
-        modelSelection,
-        threadId: launched!.threadId,
-        link: formatThreadLink(
-          { environmentId: box.environmentId, threadId: launched!.threadId! },
-          title,
+      expect(
+        failureOf(
+          yield* a.call(chorusThread, "t3_thread_launch", {
+            environmentId: box.environmentId,
+            scratch: true,
+            title: "Legacy receiver",
+            modelSelection: scratchModel,
+          }),
         ),
-      });
-
-      yield* linkTo(a.links, b, "read-only");
-      expect(failureOf(yield* launch({ scratch: true }))).toMatchObject({
-        code: "capability_denied",
-        message: expect.stringContaining("read-only"),
-      });
-
-      yield* linkTo(a.links, b, "approval-required");
-      expect(failureOf(yield* launch({ scratch: true, runtimeMode: "full-access" }))).toMatchObject(
-        {
-          code: "runtime_mode_escalation_denied",
-          message: expect.stringContaining("approval-required"),
-        },
-      );
-      expect((yield* Ref.get(seen)).launches).toHaveLength(1);
-      expect((yield* launch({ scratch: true, runtimeMode: "approval-required" })).isError).toBe(
-        false,
-      );
-      expect((yield* Ref.get(seen)).launches[1]).toMatchObject({
-        projectId: boxScratch,
-        runtimeMode: "approval-required",
-        linkOrigin: { access: "approval-required" },
-      });
+      ).toMatchObject({ code: "capability_denied", message: expect.stringContaining("Upgrade") });
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

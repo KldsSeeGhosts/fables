@@ -339,13 +339,16 @@ export interface CaptainDelegatedLocalTask {
 /**
  * Every local task a Captain delegated, across its current and earlier conversations. Shell rows
  * carry finished tasks the parent projection pages away; projection rows enrich the shells they
- * match and cover children whose family rows have not loaded yet.
+ * match and cover children whose family rows have not loaded yet. Archived children are history,
+ * so callers opt into them rather than letting them read as active work.
  */
 export function captainDelegatedLocalTasks(input: {
   readonly environmentId: EnvironmentId;
   readonly captain: Pick<Captain, "primaryThreadId" | "earlierThreadIds">;
   readonly shells: ReadonlyArray<EnvironmentThreadShell>;
   readonly subagents: ReadonlyArray<OrchestrationV2Subagent>;
+  /** Include archived children for history views. Active lists use the default. */
+  readonly includeArchived?: boolean;
 }): CaptainDelegatedLocalTask[] {
   const conversations = new Set<ThreadId>([
     input.captain.primaryThreadId,
@@ -364,12 +367,21 @@ export function captainDelegatedLocalTasks(input: {
 
   const rows: CaptainDelegatedLocalTask[] = [];
   const seen = new Set<ThreadId>();
+  const shellsById = new Map<ThreadId, EnvironmentThreadShell>();
   for (const thread of input.shells) {
+    if (thread.environmentId !== input.environmentId) continue;
+    const existing = shellsById.get(thread.id);
+    // Archive snapshots can lag the live shell. The live row is the task; the stale copy is not another one.
+    if (existing === undefined || (existing.archivedAt !== null && thread.archivedAt === null)) {
+      shellsById.set(thread.id, thread);
+    }
+  }
+  for (const thread of shellsById.values()) {
     const parentThreadId = thread.lineage.parentThreadId;
     if (
       thread.environmentId !== input.environmentId ||
       thread.deletedAt !== null ||
-      thread.archivedAt !== null ||
+      (thread.archivedAt !== null && input.includeArchived !== true) ||
       thread.lineage.relationshipToParent !== "subagent" ||
       parentThreadId === null ||
       !conversations.has(parentThreadId)

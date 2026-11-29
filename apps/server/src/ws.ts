@@ -29,6 +29,7 @@ import * as Stream from "effect/Stream";
 import { rpcInitialItems } from "./rpcInitialItems.ts";
 import { subscribeChatGptHandoff } from "./provider/CodexChatGptHandoff.ts";
 import {
+  CaptainError,
   AcpRegistryOperationError,
   CommandId,
   authScopeResponse,
@@ -138,6 +139,8 @@ import * as ThreadLaunchService from "./orchestration-v2/ThreadLaunchService.ts"
 import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts";
 import * as DocumentText from "./provider/DocumentText.ts";
 import * as Captains from "./captains/CaptainService.ts";
+import * as CaptainStore from "./captains/CaptainStore.ts";
+import { ScratchLineage } from "./captains/ScratchLineage.ts";
 import * as FleetChorus from "./captains/FleetChorusService.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as Workflows from "./workflows/Workflows.ts";
@@ -1530,6 +1533,8 @@ export const layerWsRpc = (
       const threadViewers = yield* ThreadViewers.ThreadViewers;
       const providerSessionManager = yield* ProviderSessionManager.ProviderSessionManagerV2;
       const captains = yield* Captains.CaptainService;
+      const captainStore = yield* Effect.serviceOption(CaptainStore.CaptainStore);
+      const scratchLineage = yield* Effect.serviceOption(ScratchLineage);
       const fleetChorus = yield* FleetChorus.FleetChorusService;
       const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
       const workflows = yield* Workflows.Workflows;
@@ -1981,6 +1986,7 @@ export const layerWsRpc = (
           shellThreadFamilies: true,
           threadLinkMetadata: true,
           shellOlderSettled: true,
+          captainDelegatedTaskHistory: true,
           threadResumeCompletionMarker: true,
           threadSnapshotPagination: true,
           threadFind: true,
@@ -2475,8 +2481,18 @@ export const layerWsRpc = (
         [WS_METHODS.workflowsSaveDefinition]: (input) =>
           workflowDefinitions.save(input.name, input.source),
         [WS_METHODS.workflowsDeleteDefinition]: (input) => workflowDefinitions.remove(input.name),
+        [WS_METHODS.captainsDelegatedTasksPage]: (input) => captains.delegatedTasksPage(input),
         [WS_METHODS.captainsSubscribe]: (input) => captains.subscribe(input),
         [WS_METHODS.captainsFleetChorus]: (_input) => fleetChorus.subscribe,
+        [WS_METHODS.captainsScratchLineage]: (input) =>
+          Option.isSome(scratchLineage) && Option.isSome(captainStore)
+            ? scratchLineage.value.subscribe(input, captainStore.value)
+            : Stream.fail(
+                new CaptainError({
+                  code: "unavailable",
+                  message: "Scratch Lineage is unavailable.",
+                }),
+              ),
         [WS_METHODS.captainsCreate]: (input) => captains.create(input),
         [WS_METHODS.captainsUpdate]: (input) => captains.update(input),
         [WS_METHODS.captainsArchive]: (input) => captains.archive(input),

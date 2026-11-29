@@ -285,6 +285,7 @@ export const make = Effect.gen(function* () {
       oneTimeSchedules: true,
       freshContext: true,
       captains: true,
+      captainScratchLineage: true,
       fleetChorus: true,
       scheduledTaskThreadModes: true,
       npmReleaseLookup: true,
@@ -309,6 +310,7 @@ export const make = Effect.gen(function* () {
       mcpHostedApproval: true,
       shellThreadFamilies: true,
       shellOlderSettled: true,
+      captainDelegatedTaskHistory: true,
       agentFeedback: true,
     },
   };

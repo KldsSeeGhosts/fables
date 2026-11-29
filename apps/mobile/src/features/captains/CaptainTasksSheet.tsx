@@ -1,3 +1,4 @@
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useIsFocused, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { msg, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
@@ -27,6 +28,7 @@ import {
   type CaptainTaskRow,
 } from "./captainTaskList";
 import { CaptainOrb } from "./CaptainOrb";
+import { CaptainScratchLineageSection } from "./CaptainScratchLineageSection";
 import { DuetCreature } from "./DuetCreature";
 import type { DuetTokens } from "./duetTokens";
 import { useDuetTokens } from "./useDuetTokens";
@@ -42,6 +44,8 @@ import { useDuetShell } from "./useDuetShell";
 export type CaptainTasksParams = {
   readonly environmentId?: string;
   readonly captainId?: string;
+  /** The conversation the sheet opened from, whose linked Scratch work it lists. */
+  readonly conversationThreadId?: string;
 };
 
 const RANGES = [
@@ -274,6 +278,15 @@ export function CaptainTasksSheet({ route }: StaticScreenProps<CaptainTasksParam
             <Text className="px-3 pb-2 text-xs text-danger-foreground">
               {gt("Some finished tasks could not load.")}
             </Text>
+          ) : null}
+          {single &&
+          route.params?.environmentId !== undefined &&
+          route.params.conversationThreadId !== undefined ? (
+            <CaptainScratchLineageSection
+              environmentId={EnvironmentId.make(route.params.environmentId)}
+              conversationThreadId={ThreadId.make(route.params.conversationThreadId)}
+              isDuet={isDuet}
+            />
           ) : null}
           {groups.length === 0 ? (
             emptyText === null ? null : (

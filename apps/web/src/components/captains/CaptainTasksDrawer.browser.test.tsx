@@ -21,6 +21,7 @@ import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
+import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
 import { makeThreadFixture } from "../../test-fixtures";
 
 const state = vi.hoisted(() => ({
@@ -35,6 +36,27 @@ const state = vi.hoisted(() => ({
   setEnabled: vi.fn(),
   deleteTask: vi.fn(),
   duetShell: false,
+  historySupported: true,
+  historyPages: {} as Record<
+    string,
+    { subagents: OrchestrationV2Subagent[]; nextCursor: string | null; hasMore: boolean }
+  >,
+  emptyHistoryPage: { subagents: [], nextCursor: null, hasMore: false } as {
+    subagents: OrchestrationV2Subagent[];
+    nextCursor: string | null;
+    hasMore: boolean;
+  },
+  historyCursors: [] as Array<string | null>,
+  historyInputs: [] as unknown[],
+  historyScopes: [] as unknown[],
+  historyCache: new Map<
+    string,
+    { subagents: OrchestrationV2Subagent[]; nextCursor: string | null; hasMore: boolean }
+  >(),
+  historyPending: false,
+  historyError: null as string | null,
+  environments: {} as Record<string, { label: string; connection: { phase: string } }>,
+  linkedEnvironments: new Map<string, string>(),
 }));
 
 vi.mock(import("../../hooks/useDuetShell"), () => ({ useDuetShell: () => state.duetShell }));
@@ -61,17 +83,68 @@ vi.mock(import("../../state/entities"), async (importOriginal) => ({
     ref.threadId === state.parent?.id
       ? state.parent
       : (state.children.find((thread) => thread.id === ref.threadId) ?? null)) as never,
+  useServerConfigs: (() =>
+    new Map([
+      [
+        "environment",
+        {
+          environment: {
+            capabilities: { captainDelegatedTaskHistory: state.historySupported },
+          },
+        },
+      ],
+    ])) as never,
+}));
+
+vi.mock(import("../../state/environments"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useEnvironment: ((id: string | null) =>
+    id === null ? null : (state.environments[id] ?? null)) as never,
+}));
+
+vi.mock(import("../../state/peerLinks"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useLinkedEnvironments: (() => state.linkedEnvironments) as never,
 }));
 
 vi.mock(import("../../state/query"), async (importOriginal) => ({
   ...(await importOriginal()),
-  useEnvironmentQuery: (() => ({
-    data: { tasks: state.scheduledTasks, timeZone: "UTC" },
-    error: null,
-    failure: null,
-    isPending: false,
-    refresh: () => {},
-  })) as never,
+  useEnvironmentQuery: ((atom: unknown) => {
+    const historyInput =
+      atom !== null && typeof atom === "object" && "historyInput" in atom
+        ? (
+            atom as {
+              historyInput: { cursor: string | null };
+            }
+          ).historyInput
+        : null;
+    if (historyInput !== null) {
+      state.historyCursors.push(historyInput.cursor);
+      const cacheScope =
+        atom !== null && typeof atom === "object" && "historyCacheScope" in atom
+          ? (atom as { historyCacheScope?: unknown }).historyCacheScope
+          : undefined;
+      const cacheKey = JSON.stringify([historyInput, cacheScope]);
+      const cachedPage = state.historyCache.get(cacheKey);
+      const page =
+        cachedPage ?? state.historyPages[historyInput.cursor ?? "first"] ?? state.emptyHistoryPage;
+      if (cachedPage === undefined) state.historyCache.set(cacheKey, page);
+      return {
+        data: state.historyPending ? null : page,
+        error: state.historyError,
+        failure: null,
+        isPending: state.historyPending,
+        refresh: () => {},
+      };
+    }
+    return {
+      data: { tasks: state.scheduledTasks, timeZone: "UTC" },
+      error: null,
+      failure: null,
+      isPending: false,
+      refresh: () => {},
+    };
+  }) as never,
 }));
 
 const permission = Atom.make(true);
@@ -90,6 +163,15 @@ vi.mock(import("../../state/server"), async (importOriginal) => {
       setScheduledTaskEnabled: command(state.setEnabled),
       deleteScheduledTask: command(state.deleteTask),
       upsertScheduledTask: command(vi.fn()),
+      captainsDelegatedTasksPage: ({ input }: { input: unknown }, scope?: unknown) => {
+        state.historyInputs.push(input);
+        state.historyScopes.push(scope);
+        const cacheScope =
+          scope !== null && typeof scope === "object" && "cacheScope" in scope
+            ? (scope as { cacheScope?: unknown }).cacheScope
+            : undefined;
+        return { historyInput: input, historyCacheScope: cacheScope };
+      },
     } as never,
   };
 });
@@ -180,6 +262,27 @@ function delegatedTask(
   };
 }
 
+function remoteHistoryTask(
+  title = "Paged remote Solo",
+  remoteThreadId = ThreadId.make("remote-solo"),
+): OrchestrationV2Subagent {
+  const now = DateTime.makeUnsafe("2100-01-01T00:00:00.000Z");
+  return {
+    ...delegatedTask("completed", "Remote result"),
+    id: NodeId.make(`remote-${title}`),
+    childThreadId: null,
+    title,
+    remoteChild: {
+      environmentId: EnvironmentId.make("remote-env"),
+      threadId: remoteThreadId,
+      label: "Remote VM",
+    },
+    startedAt: now,
+    completedAt: now,
+    updatedAt: now,
+  };
+}
+
 function routine(
   id: string,
   title: string,
@@ -212,6 +315,17 @@ function routine(
 
 function resetState() {
   state.duetShell = false;
+  state.historySupported = true;
+  state.historyPages = {};
+  state.historyCursors = [];
+  state.historyInputs = [];
+  state.historyScopes = [];
+  state.historyCache = new Map();
+  state.historyPending = false;
+  state.historyError = null;
+  state.environments = {};
+  state.linkedEnvironments = new Map();
+  useRightPanelStore.setState(useRightPanelStore.getInitialState());
   state.captains = { captains: [captain], documents: [], memories: [] };
   state.parent = makeThreadFixture({
     id: captain.primaryThreadId,
@@ -275,6 +389,9 @@ it("wraps a working task's status text in the shine element under the Duet theme
   }
 
   state.duetShell = false;
+  state.historySupported = true;
+  state.historyPages = {};
+  state.historyCursors = [];
   {
     await using screen = await render(
       <CaptainTasksDrawer threadRef={threadRef} onClose={() => {}} />,
@@ -459,4 +576,227 @@ it("renders the right-panel add-surface button in its header when panel tabs are
     await expect.element(screen.getByText("Tasks in #Maria")).not.toBeInTheDocument();
     await expect.element(screen.getByRole("tab", { name: "Today" })).toBeVisible();
   }
+});
+
+it("refreshes a fresh cached history page after reset with the stable Duet id", async () => {
+  resetState();
+  state.children = [];
+  state.historyPages = {
+    first: { subagents: [], nextCursor: null, hasMore: false },
+  };
+  {
+    await using firstScreen = await render(
+      <CaptainTasksDrawer threadRef={threadRef} onClose={() => {}} />,
+    );
+    await firstScreen.getByRole("tab", { name: "All" }).click();
+    await expect
+      .element(firstScreen.getByText("No delegated tasks yet.", { exact: true }))
+      .toBeVisible();
+  }
+
+  const currentThreadId = ThreadId.make("captain:maria:1");
+  state.captains = {
+    captains: [
+      {
+        ...captain,
+        primaryThreadId: currentThreadId,
+        earlierThreadIds: [captain.primaryThreadId],
+      },
+    ],
+    documents: [],
+    memories: [],
+  };
+  state.parent = makeThreadFixture({
+    id: currentThreadId,
+    environmentId,
+    projectId: ProjectId.make("project"),
+    title: "Maria",
+  });
+  state.historyPages = {
+    first: {
+      subagents: [{ ...remoteHistoryTask(), threadId: captain.primaryThreadId }],
+      nextCursor: null,
+      hasMore: false,
+    },
+  };
+
+  await using screen = await render(
+    <CaptainTasksDrawer
+      threadRef={{ environmentId, threadId: currentThreadId }}
+      onClose={() => {}}
+    />,
+  );
+  await screen.getByRole("tab", { name: "All" }).click();
+  await screen.getByRole("button", { expanded: false }).click();
+
+  await expect.element(screen.getByText("Paged remote Solo", { exact: true })).toBeVisible();
+  expect(state.historyInputs.length).toBeGreaterThan(1);
+  for (const input of state.historyInputs) {
+    expect(input).toMatchObject({ captainId: captain.id, cursor: null, limit: 100 });
+  }
+});
+
+it("pages earlier-conversation remote delegation history into All", async () => {
+  resetState();
+  state.children = [];
+  const currentThreadId = ThreadId.make("captain:maria:1");
+  const resetCaptain = {
+    ...captain,
+    primaryThreadId: currentThreadId,
+    earlierThreadIds: [captain.primaryThreadId],
+  };
+  state.captains = { captains: [resetCaptain], documents: [], memories: [] };
+  state.parent = makeThreadFixture({
+    id: currentThreadId,
+    environmentId,
+    projectId: ProjectId.make("project"),
+    title: "Maria",
+  });
+  state.subagents = [];
+  const remoteTask = {
+    ...remoteHistoryTask(),
+    threadId: captain.primaryThreadId,
+  } satisfies OrchestrationV2Subagent;
+  state.historyPages = {
+    first: { subagents: [], nextCursor: "cursor-2", hasMore: true },
+    "cursor-2": { subagents: [remoteTask], nextCursor: null, hasMore: false },
+  };
+
+  await using screen = await render(
+    <CaptainTasksDrawer
+      threadRef={{ environmentId, threadId: currentThreadId }}
+      onClose={() => {}}
+    />,
+  );
+  await screen.getByRole("tab", { name: "All" }).click();
+  await expect.element(screen.getByRole("button", { name: "Load more" })).toBeVisible();
+  await expect
+    .element(screen.getByText("No delegated tasks yet.", { exact: true }))
+    .not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "Load more" }).click();
+  await screen.getByRole("button", { expanded: false }).click();
+  await expect.element(screen.getByText("Paged remote Solo", { exact: true })).toBeVisible();
+  expect(state.historyCursors).toContain(null);
+  expect(state.historyCursors).toContain("cursor-2");
+});
+
+it("opens a directly paired historical linked Solo on its environment without a server link", async () => {
+  resetState();
+  state.children = [];
+  state.environments = {
+    "remote-env": { label: "Remote VM", connection: { phase: "connected" } },
+  };
+  state.linkedEnvironments = new Map();
+  state.historyPages = {
+    first: { subagents: [remoteHistoryTask()], nextCursor: null, hasMore: false },
+  };
+  await using screen = await render(
+    <CaptainTasksDrawer threadRef={threadRef} onClose={() => {}} />,
+    { router: "/environment/captain%3Amaria%3A0" },
+  );
+
+  await screen.getByRole("tab", { name: "All" }).click();
+  await screen.getByRole("button", { expanded: false }).click();
+  await screen.getByRole("button", { name: /Paged remote Solo/ }).click();
+
+  await vi.waitFor(() =>
+    expect(screen.router?.state.location.pathname).toBe("/remote-env/remote-solo"),
+  );
+  expect(state.linkedEnvironments.size).toBe(0);
+  expect(state.historyInputs[0]).toMatchObject({ captainId: captain.id, cursor: null });
+});
+
+it("reads a historical linked Solo through the delegating environment when there is no direct pairing", async () => {
+  resetState();
+  state.children = [];
+  state.environments = {};
+  state.linkedEnvironments = new Map([["remote-env", "Remote VM"]]);
+  state.historyPages = {
+    first: { subagents: [remoteHistoryTask()], nextCursor: null, hasMore: false },
+  };
+  await using screen = await render(
+    <CaptainTasksDrawer threadRef={threadRef} onClose={() => {}} />,
+  );
+
+  await screen.getByRole("tab", { name: "All" }).click();
+  await screen.getByRole("button", { expanded: false }).click();
+  await screen.getByRole("button", { name: /Paged remote Solo/ }).click();
+
+  const panel = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef);
+  expect(panel.surfaces[0]).toMatchObject({
+    kind: "linked-thread",
+    viaEnvironmentId: environmentId,
+    environmentId: "remote-env",
+    threadId: "remote-solo",
+  });
+});
+
+it("shows first-page loading in Today instead of calling recent history empty", async () => {
+  resetState();
+  state.children = [];
+  state.historyPending = true;
+  await using screen = await render(
+    <CaptainTasksDrawer threadRef={threadRef} onClose={() => {}} />,
+  );
+
+  await screen.getByRole("tab", { name: "Today" }).click();
+  await expect.element(screen.getByText("Loading delegated tasks…")).toBeVisible();
+  await expect
+    .element(screen.getByText("No recent tasks.", { exact: true }))
+    .not.toBeInTheDocument();
+});
+
+it("shows a first-page loading state in All instead of calling history empty", async () => {
+  resetState();
+  state.children = [];
+  state.historyPending = true;
+  await using screen = await render(
+    <CaptainTasksDrawer threadRef={threadRef} onClose={() => {}} />,
+  );
+
+  await screen.getByRole("tab", { name: "All" }).click();
+
+  await expect.element(screen.getByText("Loading delegated tasks…")).toBeVisible();
+  await expect
+    .element(screen.getByText("No delegated tasks yet.", { exact: true }))
+    .not.toBeInTheDocument();
+});
+
+it("keeps failed partial delegated history distinct from genuine empty history", async () => {
+  resetState();
+  state.children = [];
+  state.historyError = "The environment request failed.";
+  state.historyPages = {
+    first: { subagents: [remoteHistoryTask()], nextCursor: null, hasMore: false },
+  };
+  await using screen = await render(
+    <CaptainTasksDrawer threadRef={threadRef} onClose={() => {}} />,
+  );
+
+  await screen.getByRole("tab", { name: "All" }).click();
+  await screen.getByRole("button", { expanded: false }).click();
+
+  await expect.element(screen.getByText("Paged remote Solo", { exact: true })).toBeVisible();
+  await expect
+    .element(screen.getByText("Some older delegated tasks are not available from this server."))
+    .toBeVisible();
+  await expect
+    .element(screen.getByText("No delegated tasks yet.", { exact: true }))
+    .not.toBeInTheDocument();
+});
+
+it("marks delegated history incomplete when the server cannot page it", async () => {
+  resetState();
+  state.children = [];
+  state.historySupported = false;
+  await using screen = await render(
+    <CaptainTasksDrawer threadRef={threadRef} onClose={() => {}} />,
+  );
+  await screen.getByRole("tab", { name: "All" }).click();
+  await expect
+    .element(screen.getByText("Some older delegated tasks are not available from this server."))
+    .toBeVisible();
+  await expect
+    .element(screen.getByText("No delegated tasks yet.", { exact: true }))
+    .not.toBeInTheDocument();
 });

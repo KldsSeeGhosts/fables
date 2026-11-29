@@ -1,14 +1,17 @@
 import {
   isCaptainThreadId,
   OrchestratorMcpFailure,
+  repositoryGroupingKeyOf,
   type Captain,
   type ProjectId,
   type ThreadId,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 
 import * as CaptainStore from "./CaptainStore.ts";
+import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
 
 const nameList = (names: ReadonlyArray<string>) =>
   names.length <= 2
@@ -34,6 +37,18 @@ export const captainDelegationProject = Effect.fn("CaptainService.delegationProj
     return projectId;
   },
 );
+
+export const soloRepositoryKey = Effect.fn("CaptainService.soloRepositoryKey")(function* (
+  workspaceRoot: string,
+  resolver: RepositoryIdentityResolver.RepositoryIdentityResolver["Service"],
+  path: Path.Path,
+) {
+  const identity = yield* resolver.resolve(workspaceRoot, { refresh: true });
+  // A subdirectory in the same repository is not the same project checkout.
+  return identity?.rootPath !== undefined && path.relative(identity.rootPath, workspaceRoot) === ""
+    ? repositoryGroupingKeyOf(identity)
+    : undefined;
+});
 
 export const assertChorusProjectUncovered = Effect.fn(
   "CaptainService.assertChorusProjectUncovered",
