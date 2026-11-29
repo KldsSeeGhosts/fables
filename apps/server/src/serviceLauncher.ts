@@ -1693,19 +1693,19 @@ export class Launcher {
       await validateDatabaseBackup(this.#baseDir, pending, plan);
     } catch (cause) {
       if (
-        !(cause instanceof DatabaseLayoutConflictError) &&
-        !(cause instanceof DatabaseBackupProvenanceError)
+        cause instanceof DatabaseLayoutConflictError ||
+        cause instanceof DatabaseBackupProvenanceError
       ) {
-        throw cause;
+        this.#log(`[service-launcher] Database backup refused: ${cause.message}\n`);
+        await this.#cancelPendingUpdate(
+          pending,
+          cause instanceof DatabaseLayoutConflictError
+            ? DB_BACKUP_CONFLICT_REASON
+            : DB_BACKUP_AMBIGUOUS_REASON,
+        );
+        return;
       }
-      this.#log(`[service-launcher] Database backup refused: ${cause.message}\n`);
-      await this.#cancelPendingUpdate(
-        pending,
-        cause instanceof DatabaseLayoutConflictError
-          ? DB_BACKUP_CONFLICT_REASON
-          : DB_BACKUP_AMBIGUOUS_REASON,
-      );
-      return;
+      // Ordinary copy and I/O failures keep the preexisting offline-backup fallback.
     }
     let finishOnlineBackup: (() => Promise<void>) | undefined;
     try {
