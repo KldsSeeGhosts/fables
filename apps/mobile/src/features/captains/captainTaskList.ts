@@ -1,4 +1,11 @@
-import { captainDelegatedLocalTasks } from "@t3tools/client-runtime/state/captains";
+import {
+  captainAssignmentsOf,
+  captainAssignmentState,
+  captainAssignmentTaskStatus,
+  captainDelegatedLocalTasks,
+  type CaptainAssignmentCard,
+  type CaptainAssignmentIndex,
+} from "@t3tools/client-runtime/state/captains";
 import {
   captainLocalTaskStatus,
   captainTaskActivityMs,
@@ -9,12 +16,17 @@ import {
   type CaptainTaskStatus,
 } from "@t3tools/client-runtime/state/captain-tasks";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { Captain, EnvironmentId } from "@t3tools/contracts";
+import type { Captain, EnvironmentId, ThreadId } from "@t3tools/contracts";
 
 export type CaptainTaskRange = "today" | "all";
 
 export interface CaptainTaskRow {
-  readonly thread: EnvironmentThreadShell;
+  readonly key: string;
+  readonly title: string;
+  /** Null for an assignment no local shell covers, such as remote work. */
+  readonly thread: EnvironmentThreadShell | null;
+  readonly target: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId } | null;
+  readonly assignment?: CaptainAssignmentCard | undefined;
   readonly status: CaptainTaskStatus;
   readonly detail: string | null;
   readonly updatedAtMs: number;
@@ -43,30 +55,38 @@ export function captainTaskGroups(input: {
   readonly nowMs: number;
   readonly captainId?: string | undefined;
   readonly includeFailures?: boolean;
+  /** Durable assignments from servers that track them; null keeps the shell-only view. */
+  readonly assignments?: CaptainAssignmentIndex | null;
 }): CaptainTaskGroup[] {
   const cutoffMs = input.nowMs - DAY_MS;
   return input.environments.flatMap(({ environmentId, captains }) =>
     captains.flatMap((captain) => {
       if (captain.archivedAt !== null) return [];
       if (input.captainId !== undefined && captain.id !== input.captainId) return [];
-      const rows = captainDelegatedLocalTasks({
+      const shellRows = captainDelegatedLocalTasks({
         environmentId,
         captain,
         shells: input.shells,
         subagents: [],
-      })
-        .flatMap(({ thread }) => {
-          if (thread === null) return [];
-          const status = captainLocalTaskStatus(thread, null);
-          return [
-            {
-              thread,
-              status,
-              detail: captainTaskDetail({ status, thread }),
-              updatedAtMs: captainTaskActivityMs({ status, thread }),
-            },
-          ];
-        })
+      }).flatMap(({ thread }): CaptainTaskRow[] => {
+        if (thread === null) return [];
+        const status = captainLocalTaskStatus(thread, null);
+        return [
+          {
+            key: thread.id,
+            title: thread.title,
+            thread,
+            target: { environmentId: thread.environmentId, threadId: thread.id },
+            status,
+            detail: captainTaskDetail({ status, thread }),
+            updatedAtMs: captainTaskActivityMs({ status, thread }),
+          },
+        ];
+      });
+      const rows = withAssignments(
+        shellRows,
+        captainAssignmentsOf(input.assignments ?? null, environmentId, captain.id),
+      )
         .filter(
           (row) =>
             input.range === "all" ||
@@ -79,9 +99,53 @@ export function captainTaskGroups(input: {
   );
 }
 
+/**
+ * Overlay assignment states onto the shell rows they match, and add assignments no shell covers.
+ * Offline work stays unknown, never done.
+ */
+function withAssignments(
+  rows: ReadonlyArray<CaptainTaskRow>,
+  assignments: ReadonlyArray<CaptainAssignmentCard> | null,
+): CaptainTaskRow[] {
+  if (assignments === null) return [...rows];
+  const byThread = new Map<string, CaptainAssignmentCard>();
+  for (const assignment of assignments) {
+    if (assignment.threadId !== null) byThread.set(assignment.threadId, assignment);
+  }
+  const matched = new Set<string>();
+  const enriched = rows.map((row) => {
+    const assignment = row.thread === null ? undefined : byThread.get(row.thread.id);
+    if (assignment === undefined) return row;
+    matched.add(assignment.cardKey);
+    return {
+      ...row,
+      assignment,
+      status: captainAssignmentTaskStatus(captainAssignmentState(assignment)),
+    };
+  });
+  for (const assignment of assignments) {
+    if (matched.has(assignment.cardKey)) continue;
+    enriched.push({
+      key: assignment.cardKey,
+      title: assignment.title,
+      thread: null,
+      target:
+        assignment.threadId === null
+          ? null
+          : { environmentId: assignment.environmentId, threadId: assignment.threadId },
+      assignment,
+      status: captainAssignmentTaskStatus(captainAssignmentState(assignment)),
+      detail: null,
+      updatedAtMs: Date.parse(assignment.updatedAt) || 0,
+    });
+  }
+  return enriched;
+}
+
 export function captainTaskLatestFinishMs(rows: ReadonlyArray<CaptainTaskRow>): number | null {
   let latest: number | null = null;
   for (const { thread } of rows) {
+    if (thread === null) continue;
     const finished = captainTaskFinishedMs({ thread });
     if (finished !== null && Number.isFinite(finished) && (latest === null || finished > latest)) {
       latest = finished;

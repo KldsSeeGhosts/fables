@@ -4,7 +4,9 @@ import {
   captainForEarlierConversation,
   captainForThread,
   captainHandoffForThread,
+  selectCaptainAssignments,
   selectFleetChorus,
+  type CaptainAssignmentIndex,
   type FleetChorusView,
 } from "@t3tools/client-runtime/state/captains";
 import {
@@ -65,6 +67,34 @@ export function useCaptainEnvironments(environmentId?: EnvironmentId | null) {
   );
   const cached = useAtomValue(cachedCaptainsAtom, cachedCaptainsOf);
   return resolveCaptainEnvironments({ candidates, readable, denied, live, cached });
+}
+
+/**
+ * Assignment summaries from every readable server that tracks them, joined by receipt.
+ * Null when none does, so the sheets keep their shell-based rows on older servers.
+ */
+export function useCaptainAssignments(): CaptainAssignmentIndex | null {
+  const { environments } = useEnvironments();
+  const readable = useEnvironmentsWithScope(environments, AuthOrchestrationReadScope);
+  const supporting = environments.filter(
+    (environment) =>
+      readable.has(environment.environmentId) &&
+      environment.serverConfig?.environment.capabilities.captains === true,
+  );
+  const live = useAtomValue(
+    serverEnvironment.captainAssignmentsLiveAcross(
+      JSON.stringify(supporting.map(({ environmentId }) => environmentId)),
+    ),
+  );
+  return selectCaptainAssignments(
+    live.map(({ environmentId, page }) => ({
+      environmentId,
+      page,
+      connected:
+        supporting.find((environment) => environment.environmentId === environmentId)?.connection
+          .phase === "connected",
+    })),
+  );
 }
 
 /** The one fleet Chorus projection, chosen from connected servers that understand it. */

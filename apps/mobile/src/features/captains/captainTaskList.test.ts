@@ -1,5 +1,12 @@
+import { indexCaptainAssignments } from "@t3tools/client-runtime/state/captains";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import { CaptainId, EnvironmentId, ThreadId, type Captain } from "@t3tools/contracts";
+import {
+  CaptainId,
+  EnvironmentId,
+  ThreadId,
+  type Captain,
+  type CaptainAssignmentSummary,
+} from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -77,7 +84,7 @@ describe("captainTaskGroups", () => {
       nowMs,
     });
     expect(groups.map(({ captain }) => captain.id)).toEqual(["maria"]);
-    expect(groups[0]!.rows.map(({ thread }) => thread.id)).toEqual(["fresh-done", "question"]);
+    expect(groups[0]!.rows.map(({ key }) => key)).toEqual(["fresh-done", "question"]);
     expect(groups[0]!.rows[1]!.status).toBe("needs-input");
   });
 
@@ -88,11 +95,7 @@ describe("captainTaskGroups", () => {
       range: "all",
       nowMs,
     });
-    expect(groups[0]!.rows.map(({ thread }) => thread.id)).toEqual([
-      "fresh-done",
-      "old-done",
-      "question",
-    ]);
+    expect(groups[0]!.rows.map(({ key }) => key)).toEqual(["fresh-done", "old-done", "question"]);
   });
 
   it("keeps old failures for the Duet sheet and reports actual finish time", () => {
@@ -108,11 +111,7 @@ describe("captainTaskGroups", () => {
       nowMs,
       includeFailures: true,
     });
-    expect(group!.rows.map(({ thread }) => thread.id)).toEqual([
-      "fresh-done",
-      "old-failure",
-      "question",
-    ]);
+    expect(group!.rows.map(({ key }) => key)).toEqual(["fresh-done", "old-failure", "question"]);
     expect(captainTaskLatestFinishMs(group!.rows)).toBe(Date.parse(completedAt));
   });
 
@@ -129,13 +128,86 @@ describe("captainTaskGroups", () => {
   });
 });
 
+describe("captainTaskGroups with assignments", () => {
+  const maria = captain("maria");
+  const local = task("fix-checkout", maria.primaryThreadId, {
+    settledAt: "2026-11-25T10:00:00.000Z",
+  });
+  const summary = {
+    id: "task:fix-checkout",
+    captainId: maria.id,
+    ownerEnvironmentId: environmentId,
+    sourceThreadId: maria.primaryThreadId,
+    receiptKey: null,
+    destinationProjection: false,
+    environmentId,
+    threadId: local.id,
+    runId: null,
+    title: "fix-checkout",
+    delivery: "destination_accepted",
+    execution: "completed",
+    settlement: "result_produced",
+    statusAvailable: true,
+    pendingRequest: null,
+    updatedAt: "2026-11-25T11:30:00.000Z",
+  } satisfies CaptainAssignmentSummary;
+  const remote = {
+    ...summary,
+    id: "route:deploy",
+    receiptKey: "route:deploy",
+    environmentId: EnvironmentId.make("remote"),
+    threadId: ThreadId.make("remote-deploy"),
+    title: "Deploy docs",
+    execution: "running",
+    settlement: "none",
+    statusAvailable: false,
+  } satisfies CaptainAssignmentSummary;
+  const assignments = indexCaptainAssignments([
+    { environmentId, page: { assignments: [summary, remote], nextCursor: null }, connected: true },
+  ]);
+
+  it("overlays a recorded result and adds offline remote work as unknown, not done", () => {
+    const groups = captainTaskGroups({
+      environments: [{ environmentId, captains: [maria] }],
+      shells: [local],
+      range: "all",
+      nowMs,
+      assignments,
+    });
+    expect(groups[0]!.rows.map(({ title, status }) => [title, status])).toEqual([
+      ["Deploy docs", "unknown"],
+      ["fix-checkout", "ready"],
+    ]);
+    expect(groups[0]!.rows[0]!.target).toEqual({
+      environmentId: remote.environmentId,
+      threadId: remote.threadId,
+    });
+  });
+
+  it("keeps the shell view when no server tracks assignments", () => {
+    const groups = captainTaskGroups({
+      environments: [{ environmentId, captains: [maria] }],
+      shells: [local],
+      range: "all",
+      nowMs,
+      assignments: null,
+    });
+    expect(groups[0]!.rows.map(({ status, assignment }) => [status, assignment])).toEqual([
+      ["done", undefined],
+    ]);
+  });
+});
+
 describe("captainTaskSections", () => {
   const row = (
     id: string,
     status: "needs-input" | "working" | "ready" | "failed" | "done",
     at: number,
   ) => ({
+    key: id,
+    title: id,
     thread: task(id, ThreadId.make("captain:maria:1")),
+    target: null,
     status,
     detail: null,
     updatedAtMs: at,
@@ -149,7 +221,7 @@ describe("captainTaskSections", () => {
       row("smoke", "failed", 60),
       row("preview", "working", 30),
     ]);
-    expect(sections.map(({ kind, rows }) => [kind, rows.map(({ thread }) => thread.id)])).toEqual([
+    expect(sections.map(({ kind, rows }) => [kind, rows.map(({ key }) => key)])).toEqual([
       ["running", ["push", "building", "preview"]],
       ["finished", ["smoke", "built"]],
     ]);

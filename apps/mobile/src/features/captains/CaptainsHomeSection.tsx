@@ -1,4 +1,7 @@
 import {
+  captainAssignmentAttention,
+  captainAssignmentAttentionKey,
+  withCaptainAssignmentInboxItems,
   captainInboxItems,
   captainThreadActivity,
   fleetChorusCaptain,
@@ -25,7 +28,11 @@ import { orderCaptainHomeRows } from "./captainHomeOrder";
 import { captainShells, captainShellsByConversation } from "./captainShellIndex";
 import { duetInboxGroups } from "./captainInbox";
 import { DuetHomeSection } from "./DuetHomeSection";
-import { useCaptainsDirectory, useFleetChorus } from "./useCaptainsDirectory";
+import {
+  useCaptainAssignments,
+  useCaptainsDirectory,
+  useFleetChorus,
+} from "./useCaptainsDirectory";
 import { useOpenLinkedThreadRead } from "../threads/useOpenLinkedThread";
 import { useDuetShell } from "./useDuetShell";
 
@@ -57,7 +64,9 @@ export function CaptainsHomeSection(props: {
   });
   const fleet = useFleetChorus();
   const openLinkedThreadRead = useOpenLinkedThreadRead();
+  const assignments = useCaptainAssignments();
   if (props.hidden) return null;
+  const remoteAttention = captainAssignmentAttention(assignments);
   const byConversation = captainShellsByConversation(shells);
   const storedRows: CaptainHomeRow[] = environments.flatMap((environment) =>
     withoutStoredChoruses(environment.captains)
@@ -66,11 +75,17 @@ export function CaptainsHomeSection(props: {
       )
       .map((captain) => {
         const own = captainShells(byConversation, environment.environmentId, captain);
+        const activity = captainThreadActivity(environment.environmentId, captain, own);
+        // Requests on this Duet's work on other machines, which no local shell shows.
+        const remote =
+          remoteAttention.get(
+            captainAssignmentAttentionKey(environment.environmentId, captain.id),
+          ) ?? 0;
         return {
           environment,
           captain,
           own,
-          activity: captainThreadActivity(environment.environmentId, captain, own),
+          activity: { ...activity, attention: activity.attention + remote },
         };
       }),
   );
@@ -150,10 +165,11 @@ export function CaptainsHomeSection(props: {
     </Pressable>
   );
   if (rows.length === 0) return overview;
-  const inbox = captainInboxItems(
+  const shellInbox = captainInboxItems(
     environments,
     rows.flatMap(({ own }) => own),
   );
+  const inbox = withCaptainAssignmentInboxItems(shellInbox, assignments);
   if (isDuet) {
     return (
       <>

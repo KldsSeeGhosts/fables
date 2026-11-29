@@ -20,6 +20,10 @@ import {
 } from "../../lib/scroll-visibility";
 import { CAPTAIN_TASK_STATUS_LABELS } from "./captainLabels";
 import {
+  captainAssignmentState,
+  captainAssignmentStateLabel,
+} from "@t3tools/client-runtime/state/captains";
+import {
   duetFinishedExpansionKey,
   foldCaptainFinishedTasks,
   pageCaptainWorkingTasks,
@@ -40,6 +44,7 @@ import {
   type CaptainTaskRange,
   type CaptainTaskRow,
 } from "./captainTaskList";
+import { CaptainAssignmentDetails } from "./CaptainAssignmentDetails";
 import { CaptainOrb } from "./CaptainOrb";
 import { CaptainScratchLineageSection } from "./CaptainScratchLineageSection";
 import { DuetCreature } from "./DuetCreature";
@@ -51,7 +56,7 @@ import {
   useCaptainFamilies,
   useOpenThreadFromSheet,
 } from "./captainSheetSupport";
-import { useCaptainsDirectory } from "./useCaptainsDirectory";
+import { useCaptainAssignments, useCaptainsDirectory } from "./useCaptainsDirectory";
 import { useCaptainScratchLineage } from "./useCaptainScratchLineage";
 import { useDuetShell } from "./useDuetShell";
 
@@ -75,9 +80,15 @@ type TaskRowProps = {
   readonly onOpen: () => void;
 };
 
-function TaskRow(props: TaskRowProps) {
+function useRowStatusLabel(row: CaptainTaskRow) {
   const m = useMessages();
-  const status = m(CAPTAIN_TASK_STATUS_LABELS[props.row.status]);
+  return row.assignment === undefined
+    ? m(CAPTAIN_TASK_STATUS_LABELS[row.status])
+    : captainAssignmentStateLabel(captainAssignmentState(row.assignment), m);
+}
+
+function TaskRow(props: TaskRowProps) {
+  const status = useRowStatusLabel(props.row);
   const visibility = useScrollRowVisibility(
     props.viewport,
     props.offset,
@@ -86,7 +97,7 @@ function TaskRow(props: TaskRowProps) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${props.row.thread.title}, ${status}`}
+      accessibilityLabel={`${props.row.title}, ${status}`}
       onPress={props.onOpen}
       onLayout={visibility.onLayout}
       className="flex-row items-start gap-3 rounded-xl px-3 py-2.5 active:bg-subtle"
@@ -97,7 +108,7 @@ function TaskRow(props: TaskRowProps) {
       <View className="min-w-0 flex-1 gap-0.5">
         <View className="flex-row items-center gap-2">
           <Text className="min-w-0 flex-1 font-t3-medium text-sm text-foreground" numberOfLines={1}>
-            {props.row.thread.title}
+            {props.row.title}
           </Text>
           {props.row.updatedAtMs > 0 ? (
             <Text className="text-xs text-foreground-muted">
@@ -129,9 +140,8 @@ function statusColor(status: CaptainTaskStatus, tokens: DuetTokens) {
 }
 
 function DuetTaskRow(props: TaskRowProps & { readonly first: boolean }) {
-  const m = useMessages();
   const tokens = useDuetTokens();
-  const status = m(CAPTAIN_TASK_STATUS_LABELS[props.row.status]);
+  const status = useRowStatusLabel(props.row);
   const visibility = useScrollRowVisibility(
     props.viewport,
     props.offset,
@@ -140,7 +150,7 @@ function DuetTaskRow(props: TaskRowProps & { readonly first: boolean }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${props.row.thread.title}, ${status}`}
+      accessibilityLabel={`${props.row.title}, ${status}`}
       onPress={props.onOpen}
       onLayout={visibility.onLayout}
       className="min-h-16 flex-row items-start gap-3 py-[11px] pl-4 pr-2.5"
@@ -162,7 +172,7 @@ function DuetTaskRow(props: TaskRowProps & { readonly first: boolean }) {
             style={{ fontSize: 15, lineHeight: 20, color: tokens.foreground }}
             numberOfLines={1}
           >
-            {props.row.thread.title}
+            {props.row.title}
           </Text>
           {props.row.updatedAtMs > 0 ? (
             <Text style={{ fontSize: 12, color: tokens.meta }}>
@@ -235,8 +245,10 @@ export function CaptainTasksSheet({ route }: StaticScreenProps<CaptainTasksParam
     ),
   }));
   const families = useCaptainFamilies(listed);
+  const assignments = useCaptainAssignments();
   const groups = captainTaskGroups({
     environments: listed,
+    assignments,
     shells: directory.shells,
     range,
     nowMs,
@@ -249,7 +261,9 @@ export function CaptainTasksSheet({ route }: StaticScreenProps<CaptainTasksParam
     ? (listed.flatMap(({ captains }) => captains)[0]?.name ?? fallbackTitle)
     : fallbackTitle;
   const openThread = useOpenThreadFromSheet();
-  const openTask = (row: CaptainTaskRow) => openThread(row.thread.environmentId, row.thread.id);
+  const openTask = (row: CaptainTaskRow) => {
+    if (row.target !== null) openThread(row.target.environmentId, row.target.threadId);
+  };
   const scratchEnvironmentId =
     single && route.params?.environmentId !== undefined
       ? EnvironmentId.make(route.params.environmentId)
@@ -408,14 +422,18 @@ function CaptainTaskGroup(props: TaskGroupProps) {
             />
           ))
         : rows.map((row) => (
-            <TaskRow
-              key={row.thread.id}
-              row={row}
-              visible={props.visible}
-              viewport={props.viewport}
-              offset={layout.offset}
-              onOpen={() => props.onOpen(row)}
-            />
+            <View key={row.key}>
+              <TaskRow
+                row={row}
+                visible={props.visible}
+                viewport={props.viewport}
+                offset={layout.offset}
+                onOpen={() => props.onOpen(row)}
+              />
+              {row.assignment ? (
+                <CaptainAssignmentDetails assignment={row.assignment} inset={42} />
+              ) : null}
+            </View>
           ))}
     </View>
   );
@@ -508,15 +526,19 @@ function DuetTaskSection(props: {
         </DuetSectionHeading>
       )}
       {rows.map((row, index) => (
-        <DuetTaskRow
-          key={row.thread.id}
-          row={row}
-          first={index === 0}
-          visible={props.visible}
-          viewport={props.viewport}
-          offset={layout.offset}
-          onOpen={() => props.onOpen(row)}
-        />
+        <View key={row.key}>
+          <DuetTaskRow
+            row={row}
+            first={index === 0}
+            visible={props.visible}
+            viewport={props.viewport}
+            offset={layout.offset}
+            onOpen={() => props.onOpen(row)}
+          />
+          {row.assignment ? (
+            <CaptainAssignmentDetails assignment={row.assignment} inset={44} />
+          ) : null}
+        </View>
       ))}
       {hiddenRunning > 0 ? (
         <Pressable
