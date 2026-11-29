@@ -110,6 +110,8 @@ import {
 import { pruneNewTaskFlowStates } from "./features/threads/new-task-flow-state";
 import { pruneNewTaskBranchCheckouts } from "./features/threads/NewTaskDraftRouteScreen";
 import { installAppUpdateChecks } from "./features/updates/app-updates";
+import { trackStartupConnection } from "./connection/startupTiming";
+import { markStartup } from "./lib/startupTiming";
 import { perfProbe } from "./features/development/perf-probe-hooks";
 
 import "../global.css";
@@ -210,6 +212,7 @@ const appServiceDisposers = [
     pendingThreadIdsAtom: threadEnvironment.pendingThreadIdsAtom,
   }),
   installAppearanceRuntime(),
+  trackStartupConnection(),
   installSubscriptionUsageRefresh(),
   installPermissionUpdateNotice(),
   installThreadOutboxDelivery(),
@@ -258,6 +261,7 @@ function SplashScreenCoordinator() {
     hidden.current = true;
     settleLaunchSplashHomeRows();
     void SplashScreen.hide();
+    markStartup("splash-hide-requested");
   }, [isReady, shellCachesRead, homeRowsPending, waitEnded]);
 
   return null;
