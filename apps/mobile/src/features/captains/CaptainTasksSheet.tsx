@@ -22,6 +22,7 @@ import { CAPTAIN_TASK_STATUS_LABELS } from "./captainLabels";
 import type { CaptainTaskStatus } from "@t3tools/client-runtime/state/captain-tasks";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import {
+  captainTasksEmptyState,
   captainTaskGroups,
   captainTaskSections,
   type CaptainTaskRange,
@@ -39,6 +40,7 @@ import {
   useOpenThreadFromSheet,
 } from "./captainSheetSupport";
 import { useCaptainsDirectory } from "./useCaptainsDirectory";
+import { useCaptainScratchLineage } from "./useCaptainScratchLineage";
 import { useDuetShell } from "./useDuetShell";
 
 export type CaptainTasksParams = {
@@ -235,15 +237,29 @@ export function CaptainTasksSheet({ route }: StaticScreenProps<CaptainTasksParam
     : fallbackTitle;
   const openThread = useOpenThreadFromSheet();
   const openTask = (row: CaptainTaskRow) => openThread(row.thread.environmentId, row.thread.id);
-  const loading = families === "pending" || environments.some(({ status }) => status === "loading");
-  // With no environment loaded, the notices above already say why the list is empty.
-  const emptyText = loading
-    ? gt("Loading tasks…")
-    : environments.length > 0 && environments.every(({ status }) => status === "failed")
-      ? null
-      : range === "today"
+  const scratchEnvironmentId =
+    single && route.params?.environmentId !== undefined
+      ? EnvironmentId.make(route.params.environmentId)
+      : null;
+  const scratchThreadId =
+    scratchEnvironmentId !== null && route.params?.conversationThreadId !== undefined
+      ? ThreadId.make(route.params.conversationThreadId)
+      : null;
+  const scratchRows = useCaptainScratchLineage(scratchEnvironmentId, scratchThreadId);
+  const emptyState = captainTasksEmptyState({
+    loading: families === "pending" || environments.some(({ status }) => status === "loading"),
+    environments,
+    range,
+    scratchRows: scratchRows.length,
+  });
+  const emptyText =
+    emptyState === "loading"
+      ? gt("Loading tasks…")
+      : emptyState === "today"
         ? gt("Nothing delegated today.")
-        : gt("No delegated tasks yet.");
+        : emptyState === "all"
+          ? gt("No delegated tasks yet.")
+          : null;
   return (
     <View collapsable={false} className="flex-1 bg-sheet">
       <SheetHeader
@@ -279,12 +295,11 @@ export function CaptainTasksSheet({ route }: StaticScreenProps<CaptainTasksParam
               {gt("Some finished tasks could not load.")}
             </Text>
           ) : null}
-          {single &&
-          route.params?.environmentId !== undefined &&
-          route.params.conversationThreadId !== undefined ? (
+          {scratchEnvironmentId !== null && scratchThreadId !== null ? (
             <CaptainScratchLineageSection
-              environmentId={EnvironmentId.make(route.params.environmentId)}
-              conversationThreadId={ThreadId.make(route.params.conversationThreadId)}
+              environmentId={scratchEnvironmentId}
+              conversationThreadId={scratchThreadId}
+              rows={scratchRows}
               isDuet={isDuet}
             />
           ) : null}

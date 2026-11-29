@@ -43,7 +43,8 @@ export function ThreadHeader(props: {
   const gitMenu = useThreadGitMenuDefinition(props.gitControls);
   const terminalMenu = threadTerminalMenu(props.gitControls, m);
   const filesVisible = props.inspectorMode === "files" && panes.auxiliaryPaneVisible;
-  const captainActions = useCaptainHeaderActions(props.thread ?? null);
+  const captain = useCaptainHeaderActions(props.thread ?? null);
+  const captainActions = captain.actions;
   const fileActions: AppBarAction[] = props.hasThreadCwd
     ? [
         {
@@ -64,7 +65,7 @@ export function ThreadHeader(props: {
       (environment) => environment.environmentId === props.thread?.environmentId,
     )?.label ?? null;
   // A Duet conversation's tools share one ⋯ menu after Tasks and Brief, as the design groups them.
-  const duetConversation = isDuet && captainActions.length > 0 && props.thread !== undefined;
+  const duetConversation = isDuet && captain.current && props.thread !== undefined;
   const thread = props.thread;
   const actions = duetConversation ? captainActions : [...captainActions, ...fileActions];
   const menus = duetConversation

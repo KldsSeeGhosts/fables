@@ -2,7 +2,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import { CaptainId, EnvironmentId, ThreadId, type Captain } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { captainTaskGroups, captainTaskSections } from "./captainTaskList";
+import { captainTaskGroups, captainTaskSections, captainTasksEmptyState } from "./captainTaskList";
 
 const environmentId = EnvironmentId.make("home");
 const nowMs = Date.parse("2026-11-25T12:00:00.000Z");
@@ -133,5 +133,30 @@ describe("captainTaskSections", () => {
     expect(captainTaskSections([row("built", "done", 1)]).map(({ kind }) => kind)).toEqual([
       "finished",
     ]);
+  });
+});
+
+describe("captainTasksEmptyState", () => {
+  const ready = [{ status: "ready" }];
+  const state = (overrides: Partial<Parameters<typeof captainTasksEmptyState>[0]> = {}) =>
+    captainTasksEmptyState({
+      loading: false,
+      environments: ready,
+      range: "today",
+      scratchRows: 0,
+      ...overrides,
+    });
+
+  it("says nothing was delegated only when no Scratch rows fill the sheet", () => {
+    expect(state()).toBe("today");
+    expect(state({ range: "all" })).toBe("all");
+    expect(state({ scratchRows: 1 })).toBeNull();
+    expect(state({ range: "all", scratchRows: 2 })).toBeNull();
+  });
+
+  it("keeps loading and failure distinct from empty", () => {
+    expect(state({ loading: true, scratchRows: 1 })).toBe("loading");
+    expect(state({ environments: [{ status: "failed" }] })).toBeNull();
+    expect(state({ environments: [] })).toBe("today");
   });
 });
