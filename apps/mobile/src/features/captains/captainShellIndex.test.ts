@@ -124,4 +124,17 @@ it("files a Solo on a linked machine under the Captain conversation that delegat
     captain,
     linkedSolo,
   ]);
+  const localSolo = {
+    ...linkedSolo,
+    environmentId: home,
+    lineage: {
+      rootThreadId: maria.primaryThreadId,
+      parentThreadId: maria.primaryThreadId,
+      relationshipToParent: "subagent" as const,
+    },
+  };
+  expect(captainShells(captainShellsByConversation([captain, localSolo]), home, maria)).toEqual([
+    captain,
+    localSolo,
+  ]);
 });

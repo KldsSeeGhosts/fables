@@ -77,10 +77,7 @@ export function trackCaptainRouteRollover(
 }
 
 export const captainChildIsActive = (thread: EnvironmentThreadShell) =>
-  threadRuntimeIsActive(thread.runtime) ||
-  thread.hasPendingUserInput ||
-  thread.hasPendingApprovals ||
-  thread.pendingSubagentRequest != null;
+  threadRuntimeIsActive(thread.runtime) || thread.pendingSubagentRequest != null;
 
 type CaptainConversations = Pick<Captain, "primaryThreadId" | "earlierThreadIds">;
 
@@ -119,6 +116,9 @@ export const isCaptainRelatedThread = (
 const asksUser = (thread: EnvironmentThreadShell) =>
   thread.hasPendingApprovals || thread.hasPendingUserInput;
 
+const childOwnRequestIsLive = (thread: EnvironmentThreadShell) =>
+  threadRuntimeIsActive(thread.runtime) && thread.runtime?.status !== "queued";
+
 export function captainThreadActivity(
   environmentId: EnvironmentId,
   captain: CaptainConversations,
@@ -134,17 +134,30 @@ export function captainThreadActivity(
   const children = owned.filter(
     (thread) => thread !== primary && thread.archivedAt === null && captainChildIsActive(thread),
   );
-  const childAttention = children.filter(
-    (thread) => asksUser(thread) || thread.pendingSubagentRequest != null,
-  ).length;
-  // A child's request also rolls up onto the primary; count the primary only for its own.
-  const primaryAttention =
-    primary !== undefined &&
-    (asksUser(primary) || (primary.pendingSubagentRequest != null && childAttention === 0));
+  const rollup = primary?.pendingSubagentRequest;
+  const currentConversation = { primaryThreadId: captain.primaryThreadId, earlierThreadIds: [] };
+  const rollupIsRepresented =
+    rollup != null &&
+    children.some(
+      (child) =>
+        isCaptainActivityThread(environmentId, currentConversation, child) &&
+        (child.pendingSubagentRequest === rollup ||
+          (childOwnRequestIsLive(child) &&
+            (rollup === "approval" ? child.hasPendingApprovals : child.hasPendingUserInput))),
+    );
   return {
     primary,
     children,
-    attention: childAttention + Number(primaryAttention),
+    attention:
+      children.reduce(
+        (total, child) =>
+          total +
+          Number(childOwnRequestIsLive(child) && asksUser(child)) +
+          Number(child.pendingSubagentRequest != null),
+        0,
+      ) +
+      Number(primary !== undefined && asksUser(primary)) +
+      Number(rollup != null && !rollupIsRepresented),
     working:
       children.length > 0 ||
       threadRuntimeIsActive(primary?.runtime) ||

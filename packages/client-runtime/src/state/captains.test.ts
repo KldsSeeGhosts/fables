@@ -229,6 +229,7 @@ it("keeps a pre-reset task's pending request on the Captain after it switches co
     title: "Release check",
     updatedAt: laterAt,
     hasPendingApprovals: true,
+    runtime: { ...base.runtime!, status: "waiting" as const },
     lineage: {
       rootThreadId: earlier,
       parentThreadId: earlier,
@@ -451,6 +452,7 @@ it("counts a child's approval once, not again where it rolls up onto the Captain
     ...scopeThreadShell(remoteId, v2ThreadShell),
     id: ThreadId.make("linked-solo"),
     hasPendingApprovals: true,
+    runtime: { ...base.runtime!, status: "waiting" as const },
     delegatedFrom: { environmentId, threadId: maria.primaryThreadId, title: "Maria" },
   };
 
@@ -459,6 +461,7 @@ it("counts a child's approval once, not again where it rolls up onto the Captain
     ...base,
     id: ThreadId.make("local-solo"),
     hasPendingApprovals: true,
+    runtime: linkedSolo.runtime,
     lineage: {
       rootThreadId: maria.primaryThreadId,
       parentThreadId: maria.primaryThreadId,
@@ -466,9 +469,52 @@ it("counts a child's approval once, not again where it rolls up onto the Captain
     },
   };
   expect(captainThreadActivity(environmentId, maria, [primary, localSolo]).attention).toBe(1);
+  expect(
+    captainThreadActivity(environmentId, maria, [
+      { ...primary, hasPendingUserInput: true },
+      linkedSolo,
+    ]).attention,
+  ).toBe(2);
+  expect(
+    captainThreadActivity(environmentId, maria, [
+      primary,
+      { ...linkedSolo, hasPendingApprovals: false, hasPendingUserInput: true },
+    ]).attention,
+  ).toBe(2);
+  expect(
+    captainThreadActivity(environmentId, maria, [
+      primary,
+      {
+        ...linkedSolo,
+        hasPendingApprovals: false,
+        hasPendingUserInput: true,
+        pendingSubagentRequest: "approval",
+      },
+    ]).attention,
+  ).toBe(2);
+  expect(
+    captainThreadActivity(environmentId, maria, [
+      primary,
+      {
+        ...linkedSolo,
+        delegatedFrom: { ...linkedSolo.delegatedFrom, threadId: maria.earlierThreadIds[0]! },
+      },
+    ]).attention,
+  ).toBe(2);
   // With the child out of view, the rolled-up request still reaches the Captain.
   expect(captainThreadActivity(environmentId, maria, [primary]).attention).toBe(1);
   expect(captainThreadActivity(environmentId, maria, [base]).attention).toBe(0);
+  expect(
+    captainThreadActivity(environmentId, maria, [
+      { ...primary, pendingSubagentRequest: null },
+      {
+        ...linkedSolo,
+        hasPendingApprovals: false,
+        hasPendingUserInput: true,
+        runtime: { ...linkedSolo.runtime, status: "completed" },
+      },
+    ]),
+  ).toMatchObject({ children: [], attention: 0, working: false });
 });
 
 it("keeps activity that renders the same as the previous value", () => {

@@ -74,7 +74,11 @@ export function captainShells(
   environmentId: EnvironmentId,
   captain: Pick<Captain, "primaryThreadId" | "earlierThreadIds">,
 ): ReadonlyArray<EnvironmentThreadShell> {
-  return [captain.primaryThreadId, ...captain.earlierThreadIds].flatMap(
-    (threadId) => byConversation.get(threadKey({ environmentId, threadId })) ?? [],
-  );
+  const shells = new Set<EnvironmentThreadShell>();
+  for (const threadId of [captain.primaryThreadId, ...captain.earlierThreadIds]) {
+    for (const thread of byConversation.get(threadKey({ environmentId, threadId })) ?? []) {
+      shells.add(thread);
+    }
+  }
+  return [...shells];
 }
