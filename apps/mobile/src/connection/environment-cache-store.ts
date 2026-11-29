@@ -190,8 +190,8 @@ export const make = Effect.fn("MobileEnvironmentCacheStore.make")(function* () {
           .pipe(Effect.mapError(mapDatabaseError("save-thread")));
       }
       // An older copy of a thread now too large to keep would paint stale on reopen.
-      yield* Option.match(payload, {
-        onNone: () => database.removeCache(environmentId, "thread", threadId),
+      const evictedThreadIds = yield* Option.match(payload, {
+        onNone: () => database.removeCache(environmentId, "thread", threadId).pipe(Effect.as([])),
         onSome: (encoded) =>
           database.saveCache(
             environmentId,
@@ -201,6 +201,9 @@ export const make = Effect.fn("MobileEnvironmentCacheStore.make")(function* () {
             encoded,
           ),
       }).pipe(Effect.mapError(mapDatabaseError("save-thread")));
+      for (const evictedThreadId of evictedThreadIds) {
+        threadWriteOrder.removeThread(environmentId, evictedThreadId);
+      }
     }),
     removeThread: Effect.fn("MobileEnvironmentCache.removeThread")((environmentId, threadId) => {
       threadWriteOrder.removeThread(environmentId, threadId);

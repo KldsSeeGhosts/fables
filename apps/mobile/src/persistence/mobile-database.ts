@@ -10,9 +10,9 @@ import type { SQLiteDatabase } from "expo-sqlite";
 const DATABASE_NAME = "t3code-client.db";
 const DATABASE_SCHEMA_VERSION = 2;
 
-export const THREAD_CACHE_BUDGET_BYTES = 128 * 1024 * 1024;
-export const THREAD_CACHE_WRITE_BATCH_BYTES = 4 * 1024 * 1024;
-export const THREAD_CACHE_RECENT_PIN_COUNT = 8;
+const THREAD_CACHE_BUDGET_BYTES = 128 * 1024 * 1024;
+const THREAD_CACHE_WRITE_BATCH_BYTES = 4 * 1024 * 1024;
+const THREAD_CACHE_RECENT_PIN_COUNT = 8;
 
 export interface ThreadCacheBudgetConfig {
   readonly budgetBytes: number;
@@ -134,7 +134,7 @@ export class MobileDatabase extends Context.Service<
       cacheKey: string,
       schemaVersion: number,
       payload: string,
-    ) => Effect.Effect<void, MobileDatabaseError>;
+    ) => Effect.Effect<ReadonlyArray<string>, MobileDatabaseError>;
     readonly syncThreadCachePins: (
       environmentId: EnvironmentId,
       pins: ReadonlyArray<ThreadCachePin>,
@@ -221,7 +221,8 @@ WHERE kind = 'thread'
       AND totals.disposable_bytes > 0
       AND totals.eviction_prefix_bytes - totals.disposable_bytes <
         totals.total_disposable_bytes - ?
-  );
+  )
+RETURNING cache_key;
 `;
 
 const makeAvailableWithOptions = Effect.fn("MobileDatabase.makeAvailable")(function* (
@@ -379,10 +380,10 @@ const makeAvailableWithOptions = Effect.fn("MobileDatabase.makeAvailable")(funct
         const bytes = payloadBytes(payload);
         return Effect.gen(function* () {
           const now = yield* Clock.currentTimeMillis;
-          yield* Effect.tryPromise({
+          return yield* Effect.tryPromise({
             try: async () => {
               // Bound offline PR caches to 32 MiB and 256 responses per environment; reject huge diffs that would evict everything.
-              if (kind === "pull-request" && bytes > 4 * 1024 * 1024) return;
+              if (kind === "pull-request" && bytes > 4 * 1024 * 1024) return [];
               const save = async (transaction: SQLiteDatabase) => {
                 await transaction.runAsync(
                   `INSERT INTO client_cache
@@ -429,19 +430,21 @@ const makeAvailableWithOptions = Effect.fn("MobileDatabase.makeAvailable")(funct
                   );
                 }
                 if (kind === "thread") {
-                  await transaction.runAsync(
+                  const evicted = await transaction.getAllAsync<{ readonly cache_key: string }>(
                     EVICT_THREAD_CACHE_SQL,
                     budget.recentPinCount,
                     budget.budgetBytes + budget.writeBatchBytes,
                     Math.max(0, budget.budgetBytes - budget.hysteresisBytes),
                   );
+                  return evicted.map((row) => row.cache_key);
                 }
+                return [];
               };
-              await save(database);
+              return await save(database);
             },
             catch: databaseError("save-cache"),
           });
-        }).pipe(Effect.asVoid);
+        });
       },
     ),
     syncThreadCachePins: Effect.fn("MobileDatabase.syncThreadCachePins")((environmentId, pins) =>

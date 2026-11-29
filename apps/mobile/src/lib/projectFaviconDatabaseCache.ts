@@ -87,13 +87,15 @@ export const projectFaviconDatabaseCache = createSharedProjectFaviconCache({
       ),
     put: (key, entry: ProjectFaviconEntry) =>
       runDatabase((database) =>
-        database.saveCache(
-          entry.environmentId,
-          CACHE_KIND,
-          key,
-          CACHE_SCHEMA_VERSION,
-          JSON.stringify(entry),
-        ),
+        database
+          .saveCache(
+            entry.environmentId,
+            CACHE_KIND,
+            key,
+            CACHE_SCHEMA_VERSION,
+            JSON.stringify(entry),
+          )
+          .pipe(Effect.asVoid),
       ),
     remove: (key, entry) =>
       runDatabase((database) => database.removeCache(entry.environmentId, CACHE_KIND, key)),
