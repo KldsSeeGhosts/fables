@@ -43,6 +43,7 @@ import {
   serviceLauncherIsServing,
   serviceLauncherLockPath,
   stateDirOwned,
+  tryAcquireCliDatabaseLock,
   writeServiceState,
 } from "./serviceLauncher.ts";
 import {
@@ -3570,7 +3571,10 @@ setInterval(() => {}, 1_000);
     }),
   );
 
-  const requestRejectedUpdate = (backupSpaceProbe: Partial<BackupSpaceProbe>) =>
+  const requestRejectedUpdate = (
+    backupSpaceProbe: Partial<BackupSpaceProbe>,
+    { holdCliLock = false }: { readonly holdCliLock?: boolean } = {},
+  ) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -3617,6 +3621,12 @@ if (context.update?.status === "pending") {
         }),
       );
 
+      if (holdCliLock) {
+        yield* Effect.acquireRelease(
+          Effect.promise(() => tryAcquireCliDatabaseLock(path.dirname(databasePath), "shared")),
+          (lock) => Effect.sync(() => lock?.close()),
+        );
+      }
       const launcher = new Launcher(
         root,
         yield* Effect.promise(() => readServiceState(statePath)),
@@ -3644,6 +3654,21 @@ if (context.update?.status === "pending") {
       });
 
       assert.include(reason, "Not enough free disk space");
+      assert.include(reason, "The server was not stopped");
+      assert.isFalse(trialStarted);
+      assert.equal(state.activeVersion, "1.0.0");
+      assert.isUndefined(state.update);
+    }),
+  );
+
+  it.effect("refuses an update while a CLI command has the database open, server running", () =>
+    Effect.gen(function* () {
+      const { reason, trialStarted, state } = yield* requestRejectedUpdate(
+        { readFreeBytes: () => Promise.resolve(1024 ** 4), canClone: () => Promise.resolve(true) },
+        { holdCliLock: true },
+      );
+
+      assert.include(reason, "A t3 CLI command has the database open");
       assert.include(reason, "The server was not stopped");
       assert.isFalse(trialStarted);
       assert.equal(state.activeVersion, "1.0.0");

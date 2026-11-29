@@ -2002,6 +2002,19 @@ export class Launcher {
       await reject(backupBlocker);
       return;
     }
+    // Advisory: #startTrial repeats this check under the ownership lock. Refusing here keeps
+    // the server running and shows the reason instead of cancelling after a restart.
+    const cliLock = await tryAcquireCliDatabaseLock(
+      NodePath.join(this.#baseDir, "userdata"),
+      "exclusive",
+    ).catch(() => null);
+    if (cliLock === undefined) {
+      await reject(
+        "A t3 CLI command has the database open. Wait for it to finish, then retry the update. The server was not stopped.",
+      );
+      return;
+    }
+    cliLock?.close();
 
     const pending: PendingServiceUpdate = {
       id: NodeCrypto.randomUUID(),
