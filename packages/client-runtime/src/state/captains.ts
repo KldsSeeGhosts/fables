@@ -209,14 +209,14 @@ export function captainAssignmentAttention(index: CaptainAssignmentIndex | null)
   return counts;
 }
 
-/** Inbox rows for remote assignment requests the shell rollup did not already list. */
-export function captainAssignmentInboxItems(
-  index: CaptainAssignmentIndex | null,
+/** The shell inbox plus remote assignment requests it did not already list, newest first. */
+export function withCaptainAssignmentInboxItems(
   existing: ReadonlyArray<CaptainInboxItem>,
+  index: CaptainAssignmentIndex | null,
 ): CaptainInboxItem[] {
-  if (index === null) return [];
+  if (index === null) return [...existing];
   const seen = new Set(existing.map((item) => threadKey(item.threadRef)));
-  const items: CaptainInboxItem[] = [];
+  const items: CaptainInboxItem[] = [...existing];
   for (const { assignment, threadId, request } of remoteNeedsYou(index)) {
     const threadRef = scopeThreadRef(assignment.environmentId, threadId);
     const key = threadKey(threadRef);
@@ -232,7 +232,9 @@ export function captainAssignmentInboxItems(
       updatedAt: assignment.updatedAt,
     });
   }
-  return items;
+  return items.sort(
+    (a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.title.localeCompare(b.title),
+  );
 }
 
 /** A review or integration lost a race with another client; the caller should read it again. */

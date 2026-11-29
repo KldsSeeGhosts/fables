@@ -22,12 +22,12 @@ import {
   captainAttentionTotal,
   assignmentEvidenceAvailability,
   captainAssignmentAttention,
-  captainAssignmentInboxItems,
   captainAssignmentState,
   captainAssignmentTaskStatus,
   indexCaptainAssignments,
   isStaleAssignmentRevision,
   selectCaptainAssignments,
+  withCaptainAssignmentInboxItems,
   captainConversationKeys,
   captainDelegatedLocalTasks,
   captainDocument,
@@ -160,12 +160,13 @@ it("joins the worker's exact request to the original receipt once across pages a
   expect([...captainAssignmentAttention(remoteRequest)]).toEqual([
     [JSON.stringify([home, fourth]), 1],
   ]);
-  const inbox = captainAssignmentInboxItems(remoteRequest, []);
+  const inbox = withCaptainAssignmentInboxItems([], remoteRequest);
   expect(inbox).toMatchObject([
     { kind: "approval", environmentId: home, captainId: fourth, isChild: true, title: "Patch" },
   ]);
   expect(inbox[0]?.threadRef).toEqual({ environmentId: remote, threadId: item.threadId });
-  expect(captainAssignmentInboxItems(remoteRequest, inbox)).toEqual([]);
+  expect(withCaptainAssignmentInboxItems(inbox, remoteRequest)).toEqual(inbox);
+  expect(withCaptainAssignmentInboxItems(inbox, null)).toEqual(inbox);
   const destinationOnly = indexCaptainAssignments([page(remote, destination)]);
   expect(destinationOnly.byEnvironment.get(home)?.get(fourth)?.[0]?.cardKey).toBe(
     byEnvironment.get(home)?.get(fourth)?.[0]?.cardKey,
