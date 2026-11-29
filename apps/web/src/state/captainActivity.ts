@@ -73,15 +73,15 @@ function sameActivityShell(a: EnvironmentThreadShell, b: EnvironmentThreadShell)
   );
 }
 
+const sameActivityShells = (
+  a: ReadonlyArray<EnvironmentThreadShell>,
+  b: ReadonlyArray<EnvironmentThreadShell>,
+) => a.length === b.length && a.every((shell, index) => sameActivityShell(shell, b[index]!));
+
 function captainActivityShells(source: Atom.Atom<ReadonlyArray<EnvironmentThreadShell>>) {
   return Atom.map(source, (shells) =>
     shells.filter((shell) => shell.deletedAt === null && isCaptainRelatedThread(shell)),
-  ).pipe(
-    Atom.withEquality<ReadonlyArray<EnvironmentThreadShell>>(
-      (a, b) =>
-        a.length === b.length && a.every((shell, index) => sameActivityShell(shell, b[index]!)),
-    ),
-  );
+  ).pipe(Atom.withEquality(sameActivityShells));
 }
 
 const captainShellsAtom = captainActivityShells(environmentThreadShells.threadShellsAtom).pipe(
@@ -94,6 +94,14 @@ const liveCaptainShellsAtom = captainActivityShells(liveThreadShells.threadShell
 const captainActivityIndexAtom = Atom.make((get) => {
   return captainShellsByConversation(get(captainShellsAtom));
 }).pipe(Atom.withLabel("web-captain-activity-index"));
+
+const EMPTY_ACTIVITY_SHELLS: ReadonlyArray<EnvironmentThreadShell> = [];
+const captainConversationShellsAtom = Atom.family((key: string) =>
+  Atom.map(captainActivityIndexAtom, (index) => index.get(key) ?? EMPTY_ACTIVITY_SHELLS).pipe(
+    Atom.withEquality(sameActivityShells),
+    Atom.withLabel(`web-captain-conversation-shells:${key}`),
+  ),
+);
 
 export interface CaptainShelfActivity {
   readonly attention: number;
@@ -150,7 +158,11 @@ const captainActivityAtom = Atom.family((key: string) => {
     if (liveOnly && get(environmentShell.statusAtom(environmentId)) !== "live") return null;
     const family = liveOnly
       ? get(liveCaptainShellsAtom)
-      : captainShells(get(captainActivityIndexAtom), environmentId, captain);
+      : captainShells(
+          { get: (key) => get(captainConversationShellsAtom(key)) },
+          environmentId,
+          captain,
+        );
     const activity = captainThreadActivity(environmentId, captain, family);
     return liveOnly && activity.primary === undefined ? null : captainShelfActivity(activity);
   }).pipe(

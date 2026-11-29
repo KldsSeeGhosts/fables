@@ -148,7 +148,7 @@ export function captainShellsByConversation(
 
 /** The shells one Captain reads: its conversations and their crews. */
 export function captainShells(
-  byConversation: ReadonlyMap<string, ReadonlyArray<EnvironmentThreadShell>>,
+  byConversation: Pick<ReadonlyMap<string, ReadonlyArray<EnvironmentThreadShell>>, "get">,
   environmentId: EnvironmentId,
   captain: CaptainConversations,
 ): ReadonlyArray<EnvironmentThreadShell> {
