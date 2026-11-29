@@ -5090,6 +5090,8 @@
   "6676cd4b8299663f": "Open parent thread in this chat",
   "63e8c7a0ef0513b5": "Related threads",
   "3dacde71994f5559": "{count, plural, one {{count} previous agent} other {{count} previous agents}}",
+  "8e6b35d5e6702e26": "{count} finished",
+  "e03dc417f6be8919": "latest {elapsed}",
   "3cc0508aa4308fbe": "On {label}",
   "9996d9dac573001a": "Open on {label}",
   "637a9767876bf9cf": "Last confirmed {time}",
@@ -5127,6 +5129,7 @@
     },
     " failed"
   ],
+  "ce575e16bf9a673a": "View Solo history",
   "894c5dd152e17602": "Failed",
   "0bc72950072ee1aa": [
     "on ",
@@ -5138,7 +5141,6 @@
   ],
   "3237699bd13dd4bb": "Stop subagent",
   "075398ac562d74b0": "Disconnect agent session",
-  "ce575e16bf9a673a": "View Solo history",
   "f169e59fe234e9f1": "Could not add {name}",
   "1de933b25248e5aa": "Repository {name}",
   "94662355bd93e456": "Not a Git repository",
