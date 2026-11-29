@@ -7,6 +7,7 @@ import * as NodeFS from "node:fs";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeAssert from "node:assert/strict";
 import { chromium, _electron } from "playwright";
+import { parseReplayTurns, streamChunks } from "../../../server/scripts/dev-replay-agent.ts";
 import { RENDER_PROBE } from "../../../../scripts/metrics/web/probes.ts";
 
 process.chdir(NodeURL.fileURLToPath(new URL("../../../..", import.meta.url)));
@@ -14,10 +15,14 @@ const root = NodePath.resolve(".t3/audit-24");
 const [name, surface, mode = "timing"] = process.argv.slice(2);
 NodeAssert.match(name ?? "", /^[a-z0-9][a-z0-9-]*$/, "Specify a unique run name");
 NodeAssert.ok(["chromium", "electron"].includes(surface), "Select chromium or electron");
-NodeAssert.ok(["timing", "render", "soak"].includes(mode), "Select a supported measurement mode");
+NodeAssert.ok(
+  ["timing", "render", "soak", "interaction"].includes(mode),
+  "Select a supported measurement mode",
+);
 const file = NodePath.resolve(root, name);
 const base = NodePath.resolve(file, "base");
 const totalSwitches = mode === "soak" ? 250 : 50;
+const sampleAllocations = mode === "soak" && process.env.TIMELINE_BENCH_ALLOCATIONS === "1";
 const port = Number(process.env.TIMELINE_BENCH_PORT ?? 24724);
 const origin = `http://127.0.0.1:${port}`;
 const args = ["--disable-background-timer-throttling", "--disable-renderer-backgrounding"];
@@ -56,6 +61,7 @@ const probe = () => {
     longTasks: [],
     longFrames: [],
     events: [],
+    keys: [],
     active: false,
     switched: null,
     start() {
@@ -63,6 +69,7 @@ const probe = () => {
       this.longTasks = [];
       this.longFrames = [];
       this.events = [];
+      this.keys = [];
       this.active = true;
       this.startAt = performance.now();
       const tick = (ts) => {
@@ -82,10 +89,31 @@ const probe = () => {
         longTasks: this.longTasks,
         longFrames: this.longFrames,
         events: this.events,
+        keys: this.keys,
       };
     },
   };
   window.timelineBench = bench;
+  document.addEventListener("input", (event) => {
+    if (
+      !bench.active ||
+      event.inputType !== "insertText" ||
+      !event.target.closest('[data-testid="composer-editor"]')
+    )
+      return;
+    const start = bench.keydown;
+    if (start === undefined) return;
+    requestAnimationFrame(() => {
+      bench.keys.push(performance.now() - start);
+    });
+  });
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      if (bench.active && event.key.length === 1) bench.keydown = event.timeStamp;
+    },
+    true,
+  );
   for (const [type, key] of [
     ["longtask", "longTasks"],
     ["long-animation-frame", "longFrames"],
@@ -120,6 +148,39 @@ const probe = () => {
     },
     true,
   );
+};
+
+const rowCommitProbe = () => {
+  const hook = window.__REACT_DEVTOOLS_GLOBAL_HOOK__;
+  const original = hook.onCommitFiberRoot.bind(hook);
+  const state = { rows: null, changed: new Map(), textBodies: 0 };
+  window.timelineRowCommits = state;
+  hook.onCommitFiberRoot = (id, root, ...rest) => {
+    original(id, root, ...rest);
+    if (!state.rows) return;
+    const visit = (fiber, rowId) => {
+      for (let item = fiber; item; item = item.sibling) {
+        const row = item.memoizedProps?.["data-timeline-row-id"] ?? rowId;
+        if (
+          row &&
+          state.rows.has(row) &&
+          (item.tag === 0 || item.tag === 11 || item.tag === 15) &&
+          item.alternate &&
+          (item.flags & 1) !== 0
+        ) {
+          state.changed.set(row, (state.changed.get(row) ?? 0) + 1);
+          if (
+            typeof item.memoizedProps?.text === "string" &&
+            item.memoizedProps.text.includes("fixture-")
+          ) {
+            state.textBodies++;
+          }
+        }
+        if (item.child && item.child !== item.alternate?.child) visit(item.child, row);
+      }
+    };
+    visit(root.current.child, null);
+  };
 };
 
 async function memory(cdp) {
@@ -184,9 +245,20 @@ async function switchMeasured(page, which) {
     window.timelineBench.switched = { id, clicked: null, firstFrame: null };
   }, id(which));
   await sidebar(page, which).click();
-  await page.waitForFunction(() => window.timelineBench.switched.firstFrame !== null, null, {
-    timeout: 8000,
-  });
+  try {
+    await page.waitForFunction(() => window.timelineBench.switched.firstFrame !== null, null, {
+      timeout: 8000,
+    });
+  } catch (error) {
+    const state = await page.evaluate(() => ({
+      path: location.pathname,
+      switch: window.timelineBench.switched,
+      rows: [...document.querySelectorAll("[data-timeline-row-id]")].map(
+        (row) => row.dataset.timelineRowId,
+      ),
+    }));
+    throw new Error(`Switch failed: ${JSON.stringify(state)}`, { cause: error });
+  }
   return page.evaluate(() => {
     const { firstFrame, clicked } = window.timelineBench.switched;
     return firstFrame - clicked;
@@ -203,7 +275,14 @@ async function stream(page, cdp, profile) {
   }
   await page.evaluate((renders) => {
     window.timelineBench.start();
-    if (renders) window.__clientMetricsRenders.start([]);
+    if (renders) {
+      window.__clientMetricsRenders.start([]);
+      window.timelineRowCommits.rows = new Set(
+        [...document.querySelectorAll('[data-timeline-row-id^="audit-long-a-"]')].map(
+          (row) => row.dataset.timelineRowId,
+        ),
+      );
+    }
   }, profile);
   await input.press("Enter");
   const approval = page.getByRole("button", { name: /^(Yes|Approve|Allow)(?:\s|$)/i }).first();
@@ -211,6 +290,12 @@ async function stream(page, cdp, profile) {
   await Promise.race([approval.waitFor({ timeout: 16000 }), final.waitFor({ timeout: 16000 })]);
   const approvalSeen = await approval.isVisible();
   if (approvalSeen) await approval.click();
+  if (mode === "interaction") {
+    for (const key of "benchmarking") {
+      await input.press(key);
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
+    }
+  }
   await final.waitFor({ timeout: 20000 });
   await page.evaluate(
     () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
@@ -219,6 +304,11 @@ async function stream(page, cdp, profile) {
     (renders) => ({
       ...window.timelineBench.stop(),
       renderReading: renders ? window.__clientMetricsRenders.stop() : null,
+      historicalRows: renders ? [...window.timelineRowCommits.rows] : null,
+      historicalDescendantRenders: renders
+        ? Object.fromEntries(window.timelineRowCommits.changed)
+        : null,
+      historicalTextBodyRenders: renders ? window.timelineRowCommits.textBodies : null,
     }),
     profile,
   );
@@ -227,6 +317,45 @@ async function stream(page, cdp, profile) {
     await NodeFSP.writeFile(NodePath.resolve(file, "stream.cpuprofile"), JSON.stringify(profile));
   }
   return { approvalSeen, ...result };
+}
+
+async function inspectFixture(page) {
+  await page.locator(composer).focus();
+  await page.keyboard.press("ControlOrMeta+f");
+  const find = page.locator("[data-thread-find-bar] input");
+  await find.waitFor();
+  const start = performance.now();
+  await find.fill("offscreen-needle");
+  const match = page
+    .locator('[data-timeline-row-id="audit-long-a-3-3"]')
+    .getByText(/offscreen-needle/)
+    .first();
+  await match.waitFor();
+  const offscreenResultMs = performance.now() - start;
+  await find.press("Escape");
+  const position = page.locator(scroll);
+  await position.evaluate((e) => {
+    e.scrollTop = e.scrollHeight;
+  });
+  const lastFold = page.locator('[data-timeline-row-id$="ordinal:140"] button').first();
+  await lastFold.click();
+  const command = page
+    .getByRole("button", { name: /diff --stat main|Inspect fixture files/i })
+    .first();
+  await command.click();
+  const commandOutput = await page
+    .getByText(/module00.ts.*64/)
+    .first()
+    .waitFor({ timeout: 1500 })
+    .then(
+      () => true,
+      () => false,
+    );
+  await page.locator(composer).focus();
+  await page.keyboard.press("ControlOrMeta+d");
+  await page.locator("[data-diff-file-key]").first().waitFor();
+  const diffFilesInView = await page.locator("[data-diff-file-key]").count();
+  return { diffFilesInView, offscreenResultMs, commandOutput };
 }
 
 let server;
@@ -361,7 +490,11 @@ app.whenReady().then(() => {
   page.setDefaultTimeout(10000);
   page.on("pageerror", (error) => console.warn("page error:", error.message));
   await context.addInitScript(probe);
-  if (mode === "render") await context.addInitScript({ content: RENDER_PROBE });
+  if (mode === "render") {
+    await context.addInitScript({
+      content: RENDER_PROBE + ";(" + rowCommitProbe.toString() + ")()",
+    });
+  }
   await page.goto(url.replace(/^https?:\/\/[^/]+/, origin));
   await page
     .getByRole("button", { name: /^Settled\b/ })
@@ -369,6 +502,9 @@ app.whenReady().then(() => {
     .click();
   const cdp = await context.newCDPSession(page);
   const runtime = await cdp.send("Browser.getVersion");
+  if (sampleAllocations) {
+    await cdp.send("HeapProfiler.startSampling", { samplingInterval: 8192 });
+  }
   const result = {
     name,
     surface,
@@ -385,9 +521,16 @@ app.whenReady().then(() => {
     result.loaded[which] = await loadHistory(page, which, 8);
     console.log(`${name}: loaded ${result.loaded[which].length} pages in ${which}`);
   }
-  if (mode !== "render") {
+  if (mode === "timing" || mode === "soak") {
     await delay(500);
     result.memory.push({ switches: 0, ...(await memory(cdp)) });
+    if (sampleAllocations) {
+      const { profile } = await cdp.send("HeapProfiler.getSamplingProfile");
+      await NodeFSP.writeFile(
+        NodePath.resolve(file, "allocations-start.json"),
+        JSON.stringify(profile),
+      );
+    }
     for (let index = 1; index <= totalSwitches; index++) {
       const which = index % 2 === 0 ? "b" : "a";
       result.switches.push(await switchMeasured(page, which));
@@ -398,12 +541,36 @@ app.whenReady().then(() => {
       }
     }
   }
+  if (sampleAllocations) {
+    const { profile } = await cdp.send("HeapProfiler.stopSampling");
+    await NodeFSP.writeFile(
+      NodePath.resolve(file, "allocations-end.json"),
+      JSON.stringify(profile),
+    );
+  }
   await sidebar(page, "a").click();
   await ready(page, "a");
   const streamHistory = await loadHistory(page, "a", 8);
   result.loaded.stream = streamHistory;
   result.mountedBeforeStream = await page.locator(row).count();
+  if (mode === "interaction") result.interaction = await inspectFixture(page);
   if (mode !== "soak") result.streaming = await stream(page, cdp, mode === "render");
+  if (result.streaming) {
+    const transcript = await NodeFSP.readFile(
+      "apps/server/scripts/dev-replay/showcase_transcript.ndjson",
+      "utf8",
+    );
+    result.streaming.replayChunks = parseReplayTurns(transcript)[0].frames.reduce(
+      (sum, { frame }) => {
+        const update = frame.params?.update;
+        return update?.sessionUpdate === "agent_message_chunk" ||
+          update?.sessionUpdate === "agent_thought_chunk"
+          ? sum + streamChunks(update.content.text).length
+          : sum;
+      },
+      0,
+    );
+  }
   result.loadEnd = NodeOS.loadavg();
   await NodeFSP.writeFile(NodePath.resolve(file, "raw.json"), JSON.stringify(result, null, 2));
   console.log(`${name}: saved raw readings`);
