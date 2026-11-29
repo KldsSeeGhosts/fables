@@ -91,7 +91,7 @@ function fire(
 ) {
   const handler = screens.get(key)?.[event] as (() => void) | undefined;
   if (!handler) throw new Error(`No ${event} for ${key}`);
-  act(() => handler());
+  act(() => (handler as (key: string) => void)(key));
 }
 
 it("forgets native Back when a full-screen presentation covers the top card", () => {

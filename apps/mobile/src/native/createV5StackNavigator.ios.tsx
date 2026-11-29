@@ -21,7 +21,11 @@ import {
   type NativeStackTypeBag,
 } from "@react-navigation/native-stack";
 import { use, useCallback, useRef, useState, type ComponentProps } from "react";
-import { WorkspaceSlotOptionsContext, slotScreenOptions } from "./v5-workspace-context";
+import {
+  WorkspaceSlotOptionsContext,
+  slotScreenOptions,
+  useReleaseWorkspaceSlotOptions,
+} from "./v5-workspace-context";
 import { StyleSheet, View } from "react-native";
 import { Stack } from "react-native-screens";
 import { NativeScrollEdgeEffectsContext } from "./NativeScrollViewMarker";
@@ -109,6 +113,7 @@ export function V5CardStackView(
       observedDescriptors: props.descriptors,
     });
   }
+  useReleaseWorkspaceSlotOptions(slot, screens.routes);
   // Retain the real descriptor through dismissal; placeholders reject setOptions and dispatch.
   const nativeDismiss = useCallback(
     (key: string) => {

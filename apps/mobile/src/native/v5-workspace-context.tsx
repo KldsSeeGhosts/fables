@@ -1,4 +1,4 @@
-import { createContext } from "react";
+import { createContext, useEffect, useRef } from "react";
 
 import type { InspectorContent } from "../features/layout/inspector-panes";
 import type { NativeLayoutMetrics } from "../lib/reserved-regions";
@@ -12,8 +12,31 @@ export const NativeWorkspaceModeContext = createContext(false);
 export interface WorkspaceSlotOptions {
   readonly byRoute: ReadonlyMap<string, object>;
   readonly set: (routeKey: string, options: object) => void;
+  readonly release: (routeKey: string) => void;
 }
 export const WorkspaceSlotOptionsContext = createContext<WorkspaceSlotOptions | null>(null);
+
+/**
+ * Releases slot entries only after the native stack projection stops retaining their routes.
+ * Render cannot mutate the slot store, and an unmount cleanup would fire for the whole retained tab,
+ * so the owner compares committed route keys after each commit.
+ */
+export function useReleaseWorkspaceSlotOptions(
+  slot: WorkspaceSlotOptions | null,
+  routes: ReadonlyArray<{ readonly key: string }>,
+): void {
+  const rendered = useRef<ReadonlySet<string> | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- prunes the external slot store after its native stack stops retaining a route; render cannot write there
+  useEffect(() => {
+    const current = new Set(routes.map((route) => route.key));
+    const previous = rendered.current;
+    rendered.current = current;
+    if (!slot || !previous) return;
+    for (const key of previous) {
+      if (!current.has(key)) slot.release(key);
+    }
+  }, [slot, routes]);
+}
 
 /** A route's options with whatever its screens set within this slot on top. */
 export function slotScreenOptions<Options extends object>(

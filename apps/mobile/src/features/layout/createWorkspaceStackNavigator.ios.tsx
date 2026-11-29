@@ -79,6 +79,7 @@ import {
   NativeWorkspaceTabActivityContext,
   WorkspaceSlotOptionsContext,
   slotScreenOptions,
+  useReleaseWorkspaceSlotOptions,
 } from "../../native/v5-workspace-context";
 
 type ViewProps = ComponentProps<typeof NativeStackView>;
@@ -265,6 +266,7 @@ function WorkspaceColumns(
     });
   }
 
+  useReleaseWorkspaceSlotOptions(use(WorkspaceSlotOptionsContext), screens.routes);
   const workspaceTabs = useWorkspaceTabs();
   const selectedTab = workspaceTabs?.state.selectedTab;
   const settingsOpen = workspaceTabs?.settingsOpen ?? false;
