@@ -554,6 +554,21 @@ it.effect("repeats a remote send under the same identity after losing the accept
     expect(conflict.isError).toBe(true);
     expect(JSON.stringify(conflict.content)).toContain("different arguments");
     expect(attempt).toBe(2);
+    const accepted = yield* store.readChorusDeliveryIntent(requestId);
+    yield* store.checkChorusDelivery(requestId, {
+      messageId: accepted.messageId!,
+      threadId: accepted.threadId!,
+      runId: accepted.runId!,
+      status: "completed",
+      terminal: true,
+      result: null,
+    });
+    const fresh = yield* call("duet_send", input);
+    expect(fresh.structuredContent).toMatchObject({
+      deliveryState: "accepted",
+      requestId: expect.not.stringMatching(requestId),
+    });
+    expect(attempt).toBe(3);
   }).pipe(Effect.scoped, Effect.provide(layers())),
 );
 
@@ -588,11 +603,9 @@ it.effect("reports an older Chorus peer without falling back to a legacy send", 
       message: "Fix the checkout test.",
     });
     expect(tools).toEqual(["chorus_route_deliver"]);
-    expect(result.structuredContent).toMatchObject({
-      deliveryState: "confirmation_pending",
-      requestId: expect.any(String),
-      note: expect.stringContaining("Upgrade the linked machine"),
-    });
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.content)).toContain("Upgrade the linked machine");
+    expect(yield* store.listChorusDeliveriesToCheck(32)).toEqual([]);
   }).pipe(Effect.scoped, Effect.provide(layers())),
 );
 
