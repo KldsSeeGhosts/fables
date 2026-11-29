@@ -4,17 +4,21 @@ import {
   CaptainId,
   CaptainMemoryId,
   EnvironmentId,
+  fleetProjectIdForProject,
   MessageId,
   ProjectId,
   ProviderInstanceId,
   ThreadId,
   type Captain,
+  type CaptainHandoffRecovery,
+  type CaptainResolveHandoffInput,
   OrchestratorMcpFailure,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -23,6 +27,7 @@ import { McpSchema, McpServer } from "effect/ai";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
 import * as CaptainHonchoMemory from "../../../captains/CaptainHonchoMemory.ts";
+import * as CaptainService from "../../../captains/CaptainService.ts";
 import * as CaptainStore from "../../../captains/CaptainStore.ts";
 import * as ServerEnvironment from "../../../environment/ServerEnvironment.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
@@ -44,6 +49,7 @@ const decodeMemorySearch = Schema.decodeUnknownEffect(
 const decodeDuetMemorySearch = Schema.decodeUnknownEffect(
   CaptainToolkit.tools.duet_memory_search.successSchema,
 );
+const decodeDuetSend = Schema.decodeUnknownOption(CaptainToolkit.tools.duet_send.successSchema);
 
 const captain = {
   id: CaptainId.make("maria"),
@@ -61,6 +67,22 @@ const captain = {
   updatedAt: "2026-11-24T12:00:00.000Z",
   archivedAt: null,
 } satisfies Captain;
+
+const resolvedHandoff = {
+  captainId: captain.id,
+  previousThreadId: ThreadId.make("captain:maria:previous"),
+  primaryThreadId: captain.primaryThreadId,
+  reason: "manual",
+  state: "recovered",
+  regenerationRequired: false,
+  failureCode: null,
+  failureMessage: null,
+  factsGeneratedAt: captain.createdAt,
+  attempts: 1,
+  createdAt: captain.createdAt,
+  updatedAt: captain.createdAt,
+} satisfies CaptainHandoffRecovery;
+const resolveHandoffInputs: Array<CaptainResolveHandoffInput> = [];
 
 const chorus = {
   ...captain,
@@ -129,7 +151,10 @@ const fleetLayers = Layer.mergeAll(
   }),
 );
 
-const layers = (honcho: Layer.Layer<CaptainHonchoMemory.CaptainHonchoMemory> = honchoRecall) =>
+const layers = (
+  honcho: Layer.Layer<CaptainHonchoMemory.CaptainHonchoMemory> = honchoRecall,
+  fleet = fleetLayers,
+) =>
   McpHttpServer.toolkitRegistration(CaptainToolkit, CaptainHandlers.layer).pipe(
     Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
     Layer.provide(Layer.mock(OrchestratorMcp.OrchestratorMcpService)({})),
@@ -139,6 +164,15 @@ const layers = (honcho: Layer.Layer<CaptainHonchoMemory.CaptainHonchoMemory> = h
       }),
     ),
     Layer.provideMerge(CaptainStore.layer),
+    Layer.provideMerge(
+      Layer.mock(CaptainService.CaptainService)({
+        resolveHandoff: (input) =>
+          Effect.sync(() => {
+            resolveHandoffInputs.push(input);
+            return resolvedHandoff;
+          }),
+      }),
+    ),
     Layer.provideMerge(
       Layer.mock(ProjectService.ProjectService)({
         getById: (id) =>
@@ -166,7 +200,7 @@ const layers = (honcho: Layer.Layer<CaptainHonchoMemory.CaptainHonchoMemory> = h
       }),
     ),
     Layer.provideMerge(honcho),
-    Layer.provideMerge(fleetLayers),
+    Layer.provideMerge(fleet),
     Layer.provideMerge(Sqlite.layerMemory),
     Layer.provide(NodeCrypto.layer),
   );
@@ -483,6 +517,43 @@ it.effect("allows cross-Duet reads on a read-only linked Chorus session", () =>
       }),
     );
     expect(ownDocument._tag).toBe("Failure");
+  }).pipe(Effect.provide(layers())),
+);
+
+it.effect("lets only the owning Duet resolve its reset handoff with orchestration access", () =>
+  Effect.gen(function* () {
+    const store = yield* CaptainStore.CaptainStore;
+    yield* store.save(captain);
+    resolveHandoffInputs.length = 0;
+    const mcp = yield* McpServer.McpServer;
+    const call = callAs(mcp, createCaller(captain.primaryThreadId));
+    expect((yield* call("captain_read", {})).isError).toBe(false);
+    const resolved = yield* call("captain_resolve_handoff", { action: "retry" });
+    expect(resolved.isError).toBe(false);
+    expect(resolved.structuredContent).toEqual(resolvedHandoff);
+    expect(resolveHandoffInputs).toEqual([
+      { captainId: captain.id, primaryThreadId: captain.primaryThreadId, action: "retry" },
+    ]);
+
+    const otherThread = yield* callAs(mcp, createCaller(ThreadId.make("thread:other")))(
+      "captain_resolve_handoff",
+      { action: "abandon" },
+    ).pipe(Effect.flip);
+    expect(otherThread.message).toContain("not found");
+    const ownerCaller = createCaller(captain.primaryThreadId);
+    const solo = yield* callAs(mcp, {
+      ...ownerCaller,
+      thread: { ...ownerCaller.thread!, subagent: true },
+    })("captain_resolve_handoff", { action: "abandon" });
+    expect(solo.isError).toBe(true);
+    expect(JSON.stringify(solo.content)).toContain("active primary thread of a Duet");
+    const withoutOrchestration = yield* callAs(mcp, {
+      ...createCaller(captain.primaryThreadId),
+      capabilities: new Set(["preview"] as const),
+    })("captain_resolve_handoff", { action: "abandon" });
+    expect(withoutOrchestration.isError).toBe(true);
+    expect(JSON.stringify(withoutOrchestration.content)).toContain("cannot control threads");
+    expect(resolveHandoffInputs).toHaveLength(1);
   }).pipe(Effect.provide(layers())),
 );
 
@@ -821,6 +892,97 @@ it.effect("reports the original preflight error and stops checks for blocked req
     });
   }).pipe(Effect.scoped, Effect.provide(layers())),
 );
+
+it.effect("keeps an offline owner's route on its original request and refuses a substitute", () => {
+  const transmissions: Array<{ name: string; input: unknown }> = [];
+  const remote = Layer.mock(PeerForwarding.PeerForwarding)({
+    call: (_scope, tool, _environmentId, input) =>
+      Effect.sync(() => transmissions.push({ name: tool.name, input })).pipe(
+        Effect.andThen(
+          Effect.fail(
+            PeerCallRefusal.fromFailure(
+              {
+                code: "orchestration_error",
+                message: "The owner is offline.",
+              },
+              "before_tool",
+            ),
+          ),
+        ),
+      ),
+  });
+  return Effect.gen(function* () {
+    const store = yield* CaptainStore.CaptainStore;
+    const sql = yield* SqlClient.SqlClient;
+    const mcp = yield* McpServer.McpServer;
+    const projectId = ProjectId.make("project:fleet-offline");
+    yield* store.save(chorus);
+    yield* sql`
+      INSERT INTO projection_projects (
+        project_id, title, workspace_root, scripts_json, tracked_folders_json, created_at, updated_at
+      ) VALUES (${projectId}, 'Fleet project', '/work/fleet', '[]', '[]', ${captain.createdAt}, ${captain.updatedAt})
+    `;
+    yield* store.reconcileFleetProjects(environmentId);
+    const ownership = yield* store.changeFleetProjectOwnership(environmentId, {
+      _tag: "assign",
+      projectId,
+      expectedRevision: 0,
+      owner: { environmentId: remoteEnvironmentId, captainId: captain.id },
+    });
+    const call = callAs(mcp, createCaller(chorus.primaryThreadId));
+    const input = {
+      projectId,
+      duetId: captain.id,
+      environmentId: remoteEnvironmentId,
+      message: "Fix the fleet checkout.",
+    };
+    const wrong = yield* call("duet_send", { ...input, duetId: "another-owner" });
+    expect(wrong.isError).toBe(true);
+    expect(wrong.content).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          text: expect.stringContaining(`owner is ${captain.id} on ${remoteEnvironmentId}`),
+        }),
+      ]),
+    );
+    expect(transmissions).toEqual([]);
+    const first = yield* call("duet_send", input);
+    expect(first.structuredContent).toMatchObject({
+      environmentId: remoteEnvironmentId,
+      duetId: captain.id,
+      deliveryState: "confirmation_pending",
+    });
+    const decoded = decodeDuetSend(first.structuredContent);
+    const requestId = Option.getOrUndefined(decoded)?.requestId;
+    assert.isDefined(requestId);
+    const pending = yield* store.readChorusDeliveryIntent(requestId);
+    expect(pending.messageId).toBeNull();
+    yield* call("duet_send", { ...input, requestId });
+    expect(transmissions).toEqual(
+      Array.from({ length: 2 }, () => ({
+        name: "chorus_fleet_route_deliver",
+        input: {
+          requestId,
+          duetId: captain.id,
+          message: input.message,
+          mode: "auto",
+          fleetProject: {
+            fleetProjectId: fleetProjectIdForProject(environmentId, projectId),
+            revision: ownership.revision,
+          },
+        },
+      })),
+    );
+    yield* store.changeFleetProjectOwnership(environmentId, {
+      _tag: "assign",
+      projectId,
+      expectedRevision: ownership.revision,
+      owner: null,
+    });
+    expect((yield* call("duet_send", { ...input, requestId })).isError).toBe(true);
+    expect(transmissions).toHaveLength(2);
+  }).pipe(Effect.provide(layers(honchoRecall, Layer.merge(fleetLayers, remote))));
+});
 
 it.effect("merges Chorus local and Honcho memories with labels, dedupe, and the result cap", () => {
   const jordan = {

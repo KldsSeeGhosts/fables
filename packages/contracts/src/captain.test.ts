@@ -1,9 +1,33 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Schema } from "effect";
 
-import { Captain, captainEarlierConversations } from "./captain.ts";
+import {
+  Captain,
+  CaptainResetInput,
+  CaptainSnapshot,
+  captainEarlierConversations,
+} from "./captain.ts";
 
 const decodeCaptain = Schema.decodeUnknownSync(Captain);
+const decodeReset = Schema.decodeUnknownSync(CaptainResetInput);
+const decodeCurrentSnapshot = Schema.decodeUnknownSync(CaptainSnapshot);
+const encodeCurrentSnapshot = Schema.encodeSync(CaptainSnapshot);
+const decodeLegacySnapshot = Schema.decodeUnknownSync(
+  Schema.Struct({
+    captains: CaptainSnapshot.fields.captains,
+    documents: CaptainSnapshot.fields.documents,
+    memories: CaptainSnapshot.fields.memories,
+  }),
+);
+
+it("decodes Captain snapshots both with and without the fleet additions", () => {
+  const legacy = { captains: [], documents: [], memories: [] };
+  expect(decodeCurrentSnapshot(legacy)).toEqual(legacy);
+  const current = decodeCurrentSnapshot({ ...legacy, fleetProjects: [], fleetEnvironments: [] });
+  expect(current.fleetProjects).toEqual([]);
+  expect(current.fleetEnvironments).toEqual([]);
+  expect(decodeLegacySnapshot(encodeCurrentSnapshot(current))).toEqual(legacy);
+});
 
 const olderServerCaptain = {
   id: "maria",
@@ -55,4 +79,32 @@ describe("Captain", () => {
       { threadId: "captain:maria:1", endReason: "threshold" },
     ]);
   });
+});
+
+it("decodes captain snapshots across the 0.2.17 recovery boundary in both directions", () => {
+  const oldFrame = { captains: [olderServerCaptain], documents: [], memories: [] };
+  expect(decodeCurrentSnapshot(oldFrame).handoffRecoveries).toBeUndefined();
+  const next = decodeCurrentSnapshot({
+    ...oldFrame,
+    handoffRecoveries: [
+      {
+        captainId: "maria",
+        previousThreadId: "captain:maria:0",
+        primaryThreadId: "captain:maria:1",
+        reason: "manual",
+        state: "pending",
+        regenerationRequired: true,
+        failureCode: null,
+        failureMessage: null,
+        factsGeneratedAt: null,
+        attempts: 0,
+        createdAt: olderServerCaptain.createdAt,
+        updatedAt: olderServerCaptain.updatedAt,
+      },
+    ],
+  });
+  const wire = encodeCurrentSnapshot(next);
+  expect(decodeLegacySnapshot(wire)).toEqual(decodeLegacySnapshot(oldFrame));
+  const oldReset = { captainId: "maria", expectedThreadId: "captain:maria:0" };
+  expect(decodeReset(oldReset)).toEqual(oldReset);
 });

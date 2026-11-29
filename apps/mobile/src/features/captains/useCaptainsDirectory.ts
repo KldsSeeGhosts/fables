@@ -3,6 +3,7 @@ import {
   captainConversationKeys,
   captainForEarlierConversation,
   captainForThread,
+  captainHandoffForThread,
   selectFleetChorus,
   type FleetChorusView,
 } from "@t3tools/client-runtime/state/captains";
@@ -186,4 +187,13 @@ export function useCaptainPrimaryReplacement(
   return threadId === null
     ? undefined
     : captainForEarlierConversation(query.data, threadId)?.primaryThreadId;
+}
+
+/** A Captain conversation's pending or failed reset handoff. */
+export function useCaptainHandoffOfThread(
+  environmentId: EnvironmentId | null,
+  threadId: ThreadId | null,
+) {
+  const query = useThreadCaptains(environmentId, threadId);
+  return threadId === null ? undefined : captainHandoffForThread(query.data, threadId);
 }

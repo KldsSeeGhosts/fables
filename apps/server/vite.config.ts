@@ -98,6 +98,10 @@ export default mergeConfig(
           command: "effect-tsgo tsrs --noEmit",
           cache: { input: [{ auto: true }, "!*.tsbuildinfo"] },
         },
+        "integration:chorus-delivery-faults": {
+          command: "node integration/chorusDeliveryFaults.integration.ts",
+          cache: false,
+        },
       },
     },
     pack: {

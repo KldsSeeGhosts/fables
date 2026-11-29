@@ -3,6 +3,7 @@ import {
   isOrchestrationV2WorkActive,
   type Captain,
   type CaptainDocumentName,
+  type CaptainHandoffRecovery,
   type CaptainId,
   type CaptainSnapshot,
   type FleetChorusState,
@@ -23,6 +24,66 @@ import { threadRuntimeIsActive, type EnvironmentThreadShell } from "./models.ts"
 
 export const captainForThread = (snapshot: CaptainSnapshot | null, threadId: ThreadId) =>
   snapshot?.captains.find((captain) => captain.primaryThreadId === threadId);
+
+export const captainHandoffRecovery = (snapshot: CaptainSnapshot | null, captainId: CaptainId) =>
+  snapshot?.handoffRecoveries?.find((recovery) => recovery.captainId === captainId);
+
+/**
+ * The reset handoff that still needs the user for a Captain's current conversation. Recovered
+ * and abandoned handoffs, older conversations' records, and older servers all return undefined.
+ */
+export const captainUnresolvedHandoff = (
+  snapshot: CaptainSnapshot | null,
+  captain: Pick<Captain, "id" | "primaryThreadId">,
+) =>
+  snapshot?.handoffRecoveries?.find(
+    (recovery) =>
+      recovery.captainId === captain.id &&
+      recovery.primaryThreadId === captain.primaryThreadId &&
+      (recovery.state === "pending" || recovery.state === "failed"),
+  );
+
+export function captainHandoffForThread(snapshot: CaptainSnapshot | null, threadId: ThreadId) {
+  const captain = captainForThread(snapshot, threadId);
+  return captain?.archivedAt === null ? captainUnresolvedHandoff(snapshot, captain) : undefined;
+}
+
+export function captainHandoffRecoveryCopy(
+  recovery: Pick<CaptainHandoffRecovery, "state" | "failureCode">,
+  resolve: MFunctionType = mFallback,
+) {
+  if (recovery.state !== "failed") {
+    return {
+      title: resolve(msg("Handoff pending")),
+      description: resolve(msg("Autonomous work waits for the handoff.")),
+    };
+  }
+  const title = resolve(msg("Handoff failed"));
+  switch (recovery.failureCode) {
+    case "notes_full":
+      return { title, description: resolve(msg("NOTES.md is full; edit it or retry.")) };
+    case "write_failed":
+      return {
+        title,
+        description: resolve(msg("Could not save the handoff; retry or abandon it.")),
+      };
+    default:
+      return {
+        title,
+        description: resolve(msg("Could not prepare the handoff; retry or abandon it.")),
+      };
+  }
+}
+
+export const captainHandoffAbandonCopy = (resolve: MFunctionType = mFallback) => ({
+  title: resolve(msg("Abandon this handoff?")),
+  description: resolve(
+    msg(
+      "This conversation continues without notes from the previous one. Queued messages and autonomous work held for the handoff start running.",
+    ),
+  ),
+  confirm: resolve(msg("Abandon handoff")),
+});
 
 export const captainForEarlierConversation = (
   snapshot: CaptainSnapshot | null,
@@ -112,6 +173,73 @@ export const isCaptainRelatedThread = (
     thread.lineage.parentThreadId !== null &&
     isCaptainThreadId(thread.lineage.parentThreadId)) ||
   (thread.delegatedFrom != null && isCaptainThreadId(thread.delegatedFrom.threadId));
+
+/**
+ * Each Captain's conversations and the threads under them, bucketed in one pass over the shells
+ * so a list of Captains does not rescan every shell per Captain.
+ */
+export function captainShellsByConversation(
+  shells: ReadonlyArray<EnvironmentThreadShell>,
+): CaptainConversationIndex {
+  // Nested by id rather than by a joined key: large fleets rebuild this often, and a key string
+  // per shell was most of each rebuild's garbage.
+  const byConversation = new Map<EnvironmentId, Map<ThreadId, EnvironmentThreadShell[]>>();
+  const add = (
+    environmentId: EnvironmentId,
+    threadId: ThreadId,
+    thread: EnvironmentThreadShell,
+  ) => {
+    let environment = byConversation.get(environmentId);
+    if (environment === undefined) {
+      environment = new Map();
+      byConversation.set(environmentId, environment);
+    }
+    const bucket = environment.get(threadId);
+    if (bucket) bucket.push(thread);
+    else environment.set(threadId, [thread]);
+  };
+  for (const thread of shells) {
+    if (thread.deletedAt !== null) continue;
+    if (isCaptainThreadId(thread.id)) add(thread.environmentId, thread.id, thread);
+    const parent =
+      thread.lineage.relationshipToParent === "subagent" ? thread.lineage.parentThreadId : null;
+    if (parent !== null) add(thread.environmentId, parent, thread);
+    // A Solo on a linked machine belongs to the conversation that delegated it.
+    if (
+      thread.delegatedFrom != null &&
+      (thread.delegatedFrom.threadId !== parent ||
+        thread.delegatedFrom.environmentId !== thread.environmentId)
+    ) {
+      add(thread.delegatedFrom.environmentId, thread.delegatedFrom.threadId, thread);
+    }
+  }
+  return {
+    get: (environmentId, threadId) => byConversation.get(environmentId)?.get(threadId),
+  };
+}
+
+export interface CaptainConversationIndex {
+  readonly get: (
+    environmentId: EnvironmentId,
+    threadId: ThreadId,
+  ) => ReadonlyArray<EnvironmentThreadShell> | undefined;
+}
+
+const NO_SHELLS: ReadonlyArray<EnvironmentThreadShell> = [];
+
+/** The shells one Captain reads: its conversations and their crews. */
+export function captainShells(
+  byConversation: CaptainConversationIndex,
+  environmentId: EnvironmentId,
+  captain: CaptainConversations,
+): ReadonlyArray<EnvironmentThreadShell> {
+  const primary = byConversation.get(environmentId, captain.primaryThreadId) ?? NO_SHELLS;
+  const earlier = captain.earlierThreadIds.flatMap(
+    (threadId) => byConversation.get(environmentId, threadId) ?? NO_SHELLS,
+  );
+  if (earlier.length === 0) return primary;
+  return [...new Set([...primary, ...earlier])];
+}
 
 const asksUser = (thread: EnvironmentThreadShell) =>
   thread.hasPendingApprovals || thread.hasPendingUserInput;

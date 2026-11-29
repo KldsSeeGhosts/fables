@@ -1,15 +1,17 @@
 import { useAtomValue } from "@effect/atom-react";
-import { arrayElementsEqual } from "@t3tools/client-runtime/state/entities";
+import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import {
+  captainShells,
+  captainShellsByConversation,
   captainThreadActivity,
-  isCaptainActivityThread,
   isCaptainRelatedThread,
-  sameCaptainActivity,
-  type CaptainActivity,
 } from "@t3tools/client-runtime/state/captains";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import {
+  threadRuntimeIsActive,
+  type EnvironmentThreadShell,
+} from "@t3tools/client-runtime/state/models";
 import { createEnvironmentThreadShellAtoms } from "@t3tools/client-runtime/state/threads";
-import type { Captain, EnvironmentId } from "@t3tools/contracts";
+import { isCaptainThreadId, type Captain, type EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../connection/catalog";
@@ -24,94 +26,187 @@ const liveSnapshotAtom = Atom.family((environmentId: EnvironmentId) =>
   ).pipe(Atom.withLabel(`web-captain-live-snapshot:${environmentId}`)),
 );
 
-// Filter before rolling up requests, so a disconnected Solo cannot make its home appear blocked.
+const NO_HIDDEN_TAGS_ATOM = Atom.make(null).pipe(Atom.withLabel("web-captain-no-hidden-tags"));
+
+// Exclude cached shells before rolling up requests, or a disconnected Solo can leave Chorus blocked.
 const liveThreadShells = createEnvironmentThreadShellAtoms({
   catalogValueAtom: environmentCatalog.catalogValueAtom,
   snapshotAtom: liveSnapshotAtom,
   hiddenThreadTagsAtom: () => NO_HIDDEN_TAGS_ATOM,
 });
 
-const NO_HIDDEN_TAGS_ATOM = Atom.make(null).pipe(Atom.withLabel("web-captain-no-hidden-tags"));
-
-/** One Captain whose activity a row reads on its own. */
-export interface CaptainActivityTarget {
+interface CaptainActivityTarget {
   readonly environmentId: EnvironmentId;
   readonly captain: Pick<Captain, "primaryThreadId" | "earlierThreadIds">;
+  readonly liveOnly?: boolean;
 }
 
-export const captainActivityKey = ({ environmentId, captain }: CaptainActivityTarget) =>
-  JSON.stringify([environmentId, captain.primaryThreadId, captain.earlierThreadIds]);
+export const captainActivityKey = ({
+  environmentId,
+  captain,
+  liveOnly = false,
+}: CaptainActivityTarget) =>
+  JSON.stringify([environmentId, captain.primaryThreadId, captain.earlierThreadIds, liveOnly]);
 
-const parseKey = (key: string): CaptainActivityTarget => {
-  const [environmentId, primaryThreadId, earlierThreadIds] = JSON.parse(key) as [
-    CaptainActivityTarget["environmentId"],
-    Captain["primaryThreadId"],
-    Captain["earlierThreadIds"],
-  ];
-  return { environmentId, captain: { primaryThreadId, earlierThreadIds } };
+function sameActivityShell(a: EnvironmentThreadShell, b: EnvironmentThreadShell): boolean {
+  if (a === b) return true;
+  if (
+    a.id !== b.id ||
+    a.environmentId !== b.environmentId ||
+    a.lineage.relationshipToParent !== b.lineage.relationshipToParent ||
+    a.lineage.parentThreadId !== b.lineage.parentThreadId ||
+    a.delegatedFrom?.environmentId !== b.delegatedFrom?.environmentId ||
+    a.delegatedFrom?.threadId !== b.delegatedFrom?.threadId ||
+    (a.archivedAt === null) !== (b.archivedAt === null) ||
+    a.title !== b.title ||
+    a.hasPendingApprovals !== b.hasPendingApprovals ||
+    a.hasPendingUserInput !== b.hasPendingUserInput ||
+    a.pendingSubagentRequest !== b.pendingSubagentRequest ||
+    a.runtime?.status !== b.runtime?.status
+  ) {
+    return false;
+  }
+  // The primary's displayed time advances on activity transitions, not on streaming ticks.
+  return (
+    !isCaptainThreadId(a.id) ||
+    (a.pendingBackgroundTasks.length === b.pendingBackgroundTasks.length &&
+      (a.updatedAt === b.updatedAt || threadRuntimeIsActive(b.runtime)))
+  );
+}
+
+const sameActivityShells = (
+  a: ReadonlyArray<EnvironmentThreadShell>,
+  b: ReadonlyArray<EnvironmentThreadShell>,
+) => a.length === b.length && a.every((shell, index) => sameActivityShell(shell, b[index]!));
+
+function captainActivityShells(source: Atom.Atom<ReadonlyArray<EnvironmentThreadShell>>) {
+  return Atom.map(source, (shells) =>
+    shells.filter((shell) => shell.deletedAt === null && isCaptainRelatedThread(shell)),
+  ).pipe(Atom.withEquality(sameActivityShells));
+}
+
+const captainShellsAtom = captainActivityShells(environmentThreadShells.threadShellsAtom).pipe(
+  Atom.withLabel("web-captain-activity-shells"),
+);
+const liveCaptainShellsAtom = captainActivityShells(liveThreadShells.threadShellsAtom).pipe(
+  Atom.withLabel("web-captain-live-activity-shells"),
+);
+
+const captainActivityIndexAtom = Atom.make((get) => {
+  return captainShellsByConversation(get(captainShellsAtom));
+}).pipe(Atom.withLabel("web-captain-activity-index"));
+
+const EMPTY_ACTIVITY_SHELLS: ReadonlyArray<EnvironmentThreadShell> = [];
+const captainConversationShellsAtom = Atom.family((key: string) => {
+  const { environmentId, threadId } = parseThreadKey(key);
+  return Atom.map(
+    captainActivityIndexAtom,
+    (index) => index.get(environmentId, threadId) ?? EMPTY_ACTIVITY_SHELLS,
+  ).pipe(
+    Atom.withEquality(sameActivityShells),
+    Atom.withLabel(`web-captain-conversation-shells:${key}`),
+  );
+});
+
+export interface CaptainShelfActivity {
+  readonly attention: number;
+  readonly working: boolean;
+  readonly childCount: number;
+  readonly leadTitle: string | undefined;
+  readonly lastActiveAt: string | undefined;
+  readonly backgroundTasks: number;
+}
+
+type ActivityShells = {
+  readonly primary?: EnvironmentThreadShell | undefined;
+  readonly children?: ReadonlyArray<EnvironmentThreadShell> | undefined;
+  readonly attention: number;
+  readonly working: boolean;
 };
 
+export function captainShelfActivity({
+  primary,
+  children,
+  attention,
+  working,
+}: ActivityShells): CaptainShelfActivity {
+  const lead =
+    attention > 0
+      ? (children?.find(
+          (child) =>
+            child.hasPendingApprovals ||
+            child.hasPendingUserInput ||
+            child.pendingSubagentRequest != null,
+        ) ?? primary)
+      : working
+        ? children?.[0]
+        : undefined;
+  return {
+    attention,
+    working,
+    childCount: working && attention === 0 ? (children?.length ?? 0) : 0,
+    leadTitle: lead?.title,
+    lastActiveAt: primary?.updatedAt,
+    backgroundTasks: primary?.pendingBackgroundTasks.length ?? 0,
+  };
+}
+
 const captainActivityAtom = Atom.family((key: string) => {
-  const { environmentId, captain } = parseKey(key);
-  return Atom.make((get): CaptainActivity | null => {
-    if (get(environmentShell.statusAtom(environmentId)) !== "live") return null;
-    const shells = get(liveThreadShells.threadShellsAtom);
-    const activity = captainThreadActivity(environmentId, captain, shells);
-    return activity.primary === undefined ? null : activity;
+  const [environmentId, primaryThreadId, earlierThreadIds, liveOnly] = JSON.parse(key) as [
+    EnvironmentId,
+    Captain["primaryThreadId"],
+    Captain["earlierThreadIds"],
+    boolean,
+  ];
+  const captain = { primaryThreadId, earlierThreadIds };
+  return Atom.make((get): CaptainShelfActivity | null => {
+    if (liveOnly && get(environmentShell.statusAtom(environmentId)) !== "live") return null;
+    const family = liveOnly
+      ? get(liveCaptainShellsAtom)
+      : captainShells(
+          {
+            get: (environmentId, threadId) =>
+              get(captainConversationShellsAtom(threadKey({ environmentId, threadId }))),
+          },
+          environmentId,
+          captain,
+        );
+    const activity = captainThreadActivity(environmentId, captain, family);
+    return liveOnly && activity.primary === undefined ? null : captainShelfActivity(activity);
   }).pipe(
-    Atom.withEquality<CaptainActivity | null>(
-      (a, b) => a === b || (a !== null && b !== null && sameCaptainActivity(a, b)),
+    Atom.withEquality<CaptainShelfActivity | null>(
+      (a, b) =>
+        a === b ||
+        (a !== null &&
+          b !== null &&
+          a.attention === b.attention &&
+          a.working === b.working &&
+          a.childCount === b.childCount &&
+          a.leadTitle === b.leadTitle &&
+          a.lastActiveAt === b.lastActiveAt &&
+          a.backgroundTasks === b.backgroundTasks),
     ),
     Atom.withLabel(`web-captain-activity:${key}`),
   );
 });
 
-// Only Captain conversations and their tasks, minus one Captain's: other threads' updates, and
-// that Captain's, then skip the list that reads the rest.
-const captainShellsExceptAtom = Atom.family((key: string) => {
-  const except = key === "" ? null : parseKey(key);
-  let previous: ReadonlyArray<EnvironmentThreadShell> = [];
-  return Atom.make((get) => {
-    const next = get(environmentThreadShells.threadShellsAtom).filter(
-      (thread) =>
-        isCaptainRelatedThread(thread) &&
-        (except === null || !isCaptainActivityThread(except.environmentId, except.captain, thread)),
-    );
-    if (arrayElementsEqual(previous, next)) return previous;
-    previous = next;
-    return next;
-  }).pipe(Atom.withLabel(`web-captain-shells-except:${key}`));
-});
-
 const captainNeedsUserAtom = Atom.family((key: string) =>
-  Atom.make((get) => (get(captainActivityAtom(key))?.attention ?? 0) > 0).pipe(
+  Atom.map(captainActivityAtom(key), (activity) => (activity?.attention ?? 0) > 0).pipe(
     Atom.withLabel(`web-captain-needs-user:${key}`),
   ),
 );
 
-const NO_ACTIVITY_ATOM = Atom.make<CaptainActivity | null>(null).pipe(
-  Atom.withLabel("web-captain-activity:none"),
-);
-const NO_ATTENTION_ATOM = Atom.make(false).pipe(Atom.withLabel("web-captain-needs-user:none"));
+const shelfAttentionAtom = Atom.family((keys: string) => {
+  const targets = keys === "" ? [] : keys.split("\n").map(captainNeedsUserAtom);
+  return Atom.make((get) => targets.reduce((count, target) => count + Number(get(target)), 0)).pipe(
+    Atom.withLabel("web-captain-shelf-attention"),
+  );
+});
 
-/** One Captain's live activity, or null without a target. Other threads' updates keep it. */
-export function useCaptainActivity(key: string | null): CaptainActivity | null {
-  return useAtomValue(key === null ? NO_ACTIVITY_ATOM : captainActivityAtom(key));
+export function useCaptainActivity(key: string): CaptainShelfActivity | null {
+  return useAtomValue(captainActivityAtom(key));
 }
 
-/** Whether one Captain waits on the user; changes only when that flips. */
-export function useCaptainNeedsUser(key: string | null): boolean {
-  return useAtomValue(key === null ? NO_ATTENTION_ATOM : captainNeedsUserAtom(key));
+export function useCaptainShelfAttention(keys: string): number {
+  return useAtomValue(shelfAttentionAtom(keys));
 }
-
-/** Captain conversations and their tasks, except one Captain's when `key` names it. */
-export function useCaptainShellsExcept(
-  key: string | null,
-  enabled: boolean,
-): ReadonlyArray<EnvironmentThreadShell> {
-  return useAtomValue(enabled ? captainShellsExceptAtom(key ?? "") : EMPTY_SHELLS_ATOM);
-}
-
-const EMPTY_SHELLS_ATOM = Atom.make<ReadonlyArray<EnvironmentThreadShell>>(Object.freeze([])).pipe(
-  Atom.withLabel("web-captain-shells-except:disabled"),
-);

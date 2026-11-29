@@ -299,7 +299,15 @@ const fixture = <R = never, E = never>(
   const store = Layer.mock(CaptainStore.CaptainStore)({
     byThread: (threadId) =>
       Effect.succeed(captains.find((duet) => duet.primaryThreadId === threadId)),
-    snapshot: () => Effect.succeed({ captains: [...captains], documents: [], memories: [] }),
+    snapshot: () =>
+      Effect.succeed({
+        captains: [...captains],
+        documents: [],
+        memories: [],
+        handoffRecoveries: [],
+        fleetProjects: [],
+        fleetEnvironments: [],
+      }),
     findByConversation: () => Effect.succeed(captain),
     document: (captain, name) =>
       Effect.succeed({
@@ -310,6 +318,7 @@ const fixture = <R = never, E = never>(
         updatedAt: timestamp,
       }),
     listMemories: () => Effect.succeed([]),
+    readCaptainHandoff: () => Effect.undefined,
   });
   const layer = CaptainHonchoMemory.layer.pipe(
     Layer.provideMerge(

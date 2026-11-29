@@ -2015,6 +2015,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:captains:update",
       tag: WS_METHODS.captainsUpdate,
     }),
+    changeFleetProjectOwnership: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:captains:fleet-project-ownership",
+      tag: WS_METHODS.captainsChangeFleetProjectOwnership,
+    }),
     archiveCaptain: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:captains:archive",
       tag: WS_METHODS.captainsArchive,
@@ -2030,6 +2034,14 @@ export function createServerEnvironmentAtoms<R, E>(
     resetCaptainConversation: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:captains:resetConversation",
       tag: WS_METHODS.captainsResetConversation,
+    }),
+    resolveCaptainHandoff: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:captains:resolveHandoff",
+      tag: WS_METHODS.captainsResolveHandoff,
+      concurrency: {
+        mode: "serial",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.captainId]),
+      },
     }),
     updateCaptainDocument: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:captains:updateDocument",

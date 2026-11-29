@@ -1,11 +1,23 @@
 import {
   Captain,
+  FleetExecutionCapabilities,
+  FleetProjectId,
+  type FleetEnvironmentCapabilities,
+  type FleetProjectOwnershipInput,
+  type FleetProjectOwnership,
+  FleetProjectOwnershipTransfer,
+  type FleetProjectRecord,
+  fleetProjectIdForProject,
   CaptainDocument,
   CaptainDocumentName,
   CaptainError,
+  CaptainHandoffFacts,
+  type CaptainConversationEndReason,
+  type CaptainHandoffRecovery,
+  type CaptainHandoffRecoveryFailureCode,
   CaptainMemory,
   ChatAttachment,
-  type EnvironmentId,
+  EnvironmentId,
   type OrchestrationV2RunStatus,
   CommandId,
   isCaptainThreadId,
@@ -39,6 +51,7 @@ import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
 import type * as Statement from "effect/sql/Statement";
+import { formatCaptainHandoff, upsertCaptainHandoffSection } from "./captainHandoff.ts";
 
 const CaptainRow = Schema.Struct({
   ...Captain.fields,
@@ -70,6 +83,8 @@ const RolloverResendJson = Schema.fromJsonString(
 );
 const encodeRolloverResend = Schema.encodeEffect(RolloverResendJson);
 const decodeRolloverResend = Schema.decodeUnknownEffect(RolloverResendJson);
+const encodeHandoffFacts = Schema.encodeEffect(Schema.fromJsonString(CaptainHandoffFacts));
+const decodeHandoffFacts = Schema.decodeUnknownEffect(Schema.fromJsonString(CaptainHandoffFacts));
 
 const MemoryRow = Schema.Struct({
   ...CaptainMemory.fields,
@@ -81,6 +96,67 @@ const decodeCaptain = Schema.decodeUnknownEffect(CaptainRow);
 const encodeCaptain = Schema.encodeEffect(CaptainRow);
 const decodeDocument = Schema.decodeUnknownEffect(CaptainDocument);
 const decodeMemory = Schema.decodeUnknownEffect(MemoryRow);
+
+const decodeFleetCapabilities = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(FleetExecutionCapabilities),
+);
+const encodeFleetCapabilities = Schema.encodeEffect(
+  Schema.fromJsonString(FleetExecutionCapabilities),
+);
+const encodeFleetTransfer = Schema.encodeEffect(
+  Schema.fromJsonString(FleetProjectOwnershipTransfer),
+);
+const decodeFleetTransfer = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(FleetProjectOwnershipTransfer),
+);
+const decodeCandidateIds = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Array(CaptainId)),
+);
+
+interface FleetProjectOwnershipDbRow {
+  readonly project_id: string;
+  readonly fleet_project_id: string;
+  readonly authority_environment_id: string | null;
+  readonly authority_project_id: string | null;
+  readonly owner_environment_id: string | null;
+  readonly owner_captain_id: string | null;
+  readonly revision: number;
+  readonly updated_at: string;
+  readonly transfer_json: string | null;
+}
+
+interface FleetCapabilitiesRow {
+  readonly environment_id: string;
+  readonly label: string;
+  readonly capabilities_json: string;
+  readonly observed_at: string;
+}
+
+const ownershipFromRow = Effect.fn("CaptainStore.ownershipFromRow")(function* (
+  row: FleetProjectOwnershipDbRow,
+): Effect.fn.Return<FleetProjectOwnership, Schema.SchemaError> {
+  return {
+    projectId: ProjectId.make(row.project_id),
+    fleetProjectId: FleetProjectId.make(row.fleet_project_id),
+    replicaOf:
+      row.authority_environment_id === null || row.authority_project_id === null
+        ? null
+        : {
+            environmentId: EnvironmentId.make(row.authority_environment_id),
+            projectId: ProjectId.make(row.authority_project_id),
+          },
+    owner:
+      row.owner_environment_id === null || row.owner_captain_id === null
+        ? null
+        : {
+            environmentId: EnvironmentId.make(row.owner_environment_id),
+            captainId: row.owner_captain_id,
+          },
+    revision: row.revision,
+    updatedAt: row.updated_at,
+    transfer: row.transfer_json === null ? null : yield* decodeFleetTransfer(row.transfer_json),
+  };
+});
 
 export const captainUnavailable = (cause: unknown) =>
   Effect.logWarning("Duet operation failed.", { cause }).pipe(
@@ -101,6 +177,41 @@ const activeChorusConflict = () =>
     code: "conflict",
     message: "An active Chorus already exists on this machine.",
   });
+
+export interface CaptainHandoffJob {
+  readonly captainId: CaptainId;
+  readonly previousThreadId: ThreadId;
+  readonly primaryThreadId: ThreadId;
+  readonly reason: CaptainConversationEndReason;
+  readonly status: "pending" | "written" | "failed" | "abandoned";
+  readonly factsJson: string | null;
+  readonly factsGeneratedAt: string | null;
+  readonly failureCode: CaptainHandoffRecoveryFailureCode | null;
+  readonly failureMessage: string | null;
+  readonly attempts: number;
+  readonly notesRevision: number | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly writtenAt: string | null;
+}
+
+export const isUnresolvedCaptainHandoff = (job: CaptainHandoffJob) =>
+  job.status === "pending" || job.status === "failed";
+
+export const captainHandoffRecovery = (row: CaptainHandoffJob): CaptainHandoffRecovery => ({
+  captainId: row.captainId,
+  previousThreadId: row.previousThreadId,
+  primaryThreadId: row.primaryThreadId,
+  reason: row.reason,
+  state: row.status === "written" ? "recovered" : row.status,
+  regenerationRequired: isUnresolvedCaptainHandoff(row) && row.factsJson === null,
+  failureCode: row.failureCode,
+  failureMessage: row.failureMessage,
+  factsGeneratedAt: row.factsGeneratedAt,
+  attempts: row.attempts,
+  createdAt: row.createdAt,
+  updatedAt: row.updatedAt,
+});
 
 export type ChorusRouteSource =
   | {
@@ -224,13 +335,15 @@ export interface ChorusRoute {
   readonly result: string | null;
 }
 
-/** `profile` changes the Captain list; `content` only that Captain's documents or memories. */
-type CaptainChange = { readonly captainId: CaptainId; readonly kind: "profile" | "content" };
+type CaptainChange =
+  | { readonly captainId: CaptainId; readonly kind: "profile" | "content" }
+  | { readonly kind: "fleet" };
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const changes = yield* PubSub.unbounded<CaptainChange>();
-  const notify = (captainId: CaptainId, kind: CaptainChange["kind"] = "profile") =>
+  const resumedHandoffs = yield* PubSub.unbounded<ThreadId>();
+  const notify = (captainId: CaptainId, kind: "profile" | "content" = "profile") =>
     PubSub.publish(changes, { captainId, kind }).pipe(Effect.asVoid);
   const transact = sql.withTransaction;
   const chorusDeliveryFields = sql`
@@ -389,7 +502,16 @@ const make = Effect.gen(function* () {
         )
         SELECT environmentId, environmentLabel, projectId, count, latestCompletedAt FROM recent
         WHERE projectId IS NOT NULL
-          AND (environmentId IS NOT NULL OR NOT EXISTS (SELECT 1 ${activeDuetCoverage(sql`recent.projectId`)}))
+          AND (
+            environmentId IS NOT NULL OR COALESCE(
+              (SELECT f.owner_captain_id IS NULL AND f.authority_environment_id IS NULL
+                FROM fleet_project_ownership f WHERE f.project_id = recent.projectId),
+              NOT EXISTS (
+                SELECT 1 FROM captains c, json_each(c.scoped_project_ids) s
+                WHERE c.kind = 'duet' AND c.archived_at IS NULL AND s.value = recent.projectId
+              )
+            )
+          )
         ORDER BY latestCompletedAt DESC, environmentId, projectId LIMIT 5
       `;
     },
@@ -1023,6 +1145,7 @@ const make = Effect.gen(function* () {
               WHERE captains.id = ${id}
             )
           `;
+        yield* sql`DELETE FROM captain_handoffs WHERE captain_id = ${id}`;
         yield* sql`DELETE FROM captains WHERE id = ${id}`;
       }),
     );
@@ -1052,6 +1175,186 @@ const make = Effect.gen(function* () {
     `;
     return yield* Effect.forEach(rows, (row) => decodeMemory(row));
   }, Effect.catch(captainUnavailable));
+
+  const handoffRows = sql`
+    SELECT captain_id AS captainId, previous_thread_id AS previousThreadId,
+      primary_thread_id AS primaryThreadId, reset_reason AS reason, status,
+      facts_json AS factsJson, facts_generated_at AS factsGeneratedAt,
+      failure_code AS failureCode, failure_message AS failureMessage, attempts,
+      notes_revision AS notesRevision, created_at AS createdAt, updated_at AS updatedAt,
+      written_at AS writtenAt
+    FROM captain_handoffs
+  `;
+
+  const listHandoffRecoveries = Effect.fn("CaptainStore.listHandoffRecoveries")(
+    function* (captainId: CaptainId | undefined) {
+      const rows = yield* sql<CaptainHandoffJob>`
+        ${handoffRows}
+        WHERE primary_thread_id IN (
+          SELECT primary_thread_id FROM captains ${captainId === undefined ? sql`` : sql`WHERE id = ${captainId}`}
+        )
+        ORDER BY updated_at, captain_id
+      `;
+      return rows.map(captainHandoffRecovery);
+    },
+    Effect.catchTags({ SqlError: captainUnavailable }),
+  );
+
+  const readCaptainHandoff = Effect.fn("CaptainStore.readCaptainHandoff")(
+    (primaryThreadId: ThreadId) =>
+      sql<CaptainHandoffJob>`
+        ${handoffRows} WHERE primary_thread_id = ${primaryThreadId}
+      `.pipe(Effect.map((rows) => rows.at(0))),
+    Effect.catchTags({ SqlError: captainUnavailable }),
+  );
+
+  const hasUnresolvedCaptainHandoff = Effect.fn("CaptainStore.hasUnresolvedCaptainHandoff")(
+    (threadId: ThreadId) =>
+      sql`
+        SELECT 1 FROM captain_handoffs
+        WHERE primary_thread_id = ${threadId} AND status IN ('pending', 'failed')
+      `.pipe(Effect.map((rows) => rows.length > 0)),
+    Effect.catchTags({ SqlError: captainUnavailable }),
+  );
+
+  const pendingCaptainHandoffs = Effect.fn("CaptainStore.pendingCaptainHandoffs")(
+    () => sql<{ readonly primaryThreadId: ThreadId }>`
+      SELECT primary_thread_id AS primaryThreadId FROM captain_handoffs
+      WHERE status IN ('pending', 'failed') ORDER BY updated_at, captain_id
+    `,
+    Effect.catchTags({ SqlError: captainUnavailable }),
+  );
+
+  const queuedThreadsWithResolvedHandoffs = Effect.fn(
+    "CaptainStore.queuedThreadsWithResolvedHandoffs",
+  )(
+    () => sql<{ readonly threadId: ThreadId }>`
+      SELECT DISTINCT run.thread_id AS threadId
+      FROM orchestration_v2_projection_runs AS run
+      JOIN captain_handoffs AS handoff ON handoff.primary_thread_id = run.thread_id
+      WHERE run.status = 'queued' AND handoff.status IN ('written', 'abandoned')
+        AND json_extract(run.payload_json, '$.queueHeld') IS NOT 1
+    `,
+    Effect.catchTags({ SqlError: captainUnavailable }),
+  );
+
+  const abandonCaptainHandoff = Effect.fn("CaptainStore.abandonCaptainHandoff")(
+    function* (job: CaptainHandoffJob) {
+      const now = DateTime.formatIso(yield* DateTime.now);
+      yield* sql`
+        UPDATE captain_handoffs SET status = 'abandoned', updated_at = ${now}
+        WHERE primary_thread_id = ${job.primaryThreadId} AND status IN ('pending', 'failed')
+      `;
+      yield* notify(job.captainId, "profile");
+      yield* PubSub.publish(resumedHandoffs, job.primaryThreadId);
+    },
+    Effect.catchTags({ SqlError: captainUnavailable }),
+  );
+
+  const saveHandoffIntent = Effect.fn("CaptainStore.saveHandoffIntent")(
+    function* (input: {
+      readonly captainId: CaptainId;
+      readonly previousThreadId: ThreadId;
+      readonly primaryThreadId: ThreadId;
+      readonly reason: CaptainConversationEndReason;
+      readonly facts: CaptainHandoffFacts | null;
+    }) {
+      const now = DateTime.formatIso(yield* DateTime.now);
+      const factsJson = input.facts === null ? null : yield* encodeHandoffFacts(input.facts);
+      const preparationFailed = input.facts === null;
+      yield* sql`
+        INSERT INTO captain_handoffs (
+          captain_id, previous_thread_id, primary_thread_id, reset_reason, status,
+          facts_json, facts_generated_at, failure_code, failure_message, attempts,
+          created_at, updated_at
+        ) VALUES (
+          ${input.captainId}, ${input.previousThreadId}, ${input.primaryThreadId},
+          ${input.reason}, 'pending', ${factsJson},
+          ${input.facts?.generatedAt ?? null},
+          ${preparationFailed ? "preparation_failed" : null},
+          ${preparationFailed ? "The handoff facts could not be read." : null},
+          0, ${now}, ${now}
+        )
+      `;
+    },
+    Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
+  );
+
+  const writeCaptainHandoffPresentation = Effect.fn("CaptainStore.writeCaptainHandoffPresentation")(
+    function* (input: { readonly job: CaptainHandoffJob; readonly facts: CaptainHandoffFacts }) {
+      const { job, facts } = input;
+      const factsJson = yield* encodeHandoffFacts(facts);
+      const now = DateTime.formatIso(yield* DateTime.now);
+      const outcome = yield* transact(
+        Effect.gen(function* () {
+          const captain = yield* requireCaptain(job.captainId);
+          const notes = yield* document(captain, "NOTES.md");
+          const next = upsertCaptainHandoffSection(notes.content, formatCaptainHandoff(facts));
+          let revision = notes.revision;
+          if (next.included && next.content !== notes.content) {
+            revision = notes.revision + 1;
+            const written = yield* sql`
+              INSERT INTO captain_documents (captain_id, name, content, revision, updated_at)
+              VALUES (${captain.id}, 'NOTES.md', ${next.content}, ${revision}, ${now})
+              ON CONFLICT(captain_id, name) DO UPDATE SET
+                content = excluded.content, revision = excluded.revision, updated_at = excluded.updated_at
+              WHERE captain_documents.revision = ${notes.revision}
+              RETURNING revision
+            `;
+            if (written.length === 0) {
+              return yield* new CaptainError({
+                code: "conflict",
+                message: "NOTES.md changed while recovering the handoff.",
+              });
+            }
+          }
+          yield* sql`
+            UPDATE captain_handoffs SET
+              status = ${next.included ? "written" : "failed"},
+              facts_json = ${factsJson}, facts_generated_at = ${facts.generatedAt},
+              failure_code = ${next.included ? null : "notes_full"},
+              failure_message = ${next.included ? null : "NOTES.md has no room for the handoff."},
+              attempts = attempts + 1, notes_revision = ${next.included ? revision : null},
+              written_at = ${next.included ? now : null}, updated_at = ${now}
+            WHERE captain_id = ${job.captainId} AND primary_thread_id = ${job.primaryThreadId}
+              AND status IN ('pending', 'failed')
+          `;
+          return next.included;
+        }),
+      );
+      yield* notify(job.captainId, "profile");
+      if (outcome) yield* PubSub.publish(resumedHandoffs, job.primaryThreadId);
+    },
+    Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
+  );
+
+  const failCaptainHandoff = Effect.fn("CaptainStore.failCaptainHandoff")(
+    function* (input: {
+      readonly job: CaptainHandoffJob;
+      readonly failureCode: Exclude<CaptainHandoffRecoveryFailureCode, "notes_full">;
+      readonly facts?: CaptainHandoffFacts;
+    }) {
+      const failureMessage =
+        input.failureCode === "preparation_failed"
+          ? "The handoff facts could not be read."
+          : "The handoff could not be written.";
+      const now = DateTime.formatIso(yield* DateTime.now);
+      const factsJson = input.facts === undefined ? null : yield* encodeHandoffFacts(input.facts);
+      yield* sql`
+        UPDATE captain_handoffs SET
+          status = 'failed', failure_code = ${input.failureCode}, failure_message = ${failureMessage},
+          facts_json = COALESCE(${factsJson}, facts_json),
+          facts_generated_at = COALESCE(${input.facts?.generatedAt ?? null}, facts_generated_at),
+          attempts = attempts + 1, updated_at = ${now}
+        WHERE captain_id = ${input.job.captainId} AND primary_thread_id = ${input.job.primaryThreadId}
+          AND status IN ('pending', 'failed')
+      `;
+      yield* notify(input.job.captainId, "profile");
+    },
+    Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
+  );
+
+  const decodeCaptainHandoffFacts = (factsJson: string) => decodeHandoffFacts(factsJson);
 
   const updateDocument = Effect.fn("CaptainStore.updateDocument")(
     function* (input: CaptainUpdateDocumentInput, ownerThreadId?: ThreadId) {
@@ -1148,19 +1451,296 @@ const make = Effect.gen(function* () {
     Effect.catchTags({ SqlError: captainUnavailable }),
   );
 
+  const fleetProjectRows = sql`
+    FROM fleet_project_ownership f
+    JOIN projection_projects p ON p.project_id = f.project_id AND p.deleted_at IS NULL
+    LEFT JOIN fleet_project_ownership_receipts r
+      ON r.project_id = f.project_id AND r.revision = f.revision
+  `;
+
+  const reconcileFleetProjects = Effect.fn("CaptainStore.reconcileFleetProjects")(
+    function* (environmentId: EnvironmentId) {
+      const missing = yield* sql<{ readonly project_id: ProjectId; readonly owner: string | null }>`
+        WITH scopes AS (
+          SELECT DISTINCT c.id, s.value AS project_id
+          FROM captains c, json_each(c.scoped_project_ids) s
+          WHERE c.kind = 'duet' AND c.archived_at IS NULL
+        )
+        SELECT p.project_id, CASE WHEN count(s.id) = 1 THEN min(s.id) END AS owner
+        FROM projection_projects p
+        LEFT JOIN scopes s ON s.project_id = p.project_id
+        WHERE p.deleted_at IS NULL AND NOT EXISTS (
+          SELECT 1 FROM fleet_project_ownership f WHERE f.project_id = p.project_id
+        )
+        GROUP BY p.project_id
+      `;
+      // Revision 0 was never decided, so a scope added after the first reconcile still infers its owner.
+      const inferred = yield* sql<{ readonly project_id: ProjectId; readonly owner: string }>`
+        SELECT f.project_id, min(c.id) AS owner
+        FROM fleet_project_ownership f
+        JOIN captains c ON c.kind = 'duet' AND c.archived_at IS NULL AND EXISTS (
+          SELECT 1 FROM json_each(c.scoped_project_ids) s WHERE s.value = f.project_id
+        )
+        WHERE f.revision = 0 AND f.owner_captain_id IS NULL AND f.authority_environment_id IS NULL
+        GROUP BY f.project_id
+        HAVING count(DISTINCT c.id) = 1
+      `;
+      if (missing.length === 0 && inferred.length === 0) return;
+      const now = DateTime.formatIso(yield* DateTime.now);
+      yield* Effect.forEach(
+        inferred,
+        ({ project_id, owner }) => sql`
+        UPDATE fleet_project_ownership
+        SET owner_environment_id = ${environmentId}, owner_captain_id = ${owner},
+          revision = 1, updated_at = ${now}
+        WHERE project_id = ${project_id} AND revision = 0 AND owner_captain_id IS NULL
+          AND authority_environment_id IS NULL
+        `,
+        { concurrency: 1, discard: true },
+      );
+      yield* Effect.forEach(
+        missing,
+        ({ project_id, owner }) => sql`
+        INSERT INTO fleet_project_ownership (
+          project_id, fleet_project_id, owner_environment_id, owner_captain_id, revision, updated_at
+        ) VALUES (
+          ${project_id}, ${fleetProjectIdForProject(environmentId, project_id)},
+          ${owner === null ? null : environmentId}, ${owner}, ${owner === null ? 0 : 1}, ${now}
+        )
+        ON CONFLICT(project_id) DO NOTHING
+        `,
+        { concurrency: 1, discard: true },
+      );
+    },
+    transact,
+    Effect.catchTags({ SqlError: captainUnavailable }),
+  );
+
+  const listFleetProjects = Effect.fn("CaptainStore.listFleetProjects")(
+    function* (environmentId: EnvironmentId, projectId?: ProjectId) {
+      const rows = yield* sql<
+        FleetProjectOwnershipDbRow & {
+          readonly title: string;
+          readonly workspace_root: string;
+          readonly active_local_owner: 0 | 1;
+          readonly candidate_ids: string;
+        }
+      >`
+        SELECT f.*, r.transfer_json, p.title, p.workspace_root,
+          EXISTS (
+            SELECT 1 FROM captains c
+            WHERE c.id = f.owner_captain_id AND c.kind = 'duet' AND c.archived_at IS NULL
+          ) AS active_local_owner,
+          CASE WHEN f.revision = 0 THEN (
+            SELECT json_group_array(id) FROM (
+              SELECT c.id FROM captains c
+              WHERE c.kind = 'duet' AND c.archived_at IS NULL AND EXISTS (
+                SELECT 1 FROM json_each(c.scoped_project_ids) s WHERE s.value = f.project_id
+              ) ORDER BY c.id
+            )
+          ) ELSE '[]' END AS candidate_ids
+        ${fleetProjectRows}
+        ${projectId === undefined ? sql`` : sql`WHERE f.project_id = ${projectId}`}
+        ORDER BY f.project_id
+      `;
+      const records: FleetProjectRecord[] = [];
+      for (const row of rows) {
+        const ownership = yield* ownershipFromRow(row);
+        const candidateCaptainIds = yield* decodeCandidateIds(row.candidate_ids);
+        records.push({
+          ...ownership,
+          title: row.title,
+          workspaceRoot: row.workspace_root,
+          repositoryKey: null,
+          scopePath: null,
+          candidateCaptainIds,
+          ownerStatus:
+            ownership.replicaOf !== null
+              ? "replica"
+              : ownership.owner === null
+                ? candidateCaptainIds.length > 1
+                  ? "conflict"
+                  : "unassigned"
+                : ownership.owner.environmentId !== environmentId
+                  ? "remote"
+                  : row.active_local_owner
+                    ? "active"
+                    : "unavailable",
+        });
+      }
+      return records;
+    },
+    Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
+  );
+
+  const changeFleetProjectOwnership = Effect.fn("CaptainStore.changeFleetProjectOwnership")(
+    function* (environmentId: EnvironmentId, input: FleetProjectOwnershipInput) {
+      const [row] = yield* sql<FleetProjectOwnershipDbRow>`
+        SELECT f.*, r.transfer_json ${fleetProjectRows} WHERE f.project_id = ${input.projectId}
+    `;
+      if (row === undefined) {
+        return yield* new CaptainError({ code: "not_found", message: "Fleet project not found." });
+      }
+      if (row.revision !== input.expectedRevision) {
+        return yield* new CaptainError({
+          code: "conflict",
+          message: "Fleet project ownership changed before the transfer.",
+        });
+      }
+      const now = DateTime.formatIso(yield* DateTime.now);
+      const previous = yield* ownershipFromRow(row);
+      const revision = row.revision + 1;
+      const replicaOf = input._tag === "replica" ? input.replicaOf : previous.replicaOf;
+      const owner = input._tag === "assign" ? input.owner : previous.owner;
+      if (input._tag === "assign" && replicaOf !== null) {
+        return yield* new CaptainError({
+          code: "conflict",
+          message:
+            "Change ownership on the fleet project's authority environment, not on a replica.",
+        });
+      }
+      if (input._tag === "replica" && owner !== null) {
+        return yield* new CaptainError({
+          code: "conflict",
+          message: "Unassign this project before linking it as a replica.",
+        });
+      }
+      if (replicaOf?.environmentId === environmentId) {
+        return yield* new CaptainError({
+          code: "invalid_request",
+          message: "A fleet replica must be on a different environment from its authority.",
+        });
+      }
+      if (owner?.environmentId === environmentId) {
+        const captain = yield* find(CaptainId.make(owner.captainId));
+        if (captain?.kind !== "duet" || captain.archivedAt !== null) {
+          return yield* new CaptainError({
+            code: "invalid_request",
+            message: "Select an active Duet as the owner.",
+          });
+        }
+      }
+      const fleetProjectId =
+        replicaOf === null
+          ? fleetProjectIdForProject(environmentId, input.projectId)
+          : fleetProjectIdForProject(replicaOf.environmentId, replicaOf.projectId);
+      const transfer =
+        input._tag === "assign"
+          ? {
+              from: previous.owner,
+              to: owner,
+              reviewer: owner ?? previous.owner,
+              revision,
+              transferredAt: now,
+            }
+          : null;
+      yield* sql`
+        UPDATE fleet_project_ownership
+        SET fleet_project_id = ${fleetProjectId},
+          authority_environment_id = ${replicaOf?.environmentId ?? null},
+          authority_project_id = ${replicaOf?.projectId ?? null},
+          owner_environment_id = ${owner?.environmentId ?? null},
+          owner_captain_id = ${owner?.captainId ?? null},
+          revision = ${revision}, updated_at = ${now}
+        WHERE project_id = ${input.projectId}
+      `;
+      if (transfer !== null) {
+        const receipt = yield* encodeFleetTransfer(transfer);
+        yield* sql`
+          INSERT INTO fleet_project_ownership_receipts (project_id, revision, transfer_json)
+          VALUES (${input.projectId}, ${revision}, ${receipt})
+        `;
+      }
+      return {
+        ...previous,
+        fleetProjectId,
+        replicaOf,
+        owner,
+        revision,
+        updatedAt: now,
+        transfer,
+      } satisfies FleetProjectOwnership;
+    },
+    transact,
+    Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
+    Effect.tap(() => PubSub.publish(changes, { kind: "fleet" })),
+  );
+
+  const recordFleetEnvironmentCapabilities = Effect.fn(
+    "CaptainStore.recordFleetEnvironmentCapabilities",
+  )(
+    function* (report: FleetEnvironmentCapabilities) {
+      const capabilitiesJson = yield* encodeFleetCapabilities(report.capabilities);
+      yield* sql`
+      INSERT INTO fleet_environment_capabilities (environment_id, label, capabilities_json, observed_at)
+      VALUES (${report.environmentId}, ${report.label}, ${capabilitiesJson}, ${report.capabilities.observedAt})
+      ON CONFLICT(environment_id) DO UPDATE SET
+        label = excluded.label,
+        capabilities_json = excluded.capabilities_json,
+        observed_at = excluded.observed_at
+    `;
+      yield* PubSub.publish(changes, { kind: "fleet" });
+    },
+    Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
+  );
+
+  const listFleetEnvironmentCapabilities = Effect.fn(
+    "CaptainStore.listFleetEnvironmentCapabilities",
+  )(
+    function* () {
+      const rows = yield* sql<FleetCapabilitiesRow>`
+      SELECT environment_id, label, capabilities_json, observed_at
+      FROM fleet_environment_capabilities ORDER BY label, environment_id
+    `;
+      return yield* Effect.forEach(rows, (row) =>
+        decodeFleetCapabilities(row.capabilities_json).pipe(
+          Effect.map(
+            (capabilities) =>
+              ({
+                environmentId: EnvironmentId.make(row.environment_id),
+                label: row.label,
+                capabilities,
+              }) satisfies FleetEnvironmentCapabilities,
+          ),
+        ),
+      );
+    },
+    Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
+  );
+
   const snapshot = Effect.fn("CaptainStore.snapshot")(
     function* ({ captainId }: CaptainSubscribeInput) {
       if (captainId === undefined) {
-        const captains = yield* Effect.forEach(
-          yield* sql`${profiles} ORDER BY created_at, id`,
-          (row) => decodeCaptain(row),
+        return yield* transact(
+          Effect.gen(function* () {
+            const captains = yield* Effect.forEach(
+              yield* sql`${profiles} ORDER BY created_at, id`,
+              (row) => decodeCaptain(row),
+            );
+            return {
+              captains,
+              documents: [],
+              memories: [],
+              handoffRecoveries: yield* listHandoffRecoveries(undefined),
+              fleetProjects: [],
+              fleetEnvironments: [],
+            } satisfies CaptainSnapshot;
+          }),
         );
-        return { captains, documents: [], memories: [] } satisfies CaptainSnapshot;
       }
       return yield* transact(
         Effect.gen(function* () {
           const captain = yield* find(captainId);
-          if (captain === undefined) return { captains: [], documents: [], memories: [] };
+          if (captain === undefined) {
+            return {
+              captains: [],
+              documents: [],
+              memories: [],
+              handoffRecoveries: [],
+              fleetProjects: [],
+              fleetEnvironments: [],
+            };
+          }
           const storedDocuments = yield* Effect.forEach(
             yield* sql`${documents} WHERE captain_id = ${captainId}`,
             (row) => decodeDocument(row),
@@ -1179,6 +1759,9 @@ const make = Effect.gen(function* () {
                 },
             ),
             memories: yield* listMemories(captainId, { limit: -1 }),
+            handoffRecoveries: yield* listHandoffRecoveries(captainId),
+            fleetProjects: [],
+            fleetEnvironments: [],
           } satisfies CaptainSnapshot;
         }),
       );
@@ -1214,8 +1797,10 @@ const make = Effect.gen(function* () {
         return Stream.concat(
           Stream.fromEffect(snapshot(input)),
           Stream.fromSubscription(subscription).pipe(
-            Stream.filter(({ captainId, kind }) =>
-              input.captainId === undefined ? kind === "profile" : captainId === input.captainId,
+            Stream.filter((change) =>
+              input.captainId === undefined
+                ? change.kind !== "content"
+                : change.kind !== "fleet" && change.captainId === input.captainId,
             ),
             // Coalesce a burst of matching changes into one snapshot.
             Stream.buffer({ capacity: 1, strategy: "sliding" }),
@@ -1258,6 +1843,16 @@ const make = Effect.gen(function* () {
     markChorusRoutesDelivered,
     save,
     latestCompletedCompactionAt,
+    saveHandoffIntent,
+    readCaptainHandoff,
+    hasUnresolvedCaptainHandoff,
+    pendingCaptainHandoffs,
+    queuedThreadsWithResolvedHandoffs,
+    subscribeResumedHandoffs: PubSub.subscribe(resumedHandoffs),
+    abandonCaptainHandoff,
+    writeCaptainHandoffPresentation,
+    failCaptainHandoff,
+    decodeCaptainHandoffFacts,
     saveRolloverResend,
     pendingRolloverResends,
     clearRolloverResend,
@@ -1267,6 +1862,11 @@ const make = Effect.gen(function* () {
     updateDocument,
     upsertMemory,
     deleteMemory,
+    reconcileFleetProjects,
+    listFleetProjects,
+    changeFleetProjectOwnership,
+    recordFleetEnvironmentCapabilities,
+    listFleetEnvironmentCapabilities,
     snapshot,
     subscribe,
     subscribeChorusThreadChanges,

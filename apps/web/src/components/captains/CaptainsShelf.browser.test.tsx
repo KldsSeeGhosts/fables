@@ -27,7 +27,11 @@ import { page, userEvent } from "vite-plus/test/browser";
 import { act, render } from "../../../test/render";
 import { environmentCatalog } from "../../connection/catalog";
 import { readLocalApi } from "../../localApi";
-import { captainActivityKey, useCaptainActivity } from "../../state/captainActivity";
+import {
+  captainActivityKey,
+  captainShelfActivity,
+  useCaptainActivity,
+} from "../../state/captainActivity";
 import { useProjects } from "../../state/entities";
 import { environmentShell } from "../../state/shell";
 import { threadEnvironment } from "../../state/threads";
@@ -560,6 +564,7 @@ const chorus = {
   kind: "chorus" as const,
   avatar: { preset: "circle" as const, color: "orange" as const },
 };
+const chorusKey = captainActivityKey({ environmentId, captain: chorus, liveOnly: true });
 const chorusPrimary = { ...primary, id: chorus.primaryThreadId, title: "Chorus" };
 
 function renderChorus(
@@ -577,7 +582,7 @@ function renderChorus(
           attention: 0,
           working: false,
           fleetState: "ready",
-          activityKey: "chorus-key",
+          activityKey: chorusKey,
           ...row,
         },
       ],
@@ -585,21 +590,14 @@ function renderChorus(
   );
 }
 
-const liveChorus = (
-  activity: Partial<NonNullable<ReturnType<typeof useCaptainActivity>>> = {},
-): NonNullable<ReturnType<typeof useCaptainActivity>> => ({
-  primary: chorusPrimary,
-  children: [],
-  attention: 0,
-  working: false,
-  ...activity,
-});
+const liveChorus = (activity: Partial<Parameters<typeof captainShelfActivity>[0]> = {}) =>
+  captainShelfActivity({ primary: chorusPrimary, attention: 0, working: false, ...activity });
 
 it("shows a running Chorus from its live activity, not the row's placeholder", async () => {
   await using screen = await renderChorus(liveChorus({ working: true }));
   const row = screen.getByRole("button", { name: "Chorus, Working" });
   await expect.element(row).toBeVisible();
-  expect(vi.mocked(useCaptainActivity)).toHaveBeenCalledWith("chorus-key");
+  expect(vi.mocked(useCaptainActivity)).toHaveBeenCalledWith(chorusKey);
   expect(
     row.element().querySelector("[data-captain-avatar]")?.getAttribute("data-captain-state"),
   ).toBe("working");
@@ -728,7 +726,7 @@ it("waits for fresh Chorus and linked Solo shells after reconnecting", async () 
               attention: 0,
               working: false,
               fleetState: "ready",
-              activityKey: captainActivityKey({ environmentId, captain: chorus }),
+              activityKey: captainActivityKey({ environmentId, captain: chorus, liveOnly: true }),
             },
           ]}
         />

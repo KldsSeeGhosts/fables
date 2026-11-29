@@ -13,10 +13,12 @@ import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
 import * as CaptainBriefService from "../../../captains/CaptainBriefService.ts";
+import * as CaptainService from "../../../captains/CaptainService.ts";
 import { captainDigestNewLines } from "../../../captains/captainDigest.ts";
 import * as CaptainHonchoMemory from "../../../captains/CaptainHonchoMemory.ts";
 import * as CaptainStore from "../../../captains/CaptainStore.ts";
-import { incomingRouteKey } from "../../../captains/chorusRouteProtocol.ts";
+import { incomingRouteKey, type FleetRouteBinding } from "../../../captains/chorusRouteProtocol.ts";
+import { fleetProjectForRouting } from "../../../captains/fleetProjectProbe.ts";
 import * as RemoteChorusRoutes from "../../../captains/remoteChorusRoutes.ts";
 import * as ServerEnvironment from "../../../environment/ServerEnvironment.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
@@ -26,6 +28,7 @@ import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as PeerLinks from "../../../peer/PeerLinks.ts";
+import * as PeerMcpClient from "../../../peer/PeerMcpClient.ts";
 import { CaptainToolkit } from "./tools.ts";
 
 const isMcpFailure = Schema.is(OrchestratorMcpFailure);
@@ -113,6 +116,7 @@ export const layer = McpToolAccess.toLayer(
     const environment = yield* ServerEnvironment.ServerEnvironment;
     const forwarding = yield* Effect.serviceOption(PeerForwarding.PeerForwarding);
     const links = yield* Effect.serviceOption(PeerLinks.PeerLinks);
+    const peer = yield* Effect.serviceOption(PeerMcpClient.PeerMcpClient);
     const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
     const owner = callerCaptain(store);
     const localEnvironment = environment.getDescriptor.pipe(
@@ -553,25 +557,65 @@ export const layer = McpToolAccess.toLayer(
             const scope = yield* McpInvocationContext.McpInvocationContext;
             const service = yield* OrchestratorMcpService.OrchestratorMcpService;
             const target = PeerForwarding.remoteTarget(scope, input.environmentId);
-            if (target === undefined) {
-              if (input.requestId !== undefined) {
-                return yield* new OrchestratorMcpFailure({
-                  code: "invalid_request",
-                  message: "Pass the original linked environmentId with this route requestId.",
-                });
+            const deliver = Effect.fnUntraced(function* (binding?: FleetRouteBinding) {
+              if (target === undefined) {
+                if (input.requestId !== undefined) {
+                  return yield* new OrchestratorMcpFailure({
+                    code: "invalid_request",
+                    message: "Pass the original linked environmentId with this route requestId.",
+                  });
+                }
+                return yield* service.sendToDuet(scope, input);
               }
-              return yield* service.sendToDuet(scope, input);
-            }
+              const { captain, store } = yield* owner;
+              if (captain.kind !== "chorus" || !McpInvocationContext.chorusOnly(scope)) {
+                return yield* chorusDenied();
+              }
+              if (Option.isNone(forwarding)) return yield* duetStateUnavailable();
+              return yield* RemoteChorusRoutes.send(scope, captain, target, input, binding).pipe(
+                Effect.provideService(CaptainStore.CaptainStore, store),
+                Effect.provideService(PeerForwarding.PeerForwarding, forwarding.value),
+                Effect.provideService(Digest.Digest, crypto),
+                Effect.provideService(SecureRandom.SecureRandom, random),
+              );
+            });
+            const { projectId } = input;
+            if (projectId === undefined) return yield* deliver();
             const { captain, store } = yield* owner;
             if (captain.kind !== "chorus" || !McpInvocationContext.chorusOnly(scope)) {
               return yield* chorusDenied();
             }
-            if (Option.isNone(forwarding)) return yield* duetStateUnavailable();
-            return yield* RemoteChorusRoutes.send(scope, captain, target, input).pipe(
-              Effect.provideService(CaptainStore.CaptainStore, store),
-              Effect.provideService(PeerForwarding.PeerForwarding, forwarding.value),
-              Effect.provideService(Digest.Digest, crypto),
-              Effect.provideService(SecureRandom.SecureRandom, random),
+            return yield* store.withProfileLock(
+              Effect.gen(function* () {
+                const project = yield* fleetProjectForRouting(
+                  store,
+                  Option.getOrUndefined(peer),
+                  scope.environmentId,
+                  projectId,
+                );
+                if (project.owner === null || project.ownerStatus === "unavailable") {
+                  return yield* new OrchestratorMcpFailure({
+                    code: "invalid_request",
+                    message:
+                      project.ownerStatus === "conflict"
+                        ? `Choose a fleet owner from the overlapping scopes: ${project.candidateCaptainIds.join(", ")}. No work was sent.`
+                        : "This project has no available Duet owner. Restore or assign an owner before routing.",
+                  });
+                }
+                if (
+                  project.owner.captainId !== input.duetId ||
+                  project.owner.environmentId !== (target ?? scope.environmentId)
+                ) {
+                  return yield* new OrchestratorMcpFailure({
+                    code: "invalid_request",
+                    message: `This project's owner is ${project.owner.captainId} on ${project.owner.environmentId} at revision ${project.revision}. No work was sent.`,
+                  });
+                }
+                return yield* deliver({
+                  fleetProjectId: project.fleetProjectId,
+                  revision: project.revision,
+                });
+              }),
             );
           }),
       ),
@@ -597,6 +641,18 @@ export const layer = McpToolAccess.toLayer(
             const scope = yield* McpInvocationContext.McpInvocationContext;
             if (Option.isNone(store)) return yield* duetStateUnavailable();
             return yield* RemoteChorusRoutes.receive(scope, input).pipe(
+              Effect.provideService(CaptainStore.CaptainStore, store.value),
+              Effect.provideService(Digest.Digest, crypto),
+            );
+          }),
+      ),
+      chorus_fleet_route_deliver: McpToolAccess.writesThreads(
+        () => [],
+        ({ fleetProject, ...input }) =>
+          Effect.gen(function* () {
+            const scope = yield* McpInvocationContext.McpInvocationContext;
+            if (Option.isNone(store)) return yield* duetStateUnavailable();
+            return yield* RemoteChorusRoutes.receive(scope, input, fleetProject).pipe(
               Effect.provideService(CaptainStore.CaptainStore, store.value),
               Effect.provideService(Digest.Digest, crypto),
             );
@@ -660,6 +716,17 @@ export const layer = McpToolAccess.toLayer(
             .readIncomingChorusRoute({ senderSessionId: client.sessionId, messageId })
             .pipe(Effect.mapError(failed));
           return { route };
+        }),
+      ),
+      captain_resolve_handoff: McpToolAccess.writes(({ action }) =>
+        Effect.gen(function* () {
+          const scope = yield* McpInvocationContext.McpInvocationContext;
+          if (scope.thread?.subagent === true) return yield* denied();
+          const { captain, threadId } = yield* owner;
+          const captains = yield* CaptainService.CaptainService;
+          return yield* captains
+            .resolveHandoff({ captainId: captain.id, primaryThreadId: threadId, action })
+            .pipe(Effect.mapError(failed));
         }),
       ),
       captain_read: McpToolAccess.readsAsCaller(() =>

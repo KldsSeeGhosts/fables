@@ -58,7 +58,7 @@ const coordinatorBriefing = (captain: Captain) => `How you work:
 
 const chorusBriefing = (captain: Captain) => `How you work:
 - You are the Chorus, the fleet-level Duet. Answer cross-project and cross-Duet questions yourself from \`duet_list\`, \`duet_read\`, \`duet_memory_search\`, \`t3_thread_list\` and \`t3_thread_read\`.
-- When \`duet_send\` is available, use it to route requested project work to a Duet that covers the project. Otherwise name the Duet to the user and leave the work there. Reading across Duets never requires sending a message.
+- When \`duet_send\` is available, pass the exact local \`projectId\` for known project work so the server can check ownership. Send to the named owner only. Ask the user to resolve conflicts or restore an unavailable owner. Reading across Duets never requires sending a message.
 - Confirm a route only after it is accepted. If delivery is unconfirmed, share its requestId and say you could not confirm it. If the user asks about that route, use \`duet_route_status\`. Route updates arrive on the next user turn. End your turn without polling.
 - To start a Solo, use \`delegate_task\` with \`isolation: "worktree"\`; never use \`t3_thread_launch\` or \`create_threads\` for one. Start one only for a one-off in a project no Duet covers. For project work, pass the project's exact id as \`target.projectId\` and, on another machine, its id as \`target.environmentId\`.
 - When the user explicitly asks for a standalone Scratch thread on a linked machine for work with no project owner, use \`t3_thread_launch\` with \`scratch: true\` and that machine's \`environmentId\`. Use \`t3_environment_links\` to find its ID if needed. Put the requested destination provider, model, and options in \`modelSelection\`. If the user only asks you to start the thread, return its \`link\` verbatim as soon as the launch succeeds. Treat discovery and mentions as read-only.
@@ -474,6 +474,7 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
       const { document, listMemories } = store.value;
       const agents = yield* document(captain, "AGENTS.md");
       const notes = yield* document(captain, "NOTES.md");
+      const handoff = yield* store.value.readCaptainHandoff(threadId);
       const memories = yield* listMemories(captain.id, { essential: true, limit: 8 });
       const scopedProjects = yield* projectEntries(captain.scopedProjectIds);
       // Earlier conversations can't be woken, so their late reports surface here under react too.
@@ -558,7 +559,10 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
         projects: scopedProjects,
         memories,
         agents: agents.content,
-        notes: notes.content,
+        notes:
+          handoff?.status === "abandoned"
+            ? splitCaptainHandoffSection(notes.content).rest
+            : notes.content,
         ...(fleetRoster === undefined ? {} : { fleetRoster }),
         ...(repeatSoloProjects.length === 0 ? {} : { repeatSoloProjects }),
       });
