@@ -1,5 +1,5 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { T, useGT } from "gt-react-native";
+import { T, useGT, useMessages } from "gt-react-native";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { AppText as Text, AppTextInput } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
@@ -16,6 +16,12 @@ import {
   type ProjectGroup,
 } from "@t3tools/client-runtime/state/project-grouping";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import {
+  fleetOwnerSummary,
+  fleetOwnerView,
+  fleetProjectOf,
+  type FleetEnvironmentSnapshot,
+} from "@t3tools/client-runtime/state/fleet-ownership";
 import { useNavigation } from "@react-navigation/native";
 import { useRef, useState } from "react";
 import { Platform, Pressable, View } from "react-native";
@@ -48,6 +54,7 @@ import { workspaceHasColumns } from "../layout/workspace/workspace-selection-sto
 import { DEFAULT_SETTINGS_PAGE } from "../layout/workspace/workspace-tab-navigation";
 import { readUnloadedThreadCount } from "../../state/olderSettledShelf";
 import { m } from "../../i18n/messages";
+import { useCaptainEnvironments } from "../captains/useCaptainsDirectory";
 
 export function SettingsProjectOverviewRouteScreen() {
   const gt = useGT();
@@ -154,6 +161,7 @@ function ProjectOverviewContent(props: {
   const [draftName, setDraftName] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const threads = useThreadShells();
+  const fleet = useCaptainEnvironments();
   const allMembers = props.group.members.map((member) => member.project);
   const removableEnvironments = useEnvironmentsWithScope(allMembers, AuthOrchestrationOperateScope);
   const canRemoveGroup = props.members.every((member) =>
@@ -429,6 +437,7 @@ function ProjectOverviewContent(props: {
               <Text className="text-sm leading-normal text-foreground-muted" selectable>
                 {member.workspaceRoot}
               </Text>
+              <CheckoutOwner member={member} fleet={fleet} />
               {props.members.length > 1 || props.hasOtherMembers ? (
                 <RemoveCheckoutAction
                   member={member}
@@ -489,6 +498,36 @@ function ProjectOverviewContent(props: {
         />
       </SettingsSection>
     </>
+  );
+}
+
+/** The checkout's owning Duet. Ownership changes are made in the desktop or web app. */
+function CheckoutOwner(props: {
+  readonly member: EnvironmentProject;
+  readonly fleet: ReadonlyArray<FleetEnvironmentSnapshot>;
+}) {
+  const gt = useGT();
+  const messages = useMessages();
+  const snapshot = props.fleet.find(
+    (entry) => entry.environmentId === props.member.environmentId,
+  )?.snapshot;
+  const record = fleetProjectOf(snapshot, props.member.id);
+  if (record === null) return null;
+  const view = fleetOwnerView(props.member.environmentId, record, props.fleet);
+  const warning = view.kind === "unavailable" || view.kind === "conflict";
+  return (
+    <Text
+      className={
+        warning
+          ? "text-sm leading-normal text-warning-foreground"
+          : "text-sm leading-normal text-foreground-muted"
+      }
+    >
+      {gt("{owner}, revision {revision}", {
+        owner: fleetOwnerSummary(view, messages),
+        revision: record.revision,
+      })}
+    </Text>
   );
 }
 
