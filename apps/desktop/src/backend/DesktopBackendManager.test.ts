@@ -1286,4 +1286,47 @@ describe("DesktopBackendManager", () => {
       assert.equal(spawnCount, 0);
     }).pipe(Effect.provide(TestClock.layer())),
   );
+
+  it.effect("stop cancels a retry waiting for an in-progress start", () =>
+    Effect.gen(function* () {
+      let resolutions = 0;
+      let spawnCount = 0;
+      const childExit = yield* Deferred.make<ChildProcessSpawner.ExitCode>();
+      const startEntered = yield* Deferred.make<void>();
+      const finishStart = yield* Deferred.make<void>();
+      const instance = yield* makeTestInstance({
+        spawnerLayer: layerRunningProcessSpawner(childExit, () => {
+          spawnCount += 1;
+        }),
+        configResolve: Effect.suspend(() => {
+          resolutions += 1;
+          if (resolutions === 1) return configResolutionFailure("first-start");
+          if (resolutions === 2) {
+            return Deferred.succeed(startEntered, undefined).pipe(
+              Effect.andThen(Deferred.await(finishStart)),
+              Effect.andThen(configResolutionFailure("overlapping-start")),
+            );
+          }
+          return Effect.succeed(baseConfig);
+        }),
+      });
+
+      yield* instance.start;
+      const start = yield* instance.start.pipe(Effect.forkChild);
+      yield* Deferred.await(startEntered);
+      const stop = yield* instance.stop().pipe(Effect.forkChild({ startImmediately: true }));
+      yield* TestClock.adjust(Duration.millis(500));
+      yield* Deferred.succeed(finishStart, undefined);
+      yield* Fiber.join(start);
+      yield* Fiber.join(stop);
+      yield* TestClock.adjust(Duration.zero);
+
+      const stopped = yield* instance.snapshot;
+      assert.deepEqual(
+        { resolutions, spawnCount, desiredRunning: stopped.desiredRunning },
+        { resolutions: 2, spawnCount: 0, desiredRunning: false },
+      );
+      assert.isFalse(stopped.restartScheduled);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
 });

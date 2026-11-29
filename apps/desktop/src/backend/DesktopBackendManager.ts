@@ -787,10 +787,22 @@ export const makeBackendInstance = Effect.fn("makeBackendInstance")(function* (
     });
   });
 
-  const start: Effect.Effect<void> = Effect.suspend(() =>
+  const startBackend = (retryId?: number): Effect.Effect<void> =>
     mutex.withPermits(1)(
       Effect.gen(function* () {
         const current = yield* SubscriptionRef.get(state);
+        if (retryId !== undefined) {
+          if (
+            !current.desiredRunning ||
+            Option.getOrUndefined(current.restartFiber)?.id !== retryId
+          ) {
+            return;
+          }
+          yield* SubscriptionRef.update(state, (latest) => ({
+            ...latest,
+            restartFiber: Option.none(),
+          }));
+        }
         if (Option.isSome(current.active)) {
           if (!current.desiredRunning) {
             yield* SubscriptionRef.update(state, (latest) => ({
@@ -1128,8 +1140,11 @@ export const makeBackendInstance = Effect.fn("makeBackendInstance")(function* (
           fiber: Option.some(fiber),
         }));
       }),
-    ),
-  ).pipe(Effect.withSpan("desktop.backendInstance.start", { attributes: { id: spec.id } }));
+    );
+  const startSpan = Effect.withSpan("desktop.backendInstance.start", {
+    attributes: { id: spec.id },
+  });
+  const start = startBackend().pipe(startSpan);
 
   const scheduleRestart = Effect.fn("desktop.backendInstance.scheduleRestart")(function* (
     reason: string,
@@ -1164,19 +1179,7 @@ export const makeBackendInstance = Effect.fn("makeBackendInstance")(function* (
         }
         const restartFiber = yield* Effect.forkIn(
           Effect.sleep(delay).pipe(
-            Effect.andThen(
-              SubscriptionRef.modify(state, (latest) => {
-                const shouldRestart = latest.desiredRunning;
-                return [
-                  shouldRestart,
-                  {
-                    ...latest,
-                    restartFiber: Option.none(),
-                  },
-                ] as const;
-              }),
-            ),
-            Effect.flatMap((shouldRestart) => (shouldRestart ? start : Effect.void)),
+            Effect.andThen(Effect.flatMap(Effect.fiberId, startBackend).pipe(startSpan)),
             Effect.catchCause((cause) =>
               logInstanceError("desktop backend restart fiber failed", {
                 cause: Cause.pretty(cause),
