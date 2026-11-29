@@ -443,6 +443,7 @@ it.effect(
           thread_id: string;
         }>`SELECT thread_id FROM scheduled_tasks WHERE task_id = 'scheduled'`;
         assert.equal((yield* binding)[0]?.thread_id, captain.primaryThreadId);
+        assert.deepEqual(yield* sql`SELECT * FROM captain_handoffs`, []);
         f.allowReset();
         const next = yield* service.resetConversation(reset);
         assert.notEqual(next.primaryThreadId, captain.primaryThreadId);
@@ -459,7 +460,9 @@ it.effect(
           modelSelection,
         );
         assert.equal((yield* binding)[0]?.thread_id, next.primaryThreadId);
+        assert.lengthOf(yield* sql`SELECT * FROM captain_handoffs`, 1);
         assert.deepStrictEqual(yield* service.resetConversation(reset), next);
+        assert.lengthOf(yield* sql`SELECT * FROM captain_handoffs`, 1);
         assert.equal(f.invalidations(), 1);
         const notes = yield* store.document(next, "NOTES.md");
         assert.isAbove(notes.revision, document.revision);
