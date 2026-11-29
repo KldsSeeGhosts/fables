@@ -56,7 +56,7 @@ export function CaptainHandoffRecoveryCard(props: {
       );
     } else if (action === "retry" && result.value.state === "failed") {
       Dialog.alert(
-        gt("The handoff failed again."),
+        gt("Retry did not finish the handoff."),
         captainHandoffRecoveryCopy(result.value, messages).description,
       );
     }

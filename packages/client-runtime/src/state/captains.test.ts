@@ -482,5 +482,5 @@ it("explains each handoff failure in one sentence", () => {
   );
   expect(
     captainHandoffRecoveryCopy({ state: "failed", failureCode: "preparation_failed" }).description,
-  ).toContain("could not be prepared");
+  ).toBe("Could not prepare the handoff; retry or abandon it.");
 });

@@ -67,7 +67,7 @@ function HandoffRecoveryActions({
     } else if (action === "retry" && result.value.state === "failed") {
       toastManager.add({
         type: "warning",
-        title: gt("The handoff failed again."),
+        title: gt("Retry did not finish the handoff."),
         description: captainHandoffRecoveryCopy(result.value, messages).description,
       });
     }

@@ -125,7 +125,7 @@ it("retries, reports a repeated failure and opens the previous conversation", as
     input: { captainId, primaryThreadId, action: "retry" },
   });
   expect(state.alert).toHaveBeenCalledWith(
-    "The handoff failed again.",
+    "Retry did not finish the handoff.",
     "NOTES.md is full; edit it or retry.",
   );
 

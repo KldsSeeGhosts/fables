@@ -49,9 +49,7 @@ export function captainHandoffRecoveryCopy(
   if (recovery.state !== "failed") {
     return {
       title: resolve(msg("Handoff pending")),
-      description: resolve(
-        msg("Autonomous work waits until the handoff from the previous conversation is ready."),
-      ),
+      description: resolve(msg("Autonomous work waits for the handoff.")),
     };
   }
   const title = resolve(msg("Handoff failed"));
@@ -61,18 +59,12 @@ export function captainHandoffRecoveryCopy(
     case "write_failed":
       return {
         title,
-        description: resolve(
-          msg("The handoff could not be saved to NOTES.md; retry or abandon it."),
-        ),
+        description: resolve(msg("Could not save the handoff; retry or abandon it.")),
       };
     default:
       return {
         title,
-        description: resolve(
-          msg(
-            "The handoff could not be prepared from the previous conversation; retry or abandon it.",
-          ),
-        ),
+        description: resolve(msg("Could not prepare the handoff; retry or abandon it.")),
       };
   }
 }
