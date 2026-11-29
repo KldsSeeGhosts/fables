@@ -1749,6 +1749,120 @@ if (context.update?.status === "pending") {
       }),
   );
 
+  it.effect("audit: offline backup preserves committed WAL data through a database symlink", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped({
+        prefix: "t3-service-launcher-offline-wal-",
+      });
+      const statePath = path.join(root, "runtime", "service-state.json");
+      const databasePath = path.join(root, "userdata", "state.sqlite");
+      const observationsPath = path.join(root, "observations.json");
+      yield* fs.makeDirectory(path.dirname(databasePath), { recursive: true });
+      // SQLite keeps -wal beside the symlink's target, so the backup must copy it from there.
+      yield* fs.symlink("actual.sqlite", databasePath);
+      const seed = new NodeSqlite.DatabaseSync(databasePath);
+      seed.exec(`
+        PRAGMA journal_mode = wal;
+        CREATE TABLE events (id INTEGER PRIMARY KEY, payload TEXT NOT NULL);
+        WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 500)
+        INSERT INTO events (payload) SELECT 'before the update ' || i FROM n;
+      `);
+      seed.close();
+
+      const encoded = JSON.stringify({ root, databasePath, observationsPath });
+      const childSource = `
+import { readdirSync, writeFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+const paths = ${encoded};
+const context = JSON.parse(process.env.T3_SERVICE_LAUNCHER_CONTEXT);
+if (context.update?.status === "pending") {
+  writeFileSync(paths.observationsPath + ".trial", JSON.stringify(
+    readdirSync(paths.root + "/runtime/db-backup/" + context.update.id).sort(),
+  ));
+  const trial = new DatabaseSync(context.update.dbPath);
+  trial.exec("PRAGMA journal_mode = wal; INSERT INTO events (payload) VALUES ('trial');");
+  trial.close();
+  process.exit(1);
+} else if (context.update === undefined) {
+  const db = new DatabaseSync(paths.databasePath);
+  db.exec("PRAGMA busy_timeout = 5000;");
+  db.exec("PRAGMA journal_mode = wal;");
+  const insert = db.prepare("INSERT INTO events (payload) VALUES (?)");
+  const writer = setInterval(() => insert.run("written while serving"), 1);
+  process.once("SIGTERM", () => {
+    clearInterval(writer);
+    insert.run("last write before stopping");
+    const backupRoot = paths.root + "/runtime/db-backup";
+    writeFileSync(paths.observationsPath, JSON.stringify({
+      backupsAtStop: readdirSync(backupRoot).map((entry) => readdirSync(backupRoot + "/" + entry)),
+      rows: db.prepare("SELECT count(*) AS n FROM events").get().n,
+    }));
+    process.kill(process.pid, "SIGKILL");
+  });
+  process.send({ type: "request-update", targetVersion: "1.1.0", dbPath: paths.databasePath });
+} else {
+  process.exit(0);
+}
+`;
+      for (const version of ["1.0.0", "1.1.0"]) {
+        yield* writeFakeRuntime(
+          fs,
+          path,
+          path.join(root, "runtime", "versions", version),
+          childSource,
+        );
+      }
+      yield* Effect.promise(() =>
+        writeServiceState(statePath, {
+          protocol: SERVICE_LAUNCHER_PROTOCOL,
+          activeVersion: "1.0.0",
+        }),
+      );
+
+      const launcher = new Launcher(
+        root,
+        yield* Effect.promise(() => readServiceState(statePath)),
+        {
+          backupSpaceProbe: { canClone: async () => true },
+        },
+      );
+      yield* Effect.promise(() =>
+        launcher.run().then(
+          () => Promise.reject(new Error("launcher unexpectedly completed")),
+          () => Promise.resolve(),
+        ),
+      );
+
+      const state = yield* Effect.promise(() => readServiceState(statePath));
+      assert.equal(state.update?.status, "rolled-back");
+      const observed = JSON.parse(yield* fs.readFileString(observationsPath));
+      // Cloneable databases skip the online copy, so the offline backup starts only after the stop.
+      assert.deepEqual(observed.backupsAtStop, []);
+      assert.isAbove(observed.rows, 501);
+      assert.include(
+        JSON.parse(yield* fs.readFileString(`${observationsPath}.trial`)),
+        "database-wal",
+      );
+      const restored = new NodeSqlite.DatabaseSync(databasePath);
+      try {
+        assert.equal(restored.prepare("PRAGMA integrity_check").get()?.integrity_check, "ok");
+        assert.equal(restored.prepare("SELECT count(*) AS n FROM events").get()?.n, observed.rows);
+        assert.equal(
+          restored
+            .prepare(
+              "SELECT count(*) AS n FROM events WHERE payload = 'last write before stopping'",
+            )
+            .get()?.n,
+          1,
+        );
+      } finally {
+        restored.close();
+      }
+    }),
+  );
+
   const requestRejectedUpdate = (backupSpaceProbe: Partial<BackupSpaceProbe>) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
