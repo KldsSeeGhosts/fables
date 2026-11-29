@@ -11,6 +11,7 @@ import {
   CaptainMemoryText,
   EnvironmentId,
   OrchestratorMcpFailure,
+  ProjectId,
   ThreadId,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
@@ -29,6 +30,8 @@ import {
   DuetRouteStatusResult,
   DuetSendFields,
   DuetSendResult,
+  FleetRouteDeliveryInput,
+  fleetRouteDeliveryTool,
   RouteReceiptInput,
   RouteDeliveryInput,
   RouteDeliveryResult,
@@ -155,9 +158,10 @@ export const CaptainToolkit = Toolkit.make(
   Tool.make("duet_send", {
     ...options,
     description:
-      "Route the user's work request to a Duet's current conversation on its machine. Pass environmentId for a linked Duet. For questions, use duet_list or duet_read. Confirm acceptance only when the tool returns a thread link. For confirmation_pending or unconfirmed, give the user the requestId. If the user asks to retry, pass that requestId in place of any clientRequestId, with the original destination, message and mode. For an intentional repeat after a terminal route, omit requestId and use a fresh clientRequestId or omit it. Route updates arrive on the next user turn.",
+      "Route the user's work request to a Duet's current conversation. For a known project on this machine, pass projectId so the server checks its fleet owner. Pass environmentId for a linked Duet. If ownership is unclear, ask the user to choose; do not send to another Duet. For questions, use duet_list or duet_read. Confirm acceptance only when the tool returns a thread link. For pending, confirmation_pending or unconfirmed, give the user the requestId. If the user asks to retry, pass that requestId instead of clientRequestId, with the original project, destination, message and mode. For an intentional repeat after a terminal route, omit requestId and use a fresh clientRequestId or omit it. Route updates arrive on the next user turn.",
     parameters: Schema.Struct({
       ...DuetSendFields,
+      projectId: Schema.optionalKey(ProjectId),
       environmentId: DuetEnvironmentTarget,
       clientRequestId: Schema.optional(Schema.String),
       requestId: Schema.optional(ChorusRouteRequestId),
@@ -192,6 +196,15 @@ export const CaptainToolkit = Toolkit.make(
   Tool.make(routeDeliveryTool, {
     ...writeOptions,
     parameters: RouteDeliveryInput,
+    success: RouteDeliveryResult,
+    dependencies: [...writeOptions.dependencies, OrchestratorMcpService.OrchestratorMcpService],
+  })
+    .annotate(Tool.Destructive, true)
+    .annotate(Tool.OpenWorld, true)
+    .annotate(McpInvocationContext.ListedWhen, () => false),
+  Tool.make(fleetRouteDeliveryTool, {
+    ...writeOptions,
+    parameters: FleetRouteDeliveryInput,
     success: RouteDeliveryResult,
     dependencies: [...writeOptions.dependencies, OrchestratorMcpService.OrchestratorMcpService],
   })

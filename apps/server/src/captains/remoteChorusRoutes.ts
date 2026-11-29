@@ -18,6 +18,7 @@ import * as CaptainStore from "./CaptainStore.ts";
 import {
   hashRouteIdentity,
   incomingRouteKey,
+  type FleetRouteBinding,
   type RouteDeliveryInput,
   RouteStatusResult,
   routeReceiptTool,
@@ -111,6 +112,7 @@ const definitiveRefusal = (
 export const receive = Effect.fn("RemoteChorusRoutes.receive")(function* (
   scope: McpInvocationContext.McpInvocationScope,
   { requestId, ...input }: typeof RouteDeliveryInput.Type,
+  fleetProject?: FleetRouteBinding,
 ) {
   const service = yield* OrchestratorMcpService;
   const store = yield* CaptainStore.CaptainStore;
@@ -123,7 +125,33 @@ export const receive = Effect.fn("RemoteChorusRoutes.receive")(function* (
     });
   }
   const deliveryKey = yield* incomingRouteKey(crypto, sender, requestId);
-  return yield* service.sendToDuet(scope, { ...input, remoteRequestId: requestId }).pipe(
+  const delivery = Effect.gen(function* () {
+    if (fleetProject !== undefined) {
+      const matches = yield* store.reconcileFleetProjects(scope.environmentId).pipe(
+        Effect.andThen(store.listFleetProjects(scope.environmentId)),
+        Effect.map((projects) =>
+          projects.filter((project) => project.fleetProjectId === fleetProject.fleetProjectId),
+        ),
+        Effect.mapError(storeFailure),
+      );
+      const project = matches.length === 1 ? matches[0] : undefined;
+      if (
+        project === undefined ||
+        (project.replicaOf === null &&
+          (project.ownerStatus !== "active" ||
+            project.owner?.captainId !== input.duetId ||
+            project.revision !== fleetProject.revision))
+      ) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message:
+            "The destination no longer matches this fleet ownership revision. No work was sent.",
+        });
+      }
+    }
+    return yield* service.sendToDuet(scope, { ...input, remoteRequestId: requestId });
+  });
+  return yield* (fleetProject === undefined ? delivery : store.withProfileLock(delivery)).pipe(
     Effect.catch((error) =>
       store.readIncomingChorusRoute({ deliveryKey }).pipe(
         // The receipt commits with the message. A later projection failure can still fail the call.
@@ -144,6 +172,7 @@ export const send = Effect.fn("RemoteChorusRoutes.send")(function* (
   captain: Pick<Captain, "id" | "primaryThreadId">,
   environmentId: EnvironmentId,
   input: OrchestratorMcpDuetSendInput & { readonly requestId?: string | undefined },
+  fleetProject?: FleetRouteBinding,
 ) {
   const store = yield* CaptainStore.CaptainStore;
   const peer = yield* PeerForwarding.PeerForwarding;
@@ -155,6 +184,9 @@ export const send = Effect.fn("RemoteChorusRoutes.send")(function* (
     input.duetId,
     mode,
     input.message,
+    ...(fleetProject === undefined
+      ? []
+      : [fleetProject.fleetProjectId, String(fleetProject.revision)]),
   ]);
   const retryKey =
     input.clientRequestId === undefined
@@ -187,19 +219,29 @@ export const send = Effect.fn("RemoteChorusRoutes.send")(function* (
     Effect.gen(function* () {
       const attempts = yield* store.claimChorusDeliveryAttempt(intent.requestId);
       if (attempts !== undefined) {
-        const delivery = yield* restore(
-          peer
-            .call(scope, CaptainToolkit.tools.chorus_route_deliver, environmentId, {
-              requestId: intent.requestId,
-              duetId: input.duetId,
-              message: input.message,
-              mode,
-            })
-            .pipe(Effect.timeout(timeout), Effect.result),
-        );
+        const params = {
+          requestId: intent.requestId,
+          duetId: input.duetId,
+          message: input.message,
+          mode,
+        };
+        const send =
+          fleetProject === undefined
+            ? peer.call(scope, CaptainToolkit.tools.chorus_route_deliver, environmentId, params)
+            : peer.call(scope, CaptainToolkit.tools.chorus_fleet_route_deliver, environmentId, {
+                ...params,
+                fleetProject,
+              });
+        const delivery = yield* restore(send.pipe(Effect.timeout(timeout), Effect.result));
         // A refusal on a retry cannot rule out acceptance of an earlier attempt.
         let refusal =
-          attempts === 1 && delivery._tag === "Failure"
+          attempts === 1 &&
+          delivery._tag === "Failure" &&
+          !(
+            fleetProject !== undefined &&
+            PeerMcpClient.PeerCallRefusal.is(delivery.failure) &&
+            delivery.failure.code === "orchestration_error"
+          )
             ? definitiveRefusal(delivery.failure)
             : undefined;
         if (delivery._tag === "Success") {

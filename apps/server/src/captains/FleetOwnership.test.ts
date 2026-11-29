@@ -14,6 +14,8 @@ import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as Sqlite from "../persistence/Sqlite.ts";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import { runMigrations } from "../persistence/Migrations.ts";
 import * as CaptainStore from "./CaptainStore.ts";
 import { assertChorusProjectUncovered } from "./captainDelegation.ts";
 
@@ -197,6 +199,49 @@ it.effect("keeps identical local project IDs separate until linking an unassigne
       yield* assertChorusProjectUncovered(store, project, there);
     }).pipe(Effect.provide(Layer.fresh(layer)));
   }),
+);
+
+it.effect(
+  "migrates existing scope without rewriting its project, Duet, history or queued work",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const store = yield* CaptainStore.CaptainStore;
+      yield* runMigrations({ toMigrationInclusive: 137 });
+      const profile = {
+        ...captain("migration-owner", [project]),
+        earlierThreadIds: [ThreadId.make("captain:migration-owner:old")],
+      };
+      yield* seedProject(project);
+      yield* store.save(profile);
+      for (const [id, status, ordinal] of [
+        ["old", "completed", 1],
+        ["next", "queued", 2],
+      ] as const) {
+        yield* sql`
+        INSERT INTO orchestration_v2_projection_runs (
+          run_id, thread_id, ordinal, provider, status, requested_at, payload_json
+        ) VALUES (${id}, ${profile.primaryThreadId}, ${ordinal}, 'codex', ${status}, ${profile.createdAt}, '{}')
+      `;
+      }
+      const runs = sql`SELECT * FROM orchestration_v2_projection_runs ORDER BY ordinal`;
+      const before = yield* runs;
+      assert.deepEqual(yield* runMigrations(), [[138, "FleetProjectOwnership"]]);
+      yield* store.reconcileFleetProjects(here);
+      assert.deepEqual(yield* runs, before);
+      assert.deepInclude(yield* store.requireCaptain(profile.id), profile);
+      assert.deepInclude((yield* store.listFleetProjects(here, project))[0], {
+        projectId: project,
+        owner: { environmentId: here, captainId: profile.id },
+        revision: 1,
+      });
+    }).pipe(
+      Effect.provide(
+        CaptainStore.layer.pipe(
+          Layer.provideMerge(NodeSqliteClient.layer({ filename: ":memory:" })),
+        ),
+      ),
+    ),
 );
 
 it.effect("persists verified environment capabilities without credentials", () =>

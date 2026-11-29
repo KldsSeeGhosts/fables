@@ -88,6 +88,14 @@ export const FleetExecutionCapabilities = Schema.Struct({
   platform: ExecutionEnvironmentPlatform,
   access: Schema.Union([Schema.Literal("local"), AuthMcpClientAccess]),
   providers: Schema.Array(FleetProviderCapability),
+  iosSimulatorSdk: Schema.optionalKey(Schema.String),
+  workspace: Schema.optionalKey(
+    Schema.Struct({
+      projectId: ProjectId,
+      fleetProjectId: FleetProjectId,
+      baseRevision: Schema.NullOr(Schema.String),
+    }),
+  ),
   /** Null when the environment reports no execution budget. */
   concurrencyBudget: Schema.NullOr(NonNegativeInt),
   observedAt: IsoDateTime,
@@ -122,6 +130,9 @@ export const FleetProjectCapabilityRequirement = Schema.Struct({
   arch: Schema.optional(ExecutionEnvironmentPlatform.fields.arch),
   machine: Schema.optional(ExecutionEnvironmentPlatform.fields.machine),
   wsl: Schema.optional(Schema.Boolean),
+  iosSimulatorSdk: Schema.optionalKey(Schema.Literal(true)),
+  baseRevision: Schema.optionalKey(TrimmedNonEmptyString),
+  minimumAccess: Schema.optionalKey(AuthMcpClientAccess),
   providerInstanceId: Schema.optional(ProviderInstanceId),
   model: Schema.optional(TrimmedNonEmptyString),
   fleetProjectId: Schema.optional(FleetProjectId),

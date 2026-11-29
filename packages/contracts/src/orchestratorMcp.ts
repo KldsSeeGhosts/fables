@@ -130,7 +130,7 @@ export const OrchestratorMcpTarget = Schema.Struct({
   requiredCapabilities: Schema.optional(
     FleetProjectCapabilityRequirement.annotate({
       description:
-        "Verified execution requirements for linked work. Unmet platform, provider, model, or logical-project requirements stop before launch.",
+        "Checks the chosen linked target before launch. Specify OS, architecture, WSL status, iOS Simulator SDK, base commit, access, provider, model, or fleet project as needed. No substitute is selected.",
     }),
   ),
 });

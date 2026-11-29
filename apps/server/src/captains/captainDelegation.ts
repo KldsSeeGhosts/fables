@@ -39,16 +39,20 @@ export const captainDelegationProject = Effect.fn("CaptainService.delegationProj
   },
 );
 
-export const soloRepositoryKey = Effect.fn("CaptainService.soloRepositoryKey")(function* (
+export const soloRepositoryMatch = Effect.fn("CaptainService.soloRepositoryMatch")(function* (
   workspaceRoot: string,
   resolver: RepositoryIdentityResolver.RepositoryIdentityResolver["Service"],
   path: Path.Path,
 ) {
   const identity = yield* resolver.resolve(workspaceRoot, { refresh: true });
-  // A subdirectory in the same repository is not the same project checkout.
-  return identity?.rootPath !== undefined && path.relative(identity.rootPath, workspaceRoot) === ""
-    ? repositoryGroupingKeyOf(identity)
-    : undefined;
+  if (identity?.rootPath === undefined) return undefined;
+  const scope = path.relative(identity.rootPath, workspaceRoot);
+  if (scope === ".." || path.isAbsolute(scope) || scope.startsWith(`..${path.sep}`))
+    return undefined;
+  return {
+    repositoryKey: repositoryGroupingKeyOf(identity),
+    ...(scope === "" ? {} : { repositoryScope: scope.split(path.sep).join("/") }),
+  };
 });
 
 export const assertChorusProjectUncovered = Effect.fn(

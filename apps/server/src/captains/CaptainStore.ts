@@ -291,13 +291,14 @@ export interface ChorusRoute {
   readonly result: string | null;
 }
 
-/** `profile` changes the Captain list; `content` only that Captain's documents or memories. */
-type CaptainChange = { readonly captainId: CaptainId; readonly kind: "profile" | "content" };
+type CaptainChange =
+  | { readonly captainId: CaptainId; readonly kind: "profile" | "content" }
+  | { readonly kind: "fleet" };
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const changes = yield* PubSub.unbounded<CaptainChange>();
-  const notify = (captainId: CaptainId, kind: CaptainChange["kind"] = "profile") =>
+  const notify = (captainId: CaptainId, kind: "profile" | "content" = "profile") =>
     PubSub.publish(changes, { captainId, kind }).pipe(Effect.asVoid);
   const transact = sql.withTransaction;
   const chorusDeliveryFields = sql`
@@ -455,7 +456,16 @@ const make = Effect.gen(function* () {
         )
         SELECT environmentId, environmentLabel, projectId, count, latestCompletedAt FROM recent
         WHERE projectId IS NOT NULL
-          AND (environmentId IS NOT NULL OR NOT EXISTS (SELECT 1 ${activeDuetCoverage(sql`recent.projectId`)}))
+          AND (
+            environmentId IS NOT NULL OR COALESCE(
+              (SELECT f.owner_captain_id IS NULL AND f.authority_environment_id IS NULL
+                FROM fleet_project_ownership f WHERE f.project_id = recent.projectId),
+              NOT EXISTS (
+                SELECT 1 FROM captains c, json_each(c.scoped_project_ids) s
+                WHERE c.kind = 'duet' AND c.archived_at IS NULL AND s.value = recent.projectId
+              )
+            )
+          )
         ORDER BY latestCompletedAt DESC, environmentId, projectId LIMIT 5
       `;
     },
@@ -1383,6 +1393,7 @@ const make = Effect.gen(function* () {
     },
     transact,
     Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
+    Effect.tap(() => PubSub.publish(changes, { kind: "fleet" })),
   );
 
   const recordFleetEnvironmentCapabilities = Effect.fn(
@@ -1398,6 +1409,7 @@ const make = Effect.gen(function* () {
         capabilities_json = excluded.capabilities_json,
         observed_at = excluded.observed_at
     `;
+      yield* PubSub.publish(changes, { kind: "fleet" });
     },
     Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
   );
@@ -1507,8 +1519,10 @@ const make = Effect.gen(function* () {
         return Stream.concat(
           Stream.fromEffect(snapshot(input)),
           Stream.fromSubscription(subscription).pipe(
-            Stream.filter(({ captainId, kind }) =>
-              input.captainId === undefined ? kind === "profile" : captainId === input.captainId,
+            Stream.filter((change) =>
+              input.captainId === undefined
+                ? change.kind !== "content"
+                : change.kind !== "fleet" && change.captainId === input.captainId,
             ),
             // Coalesce a burst of matching changes into one snapshot.
             Stream.buffer({ capacity: 1, strategy: "sliding" }),

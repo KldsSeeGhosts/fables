@@ -4,6 +4,7 @@ import {
   CaptainId,
   CaptainMemoryId,
   EnvironmentId,
+  fleetProjectIdForProject,
   ProjectId,
   ProviderInstanceId,
   ThreadId,
@@ -14,8 +15,10 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 import { McpSchema, McpServer } from "effect/ai";
 import { HttpClient, HttpClientResponse } from "effect/http";
@@ -42,6 +45,7 @@ const decodeMemorySearch = Schema.decodeUnknownEffect(
 const decodeDuetMemorySearch = Schema.decodeUnknownEffect(
   CaptainToolkit.tools.duet_memory_search.successSchema,
 );
+const decodeDuetSend = Schema.decodeUnknownOption(CaptainToolkit.tools.duet_send.successSchema);
 
 const captain = {
   id: CaptainId.make("maria"),
@@ -127,7 +131,10 @@ const fleetLayers = Layer.mergeAll(
   }),
 );
 
-const layers = (honcho: Layer.Layer<CaptainHonchoMemory.CaptainHonchoMemory> = honchoRecall) =>
+const layers = (
+  honcho: Layer.Layer<CaptainHonchoMemory.CaptainHonchoMemory> = honchoRecall,
+  fleet = fleetLayers,
+) =>
   McpHttpServer.toolkitRegistration(CaptainToolkit, CaptainHandlers.layer).pipe(
     Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
     Layer.provide(Layer.mock(OrchestratorMcp.OrchestratorMcpService)({})),
@@ -164,8 +171,8 @@ const layers = (honcho: Layer.Layer<CaptainHonchoMemory.CaptainHonchoMemory> = h
       }),
     ),
     Layer.provideMerge(honcho),
-    Layer.provideMerge(fleetLayers),
-    Layer.provide(Sqlite.layerMemory),
+    Layer.provideMerge(fleet),
+    Layer.provideMerge(Sqlite.layerMemory),
     Layer.provide(NodeCrypto.layer),
   );
 
@@ -795,6 +802,97 @@ it.effect("reports the original preflight error and stops checks for blocked req
     });
   }).pipe(Effect.scoped, Effect.provide(layers())),
 );
+
+it.effect("keeps an offline owner's route on its original request and refuses a substitute", () => {
+  const transmissions: Array<{ name: string; input: unknown }> = [];
+  const remote = Layer.mock(PeerForwarding.PeerForwarding)({
+    call: (_scope, tool, _environmentId, input) =>
+      Effect.sync(() => transmissions.push({ name: tool.name, input })).pipe(
+        Effect.andThen(
+          Effect.fail(
+            PeerCallRefusal.fromFailure(
+              {
+                code: "orchestration_error",
+                message: "The owner is offline.",
+              },
+              "before_tool",
+            ),
+          ),
+        ),
+      ),
+  });
+  return Effect.gen(function* () {
+    const store = yield* CaptainStore.CaptainStore;
+    const sql = yield* SqlClient.SqlClient;
+    const mcp = yield* McpServer.McpServer;
+    const projectId = ProjectId.make("project:fleet-offline");
+    yield* store.save(chorus);
+    yield* sql`
+      INSERT INTO projection_projects (
+        project_id, title, workspace_root, scripts_json, tracked_folders_json, created_at, updated_at
+      ) VALUES (${projectId}, 'Fleet project', '/work/fleet', '[]', '[]', ${captain.createdAt}, ${captain.updatedAt})
+    `;
+    yield* store.reconcileFleetProjects(environmentId);
+    const ownership = yield* store.changeFleetProjectOwnership(environmentId, {
+      _tag: "assign",
+      projectId,
+      expectedRevision: 0,
+      owner: { environmentId: remoteEnvironmentId, captainId: captain.id },
+    });
+    const call = callAs(mcp, createCaller(chorus.primaryThreadId));
+    const input = {
+      projectId,
+      duetId: captain.id,
+      environmentId: remoteEnvironmentId,
+      message: "Fix the fleet checkout.",
+    };
+    const wrong = yield* call("duet_send", { ...input, duetId: "another-owner" });
+    expect(wrong.isError).toBe(true);
+    expect(wrong.content).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          text: expect.stringContaining(`owner is ${captain.id} on ${remoteEnvironmentId}`),
+        }),
+      ]),
+    );
+    expect(transmissions).toEqual([]);
+    const first = yield* call("duet_send", input);
+    expect(first.structuredContent).toMatchObject({
+      environmentId: remoteEnvironmentId,
+      duetId: captain.id,
+      deliveryState: "confirmation_pending",
+    });
+    const decoded = decodeDuetSend(first.structuredContent);
+    const requestId = Option.getOrUndefined(decoded)?.requestId;
+    assert.isDefined(requestId);
+    const pending = yield* store.readChorusDeliveryIntent(requestId);
+    expect(pending.messageId).toBeNull();
+    yield* call("duet_send", { ...input, requestId });
+    expect(transmissions).toEqual(
+      Array.from({ length: 2 }, () => ({
+        name: "chorus_fleet_route_deliver",
+        input: {
+          requestId,
+          duetId: captain.id,
+          message: input.message,
+          mode: "auto",
+          fleetProject: {
+            fleetProjectId: fleetProjectIdForProject(environmentId, projectId),
+            revision: ownership.revision,
+          },
+        },
+      })),
+    );
+    yield* store.changeFleetProjectOwnership(environmentId, {
+      _tag: "assign",
+      projectId,
+      expectedRevision: ownership.revision,
+      owner: null,
+    });
+    expect((yield* call("duet_send", { ...input, requestId })).isError).toBe(true);
+    expect(transmissions).toHaveLength(2);
+  }).pipe(Effect.provide(layers(honchoRecall, Layer.merge(fleetLayers, remote))));
+});
 
 it.effect("merges Chorus local and Honcho memories with labels, dedupe, and the result cap", () => {
   const jordan = {

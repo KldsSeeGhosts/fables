@@ -1,9 +1,24 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Schema } from "effect";
 
-import { Captain, captainEarlierConversations } from "./captain.ts";
+import { Captain, CaptainSnapshot, captainEarlierConversations } from "./captain.ts";
 
 const decodeCaptain = Schema.decodeUnknownSync(Captain);
+const decodeSnapshot = Schema.decodeUnknownSync(CaptainSnapshot);
+const encodeSnapshot = Schema.encodeSync(CaptainSnapshot);
+const decodeLegacySnapshot = Schema.decodeUnknownSync(
+  CaptainSnapshot.mapFields(
+    ({ fleetProjects: _projects, fleetEnvironments: _environments, ...fields }) => fields,
+  ),
+);
+
+it("decodes Captain snapshots both with and without the fleet additions", () => {
+  const legacy = { captains: [], documents: [], memories: [] };
+  expect(decodeSnapshot(legacy)).toEqual(legacy);
+  const current = decodeSnapshot({ ...legacy, fleetProjects: [], fleetEnvironments: [] });
+  expect(current.fleetProjects).toEqual([]);
+  expect(decodeLegacySnapshot(encodeSnapshot(current))).toEqual(legacy);
+});
 
 const olderServerCaptain = {
   id: "maria",

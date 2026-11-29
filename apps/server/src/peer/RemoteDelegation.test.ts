@@ -8,11 +8,14 @@ import {
   CommandId,
   OrchestratorMcpFailure,
   EventId,
+  FleetProjectId,
   MessageId,
   type ModelSelection,
   NodeId,
   type OrchestrationV2Run,
   type OrchestratorMcpThreadReadInput,
+  type FleetProjectCapabilityRequirement,
+  type ExecutionEnvironmentPlatform,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -43,8 +46,10 @@ import * as Tracer from "effect/Tracer";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as TestClock from "effect/testing/TestClock";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { McpSchema, McpServer } from "effect/ai";
 import { layer as layerIds } from "@t3tools/provider-core/server/IdAllocator";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import * as CaptainStore from "../captains/CaptainStore.ts";
 import * as DuetSoloJournal from "./DuetSoloJournal.ts";
@@ -77,6 +82,7 @@ import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as ProcessRunner from "../processRunner.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -1092,6 +1098,8 @@ const serveSoloBox = Effect.gen(function* () {
   const workspace = yield* checkout("fables", "fables");
   const otherFork = yield* checkout("same-title", "other-fork");
   const duplicate = yield* checkout("duplicate", "fables");
+  const nested = path.join(workspace, "packages", "client");
+  yield* fs.makeDirectory(nested, { recursive: true });
   const model = { instanceId: boxClaude.instanceId, model: "claude-sonnet-4-6" };
   const project = (id: ProjectId, workspaceRoot: string) => ({
     id,
@@ -1106,8 +1114,9 @@ const serveSoloBox = Effect.gen(function* () {
   });
   const match = project(boxProject, workspace);
   const unrelated = project(ProjectId.make("project:other-fork"), otherFork);
+  const nestedMatch = project(ProjectId.make("project:monorepo-client"), nested);
   const secondMatch = project(ProjectId.make("project:duplicate"), duplicate);
-  const registrations = yield* Ref.make([unrelated, match]);
+  const registrations = yield* Ref.make([unrelated, nestedMatch, match]);
   const projects = Layer.mock(ProjectService.ProjectService)({
     listShells: () => Ref.get(registrations),
     getById: (id) =>
@@ -1215,6 +1224,7 @@ const serveSoloBox = Effect.gen(function* () {
     workspace,
     match,
     unrelated,
+    nestedMatch,
     secondMatch,
     registrations,
     launchCount,
@@ -1803,7 +1813,7 @@ it.live(
           clientRequestId: "unavailable-provider",
         });
         expect(soloFailure(provider)).toMatchObject({ code: "provider_unavailable" });
-        yield* Ref.set(destination.registrations, [destination.unrelated]);
+        yield* Ref.set(destination.registrations, [destination.unrelated, destination.nestedMatch]);
         const missing = yield* scopedSolo(source, { target: valid, clientRequestId: "missing" });
         expect(soloFailure(missing)).toMatchObject({
           code: "invalid_request",
@@ -1903,6 +1913,144 @@ const delegateToBox = (
         };
       }),
     );
+
+it.effect(
+  "only launches on verified platform and SDK targets and refuses an unknown fleet replica",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const thread = yield* makeBoxThread;
+        const sdkAvailable = yield* Ref.make(false);
+        const descriptor = {
+          ...box,
+          capabilities: { ...box.capabilities, fleetProjectOwnership: true },
+        };
+        const b = yield* servePeer(
+          descriptor,
+          boxToolkitLayer(thread).pipe(
+            Layer.provide(
+              Layer.mergeAll(
+                Layer.succeed(HostProcess.Platform, "darwin"),
+                Layer.mock(ProcessRunner.ProcessRunner)({
+                  run: ({ command, args }) =>
+                    Ref.get(sdkAvailable).pipe(
+                      Effect.map((available) => {
+                        expect([command, ...args]).toEqual([
+                          "xcrun",
+                          "--sdk",
+                          "iphonesimulator",
+                          "--show-sdk-version",
+                        ]);
+                        return {
+                          code: ChildProcessSpawner.ExitCode(available ? 0 : 1),
+                          stdout: available ? "26.1\n" : "",
+                          stderr: "",
+                          timedOut: false,
+                          stdoutTruncated: false,
+                          stderrTruncated: false,
+                          stdoutInvalidUtf8: false,
+                          stderrInvalidUtf8: false,
+                        };
+                      }),
+                    ),
+                }),
+                Layer.mock(CaptainStore.CaptainStore)({
+                  reconcileFleetProjects: () => Effect.void,
+                  listFleetProjects: () => Effect.succeed([]),
+                }),
+              ),
+            ),
+          ),
+        );
+        const offers = yield* SubscriptionRef.make<
+          ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        >([]);
+        const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
+        const a = yield* makeLaptop(database, offers);
+        yield* linkTo(a.links, b, "full-access");
+        yield* seedParent(a);
+        const request = (key: string, requiredCapabilities: FleetProjectCapabilityRequirement) =>
+          a.call("delegate_task", {
+            task: "Run the target's build.",
+            target: {
+              environmentId: box.environmentId,
+              projectId: boxProject,
+              providerInstanceId: boxClaude.instanceId,
+              model: "claude-sonnet-4-6",
+              requiredCapabilities,
+            },
+            mode: "async",
+            clientRequestId: key,
+          });
+        const cases: ReadonlyArray<{
+          platform: ExecutionEnvironmentPlatform;
+          requested: FleetProjectCapabilityRequirement;
+          reason: string;
+        }> = [
+          {
+            platform: { os: "windows", arch: "x64", wsl: false },
+            requested: { os: "darwin" },
+            reason: "os windows, not darwin",
+          },
+          {
+            platform: { os: "linux", arch: "x64", wsl: true },
+            requested: { os: "windows" },
+            reason: "os linux, not windows",
+          },
+          {
+            platform: { os: "linux", arch: "x64", wsl: false },
+            requested: { os: "linux", wsl: true },
+            reason: "not WSL",
+          },
+          {
+            platform: { os: "linux", arch: "x64" },
+            requested: { os: "linux", wsl: false },
+            reason: "WSL status unverified",
+          },
+          {
+            platform: { os: "darwin", arch: "arm64" },
+            requested: { os: "darwin", iosSimulatorSdk: true },
+            reason: "iOS Simulator SDK not verified",
+          },
+          {
+            platform: { os: "darwin", arch: "arm64" },
+            requested: { fleetProjectId: FleetProjectId.make("unknown-replica") },
+            reason: "no verified workspace matches",
+          },
+        ];
+        for (const [i, test] of cases.entries()) {
+          yield* Ref.set(b.descriptor, { ...descriptor, platform: test.platform });
+          const denied = yield* request(`block-${i}`, test.requested);
+          expect(denied.isError).toBe(true);
+          expect(JSON.stringify(denied.content)).toContain(test.reason);
+        }
+        yield* Ref.set(b.descriptor, box);
+        const legacy = yield* request("legacy-explicit", { os: "linux" });
+        expect(legacy.isError).toBe(true);
+        expect(JSON.stringify(legacy.content)).toContain("Upgrade Box");
+        expect(yield* Ref.get(thread.launched)).toBeNull();
+        for (const platform of [
+          { os: "windows", arch: "x64", wsl: false },
+          { os: "linux", arch: "x64", wsl: true },
+        ] satisfies ReadonlyArray<ExecutionEnvironmentPlatform>) {
+          yield* Ref.set(b.descriptor, { ...descriptor, platform });
+          const accepted = yield* request(`accept-${platform.os}`, {
+            os: platform.os,
+            wsl: platform.wsl,
+          });
+          expect(accepted.isError, JSON.stringify(accepted.content)).toBe(false);
+        }
+        yield* Ref.set(b.descriptor, { ...descriptor, platform: { os: "darwin", arch: "arm64" } });
+        yield* Ref.set(sdkAvailable, true);
+        const ios = yield* request("accept-ios", {
+          os: "darwin",
+          arch: "arm64",
+          iosSimulatorSdk: true,
+        });
+        expect(ios.isError, JSON.stringify(ios.content)).toBe(false);
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
 
 /** Waits until the task here has the result its thread there ended with. */
 const taskResult = (

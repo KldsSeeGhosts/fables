@@ -14,6 +14,7 @@ import {
   OrchestrationV2SubagentJson,
   type ProjectId,
   type FleetProjectOwnershipInput,
+  fleetProjectIdForProject,
   type FleetProjectRecord,
   type FleetExecutionCapabilities,
   type CaptainSnapshot,
@@ -38,11 +39,13 @@ import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ProjectService from "../project/ProjectService.ts";
+import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as CaptainHandoff from "./captainHandoff.ts";
 import * as CaptainStore from "./CaptainStore.ts";
+import { readPeerFleetProject } from "./fleetProjectProbe.ts";
 import {
   hasUnsettledCaptainCrew,
   isRolloverCompactionMessage,
@@ -79,6 +82,7 @@ const make = Effect.gen(function* () {
   const schedules = yield* ScheduledTaskService.ScheduledTaskService;
   const serverEnvironmentOption = yield* Effect.serviceOption(ServerEnvironment.ServerEnvironment);
   const providersOption = yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry);
+  const peer = yield* Effect.serviceOption(PeerMcpClient.PeerMcpClient);
 
   const validateScope = Effect.fn("CaptainService.validateScope")(function* (
     ids: ReadonlyArray<ProjectId>,
@@ -134,6 +138,8 @@ const make = Effect.gen(function* () {
             models: provider.models.map((model) => ({ id: model.slug, label: model.name })),
             canRunChildTask:
               provider.status !== "disabled" &&
+              provider.status !== "error" &&
+              provider.auth.status !== "unauthenticated" &&
               (provider.availability ?? "available") === "available" &&
               provider.unavailableReason === undefined,
             constraints: [
@@ -198,12 +204,50 @@ const make = Effect.gen(function* () {
         return yield* invalid("Fleet project ownership requires an environment descriptor.");
       }
       const environmentId = yield* serverEnvironmentOption.value.getEnvironmentId;
-      yield* store.reconcileFleetProjects(environmentId);
-      const assigned = yield* store.changeFleetProjectOwnership(environmentId, input);
-      yield* store.notify(CaptainId.make("fleet-ownership"));
-      return assigned;
+      if (
+        input._tag === "replica" &&
+        input.replicaOf !== null &&
+        input.replicaOf.environmentId !== environmentId
+      ) {
+        if (Option.isNone(peer))
+          return yield* invalid("Link the fleet project's authority environment first.");
+        const { project } = yield* readPeerFleetProject(peer.value, input.replicaOf.environmentId, {
+          projectId: input.replicaOf.projectId,
+        }).pipe(Effect.mapError((error) => invalid(error.message)));
+        if (project === null || project.replicaOf !== null) {
+          return yield* invalid(
+            "Select the fleet project's authority project, not another replica.",
+          );
+        }
+      }
+      if (
+        input._tag === "assign" &&
+        input.owner !== null &&
+        input.owner.environmentId !== environmentId
+      ) {
+        if (Option.isNone(peer))
+          return yield* invalid("Link the proposed owner's environment first.");
+        const { activeDuet, project } = yield* readPeerFleetProject(
+          peer.value,
+          input.owner.environmentId,
+          {
+            captainId: CaptainId.make(input.owner.captainId),
+            fleetProjectId: fleetProjectIdForProject(environmentId, input.projectId),
+          },
+        ).pipe(Effect.mapError((error) => invalid(error.message)));
+        if (!activeDuet || project === null || project.replicaOf === null) {
+          return yield* invalid(
+            "Select an active Duet on an environment with exactly one registered replica of this project.",
+          );
+        }
+      }
+      return yield* store.withProfileLock(
+        Effect.gen(function* () {
+          yield* store.reconcileFleetProjects(environmentId);
+          return yield* store.changeFleetProjectOwnership(environmentId, input);
+        }),
+      );
     },
-    store.withProfileLock,
   );
 
   const createPrimaryThread = Effect.fn("CaptainService.createPrimaryThread")(function* (
