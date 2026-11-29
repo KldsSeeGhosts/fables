@@ -77,6 +77,8 @@ function showRouteInLayout(
   }
   if (newTab && !findLayoutTabByContent(layout, content)) {
     if ("ghostOf" in newTab) {
+      // Duet's header links the parent, so a child opens like any thread instead of beside it.
+      if (duetSingleFocus) return replaceFocusedLayoutContent(layout, content);
       if (content.kind !== "chat") return showLayoutContent(layout, content);
       return (
         openLayoutGhostChat(layout, newTab.ghostOf, content.target) ??

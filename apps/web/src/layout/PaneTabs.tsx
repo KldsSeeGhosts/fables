@@ -111,6 +111,7 @@ import {
 } from "../motion/gesture";
 import { useClientSettings } from "../hooks/useSettings";
 import { useMediaQuery } from "../hooks/useMediaQuery";
+import { useDuetShell } from "../hooks/useDuetShell";
 import { layoutPageTabTitle, surfaceTabTitle, terminalTabTitle } from "./surfaceTabLabels";
 
 const EMPTY_TABS: readonly LayoutTab[] = [];
@@ -1161,13 +1162,22 @@ export function usePaneSiblingTabs(
   const pane = useLayoutStore((state) =>
     paneId === null ? null : (findLayoutPane(state.layout, paneId)?.pane ?? null),
   );
+  // Duet browses through the pane's passive tab, so only kept tabs list beside the title.
+  const passiveHidden = useDuetShell();
   return (() => {
     if (!pane || tabId === null || pane.tabs.length < 2) {
       return { before: EMPTY_TABS, after: EMPTY_TABS };
     }
     const index = pane.tabs.findIndex((tab) => tab.id === tabId);
     if (index === -1) return { before: EMPTY_TABS, after: EMPTY_TABS };
-    return { before: pane.tabs.slice(0, index), after: pane.tabs.slice(index + 1) };
+    const listed = (tabs: LayoutTab[]) =>
+      passiveHidden ? tabs.filter((tab) => !isLayoutGhostTab(tab)) : tabs;
+    const before = listed(pane.tabs.slice(0, index));
+    const after = listed(pane.tabs.slice(index + 1));
+    return {
+      before: before.length === 0 ? EMPTY_TABS : before,
+      after: after.length === 0 ? EMPTY_TABS : after,
+    };
   })();
 }
 

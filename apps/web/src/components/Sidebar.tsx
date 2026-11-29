@@ -1678,6 +1678,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
 
   const keepFocusedGhostChatWasDrawn = (threadRef: ScopedThreadRef) => {
+    // Duet browses through the passive tab: clicks only navigate; keeping takes an explicit action.
+    if (isDuet) return false;
     const store = useLayoutStore.getState();
     const ghostId = selectFocusedLayoutGhostId(store.layout, {
       kind: "chat",

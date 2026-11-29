@@ -13,6 +13,7 @@ import {
   type LayoutTabDestination,
 } from "./layoutModel";
 import { useLayoutStore } from "./layoutStore";
+import { useDuetShell } from "../hooks/useDuetShell";
 import { readIssueListPreferences } from "../components/issue/issueListPreferences";
 import { readPullRequestListPreferences } from "../components/pullRequest/pullRequestListPreferences";
 
@@ -73,6 +74,8 @@ export function openLayoutPage(
   navigate: (options: { href: string }) => Promise<void>,
   destination?: LayoutTabDestination,
   replaceTabId?: string,
+  /** Duet: a plain open is navigation, shown in the pane's passive tab by the route sync. */
+  passive = false,
 ) {
   if (kind === "settings" || kind === "usage") {
     return navigate({ href: layoutPageHref({ kind }) }).then(() => {
@@ -86,7 +89,7 @@ export function openLayoutPage(
     store.focusTab(existing.tab.id);
   } else if (replaceTabId) store.replaceTabContent(replaceTabId, { kind });
   else if (destination) store.placeContent({ kind }, destination);
-  else store.openTab({ kind });
+  else if (!passive) store.openTab({ kind });
   const content = findLayoutTabByContent(useLayoutStore.getState().layout, { kind })?.tab.content;
   return navigate({
     href: layoutPageHref(content && isLayoutPageContent(content) ? content : { kind }),
@@ -95,9 +98,10 @@ export function openLayoutPage(
 
 export function useOpenLayoutPage() {
   const navigate = useNavigate();
+  const passive = useDuetShell();
   return (
     kind: LayoutPageContent["kind"],
     destination?: LayoutTabDestination,
     replaceTabId?: string,
-  ) => openLayoutPage(kind, navigate, destination, replaceTabId);
+  ) => openLayoutPage(kind, navigate, destination, replaceTabId, passive);
 }
