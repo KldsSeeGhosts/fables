@@ -116,6 +116,8 @@ vi.mock("node:child_process", async (importOriginal) => {
 const HOST_PLATFORM = process.platform;
 
 let windowsRuntimeFixture: { readonly directory: string; readonly executable: string } | undefined;
+let canCreateFileSymlinks = true;
+const FILE_SYMLINK_SKIP = "This Windows account cannot create file symlinks (EPERM).";
 
 beforeAll(async () => {
   if (HOST_PLATFORM !== "win32") return;
@@ -149,6 +151,14 @@ try {
       useCodeCache: false,
     }),
   );
+  const probeLink = NodePath.join(directory, "symlink-probe");
+  try {
+    await NodeFSP.symlink(configPath, probeLink, "file");
+    await NodeFSP.unlink(probeLink);
+  } catch (cause) {
+    if (!(cause instanceof Error && "code" in cause && cause.code === "EPERM")) throw cause;
+    canCreateFileSymlinks = false;
+  }
   const childProcess = await import("node:child_process");
   await new Promise<void>((resolve, reject) => {
     childProcess.execFile(process.execPath, ["--build-sea", configPath], (error, _stdout, stderr) =>
@@ -1710,25 +1720,27 @@ if (context.update?.status === "pending") {
     }),
   );
 
-  it.effect("refuses a CLI write during a reserved trial before rollback can lose it", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const { baseDir, dbPath, stateDir } = yield* ServerConfig.ServerConfig;
-      const statePath = path.join(baseDir, "runtime", "service-state.json");
-      const cliWrite = (marker: string) =>
-        Effect.gen(function* () {
-          const sql = yield* SqlClient.SqlClient;
-          yield* sql`CREATE TABLE IF NOT EXISTS rollback_probe (marker TEXT NOT NULL)`;
-          yield* sql`INSERT INTO rollback_probe VALUES (${marker})`;
-        }).pipe(Effect.provide(SqlitePersistence.layerCliConfig));
-      yield* cliWrite("before trial");
+  it.effect.each(["new CLI connection", "already-open CLI connection"] as const)(
+    "protects acknowledged writes at the update boundary with a %s",
+    (scenario) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { baseDir, dbPath, stateDir } = yield* ServerConfig.ServerConfig;
+        const statePath = path.join(baseDir, "runtime", "service-state.json");
+        const cliWrite = (marker: string) =>
+          Effect.gen(function* () {
+            const sql = yield* SqlClient.SqlClient;
+            yield* sql`CREATE TABLE IF NOT EXISTS rollback_probe (marker TEXT NOT NULL)`;
+            yield* sql`INSERT INTO rollback_probe VALUES (${marker})`;
+          }).pipe(Effect.provide(SqlitePersistence.layerCliConfig));
+        yield* cliWrite("before trial");
 
-      yield* writeFakeRuntime(
-        fs,
-        path,
-        path.join(baseDir, "runtime", "versions", "1.1.0"),
-        `
+        yield* writeFakeRuntime(
+          fs,
+          path,
+          path.join(baseDir, "runtime", "versions", "1.1.0"),
+          `
 const { DatabaseSync } = require("node:sqlite");
 const owner = new DatabaseSync(${JSON.stringify(path.join(stateDir, "server-owner.sqlite"))});
 owner.exec("BEGIN EXCLUSIVE");
@@ -1742,92 +1754,123 @@ process.once("message", () => {
 });
 process.send("trial");
 `,
-      );
-      yield* writeFakeRuntime(
-        fs,
-        path,
-        path.join(baseDir, "runtime", "versions", "1.0.0"),
-        `
+        );
+        yield* writeFakeRuntime(
+          fs,
+          path,
+          path.join(baseDir, "runtime", "versions", "1.0.0"),
+          `
 process.send("restored");
 process.on("message", () => process.exit(0));
 `,
-      );
-      yield* Effect.promise(() =>
-        writeServiceState(statePath, {
-          protocol: SERVICE_LAUNCHER_PROTOCOL,
-          activeVersion: "1.0.0",
-          update: {
-            id: "cli-write",
-            fromVersion: "1.0.0",
-            targetVersion: "1.1.0",
-            dbPath,
-            status: "pending",
-            phase: "backup",
-          },
-        }),
-      );
-      const trial = Promise.withResolvers<NodeChildProcess.ChildProcess>();
-      const restored = Promise.withResolvers<void>();
-      yield* Effect.acquireRelease(
-        Effect.sync(() => {
-          spawnHook.current = (child) =>
-            child.on("message", (message) => {
-              if (message === "trial") trial.resolve(child);
-              if (message === "restored") restored.resolve();
-            });
-        }),
-        () =>
-          Effect.sync(() => {
-            spawnHook.current = undefined;
-          }),
-      );
-      const launcher = new Launcher(
-        baseDir,
-        yield* Effect.promise(() => readServiceState(statePath)),
-      );
-      const running = launcher.run();
-      yield* Effect.addFinalizer(() =>
-        Effect.promise(async () => {
-          await launcher.stop("SIGTERM");
-          await running;
-        }),
-      );
-      const child = yield* Effect.promise(() => trial.promise);
-      assert.isTrue(yield* fs.exists(path.join(stateDir, "service-update-owner.json")));
-      const duringTrial = yield* cliWrite("acknowledged by CLI").pipe(Effect.result);
-      child.send("fail");
-      yield* Effect.promise(() => restored.promise);
-      const state = yield* Effect.promise(() => readServiceState(statePath));
-      assert.equal(state.update?.status, "rolled-back");
-      {
-        using db = new NodeSqlite.DatabaseSync(dbPath, { readOnly: true });
-        assert.deepEqual(
-          db
-            .prepare("SELECT marker FROM rollback_probe")
-            .all()
-            .map((row) => row.marker),
-          ["before trial"],
         );
-      }
-      assert.equal(
-        duringTrial._tag,
-        "Failure",
-        "The CLI acknowledged a write that rollback erased",
-      );
-      if (duringTrial._tag === "Failure") {
-        assert.match(duringTrial.failure.message, /wait .* (?:update|launcher)/i);
-      }
-      yield* cliWrite("after rollback");
-    }).pipe(
-      Effect.scoped,
-      Effect.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-cli-trial-" })),
-    ),
+        yield* Effect.promise(() =>
+          writeServiceState(statePath, {
+            protocol: SERVICE_LAUNCHER_PROTOCOL,
+            activeVersion: "1.0.0",
+            update: {
+              id: "cli-write",
+              fromVersion: "1.0.0",
+              targetVersion: "1.1.0",
+              dbPath,
+              status: "pending",
+              phase: "backup",
+            },
+          }),
+        );
+        const firstChild = Promise.withResolvers<NodeChildProcess.ChildProcess | undefined>();
+        const restored = Promise.withResolvers<void>();
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            spawnHook.current = (child) =>
+              child.on("message", (message) => {
+                if (message === "trial") firstChild.resolve(child);
+                if (message === "restored") {
+                  firstChild.resolve(undefined);
+                  restored.resolve();
+                }
+              });
+          }),
+          () =>
+            Effect.sync(() => {
+              spawnHook.current = undefined;
+            }),
+        );
+        const runUpdate = Effect.fnUntraced(function* (openCli: SqlClient.SqlClient | undefined) {
+          const launcher = new Launcher(
+            baseDir,
+            yield* Effect.promise(() => readServiceState(statePath)),
+          );
+          const running = launcher.run();
+          yield* Effect.addFinalizer(() =>
+            Effect.promise(async () => {
+              await launcher.stop("SIGTERM");
+              await running;
+            }),
+          );
+          const child = yield* Effect.promise(() => firstChild.promise);
+          if (child === undefined) {
+            if (openCli === undefined) throw new Error("The launcher did not start a trial");
+            const { update } = yield* Effect.promise(() => readServiceState(statePath));
+            assert.equal(update?.status, "failed");
+            assert.equal(update?.status === "failed" && update.reason, "database-cli-in-use");
+            assert.isFalse(yield* fs.exists(path.join(stateDir, "service-update-owner.json")));
+            yield* openCli`INSERT INTO rollback_probe VALUES ('already-open CLI')`;
+            return;
+          }
+
+          assert.isTrue(yield* fs.exists(path.join(stateDir, "service-update-owner.json")));
+          const duringTrial = yield* cliWrite("acknowledged by CLI").pipe(Effect.result);
+          child.send("fail");
+          yield* Effect.promise(() => restored.promise);
+          const state = yield* Effect.promise(() => readServiceState(statePath));
+          assert.equal(state.update?.status, "rolled-back");
+          assert.isUndefined(
+            openCli,
+            "The launcher started a trial with a CLI connection still open",
+          );
+          assert.equal(
+            duringTrial._tag,
+            "Failure",
+            "The CLI acknowledged a write that rollback erased",
+          );
+          if (duringTrial._tag === "Failure") {
+            assert.match(duringTrial.failure.message, /wait .* (?:update|launcher)/i);
+          }
+        }, Effect.scoped);
+
+        if (scenario === "already-open CLI connection") {
+          yield* SqlClient.SqlClient.pipe(
+            Effect.flatMap((sql) => runUpdate(sql)),
+            Effect.provide(SqlitePersistence.layerCliConfig),
+          );
+        } else {
+          yield* runUpdate(undefined);
+        }
+        {
+          using db = new NodeSqlite.DatabaseSync(dbPath, { readOnly: true });
+          assert.deepEqual(
+            db
+              .prepare("SELECT marker FROM rollback_probe ORDER BY rowid")
+              .all()
+              .map((row) => row.marker),
+            scenario === "already-open CLI connection"
+              ? ["before trial", "already-open CLI"]
+              : ["before trial"],
+          );
+        }
+        yield* cliWrite("after update");
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-cli-trial-" })),
+      ),
   );
 
   it.effect.each(["file", "symlink", "dangling symlink"] as const)(
     "restores the database when a migrating trial exits, with the database a %s",
-    (kind) =>
+    (kind, ctx) =>
       Effect.gen(function* () {
+        if (!canCreateFileSymlinks && kind !== "file") return ctx.skip(FILE_SYMLINK_SKIP);
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-launcher-db-" });
@@ -2361,8 +2404,18 @@ if (context.update?.status === "pending") {
     "SHM hard-links main",
     "sidecars alias each other",
     "SHM aliases the snapshot",
-  ] as const)("recovers an interrupted restore with %s only when safe", (scenario) =>
+  ] as const)("recovers an interrupted restore with %s only when safe", (scenario, ctx) =>
     Effect.gen(function* () {
+      if (
+        !canCreateFileSymlinks &&
+        [
+          "main retarget",
+          "SHM aliases main",
+          "sidecars alias each other",
+          "SHM aliases the snapshot",
+        ].includes(scenario)
+      )
+        return ctx.skip(FILE_SYMLINK_SKIP);
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = yield* fs.makeTempDirectoryScoped({
@@ -2692,30 +2745,33 @@ if (context.update?.status === "pending") {
       }),
   );
 
-  it.effect("audit: offline backup preserves committed WAL data through a database symlink", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({
-        prefix: "t3-service-launcher-offline-wal-",
-      });
-      const statePath = path.join(root, "runtime", "service-state.json");
-      const databasePath = path.join(root, "userdata", "state.sqlite");
-      const observationsPath = path.join(root, "observations.json");
-      yield* fs.makeDirectory(path.dirname(databasePath), { recursive: true });
-      // SQLite keeps -wal beside the symlink's target, so the backup must copy it from there.
-      yield* fs.symlink("actual.sqlite", databasePath);
-      const seed = new NodeSqlite.DatabaseSync(databasePath);
-      seed.exec(`
+  it.effect(
+    "audit: offline backup preserves committed WAL data through a database symlink",
+    (ctx) =>
+      Effect.gen(function* () {
+        if (!canCreateFileSymlinks) return ctx.skip(FILE_SYMLINK_SKIP);
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fs.makeTempDirectoryScoped({
+          prefix: "t3-service-launcher-offline-wal-",
+        });
+        const statePath = path.join(root, "runtime", "service-state.json");
+        const databasePath = path.join(root, "userdata", "state.sqlite");
+        const observationsPath = path.join(root, "observations.json");
+        yield* fs.makeDirectory(path.dirname(databasePath), { recursive: true });
+        // SQLite keeps -wal beside the symlink's target, so the backup must copy it from there.
+        yield* fs.symlink("actual.sqlite", databasePath);
+        const seed = new NodeSqlite.DatabaseSync(databasePath);
+        seed.exec(`
         PRAGMA journal_mode = wal;
         CREATE TABLE events (id INTEGER PRIMARY KEY, payload TEXT NOT NULL);
         WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 500)
         INSERT INTO events (payload) SELECT 'before the update ' || i FROM n;
       `);
-      seed.close();
+        seed.close();
 
-      const encoded = JSON.stringify({ root, databasePath, observationsPath });
-      const childSource = `
+        const encoded = JSON.stringify({ root, databasePath, observationsPath });
+        const childSource = `
 import { readdirSync, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 const paths = ${encoded};
@@ -2749,61 +2805,64 @@ if (context.update?.status === "pending") {
   process.exit(0);
 }
 `;
-      for (const version of ["1.0.0", "1.1.0"]) {
-        yield* writeFakeRuntime(
-          fs,
-          path,
-          path.join(root, "runtime", "versions", version),
-          childSource,
+        for (const version of ["1.0.0", "1.1.0"]) {
+          yield* writeFakeRuntime(
+            fs,
+            path,
+            path.join(root, "runtime", "versions", version),
+            childSource,
+          );
+        }
+        yield* Effect.promise(() =>
+          writeServiceState(statePath, {
+            protocol: SERVICE_LAUNCHER_PROTOCOL,
+            activeVersion: "1.0.0",
+          }),
         );
-      }
-      yield* Effect.promise(() =>
-        writeServiceState(statePath, {
-          protocol: SERVICE_LAUNCHER_PROTOCOL,
-          activeVersion: "1.0.0",
-        }),
-      );
 
-      const launcher = new Launcher(
-        root,
-        yield* Effect.promise(() => readServiceState(statePath)),
-        {
-          backupSpaceProbe: { canClone: async () => true },
-        },
-      );
-      yield* Effect.promise(() =>
-        launcher.run().then(
-          () => Promise.reject(new Error("launcher unexpectedly completed")),
-          () => Promise.resolve(),
-        ),
-      );
-
-      const state = yield* Effect.promise(() => readServiceState(statePath));
-      assert.equal(state.update?.status, "rolled-back");
-      const observed = JSON.parse(yield* fs.readFileString(observationsPath));
-      // Cloneable databases skip the online copy, so the offline backup starts only after the stop.
-      assert.deepEqual(observed.backupsAtStop, []);
-      assert.isAbove(observed.rows, 501);
-      assert.include(
-        JSON.parse(yield* fs.readFileString(`${observationsPath}.trial`)),
-        "database-wal",
-      );
-      const restored = new NodeSqlite.DatabaseSync(databasePath);
-      try {
-        assert.equal(restored.prepare("PRAGMA integrity_check").get()?.integrity_check, "ok");
-        assert.equal(restored.prepare("SELECT count(*) AS n FROM events").get()?.n, observed.rows);
-        assert.equal(
-          restored
-            .prepare(
-              "SELECT count(*) AS n FROM events WHERE payload = 'last write before stopping'",
-            )
-            .get()?.n,
-          1,
+        const launcher = new Launcher(
+          root,
+          yield* Effect.promise(() => readServiceState(statePath)),
+          {
+            backupSpaceProbe: { canClone: async () => true },
+          },
         );
-      } finally {
-        restored.close();
-      }
-    }),
+        yield* Effect.promise(() =>
+          launcher.run().then(
+            () => Promise.reject(new Error("launcher unexpectedly completed")),
+            () => Promise.resolve(),
+          ),
+        );
+
+        const state = yield* Effect.promise(() => readServiceState(statePath));
+        assert.equal(state.update?.status, "rolled-back");
+        const observed = JSON.parse(yield* fs.readFileString(observationsPath));
+        // Cloneable databases skip the online copy, so the offline backup starts only after the stop.
+        assert.deepEqual(observed.backupsAtStop, []);
+        assert.isAbove(observed.rows, 501);
+        assert.include(
+          JSON.parse(yield* fs.readFileString(`${observationsPath}.trial`)),
+          "database-wal",
+        );
+        const restored = new NodeSqlite.DatabaseSync(databasePath);
+        try {
+          assert.equal(restored.prepare("PRAGMA integrity_check").get()?.integrity_check, "ok");
+          assert.equal(
+            restored.prepare("SELECT count(*) AS n FROM events").get()?.n,
+            observed.rows,
+          );
+          assert.equal(
+            restored
+              .prepare(
+                "SELECT count(*) AS n FROM events WHERE payload = 'last write before stopping'",
+              )
+              .get()?.n,
+            1,
+          );
+        } finally {
+          restored.close();
+        }
+      }),
   );
 
   it.effect.each([
@@ -2812,8 +2871,10 @@ if (context.update?.status === "pending") {
     "WAL file link",
     "same-directory-file-link",
     "cross-directory-file-link",
-  ] as const)("restores simulated Windows alias sidecars for an %s database path", (kind) =>
+  ] as const)("restores simulated Windows alias sidecars for an %s database path", (kind, ctx) =>
     Effect.gen(function* () {
+      if (!canCreateFileSymlinks && kind !== "ordinary" && kind !== "directory-link")
+        return ctx.skip(FILE_SYMLINK_SKIP);
       yield* stubProcessPlatform("win32");
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -2922,8 +2983,10 @@ if (context.update?.status === "pending") {
 
   it.effect.each(["Windows link", "Windows regular path after link", "POSIX link"] as const)(
     "preserves committed WAL data when a metadata-free legacy backup used a %s",
-    (kind) =>
+    (kind, ctx) =>
       Effect.gen(function* () {
+        if (!canCreateFileSymlinks && kind !== "Windows regular path after link")
+          return ctx.skip(FILE_SYMLINK_SKIP);
         if (kind !== "POSIX link") yield* stubProcessPlatform("win32");
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
@@ -3131,8 +3194,10 @@ if (context.update?.status === "pending") {
     "clone-probe provenance",
     "online lookup EACCES",
     "clone-probe EACCES",
-  ] as const)("distinguishes ambiguity from ordinary I/O during handoff with %s", (scenario) =>
+  ] as const)("distinguishes ambiguity from ordinary I/O during handoff with %s", (scenario, ctx) =>
     Effect.gen(function* () {
+      const fileLink = scenario === "late sidecar conflict" || scenario === "clone-probe conflict";
+      if (!canCreateFileSymlinks && fileLink) return ctx.skip(FILE_SYMLINK_SKIP);
       yield* stubProcessPlatform("win32");
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -3141,7 +3206,6 @@ if (context.update?.status === "pending") {
       const backupRoot = path.join(root, "runtime", "db-backup");
       const targetPath = path.join(root, "data", "actual.sqlite");
       const databasePath = path.join(root, "userdata", "state.sqlite");
-      const fileLink = scenario === "late sidecar conflict" || scenario === "clone-probe conflict";
       yield* fs.makeDirectory(path.dirname(targetPath), { recursive: true });
       yield* fs.makeDirectory(path.dirname(databasePath), { recursive: true });
       yield* fs.writeFileString(fileLink ? targetPath : databasePath, "before");
@@ -3844,8 +3908,9 @@ setInterval(() => {}, 1_000);
     }),
   );
 
-  it.effect("sizes a simulated Windows backup from sidecars beside a file symlink", () =>
+  it.effect("sizes a simulated Windows backup from sidecars beside a file symlink", (ctx) =>
     Effect.gen(function* () {
+      if (!canCreateFileSymlinks) return ctx.skip(FILE_SYMLINK_SKIP);
       yield* stubProcessPlatform("win32");
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -3871,8 +3936,9 @@ setInterval(() => {}, 1_000);
 
   it.effect.each(["-wal", "-journal"] as const)(
     "refuses a simulated Windows file symlink with a target-side %s",
-    (suffix) =>
+    (suffix, ctx) =>
       Effect.gen(function* () {
+        if (!canCreateFileSymlinks) return ctx.skip(FILE_SYMLINK_SKIP);
         yield* stubProcessPlatform("win32");
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
@@ -3900,8 +3966,9 @@ setInterval(() => {}, 1_000);
       }),
   );
 
-  it.effect("refuses a simulated Windows file-link chain with intermediate rollback state", () =>
+  it.effect("refuses a simulated Windows file-link chain with intermediate rollback state", (ctx) =>
     Effect.gen(function* () {
+      if (!canCreateFileSymlinks) return ctx.skip(FILE_SYMLINK_SKIP);
       yield* stubProcessPlatform("win32");
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -4055,7 +4122,15 @@ setInterval(() => {}, 1_000);
       assert.include(blocker ?? "", "Not enough free disk space");
       assert.include(blocker ?? "", "10.8 GB needed, 8.0 GB free");
       assert.include(blocker ?? "", "The server was not stopped");
+    }),
+  );
 
+  it.effect("checks database backup space through a file symlink", (ctx) =>
+    Effect.gen(function* () {
+      if (!canCreateFileSymlinks) return ctx.skip(FILE_SYMLINK_SKIP);
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-launcher-blocker-" });
       const linkedDatabasePath = path.join(root, "linked", "state.sqlite");
       const targetPath = path.join(root, "target", "actual.sqlite");
       yield* fs.makeDirectory(path.dirname(linkedDatabasePath), { recursive: true });

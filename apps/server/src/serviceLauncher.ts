@@ -1232,9 +1232,12 @@ export async function writeServiceState(filePath: string, state: ServiceState): 
 const updateReservationPath = (stateDir: string) =>
   NodePath.join(stateDir, "service-update-owner.json");
 
-// Read while holding server-owner.sqlite. Keeping the reservation beside the owner lock
-// also covers startups that reach the same userdata directory through another path.
-export async function readServiceUpdateReservation(stateDir: string) {
+// Only a server owner may retire the marker. CLI readers hold the CLI database lock instead,
+// which stops a launcher from publishing a new reservation while they open the database.
+export async function readServiceUpdateReservation(
+  stateDir: string,
+  { retire = true }: { readonly retire?: boolean } = {},
+) {
   const file = updateReservationPath(stateDir);
   const contents = await NodeFSP.readFile(file, "utf8").catch(optionalEntry<string>);
   if (contents === undefined) return undefined;
@@ -1254,7 +1257,7 @@ export async function readServiceUpdateReservation(stateDir: string) {
   if (update?.status === "pending" && update.id === record.updateId) return { statePath, update };
   // The terminal selection must survive a restart before the reservation can be retired.
   await syncDirectory(NodePath.dirname(statePath));
-  await NodeFSP.rm(file, { force: true });
+  if (retire) await NodeFSP.rm(file, { force: true });
   return undefined;
 }
 
@@ -1371,15 +1374,19 @@ export const serviceTaskName = (domain: string, userName: string) => `t3code-${d
 export const serviceLauncherLockPath = (baseDir: string) =>
   NodePath.join(baseDir, "runtime", SERVICE_LAUNCHER_LOCK_FILE);
 
-// An exclusive SQLite transaction, like the server's owner lock: the OS drops it when the holder dies.
+// SQLite transactions are OS-backed locks; a process exit releases them.
 async function tryAcquireSqliteLock(
   lockPath: string,
   busyTimeoutMs = 0,
+  mode: "shared" | "exclusive" = "exclusive",
 ): Promise<{ readonly close: () => void } | undefined> {
   const { DatabaseSync } = await import("node:sqlite");
   const db = new DatabaseSync(lockPath);
   try {
-    db.exec(`PRAGMA busy_timeout = ${busyTimeoutMs}; BEGIN EXCLUSIVE;`);
+    // BEGIN alone is deferred; reading the schema takes the shared lock until close.
+    const transaction =
+      mode === "shared" ? "BEGIN; SELECT count(*) FROM sqlite_schema;" : "BEGIN EXCLUSIVE;";
+    db.exec(`PRAGMA busy_timeout = ${busyTimeoutMs}; ${transaction}`);
     return db;
   } catch (cause) {
     db.close();
@@ -1387,6 +1394,9 @@ async function tryAcquireSqliteLock(
     throw cause;
   }
 }
+
+export const tryAcquireCliDatabaseLock = (stateDir: string, mode: "shared" | "exclusive") =>
+  tryAcquireSqliteLock(NodePath.join(stateDir, "cli-database.sqlite"), 0, mode);
 
 export async function serviceLauncherIsRunning(lockPath: string): Promise<boolean> {
   if (!NodeFS.existsSync(lockPath)) return false;
@@ -1796,24 +1806,41 @@ export class Launcher {
     }
     const trial = { ...pending, phase: "trial" } as const;
     let backupFailure: { cause: unknown } | undefined;
+    let cliInUse = false;
     try {
-      await reserveServiceUpdateOwnership(stateDir, this.#statePath, pending.id);
-      try {
-        const publishedOnlineBackup = await finishOnlineBackup?.();
-        await backupDatabaseOnce(
-          this.#baseDir,
-          pending,
-          this.#stopSignal.signal,
-          publishedOnlineBackup === true,
-        );
-      } catch (cause) {
-        backupFailure = { cause };
+      const cliLock = await tryAcquireCliDatabaseLock(stateDir, "exclusive");
+      cliInUse = cliLock === undefined;
+      if (cliLock !== undefined) {
+        try {
+          await reserveServiceUpdateOwnership(stateDir, this.#statePath, pending.id);
+        } finally {
+          cliLock.close();
+        }
+        try {
+          const publishedOnlineBackup = await finishOnlineBackup?.();
+          await backupDatabaseOnce(
+            this.#baseDir,
+            pending,
+            this.#stopSignal.signal,
+            publishedOnlineBackup === true,
+          );
+        } catch (cause) {
+          backupFailure = { cause };
+        }
+        // A stop aborts the copy and leaves the update pending for the next start.
+        if (this.#stopRequested) return;
+        if (backupFailure === undefined) await this.#selectState({ ...this.#state, update: trial });
       }
-      // A stop aborts the copy and leaves the update pending for the next start.
-      if (this.#stopRequested) return;
-      if (backupFailure === undefined) await this.#selectState({ ...this.#state, update: trial });
     } finally {
       ownership.close();
+    }
+    if (cliInUse) {
+      await finishOnlineBackup?.(true);
+      this.#log(
+        "[service-launcher] A CLI command has the database open. Finish it and retry the update.\n",
+      );
+      await this.#failWithoutRestore(pending, "database-cli-in-use");
+      return;
     }
     if (backupFailure !== undefined) {
       const { cause } = backupFailure;
