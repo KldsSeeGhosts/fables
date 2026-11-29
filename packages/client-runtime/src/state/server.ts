@@ -1502,6 +1502,10 @@ export function createServerEnvironmentAtoms<R, E>(
     label: "environment-data:server:captains:live",
     tag: WS_METHODS.captainsSubscribe,
   });
+  const captainsDelegatedTasksPage = createEnvironmentRpcQueryAtomFamily(runtime, {
+    label: "environment-data:server:captains:delegated-tasks-page",
+    tag: WS_METHODS.captainsDelegatedTasksPage,
+  });
   const captainsLiveAcross = Atom.family((environmentIdsKey: string) => {
     const sources = (JSON.parse(environmentIdsKey) as EnvironmentId[]).map((environmentId) => ({
       environmentId,
@@ -1721,6 +1725,7 @@ export function createServerEnvironmentAtoms<R, E>(
     }),
     captainsLive,
     captainsLiveAcross,
+    captainsDelegatedTasksPage,
     fleetChorusLive,
     fleetChorusLiveAcross,
     captainScratchLineageLive,

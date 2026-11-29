@@ -13,6 +13,7 @@ import {
   OrchestrationV2CreationSource,
   OrchestrationV2PendingRuntimeRequestSummary,
   OrchestrationV2ShellThreadStatus,
+  OrchestrationV2Subagent,
 } from "./orchestrationV2.ts";
 import { ProviderInteractionMode, RuntimeMode } from "./providerPolicy.ts";
 
@@ -208,6 +209,20 @@ export const CaptainSubscribeInput = Schema.Struct({
   captainId: Schema.optionalKey(CaptainId),
 });
 export type CaptainSubscribeInput = typeof CaptainSubscribeInput.Type;
+
+export const CaptainDelegatedTasksInput = Schema.Struct({
+  captainId: CaptainId,
+  cursor: Schema.NullOr(Schema.String),
+  limit: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(100)),
+});
+export type CaptainDelegatedTasksInput = typeof CaptainDelegatedTasksInput.Type;
+
+export const CaptainDelegatedTasksPage = Schema.Struct({
+  subagents: Schema.Array(OrchestrationV2Subagent),
+  nextCursor: Schema.NullOr(Schema.String),
+  hasMore: Schema.Boolean,
+});
+export type CaptainDelegatedTasksPage = typeof CaptainDelegatedTasksPage.Type;
 
 export const CaptainKey = Schema.Struct({ captainId: CaptainId });
 

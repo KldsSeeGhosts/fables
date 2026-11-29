@@ -12,8 +12,20 @@ const state = vi.hoisted(() => ({
   projection: null as unknown,
   commandSucceeds: false,
   relatedShells: [] as unknown[],
+  quietShells: [] as unknown[],
   threadTitles: {} as Record<string, string>,
   archivedThreads: [] as unknown[],
+  captain: undefined as unknown,
+  openCaptainTasks: vi.fn(),
+}));
+
+vi.mock(import("../captains/useCaptain"), async (original) => ({
+  ...(await original()),
+  useCaptain: (() => state.captain) as never,
+}));
+vi.mock(import("../captains/captainBriefTab"), async (original) => ({
+  ...(await original()),
+  openCaptainTasks: ((...args: unknown[]) => state.openCaptainTasks(...args)) as never,
 }));
 
 vi.mock(import("../../state/query"), async (original) => ({
@@ -31,6 +43,7 @@ vi.mock(import("@effect/atom-react"), async (original) => ({
 
 vi.mock(import("../../state/entities"), () => ({
   useQuietThreadShell: (() => null) as never,
+  useQuietThreadShellsWhen: (() => state.quietShells) as never,
   useQuietThreadProjection: ((ref: unknown) =>
     ref === null ? null : { projection: state.projection }) as never,
   useThreadRelationshipShells: (() =>
@@ -82,8 +95,11 @@ function setup() {
   useRightPanelStore.setState(useRightPanelStore.getInitialState());
   state.commandSucceeds = false;
   state.relatedShells = [];
+  state.quietShells = [];
   state.threadTitles = { source: "Source" };
   state.archivedThreads = [];
+  state.captain = undefined;
+  state.openCaptainTasks.mockReset();
   state.projection = {
     thread: {
       id: threadId,
@@ -625,4 +641,269 @@ it("hides the Lineage card when an active session has no relatives", async () =>
     />,
   );
   await expect.element(page.getByRole("region", { name: "Lineage" })).not.toBeInTheDocument();
+});
+it("groups a Duet's Solos by attention, work, and recent outcomes, then opens All history", async () => {
+  setup();
+  using _timers = fakeTimers();
+  vi.setSystemTime(new Date("2026-11-24T12:00:00.000Z"));
+  const projection = makeThreadProjectionFixture();
+  const captainThreadId = ThreadId.make("captain:duet:0");
+  const at = (iso: string) => DateTime.makeUnsafe(iso);
+  const remoteTask = (
+    id: string,
+    title: string,
+    status: string,
+    startedIso: string,
+    completedIso: string | null,
+  ) => ({
+    id: NodeId.make(id),
+    threadId: captainThreadId,
+    runId: null,
+    parentNodeId: NodeId.make("parent"),
+    origin: "app_owned",
+    createdBy: "agent",
+    driver: "remote",
+    providerInstanceId: projection.thread.providerInstanceId,
+    providerThreadId: null,
+    childThreadId: null,
+    nativeTaskRef: null,
+    prompt: title,
+    title,
+    model: null,
+    status,
+    result: null,
+    startedAt: at(startedIso),
+    completedAt: completedIso === null ? null : at(completedIso),
+    updatedAt: at(completedIso ?? startedIso),
+    remoteChild: {
+      environmentId: EnvironmentId.make("remote-env"),
+      threadId: ThreadId.make(`${id}-thread`),
+      label: "Remote VM",
+    },
+  });
+  state.captain = { primaryThreadId: captainThreadId };
+  state.projection = {
+    ...projection,
+    thread: {
+      ...projection.thread,
+      id: captainThreadId,
+      title: "Duet",
+      lineage: {
+        rootThreadId: captainThreadId,
+        parentThreadId: null,
+        relationshipToParent: null,
+      },
+    },
+    subagents: [
+      remoteTask("waiting-old", "Old question", "waiting", "2026-11-20T08:00:00.000Z", null),
+      remoteTask("working-old", "Old active Solo", "running", "2026-11-19T08:00:00.000Z", null),
+      remoteTask(
+        "finished-newest",
+        "Newest success",
+        "completed",
+        "2026-11-24T10:00:00.000Z",
+        "2026-11-24T11:00:00.000Z",
+      ),
+      remoteTask(
+        "finished-incomplete",
+        "Incomplete outcome",
+        "completed",
+        "2026-11-24T10:30:00.000Z",
+        null,
+      ),
+      remoteTask(
+        "finished-middle",
+        "Middle failure",
+        "failed",
+        "2026-11-24T09:00:00.000Z",
+        "2026-11-24T10:00:00.000Z",
+      ),
+      remoteTask(
+        "finished-oldest-kept",
+        "Oldest kept stop",
+        "cancelled",
+        "2026-11-24T08:00:00.000Z",
+        "2026-11-24T09:00:00.000Z",
+      ),
+      remoteTask(
+        "finished-capped",
+        "Capped success",
+        "completed",
+        "2026-11-24T07:00:00.000Z",
+        "2026-11-24T08:00:00.000Z",
+      ),
+      remoteTask(
+        "finished-stale",
+        "Stale success",
+        "completed",
+        "2026-11-22T10:00:00.000Z",
+        "2026-11-23T10:30:00.000Z",
+      ),
+    ],
+  };
+  await using screen = await render(
+    <ThreadRelationshipsPanel
+      environmentId={environmentId}
+      threadId={captainThreadId}
+      showLineage
+      showSideChats={false}
+    />,
+  );
+
+  await expect.element(screen.getByText("Needs you", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("Working", { exact: true }).first()).toBeVisible();
+  await expect.element(screen.getByText("Recently finished", { exact: true })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: /Old question/ })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: /Old active Solo/ })).toBeVisible();
+  expect(screen.getByRole("button", { name: /Newest success/ }).element().textContent).toContain(
+    "1h ago",
+  );
+  expect(screen.getByRole("button", { name: /Middle failure/ }).element().textContent).toContain(
+    "Failed",
+  );
+  expect(screen.getByRole("button", { name: /Oldest kept stop/ }).element().textContent).toContain(
+    "Stopped",
+  );
+
+  const section = screen.getByText("Recently finished", { exact: true }).element().parentElement!;
+  const outcomeTitles = [...section.querySelectorAll("li button")].map(
+    (button) => button.textContent ?? "",
+  );
+  expect(outcomeTitles).toHaveLength(3);
+  expect(outcomeTitles[0]).toContain("Newest success");
+  expect(outcomeTitles[1]).toContain("Middle failure");
+  expect(outcomeTitles[2]).toContain("Oldest kept stop");
+  await expect.element(screen.getByText("Capped success", { exact: true })).not.toBeInTheDocument();
+  await expect
+    .element(screen.getByText("Incomplete outcome", { exact: true }))
+    .not.toBeInTheDocument();
+  await expect.element(screen.getByText("Stale success", { exact: true })).not.toBeInTheDocument();
+  await expect
+    .element(screen.getByText("Previous agents", { exact: true }))
+    .not.toBeInTheDocument();
+
+  await screen.getByRole("button", { name: "View Solo history" }).click();
+  expect(state.openCaptainTasks).toHaveBeenCalledWith(
+    { environmentId, threadId: captainThreadId },
+    "all",
+  );
+});
+
+it("uses an already connected remote child shell for live approval state", async () => {
+  setup();
+  using _timers = fakeTimers();
+  vi.setSystemTime(new Date("2026-11-24T12:00:00.000Z"));
+  const projection = makeThreadProjectionFixture();
+  const captainThreadId = ThreadId.make("captain:duet:0");
+  const childThreadId = ThreadId.make("remote-child");
+  const at = (iso: string) => DateTime.makeUnsafe(iso);
+  state.captain = { primaryThreadId: captainThreadId };
+  state.projection = {
+    ...projection,
+    thread: {
+      ...projection.thread,
+      id: captainThreadId,
+      lineage: {
+        rootThreadId: captainThreadId,
+        parentThreadId: null,
+        relationshipToParent: null,
+      },
+    },
+    subagents: [
+      {
+        id: NodeId.make("delegation"),
+        threadId: captainThreadId,
+        runId: null,
+        parentNodeId: NodeId.make("parent"),
+        origin: "app_owned",
+        createdBy: "agent",
+        driver: "remote",
+        providerInstanceId: projection.thread.providerInstanceId,
+        providerThreadId: null,
+        childThreadId: null,
+        nativeTaskRef: null,
+        prompt: "Remote approval",
+        title: "Remote approval",
+        model: null,
+        status: "failed",
+        result: null,
+        startedAt: at("2026-11-24T09:00:00.000Z"),
+        completedAt: at("2026-11-24T10:00:00.000Z"),
+        updatedAt: at("2026-11-24T10:00:00.000Z"),
+        remoteChild: {
+          environmentId: EnvironmentId.make("remote-env"),
+          threadId: childThreadId,
+          label: "Remote VM",
+        },
+      },
+    ],
+  };
+  state.quietShells = [
+    {
+      id: childThreadId,
+      environmentId: EnvironmentId.make("remote-env"),
+      title: "Remote approval",
+      lineage: { parentThreadId: null, relationshipToParent: null },
+      status: "waiting",
+      runtime: { status: "waiting" },
+      latestRun: {
+        status: "running",
+        requestedAt: "2026-11-24T11:00:00.000Z",
+        startedAt: "2026-11-24T11:00:00.000Z",
+        completedAt: null,
+      },
+      hasPendingUserInput: false,
+      hasPendingApprovals: false,
+      pendingSubagentRequest: "approval",
+      settledAt: null,
+      archivedAt: null,
+      createdAt: "2026-11-24T09:00:00.000Z",
+      updatedAt: "2026-11-24T11:00:00.000Z",
+    },
+  ];
+  await using screen = await render(
+    <ThreadRelationshipsPanel
+      environmentId={environmentId}
+      threadId={captainThreadId}
+      showLineage
+      showSideChats={false}
+    />,
+  );
+  await expect.element(screen.getByText("Needs you", { exact: true })).toBeVisible();
+  const rowText = screen.getByRole("button", { name: /Remote approval/ }).element().textContent;
+  expect(rowText).toContain("Needs approval");
+  expect(rowText).not.toContain("Failed");
+});
+
+it("keeps Solo history available in an empty current Duet lineage", async () => {
+  setup();
+  const projection = makeThreadProjectionFixture();
+  const captainThreadId = ThreadId.make("captain:duet:0");
+  state.captain = { primaryThreadId: captainThreadId };
+  state.projection = {
+    ...projection,
+    thread: {
+      ...projection.thread,
+      id: captainThreadId,
+      lineage: {
+        rootThreadId: captainThreadId,
+        parentThreadId: null,
+        relationshipToParent: null,
+      },
+    },
+    subagents: [],
+  };
+  await using screen = await render(
+    <ThreadRelationshipsPanel
+      environmentId={environmentId}
+      threadId={captainThreadId}
+      showLineage
+      showSideChats={false}
+    />,
+  );
+  await screen.getByRole("button", { name: "View Solo history" }).click();
+  expect(state.openCaptainTasks).toHaveBeenCalledWith(
+    { environmentId, threadId: captainThreadId },
+    "all",
+  );
 });

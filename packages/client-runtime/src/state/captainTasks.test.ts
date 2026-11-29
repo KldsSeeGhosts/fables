@@ -1,10 +1,13 @@
+import type { OrchestrationV2Subagent } from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "./models.ts";
+import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   captainLocalTaskStatus,
   captainSubagentTaskStatus,
   captainTaskDetail,
+  captainTaskFinishedMs,
   captainTaskIsRecent,
   captainThreadTaskStatus,
   compareCaptainTasks,
@@ -17,6 +20,7 @@ const idle = {
   runtime: null,
   latestRun: null,
   settledAt: null,
+  archivedAt: null,
 } satisfies Parameters<typeof captainThreadTaskStatus>[0];
 
 const withRun = (status: string) =>
@@ -24,6 +28,36 @@ const withRun = (status: string) =>
     ...idle,
     latestRun: { status } as EnvironmentThreadShell["latestRun"],
   }) satisfies Parameters<typeof captainThreadTaskStatus>[0];
+
+const childWithRun = (
+  status: string,
+  requestedAt: string,
+  completedAt: string | null,
+  extra: Partial<Parameters<typeof captainThreadTaskStatus>[0]> = {},
+) =>
+  ({
+    ...idle,
+    ...extra,
+    latestRun: {
+      status,
+      requestedAt,
+      startedAt: requestedAt,
+      completedAt,
+    } as EnvironmentThreadShell["latestRun"],
+  }) satisfies Parameters<typeof captainThreadTaskStatus>[0];
+
+const delegation = (
+  status: string,
+  startedAt: string,
+  completedAt: string | null,
+  updatedAt = completedAt ?? startedAt,
+) =>
+  ({
+    status,
+    startedAt: DateTime.makeUnsafe(startedAt),
+    completedAt: completedAt === null ? null : DateTime.makeUnsafe(completedAt),
+    updatedAt: DateTime.makeUnsafe(updatedAt),
+  }) as OrchestrationV2Subagent;
 
 describe("captainThreadTaskStatus", () => {
   it("never reports a failed or stopped run as done or ready", () => {
@@ -45,6 +79,24 @@ describe("captainThreadTaskStatus", () => {
   it("is unknown when the task's thread is not loaded", () => {
     expect(captainThreadTaskStatus(null)).toBe("unknown");
     expect(captainThreadTaskStatus(undefined)).toBe("unknown");
+  });
+
+  it("treats an archived task's stale request and active-looking run as history", () => {
+    expect(
+      captainThreadTaskStatus({
+        ...withRun("running"),
+        runtime: { status: "running" } as EnvironmentThreadShell["runtime"],
+        hasPendingUserInput: true,
+        archivedAt: "2026-11-25T00:00:00.000Z",
+      }),
+    ).toBe("stopped");
+    expect(
+      captainThreadTaskStatus({
+        ...withRun("completed"),
+        hasPendingApprovals: true,
+        archivedAt: "2026-11-25T00:00:00.000Z",
+      }),
+    ).toBe("ready");
   });
 });
 
@@ -83,6 +135,92 @@ describe("captainLocalTaskStatus", () => {
     expect(captainLocalTaskStatus(idle, { status: "failed" })).toBe("failed");
     expect(captainLocalTaskStatus(null, { status: "running" })).toBe("working");
     expect(captainLocalTaskStatus(withRun("completed"), null)).toBe("ready");
+  });
+
+  it("uses a newer child run's outcome instead of the original delegation", () => {
+    const delegated = delegation(
+      "completed",
+      "2026-11-25T09:00:00.000Z",
+      "2026-11-25T10:00:00.000Z",
+    );
+    const failedFollowUp = childWithRun(
+      "failed",
+      "2026-11-25T11:00:00.000Z",
+      "2026-11-25T12:00:00.000Z",
+    );
+    const interruptedFollowUp = childWithRun(
+      "interrupted",
+      "2026-11-25T11:00:00.000Z",
+      "2026-11-25T12:00:00.000Z",
+    );
+    expect(captainLocalTaskStatus(failedFollowUp, delegated)).toBe("failed");
+    expect(captainLocalTaskStatus(interruptedFollowUp, delegated)).toBe("stopped");
+    expect(captainTaskFinishedMs({ thread: failedFollowUp, subagent: delegated })).toBe(
+      Date.parse("2026-11-25T12:00:00.000Z"),
+    );
+  });
+
+  it("does not treat an older shell's update time as a recorded finish time", () => {
+    const thread = {
+      ...childWithRun("completed", "2026-11-25T11:00:00.000Z", "2026-11-25T13:00:00.000Z"),
+      latestRun: {
+        ...childWithRun("completed", "2026-11-25T11:00:00.000Z", "2026-11-25T13:00:00.000Z")
+          .latestRun!,
+        completedAtFallback: true as const,
+      },
+    };
+    expect(captainTaskFinishedMs({ thread, subagent: null })).toBeNull();
+  });
+
+  it("keeps live child requests and work ahead of a terminal delegation", () => {
+    const delegated = delegation(
+      "completed",
+      "2026-11-25T09:00:00.000Z",
+      "2026-11-25T10:00:00.000Z",
+    );
+    const runningFollowUp = childWithRun("running", "2026-11-25T11:00:00.000Z", null, {
+      runtime: { status: "running" } as EnvironmentThreadShell["runtime"],
+    });
+    const requestingFollowUp = childWithRun(
+      "failed",
+      "2026-11-25T11:00:00.000Z",
+      "2026-11-25T12:00:00.000Z",
+      { pendingSubagentRequest: "approval" },
+    );
+    expect(captainLocalTaskStatus(runningFollowUp, delegated)).toBe("working");
+    expect(captainLocalTaskStatus(requestingFollowUp, delegated)).toBe("needs-input");
+    expect(captainTaskFinishedMs({ thread: runningFollowUp, subagent: delegated })).toBeNull();
+  });
+
+  it("does not let a stale open delegation make an archived task active", () => {
+    const archived = {
+      ...idle,
+      archivedAt: "2026-11-25T13:00:00.000Z",
+    };
+    expect(captainLocalTaskStatus(archived, { status: "waiting" })).not.toBe("needs-input");
+    expect(captainLocalTaskStatus(archived, { status: "running" })).not.toBe("working");
+  });
+});
+
+describe("captainTaskFinishedMs", () => {
+  it("prefers the delegation completion and otherwise uses the child run's completion", () => {
+    const completedAt = "2026-11-25T10:00:00.000Z";
+    expect(
+      captainTaskFinishedMs({
+        thread: {
+          latestRun: { completedAt: "2026-11-25T09:00:00.000Z" },
+        } as never,
+        subagent: { completedAt: DateTime.makeUnsafe(completedAt) },
+      }),
+    ).toBe(Date.parse(completedAt));
+    expect(
+      captainTaskFinishedMs({
+        thread: {
+          latestRun: { completedAt },
+        } as never,
+      }),
+    ).toBe(Date.parse(completedAt));
+    expect(captainTaskFinishedMs({ thread: { latestRun: null } as never })).toBeNull();
   });
 });
 
@@ -132,5 +270,21 @@ describe("captainTaskDetail", () => {
         },
       }),
     ).toBe("Committed 47ad049 on t3/tasks for review.");
+  });
+
+  it("does not reuse the original delegation result for a newer child outcome", () => {
+    const thread = childWithRun("failed", "2026-11-25T11:00:00.000Z", "2026-11-25T12:00:00.000Z");
+    const subagent = {
+      ...delegation("completed", "2026-11-25T09:00:00.000Z", "2026-11-25T10:00:00.000Z"),
+      result: "Original success",
+      progress: "Original progress",
+    };
+    expect(
+      captainTaskDetail({
+        status: "failed",
+        thread: { ...thread, branch: "child branch", runtime: null },
+        subagent,
+      }),
+    ).toBe("child branch");
   });
 });

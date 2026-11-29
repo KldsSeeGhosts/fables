@@ -310,6 +310,7 @@ export const make = Effect.gen(function* () {
       mcpHostedApproval: true,
       shellThreadFamilies: true,
       shellOlderSettled: true,
+      captainDelegatedTaskHistory: true,
       agentFeedback: true,
     },
   };

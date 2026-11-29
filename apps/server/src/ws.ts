@@ -1986,6 +1986,7 @@ export const layerWsRpc = (
           shellThreadFamilies: true,
           threadLinkMetadata: true,
           shellOlderSettled: true,
+          captainDelegatedTaskHistory: true,
           threadResumeCompletionMarker: true,
           threadSnapshotPagination: true,
           threadFind: true,
@@ -2480,6 +2481,7 @@ export const layerWsRpc = (
         [WS_METHODS.workflowsSaveDefinition]: (input) =>
           workflowDefinitions.save(input.name, input.source),
         [WS_METHODS.workflowsDeleteDefinition]: (input) => workflowDefinitions.remove(input.name),
+        [WS_METHODS.captainsDelegatedTasksPage]: (input) => captains.delegatedTasksPage(input),
         [WS_METHODS.captainsSubscribe]: (input) => captains.subscribe(input),
         [WS_METHODS.captainsFleetChorus]: (_input) => fleetChorus.subscribe,
         [WS_METHODS.captainsScratchLineage]: (input) =>
