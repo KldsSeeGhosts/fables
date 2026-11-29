@@ -48,6 +48,7 @@ const encodePretty = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 interface Options {
   readonly server: string;
   readonly candidate?: string;
+  readonly peerServer?: string;
   readonly out: string;
   readonly rounds: number;
   readonly routes: number;
@@ -78,6 +79,9 @@ function parseOptions(args: string[]): Options {
     ...(optionValue(args, "--candidate") === undefined
       ? {}
       : { candidate: NodePath.resolve(optionValue(args, "--candidate")!) }),
+    ...(optionValue(args, "--peer-server") === undefined
+      ? {}
+      : { peerServer: NodePath.resolve(optionValue(args, "--peer-server")!) }),
     out: NodePath.resolve(
       out ?? NodePath.join(NodeURL.fileURLToPath(root), ".t3", `chorus-route-status-${Date.now()}`),
     ),
@@ -146,7 +150,7 @@ async function startServer(home: string, serverPath: string): Promise<RunningSer
   await NodeFSP.rm(stateFile, { force: true });
   await NodeFSP.writeFile(
     NodePath.join(directory, "settings.json"),
-    JSON.stringify({ linkedEnvironmentsEnabled: true, chorusHome: true }),
+    JSON.stringify({ linkedEnvironmentsEnabled: true, chorusHome: false }),
   );
   const reservation = NodeNet.createServer();
   const port = await listen(reservation);
@@ -686,6 +690,7 @@ async function copyRaw(input: { file: string; directory: string; name: string })
 
 async function runScenario(input: {
   readonly serverPath: string;
+  readonly peerServerPath: string;
   readonly peers: number;
   readonly rttMs: number;
   readonly routes: number;
@@ -701,7 +706,7 @@ async function runScenario(input: {
     servers.push(source);
     const peers = await Promise.all(
       Array.from({ length: input.peers }, (_, index) =>
-        startServer(NodePath.join(temporary, `peer-${index}`), input.serverPath),
+        startServer(NodePath.join(temporary, `peer-${index}`), input.peerServerPath),
       ),
     );
     servers.push(...peers);
@@ -950,6 +955,7 @@ async function main() {
         scenarios.push(
           await runScenario({
             serverPath: sideServer[side],
+            peerServerPath: options.peerServer ?? sideServer[side],
             peers: scenario.peers,
             rttMs: scenario.rttMs,
             routes: options.routes,

@@ -23,18 +23,39 @@ export const fleetRouteDeliveryTool = "chorus_fleet_route_deliver";
 export const ChorusRouteRequestId = Schema.String.check(Schema.isUUID(4));
 
 export const routeReceiptTool = "chorus_route_receipt";
+export const routeReceiptBatchTool = "chorus_route_receipt_batch";
 export const RouteReceiptInput = Schema.Struct({ requestId: ChorusRouteRequestId });
 export const RouteStatusInput = Schema.Struct({ messageId: MessageId });
 
+const RouteStatus = Schema.Struct({
+  messageId: MessageId,
+  threadId: ThreadId,
+  runId: RunId,
+  status: Schema.Union([OrchestrationV2RunStatus, Schema.Literal("unknown")]),
+  terminal: Schema.Boolean,
+  result: Schema.NullOr(Schema.String.check(Schema.isMaxLength(1000))),
+});
+
 export const RouteStatusResult = Schema.Struct({
-  route: Schema.NullOr(
+  route: Schema.NullOr(RouteStatus),
+});
+
+export const RouteReceiptBatchInput = Schema.Struct({
+  routes: Schema.Array(
     Schema.Struct({
-      messageId: MessageId,
-      threadId: ThreadId,
-      runId: RunId,
-      status: Schema.Union([OrchestrationV2RunStatus, Schema.Literal("unknown")]),
-      terminal: Schema.Boolean,
-      result: Schema.NullOr(Schema.String.check(Schema.isMaxLength(1000))),
+      requestId: ChorusRouteRequestId,
+      version: Schema.optional(Schema.String),
+    }),
+  ),
+});
+
+export const RouteReceiptBatchResult = Schema.Struct({
+  routes: Schema.Array(
+    Schema.Struct({
+      requestId: ChorusRouteRequestId,
+      changed: Schema.Boolean,
+      version: Schema.String,
+      route: Schema.NullOr(RouteStatus),
     }),
   ),
 });
@@ -112,6 +133,26 @@ export const hashRouteIdentity = (crypto: Digest.Digest["Service"], parts: Reado
   crypto
     .digest(Digest.sha256, new TextEncoder().encode(JSON.stringify(parts)))
     .pipe(Effect.map(Hex.encode), Effect.orDie);
+
+export const routeStatusVersion = (
+  crypto: Digest.Digest["Service"],
+  route: {
+    readonly messageId: string;
+    readonly threadId: string;
+    readonly runId: string;
+    readonly status: string;
+    readonly terminal: boolean;
+    readonly result: string | null;
+  },
+) =>
+  hashRouteIdentity(crypto, [
+    route.messageId,
+    route.threadId,
+    route.runId,
+    route.status,
+    route.terminal ? "terminal" : "active",
+    route.result ?? "",
+  ]);
 
 // Keep the random request ID out of message IDs, which other peers can read.
 export const incomingRouteKey = (

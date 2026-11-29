@@ -1,6 +1,8 @@
 import { OrchestratorMcpFailure, type Captain, type EnvironmentId } from "@t3tools/contracts";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -20,13 +22,49 @@ import {
   incomingRouteKey,
   type FleetRouteBinding,
   type RouteDeliveryInput,
+  RouteReceiptBatchResult,
   RouteStatusResult,
+  routeReceiptBatchTool,
   routeReceiptTool,
   routeStatusTool,
+  routeStatusVersion,
 } from "./chorusRouteProtocol.ts";
 
 const timeout = "5 seconds";
+const refreshInterval = "2 seconds";
+const fallbackIntervalMs = 5_000;
+const batchRetryMs = 15 * 60_000;
+const maxBackoffMs = 30_000;
 const readLimits = { runtimeMode: "approval-required", interactionMode: "default" } as const;
+
+type EnvironmentPollState = {
+  readonly failures: number;
+  readonly backoffUntil: number;
+  readonly batchUnsupportedUntil: number;
+  readonly fallbackNextAt: number;
+};
+const emptyPollState: EnvironmentPollState = {
+  failures: 0,
+  backoffUntil: 0,
+  batchUnsupportedUntil: 0,
+  fallbackNextAt: 0,
+};
+const environmentPolls = Ref.makeUnsafe(new Map<EnvironmentId, EnvironmentPollState>());
+
+function jitterFor(environmentId: EnvironmentId, failure: number) {
+  let hash = 2_166_136_261;
+  const text = `${environmentId}:${failure}`;
+  for (let index = 0; index < text.length; index++) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 16_777_619);
+  }
+  return 0.8 + ((hash >>> 0) % 400) / 1_000;
+}
+
+function offlineBackoffMs(environmentId: EnvironmentId, failures: number) {
+  const base = Math.min(maxBackoffMs, 10_000 * 2 ** Math.min(2, failures - 1));
+  return Math.round(base * jitterFor(environmentId, failures));
+}
 
 const storeFailure = (error: { readonly code: string; readonly message: string }) =>
   new OrchestratorMcpFailure({
@@ -321,44 +359,198 @@ export const refresh = Effect.fn("RemoteChorusRoutes.refresh")(function* () {
   const peers = yield* PeerMcpClient.PeerMcpClient;
   const links = yield* PeerLinks.PeerLinks;
   const store = yield* CaptainStore.CaptainStore;
+  const crypto = yield* Digest.Digest;
   yield* store.maintainChorusDeliveries();
   if (!(yield* links.enabled)) return;
   const legacy = yield* store.pendingRemoteChorusRoutes(32);
-  const intents = yield* store.listChorusDeliveriesToCheck(32);
-  const check = Effect.fn("RemoteChorusRoutes.check")(function* (
-    route: (typeof legacy)[number] | (typeof intents)[number],
+  const intents = yield* store.listChorusDeliveriesToCheck(256);
+  type Intent = (typeof intents)[number];
+
+  const updateState = (environmentId: EnvironmentId, update: Partial<EnvironmentPollState>) =>
+    Ref.update(environmentPolls, (current) =>
+      new Map(current).set(environmentId, {
+        ...(current.get(environmentId) ?? emptyPollState),
+        ...update,
+      }),
+    );
+  const recordFailure = Effect.fn("RemoteChorusRoutes.recordEnvironmentFailure")(function* (
+    environmentId: EnvironmentId,
   ) {
-    const durable = "requestId" in route;
-    const update = yield* peers
+    const current = (yield* Ref.get(environmentPolls)).get(environmentId) ?? emptyPollState;
+    const failures = current.failures + 1;
+    const now = yield* Clock.currentTimeMillis;
+    yield* updateState(environmentId, {
+      failures,
+      backoffUntil: now + offlineBackoffMs(environmentId, failures),
+    });
+  });
+  const recordSuccess = (environmentId: EnvironmentId) =>
+    updateState(environmentId, { failures: 0, backoffUntil: 0 });
+
+  const checkLegacy = Effect.fn("RemoteChorusRoutes.checkLegacy")(function* (
+    route: (typeof legacy)[number],
+  ) {
+    const outcome = yield* peers
       .call({
         environmentId: route.environmentId,
-        tool: durable ? routeReceiptTool : routeStatusTool,
-        arguments: durable ? { requestId: route.requestId } : { messageId: route.messageId },
+        tool: routeStatusTool,
+        arguments: { messageId: route.messageId },
         limits: readLimits,
-        ...(durable
-          ? {
-              sender: {
-                environmentId: route.sourceEnvironmentId,
-                threadId: route.sourceThreadId,
-                title: route.sourceName,
-              },
-              senderCaptainKind: "chorus" as const,
-            }
-          : {}),
         success: RouteStatusResult,
       })
       .pipe(
         Effect.map(({ route }) => route),
         Effect.timeout(timeout),
-        Effect.orElseSucceed(() => null),
+        Effect.result,
       );
-    if (durable) {
-      yield* store.checkChorusDelivery(route.requestId, update);
-    } else {
-      yield* store.updateRemoteChorusRoute(route, update);
-    }
+    yield* store.updateRemoteChorusRoute(
+      route,
+      outcome._tag === "Success" ? outcome.success : null,
+    );
   });
-  yield* Effect.forEach([...legacy, ...intents], check, { concurrency: 8, discard: true });
+
+  const checkDurable = Effect.fn("RemoteChorusRoutes.checkDurable")(function* (route: Intent) {
+    const outcome = yield* peers
+      .call({
+        environmentId: route.environmentId,
+        tool: routeReceiptTool,
+        arguments: { requestId: route.requestId },
+        limits: readLimits,
+        sender: {
+          environmentId: route.sourceEnvironmentId,
+          threadId: route.sourceThreadId,
+          title: route.sourceName,
+        },
+        senderCaptainKind: "chorus" as const,
+        success: RouteStatusResult,
+      })
+      .pipe(
+        Effect.map(({ route }) => route),
+        Effect.timeout(timeout),
+        Effect.result,
+      );
+    yield* store.checkChorusDelivery(
+      route.requestId,
+      outcome._tag === "Success" ? outcome.success : null,
+    );
+    return outcome._tag === "Success";
+  });
+
+  const applyBatch = Effect.fn("RemoteChorusRoutes.applyBatch")(function* (
+    batch: typeof RouteReceiptBatchResult.Type,
+    group: ReadonlyArray<Intent>,
+  ) {
+    const byRequestId = new Map(batch.routes.map((entry) => [entry.requestId, entry]));
+    const unchanged: string[] = [];
+    for (const route of group) {
+      const entry = byRequestId.get(route.requestId);
+      if (entry === undefined) {
+        yield* store.checkChorusDelivery(route.requestId, null);
+      } else if (!entry.changed) {
+        unchanged.push(route.requestId);
+      } else {
+        yield* store.checkChorusDelivery(route.requestId, entry.route);
+      }
+    }
+    yield* store.confirmChorusDeliveries(unchanged);
+  });
+
+  const grouped = new Map<EnvironmentId, Intent[]>();
+  for (const intent of intents) {
+    const group = grouped.get(intent.environmentId) ?? [];
+    if (group.length < 32) group.push(intent);
+    grouped.set(intent.environmentId, group);
+  }
+
+  const checkEnvironment = Effect.fn("RemoteChorusRoutes.checkEnvironment")(function* (
+    environmentId: EnvironmentId,
+    group: ReadonlyArray<Intent>,
+  ) {
+    if (group.length === 0) return;
+    const now = yield* Clock.currentTimeMillis;
+    const state = (yield* Ref.get(environmentPolls)).get(environmentId) ?? emptyPollState;
+    if (now < state.backoffUntil) return;
+    const batchAllowed = now >= state.batchUnsupportedUntil;
+    const fallbackDue = now >= state.fallbackNextAt;
+    if (!batchAllowed && !fallbackDue) return;
+
+    const fallback = Effect.fn("RemoteChorusRoutes.fallbackEnvironment")(function* () {
+      const outcomes = yield* Effect.forEach(group, checkDurable, { concurrency: 8 });
+      if (outcomes.some(Boolean)) {
+        yield* recordSuccess(environmentId);
+      } else {
+        yield* recordFailure(environmentId);
+      }
+      yield* updateState(environmentId, {
+        fallbackNextAt: (yield* Clock.currentTimeMillis) + fallbackIntervalMs,
+      });
+    });
+
+    if (batchAllowed) {
+      const requests = yield* Effect.forEach(group, (route) =>
+        Effect.gen(function* () {
+          const versioned =
+            route.messageId !== null &&
+            route.threadId !== null &&
+            route.runId !== null &&
+            route.status !== null
+              ? {
+                  version: yield* routeStatusVersion(crypto, {
+                    messageId: route.messageId,
+                    threadId: route.threadId,
+                    runId: route.runId,
+                    status: route.status,
+                    terminal: route.terminal === 1,
+                    result: route.result,
+                  }),
+                }
+              : {};
+          return { requestId: route.requestId, ...versioned };
+        }),
+      );
+      const outcome = yield* peers
+        .call({
+          environmentId,
+          tool: routeReceiptBatchTool,
+          arguments: { routes: requests },
+          limits: readLimits,
+          sender: {
+            environmentId: group[0]!.sourceEnvironmentId,
+            threadId: group[0]!.sourceThreadId,
+            title: group[0]!.sourceName,
+          },
+          senderCaptainKind: "chorus" as const,
+          success: RouteReceiptBatchResult,
+        })
+        .pipe(Effect.timeout(timeout), Effect.result);
+      if (outcome._tag === "Success") {
+        yield* applyBatch(outcome.success, group);
+        yield* recordSuccess(environmentId);
+        return;
+      }
+      if (
+        PeerMcpClient.PeerCallRefusal.is(outcome.failure) &&
+        outcome.failure.reason === "unsupported_tool"
+      ) {
+        yield* updateState(environmentId, {
+          batchUnsupportedUntil: now + batchRetryMs,
+          fallbackNextAt: 0,
+        });
+        return yield* fallback();
+      }
+      yield* store.markChorusDeliveriesUnavailable(group.map((route) => route.requestId));
+      yield* recordFailure(environmentId);
+      return;
+    }
+    yield* fallback();
+  });
+
+  yield* Effect.forEach(legacy, checkLegacy, { concurrency: 8, discard: true });
+  yield* Effect.forEach(
+    [...grouped],
+    ([environmentId, group]) => checkEnvironment(environmentId, group),
+    { concurrency: 4, discard: true },
+  );
 });
 
 export const layer = Layer.effectDiscard(
@@ -366,7 +558,7 @@ export const layer = Layer.effectDiscard(
     Effect.catch((error) =>
       Effect.logWarning("Could not refresh remote Chorus routes.", { error }),
     ),
-    Effect.repeat(Schedule.spaced(timeout)),
+    Effect.repeat(Schedule.spaced(refreshInterval)),
     Effect.forkScoped,
   ),
 );
