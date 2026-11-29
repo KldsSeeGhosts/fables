@@ -1,3 +1,5 @@
+// @effect-diagnostics nodeBuiltinImport:off - a directory junction needs no privilege on Windows.
+import * as NodeFSP from "node:fs/promises";
 import { ProjectId, ThreadId } from "@t3tools/contracts";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 import { assert, it } from "@effect/vitest";
@@ -159,6 +161,173 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
     ),
   );
 
+  it.effect("blocks a native checkout switch across drive-letter case and slash direction", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const cwd = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-drive-guard-" });
+      const workflow = yield* GitWorkflowService.GitWorkflowService;
+      const driver = yield* GitVcsDriver.GitVcsDriver;
+      for (const args of [
+        ["init", "-b", "main"],
+        ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "--allow-empty", "-m", "init"],
+        ["branch", "other"],
+      ]) {
+        yield* driver.execute({ operation: "test.setupRepo", cwd, args });
+      }
+      const root = yield* workflow.repositoryRoot(cwd);
+      assert.isNotNull(root);
+      if (root === null) return;
+      const toggleDriveCase = (target: string) =>
+        target.replace(
+          /^([a-zA-Z])(:)/,
+          (_match, drive: string, colon: string) =>
+            `${drive === drive.toUpperCase() ? drive.toLowerCase() : drive.toUpperCase()}${colon}`,
+        );
+      const mutationCwd = path.sep === "\\" ? root.replaceAll("/", "\\") : cwd;
+      const nestedRoot =
+        path.sep === "\\"
+          ? `${toggleDriveCase(root).replaceAll("/", "\\")}\\packages\\app`
+          : `${root}/packages/app`;
+      yield* fileSystem.makeDirectory(nestedRoot, { recursive: true });
+      const busyThread = {
+        id: ThreadId.make("thread-drive-nested"),
+        title: "drive nested running",
+        projectId: ProjectId.make("project-drive-nested"),
+        workspacePath: nestedRoot,
+        activityRunStatus: "running",
+      } as const;
+      let occupants: ReadonlyArray<typeof busyThread> = [busyThread];
+      const guardServices = Layer.mergeAll(
+        Layer.succeed(GitWorkflowService.GitWorkflowService, workflow),
+        Layer.mock(ThreadManagementService.ThreadManagementService)({
+          listWorkspaceOccupants: () => Effect.succeed(occupants),
+        }),
+      );
+      const switchRef = withCheckoutMutationGuard(
+        "GitWorkflowService.switchRef",
+        mutationCwd,
+        (checkoutCwd) => workflow.switchRef({ cwd: checkoutCwd, refName: "other" }),
+      ).pipe(Effect.exit, Effect.provide(guardServices));
+
+      assert.isTrue(Exit.isFailure(yield* switchRef));
+      assert.equal(
+        (yield* driver.execute({
+          operation: "test.currentBranch",
+          cwd,
+          args: ["branch", "--show-current"],
+        })).stdout.trim(),
+        "main",
+      );
+      occupants = [];
+      assert.isTrue(Exit.isSuccess(yield* switchRef));
+      assert.equal(
+        (yield* driver.execute({
+          operation: "test.currentBranch",
+          cwd,
+          args: ["branch", "--show-current"],
+        })).stdout.trim(),
+        "other",
+      );
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        GitWorkflowService.layer.pipe(
+          Layer.provide(
+            VcsDriverRegistry.layer.pipe(
+              Layer.provide(VcsProjectConfig.layer),
+              Layer.provide(VcsProcess.layer),
+            ),
+          ),
+          Layer.provide(Layer.mock(GitManager.GitManager)({})),
+          Layer.provideMerge(GitVcsDriver.layer),
+          Layer.provideMerge(VcsProcess.layer),
+          Layer.provideMerge(
+            ServerConfig.layerTest(process.cwd(), { prefix: "t3-drive-guard-config-" }).pipe(
+              Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+            ),
+          ),
+          Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+        ),
+      ),
+    ),
+  );
+
+  it.effect("blocks a branch switch in a busy linked worktree", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const parent = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-busy-worktree-" });
+      const cwd = path.join(parent, "main");
+      const worktree = path.join(parent, "worktree");
+      yield* fileSystem.makeDirectory(cwd);
+      const workflow = yield* GitWorkflowService.GitWorkflowService;
+      const driver = yield* GitVcsDriver.GitVcsDriver;
+      for (const args of [
+        ["init", "-b", "main"],
+        ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "--allow-empty", "-m", "init"],
+        ["branch", "feature"],
+        ["branch", "other"],
+        ["worktree", "add", worktree, "feature"],
+      ]) {
+        yield* driver.execute({ operation: "test.setupRepo", cwd, args });
+      }
+      const busyThread = {
+        archived: true,
+        id: ThreadId.make("thread-busy-worktree"),
+        title: "busy worktree running",
+        projectId: ProjectId.make("project-busy-worktree"),
+        workspacePath: worktree,
+        activityRunStatus: "running",
+      } as const;
+      let occupants: ReadonlyArray<typeof busyThread> = [busyThread];
+      const guardServices = Layer.mergeAll(
+        Layer.succeed(GitWorkflowService.GitWorkflowService, workflow),
+        Layer.mock(ThreadManagementService.ThreadManagementService)({
+          listWorkspaceOccupants: () => Effect.succeed(occupants),
+        }),
+      );
+      const switchRef = withCheckoutMutationGuard(
+        "GitWorkflowService.switchRef",
+        worktree,
+        (checkoutCwd) => workflow.switchRef({ cwd: checkoutCwd, refName: "other" }),
+      ).pipe(Effect.exit, Effect.provide(guardServices));
+      const currentBranch = () =>
+        driver.execute({
+          operation: "test.currentBranch",
+          cwd: worktree,
+          args: ["branch", "--show-current"],
+        });
+
+      assert.isTrue(Exit.isFailure(yield* switchRef));
+      assert.equal((yield* currentBranch()).stdout.trim(), "feature");
+      occupants = [];
+      assert.isTrue(Exit.isSuccess(yield* switchRef));
+      assert.equal((yield* currentBranch()).stdout.trim(), "other");
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        GitWorkflowService.layer.pipe(
+          Layer.provide(
+            VcsDriverRegistry.layer.pipe(
+              Layer.provide(VcsProjectConfig.layer),
+              Layer.provide(VcsProcess.layer),
+            ),
+          ),
+          Layer.provide(Layer.mock(GitManager.GitManager)({})),
+          Layer.provideMerge(GitVcsDriver.layer),
+          Layer.provideMerge(VcsProcess.layer),
+          Layer.provideMerge(
+            ServerConfig.layerTest(process.cwd(), { prefix: "t3-busy-worktree-config-" }).pipe(
+              Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+            ),
+          ),
+          Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+        ),
+      ),
+    ),
+  );
+
   it.effect.each([false, true])(
     "preserves a tracked file in an active nested repo (alternate case: %s)",
     (alternateCase) =>
@@ -279,8 +448,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       ),
   );
 
-  it.effect.skipIf(!symlinksSupported)(
-    "blocks a real checkout switch across symlink spellings or an unresolved active alias",
+  it.effect(
+    "blocks a real checkout switch across junction spellings or an unresolved active alias",
     () =>
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
@@ -304,9 +473,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
         yield* git(["add", "tracked.txt"]);
         yield* git(["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-m", "other"]);
         yield* git(["checkout", "main"]);
-        yield* fileSystem.symlink(physical, alias);
+        yield* Effect.promise(() => NodeFSP.symlink(physical, alias, "junction"));
         const dangling = path.join(parent, "dangling");
-        yield* fileSystem.symlink(path.join(parent, "missing"), dangling);
+        yield* Effect.promise(() =>
+          NodeFSP.symlink(path.join(parent, "missing"), dangling, "junction"),
+        );
 
         for (const fixture of [
           {
