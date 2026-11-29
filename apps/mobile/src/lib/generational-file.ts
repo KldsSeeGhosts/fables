@@ -182,15 +182,17 @@ export async function loadGenerationalFile(
   };
 
   const fileExists = file.exists;
-  const primary = fileExists ? await read(file, null) : null;
+  let primary = fileExists ? await read(file, null) : null;
   let generation = primary?.description.generation ?? 0;
   const commits: CommitCopy[] = [];
   const cleanup: File[] = [];
   const conflicts: Array<{ name: string; contents: string | null }> = [];
+  const legacyStaged: File[] = [];
   for (const sibling of entries) {
     generation = Math.max(generation, sibling.generation ?? 0);
     if (sibling.kind === "staged") {
-      cleanup.push(sibling.entry);
+      if (sibling.generation === null) legacyStaged.push(sibling.entry);
+      else cleanup.push(sibling.entry);
     } else if (sibling.kind === "preserved") {
       // The working copy is independent of the archive. A temporarily unreadable archive still
       // appears in the conflict alert and keeps its attachments from being swept.
@@ -203,6 +205,26 @@ export async function loadGenerationalFile(
     }
   }
   commits.sort((a, b) => a.generation - b.generation);
+  // Older builds moved their stage over the file, which iOS does by removing the file first.
+  // Killed in between, the stage is the only copy.
+  const legacyCopies: ValidCopy[] = [];
+  for (const entry of legacyStaged) {
+    const copy =
+      fileExists || commits.length > 0 ? null : await read(entry, null).catch(() => undefined);
+    if (copy === undefined) continue;
+    if (copy === null) cleanup.push(entry);
+    else legacyCopies.push(copy);
+  }
+  const legacy = legacyCopies.pop();
+  for (const copy of legacyCopies) {
+    conflicts.push({
+      name: preserveCommit(file, { ...copy, generation: 0 }, FileConstructor),
+      contents: copy.contents,
+    });
+  }
+  if (legacy !== undefined && promoteCommit(file, legacy.entry, legacy.contents, FileConstructor)) {
+    primary = legacy;
+  }
 
   const copies = primary === null ? commits : [primary, ...commits];
   const byFingerprint = new Map<string, ValidCopy | null>();
@@ -225,7 +247,8 @@ export async function loadGenerationalFile(
   }
   const heads = commits.filter((copy) => !superseded.has(copy));
   const selectedCommit = heads.findLast((copy) => primary === null || fromPrimary.has(copy));
-  const active = selectedCommit ?? primary;
+  // An unpromoted legacy copy stays on disk until a write lands, so the next launch still has it.
+  const active = selectedCommit ?? primary ?? legacy ?? null;
   if (active === null && fileExists) throw UNREADABLE;
 
   for (const copy of heads) {

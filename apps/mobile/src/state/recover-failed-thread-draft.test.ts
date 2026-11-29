@@ -1329,6 +1329,57 @@ describe("drafts file shared with older app versions and failing storage", () =>
     expect([...disk.files.entries()]).toEqual([[DRAFTS_URI, before], collision]);
   });
 
+  it("loads an older build's staged save when it died after removing the drafts file", async () => {
+    const legacy = (text: string) =>
+      JSON.stringify({
+        schemaVersion: 1,
+        drafts: { "environment-1:legacy": { text, attachments: [] } },
+      });
+    // An older build's iOS move removed drafts.json and was killed before renaming its stage.
+    const loaded = await relaunch(
+      new Map([[`${DRAFTS_URI}.3.tmp`, legacy("Typed before upgrade")]]),
+      {
+        drain: true,
+      },
+    );
+    expect(loaded.drafts["environment-1:legacy"]?.text).toBe("Typed before upgrade");
+    expect(decode(loaded.files.get(DRAFTS_URI))["environment-1:legacy"]?.text).toBe(
+      "Typed before upgrade",
+    );
+
+    // With the drafts file present, an older build's leftover stage was never installed.
+    const kept = await relaunch(
+      new Map([
+        [DRAFTS_URI, legacy("Installed")],
+        [`${DRAFTS_URI}.4.tmp`, legacy("Never installed")],
+      ]),
+    );
+    expect(kept.drafts["environment-1:legacy"]?.text).toBe("Installed");
+    expect([...kept.files.keys()]).toEqual([DRAFTS_URI]);
+
+    // If installing that stage fails, it still loads and stays on disk for the next launch.
+    const stage = `${DRAFTS_URI}.3.tmp`;
+    const failed = await inRelaunchedProcess(
+      new Map([[stage, legacy("Typed before upgrade")]]),
+      async (fresh) => {
+        const move = vi.spyOn(disk.File.prototype, "moveSync").mockImplementation(() => {
+          throw new Error("rename failed");
+        });
+        try {
+          await fresh.waitForComposerDraftsLoaded();
+        } finally {
+          move.mockRestore();
+        }
+        return {
+          text: fresh.getComposerDraftSnapshot("environment-1:legacy").text,
+          files: new Map(disk.files),
+        };
+      },
+    );
+    expect(failed.text).toBe("Typed before upgrade");
+    expect([...failed.files.keys()]).toEqual([stage]);
+  });
+
   it("reports a cut-short Android copy as failed and leaves nothing of it to load", async () => {
     const message = failedMessage("android-torn-copy");
     const { sourceKey, targetKey } = keysOf(message);
