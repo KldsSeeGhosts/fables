@@ -619,14 +619,16 @@ const make = Effect.gen(function* () {
   );
 
   const claimChorusDeliveryAttempt = Effect.fn("CaptainStore.claimChorusDeliveryAttempt")(
-    function* (requestId: string) {
+    function* (requestId: string, explicitRetry: boolean) {
       const now = yield* DateTime.now;
+      const recent = DateTime.formatIso(DateTime.subtract(now, chorusConfirmationWindow));
       const [claim] = yield* sql<{ readonly attempts: number }>`
         UPDATE chorus_delivery_intents SET attempts = attempts + 1,
           attempt_lease_until = ${DateTime.formatIso(DateTime.add(now, { seconds: 10 }))},
           revision = revision + (attempts = 0)
         WHERE request_id = ${requestId} AND settled_at IS NULL AND message_id IS NULL
           AND tracking_expired = 0 AND attempt_lease_until <= ${DateTime.formatIso(now)}
+          AND (attempts = 0 OR ${explicitRetry ? 1 : 0} = 1 OR sent_at > ${recent})
         RETURNING attempts
       `;
       return claim?.attempts;
@@ -715,15 +717,8 @@ const make = Effect.gen(function* () {
   ) {
     const now = yield* DateTime.now;
     const checkedAt = DateTime.formatIso(now);
-    if (update === null) {
-      yield* sql`
-        UPDATE chorus_delivery_intents SET checked_at = ${checkedAt}, status_unavailable = 1,
-          revision = revision + (status_unavailable = 0 AND message_id IS NOT NULL)
-        WHERE request_id = ${requestId} AND settled_at IS NULL
-      `;
-      return;
-    }
-    yield* sql`
+    if (update !== null) {
+      const [checked] = yield* sql`
       UPDATE chorus_delivery_intents SET
         checked_at = ${checkedAt}, last_confirmed_at = ${checkedAt}, status_unavailable = 0,
         revision = revision + (message_id IS NULL OR status IS NOT ${update.status}
@@ -738,6 +733,14 @@ const make = Effect.gen(function* () {
       WHERE request_id = ${requestId} AND settled_at IS NULL
         AND (message_id IS NULL OR message_id = ${update.messageId})
         AND (${acceptance === undefined ? 1 : 0} = 1 OR message_id IS NULL)
+      RETURNING request_id
+    `;
+      if (checked !== undefined || acceptance !== undefined) return;
+    }
+    yield* sql`
+      UPDATE chorus_delivery_intents SET checked_at = ${checkedAt}, status_unavailable = 1,
+        revision = revision + (status_unavailable = 0 AND message_id IS NOT NULL)
+      WHERE request_id = ${requestId} AND settled_at IS NULL
     `;
   }, Effect.catch(captainUnavailable));
 

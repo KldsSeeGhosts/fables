@@ -185,7 +185,10 @@ export const send = Effect.fn("RemoteChorusRoutes.send")(function* (
 
   const latest = yield* Effect.uninterruptibleMask((restore) =>
     Effect.gen(function* () {
-      const attempts = yield* store.claimChorusDeliveryAttempt(intent.requestId);
+      const attempts = yield* store.claimChorusDeliveryAttempt(
+        intent.requestId,
+        input.requestId !== undefined || input.clientRequestId !== undefined,
+      );
       if (attempts !== undefined) {
         const delivery = yield* restore(
           peer
