@@ -41,7 +41,7 @@ export class GitWorkflowService extends Context.Service<
   {
     readonly repositoryRoot: (
       cwd: string,
-      options?: { readonly bypassCache?: boolean },
+      options?: { readonly bypassCache?: boolean; readonly strictWorkTreeProbe?: boolean },
     ) => Effect.Effect<string | null, GitManagerServiceError>;
     readonly hasCommit: (input: {
       readonly cwd: string;

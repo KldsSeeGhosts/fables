@@ -22,6 +22,11 @@ export interface VcsDriverResolveInput {
   readonly requestedKind?: VcsDriverKind | "auto";
 }
 
+type VcsDriverDetectionOptions = {
+  readonly bypassCache?: boolean;
+  readonly strictWorkTreeProbe?: boolean;
+};
+
 export interface VcsDriverHandle {
   readonly kind: VcsDriverKind;
   readonly repository: VcsRepositoryIdentity;
@@ -34,11 +39,11 @@ export class VcsDriverRegistry extends Context.Service<
     readonly get: (kind: VcsDriverKind) => Effect.Effect<VcsDriver.VcsDriver["Service"], VcsError>;
     readonly detect: (
       input: VcsDriverResolveInput,
-      options?: { readonly bypassCache?: boolean },
+      options?: VcsDriverDetectionOptions,
     ) => Effect.Effect<VcsDriverHandle | null, VcsError>;
     readonly resolve: (
       input: VcsDriverResolveInput,
-      options?: { readonly bypassCache?: boolean },
+      options?: VcsDriverDetectionOptions,
     ) => Effect.Effect<VcsDriverHandle, VcsError>;
   }
 >()("t3/vcs/VcsDriverRegistry") {}
@@ -88,13 +93,14 @@ export const make = Effect.gen(function* () {
     kind: VcsDriverKind,
     driver: VcsDriver.VcsDriver["Service"],
     cwd: string,
+    strictWorkTreeProbe: boolean,
   ) {
     // Status, review and source control show a repository Git cannot read as none at all.
-    // Checkpoints need the failure, so CheckpointStore asks the driver directly.
+    // Checkpoints and checkout mutation guards need the failure instead.
     const repository = yield* driver.detectRepository(cwd).pipe(
       Effect.catchTags({
         VcsProcessExitError: (error) =>
-          error.operation === GitVcsDriver.WORK_TREE_PROBE_OPERATION
+          !strictWorkTreeProbe && error.operation === GitVcsDriver.WORK_TREE_PROBE_OPERATION
             ? Effect.succeed(null)
             : Effect.fail(error),
       }),
@@ -109,18 +115,21 @@ export const make = Effect.gen(function* () {
     } satisfies VcsDriverHandle;
   });
 
-  const detectResolvedKind = Effect.fn("VcsDriverRegistry.detectResolvedKind")(function* (input: {
-    readonly cwd: string;
-    readonly requestedKind: VcsDriverKind | "auto";
-  }) {
+  const detectResolvedKind = Effect.fn("VcsDriverRegistry.detectResolvedKind")(function* (
+    input: {
+      readonly cwd: string;
+      readonly requestedKind: VcsDriverKind | "auto";
+    },
+    strictWorkTreeProbe = false,
+  ) {
     const requestedKind = input.requestedKind;
 
     if (requestedKind !== "auto" && requestedKind !== "unknown") {
       const driver = yield* get(requestedKind);
-      return yield* detectWithDriver(requestedKind, driver, input.cwd);
+      return yield* detectWithDriver(requestedKind, driver, input.cwd, strictWorkTreeProbe);
     }
 
-    return yield* detectWithDriver("git", git, input.cwd);
+    return yield* detectWithDriver("git", git, input.cwd, strictWorkTreeProbe);
   });
 
   // Symlinks can put cwd outside root; then inspect cwd alone.
@@ -171,15 +180,16 @@ export const make = Effect.gen(function* () {
 
   const detectUncached = Effect.fn("VcsDriverRegistry.detectUncached")(function* (
     input: VcsDriverResolveInput,
+    strictWorkTreeProbe = false,
   ) {
     const requestedKind = yield* projectConfig.resolveKind(input);
-    return yield* detectResolvedKind({ cwd: input.cwd, requestedKind });
+    return yield* detectResolvedKind({ cwd: input.cwd, requestedKind }, strictWorkTreeProbe);
   });
 
   const detect: VcsDriverRegistry["Service"]["detect"] = Effect.fn("VcsDriverRegistry.detect")(
     function* (input, options) {
-      if (options?.bypassCache === true) {
-        return yield* detectUncached(input);
+      if (options?.bypassCache === true || options?.strictWorkTreeProbe === true) {
+        return yield* detectUncached(input, options?.strictWorkTreeProbe === true);
       }
       const requestedKind = yield* projectConfig.resolveKind(input);
       const key = detectionCacheKey({ cwd: input.cwd, requestedKind });

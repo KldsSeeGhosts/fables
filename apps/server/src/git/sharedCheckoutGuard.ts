@@ -146,20 +146,21 @@ const assertCheckoutIdleWithRoot = Effect.fn("sharedCheckoutGuard.assertCheckout
     );
     const projectIds = new Set<ProjectId>();
     if (localOccupantProjectIds.size > 0) {
-      const projects = yield* projectService.snapshot.pipe(
-        Effect.map((snapshot) =>
-          snapshot.projects.filter((project) => localOccupantProjectIds.has(project.id)),
-        ),
-        Effect.mapError((cause) =>
-          checkoutInspectionError({
-            operation,
-            cwd,
-            detail:
-              "Failed to inspect project workspaces before changing the checkout; the checkout was not changed.",
-            cause,
-          }),
-        ),
-      );
+      const projects = yield* projectService
+        .listShells({
+          projectIds: [...localOccupantProjectIds],
+        })
+        .pipe(
+          Effect.mapError((cause) =>
+            checkoutInspectionError({
+              operation,
+              cwd,
+              detail:
+                "Failed to inspect project workspaces before changing the checkout; the checkout was not changed.",
+              cause,
+            }),
+          ),
+        );
       const projectEntries = yield* Effect.forEach(
         projects,
         (project) =>
@@ -195,31 +196,37 @@ const assertCheckoutIdleWithRoot = Effect.fn("sharedCheckoutGuard.assertCheckout
       const nestedRoots = yield* Effect.forEach(
         nestedWorkspaceRoots,
         (workspaceRoot) =>
-          gitWorkflow.repositoryRoot(workspaceRoot).pipe(
-            Effect.mapError((cause) =>
-              checkoutInspectionError({
-                operation,
-                cwd,
-                detail:
-                  "Failed to inspect a nested project repository before changing the checkout; the checkout was not changed.",
-                cause,
-              }),
-            ),
-            Effect.flatMap((projectRoot) =>
-              projectRoot === null
-                ? Effect.succeed([workspaceRoot, false] as const)
-                : canonicalizeHostPath(fileSystem, path, projectRoot).pipe(
-                    Effect.map(
-                      (canonicalProjectRoot) =>
-                        [
-                          workspaceRoot,
-                          canonicalRoot !== null &&
-                            hostPathsEqual(path, canonicalProjectRoot, canonicalRoot),
-                        ] as const,
+          gitWorkflow
+            .repositoryRoot(workspaceRoot, {
+              bypassCache: true,
+              strictWorkTreeProbe: true,
+            })
+            .pipe(
+              Effect.mapError((cause) =>
+                checkoutInspectionError({
+                  operation,
+                  cwd,
+                  detail:
+                    "Failed to inspect a nested project repository before changing the checkout; the checkout was not changed.",
+                  cause,
+                }),
+              ),
+              Effect.flatMap((projectRoot) =>
+                // Null is not positive proof of a separate checkout; the path is inside the outer one.
+                projectRoot === null
+                  ? Effect.succeed([workspaceRoot, true] as const)
+                  : canonicalizeHostPath(fileSystem, path, projectRoot).pipe(
+                      Effect.map(
+                        (canonicalProjectRoot) =>
+                          [
+                            workspaceRoot,
+                            canonicalRoot !== null &&
+                              hostPathsEqual(path, canonicalProjectRoot, canonicalRoot),
+                          ] as const,
+                      ),
                     ),
-                  ),
+              ),
             ),
-          ),
         { concurrency: CHECKOUT_INSPECTION_CONCURRENCY },
       );
       for (const { project, canonicalWorkspaceRoot } of nestedCandidates) {
