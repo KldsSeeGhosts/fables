@@ -331,6 +331,7 @@ await Effect.runPromise(
                   url: destination.origin,
                   token: linkToken,
                   capabilities: destination.descriptor.capabilities,
+                  descriptor: destination.descriptor,
                 }),
               recordOutcome: () => Effect.void,
               recordExpiry: () => Effect.void,
