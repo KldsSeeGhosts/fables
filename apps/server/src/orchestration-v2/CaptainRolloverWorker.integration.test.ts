@@ -761,6 +761,12 @@ it.effect("lets user messages bypass a full-NOTES handoff while autonomous work 
               (records) => records.runs.find((run) => run.userMessageId === messageId)?.status,
             ),
           );
+      const runOf = (messageId: MessageId) =>
+        projections
+          .getThreadRecords(threadId, ["runs"])
+          .pipe(
+            Effect.map((records) => records.runs.find((run) => run.userMessageId === messageId)),
+          );
       const autonomous = {
         type: "message.dispatch",
         commandId: CommandId.make("held-autonomous-send"),
@@ -805,6 +811,17 @@ it.effect("lets user messages bypass a full-NOTES handoff while autonomous work 
       assert.equal(yield* statusOf(user.messageId), "starting");
       assert.equal(yield* statusOf(autonomous.messageId), "queued");
       assert.equal(yield* statusOf(retry.messageId), "queued");
+      const started = yield* runOf(user.messageId);
+      assert.isDefined(started);
+      const agentSteer = {
+        ...autonomous,
+        commandId: CommandId.make("held-agent-steer-send"),
+        messageId: MessageId.make("held-agent-steer-message"),
+        dispatchMode: { type: "steer_active", targetRunId: started!.id },
+      } as const;
+      yield* orchestrator.dispatch(agentSteer);
+      assert.include(yield* runOf(agentSteer.messageId), { status: "queued" });
+      assert.isUndefined((yield* runOf(agentSteer.messageId))?.steerWhenReadyRunId);
 
       const followUp = {
         type: "message.dispatch",
@@ -819,10 +836,15 @@ it.effect("lets user messages bypass a full-NOTES handoff while autonomous work 
       } as const;
       yield* orchestrator.dispatch(followUp);
       assert.equal(yield* statusOf(followUp.messageId), "queued");
-      const started = (yield* projections.getThreadRecords(threadId, ["runs"])).runs.find(
-        (run) => run.userMessageId === user.messageId,
-      );
-      assert.isDefined(started);
+      const followUpRun = yield* runOf(followUp.messageId);
+      assert.isDefined(followUpRun);
+      const laterFollowUp = {
+        ...followUp,
+        commandId: CommandId.make("user-bypass-later-follow-up-send"),
+        messageId: MessageId.make("user-bypass-later-follow-up-message"),
+        creationSource: "mobile",
+      } as const;
+      yield* orchestrator.dispatch(laterFollowUp);
       yield* sink.write({
         events: [
           {
@@ -832,12 +854,22 @@ it.effect("lets user messages bypass a full-NOTES handoff while autonomous work 
             occurredAt: at(20),
             payload: { ...started!, status: "completed", startedAt: at(19), completedAt: at(20) },
           },
+          {
+            id: EventId.make("user-bypass-missing-queued-root"),
+            type: "run.updated",
+            threadId,
+            occurredAt: at(20),
+            payload: { ...followUpRun!, rootNodeId: null },
+          },
         ],
       });
       yield* orchestrator.resumeCaptainQueue(threadId);
-      assert.equal(yield* statusOf(followUp.messageId), "starting");
+      assert.equal(yield* statusOf(followUp.messageId), "failed");
+      yield* orchestrator.resumeCaptainQueue(threadId);
+      assert.equal(yield* statusOf(laterFollowUp.messageId), "starting");
       assert.equal(yield* statusOf(autonomous.messageId), "queued");
       assert.equal(yield* statusOf(retry.messageId), "queued");
+      assert.equal(yield* statusOf(agentSteer.messageId), "queued");
     }).pipe(Effect.provide(fixture.base));
   }),
 );
