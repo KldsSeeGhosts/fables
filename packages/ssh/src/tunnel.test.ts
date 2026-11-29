@@ -1391,7 +1391,7 @@ server.listen(Number(flag("--port") ?? 0), "127.0.0.1", () => {
     fs.mkdirSync(path.join(base, "userdata"), { recursive: true });
     fs.writeFileSync(
       path.join(base, "userdata", "server-runtime.json"),
-      JSON.stringify({ version: 1, pid: process.pid, port, origin: "http://127.0.0.1:" + port }),
+      JSON.stringify({ version: 1, pid: process.pid, port, origin: "http://127.0.0.1:" + port, sshManaged: process.env.T3CODE_SSH_MANAGED }),
     );
   }
   console.log(port);
@@ -1570,6 +1570,8 @@ server.listen(Number(flag("--port") ?? 0), "127.0.0.1", () => {
       assert.equal((yield* launch(target, fakeServer)).remoteServerKind, "managed");
       const originalPid = yield* runtimePid;
       launchedPids.push(originalPid);
+      const runtime = yield* fs.readFileString(`${home}/.t3/userdata/server-runtime.json`);
+      assert.equal(JSON.parse(runtime).sshManaged, "1");
 
       // Another desktop on another version shares the server; it must not take it over.
       const otherDesktop = yield* launch(
