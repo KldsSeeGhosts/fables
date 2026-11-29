@@ -191,6 +191,7 @@ type ChorusDeliveryFailureState = "blocked" | "rejected";
 
 export interface ChorusDeliveryIntent {
   readonly requestId: string;
+  readonly sourceEnvironmentId: EnvironmentId;
   readonly environmentId: EnvironmentId;
   readonly duetId: CaptainId;
   readonly fingerprint: string;
@@ -234,6 +235,7 @@ const make = Effect.gen(function* () {
   const transact = sql.withTransaction;
   const chorusDeliveryFields = sql`
     intent.request_id AS requestId, intent.environment_id AS environmentId, intent.duet_id AS duetId,
+    intent.source_environment_id AS sourceEnvironmentId,
     intent.fingerprint, intent.sent_at AS sentAt, intent.attempts,
     intent.tracking_expired AS trackingExpired, intent.failure_state AS failureState,
     intent.failure_code AS failureCode, intent.failure_message AS failureMessage,
@@ -556,8 +558,8 @@ const make = Effect.gen(function* () {
           message: "The Chorus conversation changed before the route could be saved.",
         });
       }
-      const [existing] = yield* sql<ChorusDeliveryIntent & { sourceEnvironmentId: EnvironmentId }>`
-        SELECT ${chorusDeliveryFields}, intent.source_environment_id AS sourceEnvironmentId
+      const [existing] = yield* sql<ChorusDeliveryIntent>`
+        SELECT ${chorusDeliveryFields}
         FROM chorus_delivery_intents AS intent
         WHERE intent.source_captain_id = ${input.sourceCaptainId}
           AND (intent.request_id = ${input.retryRequestId ?? input.clientRequestId ?? null}
@@ -569,7 +571,8 @@ const make = Effect.gen(function* () {
         if (existing.sourceEnvironmentId !== input.sourceEnvironmentId) {
           return yield* new CaptainError({
             code: "conflict",
-            message: "This route belongs to a different sending environment.",
+            message:
+              "This route belongs to a different sending environment. Check its receipt with duet_route_status.",
           });
         }
         if (existing.fingerprint !== input.fingerprint) {
@@ -589,13 +592,21 @@ const make = Effect.gen(function* () {
       const [matching] = yield* sql<ChorusDeliveryIntent>`
         SELECT ${chorusDeliveryFields} FROM chorus_delivery_intents AS intent
         WHERE intent.source_captain_id = ${input.sourceCaptainId}
-          AND intent.source_environment_id = ${input.sourceEnvironmentId}
           AND intent.fingerprint = ${input.fingerprint} AND intent.settled_at IS NULL
-          AND (${input.retryKey} IS NULL OR intent.message_id IS NULL)
-        ORDER BY intent.message_id IS NULL DESC, intent.sent_at DESC, intent.request_id
+          AND (${input.retryKey} IS NULL OR intent.message_id IS NULL
+            OR intent.source_environment_id <> ${input.sourceEnvironmentId})
+        ORDER BY intent.source_environment_id <> ${input.sourceEnvironmentId} DESC,
+          intent.message_id IS NULL DESC, intent.sent_at DESC, intent.request_id
         LIMIT 1
       `;
       if (matching !== undefined) {
+        // A restore gets a new receipt namespace. Resending here could dispatch the same work twice.
+        if (matching.sourceEnvironmentId !== input.sourceEnvironmentId) {
+          return yield* new CaptainError({
+            code: "conflict",
+            message: `An identical route from the previous environment is still open. Check requestId ${matching.requestId} with duet_route_status.`,
+          });
+        }
         if (input.retryKey !== null) {
           return yield* new CaptainError({
             code: "conflict",
@@ -659,11 +670,10 @@ const make = Effect.gen(function* () {
   );
 
   const findChorusDeliveryIntents = Effect.fn("CaptainStore.findChorusDeliveryIntents")(
-    function* (sourceCaptainId: CaptainId, sourceEnvironmentId: EnvironmentId, requestId?: string) {
+    function* (sourceCaptainId: CaptainId, requestId?: string) {
       return yield* sql<ChorusDeliveryIntent>`
         SELECT ${chorusDeliveryFields} FROM chorus_delivery_intents AS intent
         WHERE intent.source_captain_id = ${sourceCaptainId}
-          AND intent.source_environment_id = ${sourceEnvironmentId}
           AND ${
             requestId === undefined
               ? sql`intent.settled_at IS NULL AND intent.message_id IS NULL`
@@ -685,6 +695,7 @@ const make = Effect.gen(function* () {
         DateTime.subtract(now, chorusTrackingWindow),
       );
       const slowCheckBefore = DateTime.formatIso(DateTime.subtract(now, chorusSlowCheckInterval));
+      // A restored standby archives its Chorus but still needs to read receipts.
       return yield* sql<{
         readonly requestId: string;
         readonly environmentId: EnvironmentId;
@@ -696,7 +707,7 @@ const make = Effect.gen(function* () {
           intent.source_environment_id AS sourceEnvironmentId,
           source.primary_thread_id AS sourceThreadId, source.name AS sourceName
         FROM chorus_delivery_intents AS intent
-        JOIN captains AS source ON source.id = intent.source_captain_id AND source.archived_at IS NULL
+        JOIN captains AS source ON source.id = intent.source_captain_id
         WHERE intent.settled_at IS NULL AND intent.tracking_expired = 0 AND intent.attempts > 0
           AND ((intent.message_id IS NULL AND intent.sent_at > ${confirmationFrequentBefore})
             OR (intent.message_id IS NOT NULL AND intent.sent_at > ${trackingFrequentBefore})

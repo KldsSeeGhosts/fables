@@ -1336,6 +1336,21 @@ it.effect(
         return accepted;
       }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(sender, forwarding)));
 
+      const restoredScope = { ...scope, environmentId: EnvironmentId.make("restored-chorus") };
+      yield* Effect.gen(function* () {
+        for (const retry of [
+          { ...request, requestId },
+          { ...request, clientRequestId: "new-key-after-restore" },
+          request,
+        ]) {
+          const failure = yield* Effect.flip(
+            RemoteChorusRoutes.send(restoredScope, source, environmentId, retry),
+          );
+          assert.equal(failure.code, "invalid_request");
+        }
+        assert.equal(deliveryCalls, 1);
+      }).pipe(Effect.provide(Layer.mergeAll(sender, forwarding), { local: true }));
+
       const peer = Layer.mock(PeerMcpClient.PeerMcpClient)({
         call: (input) =>
           Effect.gen(function* () {
@@ -1417,6 +1432,18 @@ it.effect(
         assert.equal(recovered.messageId, receipt.messageId);
         assert.equal(recovered.status, receipt.status);
         assert.isNotNull(recovered.lastConfirmedAt);
+        const { routes } = yield* RemoteChorusRoutes.status(
+          restoredScope,
+          rolledSource.id,
+          requestId,
+          yield* PeerForwarding.PeerForwarding,
+        );
+        assert.include(routes[0], {
+          requestId,
+          messageId: receipt.messageId,
+          runId: receipt.runId,
+        });
+        assert.equal(deliveryCalls, 2);
       }).pipe(Effect.provide(reopened, { local: true }));
 
       yield* Effect.gen(function* () {
