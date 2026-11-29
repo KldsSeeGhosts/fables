@@ -250,7 +250,7 @@ function makeDatabase() {
   const schemaVersions = new Map<string, number>();
   const removed: Array<string> = [];
   const pins = new Map<string, boolean>();
-  const evictedThreadIds: Array<string> = [];
+  const evictedThreads: Array<MobileDatabase.EvictedThreadCache> = [];
   const database = MobileDatabase.MobileDatabase.of({
     loadCache: (environmentId, kind, cacheKey) =>
       Effect.succeed(Option.fromUndefinedOr(values.get(cacheId(environmentId, kind, cacheKey)))),
@@ -260,26 +260,26 @@ function makeDatabase() {
           .filter(([key]) => key.split(":")[1] === kind)
           .map(([, payload]) => payload),
       ),
-    saveCache: (environmentId, kind, cacheKey, schemaVersion, payload) =>
+    saveCache: (environmentId, kind, cacheKey, schemaVersion, payload, updates = []) =>
       Effect.sync(() => {
         const id = cacheId(environmentId, kind, cacheKey);
         values.set(id, payload);
         schemaVersions.set(id, schemaVersion);
-        if (kind === "thread") {
-          for (const threadId of evictedThreadIds) {
-            values.delete(cacheId(environmentId, "thread", threadId));
-          }
-        }
-      }).pipe(Effect.as(kind === "thread" ? [...evictedThreadIds] : [])),
-    syncThreadCachePins: (environmentId, updates) =>
-      Effect.sync(() => {
         for (const pin of updates) pins.set(`${environmentId}:${pin.threadId}`, pin.pinned);
+        if (kind !== "thread") return [];
+        for (const entry of evictedThreads) {
+          values.delete(cacheId(entry.environment_id, "thread", entry.cache_key));
+        }
+        return evictedThreads.splice(0);
       }),
-    removeCache: (environmentId, kind, cacheKey) =>
+    retainThreadCache: () => Effect.void,
+    sweepThreadCache: Effect.succeed([]),
+    removeCache: (environmentId, kind, cacheKey, removeThreadPin) =>
       Effect.sync(() => {
         const id = cacheId(environmentId, kind, cacheKey);
         removed.push(id);
         values.delete(id);
+        if (removeThreadPin) pins.delete(`${environmentId}:${cacheKey}`);
       }),
     clearCacheKind: (environmentId, kind) =>
       Effect.sync(() => {
@@ -298,7 +298,7 @@ function makeDatabase() {
     loadPreferencesJson: Effect.succeedNone,
     savePreferencesJson: () => Effect.void,
   });
-  return { database, evictedThreadIds, pins, removed, schemaVersions, values };
+  return { database, evictedThreads, pins, removed, schemaVersions, values };
 }
 
 describe("mobile SQLite environment cache store", () => {
@@ -357,7 +357,7 @@ describe("mobile SQLite environment cache store", () => {
       yield* store.saveThread(ENVIRONMENT_ID, pinnedSnapshot);
       expect(memory.pins.get(pinKey)).toBe(true);
       yield* store.removeThread(ENVIRONMENT_ID, THREAD_ID);
-      expect(memory.pins.get(pinKey)).toBe(false);
+      expect(memory.pins.has(pinKey)).toBe(false);
     }),
   );
 
@@ -726,11 +726,12 @@ describe("mobile SQLite environment cache store", () => {
       );
       const id = cacheId(ENVIRONMENT_ID, "thread", THREAD_ID);
       const otherThreadId = ThreadId.make("thread-2");
+      const otherEnvironment = EnvironmentId.make("other-environment");
       const older = yield* store
         .saveThread(ENVIRONMENT_ID, threadSnapshotWithManyItems(1))
         .pipe(Effect.forkChild({ startImmediately: true }));
-      memory.evictedThreadIds.push(THREAD_ID);
-      yield* store.saveThread(ENVIRONMENT_ID, {
+      memory.evictedThreads.push({ environment_id: ENVIRONMENT_ID, cache_key: THREAD_ID });
+      yield* store.saveThread(otherEnvironment, {
         ...THREAD_SNAPSHOT,
         projection: {
           ...THREAD_SNAPSHOT.projection,
