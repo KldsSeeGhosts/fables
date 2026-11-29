@@ -57,11 +57,8 @@ vi.mock("../native/T3ComposerEditor", () => import("../native/T3ComposerEditor.n
 vi.mock("react-native", () => ({
   Platform: { OS: "android" },
   StyleSheet: { flatten: (style: unknown) => style },
+  View: ({ children }: { children?: ReactNode }) => children,
 }));
-vi.mock("expo-paste-input", () => ({
-  TextInputWrapper: ({ children }: { children?: ReactNode }) => children,
-}));
-vi.mock("../lib/useNativePaste", () => ({ useNativePaste: () => undefined }));
 vi.mock("../features/settings/appearance/AppearancePreferencesProvider", () => ({
   useAppearancePreferences: () => ({ systemColorsActive: false }),
 }));

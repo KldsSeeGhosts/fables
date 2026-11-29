@@ -88,11 +88,16 @@ vi.mock("expo", () => ({ requireNativeView: () => NativeView }));
 vi.mock("react-native", () => ({
   Platform: { OS: "android" },
   StyleSheet: { flatten: (style: unknown) => style },
+  View: ({ children }: { children?: ReactNode }) => children,
 }));
+// Its Android view takes over the nested editor's image paste with unstamped events.
+const pasteWrapper = vi.hoisted(() => ({ rendered: 0 }));
 vi.mock("expo-paste-input", () => ({
-  TextInputWrapper: ({ children }: { children?: ReactNode }) => children,
+  TextInputWrapper: ({ children }: { children?: ReactNode }) => {
+    pasteWrapper.rendered += 1;
+    return children;
+  },
 }));
-vi.mock("../lib/useNativePaste", () => ({ useNativePaste: () => undefined }));
 vi.mock("../features/settings/appearance/AppearancePreferencesProvider", () => ({
   useAppearancePreferences: () => ({ systemColorsActive: false }),
 }));
@@ -239,6 +244,39 @@ it("accepts only current image pastes after a retained editor switches drafts", 
   });
 
   expect(onPasteImages.mock.calls).toEqual([[["content://images/new"]]]);
+});
+
+it("receives keyboard, clipboard, and drop images only through the stamped editor event", async () => {
+  const onPasteImages = vi.fn<OnPasteImages>();
+  await using _screen = await renderComposer({ onPasteImages });
+  expect(pasteWrapper.rendered).toBe(0);
+
+  // Captured when the keyboard committed it, before a send reset the draft.
+  const staleKeyboardImage = {
+    uris: ["file:///cache/t3-composer-paste/old.gif"],
+    resetGeneration: native.resetGeneration,
+  };
+  await act(async () => drafts.reset(""));
+  const freshKeyboardImage = {
+    uris: ["file:///cache/t3-composer-paste/new.gif"],
+    resetGeneration: native.resetGeneration,
+  };
+  await act(async () => {
+    native.props!.onComposerPasteImages({ nativeEvent: staleKeyboardImage });
+    native.props!.onComposerPasteImages({ nativeEvent: freshKeyboardImage });
+  });
+
+  // A reset JavaScript started but the editor has not applied yet still owns later input.
+  const beforeApply = {
+    uris: ["content://images/drop.png"],
+    resetGeneration: native.resetGeneration,
+  };
+  await act(async () => {
+    drafts.reset("next");
+    native.props!.onComposerPasteImages({ nativeEvent: beforeApply });
+  });
+
+  expect(onPasteImages.mock.calls).toEqual([[["file:///cache/t3-composer-paste/new.gif"]]]);
 });
 
 it("still applies resets from an editor built before Android stamped them", async () => {

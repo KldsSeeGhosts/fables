@@ -15,6 +15,9 @@ import android.view.View
 import android.view.KeyEvent
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputContentInfo
+import java.io.ByteArrayInputStream
+import java.io.File
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,6 +30,7 @@ import org.robolectric.shadows.DragEventBuilder
 import org.robolectric.shadows.ShadowContentResolver
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -425,6 +429,73 @@ class ComposerPasteTest {
 
     assertTrue(target.onDragEvent(dragEvent(ClipData.newPlainText("text", "hello"))))
     assertEquals("beforehello", target.text.toString())
+  }
+
+  private fun keyboardImage(name: String, bytes: ByteArray): InputContentInfo {
+    val uri = Uri.parse("content://keyboard/$name")
+    shadowOf(context.contentResolver).registerInputStream(uri, ByteArrayInputStream(bytes))
+    return InputContentInfo(uri, ClipDescription("sticker", arrayOf("image/gif")), null)
+  }
+
+  @Test
+  fun keyboardAdvertisesImageInsertion() {
+    val outAttrs = EditorInfo()
+    editor.onCreateInputConnection(outAttrs)
+    assertEquals(listOf("image/*"), outAttrs.contentMimeTypes?.toList())
+  }
+
+  @Test
+  fun keyboardImageIsCopiedForJavaScriptAndAttachedOnce() {
+    val bytes = byteArrayOf(0x47, 0x49, 0x46, 0x38)
+    editor.setText("before")
+    val received = mutableListOf<List<String>>()
+    editor.pasteImagesListener = { received.add(it) }
+    val connection = editor.onCreateInputConnection(EditorInfo())!!
+
+    assertTrue(connection.commitContent(keyboardImage("sticker", bytes), 0, null))
+    val uri = Uri.parse(received.single().single())
+    assertEquals("file", uri.scheme)
+    val copy = File(requireNotNull(uri.path))
+    assertEquals(File(context.cacheDir, "t3-composer-paste"), copy.parentFile)
+    assertTrue(copy.name.endsWith(".gif"))
+    assertTrue(bytes.contentEquals(copy.readBytes()))
+    assertEquals("before", editor.text.toString())
+  }
+
+  @Test
+  fun lockedComposerDeclinesKeyboardImages() {
+    editor.readOnly = true
+    editor.pasteImagesListener = { error("A locked composer must not receive images") }
+    val connection = editor.onCreateInputConnection(EditorInfo())!!
+
+    assertFalse(connection.commitContent(keyboardImage("locked", byteArrayOf(1)), 0, null))
+  }
+
+  @Test
+  fun unreadableKeyboardImageIsDeclined() {
+    editor.pasteImagesListener = { error("An unreadable image must not attach") }
+    val connection = editor.onCreateInputConnection(EditorInfo())!!
+    val missing = InputContentInfo(
+      Uri.parse("content://keyboard/missing"),
+      ClipDescription("sticker", arrayOf("image/png")),
+      null
+    )
+
+    assertFalse(connection.commitContent(missing, 0, null))
+  }
+
+  @Test
+  @Config(sdk = [24, 36])
+  fun clipboardImagePasteAttachesOnceWithoutInsertingUriText() {
+    clipboard.setPrimaryClip(imageClip("copied.png"))
+    editor.setText("before")
+    editor.setSelection(editor.length())
+    val received = mutableListOf<List<String>>()
+    editor.pasteImagesListener = { received.add(it) }
+
+    assertTrue(editor.onTextContextMenuItem(android.R.id.paste))
+    assertEquals(listOf(listOf("content://images/copied.png")), received)
+    assertEquals("before", editor.text.toString())
   }
 
   private class DropImageProvider : ContentProvider() {

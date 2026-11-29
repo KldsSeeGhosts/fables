@@ -2,12 +2,14 @@ package expo.modules.t3composereditor
 
 import android.app.Activity
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Build
 import android.text.Editable
 import android.text.InputType
@@ -19,6 +21,7 @@ import android.text.TextWatcher
 import android.text.method.Touch
 import android.text.style.ReplacementSpan
 import android.util.TypedValue
+import android.view.ContentInfo
 import android.view.DragEvent
 import android.view.Gravity
 import android.view.GestureDetector
@@ -40,6 +43,8 @@ import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
 import org.json.JSONObject
+import java.io.File
+import java.util.UUID
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -628,6 +633,8 @@ private fun parseTokens(value: String): List<ComposerToken> = try {
   emptyList()
 }
 
+private const val PASTED_IMAGE_DIRECTORY = "t3-composer-paste"
+
 internal class SelectionAwareEditText(
   context: Context,
   private val currentActivity: () -> Activity? = { context as? Activity }
@@ -647,8 +654,59 @@ internal class SelectionAwareEditText(
   private var touchDownScrollY = 0
   private var touchDownCaret = -1
 
+  init {
+    // Keyboards insert images with commitContent, which needs a receiver that declares image types.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      setOnReceiveContentListener(arrayOf("image/*")) { _, payload -> receiveImages(payload) }
+    }
+  }
+
   // Keeps autofill services such as SMS verification codes from writing into the draft.
   override fun getAutofillType(): Int = View.AUTOFILL_TYPE_NONE
+
+  @RequiresApi(Build.VERSION_CODES.S)
+  private fun receiveImages(payload: ContentInfo): ContentInfo? {
+    val listener = pasteImagesListener
+    if (readOnly || !isEnabled || listener == null) return payload
+    val description = payload.clip.description
+    val split = payload.partition { item -> item.uri?.let { imageType(it, description) } != null }
+    val images = split.first?.clip ?: return payload
+    // The sender's read grant can end when this returns, so copy before JavaScript reads it.
+    val uris = (0 until images.itemCount).mapNotNull { index ->
+      val uri = images.getItemAt(index).uri
+      imageType(uri, description)?.let { copyReceivedImage(uri, it) }
+    }
+    if (uris.isEmpty()) return payload
+    listener(uris)
+    return split.second
+  }
+
+  private fun imageType(uri: Uri, description: ClipDescription): String? {
+    val type = try {
+      context.contentResolver.getType(uri)
+    } catch (_: SecurityException) {
+      null
+    } ?: description.takeIf { it.mimeTypeCount == 1 }?.getMimeType(0)
+    return type?.takeIf { it.startsWith("image/") }
+  }
+
+  // Same directory as iOS: JavaScript deletes files there once it has converted them.
+  private fun copyReceivedImage(uri: Uri, type: String): String? {
+    val extension = type.substringAfter('/').substringBefore('+').substringBefore(';')
+      .let { if (it == "jpeg") "jpg" else it }
+      .filter(Char::isLetterOrDigit)
+      .ifEmpty { "img" }
+    val file = File(File(context.cacheDir, PASTED_IMAGE_DIRECTORY), "${UUID.randomUUID()}.$extension")
+    return try {
+      file.parentFile?.mkdirs()
+      val input = context.contentResolver.openInputStream(uri) ?: return null
+      input.use { source -> file.outputStream().use { source.copyTo(it) } }
+      Uri.fromFile(file).toString()
+    } catch (_: Exception) {
+      file.delete()
+      null
+    }
+  }
 
   /**
    * Editable TextView hints do not ellipsize, so long placeholders wrap and grow the composer.
