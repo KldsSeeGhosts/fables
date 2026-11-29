@@ -299,7 +299,14 @@ const fixture = <R = never, E = never>(
   const store = Layer.mock(CaptainStore.CaptainStore)({
     byThread: (threadId) =>
       Effect.succeed(captains.find((duet) => duet.primaryThreadId === threadId)),
-    snapshot: () => Effect.succeed({ captains: [...captains], documents: [], memories: [], fleetProjects: [], fleetEnvironments: [] }),
+    snapshot: () =>
+      Effect.succeed({
+        captains: [...captains],
+        documents: [],
+        memories: [],
+        fleetProjects: [],
+        fleetEnvironments: [],
+      }),
     findByConversation: () => Effect.succeed(captain),
     document: (captain, name) =>
       Effect.succeed({
