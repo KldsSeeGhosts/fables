@@ -53,12 +53,16 @@ type NativeEditorEvent = NativeSyntheticEvent<{
   readonly value: string;
   readonly selection: ComposerEditorSelection;
   readonly eventCount: number;
+  /** Absent from Android editors built before they stamped resets. */
+  readonly resetGeneration?: number;
 }>;
 
 type NativeSelectionEvent = NativeSyntheticEvent<{
   readonly value: string;
   readonly selection: ComposerEditorSelection;
   readonly eventCount: number;
+  /** Absent from Android editors built before they stamped resets. */
+  readonly resetGeneration?: number;
 }>;
 
 type NativePasteImagesEvent = NativeSyntheticEvent<{
@@ -68,6 +72,7 @@ type NativePasteImagesEvent = NativeSyntheticEvent<{
 type NativePasteTextEvent = NativeSyntheticEvent<{
   readonly value: string;
   readonly eventCount: number;
+  readonly resetGeneration?: number;
   readonly text: string;
   readonly selection: ComposerEditorSelection;
 }>;
@@ -154,14 +159,16 @@ export function ComposerEditor({
   const mostRecentEventCountRef = useRef(0);
   const [mostRecentEventCount, setMostRecentEventCount] = useState(0);
   const [, forceNativeEventRender] = useState(0);
-  // Android events carry no reset stamp (iOS's do). Until a reset is rendered to the view, an
-  // event describes text the reset replaced, such as a source draft whose recovery session ended.
-  const renderedResetGeneration = readResetGeneration();
-  const committedResetGenerationRef = useRef(renderedResetGeneration);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records which draft reset the native view has been sent
+  // Native stamps every event with the reset generation it had applied, as on iOS.
+  const nativeResetGenerationRef = useRef(0);
+  const resetGeneration = readResetGeneration();
+  // Editors built before Android stamped resets: until a reset is rendered to the view, an event
+  // describes text the reset replaced.
+  const committedResetGenerationRef = useRef(resetGeneration);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records which draft reset an unstamped native view has been sent
   useLayoutEffect(() => {
-    committedResetGenerationRef.current = renderedResetGeneration;
-  }, [renderedResetGeneration]);
+    committedResetGenerationRef.current = resetGeneration;
+  }, [resetGeneration]);
   // Start history empty so restored drafts or recycled views receive a non-echo controlled payload.
   const nativeEventSnapshotsRef = useRef<ComposerNativeEventSnapshot[]>([]);
   // Tokens advance from the previous committed value; render-phase state keeps
@@ -255,12 +262,16 @@ export function ComposerEditor({
   // the native revision and rejected by the editor instead of re-applying a
   // stale caret or stale text mid-typing.
   /* oxlint-disable react/refs -- Native controlled edits must reconcile against the last acknowledged native event before sending the next payload. */
-  const controlledEventCount = resolveComposerControlledEventCount(
-    props.value,
-    selection ?? null,
-    mostRecentEventCount,
-    nativeEventSnapshotsRef.current,
-  );
+  // Native restarts its revision at a reset's stamp, so stamp it at the latest acknowledged event.
+  const controlledEventCount =
+    resetGeneration > nativeResetGenerationRef.current
+      ? mostRecentEventCount
+      : resolveComposerControlledEventCount(
+          props.value,
+          selection ?? null,
+          mostRecentEventCount,
+          nativeEventSnapshotsRef.current,
+        );
   const acknowledgesLatestNativeEvent = isComposerNativeEcho(
     props.value,
     selection ?? null,
@@ -276,6 +287,7 @@ export function ComposerEditor({
     tokensJson,
     mostRecentEventCount: controlledEventCount,
     isNativeEcho,
+    resetGeneration,
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- prunes native editor event snapshots once a committed payload acknowledges them
   useEffect(() => {
@@ -304,15 +316,23 @@ export function ComposerEditor({
     nativeEventSnapshotsRef,
   ]);
   const acceptNativeEvent = useCallback(
-    (eventCount: number, value: string, nextSelection: ComposerEditorSelection) => {
+    (event: NativeEditorEvent["nativeEvent"]) => {
+      // Read at delivery: a send can clear the draft in the same batch, before this view re-renders.
+      const currentResetGeneration = readResetGeneration();
+      const eventResetGeneration = event.resetGeneration ?? currentResetGeneration;
       const acknowledgedEventCount = acknowledgeComposerNativeEvent(
         mostRecentEventCountRef.current,
-        eventCount,
+        event.eventCount,
+        currentResetGeneration,
+        eventResetGeneration,
       );
       if (acknowledgedEventCount === null) {
         return false;
       }
-      if (readResetGeneration() > committedResetGenerationRef.current) {
+      if (
+        event.resetGeneration === undefined &&
+        currentResetGeneration > committedResetGenerationRef.current
+      ) {
         // Acknowledge without applying, so the reset render outranks the view's stale text.
         mostRecentEventCountRef.current = acknowledgedEventCount;
         setMostRecentEventCount(acknowledgedEventCount);
@@ -320,10 +340,11 @@ export function ComposerEditor({
         return false;
       }
       mostRecentEventCountRef.current = acknowledgedEventCount;
+      nativeResetGenerationRef.current = eventResetGeneration;
       nativeEventSnapshotsRef.current.push({
         eventCount: acknowledgedEventCount,
-        value,
-        selection: nextSelection,
+        value: event.value,
+        selection: event.selection,
       });
       return acknowledgedEventCount;
     },
@@ -373,11 +394,7 @@ export function ComposerEditor({
         maxInputChars={PROVIDER_SEND_TURN_MAX_INPUT_CHARS}
         style={{ flex: 1, minHeight: 0 }}
         onComposerChange={(event) => {
-          const acknowledgedEventCount = acceptNativeEvent(
-            event.nativeEvent.eventCount,
-            event.nativeEvent.value,
-            event.nativeEvent.selection,
-          );
+          const acknowledgedEventCount = acceptNativeEvent(event.nativeEvent);
           if (acknowledgedEventCount === false) return;
           onChangeText(event.nativeEvent.value);
           onSelectionChange?.(event.nativeEvent.selection);
@@ -385,11 +402,7 @@ export function ComposerEditor({
           forceNativeEventRender((sequence) => sequence + 1);
         }}
         onComposerSelectionChange={(event) => {
-          const acknowledgedEventCount = acceptNativeEvent(
-            event.nativeEvent.eventCount,
-            event.nativeEvent.value,
-            event.nativeEvent.selection,
-          );
+          const acknowledgedEventCount = acceptNativeEvent(event.nativeEvent);
           if (acknowledgedEventCount === false) return;
           // Android selection events may precede text changes; publish text and revision together to reject stale drafts.
           if (event.nativeEvent.value !== props.value) {
@@ -403,11 +416,7 @@ export function ComposerEditor({
         onComposerContextPress={(event) => props.onContextPress?.(event.nativeEvent)}
         onComposerPasteContext={(event) => {
           const paste = event.nativeEvent;
-          const acknowledgedEventCount = acceptNativeEvent(
-            paste.eventCount,
-            paste.value,
-            paste.selection,
-          );
+          const acknowledgedEventCount = acceptNativeEvent(paste);
           if (acknowledgedEventCount === false) return;
           onChangeText(paste.value);
           onSelectionChange?.(paste.selection);
@@ -417,11 +426,7 @@ export function ComposerEditor({
         }}
         onComposerPasteText={(event) => {
           const paste = event.nativeEvent;
-          const acknowledgedEventCount = acceptNativeEvent(
-            paste.eventCount,
-            paste.value,
-            paste.selection,
-          );
+          const acknowledgedEventCount = acceptNativeEvent(paste);
           if (acknowledgedEventCount === false) return;
           // Sync before capturing async paste targets; props may lag the last native keystroke.
           onChangeText(paste.value);

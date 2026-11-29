@@ -127,7 +127,7 @@ function nextComposerDraftReset(): number {
   return lastComposerDraftReset;
 }
 
-/** The reset stamp iOS editor events for `draftKey` must reach; older events are dropped. */
+/** The minimum reset generation that stamped editor events for `draftKey` must carry. */
 export function getComposerDraftResetGeneration(draftKey: string): number {
   return appAtomRegistry.get(composerDraftResetAtom(draftKey));
 }
@@ -138,8 +138,8 @@ function markComposerDraftReset(draftKey: string): void {
 
 /**
  * Raised when a draft's text is replaced outright (sent, discarded), or when the editor switches
- * drafts. iOS editor events read it synchronously, so an edit the editor made before applying the
- * reset cannot restore the text or land in the next draft. Android ignores it.
+ * drafts. Editor event handlers read it synchronously to reject edits made before the native
+ * view applied the reset.
  */
 export function useComposerDraftResetGeneration(draftKey: string | null): () => number {
   const atom = draftKey === null ? NO_COMPOSER_DRAFT_RESET_ATOM : composerDraftResetAtom(draftKey);

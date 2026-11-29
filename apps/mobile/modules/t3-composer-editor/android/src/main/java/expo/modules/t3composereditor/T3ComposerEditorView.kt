@@ -89,7 +89,7 @@ class T3ComposerEditorView(context: Context, appContext: AppContext) : ExpoView(
   }
   private var autoCorrect = true
   private var spellCheck = true
-  private var nativeEventCount = 0
+  private val revision = ComposerRevision()
 
   init {
     editor.setBackgroundColor(Color.TRANSPARENT)
@@ -118,11 +118,11 @@ class T3ComposerEditorView(context: Context, appContext: AppContext) : ExpoView(
       onComposerPasteImages(mapOf("uris" to uris))
     }
     editor.pasteContextListener = { payload ->
-      nativeEventCount += 1
       onComposerPasteContext(
         payload + mapOf(
           "value" to editor.text.toString(),
-          "eventCount" to nativeEventCount,
+          "eventCount" to revision.nextEvent(),
+          "resetGeneration" to revision.resetGeneration,
           "selection" to currentSelectionPayload(),
         )
       )
@@ -162,11 +162,11 @@ class T3ComposerEditorView(context: Context, appContext: AppContext) : ExpoView(
       false
     }
     editor.pasteTextListener = { text, start, end ->
-      nativeEventCount += 1
       onComposerPasteText(
         mapOf(
           "value" to editor.text.toString(),
-          "eventCount" to nativeEventCount,
+          "eventCount" to revision.nextEvent(),
+          "resetGeneration" to revision.resetGeneration,
           "text" to text,
           "selection" to currentSelectionPayload(start, end),
         ),
@@ -196,12 +196,12 @@ class T3ComposerEditorView(context: Context, appContext: AppContext) : ExpoView(
           if (applyingNativeValue) return
           val nextValue = editable.toString()
           val selection = currentSelectionPayload()
-          nativeEventCount += 1
           onComposerChange(
             mapOf(
               "value" to nextValue,
               "selection" to selection,
-              "eventCount" to nativeEventCount,
+              "eventCount" to revision.nextEvent(),
+              "resetGeneration" to revision.resetGeneration,
             ),
           )
           emitContentSizeIfNeeded()
@@ -225,11 +225,13 @@ class T3ComposerEditorView(context: Context, appContext: AppContext) : ExpoView(
     } catch (_: Exception) {
       return
     }
-    val mostRecentEventCount = document.optInt("mostRecentEventCount", -1)
-    if (mostRecentEventCount < nativeEventCount) return
+    val isReset = revision.admit(
+      document.optInt("mostRecentEventCount", -1),
+      document.optInt("resetGeneration", 0),
+    ) ?: return
 
     val value = document.optString("value")
-    if (document.optBoolean("isNativeEcho") && editor.text.toString() != value) return
+    if (!isReset && document.optBoolean("isNativeEcho") && editor.text.toString() != value) return
 
     val nextTokensJson = document.optString("tokensJson", "[]")
     val nextTokens = if (nextTokensJson == tokensJson) tokens else parseTokens(nextTokensJson)
@@ -240,7 +242,8 @@ class T3ComposerEditorView(context: Context, appContext: AppContext) : ExpoView(
 
     applyingNativeValue = true
     try {
-      if (valueChanged) {
+      // setText restarts the IME, so a reset also drops a composition the parent could not see.
+      if (valueChanged || isReset) {
         editor.setText(value)
       }
       tokensJson = nextTokensJson
@@ -251,7 +254,7 @@ class T3ComposerEditorView(context: Context, appContext: AppContext) : ExpoView(
           requestedSelection.optInt("start", previousSelectionStart),
           requestedSelection.optInt("end", previousSelectionEnd),
         )
-      } else if (valueChanged) {
+      } else if (valueChanged || isReset) {
         applySelection(previousSelectionStart, previousSelectionEnd)
       }
     } finally {
@@ -444,12 +447,12 @@ class T3ComposerEditorView(context: Context, appContext: AppContext) : ExpoView(
     // Caret moves advance the revision counter like text edits do: a
     // controlled payload computed before this move is stale and must fail the
     // revision guard instead of yanking the caret back mid-typing.
-    nativeEventCount += 1
     onComposerSelectionChange(
       mapOf(
         "value" to editor.text.toString(),
         "selection" to currentSelectionPayload(start, end),
-        "eventCount" to nativeEventCount,
+        "eventCount" to revision.nextEvent(),
+        "resetGeneration" to revision.resetGeneration,
       ),
     )
   }
