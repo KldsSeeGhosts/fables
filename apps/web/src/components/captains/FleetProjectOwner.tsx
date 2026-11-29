@@ -175,7 +175,7 @@ export function FleetProjectOwnerActions(props: FleetProjectOwnerProps) {
     void run(
       { _tag: "assign", projectId: record.projectId, expectedRevision: record.revision, owner: to },
       gt(
-        "Make {owner} the owner of {project}? New work for it routes to {owner}. Work already running keeps going, and {reviewer} reviews it under revision {revision}.",
+        "Make {owner} the owner of {project}? New work for it routes to {owner}. Work already running keeps going. The receipt names {reviewer} to review it under revision {revision}.",
         { owner: label, project, reviewer, revision: nextRevision },
       ),
       gt("Transfer", { $context: "verb, transfers project ownership" }),
@@ -192,7 +192,7 @@ export function FleetProjectOwnerActions(props: FleetProjectOwnerProps) {
         owner: null,
       },
       gt(
-        "Unassign {project}? No Duet owns it, so Chorus may start Solos for one-off work in it. Work already running keeps going, and {reviewer} reviews it under revision {revision}.",
+        "Unassign {project}? No Duet owns it, so Chorus may start Solos for one-off work in it. Work already running keeps going. The receipt names {reviewer} to review it under revision {revision}.",
         { project, reviewer, revision: nextRevision },
       ),
       gt("Unassign", { $context: "verb, removes the owning Duet" }),
