@@ -94,7 +94,7 @@ export function indexCaptainAssignments(
     else bucket.push(assignment);
     if (assignment.pendingRequest !== null && assignment.threadId !== null) {
       needsYou.set(
-        JSON.stringify([item.environmentId, item.threadId, assignment.pendingRequest.id]),
+        JSON.stringify([item.environmentId, assignment.threadId, assignment.pendingRequest.id]),
         assignment,
       );
     }

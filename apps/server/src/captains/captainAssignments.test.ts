@@ -209,11 +209,17 @@ it.effect("admits one result and one concurrent review without duplicate summary
     yield* seedExecution("/checkout");
     yield* seedTask("captain:duet:1");
     const assignments = yield* makeCaptainAssignments;
-    const results = yield* Effect.all([assignments.record(produce), assignments.record(produce)], {
+    const other = {
+      ...produce,
+      change: { ...produce.change, result: { ...produce.change.result, push: "succeeded" } },
+    } satisfies CaptainAssignmentRecordInput;
+    const results = yield* Effect.all([assignments.record(produce), assignments.record(other)], {
       concurrency: "unbounded",
       mode: "result",
     });
     assert.deepStrictEqual(results.map((result) => result._tag).sort(), ["Failure", "Success"]);
+    const winner = results[0]?._tag === "Success" ? produce : other;
+    assert.strictEqual((yield* assignments.record(winner)).revision, 1);
     const review = (decision: "approved" | "changes_requested") =>
       assignments.record({
         threadId,
@@ -226,6 +232,8 @@ it.effect("admits one result and one concurrent review without duplicate summary
       mode: "result",
     });
     assert.deepStrictEqual(reviews.map((result) => result._tag).sort(), ["Failure", "Success"]);
+    const decision = reviews[0]?._tag === "Success" ? "approved" : "changes_requested";
+    assert.strictEqual((yield* review(decision)).revision, 2);
     assert.strictEqual((yield* assignments.execution({ threadId, runId })).record?.revision, 2);
     assert.lengthOf((yield* assignments.page(home, {})).assignments, 1);
   }).pipe(Effect.provide(Sqlite.layerMemory)),

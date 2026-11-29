@@ -91,6 +91,42 @@ describe("runMigrations", () => {
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
+  it.effect("upgrades shipped schema 135 and backfills incoming route senders", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations({ toMigrationInclusive: 135 });
+      yield* sql`
+        INSERT INTO orchestration_v2_projection_messages
+          (message_id, thread_id, role, streaming, created_at, updated_at, payload_json)
+        VALUES ('linked', 'thread', 'user', 0, '2026-11-23', '2026-11-23',
+          '{"linkedSender":{"environmentId":"home","threadId":"captain:chorus:1"}}')
+      `;
+      yield* sql`
+        INSERT INTO chorus_incoming_routes
+          (receipt_message_id, sender_session_id, message_id, run_id, thread_id)
+        VALUES ('linked', 'link', 'linked', 'run', 'thread'),
+          ('orphan', 'link', 'orphan', 'run', 'thread')
+      `;
+
+      assert.deepEqual(yield* runMigrations(), [[136, "CaptainAssignmentResults"]]);
+      assert.deepEqual(
+        yield* sql`
+          SELECT message_id, source_environment_id, source_thread_id
+          FROM chorus_incoming_routes ORDER BY message_id
+        `,
+        [
+          {
+            message_id: "linked",
+            source_environment_id: "home",
+            source_thread_id: "captain:chorus:1",
+          },
+          { message_id: "orphan", source_environment_id: null, source_thread_id: null },
+        ],
+      );
+      assert.deepEqual(yield* runMigrations(), []);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
   it.effect("upgrades shipped schema 130 through Captain handoff recovery", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

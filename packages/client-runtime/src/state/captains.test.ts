@@ -132,6 +132,7 @@ it("joins the worker's exact request to the original receipt once across pages a
   expect(lostAcknowledgment.byEnvironment.get(home)?.get(fourth)).toMatchObject([
     { ...item, execution: "blocked", statusAvailable: true, pendingRequest },
   ]);
+  expect([...lostAcknowledgment.needsYou.keys()]).toEqual([...needsYou.keys()]);
   const destinationOnly = indexCaptainAssignments([page(remote, destination)]);
   expect(destinationOnly.byEnvironment.get(home)?.get(fourth)?.[0]?.cardKey).toBe(
     byEnvironment.get(home)?.get(fourth)?.[0]?.cardKey,

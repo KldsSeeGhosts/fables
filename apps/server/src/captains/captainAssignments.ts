@@ -40,6 +40,21 @@ const conflict = () =>
 const runNotFound = () =>
   new CaptainError({ code: "not_found", message: "Assignment execution not found." });
 
+// Both sides are schema-decoded, so their keys share one order.
+function alreadyApplied(
+  current: CaptainAssignmentResultRecord,
+  change: CaptainAssignmentRecordInput["change"],
+) {
+  switch (change.kind) {
+    case "produce":
+      return JSON.stringify(current.result) === JSON.stringify(change.result);
+    case "review":
+      return current.review === change.decision;
+    case "integrate":
+      return JSON.stringify(current.integration) === JSON.stringify(change.integration);
+  }
+}
+
 function executionState(status: string | null): CaptainAssignmentSummary["execution"] {
   switch (status) {
     case "preparing":
@@ -359,6 +374,8 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           const current = yield* getRecord(input);
           const now = DateTime.formatIso(yield* DateTime.now);
           const { change, threadId, runId, expectedRevision } = input;
+          // A retry after a lost reply finds its own change already stored.
+          if (current !== null && alreadyApplied(current, change)) return current;
           if (change.kind === "produce") {
             if (current !== null || expectedRevision !== 0) return yield* conflict();
             const json = yield* encodeResult(change.result);
@@ -381,7 +398,6 @@ export const makeCaptainAssignments = Effect.gen(function* () {
               )
                 return yield* conflict();
             }
-            if (change.kind === "review" && change.decision === current.review) return current;
             const integration =
               change.kind === "integrate" ? yield* encodeIntegration(change.integration) : null;
             const review = change.kind === "review" ? change.decision : current.review;
