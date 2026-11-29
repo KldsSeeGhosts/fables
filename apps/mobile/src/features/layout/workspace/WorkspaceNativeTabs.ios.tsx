@@ -1,3 +1,4 @@
+import { markStartup } from "../../../lib/startupTiming";
 import { useDuetShell } from "../../captains/useDuetShell";
 import { useDuetTokens } from "../../captains/useDuetTokens";
 import { useGT, useMessages } from "gt-react-native";
@@ -91,7 +92,18 @@ function RetainedWorkspaceTab(props: {
     setOptionsByRoute((current) =>
       new Map(current).set(routeKey, { ...current.get(routeKey), ...options }),
     );
-  const slotOptions = { byRoute: optionsByRoute, set: setRouteOptions };
+  const releaseRouteOptions = (routeKey: string) =>
+    setOptionsByRoute((current) => {
+      if (!current.has(routeKey)) return current;
+      const next = new Map(current);
+      next.delete(routeKey);
+      return next;
+    });
+  const slotOptions = {
+    byRoute: optionsByRoute,
+    set: setRouteOptions,
+    release: releaseRouteOptions,
+  };
   const mounted = content !== null && !content.headerOnly;
   const headerOnly = content?.headerOnly === true;
   const { slot, setMountedSlots, setPrewarmRequests } = props;
@@ -196,7 +208,13 @@ export function WorkspaceNativeTabs(props: {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- waits for the JS thread to go idle after the first tab mounts
   useEffect(() => {
     if (!prewarmReady || prewarm) return;
-    const handle = requestIdleCallback(() => setPrewarm(true), { timeout: 2_000 });
+    const handle = requestIdleCallback(
+      () => {
+        markStartup("native-tabs-prewarm");
+        setPrewarm(true);
+      },
+      { timeout: 2_000 },
+    );
     return () => cancelIdleCallback(handle);
   }, [prewarmReady, prewarm]);
   const request = { selectedScreenKey, baseProvenance: provenance };

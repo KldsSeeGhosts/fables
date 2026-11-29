@@ -90,6 +90,19 @@ describe("RPC authorization scopes", () => {
     );
   });
 
+  it("requires operate access to record evidence or settle an assignment", () => {
+    for (const method of [
+      WS_METHODS.captainsAssignmentsPage,
+      WS_METHODS.captainsSubscribeAssignments,
+      WS_METHODS.captainsAssignmentExecution,
+    ]) {
+      expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationReadScope);
+    }
+    expect(requiredScopeForRpcMethod(WS_METHODS.captainsRecordAssignmentResult)).toBe(
+      AuthOrchestrationOperateScope,
+    );
+  });
+
   it("lets thread readers observe and refresh checkout branches", () => {
     for (const method of [WS_METHODS.subscribeVcsBranch, WS_METHODS.vcsRefreshBranch]) {
       expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationReadScope);

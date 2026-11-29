@@ -8,10 +8,12 @@ import {
   makeThreadCacheWriteOrder,
 } from "@t3tools/client-runtime/platform";
 import { type EnvironmentId, ServerConfig, VcsListRefsResult } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 
 import * as MobileDatabase from "../persistence/mobile-database";
 import {
@@ -53,6 +55,26 @@ function persistenceError(operation: CacheOperation, cause: unknown) {
 
 function mapDatabaseError(operation: CacheOperation) {
   return (error: MobileDatabase.MobileDatabaseError) => persistenceError(operation, error);
+}
+
+function threadCachePins(
+  threads: ReadonlyArray<{
+    readonly id: string;
+    readonly pinnedAt?: DateTime.Utc | null;
+    readonly updatedAt: DateTime.Utc;
+  }>,
+): ReadonlyArray<MobileDatabase.ThreadCachePin> {
+  return threads.flatMap((thread) =>
+    thread.pinnedAt === undefined
+      ? []
+      : [
+          {
+            threadId: thread.id,
+            pinned: thread.pinnedAt !== null,
+            observedAt: DateTime.toEpochMillis(thread.updatedAt),
+          },
+        ],
+  );
 }
 
 function loadDecodedCache<A, B, E>(input: {
@@ -99,6 +121,28 @@ export const make = Effect.fn("MobileEnvironmentCacheStore.make")(function* () {
   const encodeStoredShellSnapshot = makeStoredShellSnapshotEncoder();
   const encodeStoredThreadSnapshot = makeStoredThreadSnapshotEncoder({ format: "compact" });
   const threadWriteOrder = makeThreadCacheWriteOrder();
+  const writeLock = yield* Semaphore.make(1);
+  const invalidateEvicted = (evicted: ReadonlyArray<MobileDatabase.EvictedThreadCache>) => {
+    for (const entry of evicted) {
+      threadWriteOrder.removeThread(entry.environment_id, entry.cache_key);
+    }
+  };
+  const orderedWrite = <A, E>(effect: Effect.Effect<A, E>) =>
+    effect.pipe(Effect.uninterruptible, writeLock.withPermit);
+
+  const trimCache = orderedWrite(
+    database.sweepThreadCache.pipe(
+      Effect.tap((evicted) => Effect.sync(() => invalidateEvicted(evicted))),
+    ),
+  ).pipe(Effect.catch((error) => Effect.logWarning("Could not trim mobile thread cache.", error)));
+
+  // The first shell and thread reads can proceed before legacy cache cleanup.
+  yield* Effect.sleep("1 second").pipe(
+    Effect.andThen(trimCache),
+    Effect.andThen(database.awaitThreadCacheSweep.pipe(Effect.andThen(trimCache), Effect.forever)),
+    Effect.forkScoped,
+  );
+
   return Persistence.EnvironmentCacheStore.of({
     loadShell: Effect.fn("MobileEnvironmentCache.loadShell")((environmentId) =>
       loadDecodedCache({
@@ -132,15 +176,19 @@ export const make = Effect.fn("MobileEnvironmentCacheStore.make")(function* () {
           snapshot,
           ...(origin === undefined ? {} : { origin }),
         }).pipe(Effect.mapError((cause) => persistenceError("save-shell", cause)));
-        yield* database
-          .saveCache(
-            environmentId,
-            "shell",
-            "snapshot",
-            ORCHESTRATION_CACHE_SCHEMA_VERSION,
-            payload,
-          )
-          .pipe(Effect.mapError(mapDatabaseError("save-shell")));
+        const pins = threadCachePins([...snapshot.threads, ...snapshot.archivedThreads]);
+        yield* orderedWrite(
+          database
+            .saveCache(
+              environmentId,
+              "shell",
+              "snapshot",
+              ORCHESTRATION_CACHE_SCHEMA_VERSION,
+              payload,
+              pins,
+            )
+            .pipe(Effect.tap((evicted) => Effect.sync(() => invalidateEvicted(evicted)))),
+        ).pipe(Effect.mapError(mapDatabaseError("save-shell")));
       },
     ),
     loadThread: Effect.fn("MobileEnvironmentCache.loadThread")((environmentId, threadId) =>
@@ -165,25 +213,32 @@ export const make = Effect.fn("MobileEnvironmentCacheStore.make")(function* () {
         threadId,
         snapshot,
       }).pipe(Effect.mapError((cause) => persistenceError("save-thread", cause)));
-      if (!isLatest()) return;
-      // An older copy of a thread now too large to keep would paint stale on reopen.
-      yield* Option.match(payload, {
-        onNone: () => database.removeCache(environmentId, "thread", threadId),
-        onSome: (encoded) =>
-          database.saveCache(
-            environmentId,
-            "thread",
-            threadId,
-            COMPACT_THREAD_CACHE_SCHEMA_VERSION,
-            encoded,
-          ),
-      }).pipe(Effect.mapError(mapDatabaseError("save-thread")));
+      yield* orderedWrite(
+        Effect.gen(function* () {
+          if (!isLatest()) return;
+          // An older copy of a thread now too large to keep would paint stale on reopen.
+          const evicted = yield* Option.match(payload, {
+            onNone: () =>
+              database.removeCache(environmentId, "thread", threadId).pipe(Effect.as([])),
+            onSome: (encoded) =>
+              database.saveCache(
+                environmentId,
+                "thread",
+                threadId,
+                COMPACT_THREAD_CACHE_SCHEMA_VERSION,
+                encoded,
+                threadCachePins([snapshot.projection.thread]),
+              ),
+          });
+          invalidateEvicted(evicted);
+        }),
+      ).pipe(Effect.mapError(mapDatabaseError("save-thread")));
     }),
     removeThread: Effect.fn("MobileEnvironmentCache.removeThread")((environmentId, threadId) => {
       threadWriteOrder.removeThread(environmentId, threadId);
-      return database
-        .removeCache(environmentId, "thread", threadId)
-        .pipe(Effect.mapError(mapDatabaseError("remove-thread")));
+      return orderedWrite(database.removeCache(environmentId, "thread", threadId, true)).pipe(
+        Effect.mapError(mapDatabaseError("remove-thread")),
+      );
     }),
     loadServerConfig: Effect.fn("MobileEnvironmentCache.loadServerConfig")((environmentId) =>
       loadDecodedCache({
@@ -255,7 +310,7 @@ export const make = Effect.fn("MobileEnvironmentCacheStore.make")(function* () {
     clear: Effect.fn("MobileEnvironmentCache.clear")((environmentId) => {
       threadWriteOrder.clearEnvironment(environmentId);
       return Effect.promise(() => projectFaviconDatabaseCache.clearEnvironment(environmentId)).pipe(
-        Effect.andThen(database.clearEnvironmentCache(environmentId)),
+        Effect.andThen(orderedWrite(database.clearEnvironmentCache(environmentId))),
         Effect.mapError(mapDatabaseError("clear-environment")),
       );
     }),

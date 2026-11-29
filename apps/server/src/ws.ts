@@ -2481,6 +2481,17 @@ export const layerWsRpc = (
           workflowDefinitions.save(input.name, input.source),
         [WS_METHODS.workflowsDeleteDefinition]: (input) => workflowDefinitions.remove(input.name),
         [WS_METHODS.captainsDelegatedTasksPage]: (input) => captains.delegatedTasksPage(input),
+        [WS_METHODS.captainsAssignmentsPage]: (input) =>
+          serverEnvironment.getEnvironmentId.pipe(
+            Effect.flatMap((environmentId) => captains.assignmentsPage(environmentId, input)),
+          ),
+        [WS_METHODS.captainsSubscribeAssignments]: () =>
+          Stream.unwrap(
+            serverEnvironment.getEnvironmentId.pipe(Effect.map(captains.subscribeAssignments)),
+          ),
+        [WS_METHODS.captainsAssignmentExecution]: (input) => captains.assignmentExecution(input),
+        [WS_METHODS.captainsRecordAssignmentResult]: (input) =>
+          captains.recordAssignmentResult(input),
         [WS_METHODS.captainsSubscribe]: (input) => captains.subscribe(input),
         [WS_METHODS.captainsFleetChorus]: (_input) => fleetChorus.subscribe,
         [WS_METHODS.captainsScratchLineage]: (input) =>

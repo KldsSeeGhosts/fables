@@ -6,6 +6,7 @@ import {
   type ThreadId,
   type CaptainCreateInput,
   CaptainId,
+  type EnvironmentId,
   type CaptainResetInput,
   type CaptainResolveHandoffInput,
   type CaptainUpdateInput,
@@ -30,6 +31,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Option from "effect/Option";
+import * as RcMap from "effect/RcMap";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 
@@ -49,6 +51,7 @@ import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as CaptainHandoff from "./captainHandoff.ts";
 import * as CaptainStore from "./CaptainStore.ts";
+import { makeCaptainAssignments } from "./captainAssignments.ts";
 import { readPeerFleetProject } from "./fleetProjectProbe.ts";
 import {
   hasUnsettledCaptainCrew,
@@ -88,6 +91,15 @@ const make = Effect.gen(function* () {
   const serverEnvironmentOption = yield* Effect.serviceOption(ServerEnvironment.ServerEnvironment);
   const providersOption = yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry);
   const peer = yield* Effect.serviceOption(PeerMcpClient.PeerMcpClient);
+  const assignments = yield* makeCaptainAssignments;
+  const assignmentStreams = yield* RcMap.make({
+    lookup: (environmentId: EnvironmentId) =>
+      Stream.tick("5 seconds").pipe(
+        Stream.mapEffect(() => assignments.page(environmentId, {})),
+        Stream.changesWith((before, after) => JSON.stringify(before) === JSON.stringify(after)),
+        Stream.share({ capacity: 1, strategy: "sliding", replay: 1 }),
+      ),
+  });
 
   const validateScope = Effect.fn("CaptainService.validateScope")(function* (
     ids: ReadonlyArray<ProjectId>,
@@ -757,10 +769,20 @@ const make = Effect.gen(function* () {
     resolveHandoff,
     recoverCaptainHandoff,
     delegatedTasksPage,
+    assignmentsPage: assignments.page,
+    assignmentExecution: assignments.execution,
+    recordAssignmentResult: assignments.record,
+    subscribeAssignments: (environmentId: EnvironmentId) =>
+      Stream.unwrap(RcMap.get(assignmentStreams, environmentId)),
     changeFleetProjectOwnership,
-    subscribe: (input: Parameters<typeof store.subscribe>[0]) =>
+    subscribe: (
+      input: Parameters<typeof store.subscribe>[0],
+    ): Stream.Stream<CaptainSnapshot, CaptainError> =>
       input.captainId === undefined
-        ? store.subscribe(input).pipe(Stream.mapEffect(fleetSnapshot))
+        ? store.subscribe(input).pipe(
+            Stream.mapEffect(fleetSnapshot),
+            Stream.map((snapshot) => ({ ...snapshot, assignmentTracking: true as const })),
+          )
         : store.subscribe(input),
     updateDocument: (input: CaptainUpdateDocumentInput, ownerThreadId?: ThreadId) =>
       input.name === "NOTES.md" && ownerThreadId === undefined

@@ -660,6 +660,10 @@ export const WS_METHODS = {
 
   captainsSubscribe: "captains.subscribe",
   captainsDelegatedTasksPage: "captains.delegatedTasksPage",
+  captainsAssignmentsPage: "captains.assignmentsPage",
+  captainsSubscribeAssignments: "captains.subscribeAssignments",
+  captainsAssignmentExecution: "captains.assignmentExecution",
+  captainsRecordAssignmentResult: "captains.recordAssignmentResult",
   captainsFleetChorus: "captains.fleetChorus",
   captainsScratchLineage: "captains.scratchLineage",
   captainsCreate: "captains.create",
@@ -2449,6 +2453,31 @@ const WsCaptainsDelegatedTasksPageRpc = Rpc.make(WS_METHODS.captainsDelegatedTas
   error: Schema.Union([Captains.CaptainError, EnvironmentAuthorizationError]),
 });
 
+const WsCaptainsAssignmentsPageRpc = Rpc.make(WS_METHODS.captainsAssignmentsPage, {
+  payload: Captains.CaptainAssignmentsInput,
+  success: Captains.CaptainAssignmentsPage,
+  error: Schema.Union([Captains.CaptainError, EnvironmentAuthorizationError]),
+});
+
+const WsCaptainsSubscribeAssignmentsRpc = Rpc.make(WS_METHODS.captainsSubscribeAssignments, {
+  payload: Schema.Struct({}),
+  success: Captains.CaptainAssignmentsPage,
+  error: Schema.Union([Captains.CaptainError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsCaptainsAssignmentExecutionRpc = Rpc.make(WS_METHODS.captainsAssignmentExecution, {
+  payload: Captains.CaptainAssignmentExecutionInput,
+  success: Captains.CaptainAssignmentExecution,
+  error: Schema.Union([Captains.CaptainError, EnvironmentAuthorizationError]),
+});
+
+const WsCaptainsRecordAssignmentResultRpc = Rpc.make(WS_METHODS.captainsRecordAssignmentResult, {
+  payload: Captains.CaptainAssignmentRecordInput,
+  success: Captains.CaptainAssignmentResultRecord,
+  error: Schema.Union([Captains.CaptainError, EnvironmentAuthorizationError]),
+});
+
 const WsCaptainsFleetChorusRpc = Rpc.make(WS_METHODS.captainsFleetChorus, {
   payload: Schema.Struct({}),
   success: Captains.FleetChorusStatus,
@@ -2720,6 +2749,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsWorkflowsDeleteDefinitionRpc,
   WsCaptainsSubscribeRpc,
   WsCaptainsDelegatedTasksPageRpc,
+  WsCaptainsAssignmentsPageRpc,
+  WsCaptainsSubscribeAssignmentsRpc,
+  WsCaptainsAssignmentExecutionRpc,
+  WsCaptainsRecordAssignmentResultRpc,
   WsCaptainsFleetChorusRpc,
   WsCaptainsScratchLineageRpc,
   WsCaptainsCreateRpc,

@@ -15,6 +15,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { WorkingStatusShine } from "../../components/WorkingStatusShine";
 import { useScrollRowVisibility, type ScrollVisibility } from "../../lib/scroll-visibility";
 import { scopedThreadKey } from "../../lib/scopedEntities";
+import { markStartup } from "../../lib/startupTiming";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { DUET_WAITING_LABELS, DUET_WAITING_ICONS } from "./captainLabels";
 import { CaptainTaskRing } from "./CaptainTaskRing";
@@ -81,6 +82,7 @@ export function DuetHomeSection(props: {
   readonly rows: ReadonlyArray<DuetHomeRow>;
   readonly viewport: ScrollVisibility;
   readonly visible: boolean;
+  readonly hasCachedDuets: boolean;
   readonly waiting: number;
   readonly showsEnvironment: boolean;
   readonly projects: ReadonlyArray<EnvironmentProject>;
@@ -94,7 +96,16 @@ export function DuetHomeSection(props: {
   const selectDetail = useSelectWorkspaceDetail();
   const [sectionTop, setSectionTop] = useState(0);
   return (
-    <View className="pb-2" onLayout={(event) => setSectionTop(event.nativeEvent.layout.y)}>
+    <View
+      className="pb-2"
+      onLayout={(event) => {
+        if (props.visible && event.nativeEvent.layout.height > 0) {
+          markStartup("first-duet-list", props.hasCachedDuets ? "cached" : "live");
+          if (props.hasCachedDuets) markStartup("first-cached-duet-list");
+        }
+        setSectionTop(event.nativeEvent.layout.y);
+      }}
+    >
       <View className="h-11 flex-row items-center gap-1.5 pl-4 pr-1.5">
         <Text
           className="min-w-0 flex-1 font-t3-medium"

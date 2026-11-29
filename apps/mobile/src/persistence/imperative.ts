@@ -1,5 +1,7 @@
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
+import { MobileDatabase } from "./mobile-database";
 import { runtime } from "../lib/runtime";
 import * as MobilePreferences from "./mobile-preferences";
 import * as MobileStorage from "./mobile-storage";
@@ -46,3 +48,15 @@ export const loadRecentThreadShortcuts = () =>
 export const saveRecentThreadShortcuts = (
   threads: ReadonlyArray<MobileStorage.RecentThreadShortcut>,
 ) => runStorage((storage) => storage.saveRecentThreadShortcuts(threads));
+
+export const retainVisibleThreadCache = (environmentId: EnvironmentId, threadId: ThreadId) => {
+  const fiber = runtime.runFork(
+    MobileDatabase.pipe(
+      Effect.flatMap((database) => database.retainThreadCache(environmentId, threadId)),
+      Effect.catch((error) => Effect.logWarning("Could not promote mobile thread cache.", error)),
+      Effect.andThen(Effect.never),
+      Effect.scoped,
+    ),
+  );
+  return () => fiber.interruptUnsafe();
+};

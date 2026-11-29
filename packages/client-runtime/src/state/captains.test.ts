@@ -2,9 +2,12 @@ import {
   CaptainId,
   EnvironmentId,
   NodeId,
+  RunId,
+  RuntimeRequestId,
   ScheduledTaskId,
   ThreadId,
   type Captain,
+  type CaptainAssignmentSummary,
   type CaptainSnapshot,
   type OrchestrationV2Subagent,
   type ScheduledTask,
@@ -17,6 +20,9 @@ import {
   selectFleetChorus,
   withoutStoredChoruses,
   captainAttentionTotal,
+  assignmentEvidenceAvailability,
+  captainAssignmentState,
+  indexCaptainAssignments,
   captainConversationKeys,
   captainDelegatedLocalTasks,
   captainDocument,
@@ -34,6 +40,104 @@ import {
   isCaptainRelatedThread,
   sameCaptainActivity,
 } from "./captains.ts";
+
+it("keeps delivery and settlement distinct even when the execution host is offline", () => {
+  const accepted = {
+    delivery: "destination_accepted",
+    statusAvailable: true,
+    settlement: "none",
+  } as const;
+  expect(captainAssignmentState({ ...accepted, execution: "queued" })).toBe("destination_accepted");
+  expect(
+    captainAssignmentState({ ...accepted, delivery: "source_queued", execution: "queued" }),
+  ).toBe("source_queued");
+  expect(
+    captainAssignmentState({ ...accepted, execution: "running", statusAvailable: false }),
+  ).toBe("unknown");
+  expect(captainAssignmentState({ ...accepted, execution: "blocked" })).toBe("blocked");
+  expect(captainAssignmentState({ ...accepted, execution: "failed", statusAvailable: false })).toBe(
+    "failed",
+  );
+  expect(captainAssignmentState({ ...accepted, execution: "cancelled" })).toBe("cancelled");
+  expect(captainAssignmentState({ ...accepted, execution: "completed" })).toBe("completed");
+  expect(
+    captainAssignmentState({ ...accepted, execution: "completed", settlement: "result_produced" }),
+  ).toBe("result_produced");
+  expect(
+    captainAssignmentState({ ...accepted, execution: "completed", settlement: "reviewed" }),
+  ).toBe("reviewed");
+  expect(
+    captainAssignmentState({
+      ...accepted,
+      execution: "completed",
+      settlement: "integrated",
+      statusAvailable: false,
+    }),
+  ).toBe("integrated");
+  expect(assignmentEvidenceAvailability({})).toBe("unavailable");
+  expect(assignmentEvidenceAvailability({ content: "patch\n" })).toBe("captured");
+});
+
+it("joins the worker's exact request to the original receipt once across pages and environments", () => {
+  const home = EnvironmentId.make("owner");
+  const remote = EnvironmentId.make("executor");
+  const fourth = CaptainId.make("fourth");
+  const item = {
+    id: "route:request",
+    captainId: fourth,
+    ownerEnvironmentId: home,
+    sourceThreadId: ThreadId.make("captain:fourth:1"),
+    receiptKey: "route:message",
+    destinationProjection: false,
+    environmentId: remote,
+    threadId: ThreadId.make("worker"),
+    runId: RunId.make("run"),
+    title: "Patch",
+    delivery: "destination_accepted",
+    execution: "running",
+    settlement: "none",
+    statusAvailable: false,
+    pendingRequest: null,
+    updatedAt: "2026-10-01T08:00:00.000Z",
+  } satisfies CaptainAssignmentSummary;
+  const pendingRequest = { id: RuntimeRequestId.make("approval"), kind: "command" } as const;
+  const destination = {
+    ...item,
+    id: "incoming-route:message",
+    destinationProjection: true,
+    execution: "blocked",
+    statusAvailable: true,
+    pendingRequest,
+  } satisfies CaptainAssignmentSummary;
+  const page = (environmentId: EnvironmentId, row: CaptainAssignmentSummary, connected = true) => ({
+    environmentId,
+    connected,
+    page: { assignments: [row], nextCursor: null },
+  });
+  const { byEnvironment, needsYou } = indexCaptainAssignments([
+    page(remote, destination),
+    page(home, item),
+    page(home, item),
+  ]);
+  expect(byEnvironment.get(home)?.get(fourth)).toMatchObject([
+    { ...item, execution: "blocked", statusAvailable: true, pendingRequest },
+  ]);
+  expect([...needsYou.values()].map((row) => row.pendingRequest)).toEqual([pendingRequest]);
+  const offline = indexCaptainAssignments([page(home, item), page(remote, destination, false)]);
+  expect(offline.byEnvironment.get(home)?.get(fourth)?.[0]?.statusAvailable).toBe(false);
+  const lostAcknowledgment = indexCaptainAssignments([
+    page(home, { ...item, delivery: "source_queued", runId: null, threadId: null }),
+    page(remote, destination),
+  ]);
+  expect(lostAcknowledgment.byEnvironment.get(home)?.get(fourth)).toMatchObject([
+    { ...item, execution: "blocked", statusAvailable: true, pendingRequest },
+  ]);
+  expect([...lostAcknowledgment.needsYou.keys()]).toEqual([...needsYou.keys()]);
+  const destinationOnly = indexCaptainAssignments([page(remote, destination)]);
+  expect(destinationOnly.byEnvironment.get(home)?.get(fourth)?.[0]?.cardKey).toBe(
+    byEnvironment.get(home)?.get(fourth)?.[0]?.cardKey,
+  );
+});
 import { threadKey } from "./entities.ts";
 import { scopeThreadShell } from "./models.ts";
 import { v2ThreadShell } from "./orchestrationV2TestFixtures.ts";

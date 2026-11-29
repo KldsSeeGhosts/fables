@@ -2773,7 +2773,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
                 provider_thread_id = excluded.provider_thread_id,
                 provider_turn_id = excluded.provider_turn_id,
                 status = excluded.status,
-                payload_json = excluded.payload_json
+                payload_json = CASE
+                  WHEN json_type(orchestration_v2_projection_run_attempts.payload_json, '$.assignmentStart') = 'object'
+                  THEN json_set(excluded.payload_json,
+                    '$.assignmentStart', json_extract(orchestration_v2_projection_run_attempts.payload_json, '$.assignmentStart'))
+                  ELSE excluded.payload_json END
             `;
               break;
             }

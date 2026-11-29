@@ -62,6 +62,7 @@ import {
 } from "./ProjectFaviconPickerDialog";
 import { ProjectActionsSettings } from "./ProjectActionsSettings";
 import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
+import { ProjectFleetOwnerSettings } from "./ProjectFleetOwnerSettings";
 import { ProjectRepositoriesSettings } from "./ProjectRepositoriesSettings";
 import { ProjectWorktreeLayoutSettings } from "./ProjectWorktreeLayoutSettings";
 import {
@@ -729,9 +730,7 @@ function ProjectDetail({
         <ProjectRepositoriesSettings members={group.memberProjects} />
         <ProjectWorktreeLayoutSettings members={group.memberProjects} />
         {checkoutChoices}
-        <ProjectActionsSettings />
-        <ProjectDefaultsSettings category="project" />
-        <ProjectRepositoriesSettings members={group.memberProjects} />
+        <ProjectFleetOwnerSettings members={group.memberProjects} />
         {canOrganize ? (
           <SettingsSection title={gt("Organization")}>
             <SettingsRow

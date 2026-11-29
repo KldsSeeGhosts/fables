@@ -51,6 +51,7 @@ import {
 } from "@t3tools/client-runtime/state/captain-palette";
 import { CaptainReportPolicyPicker } from "./CaptainReportPolicyPicker";
 import { CaptainScope } from "./CaptainScope";
+import { CaptainScopeOwners } from "./CaptainScopeOwners";
 import type { CaptainProfileSection } from "./CaptainBriefPanel";
 import { CaptainDocuments } from "./CaptainDocuments";
 import { CaptainEarlierConversations } from "./CaptainEarlierConversations";
@@ -417,6 +418,13 @@ export function CaptainEditorDialog({
                     disabled={saving}
                     onChange={setScope}
                   />
+                  {captain !== undefined ? (
+                    <CaptainScopeOwners
+                      environmentId={environmentId}
+                      projects={projects}
+                      selected={scopedProjectIds}
+                    />
+                  ) : null}
                   <div className="grid gap-2">
                     <span id={`${fieldId}-report-policy`} className="text-label">
                       <T>When a delegated task finishes</T>
