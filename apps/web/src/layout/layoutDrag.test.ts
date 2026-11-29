@@ -26,6 +26,7 @@ import {
   type LayoutTab,
 } from "./layoutModel";
 import { useLayoutStore } from "./layoutStore";
+import { layoutSurfaceDestination } from "./surfaceSync";
 
 vi.mock("@pierre/diffs/worker/worker.js?worker", () => ({ default: vi.fn() }));
 
@@ -159,6 +160,24 @@ describe("layout drops of a new tab from the + button", () => {
     expect(tab.tabIndex).toBe(0);
     expect(tab.pane.tabs).toHaveLength(2);
     expect(selectFocusedTab(useLayoutStore.getState().layout)?.id).toBe(tab.tab.id);
+  });
+
+  it("joins no Duet pane's tab row but still splits beside it", () => {
+    using fixture = setup();
+    useLayoutStore.setState({ singleViewPanes: true });
+    using _duet = { [Symbol.dispose]: () => useLayoutStore.setState({ singleViewPanes: false }) };
+    const source = newTab();
+    const layout = useLayoutStore.getState().layout;
+    const into = { kind: "into", paneId: fixture.chatPaneId } as const;
+    expect(isLayoutDropUseful(layout, source, into)).toBe(false);
+    expect(commitLayoutDrop(source, into)).toBe(false);
+    expect(useLayoutStore.getState().layout).toBe(layout);
+
+    expect(
+      commitLayoutDrop(source, { kind: "side", paneId: fixture.chatPaneId, side: "right" }),
+    ).toBe(true);
+    expect(placed(source)!.pane.id).not.toBe(fixture.chatPaneId);
+    expect(placed(source)!.pane.tabs).toHaveLength(1);
   });
 
   it("opens a blank tab in a new pane beside a pane, or a new column at an edge", () => {
@@ -396,5 +415,38 @@ describe("layout drops of a thread's surfaces", () => {
 
     expect(useLayoutStore.getState().layout).toBe(closed);
     expect(panel().surfaces).toEqual([]);
+  });
+});
+
+describe("Duet surface placement", () => {
+  it("opens a new-tab surface beside a Duet pane and as a tab in the standard shell", () => {
+    const behavior = useLayoutBehaviorStore.getState().behavior;
+    using fixture = setup();
+    using _restore = {
+      [Symbol.dispose]: () => {
+        useLayoutBehaviorStore.setState({ behavior });
+        useLayoutStore.setState({ singleViewPanes: false });
+      },
+    };
+    useLayoutBehaviorStore.setState({
+      behavior: { ...behavior, sidePanePlacement: "new-tab", terminalPlacement: "new-tab" },
+    });
+    const chat = findLayoutChatForThread(useLayoutStore.getState().layout, threadRef)!;
+    expect(layoutSurfaceDestination(chat, false)).toMatchObject({
+      kind: "pane",
+      paneId: fixture.chatPaneId,
+    });
+
+    useLayoutStore.setState({ singleViewPanes: true });
+    expect(layoutSurfaceDestination(chat, false)).toEqual({
+      kind: "split",
+      paneId: fixture.chatPaneId,
+      side: "right",
+    });
+    expect(layoutSurfaceDestination(chat, true)).toEqual({
+      kind: "split",
+      paneId: fixture.chatPaneId,
+      side: "down",
+    });
   });
 });

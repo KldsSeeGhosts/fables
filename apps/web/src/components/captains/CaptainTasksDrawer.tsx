@@ -6,8 +6,12 @@ import {
   captainScheduledTasks,
   type CaptainDelegatedLocalTask,
 } from "@t3tools/client-runtime/state/captains";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
+  presentThreadShell,
+  type EnvironmentThreadShell,
+} from "@t3tools/client-runtime/state/models";
+import {
+  type CaptainId,
   type EnvironmentId,
   type OrchestrationV2Subagent,
   type ScheduledTask,
@@ -40,14 +44,17 @@ import { useLayoutPane } from "../../layout/layoutPaneContext";
 import { cn } from "../../lib/utils";
 import { newMessageId } from "../../lib/utils";
 import { useRightPanelStore } from "../../rightPanelStore";
+import { useLinkedThreadOpener } from "../../state/linkedThreadView";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import {
   useProjects,
   useQuietThreadProjection,
   useQuietThreadShell,
   useQuietThreadShells,
+  useServerConfigs,
 } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
+import { useArchivedThreadSnapshots } from "../../lib/archivedThreadsState";
 import { serverEnvironment } from "../../state/server";
 import { threadEnvironment, threadFamilies } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -65,7 +72,6 @@ import { CaptainTaskPreview, type CaptainTaskPreviewProps } from "./CaptainTaskP
 import { CaptainTaskRing, useCaptainTaskStatusLabel } from "./CaptainTaskRing";
 import {
   captainLocalTaskStatus,
-  captainSubagentTaskStatus,
   captainTaskActivityMs,
   captainTaskDetail,
   captainTaskIsRecent,
@@ -96,6 +102,53 @@ function compactElapsed(
   resolve: ReturnType<typeof useMessages>,
 ): string {
   return formatRelativeElapsed(Math.max(0, nowMs - timestampMs), resolve).value;
+}
+
+function useCaptainDelegatedTasksHistory(
+  environmentId: EnvironmentId,
+  captainId: CaptainId | undefined,
+  historyScope: ThreadId | undefined,
+  enabled: boolean,
+) {
+  const key = JSON.stringify([captainId ?? null, historyScope ?? null]);
+  const [request, setRequest] = useState<{ key: string; cursor: string | null } | null>(null);
+  const [loadedPages, setLoadedPages] = useState<
+    ReadonlyArray<{
+      key: string;
+      cursor: string | null;
+      subagents: ReadonlyArray<OrchestrationV2Subagent>;
+    }>
+  >([]);
+  const cursor = request?.key === key ? request.cursor : null;
+  const query = useEnvironmentQuery(
+    enabled && captainId !== undefined
+      ? serverEnvironment.captainsDelegatedTasksPage(
+          {
+            environmentId,
+            input: { captainId, cursor, limit: 100 },
+          },
+          { cacheScope: historyScope },
+        )
+      : null,
+  );
+  const loadMore = () => {
+    const page = query.data;
+    if (!page?.hasMore || page.nextCursor === null) return;
+    setLoadedPages((current) => [...current, { key, cursor, subagents: page.subagents }]);
+    setRequest({ key, cursor: page.nextCursor });
+  };
+  return {
+    subagents: [
+      ...loadedPages.filter((page) => page.key === key).flatMap((page) => page.subagents),
+      ...(query.data?.subagents ?? []),
+    ],
+    hasMore: query.data?.hasMore === true && query.data.nextCursor !== null,
+    isPending: query.isPending,
+    isFirstPagePending: query.isPending && query.data === null && cursor === null,
+    loadMore,
+    incomplete:
+      query.error !== null || (query.data?.hasMore === true && query.data.nextCursor === null),
+  };
 }
 
 interface BaseTaskRow {
@@ -138,9 +191,12 @@ function localTaskRow(entry: CaptainDelegatedLocalTask): LocalTaskRow | null {
   };
 }
 
-function remoteTaskRow(task: OrchestrationV2Subagent): RemoteTaskRow {
-  const status = captainSubagentTaskStatus(task);
-  const activityAtMs = captainTaskActivityMs({ status, subagent: task });
+function remoteTaskRow(
+  task: OrchestrationV2Subagent,
+  thread: EnvironmentThreadShell | null,
+): RemoteTaskRow {
+  const status = captainLocalTaskStatus(thread, task);
+  const activityAtMs = captainTaskActivityMs({ status, thread, subagent: task });
   return {
     kind: "remote",
     key: task.id,
@@ -325,23 +381,26 @@ function RemoteTaskCard({
   const gt = useGT();
   const messages = useMessages();
   const child = row.task.remoteChild;
-  if (!child) return null;
   const title = row.title ?? gt("Subagent");
+  const opener = useLinkedThreadOpener(
+    parent,
+    child === undefined
+      ? undefined
+      : {
+          environmentId: child.environmentId,
+          threadId: child.threadId,
+          label: child.label,
+        },
+    title,
+  );
+  if (!child) return null;
   return (
     <TaskCardLayout
       status={row.status}
       title={title}
       elapsed={compactElapsed(row.activityAtMs, nowMs, messages)}
       detail={row.detail}
-      onOpen={() =>
-        useRightPanelStore.getState().openLinkedThread(parent, {
-          viaEnvironmentId: parent.environmentId,
-          environmentId: child.environmentId,
-          threadId: child.threadId,
-          label: child.label,
-          title,
-        })
-      }
+      onOpen={() => opener?.open("primary")}
     />
   );
 }
@@ -515,12 +574,12 @@ export function CaptainTasksDrawer({
   const captain = captainForThread(captains.data, threadRef.threadId);
 
   // Joined so a Captain snapshot refresh with the same conversations keeps the mounts.
-  const conversationIds =
+  const conversationIdsKey =
     captain === undefined ? "" : [captain.primaryThreadId, ...captain.earlierThreadIds].join("\n");
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds each Captain conversation's family rows in shell state while the drawer is open
   useEffect(() => {
-    if (conversationIds === "") return;
-    const releases = conversationIds
+    if (conversationIdsKey === "") return;
+    const releases = conversationIdsKey
       .split("\n")
       .map((threadId) =>
         threadFamilies.mount(appAtomRegistry, threadRef.environmentId, ThreadId.make(threadId)),
@@ -528,10 +587,18 @@ export function CaptainTasksDrawer({
     return () => {
       for (const release of releases) release();
     };
-  }, [conversationIds, threadRef.environmentId]);
+  }, [conversationIdsKey, threadRef.environmentId]);
 
   const parentShell = useQuietThreadShell(threadRef);
-  const shells = useQuietThreadShells();
+  const liveShells = useQuietThreadShells();
+  const archived = useArchivedThreadSnapshots([threadRef.environmentId]);
+  const archivedShells =
+    archived.snapshots.find((entry) => entry.environmentId === threadRef.environmentId)?.snapshot
+      .threads ?? [];
+  const shells = [
+    ...liveShells,
+    ...archivedShells.map((thread) => presentThreadShell(threadRef.environmentId, thread)),
+  ];
   const projects = useProjects();
   const projectsById = new Map(
     projects
@@ -539,7 +606,9 @@ export function CaptainTasksDrawer({
       .map((project) => [project.id, project] as const),
   );
   const projection = useQuietThreadProjection(threadRef)?.projection;
-  const delegated = (projection?.subagents ?? []).filter((task) => task.origin === "app_owned");
+  const currentDelegated = (projection?.subagents ?? []).filter(
+    (task) => task.origin === "app_owned",
+  );
   const tasksQuery = useEnvironmentQuery(
     serverEnvironment.scheduledTasksLive({ environmentId: threadRef.environmentId, input: {} }),
     messages,
@@ -552,6 +621,16 @@ export function CaptainTasksDrawer({
   const [taskText, setTaskText] = useState("");
   const [addingTask, setAddingTask] = useState(false);
   const [groupExpansion, setGroupExpansion] = useState<Readonly<Record<string, boolean>>>({});
+  const serverConfigs = useServerConfigs();
+  const historySupported =
+    serverConfigs.get(threadRef.environmentId)?.environment.capabilities
+      .captainDelegatedTaskHistory === true;
+  const history = useCaptainDelegatedTasksHistory(
+    threadRef.environmentId,
+    captain?.id,
+    captain?.primaryThreadId,
+    historySupported && captain !== undefined,
+  );
   if (captain === undefined) {
     return (
       <div className="flex h-full flex-col bg-background dark:bg-[#1f1f1f]">
@@ -570,17 +649,34 @@ export function CaptainTasksDrawer({
   }
 
   const cutoff = nowMs - DAY_MS;
+  const delegatedById = new Map<string, OrchestrationV2Subagent>();
+  for (const task of history.subagents) delegatedById.set(task.id, task);
+  for (const task of currentDelegated) delegatedById.set(task.id, task);
+  const delegated = [...delegatedById.values()];
+  const historyIncomplete = !historySupported || history.incomplete;
   const rows: TaskRow[] = [
     ...captainDelegatedLocalTasks({
       environmentId: threadRef.environmentId,
       captain,
       shells,
       subagents: delegated,
+      includeArchived: true,
     }).flatMap((entry) => {
       const row = localTaskRow(entry);
       return row === null ? [] : [row];
     }),
-    ...delegated.filter((task) => task.remoteChild !== undefined).map(remoteTaskRow),
+    ...delegated
+      .filter((task) => task.remoteChild !== undefined)
+      .map((task) =>
+        remoteTaskRow(
+          task,
+          liveShells.find(
+            (thread) =>
+              thread.environmentId === task.remoteChild?.environmentId &&
+              thread.id === task.remoteChild.threadId,
+          ) ?? null,
+        ),
+      ),
   ];
   const recent = tab === "today";
   const visibleRows = visibleTaskRows(rows, recent ? cutoff : null);
@@ -687,11 +783,22 @@ export function CaptainTasksDrawer({
         ))}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-4">
+        {tab === "all" && historyIncomplete ? (
+          <div className="mb-2 text-[12px] text-[#737373] dark:text-[#9a9a9a]">
+            <T>Some older delegated tasks are not available from this server.</T>
+          </div>
+        ) : null}
         {tab === "today" ? (
           visibleRows.length === 0 ? (
-            <DrawerEmpty>
-              <T>No recent tasks.</T>
-            </DrawerEmpty>
+            history.isFirstPagePending ? (
+              <DrawerEmpty>
+                <T>Loading delegated tasks…</T>
+              </DrawerEmpty>
+            ) : (
+              <DrawerEmpty>
+                <T>No recent tasks.</T>
+              </DrawerEmpty>
+            )
           ) : (
             <ul className="flex flex-col gap-[18px]">
               {visibleRows.map((row) => (
@@ -712,9 +819,15 @@ export function CaptainTasksDrawer({
         ) : null}
         {tab === "all" ? (
           visibleRows.length === 0 ? (
-            <DrawerEmpty>
-              <T>No delegated tasks yet.</T>
-            </DrawerEmpty>
+            history.isPending ? (
+              <DrawerEmpty>
+                <T>Loading delegated tasks…</T>
+              </DrawerEmpty>
+            ) : historyIncomplete || history.hasMore ? null : (
+              <DrawerEmpty>
+                <T>No delegated tasks yet.</T>
+              </DrawerEmpty>
+            )
           ) : (
             <div className="flex flex-col gap-3">
               {groups.map((group) => {
@@ -762,6 +875,16 @@ export function CaptainTasksDrawer({
               })}
             </div>
           )
+        ) : null}
+        {tab === "all" && history.hasMore ? (
+          <button
+            type="button"
+            disabled={history.isPending}
+            className="mt-3 h-7 cursor-pointer rounded-md border border-border px-2 text-[12px] text-muted-foreground hover:text-foreground disabled:cursor-default disabled:opacity-60"
+            onClick={history.loadMore}
+          >
+            <T>Load more</T>
+          </button>
         ) : null}
         {tab === "scheduled" ? (
           <div className="flex flex-col gap-3">

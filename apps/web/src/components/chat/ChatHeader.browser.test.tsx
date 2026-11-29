@@ -84,7 +84,9 @@ import { LayoutPaneContext, useLayoutPane } from "../../layout/layoutPaneContext
 import {
   createLayoutState,
   findLayoutTab,
+  findLayoutTabByContent,
   selectFocusedChatTab,
+  showLayoutContent,
   type LayoutState,
   type LayoutTab,
 } from "../../layout/layoutModel";
@@ -243,21 +245,27 @@ it("uses the always-tabless Duet header and keeps the hidden terminal chip", asy
   }
 });
 
-it("switches between a Duet and a sibling thread from the visible header", async () => {
+it("renders no sibling tabs beside a Duet with saved kept tabs and lists them in the standard shell", async () => {
   duetShell.enabled = true;
   captainState.enabled = true;
   const originalLayout = useLayoutStore.getState().layout;
   const environmentId = EnvironmentId.make("environment");
-  const duetId = ThreadId.make("captain:maria:0");
-  const ordinaryId = ThreadId.make("publisher");
-  const open = (threadId: ThreadId) =>
-    useLayoutStore.getState().openTab({
+  const duetId = ThreadId.make("captain:ye:0");
+  const keep = (threadId: string) =>
+    useLayoutStore.getState().openKeptTab({
       kind: "chat",
-      target: { kind: "server", threadRef: scopeThreadRef(environmentId, threadId) },
+      target: { kind: "server", threadRef: scopeThreadRef(environmentId, ThreadId.make(threadId)) },
     });
   useLayoutStore.getState().reset();
-  open(ordinaryId);
-  open(duetId);
+  // The v0.2.15 screen: Ye beside saved kept chats and a page, none marked automatic.
+  keep(duetId);
+  keep("storage");
+  keep("fleet");
+  keep("nuvio");
+  useLayoutStore.getState().openKeptTab({ kind: "settings", href: "/settings" });
+  useLayoutStore
+    .getState()
+    .focusChat({ kind: "server", threadRef: scopeThreadRef(environmentId, duetId) });
 
   function FocusedHeader() {
     const layout = useLayoutStore((state) => state.layout);
@@ -271,10 +279,10 @@ it("switches between a Duet and a sibling thread from the visible header", async
           <ChatHeader
             activeThreadEnvironmentId={environmentId}
             activeThreadId={content.target.threadRef.threadId}
-            activeThreadTitle="Publisher"
+            activeThreadTitle="Ye"
             isServerThread
             activeProject={null}
-            parentThreadLink={null}
+            parentThreadLink={{ threadId: ThreadId.make("parent"), title: "Parent" }}
             onOpenThread={() => {}}
             rightPanelOpen={false}
           />
@@ -282,15 +290,26 @@ it("switches between a Duet and a sibling thread from the visible header", async
       </LayoutPaneContext>
     );
   }
+  const siblingTabs = (container: HTMLElement) => {
+    const activeId = selectFocusedChatTab(useLayoutStore.getState().layout)!.tab.id;
+    return [...container.querySelectorAll<HTMLElement>("[data-layout-pane-tab]")].filter(
+      (element) => element.dataset.layoutPaneTab !== activeId,
+    );
+  };
 
   try {
     await using screen = await render(<FocusedHeader />);
-    await screen.getByRole("button", { name: "New thread", exact: true }).click();
-    await expect
-      .element(screen.getByRole("button", { name: "Thread actions for Publisher" }))
-      .toBeVisible();
-    await screen.getByRole("button", { name: "New thread", exact: true }).click();
     await expect.element(screen.getByRole("button", { name: "Duet menu for Maria" })).toBeVisible();
+    await expect.element(screen.getByText("Parent")).toBeVisible();
+    const pane = selectFocusedChatTab(useLayoutStore.getState().layout)!.pane;
+    expect(pane.tabs).toHaveLength(5);
+    expect(siblingTabs(screen.container)).toHaveLength(0);
+    expect(screen.container.querySelector("[data-layout-new-tab]")).toBeNull();
+
+    duetShell.enabled = false;
+    // The mocked shell flag has no subscription, so remount to read it.
+    await screen.rerender(<FocusedHeader key="standard" />);
+    await expect.poll(() => siblingTabs(screen.container).length).toBe(4);
   } finally {
     useLayoutStore.setState({ layout: originalLayout });
     duetShell.enabled = false;
@@ -625,5 +644,41 @@ it("resets a Duet's live status when switching to another Duet", async () => {
     duetShell.enabled = false;
     captainState.enabled = false;
     workingThreads.clear();
+  }
+});
+
+it("renames a passive Duet tab on the first title double-click instead of keeping a hidden tab", async () => {
+  duetShell.enabled = true;
+  const originalLayout = useLayoutStore.getState().layout;
+  const threadRef = scopeThreadRef(EnvironmentId.make("environment"), ThreadId.make("thread"));
+  const content = { kind: "chat", target: { kind: "server", threadRef } } as const;
+  useLayoutStore.setState({ layout: createLayoutState() });
+  useLayoutStore.getState().openKeptTab({
+    kind: "chat",
+    target: {
+      kind: "server",
+      threadRef: scopeThreadRef(threadRef.environmentId, ThreadId.make("kept")),
+    },
+  });
+  useLayoutStore.setState({ layout: showLayoutContent(useLayoutStore.getState().layout, content) });
+  const tabId = findLayoutTabByContent(useLayoutStore.getState().layout, content)!.tab.id;
+  function PassiveHeader() {
+    return (
+      <LayoutPaneContext value={{ ...useLayoutPane(), tabId }}>
+        {header("New thread")}
+      </LayoutPaneContext>
+    );
+  }
+  try {
+    await using screen = await render(<PassiveHeader />);
+    await screen.getByRole("button", { name: "Thread actions for New thread" }).dblClick();
+    await expect.element(screen.getByRole("textbox", { name: "Thread title" })).toBeVisible();
+    expect(findLayoutTabByContent(useLayoutStore.getState().layout, content)!.tab.ghostOf).toBe(
+      null,
+    );
+    await userEvent.keyboard("{Escape}");
+  } finally {
+    useLayoutStore.setState({ layout: originalLayout });
+    duetShell.enabled = false;
   }
 });

@@ -80,8 +80,9 @@ export interface LayoutTab {
    */
   ghostOf?: ScopedThreadRef | null;
   /**
-   * Set when a regular detour, rather than the user, kept this passive Duet as
-   * the pane's source.
+   * Set on layouts saved while a regular detour, rather than the user, kept a
+   * passive Duet as the pane's source. Nothing sets it now; it marks the tab as
+   * safe for Duet to close (see `pruneInactiveDuetPreviews`).
    */
   autoKeptDuetSource?: true;
 }
@@ -1546,18 +1547,25 @@ function isDuetChat(content: LayoutTabContent): boolean {
   );
 }
 
-/** A Duet closes abandoned sidebar previews, including other passive Duets, when it comes back into view. */
+/**
+ * A Duet closes abandoned sidebar previews, including other passive Duets, when it comes back
+ * into view. A tab the retired automatic detour keep left behind (`autoKeptDuetSource`) closes
+ * once it is no longer shown, whatever is active.
+ */
 export function pruneInactiveDuetPreviews(state: LayoutState): LayoutState {
   return mapPanes(state, (pane) => {
     if (pane.tabs.length < 2) return pane;
     const active = pane.tabs.find((tab) => tab.id === pane.activeTabId);
-    if (!active || !isDuetChat(active.content)) return pane;
+    if (!active) return pane;
+    const duetActive = isDuetChat(active.content);
     const tabs = pane.tabs.filter(
       (tab) =>
         tab === active ||
-        tab.ghostOf !== null ||
-        tab.content.kind !== "chat" ||
-        tab.content.target.kind !== "server",
+        (!isAutoKeptDuetSource(tab) &&
+          (!duetActive ||
+            tab.ghostOf !== null ||
+            tab.content.kind !== "chat" ||
+            tab.content.target.kind !== "server")),
     );
     return tabs.length === pane.tabs.length ? pane : { ...pane, tabs };
   });
@@ -1567,66 +1575,32 @@ function isAutoKeptDuetSource(tab: LayoutTab): boolean {
   return tab.autoKeptDuetSource === true && !isLayoutGhostTab(tab) && isDuetChat(tab.content);
 }
 
-/** Keep a passive Duet through a regular detour as its pane's one automatic source. */
-function autoKeepLayoutDuetSource(state: LayoutState, tabId: string): LayoutState {
-  const location = findLayoutTab(state, (tab) => tab.id === tabId);
-  if (!location || location.tab.ghostOf === undefined || !isDuetChat(location.tab.content)) {
-    return state;
-  }
-  return mapPanes(state, (pane) =>
-    pane.id === location.pane.id
-      ? {
-          ...pane,
-          tabs: pane.tabs.map((tab) =>
-            tab.id === tabId ? { ...keepLayoutTabObject(tab), autoKeptDuetSource: true } : tab,
-          ),
-        }
-      : pane,
-  );
-}
-
-/** Duet chat navigation uses the pane's ordinary passive position. A regular
- * detour keeps the passive Duet it left as that pane's one automatically
- * retained source context; user-kept Duets do not fill that slot. Other route
- * content reuses the active tab. */
+/**
+ * Duet's one view per pane, for navigation and for every same-pane open: content already in a tab
+ * takes focus, anything else (a launcher too) shows in the pane's passive tab, and no kept tab is
+ * created or overwritten. A page keeps its saved href.
+ */
 export function replaceFocusedLayoutContent(
   state: LayoutState,
   content: LayoutTabContent,
 ): LayoutState {
   const existing = findLayoutTabByContent(state, content);
-  if (existing) return focusLayoutTab(state, existing.tab.id);
+  if (existing && isLayoutPageContent(content)) {
+    return focusLayoutTab(
+      replaceLayoutTabContent(state, existing.tab.id, content),
+      existing.tab.id,
+    );
+  }
+  if (content.kind !== "launcher") return showLayoutContent(state, content);
   const anchor = selectLayoutOpenAnchor(state);
-  if (content.kind === "chat") {
-    const keepsSourceDuet =
-      !isDuetChat(content) &&
-      anchor !== null &&
-      isLayoutGhostTab(anchor.tab) &&
-      isDuetChat(anchor.tab.content) &&
-      !anchor.pane.tabs.some((tab) => tab.id !== anchor.tab.id && isAutoKeptDuetSource(tab));
-    return showLayoutContent(
-      keepsSourceDuet ? autoKeepLayoutDuetSource(state, anchor.tab.id) : state,
-      content,
+  if (!anchor) return openLayoutTab(state, content);
+  if (anchor.tab.content.kind === "launcher" || isLayoutGhostTab(anchor.tab)) {
+    return focusLayoutTab(
+      replaceLayoutTabContent(state, anchor.tab.id, content, null),
+      anchor.tab.id,
     );
   }
-  if (!anchor) {
-    const workspace = selectFocusedWorkspace(state);
-    return insertColumn(
-      state,
-      workspace.id,
-      workspace.columns.length,
-      createColumn(createPane(createLayoutTab(content))),
-    );
-  }
-  const replaced = replaceLayoutTabContent(state, anchor.tab.id, content);
-  const unghosted = mapPanes(replaced, (pane) => ({
-    ...pane,
-    tabs: pane.tabs.map((tab) => {
-      if (tab.id !== anchor.tab.id || tab.ghostOf === undefined) return tab;
-      const { ghostOf: _ghostOf, ...kept } = tab;
-      return kept;
-    }),
-  }));
-  return focusLayoutTab(unghosted, anchor.tab.id);
+  return placeLayoutGhost(state, anchor.pane.id, anchor.tab.id, content, null);
 }
 
 /**

@@ -211,6 +211,8 @@ function layoutDropDestination(
   if (target.kind === "side") {
     return { kind: "split", paneId: target.paneId, side: target.side, exact: true };
   }
+  // A Duet pane shows one view, so there is no tab row to join.
+  if (target.kind === "into" && useLayoutStore.getState().singleViewPanes) return null;
   if (target.kind === "into")
     return {
       kind: "pane",

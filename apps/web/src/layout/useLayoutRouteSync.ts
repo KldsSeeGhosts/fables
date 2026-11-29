@@ -77,6 +77,8 @@ function showRouteInLayout(
   }
   if (newTab && !findLayoutTabByContent(layout, content)) {
     if ("ghostOf" in newTab) {
+      // Duet's header links the parent, so a child opens like any thread instead of beside it.
+      if (duetSingleFocus) return replaceFocusedLayoutContent(layout, content);
       if (content.kind !== "chat") return showLayoutContent(layout, content);
       return (
         openLayoutGhostChat(layout, newTab.ghostOf, content.target) ??
@@ -90,6 +92,10 @@ function showRouteInLayout(
         return focusLayoutTab(replaced, newTab.replaceTabId);
       }
       return showLayoutContent(layout, content);
+    }
+    // Duet panes show one view, so a same-pane new tab (cmd+N, a new-tab request) reuses it.
+    if (duetSingleFocus && newTab.placement === "active-pane") {
+      return replaceFocusedLayoutContent(layout, content);
     }
     return openLayoutTab(layout, content, {
       placement: newTab.placement,
@@ -215,6 +221,13 @@ export function useLayoutRouteSync(
     }
     if (newTab && content) useLayoutStore.getState().clearNewTabRequest();
   }, [appModalPaused, duetSingleFocus, request, routeKey]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Mirror the theme's Duet shell into the layout store, whose non-React actions keep Duet panes to one view.
+  useLayoutEffect(() => {
+    if (useLayoutStore.getState().singleViewPanes !== duetSingleFocus) {
+      useLayoutStore.setState({ singleViewPanes: duetSingleFocus });
+    }
+  }, [duetSingleFocus]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Persist the Duet layout shown after a route, direct tab focus, theme change or reload.
   useLayoutEffect(() => {

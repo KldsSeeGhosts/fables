@@ -8,24 +8,31 @@ import { Atom } from "effect/reactivity";
 
 import type { AppBarAction } from "../../components/ui/AppBar.types";
 import { environmentThreadShells } from "../../state/threads";
-import { useCaptainOfThread } from "./useCaptainsDirectory";
+import { useCaptainOfEarlierConversation, useCaptainOfThread } from "./useCaptainsDirectory";
 import { useDuetShell } from "./useDuetShell";
 
 const NO_SHELLS_ATOM = Atom.make<ReadonlyArray<EnvironmentThreadShell>>([]).pipe(
   Atom.withLabel("mobile-captain-header:no-shells"),
 );
 
+const NO_ACTIONS = { actions: [], current: false } as const;
+
 /**
- * Brief and Tasks for a Captain's conversation, as header actions so neither covers the
- * browser float or the messages. Every other thread gets none.
+ * Brief and Tasks for a Captain's current conversation, as header actions so neither covers the
+ * browser float or the messages. An earlier conversation keeps only Tasks, which lists the linked
+ * Scratch work it started. Every other thread gets none.
  */
 export function useCaptainHeaderActions(
   thread: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId } | null,
-): ReadonlyArray<AppBarAction> {
+): { readonly actions: ReadonlyArray<AppBarAction>; readonly current: boolean } {
   const gt = useGT();
   const isDuet = useDuetShell();
   const navigation = useNavigation();
   const captain = useCaptainOfThread(thread?.environmentId ?? null, thread?.threadId ?? null);
+  const earlierOf = useCaptainOfEarlierConversation(
+    captain === null ? (thread?.environmentId ?? null) : null,
+    captain === null ? (thread?.threadId ?? null) : null,
+  );
   // Selected as a number so shell updates re-render the header only when the count changes.
   const attention = useAtomValue(
     captain === null || thread === null ? NO_SHELLS_ATOM : environmentThreadShells.threadShellsAtom,
@@ -34,8 +41,24 @@ export function useCaptainHeaderActions(
         ? 0
         : captainThreadActivity(thread.environmentId, captain, shells).attention,
   );
-  if (captain === null || thread === null) return [];
+  if (thread === null) return NO_ACTIONS;
+  if (captain === null) {
+    if (earlierOf === null) return NO_ACTIONS;
+    const earlierTasks: AppBarAction = {
+      accessibilityLabel: gt("Duet tasks"),
+      icon: "list.number",
+      separateBackground: false,
+      onPress: () =>
+        navigation.navigate("CaptainTasks", {
+          environmentId: String(thread.environmentId),
+          captainId: String(earlierOf.id),
+          conversationThreadId: String(thread.threadId),
+        }),
+    };
+    return { actions: [earlierTasks], current: false };
+  }
   const params = { environmentId: String(thread.environmentId), captainId: String(captain.id) };
+  const tasksParams = { ...params, conversationThreadId: String(thread.threadId) };
   const brief: AppBarAction = {
     accessibilityLabel: gt("{name} brief", { name: captain.name }),
     icon: "doc.text",
@@ -51,8 +74,8 @@ export function useCaptainHeaderActions(
           : gt("Duet tasks"),
     icon: attention > 0 ? "bell.badge" : "list.number",
     separateBackground: false,
-    onPress: () => navigation.navigate("CaptainTasks", params),
+    onPress: () => navigation.navigate("CaptainTasks", tasksParams),
   };
   // The Duet shell leads with Tasks, as desktop's header does.
-  return isDuet ? [tasks, brief] : [brief, tasks];
+  return { actions: isDuet ? [tasks, brief] : [brief, tasks], current: true };
 }

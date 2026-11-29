@@ -69,6 +69,7 @@ import {
   createRuntimeCommand,
   environmentSessionGenerationAtom,
   executeAtomQuery,
+  queryPersistenceKey,
   type QueryAnswerHandler,
 } from "./runtime.ts";
 
@@ -1379,6 +1380,40 @@ describe("environment query lifecycle", () => {
       expect(executions).toBe(2);
 
       expect(yield* read).toBe(3);
+    }),
+  );
+
+  it("keeps scoped persistence keys separate from existing unscoped keys", () => {
+    expect(queryPersistenceKey("history", ["x", "generation"])).toBe(
+      JSON.stringify(["history", ["x", "generation"]]),
+    );
+    expect(queryPersistenceKey("history", "x", "generation")).not.toBe(
+      queryPersistenceKey("history", ["x", "generation"]),
+    );
+  });
+
+  it.effect("keeps fresh cached values inside their caller cache scope", () =>
+    Effect.gen(function* () {
+      let contents = "before reset";
+      let fetches = 0;
+      const harness = yield* makeEnvironmentQueryHarness(
+        Effect.sync(() => {
+          fetches += 1;
+          return contents;
+        }),
+      );
+      const registry = AtomRegistry.make();
+      yield* Effect.addFinalizer(() => Effect.sync(() => registry.dispose()));
+      const target = { environmentId: QUERY_ENVIRONMENT.environmentId, input: undefined };
+      const beforeReset = harness.family(target, { cacheScope: "captain:maria:0" });
+      const afterReset = harness.family(target, { cacheScope: "captain:maria:1" });
+
+      registry.mount(beforeReset);
+      expect(yield* readEnvironmentQuery(registry, beforeReset)).toBe("before reset");
+      contents = "after reset";
+      registry.mount(afterReset);
+      expect(yield* readEnvironmentQuery(registry, afterReset)).toBe("after reset");
+      expect(fetches).toBe(2);
     }),
   );
 

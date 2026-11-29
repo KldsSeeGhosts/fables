@@ -6,6 +6,7 @@ import {
   OrchestratorMcpFailure,
   type OrchestrationV2ThreadLaunchWorkspaceStrategy,
   ProjectId,
+  type ProviderInstanceId,
   type TaskFolderError,
   type Project as ProjectRecord,
   type ServerProvider,
@@ -16,6 +17,7 @@ import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import { OrchestratorRuntimeModeAboveCeilingError } from "../../../orchestration-v2/Orchestrator.ts";
 import { outputRequestProblem } from "../../../orchestration-v2/runOutput.ts";
@@ -23,6 +25,7 @@ import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts"
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
 import * as Claims from "../../../orchestration-v2/AttachmentClaims.ts";
 import * as Project from "../../../project/ProjectService.ts";
+import * as RepositoryIdentityResolver from "../../../project/RepositoryIdentityResolver.ts";
 import * as ProjectCloneTracker from "../../../project/ProjectCloneTracker.ts";
 import { mutateProjectWithClone } from "../../../project/ProjectMutation.ts";
 import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.ts";
@@ -30,6 +33,7 @@ import * as Repositories from "../../../sourceControl/SourceControlRepositorySer
 import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
+import * as ProviderAdapterRegistry from "../../../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as DateTime from "effect/DateTime";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import {
@@ -38,7 +42,12 @@ import {
 } from "@t3tools/shared/projectSettings";
 import { resolveProjectScripts } from "@t3tools/shared/projectScripts";
 import * as CaptainStore from "../../../captains/CaptainStore.ts";
-import { assertChorusProjectUncovered } from "../../../captains/captainDelegation.ts";
+import { ScratchLineage } from "../../../captains/ScratchLineage.ts";
+import { isStandaloneScratch } from "../../../captains/scratchLineageProtocol.ts";
+import {
+  assertChorusProjectUncovered,
+  soloRepositoryKey,
+} from "../../../captains/captainDelegation.ts";
 import { parseT3ProjectFile } from "@t3tools/shared/t3ProjectFile";
 import {
   providerOptionDescriptors,
@@ -50,12 +59,15 @@ import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as OrchestrationMcp from "../../OrchestratorMcpService.ts";
 import {
   assertChorusUsesDelegateTask,
+  assertTargetWithinLimits,
   newCommandId,
   readCaller,
   resolveProjectId,
   unavailable,
 } from "../../threadAccess.ts";
-import { ProjectToolkit } from "./tools.ts";
+import { assertSameLink } from "../../linkOrigin.ts";
+import * as DuetSoloJournal from "../../../peer/DuetSoloJournal.ts";
+import { DuetSoloToolkit, ProjectToolkit } from "./tools.ts";
 
 const isAboveCeilingError = Schema.is(OrchestratorRuntimeModeAboveCeilingError);
 
@@ -231,370 +243,383 @@ const withSavedProjectSettingsAfterCreate = withSavedProjectSettings.pipe(
 
 type ThreadLaunchParameters = typeof ProjectToolkit.tools.t3_thread_launch.parametersSchema.Type;
 
-const isStandaloneScratch = (input: ThreadLaunchParameters) =>
-  input.scratch === true &&
-  input.projectId === undefined &&
-  input.workspaceStrategy === undefined &&
-  input.delegatedFrom === undefined &&
-  input.workflowRun === undefined;
+const performLaunch = Effect.fn("ProjectMcp.performLaunch")(function* (
+  solo: "chorus" | { readonly duetAdapters: ReadonlyArray<ProviderInstanceId> } | undefined,
+  input: ThreadLaunchParameters,
+  { runtimeMode, interactionMode, linkOrigin }: McpToolAccess.StartedModes,
+  trustedCommandId?: CommandId,
+) {
+  const scope = yield* McpInvocationContext.McpInvocationContext;
+  const context = yield* readCaller();
+  const { caller } = context;
+  const chorus = solo === "chorus" ? McpInvocationContext.forwardedChorus(scope) : undefined;
+  if (
+    chorus !== undefined &&
+    (input.delegatedFrom?.environmentId !== chorus.environmentId ||
+      input.delegatedFrom.threadId !== chorus.threadId ||
+      input.projectId === undefined ||
+      input.scratch === true ||
+      input.workspaceStrategy?.type !== "worktree")
+  ) {
+    return yield* new OrchestratorMcpFailure({
+      code: "capability_denied",
+      message: "A linked Chorus must start its Solos with delegate_task.",
+    });
+  }
+  // A retry with the same key replays the first launch: the ids derive
+  // from the caller and the key, and the launch service replays a
+  // command it already accepted.
+  const commandId =
+    trustedCommandId ??
+    (input.clientRequestId === undefined
+      ? yield* newCommandId()
+      : yield* launchCommandId(
+          solo === "chorus" ? `${scope.requestNamespace}:chorus-solo` : scope.requestNamespace,
+          input.clientRequestId,
+        ));
+  const threadId = ThreadId.make(commandId);
+  const messageId = MessageId.make(commandId);
+  const attachments = input.attachments ?? [];
+  if (input.generateTitle === true && !input.message?.trim() && attachments.length === 0)
+    return yield* new OrchestratorMcpFailure({
+      code: "invalid_request",
+      message: "Title generation requires a message or attachments. No thread was created.",
+    });
+  const schemaProblem =
+    input.outputSchema === undefined
+      ? null
+      : outputRequestProblem(input.outputSchema, {
+          text: input.message ?? "",
+          attachments: input.attachments,
+        });
+  if (schemaProblem !== null || (input.outputSchema !== undefined && !input.message))
+    return yield* new OrchestratorMcpFailure({
+      code: "invalid_request",
+      message: schemaProblem ?? "outputSchema needs a message that asks for the result.",
+    });
+  if (attachments.some((attachment) => !Claims.attachmentIsPendingUpload(attachment)))
+    return yield* new OrchestratorMcpFailure({
+      code: "invalid_request",
+      message: "A new thread accepts only pending attachment uploads.",
+    });
+  if (
+    input.scratch === true &&
+    (input.projectId !== undefined || input.workspaceStrategy !== undefined)
+  )
+    return yield* new OrchestratorMcpFailure({
+      code: "invalid_request",
+      message:
+        "scratch:true picks its own project and folder; omit projectId and workspaceStrategy.",
+    });
+  const projectId =
+    input.scratch === true
+      ? (yield* ManagedProjectFolders.ManagedProjectFolders.pipe(
+          Effect.flatMap((folders) => folders.ensureScratchProject),
+          Effect.mapError(
+            (error) =>
+              new OrchestratorMcpFailure({
+                code: "orchestration_error",
+                message: error.message,
+              }),
+          ),
+        )).projectId
+      : yield* resolveProjectId(context, input.projectId);
+  // A retry of an accepted launch replays it: it keeps the model it started
+  // with and skips the checks only a new launch needs, which the project
+  // may no longer pass, such as a base branch deleted since.
+  const launched =
+    input.clientRequestId === undefined
+      ? null
+      : yield* context.threads.getThreadShell(threadId).pipe(Effect.mapError(unavailable));
+  const launchedModel =
+    launched === null || launched.deletedAt !== null ? undefined : launched.modelSelection;
+  const replaying = launchedModel !== undefined;
+  if (launched !== null && replaying && launched.projectId !== projectId)
+    return yield* new OrchestratorMcpFailure({
+      code: "invalid_request",
+      message: "A launch retry must use the original project.",
+    });
+  const chorusStore =
+    chorus === undefined || replaying
+      ? undefined
+      : Option.getOrUndefined(yield* Effect.serviceOption(CaptainStore.CaptainStore));
+  if (chorus !== undefined && !replaying && chorusStore === undefined) {
+    return yield* new OrchestratorMcpFailure({
+      code: "orchestration_error",
+      message: "Duet coverage is unavailable on the linked machine.",
+    });
+  }
+  if (chorusStore !== undefined) {
+    const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
+    if (yield* folders.isScratchProject(projectId)) {
+      return yield* new OrchestratorMcpFailure({
+        code: "invalid_request",
+        message: "A linked Chorus Solo requires a project that can run in a worktree.",
+      });
+    }
+  }
+  if (chorusStore !== undefined) yield* assertChorusProjectUncovered(chorusStore, projectId);
+  const project =
+    replaying && input.workspaceStrategy?.type !== "existing_worktree"
+      ? undefined
+      : yield* Project.ProjectService.pipe(
+          Effect.flatMap((projects) => projects.getById(projectId)),
+          Effect.mapError(unavailable),
+          Effect.flatMap(
+            Option.match({
+              onNone: () =>
+                Effect.fail(
+                  new OrchestratorMcpFailure({
+                    code: "invalid_request",
+                    message: "The project was not found.",
+                  }),
+                ),
+              onSome: Effect.succeed,
+            }),
+          ),
+        );
+  const workspaceStrategy =
+    project !== undefined && input.workspaceStrategy?.type === "existing_worktree"
+      ? {
+          ...input.workspaceStrategy,
+          worktreePath: yield* projectWorktreePath(
+            project.workspaceRoot,
+            input.workspaceStrategy.worktreePath,
+          ),
+        }
+      : input.workspaceStrategy;
+  let validatedModelSelection = input.modelSelection;
+  if (!replaying && input.modelSelection !== undefined) {
+    const requestedSelection = input.modelSelection;
+    const { instanceId, model } = requestedSelection;
+    const registry = yield* ProviderRegistry.ProviderRegistry;
+    // The thread runs in this folder, whose own provider config can add models.
+    const cwd =
+      workspaceStrategy?.type === "existing_worktree"
+        ? workspaceStrategy.worktreePath
+        : project?.workspaceRoot;
+    const validateSelection = Effect.fn("mcp.validateLaunchModelSelection")(function* (
+      providers: ReadonlyArray<ServerProvider>,
+    ): Effect.fn.Return<ModelSelection, OrchestratorMcpFailure> {
+      const provider = OrchestrationMcp.withWorkspaceModels(providers, cwd).find(
+        (candidate) => candidate.instanceId === instanceId,
+      );
+      if (typeof solo === "object") {
+        const constraints =
+          provider === undefined
+            ? ["Provider instance is not registered."]
+            : OrchestrationMcp.providerConstraints(
+                provider,
+                solo.duetAdapters.includes(instanceId),
+              );
+        if (constraints.length > 0) {
+          return yield* new OrchestratorMcpFailure({
+            code: "provider_unavailable",
+            message: `Provider ${instanceId} cannot run this linked Solo. ${constraints.join(" ")}`,
+          });
+        }
+      }
+      // Checked with the same provider snapshot that validates the options below.
+      yield* refuseAgentModePick({
+        callerRuntimeMode: context.limits.runtimeMode,
+        picked: requestedSelection.options,
+        descriptors: providerOptionDescriptors(provider),
+        held:
+          caller?.modelSelection.instanceId === instanceId
+            ? caller.modelSelection.options
+            : undefined,
+      });
+      if (provider === undefined) return requestedSelection;
+      yield* OrchestrationMcp.requireAdvertisedModel(provider, model);
+      const options = yield* OrchestrationMcp.validateModelOptions(
+        provider,
+        model,
+        requestedSelection.options,
+      );
+      return options === undefined || options === requestedSelection.options
+        ? requestedSelection
+        : { ...requestedSelection, options };
+    });
+    const checked = validateSelection(yield* registry.getProviders);
+    validatedModelSelection = yield* cwd === undefined
+      ? checked
+      : checked.pipe(
+          Effect.catchIf(
+            (error) => error.code === "model_unavailable",
+            () =>
+              Project.ProjectService.pipe(
+                Effect.flatMap((projects) => projects.workspaceScanDirectory(cwd)),
+                Effect.flatMap((scanCwd) =>
+                  registry.refreshWorkspaceSnapshot({ instanceId, cwd, scanCwd }),
+                ),
+                Effect.flatMap(validateSelection),
+              ),
+          ),
+        );
+  }
+  const projectSettings =
+    replaying || project === undefined
+      ? undefined
+      : yield* ServerSettings.ServerSettingsService.pipe(
+          Effect.flatMap((settings) => settings.getSettings),
+          Effect.mapError(unavailable),
+          Effect.map((settings) => resolveProjectSettings(settings, projectId, project).settings),
+        );
+  // An outside caller that names no workspace follows the new-threads-in-a-worktree
+  // default, as the composer does.
+  const requestedStrategy =
+    input.scratch !== true &&
+    workspaceStrategy === undefined &&
+    caller === undefined &&
+    project !== undefined &&
+    projectSettings !== undefined &&
+    (projectSettings.defaultThreadEnvMode ??
+      (yield* projectFileThreadEnvMode(project.workspaceRoot))) === "worktree"
+      ? yield* defaultWorktreeStrategy(project.workspaceRoot)
+      : workspaceStrategy;
+  // An omitted startFromOrigin follows the new-worktree setting, as the composer and
+  // t3_worktree_handoff do. Otherwise a stale local branch silently becomes the base.
+  const strategy =
+    projectSettings !== undefined &&
+    requestedStrategy?.type === "worktree" &&
+    requestedStrategy.startFromOrigin === undefined
+      ? {
+          ...requestedStrategy,
+          startFromOrigin: projectSettings.newWorktreesStartFromOrigin,
+        }
+      : requestedStrategy;
+  // Reject unresolved base refs and blocked branch names before accepting a launch; worktree provisioning happens later.
+  if (!replaying && strategy?.type === "worktree")
+    yield* ThreadLaunch.ThreadLaunchService.pipe(
+      Effect.flatMap((launches) =>
+        launches.checkWorktreeBase({ projectId, workspaceStrategy: strategy }),
+      ),
+      Effect.mapError(
+        (error) =>
+          new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message: `${error.message} No thread was created. ${worktreeCheckHint(error, strategy)}`,
+          }),
+      ),
+    );
+  // A caller outside a thread has nothing to inherit, so it starts with the
+  // project's effective defaults, as the composer does. Its mode stays
+  // within the ceiling it was approved with.
+  const projectDefaults = caller === undefined ? projectSettings : undefined;
+  const modelSelection =
+    validatedModelSelection ??
+    launchedModel ??
+    caller?.modelSelection ??
+    (projectDefaults
+      ? resolveNewThreadModelSelection({
+          defaultSelection: projectDefaults.defaultModelSelection,
+          fallbackSelection: projectDefaults.fallbackModelSelection,
+          providers: yield* ProviderRegistry.ProviderRegistry.pipe(
+            Effect.flatMap((registry) => registry.getProviders),
+          ),
+          settings: projectDefaults,
+          projectId,
+          now: DateTime.toEpochMillis(yield* DateTime.now),
+        }).selection
+      : null) ??
+    undefined;
+  if (modelSelection === undefined)
+    return yield* new OrchestratorMcpFailure({
+      code: "invalid_request",
+      message:
+        "Pass modelSelection: the project has no default model. orchestrator_capabilities lists providers and models.",
+    });
+  let startedRuntimeMode =
+    projectDefaults !== undefined && input.runtimeMode === undefined
+      ? yield* resolveRuntimeMode(runtimeMode, projectDefaults.defaultRuntimeMode).pipe(
+          Effect.orElseSucceed(() => runtimeMode),
+        )
+      : runtimeMode;
+  if (!replaying) {
+    const providers = yield* (yield* ProviderRegistry.ProviderRegistry).getProviders;
+    startedRuntimeMode = yield* resolveRuntimeMode(startedRuntimeMode, input.runtimeMode, {
+      modelSelection,
+      supportedRuntimeModes: providers.find(
+        (provider) => provider.instanceId === modelSelection.instanceId,
+      )?.supportedRuntimeModes,
+    });
+  }
+  const launch = ThreadMessageIntake.launchThread({
+    commandId,
+    threadId,
+    projectId,
+    title: input.title,
+    ...(input.generateTitle === undefined ? {} : { generateTitle: input.generateTitle }),
+    ...(input.generateTitle === true ? {} : { titleRenamed: true }),
+    modelSelection,
+    runtimeMode: startedRuntimeMode,
+    interactionMode,
+    workspaceStrategy: strategy ?? { type: "root" },
+    ...(input.message === undefined && attachments.length === 0
+      ? {}
+      : {
+          initialMessage: {
+            messageId,
+            ...(caller === undefined ? {} : { senderThreadId: caller.id }),
+            text: input.message ?? "",
+            attachments,
+            ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
+          },
+        }),
+    createdBy: "agent",
+    creationSource: "mcp",
+    ...(linkOrigin === undefined ? {} : { linkOrigin }),
+    // Kept only alongside linkOrigin: thread.create drops it otherwise.
+    ...(input.delegatedFrom === undefined ? {} : { delegatedFrom: input.delegatedFrom }),
+    // A link's word for it, like `delegatedFrom`: nothing else may name a run.
+    ...(linkOrigin === undefined || input.workflowRun === undefined
+      ? {}
+      : { workflowRun: input.workflowRun }),
+  }).pipe(
+    Effect.mapError((error) => {
+      if (error._tag === "AttachmentClaimError") {
+        return new OrchestratorMcpFailure({
+          code: "orchestration_error",
+          message: error.message,
+        });
+      }
+      if (error._tag === "ThreadManagementProviderInstanceDisabledError") {
+        return new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: error.message,
+        });
+      }
+      // The administrator's ceiling refuses the mode; say so rather than "unavailable".
+      if (error._tag === "ThreadLaunchError" && isAboveCeilingError(error.cause)) {
+        return new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: error.cause.message,
+        });
+      }
+      return unavailable();
+    }),
+  );
+  const result = yield* chorusStore === undefined
+    ? launch
+    : chorusStore.withProfileLock(
+        assertChorusProjectUncovered(chorusStore, projectId).pipe(Effect.andThen(launch)),
+      );
+  const thread = result.projection.thread;
+  const run = result.projection.runs.find((run) => run.userMessageId === messageId);
+  return {
+    threadId: thread.id,
+    link: McpInvocationContext.threadLinkFor(scope, thread.id, thread.title),
+    projectId: thread.projectId,
+    modelSelection: thread.modelSelection,
+    runId: run?.id ?? null,
+    status: run?.status ?? null,
+  };
+});
 
 const launchThread = (requiresChorus: boolean) =>
   McpToolAccess.startsThreads(
     (input: ThreadLaunchParameters) => input,
-    (input, { runtimeMode, interactionMode, linkOrigin }) =>
-      Effect.gen(function* () {
-        const scope = yield* McpInvocationContext.McpInvocationContext;
-        const context = yield* readCaller();
-        const { caller } = context;
-        const chorus = requiresChorus ? McpInvocationContext.forwardedChorus(scope) : undefined;
-        if (
-          chorus !== undefined &&
-          (input.delegatedFrom?.environmentId !== chorus.environmentId ||
-            input.delegatedFrom.threadId !== chorus.threadId ||
-            input.projectId === undefined ||
-            input.scratch === true ||
-            input.workspaceStrategy?.type !== "worktree")
-        ) {
-          return yield* new OrchestratorMcpFailure({
-            code: "capability_denied",
-            message: "A linked Chorus must start its Solos with delegate_task.",
-          });
-        }
-        // A retry with the same key replays the first launch: the ids derive
-        // from the caller and the key, and the launch service replays a
-        // command it already accepted.
-        const commandId =
-          input.clientRequestId === undefined
-            ? yield* newCommandId()
-            : yield* launchCommandId(
-                requiresChorus ? `${scope.requestNamespace}:chorus-solo` : scope.requestNamespace,
-                input.clientRequestId,
-              );
-        const threadId = ThreadId.make(commandId);
-        const messageId = MessageId.make(commandId);
-        const attachments = input.attachments ?? [];
-        if (input.generateTitle === true && !input.message?.trim() && attachments.length === 0)
-          return yield* new OrchestratorMcpFailure({
-            code: "invalid_request",
-            message: "Title generation requires a message or attachments. No thread was created.",
-          });
-        const schemaProblem =
-          input.outputSchema === undefined
-            ? null
-            : outputRequestProblem(input.outputSchema, {
-                text: input.message ?? "",
-                attachments: input.attachments,
-              });
-        if (schemaProblem !== null || (input.outputSchema !== undefined && !input.message))
-          return yield* new OrchestratorMcpFailure({
-            code: "invalid_request",
-            message: schemaProblem ?? "outputSchema needs a message that asks for the result.",
-          });
-        if (attachments.some((attachment) => !Claims.attachmentIsPendingUpload(attachment)))
-          return yield* new OrchestratorMcpFailure({
-            code: "invalid_request",
-            message: "A new thread accepts only pending attachment uploads.",
-          });
-        if (
-          input.scratch === true &&
-          (input.projectId !== undefined || input.workspaceStrategy !== undefined)
-        )
-          return yield* new OrchestratorMcpFailure({
-            code: "invalid_request",
-            message:
-              "scratch:true picks its own project and folder; omit projectId and workspaceStrategy.",
-          });
-        const projectId =
-          input.scratch === true
-            ? (yield* ManagedProjectFolders.ManagedProjectFolders.pipe(
-                Effect.flatMap((folders) => folders.ensureScratchProject),
-                Effect.mapError(
-                  (error) =>
-                    new OrchestratorMcpFailure({
-                      code: "orchestration_error",
-                      message: error.message,
-                    }),
-                ),
-              )).projectId
-            : yield* resolveProjectId(context, input.projectId);
-        // A retry of an accepted launch replays it: it keeps the model it started
-        // with and skips the checks only a new launch needs, which the project
-        // may no longer pass, such as a base branch deleted since.
-        const launched =
-          input.clientRequestId === undefined
-            ? null
-            : yield* context.threads.getThreadShell(threadId).pipe(Effect.mapError(unavailable));
-        const launchedModel =
-          launched === null || launched.deletedAt !== null ? undefined : launched.modelSelection;
-        const replaying = launchedModel !== undefined;
-        if (launched !== null && replaying && launched.projectId !== projectId)
-          return yield* new OrchestratorMcpFailure({
-            code: "invalid_request",
-            message: "A launch retry must use the original project.",
-          });
-        const chorusStore =
-          chorus === undefined || replaying
-            ? undefined
-            : Option.getOrUndefined(yield* Effect.serviceOption(CaptainStore.CaptainStore));
-        if (chorus !== undefined && !replaying && chorusStore === undefined) {
-          return yield* new OrchestratorMcpFailure({
-            code: "orchestration_error",
-            message: "Duet coverage is unavailable on the linked machine.",
-          });
-        }
-        if (chorusStore !== undefined) {
-          const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
-          if (yield* folders.isScratchProject(projectId)) {
-            return yield* new OrchestratorMcpFailure({
-              code: "invalid_request",
-              message: "A linked Chorus Solo requires a project that can run in a worktree.",
-            });
-          }
-        }
-        if (chorusStore !== undefined) yield* assertChorusProjectUncovered(chorusStore, projectId);
-        const project =
-          replaying && input.workspaceStrategy?.type !== "existing_worktree"
-            ? undefined
-            : yield* Project.ProjectService.pipe(
-                Effect.flatMap((projects) => projects.getById(projectId)),
-                Effect.mapError(unavailable),
-                Effect.flatMap(
-                  Option.match({
-                    onNone: () =>
-                      Effect.fail(
-                        new OrchestratorMcpFailure({
-                          code: "invalid_request",
-                          message: "The project was not found.",
-                        }),
-                      ),
-                    onSome: Effect.succeed,
-                  }),
-                ),
-              );
-        const workspaceStrategy =
-          project !== undefined && input.workspaceStrategy?.type === "existing_worktree"
-            ? {
-                ...input.workspaceStrategy,
-                worktreePath: yield* projectWorktreePath(
-                  project.workspaceRoot,
-                  input.workspaceStrategy.worktreePath,
-                ),
-              }
-            : input.workspaceStrategy;
-        let validatedModelSelection = input.modelSelection;
-        if (!replaying && input.modelSelection !== undefined) {
-          const requestedSelection = input.modelSelection;
-          const { instanceId, model } = requestedSelection;
-          const registry = yield* ProviderRegistry.ProviderRegistry;
-          // The thread runs in this folder, whose own provider config can add models.
-          const cwd =
-            workspaceStrategy?.type === "existing_worktree"
-              ? workspaceStrategy.worktreePath
-              : project?.workspaceRoot;
-          const validateSelection = Effect.fn("mcp.validateLaunchModelSelection")(function* (
-            providers: ReadonlyArray<ServerProvider>,
-          ): Effect.fn.Return<ModelSelection, OrchestratorMcpFailure> {
-            const provider = OrchestrationMcp.withWorkspaceModels(providers, cwd).find(
-              (candidate) => candidate.instanceId === instanceId,
-            );
-            // Checked with the same provider snapshot that validates the options below.
-            yield* refuseAgentModePick({
-              callerRuntimeMode: context.limits.runtimeMode,
-              picked: requestedSelection.options,
-              descriptors: providerOptionDescriptors(provider),
-              held:
-                caller?.modelSelection.instanceId === instanceId
-                  ? caller.modelSelection.options
-                  : undefined,
-            });
-            if (provider === undefined) return requestedSelection;
-            yield* OrchestrationMcp.requireAdvertisedModel(provider, model);
-            const options = yield* OrchestrationMcp.validateModelOptions(
-              provider,
-              model,
-              requestedSelection.options,
-            );
-            return options === undefined || options === requestedSelection.options
-              ? requestedSelection
-              : { ...requestedSelection, options };
-          });
-          const checked = validateSelection(yield* registry.getProviders);
-          validatedModelSelection = yield* cwd === undefined
-            ? checked
-            : checked.pipe(
-                Effect.catchIf(
-                  (error) => error.code === "model_unavailable",
-                  () =>
-                    Project.ProjectService.pipe(
-                      Effect.flatMap((projects) => projects.workspaceScanDirectory(cwd)),
-                      Effect.flatMap((scanCwd) =>
-                        registry.refreshWorkspaceSnapshot({ instanceId, cwd, scanCwd }),
-                      ),
-                      Effect.flatMap(validateSelection),
-                    ),
-                ),
-              );
-        }
-        const projectSettings =
-          replaying || project === undefined
-            ? undefined
-            : yield* ServerSettings.ServerSettingsService.pipe(
-                Effect.flatMap((settings) => settings.getSettings),
-                Effect.mapError(unavailable),
-                Effect.map(
-                  (settings) => resolveProjectSettings(settings, projectId, project).settings,
-                ),
-              );
-        // An outside caller that names no workspace follows the new-threads-in-a-worktree
-        // default, as the composer does.
-        const requestedStrategy =
-          input.scratch !== true &&
-          workspaceStrategy === undefined &&
-          caller === undefined &&
-          project !== undefined &&
-          projectSettings !== undefined &&
-          (projectSettings.defaultThreadEnvMode ??
-            (yield* projectFileThreadEnvMode(project.workspaceRoot))) === "worktree"
-            ? yield* defaultWorktreeStrategy(project.workspaceRoot)
-            : workspaceStrategy;
-        // An omitted startFromOrigin follows the new-worktree setting, as the composer and
-        // t3_worktree_handoff do. Otherwise a stale local branch silently becomes the base.
-        const strategy =
-          projectSettings !== undefined &&
-          requestedStrategy?.type === "worktree" &&
-          requestedStrategy.startFromOrigin === undefined
-            ? {
-                ...requestedStrategy,
-                startFromOrigin: projectSettings.newWorktreesStartFromOrigin,
-              }
-            : requestedStrategy;
-        // Reject unresolved base refs and blocked branch names before accepting a launch; worktree provisioning happens later.
-        if (!replaying && strategy?.type === "worktree")
-          yield* ThreadLaunch.ThreadLaunchService.pipe(
-            Effect.flatMap((launches) =>
-              launches.checkWorktreeBase({ projectId, workspaceStrategy: strategy }),
-            ),
-            Effect.mapError(
-              (error) =>
-                new OrchestratorMcpFailure({
-                  code: "invalid_request",
-                  message: `${error.message} No thread was created. ${worktreeCheckHint(error, strategy)}`,
-                }),
-            ),
-          );
-        // A caller outside a thread has nothing to inherit, so it starts with the
-        // project's effective defaults, as the composer does. Its mode stays
-        // within the ceiling it was approved with.
-        const projectDefaults = caller === undefined ? projectSettings : undefined;
-        const modelSelection =
-          validatedModelSelection ??
-          launchedModel ??
-          caller?.modelSelection ??
-          (projectDefaults
-            ? resolveNewThreadModelSelection({
-                defaultSelection: projectDefaults.defaultModelSelection,
-                fallbackSelection: projectDefaults.fallbackModelSelection,
-                providers: yield* ProviderRegistry.ProviderRegistry.pipe(
-                  Effect.flatMap((registry) => registry.getProviders),
-                ),
-                settings: projectDefaults,
-                projectId,
-                now: DateTime.toEpochMillis(yield* DateTime.now),
-              }).selection
-            : null) ??
-          undefined;
-        if (modelSelection === undefined)
-          return yield* new OrchestratorMcpFailure({
-            code: "invalid_request",
-            message:
-              "Pass modelSelection: the project has no default model. orchestrator_capabilities lists providers and models.",
-          });
-        let startedRuntimeMode =
-          projectDefaults !== undefined && input.runtimeMode === undefined
-            ? yield* resolveRuntimeMode(runtimeMode, projectDefaults.defaultRuntimeMode).pipe(
-                Effect.orElseSucceed(() => runtimeMode),
-              )
-            : runtimeMode;
-        if (!replaying) {
-          const providers = yield* (yield* ProviderRegistry.ProviderRegistry).getProviders;
-          startedRuntimeMode = yield* resolveRuntimeMode(startedRuntimeMode, input.runtimeMode, {
-            modelSelection,
-            supportedRuntimeModes: providers.find(
-              (provider) => provider.instanceId === modelSelection.instanceId,
-            )?.supportedRuntimeModes,
-          });
-        }
-        const launch = ThreadMessageIntake.launchThread({
-          commandId,
-          threadId,
-          projectId,
-          title: input.title,
-          ...(input.generateTitle === undefined ? {} : { generateTitle: input.generateTitle }),
-          ...(input.generateTitle === true ? {} : { titleRenamed: true }),
-          modelSelection,
-          runtimeMode: startedRuntimeMode,
-          interactionMode,
-          workspaceStrategy: strategy ?? { type: "root" },
-          ...(input.message === undefined && attachments.length === 0
-            ? {}
-            : {
-                initialMessage: {
-                  messageId,
-                  ...(caller === undefined ? {} : { senderThreadId: caller.id }),
-                  text: input.message ?? "",
-                  attachments,
-                  ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
-                },
-              }),
-          createdBy: "agent",
-          creationSource: "mcp",
-          ...(linkOrigin === undefined ? {} : { linkOrigin }),
-          // Kept only alongside linkOrigin: thread.create drops it otherwise.
-          ...(input.delegatedFrom === undefined ? {} : { delegatedFrom: input.delegatedFrom }),
-          // A link's word for it, like `delegatedFrom`: nothing else may name a run.
-          ...(linkOrigin === undefined || input.workflowRun === undefined
-            ? {}
-            : { workflowRun: input.workflowRun }),
-        }).pipe(
-          Effect.mapError((error) => {
-            if (error._tag === "AttachmentClaimError") {
-              return new OrchestratorMcpFailure({
-                code: "orchestration_error",
-                message: error.message,
-              });
-            }
-            if (error._tag === "ThreadManagementProviderInstanceDisabledError") {
-              return new OrchestratorMcpFailure({
-                code: "invalid_request",
-                message: error.message,
-              });
-            }
-            // The administrator's ceiling refuses the mode; say so rather than "unavailable".
-            if (error._tag === "ThreadLaunchError" && isAboveCeilingError(error.cause)) {
-              return new OrchestratorMcpFailure({
-                code: "invalid_request",
-                message: error.cause.message,
-              });
-            }
-            return unavailable();
-          }),
-        );
-        const result = yield* chorusStore === undefined
-          ? launch
-          : chorusStore.withProfileLock(
-              assertChorusProjectUncovered(chorusStore, projectId).pipe(Effect.andThen(launch)),
-            );
-        const thread = result.projection.thread;
-        const run = result.projection.runs.find((run) => run.userMessageId === messageId);
-        return {
-          threadId: thread.id,
-          link: McpInvocationContext.threadLinkFor(scope, thread.id, thread.title),
-          projectId: thread.projectId,
-          modelSelection: thread.modelSelection,
-          runId: run?.id ?? null,
-          status: run?.status ?? null,
-        };
-      }),
+    (input, modes) => performLaunch(requiresChorus ? "chorus" : undefined, input, modes),
     // The launched thread carries the caller's link, if it has one.
     "stamped",
     requiresChorus
@@ -608,16 +633,167 @@ const launchThread = (requiresChorus: boolean) =>
               )
             : Effect.void
       : (scope, input) =>
-          isStandaloneScratch(input) &&
-          ((input.environmentId !== undefined && McpInvocationContext.chorusOnly(scope)) ||
-            McpInvocationContext.forwardedChorus(scope) !== undefined)
-            ? Effect.void
-            : assertChorusUsesDelegateTask(scope),
+          input.scratch === true &&
+          (input.delegatedFrom !== undefined || input.workflowRun !== undefined) &&
+          (input.environmentId !== undefined || scope.client?.linked === true)
+            ? Effect.fail(
+                new OrchestratorMcpFailure({
+                  code: "capability_denied",
+                  message: "A linked Scratch launch cannot claim delegated or workflow ownership.",
+                }),
+              )
+            : isStandaloneScratch(input) &&
+                ((input.environmentId !== undefined && McpInvocationContext.chorusOnly(scope)) ||
+                  McpInvocationContext.forwardedChorus(scope) !== undefined)
+              ? Effect.void
+              : assertChorusUsesDelegateTask(scope),
   );
+
+const launchDuetSolo = Effect.fn("ProjectMcp.launchDuetSolo")(function* (
+  input: typeof DuetSoloToolkit.tools.duet_solo_launch.parametersSchema.Type & {
+    readonly receiptId?: string;
+  },
+  modes: McpToolAccess.StartedModes,
+) {
+  const journal = yield* DuetSoloJournal.DuetSoloJournal;
+  const context = yield* readCaller();
+  const { clientRequestId, receiptId, ...launchArgs } = input;
+  return yield* journal.receive(
+    context.scope,
+    clientRequestId,
+    receiptId,
+    launchArgs,
+    (commandId, sender, accepted) =>
+      Effect.gen(function* () {
+        const previous = yield* context.threads
+          .getThreadShell(ThreadId.make(commandId))
+          .pipe(Effect.mapError(unavailable));
+        if (previous !== null) {
+          yield* assertSameLink(context, previous);
+          yield* assertTargetWithinLimits(context.limits, previous);
+        }
+        if (accepted !== null) {
+          if (previous === null || previous.deletedAt !== null) {
+            return yield* new OrchestratorMcpFailure({
+              code: "thread_not_found",
+              message: "The Solo accepted for this request was deleted.",
+            });
+          }
+          return {
+            ...accepted,
+            link: McpInvocationContext.threadLinkFor(context.scope, previous.id, previous.title),
+          };
+        }
+        if (previous !== null) {
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message: "This Solo predates argument verification. Open its existing thread.",
+          });
+        }
+        const { repositoryKey, isolation, repositories, ...args } = launchArgs;
+        if (repositories !== undefined && isolation !== "worktree") {
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message: 'Repositories apply only with isolation "worktree". No Solo was created.',
+          });
+        }
+        const resolver = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
+        const path = yield* Path.Path;
+        const projects = yield* Project.ProjectService;
+        const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
+        const listed = yield* projects.listShells().pipe(Effect.mapError(unavailable));
+        const matches = yield* Effect.filter(
+          listed,
+          (project) =>
+            soloRepositoryKey(project.workspaceRoot, resolver, path).pipe(
+              Effect.map((key) => key === repositoryKey),
+            ),
+          { concurrency: 4 },
+        );
+        const project = matches.length === 1 ? matches[0] : undefined;
+        if (project === undefined || (yield* folders.isScratchProject(project.id))) {
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message:
+              matches.length > 1
+                ? `Several projects on the linked machine match ${repositoryKey}. Register only one counterpart for this repository.`
+                : `No registered Git project on the linked machine matches ${repositoryKey}. Register its checkout and verify both Git remotes.`,
+          });
+        }
+        const adapters = yield* ProviderAdapterRegistry.ProviderAdapterRegistryV2;
+        return yield* performLaunch(
+          { duetAdapters: yield* adapters.list() },
+          {
+            ...args,
+            clientRequestId,
+            projectId: project.id,
+            delegatedFrom: sender,
+            workspaceStrategy:
+              isolation === "worktree"
+                ? {
+                    type: "worktree",
+                    baseRef: "HEAD",
+                    startFromOrigin: false,
+                    ...(repositories === undefined
+                      ? {}
+                      : { repositories: repositories.map((path) => ({ path })) }),
+                  }
+                : { type: "root" },
+          },
+          modes,
+          commandId,
+        );
+      }),
+  );
+});
+
+export const layerDuetSolo = McpToolAccess.toLayer(DuetSoloToolkit, {
+  duet_solo_launch: McpToolAccess.startsThreads(
+    (input: typeof DuetSoloToolkit.tools.duet_solo_launch.parametersSchema.Type) => input,
+    launchDuetSolo,
+    "stamped",
+  ),
+  duet_solo_launch_durable: McpToolAccess.startsThreads(
+    (input: typeof DuetSoloToolkit.tools.duet_solo_launch_durable.parametersSchema.Type) => input,
+    launchDuetSolo,
+    "stamped",
+  ),
+  duet_solo_receipt: McpToolAccess.reads(
+    (input: typeof DuetSoloToolkit.tools.duet_solo_receipt.parametersSchema.Type) =>
+      Effect.gen(function* () {
+        const scope = yield* McpInvocationContext.McpInvocationContext;
+        const journal = yield* DuetSoloJournal.DuetSoloJournal;
+        return yield* journal.readReceipt(scope, input);
+      }),
+  ),
+});
 
 export const layer = McpToolAccess.toLayer(ProjectToolkit, {
   t3_thread_launch: launchThread(false),
   chorus_solo_launch: launchThread(true),
+  captain_scratch_launch: McpToolAccess.startsThreads(
+    (input: typeof ProjectToolkit.tools.captain_scratch_launch.parametersSchema.Type) => input,
+    ({ requestId, ...args }, modes) =>
+      Effect.gen(function* () {
+        const { scope, threads } = yield* readCaller();
+        const lineage = yield* Effect.serviceOption(ScratchLineage);
+        if (Option.isNone(lineage)) return yield* unavailable();
+        return yield* lineage.value.receive(scope, requestId, args, threads, (commandId) =>
+          performLaunch(undefined, { ...args, scratch: true }, modes, commandId),
+        );
+      }),
+    "stamped",
+  ),
+  captain_scratch_receipt: McpToolAccess.reads(
+    ({ requestId }: typeof ProjectToolkit.tools.captain_scratch_receipt.parametersSchema.Type) =>
+      Effect.gen(function* () {
+        const { scope, threads } = yield* readCaller();
+        const lineage = yield* Effect.serviceOption(ScratchLineage);
+        if (Option.isNone(lineage)) return yield* unavailable();
+        return yield* lineage.value.readReceipt(scope, requestId, threads);
+      }),
+  ),
+
   t3_project_list: McpToolAccess.reads((input) =>
     Effect.gen(function* () {
       const projects = yield* access;

@@ -17,6 +17,8 @@ import {
   type WorkflowRun,
   type WorkflowStep,
   AuthSessionId,
+  CaptainId,
+  captainPrimaryThreadId,
   AuthSourceControlWriteScope,
   AuthTerminalOperateScope,
   ORCHESTRATION_PROTOCOL_VERSION,
@@ -59,6 +61,7 @@ import * as Cause from "effect/Cause";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
@@ -71,7 +74,8 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as VcsProcess from "./vcs/VcsProcess.ts";
 import * as ProviderInstallationGate from "./provider/ProviderInstallationGate.ts";
 import * as Ws from "./ws.ts";
-import { RpcGroup, RpcMessage, RpcServer } from "effect/rpc";
+import { RpcClient, RpcGroup, RpcMessage, RpcSerialization, RpcServer } from "effect/rpc";
+import * as Socket from "effect/socket/Socket";
 import * as RpcTest from "effect/rpc/RpcTest";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Statement from "effect/sql/Statement";
@@ -114,6 +118,7 @@ import * as PeerLinkRequests from "./peer/PeerLinkRequests.ts";
 import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
 import * as PeerClientPairing from "./peer/PeerClientPairing.ts";
 import * as PeerLinks from "./peer/PeerLinks.ts";
+import * as PeerMcpClient from "./peer/PeerMcpClient.ts";
 import * as PortScanner from "./preview/PortScanner.ts";
 import * as PreviewManager from "./preview/Manager.ts";
 import * as ProcessDiagnostics from "./diagnostics/ProcessDiagnostics.ts";
@@ -139,6 +144,8 @@ import * as RepositoryIdentityResolver from "./project/RepositoryIdentityResolve
 import * as ResourceTelemetry from "./resourceTelemetry/ResourceTelemetry.ts";
 import * as ReviewService from "./review/ReviewService.ts";
 import * as CaptainService from "./captains/CaptainService.ts";
+import * as CaptainStore from "./captains/CaptainStore.ts";
+import * as ScratchLineage from "./captains/ScratchLineage.ts";
 import * as FleetChorusService from "./captains/FleetChorusService.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as Workflows from "./workflows/Workflows.ts";
@@ -834,7 +841,7 @@ it.effect("shell snapshots omit idle children and older settled threads only on 
 );
 
 // Build the production RPC layer; unrelated capabilities fail if this test calls them.
-const layerUnusedConfigRpcServices = Layer.mergeAll(
+const layerUnusedRpcServices = Layer.mergeAll(
   Layer.mock(CaptainService.CaptainService)({}),
   Layer.mock(FleetChorusService.FleetChorusService)({}),
   Layer.mock(DocumentText.DocumentText)({}),
@@ -931,6 +938,12 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   FeatureFlags.layerTest(),
 );
 
+const layerUnusedConfigRpcServices = Layer.mergeAll(
+  layerUnusedRpcServices,
+  Layer.mock(CaptainStore.CaptainStore)({}),
+  Layer.mock(ScratchLineage.ScratchLineage)({}),
+);
+
 const layerConfigSources = Layer.mergeAll(
   Keybindings.layer,
   AssetSigner.layer.pipe(Layer.provide(ServerSecretStore.layer)),
@@ -948,6 +961,79 @@ const layerConfigSources = Layer.mergeAll(
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
 
+const buildWebSocketRoute = Effect.fnUntraced(function* (
+  session: EnvironmentAuth.AuthenticatedSession,
+) {
+  const services = Layer.mergeAll(
+    layerUnusedRpcServices,
+    Layer.mock(ServerBrowser.ServerBrowser)({
+      profileReporter: Effect.succeed(() => Effect.void),
+    }),
+    Layer.mock(EnvironmentAuth.EnvironmentAuth)({
+      authenticateWebSocketUpgrade: () => Effect.succeed(session),
+    }),
+    Layer.mock(SessionStore.SessionStore)({
+      cookieName: "compression-test",
+      legacyCookieName: undefined,
+      markConnected: () => Effect.void,
+      markDisconnected: () => Effect.void,
+      awaitInvalidation: () => Effect.never,
+    }),
+    Layer.mock(AnalyticsService.AnalyticsService)({ recordOwners: () => Effect.void }),
+    Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
+      namedProjectsRoot: process.cwd(),
+    }),
+    Layer.mock(ScratchThreadPromotion.ScratchThreadPromotion)({}),
+    Layer.mock(ProviderRegistry.ProviderRegistry)({}),
+    Layer.mock(UsageLimitSources.UsageLimitSources)({}),
+    Layer.mock(ExternalLauncher.ExternalLauncher)({}),
+    Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({}),
+    Layer.mock(DirectEndpoints.DirectEndpoints)({}),
+    Layer.mock(ServerEnvironment.ServerEnvironment)({}),
+    Layer.mock(VcsProcess.VcsProcess)({
+      run: (input) =>
+        Effect.fail(
+          new VcsProcessSpawnError({
+            operation: input.operation,
+            command: input.command,
+            cwd: input.cwd,
+            cause: "No VCS commands in the WebSocket fixture",
+          }),
+        ),
+    }),
+    ProviderInstallationGate.layer,
+    FetchHttpClient.layer,
+  );
+  return yield* Layer.build(
+    HttpRouter.serve(
+      Ws.layer.pipe(
+        // Like the server, provide Scratch Lineage to route registration.
+        Layer.provide(
+          ScratchLineage.layer.pipe(
+            Layer.provide(Layer.mock(PeerMcpClient.PeerMcpClient)({})),
+            Layer.provide(Layer.mock(PeerLinks.PeerLinks)({})),
+          ),
+        ),
+      ),
+      { disableListenLog: true },
+    ).pipe(
+      Layer.provideMerge(
+        NodeHttpServer.layer(NodeHttp.createServer, {
+          host: "127.0.0.1",
+          port: 0,
+          websocket: { perMessageDeflate: true },
+        }),
+      ),
+      Layer.provide(services),
+      Layer.provideMerge(CaptainStore.layer),
+      Layer.provide(layerConfigSources),
+    ),
+  );
+});
+
+const rpcWebSocketUrl = (server: HttpServer.HttpServer["Service"]) =>
+  `${HttpServer.formatAddress(server.address).replace(/^http/, "ws")}/ws?${ORCHESTRATION_PROTOCOL_QUERY_PARAM}=${ORCHESTRATION_PROTOCOL_VERSION}`;
+
 it.live.each([
   { subject: "desktop-bootstrap", extensions: "", framed: false },
   { subject: "desktop-bootstrap", extensions: "", framed: true },
@@ -957,72 +1043,18 @@ it.live.each([
   "negotiates compression for $subject sessions (framed=$framed)",
   ({ subject, extensions, framed }) =>
     Effect.gen(function* () {
-      const services = Layer.mergeAll(
-        layerUnusedConfigRpcServices,
-        Layer.mock(ServerBrowser.ServerBrowser)({
-          profileReporter: Effect.succeed(() => Effect.void),
-        }),
-        Layer.mock(EnvironmentAuth.EnvironmentAuth)({
-          authenticateWebSocketUpgrade: () =>
-            Effect.succeed({
-              sessionId: AuthSessionId.make("compression-test"),
-              subject,
-              method: "bearer-access-token",
-              scopes: [],
-            }),
-        }),
-        Layer.mock(SessionStore.SessionStore)({
-          cookieName: "compression-test",
-          legacyCookieName: undefined,
-          markConnected: () => Effect.void,
-          markDisconnected: () => Effect.void,
-          awaitInvalidation: () => Effect.never,
-        }),
-        Layer.mock(AnalyticsService.AnalyticsService)({ recordOwners: () => Effect.void }),
-        Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
-          namedProjectsRoot: process.cwd(),
-        }),
-        Layer.mock(ScratchThreadPromotion.ScratchThreadPromotion)({}),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({}),
-        Layer.mock(UsageLimitSources.UsageLimitSources)({}),
-        Layer.mock(ExternalLauncher.ExternalLauncher)({}),
-        Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({}),
-        Layer.mock(DirectEndpoints.DirectEndpoints)({}),
-        Layer.mock(ServerEnvironment.ServerEnvironment)({}),
-        Layer.mock(VcsProcess.VcsProcess)({
-          run: (input) =>
-            Effect.fail(
-              new VcsProcessSpawnError({
-                operation: input.operation,
-                command: input.command,
-                cwd: input.cwd,
-                cause: "No VCS commands in the compression fixture",
-              }),
-            ),
-        }),
-        ProviderInstallationGate.layer,
-        FetchHttpClient.layer,
-      );
-      const context = yield* Layer.build(
-        HttpRouter.serve(Ws.layer, { disableListenLog: true }).pipe(
-          Layer.provideMerge(
-            NodeHttpServer.layer(NodeHttp.createServer, {
-              host: "127.0.0.1",
-              port: 0,
-              websocket: { perMessageDeflate: true },
-            }),
-          ),
-          Layer.provide(services),
-          Layer.provide(layerConfigSources),
-        ),
-      );
+      const context = yield* buildWebSocketRoute({
+        sessionId: AuthSessionId.make("compression-test"),
+        subject,
+        method: "bearer-access-token",
+        scopes: [],
+      });
       const server = Context.get(context, HttpServer.HttpServer);
-      const origin = HttpServer.formatAddress(server.address).replace(/^http/, "ws");
       const socket = yield* Effect.acquireRelease(
         Effect.sync(
           () =>
             new WebSocket(
-              `${origin}/ws?${ORCHESTRATION_PROTOCOL_QUERY_PARAM}=${ORCHESTRATION_PROTOCOL_VERSION}${framed ? `&${SOCKET_FRAME_PARTS_QUERY_PARAM}=1` : ""}`,
+              `${rpcWebSocketUrl(server)}${framed ? `&${SOCKET_FRAME_PARTS_QUERY_PARAM}=1` : ""}`,
               {
                 origin: "t3code://app",
               },
@@ -1039,6 +1071,53 @@ it.live.each([
       );
       assert.equal(socket.extensions, extensions);
     }).pipe(Effect.scoped),
+);
+
+it.live("streams a Scratch Lineage snapshot through the WebSocket route", () =>
+  Effect.gen(function* () {
+    const context = yield* buildWebSocketRoute({
+      sessionId: AuthSessionId.make("scratch-lineage-test"),
+      subject: "scratch-lineage-test",
+      method: "bearer-access-token",
+      scopes: [AuthOrchestrationReadScope],
+    });
+    const captainId = CaptainId.make("scratch-lineage-test");
+    const conversationThreadId = captainPrimaryThreadId(captainId, 0);
+    const now = DateTime.formatIso(yield* DateTime.now);
+    yield* Context.get(context, CaptainStore.CaptainStore).save({
+      id: captainId,
+      name: "Scratch Lineage",
+      kind: "duet",
+      role: "",
+      instructions: "",
+      avatar: { preset: "circle", color: "blue" },
+      primaryThreadId: conversationThreadId,
+      earlierThreadIds: [],
+      scopedProjectIds: [],
+      reportPolicy: "context",
+      coordinatorOnly: false,
+      createdAt: now,
+      updatedAt: now,
+      archivedAt: null,
+    });
+
+    const url = rpcWebSocketUrl(Context.get(context, HttpServer.HttpServer));
+    const snapshot = yield* Effect.gen(function* () {
+      const client = yield* RpcClient.make(WsRpcGroup);
+      return yield* Stream.runHead(
+        client[WS_METHODS.captainsScratchLineage]({ captainId, conversationThreadId }),
+      );
+    }).pipe(
+      Effect.provide(
+        RpcClient.layerProtocolSocket().pipe(
+          Layer.provide(Socket.layerWebSocket(url)),
+          Layer.provide(Socket.layerWebSocketConstructorGlobal),
+          Layer.provide(RpcSerialization.layerJson),
+        ),
+      ),
+    );
+    assert.deepEqual(snapshot, Option.some({ entries: [] }));
+  }).pipe(Effect.scoped),
 );
 
 it.effect.each([

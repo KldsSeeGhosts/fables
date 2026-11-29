@@ -379,6 +379,10 @@
       "types": "./src/state/captains.ts",
       "default": "./src/state/captains.ts"
     },
+    "./state/captain-scratch-lineage": {
+      "types": "./src/state/captainScratchLineage.ts",
+      "default": "./src/state/captainScratchLineage.ts"
+    },
     "./state/captain-tasks": {
       "types": "./src/state/captainTasks.ts",
       "default": "./src/state/captainTasks.ts"

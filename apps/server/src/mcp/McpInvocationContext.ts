@@ -6,6 +6,7 @@ import {
   McpCapabilityUnavailableError,
   OrchestratorMcpFailure,
   PreviewAutomationUnavailableError,
+  type ProjectId,
   type ProviderInstanceId,
   type ProviderInteractionMode,
   type OrchestrationV2LinkedSender,
@@ -83,8 +84,8 @@ export const LINK_EXPIRES_AT_HEADER = "t3-link-expires-at";
 export const SENDER_THREAD_HEADER = "t3-sender-thread";
 
 /**
- * `T3-Sender-Captain-Kind: chorus` attests that the sender thread named by a
- * linked environment is its Chorus. Read only from a linked client; it grants
+ * `T3-Sender-Captain-Kind: chorus | duet` attests that the sender thread named by a
+ * linked environment is its Duet or Chorus. Read only from a linked client; Chorus grants
  * scoped fleet operations there, never local Chorus ownership.
  */
 export const SENDER_CAPTAIN_KIND_HEADER = "t3-sender-captain-kind";
@@ -101,6 +102,9 @@ const runtimeModeRank: Record<RuntimeMode, number> = {
   "full-access": 3,
 };
 const interactionModeRank: Record<ProviderInteractionMode, number> = { plan: 0, default: 1 };
+
+export const runtimeModeWithinCeiling = (mode: RuntimeMode, ceiling: RuntimeMode | undefined) =>
+  ceiling !== undefined && runtimeModeRank[ceiling] < runtimeModeRank[mode] ? ceiling : mode;
 
 /**
  * The modes a client caller's writes are capped at: what it was approved
@@ -173,6 +177,8 @@ export interface McpInvocationScope {
   readonly workflows?: boolean;
   readonly captain?: boolean;
   readonly chorus?: boolean;
+  /** The local project selected for this scoped Duet's peer Solo launch. */
+  readonly duetSoloProjectId?: ProjectId;
   /**
    * The origin this `/mcp` request reached, e.g. a T3 Connect tunnel. Hosted clients cannot
    * see the URL they were configured with, so links they must fetch carry it. Unset in-process.

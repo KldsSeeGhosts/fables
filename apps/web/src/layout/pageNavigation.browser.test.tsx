@@ -1,10 +1,10 @@
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../test/render";
-import { createLayoutLauncherContent, findLayoutTab } from "./layoutModel";
+import { createLayoutLauncherContent, findLayoutTab, findLayoutTabByContent } from "./layoutModel";
 import { useLayoutStore } from "./layoutStore";
-import { useOpenLayoutPage } from "./pageNavigation";
+import { openLayoutPage, useOpenLayoutPage } from "./pageNavigation";
 
 function OpenSettingsFrom({ tabId }: { tabId: string }) {
   const openLayoutPage = useOpenLayoutPage();
@@ -34,3 +34,22 @@ it("opening Settings from a launcher tab does not leave the empty tab behind", a
     .poll(() => findLayoutTab(useLayoutStore.getState().layout, (tab) => tab.content === launcher))
     .toBeNull();
 });
+
+it.each([
+  { passive: true, opensTab: false },
+  { passive: false, opensTab: true },
+])(
+  "a plain page open makes a tab only outside Duet (passive: $passive)",
+  async ({ passive, opensTab }) => {
+    const store = useLayoutStore.getState();
+    store.reset();
+    const navigate = vi.fn().mockResolvedValue(undefined);
+
+    await openLayoutPage("workflows", navigate, undefined, undefined, passive);
+
+    expect(navigate).toHaveBeenCalledWith({ href: expect.stringContaining("workflows") });
+    expect(
+      findLayoutTabByContent(useLayoutStore.getState().layout, { kind: "workflows" }) !== null,
+    ).toBe(opensTab);
+  },
+);

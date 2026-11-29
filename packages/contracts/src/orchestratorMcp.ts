@@ -123,7 +123,7 @@ export const OrchestratorMcpTarget = Schema.Struct({
   projectId: Schema.optional(
     ProjectId.annotate({
       description:
-        "With `environmentId`: its project to run in. Default: the one with this project's repository.",
+        "Linked project ID, or a local scoped project ID for a Duet. Defaults to a repository match.",
     }),
   ),
 });
@@ -180,7 +180,7 @@ export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
   isolation: Schema.optional(
     Schema.Literals(["shared", "worktree"]).annotate({
       description:
-        "'shared' (default): parent checkout. 'worktree': prepared checkouts for a separate checkout or PR per child. The project repository starts from the parent commit. Added repositories use their own default branches. Uncommitted edits stay out.",
+        "'shared' (default): project checkout, or parent's checkout for local work. 'worktree': separate checkout at the parent commit or the linked Solo project's HEAD. Extra repositories start at their default branches. Uncommitted edits stay out.",
     }),
   ),
   repositories: Schema.optional(

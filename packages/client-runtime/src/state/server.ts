@@ -1502,6 +1502,10 @@ export function createServerEnvironmentAtoms<R, E>(
     label: "environment-data:server:captains:live",
     tag: WS_METHODS.captainsSubscribe,
   });
+  const captainsDelegatedTasksPage = createEnvironmentRpcQueryAtomFamily(runtime, {
+    label: "environment-data:server:captains:delegated-tasks-page",
+    tag: WS_METHODS.captainsDelegatedTasksPage,
+  });
   const captainsLiveAcross = Atom.family((environmentIdsKey: string) => {
     const sources = (JSON.parse(environmentIdsKey) as EnvironmentId[]).map((environmentId) => ({
       environmentId,
@@ -1525,6 +1529,10 @@ export function createServerEnvironmentAtoms<R, E>(
     ).pipe(
       Atom.withLabel(`environment-data:server:captains:fleet-chorus-across:${environmentIdsKey}`),
     );
+  });
+  const captainScratchLineageLive = createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+    label: "environment-data:server:captains:scratch-lineage",
+    tag: WS_METHODS.captainsScratchLineage,
   });
   // One change of a run or file at a time per target, so a double click does not act twice.
   const workflowRunConcurrency = {
@@ -1717,8 +1725,10 @@ export function createServerEnvironmentAtoms<R, E>(
     }),
     captainsLive,
     captainsLiveAcross,
+    captainsDelegatedTasksPage,
     fleetChorusLive,
     fleetChorusLiveAcross,
+    captainScratchLineageLive,
     scheduledTasksLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:scheduled-tasks:live",
       tag: WS_METHODS.scheduledTasksSubscribe,

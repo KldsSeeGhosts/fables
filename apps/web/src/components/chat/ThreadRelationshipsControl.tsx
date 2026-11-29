@@ -16,6 +16,17 @@ import {
 } from "@t3tools/client-runtime/state/subagentRuntime";
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
 import {
+  captainLocalTaskStatus,
+  captainTaskActivityMs,
+  captainTaskFinishedMs,
+  type CaptainTaskStatus,
+} from "@t3tools/client-runtime/state/captain-tasks";
+import {
+  captainScratchStatusLabel,
+  type CaptainScratchLineageRow,
+} from "@t3tools/client-runtime/state/captain-scratch-lineage";
+import { presentThreadShell } from "@t3tools/client-runtime/state/models";
+import {
   deriveProviderSubagentStatus,
   formatSubagentEffort,
 } from "@t3tools/client-runtime/state/thread-execution";
@@ -56,6 +67,7 @@ import {
   CornerLeftUpIcon,
   GitForkIcon,
   HistoryIcon,
+  MessageSquareDashedIcon,
   MessagesSquareIcon,
   PlusIcon,
   SquareIcon,
@@ -74,6 +86,7 @@ import {
   useProjects,
   useQuietThreadProjection,
   useQuietThreadShell,
+  useQuietThreadShellsWhen,
   useThreadRelationshipShells,
   useHiddenThreadKeys,
   useAnyEnvironmentHiding,
@@ -100,6 +113,11 @@ import { AgentElapsed } from "./AgentElapsed";
 import { ThreadRelationshipIcon, threadRelationshipStatusLabel } from "./ThreadRelationshipIcon";
 import { ThreadLineageWorkflowRow } from "./ThreadLineageWorkflowRow";
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
+import { useNowMinute } from "../../hooks/useNowMinute";
+import { openCaptainTasks } from "../captains/captainBriefTab";
+import { useCaptain } from "../captains/useCaptain";
+import { useCaptainScratchLineage } from "../captains/useCaptainScratchLineage";
+import { formatRelativeElapsed } from "../../timestampFormat";
 
 import { Menu, MenuItem, MenuItemLabel, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -112,6 +130,9 @@ import {
   THREAD_DETAILS_PANEL_ACTION_GROUP_CLASS,
   THREAD_DETAILS_PANEL_META_CLASS,
 } from "./threadDetailsPanelStyles";
+
+const DUET_RECENTLY_FINISHED_LIMIT = 3;
+const DUET_RECENTLY_FINISHED_WINDOW_MS = 24 * 60 * 60_000;
 
 // Page inline relationships and previous agents so long histories stay bounded inside the card.
 const THREAD_LINEAGE_INITIAL_COUNT = 6;
@@ -171,6 +192,16 @@ type RemoteSubagent = OrchestrationV2Subagent & {
 
 /** A task delegated to a linked environment has no thread here, so it gets its own row kind. */
 type LineageRow = ThreadRelationshipWalkRow | { readonly remote: RemoteSubagent };
+
+interface DuetSoloTaskMeta {
+  readonly status: CaptainTaskStatus;
+  readonly activityAtMs: number;
+  readonly finishedAtMs: number | null;
+  readonly needsApproval: boolean;
+}
+
+const lineageRowKey = (row: LineageRow) =>
+  "remote" in row ? `remote:${row.remote.id}` : `thread:${row.threadId}`;
 
 const lineageRowStatus = (row: LineageRow) =>
   "remote" in row ? row.remote.status : row.edge.status;
@@ -326,6 +357,8 @@ function RemoteSubagentRow(props: {
   readonly parentRef: ScopedThreadRef;
   readonly provider: ServerProvider | undefined;
   readonly anyInstanceBadge: boolean;
+  readonly soloMeta?: DuetSoloTaskMeta | undefined;
+  readonly nowMs: number;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -336,7 +369,30 @@ function RemoteSubagentRow(props: {
     title: props.agent.title ?? gt("Subagent"),
     isSubagent: true,
   });
-  const running = status === "pending" || status === "running" || status === "waiting";
+  const soloNeedsInput = props.soloMeta?.status === "needs-input";
+  const soloWorking = props.soloMeta?.status === "working";
+  const soloOutcome =
+    props.soloMeta?.status === "ready" ||
+    props.soloMeta?.status === "done" ||
+    props.soloMeta?.status === "failed" ||
+    props.soloMeta?.status === "stopped";
+  const soloFinishMs = props.soloMeta?.finishedAtMs ?? null;
+  const soloStatusLabel = soloNeedsInput
+    ? props.soloMeta?.needsApproval === true
+      ? gt("Needs approval")
+      : gt("Needs input")
+    : props.soloMeta?.status === "failed"
+      ? gt("Failed", { $context: "agent status" })
+      : props.soloMeta?.status === "stopped"
+        ? gt("Stopped", { $context: "agent status" })
+        : props.soloMeta?.status === "working"
+          ? gt("Working")
+          : gt("Done", { $context: "agent status" });
+  const running =
+    !soloNeedsInput &&
+    !soloWorking &&
+    !soloOutcome &&
+    (status === "pending" || status === "running" || status === "waiting");
   const [timing] = projectedSubagentsToRuntime([props.agent]);
   const machine = useEnvironmentMachines().get(remoteChild.environmentId) ?? "server";
   const providerModel = props.provider?.models.find((model) => model.slug === props.agent.model);
@@ -395,9 +451,9 @@ function RemoteSubagentRow(props: {
               <span className="min-w-0 flex-1 truncate text-left text-label leading-4">
                 {title}
               </span>
-              {failed || running ? (
+              {(failed && !soloNeedsInput && !soloWorking && !soloOutcome) || running ? (
                 <span className={THREAD_DETAILS_PANEL_META_CLASS}>
-                  {failed ? (
+                  {failed && !soloNeedsInput && !soloWorking && !soloOutcome ? (
                     <span className="text-destructive-foreground">
                       <T context="agent status">Failed</T>
                     </span>
@@ -414,9 +470,18 @@ function RemoteSubagentRow(props: {
             <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-caption leading-4 text-muted-foreground">
               {props.agent.model ? <span className="min-w-0 truncate">{modelLabel}</span> : null}
               {effort ? <span className="shrink-0">{effort}</span> : null}
-              {failed ? null : (
+              {failed && !soloNeedsInput && !soloWorking && !soloOutcome ? null : (
                 <span className={THREAD_DETAILS_PANEL_META_CLASS}>
-                  {timing && deriveSubagentElapsedMs(timing, 0) !== null ? (
+                  {soloNeedsInput || soloWorking || soloOutcome ? (
+                    <>
+                      <span className="shrink-0">{soloStatusLabel}</span>
+                      {soloOutcome && soloFinishMs !== null ? (
+                        <span className="shrink-0">
+                          {formatRelativeElapsed(Math.max(0, props.nowMs - soloFinishMs), m).label}
+                        </span>
+                      ) : null}
+                    </>
+                  ) : timing && deriveSubagentElapsedMs(timing, 0) !== null ? (
                     <AgentElapsed agent={timing} compact />
                   ) : running ? null : (
                     threadRelationshipStatusLabel(status, m)
@@ -433,6 +498,110 @@ function RemoteSubagentRow(props: {
               opener?.mode === "linked"
                 ? gt("Read the thread on {label}", { label: remoteChild.label })
                 : gt("Open on {label}", { label: remoteChild.label })
+            }
+          />
+        </TooltipPopup>
+      </Tooltip>
+    </li>
+  );
+}
+
+/**
+ * Scratch work this conversation launched on a linked environment. It opens the destination thread
+ * there, and shows when its status was last confirmed whenever that status is not live.
+ */
+function ScratchLineageRow(props: {
+  readonly row: CaptainScratchLineageRow;
+  readonly panelRef: ScopedThreadRef;
+  readonly anyInstanceBadge: boolean;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const { entry, status, live } = props.row;
+  const { destination } = entry;
+  const nowMs = Date.parse(`${useNowMinute(!live)}Z`);
+  const machine = useEnvironmentMachines().get(destination.environmentId) ?? "server";
+  const deleted = status === "deleted";
+  const opener = useLinkedThreadOpener(
+    props.panelRef,
+    deleted ? undefined : destination,
+    entry.state.title,
+  );
+  const trigger = useSideThreadTrigger();
+  const statusLabel = captainScratchStatusLabel(status, m);
+  const confirmed = live
+    ? null
+    : gt("Last confirmed {time}", {
+        time: formatRelativeElapsed(Math.max(0, nowMs - Date.parse(entry.lastConfirmedAt)), m)
+          .label,
+      });
+  return (
+    <li className="group relative flex min-h-9 items-center rounded-lg" data-scratch-lineage-row>
+      <Tooltip>
+        <TooltipTrigger
+          delay={200}
+          render={
+            <ThreadDetailsControl
+              size="sm"
+              variant="ghost"
+              part="row"
+              className={THREAD_LINEAGE_ROW_CLASS}
+              aria-label={[entry.state.title, destination.label, statusLabel, confirmed]
+                .filter((part) => part !== null)
+                .join(", ")}
+              aria-disabled={opener === null || undefined}
+              {...(opener ? trigger(opener.open, { panel: opener.mode === "linked" }) : {})}
+            />
+          }
+        >
+          <ThreadRelationshipIcon
+            anyInstanceBadge={props.anyInstanceBadge}
+            fallbackIcon={MessageSquareDashedIcon}
+            badge={
+              <EnvironmentMachineIcon
+                kind={machine}
+                aria-label={gt("On {label}", { label: destination.label })}
+                className="size-2.5"
+              />
+            }
+          />
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span className="min-w-0 flex-1 truncate text-left text-label leading-4">
+                {entry.state.title}
+              </span>
+              {live && status === "working" ? (
+                <span className={THREAD_DETAILS_PANEL_META_CLASS}>
+                  <Spinner size="xs" tone="muted" aria-label={statusLabel} />
+                </span>
+              ) : null}
+            </span>
+            <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-caption leading-4 text-muted-foreground">
+              <span className="min-w-0 truncate">{destination.label}</span>
+              <span className={THREAD_DETAILS_PANEL_META_CLASS}>
+                <span
+                  className={
+                    live && status === "failed"
+                      ? "shrink-0 text-destructive-foreground"
+                      : "shrink-0"
+                  }
+                >
+                  {statusLabel}
+                </span>
+                {confirmed === null ? null : <span className="shrink-0">{confirmed}</span>}
+              </span>
+            </span>
+          </span>
+        </TooltipTrigger>
+        <TooltipPopup side="left">
+          <LineageTooltipContent
+            title={entry.state.title}
+            hint={
+              deleted
+                ? gt("Deleted on {label}", { label: destination.label })
+                : opener?.mode === "linked"
+                  ? gt("Read the thread on {label}", { label: destination.label })
+                  : gt("Open on {label}", { label: destination.label })
             }
           />
         </TooltipPopup>
@@ -554,10 +723,14 @@ function useThreadLineage(props: {
   const gt = useGT();
   const m = useMessages();
   const ref = scopeThreadRef(props.environmentId, props.threadId);
+  const captain = useCaptain(ref);
+  const scratchRows = useCaptainScratchLineage(ref);
+  const nowMs = Date.parse(`${useNowMinute(captain !== undefined)}Z`);
   const projection = useQuietThreadProjection(ref)?.projection ?? null;
   const providersByEnvironment = useEnvironmentProviders();
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(props.environmentId));
   const relationshipShells = useThreadRelationshipShells(ref);
+  const connectedShells = useQuietThreadShellsWhen(captain !== undefined);
   const hiddenKeys = useHiddenThreadKeys();
   const hidingAnywhere = useAnyEnvironmentHiding();
   const allProjects = useProjects();
@@ -597,6 +770,12 @@ function useThreadLineage(props: {
   const [stoppingId, setStoppingId] = useState<string | null>(null);
   // Derive graphs after hooks to preserve their compiler cache.
   const providers = providersByEnvironment.get(props.environmentId);
+  const connectedShellByKey = new Map(
+    connectedShells.map((thread) => [
+      threadKey({ environmentId: thread.environmentId, threadId: thread.id }),
+      thread,
+    ]),
+  );
   const derivedProviderEntries = deriveProviderInstanceEntries(providers ?? []);
   const providerEntries = settings
     ? applyProviderInstanceSettings(
@@ -610,6 +789,11 @@ function useThreadLineage(props: {
     ? deriveProviderSubagentStatus(parentProjection)?.status
     : undefined;
   const projected = projection?.subagents ?? [];
+  const rawSubagentsByThreadId = new Map(
+    projected
+      .filter((subagent) => subagent.childThreadId !== null)
+      .map((subagent) => [subagent.childThreadId, subagent]),
+  );
   const runtimeSubagents = projectedSubagentsToRuntime(projected);
   const byId = new Map(runtimeSubagents.map((agent) => [agent.id, agent]));
   const subagentsByThreadId = new Map(
@@ -714,14 +898,113 @@ function useThreadLineage(props: {
       .map((remote) => ({ remote })),
     ({ remote }) => (isFinishedAgentStatus(remote.status) ? "remotePrevious" : "remoteActive"),
   );
+  const soloMetaForRow = (row: LineageRow): DuetSoloTaskMeta | null => {
+    if ("remote" in row) {
+      if (row.remote.origin !== "app_owned") return null;
+      const childRef = scopeThreadRef(
+        row.remote.remoteChild.environmentId,
+        row.remote.remoteChild.threadId,
+      );
+      const thread = connectedShellByKey.get(threadKey(childRef)) ?? null;
+      const status = captainLocalTaskStatus(thread, row.remote);
+      return {
+        status,
+        activityAtMs: captainTaskActivityMs({ status, thread, subagent: row.remote }),
+        finishedAtMs: captainTaskFinishedMs({ thread, subagent: row.remote }),
+        needsApproval:
+          thread?.hasPendingApprovals === true || thread?.pendingSubagentRequest === "approval",
+      };
+    }
+    if (row.edge.kind !== "subagent" || isParentThreadRelationship(row.edge, props.threadId))
+      return null;
+    const shell = graph.nodes.get(row.threadId)?.thread;
+    const subagent = rawSubagentsByThreadId.get(row.threadId);
+    if (subagent !== undefined) {
+      if (subagent.origin !== "app_owned") return null;
+    } else if (shell == null || isProviderNativeSubagentThread(shell)) {
+      return null;
+    }
+    const thread =
+      shell == null
+        ? null
+        : (connectedShellByKey.get(
+            threadKey({ environmentId: ref.environmentId, threadId: shell.id }),
+          ) ?? presentThreadShell(ref.environmentId, shell));
+    const status = captainLocalTaskStatus(thread, subagent ?? null);
+    return {
+      status,
+      activityAtMs: captainTaskActivityMs({ status, thread, subagent }),
+      finishedAtMs: captainTaskFinishedMs({ thread, subagent }),
+      needsApproval:
+        thread?.hasPendingApprovals === true || thread?.pendingSubagentRequest === "approval",
+    };
+  };
+  const soloMetaByRowKey = new Map<string, DuetSoloTaskMeta>();
+  const activeRows: LineageRow[] = [];
+  const previousRows: LineageRow[] = [];
+  const duetNeedsYouRows: LineageRow[] = [];
+  const duetWorkingRows: LineageRow[] = [];
+  const duetFinishedRows: LineageRow[] = [];
+  const classifyDuetRow = (row: LineageRow, fallbackRows: LineageRow[]) => {
+    const meta = soloMetaForRow(row);
+    if (meta === null) {
+      fallbackRows.push(row);
+      return;
+    }
+    soloMetaByRowKey.set(lineageRowKey(row), meta);
+    if (meta.status === "needs-input") {
+      duetNeedsYouRows.push(row);
+    } else if (meta.status === "working") {
+      duetWorkingRows.push(row);
+    } else if (
+      meta.status === "ready" ||
+      meta.status === "done" ||
+      meta.status === "failed" ||
+      meta.status === "stopped"
+    ) {
+      if (
+        meta.finishedAtMs !== null &&
+        meta.finishedAtMs >= nowMs - DUET_RECENTLY_FINISHED_WINDOW_MS
+      )
+        duetFinishedRows.push(row);
+    }
+  };
+  if (captain === undefined) {
+    activeRows.push(...active, ...remoteActive);
+    previousRows.push(...previous, ...remotePrevious);
+  } else {
+    for (const row of active) classifyDuetRow(row, activeRows);
+    for (const row of remoteActive) classifyDuetRow(row, activeRows);
+    for (const row of previous) classifyDuetRow(row, previousRows);
+    for (const row of remotePrevious) classifyDuetRow(row, previousRows);
+    const compareByActivity = (left: LineageRow, right: LineageRow) =>
+      (soloMetaByRowKey.get(lineageRowKey(right))?.activityAtMs ?? 0) -
+      (soloMetaByRowKey.get(lineageRowKey(left))?.activityAtMs ?? 0);
+    const outcomeMs = (row: LineageRow) => {
+      const meta = soloMetaByRowKey.get(lineageRowKey(row));
+      return meta?.finishedAtMs ?? 0;
+    };
+    duetNeedsYouRows.sort(compareByActivity);
+    duetWorkingRows.sort(compareByActivity);
+    duetFinishedRows.sort((left, right) => outcomeMs(right) - outcomeMs(left));
+    duetFinishedRows.splice(DUET_RECENTLY_FINISHED_LIMIT);
+  }
+  const duetSoloSections =
+    captain === undefined
+      ? []
+      : [
+          { id: "needs-you", label: gt("Needs you"), rows: duetNeedsYouRows },
+          { id: "working", label: gt("Working"), rows: duetWorkingRows },
+          { id: "recently-finished", label: gt("Recently finished"), rows: duetFinishedRows },
+        ].filter((section) => section.rows.length > 0);
   const groups: ReadonlyArray<{
     id: string;
     label: string | null;
     rows: ReadonlyArray<LineageRow>;
   }> = [
     { id: "related", label: null, rows: related },
-    { id: "active", label: null, rows: [...active, ...remoteActive] },
-    { id: "previous", label: gt("Previous agents"), rows: [...previous, ...remotePrevious] },
+    { id: "active", label: null, rows: activeRows },
+    { id: "previous", label: gt("Previous agents"), rows: previousRows },
   ];
   const unlinkedRunningCount =
     projection?.subagents.filter(
@@ -863,6 +1146,11 @@ function useThreadLineage(props: {
     currentThread,
     currentProject,
     groups,
+    duetSoloSections,
+    soloMetaByRowKey,
+    scratchRows,
+    duetParent: captain !== undefined,
+    nowMs,
     sideChats,
     unlinkedRunningCount,
     mergeTargetThreadId,
@@ -911,6 +1199,11 @@ export function ThreadRelationshipsPanel(props: {
     currentThread,
     currentProject,
     groups,
+    duetSoloSections,
+    soloMetaByRowKey,
+    scratchRows,
+    duetParent,
+    nowMs,
     sideChats,
     unlinkedRunningCount,
     mergeTargetThreadId,
@@ -939,6 +1232,9 @@ export function ThreadRelationshipsPanel(props: {
   const hasRelatives =
     delegatedFrom !== undefined ||
     groups.some((group) => group.rows.length > 0) ||
+    duetSoloSections.length > 0 ||
+    scratchRows.length > 0 ||
+    duetParent ||
     unlinkedRunningCount > 0;
   const lineageVisible = (props.showLineage ?? true) && currentThread !== undefined && hasRelatives;
   const sideChatsVisible = (props.showSideChats ?? true) && sideChats.length > 0;
@@ -966,14 +1262,39 @@ export function ThreadRelationshipsPanel(props: {
           : GitForkIcon;
 
     const projectedAgent = isSubagent && !isParent ? subagentsByThreadId.get(threadId) : undefined;
+    const soloMeta = duetParent ? soloMetaByRowKey.get(`thread:${threadId}`) : undefined;
+    const soloNeedsInput = soloMeta?.status === "needs-input";
+    const soloWorking = soloMeta?.status === "working";
+    const soloOutcome =
+      soloMeta?.status === "ready" ||
+      soloMeta?.status === "done" ||
+      soloMeta?.status === "failed" ||
+      soloMeta?.status === "stopped";
+    const soloFinishMs = soloMeta?.finishedAtMs ?? null;
+    const soloStatusLabel = soloNeedsInput
+      ? soloMeta.needsApproval
+        ? gt("Needs approval")
+        : gt("Needs input")
+      : soloMeta?.status === "failed"
+        ? gt("Failed", { $context: "agent status" })
+        : soloMeta?.status === "stopped"
+          ? gt("Stopped", { $context: "agent status" })
+          : soloMeta?.status === "working"
+            ? gt("Working")
+            : gt("Done", { $context: "agent status" });
     const workflowGroup =
       projectedAgent === undefined ? undefined : workflowGroupsById.get(projectedAgent.id);
     const agent = workflowGroup ? projectedAgent : currentSubagent(projectedAgent, node?.thread);
     const failed = rowStatus === "failed" || rowStatus === "error";
     // A child agent shows its state; parents, forks and transfers are named on the second line.
     const childAgent = isSubagent && !isParent;
-    const running = childAgent && (rowStatus === "running" || rowStatus === "in_progress");
-    const childFailed = childAgent && failed;
+    const running =
+      childAgent &&
+      !soloNeedsInput &&
+      !soloWorking &&
+      !soloOutcome &&
+      (rowStatus === "running" || rowStatus === "in_progress");
+    const childFailed = childAgent && !soloNeedsInput && !soloWorking && !soloOutcome && failed;
     const canStop =
       agent &&
       (agent.origin === "app_owned" ||
@@ -1119,9 +1440,18 @@ export function ThreadRelationshipsPanel(props: {
               </span>
             ) : null}
             {relationshipEffort ? <span className="shrink-0">{relationshipEffort}</span> : null}
-            {childAgent && !failed ? (
+            {childAgent && (!failed || soloNeedsInput || soloWorking || soloOutcome) ? (
               <span className={`${THREAD_DETAILS_PANEL_META_CLASS} ${trailingVisibilityClass}`}>
-                {agent && deriveSubagentElapsedMs(agent, 0) !== null ? (
+                {soloNeedsInput || soloWorking || soloOutcome ? (
+                  <>
+                    <span className="shrink-0">{soloStatusLabel}</span>
+                    {soloOutcome && soloFinishMs !== null ? (
+                      <span className="shrink-0">
+                        {formatRelativeElapsed(Math.max(0, nowMs - soloFinishMs), m).label}
+                      </span>
+                    ) : null}
+                  </>
+                ) : agent && deriveSubagentElapsedMs(agent, 0) !== null ? (
                   <AgentElapsed agent={agent} compact />
                 ) : running ? null : (
                   threadRelationshipStatusLabel(rowStatus, m)
@@ -1275,6 +1605,8 @@ export function ThreadRelationshipsPanel(props: {
           .get(row.remote.remoteChild.environmentId)
           ?.find((entry) => entry.instanceId === row.remote.providerInstanceId)}
         anyInstanceBadge={hasInstanceBadge(providerEntries)}
+        soloMeta={duetParent ? soloMetaByRowKey.get(lineageRowKey(row)) : undefined}
+        nowMs={nowMs}
       />
     ) : (
       renderRelationshipRow(row)
@@ -1287,12 +1619,15 @@ export function ThreadRelationshipsPanel(props: {
           title={gt("Lineage", { $context: "thread details section: parent and child agents" })}
           summary={
             unlinkedRunningCount +
-              (groups.find((group) => group.id === "active")?.rows.length ?? 0) >
+              (groups.find((group) => group.id === "active")?.rows.length ?? 0) +
+              (duetSoloSections.find((section) => section.id === "working")?.rows.length ?? 0) >
             0
               ? gt("{count} running", {
                   count:
                     unlinkedRunningCount +
-                    (groups.find((group) => group.id === "active")?.rows.length ?? 0),
+                    (groups.find((group) => group.id === "active")?.rows.length ?? 0) +
+                    (duetSoloSections.find((section) => section.id === "working")?.rows.length ??
+                      0),
                   $context: "running agents",
                 })
               : undefined
@@ -1334,6 +1669,39 @@ export function ThreadRelationshipsPanel(props: {
                 {(visibleRows) => visibleRows.map((row) => renderLineageRow(row))}
               </ThreadLineageGroup>
             ))}
+          {duetSoloSections.map((section) => (
+            <div key={`${scopedThreadKey(ref)}:${section.id}`} className="not-first:mt-1.5">
+              <div className="px-2 pb-0.5 pt-1 text-caption text-muted-foreground">
+                {section.label}
+              </div>
+              <ThreadLineageRowList hiddenCount={0} onShowMore={() => {}}>
+                {section.rows.map((row) => renderLineageRow(row))}
+              </ThreadLineageRowList>
+            </div>
+          ))}
+          {scratchRows.length > 0 ? (
+            <div className="not-first:mt-1.5">
+              <div className="px-2 pb-0.5 pt-1 text-caption text-muted-foreground">
+                {gt("Linked Scratch")}
+              </div>
+              <ThreadLineageRowList hiddenCount={0} onShowMore={() => {}}>
+                {scratchRows.map((row) => (
+                  <ScratchLineageRow
+                    key={row.key}
+                    row={row}
+                    panelRef={ref}
+                    anyInstanceBadge={hasInstanceBadge(providerEntries)}
+                  />
+                ))}
+              </ThreadLineageRowList>
+            </div>
+          ) : null}
+          {duetParent ? (
+            <ThreadDetailsControl onClick={() => openCaptainTasks(ref, "all")} tone="muted">
+              <HistoryIcon aria-hidden className="size-4 shrink-0" />
+              <T>View Solo history</T>
+            </ThreadDetailsControl>
+          ) : null}
           {groups
             .filter((group) => group.id === "previous" && group.rows.length > 0)
             .map((group) => (
