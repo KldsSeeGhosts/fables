@@ -91,7 +91,6 @@ const disk = vi.hoisted(() => {
 
 const harness = vi.hoisted(() => ({
   removePersistedFile: vi.fn(async (_uri: string) => undefined),
-  writeOutbox: vi.fn<(_message: QueuedThreadMessage) => Promise<void>>(async () => {}),
 }));
 
 vi.mock("react-native", () => ({ Alert: { alert: vi.fn() } }));
@@ -129,26 +128,6 @@ vi.mock("./use-thread-outbox", async () => {
     dispatchingQueuedMessageIdsAtom: Atom.make({}).pipe(Atom.keepAlive),
     retryingQueuedMessageIdsAtom: Atom.make({}).pipe(Atom.keepAlive),
     threadOutboxShellStatusesAtom: Atom.make(new Map()),
-  };
-});
-vi.mock("./thread-outbox", async () => {
-  const { createThreadOutboxManager } = await import("./thread-outbox-manager");
-  const { appAtomRegistry } = await import("./atom-registry");
-  const manager = createThreadOutboxManager({
-    registry: appAtomRegistry,
-    storage: {
-      load: async () => ({ messages: [], errors: [] }),
-      write: harness.writeOutbox,
-      remove: async () => undefined,
-    },
-  });
-  return {
-    threadOutboxManager: manager,
-    flushThreadOutbox: async () => undefined,
-    confirmThreadOutboxMessageQueued: (message: never) => manager.confirmQueued(message),
-    updateThreadOutboxMessage: (message: never, expectedRevision?: number) =>
-      manager.update(message, expectedRevision),
-    threadOutboxRevision: (messageId: never) => manager.revisionOf(messageId),
   };
 });
 
@@ -284,7 +263,6 @@ beforeEach(() => {
   disk.hooks.afterRemove = null;
   disk.hooks.installs.length = 0;
   harness.removePersistedFile.mockClear();
-  harness.writeOutbox.mockReset();
   vi.mocked(Alert.alert).mockClear();
 });
 
@@ -973,16 +951,20 @@ describe("failed-task recovery when the restored draft is sent or discarded earl
       };
       const writing = Promise.withResolvers<void>();
       const resumeWrite = Promise.withResolvers<void>();
-      harness.writeOutbox.mockImplementationOnce(async () => {
+      disk.hooks.onWrite = async (uri) => {
+        if (!uri.startsWith("/documents/thread-outbox/")) return;
+        disk.hooks.onWrite = null;
         writing.resolve();
         await resumeWrite.promise;
         if (!succeeds) throw new Error("outbox unavailable");
-      });
+      };
       const resumeHandoff = composerDrafts.pauseComposerDraftHandoffForSend(targetKey);
+      let afterEnqueue: ReadonlyMap<string, string> | undefined;
       const sending = threadOutboxManager
         .enqueue(queued)
         .then(
           () => {
+            afterEnqueue = new Map(disk.files);
             composerDrafts.clearComposerDraftContent(targetKey, {
               clearModelSelection: true,
               clearWorkspaceSelection: true,
@@ -1002,7 +984,7 @@ describe("failed-task recovery when the restored draft is sent or discarded earl
       resumeWrite.resolve();
       expect(await sending).toBe(succeeds);
       await composerDrafts.flushComposerDrafts();
-      const reloaded = await relaunch(new Map(disk.files));
+      const reloaded = await relaunch(afterEnqueue ?? new Map(disk.files), { drain: true });
       expect(reloaded.drafts[targetKey]?.attachments).toEqual(succeeds ? [late] : [original, late]);
       expect(reloaded.drafts[targetKey]?.project).toEqual(project);
       expect(reloaded.drafts[targetKey]?.text).toContain("t3-context://v1/file/late-enqueue");
