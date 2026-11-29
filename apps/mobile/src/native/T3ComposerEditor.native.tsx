@@ -11,10 +11,12 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type Ref,
+  type RefObject,
 } from "react";
 import type { NativeSyntheticEvent, ViewProps } from "react-native";
 import { Platform, StyleSheet } from "react-native";
@@ -46,6 +48,7 @@ import type { ComposerEditorProps, ComposerEditorSelection } from "./T3ComposerE
 const NATIVE_MODULE_NAME = "T3ComposerEditor";
 const EMPTY_SKILLS: NonNullable<ComposerEditorProps["skills"]> = [];
 const EMPTY_MODELS: NonNullable<ComposerEditorProps["models"]> = [];
+const NO_RESET = () => 0;
 
 type NativeEditorEvent = NativeSyntheticEvent<{
   readonly value: string;
@@ -129,7 +132,16 @@ function basename(path: string): string {
   return separator >= 0 ? path.slice(separator + 1) : path;
 }
 
-export function ComposerEditor({
+export function ComposerEditor(props: ComposerEditorProps) {
+  const generation = (props.readResetGeneration ?? NO_RESET)();
+  const focusedRef = useRef(false);
+  // Android events in deployed native builds carry a view revision but no draft reset stamp.
+  return (
+    <AndroidEditor key={generation} {...props} generation={generation} focusedRef={focusedRef} />
+  );
+}
+
+function AndroidEditor({
   ref,
   skills = EMPTY_SKILLS,
   models = EMPTY_MODELS,
@@ -145,9 +157,28 @@ export function ComposerEditor({
   onContentSizeChange,
   onSubmit,
   contentInsetVertical = 0,
+  readResetGeneration = NO_RESET,
+  generation,
+  focusedRef,
   ...props
-}: ComposerEditorProps) {
+}: ComposerEditorProps & { readonly generation: number; readonly focusedRef: RefObject<boolean> }) {
+  const isMounted = useRef(true);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- ignores callbacks queued for the previous native view
+  useLayoutEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
+  const ownsInput = useCallback(
+    () => isMounted.current && generation === readResetGeneration(),
+    [generation, readResetGeneration],
+  );
   const nativeRef = useRef<NativeComposerEditorRef>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- restores keyboard focus on the replacement native view
+  useLayoutEffect(() => {
+    if (focusedRef.current) settleViewCommand(nativeRef.current?.focus());
+  }, [focusedRef]);
   const mostRecentEventCountRef = useRef(0);
   const [mostRecentEventCount, setMostRecentEventCount] = useState(0);
   const [, forceNativeEventRender] = useState(0);
@@ -168,18 +199,27 @@ export function ComposerEditor({
     setConfirmedTokens({ value: props.value, tokens });
   }
   const theme = useUniwindTheme();
-  const handlePaste = useNativePaste((uris) => onPasteImages?.(uris));
+  const pasteImages = useCallback(
+    (uris: ReadonlyArray<string>) => {
+      if (ownsInput()) onPasteImages?.(uris);
+    },
+    [onPasteImages, ownsInput],
+  );
+  const handlePaste = useNativePaste(pasteImages);
 
   useImperativeHandle(
     ref,
     () => ({
       focus: () => settleViewCommand(nativeRef.current?.focus()),
-      blur: () => settleViewCommand(nativeRef.current?.blur()),
+      blur: () => {
+        focusedRef.current = false;
+        settleViewCommand(nativeRef.current?.blur());
+      },
       setSelection: (nextSelection) =>
         settleViewCommand(nativeRef.current?.setSelection(nextSelection.start, nextSelection.end)),
       flushPendingInput: async () => {},
     }),
-    [],
+    [focusedRef],
   );
 
   const skillLabels = useMemo(() => composerSkillLabels(skills), [skills]);
@@ -294,6 +334,7 @@ export function ComposerEditor({
   ]);
   const acceptNativeEvent = useCallback(
     (eventCount: number, value: string, nextSelection: ComposerEditorSelection) => {
+      if (!ownsInput()) return false;
       const acknowledgedEventCount = acknowledgeComposerNativeEvent(
         mostRecentEventCountRef.current,
         eventCount,
@@ -309,7 +350,7 @@ export function ComposerEditor({
       });
       return acknowledgedEventCount;
     },
-    [nativeEventSnapshotsRef],
+    [nativeEventSnapshotsRef, ownsInput],
   );
   const { systemColorsActive } = useAppearancePreferences();
   const themeJson = JSON.stringify({
@@ -381,7 +422,7 @@ export function ComposerEditor({
           setMostRecentEventCount(acknowledgedEventCount);
           forceNativeEventRender((sequence) => sequence + 1);
         }}
-        onComposerPasteImages={(event) => onPasteImages?.(event.nativeEvent.uris)}
+        onComposerPasteImages={(event) => pasteImages(event.nativeEvent.uris)}
         onComposerContextPress={(event) => props.onContextPress?.(event.nativeEvent)}
         onComposerPasteContext={(event) => {
           const paste = event.nativeEvent;
@@ -412,8 +453,16 @@ export function ComposerEditor({
           setMostRecentEventCount(acknowledgedEventCount);
           forceNativeEventRender((sequence) => sequence + 1);
         }}
-        onComposerFocus={onFocus}
-        onComposerBlur={onBlur}
+        onComposerFocus={() => {
+          if (!ownsInput()) return;
+          focusedRef.current = true;
+          onFocus?.();
+        }}
+        onComposerBlur={() => {
+          if (!ownsInput()) return;
+          focusedRef.current = false;
+          onBlur?.();
+        }}
         onComposerContentSizeChange={
           onContentSizeChange === undefined
             ? undefined
@@ -422,7 +471,9 @@ export function ComposerEditor({
         onComposerSubmit={
           onSubmit === undefined
             ? undefined
-            : (event) => onSubmit(event.nativeEvent.alternate === true)
+            : (event) => {
+                if (ownsInput()) onSubmit(event.nativeEvent.alternate === true);
+              }
         }
       />
     </TextInputWrapper>

@@ -1718,6 +1718,8 @@
   "ad812820e9534a02": "Kunde inte bifoga filen",
   "4a0ed62ffae8bcf1": "Kunde inte klistra in bilder",
   "bbedcebf15f09941": "Kunde inte bifoga inklistrad text",
+  "2533af49859054b7": "Andra versioner av utkasten har sparats",
+  "5278259c90eee83b": "Andra versioner av dina sparade utkast finns kvar i {directory}.\n\n{files}",
   "a4e07ba4a7198d69": "Kunde inte bevara köade meddelanden.",
   "470d21c2478f7909": "Kunde inte återställa köade meddelanden.",
   "16b615860d5df9d6": "Den finns kvar på ditt {connect}-konto och behåller sin värdplats. Avregistrera den under {account} → {connect} för att frigöra den.",
