@@ -53,6 +53,7 @@ const harness = vi.hoisted(() => ({
 
         create() {}
 
+        copySync() {}
         moveSync() {}
 
         async text() {

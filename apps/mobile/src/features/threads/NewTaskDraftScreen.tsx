@@ -43,7 +43,6 @@ import {
 
 import { ComposerEditor, type ComposerEditorHandle } from "../../components/ComposerEditor";
 import { composerContextImportsAtom } from "../../state/use-composer-drafts";
-import { abortComposerDraftOperations } from "../../state/composerDraftOperations";
 import { composerContextSendBlockReason } from "../../lib/composerContext";
 import { ComposerInlineControl } from "../../components/ComposerToolbar";
 
@@ -60,13 +59,11 @@ import { threadContextsOutsideEnvironment } from "@t3tools/shared/composerContex
 import { makeTurnCommandMetadata } from "../../lib/commandMetadata";
 
 import {
-  clearComposerDraftContent,
   composerDraftAwaitsHandedOffInput,
   getComposerDraftSnapshot,
-  pauseComposerDraftHandoffForSend,
+  enqueueNewTaskDraft,
   settleComposerDraftHandoffInput,
   updateComposerDraftSettings,
-  scheduleUnusedComposerAttachmentCleanup,
 } from "../../state/use-composer-drafts";
 import { useEnvironmentServerConfig, useProjects } from "../../state/entities";
 import { useProjectClone } from "../../state/projectClones";
@@ -79,7 +76,6 @@ import {
   isModelSelectionUnavailable,
   resolveSelectableModelSelection,
 } from "../../lib/modelOptions";
-import { enqueueThreadOutboxMessage } from "../../state/thread-outbox";
 import {
   useRemoteConnections,
   useRemoteEnvironmentRuntime,
@@ -728,45 +724,25 @@ export function NewTaskDraftScreen(props: {
     if (!message) {
       return null;
     }
-    // Persist locally before clearing or leaving the draft; server setup runs on the thread.
-    const resumeHandoff = pauseComposerDraftHandoffForSend(draftKey);
-    try {
-      flow.setSubmitting(true);
-      const queued = await settlePromise(() => enqueueThreadOutboxMessage(message));
-      flow.setSubmitting(false);
-      if (AsyncResult.isFailure(queued)) {
-        const error = squashAtomCommandFailure(queued);
-        Dialog.alert(
-          gt("Could not queue task"),
-          errorDisplayMessage(error, m) ?? gt("The task could not be saved to the outbox."),
-        );
-        return null;
-      }
-      promptInputRef.current?.blur();
-      navigation.dispatch(
-        CommonActions.setParams(
-          submittedThreadParams(String(message.environmentId), String(message.threadId)),
-        ),
+    flow.setSubmitting(true);
+    const queued = await settlePromise(() => enqueueNewTaskDraft(draftKey, message));
+    flow.setSubmitting(false);
+    if (AsyncResult.isFailure(queued)) {
+      const error = squashAtomCommandFailure(queued);
+      Dialog.alert(
+        gt("Could not queue task"),
+        errorDisplayMessage(error, m) ?? gt("The task could not be saved to the outbox."),
       );
-      // The composer has moved to the submitted thread; a pick still converting
-      // would otherwise resurrect this draft.
-      abortComposerDraftOperations(draftKey);
-      const draftSnapshot = getComposerDraftSnapshot(draftKey);
-      // The queued message owns the attachments now, so the sweep is deferred
-      // until the write confirms it.
-      clearComposerDraftContent(draftKey, {
-        clearModelSelection: true,
-        clearWorkspaceSelection: true,
-        deferAttachmentCleanup: true,
-        preserveHandedOffInput: true,
-      });
-      scheduleUnusedComposerAttachmentCleanup(draftSnapshot.attachments);
-      return message.messageId;
-    } finally {
-      resumeHandoff?.();
+      return null;
     }
+    promptInputRef.current?.blur();
+    navigation.dispatch(
+      CommonActions.setParams(
+        submittedThreadParams(String(message.environmentId), String(message.threadId)),
+      ),
+    );
+    return message.messageId;
   }
-
   // Keep the current surface until the local draft selection is ready. Publishing
   // an empty loading surface here flashes between two already-cached threads.
   if (!selectedProject) return null;

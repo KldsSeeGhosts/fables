@@ -119,6 +119,26 @@ function readTextSync(file: File): string | null {
   }
 }
 
+function promoteCommit(
+  file: File,
+  committed: File,
+  contents: string,
+  FileConstructor: FileClass,
+): boolean {
+  // A failed overwriting move can remove both participants. Move a copy and keep the receipt.
+  const candidate = new FileConstructor(file.parentDirectory, `${committed.name}.promotion.tmp`);
+  try {
+    committed.copySync(candidate, { overwrite: true });
+    candidate.moveSync(file, { overwrite: true });
+  } catch {
+    if (readTextSync(file) !== contents) return false;
+  } finally {
+    if (candidate.uri !== file.uri) deleteQuietly(candidate);
+  }
+  deleteQuietly(committed);
+  return true;
+}
+
 function preserveCommit(file: File, copy: CommitCopy, FileConstructor: FileClass): string {
   let suffix = 1;
   const destination = () =>
@@ -133,13 +153,11 @@ function preserveCommit(file: File, copy: CommitCopy, FileConstructor: FileClass
   }
   const sourceName = copy.entry.name;
   try {
-    copy.entry.moveSync(archive, { overwrite: false });
+    copy.entry.copySync(archive, { overwrite: false });
   } catch {
     if (readTextSync(archive) !== copy.contents) return sourceName;
-    if (readTextSync(copy.entry) === copy.contents && copy.entry.uri !== archive.uri) {
-      deleteQuietly(copy.entry);
-    }
   }
+  deleteQuietly(copy.entry);
   return archive.name;
 }
 
@@ -217,23 +235,10 @@ export async function loadGenerationalFile(
   let base = primary?.fingerprint ?? ABSENT;
   let pending: PendingGeneration | null = null;
   if (selectedCommit !== undefined) {
-    try {
-      selectedCommit.entry.moveSync(file, { overwrite: true });
+    if (promoteCommit(file, selectedCommit.entry, selectedCommit.contents, FileConstructor)) {
       base = selectedCommit.fingerprint;
-    } catch {
-      if (readTextSync(file) === selectedCommit.contents) {
-        base = selectedCommit.fingerprint;
-        if (
-          selectedCommit.entry.uri !== file.uri &&
-          readTextSync(selectedCommit.entry) === selectedCommit.contents
-        ) {
-          deleteQuietly(selectedCommit.entry);
-        }
-      } else if (selectedCommit.entry.uri !== file.uri && selectedCommit.entry.exists) {
-        pending = { generation: selectedCommit.generation, contents: selectedCommit.contents };
-      } else {
-        throw UNREADABLE;
-      }
+    } else {
+      pending = { generation: selectedCommit.generation, contents: selectedCommit.contents };
     }
   }
   for (const copy of superseded) if (copy !== primary) cleanup.push(copy.entry);
@@ -286,20 +291,7 @@ export async function stageGeneration(
         if (staged.uri !== committed.uri) deleteQuietly(staged);
       }
       const fingerprint = fingerprintContents(contents);
-      let base: string | null = null;
-      try {
-        committed.moveSync(file, { overwrite: true });
-        base = fingerprint;
-      } catch (error) {
-        if (readTextSync(file) === contents) {
-          base = fingerprint;
-          if (readTextSync(committed) === contents && committed.uri !== file.uri) {
-            deleteQuietly(committed);
-          }
-        } else if (committed.uri === file.uri || !committed.exists) {
-          throw error;
-        }
-      }
+      const base = promoteCommit(file, committed, contents, FileConstructor) ? fingerprint : null;
       if (previous !== null) {
         const prior = new FileConstructor(
           file.parentDirectory,

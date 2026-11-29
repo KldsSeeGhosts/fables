@@ -99,6 +99,7 @@ const composerDraftFileMocks = vi.hoisted(() => {
 
       async copy() {}
 
+      copySync() {}
       moveSync() {}
 
       async text() {

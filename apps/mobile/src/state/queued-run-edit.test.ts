@@ -54,6 +54,7 @@ vi.mock("expo-file-system", () => ({
     parentDirectory = { list: () => [] };
     create() {}
     write() {}
+    copySync() {}
     moveSync() {}
   },
   Paths: { document: { uri: "file:///documents" } },

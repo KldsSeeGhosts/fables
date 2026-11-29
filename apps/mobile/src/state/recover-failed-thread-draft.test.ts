@@ -70,6 +70,10 @@ const disk = vi.hoisted(() => {
     async text() {
       return this.textSync();
     }
+    copySync(destination: { readonly uri: string }, options?: { readonly overwrite?: boolean }) {
+      if (files.has(destination.uri) && !options?.overwrite) throw new Error("destination exists");
+      files.set(destination.uri, this.textSync());
+    }
     moveSync(destination: { readonly uri: string }, options?: { readonly overwrite?: boolean }) {
       const text = files.get(this.uri);
       if (text === undefined) throw new Error("missing staged file");
@@ -355,6 +359,46 @@ describe("failed-task recovery on disk", () => {
     expect(reloaded.drafts[sourceKey]).toBeUndefined();
   });
 
+  it("resumes failed-task recovery after relaunch before the first transfer commits", async () => {
+    const message = failedMessage("restart-before-commit");
+    const { sourceKey, targetKey } = keysOf(message);
+    await seed({
+      [targetKey]: { text: message.text, attachments: [], recoverySourceKey: sourceKey },
+      [sourceKey]: { text: "Follow-up saved before recovery", attachments: [] },
+    });
+    const write = pauseNextStagedWrite();
+    const recovering = recoverFailedThreadDraft(message);
+    await write.reached;
+    const interrupted = new Map(disk.files);
+    write.resume();
+    await recovering;
+    const reloaded = await relaunch(interrupted, { drain: true });
+    expect(reloaded.drafts[targetKey]?.text).toBe(
+      `${message.text}\n\nFollow-up saved before recovery`,
+    );
+    expect(reloaded.drafts[sourceKey]).toBeUndefined();
+  });
+
+  it("does not commit a draft discarded while another recovery is staged", async () => {
+    const message = failedMessage("recover-with-other-discard");
+    const { sourceKey, targetKey } = keysOf(message);
+    const other = "new-task:unrelated";
+    await seed({
+      [targetKey]: { text: message.text, attachments: [] },
+      [sourceKey]: { text: "Follow-up", attachments: [] },
+      [other]: { text: "Discard me", attachments: [] },
+    });
+    const write = pauseNextStagedWrite();
+    const recovery = recoverFailedThreadDraft(message);
+    await write.reached;
+    composerDrafts.clearComposerDraft(other);
+    write.resume();
+    expect(await recovery).toBe(true);
+    const reloaded = await relaunch(new Map(disk.files));
+    expect(reloaded.drafts[other]).toBeUndefined();
+    expect(reloaded.drafts[targetKey]?.text).toBe(`${message.text}\n\nFollow-up`);
+  });
+
   it("keeps two independent recoveries on disk when the second starts during the first", async () => {
     const first = failedMessage("recovery-a");
     const second = failedMessage("recovery-b");
@@ -406,6 +450,30 @@ describe("failed-task recovery on disk", () => {
     expect(reloaded.drafts[sourceKey]).toBeUndefined();
     expect(reloaded.drafts["environment-1:other"]?.text).toBe("Unrelated draft");
     expect([...reloaded.files.keys()]).toEqual([DRAFTS_URI]);
+  });
+
+  it("keeps a committed recovery when promotion removes both the old file and its input", async () => {
+    const message = failedMessage("destructive-promotion");
+    const { sourceKey, targetKey } = keysOf(message);
+    await seed({
+      [sourceKey]: { text: "Follow-up", attachments: [] },
+      [targetKey]: { text: message.text, attachments: [] },
+    });
+    const move = disk.File.prototype.moveSync;
+    using _promotion = vi.spyOn(disk.File.prototype, "moveSync").mockImplementation(function (
+      this: InstanceType<typeof disk.File>,
+      destination,
+      options,
+    ) {
+      if (destination.uri !== DRAFTS_URI) return move.call(this, destination, options);
+      disk.files.delete(destination.uri);
+      disk.files.delete(this.uri);
+      throw new Error("promotion removed both files");
+    });
+    await expect(recoverFailedThreadDraft(message)).resolves.toBe(true);
+    const reloaded = await relaunch(new Map(disk.files));
+    expect(reloaded.drafts[targetKey]?.text).toBe(`${message.text}\n\nFollow-up`);
+    expect(reloaded.drafts[sourceKey]).toBeUndefined();
   });
 
   it("keeps an acknowledged recovery when the move over the drafts file removes it and fails", async () => {
@@ -596,6 +664,21 @@ describe("failed-task recovery input", () => {
     composerDrafts.setComposerDraftText(targetKey, "Rewritten");
     composerDrafts.setComposerDraftText(sourceKey, "Follow-up! more");
     expect(composerDrafts.getComposerDraftSnapshot(targetKey).text).toBe("Rewritten more");
+  });
+
+  it("does not apply late input to an unrelated copy of the moved text", async () => {
+    const message = failedMessage("repeated-text");
+    const { sourceKey, targetKey } = keysOf(message);
+    await seed({
+      [targetKey]: { text: "Follow-up elsewhere", attachments: [] },
+      [sourceKey]: { text: "Follow-up", attachments: [] },
+    });
+    await recoverFailedThreadDraft(message);
+    composerDrafts.setComposerDraftText(targetKey, "Follow-up elsewhere");
+    composerDrafts.setComposerDraftText(sourceKey, "Follow-up late");
+    expect(composerDrafts.getComposerDraftSnapshot(targetKey).text).toBe(
+      "Follow-up elsewhere late",
+    );
   });
 
   it("keeps the iOS reset stamp across the handoff so in-flight events still apply", async () => {
@@ -958,24 +1041,10 @@ describe("failed-task recovery when the restored draft is sent or discarded earl
         await resumeWrite.promise;
         if (!succeeds) throw new Error("outbox unavailable");
       };
-      const resumeHandoff = composerDrafts.pauseComposerDraftHandoffForSend(targetKey);
-      let afterEnqueue: ReadonlyMap<string, string> | undefined;
-      const sending = threadOutboxManager
-        .enqueue(queued)
-        .then(
-          () => {
-            afterEnqueue = new Map(disk.files);
-            composerDrafts.clearComposerDraftContent(targetKey, {
-              clearModelSelection: true,
-              clearWorkspaceSelection: true,
-              deferAttachmentCleanup: true,
-              preserveHandedOffInput: true,
-            });
-            return true;
-          },
-          () => false,
-        )
-        .finally(() => resumeHandoff?.());
+      const sending = composerDrafts.enqueueNewTaskDraft(targetKey, queued).then(
+        () => true,
+        () => false,
+      );
       await writing.promise;
       expect(
         composerDrafts.appendComposerDraftAttachments(sourceKey, [late], { appendReference: true }),
@@ -984,6 +1053,9 @@ describe("failed-task recovery when the restored draft is sent or discarded earl
       resumeWrite.resolve();
       expect(await sending).toBe(succeeds);
       await composerDrafts.flushComposerDrafts();
+      const outboxPath = `/documents/thread-outbox/${queued.messageId}.json`;
+      const afterEnqueue = disk.hooks.installs.find((files) => files.has(outboxPath));
+      if (succeeds) expect(afterEnqueue).toBeDefined();
       const reloaded = await relaunch(afterEnqueue ?? new Map(disk.files), { drain: true });
       expect(reloaded.drafts[targetKey]?.attachments).toEqual(succeeds ? [late] : [original, late]);
       expect(reloaded.drafts[targetKey]?.project).toEqual(project);
@@ -992,7 +1064,10 @@ describe("failed-task recovery when the restored draft is sent or discarded earl
         const outbox = Object.values(
           appAtomRegistry.get(threadOutboxManager.queuedMessagesByThreadKeyAtom),
         ).flat();
-        expect(outbox).toContain(queued);
+        expect(outbox).toContainEqual({
+          ...queued,
+          recoveredDraft: { key: targetKey },
+        });
         expect(queued.attachments).toEqual([original]);
         expect(reloaded.drafts[targetKey]?.text).not.toContain("Follow-up");
         expect(reloaded.handoffs).toEqual({});
