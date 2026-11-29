@@ -343,7 +343,11 @@ const make = Effect.gen(function* () {
         message: `${resolved.link.label} cannot run a child task on provider instance ${instanceId}. orchestrator_capabilities with this environmentId lists verified providers.`,
       });
     }
-    if (!provider.models.some((candidate) => candidate.id === model)) {
+    // Search lists at most a few substring matches; the launch there still validates an omitted model.
+    if (
+      !provider.models.some((candidate) => candidate.id === model) &&
+      (provider.omittedModels ?? 0) === 0
+    ) {
       return yield* new OrchestratorMcpFailure({
         code: "invalid_request",
         message: `${resolved.link.label} did not verify model ${model} on provider instance ${instanceId}. Choose a model returned by orchestrator_capabilities with this environmentId.`,

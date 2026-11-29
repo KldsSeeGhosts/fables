@@ -776,6 +776,13 @@ const boxClaude: ServerProvider = {
   auth: { status: "authenticated" },
   checkedAt: "2026-09-13T00:00:00.000Z",
   models: [
+    // Enough similar slugs that a search for the launched model omits it from the capped list.
+    ...Array.from({ length: 8 }, (_, index) => ({
+      slug: `claude-sonnet-4-6-variant-${index}`,
+      name: `Claude Sonnet variant ${index}`,
+      isCustom: false,
+      capabilities: null,
+    })),
     { slug: "claude-sonnet-4-6", name: "Claude Sonnet", isCustom: false, capabilities: null },
   ],
   slashCommands: [],
