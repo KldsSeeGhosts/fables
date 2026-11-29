@@ -263,6 +263,8 @@ interface CreateManagerOptions {
   registerTerminalProcesses?: Parameters<
     typeof TerminalManager.makeWithOptions
   >[0]["registerTerminalProcesses"];
+  unregisterTerminal?: Parameters<typeof TerminalManager.makeWithOptions>[0]["unregisterTerminal"];
+  captureEvents?: boolean;
   maxRetainedInactiveSessions?: number;
   historyByteLimit?: number;
   ptyAdapter?: FakePtyAdapter;
@@ -318,6 +320,9 @@ const createManager = (
         ...(options.registerTerminalProcesses !== undefined
           ? { registerTerminalProcesses: options.registerTerminalProcesses }
           : {}),
+        ...(options.unregisterTerminal !== undefined
+          ? { unregisterTerminal: options.unregisterTerminal }
+          : {}),
         ...(options.maxRetainedInactiveSessions !== undefined
           ? { maxRetainedInactiveSessions: options.maxRetainedInactiveSessions }
           : {}),
@@ -332,10 +337,12 @@ const createManager = (
             }),
       }).pipe(Effect.provideService(SpawnExecutableResolution, (command) => command));
       const eventsRef = yield* Ref.make<ReadonlyArray<TerminalEvent>>([]);
-      const unsubscribe = yield* manager.subscribe((event) =>
-        Ref.update(eventsRef, (events) => [...events, event]),
-      );
-      yield* Effect.addFinalizer(() => Effect.sync(unsubscribe));
+      if (options.captureEvents !== false) {
+        yield* Effect.acquireRelease(
+          manager.subscribe((event) => Ref.update(eventsRef, (events) => [...events, event])),
+          (unsubscribe) => Effect.sync(unsubscribe),
+        );
+      }
 
       return {
         baseDir,
@@ -1978,7 +1985,8 @@ it.layer(
       yield* Deferred.await(entered);
       const chunks: string[] = [];
       let bytes = 0;
-      while (!paused && chunks.length < 64) {
+      while (chunks.length < 64) {
+        if (paused) break;
         const chunk = `${chunks.length}`.padEnd(32 * 1024, "界");
         chunks.push(chunk);
         bytes += Buffer.byteLength(chunk);
@@ -2024,6 +2032,53 @@ it.layer(
       expect(events.map((event) => event.sequence)).toEqual(
         events.map((_, index) => events[0]!.sequence! + index),
       );
+    }),
+  );
+
+  it.effect("drains to history and exits when the last publisher detaches during a pause", () =>
+    Effect.gen(function* () {
+      const exited = yield* Deferred.make<void>();
+      const { manager, ptyAdapter } = yield* createManager(20, {
+        captureEvents: false,
+        unregisterTerminal: () => Deferred.succeed(exited, undefined).pipe(Effect.asVoid),
+      });
+      const input = openInput();
+      yield* manager.open(input);
+      const child = ptyAdapter.processes[0]!;
+      const publishing = yield* Deferred.make<void>();
+      const unsubscribe = yield* manager.subscribe((event) =>
+        event.type === "output"
+          ? Deferred.succeed(publishing, undefined).pipe(Effect.andThen(Effect.never))
+          : Effect.void,
+      );
+      yield* Effect.addFinalizer(() => Effect.sync(unsubscribe));
+      let paused = false;
+      child.pauseOutput = () => {
+        paused = true;
+      };
+      child.resumeOutput = () => {
+        paused = false;
+        child.emitData("\x1b[32mfinal output\x1b[0m\r\n");
+        child.emitExit({ exitCode: 23, signal: null });
+      };
+      child.emitData("start\r\n");
+      yield* Deferred.await(publishing);
+      const chunk = "x".repeat(64 * 1024) + "\r\n";
+      for (let index = 0; index < 8; index++) {
+        if (paused) break;
+        child.emitData(chunk);
+      }
+      expect(paused).toBe(true);
+      unsubscribe();
+      yield* Deferred.await(exited);
+      expect(paused).toBe(false);
+      const pull = yield* Stream.toPull(manager.attachOutputStream(input, "reconnect"));
+      const [event] = yield* pull;
+      if (event.type !== "snapshot") throw new Error("Expected an attach snapshot");
+      expect(event.snapshot).toMatchObject({ status: "exited", exitCode: 23 });
+      const { history } = event.snapshot;
+      expect(Buffer.byteLength(history)).toBeLessThanOrEqual(DEFAULT_MAX_TERMINAL_BUFFER_BYTES);
+      expect(history.endsWith(chunk + "\x1b[32mfinal output\x1b[0m\r\n")).toBe(true);
     }),
   );
 
@@ -3515,6 +3570,7 @@ it.layer(
         terminalOutputStream(
           (listener, registerCleanup) => manager.attachStream(input, listener, registerCleanup),
           (listener, registerCleanup) => manager.resyncStream(input, listener, registerCleanup),
+          { maxHistoryBytes: historyByteLimit },
         ),
       );
       expect(yield* pull).toMatchObject([{ type: "snapshot", snapshot: { history: "" } }]);

@@ -445,6 +445,11 @@ function snapshot(
   session: TerminalSessionState,
   supportsSnapshotSequenceState = false,
 ): TerminalSessionSnapshot {
+  const replay = snapshotHistory(session, supportsSnapshotSequenceState);
+  const history =
+    Buffer.byteLength(replay.history) <= DEFAULT_MAX_TERMINAL_BUFFER_BYTES
+      ? replay.history
+      : retainTerminalSnapshotHistory(replay.history, DEFAULT_MAX_TERMINAL_BUFFER_BYTES).history;
   return {
     threadId: session.threadId,
     terminalId: session.terminalId,
@@ -453,7 +458,8 @@ function snapshot(
     status: session.status,
     pid: session.pid,
     supportsConditionalWrites: true,
-    ...snapshotHistory(session, supportsSnapshotSequenceState),
+    ...replay,
+    history,
     exitCode: session.exitCode,
     exitSignal: session.exitSignal,
     label: terminalWireLabel(session),
@@ -572,6 +578,12 @@ function resetProcessDrain(session: TerminalSessionState): void {
   session.processOutputPaused = false;
 }
 
+function releaseProcessOutput(session: TerminalSessionState): void {
+  if (!session.processOutputPaused) return;
+  session.processOutputPaused = false;
+  session.process?.resumeOutput?.();
+}
+
 function processOutput(data: string): Extract<PendingProcessEvent, { type: "output" }> {
   return { type: "output", data, bytes: Buffer.byteLength(data) + PROCESS_EVENT_OVERHEAD_BYTES };
 }
@@ -584,8 +596,7 @@ function resumeProcessOutputIfReady(session: TerminalSessionState): void {
   ) {
     return;
   }
-  session.processOutputPaused = false;
-  session.process?.resumeOutput?.();
+  releaseProcessOutput(session);
 }
 
 function enqueueProcessEvent(
@@ -2977,6 +2988,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     const updatedAt = yield* nowIso;
     yield* modifyManagerState((state) => {
       cleanupProcessHandles(session);
+      releaseProcessOutput(session);
       session.process = null;
       releasePaste(process);
       session.pid = null;
@@ -3252,12 +3264,10 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     {
       const error = startResult.failure;
       const message = error.message;
-      if (ptyProcess) {
-        yield* startKillEscalation(ptyProcess, session.threadId, session.terminalId);
-      }
 
       yield* modifyManagerState((state) => {
         cleanupProcessHandles(session);
+        releaseProcessOutput(session);
         session.status = "error";
         session.startupError = message;
         session.pid = null;
@@ -3269,6 +3279,9 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         advanceEventSequence(session);
         return [undefined, state] as const;
       });
+      if (ptyProcess) {
+        yield* startKillEscalation(ptyProcess, session.threadId, session.terminalId);
+      }
       yield* unregisterTerminal({
         threadId: session.threadId,
         terminalId: session.terminalId,
@@ -3548,6 +3561,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       ) {
         cleanupProcessHandles(session);
         if (!session.process) return;
+        releaseProcessOutput(session);
         yield* clearKillFiber(session.process);
         yield* runKillEscalation(session.process, session.threadId, session.terminalId);
       });
@@ -3794,7 +3808,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       Effect.map((session) => (Option.isSome(session) ? summary(session.value) : null)),
     );
 
-  const subscribe: TerminalManager["Service"]["subscribe"] = (listener, registerCleanup) =>
+  const installListener: TerminalManager["Service"]["subscribe"] = (listener, registerCleanup) =>
     Effect.sync(() => {
       terminalEventListeners.add(listener);
       const stop = () => {
@@ -3804,6 +3818,21 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       registerCleanup?.(stop);
       return stop;
     });
+
+  const subscribe: TerminalManager["Service"]["subscribe"] = Effect.fn("terminal.subscribe")(
+    function* (listener, registerCleanup) {
+      const detached = yield* Deferred.make<void>();
+      const wrapped = (event: TerminalEvent) =>
+        Effect.raceFirst(listener(event), Deferred.await(detached));
+      const stop = () => {
+        terminalEventListeners.delete(wrapped);
+        Deferred.doneUnsafe(detached, Effect.void);
+      };
+      terminalEventListeners.add(wrapped);
+      registerCleanup?.(stop);
+      return stop;
+    },
+  );
 
   // Subscribe after taking the lock so contention cannot accumulate an unbounded replay.
   // Snapshot listeners run under that lock and must not block.
@@ -3824,7 +3853,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       let deliverLive = false;
       let snapshotFloor: number | null = null;
 
-      yield* subscribe(
+      yield* installListener(
         (event) => {
           if (event.threadId !== input.threadId || event.terminalId !== input.terminalId) {
             return Effect.void;
@@ -4003,6 +4032,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
             (listener, registerCleanup) =>
               attachStream(input, retained(listener), registerCleanup, viewerId),
             (listener, registerCleanup) => resyncStream(input, retained(listener), registerCleanup),
+            { maxHistoryBytes },
           ),
         ),
       ),
@@ -4054,7 +4084,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       const bufferedEvents: TerminalEvent[] = [];
       let deliverLive = false;
 
-      unsubscribe = yield* subscribe((event) => {
+      unsubscribe = yield* installListener((event) => {
         if (!deliverLive) {
           bufferedEvents.push(event);
           return Effect.void;

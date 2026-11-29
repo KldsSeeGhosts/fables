@@ -9,11 +9,14 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { Rpc, RpcGroup, RpcMessage, RpcSerialization, RpcServer } from "effect/rpc";
 
 import { terminalOutputStream, withOutputWindow } from "./OutputProtocol.ts";
+
+const decodeAttachEvent = Schema.decodeUnknownEffect(TerminalAttachStreamEventSchema);
 
 const eventWith = (
   field: "data" | "message" | "threadId",
@@ -210,7 +213,7 @@ describe("terminal output stream", () => {
                     .subscribe(listener, registerCleanup)
                     .pipe(Effect.tap(() => listener(initial))),
                 attach(publisher, "fresh history"),
-                256 * 1024,
+                { maxQueued: 256 * 1024 },
               ),
             ),
           ),
@@ -254,9 +257,9 @@ describe("terminal output stream", () => {
         assert.equal(publisher.listeners.size, 1);
 
         yield* write(0, { _tag: "Ack", requestId: "1" });
-        const [recovery] = yield* takeChunk(stalled);
-        assert.equal(recovery?.type, "snapshot");
-        if (recovery?.type !== "snapshot") throw new Error("Expected recovery snapshot");
+        const [encoded] = yield* takeChunk(stalled);
+        const recovery = yield* decodeAttachEvent(encoded);
+        if (recovery.type !== "snapshot") throw new Error("Expected recovery snapshot");
         assert.include(recovery.snapshot.history, "showing retained history");
         assert.isTrue(recovery.snapshot.history.endsWith("fresh history"));
         assert.equal(publisher.listeners.size, 2);
@@ -284,7 +287,7 @@ describe("terminal output stream", () => {
               Effect.andThen(Effect.never),
               Effect.onInterrupt(() => Deferred.succeed(interrupted, undefined)),
             ),
-          1024,
+          { maxQueued: 1024 },
         ),
       );
       yield* pull;
@@ -315,7 +318,9 @@ describe("terminal output stream", () => {
           );
         const consumer = yield* Effect.gen(function* () {
           const pull = yield* Stream.toPull(
-            terminalOutputStream(recovering ? attach(publisher, "") : acquire, acquire, 1024),
+            terminalOutputStream(recovering ? attach(publisher, "") : acquire, acquire, {
+              maxQueued: 1024,
+            }),
           );
           yield* pull;
           yield* publisher.publish(output("x".repeat(1024)));
@@ -409,7 +414,9 @@ describe("terminal output stream", () => {
     Effect.gen(function* () {
       const publisher = makePublisher();
       const history = "界".repeat(16 * 1024);
-      const events = terminalOutputStream(attach(publisher, history), undefined, 32 * 1024);
+      const events = terminalOutputStream(attach(publisher, history), undefined, {
+        maxQueued: 32 * 1024,
+      });
       const pull = yield* Stream.toPull(events);
       // A snapshot larger than the budget is still delivered.
       assert.deepEqual(yield* pull, [snapshot(history)]);
