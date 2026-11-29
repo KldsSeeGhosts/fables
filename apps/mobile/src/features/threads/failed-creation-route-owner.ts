@@ -22,7 +22,8 @@ export function failedCreationRouteIsCurrent(input: {
 }): boolean {
   if (!input.focused) return false;
   const route = input.state?.routes.find((entry) => entry.key === input.routeKey);
-  if (route === undefined || (route.params && "draft" in route.params)) return false;
+  // Submitting in place keeps `draft: undefined` in the params; only a live draft owns the route.
+  if (route === undefined || (route.params && Reflect.get(route.params, "draft"))) return false;
   return (
     routeParam(route.params, "environmentId") === input.environmentId &&
     routeParam(route.params, "threadId") === input.threadId
