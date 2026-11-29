@@ -1594,6 +1594,15 @@ it.effect(
           (yield* store.listChorusDeliveriesToCheck(32)).map((route) => route.requestId),
           [fresh.requestId],
         );
+        const callsBeforeRestore = deliveryCalls;
+        const deliberate = yield* RemoteChorusRoutes.send(
+          { ...restoredScope, thread: rolledScope.thread },
+          rolledSource,
+          environmentId,
+          { ...request, clientRequestId: "deliberate-after-restore" },
+        );
+        assert.equal(deliveryCalls, callsBeforeRestore + 1);
+        assert.notEqual(deliberate.requestId, fresh.requestId);
       }).pipe(Effect.provide(reopened, { local: true }));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

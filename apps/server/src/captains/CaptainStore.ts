@@ -593,8 +593,7 @@ const make = Effect.gen(function* () {
         SELECT ${chorusDeliveryFields} FROM chorus_delivery_intents AS intent
         WHERE intent.source_captain_id = ${input.sourceCaptainId}
           AND intent.fingerprint = ${input.fingerprint} AND intent.settled_at IS NULL
-          AND (${input.retryKey} IS NULL OR intent.message_id IS NULL
-            OR intent.source_environment_id <> ${input.sourceEnvironmentId})
+          AND (${input.retryKey} IS NULL OR intent.message_id IS NULL)
         ORDER BY intent.source_environment_id <> ${input.sourceEnvironmentId} DESC,
           intent.message_id IS NULL DESC, intent.sent_at DESC, intent.request_id
         LIMIT 1
