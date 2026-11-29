@@ -162,6 +162,10 @@ export function CaptainsHomeSection(props: {
           viewport={props.viewport}
           visible={visible}
           rows={rows}
+          hasCachedDuets={environments.some(
+            ({ snapshot, captains }) =>
+              snapshot === null && withoutStoredChoruses(captains).length > 0,
+          )}
           waiting={duetInboxGroups(inbox).reduce((count, group) => count + group.items.length, 0)}
           showsEnvironment={showsEnvironment}
           projects={props.projects}

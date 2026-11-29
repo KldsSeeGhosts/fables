@@ -56,6 +56,7 @@ import {
   type RefObject,
 } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
+import { hasStartupMark, markStartup } from "../lib/startupTiming";
 
 import {
   clampCollapsedComposerCursor,
@@ -1659,6 +1660,21 @@ function ComposerPromptEditorTiptapInner(
     },
     [],
   );
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records when the committed editor is visible and accepts text input
+  useEffect(() => {
+    if (!editor || disabled || hasStartupMark("first-usable-composer")) return;
+    const frame = requestAnimationFrame(() => {
+      if (
+        !editor.isDestroyed &&
+        editor.isEditable &&
+        editor.view.dom.checkVisibility?.({ visibilityProperty: true })
+      ) {
+        markStartup("first-usable-composer");
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [editor, disabled]);
 
   const resumeEditingFocusRef = useRef(false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- preserves native selection focus across temporarily making the editor read-only for dictation
