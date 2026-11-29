@@ -36,6 +36,7 @@ export function useCaptainHeaderActions(
   );
   if (captain === null || thread === null) return [];
   const params = { environmentId: String(thread.environmentId), captainId: String(captain.id) };
+  const tasksParams = { ...params, conversationThreadId: String(thread.threadId) };
   const brief: AppBarAction = {
     accessibilityLabel: gt("{name} brief", { name: captain.name }),
     icon: "doc.text",
@@ -51,7 +52,7 @@ export function useCaptainHeaderActions(
           : gt("Duet tasks"),
     icon: attention > 0 ? "bell.badge" : "list.number",
     separateBackground: false,
-    onPress: () => navigation.navigate("CaptainTasks", params),
+    onPress: () => navigation.navigate("CaptainTasks", tasksParams),
   };
   // The Duet shell leads with Tasks, as desktop's header does.
   return isDuet ? [tasks, brief] : [brief, tasks];

@@ -56,6 +56,10 @@ vi.mock(import("../../state/environments"), async (original) => ({
   ...(await original()),
   useEnvironment: (() => ({ label: "Linked" })) as never,
 }));
+// The stubbed environment has no connection, which only Scratch Lineage reads.
+vi.mock(import("../captains/useCaptainScratchLineage"), () => ({
+  useCaptainScratchLineage: () => [],
+}));
 vi.mock(import("../ui/toast"), async (original) => {
   const actual = await original();
   return { ...actual, toastManager: { ...actual.toastManager, add: toast } };

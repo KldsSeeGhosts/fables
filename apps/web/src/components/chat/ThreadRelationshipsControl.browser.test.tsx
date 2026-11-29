@@ -17,6 +17,21 @@ const state = vi.hoisted(() => ({
   archivedThreads: [] as unknown[],
   captain: undefined as unknown,
   openCaptainTasks: vi.fn(),
+  scratchRows: [] as unknown[],
+  environments: {} as Record<string, unknown>,
+  nowMinute: null as string | null,
+}));
+
+vi.mock(import("../../hooks/useNowMinute"), async (original) => {
+  const actual = await original();
+  return {
+    ...actual,
+    useNowMinute: ((enabled?: boolean) => state.nowMinute ?? actual.useNowMinute(enabled)) as never,
+  };
+});
+
+vi.mock(import("../captains/useCaptainScratchLineage"), () => ({
+  useCaptainScratchLineage: (() => state.scratchRows) as never,
 }));
 
 vi.mock(import("../captains/useCaptain"), async (original) => ({
@@ -58,7 +73,8 @@ vi.mock(import("../../state/environments"), () => ({
   // The click rule reads the client setting, whose module asks for these.
   useEnvironments: (() => []) as never,
   usePrimaryEnvironment: (() => null) as never,
-  useEnvironment: (() => null) as never,
+  useEnvironment: ((id: string | null) =>
+    id === null ? null : (state.environments[id] ?? null)) as never,
   useEnvironmentMachines: (() => new Map()) as never,
   useEnvironmentProviders: (() => new Map()) as never,
 }));
@@ -100,6 +116,9 @@ function setup() {
   state.archivedThreads = [];
   state.captain = undefined;
   state.openCaptainTasks.mockReset();
+  state.scratchRows = [];
+  state.environments = {};
+  state.nowMinute = null;
   state.projection = {
     thread: {
       id: threadId,
@@ -906,4 +925,207 @@ it("keeps Solo history available in an empty current Duet lineage", async () => 
     { environmentId, threadId: captainThreadId },
     "all",
   );
+});
+
+function scratchRow(input: {
+  readonly id: string;
+  readonly title: string;
+  readonly status: "running" | "completed" | "failed" | "deleted";
+  readonly scratchStatus: string;
+  readonly live: boolean;
+  readonly lastConfirmedAt?: string;
+}) {
+  const destinationEnvironmentId = EnvironmentId.make("studio");
+  return {
+    key: `studio:${input.id}`,
+    status: input.scratchStatus,
+    live: input.live,
+    entry: {
+      origin: {
+        environmentId,
+        captainId: "duet",
+        kind: "duet",
+        threadId: ThreadId.make("captain:duet:0"),
+      },
+      destination: {
+        environmentId: destinationEnvironmentId,
+        label: "Mac Studio",
+        threadId: ThreadId.make(input.id),
+        projectId: "scratch",
+        link: `t3://studio/${input.id}`,
+      },
+      state: {
+        title: input.title,
+        status: input.status,
+        archived: false,
+        pendingRequestKind: null,
+      },
+      acceptedAt: "2026-11-29T10:00:00.000Z",
+      lastConfirmedAt: input.lastConfirmedAt ?? "2026-11-29T10:00:00.000Z",
+      statusAvailable: input.live,
+    },
+  };
+}
+
+function setupDuetConversation() {
+  setup();
+  const projection = makeThreadProjectionFixture();
+  const captainThreadId = ThreadId.make("captain:duet:0");
+  state.captain = { primaryThreadId: captainThreadId };
+  state.projection = {
+    ...projection,
+    thread: {
+      ...projection.thread,
+      id: captainThreadId,
+      lineage: { rootThreadId: captainThreadId, parentThreadId: null, relationshipToParent: null },
+    },
+    subagents: [],
+  };
+  return captainThreadId;
+}
+
+it("shows accepted linked Scratch work with its destination and live status, and opens it there", async () => {
+  const captainThreadId = setupDuetConversation();
+  state.environments = { studio: { label: "Mac Studio", connection: { phase: "connected" } } };
+  state.scratchRows = [
+    scratchRow({
+      id: "scratch-a",
+      title: "Profile the build",
+      status: "running",
+      scratchStatus: "working",
+      live: true,
+    }),
+    scratchRow({
+      id: "scratch-b",
+      title: "Draft the notes",
+      status: "completed",
+      scratchStatus: "done",
+      live: true,
+    }),
+  ];
+  await using screen = await render(
+    <ThreadRelationshipsPanel
+      environmentId={environmentId}
+      threadId={captainThreadId}
+      showLineage
+      showSideChats={false}
+    />,
+    { router: "/environment/captain:duet:0" },
+  );
+
+  await expect.element(screen.getByText("Linked Scratch")).toBeVisible();
+  const working = screen.getByRole("button", { name: "Profile the build, Mac Studio, Working" });
+  await expect.element(working).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "Draft the notes, Mac Studio, Done" }))
+    .toBeVisible();
+  expect(document.body.textContent).not.toContain("Last confirmed");
+  // Solo history stays where it was for the Duet.
+  await expect.element(screen.getByRole("button", { name: "View Solo history" })).toBeVisible();
+
+  await working.click();
+  expect(screen.router?.state.location.pathname).toBe("/studio/scratch-a");
+});
+
+it("shows the last confirmed time with the last known Scratch status when it is not live", async () => {
+  const captainThreadId = setupDuetConversation();
+  state.nowMinute = "2026-11-29T10:10";
+  state.scratchRows = [
+    scratchRow({
+      id: "scratch-a",
+      title: "Profile the build",
+      status: "running",
+      scratchStatus: "working",
+      live: false,
+      lastConfirmedAt: "2026-11-29T10:00:00.000Z",
+    }),
+  ];
+  await using screen = await render(
+    <ThreadRelationshipsPanel
+      environmentId={environmentId}
+      threadId={captainThreadId}
+      showLineage
+      showSideChats={false}
+    />,
+  );
+
+  const row = screen.getByRole("button", {
+    name: /^Profile the build, Mac Studio, Working, Last confirmed 10m ago$/,
+  });
+  await expect.element(row).toBeVisible();
+  // A status that is not live does not claim to be running.
+  expect(row.element().querySelector('[aria-label="Working"]')).toBeNull();
+});
+
+it("keeps a deleted Scratch destination listed without opening it", async () => {
+  const captainThreadId = setupDuetConversation();
+  state.environments = { studio: { label: "Mac Studio", connection: { phase: "connected" } } };
+  state.scratchRows = [
+    scratchRow({
+      id: "scratch-a",
+      title: "Old spike",
+      status: "deleted",
+      scratchStatus: "deleted",
+      live: true,
+    }),
+  ];
+  await using screen = await render(
+    <ThreadRelationshipsPanel
+      environmentId={environmentId}
+      threadId={captainThreadId}
+      showLineage
+      showSideChats={false}
+    />,
+    { router: "/environment/captain:duet:0" },
+  );
+
+  const row = screen.getByRole("button", { name: "Old spike, Mac Studio, Deleted" });
+  await expect.element(row).toHaveAttribute("aria-disabled", "true");
+  await userEvent.hover(row);
+  await vi.waitFor(() =>
+    expect(document.querySelector('[data-slot="tooltip-popup"]')?.textContent).toContain(
+      "Deleted on Mac Studio",
+    ),
+  );
+  await row.click({ force: true });
+  expect(screen.router?.state.location.pathname).toBe("/environment/captain:duet:0");
+});
+
+it("shows an earlier Duet conversation's Scratch work after a reset", async () => {
+  setup();
+  const earlierThreadId = ThreadId.make("captain:duet:0");
+  // After a reset the earlier conversation is no longer the Duet's primary thread.
+  state.captain = undefined;
+  state.projection = {
+    ...(state.projection as Record<string, unknown>),
+    thread: {
+      ...(state.projection as { thread: Record<string, unknown> }).thread,
+      id: earlierThreadId,
+      lineage: { rootThreadId: earlierThreadId, parentThreadId: null, relationshipToParent: null },
+    },
+  };
+  state.scratchRows = [
+    scratchRow({
+      id: "scratch-a",
+      title: "Profile the build",
+      status: "completed",
+      scratchStatus: "done",
+      live: true,
+    }),
+  ];
+  await using screen = await render(
+    <ThreadRelationshipsPanel
+      environmentId={environmentId}
+      threadId={earlierThreadId}
+      showLineage
+      showSideChats={false}
+    />,
+  );
+
+  await expect
+    .element(screen.getByRole("button", { name: "Profile the build, Mac Studio, Done" }))
+    .toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "View Solo history" }))
+    .not.toBeInTheDocument();
 });

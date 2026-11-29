@@ -21,6 +21,10 @@ import {
   captainTaskFinishedMs,
   type CaptainTaskStatus,
 } from "@t3tools/client-runtime/state/captain-tasks";
+import {
+  captainScratchStatusLabel,
+  type CaptainScratchLineageRow,
+} from "@t3tools/client-runtime/state/captain-scratch-lineage";
 import { presentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   deriveProviderSubagentStatus,
@@ -63,6 +67,7 @@ import {
   CornerLeftUpIcon,
   GitForkIcon,
   HistoryIcon,
+  MessageSquareDashedIcon,
   MessagesSquareIcon,
   PlusIcon,
   SquareIcon,
@@ -111,6 +116,7 @@ import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { openCaptainTasks } from "../captains/captainBriefTab";
 import { useCaptain } from "../captains/useCaptain";
+import { useCaptainScratchLineage } from "../captains/useCaptainScratchLineage";
 import { formatRelativeElapsed } from "../../timestampFormat";
 
 import { Menu, MenuItem, MenuItemLabel, MenuPopup, MenuTrigger } from "../ui/menu";
@@ -501,6 +507,110 @@ function RemoteSubagentRow(props: {
 }
 
 /**
+ * Scratch work this conversation launched on a linked environment. It opens the destination thread
+ * there, and shows when its status was last confirmed whenever that status is not live.
+ */
+function ScratchLineageRow(props: {
+  readonly row: CaptainScratchLineageRow;
+  readonly panelRef: ScopedThreadRef;
+  readonly anyInstanceBadge: boolean;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const { entry, status, live } = props.row;
+  const { destination } = entry;
+  const nowMs = Date.parse(`${useNowMinute(!live)}Z`);
+  const machine = useEnvironmentMachines().get(destination.environmentId) ?? "server";
+  const deleted = status === "deleted";
+  const opener = useLinkedThreadOpener(
+    props.panelRef,
+    deleted ? undefined : destination,
+    entry.state.title,
+  );
+  const trigger = useSideThreadTrigger();
+  const statusLabel = captainScratchStatusLabel(status, m);
+  const confirmed = live
+    ? null
+    : gt("Last confirmed {time}", {
+        time: formatRelativeElapsed(Math.max(0, nowMs - Date.parse(entry.lastConfirmedAt)), m)
+          .label,
+      });
+  return (
+    <li className="group relative flex min-h-9 items-center rounded-lg" data-scratch-lineage-row>
+      <Tooltip>
+        <TooltipTrigger
+          delay={200}
+          render={
+            <ThreadDetailsControl
+              size="sm"
+              variant="ghost"
+              part="row"
+              className={THREAD_LINEAGE_ROW_CLASS}
+              aria-label={[entry.state.title, destination.label, statusLabel, confirmed]
+                .filter((part) => part !== null)
+                .join(", ")}
+              aria-disabled={opener === null || undefined}
+              {...(opener ? trigger(opener.open, { panel: opener.mode === "linked" }) : {})}
+            />
+          }
+        >
+          <ThreadRelationshipIcon
+            anyInstanceBadge={props.anyInstanceBadge}
+            fallbackIcon={MessageSquareDashedIcon}
+            badge={
+              <EnvironmentMachineIcon
+                kind={machine}
+                aria-label={gt("On {label}", { label: destination.label })}
+                className="size-2.5"
+              />
+            }
+          />
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span className="min-w-0 flex-1 truncate text-left text-label leading-4">
+                {entry.state.title}
+              </span>
+              {live && status === "working" ? (
+                <span className={THREAD_DETAILS_PANEL_META_CLASS}>
+                  <Spinner size="xs" tone="muted" aria-label={statusLabel} />
+                </span>
+              ) : null}
+            </span>
+            <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-caption leading-4 text-muted-foreground">
+              <span className="min-w-0 truncate">{destination.label}</span>
+              <span className={THREAD_DETAILS_PANEL_META_CLASS}>
+                <span
+                  className={
+                    live && status === "failed"
+                      ? "shrink-0 text-destructive-foreground"
+                      : "shrink-0"
+                  }
+                >
+                  {statusLabel}
+                </span>
+                {confirmed === null ? null : <span className="shrink-0">{confirmed}</span>}
+              </span>
+            </span>
+          </span>
+        </TooltipTrigger>
+        <TooltipPopup side="left">
+          <LineageTooltipContent
+            title={entry.state.title}
+            hint={
+              deleted
+                ? gt("Deleted on {label}", { label: destination.label })
+                : opener?.mode === "linked"
+                  ? gt("Read the thread on {label}", { label: destination.label })
+                  : gt("Open on {label}", { label: destination.label })
+            }
+          />
+        </TooltipPopup>
+      </Tooltip>
+    </li>
+  );
+}
+
+/**
  * The thread on a linked environment whose agent delegated this one. It opens
  * there when this client is connected to that environment.
  */
@@ -614,6 +724,7 @@ function useThreadLineage(props: {
   const m = useMessages();
   const ref = scopeThreadRef(props.environmentId, props.threadId);
   const captain = useCaptain(ref);
+  const scratchRows = useCaptainScratchLineage(ref);
   const nowMs = Date.parse(`${useNowMinute(captain !== undefined)}Z`);
   const projection = useQuietThreadProjection(ref)?.projection ?? null;
   const providersByEnvironment = useEnvironmentProviders();
@@ -1037,6 +1148,7 @@ function useThreadLineage(props: {
     groups,
     duetSoloSections,
     soloMetaByRowKey,
+    scratchRows,
     duetParent: captain !== undefined,
     nowMs,
     sideChats,
@@ -1089,6 +1201,7 @@ export function ThreadRelationshipsPanel(props: {
     groups,
     duetSoloSections,
     soloMetaByRowKey,
+    scratchRows,
     duetParent,
     nowMs,
     sideChats,
@@ -1120,6 +1233,7 @@ export function ThreadRelationshipsPanel(props: {
     delegatedFrom !== undefined ||
     groups.some((group) => group.rows.length > 0) ||
     duetSoloSections.length > 0 ||
+    scratchRows.length > 0 ||
     duetParent ||
     unlinkedRunningCount > 0;
   const lineageVisible = (props.showLineage ?? true) && currentThread !== undefined && hasRelatives;
@@ -1565,6 +1679,23 @@ export function ThreadRelationshipsPanel(props: {
               </ThreadLineageRowList>
             </div>
           ))}
+          {scratchRows.length > 0 ? (
+            <div className="not-first:mt-1.5">
+              <div className="px-2 pb-0.5 pt-1 text-caption text-muted-foreground">
+                {gt("Linked Scratch")}
+              </div>
+              <ThreadLineageRowList hiddenCount={0} onShowMore={() => {}}>
+                {scratchRows.map((row) => (
+                  <ScratchLineageRow
+                    key={row.key}
+                    row={row}
+                    panelRef={ref}
+                    anyInstanceBadge={hasInstanceBadge(providerEntries)}
+                  />
+                ))}
+              </ThreadLineageRowList>
+            </div>
+          ) : null}
           {duetParent ? (
             <ThreadDetailsControl onClick={() => openCaptainTasks(ref, "all")} tone="muted">
               <HistoryIcon aria-hidden className="size-4 shrink-0" />
