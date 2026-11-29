@@ -1,4 +1,5 @@
 import { threadKey } from "@t3tools/client-runtime/state/entities";
+import { isCaptainRelatedThread } from "@t3tools/client-runtime/state/captains";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   isCaptainThreadId,
@@ -11,15 +12,7 @@ import { Atom } from "effect/reactivity";
 export function createCaptainDirectoryShellsAtom(
   shells: Atom.Atom<ReadonlyArray<EnvironmentThreadShell>>,
 ) {
-  return Atom.map(shells, (threads) =>
-    threads.filter(
-      ({ id, lineage }) =>
-        isCaptainThreadId(id) ||
-        (lineage.relationshipToParent === "subagent" &&
-          lineage.parentThreadId !== null &&
-          isCaptainThreadId(lineage.parentThreadId)),
-    ),
-  ).pipe(
+  return Atom.map(shells, (threads) => threads.filter(isCaptainRelatedThread)).pipe(
     Atom.withEquality<ReadonlyArray<EnvironmentThreadShell>>(
       (previous, next) =>
         previous.length === next.length &&
@@ -66,6 +59,10 @@ export function captainShellsByConversation(
     const parent = thread.lineage.parentThreadId;
     if (parent !== null && thread.lineage.relationshipToParent === "subagent") {
       add(thread.environmentId, parent, thread);
+    }
+    // A Solo on a linked machine belongs to the conversation that delegated it.
+    if (thread.delegatedFrom != null) {
+      add(thread.delegatedFrom.environmentId, thread.delegatedFrom.threadId, thread);
     }
   }
   return byConversation;
