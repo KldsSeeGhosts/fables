@@ -15,6 +15,7 @@ import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -67,6 +68,16 @@ const baseConfig: DesktopBackendManager.DesktopBackendStartConfig = {
   captureOutput: true,
   preflightFailure: Option.none(),
 };
+
+const configResolutionFailure = (method: string) =>
+  Effect.fail(
+    PlatformError.systemError({
+      _tag: "Unknown",
+      module: "FileSystem",
+      method,
+      cause: new Error(`injected configuration failure: ${method}`),
+    }),
+  );
 
 const configWithObservability: DesktopBackendBootstrapValue = {
   ...baseConfig.bootstrap,
@@ -1042,6 +1053,176 @@ describe("DesktopBackendManager", () => {
       yield* TestClock.adjust(Duration.seconds(1));
       yield* Fiber.join(quitFiber);
       assert.isTrue(yield* Deferred.isDone(teardownFinished));
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+
+  it.effect("retains startup intent through initial configuration failures and reports them", () =>
+    Effect.gen(function* () {
+      let resolutions = 0;
+      const reports = yield* Queue.unbounded<DesktopBackendManager.BackendStartupFailure>();
+      const instance = yield* makeTestInstance({
+        spawnerLayer: Layer.succeed(
+          ChildProcessSpawner.ChildProcessSpawner,
+          ChildProcessSpawner.make(() => Effect.succeed(makeProcess())),
+        ),
+        configResolve: Effect.suspend(() => {
+          resolutions += 1;
+          return configResolutionFailure("audit-config");
+        }),
+        onStartupFailure: (failure) => Queue.offer(reports, failure).pipe(Effect.asVoid),
+      });
+
+      yield* instance.start;
+      const initial = yield* instance.snapshot;
+      assert.deepEqual(
+        {
+          desired: initial.desiredRunning,
+          retry: initial.restartScheduled,
+          attempt: initial.restartAttempt,
+        },
+        { desired: true, retry: true, attempt: 1 },
+      );
+      assert.equal(resolutions, 1);
+      assert.isTrue(Option.isNone(yield* Queue.poll(reports)));
+
+      yield* TestClock.adjust(Duration.millis(500));
+      const second = yield* instance.snapshot;
+      assert.equal(resolutions, 2);
+      assert.equal(second.restartAttempt, 2);
+      assert.isTrue(second.restartScheduled);
+      assert.isTrue(Option.isNone(yield* Queue.poll(reports)));
+
+      yield* TestClock.adjust(Duration.seconds(1));
+      const failure = yield* Queue.take(reports);
+      assert.equal(resolutions, 3);
+      assert.equal(
+        failure.reason,
+        "The server could not start (failed to generate desktop backend configuration).",
+      );
+      assert.isFalse(failure.managedPolicy);
+      assert.equal(failure.output, "");
+      const third = yield* instance.snapshot;
+      assert.isTrue(third.desiredRunning);
+      assert.isTrue(third.restartScheduled);
+      assert.equal(third.restartAttempt, 3);
+      yield* instance.stop();
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+
+  it.effect("a transient configuration failure recovers once when starts queue", () =>
+    Effect.gen(function* () {
+      let resolutions = 0;
+      let spawnCount = 0;
+      const ready = yield* Deferred.make<void>();
+      const instance = yield* makeTestInstance({
+        spawnerLayer: Layer.succeed(
+          ChildProcessSpawner.ChildProcessSpawner,
+          ChildProcessSpawner.make(() =>
+            Effect.sync(() => {
+              spawnCount += 1;
+              return makeProcess();
+            }),
+          ),
+        ),
+        configResolve: Effect.suspend(() => {
+          resolutions += 1;
+          return resolutions === 1
+            ? configResolutionFailure("audit-transient-config")
+            : Effect.succeed(baseConfig);
+        }),
+        onReady: Deferred.succeed(ready, undefined).pipe(Effect.asVoid),
+      });
+
+      yield* instance.start;
+      const initial = yield* instance.snapshot;
+      assert.isTrue(initial.desiredRunning);
+      assert.isTrue(initial.restartScheduled);
+
+      const queuedStart = yield* instance.start.pipe(Effect.forkChild);
+      const reconcileStart = yield* instance.start.pipe(Effect.forkChild);
+      yield* Fiber.join(queuedStart);
+      yield* Fiber.join(reconcileStart);
+      yield* Deferred.await(ready);
+
+      assert.equal(resolutions, 2);
+      assert.equal(spawnCount, 1);
+      const running = yield* instance.snapshot;
+      assert.isTrue(running.ready);
+      assert.isFalse(running.restartScheduled);
+      assert.equal(running.restartAttempt, 0);
+
+      yield* TestClock.adjust(Duration.minutes(1));
+      assert.equal(spawnCount, 1);
+      yield* instance.stop();
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+
+  it.effect("stop during configuration recovery backoff prevents a later start", () =>
+    Effect.gen(function* () {
+      let resolutions = 0;
+      let spawnCount = 0;
+      const instance = yield* makeTestInstance({
+        spawnerLayer: Layer.succeed(
+          ChildProcessSpawner.ChildProcessSpawner,
+          ChildProcessSpawner.make(() =>
+            Effect.sync(() => {
+              spawnCount += 1;
+              return makeProcess();
+            }),
+          ),
+        ),
+        configResolve: Effect.suspend(() => {
+          resolutions += 1;
+          return configResolutionFailure("audit-stop-config");
+        }),
+      });
+
+      yield* instance.start;
+      assert.isTrue((yield* instance.snapshot).restartScheduled);
+      yield* instance.stop();
+
+      const stopped = yield* instance.snapshot;
+      assert.isFalse(stopped.desiredRunning);
+      assert.isFalse(stopped.restartScheduled);
+      const resolutionsAtStop = resolutions;
+      yield* TestClock.adjust(Duration.minutes(1));
+      assert.equal(resolutions, resolutionsAtStop);
+      assert.equal(spawnCount, 0);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+
+  it.effect("scope close during configuration recovery backoff prevents a later start", () =>
+    Effect.gen(function* () {
+      let resolutions = 0;
+      let spawnCount = 0;
+      const instanceScope = yield* Scope.make("sequential");
+      const instance = yield* makeTestInstance({
+        spawnerLayer: Layer.succeed(
+          ChildProcessSpawner.ChildProcessSpawner,
+          ChildProcessSpawner.make(() =>
+            Effect.sync(() => {
+              spawnCount += 1;
+              return makeProcess();
+            }),
+          ),
+        ),
+        configResolve: Effect.suspend(() => {
+          resolutions += 1;
+          return configResolutionFailure("audit-unmount-config");
+        }),
+      }).pipe(Scope.provide(instanceScope));
+
+      yield* instance.start;
+      assert.isTrue((yield* instance.snapshot).restartScheduled);
+      yield* Scope.close(instanceScope, Exit.void);
+
+      const stopped = yield* instance.snapshot;
+      assert.isFalse(stopped.desiredRunning);
+      assert.isFalse(stopped.restartScheduled);
+      const resolutionsAtClose = resolutions;
+      yield* TestClock.adjust(Duration.minutes(1));
+      assert.equal(resolutions, resolutionsAtClose);
+      assert.equal(spawnCount, 0);
     }).pipe(Effect.provide(TestClock.layer())),
   );
 });
