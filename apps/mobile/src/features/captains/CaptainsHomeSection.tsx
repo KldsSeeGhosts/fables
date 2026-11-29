@@ -163,8 +163,10 @@ export function CaptainsHomeSection(props: {
           visible={visible}
           rows={rows}
           hasCachedDuets={environments.some(
-            ({ snapshot, captains }) =>
-              snapshot === null && withoutStoredChoruses(captains).length > 0,
+            ({ environmentId, snapshot, captains }) =>
+              (props.environmentId === null || props.environmentId === environmentId) &&
+              snapshot === null &&
+              captains.some(({ kind }) => kind !== "chorus"),
           )}
           waiting={duetInboxGroups(inbox).reduce((count, group) => count + group.items.length, 0)}
           showsEnvironment={showsEnvironment}
