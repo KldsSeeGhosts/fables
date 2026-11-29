@@ -18,6 +18,9 @@ interface NativeProps {
   readonly controlledDocumentJson: string;
   readonly onComposerChange: (event: { readonly nativeEvent: NativeEvent }) => void;
   readonly onComposerSelectionChange: (event: { readonly nativeEvent: NativeEvent }) => void;
+  readonly onComposerPasteImages: (event: {
+    readonly nativeEvent: { readonly uris: readonly string[]; readonly resetGeneration?: number };
+  }) => void;
 }
 
 // Mirrors T3ComposerEditorView.setControlledDocumentJson and ComposerRevision on Android.
@@ -109,7 +112,9 @@ const drafts = {
   reset: (_value: string): void => undefined,
 };
 
-function Owner({ initial }: { initial: string }) {
+type OnPasteImages = (uris: readonly string[]) => void;
+
+function Owner({ initial, onPasteImages }: { initial: string; onPasteImages: OnPasteImages }) {
   const [draft, setDraft] = useState({ value: initial, selection: { start: 0, end: 0 } });
   useLayoutEffect(() => {
     drafts.committed = draft;
@@ -126,11 +131,16 @@ function Owner({ initial }: { initial: string }) {
       readResetGeneration={() => drafts.generation}
       onChangeText={(value) => setDraft((current) => ({ ...current, value }))}
       onSelectionChange={(selection) => setDraft((current) => ({ ...current, selection }))}
+      onPasteImages={onPasteImages}
     />
   );
 }
 
-async function renderComposer({ stamped = true, initial = "" } = {}) {
+async function renderComposer({
+  stamped = true,
+  initial = "",
+  onPasteImages = () => undefined,
+}: { stamped?: boolean; initial?: string; onPasteImages?: OnPasteImages } = {}) {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   Object.assign(native, {
     stamped,
@@ -142,7 +152,7 @@ async function renderComposer({ stamped = true, initial = "" } = {}) {
   });
   drafts.generation = 0;
   const root = createRoot(document.createElement("div"));
-  await act(async () => root.render(<Owner initial={initial} />));
+  await act(async () => root.render(<Owner initial={initial} onPasteImages={onPasteImages} />));
   return { [Symbol.asyncDispose]: async () => act(() => root.unmount()) };
 }
 
@@ -213,6 +223,22 @@ it("keeps a retained editor's fresh input after it switches drafts", async () =>
   await type(" draft");
   expect(drafts.committed.value).toBe("second draft");
   expect(native.text).toBe("second draft");
+});
+
+it("accepts only current image pastes after a retained editor switches drafts", async () => {
+  const onPasteImages = vi.fn<OnPasteImages>();
+  await using _screen = await renderComposer({ onPasteImages });
+  const late = { uris: ["content://images/old"], resetGeneration: native.resetGeneration };
+
+  await act(async () => drafts.reset("new draft"));
+  await act(async () => {
+    native.props!.onComposerPasteImages({ nativeEvent: late });
+    native.props!.onComposerPasteImages({
+      nativeEvent: { uris: ["content://images/new"], resetGeneration: native.resetGeneration },
+    });
+  });
+
+  expect(onPasteImages.mock.calls).toEqual([[["content://images/new"]]]);
 });
 
 it("still applies resets from an editor built before Android stamped them", async () => {

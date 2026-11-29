@@ -115,7 +115,7 @@ class T3ComposerEditorView(context: Context, appContext: AppContext) : ExpoView(
       }
     }
     editor.pasteImagesListener = { uris ->
-      onComposerPasteImages(mapOf("uris" to uris))
+      onComposerPasteImages(mapOf("uris" to uris, "resetGeneration" to revision.resetGeneration))
     }
     editor.pasteContextListener = { payload ->
       onComposerPasteContext(

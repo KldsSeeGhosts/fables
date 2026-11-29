@@ -67,6 +67,7 @@ type NativeSelectionEvent = NativeSyntheticEvent<{
 
 type NativePasteImagesEvent = NativeSyntheticEvent<{
   readonly uris: ReadonlyArray<string>;
+  readonly resetGeneration?: number;
 }>;
 
 type NativePasteTextEvent = NativeSyntheticEvent<{
@@ -412,7 +413,11 @@ export function ComposerEditor({
           setMostRecentEventCount(acknowledgedEventCount);
           forceNativeEventRender((sequence) => sequence + 1);
         }}
-        onComposerPasteImages={(event) => onPasteImages?.(event.nativeEvent.uris)}
+        onComposerPasteImages={({ nativeEvent: paste }) => {
+          const generation = paste.resetGeneration ?? committedResetGenerationRef.current;
+          if (generation < readResetGeneration()) return;
+          onPasteImages?.(paste.uris);
+        }}
         onComposerContextPress={(event) => props.onContextPress?.(event.nativeEvent)}
         onComposerPasteContext={(event) => {
           const paste = event.nativeEvent;
