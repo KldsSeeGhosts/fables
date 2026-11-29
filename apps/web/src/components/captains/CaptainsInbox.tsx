@@ -1,6 +1,6 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
-  captainAssignmentInboxItems,
+  withCaptainAssignmentInboxItems,
   captainInboxItems,
   captainThreadActivity,
   type CaptainInboxItem,
@@ -225,9 +225,7 @@ export function CaptainsInbox({
   const hello = useTimeOfDayGreeting();
   const assignments = useCaptainAssignments();
   const shellItems = captainInboxItems(environments, shells);
-  const items = [...shellItems, ...captainAssignmentInboxItems(assignments, shellItems)].toSorted(
-    (a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.title.localeCompare(b.title),
-  );
+  const items = withCaptainAssignmentInboxItems(shellItems, assignments);
   const captainOf = (environmentId: EnvironmentId, captainId: Captain["id"]) =>
     environments
       .find((environment) => environment.environmentId === environmentId)
