@@ -62,8 +62,15 @@ const pendingPlacements = new Map<string, LayoutSurfacePlacement>();
  */
 export function requestLayoutSurfacePlacement(
   threadRef: ScopedThreadRef,
-  placement: LayoutSurfacePlacement,
+  requested: LayoutSurfacePlacement,
 ): void {
+  // A Duet pane shows one view, so a surface asked into it opens beside it instead.
+  const placement: LayoutSurfacePlacement =
+    requested.kind === "pane" &&
+    requested.replaceTabId === undefined &&
+    useLayoutStore.getState().singleViewPanes
+      ? { kind: "split", paneId: requested.paneId, side: "right" }
+      : requested;
   pendingPlacements.set(scopedThreadKey(threadRef), placement);
   // An open that never lands (nothing to open) must not move a later one.
   setTimeout(() => {
@@ -80,7 +87,7 @@ export function layoutSurfaceDestination(
 ): LayoutTabDestination {
   const behavior = getLayoutBehavior();
   const placement = terminal ? behavior.terminalPlacement : behavior.sidePanePlacement;
-  if (placement === "new-tab") {
+  if (placement === "new-tab" && !useLayoutStore.getState().singleViewPanes) {
     return {
       kind: "pane",
       paneId: chat.pane.id,

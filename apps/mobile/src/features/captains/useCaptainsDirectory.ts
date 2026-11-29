@@ -167,6 +167,17 @@ export function useCaptainOfThread(environmentId: EnvironmentId | null, threadId
   return captain === undefined || captain.archivedAt !== null ? null : captain;
 }
 
+/** The active Captain an earlier conversation, from before a reset, belongs to. */
+export function useCaptainOfEarlierConversation(
+  environmentId: EnvironmentId | null,
+  threadId: ThreadId | null,
+) {
+  const query = useThreadCaptains(environmentId, threadId);
+  return (
+    (threadId === null ? undefined : captainForEarlierConversation(query.data, threadId)) ?? null
+  );
+}
+
 export function useCaptainPrimaryReplacement(
   environmentId: EnvironmentId | null,
   threadId: ThreadId | null,

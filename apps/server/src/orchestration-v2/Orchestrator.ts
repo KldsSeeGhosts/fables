@@ -125,6 +125,7 @@ import * as Stream from "effect/Stream";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as CaptainStore from "../captains/CaptainStore.ts";
 import { makeCaptainCanWake } from "../captains/captainDelegation.ts";
+import { RecordAcceptedDuetSolo } from "../peer/duetSoloProtocol.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import {
   isCheckpointRestoreIsolated,
@@ -10594,11 +10595,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         task.remoteChild?.environmentId === command.remoteChild.environmentId &&
         task.remoteChild.threadId === command.remoteChild.threadId,
     );
+    // A receipt recovers work already accepted at the peer, even after its owner run ended.
+    const acceptance = yield* RecordAcceptedDuetSolo;
+    const restoringSolo =
+      acceptance?.commandId === command.commandId &&
+      acceptance.environmentId === command.remoteChild.environmentId &&
+      parentRun?.rootNodeId === command.parentNodeId;
     if (
       parentRun === undefined ||
-      (followsUp
-        ? parentRun.id !== followUpOwnerRun(parentProjection.runs)?.id
-        : !isActiveRun(parentRun)) ||
+      (!restoringSolo &&
+        (followsUp
+          ? parentRun.id !== followUpOwnerRun(parentProjection.runs)?.id
+          : !isActiveRun(parentRun))) ||
       parentRun.rootNodeId === null
     ) {
       return yield* new OrchestratorDispatchError({
@@ -10607,7 +10615,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         cause: `Parent run ${command.parentRunId} is not active.`,
       });
     }
-    if (yield* stopReachedRun(command, command.parentThreadId, parentRun.id)) {
+    if (!restoringSolo && (yield* stopReachedRun(command, command.parentThreadId, parentRun.id))) {
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,
         commandType: command.type,

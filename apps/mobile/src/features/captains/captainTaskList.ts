@@ -104,3 +104,23 @@ export function captainTaskSections(
     { kind: "finished" as const, rows: finished },
   ].filter((section) => section.rows.length > 0);
 }
+
+/**
+ * What the sheet says when it lists no tasks. Failed environments explain themselves in their
+ * notices, and linked Scratch rows already fill the sheet, so neither gets an empty line.
+ */
+export function captainTasksEmptyState(input: {
+  readonly loading: boolean;
+  readonly environments: ReadonlyArray<{ readonly status: string }>;
+  readonly range: CaptainTaskRange;
+  readonly scratchRows: number;
+}): "loading" | CaptainTaskRange | null {
+  if (input.loading) return "loading";
+  if (
+    input.environments.length > 0 &&
+    input.environments.every(({ status }) => status === "failed")
+  ) {
+    return null;
+  }
+  return input.scratchRows > 0 ? null : input.range;
+}

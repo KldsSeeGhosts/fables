@@ -87,8 +87,104 @@ describe("runMigrations", () => {
         },
       ]);
       assert.deepEqual(yield* sql`SELECT * FROM chorus_delivery_intents`, []);
-      assert.deepEqual(yield* runMigrations(), []);
+      assert.deepEqual(yield* runMigrations({ toMigrationInclusive: 130 }), []);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
+  it.effect("upgrades shipped schema 130 through the workspace index and lineage receipts", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-migration-131-" });
+      const filename = path.join(directory, "statev2.sqlite");
+
+      yield* Effect.gen(function* () {
+        yield* runMigrations({ toMigrationInclusive: 130 });
+        assert.deepEqual(
+          (yield* history).filter(([id]) => id >= 128),
+          [
+            [128, "PeerLinkChorusHome"],
+            [130, "ChorusDeliveryIntents"],
+          ],
+        );
+      }).pipe(Effect.provide(NodeSqliteClient.layer({ filename })));
+
+      const upgradedHistory = yield* Effect.gen(function* () {
+        const executed = yield* runMigrations();
+        assert.deepEqual(
+          executed.filter(([id]) => id >= 131 && id <= 133),
+          [
+            [131, "ActiveWorkspaceRunIndex"],
+            [132, "CaptainScratchLineage"],
+            [133, "DuetSoloAcceptance"],
+          ],
+        );
+        const sql = yield* SqlClient.SqlClient;
+        const currentHistory = yield* history;
+        assert.deepEqual(
+          currentHistory.filter(([id]) => id >= 128 && id <= 133),
+          [
+            [128, "PeerLinkChorusHome"],
+            [130, "ChorusDeliveryIntents"],
+            [131, "ActiveWorkspaceRunIndex"],
+            [132, "CaptainScratchLineage"],
+            [133, "DuetSoloAcceptance"],
+          ],
+        );
+
+        const workspaceIndexes = yield* sql<{
+          readonly name: string;
+          readonly tbl_name: string;
+          readonly sql: string;
+        }>`
+            SELECT name, tbl_name, sql FROM sqlite_master
+            WHERE type = 'index' AND name = 'orchestration_v2_projection_runs_active_workspace_idx'
+          `;
+        assert.deepEqual(
+          workspaceIndexes.map(({ name, tbl_name }) => ({ name, table: tbl_name })),
+          [
+            {
+              name: "orchestration_v2_projection_runs_active_workspace_idx",
+              table: "orchestration_v2_projection_runs",
+            },
+          ],
+        );
+        assert.include(
+          workspaceIndexes[0]?.sql ?? "",
+          "ON orchestration_v2_projection_runs(status, thread_id, ordinal, run_id)",
+        );
+        assert.include(
+          workspaceIndexes[0]?.sql ?? "",
+          "WHERE status IN ('preparing', 'starting', 'running', 'waiting')",
+        );
+
+        const lineageTables = yield* sql<{ readonly name: string }>`
+            SELECT name FROM sqlite_master
+            WHERE type = 'table' AND name IN (
+              'captain_scratch_launch_receipts', 'captain_scratch_launches',
+              'duet_solo_launch_intents', 'duet_solo_launch_receipts'
+            )
+            ORDER BY name
+          `;
+        assert.deepEqual(
+          lineageTables.map(({ name }) => name),
+          [
+            "captain_scratch_launch_receipts",
+            "captain_scratch_launches",
+            "duet_solo_launch_intents",
+            "duet_solo_launch_receipts",
+          ],
+        );
+        assert.deepEqual(yield* sql`SELECT * FROM captain_scratch_launch_receipts`, []);
+        assert.deepEqual(yield* sql`SELECT * FROM duet_solo_launch_receipts`, []);
+        return currentHistory;
+      }).pipe(Effect.provide(NodeSqliteClient.layer({ filename })));
+
+      yield* Effect.gen(function* () {
+        assert.deepEqual(yield* runMigrations(), []);
+        assert.deepEqual(yield* history, upgradedHistory);
+      }).pipe(Effect.provide(NodeSqliteClient.layer({ filename })));
+    }).pipe(Effect.provide(NodeServices.layer)),
   );
 
   it.effect("refuses to start when another migration took a V2 id", () =>

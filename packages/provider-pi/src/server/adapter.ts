@@ -1961,7 +1961,12 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
         };
         const askUser =
           method === "select" && turn !== null
-            ? piAskUserSingleSelectQuestion(nativeRequestId, title, event, turn.toolArgs)
+            ? piAskUserSingleSelectQuestion(
+                nativeRequestId,
+                title,
+                event,
+                turn.pendingQuestionnaires,
+              )
             : undefined;
         const turnItem: OrchestrationV2TurnItem =
           method === "confirm"
@@ -4891,7 +4896,7 @@ function piAskUserSingleSelectQuestion(
   questionId: string,
   title: string,
   event: PiRpcRecord,
-  toolArgs: ReadonlyMap<string, unknown>,
+  questionnaires: ReadonlyMap<string, unknown>,
 ):
   | { question: OrchestrationV2UserInputQuestion; customAnswerRoute: PiCustomAnswerRoute }
   | undefined {
@@ -4899,7 +4904,7 @@ function piAskUserSingleSelectQuestion(
   if (!Array.isArray(lines) || lines.length < 2) return undefined;
   const sentinel = lines.at(-1);
   if (typeof sentinel !== "string") return undefined;
-  for (const args of toolArgs.values()) {
+  for (const args of questionnaires.values()) {
     const questions = rpivDecoded(recordField(args, "questions"), Array.isArray);
     if (!Array.isArray(questions)) continue;
     for (const entry of questions) {

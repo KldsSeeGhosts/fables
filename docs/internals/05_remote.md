@@ -63,6 +63,34 @@ side lists and revokes it in Sharing & access like any other session, and owns i
   session-scoped `chorus_route_status` on upgraded receivers. Legacy command IDs are scoped to the
   link session, so a legacy retry after relinking can dispatch again. A new sender requires the
   durable peer tool. An older receiver explicitly blocks the send and prompts for an upgrade.
+- **A scoped Duet's linked Solo stays in the initiating conversation.** The sending server checks
+  the active primary profile and selects a project in its scope. Both servers resolve repository
+  identities from registered Git roots and match by the fork's origin when it differs from upstream.
+  Only a linked Duet attestation can use the scoped Solo launch tool. The receiver picks the unique
+  matching project and keeps its usual mode, provider and worktree checks. The sender stores the
+  accepted thread as a remote delegated task. The source saves the launch intent and the receiver
+  commits an argument-bound receipt with the thread and initial run. After an uncertain reply,
+  the source can read this receipt through a replacement link, including a read-only grant.
+  Recovery records the task under the original conversation and run, even after rollover.
+  Keep the same `clientRequestId` and launch arguments when checking an uncertain launch.
+  Upgrade the receiver before using this durable launch path. Older senders can still use the
+  original launch request on upgraded receivers. Launches accepted before receipt verification
+  cannot be replayed with verified arguments.
+- **Linked Scratch acceptance records the exact initiating Duet or Chorus conversation.**
+  The source saves the launch intent before forwarding. The destination verifies the linked
+  Captain attestation and commits its receipt with the thread and initial run. The source
+  can recover that receipt through the same linked read policy, including after a conversation
+  reset or relink. Automatic recovery of unconfirmed launches runs for 15 minutes or while
+  a client is watching the original conversation. A retry with the original `clientRequestId` keeps the original owner across
+  turns and conversation resets. Identical calls without a key share a receipt during the
+  initiating turn. Distinct launches of identical work can use different keys.
+  The destination keeps control of the Scratch workspace and execution. The source keeps
+  the last confirmed metadata and refreshes it while a client has that conversation open.
+- **Upgrade linked destinations before launching Scratch with Lineage.** The sender requires
+  the receipt-capable tool. Existing peers can still make legacy launches on an upgraded
+  destination. The legacy launch receipt identifies the destination thread and link session,
+  which alone do not establish the exact originating conversation. Backfill requires
+  persisted authenticated evidence tying that conversation to the accepted destination launch.
 - **Clients read linked threads as standard thread streams.**
   [`PeerThreadRelay`](../../apps/server/src/peer/PeerThreadRelay.ts) proxies the same stream format
   read-only so there is no second transcript schema to maintain.
