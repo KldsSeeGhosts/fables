@@ -22,6 +22,7 @@ function makeStores(initialPayload: string | null) {
     loadCache: () => Effect.die("unused"),
     listCache: () => Effect.die("unused"),
     saveCache: () => Effect.die("unused"),
+    syncThreadCachePins: () => Effect.die("unused"),
     removeCache: () => Effect.die("unused"),
     clearCacheKind: () => Effect.die("unused"),
     clearEnvironmentCache: () => Effect.die("unused"),

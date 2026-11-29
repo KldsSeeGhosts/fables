@@ -249,6 +249,7 @@ function makeDatabase() {
   const values = new Map<string, string>();
   const schemaVersions = new Map<string, number>();
   const removed: Array<string> = [];
+  const pins = new Map<string, boolean>();
   const database = MobileDatabase.MobileDatabase.of({
     loadCache: (environmentId, kind, cacheKey) =>
       Effect.succeed(Option.fromUndefinedOr(values.get(cacheId(environmentId, kind, cacheKey)))),
@@ -263,6 +264,10 @@ function makeDatabase() {
         const id = cacheId(environmentId, kind, cacheKey);
         values.set(id, payload);
         schemaVersions.set(id, schemaVersion);
+      }),
+    syncThreadCachePins: (environmentId, updates) =>
+      Effect.sync(() => {
+        for (const pin of updates) pins.set(`${environmentId}:${pin.threadId}`, pin.pinned);
       }),
     removeCache: (environmentId, kind, cacheKey) =>
       Effect.sync(() => {
@@ -287,7 +292,7 @@ function makeDatabase() {
     loadPreferencesJson: Effect.succeedNone,
     savePreferencesJson: () => Effect.void,
   });
-  return { database, removed, schemaVersions, values };
+  return { database, pins, removed, schemaVersions, values };
 }
 
 describe("mobile SQLite environment cache store", () => {

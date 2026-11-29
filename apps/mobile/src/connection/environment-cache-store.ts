@@ -55,6 +55,17 @@ function mapDatabaseError(operation: CacheOperation) {
   return (error: MobileDatabase.MobileDatabaseError) => persistenceError(operation, error);
 }
 
+function threadCachePins(
+  threads: ReadonlyArray<{ readonly id: string; readonly pinnedAt?: unknown }>,
+): ReadonlyArray<MobileDatabase.ThreadCachePin> {
+  const pins = new Map<string, boolean>();
+  for (const thread of threads) {
+    if (thread.pinnedAt === undefined) continue;
+    pins.set(thread.id, thread.pinnedAt !== null);
+  }
+  return [...pins.entries()].map(([threadId, pinned]) => ({ threadId, pinned }));
+}
+
 function loadDecodedCache<A, B, E>(input: {
   readonly database: MobileDatabase.MobileDatabase["Service"];
   readonly environmentId: EnvironmentId;
@@ -132,6 +143,12 @@ export const make = Effect.fn("MobileEnvironmentCacheStore.make")(function* () {
           snapshot,
           ...(origin === undefined ? {} : { origin }),
         }).pipe(Effect.mapError((cause) => persistenceError("save-shell", cause)));
+        const pins = threadCachePins([...snapshot.threads, ...snapshot.archivedThreads]);
+        if (pins.length > 0) {
+          yield* database
+            .syncThreadCachePins(environmentId, pins)
+            .pipe(Effect.mapError(mapDatabaseError("save-shell")));
+        }
         yield* database
           .saveCache(
             environmentId,
@@ -166,6 +183,12 @@ export const make = Effect.fn("MobileEnvironmentCacheStore.make")(function* () {
         snapshot,
       }).pipe(Effect.mapError((cause) => persistenceError("save-thread", cause)));
       if (!isLatest()) return;
+      const pins = threadCachePins([snapshot.projection.thread]);
+      if (pins.length > 0) {
+        yield* database
+          .syncThreadCachePins(environmentId, pins)
+          .pipe(Effect.mapError(mapDatabaseError("save-thread")));
+      }
       // An older copy of a thread now too large to keep would paint stale on reopen.
       yield* Option.match(payload, {
         onNone: () => database.removeCache(environmentId, "thread", threadId),
@@ -183,7 +206,12 @@ export const make = Effect.fn("MobileEnvironmentCacheStore.make")(function* () {
       threadWriteOrder.removeThread(environmentId, threadId);
       return database
         .removeCache(environmentId, "thread", threadId)
-        .pipe(Effect.mapError(mapDatabaseError("remove-thread")));
+        .pipe(
+          Effect.andThen(
+            database.syncThreadCachePins(environmentId, [{ threadId, pinned: false }]),
+          ),
+          Effect.mapError(mapDatabaseError("remove-thread")),
+        );
     }),
     loadServerConfig: Effect.fn("MobileEnvironmentCache.loadServerConfig")((environmentId) =>
       loadDecodedCache({
