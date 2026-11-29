@@ -940,14 +940,12 @@ export const make = Effect.gen(function* () {
         (remaining) => [remaining > 0, Math.max(0, remaining - 1)] as const,
       );
       if (injectTestFailure) {
-        return yield* Effect.fail(
-          PlatformError.systemError({
-            _tag: "Unknown",
-            module: "FileSystem",
-            method: "testBackendConfigurationFault",
-            cause: new Error("injected test backend configuration failure"),
-          }),
-        );
+        return yield* PlatformError.systemError({
+          _tag: "Unknown",
+          module: "FileSystem",
+          method: "testBackendConfigurationFault",
+          cause: new Error("injected test backend configuration failure"),
+        });
       }
       const { useWsl, wslRequested } = yield* describePrimary;
       if (useWsl) {
