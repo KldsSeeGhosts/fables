@@ -29,7 +29,6 @@ import * as Stream from "effect/Stream";
 import { rpcInitialItems } from "./rpcInitialItems.ts";
 import { subscribeChatGptHandoff } from "./provider/CodexChatGptHandoff.ts";
 import {
-  CaptainError,
   AcpRegistryOperationError,
   CommandId,
   authScopeResponse,
@@ -140,7 +139,7 @@ import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts"
 import * as DocumentText from "./provider/DocumentText.ts";
 import * as Captains from "./captains/CaptainService.ts";
 import * as CaptainStore from "./captains/CaptainStore.ts";
-import { ScratchLineage } from "./captains/ScratchLineage.ts";
+import * as ScratchLineage from "./captains/ScratchLineage.ts";
 import * as FleetChorus from "./captains/FleetChorusService.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as Workflows from "./workflows/Workflows.ts";
@@ -1533,8 +1532,8 @@ export const layerWsRpc = (
       const threadViewers = yield* ThreadViewers.ThreadViewers;
       const providerSessionManager = yield* ProviderSessionManager.ProviderSessionManagerV2;
       const captains = yield* Captains.CaptainService;
-      const captainStore = yield* Effect.serviceOption(CaptainStore.CaptainStore);
-      const scratchLineage = yield* Effect.serviceOption(ScratchLineage);
+      const captainStore = yield* CaptainStore.CaptainStore;
+      const scratchLineage = yield* ScratchLineage.ScratchLineage;
       const fleetChorus = yield* FleetChorus.FleetChorusService;
       const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
       const workflows = yield* Workflows.Workflows;
@@ -2485,14 +2484,7 @@ export const layerWsRpc = (
         [WS_METHODS.captainsSubscribe]: (input) => captains.subscribe(input),
         [WS_METHODS.captainsFleetChorus]: (_input) => fleetChorus.subscribe,
         [WS_METHODS.captainsScratchLineage]: (input) =>
-          Option.isSome(scratchLineage) && Option.isSome(captainStore)
-            ? scratchLineage.value.subscribe(input, captainStore.value)
-            : Stream.fail(
-                new CaptainError({
-                  code: "unavailable",
-                  message: "Scratch Lineage is unavailable.",
-                }),
-              ),
+          scratchLineage.subscribe(input, captainStore),
         [WS_METHODS.captainsCreate]: (input) => captains.create(input),
         [WS_METHODS.captainsUpdate]: (input) => captains.update(input),
         [WS_METHODS.captainsArchive]: (input) => captains.archive(input),
@@ -3897,6 +3889,8 @@ export const layer = Layer.unwrap(
     const peerLinkRequests = yield* PeerLinkRequests.PeerLinkRequests;
     const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
     const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
+    const captainStore = yield* CaptainStore.CaptainStore;
+    const scratchLineage = yield* ScratchLineage.ScratchLineage;
     const sql = yield* SqlClient.SqlClient;
     return HttpRouter.add(
       "GET",
@@ -4006,6 +4000,8 @@ export const layer = Layer.unwrap(
               Layer.provide(Layer.succeed(PeerLinkRequests.PeerLinkRequests, peerLinkRequests)),
               Layer.provide(Layer.succeed(PeerThreadRelay.PeerThreadRelay, peerThreadRelay)),
               Layer.provide(Layer.succeed(PeerClientPairing.PeerClientPairing, peerClientPairing)),
+              Layer.provide(Layer.succeed(CaptainStore.CaptainStore, captainStore)),
+              Layer.provide(Layer.succeed(ScratchLineage.ScratchLineage, scratchLineage)),
               Layer.provide(
                 SourceControlDiscovery.layer.pipe(
                   Layer.provide(
