@@ -52,13 +52,12 @@ side lists and revokes it in Sharing & access like any other session, and owns i
   after the original finishes. An explicit `clientRequestId` gets the original receipt and rejects
   changed arguments. The sender retains settled receipts and their keys for 30 days. The receiver
   commits its receipt with the command and execution intent and retains it with its database receipts.
-- **Confirmation has a time limit.** Background checks only read receipts. The sender checks for
-  acceptance for 15 minutes and tracks confirmed routes for up to 24 hours after sending. After the
-  confirmation window, an unresolved ID continues to prevent duplicate dispatch. `duet_route_status`
-  can list unconfirmed routes or check a receipt by ID, including after rollover or relinking. A
-  send retry still in the confirmation window uses the same ID and checks the active conversation,
-  link and modes. A refusal proves no dispatch only when the receiver has no acceptance receipt and
-  the sender has no earlier uncertain attempt.
+- **Receipt checks outlive the fast polling windows.** Background checks only read receipts and
+  slow down after the initial confirmation and tracking windows. `duet_route_status` can check a
+  durable receipt by ID after rollover or relinking. After the confirmation window, an identical
+  unkeyed send returns the existing unconfirmed route without resending it. A keyed retry reuses the
+  same ID and checks the active conversation, link and modes. A refusal proves no dispatch only
+  when the receiver has no acceptance receipt and the sender has no earlier uncertain attempt.
 - **Upgrade receivers before senders.** Old senders keep their existing `duet_send` and
   session-scoped `chorus_route_status` on upgraded receivers. Legacy command IDs are scoped to the
   link session, so a legacy retry after relinking can dispatch again. A new sender requires the
@@ -80,9 +79,10 @@ side lists and revokes it in Sharing & access like any other session, and owns i
   The source saves the launch intent before forwarding. The destination verifies the linked
   Captain attestation and commits its receipt with the thread and initial run. The source
   can recover that receipt through the same linked read policy, including after a conversation
-  reset or relink. Automatic recovery of unconfirmed launches runs for 15 minutes or while
-  a client is watching the original conversation. A retry with the original `clientRequestId` keeps the original owner across
-  turns and conversation resets. Identical calls without a key share a receipt during the
+  reset or relink. Automatic recovery of unconfirmed launches slows down after the first 15
+  minutes unless a client is watching the original conversation. A retry with the original
+  `clientRequestId` keeps the original owner across turns and conversation resets. Identical calls
+  without a key share a receipt during the
   initiating turn. Distinct launches of identical work can use different keys.
   The destination keeps control of the Scratch workspace and execution. The source keeps
   the last confirmed metadata and refreshes it while a client has that conversation open.

@@ -53,6 +53,11 @@ For a local Git repository without a remote, **Publish Repository** creates a ho
 adds it as `origin`, and pushes your commits. If there are no commits yet, it creates the remote;
 make your first commit before pushing.
 
+When a thread is working, Fables blocks branch switches, branch creation with checkout, and local
+pull request checkouts in overlapping workspaces. This includes separately rooted repositories
+inside an outer checkout. An outer checkout can change existing files or introduce new files in the
+nested directory. Wait for the thread to finish or use a worktree outside the occupied workspace.
+
 ## Create a pull request
 
 Use a thread's Git actions to commit, push, and create a pull request. Fables can generate commit

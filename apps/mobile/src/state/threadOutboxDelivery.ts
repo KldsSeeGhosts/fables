@@ -225,6 +225,7 @@ class ThreadOutboxStorageError extends Schema.TaggedError<ThreadOutboxStorageErr
   "ThreadOutboxStorageError",
   {
     operation: Schema.Literals([
+      "confirm-queued",
       "forget-sign-out-snapshot",
       "remove-delivered",
       "remove-acknowledged",
@@ -265,7 +266,16 @@ const isEditingQueuedMessage = (messageId: MessageId): boolean =>
   appAtomRegistry.get(editingQueuedMessageIdsAtom)[messageId] === true;
 
 const confirmQueued = (message: QueuedThreadMessage) =>
-  Effect.promise(() => confirmThreadOutboxMessageQueued(message));
+  storage("confirm-queued", message.messageId, () => confirmThreadOutboxMessageQueued(message));
+
+const confirmQueuedForDelivery = (message: QueuedThreadMessage) =>
+  confirmQueued(message).pipe(
+    Effect.catch((error) =>
+      Effect.logWarning("[thread-outbox] could not confirm queued message", error.cause).pipe(
+        Effect.andThen(retryDelivery),
+      ),
+    ),
+  );
 
 const abandoned = { status: "abandoned" } as const;
 
@@ -621,6 +631,7 @@ function stampRecoveryDraftProject(queuedMessage: QueuedThreadMessage, draftKey:
     return;
   }
   updateComposerDraftSettings(draftKey, {
+    recoverySourceKey: scopedThreadKey(queuedMessage.environmentId, queuedMessage.threadId),
     project: {
       environmentId: queuedMessage.environmentId,
       projectId: queuedMessage.creation.projectId,
@@ -1380,7 +1391,10 @@ export function createThreadOutboxDelivery(): {
         _tag: "Dispatch",
         messageId,
         run: Effect.gen(function* () {
-          if (!(yield* confirmQueued(nextQueuedMessage)) || isEditingQueuedMessage(messageId)) {
+          if (
+            !(yield* confirmQueuedForDelivery(nextQueuedMessage)) ||
+            isEditingQueuedMessage(messageId)
+          ) {
             return;
           }
           yield* restoreQueuedMessage(nextQueuedMessage, attachmentError);
@@ -1418,7 +1432,7 @@ export function createThreadOutboxDelivery(): {
       );
     // Confirm durability before sending; optimistic enqueue can still roll back on write failure.
     const run = Effect.gen(function* () {
-      if (!(yield* confirmQueued(nextQueuedMessage))) return;
+      if (!(yield* confirmQueuedForDelivery(nextQueuedMessage))) return;
       // An editor that took the message after confirmation owns it; that is not a failure.
       if (isEditingQueuedMessage(messageId)) return;
       if (deliveryAction === "send") {

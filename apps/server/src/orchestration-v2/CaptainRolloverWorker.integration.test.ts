@@ -1399,9 +1399,20 @@ it.effect(
       }).pipe(Effect.provide(reopened, { local: true }));
 
       linkSession = "replacement-link";
+      yield* TestClock.adjust("16 minutes");
       yield* Effect.gen(function* () {
         const store = yield* CaptainStore.CaptainStore;
-        yield* RemoteChorusRoutes.refresh();
+        const retry = yield* RemoteChorusRoutes.send(
+          {
+            ...scope,
+            thread: { ...scope.thread, threadId: rolledSource.primaryThreadId },
+          },
+          rolledSource,
+          environmentId,
+          { ...request, requestId },
+        );
+        assert.include(retry, { requestId, messageId: receipt.messageId, runId: receipt.runId });
+        assert.equal(deliveryCalls, 2);
         const recovered = yield* store.readChorusDeliveryIntent(requestId);
         assert.equal(recovered.messageId, receipt.messageId);
         assert.equal(recovered.status, receipt.status);
@@ -1523,7 +1534,7 @@ it.effect(
           environmentId,
           request,
         );
-        assert.equal(deliveryCalls, 2);
+        assert.equal(deliveryCalls, 3);
         assert.equal(fresh.deliveryState, "accepted");
         assert.notEqual(fresh.requestId, requestId);
         if (!("messageId" in fresh)) return yield* Effect.die("Expected a fresh delivery receipt");

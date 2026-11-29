@@ -13,7 +13,10 @@ import { DEFAULT_SIGNAL_EXPORT } from "@t3tools/shared/observability";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as OtelEnvironment from "@t3tools/shared/otelEnvironment";
 
+import packageJson from "../../package.json" with { type: "json" };
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import { ServiceLauncherHostProcess } from "../cloud/serviceLauncherClient.ts";
+import { SERVICE_LAUNCHER_CONTEXT_ENV } from "../cloud/serviceProtocol.ts";
 import {
   PUBLISH_AGENT_ACTIVITY_SECRET,
   RELAY_ENVIRONMENT_CREDENTIAL_SECRET,
@@ -167,6 +170,56 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("ServerEnvironmen
           serverSelfUpdateProgress: advertised,
         });
       }),
+  );
+
+  it.effect("reports the server's launch lifetime regardless of how a client connects", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const baseDir = yield* fs.makeTempDirectoryScoped();
+      const config = yield* makeServerConfig(baseDir);
+      yield* fs.makeDirectory(config.stateDir, { recursive: true });
+      const read = (
+        overrides: Partial<ServerConfig.ServerConfig["Service"]>,
+        managed: boolean,
+        sshManaged = false,
+      ) =>
+        Effect.gen(function* () {
+          const environment = yield* ServerEnvironment.ServerEnvironment;
+          return yield* environment.getDescriptor;
+        }).pipe(
+          Effect.provide(
+            ServerEnvironment.layer.pipe(
+              Layer.provide(layerEmptySecretStore),
+              Layer.provide(ServerConfig.layer({ ...config, ...overrides })),
+            ),
+          ),
+          Effect.provideService(HostProcess.Environment, {
+            ...(sshManaged ? { T3CODE_SSH_MANAGED: "1" } : {}),
+            ...(managed
+              ? {
+                  [SERVICE_LAUNCHER_CONTEXT_ENV]: JSON.stringify({
+                    protocol: 4,
+                    childVersion: packageJson.version,
+                  }),
+                }
+              : {}),
+          }),
+          Effect.provideService(ServiceLauncherHostProcess, {
+            connected: managed,
+            send: () => false,
+            on: () => {},
+            off: () => {},
+          }),
+        );
+
+      expect((yield* read({}, false)).executionLifetime).toBe("standalone");
+      expect((yield* read({}, false, true)).executionLifetime).toBe("ssh-client");
+      expect(
+        (yield* read({ mode: "desktop", desktopBootstrapToken: "bootstrap" }, false))
+          .executionLifetime,
+      ).toBe("desktop-app");
+      expect((yield* read({}, true, true)).executionLifetime).toBe("boot-service");
+    }),
   );
   it.effect("names the environment and its machine from the overrides", () =>
     Effect.gen(function* () {
