@@ -178,101 +178,90 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
     ),
   );
 
-  it.effect("blocks a real checkout switch until nested Git identity is positively separate", () =>
+  it.effect("preserves a tracked file shared with an active separately rooted nested repo", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const cwd = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-nested-probe-guard-" });
+      const cwd = yield* fileSystem.makeTempDirectoryScoped({
+        prefix: "t3-nested-checkout-guard-",
+      });
       const workflow = yield* GitWorkflowService.GitWorkflowService;
       const driver = yield* GitVcsDriver.GitVcsDriver;
-      const git = (args: ReadonlyArray<string>) =>
-        driver.execute({ operation: "test.setupRepo", cwd, args });
-      yield* git(["init", "-b", "main"]);
-      yield* fileSystem.writeFileString(path.join(cwd, "tracked.txt"), "main\n");
-      yield* git(["add", "tracked.txt"]);
-      yield* git(["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-m", "main"]);
-      yield* git(["checkout", "-b", "other"]);
-      yield* fileSystem.writeFileString(path.join(cwd, "tracked.txt"), "other\n");
-      yield* git(["add", "tracked.txt"]);
-      yield* git(["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-m", "other"]);
-      yield* git(["checkout", "main"]);
-
+      const git = (args: ReadonlyArray<string>, repo = cwd) =>
+        driver
+          .execute({ operation: "test.nestedCheckout", cwd: repo, args })
+          .pipe(Effect.map((result) => result.stdout.trim()));
       const nestedRoot = path.join(cwd, "packages", "app");
-      const nestedGit = path.join(nestedRoot, ".git");
+      const tracked = path.join(nestedRoot, "tracked.txt");
+      const commit = ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-m"];
+      yield* git(["init", "-b", "main"]);
       yield* fileSystem.makeDirectory(nestedRoot, { recursive: true });
-      yield* driver.execute({
-        operation: "test.setupNestedRepo",
-        cwd: nestedRoot,
-        args: ["init", "-b", "nested"],
-      });
-      // Prime the ordinary detection cache with a positive nested identity. The guarded mutation
-      // must still make a fresh strict probe after that repository is replaced by a malformed one.
-      assert.isNotNull(yield* workflow.repositoryRoot(nestedRoot));
-      yield* fileSystem.remove(nestedGit, { recursive: true });
-      yield* fileSystem.writeFileString(nestedGit, "not a gitdir\n");
-      const projectId = ProjectId.make("project-nested-probe-root");
-      const nestedProjectId = ProjectId.make("project-nested-probe-nested");
+      yield* fileSystem.writeFileString(tracked, "main\n");
+      yield* git(["add", "packages/app/tracked.txt"]);
+      yield* git([...commit, "main"]);
+      yield* git(["checkout", "-b", "other"]);
+      yield* fileSystem.writeFileString(tracked, "other\n");
+      yield* git(["add", "packages/app/tracked.txt"]);
+      yield* git([...commit, "other"]);
+      yield* git(["checkout", "main"]);
+      yield* git(["init", "-b", "nested"], nestedRoot);
+      yield* git(["add", "tracked.txt"], nestedRoot);
+      yield* git([...commit, "nested"], nestedRoot);
+      assert.notEqual(
+        yield* workflow.repositoryRoot(cwd),
+        yield* workflow.repositoryRoot(nestedRoot),
+      );
+
+      const nestedProjectId = ProjectId.make("project-nested-checkout");
       const busyThread = {
-        id: ThreadId.make("thread-nested-probe"),
-        title: "nested probe running",
+        id: ThreadId.make("thread-nested-checkout"),
+        title: "nested checkout running",
         projectId: nestedProjectId,
         worktreePath: null,
         activityRunStatus: "running",
       } as const;
       let occupants: ReadonlyArray<typeof busyThread> = [busyThread];
-      const projects = [
-        { id: projectId, workspaceRoot: cwd },
-        { id: nestedProjectId, workspaceRoot: nestedRoot },
-      ];
       const guardServices = Layer.mergeAll(
         Layer.succeed(GitWorkflowService.GitWorkflowService, workflow),
         Layer.mock(ProjectService.ProjectService)({
-          listShells: (options) => {
-            const requested = new Set(options?.projectIds ?? []);
-            return Effect.succeed(projects.filter((project) => requested.has(project.id)) as never);
-          },
-          snapshot: Effect.succeed({ projects } as never),
+          listShells: () =>
+            Effect.succeed([{ id: nestedProjectId, workspaceRoot: nestedRoot }] as never),
         }),
         Layer.mock(ThreadManagementService.ThreadManagementService)({
-          listWorkspaceOccupants: () => Effect.succeed(occupants as never),
+          listWorkspaceOccupants: () => Effect.succeed(occupants),
         }),
       );
-      const switchRef = (refName: string) =>
-        withCheckoutMutationGuard("GitWorkflowService.switchRef", cwd, (checkoutCwd) =>
-          workflow.switchRef({ cwd: checkoutCwd, refName }),
-        ).pipe(Effect.exit, Effect.provide(guardServices));
-      const readBranch = driver
-        .execute({
-          operation: "test.currentBranch",
-          cwd,
-          args: ["branch", "--show-current"],
-        })
-        .pipe(Effect.map((result) => result.stdout.trim()));
-      const readTracked = fileSystem.readFileString(path.join(cwd, "tracked.txt"));
+      const switchRef = withCheckoutMutationGuard(
+        "GitWorkflowService.switchRef",
+        cwd,
+        (checkoutCwd) => workflow.switchRef({ cwd: checkoutCwd, refName: "other" }),
+      ).pipe(Effect.exit, Effect.provide(guardServices));
+      const beforeHead = yield* git(["rev-parse", "HEAD"]);
+      const beforeRefs = yield* git(["show-ref"]);
 
-      const blocked = yield* switchRef("other");
-      assert.isTrue(Exit.isFailure(blocked));
-      assert.equal(yield* readBranch, "main");
-      assert.equal(yield* readTracked, "main\n");
-
-      yield* fileSystem.remove(nestedGit, { recursive: true });
-      yield* driver.execute({
-        operation: "test.setupNestedRepo",
-        cwd: nestedRoot,
-        args: ["init", "-b", "nested"],
-      });
-      const positivelySeparate = yield* switchRef("other");
-      assert.isTrue(Exit.isSuccess(positivelySeparate));
-      assert.equal(yield* readBranch, "other");
-      assert.equal(yield* readTracked, "other\n");
+      const blocked = yield* switchRef;
+      assert.deepEqual(
+        {
+          refused: Exit.isFailure(blocked),
+          branch: yield* git(["branch", "--show-current"]),
+          head: yield* git(["rev-parse", "HEAD"]),
+          refs: yield* git(["show-ref"]),
+          tracked: yield* fileSystem.readFileString(tracked),
+          nestedStatus: yield* git(["status", "--porcelain"], nestedRoot),
+        },
+        {
+          refused: true,
+          branch: "main",
+          head: beforeHead,
+          refs: beforeRefs,
+          tracked: "main\n",
+          nestedStatus: "",
+        },
+      );
 
       occupants = [];
-      yield* fileSystem.remove(nestedGit, { recursive: true });
-      yield* fileSystem.writeFileString(nestedGit, "not a gitdir\n");
-      const idle = yield* switchRef("main");
-      assert.isTrue(Exit.isSuccess(idle));
-      assert.equal(yield* readBranch, "main");
-      assert.equal(yield* readTracked, "main\n");
+      assert.isTrue(Exit.isSuccess(yield* switchRef));
+      assert.equal(yield* fileSystem.readFileString(tracked), "other\n");
     }).pipe(
       Effect.scoped,
       Effect.provide(
