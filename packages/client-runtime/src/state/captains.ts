@@ -113,6 +113,54 @@ export const isCaptainRelatedThread = (
     isCaptainThreadId(thread.lineage.parentThreadId)) ||
   (thread.delegatedFrom != null && isCaptainThreadId(thread.delegatedFrom.threadId));
 
+/**
+ * Each Captain's conversations and the threads under them, bucketed in one pass over the shells
+ * so a list of Captains does not rescan every shell per Captain.
+ */
+export function captainShellsByConversation(
+  shells: ReadonlyArray<EnvironmentThreadShell>,
+): ReadonlyMap<string, ReadonlyArray<EnvironmentThreadShell>> {
+  const byConversation = new Map<string, EnvironmentThreadShell[]>();
+  const add = (
+    environmentId: EnvironmentId,
+    threadId: ThreadId,
+    thread: EnvironmentThreadShell,
+  ) => {
+    const key = threadKey({ environmentId, threadId });
+    const bucket = byConversation.get(key);
+    if (bucket) bucket.push(thread);
+    else byConversation.set(key, [thread]);
+  };
+  for (const thread of shells) {
+    if (thread.deletedAt !== null) continue;
+    if (isCaptainThreadId(thread.id)) add(thread.environmentId, thread.id, thread);
+    const parent = thread.lineage.parentThreadId;
+    if (parent !== null && thread.lineage.relationshipToParent === "subagent") {
+      add(thread.environmentId, parent, thread);
+    }
+    // A Solo on a linked machine belongs to the conversation that delegated it.
+    if (thread.delegatedFrom != null) {
+      add(thread.delegatedFrom.environmentId, thread.delegatedFrom.threadId, thread);
+    }
+  }
+  return byConversation;
+}
+
+/** The shells one Captain reads: its conversations and their crews. */
+export function captainShells(
+  byConversation: ReadonlyMap<string, ReadonlyArray<EnvironmentThreadShell>>,
+  environmentId: EnvironmentId,
+  captain: CaptainConversations,
+): ReadonlyArray<EnvironmentThreadShell> {
+  const shells = new Set<EnvironmentThreadShell>();
+  for (const threadId of [captain.primaryThreadId, ...captain.earlierThreadIds]) {
+    for (const thread of byConversation.get(threadKey({ environmentId, threadId })) ?? []) {
+      shells.add(thread);
+    }
+  }
+  return [...shells];
+}
+
 const asksUser = (thread: EnvironmentThreadShell) =>
   thread.hasPendingApprovals || thread.hasPendingUserInput;
 

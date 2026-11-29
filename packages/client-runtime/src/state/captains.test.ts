@@ -23,6 +23,8 @@ import {
   captainInboxItems,
   captainRecentlyFinishedTasks,
   captainScheduledTasks,
+  captainShells,
+  captainShellsByConversation,
   captainThreadActivity,
   isCaptainActivityThread,
   isCaptainRelatedThread,
@@ -237,7 +239,12 @@ it("keeps a pre-reset task's pending request on the Captain after it switches co
     },
   };
   const environments = [{ environmentId, captains: [maria] }];
-  const shells = [primary, oldChild];
+  const archivedConversation = {
+    ...primary,
+    id: earlier,
+    archivedAt: laterAt,
+  };
+  const shells = [primary, archivedConversation, oldChild];
 
   expect(captainInboxItems(environments, shells)).toEqual([
     {
@@ -251,7 +258,12 @@ it("keeps a pre-reset task's pending request on the Captain after it switches co
     },
   ]);
   expect(captainAttentionTotal(environments, shells)).toBe(1);
-  const activity = captainThreadActivity(environmentId, maria, shells);
+  const index = captainShellsByConversation(shells);
+  const activity = captainThreadActivity(
+    environmentId,
+    maria,
+    captainShells(index, environmentId, maria),
+  );
   expect(activity.children.map((thread) => thread.id)).toEqual([oldChild.id]);
   expect(activity.attention).toBe(1);
 });
@@ -432,7 +444,20 @@ it("counts a Solo the Captain delegated to a linked machine as its running work"
     delegatedFrom: { environmentId, threadId: ThreadId.make("captain:other:0"), title: "Other" },
   };
 
-  const activity = captainThreadActivity(environmentId, maria, [primary, linkedSolo, elsewhere]);
+  const index = captainShellsByConversation([
+    primary,
+    {
+      ...linkedSolo,
+      lineage: {
+        ...linkedSolo.lineage,
+        parentThreadId: maria.primaryThreadId,
+        relationshipToParent: "subagent",
+      },
+    },
+    elsewhere,
+  ]);
+  const family = captainShells(index, environmentId, maria);
+  const activity = captainThreadActivity(environmentId, maria, family);
   expect(activity.children.map((thread) => thread.id)).toEqual([linkedSolo.id]);
   expect(activity.working).toBe(true);
   expect(isCaptainActivityThread(environmentId, maria, linkedSolo)).toBe(true);
