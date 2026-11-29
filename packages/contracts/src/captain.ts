@@ -313,7 +313,7 @@ export type CaptainUpdateInput = typeof CaptainUpdateInput.Type;
 export const CaptainResetInput = Schema.Struct({
   ...CaptainKey.fields,
   expectedThreadId: ThreadId,
-  reason: Schema.optional(CaptainConversationEndReason),
+  reason: Schema.optionalKey(CaptainConversationEndReason),
 });
 export type CaptainResetInput = typeof CaptainResetInput.Type;
 
