@@ -1519,9 +1519,9 @@ export class Launcher {
         `[service-launcher] Database backup failed: ${cause instanceof Error ? cause.message : String(cause)}\n`,
       );
       if (cause instanceof DatabaseBackupProvenanceError) {
-        await this.#failBeforeTrial(pending, DB_BACKUP_AMBIGUOUS_REASON);
+        await this.#failWithoutRestore(pending, DB_BACKUP_AMBIGUOUS_REASON);
       } else if (cause instanceof DatabaseLayoutConflictError) {
-        await this.#failBeforeTrial(pending, DB_BACKUP_CONFLICT_REASON);
+        await this.#failWithoutRestore(pending, DB_BACKUP_CONFLICT_REASON);
       } else {
         await this.#returnToPrevious(pending, "failed", "db-backup-failed");
       }
@@ -1916,7 +1916,7 @@ export class Launcher {
     });
   }
 
-  async #failBeforeTrial(pending: PendingServiceUpdate, reason: string): Promise<void> {
+  async #failWithoutRestore(pending: PendingServiceUpdate, reason: string): Promise<void> {
     await this.#cancelPendingUpdate(pending, reason);
     const outcome = this.#state.update;
     if (outcome?.status !== "failed") return;
@@ -1939,7 +1939,24 @@ export class Launcher {
     }
     if (await this.#deferForDiskSpace(() => this.#returnToPrevious(pending, status, reason)))
       return;
-    await restoreDatabaseBackup(this.#baseDir, pending);
+    try {
+      await restoreDatabaseBackup(this.#baseDir, pending);
+    } catch (cause) {
+      if (
+        !(cause instanceof DatabaseLayoutConflictError) &&
+        !(cause instanceof DatabaseBackupProvenanceError)
+      ) {
+        throw cause;
+      }
+      this.#log(`[service-launcher] Database restore refused: ${cause.message}\n`);
+      await this.#failWithoutRestore(
+        pending,
+        cause instanceof DatabaseLayoutConflictError
+          ? DB_BACKUP_CONFLICT_REASON
+          : DB_BACKUP_AMBIGUOUS_REASON,
+      );
+      return;
+    }
     const outcome = terminalUpdate({ pending, status, reason });
     const next: ServiceState = {
       ...this.#state,
