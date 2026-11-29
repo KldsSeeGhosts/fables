@@ -87,10 +87,7 @@ import {
   type ScopedThreadRef,
   type ThreadId,
 } from "@t3tools/contracts";
-import {
-  resolveListedAncestorThreadRef,
-  type OlderSettledScope,
-} from "@t3tools/client-runtime/state/threads";
+import { type OlderSettledScope } from "@t3tools/client-runtime/state/threads";
 
 import { CheckIcon, FolderIcon, FolderPlusIcon, SettingsIcon, SquarePenIcon } from "lucide-react";
 import {
@@ -175,6 +172,7 @@ import {
   useProjects,
   useServerConfigs,
   useQuietThreadShells,
+  useListedAncestorThreadKey,
 } from "../state/entities";
 import { environmentPresentations } from "../state/presentation";
 import { primaryServerKeybindingsAtom } from "../state/server";
@@ -1255,7 +1253,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             ),
           ),
         );
-  const threads = useQuietThreadShells();
+  const threads = useQuietThreadShells(true);
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
   const listedThreads =
     promotingDraftThreadKeys.length === 0
@@ -1265,10 +1263,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             ? asLaunchingThread(thread)
             : thread,
         );
-  const routeRowThreadKey =
-    currentThreadRef === null
-      ? null
-      : scopedThreadKey(resolveListedAncestorThreadRef(currentThreadRef, threads));
+  const routeRowThreadKey = useListedAncestorThreadKey(currentThreadRef);
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
   // The open draft's first send names its thread in place; a finalized draft reached by
   // navigation resolves through its redirect instead, and still reveals.
@@ -1676,6 +1671,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       params: buildThreadRouteParams(threadRef),
     });
   };
+
+  const openDuetThread = useStableCallback(navigateToThread);
+  const openDuetsOverview = useStableCallback(() => {
+    if (isMobile) setOpenMobile(false);
+    void openLayoutPage("captains");
+  });
 
   const keepFocusedGhostChatWasDrawn = (threadRef: ScopedThreadRef) => {
     // Duet browses through the passive tab: clicks only navigate; keeping takes an explicit action.
@@ -3949,13 +3950,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         <CaptainsShelf
                           key="captains-shelf"
                           primaryEnvironmentId={primaryEnvironmentId}
-                          activeThread={currentThreadRef}
+                          activeThreadKey={
+                            currentThreadRef === null ? null : scopedThreadKey(currentThreadRef)
+                          }
                           overviewActive={captainsPageFocused}
-                          onOpen={navigateToThread}
-                          onOpenOverview={() => {
-                            if (isMobile) setOpenMobile(false);
-                            void openLayoutPage("captains");
-                          }}
+                          onOpen={openDuetThread}
+                          onOpenOverview={openDuetsOverview}
                         />,
                         ...(isDuet
                           ? [
