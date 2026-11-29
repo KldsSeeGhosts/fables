@@ -8,6 +8,8 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
@@ -118,6 +120,7 @@ export class ServiceLauncherClient extends Context.Service<
       readonly targetVersion: string;
       readonly dbPath: string;
     }) => Effect.Effect<string, ServiceLauncherClientError | ServiceLauncherRejectedError>;
+    readonly updateCancellations: Stream.Stream<ServerSelfUpdateOutcome>;
     /** Owned `t3` launchers move to the new runtime only when this start commits the trial. */
     readonly prepareTrial: (input: {
       readonly baseDir: string;
@@ -391,10 +394,32 @@ export const make = Effect.fn("cloud.service_launcher_client.make")(function* (o
         )
       : Effect.succeed(outcome);
 
+  const updateCancellations = managed
+    ? Stream.callback<ServerSelfUpdateOutcome>((queue) =>
+        Effect.acquireRelease(
+          Effect.sync(() => {
+            const onMessage = (...args: ReadonlyArray<unknown>) => {
+              const reply = decodeServiceLauncherParentMessage(args[0]);
+              if (
+                reply?.type === "update-cancelled" &&
+                reply.outcome.fromVersion === context?.childVersion
+              ) {
+                Queue.offerUnsafe(queue, reply.outcome);
+              }
+            };
+            host.on("message", onMessage);
+            return onMessage;
+          }),
+          (onMessage) => Effect.sync(() => host.off("message", onMessage)),
+        ),
+      )
+    : Stream.empty;
+
   return ServiceLauncherClient.of({
     managed,
     protocol: context?.protocol,
     requestUpdate,
+    updateCancellations,
     prepareTrial,
   });
 });

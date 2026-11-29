@@ -106,6 +106,12 @@ export {
 
 const DEFAULT_HISTORY_LINE_LIMIT = 5_000;
 const DEFAULT_HISTORY_BYTE_LIMIT = 8 * 1024 * 1024;
+// Charge each callback as well as its payload so a line-at-a-time producer is bounded too.
+const PROCESS_EVENT_OVERHEAD_BYTES = 128;
+const PROCESS_OUTPUT_HIGH_WATER_BYTES = 512 * 1024;
+const PROCESS_OUTPUT_LOW_WATER_BYTES = 128 * 1024;
+const PAUSED_EXIT_NOTICE =
+  "\x18\x1b[0m\r\n[Terminal exited during output backpressure; the last output may be incomplete.]\r\n";
 // eCryptfs permits 143-byte names.
 const MAX_HISTORY_FILENAME_BYTES = 143;
 const MAX_HISTORY_CHUNK_LENGTH = 16 * 1024;
@@ -312,6 +318,11 @@ interface TerminalStartInput {
   readonly rows: number;
 }
 
+type TerminalPtyProcess = PtyAdapter.PtyProcess & {
+  pauseOutput?: () => void;
+  resumeOutput?: () => void;
+};
+
 interface TerminalSessionState {
   threadId: string;
   terminalId: string;
@@ -323,7 +334,9 @@ interface TerminalSessionState {
   pendingHistoryControlSequence: string;
   pendingProcessEvents: Array<PendingProcessEvent | undefined>;
   pendingProcessEventIndex: number;
+  pendingProcessBytes: number;
   processEventDrainRunning: boolean;
+  processOutputPaused: boolean;
   exitCode: number | null;
   exitSignal: number | null;
   updatedAt: string;
@@ -331,7 +344,7 @@ interface TerminalSessionState {
   inputCount: number;
   cols: number;
   rows: number;
-  process: PtyAdapter.PtyProcess | null;
+  process: TerminalPtyProcess | null;
   shell: string | null;
   unsubscribeData: (() => void) | null;
   unsubscribeExit: (() => void) | null;
@@ -362,7 +375,7 @@ interface PersistHistoryRequest {
 }
 
 type PendingProcessEvent =
-  | { type: "output"; data: string }
+  | { type: "output"; data: string; bytes: number }
   | { type: "exit"; event: PtyAdapter.PtyExitEvent };
 
 type DrainProcessEventAction =
@@ -432,6 +445,11 @@ function snapshot(
   session: TerminalSessionState,
   supportsSnapshotSequenceState = false,
 ): TerminalSessionSnapshot {
+  const replay = snapshotHistory(session, supportsSnapshotSequenceState);
+  const history =
+    Buffer.byteLength(replay.history) <= DEFAULT_MAX_TERMINAL_BUFFER_BYTES
+      ? replay.history
+      : retainTerminalSnapshotHistory(replay.history, DEFAULT_MAX_TERMINAL_BUFFER_BYTES).history;
   return {
     threadId: session.threadId,
     terminalId: session.terminalId,
@@ -440,7 +458,8 @@ function snapshot(
     status: session.status,
     pid: session.pid,
     supportsConditionalWrites: true,
-    ...snapshotHistory(session, supportsSnapshotSequenceState),
+    ...replay,
+    history,
     exitCode: session.exitCode,
     exitSignal: session.exitSignal,
     label: terminalWireLabel(session),
@@ -544,16 +563,74 @@ function cleanupProcessHandles(session: TerminalSessionState): void {
   session.unsubscribeExit = null;
 }
 
+function resetPendingProcessEvents(
+  session: TerminalSessionState,
+  exit?: Extract<PendingProcessEvent, { type: "exit" }>,
+): void {
+  session.pendingProcessEvents = exit ? [exit] : [];
+  session.pendingProcessEventIndex = 0;
+  session.pendingProcessBytes = 0;
+}
+
+function resetProcessDrain(session: TerminalSessionState): void {
+  resetPendingProcessEvents(session);
+  session.processEventDrainRunning = false;
+  session.processOutputPaused = false;
+}
+
+function releaseProcessOutput(session: TerminalSessionState): void {
+  if (!session.processOutputPaused) return;
+  session.processOutputPaused = false;
+  session.process?.resumeOutput?.();
+}
+
+function processOutput(data: string): Extract<PendingProcessEvent, { type: "output" }> {
+  return { type: "output", data, bytes: Buffer.byteLength(data) + PROCESS_EVENT_OVERHEAD_BYTES };
+}
+
+function resumeProcessOutputIfReady(session: TerminalSessionState): void {
+  if (
+    !session.processOutputPaused ||
+    session.pendingProcessBytes > PROCESS_OUTPUT_LOW_WATER_BYTES ||
+    session.pendingProcessEvents.at(-1)?.type === "exit"
+  ) {
+    return;
+  }
+  releaseProcessOutput(session);
+}
+
 function enqueueProcessEvent(
   session: TerminalSessionState,
-  expectedPid: number,
+  process: TerminalPtyProcess,
   event: PendingProcessEvent,
 ): boolean {
-  if (!session.process || session.status !== "running" || session.pid !== expectedPid) {
+  if (
+    session.process !== process ||
+    session.status !== "running" ||
+    session.pendingProcessEvents.at(-1)?.type === "exit"
+  ) {
     return false;
   }
 
+  if (event.type === "exit" && session.processOutputPaused) {
+    // node-pty can close its read socket at exit before an intentionally paused read drains.
+    const notice = processOutput(PAUSED_EXIT_NOTICE);
+    session.pendingProcessEvents.push(notice);
+    session.pendingProcessBytes += notice.bytes;
+  }
   session.pendingProcessEvents.push(event);
+  if (event.type === "output") {
+    session.pendingProcessBytes += event.bytes;
+    if (
+      session.pendingProcessBytes >= PROCESS_OUTPUT_HIGH_WATER_BYTES &&
+      !session.processOutputPaused &&
+      process.pauseOutput &&
+      process.resumeOutput
+    ) {
+      session.processOutputPaused = true;
+      process.pauseOutput();
+    }
+  }
   if (session.processEventDrainRunning) {
     return false;
   }
@@ -2765,22 +2842,17 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
 
   const drainProcessEvents = Effect.fn("terminal.drainProcessEvents")(function* (
     session: TerminalSessionState,
-    expectedPid: number,
+    process: TerminalPtyProcess,
   ) {
     while (true) {
       const action: DrainProcessEventAction = yield* Effect.sync(() => {
-        if (session.pid !== expectedPid || !session.process || session.status !== "running") {
-          session.pendingProcessEvents = [];
-          session.pendingProcessEventIndex = 0;
-          session.processEventDrainRunning = false;
+        if (session.process !== process || session.status !== "running") {
           return { type: "idle" } as const;
         }
 
         const nextEvent = session.pendingProcessEvents[session.pendingProcessEventIndex];
         if (!nextEvent) {
-          session.pendingProcessEvents = [];
-          session.pendingProcessEventIndex = 0;
-          session.processEventDrainRunning = false;
+          resetProcessDrain(session);
           return { type: "idle" } as const;
         }
 
@@ -2794,6 +2866,8 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         }
 
         if (nextEvent.type === "output") {
+          session.pendingProcessBytes -= nextEvent.bytes;
+          resumeProcessOutputIfReady(session);
           const sanitized = sanitizeTerminalHistoryChunk(
             session.pendingHistoryControlSequence,
             nextEvent.data,
@@ -2828,7 +2902,6 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
           } as const;
         }
 
-        const process = session.process;
         cleanupProcessHandles(session);
         session.process = null;
         releasePaste(process);
@@ -2838,9 +2911,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         session.lastCommandExitCode = null;
         session.status = "exited";
         session.pendingHistoryControlSequence = "";
-        session.pendingProcessEvents = [];
-        session.pendingProcessEventIndex = 0;
-        session.processEventDrainRunning = false;
+        resetProcessDrain(session);
         session.exitCode = Number.isInteger(nextEvent.event.exitCode)
           ? nextEvent.event.exitCode
           : null;
@@ -2917,6 +2988,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     const updatedAt = yield* nowIso;
     yield* modifyManagerState((state) => {
       cleanupProcessHandles(session);
+      releaseProcessOutput(session);
       session.process = null;
       releasePaste(process);
       session.pid = null;
@@ -2925,9 +2997,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       session.lastCommandExitCode = null;
       session.status = "exited";
       session.pendingHistoryControlSequence = "";
-      session.pendingProcessEvents = [];
-      session.pendingProcessEventIndex = 0;
-      session.processEventDrainRunning = false;
+      resetProcessDrain(session);
       session.updatedAt = updatedAt;
       return [undefined, state] as const;
     });
@@ -3076,9 +3146,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       session.hasRunningSubprocess = false;
       session.childCommandLabel = null;
       session.lastCommandExitCode = null;
-      session.pendingProcessEvents = [];
-      session.pendingProcessEventIndex = 0;
-      session.processEventDrainRunning = false;
+      resetProcessDrain(session);
       session.updatedAt = startingAt;
       return [undefined, state] as const;
     });
@@ -3141,7 +3209,8 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
               }
             }
             const spawnResult = yield* trySpawn(shellCandidates, terminalEnv, session);
-            ptyProcess = spawnResult.process;
+            const process = spawnResult.process;
+            ptyProcess = process;
             startedShell = spawnResult.shellLabel;
 
             const processPid = ptyProcess.pid;
@@ -3152,22 +3221,22 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
               sequence: session.eventSequence,
             };
             yield* modifyManagerState((state) => {
-              session.process = ptyProcess;
+              session.process = process;
               session.shell = spawnResult.shell;
               session.pid = processPid;
               session.status = "running";
               // onExit may replay an exit immediately; accept it before subscribing.
-              session.unsubscribeData = spawnResult.process.onData((data) => {
-                if (!enqueueProcessEvent(session, processPid, { type: "output", data })) {
+              session.unsubscribeData = process.onData((data) => {
+                if (!enqueueProcessEvent(session, process, processOutput(data))) {
                   return;
                 }
-                if (eventsActivated) runFork(drainProcessEvents(session, processPid));
+                if (eventsActivated) runFork(drainProcessEvents(session, process));
               });
-              session.unsubscribeExit = spawnResult.process.onExit((event) => {
-                if (!enqueueProcessEvent(session, processPid, { type: "exit", event })) {
+              session.unsubscribeExit = process.onExit((event) => {
+                if (!enqueueProcessEvent(session, process, { type: "exit", event })) {
                   return;
                 }
-                if (eventsActivated) runFork(drainProcessEvents(session, processPid));
+                if (eventsActivated) runFork(drainProcessEvents(session, process));
               });
               eventStamp = advanceEventSequence(session);
               return [undefined, state] as const;
@@ -3182,7 +3251,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
             });
             // Publish startup before draining any events replayed during subscription.
             eventsActivated = true;
-            if (session.processEventDrainRunning) runFork(drainProcessEvents(session, processPid));
+            if (session.processEventDrainRunning) runFork(drainProcessEvents(session, process));
           }),
         ),
       ),
@@ -3195,12 +3264,10 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     {
       const error = startResult.failure;
       const message = error.message;
-      if (ptyProcess) {
-        yield* startKillEscalation(ptyProcess, session.threadId, session.terminalId);
-      }
 
       yield* modifyManagerState((state) => {
         cleanupProcessHandles(session);
+        releaseProcessOutput(session);
         session.status = "error";
         session.startupError = message;
         session.pid = null;
@@ -3208,12 +3275,13 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         session.hasRunningSubprocess = false;
         session.childCommandLabel = null;
         session.lastCommandExitCode = null;
-        session.pendingProcessEvents = [];
-        session.pendingProcessEventIndex = 0;
-        session.processEventDrainRunning = false;
+        resetProcessDrain(session);
         advanceEventSequence(session);
         return [undefined, state] as const;
       });
+      if (ptyProcess) {
+        yield* startKillEscalation(ptyProcess, session.threadId, session.terminalId);
+      }
       yield* unregisterTerminal({
         threadId: session.threadId,
         terminalId: session.terminalId,
@@ -3493,6 +3561,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       ) {
         cleanupProcessHandles(session);
         if (!session.process) return;
+        releaseProcessOutput(session);
         yield* clearKillFiber(session.process);
         yield* runKillEscalation(session.process, session.threadId, session.terminalId);
       });
@@ -3542,7 +3611,9 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         pendingHistoryControlSequence: "",
         pendingProcessEvents: [],
         pendingProcessEventIndex: 0,
+        pendingProcessBytes: 0,
         processEventDrainRunning: false,
+        processOutputPaused: false,
         exitCode: null,
         exitSignal: null,
         updatedAt: yield* nowIso,
@@ -3609,18 +3680,14 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       liveSession.runtimeEnv = nextRuntimeEnv;
       liveSession.history.clear();
       liveSession.pendingHistoryControlSequence = "";
-      liveSession.pendingProcessEvents = [];
-      liveSession.pendingProcessEventIndex = 0;
-      liveSession.processEventDrainRunning = false;
+      resetProcessDrain(liveSession);
       yield* persistHistory(liveSession.threadId, liveSession.terminalId, liveSession.history);
     } else if (liveSession.status === "exited" || liveSession.status === "error") {
       liveSession.runtimeEnv = nextRuntimeEnv;
       liveSession.worktreePath = nextWorktreePath;
       liveSession.history.clear();
       liveSession.pendingHistoryControlSequence = "";
-      liveSession.pendingProcessEvents = [];
-      liveSession.pendingProcessEventIndex = 0;
-      liveSession.processEventDrainRunning = false;
+      resetProcessDrain(liveSession);
       yield* persistHistory(liveSession.threadId, liveSession.terminalId, liveSession.history);
     }
 
@@ -3741,7 +3808,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       Effect.map((session) => (Option.isSome(session) ? summary(session.value) : null)),
     );
 
-  const subscribe: TerminalManager["Service"]["subscribe"] = (listener, registerCleanup) =>
+  const installListener: TerminalManager["Service"]["subscribe"] = (listener, registerCleanup) =>
     Effect.sync(() => {
       terminalEventListeners.add(listener);
       const stop = () => {
@@ -3751,6 +3818,21 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       registerCleanup?.(stop);
       return stop;
     });
+
+  const subscribe: TerminalManager["Service"]["subscribe"] = Effect.fn("terminal.subscribe")(
+    function* (listener, registerCleanup) {
+      const detached = yield* Deferred.make<void>();
+      const wrapped = (event: TerminalEvent) =>
+        Effect.raceFirst(listener(event), Deferred.await(detached));
+      const stop = () => {
+        terminalEventListeners.delete(wrapped);
+        Deferred.doneUnsafe(detached, Effect.void);
+      };
+      terminalEventListeners.add(wrapped);
+      registerCleanup?.(stop);
+      return stop;
+    },
+  );
 
   // Subscribe after taking the lock so contention cannot accumulate an unbounded replay.
   // Snapshot listeners run under that lock and must not block.
@@ -3771,7 +3853,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       let deliverLive = false;
       let snapshotFloor: number | null = null;
 
-      yield* subscribe(
+      yield* installListener(
         (event) => {
           if (event.threadId !== input.threadId || event.terminalId !== input.terminalId) {
             return Effect.void;
@@ -3950,6 +4032,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
             (listener, registerCleanup) =>
               attachStream(input, retained(listener), registerCleanup, viewerId),
             (listener, registerCleanup) => resyncStream(input, retained(listener), registerCleanup),
+            { maxHistoryBytes },
           ),
         ),
       ),
@@ -4001,7 +4084,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       const bufferedEvents: TerminalEvent[] = [];
       let deliverLive = false;
 
-      unsubscribe = yield* subscribe((event) => {
+      unsubscribe = yield* installListener((event) => {
         if (!deliverLive) {
           bufferedEvents.push(event);
           return Effect.void;
@@ -4205,7 +4288,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       Effect.gen(function* () {
         const terminalId = input.terminalId;
         const session = yield* requireSession(input.threadId, terminalId);
-        let queuedExit: PendingProcessEvent | undefined;
+        let queuedExit: Extract<PendingProcessEvent, { type: "exit" }> | undefined;
         // Discard pre-clear output while keeping the parser in sync with the PTY.
         for (const event of session.pendingProcessEvents.slice(session.pendingProcessEventIndex)) {
           if (event?.type === "exit") {
@@ -4228,8 +4311,8 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
           );
         }
         session.history.clear();
-        session.pendingProcessEvents = queuedExit ? [queuedExit] : [];
-        session.pendingProcessEventIndex = 0;
+        resetPendingProcessEvents(session, queuedExit);
+        resumeProcessOutputIfReady(session);
         const eventStamp = advanceEventSequence(session);
         const pendingControlSequence = unfinishedSequenceReplay(
           session.pendingHistoryControlSequence,

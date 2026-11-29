@@ -1,4 +1,5 @@
 import { threadKey } from "@t3tools/client-runtime/state/entities";
+import { isCaptainRelatedThread } from "@t3tools/client-runtime/state/captains";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   isCaptainThreadId,
@@ -11,15 +12,7 @@ import { Atom } from "effect/reactivity";
 export function createCaptainDirectoryShellsAtom(
   shells: Atom.Atom<ReadonlyArray<EnvironmentThreadShell>>,
 ) {
-  return Atom.map(shells, (threads) =>
-    threads.filter(
-      ({ id, lineage }) =>
-        isCaptainThreadId(id) ||
-        (lineage.relationshipToParent === "subagent" &&
-          lineage.parentThreadId !== null &&
-          isCaptainThreadId(lineage.parentThreadId)),
-    ),
-  ).pipe(
+  return Atom.map(shells, (threads) => threads.filter(isCaptainRelatedThread)).pipe(
     Atom.withEquality<ReadonlyArray<EnvironmentThreadShell>>(
       (previous, next) =>
         previous.length === next.length &&
@@ -67,6 +60,10 @@ export function captainShellsByConversation(
     if (parent !== null && thread.lineage.relationshipToParent === "subagent") {
       add(thread.environmentId, parent, thread);
     }
+    // A Solo on a linked machine belongs to the conversation that delegated it.
+    if (thread.delegatedFrom != null) {
+      add(thread.delegatedFrom.environmentId, thread.delegatedFrom.threadId, thread);
+    }
   }
   return byConversation;
 }
@@ -77,7 +74,11 @@ export function captainShells(
   environmentId: EnvironmentId,
   captain: Pick<Captain, "primaryThreadId" | "earlierThreadIds">,
 ): ReadonlyArray<EnvironmentThreadShell> {
-  return [captain.primaryThreadId, ...captain.earlierThreadIds].flatMap(
-    (threadId) => byConversation.get(threadKey({ environmentId, threadId })) ?? [],
-  );
+  const shells = new Set<EnvironmentThreadShell>();
+  for (const threadId of [captain.primaryThreadId, ...captain.earlierThreadIds]) {
+    for (const thread of byConversation.get(threadKey({ environmentId, threadId })) ?? []) {
+      shells.add(thread);
+    }
+  }
+  return [...shells];
 }

@@ -8,6 +8,7 @@ import {
   CommandId,
   EnvironmentId,
   type ServerLifecycleStreamEvent,
+  type ServerSelfUpdateOutcome,
 } from "@t3tools/contracts";
 import { DEFAULT_SIGNAL_EXPORT } from "@t3tools/shared/observability";
 import * as OtelEnvironment from "@t3tools/shared/otelEnvironment";
@@ -15,6 +16,7 @@ import { HttpServer } from "effect/http";
 import * as NetAddress from "effect/net/NetAddress";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 import * as FileSystem from "effect/FileSystem";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
@@ -54,6 +56,7 @@ it.effect.each([
   "launch-failure",
   "project-failure",
   "project-refused",
+  "update-cancelled",
 ] as const)("keeps bootstrap launch failures separate from project failures: %s", (scenario) =>
   Effect.gen(function* () {
     const projectId = ProjectId.make("bootstrap-project");
@@ -61,6 +64,9 @@ it.effect.each([
       scenario === "disabled-default" ? "custom" : "codex",
     );
     const events: ServerLifecycleStreamEvent[] = [];
+    const cancellation = yield* Deferred.make<ServerSelfUpdateOutcome>();
+    const cancellationPublished = yield* Deferred.make<ServerSelfUpdateOutcome>();
+    const readyPublished = yield* Deferred.make<void>();
     const recovery = {
       terminalizedRuns: 0,
       stoppedSessions: 0,
@@ -125,6 +131,16 @@ it.effect.each([
           Effect.sync(() => {
             const published = { ...event, sequence: events.length + 1 };
             events.push(published);
+            if (event.type === "ready") {
+              if (event.payload.updateOutcome === undefined) {
+                Deferred.doneUnsafe(readyPublished, Effect.void);
+              } else {
+                Deferred.doneUnsafe(
+                  cancellationPublished,
+                  Effect.succeed(event.payload.updateOutcome),
+                );
+              }
+            }
             return published;
           }),
       }),
@@ -208,6 +224,10 @@ it.effect.each([
       Layer.mock(ServiceLauncherClient.ServiceLauncherClient)({
         managed: false,
         protocol: undefined,
+        updateCancellations:
+          scenario === "update-cancelled"
+            ? Stream.fromEffect(Deferred.await(cancellation))
+            : Stream.empty,
         prepareTrial: () => Effect.undefined,
       }),
       Layer.mock(GitVcsDriver.GitVcsDriver)({}),
@@ -226,6 +246,19 @@ it.effect.each([
       yield* startup.markHttpListening;
       const ready = yield* Effect.exit(startup.awaitCommandReady);
       assert.equal(Exit.isSuccess(ready), scenario !== "project-failure");
+      if (scenario === "update-cancelled") {
+        yield* Deferred.await(readyPublished);
+        const outcome = {
+          id: "cancelled-update",
+          fromVersion: "1.0.0",
+          targetVersion: "1.1.0",
+          status: "failed" as const,
+          reason: "db-backup-conflict",
+        };
+        yield* Deferred.succeed(cancellation, outcome);
+        assert.deepEqual(yield* Deferred.await(cancellationPublished), outcome);
+        assert.equal(events.filter((event) => event.type === "welcome").length, 1);
+      }
       const welcome = events.find((event) => event.type === "welcome");
       if (scenario === "project-failure") {
         assert.isUndefined(welcome);
