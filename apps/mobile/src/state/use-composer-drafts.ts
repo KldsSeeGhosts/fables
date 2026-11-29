@@ -38,6 +38,7 @@ import {
   loadGenerationalFile,
   stageGeneration,
   UNREADABLE,
+  type GenerationalContents,
   type StagedGeneration,
 } from "../lib/generational-file";
 import { createComposerContextHistory, referencedComposerContext } from "../lib/composerContext";
@@ -553,6 +554,7 @@ const PersistedComposerDraftsSchema = Schema.Struct({
   ),
   cloudAccountId: Schema.optional(Schema.String),
   commitGeneration: Schema.optional(Schema.Number),
+  commitBase: Schema.optional(Schema.String),
   recoveryHandoffs: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   signedOutDrafts: Schema.optional(
     Schema.Record(
@@ -620,6 +622,8 @@ export const composerCloudDraftsAtom = Atom.make<ComposerCloudDraftState>({
 
 let loadPromise: Promise<void> | null = null;
 let committedGeneration = 0;
+/** What the drafts file held when this process last saw it; builds without commits may replace it. */
+let committedFileBase = "";
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 let persistRetryNeeded = false;
 const persistenceQueue = new SerializedAsyncQueue();
@@ -833,6 +837,25 @@ async function getComposerDraftsFile() {
   return new File(directory, COMPOSER_DRAFTS_FILE);
 }
 
+function describePersistedComposerDrafts(contents: string): GenerationalContents {
+  let value: unknown;
+  try {
+    value = JSON.parse(contents);
+  } catch {
+    return { kind: "torn" };
+  }
+  try {
+    const document = decodePersistedComposerDraftsDocument(value);
+    return {
+      kind: "valid",
+      generation: document.commitGeneration ?? null,
+      base: document.commitBase ?? null,
+    };
+  } catch {
+    return { kind: "foreign" };
+  }
+}
+
 async function loadPersistedComposerState(): Promise<
   ReturnType<typeof decodePersistedComposerState>
 > {
@@ -840,20 +863,14 @@ async function loadPersistedComposerState(): Promise<
   try {
     const file = await getComposerDraftsFile();
     operation = "read";
-    const loaded = await loadGenerationalFile(file, (contents) => {
-      try {
-        return (
-          decodePersistedComposerDraftsDocument(JSON.parse(contents) as unknown).commitGeneration ??
-          0
-        );
-      } catch {
-        return null;
-      }
-    }).catch((cause: unknown) => {
-      if (cause === UNREADABLE) operation = "decode";
-      throw cause;
-    });
+    const loaded = await loadGenerationalFile(file, describePersistedComposerDrafts).catch(
+      (cause: unknown) => {
+        if (cause === UNREADABLE) operation = "decode";
+        throw cause;
+      },
+    );
     committedGeneration = loaded.generation;
+    committedFileBase = loaded.base;
     if (loaded.contents === null) {
       return {
         drafts: {},
@@ -886,7 +903,7 @@ function persistenceError(operation: ComposerDraftPersistenceError["operation"],
 
 function commitStagedComposerState(staged: StagedGeneration): void {
   try {
-    staged.commit();
+    committedFileBase = staged.commit() ?? committedFileBase;
   } catch (cause) {
     throw persistenceError("write", cause);
   }
@@ -925,6 +942,7 @@ async function stagePersistedComposerState(
     const document = {
       schemaVersion: COMPOSER_DRAFTS_SCHEMA_VERSION,
       commitGeneration: generation,
+      commitBase: committedFileBase,
       drafts: nonEmptyDrafts,
       ...(Object.keys(handoffs).length > 0 ? { recoveryHandoffs: handoffs } : {}),
       ...(stickyModelSelection ? { stickyModelSelection } : {}),

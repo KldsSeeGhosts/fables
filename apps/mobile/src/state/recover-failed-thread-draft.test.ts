@@ -50,6 +50,9 @@ const disk = vi.hoisted(() => {
     get exists() {
       return files.has(this.uri);
     }
+    get size() {
+      return files.get(this.uri)?.length ?? null;
+    }
     create() {
       files.set(this.uri, "");
     }
@@ -147,6 +150,7 @@ import type { DraftComposerAttachment } from "../lib/composerImages";
 import { acknowledgeComposerNativeEvent } from "../native/composerEditorRevision";
 import { appAtomRegistry } from "./atom-registry";
 import { startComposerDraftOperation } from "./composerDraftOperations";
+import { writeFileAtomically } from "../lib/atomic-file";
 import { recoverFailedThreadDraft } from "./recover-failed-thread-draft";
 import { threadOutboxManager } from "./thread-outbox";
 import type { QueuedThreadMessage } from "./thread-outbox-model";
@@ -930,5 +934,147 @@ describe("failed-task recovery when the restored draft is sent or discarded earl
     expect(reloaded.drafts[targetKey]).toBeUndefined();
     expect(reloaded.drafts[sourceKey]?.text).toBe("Follow-up");
     expect(reloaded.handoffs).toEqual({});
+  });
+});
+
+describe("drafts file shared with older app versions and failing storage", () => {
+  const commitUri = (generation: number) => `${DRAFTS_DIRECTORY}/drafts.json.${generation}.commit`;
+
+  /** Recovers with the move over the drafts file failing, so the commit stays beside it. */
+  async function recoverLeavingCommit(message: QueuedThreadMessage) {
+    const { sourceKey, targetKey } = keysOf(message);
+    await seed({
+      [targetKey]: { text: message.text, attachments: [] },
+      [sourceKey]: { text: "Follow-up", attachments: [] },
+    });
+    const move = disk.File.prototype.moveSync;
+    const spy = vi.spyOn(disk.File.prototype, "moveSync").mockImplementation(function (
+      this: InstanceType<typeof disk.File>,
+      destination,
+      options,
+    ) {
+      if (destination.uri === DRAFTS_URI) throw new Error("rename failed");
+      return move.call(this, destination, options);
+    });
+    try {
+      expect(await recoverFailedThreadDraft(message)).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
+    const commits = [...disk.files.keys()].filter((uri) => uri.endsWith(".commit"));
+    expect(commits).toHaveLength(1);
+    return { sourceKey, targetKey, commit: commits[0]! };
+  }
+
+  it("keeps a newer write by an older app over a commit left from before the downgrade", async () => {
+    const message = failedMessage("downgrade");
+    const { sourceKey, targetKey, commit } = await recoverLeavingCommit(message);
+    const confirmed = disk.files.get(commit)!;
+    // Without a downgrade, the leftover commit is the newest copy.
+    const upgraded = await relaunch(new Map(disk.files));
+    expect(upgraded.drafts[targetKey]?.text).toBe(`${message.text}\n\nFollow-up`);
+
+    // An older build reads only drafts.json, still holding the source text, and saves an edit.
+    const legacy = JSON.stringify({
+      schemaVersion: 1,
+      drafts: { [sourceKey]: { text: "Edited after downgrade", attachments: [] } },
+    });
+    const downgraded = new Map(disk.files);
+    await inRelaunchedProcess(downgraded, async () => {
+      await writeFileAtomically(new disk.File(DRAFTS_URI) as never, legacy);
+      downgraded.clear();
+      for (const [uri, text] of disk.files) downgraded.set(uri, text);
+    });
+    expect(downgraded.has(commit)).toBe(true);
+
+    const reupgraded = await relaunch(downgraded, { drain: true });
+    expect(reupgraded.drafts[sourceKey]?.text).toBe("Edited after downgrade");
+    expect(reupgraded.drafts[targetKey]).toBeUndefined();
+    // The copy the older build never saw is kept beside it, and no later write removes it.
+    const preserved = commit.replace(/\.commit$/, ".preserved");
+    expect(reupgraded.files.get(preserved)).toBe(confirmed);
+    const later = await relaunch(reupgraded.files, { edit: [sourceKey, "Edited again"] });
+    expect(later.files.get(preserved)).toBe(confirmed);
+    expect((await relaunch(later.files)).drafts[sourceKey]?.text).toBe("Edited again");
+  });
+
+  it("keeps the only confirmed copy through a failed read and loads it on retry", async () => {
+    const message = failedMessage("transient-read");
+    const { targetKey } = keysOf(message);
+    await seed({ [targetKey]: { text: message.text, attachments: [] } });
+    const confirmed = disk.files.get(DRAFTS_URI)!;
+    const generation = (JSON.parse(confirmed) as { commitGeneration: number }).commitGeneration;
+    const files = new Map([[commitUri(generation), confirmed]]);
+    await inRelaunchedProcess(files, async (fresh) => {
+      const text = disk.File.prototype.text;
+      const failRead = vi
+        .spyOn(disk.File.prototype, "text")
+        .mockImplementationOnce(() => Promise.reject(new Error("temporary I/O error")));
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        await expect(fresh.waitForComposerDraftsLoaded()).rejects.toThrow("read failed");
+      } finally {
+        failRead.mockRestore();
+        warn.mockRestore();
+      }
+      expect(disk.File.prototype.text).toBe(text);
+      expect([...disk.files.entries()]).toEqual([[commitUri(generation), confirmed]]);
+      await fresh.waitForComposerDraftsLoaded();
+      expect(fresh.getComposerDraftSnapshot(targetKey).text).toBe(message.text);
+    });
+  });
+
+  it("treats an Android copy whose source could not be deleted as committed", async () => {
+    const message = failedMessage("android-copy-delete");
+    const { sourceKey, targetKey } = keysOf(message);
+    await seed({
+      [targetKey]: { text: message.text, attachments: [] },
+      [sourceKey]: { text: "Follow-up", attachments: [] },
+    });
+    const move = vi.spyOn(disk.File.prototype, "moveSync").mockImplementationOnce(function (
+      this: InstanceType<typeof disk.File>,
+      destination,
+    ) {
+      disk.files.set(destination.uri, disk.files.get(this.uri)!);
+      throw new Error("Failed to delete source after move");
+    });
+    try {
+      expect(await recoverFailedThreadDraft(message)).toBe(true);
+    } finally {
+      move.mockRestore();
+    }
+    // The failed screen's editor still mirrors the moved text, but the source draft is empty.
+    expect(appAtomRegistry.get(composerDrafts.composerDraftsAtom)[sourceKey]).toBeUndefined();
+    expect(composerDrafts.getComposerDraftSnapshot(targetKey).text).toBe(
+      `${message.text}\n\nFollow-up`,
+    );
+    expect([...disk.files.keys()]).toEqual([DRAFTS_URI]);
+    const reloaded = await relaunch(new Map(disk.files));
+    expect(reloaded.drafts[targetKey]?.text).toBe(`${message.text}\n\nFollow-up`);
+    expect(reloaded.drafts[sourceKey]).toBeUndefined();
+  });
+
+  it("reports a cut-short Android copy as failed and leaves nothing of it to load", async () => {
+    const message = failedMessage("android-torn-copy");
+    const { sourceKey, targetKey } = keysOf(message);
+    await seed({
+      [targetKey]: { text: message.text, attachments: [] },
+      [sourceKey]: { text: "Follow-up", attachments: [] },
+    });
+    const before = disk.files.get(DRAFTS_URI);
+    const move = vi.spyOn(disk.File.prototype, "moveSync").mockImplementationOnce(function (
+      this: InstanceType<typeof disk.File>,
+      destination,
+    ) {
+      disk.files.set(destination.uri, disk.files.get(this.uri)!.slice(0, 10));
+      throw new Error("No space left on device");
+    });
+    try {
+      await expect(recoverFailedThreadDraft(message)).rejects.toThrow("operation write failed");
+    } finally {
+      move.mockRestore();
+    }
+    expect(composerDrafts.getComposerDraftSnapshot(sourceKey).text).toBe("Follow-up");
+    expect([...disk.files.entries()]).toEqual([[DRAFTS_URI, before]]);
   });
 });
