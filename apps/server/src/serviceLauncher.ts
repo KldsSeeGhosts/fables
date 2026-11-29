@@ -420,11 +420,22 @@ const CLONED_BACKUP_HEADROOM_FRACTION = 0.1;
 // While the online backup holds its snapshot, the live WAL and its copy can each reach the server's 128 MiB gate.
 const ONLINE_BACKUP_WAL_HEADROOM_BYTES = 2 * 128 * 1024 ** 2;
 
+// SQLite keeps -wal and -shm beside the resolved database file, not beside a symlink to it.
+async function databaseFilePaths(
+  dbPath: string,
+): Promise<
+  ReadonlyArray<{ readonly suffix: (typeof DB_FILE_SUFFIXES)[number]; readonly path: string }>
+> {
+  const canonicalPath = await NodeFSP.realpath(dbPath);
+  return DB_FILE_SUFFIXES.map((suffix) => ({ suffix, path: `${canonicalPath}${suffix}` }));
+}
+
 async function statDatabaseFiles(dbPath: string): Promise<ReadonlyArray<NodeFS.Stats>> {
   const stats: Array<NodeFS.Stats> = [];
-  for (const suffix of DB_FILE_SUFFIXES) {
-    const stat = await NodeFSP.stat(`${dbPath}${suffix}`).catch((cause: unknown) => {
-      if (suffix !== "" && (cause as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+  for (const file of await databaseFilePaths(dbPath)) {
+    const stat = await NodeFSP.stat(file.path).catch((cause: unknown) => {
+      if (file.suffix !== "" && (cause as NodeJS.ErrnoException).code === "ENOENT")
+        return undefined;
       throw cause;
     });
     if (stat !== undefined) stats.push(stat);
@@ -450,10 +461,9 @@ async function backupCanClone(dbPath: string, backupRoot: string): Promise<boole
   if (platform !== "linux") return false;
   const probe = NodePath.join(backupRoot, `.clone-probe-${NodeCrypto.randomUUID()}`);
   try {
-    for (const suffix of DB_FILE_SUFFIXES) {
-      const source = `${dbPath}${suffix}`;
-      if (suffix !== "" && !(await pathExists(source))) continue;
-      if (!(await runCp(["--reflink=always", source, `${probe}${suffix}`]))) return false;
+    for (const file of await databaseFilePaths(dbPath)) {
+      if (file.suffix !== "" && !(await pathExists(file.path))) continue;
+      if (!(await runCp(["--reflink=always", file.path, `${probe}${file.suffix}`]))) return false;
     }
     return true;
   } finally {
@@ -602,12 +612,11 @@ async function backupDatabaseOnce(
   await NodeFSP.rm(stagingDir, { recursive: true, force: true });
   await NodeFSP.mkdir(stagingDir, { recursive: true, mode: 0o700 });
   try {
-    for (const suffix of DB_FILE_SUFFIXES) {
+    for (const file of await databaseFilePaths(pending.dbPath)) {
       signal.throwIfAborted();
-      const source = `${pending.dbPath}${suffix}`;
-      if (suffix !== "" && !(await pathExists(source))) continue;
-      const destination = databaseBackupFile(stagingDir, suffix);
-      await copyDatabaseFile(source, destination, signal);
+      if (file.suffix !== "" && !(await pathExists(file.path))) continue;
+      const destination = databaseBackupFile(stagingDir, file.suffix);
+      await copyDatabaseFile(file.path, destination, signal);
       await syncFile(destination);
     }
     await NodeFSP.rename(stagingDir, backupDir);
