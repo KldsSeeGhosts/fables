@@ -1,3 +1,4 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it, vi } from "@effect/vitest";
 import {
   CaptainId,
@@ -15,7 +16,9 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -55,7 +58,18 @@ const input = {
   interactionMode: "default",
 } satisfies CaptainCreateInput;
 
-const fixture = ({ scratchUnavailable = false } = {}) => {
+type TestDatabase = Layer.Layer<
+  SqlClient.SqlClient,
+  Layer.Error<ReturnType<typeof Sqlite.layerFromPath>>
+>;
+
+const fixture = ({
+  scratchUnavailable = false,
+  database = Sqlite.layerMemory,
+}: {
+  readonly scratchUnavailable?: boolean;
+  readonly database?: TestDatabase;
+} = {}) => {
   const launches = new Map<ThreadId, ThreadLaunchInput>();
   const shellOverrides = new Map<ThreadId, Partial<OrchestrationV2ThreadShell>>();
   const runOverrides = new Map<
@@ -130,7 +144,7 @@ const fixture = ({ scratchUnavailable = false } = {}) => {
   );
   const layer = CaptainService.layer.pipe(
     Layer.provideMerge(dependencies),
-    Layer.provideMerge(Sqlite.layerMemory),
+    Layer.provideMerge(database),
   );
   return {
     layer,
@@ -684,8 +698,156 @@ it.effect("writes a reset handoff and still resets when the handoff write fails"
       });
       assert.notEqual(reset.primaryThreadId, blocked.primaryThreadId);
       assert.equal((yield* store.document(reset, "NOTES.md")).content, "");
+      const pending = (yield* store.snapshot({ captainId: blocked.id })).handoffRecoveries;
+      assert.lengthOf(pending, 1);
+      assert.include(pending[0], {
+        state: "failed",
+        failureCode: "write_failed",
+        previousThreadId: blocked.primaryThreadId,
+        primaryThreadId: reset.primaryThreadId,
+        reason: "manual",
+      });
+      const [typed] = yield* sql<{ readonly factsJson: string | null }>`
+        SELECT facts_json AS factsJson FROM captain_handoffs
+        WHERE captain_id = ${blocked.id} AND primary_thread_id = ${reset.primaryThreadId}
+      `;
+      assert.isString(typed?.factsJson);
+      assert.include(typed?.factsJson, '"resetReason":"manual"');
+
+      yield* sql`DROP TRIGGER fail_captain_document_insert`;
+      const retried = yield* service.resetConversation({
+        captainId: blocked.id,
+        expectedThreadId: blocked.primaryThreadId,
+      });
+      assert.equal(retried.primaryThreadId, reset.primaryThreadId);
+      assert.deepEqual(retried.earlierThreadIds, reset.earlierThreadIds);
+      assert.deepEqual((yield* store.snapshot({ captainId: blocked.id })).handoffRecoveries, []);
+      assert.include(
+        (yield* store.document(reset, "NOTES.md")).content,
+        "## Handoff from the previous conversation",
+      );
     }).pipe(Effect.provide(f.layer));
   }),
+);
+
+it.effect("keeps continuity visible when full NOTES cannot hold a reset handoff", () =>
+  Effect.gen(function* () {
+    const f = fixture();
+    yield* Effect.gen(function* () {
+      const service = yield* CaptainService.CaptainService;
+      const store = yield* CaptainStore.CaptainStore;
+      const sql = yield* SqlClient.SqlClient;
+      const captain = yield* service.create(input);
+      const full = yield* service.updateDocument({
+        captainId: captain.id,
+        name: "NOTES.md",
+        content: "x".repeat(CaptainHandoff.CAPTAIN_DOCUMENT_MAX_LENGTH),
+        expectedRevision: 0,
+      });
+      const resetInput = {
+        captainId: captain.id,
+        expectedThreadId: captain.primaryThreadId,
+        reason: "threshold" as const,
+      };
+
+      const reset = yield* service.resetConversation(resetInput);
+
+      const notes = yield* store.document(reset, "NOTES.md");
+      assert.equal(notes.content, full.content);
+      assert.equal(notes.revision, full.revision);
+      const [pending] = (yield* store.snapshot({ captainId: captain.id })).handoffRecoveries;
+      assert.include(pending, {
+        state: "failed",
+        failureCode: "notes_full",
+        previousThreadId: captain.primaryThreadId,
+        primaryThreadId: reset.primaryThreadId,
+        reason: "threshold",
+        regenerationRequired: false,
+      });
+      const [typed] = yield* sql<{ readonly factsJson: string | null }>`
+        SELECT facts_json AS factsJson FROM captain_handoffs
+        WHERE captain_id = ${captain.id} AND primary_thread_id = ${reset.primaryThreadId}
+      `;
+      assert.isString(typed?.factsJson);
+      assert.include(typed?.factsJson, '"resetReason":"threshold"');
+
+      const room = yield* service.updateDocument({
+        captainId: captain.id,
+        name: "NOTES.md",
+        content: "Make room for recovery.",
+        expectedRevision: full.revision,
+      });
+      const retried = yield* service.resetConversation(resetInput);
+      assert.equal(retried.primaryThreadId, reset.primaryThreadId);
+      assert.deepEqual((yield* store.snapshot({ captainId: captain.id })).handoffRecoveries, []);
+      const recovered = yield* store.document(reset, "NOTES.md");
+      assert.isAbove(recovered.revision, room.revision);
+      assert.include(recovered.content, "## Handoff from the previous conversation");
+      assert.include(recovered.content, "Make room for recovery.");
+    }).pipe(Effect.provide(f.layer));
+  }),
+);
+
+it.effect("reconciles the same reset handoff after a restart before its presentation receipt", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const directory = yield* fs.makeTempDirectoryScoped({ prefix: "captain-handoff-restart-" });
+    const database = () =>
+      Sqlite.layerFromPath(path.join(directory, "statev2.sqlite")).pipe(
+        Layer.provide(NodeServices.layer),
+      );
+    const first = fixture({ database: database() });
+    const resetInput = yield* Effect.gen(function* () {
+      const service = yield* CaptainService.CaptainService;
+      const store = yield* CaptainStore.CaptainStore;
+      const sql = yield* SqlClient.SqlClient;
+      const captain = yield* service.create(input);
+      yield* sql`
+        INSERT INTO orchestration_v2_projection_messages (
+          message_id, thread_id, role, streaming, created_at, updated_at, payload_json
+        ) VALUES ('restart-user', ${captain.primaryThreadId}, 'user', 0,
+          '2026-11-24T09:05:00.000Z', '2026-11-24T09:05:00.000Z',
+          ${JSON.stringify({ text: "Remember this reset objective" })})
+      `;
+      yield* sql`
+        CREATE TRIGGER fail_restart_handoff_insert BEFORE INSERT ON captain_documents
+        BEGIN SELECT RAISE(ABORT, 'Cannot write notes yet.'); END
+      `;
+      const reset = yield* service.resetConversation({
+        captainId: captain.id,
+        expectedThreadId: captain.primaryThreadId,
+      });
+      assert.notEqual(reset.primaryThreadId, captain.primaryThreadId);
+      assert.equal((yield* store.document(reset, "NOTES.md")).content, "");
+      assert.lengthOf((yield* store.snapshot({ captainId: captain.id })).handoffRecoveries, 1);
+      yield* sql`DROP TRIGGER fail_restart_handoff_insert`;
+      return {
+        captainId: captain.id,
+        expectedThreadId: captain.primaryThreadId,
+        primaryThreadId: reset.primaryThreadId,
+      } as const;
+    }).pipe(Effect.provide(first.layer));
+
+    const second = fixture({ database: database() });
+    yield* Effect.gen(function* () {
+      const service = yield* CaptainService.CaptainService;
+      const store = yield* CaptainStore.CaptainStore;
+      const retried = yield* service.resetConversation({
+        captainId: resetInput.captainId,
+        expectedThreadId: resetInput.expectedThreadId,
+      });
+      assert.equal(retried.primaryThreadId, resetInput.primaryThreadId);
+      assert.deepEqual(retried.earlierThreadIds, [resetInput.expectedThreadId]);
+      assert.deepEqual(
+        (yield* store.snapshot({ captainId: resetInput.captainId })).handoffRecoveries,
+        [],
+      );
+      const notes = yield* store.document(retried, "NOTES.md");
+      assert.include(notes.content, "## Handoff from the previous conversation");
+      assert.include(notes.content, "Remember this reset objective");
+    }).pipe(Effect.provide(second.layer));
+  }).pipe(Effect.provide(NodeServices.layer)),
 );
 
 it.effect("retries one stale NOTES.md revision when writing a handoff", () =>
