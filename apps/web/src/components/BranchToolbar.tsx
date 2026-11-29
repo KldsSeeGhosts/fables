@@ -36,6 +36,7 @@ import {
 import { flushSync } from "react-dom";
 
 import { useComposerDraftStore, type DraftId } from "../composerDraftStore";
+import { EnvironmentLifetimeBadge, useEnvironmentLifetime } from "./EnvironmentLifetimeBadge";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import { useProject, useServerConfigs, useThreadShellsForProjectRefs } from "../state/entities";
 import {
@@ -445,6 +446,7 @@ const MachineMenu = memo(function MachineMenu({
     (env) => env.environmentId === environmentId,
   );
   const environmentLabel = autoEnvironmentLabel ?? activeEnvironment?.label ?? environmentId;
+  const lifetime = useEnvironmentLifetime(environmentId);
   const canPickEnvironment = (showEnvironmentPicker && !envLocked) || addTargets.length > 0;
   const icon = autoEnvironmentLabel ? (
     <ScaleIcon aria-hidden className="size-3 shrink-0" />
@@ -459,6 +461,9 @@ const MachineMenu = memo(function MachineMenu({
       {environmentUnavailable
         ? gt("{environment} (offline)", { environment: environmentLabel })
         : environmentLabel}
+      {lifetime !== null && !autoEnvironmentLabel ? (
+        <span className="block max-w-64 text-muted-foreground">{lifetime.description}</span>
+      ) : null}
     </TooltipPopup>
   );
 
@@ -555,6 +560,7 @@ const MachineMenu = memo(function MachineMenu({
                     className="size-4 shrink-0 text-muted-foreground"
                   />
                   <span className="min-w-0 flex-1 truncate">{env.label}</span>
+                  <EnvironmentLifetimeBadge environmentId={env.environmentId} />
                   {env.isPrimary ? null : connectedEnvironmentIds.includes(env.environmentId) ? (
                     <Badge variant="success">
                       <T>Online</T>
@@ -951,6 +957,7 @@ const RunContextSelector = memo(function RunContextSelector({
                     <span className="flex min-w-0 items-center gap-1.5">
                       <EnvironmentMachineIcon kind={env.machine} className="size-3" />
                       <span className="min-w-0 truncate">{env.label}</span>
+                      <EnvironmentLifetimeBadge environmentId={env.environmentId} />
                     </span>
                   </MenuRadioItem>
                 ))}

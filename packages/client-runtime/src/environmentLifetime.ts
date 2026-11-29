@@ -1,0 +1,74 @@
+import type { ExecutionEnvironmentDescriptor } from "@t3tools/contracts";
+import { mFallback, msg } from "gt-i18n";
+import type { MFunctionType } from "gt-i18n/types";
+
+export interface EnvironmentLifetimeCopy {
+  /** A one- or two-word badge. */
+  readonly label: string;
+  /** Where the server runs and what stops it. */
+  readonly description: string;
+}
+
+function platformName(platform: ExecutionEnvironmentDescriptor["platform"]): string | null {
+  const os =
+    platform.os === "darwin"
+      ? "macOS"
+      : platform.os === "linux"
+        ? "Linux"
+        : platform.os === "windows"
+          ? "Windows"
+          : null;
+  if (os === null) return null;
+  return platform.arch === "other" ? os : `${os} ${platform.arch}`;
+}
+
+/** Null for servers older than the lifetime field, which say nothing about it. */
+export function environmentLifetimeCopy(
+  descriptor: Pick<ExecutionEnvironmentDescriptor, "executionLifetime" | "platform"> | null,
+  resolve: MFunctionType = mFallback,
+): EnvironmentLifetimeCopy | null {
+  const lifetime = descriptor?.executionLifetime;
+  if (descriptor === null || lifetime === undefined) return null;
+  const platform = platformName(descriptor.platform) ?? resolve(msg("an unknown system"));
+  switch (lifetime) {
+    case "boot-service":
+      return {
+        label: resolve(msg("Persistent", { $context: "server lifetime badge" })),
+        description: resolve(
+          msg(
+            "Runs as a service on {platform}. It keeps running when this device disconnects and restarts with the machine.",
+            { platform },
+          ),
+        ),
+      };
+    case "ssh-client":
+      return {
+        label: resolve(msg("Client-owned", { $context: "server lifetime badge" })),
+        description: resolve(
+          msg(
+            "A desktop started this server on {platform} over SSH. It stops when that desktop disconnects.",
+            { platform },
+          ),
+        ),
+      };
+    case "desktop-app":
+      return {
+        label: resolve(msg("Desktop app", { $context: "server lifetime badge" })),
+        description: resolve(
+          msg("Runs inside the desktop app on {platform}. It stops when that app quits.", {
+            platform,
+          }),
+        ),
+      };
+    case "standalone":
+      return {
+        label: resolve(msg("Manual", { $context: "server lifetime badge" })),
+        description: resolve(
+          msg(
+            "Started by hand on {platform}. It keeps running when this device disconnects, but nothing restarts it.",
+            { platform },
+          ),
+        ),
+      };
+  }
+}

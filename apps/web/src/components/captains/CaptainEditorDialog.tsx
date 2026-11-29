@@ -18,9 +18,11 @@ import { useId, useState } from "react";
 import { useDuetShell } from "../../hooks/useDuetShell";
 import { resolveProjectDefaultProviderModelSelection } from "../../providerInstances";
 import { useProjects } from "../../state/entities";
+import { usePrimaryEnvironmentId } from "../../state/environments";
 import { randomUUID } from "../../lib/utils";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { EnvironmentLifetimeNote } from "../EnvironmentLifetimeBadge";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -77,6 +79,7 @@ export function CaptainEditorDialog({
 }) {
   const gt = useGT();
   const isDuet = useDuetShell();
+  const primaryEnvironmentId = usePrimaryEnvironmentId();
   const fieldId = useId();
   const [environmentId, setEnvironmentId] = useState(destination.id);
   const [captainId] = useState(() => CaptainId.make(randomUUID()));
@@ -178,6 +181,8 @@ export function CaptainEditorDialog({
 
   const showEnvironment =
     captain === undefined && destinations !== undefined && destinations.length > 1;
+  const showLifetime =
+    captain === undefined && (showEnvironment || environmentId !== primaryEnvironmentId);
 
   return (
     <Dialog
@@ -253,7 +258,10 @@ export function CaptainEditorDialog({
                       ))}
                     </SelectPopup>
                   </Select>
+                  <EnvironmentLifetimeNote environmentId={environmentId} />
                 </div>
+              ) : showLifetime ? (
+                <EnvironmentLifetimeNote environmentId={environmentId} />
               ) : null}
               <div className="flex items-start gap-3">
                 <div className="flex size-16 shrink-0 items-center justify-center">
