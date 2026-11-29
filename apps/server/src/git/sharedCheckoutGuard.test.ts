@@ -164,4 +164,36 @@ describe("assertCheckoutIdle", () => {
       ),
     ),
   );
+
+  it.effect("refuses a switch while a Windows nested project is working", () =>
+    Effect.gen(function* () {
+      const busy = thread("nested Windows running", { projectId: nestedProjectId });
+      const result = yield* assertCheckoutIdle("test", "C:\\repo").pipe(
+        Effect.result,
+        Effect.provide(
+          Layer.mergeAll(
+            Layer.mock(GitWorkflowService.GitWorkflowService)({
+              repositoryRoot: () => Effect.succeed("C:/repo"),
+            }),
+            Layer.mock(ProjectService.ProjectService)({
+              snapshot: Effect.succeed({
+                projects: [
+                  { id: projectId, workspaceRoot: "C:\\repo" },
+                  { id: nestedProjectId, workspaceRoot: "C:\\repo\\packages\\app" },
+                ],
+              } as never),
+            }),
+            Layer.mock(ThreadManagementService.ThreadManagementService)({
+              getShellSnapshot: (options) =>
+                Effect.succeed({
+                  threads: options?.projectId === nestedProjectId ? [busy] : [],
+                  archivedThreads: [],
+                } as never),
+            }),
+          ),
+        ),
+      );
+      expect(result._tag).toBe("Failure");
+    }),
+  );
 });
