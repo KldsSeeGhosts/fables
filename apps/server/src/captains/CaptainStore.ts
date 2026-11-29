@@ -245,10 +245,11 @@ export const commitChorusRoute = Effect.fn("CaptainStore.commitChorusRoute")(fun
   const inserted = yield* route.source === "linked"
     ? sql`
       INSERT INTO chorus_incoming_routes (
-        receipt_message_id, sender_session_id, message_id, run_id, thread_id, delivery_key
+        receipt_message_id, sender_session_id, message_id, run_id, thread_id, delivery_key,
+        source_environment_id, source_thread_id
       )
       SELECT m.message_id, ${route.senderSessionId}, m.message_id, r.run_id, r.thread_id,
-        ${route.deliveryKey ?? null}
+        ${route.deliveryKey ?? null}, ${route.sender.environmentId}, ${route.sender.threadId}
       FROM orchestration_v2_projection_messages AS m
       JOIN orchestration_v2_projection_runs AS r ON r.run_id = m.run_id
       JOIN captains AS destination ON destination.id = ${route.duetId}
@@ -668,6 +669,7 @@ const make = Effect.gen(function* () {
       readonly environmentId: EnvironmentId;
       readonly duetId: CaptainId;
       readonly requestId: string;
+      readonly expectedMessageId: MessageId;
       readonly retryRequestId: string | undefined;
       readonly clientRequestId: string | undefined;
       readonly retryKey: string | null;
@@ -740,9 +742,10 @@ const make = Effect.gen(function* () {
       yield* sql`
         INSERT INTO chorus_delivery_intents (
           request_id, source_captain_id, source_thread_id, source_environment_id, environment_id, duet_id,
-          retry_key, fingerprint, sent_at
+          retry_key, fingerprint, sent_at, expected_message_id
         ) VALUES (${input.requestId}, ${input.sourceCaptainId}, ${input.sourceThreadId}, ${input.sourceEnvironmentId},
-          ${input.environmentId}, ${input.duetId}, ${input.retryKey}, ${input.fingerprint}, ${sentAt})
+          ${input.environmentId}, ${input.duetId}, ${input.retryKey}, ${input.fingerprint}, ${sentAt},
+          ${input.expectedMessageId})
       `;
       return yield* readChorusDeliveryIntent(input.requestId);
     },

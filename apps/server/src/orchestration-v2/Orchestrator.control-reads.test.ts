@@ -269,7 +269,7 @@ it.effect.each(
 );
 
 it.effect(
-  "records approval feedback and targets only its runtime request without dispatching a parent turn",
+  "records approval feedback once when two clients answer and one replays, without waking the parent",
   () =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -333,7 +333,6 @@ it.effect(
           },
         });
       }
-      const commandId = CommandId.make("respond:approval-feedback");
       const feedback = "Run it in a safer manner.";
       for (const [index, invalid] of [
         { requestId: RuntimeRequestId.make("other"), decision: "decline" as const, feedback },
@@ -352,14 +351,28 @@ it.effect(
         assert.isTrue(Result.isFailure(rejected));
         assert.deepEqual(yield* outbox.listByCommandId(rejectedId), []);
       }
-      yield* orchestrator.dispatch({
-        type: "runtime-request.respond",
-        commandId,
+      const response = {
+        type: "runtime-request.respond" as const,
         threadId,
         requestId: RuntimeRequestId.make("child"),
-        decision: "decline",
+        decision: "decline" as const,
         feedback,
-      });
+      };
+      const commands = ["client-a", "client-b"].map((id) => ({
+        ...response,
+        commandId: CommandId.make(`respond:approval-feedback:${id}`),
+      }));
+      const replies = yield* Effect.forEach(
+        commands,
+        (command) => orchestrator.dispatch(command).pipe(Effect.result),
+        { concurrency: "unbounded" },
+      );
+      assert.lengthOf(replies.filter(Result.isSuccess), 1);
+      const winner = replies.findIndex(Result.isSuccess);
+      const first = replies[winner]!;
+      assert.isTrue(Result.isSuccess(first));
+      const replay = yield* orchestrator.dispatch(commands[winner]!);
+      if (Result.isSuccess(first)) assert.equal(replay.sequence, first.success.sequence);
       const projection = yield* projections.getThreadProjection(threadId);
       assert.equal(
         projection.runtimeRequests.find((request) => request.id === "child")?.feedback,
@@ -371,6 +384,10 @@ it.effect(
       );
       assert.equal(projection.messages.at(-1)?.text, feedback);
       const feedbackMessageId = MessageId.make("approval-feedback:child");
+      assert.lengthOf(
+        projection.messages.filter(({ id }) => id === feedbackMessageId),
+        1,
+      );
       assert.ok(
         projection.visibleTurnItems.some(
           ({ item }) =>
@@ -389,8 +406,11 @@ it.effect(
         ),
       );
       assert.equal(projection.runs.length, 0);
+      const delivery = yield* Effect.forEach(commands, ({ commandId }) =>
+        outbox.listByCommandId(commandId),
+      );
       assert.deepEqual(
-        (yield* outbox.listByCommandId(commandId)).map((effect) => effect.request),
+        delivery.flat().map((effect) => effect.request),
         [
           {
             type: "runtime-request.respond",

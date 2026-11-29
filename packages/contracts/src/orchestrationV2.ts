@@ -908,6 +908,15 @@ export const OrchestrationV2RunAttempt = Schema.Struct({
   startedModes: Schema.optional(
     Schema.Struct({ runtimeMode: RuntimeMode, interactionMode: ProviderInteractionMode }),
   ),
+  assignmentStart: Schema.optionalKey(
+    Schema.Struct({
+      permissions: Schema.Struct({
+        runtimeMode: RuntimeMode,
+        interactionMode: ProviderInteractionMode,
+      }),
+      workspace: Schema.Struct({ path: Schema.String, baseCommit: Schema.NullOr(Schema.String) }),
+    }),
+  ),
 });
 export type OrchestrationV2RunAttempt = typeof OrchestrationV2RunAttempt.Type;
 

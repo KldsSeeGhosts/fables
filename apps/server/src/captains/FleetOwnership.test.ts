@@ -255,7 +255,9 @@ it.effect(
       }
       const runs = sql`SELECT * FROM orchestration_v2_projection_runs ORDER BY ordinal`;
       const before = yield* runs;
-      assert.deepEqual(yield* runMigrations(), [[135, "FleetProjectOwnership"]]);
+      assert.deepEqual(yield* runMigrations({ toMigrationInclusive: 135 }), [
+        [135, "FleetProjectOwnership"],
+      ]);
       yield* store.reconcileFleetProjects(here);
       assert.deepEqual(yield* runs, before);
       assert.deepInclude(yield* store.requireCaptain(profile.id), profile);

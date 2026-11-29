@@ -8,6 +8,7 @@ import {
   NonNegativeInt,
   ProjectId,
   RunId,
+  RunAttemptId,
   RuntimeRequestId,
   ThreadId,
   TrimmedNonEmptyString,
@@ -16,6 +17,7 @@ import { ModelSelection } from "./modelSelection.ts";
 import {
   OrchestrationV2CreationSource,
   OrchestrationV2PendingRuntimeRequestSummary,
+  OrchestrationV2RunAttempt,
   OrchestrationV2ShellThreadStatus,
   OrchestrationV2Subagent,
 } from "./orchestrationV2.ts";
@@ -247,6 +249,7 @@ export const CaptainSnapshot = Schema.Struct({
   // Absent from servers before explicit fleet ownership.
   fleetProjects: ForwardCompatibleOptional(Schema.Array(FleetProjectRecord)),
   fleetEnvironments: ForwardCompatibleOptional(Schema.Array(FleetEnvironmentCapabilities)),
+  assignmentTracking: ForwardCompatibleOptional(Schema.Literal(true)),
 });
 export type CaptainSnapshot = typeof CaptainSnapshot.Type;
 
@@ -334,10 +337,12 @@ export type CaptainAssignmentResultRecord = typeof CaptainAssignmentResultRecord
 export const CaptainAssignmentExecutionInput = Schema.Struct({
   threadId: ThreadId,
   runId: RunId,
+  attemptId: Schema.optionalKey(RunAttemptId),
 });
 export type CaptainAssignmentExecutionInput = typeof CaptainAssignmentExecutionInput.Type;
 export const CaptainAssignmentRecordInput = Schema.Struct({
-  ...CaptainAssignmentExecutionInput.fields,
+  threadId: ThreadId,
+  runId: RunId,
   expectedRevision: NonNegativeInt,
   change: Schema.Union([
     Schema.Struct({ kind: Schema.Literal("produce"), result: AssignmentResult }),
@@ -358,6 +363,23 @@ const AssignmentExecutionState = Schema.Literals([
 ]);
 const AssignmentSettlement = Schema.Literals(["none", "result_produced", "reviewed", "integrated"]);
 
+const AssignmentAttempt = Schema.Struct({
+  id: RunAttemptId,
+  providerInstanceId: ProviderInstanceId,
+  status: OrchestrationV2RunAttempt.fields.status,
+  startedAt: Schema.NullOr(IsoDateTime),
+  completedAt: Schema.NullOr(IsoDateTime),
+  permissions: Schema.NullOr(
+    Schema.Struct({ runtimeMode: RuntimeMode, interactionMode: ProviderInteractionMode }),
+  ),
+  workspace: Schema.NullOr(
+    Schema.Struct({
+      path: Schema.String,
+      baseCommit: Schema.NullOr(AssignmentCommit),
+    }),
+  ),
+});
+
 export const CaptainAssignmentExecution = Schema.Struct({
   projectId: ProjectId,
   providerInstanceId: ProviderInstanceId,
@@ -365,22 +387,7 @@ export const CaptainAssignmentExecution = Schema.Struct({
   requestedAt: IsoDateTime,
   startedAt: Schema.NullOr(IsoDateTime),
   completedAt: Schema.NullOr(IsoDateTime),
-  attempt: Schema.NullOr(
-    Schema.Struct({
-      id: Schema.String,
-      startedAt: Schema.NullOr(IsoDateTime),
-      completedAt: Schema.NullOr(IsoDateTime),
-      permissions: Schema.NullOr(
-        Schema.Struct({ runtimeMode: RuntimeMode, interactionMode: ProviderInteractionMode }),
-      ),
-      workspace: Schema.NullOr(
-        Schema.Struct({
-          path: Schema.String,
-          baseCommit: Schema.NullOr(AssignmentCommit),
-        }),
-      ),
-    }),
-  ),
+  attempt: Schema.NullOr(AssignmentAttempt),
   record: Schema.NullOr(CaptainAssignmentResultRecord),
 });
 export type CaptainAssignmentExecution = typeof CaptainAssignmentExecution.Type;
@@ -388,7 +395,10 @@ export type CaptainAssignmentExecution = typeof CaptainAssignmentExecution.Type;
 export const CaptainAssignmentSummary = Schema.Struct({
   id: Schema.String,
   captainId: CaptainId,
+  ownerEnvironmentId: EnvironmentId,
   sourceThreadId: Schema.NullOr(ThreadId),
+  receiptKey: Schema.NullOr(Schema.String),
+  destinationProjection: Schema.Boolean,
   environmentId: EnvironmentId,
   threadId: Schema.NullOr(ThreadId),
   runId: Schema.NullOr(RunId),

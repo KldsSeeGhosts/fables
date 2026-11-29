@@ -90,6 +90,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.captainsDelete]: AuthOrchestrationOperateScope,
   [WS_METHODS.captainsResetConversation]: AuthOrchestrationOperateScope,
   [WS_METHODS.captainsResolveHandoff]: AuthOrchestrationOperateScope,
+  [WS_METHODS.captainsRecordAssignmentResult]: AuthOrchestrationOperateScope,
   [WS_METHODS.captainsUpdateDocument]: AuthOrchestrationOperateScope,
   [WS_METHODS.captainsUpsertMemory]: AuthOrchestrationOperateScope,
   [WS_METHODS.captainsDeleteMemory]: AuthOrchestrationOperateScope,

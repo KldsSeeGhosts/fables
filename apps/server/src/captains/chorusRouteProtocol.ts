@@ -116,7 +116,7 @@ export const hashRouteIdentity = (crypto: Digest.Digest["Service"], parts: Reado
 // Keep the random request ID out of message IDs, which other peers can read.
 export const incomingRouteKey = (
   crypto: Digest.Digest["Service"],
-  sender: OrchestrationV2LinkedSender,
+  sender: Pick<OrchestrationV2LinkedSender, "environmentId" | "threadId">,
   id: string,
 ) =>
   hashRouteIdentity(crypto, [
@@ -124,3 +124,6 @@ export const incomingRouteKey = (
     sender.threadId.slice(0, sender.threadId.lastIndexOf(":")),
     id,
   ]);
+
+export const durableRouteMessageId = (deliveryKey: string) =>
+  MessageId.make(`message:mcp:chorus-delivery:duet-send:${deliveryKey}`);

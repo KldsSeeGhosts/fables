@@ -112,18 +112,20 @@ describe("runMigrations", () => {
       const upgradedHistory = yield* Effect.gen(function* () {
         const executed = yield* runMigrations();
         assert.deepEqual(
-          executed.filter(([id]) => id >= 131 && id <= 134),
+          executed.filter(([id]) => id >= 131),
           [
             [131, "ActiveWorkspaceRunIndex"],
             [132, "CaptainScratchLineage"],
             [133, "DuetSoloAcceptance"],
             [134, "CaptainHandoffs"],
+            [135, "FleetProjectOwnership"],
+            [136, "CaptainAssignmentResults"],
           ],
         );
         const sql = yield* SqlClient.SqlClient;
         const currentHistory = yield* history;
         assert.deepEqual(
-          currentHistory.filter(([id]) => id >= 128 && id <= 134),
+          currentHistory.filter(([id]) => id >= 128),
           [
             [128, "PeerLinkChorusHome"],
             [130, "ChorusDeliveryIntents"],
@@ -131,6 +133,8 @@ describe("runMigrations", () => {
             [132, "CaptainScratchLineage"],
             [133, "DuetSoloAcceptance"],
             [134, "CaptainHandoffs"],
+            [135, "FleetProjectOwnership"],
+            [136, "CaptainAssignmentResults"],
           ],
         );
 
