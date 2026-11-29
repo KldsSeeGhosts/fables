@@ -9,7 +9,11 @@ import {
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
 import { ModelSelection } from "./modelSelection.ts";
-import { OrchestrationV2CreationSource } from "./orchestrationV2.ts";
+import {
+  OrchestrationV2CreationSource,
+  OrchestrationV2PendingRuntimeRequestSummary,
+  OrchestrationV2ShellThreadStatus,
+} from "./orchestrationV2.ts";
 import { ProviderInteractionMode, RuntimeMode } from "./providerPolicy.ts";
 
 export const CaptainId = TrimmedNonEmptyString.check(Schema.isMaxLength(128)).pipe(
@@ -204,6 +208,46 @@ export const CaptainSubscribeInput = Schema.Struct({
   captainId: Schema.optionalKey(CaptainId),
 });
 export type CaptainSubscribeInput = typeof CaptainSubscribeInput.Type;
+
+export const CaptainScratchLineageInput = Schema.Struct({
+  captainId: CaptainId,
+  conversationThreadId: ThreadId,
+});
+export type CaptainScratchLineageInput = typeof CaptainScratchLineageInput.Type;
+
+export const CaptainScratchThreadState = Schema.Struct({
+  title: Schema.String,
+  status: Schema.Union([OrchestrationV2ShellThreadStatus, Schema.Literal("deleted")]),
+  archived: Schema.Boolean,
+  pendingRequestKind: Schema.NullOr(OrchestrationV2PendingRuntimeRequestSummary.fields.kind),
+});
+export type CaptainScratchThreadState = typeof CaptainScratchThreadState.Type;
+
+export const CaptainScratchLineageEntry = Schema.Struct({
+  origin: Schema.Struct({
+    environmentId: EnvironmentId,
+    captainId: CaptainId,
+    kind: CaptainKind,
+    threadId: ThreadId,
+  }),
+  destination: Schema.Struct({
+    environmentId: EnvironmentId,
+    label: Schema.String,
+    threadId: ThreadId,
+    projectId: ProjectId,
+    link: Schema.String,
+  }),
+  state: CaptainScratchThreadState,
+  acceptedAt: IsoDateTime,
+  lastConfirmedAt: IsoDateTime,
+  statusAvailable: Schema.Boolean,
+});
+export type CaptainScratchLineageEntry = typeof CaptainScratchLineageEntry.Type;
+
+export const CaptainScratchLineageSnapshot = Schema.Struct({
+  entries: Schema.Array(CaptainScratchLineageEntry),
+});
+export type CaptainScratchLineageSnapshot = typeof CaptainScratchLineageSnapshot.Type;
 
 export const CaptainKey = Schema.Struct({ captainId: CaptainId });
 
