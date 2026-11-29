@@ -269,3 +269,23 @@ export const compareCaptainTasks = (
   a: { readonly updatedAtMs: number },
   b: { readonly updatedAtMs: number },
 ) => b.updatedAtMs - a.updatedAtMs;
+
+/**
+ * How a Duet folds its finished Solos behind one summary line. Failures stay pinned in view so
+ * collapsing never hides work that needs a look; the rest show only when expanded.
+ */
+export function foldCaptainFinishedTasks<Row>(
+  rows: ReadonlyArray<Row>,
+  statusOf: (row: Row) => CaptainTaskStatus,
+  expanded: boolean,
+): { readonly visible: ReadonlyArray<Row>; readonly folded: number } {
+  if (expanded) return { visible: rows, folded: 0 };
+  const visible = rows.filter((row) => statusOf(row) === "failed");
+  return { visible, folded: rows.length - visible.length };
+}
+
+/** Working Solos shown before "Show more"; one leftover row is shown rather than hidden. */
+const CAPTAIN_WORKING_VISIBLE_LIMIT = 6;
+
+export const captainWorkingVisibleCount = (total: number, limit = CAPTAIN_WORKING_VISIBLE_LIMIT) =>
+  total <= limit + 1 ? total : limit;

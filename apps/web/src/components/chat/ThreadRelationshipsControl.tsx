@@ -19,8 +19,12 @@ import {
   captainLocalTaskStatus,
   captainTaskActivityMs,
   captainTaskFinishedMs,
+  captainWorkingVisibleCount,
+  foldCaptainFinishedTasks,
   type CaptainTaskStatus,
 } from "@t3tools/client-runtime/state/captain-tasks";
+import * as Schema from "effect/Schema";
+import { useLocalStorage } from "../../hooks/useLocalStorage";
 import {
   captainScratchStatusLabel,
   type CaptainScratchLineageRow,
@@ -133,6 +137,7 @@ import {
 
 const DUET_RECENTLY_FINISHED_LIMIT = 3;
 const DUET_RECENTLY_FINISHED_WINDOW_MS = 24 * 60 * 60_000;
+const DUET_FINISHED_EXPANDED_KEY_PREFIX = "t3code:duet-lineage-finished-expanded:";
 
 // Page inline relationships and previous agents so long histories stay bounded inside the card.
 const THREAD_LINEAGE_INITIAL_COUNT = 6;
@@ -261,6 +266,84 @@ function ThreadLineageGroup<Row extends LineageRow>(props: {
       </ThreadDetailsControl>
       {expanded ? rows : null}
     </>
+  );
+}
+
+/** A Duet section; Working caps its rows so a busy Duet keeps the card bounded. */
+function DuetSoloSection(props: {
+  readonly label: string;
+  readonly rows: ReadonlyArray<LineageRow>;
+  readonly capped: boolean;
+  readonly renderRow: (row: LineageRow) => ReactNode;
+}) {
+  const [extra, setExtra] = useState(0);
+  const visibleCount = props.capped
+    ? Math.min(props.rows.length, captainWorkingVisibleCount(props.rows.length) + extra)
+    : props.rows.length;
+  return (
+    <div className="not-first:mt-1.5">
+      <div className="px-2 pb-0.5 pt-1 text-caption text-muted-foreground">{props.label}</div>
+      <ThreadLineageRowList
+        hiddenCount={props.rows.length - visibleCount}
+        onShowMore={() => setExtra((count) => count + THREAD_LINEAGE_PAGE_COUNT)}
+      >
+        {props.rows.slice(0, visibleCount).map((row) => props.renderRow(row))}
+      </ThreadLineageRowList>
+    </div>
+  );
+}
+
+/** Finished Solos fold behind one summary line, remembered per Duet; failures stay in view. */
+function DuetFinishedSection(props: {
+  readonly storageKey: string;
+  readonly rows: ReadonlyArray<LineageRow>;
+  readonly statusOf: (row: LineageRow) => CaptainTaskStatus;
+  readonly latestFinishedMs: number | null;
+  readonly nowMs: number;
+  readonly renderRow: (row: LineageRow) => ReactNode;
+  readonly onViewHistory: () => void;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const listId = useId();
+  const [expanded, setExpanded] = useLocalStorage(props.storageKey, false, Schema.Boolean);
+  const { visible } = foldCaptainFinishedTasks(props.rows, props.statusOf, expanded);
+  return (
+    <div className="not-first:mt-1.5">
+      <ThreadDetailsControl
+        part="choice"
+        chevronAlign="icon"
+        tone="muted"
+        className="h-8 min-h-8 sm:min-h-8 aria-expanded:[&>svg:last-child]:rotate-90"
+        aria-expanded={expanded}
+        aria-controls={expanded ? listId : undefined}
+        onClick={() => setExpanded(!expanded)}
+      >
+        <MenuItemLabel className="min-w-0 flex-1">
+          {gt("{count} finished", { count: props.rows.length, $context: "finished Solo tasks" })}
+        </MenuItemLabel>
+        {props.latestFinishedMs === null ? null : (
+          <span className={THREAD_DETAILS_PANEL_META_CLASS}>
+            {gt("latest {elapsed}", {
+              elapsed: formatRelativeElapsed(Math.max(0, props.nowMs - props.latestFinishedMs), m)
+                .label,
+              $context: "when the most recent Solo task finished",
+            })}
+          </span>
+        )}
+      </ThreadDetailsControl>
+      {visible.length > 0 ? (
+        <ThreadLineageRowList id={listId} hiddenCount={0} onShowMore={() => {}}>
+          {visible.map((row) => props.renderRow(row))}
+        </ThreadLineageRowList>
+      ) : null}
+      {expanded ? (
+        <ThreadDetailsControl onClick={props.onViewHistory} tone="muted">
+          <HistoryIcon aria-hidden className="size-4 shrink-0" />
+          <T>View Solo history</T>
+        </ThreadDetailsControl>
+      ) : null}
+    </div>
   );
 }
 
@@ -1633,7 +1716,7 @@ export function ThreadRelationshipsPanel(props: {
               : undefined
           }
           action={
-            canDetach ? (
+            canDetach || duetParent ? (
               <Menu>
                 <MenuTrigger
                   render={<ThreadDetailsControl part="icon" aria-label={gt("Lineage actions")} />}
@@ -1641,12 +1724,22 @@ export function ThreadRelationshipsPanel(props: {
                   <EllipsisIcon />
                 </MenuTrigger>
                 <MenuPopup align="end">
-                  <MenuItem disabled={busyAction !== null} onClick={() => void detach()}>
-                    <UnplugIcon />
-                    <MenuItemLabel>
-                      <T>Disconnect agent session</T>
-                    </MenuItemLabel>
-                  </MenuItem>
+                  {duetParent ? (
+                    <MenuItem onClick={() => openCaptainTasks(ref, "all")}>
+                      <HistoryIcon />
+                      <MenuItemLabel>
+                        <T>View Solo history</T>
+                      </MenuItemLabel>
+                    </MenuItem>
+                  ) : null}
+                  {canDetach ? (
+                    <MenuItem disabled={busyAction !== null} onClick={() => void detach()}>
+                      <UnplugIcon />
+                      <MenuItemLabel>
+                        <T>Disconnect agent session</T>
+                      </MenuItemLabel>
+                    </MenuItem>
+                  ) : null}
                 </MenuPopup>
               </Menu>
             ) : undefined
@@ -1669,16 +1762,30 @@ export function ThreadRelationshipsPanel(props: {
                 {(visibleRows) => visibleRows.map((row) => renderLineageRow(row))}
               </ThreadLineageGroup>
             ))}
-          {duetSoloSections.map((section) => (
-            <div key={`${scopedThreadKey(ref)}:${section.id}`} className="not-first:mt-1.5">
-              <div className="px-2 pb-0.5 pt-1 text-caption text-muted-foreground">
-                {section.label}
-              </div>
-              <ThreadLineageRowList hiddenCount={0} onShowMore={() => {}}>
-                {section.rows.map((row) => renderLineageRow(row))}
-              </ThreadLineageRowList>
-            </div>
-          ))}
+          {duetSoloSections.map((section) =>
+            section.id === "recently-finished" ? (
+              <DuetFinishedSection
+                key={`${scopedThreadKey(ref)}:${section.id}`}
+                storageKey={`${DUET_FINISHED_EXPANDED_KEY_PREFIX}${scopedThreadKey(ref)}`}
+                rows={section.rows}
+                statusOf={(row) => soloMetaByRowKey.get(lineageRowKey(row))?.status ?? "done"}
+                latestFinishedMs={
+                  soloMetaByRowKey.get(lineageRowKey(section.rows[0]!))?.finishedAtMs ?? null
+                }
+                nowMs={nowMs}
+                renderRow={renderLineageRow}
+                onViewHistory={() => openCaptainTasks(ref, "all")}
+              />
+            ) : (
+              <DuetSoloSection
+                key={`${scopedThreadKey(ref)}:${section.id}`}
+                label={section.label}
+                rows={section.rows}
+                capped={section.id === "working"}
+                renderRow={renderLineageRow}
+              />
+            ),
+          )}
           {scratchRows.length > 0 ? (
             <div className="not-first:mt-1.5">
               <div className="px-2 pb-0.5 pt-1 text-caption text-muted-foreground">
@@ -1695,12 +1802,6 @@ export function ThreadRelationshipsPanel(props: {
                 ))}
               </ThreadLineageRowList>
             </div>
-          ) : null}
-          {duetParent ? (
-            <ThreadDetailsControl onClick={() => openCaptainTasks(ref, "all")} tone="muted">
-              <HistoryIcon aria-hidden className="size-4 shrink-0" />
-              <T>View Solo history</T>
-            </ThreadDetailsControl>
           ) : null}
           {groups
             .filter((group) => group.id === "previous" && group.rows.length > 0)

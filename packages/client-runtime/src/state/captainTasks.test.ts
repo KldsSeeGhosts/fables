@@ -10,7 +10,9 @@ import {
   captainTaskFinishedMs,
   captainTaskIsRecent,
   captainThreadTaskStatus,
+  captainWorkingVisibleCount,
   compareCaptainTasks,
+  foldCaptainFinishedTasks,
 } from "./captainTasks.ts";
 
 const idle = {
@@ -286,5 +288,33 @@ describe("captainTaskDetail", () => {
         subagent,
       }),
     ).toBe("child branch");
+  });
+});
+
+describe("foldCaptainFinishedTasks", () => {
+  const rows = [
+    { id: "a", status: "done" },
+    { id: "b", status: "failed" },
+    { id: "c", status: "stopped" },
+  ] as const;
+  const statusOf = (row: (typeof rows)[number]) => row.status;
+
+  it("keeps failures visible while collapsed", () => {
+    expect(foldCaptainFinishedTasks(rows, statusOf, false)).toEqual({
+      visible: [rows[1]],
+      folded: 2,
+    });
+  });
+
+  it("shows every row when expanded", () => {
+    expect(foldCaptainFinishedTasks(rows, statusOf, true)).toEqual({ visible: rows, folded: 0 });
+  });
+});
+
+describe("captainWorkingVisibleCount", () => {
+  it("shows a single leftover row instead of a Show 1 more control", () => {
+    expect(captainWorkingVisibleCount(7)).toBe(7);
+    expect(captainWorkingVisibleCount(8)).toBe(6);
+    expect(captainWorkingVisibleCount(3)).toBe(3);
   });
 });

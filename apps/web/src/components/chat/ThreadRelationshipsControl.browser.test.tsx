@@ -108,6 +108,7 @@ const environmentId = EnvironmentId.make("environment");
 const threadId = ThreadId.make("fork");
 
 function setup() {
+  localStorage.clear();
   useRightPanelStore.setState(useRightPanelStore.getInitialState());
   state.commandSucceeds = false;
   state.relatedShells = [];
@@ -771,9 +772,25 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
 
   await expect.element(screen.getByText("Needs you", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("Working", { exact: true }).first()).toBeVisible();
-  await expect.element(screen.getByText("Recently finished", { exact: true })).toBeVisible();
+  const finishedToggle = screen.getByRole("button", { name: /3 finished/ });
+  await expect.element(finishedToggle).toHaveAttribute("aria-expanded", "false");
+  expect(finishedToggle.element().textContent).toContain("latest 1h ago");
   await expect.element(screen.getByRole("button", { name: /Old question/ })).toBeVisible();
   await expect.element(screen.getByRole("button", { name: /Old active Solo/ })).toBeVisible();
+  // Collapsed, the failure stays in view and the other outcomes fold away.
+  await expect.element(screen.getByRole("button", { name: /Middle failure/ })).toBeVisible();
+  await expect.element(screen.getByText("Newest success", { exact: true })).not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("button", { name: "View Solo history" }))
+    .not.toBeInTheDocument();
+
+  await finishedToggle.click();
+  await expect.element(finishedToggle).toHaveAttribute("aria-expanded", "true");
+  expect(
+    localStorage.getItem(
+      `t3code:duet-lineage-finished-expanded:${environmentId}:${captainThreadId}`,
+    ),
+  ).toBe("true");
   expect(screen.getByRole("button", { name: /Newest success/ }).element().textContent).toContain(
     "1h ago",
   );
@@ -784,7 +801,7 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
     "Stopped",
   );
 
-  const section = screen.getByText("Recently finished", { exact: true }).element().parentElement!;
+  const section = finishedToggle.element().parentElement!;
   const outcomeTitles = [...section.querySelectorAll("li button")].map(
     (button) => button.textContent ?? "",
   );
@@ -920,7 +937,9 @@ it("keeps Solo history available in an empty current Duet lineage", async () => 
       showSideChats={false}
     />,
   );
-  await screen.getByRole("button", { name: "View Solo history" }).click();
+  // With nothing finished, history lives in the Lineage menu.
+  await screen.getByRole("button", { name: "Lineage actions" }).click();
+  await screen.getByRole("menuitem", { name: "View Solo history" }).click();
   expect(state.openCaptainTasks).toHaveBeenCalledWith(
     { environmentId, threadId: captainThreadId },
     "all",
@@ -1020,8 +1039,8 @@ it("shows accepted linked Scratch work with its destination and live status, and
     .element(screen.getByRole("button", { name: "Draft the notes, Mac Studio, Done" }))
     .toBeVisible();
   expect(document.body.textContent).not.toContain("Last confirmed");
-  // Solo history stays where it was for the Duet.
-  await expect.element(screen.getByRole("button", { name: "View Solo history" })).toBeVisible();
+  // Solo history stays reachable from the Lineage menu for the Duet.
+  await expect.element(screen.getByRole("button", { name: "Lineage actions" })).toBeVisible();
 
   await working.click();
   expect(screen.router?.state.location.pathname).toBe("/studio/scratch-a");
