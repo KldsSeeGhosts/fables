@@ -254,7 +254,11 @@ describe("terminal output stream", () => {
         assert.equal(publisher.listeners.size, 1);
 
         yield* write(0, { _tag: "Ack", requestId: "1" });
-        assert.deepEqual(yield* takeChunk(stalled), [snapshot("fresh history")]);
+        const [recovery] = yield* takeChunk(stalled);
+        assert.equal(recovery?.type, "snapshot");
+        if (recovery?.type !== "snapshot") throw new Error("Expected recovery snapshot");
+        assert.include(recovery.snapshot.history, "showing retained history");
+        assert.isTrue(recovery.snapshot.history.endsWith("fresh history"));
         assert.equal(publisher.listeners.size, 2);
         for (let index = 0; index < 7; index++) {
           yield* write(0, { _tag: "Ack", requestId: "1" });

@@ -88,6 +88,8 @@ class FakePtyProcess implements PtyAdapter.PtyProcess {
   killed = false;
   exitOnSubscribe: PtyAdapter.PtyExitEvent | undefined;
   onKill: ((signal?: string) => void) | undefined;
+  pauseOutput?: () => void;
+  resumeOutput?: () => void;
 
   constructor(pid: number) {
     this.pid = pid;
@@ -1920,6 +1922,108 @@ it.layer(
       expect(retained.length).toBeLessThanOrEqual(4);
       yield* Deferred.succeed(finish, undefined);
       yield* Deferred.await(drained);
+    }),
+  );
+
+  it.effect.each([
+    { scenario: "native reader resumes", exitWhilePaused: false },
+    { scenario: "native process exits during a pause", exitWhilePaused: true },
+  ])("bounds output while a listener stalls: $scenario", ({ exitWhilePaused }) =>
+    Effect.gen(function* () {
+      const { manager, ptyAdapter } = yield* createManager(5, { historyByteLimit: 1024 });
+      const primary = openInput();
+      const side = { ...primary, threadId: ThreadId.make("side") };
+      yield* manager.open(primary);
+      yield* manager.open(side);
+      const process = ptyAdapter.processes[0]!;
+      const sideProcess = ptyAdapter.processes[1]!;
+      const entered = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      const resumed = yield* Deferred.make<void>();
+      const sideDelivered = yield* Deferred.make<void>();
+      const exited = yield* Deferred.make<void>();
+      let paused = false;
+      process.pauseOutput = () => {
+        paused = true;
+      };
+      process.resumeOutput = () => {
+        paused = false;
+        Deferred.doneUnsafe(resumed, Effect.void);
+      };
+      const output: string[] = [];
+      const events: TerminalEvent[] = [];
+      yield* Effect.acquireRelease(
+        manager.subscribe((event) =>
+          Effect.gen(function* () {
+            if (event.threadId === side.threadId && event.type === "output") {
+              yield* Deferred.succeed(sideDelivered, undefined);
+              return;
+            }
+            if (event.threadId !== primary.threadId) return;
+            events.push(event);
+            if (event.type === "output") {
+              output.push(event.data);
+              if (event.data === "start") {
+                yield* Deferred.succeed(entered, undefined);
+                yield* Deferred.await(release);
+              }
+            }
+            if (event.type === "exited") yield* Deferred.succeed(exited, undefined);
+          }),
+        ),
+        (stop) => Deferred.succeed(release, undefined).pipe(Effect.andThen(Effect.sync(stop))),
+      );
+
+      process.emitData("start");
+      yield* Deferred.await(entered);
+      const chunks: string[] = [];
+      let bytes = 0;
+      while (!paused && chunks.length < 64) {
+        const chunk = `${chunks.length}`.padEnd(32 * 1024, "界");
+        chunks.push(chunk);
+        bytes += Buffer.byteLength(chunk);
+        process.emitData(chunk);
+      }
+      expect(paused, `producer queued ${bytes} bytes without pausing`).toBe(true);
+      expect(bytes).toBeLessThanOrEqual(512 * 1024 + 96 * 1024);
+
+      sideProcess!.emitData("responsive");
+      yield* Deferred.await(sideDelivered);
+      yield* manager.write({ ...primary, data: "input while paused" });
+      expect(process.writes).toEqual(["input while paused"]);
+
+      if (exitWhilePaused) {
+        process.emitData("\x1b[");
+        process.emitExit({ exitCode: 23, signal: null });
+      }
+      yield* Deferred.succeed(release, undefined);
+      if (!exitWhilePaused) {
+        yield* Deferred.await(resumed);
+        process.emitData("\x1b]633;D;");
+        process.emitData("42\x07\x1b[32mend\x1b[0m");
+        process.emitExit({ exitCode: 23, signal: null });
+      }
+      yield* Deferred.await(exited);
+      if (exitWhilePaused) {
+        expect(paused).toBe(true);
+        expect(output.slice(0, -1)).toEqual(["start", ...chunks, "\x1b["]);
+        expect(output.at(-1)).toContain("last output may be incomplete");
+        const history = yield* Deferred.make<string>();
+        const stop = yield* manager.observeStream(primary, (event) =>
+          event.type === "snapshot"
+            ? Deferred.succeed(history, event.snapshot.history)
+            : Effect.void,
+        );
+        stop();
+        expect(yield* Deferred.await(history)).toContain("last output may be incomplete");
+      } else {
+        expect(output).toEqual(["start", ...chunks, "\x1b]633;D;", "42\x07\x1b[32mend\x1b[0m"]);
+        expect(events.at(-2)).toMatchObject({ type: "activity", lastCommandExitCode: 42 });
+      }
+      expect(events.at(-1)).toMatchObject({ type: "exited", exitCode: 23 });
+      expect(events.map((event) => event.sequence)).toEqual(
+        events.map((_, index) => events[0]!.sequence! + index),
+      );
     }),
   );
 
