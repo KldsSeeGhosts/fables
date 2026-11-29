@@ -14,7 +14,13 @@ import type { MFunctionType } from "gt-i18n/types";
 export interface FleetEnvironmentSnapshot {
   readonly environmentId: EnvironmentId;
   readonly label: string;
-  readonly snapshot: CaptainSnapshot | null | undefined;
+  readonly snapshot:
+    | {
+        readonly captains: ReadonlyArray<Pick<Captain, "id" | "name" | "kind" | "archivedAt">>;
+        readonly fleetProjects?: CaptainSnapshot["fleetProjects"];
+      }
+    | null
+    | undefined;
 }
 
 export interface FleetProjectReplica {
@@ -52,7 +58,7 @@ export type FleetOwnerView =
     };
 
 export const fleetProjectOf = (
-  snapshot: CaptainSnapshot | null | undefined,
+  snapshot: FleetEnvironmentSnapshot["snapshot"],
   projectId: ProjectId,
 ): FleetProjectRecord | null =>
   snapshot?.fleetProjects?.find((project) => project.projectId === projectId) ?? null;
@@ -60,7 +66,7 @@ export const fleetProjectOf = (
 const snapshotOf = (fleet: ReadonlyArray<FleetEnvironmentSnapshot>, environmentId: EnvironmentId) =>
   fleet.find((entry) => entry.environmentId === environmentId);
 
-const activeDuet = (snapshot: CaptainSnapshot | null | undefined, captainId: string) =>
+const activeDuet = (snapshot: FleetEnvironmentSnapshot["snapshot"], captainId: string) =>
   snapshot?.captains.find(
     (captain) => captain.id === captainId && captain.kind === "duet" && captain.archivedAt === null,
   );
@@ -144,27 +150,26 @@ export function fleetProjectReplicas(
 
 /**
  * Duets the server accepts as a new owner: an active local Duet, or an active Duet on an
- * environment holding a registered replica of this project.
+ * environment holding exactly one registered replica of this project.
  */
 export function fleetOwnerCandidates(
   environmentId: EnvironmentId,
   record: FleetProjectRecord,
   fleet: ReadonlyArray<FleetEnvironmentSnapshot>,
 ): ReadonlyArray<FleetOwnerCandidate> {
-  const replicaEnvironments = new Set(
-    fleetProjectReplicas(environmentId, record.projectId, fleet).map(
-      (replica) => replica.environmentId,
-    ),
-  );
-  const duets = (entry: FleetEnvironmentSnapshot): ReadonlyArray<Captain> =>
+  if (record.replicaOf !== null) return [];
+  const duets = (entry: FleetEnvironmentSnapshot) =>
     entry.snapshot?.captains.filter(
       (captain) => captain.kind === "duet" && captain.archivedAt === null,
     ) ?? [];
   return fleet
-    .filter(
-      (entry) =>
-        entry.environmentId === environmentId || replicaEnvironments.has(entry.environmentId),
-    )
+    .filter((entry) => {
+      if (entry.environmentId === environmentId) return true;
+      const matches = entry.snapshot?.fleetProjects?.filter(
+        (project) => project.fleetProjectId === record.fleetProjectId,
+      );
+      return matches?.length === 1 && matches[0]?.replicaOf != null;
+    })
     .flatMap((entry) =>
       duets(entry)
         .filter(

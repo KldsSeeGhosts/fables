@@ -1,4 +1,4 @@
-import { useAtomValue } from "@effect/atom-react";
+import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   fleetOwnerCandidates,
   fleetOwnerSummary,
@@ -23,11 +23,14 @@ import type {
   ProjectId,
 } from "@t3tools/contracts";
 import { ChevronDownIcon } from "lucide-react";
+import * as Option from "effect/Option";
 import { T, useGT, useMessages } from "gt-react";
-import { useState } from "react";
+import { useContext, useState } from "react";
 
 import { requestConfirmDialog } from "../../confirmDialog";
+import { useLinkedEnvironments } from "../../state/peerLinks";
 import { serverEnvironment } from "../../state/server";
+import { readPreparedConnection, usePreparedConnection } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -107,15 +110,22 @@ const ownerLabel = (
 /** Transfer, unassign, and replica controls. Each confirms and says what happens to running work. */
 export function FleetProjectOwnerActions(props: FleetProjectOwnerProps) {
   const gt = useGT();
+  const registry = useContext(RegistryContext);
   const record = fleetProjectRecord(props);
   const canChange = useAtomValue(
     serverEnvironment.changeFleetProjectOwnership.permissionAtom(props.environmentId),
+  );
+  const connection = Option.getOrNull(usePreparedConnection(props.environmentId));
+  const canEdit =
+    canChange && connection !== null && connection.target._tag !== "RelayConnectionTarget";
+  const linked = useLinkedEnvironments(
+    canEdit && props.fleet.length > 1 ? props.environmentId : null,
   );
   const change = useAtomCommand(serverEnvironment.changeFleetProjectOwnership, {
     reportFailure: false,
   });
   const [busy, setBusy] = useState(false);
-  if (record === null || !canChange) return null;
+  if (record === null || !canEdit) return null;
   const project = record.title;
   const nextRevision = record.revision + 1;
   const nameOf = (owner: FleetProjectOwnerRef | null) =>
@@ -132,13 +142,21 @@ export function FleetProjectOwnerActions(props: FleetProjectOwnerProps) {
       variant: destructive ? "destructive" : "default",
     }) ?? Promise.resolve(false));
     if (!confirmed) return;
+    const latest = readPreparedConnection(props.environmentId);
+    if (latest === null || latest.target._tag === "RelayConnectionTarget") return;
     setBusy(true);
     const result = await change({ environmentId: props.environmentId, input });
     setBusy(false);
     if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
     const error = squashAtomCommandFailure(result);
+    const stale = isStaleFleetRevision(error);
+    if (stale) {
+      registry.refresh(
+        serverEnvironment.captainsLive({ environmentId: props.environmentId, input: {} }),
+      );
+    }
     toastManager.add(
-      isStaleFleetRevision(error)
+      stale
         ? {
             type: "warning",
             title: gt("Ownership changed before this was saved"),
@@ -220,9 +238,17 @@ export function FleetProjectOwnerActions(props: FleetProjectOwnerProps) {
       </Button>
     );
   }
-  const candidates = fleetOwnerCandidates(props.environmentId, record, props.fleet);
+  const candidates = fleetOwnerCandidates(props.environmentId, record, props.fleet).filter(
+    (candidate) =>
+      candidate.owner.environmentId === props.environmentId ||
+      linked.has(candidate.owner.environmentId),
+  );
   const authorities =
-    record.owner === null ? fleetReplicaAuthorities(props.environmentId, props.fleet) : [];
+    record.owner === null
+      ? fleetReplicaAuthorities(props.environmentId, props.fleet).filter((authority) =>
+          linked.has(authority.environmentId),
+        )
+      : [];
   if (candidates.length === 0 && record.owner === null && authorities.length === 0) return null;
   return (
     <Menu>

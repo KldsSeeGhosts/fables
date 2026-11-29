@@ -119,6 +119,23 @@ it("offers local Duets and Duets on replica environments, but not the current ow
     ownerStatus: "active",
   });
   expect(fleetOwnerCandidates(mac, owned, fleet(owned)).map(({ name }) => name)).toEqual(["Rook"]);
+  expect(
+    fleetOwnerCandidates(
+      mac,
+      owned,
+      fleet(owned).map((entry) =>
+        entry.environmentId === vps
+          ? {
+              ...entry,
+              snapshot: snapshot(
+                [duet("rook", "Rook")],
+                [replica, { ...replica, projectId: ProjectId.make("second-copy") }],
+              ),
+            }
+          : entry,
+      ),
+    ),
+  ).toEqual([]);
   expect(fleetProjectReplicas(mac, app, fleet(owned))).toEqual([
     { environmentId: vps, environmentLabel: "VPS", projectId: appCopy, title: "App copy" },
   ]);
