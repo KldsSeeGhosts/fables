@@ -622,6 +622,50 @@ it.effect("recovers a durable resend after the rollover worker's immediate retri
   }),
 );
 
+it.effect("withholds rollover resends until handoff recovery completes", () =>
+  Effect.gen(function* () {
+    const fixture = yield* makeFixture();
+    yield* Effect.gen(function* () {
+      const captains = yield* CaptainService.CaptainService;
+      const store = yield* CaptainStore.CaptainStore;
+      const sql = yield* SqlClient.SqlClient;
+      const captain = yield* captains.create(newCaptain("rollover-handoff-gate"));
+      const run = makeRun(captain.primaryThreadId, 1, "failed");
+      yield* sql`
+        CREATE TRIGGER fail_rollover_handoff_insert BEFORE INSERT ON captain_documents
+        BEGIN SELECT RAISE(ABORT, 'Cannot write notes yet.'); END
+      `;
+      const reset = yield* captains.resetConversation(
+        {
+          captainId: captain.id,
+          expectedThreadId: captain.primaryThreadId,
+          reason: "context_overflow",
+        },
+        { run, failedMessage: message(run, "Resume after handoff recovery") },
+      );
+      const [pending] = yield* store.pendingRolloverResends(reset.primaryThreadId);
+      assert.equal(pending?.text, "Resume after handoff recovery");
+      const [recovery] = (yield* store.snapshot({ captainId: captain.id })).handoffRecoveries;
+      assert.include(recovery, { state: "failed", failureCode: "write_failed" });
+
+      const recovered = yield* Effect.gen(function* () {
+        yield* TestClock.adjust("5 seconds");
+        assert.deepEqual(fixture.sends, []);
+        assert.deepEqual(yield* store.pendingRolloverResends(reset.primaryThreadId), [pending]);
+        yield* sql`DROP TRIGGER fail_rollover_handoff_insert`;
+        yield* TestClock.adjust("5 seconds");
+        return yield* Deferred.await(fixture.nextSent);
+      }).pipe(Effect.provide(CaptainRolloverWorker.layer));
+      assert.deepEqual(recovered, pending);
+      assert.deepEqual((yield* store.snapshot({ captainId: captain.id })).handoffRecoveries, []);
+      assert.include(
+        (yield* store.document(reset, "NOTES.md")).content,
+        "## Handoff from the previous conversation",
+      );
+    }).pipe(Effect.provide(fixture.base));
+  }),
+);
+
 it.effect("removes pending resends for all conversations when deleting a Captain", () =>
   Effect.gen(function* () {
     const fixture = yield* makeFixture();

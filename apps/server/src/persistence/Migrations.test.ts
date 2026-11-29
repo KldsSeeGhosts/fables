@@ -91,7 +91,7 @@ describe("runMigrations", () => {
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
-  it.effect("upgrades shipped schema 130 through the workspace index and lineage receipts", () =>
+  it.effect("upgrades shipped schema 130 through Captain handoff recovery", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -112,23 +112,25 @@ describe("runMigrations", () => {
       const upgradedHistory = yield* Effect.gen(function* () {
         const executed = yield* runMigrations();
         assert.deepEqual(
-          executed.filter(([id]) => id >= 131 && id <= 133),
+          executed.filter(([id]) => id >= 131 && id <= 134),
           [
             [131, "ActiveWorkspaceRunIndex"],
             [132, "CaptainScratchLineage"],
             [133, "DuetSoloAcceptance"],
+            [134, "CaptainHandoffs"],
           ],
         );
         const sql = yield* SqlClient.SqlClient;
         const currentHistory = yield* history;
         assert.deepEqual(
-          currentHistory.filter(([id]) => id >= 128 && id <= 133),
+          currentHistory.filter(([id]) => id >= 128 && id <= 134),
           [
             [128, "PeerLinkChorusHome"],
             [130, "ChorusDeliveryIntents"],
             [131, "ActiveWorkspaceRunIndex"],
             [132, "CaptainScratchLineage"],
             [133, "DuetSoloAcceptance"],
+            [134, "CaptainHandoffs"],
           ],
         );
 
@@ -162,13 +164,14 @@ describe("runMigrations", () => {
             SELECT name FROM sqlite_master
             WHERE type = 'table' AND name IN (
               'captain_scratch_launch_receipts', 'captain_scratch_launches',
-              'duet_solo_launch_intents', 'duet_solo_launch_receipts'
+              'duet_solo_launch_intents', 'duet_solo_launch_receipts', 'captain_handoffs'
             )
             ORDER BY name
           `;
         assert.deepEqual(
           lineageTables.map(({ name }) => name),
           [
+            "captain_handoffs",
             "captain_scratch_launch_receipts",
             "captain_scratch_launches",
             "duet_solo_launch_intents",
@@ -177,6 +180,7 @@ describe("runMigrations", () => {
         );
         assert.deepEqual(yield* sql`SELECT * FROM captain_scratch_launch_receipts`, []);
         assert.deepEqual(yield* sql`SELECT * FROM duet_solo_launch_receipts`, []);
+        assert.deepEqual(yield* sql`SELECT * FROM captain_handoffs`, []);
         return currentHistory;
       }).pipe(Effect.provide(NodeSqliteClient.layer({ filename })));
 

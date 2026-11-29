@@ -13,6 +13,7 @@ import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 
 const RESEND_RETRY_INTERVAL = "5 seconds";
+const HANDOFF_PENDING = "captain-handoff-pending" as const;
 
 export const layer = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -25,6 +26,14 @@ export const layer = Layer.effectDiscard(
 
     const drain = Effect.fn("CaptainRolloverWorker.drain")(
       function* (threadId: ThreadId, retryImmediately: boolean) {
+        const handoff = yield* store.readCaptainHandoff({ primaryThreadId: threadId });
+        if (handoff !== undefined && handoff.status !== "written") {
+          yield* captains.recoverCaptainHandoffs({ captainId: handoff.captainId });
+          const recovered = yield* store.readCaptainHandoff({ primaryThreadId: threadId });
+          if (recovered !== undefined && recovered.status !== "written") {
+            return yield* Effect.fail(HANDOFF_PENDING);
+          }
+        }
         for (const pending of yield* store.pendingRolloverResends(threadId)) {
           const send = threads.sendToThread(pending).pipe(
             Effect.asVoid,
@@ -47,23 +56,24 @@ export const layer = Layer.effectDiscard(
       (effect, threadId) => resendLock.withLock(threadId, effect),
     );
 
-    const drainOrSchedule = Effect.fn("CaptainRolloverWorker.drainOrSchedule")(
-      (threadId: ThreadId) =>
-        drain(threadId, true).pipe(
-          Effect.catch((cause) =>
-            Effect.logWarning("Duet rollover resend remains pending.", { threadId, cause }).pipe(
-              Effect.andThen(
-                drain(threadId, false).pipe(
-                  Effect.retry({ schedule: Schedule.spaced(RESEND_RETRY_INTERVAL) }),
-                  Effect.delay(RESEND_RETRY_INTERVAL),
-                  FiberMap.run(delayedDrains, threadId, { onlyIfMissing: true }),
-                ),
-              ),
-            ),
-          ),
-          Effect.asVoid,
+    const drainOrSchedule = Effect.fn("CaptainRolloverWorker.drainOrSchedule")((
+      threadId: ThreadId,
+    ) => {
+      const retryLater = drain(threadId, false).pipe(
+        Effect.retry({ schedule: Schedule.spaced(RESEND_RETRY_INTERVAL) }),
+        Effect.delay(RESEND_RETRY_INTERVAL),
+        FiberMap.run(delayedDrains, threadId, { onlyIfMissing: true }),
+      );
+      return drain(threadId, true).pipe(
+        Effect.catch((cause) =>
+          (cause === HANDOFF_PENDING
+            ? Effect.void
+            : Effect.logWarning("Duet rollover resend remains pending.", { threadId, cause })
+          ).pipe(Effect.andThen(retryLater)),
         ),
-    );
+        Effect.asVoid,
+      );
+    });
 
     const getThreadRecords = Effect.fn("CaptainRolloverWorker.getThreadRecords")(function* (
       threadId: ThreadId,
@@ -114,7 +124,8 @@ export const layer = Layer.effectDiscard(
       commands.setCaptainTurnEndHandler(() => Effect.void),
     );
     yield* forkParked(
-      store.pendingRolloverResends(undefined).pipe(
+      captains.recoverCaptainHandoffs({}).pipe(
+        Effect.andThen(store.pendingRolloverResends(undefined)),
         Effect.flatMap((rows) =>
           Effect.forEach(new Set(rows.map((row) => row.threadId)), drainOrSchedule, {
             concurrency: 4,

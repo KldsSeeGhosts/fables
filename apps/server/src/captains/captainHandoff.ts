@@ -1,9 +1,14 @@
-import type { Captain, CaptainConversationEndReason, ThreadId } from "@t3tools/contracts";
+import type {
+  Captain,
+  CaptainConversationEndReason,
+  CaptainHandoffFacts,
+  CaptainHandoffRequest,
+  CaptainHandoffTask,
+  ThreadId,
+} from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
-
-import * as CaptainStore from "./CaptainStore.ts";
 
 export const CAPTAIN_HANDOFF_MAX_LENGTH = 1_800;
 export const CAPTAIN_DOCUMENT_MAX_LENGTH = 64_000;
@@ -18,32 +23,9 @@ const HANDOFF_END_MARKER = "<!-- end captain handoff -->";
 // Only a marker on its own line ends the section; a quoted message that mentions it stays body text.
 const HANDOFF_END_MARKER_LINE = /^<!-- end captain handoff -->$/m;
 
-export interface CaptainHandoffTask {
-  readonly id: string;
-  readonly title: string;
-  readonly status: string;
-  readonly progress?: string | undefined;
-  readonly followId: string;
-}
-
-export interface CaptainHandoffRequest {
-  readonly kind: string;
-  readonly threadId: string;
-  readonly requestId: string;
-  readonly detail?: string | undefined;
-}
-
 export interface CaptainOpenLoops {
   readonly activeTasks: ReadonlyArray<CaptainHandoffTask>;
   readonly pendingRequests: ReadonlyArray<CaptainHandoffRequest>;
-}
-
-export interface CaptainHandoffFacts extends CaptainOpenLoops {
-  readonly generatedAt: string;
-  readonly lastUserMessage?: string | undefined;
-  readonly lastAssistantMessage?: string | undefined;
-  readonly scheduledTaskCount?: number | undefined;
-  readonly resetReason?: CaptainConversationEndReason | undefined;
 }
 
 const truncate = (text: string, length: number) =>
@@ -229,6 +211,7 @@ export const readOpenLoops = Effect.fn("CaptainHandoff.readOpenLoops")(function*
       AND origin = 'app_owned'
       AND status IN ('idle', 'pending', 'running', 'waiting')
     ORDER BY COALESCE(started_at, updated_at), subagent_id
+    LIMIT 12
   `;
 
   const requestThreadIds = [
@@ -259,6 +242,7 @@ export const readOpenLoops = Effect.fn("CaptainHandoff.readOpenLoops")(function*
       AND requests.status = 'pending'
       AND requests.kind IN ('command', 'file-read', 'file-change', 'mcp-elicitation', 'permission', 'user_input')
     ORDER BY requests.created_at, requests.runtime_request_id
+    LIMIT 12
   `;
 
   return {
@@ -282,6 +266,7 @@ export const readOpenLoops = Effect.fn("CaptainHandoff.readOpenLoops")(function*
 export const prepare = Effect.fn("CaptainHandoff.prepare")(function* (input: {
   readonly captain: Captain;
   readonly previousThreadId: ThreadId;
+  readonly scheduledTaskThreadId?: ThreadId | undefined;
   readonly resetReason?: CaptainConversationEndReason | undefined;
 }) {
   const { captain, previousThreadId } = input;
@@ -302,45 +287,16 @@ export const prepare = Effect.fn("CaptainHandoff.prepare")(function* (input: {
     ORDER BY created_at DESC, message_id DESC LIMIT 1
   `;
   const [scheduledTasks] = yield* sql<{ readonly count: number }>`
-    SELECT count(*) AS count FROM scheduled_tasks WHERE thread_id = ${previousThreadId}
+    SELECT count(*) AS count FROM scheduled_tasks
+    WHERE thread_id = ${input.scheduledTaskThreadId ?? previousThreadId}
   `;
 
-  return formatCaptainHandoff({
+  return {
     generatedAt: DateTime.formatIso(yield* DateTime.now),
     ...openLoops,
     lastUserMessage: lastUserRow?.text ?? undefined,
     lastAssistantMessage: lastAssistantRow?.text ?? undefined,
     scheduledTaskCount: scheduledTasks?.count ?? 0,
     resetReason: input.resetReason,
-  });
-});
-
-/** Writes a prepared handoff into NOTES.md, retrying once when the Captain edits it meanwhile. */
-export const save = Effect.fn("CaptainHandoff.save")(function* (input: {
-  readonly captain: Captain;
-  readonly section: string;
-}) {
-  const { captain, section } = input;
-  const store = yield* CaptainStore.CaptainStore;
-
-  const writeOnce = Effect.gen(function* () {
-    const notes = yield* store.document(captain, "NOTES.md");
-    const next = upsertCaptainHandoffSection(notes.content, section);
-    if (!next.included) {
-      yield* Effect.logWarning("NOTES.md has no room for the Duet handoff.");
-    }
-    if (next.content === notes.content) return notes;
-    return yield* store.updateDocument({
-      captainId: captain.id,
-      name: "NOTES.md",
-      content: next.content,
-      expectedRevision: notes.revision,
-    });
-  });
-  const first = yield* Effect.result(writeOnce);
-  if (first._tag === "Success") return first.success;
-  if (first.failure.code !== "conflict") return yield* first.failure;
-  const second = yield* Effect.result(writeOnce);
-  if (second._tag === "Success") return second.success;
-  return yield* second.failure;
+  } satisfies CaptainHandoffFacts;
 });

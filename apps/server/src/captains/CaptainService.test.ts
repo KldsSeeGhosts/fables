@@ -2,10 +2,8 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it, vi } from "@effect/vitest";
 import {
   CaptainId,
-  CaptainError,
   CaptainMemoryId,
   EnvironmentId,
-  captainPrimaryThreadId,
   ProjectId,
   ProviderInstanceId,
   ScheduledTaskError,
@@ -788,6 +786,62 @@ it.effect("keeps continuity visible when full NOTES cannot hold a reset handoff"
   }),
 );
 
+it.effect("keeps a regeneration job when handoff preparation fails", () =>
+  Effect.gen(function* () {
+    const f = fixture();
+    yield* Effect.gen(function* () {
+      const service = yield* CaptainService.CaptainService;
+      const store = yield* CaptainStore.CaptainStore;
+      const sql = yield* SqlClient.SqlClient;
+      const captain = yield* service.create(input);
+      yield* sql`
+        INSERT INTO orchestration_v2_projection_messages (
+          message_id, thread_id, role, streaming, created_at, updated_at, payload_json
+        ) VALUES ('preparation-user', ${captain.primaryThreadId}, 'user', 0,
+          '2026-11-24T09:05:00.000Z', '2026-11-24T09:05:00.000Z',
+          ${JSON.stringify({ text: "Regenerate this continuity" })})
+      `;
+      yield* sql`
+        ALTER TABLE orchestration_v2_projection_subagents
+        RENAME TO hidden_orchestration_v2_projection_subagents
+      `;
+      const resetInput = {
+        captainId: captain.id,
+        expectedThreadId: captain.primaryThreadId,
+      } as const;
+      const reset = yield* service.resetConversation(resetInput);
+      const [pending] = (yield* store.snapshot({ captainId: captain.id })).handoffRecoveries ?? [];
+      assert.include(pending, {
+        state: "failed",
+        failureCode: "preparation_failed",
+        regenerationRequired: true,
+        previousThreadId: captain.primaryThreadId,
+        primaryThreadId: reset.primaryThreadId,
+      });
+      const [row] = yield* sql<{ readonly factsJson: string | null }>`
+        SELECT facts_json AS factsJson FROM captain_handoffs
+        WHERE captain_id = ${captain.id} AND primary_thread_id = ${reset.primaryThreadId}
+      `;
+      assert.isNull(row?.factsJson);
+      assert.equal((yield* store.document(reset, "NOTES.md")).content, "");
+
+      yield* sql`
+        ALTER TABLE hidden_orchestration_v2_projection_subagents
+        RENAME TO orchestration_v2_projection_subagents
+      `;
+      const retried = yield* service.resetConversation(resetInput);
+      assert.equal(retried.primaryThreadId, reset.primaryThreadId);
+      assert.deepEqual(
+        (yield* store.snapshot({ captainId: captain.id })).handoffRecoveries ?? [],
+        [],
+      );
+      const notes = yield* store.document(reset, "NOTES.md");
+      assert.include(notes.content, "## Handoff from the previous conversation");
+      assert.include(notes.content, "Regenerate this continuity");
+    }).pipe(Effect.provide(f.layer));
+  }),
+);
+
 it.effect("reconciles the same reset handoff after a restart before its presentation receipt", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -848,65 +902,6 @@ it.effect("reconciles the same reset handoff after a restart before its presenta
       assert.include(notes.content, "Remember this reset objective");
     }).pipe(Effect.provide(second.layer));
   }).pipe(Effect.provide(NodeServices.layer)),
-);
-
-it.effect("retries one stale NOTES.md revision when writing a handoff", () =>
-  Effect.gen(function* () {
-    let reads = 0;
-    let writes = 0;
-    const captain = {
-      id: input.captainId,
-      name: input.name,
-      role: input.role,
-      instructions: input.instructions,
-      avatar: input.avatar,
-      reportPolicy: input.reportPolicy,
-      coordinatorOnly: false,
-      kind: "duet" as const,
-      scopedProjectIds: input.scopedProjectIds,
-      primaryThreadId: captainPrimaryThreadId(input.captainId, 0),
-      earlierThreadIds: [],
-      createdAt: "2026-11-24T10:00:00.000Z",
-      updatedAt: "2026-11-24T10:00:00.000Z",
-      archivedAt: null,
-    };
-    const storeLayer = Layer.mock(CaptainStore.CaptainStore)({
-      document: () =>
-        Effect.sync(() => {
-          reads++;
-          return {
-            captainId: captain.id,
-            name: "NOTES.md" as const,
-            content: reads === 1 ? "stale" : "latest",
-            revision: reads === 1 ? 0 : 1,
-            updatedAt: "2026-11-24T10:00:00.000Z",
-          };
-        }),
-      updateDocument: (update) =>
-        Effect.gen(function* () {
-          writes++;
-          if (writes === 1) {
-            return yield* new CaptainError({ code: "conflict", message: "Notes changed." });
-          }
-          assert.equal(update.expectedRevision, 1);
-          assert.include(update.content, "latest");
-          return {
-            captainId: update.captainId,
-            name: update.name,
-            content: update.content,
-            revision: update.expectedRevision + 1,
-            updatedAt: "2026-11-24T10:01:00.000Z",
-          };
-        }),
-    });
-
-    yield* CaptainHandoff.save({
-      captain,
-      section: "## Handoff from the previous conversation (2026-11-24T10:00:00.000Z)",
-    }).pipe(Effect.provide(storeLayer));
-    assert.equal(reads, 2);
-    assert.equal(writes, 2);
-  }),
 );
 
 it.effect(
@@ -970,6 +965,7 @@ it.effect(
           captains: [],
           documents: [],
           memories: [],
+          handoffRecoveries: [],
         });
       }).pipe(Effect.provide(layer));
     }),

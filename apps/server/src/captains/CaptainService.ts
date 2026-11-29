@@ -8,9 +8,11 @@ import {
   type CaptainId,
   type CaptainResetInput,
   type CaptainUpdateInput,
+  type CaptainUpdateDocumentInput,
   type OrchestrationV2CreationSource,
   type OrchestrationV2Run,
   type CaptainDelegatedTasksInput,
+  type CaptainHandoffFacts,
   OrchestrationV2SubagentJson,
   type ProjectId,
 } from "@t3tools/contracts";
@@ -21,6 +23,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as KeyedLock from "@t3tools/shared/KeyedLock";
 
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import {
@@ -69,6 +72,7 @@ const make = Effect.gen(function* () {
   const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
   const projects = yield* ProjectService.ProjectService;
   const schedules = yield* ScheduledTaskService.ScheduledTaskService;
+  const handoffLocks = yield* KeyedLock.make<CaptainId>();
 
   const validateScope = Effect.fn("CaptainService.validateScope")(function* (
     ids: ReadonlyArray<ProjectId>,
@@ -230,6 +234,91 @@ const make = Effect.gen(function* () {
     store.withProfileLock,
   );
 
+  const recoverCaptainHandoff = (job: CaptainStore.CaptainHandoffJob) =>
+    handoffLocks.withLock(
+      job.captainId,
+      Effect.gen(function* () {
+        const latest = yield* store.readCaptainHandoff({
+          primaryThreadId: job.primaryThreadId,
+        });
+        if (latest === undefined || latest.status === "written") return true;
+
+        let facts: CaptainHandoffFacts | undefined;
+        if (latest.factsJson !== null) {
+          const decoded = yield* Effect.result(store.decodeCaptainHandoffFacts(latest.factsJson));
+          if (decoded._tag === "Success") facts = decoded.success;
+        }
+        if (facts === undefined) {
+          const captain = yield* store.find(latest.captainId);
+          if (captain === undefined) return true;
+          const prepared = yield* Effect.result(
+            CaptainHandoff.prepare({
+              captain,
+              previousThreadId: latest.previousThreadId,
+              scheduledTaskThreadId: latest.primaryThreadId,
+              resetReason: latest.reason,
+            }).pipe(Effect.provideService(SqlClient.SqlClient, sql)),
+          );
+          if (prepared._tag === "Failure") {
+            yield* store
+              .failCaptainHandoff({
+                job: latest,
+                failureCode: "preparation_failed",
+              })
+              .pipe(
+                Effect.catch((cause) =>
+                  Effect.logWarning("Could not record Duet handoff preparation failure.", {
+                    cause,
+                  }),
+                ),
+              );
+            return false;
+          }
+          facts = prepared.success;
+        }
+
+        const written = yield* Effect.result(
+          store.writeCaptainHandoffPresentation({ job: latest, facts }),
+        );
+        if (written._tag === "Failure") {
+          yield* store
+            .failCaptainHandoff({ job: latest, failureCode: "write_failed" })
+            .pipe(
+              Effect.catch((cause) =>
+                Effect.logWarning("Could not record Duet handoff write failure.", { cause }),
+              ),
+            );
+          return false;
+        }
+        return written.success.written;
+      }),
+    );
+
+  const recoverCaptainHandoffs = Effect.fn("CaptainService.recoverCaptainHandoffs")(function* (
+    input: { readonly captainId?: CaptainId | undefined } = {},
+  ) {
+    const pending = yield* Effect.result(store.pendingCaptainHandoffs(input.captainId));
+    if (pending._tag === "Failure") {
+      yield* Effect.logWarning("Could not read pending Duet handoffs.", {
+        cause: pending.failure,
+      });
+      return false;
+    }
+    let complete = true;
+    for (const job of pending.success) {
+      const recovered = yield* Effect.result(recoverCaptainHandoff(job));
+      if (recovered._tag === "Failure") {
+        yield* Effect.logWarning("Could not recover a Duet handoff.", {
+          cause: recovered.failure,
+        });
+        complete = false;
+      } else if (!recovered.success) {
+        complete = false;
+      }
+    }
+    return complete;
+  });
+
   const requireQuietConversation = Effect.fn("CaptainService.requireQuietConversation")(function* (
     threadId: ThreadId,
     waitForCrew: boolean,
@@ -267,7 +356,10 @@ const make = Effect.gen(function* () {
       const current = yield* store.requireCaptain(input.captainId);
       const { primaryThreadId: previousId } = current;
       if (input.expectedThreadId !== previousId) {
-        if (current.earlierThreadIds[0] === input.expectedThreadId) return current;
+        if (current.earlierThreadIds[0] === input.expectedThreadId) {
+          yield* recoverCaptainHandoffs({ captainId: input.captainId });
+          return yield* store.requireCaptain(input.captainId);
+        }
         return yield* new CaptainError({
           code: "conflict",
           message: "The Duet's primary conversation has already changed.",
@@ -279,7 +371,7 @@ const make = Effect.gen(function* () {
         current.id,
         current.earlierThreadIds.length + 1,
       );
-      const { captain, handoff } = yield* threadCommands.withLock(
+      const captain = yield* threadCommands.withLock(
         previousId,
         Effect.gen(function* () {
           const { thread: previous, runs } = yield* requireQuietConversation(
@@ -326,7 +418,7 @@ const make = Effect.gen(function* () {
             Effect.catch((cause) =>
               Effect.logWarning("Could not read the Duet handoff before resetting.", {
                 cause,
-              }).pipe(Effect.as(Option.none<string>())),
+              }).pipe(Effect.as(Option.none<CaptainHandoffFacts>())),
             ),
           );
           yield* createPrimaryThread(primaryThreadId, previous.projectId, current.name, previous);
@@ -370,7 +462,7 @@ const make = Effect.gen(function* () {
                 })
                 .pipe(Effect.catch(CaptainStore.captainUnavailable));
             }
-            return yield* store.save({
+            const saved = yield* store.save({
               ...current,
               primaryThreadId,
               earlierThreadIds: [previousId, ...current.earlierThreadIds],
@@ -380,6 +472,14 @@ const make = Effect.gen(function* () {
               ],
               updatedAt: DateTime.formatIso(now),
             });
+            yield* store.saveHandoffIntent({
+              captainId: current.id,
+              previousThreadId: previousId,
+              primaryThreadId,
+              reason: input.reason ?? "manual",
+              facts: Option.getOrNull(handoff),
+            });
+            return saved;
           });
           const captain = yield* followUps.length === 0
             ? sql
@@ -391,17 +491,10 @@ const make = Effect.gen(function* () {
                   EventSinkStreamError: CaptainStore.captainUnavailable,
                 }),
               );
-          return { captain, handoff };
+          return captain;
         }),
       );
-      if (Option.isSome(handoff)) {
-        yield* CaptainHandoff.save({ captain, section: handoff.value }).pipe(
-          Effect.provideService(CaptainStore.CaptainStore, store),
-          Effect.catch((cause) =>
-            Effect.logWarning("Could not write the Duet handoff after resetting.", { cause }),
-          ),
-        );
-      }
+      yield* recoverCaptainHandoffs({ captainId: captain.id });
       yield* schedules.invalidateList;
       yield* store.notify(captain.id);
       return captain;
@@ -474,9 +567,19 @@ const make = Effect.gen(function* () {
       setArchived(input, false, fleet),
     delete: deleteCaptain,
     resetConversation,
+    recoverCaptainHandoffs,
     delegatedTasksPage,
     subscribe: store.subscribe,
-    updateDocument: store.updateDocument,
+    updateDocument: (input: CaptainUpdateDocumentInput, ownerThreadId?: ThreadId) =>
+      store
+        .updateDocument(input, ownerThreadId)
+        .pipe(
+          Effect.tap(() =>
+            input.name === "NOTES.md" && ownerThreadId === undefined
+              ? recoverCaptainHandoffs({ captainId: input.captainId })
+              : Effect.void,
+          ),
+        ),
     upsertMemory: store.upsertMemory,
     deleteMemory: store.deleteMemory,
   };

@@ -23,6 +23,9 @@ import { threadRuntimeIsActive, type EnvironmentThreadShell } from "./models.ts"
 export const captainForThread = (snapshot: CaptainSnapshot | null, threadId: ThreadId) =>
   snapshot?.captains.find((captain) => captain.primaryThreadId === threadId);
 
+export const captainHandoffRecovery = (snapshot: CaptainSnapshot | null, captainId: CaptainId) =>
+  snapshot?.handoffRecoveries?.find((recovery) => recovery.captainId === captainId);
+
 export const captainForEarlierConversation = (
   snapshot: CaptainSnapshot | null,
   threadId: ThreadId,
