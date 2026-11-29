@@ -14,7 +14,7 @@ describe("environmentLifetimeCopy", () => {
     expect(environmentLifetimeCopy({ executionLifetime: "ssh-client", platform })).toEqual({
       label: "Client-owned",
       description:
-        "A desktop started this server on Linux arm64 over SSH. It stops when that desktop disconnects.",
+        "A desktop started this server on Linux arm64 over SSH. Closing the owning connection can stop it.",
     });
   });
 

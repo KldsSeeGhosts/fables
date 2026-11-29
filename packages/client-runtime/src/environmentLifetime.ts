@@ -61,7 +61,7 @@ export function environmentLifetimeCopy(
         label: resolve(msg("Client-owned", { $context: "server lifetime badge" })),
         description: resolve(
           msg(
-            "A desktop started this server on {platform} over SSH. It stops when that desktop disconnects.",
+            "A desktop started this server on {platform} over SSH. Closing the owning connection can stop it.",
             { platform },
           ),
         ),
@@ -70,7 +70,7 @@ export function environmentLifetimeCopy(
       return {
         label: resolve(msg("Desktop app", { $context: "server lifetime badge" })),
         description: resolve(
-          msg("Runs inside the desktop app on {platform}. It stops when that app quits.", {
+          msg("The desktop app started this server on {platform}. It stops when that app quits.", {
             platform,
           }),
         ),
@@ -80,7 +80,7 @@ export function environmentLifetimeCopy(
         label: resolve(msg("Manual", { $context: "server lifetime badge" })),
         description: resolve(
           msg(
-            "Started by hand on {platform}. It keeps running when this device disconnects, but nothing restarts it.",
+            "Runs independently on {platform}. Disconnecting this device does not stop it. T3 Code does not restart it.",
             { platform },
           ),
         ),
