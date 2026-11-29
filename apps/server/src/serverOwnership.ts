@@ -25,6 +25,7 @@ import {
   SERVICE_RESTART_PENDING_FILE,
   SERVICE_STATE_FILE,
   compareExactServiceVersions,
+  decodeServiceLauncherContext,
   serviceStateActiveVersion,
 } from "./cloud/serviceProtocol.ts";
 import {
@@ -32,6 +33,7 @@ import {
   legacyOwnerStartTimeCommand,
 } from "./legacyServerOwner.ts";
 import * as ProcessRunner from "./processRunner.ts";
+import { readServiceUpdateReservation } from "./serviceLauncher.ts";
 import {
   clearPersistedServerRuntimeState,
   isProcessAlive,
@@ -42,12 +44,15 @@ import {
 
 export class ServerAlreadyRunningError extends Schema.TaggedError<ServerAlreadyRunningError>()(
   "ServerAlreadyRunningError",
-  { stateDir: Schema.String },
+  { stateDir: Schema.String, updateId: Schema.optional(Schema.String) },
 ) {
   // Distinct exit codes let supervisors stop restarting an already-owned server.
   override readonly [Runtime.errorExitCode] = SERVER_EXIT_CODE_STATE_DIR_OWNED;
 
   override get message(): string {
+    if (this.updateId !== undefined) {
+      return `Service update ${this.updateId} owns ${this.stateDir} until it commits or recovers. Wait for the service launcher to finish before starting another server or opening the database for maintenance.`;
+    }
     return `A T3 Code server already owns ${this.stateDir}. Stop that server, or use a separate T3 home and pair with it, then retry. No server was stopped. server-owner.sqlite is the ownership lock; do not delete it while a server is running.`;
   }
 }
@@ -224,13 +229,42 @@ export const isServerOwnershipHeld = (statePath: string): boolean => {
   }
 };
 
+const checkUpdateReservation = Effect.fn("checkUpdateReservation")(function* (
+  stateDir: string,
+  launcherContext?: string,
+) {
+  const reservation = yield* Effect.tryPromise({
+    try: () => readServiceUpdateReservation(stateDir),
+    catch: (cause) => new ServerOwnershipError({ stateDir, cause }),
+  }).pipe(Effect.uninterruptible);
+  if (reservation === undefined) return;
+  const { update } = reservation;
+  const trial =
+    launcherContext === undefined
+      ? undefined
+      : decodeServiceLauncherContext(launcherContext)?.update;
+  if (
+    update.phase === "trial" &&
+    trial?.status === "pending" &&
+    trial.phase === "trial" &&
+    trial.id === update.id &&
+    trial.dbPath === update.dbPath &&
+    trial.fromVersion === update.fromVersion &&
+    trial.targetVersion === update.targetVersion
+  )
+    return;
+  return yield* new ServerAlreadyRunningError({ stateDir, updateId: update.id });
+});
+
 /** Hold only the ownership lock until the scope closes, without claiming the runtime state. */
 export const holdServerOwnershipLock = Effect.fn("holdServerOwnershipLock")(function* (
   statePath: string,
 ) {
-  yield* Effect.acquireRelease(openOwnershipLock(NodePath.dirname(statePath)), ({ db }) =>
+  const stateDir = NodePath.dirname(statePath);
+  yield* Effect.acquireRelease(openOwnershipLock(stateDir), ({ db }) =>
     Effect.sync(() => db.close()),
   );
+  yield* checkUpdateReservation(stateDir);
 });
 
 /** Hold an exclusive lock on the state directory until the scope closes. */
@@ -254,6 +288,11 @@ export const acquireServerOwnership = Effect.fn("acquireServerOwnership")(functi
       Effect.ensuring(Effect.sync(() => db.close())),
     ),
   );
+  const connected = (yield* ServiceLauncherHostProcess).connected;
+  const launcherContext = connected
+    ? (yield* HostProcess.Environment)[SERVICE_LAUNCHER_CONTEXT_ENV]
+    : undefined;
+  yield* checkUpdateReservation(stateDir, launcherContext);
 
   const previous = yield* readPersistedServerRuntimeState(statePath).pipe(
     Effect.orElseSucceed(() => Option.none<PersistedServerRuntimeState>()),

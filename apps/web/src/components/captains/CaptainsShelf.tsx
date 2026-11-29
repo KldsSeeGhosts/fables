@@ -19,7 +19,6 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
-  captainAttentionTotal,
   captainConversationKeys,
   captainThreadActivity,
   fleetChorusCaptain,
@@ -50,7 +49,13 @@ import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { readLocalApi } from "../../localApi";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { cn } from "../../lib/utils";
-import { useProjects, useThreadShells } from "../../state/entities";
+import {
+  captainActivityKey,
+  useCaptainActivity,
+  useCaptainNeedsUser,
+  useCaptainShellsExcept,
+} from "../../state/captainActivity";
+import { useProjects } from "../../state/entities";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { RelativeTime } from "../RelativeTime";
@@ -150,6 +155,7 @@ function DuetChannelRow({
   working,
   archived,
   status,
+  activityUnknown,
   selected,
   activity,
   fleetState,
@@ -165,6 +171,7 @@ function DuetChannelRow({
   working: boolean;
   archived: boolean;
   status: string;
+  activityUnknown: boolean;
   selected: boolean;
   activity: CaptainActivity;
   fleetState?: FleetChorusState | undefined;
@@ -204,14 +211,16 @@ function DuetChannelRow({
           : gt("{count} projects", { count: captain.scopedProjectIds.length });
   const backgroundTasks = primary?.pendingBackgroundTasks.length ?? 0;
   const attentionThread = waiting
-    ? [primary, ...running].find(
+    ? (running.find(
         (thread) =>
-          thread?.hasPendingApprovals ||
-          thread?.hasPendingUserInput ||
-          thread?.pendingSubagentRequest != null,
-      )
+          thread.hasPendingApprovals ||
+          thread.hasPendingUserInput ||
+          thread.pendingSubagentRequest != null,
+      ) ?? primary)
     : undefined;
-  const liveThread = attentionThread ?? (busy ? running[0] : undefined);
+  const liveCandidate = attentionThread ?? (busy ? running[0] : undefined);
+  // A conversation titled after its Duet adds nothing to the row.
+  const liveThread = liveCandidate?.title === name ? undefined : liveCandidate;
   const lead = busy && running.length > 0 ? gt("{count} running", { count: running.length }) : null;
   const role = captain.role.trim();
   const details = (
@@ -247,6 +256,8 @@ function DuetChannelRow({
         count: attention,
       })}
     />
+  ) : !archived && activityUnknown && fleetState === "ready" ? (
+    <span className="text-meta text-placeholder">{status}</span>
   ) : !archived && primary ? (
     <span className="text-meta text-placeholder tabular-nums">
       <SidebarRelativeTimeLabel timestamp={primary.updatedAt} />
@@ -415,6 +426,7 @@ function CaptainShelfRow({
   activity,
   selected,
   fleetState,
+  activityUnknown = false,
   canMoveUp = false,
   canMoveDown = false,
   onMove,
@@ -429,6 +441,8 @@ function CaptainShelfRow({
   activity: CaptainActivity;
   selected: boolean;
   fleetState?: FleetChorusState | undefined;
+  /** The row has no live view of this Captain's work, as for a Chorus seen only by relay. */
+  activityUnknown?: boolean | undefined;
   canMoveUp?: boolean;
   canMoveDown?: boolean;
   onMove?: ((direction: DuetMoveDirection) => void) | undefined;
@@ -514,12 +528,15 @@ function CaptainShelfRow({
   };
   const status = archived
     ? gt("Archived")
-    : attention > 0
-      ? gt("Needs input")
-      : working
-        ? gt("Working", { $context: "Duet status" })
-        : gt("Ready");
-  const rowStatus = fleetState === undefined ? status : fleetChorusStateLabel(fleetState, message);
+    : activityUnknown
+      ? gt("Activity unknown")
+      : attention > 0
+        ? gt("Needs input")
+        : working
+          ? gt("Working", { $context: "Duet status" })
+          : gt("Ready");
+  const reachability = fleetState === undefined ? null : fleetChorusStateLabel(fleetState, message);
+  const rowStatus = fleetState === "ready" ? status : (reachability ?? status);
   const avatarState = archived
     ? "archived"
     : attention > 0
@@ -603,6 +620,7 @@ function CaptainShelfRow({
         working={working}
         archived={archived}
         status={status}
+        activityUnknown={activityUnknown}
         selected={selected}
         activity={activity}
         fleetState={fleetState}
@@ -625,7 +643,11 @@ function CaptainShelfRow({
       <ContentButton
         variant="inset-row-multiline"
         aria-current={selected ? "page" : undefined}
-        aria-label={gt("{name}, {status}", { name: current.name, status: rowStatus })}
+        aria-label={
+          fleetState === "ready" && reachability !== null
+            ? gt("{name}, {status}, {detail}", { name: current.name, status, detail: reachability })
+            : gt("{name}, {status}", { name: current.name, status: rowStatus })
+        }
         aria-disabled={fleetState !== undefined && fleetState !== "ready" ? true : undefined}
         onClick={() => onOpen(threadRef)}
       >
@@ -644,6 +666,9 @@ function CaptainShelfRow({
           >
             {rowStatus}
           </span>
+          {fleetState === "ready" ? (
+            <span className="truncate text-micro text-muted-foreground">{reachability}</span>
+          ) : null}
         </span>
         {label ? (
           <span className="max-w-20 truncate text-micro text-muted-foreground">{label}</span>
@@ -654,6 +679,25 @@ function CaptainShelfRow({
       </div>
       <CaptainProfileDialogs profile={profile} />
     </li>
+  );
+}
+
+type CaptainShelfRowProps = Parameters<typeof CaptainShelfRow>[0];
+
+/** A row that reads its Captain's activity itself, so that activity re-renders only this row. */
+function LiveCaptainShelfRow({
+  activityKey,
+  ...props
+}: Omit<CaptainShelfRowProps, "attention" | "working" | "activity"> & { activityKey: string }) {
+  const live = useCaptainActivity(activityKey);
+  return (
+    <CaptainShelfRow
+      {...props}
+      attention={live?.attention ?? 0}
+      working={live?.working ?? false}
+      activity={{ primary: live?.primary, children: live?.children }}
+      activityUnknown={live === null}
+    />
   );
 }
 
@@ -679,6 +723,9 @@ export function CaptainShelfList({
       attention: number;
       working: boolean;
       fleetState?: FleetChorusState | undefined;
+      activityUnknown?: boolean | undefined;
+      /** Set to read this row's activity live instead of from the props above. */
+      activityKey?: string | undefined;
     } & CaptainActivity
   >;
   activeThread: ScopedThreadRef | null;
@@ -780,31 +827,38 @@ export function CaptainShelfList({
             attention,
             working,
             fleetState,
+            activityUnknown,
+            activityKey,
             ...activity
           }) => {
             const key = duetRowKey(environmentId, captain);
             const activeIndex = activeIndexByKey.get(key);
-            return (
+            const shared = {
+              captain,
+              environmentId,
+              ...(label !== undefined ? { label } : {}),
+              machineKind,
+              selected:
+                activeThread?.environmentId === environmentId &&
+                activeThread.threadId === captain.primaryThreadId,
+              fleetState,
+              activityUnknown,
+              canMoveUp: activeIndex !== undefined && activeIndex > 0,
+              canMoveDown: activeIndex !== undefined && activeIndex < activeCount - 1,
+              ...(captain.kind === "chorus"
+                ? {}
+                : { onMove: (direction: DuetMoveDirection) => handleMoveDuet(key, direction) }),
+              onOpen,
+            };
+            return activityKey !== undefined && !activityUnknown ? (
+              <LiveCaptainShelfRow key={key} {...shared} activityKey={activityKey} />
+            ) : (
               <CaptainShelfRow
                 key={key}
-                captain={captain}
-                environmentId={environmentId}
-                {...(label !== undefined ? { label } : {})}
-                machineKind={machineKind}
+                {...shared}
                 attention={attention}
                 working={working}
                 activity={activity}
-                selected={
-                  activeThread?.environmentId === environmentId &&
-                  activeThread.threadId === captain.primaryThreadId
-                }
-                fleetState={fleetState}
-                canMoveUp={activeIndex !== undefined && activeIndex > 0}
-                canMoveDown={activeIndex !== undefined && activeIndex < activeCount - 1}
-                {...(captain.kind === "chorus"
-                  ? {}
-                  : { onMove: (direction: DuetMoveDirection) => handleMoveDuet(key, direction) })}
-                onOpen={onOpen}
               />
             );
           },
@@ -877,7 +931,28 @@ export function CaptainsShelf({
   const fleet = useFleetChorus();
   const navigate = useNavigate();
   const { destinations, destination } = useCaptainDestinations(primaryEnvironmentId);
-  const shells = useThreadShells(supporting.length > 0);
+  const home = fleet?.status.home ?? null;
+  const homeIndex =
+    home === null
+      ? -1
+      : supporting.findIndex((entry) => entry.environmentId === home.environmentId);
+  const homeCaptain =
+    homeIndex === -1
+      ? undefined
+      : AsyncResult.getOrElse(results[homeIndex]!, () => null)?.captains.find(
+          (captain) => captain.primaryThreadId === home?.threadId,
+        );
+  // Only a connected home's own shells are current; a relay descriptor or a cache is not.
+  const chorusLive =
+    homeCaptain !== undefined &&
+    fleet?.status.state === "ready" &&
+    supporting[homeIndex]!.connection.phase === "connected";
+  const chorusKey =
+    chorusLive && home !== null
+      ? captainActivityKey({ environmentId: home.environmentId, captain: homeCaptain })
+      : null;
+  const shells = useCaptainShellsExcept(chorusKey, supporting.length > 0);
+  const chorusNeedsUser = useCaptainNeedsUser(chorusKey);
   const [creating, setCreating] = useState(false);
   if (supporting.length === 0) return null;
 
@@ -900,32 +975,19 @@ export function CaptainsShelf({
     .toSorted(
       (a, b) => Number(a.captain.archivedAt !== null) - Number(b.captain.archivedAt !== null),
     );
-  const homeCaptain =
-    fleet?.status.home === null || fleet?.status.home === undefined
-      ? undefined
-      : supporting
-          .flatMap(({ environmentId }, index) =>
-            (AsyncResult.getOrElse(results[index]!, () => null)?.captains ?? []).map((captain) => ({
-              environmentId,
-              captain,
-            })),
-          )
-          .find(
-            ({ environmentId, captain }) =>
-              environmentId === fleet.status.home?.environmentId &&
-              captain.primaryThreadId === fleet.status.home.threadId,
-          );
   const fleetRow =
     fleet === null
       ? null
       : {
           environmentId: fleet.status.home?.environmentId ?? fleet.viaEnvironmentId,
-          captain: homeCaptain?.captain ?? fleetChorusCaptain(fleet.status),
+          captain: homeCaptain ?? fleetChorusCaptain(fleet.status),
           attention: 0,
           working: false,
           primary: undefined,
           children: undefined,
           fleetState: fleet.status.state,
+          activityUnknown: chorusKey === null,
+          ...(chorusKey === null ? {} : { activityKey: chorusKey }),
         };
   const rows = fleetRow === null ? storedRows : [fleetRow, ...storedRows];
   const openFleet = () => {
@@ -950,7 +1012,11 @@ export function CaptainsShelf({
       <CaptainShelfList
         rows={rows}
         activeThread={activeThread}
-        attention={captainAttentionTotal(environments, shells)}
+        attention={
+          storedRows.filter(
+            ({ captain, attention }) => captain.archivedAt === null && attention > 0,
+          ).length + Number(chorusNeedsUser && homeCaptain?.archivedAt === null)
+        }
         overviewActive={overviewActive}
         onOpen={(threadRef) => {
           if (

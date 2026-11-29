@@ -20,6 +20,7 @@ import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -679,22 +680,27 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
       }),
     );
 
-    yield* options?.activate ?? Effect.void;
-    yield* Effect.logDebug("Accepting commands");
-    yield* commandGate.signalCommandReady;
-    yield* Effect.logDebug("startup phase: publishing ready event");
-    yield* runStartupPhase(
-      "ready.publish",
-      lifecycleEvents.publish({
+    const publishReady = Effect.fn("server.startup.publish_ready")(function* (
+      outcome: typeof updateOutcome,
+    ) {
+      yield* lifecycleEvents.publish({
         version: 1,
         type: "ready",
         payload: {
           at: DateTime.formatIso(yield* DateTime.now),
           environment,
-          ...(updateOutcome === undefined ? {} : { updateOutcome }),
+          ...(outcome === undefined ? {} : { updateOutcome: outcome }),
         },
-      }),
-    );
+      });
+    });
+    yield* Effect.forkScoped(Stream.runForEach(launcher.updateCancellations, publishReady), {
+      startImmediately: true,
+    });
+    yield* options?.activate ?? Effect.void;
+    yield* Effect.logDebug("Accepting commands");
+    yield* commandGate.signalCommandReady;
+    yield* Effect.logDebug("startup phase: publishing ready event");
+    yield* runStartupPhase("ready.publish", publishReady(updateOutcome));
     yield* Effect.logDebug("startup phase: complete");
     yield* flushCompileCache;
   }).pipe(

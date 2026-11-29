@@ -12,6 +12,7 @@ import { hasPendingMigrations, runMigrations } from "./Migrations.ts";
 import { initializeV2Database } from "./initializeV2Database.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerOwnership from "../serverOwnership.ts";
+import { readServiceUpdateReservation, tryAcquireCliDatabaseLock } from "../serviceLauncher.ts";
 
 const WAL_SIZE_LIMIT_BYTES = 128 * 1024 * 1024;
 
@@ -23,6 +24,48 @@ export class ServerOwnsDatabaseError extends Schema.TaggedError<ServerOwnsDataba
     return `Another T3 Code process, usually a running server, owns ${this.stateDir}, and this CLI would change its database schema. Use the \`t3\` that matches the running server, or stop that server, then retry. The database was not changed.`;
   }
 }
+
+class ServiceUpdateOwnsDatabaseError extends Schema.TaggedError<ServiceUpdateOwnsDatabaseError>()(
+  "ServiceUpdateOwnsDatabaseError",
+  { stateDir: Schema.String },
+) {
+  override get message(): string {
+    return `A service update owns the database in ${this.stateDir}. Wait for the service launcher to finish the update or rollback, then retry this command.`;
+  }
+}
+
+class CliDatabaseLockError extends Schema.TaggedError<CliDatabaseLockError>()(
+  "CliDatabaseLockError",
+  { stateDir: Schema.String, cause: Schema.Defect() },
+) {
+  override get message(): string {
+    return `Could not check whether a service update owns the database in ${this.stateDir}.`;
+  }
+}
+
+const holdCliDatabaseLock = Effect.fn("SqlitePersistence.holdCliDatabaseLock")(function* (
+  stateDir: string,
+) {
+  // Keep the lock until all CLI SQLite handles close. A connection left open during rollback
+  // could still use the replaced database after the reservation ends.
+  yield* Effect.acquireRelease(
+    Effect.tryPromise({
+      try: () => tryAcquireCliDatabaseLock(stateDir, "shared"),
+      catch: (cause) => new CliDatabaseLockError({ stateDir, cause }),
+    }).pipe(
+      Effect.filterOrFail(
+        Predicate.isNotUndefined,
+        () => new ServiceUpdateOwnsDatabaseError({ stateDir }),
+      ),
+    ),
+    (lock) => Effect.sync(() => lock.close()),
+  );
+  const reservation = yield* Effect.tryPromise({
+    try: () => readServiceUpdateReservation(stateDir, { retire: false }),
+    catch: (cause) => new CliDatabaseLockError({ stateDir, cause }),
+  });
+  if (reservation !== undefined) return yield* new ServiceUpdateOwnsDatabaseError({ stateDir });
+});
 
 // SQLITE_CORRUPT and SQLITE_NOTADB; node:sqlite reports extended codes whose low byte is the primary code.
 const DAMAGED_SQLITE_CODES = new Set([11, 26]);
@@ -152,7 +195,14 @@ const makeLayerConfig = <E, R>(
 
 export const layerConfig = makeLayerConfig(layerFromPath);
 
-/** For CLI commands: pending migrations run only while no server owns the T3 home. */
-export const layerCliConfig = makeLayerConfig(
-  makeLayerFromPath(() => makeLayerSetup(runMigrationsAsOwner())),
+const cliLayerFromPath = makeLayerFromPath(() => makeLayerSetup(runMigrationsAsOwner()));
+
+/** CLI access excludes update trials. Pending migrations also require server ownership. */
+export const layerCliConfig = Layer.unwrap(
+  Effect.gen(function* () {
+    const { dbPath, stateDir } = yield* ServerConfig.ServerConfig;
+    yield* holdCliDatabaseLock(stateDir);
+    yield* initializeV2Database(dbPath);
+    return cliLayerFromPath(dbPath);
+  }),
 );

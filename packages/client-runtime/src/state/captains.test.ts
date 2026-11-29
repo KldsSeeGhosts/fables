@@ -25,6 +25,9 @@ import {
   captainRecentlyFinishedTasks,
   captainScheduledTasks,
   captainThreadActivity,
+  isCaptainActivityThread,
+  isCaptainRelatedThread,
+  sameCaptainActivity,
 } from "./captains.ts";
 import { threadKey } from "./entities.ts";
 import { scopeThreadShell } from "./models.ts";
@@ -227,6 +230,7 @@ it("keeps a pre-reset task's pending request on the Captain after it switches co
     title: "Release check",
     updatedAt: laterAt,
     hasPendingApprovals: true,
+    runtime: { ...base.runtime!, status: "waiting" as const },
     lineage: {
       rootThreadId: earlier,
       parentThreadId: earlier,
@@ -439,4 +443,119 @@ it("finds pending handoff recovery for a Captain", () => {
   expect(captainHandoffRecovery(snapshot, maria.id)).toBe(recovery);
   expect(captainHandoffRecovery(snapshot, CaptainId.make("other"))).toBeUndefined();
   expect(captainHandoffRecovery(null, maria.id)).toBeUndefined();
+});
+
+it("counts a Solo the Captain delegated to a linked machine as its running work", () => {
+  const base = scopeThreadShell(environmentId, v2ThreadShell);
+  const primary = { ...base, id: maria.primaryThreadId };
+  const linkedSolo = {
+    ...scopeThreadShell(remoteId, v2ThreadShell),
+    id: ThreadId.make("linked-solo"),
+    runtime: { ...base.runtime!, status: "running" as const },
+    delegatedFrom: { environmentId, threadId: maria.primaryThreadId, title: "Maria" },
+  };
+  const elsewhere = {
+    ...linkedSolo,
+    id: ThreadId.make("other-solo"),
+    delegatedFrom: { environmentId, threadId: ThreadId.make("captain:other:0"), title: "Other" },
+  };
+
+  const activity = captainThreadActivity(environmentId, maria, [primary, linkedSolo, elsewhere]);
+  expect(activity.children.map((thread) => thread.id)).toEqual([linkedSolo.id]);
+  expect(activity.working).toBe(true);
+  expect(isCaptainActivityThread(environmentId, maria, linkedSolo)).toBe(true);
+  expect(isCaptainActivityThread(environmentId, maria, elsewhere)).toBe(false);
+  expect(isCaptainRelatedThread(elsewhere)).toBe(true);
+  expect(isCaptainRelatedThread({ ...base, id: ThreadId.make("plain") })).toBe(false);
+});
+
+it("counts a child's approval once, not again where it rolls up onto the Captain", () => {
+  const base = scopeThreadShell(environmentId, v2ThreadShell);
+  const primary = {
+    ...base,
+    id: maria.primaryThreadId,
+    pendingSubagentRequest: "approval" as const,
+  };
+  const linkedSolo = {
+    ...scopeThreadShell(remoteId, v2ThreadShell),
+    id: ThreadId.make("linked-solo"),
+    hasPendingApprovals: true,
+    runtime: { ...base.runtime!, status: "waiting" as const },
+    delegatedFrom: { environmentId, threadId: maria.primaryThreadId, title: "Maria" },
+  };
+
+  expect(captainThreadActivity(environmentId, maria, [primary, linkedSolo]).attention).toBe(1);
+  const localSolo = {
+    ...base,
+    id: ThreadId.make("local-solo"),
+    hasPendingApprovals: true,
+    runtime: linkedSolo.runtime,
+    lineage: {
+      rootThreadId: maria.primaryThreadId,
+      parentThreadId: maria.primaryThreadId,
+      relationshipToParent: "subagent" as const,
+    },
+  };
+  expect(captainThreadActivity(environmentId, maria, [primary, localSolo]).attention).toBe(1);
+  expect(
+    captainThreadActivity(environmentId, maria, [
+      { ...primary, hasPendingUserInput: true },
+      linkedSolo,
+    ]).attention,
+  ).toBe(2);
+  expect(
+    captainThreadActivity(environmentId, maria, [
+      primary,
+      { ...linkedSolo, hasPendingApprovals: false, hasPendingUserInput: true },
+    ]).attention,
+  ).toBe(2);
+  expect(
+    captainThreadActivity(environmentId, maria, [
+      primary,
+      {
+        ...linkedSolo,
+        hasPendingApprovals: false,
+        hasPendingUserInput: true,
+        pendingSubagentRequest: "approval",
+      },
+    ]).attention,
+  ).toBe(2);
+  expect(
+    captainThreadActivity(environmentId, maria, [
+      primary,
+      {
+        ...linkedSolo,
+        delegatedFrom: { ...linkedSolo.delegatedFrom, threadId: maria.earlierThreadIds[0]! },
+      },
+    ]).attention,
+  ).toBe(2);
+  // With the child out of view, the rolled-up request still reaches the Captain.
+  expect(captainThreadActivity(environmentId, maria, [primary]).attention).toBe(1);
+  expect(captainThreadActivity(environmentId, maria, [base]).attention).toBe(0);
+  expect(
+    captainThreadActivity(environmentId, maria, [
+      { ...primary, pendingSubagentRequest: null },
+      {
+        ...linkedSolo,
+        hasPendingApprovals: false,
+        hasPendingUserInput: true,
+        runtime: { ...linkedSolo.runtime, status: "completed" },
+      },
+    ]),
+  ).toMatchObject({ children: [], attention: 0, working: false });
+});
+
+it("keeps activity that renders the same as the previous value", () => {
+  const base = scopeThreadShell(environmentId, v2ThreadShell);
+  const shells = [{ ...base, id: maria.primaryThreadId }];
+  const first = captainThreadActivity(environmentId, maria, shells);
+  expect(sameCaptainActivity(first, captainThreadActivity(environmentId, maria, shells))).toBe(
+    true,
+  );
+  expect(
+    sameCaptainActivity(
+      first,
+      captainThreadActivity(environmentId, maria, [{ ...shells[0]!, hasPendingUserInput: true }]),
+    ),
+  ).toBe(false);
 });
