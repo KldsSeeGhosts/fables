@@ -20,7 +20,13 @@ export function enqueueThreadOutboxMessage(message: QueuedThreadMessage): Promis
   return threadOutboxManager.enqueue(message);
 }
 
-export function confirmThreadOutboxMessageQueued(message: QueuedThreadMessage): Promise<boolean> {
+export async function confirmThreadOutboxMessageQueued(
+  message: QueuedThreadMessage,
+): Promise<boolean> {
+  if (!(await threadOutboxManager.confirmQueued(message))) return false;
+  if (!message.recoveredDraft) return true;
+  const { settleRecoveredDraftSend } = await import("./use-composer-drafts");
+  await settleRecoveredDraftSend(message);
   return threadOutboxManager.confirmQueued(message);
 }
 
