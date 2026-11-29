@@ -8,6 +8,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
+import * as Stream from "effect/Stream";
 
 import {
   SERVICE_LAUNCHER_CONTEXT_ENV,
@@ -57,6 +58,34 @@ const makeClient = (host: FakeLauncherProcess, currentVersion: string) =>
     Effect.provide(NodeServices.layer),
   );
 
+it.effect("receives the durable cancellation while the current server stays connected", () =>
+  Effect.gen(function* () {
+    const childVersion = "1.0.0";
+    const host = new FakeLauncherProcess({ protocol: SERVICE_LAUNCHER_PROTOCOL, childVersion });
+    const listenerReady = yield* Deferred.make<void>();
+    const register = host.on;
+    host.on = (event, listener) => {
+      register(event, listener);
+      if (event === "message") Deferred.doneUnsafe(listenerReady, Effect.void);
+    };
+    const client = yield* makeClient(host, childVersion);
+    const receive = yield* Effect.forkChild(Stream.runHead(client.updateCancellations), {
+      startImmediately: true,
+    });
+    yield* Deferred.await(listenerReady);
+    const outcome = {
+      id: "cancelled-update",
+      fromVersion: childVersion,
+      targetVersion: "1.1.0",
+      status: "failed" as const,
+      reason: "db-backup-conflict",
+    };
+    host.emit({ type: "update-cancelled", outcome: { ...outcome, fromVersion: "0.9.0" } });
+    host.emit({ type: "update-cancelled", outcome });
+    expect(yield* Fiber.join(receive)).toMatchObject({ value: outcome });
+  }),
+);
+
 // regression: #34502 a remote update never replaces the launcher, so an installed one stays protocol 3
 it.effect.each([3, SERVICE_LAUNCHER_PROTOCOL])(
   "waits for a protocol-%i launcher to durably commit the trial update ID, then moves owned launchers",
@@ -82,7 +111,11 @@ it.effect.each([3, SERVICE_LAUNCHER_PROTOCOL])(
         dbPath: "/tmp/state.sqlite",
         status: "pending" as const,
       };
-      const host = new FakeLauncherProcess({ protocol, childVersion: "1.1.0", update: pending });
+      const host = new FakeLauncherProcess({
+        protocol,
+        childVersion: "1.1.0",
+        update: protocol === 3 ? pending : { ...pending, phase: "trial" },
+      });
       host.env["HOME"] = root;
       // The launcher reloads the user manager after commit, so oomd's watch must already be mirrored.
       const bin = path.join(root, "bin");

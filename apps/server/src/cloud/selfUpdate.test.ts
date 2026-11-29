@@ -20,7 +20,7 @@ import * as DesktopAppUpdate from "../desktopUpdate/DesktopAppUpdate.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as ServiceLauncherClient from "./serviceLauncherClient.ts";
-import { SERVICE_LAUNCHER_PROTOCOL } from "./serviceProtocol.ts";
+import { SERVICE_LAUNCHER_PROTOCOL, SERVICE_STATE_FILE } from "./serviceProtocol.ts";
 import * as ServerSelfUpdate from "./selfUpdate.ts";
 
 interface HarnessOptions {
@@ -153,6 +153,7 @@ const makeHarness = Effect.fn("test.make_self_update_harness")(function* (
           order.push("accept");
           return "launcher-id";
         })),
+    updateCancellations: Stream.empty,
     prepareTrial: () => Effect.undefined,
   });
   const config = yield* ServerConfig.ServerConfig.pipe(
@@ -205,6 +206,38 @@ it.layer(NodeServices.layer)("server self update", (it) => {
           `https://github.com/KldsSeeGhosts/fables/releases/download/v${targetVersion}/t3-${targetVersion}-linux-x64.tar.gz`,
         ]);
       }),
+  );
+
+  it.effect("retries a cancelled handoff in the same server only for the matching update ID", () =>
+    Effect.gen(function* () {
+      const currentVersion = "1.0.0";
+      const targetVersion = "1.1.0";
+      const { selfUpdate, order, baseDir } = yield* makeHarness({
+        currentVersion,
+        targetVersion,
+        launcherProtocol: 3,
+      });
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const statePath = path.join(baseDir, "runtime", SERVICE_STATE_FILE);
+      const first = yield* selfUpdate.update({ targetVersion });
+      const outcome = { fromVersion: currentVersion, targetVersion, status: "failed" };
+      const record = (id: string) =>
+        fs.writeFileString(
+          statePath,
+          JSON.stringify({
+            protocol: 3,
+            activeVersion: currentVersion,
+            update: { ...outcome, id },
+          }),
+        );
+      yield* record("some-other-update");
+      const refused = yield* selfUpdate.update({ targetVersion }).pipe(Effect.flip);
+      expect(refused.reason).toBe("A server update is already in progress.");
+      yield* record(first.updateId!);
+      expect(yield* selfUpdate.update({ targetVersion })).toMatchObject({ targetVersion });
+      expect(order.filter((event) => event === "accept")).toHaveLength(2);
+    }),
   );
 
   it.effect.each([
