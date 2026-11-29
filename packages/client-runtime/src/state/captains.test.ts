@@ -21,8 +21,13 @@ import {
   withoutStoredChoruses,
   captainAttentionTotal,
   assignmentEvidenceAvailability,
+  captainAssignmentAttention,
+  captainAssignmentInboxItems,
   captainAssignmentState,
+  captainAssignmentTaskStatus,
   indexCaptainAssignments,
+  isStaleAssignmentRevision,
+  selectCaptainAssignments,
   captainConversationKeys,
   captainDelegatedLocalTasks,
   captainDocument,
@@ -74,6 +79,13 @@ it("keeps delivery and settlement distinct even when the execution host is offli
       statusAvailable: false,
     }),
   ).toBe("integrated");
+  expect(captainAssignmentTaskStatus("unknown")).toBe("unknown");
+  expect(captainAssignmentTaskStatus("source_queued")).toBe("scheduled");
+  expect(captainAssignmentTaskStatus("result_produced")).toBe("ready");
+  expect(isStaleAssignmentRevision({ _tag: "CaptainError", code: "conflict", message: "" })).toBe(
+    true,
+  );
+  expect(isStaleAssignmentRevision({ _tag: "CaptainError", code: "not_found" })).toBe(false);
   expect(assignmentEvidenceAvailability({})).toBe("unavailable");
   expect(assignmentEvidenceAvailability({ content: "patch\n" })).toBe("captured");
 });
@@ -133,6 +145,27 @@ it("joins the worker's exact request to the original receipt once across pages a
     { ...item, execution: "blocked", statusAvailable: true, pendingRequest },
   ]);
   expect([...lostAcknowledgment.needsYou.keys()]).toEqual([...needsYou.keys()]);
+  const remoteRequest = selectCaptainAssignments([
+    { environmentId: home, page: { assignments: [item], nextCursor: null }, connected: true },
+    { environmentId: remote, page: null, connected: true },
+    {
+      environmentId: remote,
+      page: { assignments: [destination], nextCursor: null },
+      connected: true,
+    },
+  ]);
+  expect(selectCaptainAssignments([{ environmentId: home, page: null, connected: true }])).toBe(
+    null,
+  );
+  expect([...captainAssignmentAttention(remoteRequest)]).toEqual([
+    [JSON.stringify([home, fourth]), 1],
+  ]);
+  const inbox = captainAssignmentInboxItems(remoteRequest, []);
+  expect(inbox).toMatchObject([
+    { kind: "approval", environmentId: home, captainId: fourth, isChild: true, title: "Patch" },
+  ]);
+  expect(inbox[0]?.threadRef).toEqual({ environmentId: remote, threadId: item.threadId });
+  expect(captainAssignmentInboxItems(remoteRequest, inbox)).toEqual([]);
   const destinationOnly = indexCaptainAssignments([page(remote, destination)]);
   expect(destinationOnly.byEnvironment.get(home)?.get(fourth)?.[0]?.cardKey).toBe(
     byEnvironment.get(home)?.get(fourth)?.[0]?.cardKey,

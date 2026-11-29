@@ -1518,6 +1518,28 @@ export function createServerEnvironmentAtoms<R, E>(
     label: "environment-data:server:captains:assignment-execution",
     tag: WS_METHODS.captainsAssignmentExecution,
   });
+  const captainAssignmentsLiveAcross = Atom.family((environmentIdsKey: string) => {
+    const sources = (JSON.parse(environmentIdsKey) as EnvironmentId[]).map((environmentId) => ({
+      environmentId,
+      captains: captainsLive({ environmentId, input: {} }),
+      atom: captainAssignmentsLive({ environmentId, input: {} }),
+    }));
+    // Servers before assignment tracking reject the subscription, so read their snapshot first.
+    return Atom.make((get) =>
+      sources.map(({ environmentId, captains, atom }) => {
+        const snapshot = AsyncResult.getOrElse(get(captains), () => null);
+        return {
+          environmentId,
+          page:
+            snapshot?.assignmentTracking === true
+              ? AsyncResult.getOrElse(get(atom), () => null)
+              : null,
+        };
+      }),
+    ).pipe(
+      Atom.withLabel(`environment-data:server:captains:assignments-across:${environmentIdsKey}`),
+    );
+  });
   const captainsLiveAcross = Atom.family((environmentIdsKey: string) => {
     const sources = (JSON.parse(environmentIdsKey) as EnvironmentId[]).map((environmentId) => ({
       environmentId,
@@ -1739,6 +1761,7 @@ export function createServerEnvironmentAtoms<R, E>(
     captainsLiveAcross,
     captainsDelegatedTasksPage,
     captainAssignmentsLive,
+    captainAssignmentsLiveAcross,
     captainAssignmentsPage,
     captainAssignmentExecution,
     fleetChorusLive,

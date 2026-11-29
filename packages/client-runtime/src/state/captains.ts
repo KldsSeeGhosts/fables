@@ -105,6 +105,146 @@ export function indexCaptainAssignments(
 export const assignmentEvidenceAvailability = (evidence: { readonly content?: string }) =>
   evidence.content === undefined ? "unavailable" : "captured";
 
+export type CaptainAssignmentIndex = ReturnType<typeof indexCaptainAssignments>;
+export type CaptainAssignmentCard = CaptainAssignmentSummary & { readonly cardKey: string };
+export type CaptainAssignmentState = ReturnType<typeof captainAssignmentState>;
+
+/** Index the live pages of servers that track assignments; null when none of them does. */
+export function selectCaptainAssignments(
+  sources: ReadonlyArray<{
+    readonly environmentId: EnvironmentId;
+    readonly page: CaptainAssignmentsPage | null;
+    readonly connected: boolean;
+  }>,
+): CaptainAssignmentIndex | null {
+  const pages = sources.flatMap(({ environmentId, page, connected }) =>
+    page === null ? [] : [{ environmentId, page, connected }],
+  );
+  return pages.length === 0 ? null : indexCaptainAssignments(pages);
+}
+
+export const captainAssignmentsOf = (
+  index: CaptainAssignmentIndex | null,
+  environmentId: EnvironmentId,
+  captainId: CaptainId,
+): ReadonlyArray<CaptainAssignmentCard> | null =>
+  index === null ? null : (index.byEnvironment.get(environmentId)?.get(captainId) ?? []);
+
+/** The task-ring status for an assignment state. Offline work stays unknown, never done. */
+export function captainAssignmentTaskStatus(state: CaptainAssignmentState) {
+  switch (state) {
+    case "running":
+      return "working" as const;
+    case "blocked":
+      return "needs-input" as const;
+    case "source_queued":
+    case "destination_accepted":
+      return "scheduled" as const;
+    case "completed":
+    case "result_produced":
+      return "ready" as const;
+    case "reviewed":
+    case "integrated":
+      return "done" as const;
+    case "failed":
+      return "failed" as const;
+    case "cancelled":
+      return "stopped" as const;
+    case "unknown":
+      return "unknown" as const;
+  }
+}
+
+export function captainAssignmentStateLabel(
+  state: CaptainAssignmentState,
+  resolve: MFunctionType = mFallback,
+) {
+  switch (state) {
+    case "source_queued":
+      return resolve(msg("Queued", { $context: "delegated work not yet accepted by its machine" }));
+    case "destination_accepted":
+      return resolve(msg("Accepted", { $context: "delegated work accepted, not started" }));
+    case "running":
+      return resolve(msg("Running", { $context: "delegated work state" }));
+    case "blocked":
+      return resolve(msg("Needs input", { $context: "delegated work state" }));
+    case "completed":
+      return resolve(msg("Finished, no result recorded"));
+    case "failed":
+      return resolve(msg("Failed", { $context: "delegated work state" }));
+    case "cancelled":
+      return resolve(msg("Cancelled", { $context: "delegated work state" }));
+    case "unknown":
+      return resolve(msg("Offline, status unknown"));
+    case "result_produced":
+      return resolve(msg("Result ready for review"));
+    case "reviewed":
+      return resolve(msg("Reviewed", { $context: "delegated work state" }));
+    case "integrated":
+      return resolve(msg("Integrated", { $context: "delegated work state" }));
+  }
+}
+
+/** Requests on another machine's assignment, which no local shell rolls up. */
+const remoteNeedsYou = (index: CaptainAssignmentIndex) =>
+  [...index.needsYou.values()].flatMap((assignment) =>
+    assignment.environmentId !== assignment.ownerEnvironmentId &&
+    assignment.threadId !== null &&
+    assignment.pendingRequest !== null
+      ? [{ assignment, threadId: assignment.threadId, request: assignment.pendingRequest }]
+      : [],
+  );
+
+export const captainAssignmentAttentionKey = (environmentId: EnvironmentId, captainId: CaptainId) =>
+  JSON.stringify([environmentId, captainId]);
+
+/** Remote assignment requests per owning Captain, for counts the local shells cannot see. */
+export function captainAssignmentAttention(index: CaptainAssignmentIndex | null) {
+  const counts = new Map<string, number>();
+  if (index === null) return counts;
+  for (const { assignment } of remoteNeedsYou(index)) {
+    const key = captainAssignmentAttentionKey(assignment.ownerEnvironmentId, assignment.captainId);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/** Inbox rows for remote assignment requests the shell rollup did not already list. */
+export function captainAssignmentInboxItems(
+  index: CaptainAssignmentIndex | null,
+  existing: ReadonlyArray<CaptainInboxItem>,
+): CaptainInboxItem[] {
+  if (index === null) return [];
+  const seen = new Set(existing.map((item) => threadKey(item.threadRef)));
+  const items: CaptainInboxItem[] = [];
+  for (const { assignment, threadId, request } of remoteNeedsYou(index)) {
+    const threadRef = scopeThreadRef(assignment.environmentId, threadId);
+    const key = threadKey(threadRef);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    items.push({
+      kind: request.kind === "user_input" ? "input" : "approval",
+      environmentId: assignment.ownerEnvironmentId,
+      captainId: assignment.captainId,
+      threadRef,
+      title: assignment.title,
+      isChild: true,
+      updatedAt: assignment.updatedAt,
+    });
+  }
+  return items;
+}
+
+/** A review or integration lost a race with another client; the caller should read it again. */
+export function isStaleAssignmentRevision(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const { _tag, code } = error as Record<string, unknown>;
+  return _tag === "CaptainError" && code === "conflict";
+}
+
+/** Review and integration need a recorded result; integration also needs a full commit hash. */
+export const isAssignmentCommit = (value: string) => /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(value);
+
 export const captainHandoffRecovery = (snapshot: CaptainSnapshot | null, captainId: CaptainId) =>
   snapshot?.handoffRecoveries?.find((recovery) => recovery.captainId === captainId);
 
