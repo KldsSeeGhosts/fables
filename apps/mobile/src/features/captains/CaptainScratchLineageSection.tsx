@@ -15,18 +15,21 @@ import { useEnvironments } from "../../state/environments";
 import { useLinkedEnvironments } from "../../state/peerLinks";
 import { useOpenLinkedThreadRead } from "../threads/useOpenLinkedThread";
 import { useOpenThreadFromSheet } from "./captainSheetSupport";
-import { useCaptainScratchLineage } from "./useCaptainScratchLineage";
 import { useDuetTokens } from "./useDuetTokens";
 
-/** Scratch work the conversation launched on linked environments, opened where it runs. */
+/**
+ * Scratch work the conversation launched on linked environments, opened where it runs. The sheet
+ * reads the rows with `useCaptainScratchLineage` so its empty text can account for them.
+ */
 export function CaptainScratchLineageSection(props: {
   readonly environmentId: EnvironmentId;
   readonly conversationThreadId: ThreadId;
+  readonly rows: ReadonlyArray<CaptainScratchLineageRow>;
   readonly isDuet: boolean;
 }) {
   const gt = useGT();
   const tokens = useDuetTokens();
-  const rows = useCaptainScratchLineage(props.environmentId, props.conversationThreadId);
+  const { rows } = props;
   const { presentationById } = useEnvironments();
   const linked = useLinkedEnvironments(
     rows.length > 0 ? props.environmentId : null,

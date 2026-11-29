@@ -93,6 +93,19 @@ vi.mock("../threads/useOpenLinkedThread", () => ({
 }));
 
 import { CaptainScratchLineageSection } from "./CaptainScratchLineageSection";
+import { useCaptainScratchLineage } from "./useCaptainScratchLineage";
+
+function Section(props: { readonly conversationThreadId: ThreadId }) {
+  const rows = useCaptainScratchLineage(environmentId, props.conversationThreadId);
+  return (
+    <CaptainScratchLineageSection
+      environmentId={environmentId}
+      conversationThreadId={props.conversationThreadId}
+      rows={rows}
+      isDuet
+    />
+  );
+}
 
 const environmentId = EnvironmentId.make("environment");
 const conversation = ThreadId.make("captain:duet:1");
@@ -137,16 +150,7 @@ async function mount(threadId: ThreadId = conversation) {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
-  const render = (id: ThreadId) =>
-    act(() =>
-      root.render(
-        <CaptainScratchLineageSection
-          environmentId={environmentId}
-          conversationThreadId={id}
-          isDuet
-        />,
-      ),
-    );
+  const render = (id: ThreadId) => act(() => root.render(<Section conversationThreadId={id} />));
   await render(threadId);
   return {
     rerender: render,
@@ -231,4 +235,53 @@ it("opens a connected destination directly and an unconnected linked one read-on
     "Profile",
     { replace: true, source: { environmentId: "environment", threadId: conversation } },
   );
+});
+
+it("lists an earlier conversation's own entries after a reset and swaps rows on switching", async () => {
+  setup();
+  const earlier = ThreadId.make("captain:duet:0");
+  state.snapshot = {
+    entries: [
+      entry("Profile", "running"),
+      entry("Before reset", "completed", { conversationThreadId: earlier }),
+    ],
+  };
+  await using view = await mount(earlier);
+  expect(state.subscriptions.at(-1)).toEqual({
+    environmentId,
+    input: { captainId: "duet", conversationThreadId: earlier },
+  });
+  expect(view.labels()).toEqual(["Before reset, Mac Studio · Done"]);
+
+  await view.rerender(conversation);
+  expect(view.labels()).toEqual(["Profile, Mac Studio · Working"]);
+  await view.rerender(earlier);
+  expect(view.labels()).toEqual(["Before reset, Mac Studio · Done"]);
+});
+
+it("does not carry one conversation's offline snapshot into another's live rows", async () => {
+  setup();
+  const earlier = ThreadId.make("captain:duet:0");
+  const held = {
+    entries: [
+      entry("Profile", "running"),
+      entry("Before reset", "completed", { conversationThreadId: earlier }),
+    ],
+  };
+  state.snapshot = held;
+  state.phase = "disconnected";
+  await using view = await mount(conversation);
+  expect(view.labels()).toEqual(["Profile, Mac Studio · Working · Last confirmed 10m ago"]);
+
+  state.phase = "connected";
+  await view.rerender(earlier);
+  expect(view.labels()).toEqual(["Before reset, Mac Studio · Done"]);
+});
+
+it("lists nothing for a conversation no Captain owns", async () => {
+  setup();
+  state.snapshot = { entries: [entry("Profile", "running")] };
+  await using view = await mount(ThreadId.make("captain:other:0"));
+  expect(view.labels()).toEqual([]);
+  expect(state.subscriptions).toEqual([]);
 });

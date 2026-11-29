@@ -61,9 +61,15 @@ export function useCaptainScratchLineage(
       : null,
   );
   const snapshot = supported ? query.data : null;
-  const [offline, setOffline] = useState<CaptainScratchLineageSnapshot | null>(null);
-  const nextOffline = captainScratchOfflineSnapshot({ connected, snapshot, previous: offline });
-  if (nextOffline !== offline) setOffline(nextOffline);
+  // Keyed by conversation so a snapshot held offline for one never marks another's rows stale.
+  const key = supported ? `${captain.id}\n${conversationThreadId}` : null;
+  const [held, setHeld] = useState<{
+    readonly key: string | null;
+    readonly snapshot: CaptainScratchLineageSnapshot | null;
+  }>({ key, snapshot: null });
+  const previous = held.key === key ? held.snapshot : null;
+  const nextOffline = captainScratchOfflineSnapshot({ connected, snapshot, previous });
+  if (held.key !== key || nextOffline !== held.snapshot) setHeld({ key, snapshot: nextOffline });
   if (!supported) return NO_ROWS;
   return selectCaptainScratchLineage({
     captainId: captain.id,
