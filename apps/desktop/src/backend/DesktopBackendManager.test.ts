@@ -127,6 +127,27 @@ function responseForRequest(
   return HttpClientResponse.fromWeb(request, new Response(null, { status }));
 }
 
+const layerRunningProcessSpawner = (
+  childExit: Deferred.Deferred<ChildProcessSpawner.ExitCode>,
+  onSpawn: () => void,
+) =>
+  Layer.succeed(
+    ChildProcessSpawner.ChildProcessSpawner,
+    ChildProcessSpawner.make(() =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          onSpawn();
+          return makeProcess({
+            exitCode: Deferred.await(childExit),
+            kill: () =>
+              Deferred.succeed(childExit, ChildProcessSpawner.ExitCode(0)).pipe(Effect.asVoid),
+          });
+        }),
+        () => Deferred.succeed(childExit, ChildProcessSpawner.ExitCode(0)).pipe(Effect.asVoid),
+      ),
+    ),
+  );
+
 function layerHttpClient(
   handler: (
     request: HttpClientRequest.HttpClientRequest,
@@ -1109,21 +1130,16 @@ describe("DesktopBackendManager", () => {
     }).pipe(Effect.provide(TestClock.layer())),
   );
 
-  it.effect("a transient configuration failure recovers once when starts queue", () =>
+  it.effect("a transient configuration failure recovers on the scheduled retry", () =>
     Effect.gen(function* () {
       let resolutions = 0;
       let spawnCount = 0;
       const ready = yield* Deferred.make<void>();
+      const childExit = yield* Deferred.make<ChildProcessSpawner.ExitCode>();
       const instance = yield* makeTestInstance({
-        spawnerLayer: Layer.succeed(
-          ChildProcessSpawner.ChildProcessSpawner,
-          ChildProcessSpawner.make(() =>
-            Effect.sync(() => {
-              spawnCount += 1;
-              return makeProcess();
-            }),
-          ),
-        ),
+        spawnerLayer: layerRunningProcessSpawner(childExit, () => {
+          spawnCount += 1;
+        }),
         configResolve: Effect.suspend(() => {
           resolutions += 1;
           return resolutions === 1
@@ -1134,12 +1150,57 @@ describe("DesktopBackendManager", () => {
       });
 
       yield* instance.start;
+      assert.isTrue((yield* instance.snapshot).restartScheduled);
+      yield* TestClock.adjust(Duration.millis(500));
+
+      assert.equal(resolutions, 2);
+      assert.equal(spawnCount, 1);
+      yield* Deferred.await(ready);
+      const running = yield* instance.snapshot;
+      assert.isTrue(running.ready);
+      assert.isFalse(running.restartScheduled);
+      assert.equal(running.restartAttempt, 0);
+
+      yield* instance.stop();
+      yield* TestClock.adjust(Duration.minutes(1));
+      assert.equal(spawnCount, 1);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+
+  it.effect("coalesces a queued configuration start with a WSL reconcile start", () =>
+    Effect.gen(function* () {
+      let resolutions = 0;
+      let spawnCount = 0;
+      const ready = yield* Deferred.make<void>();
+      const childExit = yield* Deferred.make<ChildProcessSpawner.ExitCode>();
+      const recoveryResolutionStarted = yield* Deferred.make<void>();
+      const finishRecoveryResolution = yield* Deferred.make<void>();
+      const instance = yield* makeTestInstance({
+        spawnerLayer: layerRunningProcessSpawner(childExit, () => {
+          spawnCount += 1;
+        }),
+        configResolve: Effect.suspend(() => {
+          resolutions += 1;
+          if (resolutions === 1) {
+            return configResolutionFailure("audit-queued-config");
+          }
+          return Deferred.succeed(recoveryResolutionStarted, undefined).pipe(
+            Effect.andThen(Deferred.await(finishRecoveryResolution)),
+            Effect.as(baseConfig),
+          );
+        }),
+        onReady: Deferred.succeed(ready, undefined).pipe(Effect.asVoid),
+      });
+
+      yield* instance.start;
       const initial = yield* instance.snapshot;
       assert.isTrue(initial.desiredRunning);
       assert.isTrue(initial.restartScheduled);
 
       const queuedStart = yield* instance.start.pipe(Effect.forkChild);
+      yield* Deferred.await(recoveryResolutionStarted);
       const reconcileStart = yield* instance.start.pipe(Effect.forkChild);
+      yield* Deferred.succeed(finishRecoveryResolution, undefined);
       yield* Fiber.join(queuedStart);
       yield* Fiber.join(reconcileStart);
       yield* Deferred.await(ready);
@@ -1151,9 +1212,9 @@ describe("DesktopBackendManager", () => {
       assert.isFalse(running.restartScheduled);
       assert.equal(running.restartAttempt, 0);
 
+      yield* instance.stop();
       yield* TestClock.adjust(Duration.minutes(1));
       assert.equal(spawnCount, 1);
-      yield* instance.stop();
     }).pipe(Effect.provide(TestClock.layer())),
   );
 
