@@ -236,7 +236,7 @@ it.effect(
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const store = yield* CaptainStore.CaptainStore;
-      yield* runMigrations({ toMigrationInclusive: 137 });
+      yield* runMigrations({ toMigrationInclusive: 134 });
       const profile = {
         ...captain("migration-owner", [project]),
         earlierThreadIds: [ThreadId.make("captain:migration-owner:old")],
@@ -255,7 +255,7 @@ it.effect(
       }
       const runs = sql`SELECT * FROM orchestration_v2_projection_runs ORDER BY ordinal`;
       const before = yield* runs;
-      assert.deepEqual(yield* runMigrations(), [[138, "FleetProjectOwnership"]]);
+      assert.deepEqual(yield* runMigrations(), [[135, "FleetProjectOwnership"]]);
       yield* store.reconcileFleetProjects(here);
       assert.deepEqual(yield* runs, before);
       assert.deepInclude(yield* store.requireCaptain(profile.id), profile);

@@ -143,7 +143,7 @@ import Migration0130 from "./Migrations/130_ChorusDeliveryIntents.ts";
 import Migration0131 from "./Migrations/131_ActiveWorkspaceRunIndex.ts";
 import Migration0132 from "./Migrations/132_CaptainScratchLineage.ts";
 import Migration0133 from "./Migrations/133_DuetSoloAcceptance.ts";
-import Migration0138 from "./Migrations/138_FleetProjectOwnership.ts";
+import Migration0135 from "./Migrations/135_FleetProjectOwnership.ts";
 
 const migrationEntries = [
   [1, "OrchestrationEvents", Migration0001],
@@ -281,8 +281,7 @@ const migrationEntries = [
   [131, "ActiveWorkspaceRunIndex", Migration0131],
   [132, "CaptainScratchLineage", Migration0132],
   [133, "DuetSoloAcceptance", Migration0133],
-  // 134 and 136-137 are reserved by other audit branches.
-  [138, "FleetProjectOwnership", Migration0138],
+  [135, "FleetProjectOwnership", Migration0135],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
