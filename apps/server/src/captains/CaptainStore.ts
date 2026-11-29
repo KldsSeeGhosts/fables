@@ -15,6 +15,7 @@ import {
   OrchestrationV2Actor,
   OrchestrationV2CreationSource,
   OrchestrationV2LinkedSender,
+  type OrchestratorMcpFailure,
   ProjectId,
   ScheduledTaskId,
   ThreadId,
@@ -112,6 +113,7 @@ export type ChorusRouteSource =
       readonly source: "linked";
       readonly sender: OrchestrationV2LinkedSender;
       readonly senderSessionId: string;
+      readonly deliveryKey?: string;
     };
 
 export class ChorusRouteDispatch extends Context.Service<
@@ -131,8 +133,11 @@ export const commitChorusRoute = Effect.fn("CaptainStore.commitChorusRoute")(fun
   const sql = yield* SqlClient.SqlClient;
   const inserted = yield* route.source === "linked"
     ? sql`
-      INSERT INTO chorus_incoming_routes (receipt_message_id, sender_session_id, message_id, run_id, thread_id)
-      SELECT m.message_id, ${route.senderSessionId}, m.message_id, r.run_id, r.thread_id
+      INSERT INTO chorus_incoming_routes (
+        receipt_message_id, sender_session_id, message_id, run_id, thread_id, delivery_key
+      )
+      SELECT m.message_id, ${route.senderSessionId}, m.message_id, r.run_id, r.thread_id,
+        ${route.deliveryKey ?? null}
       FROM orchestration_v2_projection_messages AS m
       JOIN orchestration_v2_projection_runs AS r ON r.run_id = m.run_id
       JOIN captains AS destination ON destination.id = ${route.duetId}
@@ -177,6 +182,33 @@ export interface RemoteChorusRouteUpdate {
   readonly result: string | null;
 }
 
+const chorusConfirmationWindow = { minutes: 15 } as const;
+const chorusTrackingWindow = { hours: 24 } as const;
+const chorusReceiptRetention = { days: 30 } as const;
+
+type ChorusDeliveryFailureState = "blocked" | "rejected";
+
+export interface ChorusDeliveryIntent {
+  readonly requestId: string;
+  readonly environmentId: EnvironmentId;
+  readonly duetId: CaptainId;
+  readonly fingerprint: string;
+  readonly sentAt: string;
+  readonly attempts: number;
+  readonly trackingExpired: 0 | 1;
+  readonly failureState: ChorusDeliveryFailureState | null;
+  readonly failureCode: OrchestratorMcpFailure["code"] | null;
+  readonly failureMessage: string | null;
+  readonly messageId: MessageId | null;
+  readonly threadId: ThreadId | null;
+  readonly runId: RunId | null;
+  readonly status: RemoteChorusRouteUpdate["status"] | null;
+  readonly delivery: "started" | "queued" | "steered" | "restarted" | null;
+  readonly terminal: 0 | 1;
+  readonly statusUnavailable: 0 | 1;
+  readonly lastConfirmedAt: string | null;
+}
+
 export interface ChorusRoute {
   readonly messageId: MessageId;
   readonly runId: RunId;
@@ -199,6 +231,15 @@ const make = Effect.gen(function* () {
   const notify = (captainId: CaptainId, kind: CaptainChange["kind"] = "profile") =>
     PubSub.publish(changes, { captainId, kind }).pipe(Effect.asVoid);
   const transact = sql.withTransaction;
+  const chorusDeliveryFields = sql`
+    intent.request_id AS requestId, intent.environment_id AS environmentId, intent.duet_id AS duetId,
+    intent.fingerprint, intent.sent_at AS sentAt, intent.attempts,
+    intent.tracking_expired AS trackingExpired, intent.failure_state AS failureState,
+    intent.failure_code AS failureCode, intent.failure_message AS failureMessage,
+    intent.message_id AS messageId, intent.thread_id AS threadId, intent.run_id AS runId,
+    intent.status, intent.delivery, intent.terminal, intent.status_unavailable AS statusUnavailable,
+    intent.last_confirmed_at AS lastConfirmedAt
+  `;
   const profileLock = yield* Semaphore.make(1);
   const withProfileLock = profileLock.withPermits(1);
 
@@ -376,18 +417,26 @@ const make = Effect.gen(function* () {
   const listChorusRouteUpdates = Effect.fn("CaptainStore.listChorusRouteUpdates")(function* (
     sourceCaptainId: CaptainId,
     limit: number,
+    sourceThreadId?: ThreadId,
   ) {
     return yield* sql<{
-      readonly messageId: MessageId;
-      readonly threadId: ThreadId;
+      readonly messageId: MessageId | null;
+      readonly threadId: ThreadId | null;
       readonly duetName: string | null;
       readonly environmentId: EnvironmentId;
       readonly remote: 0 | 1;
-      readonly runId: RunId;
+      readonly runId: RunId | null;
       readonly status: ChorusRoute["lastSeenStatus"];
       readonly result: string | null;
       readonly terminal: 0 | 1;
       readonly sentAt: string;
+      readonly requestId: string | null;
+      readonly revision: number | null;
+      readonly attempts: number;
+      readonly trackingExpired: 0 | 1;
+      readonly failureState: ChorusDeliveryFailureState | null;
+      readonly lastConfirmedAt: string | null;
+      readonly statusUnavailable: 0 | 1;
     }>`
       SELECT route.message_id AS messageId, route.thread_id AS threadId, duet.name AS duetName,
         route.environment_id AS environmentId, 0 AS remote,
@@ -401,7 +450,9 @@ const make = Effect.gen(function* () {
           ), route.result)
         END AS result,
         COALESCE(${terminalChorusRouteRun}, 0)
-          AS terminal, route.sent_at AS sentAt
+          AS terminal, route.sent_at AS sentAt, NULL AS requestId, NULL AS revision,
+        0 AS attempts, NULL AS lastConfirmedAt, 0 AS statusUnavailable,
+        0 AS trackingExpired, NULL AS failureState
       FROM chorus_routes AS route
       LEFT JOIN orchestration_v2_projection_messages AS prompt ON prompt.message_id = route.message_id
       LEFT JOIN orchestration_v2_projection_runs AS run
@@ -414,11 +465,24 @@ const make = Effect.gen(function* () {
         END
       UNION ALL
       SELECT route.message_id, route.thread_id, route.duet_name, route.environment_id, 1,
-        route.run_id, route.status, route.result, route.terminal, route.sent_at
+        route.run_id, route.status, route.result, route.terminal, route.sent_at,
+        NULL, NULL, 0, NULL, 0, 0, NULL
       FROM chorus_remote_routes AS route
       WHERE route.source_captain_id = ${sourceCaptainId}
         AND route.delivered = 0 AND (route.terminal = 1 OR route.status <> route.last_seen_status)
-      ORDER BY sentAt, messageId
+      UNION ALL
+      SELECT intent.message_id, intent.thread_id, COALESCE(intent.duet_name, intent.duet_id),
+        intent.environment_id, 1, intent.run_id, COALESCE(intent.status, 'unknown'),
+        intent.result, intent.terminal, intent.sent_at, intent.request_id, intent.revision,
+        intent.attempts, intent.last_confirmed_at, intent.status_unavailable,
+        intent.tracking_expired, intent.failure_state
+      FROM chorus_delivery_intents AS intent
+      WHERE intent.source_captain_id = ${sourceCaptainId}
+        AND (intent.revision > intent.reported_revision OR (
+          ${sourceThreadId ?? null} IS NOT NULL AND intent.reported_thread_id IS NOT ${sourceThreadId ?? null}
+          AND intent.settled_at IS NULL AND intent.message_id IS NULL
+        ))
+      ORDER BY sentAt, messageId, requestId
       LIMIT ${limit}
     `;
   }, Effect.catch(captainUnavailable));
@@ -446,9 +510,234 @@ const make = Effect.gen(function* () {
     `;
   }, Effect.catch(captainUnavailable));
 
+  const readChorusDeliveryIntent = Effect.fn("CaptainStore.readChorusDeliveryIntent")(
+    function* (requestId: string) {
+      const [intent] = yield* sql<ChorusDeliveryIntent>`
+        SELECT ${chorusDeliveryFields} FROM chorus_delivery_intents AS intent
+        WHERE intent.request_id = ${requestId}
+      `;
+      if (intent === undefined) return yield* missing();
+      return intent;
+    },
+    Effect.catchTags({ SqlError: captainUnavailable }),
+  );
+
+  const maintainChorusDeliveries = Effect.fn("CaptainStore.maintainChorusDeliveries")(
+    function* () {
+      const now = yield* DateTime.now;
+      const pendingBefore = DateTime.formatIso(DateTime.subtract(now, chorusConfirmationWindow));
+      const acceptedBefore = DateTime.formatIso(DateTime.subtract(now, chorusTrackingWindow));
+      const settledBefore = DateTime.formatIso(DateTime.subtract(now, chorusReceiptRetention));
+      yield* sql`
+        UPDATE chorus_delivery_intents SET tracking_expired = 1, revision = revision + 1
+        WHERE settled_at IS NULL AND tracking_expired = 0
+          AND (sent_at <= ${acceptedBefore} OR (message_id IS NULL AND sent_at <= ${pendingBefore}))
+      `;
+      yield* sql`DELETE FROM chorus_delivery_intents WHERE settled_at <= ${settledBefore}`;
+    },
+    Effect.catchTags({ SqlError: captainUnavailable }),
+  );
+
+  const prepareChorusDelivery = Effect.fn("CaptainStore.prepareChorusDelivery")(
+    function* (input: {
+      readonly sourceCaptainId: CaptainId;
+      readonly sourceThreadId: ThreadId;
+      readonly sourceEnvironmentId: EnvironmentId;
+      readonly environmentId: EnvironmentId;
+      readonly duetId: CaptainId;
+      readonly requestId: string;
+      readonly retryRequestId: string | undefined;
+      readonly clientRequestId: string | undefined;
+      readonly retryKey: string | null;
+      readonly fingerprint: string;
+    }) {
+      const source = yield* byThread(input.sourceThreadId);
+      if (source?.id !== input.sourceCaptainId || source.kind !== "chorus") {
+        return yield* new CaptainError({
+          code: "conflict",
+          message: "The Chorus conversation changed before the route could be saved.",
+        });
+      }
+      const [existing] = yield* sql<ChorusDeliveryIntent & { sourceEnvironmentId: EnvironmentId }>`
+        SELECT ${chorusDeliveryFields}, intent.source_environment_id AS sourceEnvironmentId
+        FROM chorus_delivery_intents AS intent
+        WHERE intent.source_captain_id = ${input.sourceCaptainId}
+          AND (intent.request_id = ${input.retryRequestId ?? input.clientRequestId ?? null}
+            OR intent.retry_key = ${input.retryKey})
+        ORDER BY intent.request_id = ${input.retryRequestId ?? input.clientRequestId ?? null} DESC
+        LIMIT 1
+      `;
+      if (existing !== undefined) {
+        if (existing.sourceEnvironmentId !== input.sourceEnvironmentId) {
+          return yield* new CaptainError({
+            code: "conflict",
+            message: "This route belongs to a different sending environment.",
+          });
+        }
+        if (existing.fingerprint !== input.fingerprint) {
+          return yield* new CaptainError({
+            code: "conflict",
+            message: "This request ID already identifies a route with different arguments.",
+          });
+        }
+        return existing;
+      }
+      if (input.retryRequestId !== undefined) {
+        return yield* new CaptainError({
+          code: "conflict",
+          message: "Chorus route request ID not found.",
+        });
+      }
+      const [matching] = yield* sql<ChorusDeliveryIntent>`
+        SELECT ${chorusDeliveryFields} FROM chorus_delivery_intents AS intent
+        WHERE intent.source_captain_id = ${input.sourceCaptainId}
+          AND intent.source_environment_id = ${input.sourceEnvironmentId}
+          AND intent.fingerprint = ${input.fingerprint} AND intent.settled_at IS NULL
+          AND (${input.retryKey} IS NULL OR intent.message_id IS NULL)
+        ORDER BY intent.message_id IS NULL DESC, intent.sent_at DESC, intent.request_id
+        LIMIT 1
+      `;
+      if (matching !== undefined) {
+        if (input.retryKey !== null) {
+          return yield* new CaptainError({
+            code: "conflict",
+            message: `An identical route is still unconfirmed. Use requestId ${matching.requestId} to check or retry it.`,
+          });
+        }
+        return matching;
+      }
+      const sentAt = DateTime.formatIso(yield* DateTime.now);
+      yield* sql`
+        INSERT INTO chorus_delivery_intents (
+          request_id, source_captain_id, source_environment_id, environment_id, duet_id,
+          retry_key, fingerprint, sent_at
+        ) VALUES (${input.requestId}, ${input.sourceCaptainId}, ${input.sourceEnvironmentId},
+          ${input.environmentId}, ${input.duetId}, ${input.retryKey}, ${input.fingerprint}, ${sentAt})
+      `;
+      return yield* readChorusDeliveryIntent(input.requestId);
+    },
+    transact,
+    Effect.catchTags({ SqlError: captainUnavailable }),
+  );
+
+  const claimChorusDeliveryAttempt = Effect.fn("CaptainStore.claimChorusDeliveryAttempt")(
+    function* (requestId: string) {
+      const now = yield* DateTime.now;
+      const [claim] = yield* sql<{ readonly attempts: number }>`
+        UPDATE chorus_delivery_intents SET attempts = attempts + 1,
+          attempt_lease_until = ${DateTime.formatIso(DateTime.add(now, { seconds: 10 }))},
+          revision = revision + (attempts = 0)
+        WHERE request_id = ${requestId} AND settled_at IS NULL AND message_id IS NULL
+          AND tracking_expired = 0 AND attempt_lease_until <= ${DateTime.formatIso(now)}
+          AND sent_at > ${DateTime.formatIso(DateTime.subtract(now, chorusConfirmationWindow))}
+        RETURNING attempts
+      `;
+      return claim?.attempts;
+    },
+    Effect.catchTags({ SqlError: captainUnavailable }),
+  );
+
+  const finishChorusDeliveryAttempt = Effect.fn("CaptainStore.finishChorusDeliveryAttempt")(
+    function* (
+      requestId: string,
+      attempts: number,
+      refusal?: {
+        readonly state: ChorusDeliveryFailureState;
+        readonly error: OrchestratorMcpFailure;
+      },
+    ) {
+      const settledAt = refusal === undefined ? null : DateTime.formatIso(yield* DateTime.now);
+      yield* sql`
+        UPDATE chorus_delivery_intents SET attempt_lease_until = '',
+          settled_at = ${settledAt}, failure_state = ${refusal?.state ?? null},
+          failure_code = ${refusal?.error.code ?? null}, failure_message = ${refusal?.error.message ?? null},
+          revision = revision + (${settledAt} IS NOT NULL)
+        WHERE request_id = ${requestId} AND attempts = ${attempts}
+          AND settled_at IS NULL AND message_id IS NULL
+      `;
+    },
+    Effect.catchTags({ SqlError: captainUnavailable }),
+  );
+
+  const findChorusDeliveryIntents = Effect.fn("CaptainStore.findChorusDeliveryIntents")(
+    function* (sourceCaptainId: CaptainId, sourceEnvironmentId: EnvironmentId, requestId?: string) {
+      return yield* sql<ChorusDeliveryIntent>`
+        SELECT ${chorusDeliveryFields} FROM chorus_delivery_intents AS intent
+        WHERE intent.source_captain_id = ${sourceCaptainId}
+          AND intent.source_environment_id = ${sourceEnvironmentId}
+          AND ${
+            requestId === undefined
+              ? sql`intent.settled_at IS NULL AND intent.message_id IS NULL`
+              : sql`intent.request_id = ${requestId}`
+          }
+        ORDER BY intent.sent_at DESC, intent.request_id LIMIT 12
+      `;
+    },
+    Effect.catchTags({ SqlError: captainUnavailable }),
+  );
+
+  const listChorusDeliveriesToCheck = Effect.fn("CaptainStore.listChorusDeliveriesToCheck")(
+    function* (limit: number) {
+      return yield* sql<{
+        readonly requestId: string;
+        readonly environmentId: EnvironmentId;
+        readonly sourceEnvironmentId: EnvironmentId;
+        readonly sourceThreadId: ThreadId;
+        readonly sourceName: string;
+      }>`
+        SELECT intent.request_id AS requestId, intent.environment_id AS environmentId,
+          intent.source_environment_id AS sourceEnvironmentId,
+          source.primary_thread_id AS sourceThreadId, source.name AS sourceName
+        FROM chorus_delivery_intents AS intent
+        JOIN captains AS source ON source.id = intent.source_captain_id AND source.archived_at IS NULL
+        WHERE intent.settled_at IS NULL AND intent.tracking_expired = 0 AND intent.attempts > 0
+        ORDER BY intent.checked_at, intent.sent_at LIMIT ${limit}
+      `;
+    },
+    Effect.catch(captainUnavailable),
+  );
+
+  const checkChorusDelivery = Effect.fn("CaptainStore.checkChorusDelivery")(function* (
+    requestId: string,
+    update: RemoteChorusRouteUpdate | null,
+    acceptance?: {
+      readonly delivery: NonNullable<ChorusDeliveryIntent["delivery"]>;
+      readonly duetName?: string;
+    },
+  ) {
+    const now = yield* DateTime.now;
+    const checkedAt = DateTime.formatIso(now);
+    if (update === null) {
+      yield* sql`
+        UPDATE chorus_delivery_intents SET checked_at = ${checkedAt}, status_unavailable = 1,
+          revision = revision + (status_unavailable = 0 AND message_id IS NOT NULL)
+        WHERE request_id = ${requestId} AND settled_at IS NULL
+      `;
+      return;
+    }
+    yield* sql`
+      UPDATE chorus_delivery_intents SET
+        checked_at = ${checkedAt}, last_confirmed_at = ${checkedAt}, status_unavailable = 0,
+        revision = revision + (message_id IS NULL OR status IS NOT ${update.status}
+          OR run_id IS NOT ${update.runId} OR terminal IS NOT ${update.terminal ? 1 : 0}
+          OR status_unavailable = 1),
+        message_id = ${update.messageId}, thread_id = ${update.threadId},
+        run_id = ${update.runId}, status = ${update.status},
+        terminal = ${update.terminal ? 1 : 0}, result = ${update.result},
+        settled_at = ${update.terminal ? checkedAt : null},
+        tracking_expired = (sent_at <= ${DateTime.formatIso(DateTime.subtract(now, chorusTrackingWindow))}),
+        delivery = COALESCE(${acceptance?.delivery ?? null}, delivery),
+        duet_name = COALESCE(${acceptance?.duetName ?? null}, duet_name)
+      WHERE request_id = ${requestId} AND settled_at IS NULL
+        AND (message_id IS NULL OR message_id = ${update.messageId})
+        AND (${acceptance === undefined ? 1 : 0} = 1 OR message_id IS NULL)
+    `;
+  }, Effect.catch(captainUnavailable));
+
   const pendingRemoteChorusRoutes = Effect.fn("CaptainStore.pendingRemoteChorusRoutes")(function* (
     limit: number,
   ) {
+    const before = DateTime.formatIso(DateTime.subtract(yield* DateTime.now, chorusTrackingWindow));
     return yield* sql<{
       readonly environmentId: EnvironmentId;
       readonly messageId: MessageId;
@@ -456,15 +745,21 @@ const make = Effect.gen(function* () {
       SELECT route.environment_id AS environmentId, route.message_id AS messageId
       FROM chorus_remote_routes AS route
       JOIN captains ON captains.id = route.source_captain_id AND captains.archived_at IS NULL
-      WHERE route.terminal = 0
+      WHERE route.terminal = 0 AND route.sent_at > ${before}
       ORDER BY route.checked_at, route.sent_at LIMIT ${limit}
     `;
   }, Effect.catch(captainUnavailable));
 
   const readIncomingChorusRoute = Effect.fn("CaptainStore.readIncomingChorusRoute")(function* (
-    senderSessionId: string,
-    receiptMessageId: MessageId,
+    identity:
+      | { readonly senderSessionId: string; readonly messageId: MessageId }
+      | { readonly deliveryKey: string },
   ) {
+    const matches =
+      "deliveryKey" in identity
+        ? sql`route.delivery_key = ${identity.deliveryKey}`
+        : sql`route.receipt_message_id = ${identity.messageId}
+            AND route.sender_session_id = ${identity.senderSessionId}`;
     const [row] = yield* sql<Omit<RemoteChorusRouteUpdate, "terminal"> & { terminal: 0 | 1 }>`
       SELECT route.receipt_message_id AS messageId, route.thread_id AS threadId,
         COALESCE(run.run_id, route.run_id) AS runId,
@@ -481,7 +776,7 @@ const make = Effect.gen(function* () {
       FROM chorus_incoming_routes AS route
       LEFT JOIN orchestration_v2_projection_messages AS prompt ON prompt.message_id = route.message_id
       LEFT JOIN orchestration_v2_projection_runs AS run ON run.run_id = prompt.run_id AND run.thread_id = route.thread_id
-      WHERE route.receipt_message_id = ${receiptMessageId} AND route.sender_session_id = ${senderSessionId}
+      WHERE ${matches}
     `;
     return row === undefined ? null : { ...row, terminal: row.terminal === 1 };
   }, Effect.catch(captainUnavailable));
@@ -552,14 +847,31 @@ const make = Effect.gen(function* () {
 
   const markChorusRoutesDelivered = Effect.fn("CaptainStore.markChorusRoutesDelivered")(
     function* (
-      updates: ReadonlyArray<{
-        readonly messageId: MessageId;
-        readonly remoteEnvironmentId?: EnvironmentId;
-        readonly status: ChorusRoute["lastSeenStatus"];
-        readonly terminal: boolean;
-      }>,
+      updates: ReadonlyArray<
+        | { readonly requestId: string; readonly revision: number; readonly threadId?: ThreadId }
+        | {
+            readonly messageId: MessageId;
+            readonly remoteEnvironmentId?: EnvironmentId;
+            readonly status: ChorusRoute["lastSeenStatus"];
+            readonly terminal: boolean;
+          }
+      >,
     ) {
-      for (const { messageId, remoteEnvironmentId, status, terminal } of updates) {
+      for (const update of updates) {
+        if ("requestId" in update) {
+          yield* sql`
+            UPDATE chorus_delivery_intents
+            SET reported_revision = MAX(reported_revision, ${update.revision}),
+              reported_thread_id = CASE WHEN ${update.threadId ?? null} = (
+                SELECT primary_thread_id FROM captains WHERE id = source_captain_id
+              ) THEN ${update.threadId ?? null} ELSE reported_thread_id END,
+              result = CASE WHEN terminal = 1 AND revision <= ${update.revision}
+                THEN NULL ELSE result END
+            WHERE request_id = ${update.requestId}
+          `;
+          continue;
+        }
+        const { messageId, remoteEnvironmentId, status, terminal } = update;
         if (remoteEnvironmentId !== undefined) {
           const routeKey = sql`environment_id = ${remoteEnvironmentId} AND message_id = ${messageId}`;
           if (terminal) {
@@ -904,6 +1216,14 @@ const make = Effect.gen(function* () {
     withProfileLock,
     listChorusRoutes,
     recordRemoteChorusRoute,
+    readChorusDeliveryIntent,
+    prepareChorusDelivery,
+    maintainChorusDeliveries,
+    claimChorusDeliveryAttempt,
+    finishChorusDeliveryAttempt,
+    findChorusDeliveryIntents,
+    listChorusDeliveriesToCheck,
+    checkChorusDelivery,
     pendingRemoteChorusRoutes,
     readIncomingChorusRoute,
     updateRemoteChorusRoute,

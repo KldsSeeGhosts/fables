@@ -1,5 +1,7 @@
+import { durableDuetSoloTool, legacyDuetSoloTool } from "./duetSoloProtocol.ts";
 import {
   type EnvironmentId,
+  isCaptainThreadId,
   OrchestratorMcpFailure,
   type OrchestratorMcpEnvironmentLinksResult,
   OrchestratorMcpThreadInterruptInput,
@@ -22,6 +24,8 @@ import * as Schema from "effect/Schema";
 import type * as Tool from "effect/ai/Tool";
 
 import * as CaptainStore from "../captains/CaptainStore.ts";
+import { ScratchLineage } from "../captains/ScratchLineage.ts";
+import { isStandaloneScratch } from "../captains/scratchLineageProtocol.ts";
 import { runtimeModeRank } from "../mcp/delegatedTaskModes.ts";
 import { assertNotLinked } from "../mcp/linkOrigin.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
@@ -92,6 +96,17 @@ const isRuntimeMode = Schema.is(RuntimeMode);
 const linkStorageFailure = (error: PeerLinkError) =>
   new OrchestratorMcpFailure({ code: "orchestration_error", message: error.message });
 
+// All callers on a peer link share its session. Hash each caller's namespace into its key.
+export const scopedRequestId = (
+  crypto: Digest.Digest["Service"],
+  namespace: string,
+  clientRequestId: string,
+) =>
+  crypto.digest(Digest.sha256, new TextEncoder().encode(`${namespace}\n${clientRequestId}`)).pipe(
+    Effect.map((digest) => `fwd:${Hex.encode(digest)}`),
+    Effect.orDie,
+  );
+
 /** The linked environment a call names, or nothing when it names this one. */
 export const remoteTarget = (scope: Scope, environmentId: EnvironmentId | undefined) =>
   environmentId === scope.environmentId ? undefined : environmentId;
@@ -116,6 +131,7 @@ export const readNewestOrRetry = Effect.fn("PeerForwarding.readNewestOrRetry")(f
 const make = Effect.gen(function* () {
   const peers = yield* PeerMcpClient.PeerMcpClient;
   const captains = yield* Effect.serviceOption(CaptainStore.CaptainStore);
+  const scratchLineage = yield* Effect.serviceOption(ScratchLineage);
   const links = yield* PeerLinks.PeerLinks;
   const crypto = yield* Digest.Digest;
   const threads = yield* ThreadManagement.ThreadManagementService;
@@ -131,17 +147,6 @@ const make = Effect.gen(function* () {
       Effect.tap((caller) => assertNotLinked(caller, "use this environment's links")),
       Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
       Effect.provideService(ThreadManagement.ThreadManagementService, threads),
-    );
-
-  /**
-   * Every caller here reaches the peer as the one link session, so a retry
-   * key is scoped to its caller before it leaves: two agents here reusing a
-   * key never collide there, and one agent retrying gets its first result.
-   */
-  const scopedRequestId = (namespace: string, clientRequestId: string) =>
-    crypto.digest(Digest.sha256, new TextEncoder().encode(`${namespace}\n${clientRequestId}`)).pipe(
-      Effect.map((digest) => `fwd:${Hex.encode(digest)}`),
-      Effect.orDie,
     );
 
   /**
@@ -175,51 +180,129 @@ const make = Effect.gen(function* () {
     environmentId: EnvironmentId,
     params: unknown,
   ) {
-    const { caller, limits } = yield* forwardingCaller(scope);
-    const chorus = McpInvocationContext.chorusOnly(scope);
-    if (chorus) {
+    const prepared = yield* Effect.gen(function* () {
+      const { caller, limits: callerLimits } = yield* forwardingCaller(scope);
+      const chorus = McpInvocationContext.chorusOnly(scope);
+      const duetSolo = toolName === durableDuetSoloTool || toolName === legacyDuetSoloTool;
+      const limits = duetSolo
+        ? {
+            ...callerLimits,
+            runtimeMode: McpInvocationContext.runtimeModeWithinCeiling(
+              callerLimits.runtimeMode,
+              scope.runtimeModeCeiling,
+            ),
+          }
+        : callerLimits;
+      const captainThread =
+        scope.thread !== undefined &&
+        scope.thread.subagent !== true &&
+        caller?.id === scope.thread.threadId &&
+        isCaptainThreadId(caller.id)
+          ? caller.id
+          : undefined;
       const captain =
-        caller === undefined || Option.isNone(captains)
-          ? undefined
-          : yield* captains.value.byThread(caller.id).pipe(Effect.mapError(unavailable));
-      if (captain?.kind !== "chorus") {
+        (chorus || duetSolo || toolName === "t3_thread_launch") &&
+        captainThread !== undefined &&
+        Option.isSome(captains)
+          ? yield* captains.value
+              .findByConversation(captainThread)
+              .pipe(Effect.mapError(unavailable))
+          : undefined;
+      if (
+        chorus &&
+        (captain?.kind !== "chorus" ||
+          captain.primaryThreadId !== captainThread ||
+          captain.archivedAt !== null)
+      ) {
         return yield* new OrchestratorMcpFailure({
           code: "capability_denied",
           message: "This thread is no longer the active Chorus.",
         });
       }
+      if (
+        duetSolo &&
+        (scope.duetSoloProjectId === undefined ||
+          captain?.kind !== "duet" ||
+          captain.primaryThreadId !== captainThread ||
+          captain.archivedAt !== null ||
+          !captain.scopedProjectIds.includes(scope.duetSoloProjectId))
+      ) {
+        return yield* new OrchestratorMcpFailure({
+          code: "capability_denied",
+          message: "The active Duet must own the source project to launch this linked Solo.",
+        });
+      }
+      const encoded = (yield* Schema.encodeUnknownEffect(parameters as Schema.Encoder<unknown>)(
+        params,
+      ).pipe(Effect.mapError(unavailable))) as Record<string, unknown>;
+      const { environmentId: _target, ...args } = encoded;
+      yield* assertWithinLinkAccess(environmentId, args.runtimeMode);
+      // A pending upload lives here, so it cannot go with the call.
+      if (Array.isArray(args.attachments) && args.attachments.length > 0) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: "A launch in a linked environment cannot carry attachments yet.",
+        });
+      }
+      if (toolName === "t3_thread_launch" && isStandaloneScratch(args) && captain !== undefined) {
+        if (captain.primaryThreadId !== captainThread || captain.archivedAt !== null)
+          return yield* new OrchestratorMcpFailure({
+            code: "capability_denied",
+            message: "This thread is no longer the active Captain conversation.",
+          });
+        return {
+          kind: "scratch" as const,
+          captain,
+          args,
+          limits,
+          activeRunId: caller?.activeRunId ?? null,
+        };
+      }
+      // The durable Solo journal already scopes this key so its receipt can use the same key.
+      if (toolName !== durableDuetSoloTool && typeof args.clientRequestId === "string") {
+        args.clientRequestId = yield* scopedRequestId(
+          crypto,
+          duetSolo && captainThread !== undefined ? captainThread : scope.requestNamespace,
+          args.clientRequestId,
+        );
+      }
+      // So a message sent there names the thread that sent it, even to a client that cannot reach here.
+      const sender =
+        caller === undefined
+          ? undefined
+          : {
+              environmentId: scope.environmentId,
+              threadId: caller.id,
+              title: caller.title,
+            };
+      return {
+        kind: "ordinary" as const,
+        arguments: args,
+        limits,
+        ...(sender === undefined ? {} : { sender }),
+        ...(duetSolo
+          ? { senderCaptainKind: "duet" as const }
+          : chorus
+            ? { senderCaptainKind: "chorus" as const }
+            : {}),
+      };
+    }).pipe(Effect.mapError(PeerMcpClient.beforeTool));
+    if (prepared.kind === "scratch") {
+      if (Option.isNone(scratchLineage)) return yield* unavailable();
+      return (yield* scratchLineage.value.send({
+        scope,
+        captain: prepared.captain,
+        activeRunId: prepared.activeRunId,
+        environmentId,
+        args: prepared.args,
+        limits: prepared.limits,
+      })) as A;
     }
-    const encoded = (yield* Schema.encodeUnknownEffect(parameters as Schema.Encoder<unknown>)(
-      params,
-    ).pipe(Effect.mapError(unavailable))) as Record<string, unknown>;
-    const { environmentId: _target, ...args } = encoded;
-    yield* assertWithinLinkAccess(environmentId, args.runtimeMode);
-    // A pending upload lives here, so it cannot go with the call.
-    if (Array.isArray(args.attachments) && args.attachments.length > 0) {
-      return yield* new OrchestratorMcpFailure({
-        code: "invalid_request",
-        message: "A launch in a linked environment cannot carry attachments yet.",
-      });
-    }
-    if (typeof args.clientRequestId === "string") {
-      args.clientRequestId = yield* scopedRequestId(scope.requestNamespace, args.clientRequestId);
-    }
-    // So a message sent there names the thread that sent it, even to a client that cannot reach here.
-    const sender =
-      caller === undefined
-        ? undefined
-        : {
-            environmentId: scope.environmentId,
-            threadId: caller.id,
-            title: caller.title,
-          };
+    const { kind: _kind, ...call } = prepared;
     return yield* peers.call({
       environmentId,
       tool: toolName,
-      arguments: args,
-      limits,
-      ...(sender === undefined ? {} : { sender }),
-      ...(chorus ? { senderCaptainKind: "chorus" as const } : {}),
+      ...call,
       success: success as Schema.Decoder<A>,
     });
   });
@@ -297,7 +380,10 @@ const make = Effect.gen(function* () {
       : newest === undefined
         ? forwardTool(params)
         : readNewestOrRetry(forwardTool, newest, params);
-    return Effect.andThen(requireEnabled, forwarded);
+    return Effect.andThen(
+      requireEnabled.pipe(Effect.mapError(PeerMcpClient.beforeTool)),
+      forwarded,
+    );
   };
 
   /**

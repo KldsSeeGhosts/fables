@@ -1,3 +1,4 @@
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useIsFocused, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { msg, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
@@ -21,12 +22,14 @@ import { CAPTAIN_TASK_STATUS_LABELS } from "./captainLabels";
 import type { CaptainTaskStatus } from "@t3tools/client-runtime/state/captain-tasks";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import {
+  captainTasksEmptyState,
   captainTaskGroups,
   captainTaskSections,
   type CaptainTaskRange,
   type CaptainTaskRow,
 } from "./captainTaskList";
 import { CaptainOrb } from "./CaptainOrb";
+import { CaptainScratchLineageSection } from "./CaptainScratchLineageSection";
 import { DuetCreature } from "./DuetCreature";
 import type { DuetTokens } from "./duetTokens";
 import { useDuetTokens } from "./useDuetTokens";
@@ -37,11 +40,14 @@ import {
   useOpenThreadFromSheet,
 } from "./captainSheetSupport";
 import { useCaptainsDirectory } from "./useCaptainsDirectory";
+import { useCaptainScratchLineage } from "./useCaptainScratchLineage";
 import { useDuetShell } from "./useDuetShell";
 
 export type CaptainTasksParams = {
   readonly environmentId?: string;
   readonly captainId?: string;
+  /** The conversation the sheet opened from, whose linked Scratch work it lists. */
+  readonly conversationThreadId?: string;
 };
 
 const RANGES = [
@@ -231,15 +237,29 @@ export function CaptainTasksSheet({ route }: StaticScreenProps<CaptainTasksParam
     : fallbackTitle;
   const openThread = useOpenThreadFromSheet();
   const openTask = (row: CaptainTaskRow) => openThread(row.thread.environmentId, row.thread.id);
-  const loading = families === "pending" || environments.some(({ status }) => status === "loading");
-  // With no environment loaded, the notices above already say why the list is empty.
-  const emptyText = loading
-    ? gt("Loading tasks…")
-    : environments.length > 0 && environments.every(({ status }) => status === "failed")
-      ? null
-      : range === "today"
+  const scratchEnvironmentId =
+    single && route.params?.environmentId !== undefined
+      ? EnvironmentId.make(route.params.environmentId)
+      : null;
+  const scratchThreadId =
+    scratchEnvironmentId !== null && route.params?.conversationThreadId !== undefined
+      ? ThreadId.make(route.params.conversationThreadId)
+      : null;
+  const scratchRows = useCaptainScratchLineage(scratchEnvironmentId, scratchThreadId);
+  const emptyState = captainTasksEmptyState({
+    loading: families === "pending" || environments.some(({ status }) => status === "loading"),
+    environments,
+    range,
+    scratchRows: scratchRows.length,
+  });
+  const emptyText =
+    emptyState === "loading"
+      ? gt("Loading tasks…")
+      : emptyState === "today"
         ? gt("Nothing delegated today.")
-        : gt("No delegated tasks yet.");
+        : emptyState === "all"
+          ? gt("No delegated tasks yet.")
+          : null;
   return (
     <View collapsable={false} className="flex-1 bg-sheet">
       <SheetHeader
@@ -274,6 +294,14 @@ export function CaptainTasksSheet({ route }: StaticScreenProps<CaptainTasksParam
             <Text className="px-3 pb-2 text-xs text-danger-foreground">
               {gt("Some finished tasks could not load.")}
             </Text>
+          ) : null}
+          {scratchEnvironmentId !== null && scratchThreadId !== null ? (
+            <CaptainScratchLineageSection
+              environmentId={scratchEnvironmentId}
+              conversationThreadId={scratchThreadId}
+              rows={scratchRows}
+              isDuet={isDuet}
+            />
           ) : null}
           {groups.length === 0 ? (
             emptyText === null ? null : (

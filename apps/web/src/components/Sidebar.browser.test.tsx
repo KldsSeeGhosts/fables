@@ -39,6 +39,8 @@ import { threadTriagePermitted, useOrchestrationCommand } from "../state/use-orc
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { readLocalApi } from "../localApi";
 import type { Project } from "../types";
+import { findLayoutTabByContent, showLayoutContent } from "../layout/layoutModel";
+import { useLayoutStore } from "../layout/layoutStore";
 import Sidebar from "./Sidebar";
 import { THREAD_JUMP_HINT_SHOW_DELAY_MS } from "./Sidebar.logic";
 import { SortableThreadRow } from "./sidebar/SidebarThreadRow";
@@ -49,6 +51,14 @@ vi.mock(import("../state/olderSettledShelf"), async (original) => {
   return { ...actual, useOlderSettledShelf: vi.fn(actual.useOlderSettledShelf) };
 });
 const duetShell = vi.hoisted(() => ({ enabled: false }));
+const chatOfThread = (id: string) =>
+  ({
+    kind: "chat",
+    target: {
+      kind: "server",
+      threadRef: scopeThreadRef(EnvironmentId.make("local"), ThreadId.make(id)),
+    },
+  }) as const;
 vi.mock(import("../hooks/useDuetShell"), () => ({ useDuetShell: () => duetShell.enabled }));
 vi.mock("../state/entities", { spy: true });
 vi.mock("../state/environments", { spy: true });
@@ -493,6 +503,84 @@ describe("sidebar thread click", () => {
     expect(navigate).toHaveBeenCalledWith(
       expect.objectContaining({ params: expect.objectContaining({ threadId: "thread-1" }) }),
     );
+  });
+});
+
+describe("sidebar thread click keeps", () => {
+  it.each([
+    { duet: true, kept: false },
+    { duet: false, kept: true },
+  ])("a click on the open passive row keeps it: $kept (Duet: $duet)", async ({ duet, kept }) => {
+    duetShell.enabled = duet;
+    const activeProject = project("active");
+    const threads = [threadShell(activeProject.id, 0), threadShell(activeProject.id, 1)];
+    const routeThreadRef: ScopedThreadRef = {
+      environmentId: activeProject.environmentId,
+      threadId: threads[0]!.id,
+    };
+    const open = { kind: "chat", target: { kind: "server", threadRef: routeThreadRef } } as const;
+    const other = {
+      kind: "chat",
+      target: {
+        kind: "server",
+        threadRef: { environmentId: activeProject.environmentId, threadId: threads[1]!.id },
+      },
+    } as const;
+    const savedLayout = useLayoutStore.getState().layout;
+    useLayoutStore.getState().reset();
+    useLayoutStore.getState().openTab(chatOfThread("other-kept"));
+    useLayoutStore.setState({ layout: showLayoutContent(useLayoutStore.getState().layout, open) });
+    vi.mocked(useProjects).mockReturnValue([activeProject]);
+    vi.mocked(useQuietThreadShells).mockReturnValue(threads);
+    vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef: routeThreadRef });
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: {
+        environmentId: activeProject.environmentId,
+        projectId: activeProject.id,
+      },
+      defaultProjectFallbackReady: true,
+      handleNewThread: vi.fn().mockResolvedValue(null),
+      routeDraftId: null,
+      routeThreadRef,
+    });
+    try {
+      await using screen = await render(
+        <SidebarProvider>
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        </SidebarProvider>,
+        { router: "/local/thread-0" },
+      );
+      const navigate = vi.spyOn(screen.router!, "navigate").mockResolvedValue(undefined);
+      const tabOf = (content: typeof open | typeof other) =>
+        findLayoutTabByContent(useLayoutStore.getState().layout, content)?.tab;
+
+      await act(() => {
+        screen
+          .getByText("Thread 0")
+          .first()
+          .element()
+          .dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+      });
+      expect(navigate).toHaveBeenCalled();
+      expect(tabOf(open)?.ghostOf === undefined).toBe(kept);
+
+      // A middle-click is the deliberate keep from the sidebar.
+      await act(() => {
+        screen
+          .getByText("Thread 1")
+          .first()
+          .element()
+          .dispatchEvent(
+            new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }),
+          );
+      });
+      expect(tabOf(other)?.ghostOf).toBeUndefined();
+    } finally {
+      duetShell.enabled = false;
+      useLayoutStore.setState({ layout: savedLayout });
+    }
   });
 });
 

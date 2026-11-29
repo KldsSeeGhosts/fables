@@ -10,12 +10,15 @@ import {
   type CaptainUpdateInput,
   type OrchestrationV2CreationSource,
   type OrchestrationV2Run,
+  type CaptainDelegatedTasksInput,
+  OrchestrationV2SubagentJson,
   type ProjectId,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
 import * as SqlClient from "effect/sql/SqlClient";
 
@@ -38,6 +41,13 @@ import {
   rolloverSendInput,
   type CaptainImmediateRollover,
 } from "./captainRollover.ts";
+
+const decodeSubagentPayload = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(OrchestrationV2SubagentJson),
+);
+const encodeConversationIds = Schema.encodeEffect(
+  Schema.fromJsonString(Schema.Array(Schema.String)),
+);
 
 const invalid = (message: string) => new CaptainError({ code: "invalid_request", message });
 const timestamp = Effect.map(DateTime.now, DateTime.formatIso);
@@ -400,6 +410,49 @@ const make = Effect.gen(function* () {
     store.withProfileLock,
   );
 
+  const delegatedTasksPage = Effect.fn("CaptainService.delegatedTasksPage")(function* (
+    input: CaptainDelegatedTasksInput,
+  ) {
+    const captain = yield* store.requireCaptain(input.captainId);
+    const conversationIds = yield* encodeConversationIds([
+      captain.primaryThreadId,
+      ...captain.earlierThreadIds,
+    ]).pipe(Effect.catch(CaptainStore.captainUnavailable));
+    const [cursorStartedAt = "", cursorSubagentId = ""] = (input.cursor ?? "").split("|");
+    const rows = yield* sql<{
+      readonly payloadJson: string;
+      readonly startedAt: string | null;
+      readonly subagentId: string;
+    }>`
+      SELECT payload_json AS payloadJson, started_at AS startedAt, subagent_id AS subagentId
+      FROM orchestration_v2_projection_subagents
+      WHERE origin = 'app_owned'
+        AND thread_id IN (SELECT value FROM json_each(${conversationIds}))
+        AND ${
+          input.cursor === null
+            ? sql`1 = 1`
+            : sql`(
+              COALESCE(started_at, '') < ${cursorStartedAt}
+              OR (COALESCE(started_at, '') = ${cursorStartedAt} AND subagent_id > ${cursorSubagentId})
+            )`
+        }
+      ORDER BY COALESCE(started_at, '') DESC, subagent_id ASC
+      LIMIT ${input.limit + 1}
+    `.pipe(Effect.catch(CaptainStore.captainUnavailable));
+    const pageRows = rows.slice(0, input.limit);
+    const subagents = yield* Effect.forEach(pageRows, (row) =>
+      decodeSubagentPayload(row.payloadJson),
+    ).pipe(Effect.catch(CaptainStore.captainUnavailable));
+    const last = pageRows.at(-1);
+    const hasMore = rows.length > input.limit;
+    return {
+      subagents,
+      hasMore,
+      nextCursor:
+        hasMore && last !== undefined ? `${last.startedAt ?? ""}|${last.subagentId}` : null,
+    };
+  });
+
   const deleteCaptain = Effect.fn("CaptainService.delete")(
     function* ({ captainId }: { readonly captainId: CaptainId }) {
       const current = yield* store.find(captainId);
@@ -421,6 +474,7 @@ const make = Effect.gen(function* () {
       setArchived(input, false, fleet),
     delete: deleteCaptain,
     resetConversation,
+    delegatedTasksPage,
     subscribe: store.subscribe,
     updateDocument: store.updateDocument,
     upsertMemory: store.upsertMemory,

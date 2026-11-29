@@ -84,6 +84,7 @@ import {
 } from "../sourceControl/threadPullRequests.ts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -117,6 +118,7 @@ import {
   delegatedTaskRuns,
   runOutcome,
 } from "../orchestration-v2/RestartBackgroundNote.ts";
+import { incomingRouteKey } from "../captains/chorusRouteProtocol.ts";
 import * as CaptainStore from "../captains/CaptainStore.ts";
 import { formatCaptainCrewRules } from "../captains/captainTurnContext.ts";
 import {
@@ -211,6 +213,7 @@ export interface OrchestratorMcpDuetSendInput {
   readonly message: string;
   readonly mode?: OrchestratorMcpThreadSendInput["mode"];
   readonly clientRequestId?: string | undefined;
+  readonly remoteRequestId?: string;
 }
 
 export interface OrchestratorMcpDuetSendResult extends OrchestratorMcpThreadSendResult {
@@ -505,7 +508,7 @@ export const requireAdvertisedModel = (provider: ServerProvider, model: string) 
   );
 };
 
-function providerConstraints(
+export function providerConstraints(
   provider: ServerProvider | undefined,
   supportsOrchestrationV2: boolean,
 ): ReadonlyArray<string> {
@@ -1407,6 +1410,7 @@ function timelineItemsWithinBudget(
 
 const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
+  const crypto = yield* Digest.Digest;
   const captainStore = yield* Effect.serviceOption(CaptainStore.CaptainStore);
   const threadManagement = yield* ThreadManagementService.ThreadManagementService;
   const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
@@ -3176,7 +3180,11 @@ const make = Effect.gen(function* () {
               return primary ?? (yield* callerCaptainStore.findByConversation(callerThreadId));
             }).pipe(Effect.mapError((error) => failure("orchestration_error", error.message)))
           : undefined;
-      if (captain?.kind === "chorus" && captain.primaryThreadId !== callerThreadId) {
+      const scopedDuet = captain?.kind === "duet" && captain.scopedProjectIds.length > 0;
+      if (
+        (captain?.kind === "chorus" || (scopedDuet && environmentId !== undefined)) &&
+        captain.primaryThreadId !== callerThreadId
+      ) {
         return yield* failure(
           "parent_not_active",
           "The Duet's primary conversation has already changed.",
@@ -3188,25 +3196,21 @@ const make = Effect.gen(function* () {
       }
       const chorusStore = currentCaptain?.kind === "chorus" ? callerCaptainStore : undefined;
       if (input.target !== undefined && environmentId !== undefined) {
-        if (currentCaptain?.scopedProjectIds.length) {
-          return yield* failure(
-            "invalid_request",
-            "A scoped Duet can delegate only to its local workspace projects.",
-          );
-        }
         yield* requireCapability(callerScope);
         const scope = yield* requireThreadScope(callerScope, "delegate_task");
         // The task's child runs as an ordinary thread there; this thread keeps the task.
         const isChorus = currentCaptain?.kind === "chorus";
+        const crewCaptain = isChorus || scopedDuet ? currentCaptain : undefined;
         const { taskId } = yield* remoteDelegation.delegate(
           isChorus ? { ...scope, chorus: true } : scope,
           {
             ...input,
-            ...(isChorus
-              ? { task: `${formatCaptainCrewRules(currentCaptain, "")}\n\n${input.task}` }
-              : {}),
+            ...(crewCaptain === undefined
+              ? {}
+              : { task: `${formatCaptainCrewRules(crewCaptain, "")}\n\n${input.task}` }),
             target: { ...input.target, environmentId },
           },
+          scopedDuet ? currentCaptain : undefined,
         );
         return yield* input.mode === "wait"
           ? awaitTask(scope, taskId, taskId, input.timeoutMs)
@@ -4060,6 +4064,7 @@ const make = Effect.gen(function* () {
       return yield* sendToThreadCore(scope, input, parent, target);
     }),
     sendToDuet: Effect.fn("OrchestratorMcpService.sendToDuet")(function* (scope, input) {
+      const { remoteRequestId } = input;
       if (input.environmentId !== undefined && input.environmentId !== scope.environmentId) {
         return yield* failure(
           "invalid_request",
@@ -4071,6 +4076,13 @@ const make = Effect.gen(function* () {
       }
       const store = captainStore.value;
       const sender = forwardedChorus(scope);
+      if (remoteRequestId !== undefined && sender === undefined) {
+        return yield* failure("capability_denied", "This route requires a linked Chorus.");
+      }
+      const deliveryKey =
+        sender === undefined || remoteRequestId === undefined
+          ? undefined
+          : yield* incomingRouteKey(crypto, sender, remoteRequestId);
       let source: CaptainStore.ChorusRouteSource;
       if (sender !== undefined && scope.client !== undefined) {
         if (scope.client.access === "read-only") {
@@ -4080,6 +4092,7 @@ const make = Effect.gen(function* () {
           source: "linked",
           sender: { ...sender, captainKind: "chorus" },
           senderSessionId: scope.client.sessionId,
+          ...(deliveryKey === undefined ? {} : { deliveryKey }),
         };
       } else {
         const threadScope = yield* requireThreadScope(scope, "duet_send");
@@ -4118,11 +4131,14 @@ const make = Effect.gen(function* () {
           "duet_send routes to another Duet, not the Chorus.",
         );
       }
-      const key = yield* requestKey(input.clientRequestId);
+      const key = deliveryKey ?? (yield* requestKey(input.clientRequestId));
       if (source.source === "linked") {
         scope = {
           ...scope,
-          requestNamespace: `${scope.requestNamespace}:${source.sender.environmentId}`,
+          requestNamespace:
+            deliveryKey === undefined
+              ? `${scope.requestNamespace}:${source.sender.environmentId}`
+              : "chorus-delivery",
         };
       }
       const commandId = stableCommandId({ scope, requestKey: key, operation: "duet-send" });
@@ -4338,6 +4354,7 @@ export const layer: Layer.Layer<
   OrchestratorMcpService,
   never,
   | SecureRandom.SecureRandom
+  | Digest.Digest
   | ThreadManagementService.ThreadManagementService
   | ThreadLaunchService.ThreadLaunchService
   | GitVcsDriver.GitVcsDriver

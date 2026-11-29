@@ -86,6 +86,8 @@ export interface ThreadRunSummary {
   readonly requestedAt: string | null;
   readonly startedAt: string | null;
   readonly completedAt: string | null;
+  /** Older shells only had the thread update time, not the run finish time. */
+  readonly completedAtFallback?: true;
   readonly assistantMessageId: MessageId | null;
   /**
    * The run is still open, but its provider turn already ended, so nothing is
@@ -301,6 +303,10 @@ export function presentThreadShell(
                 ? updatedAt
                 : null
               : nullableIso(thread.latestRunCompletedAt),
+          ...(thread.latestRunCompletedAt === undefined &&
+          (thread.status === "idle" || terminalRunStatus(thread.status))
+            ? { completedAtFallback: true as const }
+            : {}),
           assistantMessageId: null,
         } satisfies ThreadRunSummary);
   const runtime = shellRuntime(thread);

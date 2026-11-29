@@ -11,9 +11,8 @@ import type {
   ReactNode,
 } from "react";
 
-import { type LayoutTab, THREAD_TERMINAL_SURFACE_ID } from "../../layout/layoutModel";
+import { THREAD_TERMINAL_SURFACE_ID } from "../../layout/layoutModel";
 import { beginLayoutContentDrag } from "../../layout/layoutDrag";
-import { LayoutPaneTab, LayoutPaneTabStrip } from "../../layout/PaneTabs";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { CaptainAvatar } from "../captains/CaptainAvatar";
@@ -114,7 +113,7 @@ function HiddenTerminalPill({
   );
 }
 
-/** Duet keeps the active title and shows switchable tabs beside it when the pane has any. */
+/** Duet shows only the active title; the pane's other tabs stay reachable from the sidebar. */
 export function DuetHeaderTitle({
   captain,
   customTitle = null,
@@ -125,7 +124,6 @@ export function DuetHeaderTitle({
   threadId,
   parentThreadLink,
   hiddenTerminal,
-  siblingTabs,
   renamingTitle,
   onOpenThread,
   onPointerDown,
@@ -146,7 +144,6 @@ export function DuetHeaderTitle({
   threadId: ThreadId;
   parentThreadLink: { threadId: ThreadId; title: string } | null;
   hiddenTerminal: HiddenTerminalChip | null | undefined;
-  siblingTabs: { before: readonly LayoutTab[]; after: readonly LayoutTab[] };
   renamingTitle: string | null;
   onOpenThread: (threadId: ThreadId) => void;
   onPointerDown: ((event: ReactPointerEvent<HTMLElement>) => void) | undefined;
@@ -158,7 +155,6 @@ export function DuetHeaderTitle({
   onRenameKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => void;
 }) {
   const gt = useGT();
-  const tabs = [...siblingTabs.before, ...siblingTabs.after];
   return (
     <div className="flex min-w-0 items-center gap-1">
       {parentThreadLink ? (
@@ -215,13 +211,6 @@ export function DuetHeaderTitle({
           />
         ))
       )}
-      {tabs.length > 0 ? (
-        <LayoutPaneTabStrip>
-          {tabs.map((tab) => (
-            <LayoutPaneTab key={tab.id} tab={tab} />
-          ))}
-        </LayoutPaneTabStrip>
-      ) : null}
       {hiddenTerminal ? (
         <HiddenTerminalPill
           hiddenTerminal={hiddenTerminal}

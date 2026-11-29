@@ -16,6 +16,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as TestClock from "effect/testing/TestClock";
 import { McpSchema, McpServer } from "effect/ai";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
@@ -31,6 +32,7 @@ import * as OrchestratorMcp from "../../OrchestratorMcpService.ts";
 import { liveThreadShell } from "../../McpToolAccess.testkit.ts";
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as PeerLinks from "../../../peer/PeerLinks.ts";
+import { PeerCallRefusal } from "../../../peer/PeerMcpClient.ts";
 import * as CaptainHandlers from "./handlers.ts";
 import { CaptainToolkit } from "./tools.ts";
 
@@ -464,6 +466,13 @@ it.effect("allows cross-Duet reads on a read-only linked Chorus session", () =>
     });
     expect(write.isError).toBe(true);
     expect(JSON.stringify(write.content)).toContain("approved for read-only access");
+    const hiddenWrite = yield* callAs(mcp, forwarded)("chorus_route_deliver", {
+      duetId: captain.id,
+      message: "write",
+      requestId: "a8b81a49-13d5-43a2-8f98-174b449aa3c7",
+    });
+    expect(hiddenWrite.isError).toBe(true);
+    expect(JSON.stringify(hiddenWrite.content)).toContain("approved for read-only access");
     const ownDocument = yield* Effect.result(
       callAs(mcp, forwarded)("captain_document_write", {
         name: "NOTES.md",
@@ -475,20 +484,316 @@ it.effect("allows cross-Duet reads on a read-only linked Chorus session", () =>
   }).pipe(Effect.provide(layers())),
 );
 
-it.effect("returns a remote send failure without recording a receipt", () =>
+it.effect("repeats a remote send under the same identity after losing the acceptance reply", () =>
   Effect.gen(function* () {
     const store = yield* CaptainStore.CaptainStore;
     yield* store.save(chorus);
     const mcp = yield* McpServer.McpServer;
+    const requests = new Set<string>();
+    let attempt = 0;
+    const oldCall = fleetState.call;
+    yield* Effect.acquireRelease(
+      Effect.sync(() => {
+        fleetState.call = (call) => {
+          const [, , , params] = call as [
+            unknown,
+            unknown,
+            unknown,
+            { requestId?: string; clientRequestId?: string },
+          ];
+          requests.add(params.requestId ?? params.clientRequestId ?? `anonymous-${attempt}`);
+          if (++attempt === 1) {
+            return Effect.fail(
+              new OrchestratorMcpFailure({
+                code: "orchestration_error",
+                message: "Destination accepted, but the reply was lost.",
+              }),
+            );
+          }
+          return Effect.succeed({
+            duetId: captain.id,
+            environmentId: remoteEnvironmentId,
+            threadId: captain.primaryThreadId,
+            messageId: "message:accepted",
+            runId: "run:accepted",
+            link: "t3-thread://v2/remote-mac/captain:maria:0",
+            status: "queued",
+            delivery: "queued",
+          });
+        };
+      }),
+      () =>
+        Effect.sync(() => {
+          fleetState.call = oldCall;
+        }),
+    );
+    const call = callAs(mcp, createCaller(chorus.primaryThreadId));
+    const input = {
+      duetId: captain.id,
+      environmentId: remoteEnvironmentId,
+      message: "Fix the checkout test.",
+    };
+    const first = yield* call("duet_send", input);
+    const repeated = yield* call("duet_send", input);
+    expect(requests.size).toBe(1);
+    const { requestId } = first.structuredContent as { requestId: string };
+    expect(first.structuredContent).toMatchObject({
+      deliveryState: "confirmation_pending",
+      requestId: expect.any(String),
+    });
+    expect(repeated.structuredContent).toMatchObject({
+      deliveryState: "accepted",
+      requestId,
+      messageId: "message:accepted",
+    });
+    const aliased = yield* call("duet_send", { ...input, clientRequestId: requestId });
+    expect(aliased.structuredContent).toEqual(repeated.structuredContent);
+    const conflict = yield* call("duet_send", {
+      ...input,
+      message: "Different assignment",
+      clientRequestId: requestId,
+    });
+    expect(conflict.isError).toBe(true);
+    expect(JSON.stringify(conflict.content)).toContain("different arguments");
+    expect(attempt).toBe(2);
+    const accepted = yield* store.readChorusDeliveryIntent(requestId);
+    yield* store.checkChorusDelivery(requestId, {
+      messageId: accepted.messageId!,
+      threadId: accepted.threadId!,
+      runId: accepted.runId!,
+      status: "completed",
+      terminal: true,
+      result: null,
+    });
+    const fresh = yield* call("duet_send", input);
+    expect(fresh.structuredContent).toMatchObject({
+      deliveryState: "accepted",
+      requestId: expect.not.stringMatching(requestId),
+    });
+    expect(attempt).toBe(3);
+  }).pipe(Effect.scoped, Effect.provide(layers())),
+);
+
+it.effect("reports an older Chorus peer without falling back to a legacy send", () =>
+  Effect.gen(function* () {
+    const store = yield* CaptainStore.CaptainStore;
+    const mcp = yield* McpServer.McpServer;
+    yield* store.save(chorus);
+    const oldCall = fleetState.call;
+    const tools: Array<string> = [];
+    yield* Effect.acquireRelease(
+      Effect.sync(() => {
+        fleetState.call = (call) => {
+          const [, tool] = call as [unknown, { name: string }];
+          tools.push(tool.name);
+          return Effect.fail(
+            PeerCallRefusal.fromFailure(
+              {
+                code: "invalid_request",
+                message: `Tool '${tool.name}' not found`,
+              },
+              "unsupported_tool",
+            ),
+          );
+        };
+      }),
+      () =>
+        Effect.sync(() => {
+          fleetState.call = oldCall;
+        }),
+    );
     const result = yield* callAs(mcp, createCaller(chorus.primaryThreadId))("duet_send", {
       duetId: captain.id,
       environmentId: remoteEnvironmentId,
       message: "Fix the checkout test.",
     });
+    expect(tools).toEqual(["chorus_route_deliver"]);
     expect(result.isError).toBe(true);
-    expect(JSON.stringify(result.content)).toContain("unreachable");
-    expect(yield* store.pendingRemoteChorusRoutes(4)).toEqual([]);
-  }).pipe(Effect.provide(layers())),
+    expect(JSON.stringify(result.content)).toContain("Upgrade the linked machine");
+    expect(yield* store.listChorusDeliveriesToCheck(32)).toEqual([]);
+  }).pipe(Effect.scoped, Effect.provide(layers())),
+);
+
+it.effect("retains expired unconfirmed request IDs without dispatching again", () =>
+  Effect.gen(function* () {
+    const store = yield* CaptainStore.CaptainStore;
+    const mcp = yield* McpServer.McpServer;
+    yield* store.save(chorus);
+    const oldCall = fleetState.call;
+    const tools: Array<string> = [];
+    yield* Effect.acquireRelease(
+      Effect.sync(() => {
+        fleetState.call = (call) => {
+          const [, { name }] = call as [unknown, { name: string }];
+          tools.push(name);
+          if (name === "chorus_route_receipt") return Effect.succeed({ route: null });
+          if (tools.length === 1) {
+            return Effect.fail(
+              new OrchestratorMcpFailure({
+                code: "orchestration_error",
+                message: "Acceptance reply lost.",
+              }),
+            );
+          }
+          return Effect.fail(
+            PeerCallRefusal.fromFailure(
+              {
+                code: "invalid_request",
+                message: "Tool 'chorus_route_deliver' not found",
+              },
+              "unsupported_tool",
+            ),
+          );
+        };
+      }),
+      () =>
+        Effect.sync(() => {
+          fleetState.call = oldCall;
+        }),
+    );
+    const call = callAs(mcp, createCaller(chorus.primaryThreadId));
+    const input = {
+      environmentId: remoteEnvironmentId,
+      duetId: captain.id,
+      message: "Fix checkout.",
+    };
+    const first = yield* call("duet_send", { ...input, clientRequestId: "checkout-key" });
+    const { requestId } = first.structuredContent as { requestId: string };
+    const afterDowngrade = yield* call("duet_send", { ...input, clientRequestId: "checkout-key" });
+    expect(afterDowngrade.structuredContent).toMatchObject({
+      requestId,
+      deliveryState: "confirmation_pending",
+    });
+    expect(yield* store.listChorusDeliveriesToCheck(32)).toHaveLength(1);
+
+    yield* TestClock.adjust("15 minutes");
+    yield* store.maintainChorusDeliveries();
+    expect(yield* store.listChorusDeliveriesToCheck(32)).toEqual([]);
+    const unkeyed = yield* call("duet_send", input);
+    const byId = yield* call("duet_send", { ...input, requestId });
+    const byKey = yield* call("duet_send", { ...input, clientRequestId: "checkout-key" });
+    for (const retry of [unkeyed, byId, byKey]) {
+      expect(retry.structuredContent).toMatchObject({ requestId, deliveryState: "unconfirmed" });
+    }
+    const freshKey = yield* call("duet_send", { ...input, clientRequestId: "fresh-key" });
+    expect(freshKey.isError).toBe(true);
+    expect(JSON.stringify(freshKey.content)).toContain(requestId);
+    const list = yield* call("duet_route_status", {});
+    expect(list.structuredContent).toMatchObject({
+      routes: [{ requestId, deliveryState: "unconfirmed" }],
+    });
+    expect(tools).toEqual(["chorus_route_deliver", "chorus_route_deliver"]);
+    const status = yield* call("duet_route_status", { requestId });
+    expect(status.structuredContent).toEqual(list.structuredContent);
+    expect(tools).toEqual(["chorus_route_deliver", "chorus_route_deliver", "chorus_route_receipt"]);
+    expect(
+      (yield* callAs(mcp, createCaller(captain.primaryThreadId))("duet_route_status", {
+        requestId,
+      })).isError,
+    ).toBe(true);
+  }).pipe(Effect.scoped, Effect.provide(layers())),
+);
+
+it.effect("retains explicit keys and terminal receipts for 30 days", () =>
+  Effect.gen(function* () {
+    const store = yield* CaptainStore.CaptainStore;
+    const mcp = yield* McpServer.McpServer;
+    yield* store.save(chorus);
+    const oldCall = fleetState.call;
+    let sends = 0;
+    yield* Effect.acquireRelease(
+      Effect.sync(() => {
+        fleetState.call = () =>
+          Effect.succeed({
+            duetId: captain.id,
+            environmentId: remoteEnvironmentId,
+            threadId: captain.primaryThreadId,
+            messageId: `message:assigned-${++sends}`,
+            runId: `run:assigned-${sends}`,
+            link: "t3-thread://v2/remote-mac/captain:maria:0",
+            status: "queued",
+            delivery: "queued",
+          });
+      }),
+      () =>
+        Effect.sync(() => {
+          fleetState.call = oldCall;
+        }),
+    );
+    const call = callAs(mcp, createCaller(chorus.primaryThreadId));
+    const input = {
+      environmentId: remoteEnvironmentId,
+      duetId: captain.id,
+      message: "Fix checkout.",
+      clientRequestId: "checkout-key",
+    };
+    const first = yield* call("duet_send", input);
+    const { requestId } = first.structuredContent as { requestId: string };
+    const accepted = yield* store.readChorusDeliveryIntent(requestId);
+    yield* store.checkChorusDelivery(requestId, {
+      messageId: accepted.messageId!,
+      threadId: accepted.threadId!,
+      runId: accepted.runId!,
+      status: "completed",
+      terminal: true,
+      result: null,
+    });
+    yield* TestClock.adjust("29 days");
+    expect((yield* call("duet_send", input)).structuredContent).toMatchObject({
+      requestId,
+      deliveryState: "terminal",
+    });
+    expect((yield* call("duet_route_status", { requestId })).structuredContent).toMatchObject({
+      routes: [{ requestId, deliveryState: "terminal" }],
+    });
+    const conflict = yield* call("duet_send", { ...input, message: "A different assignment" });
+    expect(conflict.isError).toBe(true);
+    expect(sends).toBe(1);
+
+    yield* TestClock.adjust("1 day");
+    expect((yield* call("duet_route_status", { requestId })).isError).toBe(true);
+    const { clientRequestId: _, ...retry } = input;
+    expect((yield* call("duet_send", { ...retry, requestId })).isError).toBe(true);
+    expect(sends).toBe(1);
+    expect((yield* call("duet_send", input)).structuredContent).toMatchObject({
+      deliveryState: "accepted",
+      requestId: expect.not.stringMatching(requestId),
+    });
+    expect(sends).toBe(2);
+  }).pipe(Effect.scoped, Effect.provide(layers())),
+);
+
+it.effect("reports the original preflight error and stops checks for blocked requests", () =>
+  Effect.gen(function* () {
+    const store = yield* CaptainStore.CaptainStore;
+    const mcp = yield* McpServer.McpServer;
+    yield* store.save(chorus);
+    const oldCall = fleetState.call;
+    const failure = { code: "invalid_request", message: "Link Acme Mac first." } as const;
+    yield* Effect.acquireRelease(
+      Effect.sync(() => {
+        fleetState.call = () => Effect.fail(PeerCallRefusal.fromFailure(failure, "before_tool"));
+      }),
+      () =>
+        Effect.sync(() => {
+          fleetState.call = oldCall;
+        }),
+    );
+    const call = callAs(mcp, createCaller(chorus.primaryThreadId));
+    const result = yield* call("duet_send", {
+      environmentId: remoteEnvironmentId,
+      duetId: captain.id,
+      message: "Fix checkout.",
+    });
+    expect(result.isError).toBe(true);
+    expect(JSON.parse((result.content[0] as { text: string }).text)).toMatchObject(failure);
+    expect(yield* store.listChorusDeliveriesToCheck(32)).toEqual([]);
+    const [update] = yield* store.listChorusRouteUpdates(chorus.id, 6);
+    const status = yield* call("duet_route_status", { requestId: update!.requestId });
+    expect(status.structuredContent).toMatchObject({
+      routes: [{ deliveryState: "blocked", error: failure }],
+    });
+  }).pipe(Effect.scoped, Effect.provide(layers())),
 );
 
 it.effect("merges Chorus local and Honcho memories with labels, dedupe, and the result cap", () => {

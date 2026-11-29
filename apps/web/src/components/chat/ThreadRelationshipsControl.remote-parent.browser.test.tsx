@@ -50,10 +50,15 @@ vi.mock(import("../../state/entities"), async (original) => ({
   useThreadRelationshipShells: () => [child],
   // The parent is absent from this client's shell, as for a parent never loaded here.
   useQuietThreadShell: () => null,
+  useQuietThreadShellsWhen: () => [],
 }));
 vi.mock(import("../../state/environments"), async (original) => ({
   ...(await original()),
   useEnvironment: (() => ({ label: "Linked" })) as never,
+}));
+// The stubbed environment has no connection, which only Scratch Lineage reads.
+vi.mock(import("../captains/useCaptainScratchLineage"), () => ({
+  useCaptainScratchLineage: () => [],
 }));
 vi.mock(import("../ui/toast"), async (original) => {
   const actual = await original();

@@ -22,15 +22,51 @@ type TaskThread = Pick<
   | "runtime"
   | "latestRun"
   | "settledAt"
+  | "archivedAt"
 >;
+
+type TaskSubagent = Partial<
+  Pick<OrchestrationV2Subagent, "status" | "startedAt" | "completedAt" | "updatedAt">
+>;
+
+const dateTimeMs = (value: DateTime.Utc | null | undefined) =>
+  value == null ? null : DateTime.toEpochMillis(value);
+
+const firstTimeMs = (...values: ReadonlyArray<DateTime.Utc | null | undefined>): number | null => {
+  for (const value of values) {
+    const millis = dateTimeMs(value);
+    if (millis !== null) return millis;
+  }
+  return null;
+};
+
+/**
+ * A follow-up run in the child, not the delegation that created it, when its request came after
+ * the parent record's outcome. The request time is the only ordering the shell and projection share.
+ */
+function captainChildRunSupersedesDelegation(
+  thread: Pick<EnvironmentThreadShell, "latestRun"> | null | undefined,
+  subagent: TaskSubagent | null | undefined,
+): boolean {
+  if (!thread || !subagent) return false;
+  const requestedAt = Date.parse(thread.latestRun?.requestedAt ?? "");
+  if (!Number.isFinite(requestedAt)) return false;
+  const delegatedAt = firstTimeMs(subagent.completedAt, subagent.startedAt, subagent.updatedAt);
+  return delegatedAt !== null && requestedAt > delegatedAt;
+}
 
 /** A task the client has no shell for is unknown, never ready or done. */
 export function captainThreadTaskStatus(thread: TaskThread | null | undefined): CaptainTaskStatus {
   if (!thread) return "unknown";
-  if (thread.hasPendingUserInput || thread.hasPendingApprovals || thread.pendingSubagentRequest) {
-    return "needs-input";
+  // An archived task cannot use an answer or continue, so stale requests and runs are history.
+  if (thread.archivedAt === null) {
+    if (thread.hasPendingUserInput || thread.hasPendingApprovals || thread.pendingSubagentRequest) {
+      return "needs-input";
+    }
+    if (threadRuntimeIsActive(thread.runtime)) return "working";
+  } else if (threadRuntimeIsActive(thread.runtime) || thread.latestRun?.status === "running") {
+    return "stopped";
   }
-  if (threadRuntimeIsActive(thread.runtime)) return "working";
   if (thread.settledAt !== null) return "done";
   switch (thread.latestRun?.status) {
     case "completed":
@@ -71,12 +107,26 @@ export function captainSubagentTaskStatus(
  */
 export function captainLocalTaskStatus(
   thread: TaskThread | null | undefined,
-  subagent: Pick<OrchestrationV2Subagent, "status"> | null | undefined,
+  subagent:
+    | (Pick<OrchestrationV2Subagent, "status"> &
+        Partial<Pick<OrchestrationV2Subagent, "startedAt" | "completedAt" | "updatedAt">>)
+    | null
+    | undefined,
 ): CaptainTaskStatus {
   const live = captainThreadTaskStatus(thread);
   if (live === "needs-input" || live === "working") return live;
   if (thread?.settledAt != null) return "done";
-  if (subagent) return captainSubagentTaskStatus(subagent);
+  if (subagent && !captainChildRunSupersedesDelegation(thread, subagent)) {
+    // Archive freezes the child. A still-open parent record is stale there, while its terminal
+    // outcome remains useful when the archived shell has no run detail of its own.
+    if (
+      thread?.archivedAt != null &&
+      (subagent.status === "waiting" || isOrchestrationV2WorkActive(subagent.status))
+    ) {
+      return live;
+    }
+    return captainSubagentTaskStatus(subagent);
+  }
   return live;
 }
 
@@ -98,11 +148,22 @@ const firstLine = (text: string | null | undefined) =>
 /** The muted detail after the status word: progress while working, a result when finished, else the branch. */
 export function captainTaskDetail(input: {
   readonly status: CaptainTaskStatus;
-  readonly thread?: Pick<EnvironmentThreadShell, "branch" | "runtime"> | null | undefined;
-  readonly subagent?: Pick<OrchestrationV2Subagent, "progress" | "result"> | null | undefined;
+  readonly thread?:
+    | Pick<EnvironmentThreadShell, "branch" | "runtime" | "latestRun">
+    | null
+    | undefined;
+  readonly subagent?:
+    | (Pick<OrchestrationV2Subagent, "progress" | "result"> &
+        Partial<Pick<OrchestrationV2Subagent, "startedAt" | "completedAt" | "updatedAt">>)
+    | null
+    | undefined;
 }): string | null {
+  const childRun = captainChildRunSupersedesDelegation(input.thread, {
+    status: "completed",
+    ...input.subagent,
+  });
   if (input.status === "working") {
-    return firstLine(input.subagent?.progress) ?? input.thread?.branch ?? null;
+    return (childRun ? null : firstLine(input.subagent?.progress)) ?? input.thread?.branch ?? null;
   }
   if (
     input.status === "ready" ||
@@ -111,7 +172,7 @@ export function captainTaskDetail(input: {
     input.status === "done"
   ) {
     return (
-      firstLine(input.subagent?.result) ??
+      (childRun ? null : firstLine(input.subagent?.result)) ??
       firstLine(input.thread?.runtime?.lastError) ??
       input.thread?.branch ??
       null
@@ -120,10 +181,36 @@ export function captainTaskDetail(input: {
   return input.thread?.branch ?? null;
 }
 
+/** The task's actual finish time, independent of later settlement or metadata updates. */
+export function captainTaskFinishedMs(input: {
+  readonly thread?: Pick<EnvironmentThreadShell, "latestRun"> | null;
+  readonly subagent?:
+    | (Pick<OrchestrationV2Subagent, "completedAt"> &
+        Partial<Pick<OrchestrationV2Subagent, "status" | "startedAt" | "updatedAt">>)
+    | null
+    | undefined;
+}): number | null {
+  const childRun = input.thread?.latestRun;
+  const childFinishedMs =
+    childRun?.completedAt == null || childRun.completedAtFallback === true
+      ? null
+      : Date.parse(childRun.completedAt);
+  if (captainChildRunSupersedesDelegation(input.thread, input.subagent)) {
+    return childFinishedMs;
+  }
+  if (input.subagent?.completedAt != null) {
+    return DateTime.toEpochMillis(input.subagent.completedAt);
+  }
+  return childFinishedMs;
+}
+
 /** The time a task age describes: work started, outcomes finished, and requests last changed. */
 export function captainTaskActivityMs(input: {
   readonly status: CaptainTaskStatus;
-  readonly thread?: Pick<EnvironmentThreadShell, "createdAt" | "updatedAt" | "settledAt"> | null;
+  readonly thread?: Pick<
+    EnvironmentThreadShell,
+    "createdAt" | "updatedAt" | "settledAt" | "latestRun"
+  > | null;
   readonly subagent?:
     | Pick<OrchestrationV2Subagent, "startedAt" | "completedAt" | "updatedAt">
     | null
@@ -133,8 +220,27 @@ export function captainTaskActivityMs(input: {
     return Date.parse(input.thread.settledAt);
   }
   const { subagent } = input;
+  if (captainChildRunSupersedesDelegation(input.thread, subagent)) {
+    const run = input.thread?.latestRun;
+    if (input.status === "working") {
+      return (
+        Date.parse(run?.startedAt ?? run?.requestedAt ?? "") ||
+        Date.parse(input.thread?.updatedAt ?? "") ||
+        0
+      );
+    }
+    if (
+      input.status === "ready" ||
+      input.status === "failed" ||
+      input.status === "stopped" ||
+      input.status === "done"
+    ) {
+      return Date.parse(run?.completedAt ?? "") || Date.parse(input.thread?.updatedAt ?? "") || 0;
+    }
+    return Date.parse(input.thread?.updatedAt ?? input.thread?.createdAt ?? "") || 0;
+  }
   if (subagent) {
-    if (input.status === "working" && subagent.startedAt !== null) {
+    if (input.status === "working" && subagent.startedAt != null) {
       return DateTime.toEpochMillis(subagent.startedAt);
     }
     if (
@@ -142,7 +248,7 @@ export function captainTaskActivityMs(input: {
         input.status === "failed" ||
         input.status === "stopped" ||
         input.status === "done") &&
-      subagent.completedAt !== null
+      subagent.completedAt != null
     ) {
       return DateTime.toEpochMillis(subagent.completedAt);
     }
