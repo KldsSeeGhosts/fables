@@ -217,11 +217,13 @@ export const CaptainToolkit = Toolkit.make(
   Tool.make("captain_resolve_handoff", {
     ...writeOptions,
     description:
-      "Retry or abandon your Duet's pending reset handoff. Retry after fixing its notes or write failure; abandon only when the missing continuity may be dropped.",
+      "Resolve your Duet's reset handoff. Retry recovery, or abandon it to release queued work without the handoff.",
     parameters: Schema.Struct({ action: Schema.Literals(["retry", "abandon"]) }),
     success: CaptainHandoffRecovery,
     dependencies: [...writeOptions.dependencies, CaptainService.CaptainService],
-  }).annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients),
+  })
+    .annotate(McpSchema.EnabledWhen, McpInvocationContext.captainOnly)
+    .annotate(Tool.Destructive, true),
   Tool.make("captain_read", {
     ...options,
     description: "Read your Duet profile, workspace scope and report policy.",

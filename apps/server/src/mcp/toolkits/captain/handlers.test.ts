@@ -532,9 +532,15 @@ it.effect("lets only the owning Duet resolve its reset handoff with orchestratio
     const otherThread = yield* callAs(mcp, createCaller(ThreadId.make("thread:other")))(
       "captain_resolve_handoff",
       { action: "abandon" },
-    );
-    expect(otherThread.isError).toBe(true);
-    expect(JSON.stringify(otherThread.content)).toContain("active primary thread of a Duet");
+    ).pipe(Effect.flip);
+    expect(otherThread.message).toContain("not found");
+    const ownerCaller = createCaller(captain.primaryThreadId);
+    const solo = yield* callAs(mcp, {
+      ...ownerCaller,
+      thread: { ...ownerCaller.thread!, subagent: true },
+    })("captain_resolve_handoff", { action: "abandon" });
+    expect(solo.isError).toBe(true);
+    expect(JSON.stringify(solo.content)).toContain("active primary thread of a Duet");
     const withoutOrchestration = yield* callAs(mcp, {
       ...createCaller(captain.primaryThreadId),
       capabilities: new Set(["preview"] as const),

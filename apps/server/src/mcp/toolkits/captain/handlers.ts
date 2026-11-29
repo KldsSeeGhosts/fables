@@ -665,8 +665,10 @@ export const layer = McpToolAccess.toLayer(
       ),
       captain_resolve_handoff: McpToolAccess.writes(({ action }) =>
         Effect.gen(function* () {
-          const captains = yield* CaptainService.CaptainService;
+          const scope = yield* McpInvocationContext.McpInvocationContext;
+          if (scope.thread?.subagent === true) return yield* denied();
           const { captain, threadId } = yield* owner;
+          const captains = yield* CaptainService.CaptainService;
           return yield* captains
             .resolveHandoff({ captainId: captain.id, primaryThreadId: threadId, action })
             .pipe(Effect.mapError(failed));
