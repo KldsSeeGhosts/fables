@@ -6,6 +6,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { Alert } from "react-native";
 
 /**
  * A drafts directory like the device's: an overwriting move removes the destination before
@@ -60,10 +61,13 @@ const disk = vi.hoisted(() => {
       await hooks.onWrite?.(this.uri);
       files.set(this.uri, text);
     }
-    async text() {
+    textSync() {
       const text = files.get(this.uri);
       if (text === undefined) throw new Error(`missing ${this.uri}`);
       return text;
+    }
+    async text() {
+      return this.textSync();
     }
     moveSync(destination: { readonly uri: string }, options?: { readonly overwrite?: boolean }) {
       const text = files.get(this.uri);
@@ -278,6 +282,7 @@ beforeEach(() => {
   disk.hooks.afterRemove = null;
   disk.hooks.installs.length = 0;
   harness.removePersistedFile.mockClear();
+  vi.mocked(Alert.alert).mockClear();
 });
 
 afterEach(async () => {
@@ -484,6 +489,7 @@ describe("failed-task recovery on disk", () => {
       [targetKey]: { text: message.text, attachments: [] },
       [sourceKey]: { text: "Follow-up", attachments: [] },
     });
+    const predecessor = disk.files.get(DRAFTS_URI)!;
     await recoverFailedThreadDraft(message);
     const recovered = disk.files.get(DRAFTS_URI)!;
     const generation = (JSON.parse(recovered) as { commitGeneration: number }).commitGeneration;
@@ -502,7 +508,7 @@ describe("failed-task recovery on disk", () => {
     const stale = await relaunch(
       new Map([
         [DRAFTS_URI, recovered],
-        [commit(generation - 1), JSON.stringify({ schemaVersion: 1, drafts: {} })],
+        [commit(generation - 1), predecessor],
       ]),
     );
     expect(stale.drafts[targetKey]?.text).toBe(`${message.text}\n\nFollow-up`);
@@ -939,6 +945,8 @@ describe("failed-task recovery when the restored draft is sent or discarded earl
 
 describe("drafts file shared with older app versions and failing storage", () => {
   const commitUri = (generation: number) => `${DRAFTS_DIRECTORY}/drafts.json.${generation}.commit`;
+  const archiveContents = (files: ReadonlyMap<string, string>) =>
+    [...files].filter(([uri]) => uri.endsWith(".preserved")).map(([, contents]) => contents);
 
   /** Recovers with the move over the drafts file failing, so the commit stays beside it. */
   async function recoverLeavingCommit(message: QueuedThreadMessage) {
@@ -991,11 +999,110 @@ describe("drafts file shared with older app versions and failing storage", () =>
     expect(reupgraded.drafts[sourceKey]?.text).toBe("Edited after downgrade");
     expect(reupgraded.drafts[targetKey]).toBeUndefined();
     // The copy the older build never saw is kept beside it, and no later write removes it.
-    const preserved = commit.replace(/\.commit$/, ".preserved");
-    expect(reupgraded.files.get(preserved)).toBe(confirmed);
+    expect(archiveContents(reupgraded.files)).toEqual([confirmed]);
     const later = await relaunch(reupgraded.files, { edit: [sourceKey, "Edited again"] });
-    expect(later.files.get(preserved)).toBe(confirmed);
+    expect(archiveContents(later.files)).toEqual([confirmed]);
     expect((await relaunch(later.files)).drafts[sourceKey]?.text).toBe("Edited again");
+
+    const move = disk.File.prototype.moveSync;
+    const second = await inRelaunchedProcess(reupgraded.files, async (fresh) => {
+      await fresh.waitForComposerDraftsLoaded();
+      const spy = vi.spyOn(disk.File.prototype, "moveSync").mockImplementation(function (
+        this: InstanceType<typeof disk.File>,
+        destination,
+        options,
+      ) {
+        if (destination.uri === DRAFTS_URI) throw new Error("rename failed again");
+        return move.call(this, destination, options);
+      });
+      try {
+        fresh.setComposerDraftText(sourceKey, "First save after re-upgrade");
+        await fresh.flushComposerDrafts();
+        fresh.setComposerDraftText(sourceKey, "Second confirmed revision");
+        await fresh.flushComposerDrafts();
+      } finally {
+        spy.mockRestore();
+      }
+      return new Map(disk.files);
+    });
+    const secondConfirmed = [...second.values()].find((text) =>
+      text.includes("Second confirmed revision"),
+    )!;
+    expect(secondConfirmed).not.toBe(confirmed);
+    second.set(
+      DRAFTS_URI,
+      legacy.replace("Edited after downgrade", "Edited after second downgrade"),
+    );
+    const upgradedAgain = await relaunch(second);
+    expect(upgradedAgain.drafts[sourceKey]?.text).toBe("Edited after second downgrade");
+    expect(archiveContents(upgradedAgain.files)).toEqual([confirmed, secondConfirmed]);
+    for (const [uri, contents] of reupgraded.files) {
+      if (uri.endsWith(".preserved")) expect(upgradedAgain.files.get(uri)).toBe(contents);
+    }
+  });
+
+  it("promotes proven descendants and keeps older and newer independent commits", async () => {
+    const { sourceKey } = keysOf(failedMessage("competing-commits"));
+    await seed({ [sourceKey]: { text: "Primary", attachments: [] } });
+    const primary = disk.files.get(DRAFTS_URI)!;
+    composerDrafts.setComposerDraftText(sourceKey, "Proven child");
+    await composerDrafts.flushComposerDrafts();
+    const child = disk.files.get(DRAFTS_URI)!;
+    composerDrafts.setComposerDraftText(sourceKey, "Proven grandchild");
+    await composerDrafts.flushComposerDrafts();
+    const grandchild = disk.files.get(DRAFTS_URI)!;
+    const generation = (contents: string) =>
+      (JSON.parse(contents) as { commitGeneration: number }).commitGeneration;
+    const attach = fileAttachment("independent");
+    const independent = (commitGeneration: number, text: string) =>
+      JSON.stringify({
+        schemaVersion: 1,
+        commitGeneration,
+        drafts: { [sourceKey]: { text, attachments: [attach] } },
+      });
+    const older = independent(generation(primary), "Independent older commit");
+    const newer = independent(generation(grandchild) + 1, "Independent newer commit");
+    const files = new Map([
+      [DRAFTS_URI, primary],
+      [commitUri(generation(primary)), older],
+      [commitUri(generation(child)), child],
+      [commitUri(generation(grandchild)), grandchild],
+      [commitUri(generation(newer)), newer],
+    ]);
+    const reloaded = await relaunch(files, { edit: ["other", "Another save"] });
+    expect(reloaded.drafts[sourceKey]?.text).toBe("Proven grandchild");
+    expect(archiveContents(reloaded.files)).toEqual(expect.arrayContaining([older, newer]));
+    expect([...reloaded.files.values()]).not.toContain(child);
+    const restarted = await relaunch(reloaded.files);
+    expect(restarted.drafts[sourceKey]?.text).toBe("Proven grandchild");
+    expect(archiveContents(restarted.files)).toEqual(archiveContents(reloaded.files));
+    await inRelaunchedProcess(restarted.files, async (fresh) => {
+      await fresh.releaseUnusedComposerAttachmentFiles([attach]);
+      expect(harness.removePersistedFile).not.toHaveBeenCalled();
+    });
+  });
+
+  it("keeps an older-format commit with unprovable ordering and reports the conflict", async () => {
+    const { sourceKey } = keysOf(failedMessage("unstamped-primary"));
+    const legacy = JSON.stringify({
+      schemaVersion: 1,
+      drafts: { [sourceKey]: { text: "Older app draft", attachments: [] } },
+    });
+    const unstampedCommit = JSON.stringify({
+      schemaVersion: 1,
+      commitGeneration: 1,
+      drafts: { [sourceKey]: { text: "Earlier recovery protocol", attachments: [] } },
+    });
+    const reloaded = await relaunch(
+      new Map([
+        [DRAFTS_URI, legacy],
+        [commitUri(1), unstampedCommit],
+      ]),
+    );
+    expect(reloaded.drafts[sourceKey]?.text).toBe("Older app draft");
+    expect(archiveContents(reloaded.files)).toEqual([unstampedCommit]);
+    expect(Alert.alert).toHaveBeenCalledOnce();
+    expect(vi.mocked(Alert.alert).mock.calls[0]?.[1]).toContain(".preserved");
   });
 
   it("keeps the only confirmed copy through a failed read and loads it on retry", async () => {
@@ -1052,6 +1159,36 @@ describe("drafts file shared with older app versions and failing storage", () =>
     const reloaded = await relaunch(new Map(disk.files));
     expect(reloaded.drafts[targetKey]?.text).toBe(`${message.text}\n\nFollow-up`);
     expect(reloaded.drafts[sourceKey]).toBeUndefined();
+  });
+
+  it("rejects an equal-length collision and leaves the independent commit intact", async () => {
+    const message = failedMessage("android-copy-collision");
+    const { sourceKey, targetKey } = keysOf(message);
+    await seed({
+      [targetKey]: { text: message.text, attachments: [] },
+      [sourceKey]: { text: "Follow-up", attachments: [] },
+    });
+    const before = disk.files.get(DRAFTS_URI);
+    let collision: readonly [string, string] | undefined;
+    const move = vi.spyOn(disk.File.prototype, "moveSync").mockImplementationOnce(function (
+      this: InstanceType<typeof disk.File>,
+      destination,
+    ) {
+      const staged = disk.files.get(this.uri)!;
+      const competing = staged.replace("Follow-up", "Elsewhere");
+      expect(competing).not.toBe(staged);
+      expect(competing).toHaveLength(staged.length);
+      collision = [destination.uri, competing];
+      disk.files.set(...collision);
+      throw new Error("Destination already exists");
+    });
+    try {
+      await expect(recoverFailedThreadDraft(message)).rejects.toThrow("operation write failed");
+    } finally {
+      move.mockRestore();
+    }
+    expect(composerDrafts.getComposerDraftSnapshot(sourceKey).text).toBe("Follow-up");
+    expect([...disk.files.entries()]).toEqual([[DRAFTS_URI, before], collision]);
   });
 
   it("reports a cut-short Android copy as failed and leaves nothing of it to load", async () => {

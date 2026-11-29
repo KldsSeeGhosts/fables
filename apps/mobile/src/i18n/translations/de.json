@@ -1711,6 +1711,8 @@
   "ad812820e9534a02": "Datei konnte nicht angehängt werden",
   "4a0ed62ffae8bcf1": "Bilder konnten nicht eingefügt werden",
   "bbedcebf15f09941": "Eingefügter Text konnte nicht angehängt werden",
+  "2533af49859054b7": "Weitere Entwurfsversionen gespeichert",
+  "5278259c90eee83b": "Weitere Versionen deiner gespeicherten Entwürfe befinden sich weiterhin in {directory}.\n\n{files}",
   "a4e07ba4a7198d69": "Eingereihte Nachrichten konnten nicht beibehalten werden.",
   "470d21c2478f7909": "Eingereihte Nachrichten konnten nicht wiederhergestellt werden.",
   "16b615860d5df9d6": "Er bleibt in deinem {connect}-Konto und belegt weiterhin seinen Host-Platz. Melde ihn unter {account} → {connect} ab, um den Platz freizugeben.",

@@ -1711,6 +1711,8 @@
   "ad812820e9534a02": "No se pudo adjuntar el archivo",
   "4a0ed62ffae8bcf1": "No se pudieron pegar las imágenes",
   "bbedcebf15f09941": "No se pudo adjuntar el texto pegado",
+  "2533af49859054b7": "Se conservaron otras versiones de borradores",
+  "5278259c90eee83b": "Las otras versiones de tus borradores guardados siguen en {directory}.\n\n{files}",
   "a4e07ba4a7198d69": "No se pudieron conservar los mensajes en cola.",
   "470d21c2478f7909": "No se pudieron restaurar los mensajes en cola.",
   "16b615860d5df9d6": "Sigue en tu cuenta de {connect} y conserva su espacio de host. Dalo de baja en {account} → {connect} para liberarlo.",

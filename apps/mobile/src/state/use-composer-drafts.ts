@@ -39,6 +39,7 @@ import {
   stageGeneration,
   UNREADABLE,
   type GenerationalContents,
+  type GenerationalFileState,
   type StagedGeneration,
 } from "../lib/generational-file";
 import { createComposerContextHistory, referencedComposerContext } from "../lib/composerContext";
@@ -555,6 +556,7 @@ const PersistedComposerDraftsSchema = Schema.Struct({
   cloudAccountId: Schema.optional(Schema.String),
   commitGeneration: Schema.optional(Schema.Number),
   commitBase: Schema.optional(Schema.String),
+  commitParent: Schema.optional(Schema.String),
   recoveryHandoffs: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   signedOutDrafts: Schema.optional(
     Schema.Record(
@@ -624,6 +626,8 @@ let loadPromise: Promise<void> | null = null;
 let committedGeneration = 0;
 /** What the drafts file held when this process last saw it; builds without commits may replace it. */
 let committedFileBase = "";
+let committedRevision: GenerationalFileState["revision"] = null;
+let conflictAttachments: ReadonlyArray<DraftComposerAttachment> | null = [];
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 let persistRetryNeeded = false;
 const persistenceQueue = new SerializedAsyncQueue();
@@ -850,15 +854,14 @@ function describePersistedComposerDrafts(contents: string): GenerationalContents
       kind: "valid",
       generation: document.commitGeneration ?? null,
       base: document.commitBase ?? null,
+      parent: document.commitParent ?? null,
     };
   } catch {
     return { kind: "foreign" };
   }
 }
 
-async function loadPersistedComposerState(): Promise<
-  ReturnType<typeof decodePersistedComposerState>
-> {
+async function loadPersistedComposerState() {
   let operation: ComposerDraftPersistenceError["operation"] = "open";
   try {
     const file = await getComposerDraftsFile();
@@ -871,6 +874,9 @@ async function loadPersistedComposerState(): Promise<
     );
     committedGeneration = loaded.generation;
     committedFileBase = loaded.base;
+    committedRevision = loaded.revision ?? null;
+    const conflicts = loaded.conflicts ?? [];
+    conflictAttachments = readConflictAttachments(conflicts);
     if (loaded.contents === null) {
       return {
         drafts: {},
@@ -878,10 +884,11 @@ async function loadPersistedComposerState(): Promise<
         modelOptionMemory: {},
         cloudDrafts: { accountId: null, signedOut: {} },
         handoffs: {},
+        conflicts,
       };
     }
     operation = "decode";
-    return decodePersistedComposerState(JSON.parse(loaded.contents) as unknown);
+    return { ...decodePersistedComposerState(JSON.parse(loaded.contents) as unknown), conflicts };
   } catch (cause) {
     throw new ComposerDraftPersistenceError({
       operation,
@@ -889,6 +896,25 @@ async function loadPersistedComposerState(): Promise<
       fileName: COMPOSER_DRAFTS_FILE,
       cause,
     });
+  }
+}
+
+function readConflictAttachments(
+  conflicts: GenerationalFileState["conflicts"],
+): ReadonlyArray<DraftComposerAttachment> | null {
+  try {
+    return conflicts.flatMap(({ contents }) => {
+      const document = decodePersistedComposerDraftsDocument(JSON.parse(contents ?? ""));
+      return [
+        ...Object.values(document.drafts),
+        ...Object.values(document.signedOutDrafts ?? {}).flatMap((saved) => [
+          ...Object.values(saved.drafts),
+          ...saved.queuedMessages,
+        ]),
+      ].flatMap((owner) => owner.attachments);
+    });
+  } catch {
+    return null;
   }
 }
 
@@ -903,7 +929,9 @@ function persistenceError(operation: ComposerDraftPersistenceError["operation"],
 
 function commitStagedComposerState(staged: StagedGeneration): void {
   try {
-    committedFileBase = staged.commit() ?? committedFileBase;
+    const committed = staged.commit();
+    committedFileBase = committed?.base ?? committedFileBase;
+    committedRevision = committed?.revision ?? committedRevision;
   } catch (cause) {
     throw persistenceError("write", cause);
   }
@@ -943,6 +971,9 @@ async function stagePersistedComposerState(
       schemaVersion: COMPOSER_DRAFTS_SCHEMA_VERSION,
       commitGeneration: generation,
       commitBase: committedFileBase,
+      ...(committedRevision && committedRevision.fingerprint !== committedFileBase
+        ? { commitParent: committedRevision.fingerprint }
+        : {}),
       drafts: nonEmptyDrafts,
       ...(Object.keys(handoffs).length > 0 ? { recoveryHandoffs: handoffs } : {}),
       ...(stickyModelSelection ? { stickyModelSelection } : {}),
@@ -966,7 +997,13 @@ async function stagePersistedComposerState(
     } as const;
     const encoded = JSON.stringify(document);
     operation = "write";
-    return await stageGeneration(file, generation, encoded);
+    return await stageGeneration(
+      file,
+      generation,
+      encoded,
+      committedRevision?.pending ?? null,
+      describePersistedComposerDrafts,
+    );
   } catch (cause) {
     throw persistenceError(operation, cause);
   }
@@ -1031,6 +1068,16 @@ function isComposerAttachmentFileReferenced(fileUri: string): boolean {
     return true;
   }
   const referenceKey = composerAttachmentFileReferenceKey(fileUri);
+  if (
+    conflictAttachments === null ||
+    conflictAttachments.some(
+      (attachment) =>
+        attachment.fileUri !== undefined &&
+        composerAttachmentFileReferenceKey(attachment.fileUri) === referenceKey,
+    )
+  ) {
+    return true;
+  }
   const drafts = Object.values(appAtomRegistry.get(composerDraftsAtom));
   const queuedMessages = Object.values(
     appAtomRegistry.get(threadOutboxManager.queuedMessagesByThreadKeyAtom),
@@ -1048,6 +1095,16 @@ function isComposerAttachmentUploadReferenced(
   environmentId: EnvironmentId,
   attachmentId: string,
 ): boolean {
+  if (
+    conflictAttachments === null ||
+    conflictAttachments.some(
+      (attachment) =>
+        attachment.uploadEnvironmentId === environmentId &&
+        attachment.uploadedAttachmentId === attachmentId,
+    )
+  ) {
+    return true;
+  }
   const drafts = Object.values(appAtomRegistry.get(composerDraftsAtom));
   const queuedMessages = Object.values(
     appAtomRegistry.get(threadOutboxManager.queuedMessagesByThreadKeyAtom),
@@ -1201,7 +1258,7 @@ export function ensureComposerDraftsLoaded(): void {
   if (loadPromise !== null) {
     return;
   }
-  const loading = loadPersistedComposerState().then((persisted) => {
+  const loading = loadPersistedComposerState().then(async (persisted) => {
     appAtomRegistry.set(composerCloudDraftsAtom, persisted.cloudDrafts);
     appAtomRegistry.set(composerDraftHandoffsAtom, {
       // A target that is gone was sent or discarded; its handoff has nothing left to receive.
@@ -1239,6 +1296,18 @@ export function ensureComposerDraftsLoaded(): void {
     }
     appAtomRegistry.set(composerDraftsLoadedAtom, true);
     startHandoffForwarding();
+    if (persisted.conflicts.length > 0) {
+      const Dialog = await import("../components/ui/Dialog");
+      Dialog.alert(
+        m(msg("Other draft versions saved")),
+        m(
+          msg("Other versions of your saved drafts are still in {directory}.\n\n{files}", {
+            directory: COMPOSER_DRAFTS_DIRECTORY,
+            files: persisted.conflicts.map(({ name }) => name).join("\n"),
+          }),
+        ),
+      );
+    }
   });
   loadPromise = loading;
   void loading.catch((cause) => {
