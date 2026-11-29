@@ -324,7 +324,9 @@ const makeAvailableWithOptions = Effect.fn("MobileDatabase.makeAvailable")(funct
             "ALTER TABLE client_cache ADD COLUMN recency_key INTEGER NOT NULL DEFAULT 0;",
           );
         }
-        await transaction.execAsync(`
+        const upgrading = (schema?.user_version ?? 0) < DATABASE_SCHEMA_VERSION;
+        if (upgrading) {
+          await transaction.execAsync(`
                 UPDATE client_cache
                 SET
                   payload_bytes = CASE WHEN payload_bytes = 0
@@ -340,11 +342,13 @@ const makeAvailableWithOptions = Effect.fn("MobileDatabase.makeAvailable")(funct
                     ELSE recency_key
                   END
                 WHERE payload_bytes = 0 OR accessed_at = 0 OR recency_key = 0;
-
+              `);
+        }
+        await transaction.execAsync(`
                 CREATE INDEX IF NOT EXISTS client_cache_thread_recency
                   ON client_cache (kind, recency_key DESC, cache_key);
               `);
-        if ((schema?.user_version ?? 0) < DATABASE_SCHEMA_VERSION) {
+        if (upgrading) {
           const shellRows = await transaction.getAllAsync<{
             readonly environment_id: string;
             readonly payload: string;
@@ -362,12 +366,14 @@ const makeAvailableWithOptions = Effect.fn("MobileDatabase.makeAvailable")(funct
           await transaction.execAsync(`PRAGMA user_version = ${DATABASE_SCHEMA_VERSION};`);
         }
       });
-      await database.getAllAsync(
-        EVICT_THREAD_CACHE_SQL,
-        budget.recentPinCount,
-        budget.budgetBytes + budget.writeBatchBytes,
-        Math.max(0, budget.budgetBytes - budget.hysteresisBytes),
-      );
+      if ((schema?.user_version ?? DATABASE_SCHEMA_VERSION) < DATABASE_SCHEMA_VERSION) {
+        await database.getAllAsync(
+          EVICT_THREAD_CACHE_SQL,
+          budget.recentPinCount,
+          budget.budgetBytes + budget.writeBatchBytes,
+          Math.max(0, budget.budgetBytes - budget.hysteresisBytes),
+        );
+      }
     },
     catch: databaseError("migrate"),
   });
