@@ -36,7 +36,11 @@ import {
 import { flushSync } from "react-dom";
 
 import { useComposerDraftStore, type DraftId } from "../composerDraftStore";
-import { EnvironmentLifetimeBadge, useEnvironmentLifetime } from "./EnvironmentLifetimeBadge";
+import {
+  environmentLifetimeCopy,
+  type EnvironmentLifetimeCopy,
+} from "@t3tools/client-runtime/environment-lifetime";
+import { EnvironmentLifetimeDetail } from "./EnvironmentLifetimeBadge";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import { useProject, useServerConfigs, useThreadShellsForProjectRefs } from "../state/entities";
 import {
@@ -425,6 +429,30 @@ const WorkspaceMenu = memo(function WorkspaceMenu({
   );
 });
 
+function RunOnEnvironmentRow({
+  environment,
+  lifetime,
+  children,
+}: {
+  environment: EnvironmentOption;
+  lifetime: EnvironmentLifetimeCopy | null;
+  children?: ReactNode;
+}) {
+  return (
+    <span className="flex min-w-0 items-start gap-2">
+      <EnvironmentMachineIcon
+        kind={environment.machine}
+        className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+      />
+      <span className="min-w-0">
+        <span className="block whitespace-normal wrap-anywhere">{environment.label}</span>
+        {lifetime !== null ? <EnvironmentLifetimeDetail lifetime={lifetime} /> : null}
+        {children}
+      </span>
+    </span>
+  );
+}
+
 /** The composer's machine chip, shown on remote threads: only the machines to run on. */
 const MachineMenu = memo(function MachineMenu({
   autoEnvironmentLabel,
@@ -439,6 +467,7 @@ const MachineMenu = memo(function MachineMenu({
   onAddToMachine,
 }: MachineMenuProps) {
   const gt = useGT();
+  const messages = useMessages();
   const composerFloatingLayerProps = useComposerMenuProps();
   const connectedEnvironmentIds = useConnectedEnvironmentIds();
   const popupRef = useRef<HTMLDivElement>(null);
@@ -446,7 +475,7 @@ const MachineMenu = memo(function MachineMenu({
     (env) => env.environmentId === environmentId,
   );
   const environmentLabel = autoEnvironmentLabel ?? activeEnvironment?.label ?? environmentId;
-  const lifetime = useEnvironmentLifetime(environmentId);
+  const lifetime = environmentLifetimeCopy(activeEnvironment?.lifetimeDescriptor ?? null, messages);
   const canPickEnvironment = (showEnvironmentPicker && !envLocked) || addTargets.length > 0;
   const icon = autoEnvironmentLabel ? (
     <ScaleIcon aria-hidden className="size-3 shrink-0" />
@@ -481,6 +510,7 @@ const MachineMenu = memo(function MachineMenu({
               data-composer-context-control
             />
           }
+          tabIndex={0}
         >
           {icon}
           <ComposerContextLabel>{environmentLabel}</ComposerContextLabel>
@@ -545,34 +575,31 @@ const MachineMenu = memo(function MachineMenu({
                 : onEnvironmentChange?.(value as EnvironmentId)
             }
           >
-            {availableEnvironments?.map((env) => (
-              <MenuRadioItem
-                key={env.environmentId}
-                disabled={
-                  envLocked || (!onEnvironmentChange && env.environmentId !== environmentId)
-                }
-                value={env.environmentId}
-                closeOnClick
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <EnvironmentMachineIcon
-                    kind={env.machine}
-                    className="size-4 shrink-0 text-muted-foreground"
-                  />
-                  <span className="min-w-0 flex-1 truncate">{env.label}</span>
-                  <EnvironmentLifetimeBadge environmentId={env.environmentId} />
-                  {env.isPrimary ? null : connectedEnvironmentIds.includes(env.environmentId) ? (
-                    <Badge variant="success">
-                      <T>Online</T>
-                    </Badge>
-                  ) : (
-                    <Badge variant="unavailable">
-                      <T>Offline</T>
-                    </Badge>
-                  )}
-                </span>
-              </MenuRadioItem>
-            ))}
+            {availableEnvironments?.map((env) => {
+              const details = environmentLifetimeCopy(env.lifetimeDescriptor ?? null, messages);
+              return (
+                <MenuRadioItem
+                  key={env.environmentId}
+                  disabled={
+                    envLocked || (!onEnvironmentChange && env.environmentId !== environmentId)
+                  }
+                  value={env.environmentId}
+                  closeOnClick
+                >
+                  <RunOnEnvironmentRow environment={env} lifetime={details}>
+                    {env.isPrimary ? null : connectedEnvironmentIds.includes(env.environmentId) ? (
+                      <Badge variant="success">
+                        <T>Online</T>
+                      </Badge>
+                    ) : (
+                      <Badge variant="unavailable">
+                        <T>Offline</T>
+                      </Badge>
+                    )}
+                  </RunOnEnvironmentRow>
+                </MenuRadioItem>
+              );
+            })}
             {onAutoEnvironment && (
               <MenuRadioItem
                 value="auto"
@@ -753,6 +780,10 @@ const RunContextSelector = memo(function RunContextSelector({
     ((showEnvironmentPicker && onEnvironmentChange) || addTargets.length > 0)
       ? availableEnvironments
       : undefined;
+  const activeLifetime =
+    section !== "workspace" && !autoEnvironmentLabel
+      ? environmentLifetimeCopy(activeEnvironment?.lifetimeDescriptor ?? null, m)
+      : null;
   const showWorkspaceGroup = section !== "machine" && offersWorkspaceModes;
   const showPathGroup = isPanel && workspacePath !== null && section !== "workspace";
   const environmentActions = isPanel && section !== "workspace" ? panelEnvironmentActions : null;
@@ -858,8 +889,13 @@ const RunContextSelector = memo(function RunContextSelector({
     );
     return isPanel ? (
       <Tooltip>
-        <TooltipTrigger render={row} tabIndex={-1} />
-        <TooltipPopup>{workspacePath ?? workspaceLabel}</TooltipPopup>
+        <TooltipTrigger render={row} tabIndex={activeLifetime !== null ? 0 : -1} />
+        <TooltipPopup>
+          {section === "machine" ? activeEnvironment?.label : (workspacePath ?? workspaceLabel)}
+          {activeLifetime !== null ? (
+            <span className="block">{activeLifetime.description}</span>
+          ) : null}
+        </TooltipPopup>
       </Tooltip>
     ) : (
       row
@@ -912,6 +948,11 @@ const RunContextSelector = memo(function RunContextSelector({
             <div className="px-2 py-1 text-caption text-muted-foreground break-all">
               {workspacePath}
             </div>
+            {runOnEnvironments === undefined && activeLifetime !== null ? (
+              <div className="px-2 py-1">
+                <EnvironmentLifetimeDetail lifetime={activeLifetime} />
+              </div>
+            ) : null}
           </MenuGroup>
         ) : null}
         {runOnEnvironments ? (
@@ -945,22 +986,21 @@ const RunContextSelector = memo(function RunContextSelector({
                     </span>
                   </MenuRadioItem>
                 )}
-                {runOnEnvironments.map((env) => (
-                  <MenuRadioItem
-                    key={env.environmentId}
-                    disabled={
-                      envLocked || (!onEnvironmentChange && env.environmentId !== environmentId)
-                    }
-                    value={env.environmentId}
-                    closeOnClick
-                  >
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <EnvironmentMachineIcon kind={env.machine} className="size-3" />
-                      <span className="min-w-0 truncate">{env.label}</span>
-                      <EnvironmentLifetimeBadge environmentId={env.environmentId} />
-                    </span>
-                  </MenuRadioItem>
-                ))}
+                {runOnEnvironments.map((env) => {
+                  const details = environmentLifetimeCopy(env.lifetimeDescriptor ?? null, m);
+                  return (
+                    <MenuRadioItem
+                      key={env.environmentId}
+                      disabled={
+                        envLocked || (!onEnvironmentChange && env.environmentId !== environmentId)
+                      }
+                      value={env.environmentId}
+                      closeOnClick
+                    >
+                      <RunOnEnvironmentRow environment={env} lifetime={details} />
+                    </MenuRadioItem>
+                  );
+                })}
               </MenuRadioGroup>
               {addTargets.length > 0 ? (
                 <MenuSub>
