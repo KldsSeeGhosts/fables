@@ -50,6 +50,7 @@ export const ExecutionEnvironmentPlatform = Schema.Struct({
   os: ExecutionEnvironmentPlatformOs,
   arch: ExecutionEnvironmentPlatformArch,
   machine: ForwardCompatibleOptional(EnvironmentMachineKind),
+  wsl: Schema.optionalKey(Schema.Boolean),
 });
 
 // Kept outside settings.ts to avoid an orchestration import cycle.
@@ -218,6 +219,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   captainScratchLineage: Schema.optionalKey(Schema.Boolean),
   /** Serves fleet Chorus home status and the hidden peer discovery tool. */
   fleetChorus: Schema.optionalKey(Schema.Boolean),
+  /** Persists explicit fleet project ownership and reports verified execution capabilities. */
+  fleetProjectOwnership: Schema.optionalKey(Schema.Boolean),
   scheduledTaskThreadModes: Schema.optionalKey(Schema.Boolean),
   /** Server can transcribe 16 kHz mono PCM audio on the environment machine. */
   voiceTranscription: Schema.optionalKey(Schema.Boolean),

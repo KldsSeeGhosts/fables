@@ -2487,6 +2487,8 @@ export const layerWsRpc = (
           scratchLineage.subscribe(input, captainStore),
         [WS_METHODS.captainsCreate]: (input) => captains.create(input),
         [WS_METHODS.captainsUpdate]: (input) => captains.update(input),
+        [WS_METHODS.captainsChangeFleetProjectOwnership]: (input) =>
+          captains.changeFleetProjectOwnership(input),
         [WS_METHODS.captainsArchive]: (input) => captains.archive(input),
         [WS_METHODS.captainsUnarchive]: (input) => captains.unarchive(input),
         [WS_METHODS.captainsDelete]: (input) => captains.delete(input),

@@ -42,11 +42,12 @@ import {
 } from "@t3tools/shared/projectSettings";
 import { resolveProjectScripts } from "@t3tools/shared/projectScripts";
 import * as CaptainStore from "../../../captains/CaptainStore.ts";
+import { readFleetProjectProbe } from "../../../captains/fleetProjectProbe.ts";
 import { ScratchLineage } from "../../../captains/ScratchLineage.ts";
 import { isStandaloneScratch } from "../../../captains/scratchLineageProtocol.ts";
 import {
   assertChorusProjectUncovered,
-  soloRepositoryKey,
+  soloRepositoryMatch,
 } from "../../../captains/captainDelegation.ts";
 import { parseT3ProjectFile } from "@t3tools/shared/t3ProjectFile";
 import {
@@ -358,7 +359,9 @@ const performLaunch = Effect.fn("ProjectMcp.performLaunch")(function* (
       });
     }
   }
-  if (chorusStore !== undefined) yield* assertChorusProjectUncovered(chorusStore, projectId);
+  if (chorusStore !== undefined) {
+    yield* assertChorusProjectUncovered(chorusStore, projectId, scope.environmentId);
+  }
   const project =
     replaying && input.workspaceStrategy?.type !== "existing_worktree"
       ? undefined
@@ -378,6 +381,21 @@ const performLaunch = Effect.fn("ProjectMcp.performLaunch")(function* (
             }),
           ),
         );
+  if (!replaying && scope.client?.linked === true && input.verifiedBaseRevision !== undefined) {
+    if (project === undefined) return yield* unavailable();
+    const git = yield* GitVcsDriver.GitVcsDriver;
+    const head = yield* git.resolveCommit({ cwd: project.workspaceRoot, revision: "HEAD" }).pipe(
+      Effect.map((result) => result.commitSha),
+      Effect.timeout("2 seconds"),
+      Effect.orElseSucceed(() => null),
+    );
+    if (head !== input.verifiedBaseRevision) {
+      return yield* new OrchestratorMcpFailure({
+        code: "invalid_request",
+        message: "The workspace no longer matches the required base commit. No work was sent.",
+      });
+    }
+  }
   const workspaceStrategy =
     project !== undefined && input.workspaceStrategy?.type === "existing_worktree"
       ? {
@@ -602,7 +620,9 @@ const performLaunch = Effect.fn("ProjectMcp.performLaunch")(function* (
   const result = yield* chorusStore === undefined
     ? launch
     : chorusStore.withProfileLock(
-        assertChorusProjectUncovered(chorusStore, projectId).pipe(Effect.andThen(launch)),
+        assertChorusProjectUncovered(chorusStore, projectId, scope.environmentId).pipe(
+          Effect.andThen(launch),
+        ),
       );
   const thread = result.projection.thread;
   const run = result.projection.runs.find((run) => run.userMessageId === messageId);
@@ -690,11 +710,25 @@ const launchDuetSolo = Effect.fn("ProjectMcp.launchDuetSolo")(function* (
             message: "This Solo predates argument verification. Open its existing thread.",
           });
         }
-        const { repositoryKey, isolation, repositories, ...args } = launchArgs;
+        const {
+          repositoryKey,
+          repositoryScope,
+          verifiedProjectId,
+          isolation,
+          repositories,
+          ...args
+        } = launchArgs;
         if (repositories !== undefined && isolation !== "worktree") {
           return yield* new OrchestratorMcpFailure({
             code: "invalid_request",
             message: 'Repositories apply only with isolation "worktree". No Solo was created.',
+          });
+        }
+        if (repositoryScope !== undefined && isolation === "worktree") {
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message:
+              "A linked worktree would widen this nested workspace to the repository root. No Solo was created.",
           });
         }
         const resolver = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
@@ -704,10 +738,21 @@ const launchDuetSolo = Effect.fn("ProjectMcp.launchDuetSolo")(function* (
         const listed = yield* projects.listShells().pipe(Effect.mapError(unavailable));
         const matches = yield* Effect.filter(
           listed,
-          (project) =>
-            soloRepositoryKey(project.workspaceRoot, resolver, path).pipe(
-              Effect.map((key) => key === repositoryKey),
-            ),
+          (project) => {
+            if (verifiedProjectId !== undefined && project.id !== verifiedProjectId) {
+              return Effect.succeed(false);
+            }
+            return soloRepositoryMatch(project.workspaceRoot, resolver, path).pipe(
+              Effect.map((match) =>
+                repositoryKey === undefined
+                  ? verifiedProjectId !== undefined &&
+                    isolation !== "worktree" &&
+                    match === undefined
+                  : match?.repositoryKey === repositoryKey &&
+                    match.repositoryScope === repositoryScope,
+              ),
+            );
+          },
           { concurrency: 4 },
         );
         const project = matches.length === 1 ? matches[0] : undefined;
@@ -732,7 +777,7 @@ const launchDuetSolo = Effect.fn("ProjectMcp.launchDuetSolo")(function* (
               isolation === "worktree"
                 ? {
                     type: "worktree",
-                    baseRef: "HEAD",
+                    baseRef: args.verifiedBaseRevision ?? "HEAD",
                     startFromOrigin: false,
                     ...(repositories === undefined
                       ? {}
@@ -769,6 +814,22 @@ export const layerDuetSolo = McpToolAccess.toLayer(DuetSoloToolkit, {
 });
 
 export const layer = McpToolAccess.toLayer(ProjectToolkit, {
+  fleet_project_probe: McpToolAccess.reads((input) =>
+    Effect.gen(function* () {
+      const scope = yield* McpInvocationContext.McpInvocationContext;
+      if (scope.client?.linked !== true) {
+        return yield* new OrchestratorMcpFailure({
+          code: "capability_denied",
+          message: "Fleet verification requires an authenticated peer link.",
+        });
+      }
+      const store = yield* Effect.serviceOption(CaptainStore.CaptainStore);
+      if (Option.isNone(store)) return yield* unavailable();
+      return yield* readFleetProjectProbe(store.value, scope.environmentId, input).pipe(
+        Effect.mapError(unavailable),
+      );
+    }),
+  ),
   t3_thread_launch: launchThread(false),
   chorus_solo_launch: launchThread(true),
   captain_scratch_launch: McpToolAccess.startsThreads(
