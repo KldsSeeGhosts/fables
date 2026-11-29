@@ -2200,6 +2200,62 @@ setInterval(() => {}, 1_000);
     }),
   );
 
+  it.effect.skipIf(!["darwin", "linux"].includes(HostProcess.Platform.defaultValue()))(
+    "checks cloneability through the database file's resolved sidecars",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const platform = HostProcess.Platform.defaultValue();
+        const root = yield* fs.realPath(
+          yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-launcher-clone-" }),
+        );
+        const databasePath = path.join(root, "userdata", "state.sqlite");
+        const targetPath = path.join(root, "target", "actual.sqlite");
+        yield* fs.makeDirectory(path.dirname(databasePath), { recursive: true });
+        yield* fs.makeDirectory(path.dirname(targetPath), { recursive: true });
+        yield* writeSparseFile(targetPath, 10 * 1024 ** 3);
+        yield* writeSparseFile(`${targetPath}-wal`, 1024 ** 3);
+        yield* fs.symlink(targetPath, databasePath);
+        const readFreeBytes = () => Promise.resolve(1.5 * 1024 ** 3);
+
+        if (platform === "darwin") {
+          // The second link makes the WAL ineligible for cloning. Looking beside the alias misses it.
+          yield* Effect.promise(() =>
+            NodeFSP.link(`${targetPath}-wal`, path.join(root, "wal-copy")),
+          );
+          const blocker = yield* Effect.promise(() =>
+            databaseBackupBlocker(root, databasePath, { readFreeBytes }),
+          );
+          assert.isDefined(blocker);
+          return;
+        }
+
+        const binDir = path.join(root, "bin");
+        const cpLogPath = path.join(root, "cp-sources.log");
+        yield* fs.makeDirectory(binDir);
+        yield* fs.writeFileString(
+          path.join(binDir, "cp"),
+          '#!/bin/sh\nprintf \'%s\\n\' "$2" >> "$T3_CP_LOG"\n',
+          { mode: 0o755 },
+        );
+        const environment = yield* HostProcess.Environment;
+        vi.stubEnv("T3_CP_LOG", cpLogPath);
+        vi.stubEnv("PATH", `${binDir}:${environment.PATH ?? ""}`);
+        yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllEnvs()));
+
+        const blocker = yield* Effect.promise(() =>
+          databaseBackupBlocker(root, databasePath, { readFreeBytes }),
+        );
+        assert.isUndefined(blocker);
+        const canonicalDatabasePath = yield* fs.realPath(databasePath);
+        assert.deepEqual((yield* fs.readFileString(cpLogPath)).trim().split("\n"), [
+          canonicalDatabasePath,
+          `${canonicalDatabasePath}-wal`,
+        ]);
+      }),
+  );
+
   it.effect("checks database backup space against clone or full-copy needs", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -2222,6 +2278,21 @@ setInterval(() => {}, 1_000);
       assert.include(blocker ?? "", "Not enough free disk space");
       assert.include(blocker ?? "", "10.8 GB needed, 8.0 GB free");
       assert.include(blocker ?? "", "The server was not stopped");
+
+      const linkedDatabasePath = path.join(root, "linked", "state.sqlite");
+      const targetPath = path.join(root, "target", "actual.sqlite");
+      yield* fs.makeDirectory(path.dirname(linkedDatabasePath), { recursive: true });
+      yield* fs.makeDirectory(path.dirname(targetPath), { recursive: true });
+      yield* writeSparseFile(targetPath, 10 * 1024 ** 3);
+      yield* writeSparseFile(`${targetPath}-wal`, 2 * 1024 ** 3);
+      yield* fs.symlink(targetPath, linkedDatabasePath);
+      const linkedBlocker = yield* Effect.promise(() =>
+        databaseBackupBlocker(root, linkedDatabasePath, {
+          readFreeBytes: () => Promise.resolve(11 * 1024 ** 3),
+          canClone: () => Promise.resolve(false),
+        }),
+      );
+      assert.isDefined(linkedBlocker);
     }),
   );
 });
