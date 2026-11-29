@@ -161,8 +161,9 @@ describe("VcsDriverRegistry", () => {
 
   it.effect("reads only a failed work-tree probe as no repository", () =>
     Effect.gen(function* () {
+      const existingCwd = process.cwd();
       const probeFailure = yield* VcsDriverRegistry.VcsDriverRegistry.pipe(
-        Effect.flatMap((registry) => registry.detect({ cwd: "/repo" })),
+        Effect.flatMap((registry) => registry.detect({ cwd: existingCwd })),
         Effect.provide(
           makeFailingLayer({
             ...processOutput(""),
@@ -172,6 +173,21 @@ describe("VcsDriverRegistry", () => {
         ),
       );
       assert.equal(probeFailure, null);
+
+      const strictFailure = yield* VcsDriverRegistry.VcsDriverRegistry.pipe(
+        Effect.flatMap((registry) =>
+          registry.detect({ cwd: existingCwd }, { strictWorkTreeProbe: true }),
+        ),
+        Effect.provide(
+          makeFailingLayer({
+            ...processOutput(""),
+            exitCode: ChildProcessSpawner.ExitCode(128),
+            stderr: "fatal: bad config line 1 in file .git/config",
+          }),
+        ),
+        Effect.flip,
+      );
+      assert.equal(strictFailure._tag, "VcsProcessExitError");
 
       // A newline in the root path makes detection ask for it again, and main surfaced that failure.
       const fallbackFailure = yield* VcsDriverRegistry.VcsDriverRegistry.pipe(

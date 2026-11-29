@@ -32,7 +32,7 @@ import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as GitWorkflow from "../git/GitWorkflowService.ts";
-import { withTurnStartReservation, withWorkspaceLease } from "../workspace/workspaceLease.ts";
+import { reserveTurnStart, withWorkspaceLease } from "../workspace/workspaceLease.ts";
 import { ProviderWorkspaceMissingError } from "../provider/Errors.ts";
 import { resolveCodexRollbackTurnCount } from "./Adapters/CodexAdapterV2.ts";
 import * as CheckpointService from "./CheckpointService.ts";
@@ -509,12 +509,15 @@ it.effect.each([
         yield* Deferred.await(openEntered);
         // A synchronous realPath lets the forked start reach the reservation
         // before the next assertion, so "not entered" means "waiting".
-        const startTurn = withTurnStartReservation(
+        const startTurn = reserveTurnStart(
           FileSystem.makeNoop({ realPath: (target) => Effect.succeed(target) }),
           path,
           path.join(worktreePath, "packages", "app"),
-          Effect.sync(() => calls.push("turn start")),
-        ).pipe(Effect.forkChild({ startImmediately: true }));
+        ).pipe(
+          Effect.andThen(Effect.sync(() => calls.push("turn start"))),
+          Effect.scoped,
+          Effect.forkChild({ startImmediately: true }),
+        );
         const turnStart = yield* startTurn;
         if (restoreFiles) {
           assert.deepEqual(calls, []);
