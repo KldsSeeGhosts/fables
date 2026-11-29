@@ -1740,6 +1740,8 @@ describe("OrchestratorMcpService provider resolution", () => {
                 : undefined,
             ),
           coveringDuetNames: () => Effect.sync(() => (covered ? ["Maria"] : [])),
+          reconcileFleetProjects: () => Effect.void,
+          listFleetProjects: () => Effect.succeed([]),
           withProfileLock: (effect) =>
             Effect.sync(() => {
               covered ||= coverBeforeCommit;
