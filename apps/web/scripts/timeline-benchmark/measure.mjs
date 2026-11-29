@@ -2,6 +2,7 @@ import * as NodeURL from "node:url";
 import * as NodePath from "node:path";
 import * as NodeOS from "node:os";
 import * as NodeModule from "node:module";
+import * as NodeNet from "node:net";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeFS from "node:fs";
 import * as NodeChildProcess from "node:child_process";
@@ -23,7 +24,16 @@ const file = NodePath.resolve(root, name);
 const base = NodePath.resolve(file, "base");
 const totalSwitches = mode === "soak" ? 250 : 50;
 const sampleAllocations = mode === "soak" && process.env.TIMELINE_BENCH_ALLOCATIONS === "1";
-const port = Number(process.env.TIMELINE_BENCH_PORT ?? 24724);
+// The server rejects --port 0, so ask the OS for a free port. The server exits if it is taken.
+const port = process.env.TIMELINE_BENCH_PORT
+  ? Number(process.env.TIMELINE_BENCH_PORT)
+  : await new Promise((resolve, reject) => {
+      const probe = NodeNet.createServer().once("error", reject);
+      probe.listen(0, "127.0.0.1", () => {
+        const { port } = probe.address();
+        probe.close(() => resolve(port));
+      });
+    });
 const origin = `http://127.0.0.1:${port}`;
 const args = ["--disable-background-timer-throttling", "--disable-renderer-backgrounding"];
 if (mode === "soak") args.push("--js-flags=--no-sparkplug --no-maglev --no-turbofan");
