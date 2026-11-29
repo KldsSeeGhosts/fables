@@ -48,4 +48,12 @@ describe("ExecutionEnvironmentDescriptor", () => {
       ).toBeUndefined();
     }
   });
+  it("decodes execution lifetime and keeps it absent for older servers", () => {
+    expect(decodeDescriptor(descriptor).executionLifetime).toBeUndefined();
+    for (const executionLifetime of ["boot-service", "desktop-app", "ssh-client", "standalone"]) {
+      expect(decodeDescriptor({ ...descriptor, executionLifetime }).executionLifetime).toBe(
+        executionLifetime,
+      );
+    }
+  });
 });

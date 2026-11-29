@@ -208,9 +208,16 @@ export const make = Effect.gen(function* () {
     serverConfig.desktopTelemetryControlFd !== undefined;
 
   const databaseMigration = databaseMigrationHead(serverConfig.dbPath);
+  const desktopLaunched =
+    serverConfig.mode === "desktop" && serverConfig.desktopBootstrapToken !== undefined;
   const descriptor: ExecutionEnvironmentDescriptor = {
     environmentId,
     label,
+    executionLifetime: launcher.managed
+      ? "boot-service"
+      : desktopLaunched
+        ? "desktop-app"
+        : "standalone",
     platform: {
       os: platformOs(hostPlatform),
       arch: platformArch(hostArchitecture),

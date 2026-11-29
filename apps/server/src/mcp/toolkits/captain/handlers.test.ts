@@ -614,7 +614,7 @@ it.effect("reports an older Chorus peer without falling back to a legacy send", 
   }).pipe(Effect.scoped, Effect.provide(layers())),
 );
 
-it.effect("retains expired unconfirmed request IDs without dispatching again", () =>
+it.effect("keeps reconciling unconfirmed request IDs after fifteen minutes", () =>
   Effect.gen(function* () {
     const store = yield* CaptainStore.CaptainStore;
     const mcp = yield* McpServer.McpServer;
@@ -668,24 +668,27 @@ it.effect("retains expired unconfirmed request IDs without dispatching again", (
 
     yield* TestClock.adjust("15 minutes");
     yield* store.maintainChorusDeliveries();
-    expect(yield* store.listChorusDeliveriesToCheck(32)).toEqual([]);
+    expect(yield* store.listChorusDeliveriesToCheck(32)).toHaveLength(1);
     const unkeyed = yield* call("duet_send", input);
     const byId = yield* call("duet_send", { ...input, requestId });
     const byKey = yield* call("duet_send", { ...input, clientRequestId: "checkout-key" });
     for (const retry of [unkeyed, byId, byKey]) {
-      expect(retry.structuredContent).toMatchObject({ requestId, deliveryState: "unconfirmed" });
+      expect(retry.structuredContent).toMatchObject({
+        requestId,
+        deliveryState: "confirmation_pending",
+      });
     }
     const freshKey = yield* call("duet_send", { ...input, clientRequestId: "fresh-key" });
     expect(freshKey.isError).toBe(true);
     expect(JSON.stringify(freshKey.content)).toContain(requestId);
     const list = yield* call("duet_route_status", {});
     expect(list.structuredContent).toMatchObject({
-      routes: [{ requestId, deliveryState: "unconfirmed" }],
+      routes: [{ requestId, deliveryState: "confirmation_pending" }],
     });
-    expect(tools).toEqual(["chorus_route_deliver", "chorus_route_deliver"]);
+    expect(tools).toEqual(Array(5).fill("chorus_route_deliver"));
     const status = yield* call("duet_route_status", { requestId });
     expect(status.structuredContent).toEqual(list.structuredContent);
-    expect(tools).toEqual(["chorus_route_deliver", "chorus_route_deliver", "chorus_route_receipt"]);
+    expect(tools).toEqual([...Array(5).fill("chorus_route_deliver"), "chorus_route_receipt"]);
     expect(
       (yield* callAs(mcp, createCaller(captain.primaryThreadId))("duet_route_status", {
         requestId,
