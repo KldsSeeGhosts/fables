@@ -180,46 +180,65 @@ export const isCaptainRelatedThread = (
  */
 export function captainShellsByConversation(
   shells: ReadonlyArray<EnvironmentThreadShell>,
-): ReadonlyMap<string, ReadonlyArray<EnvironmentThreadShell>> {
-  const byConversation = new Map<string, EnvironmentThreadShell[]>();
+): CaptainConversationIndex {
+  // Nested by id rather than by a joined key: large fleets rebuild this often, and a key string
+  // per shell was most of each rebuild's garbage.
+  const byConversation = new Map<EnvironmentId, Map<ThreadId, EnvironmentThreadShell[]>>();
   const add = (
     environmentId: EnvironmentId,
     threadId: ThreadId,
     thread: EnvironmentThreadShell,
   ) => {
-    const key = threadKey({ environmentId, threadId });
-    const bucket = byConversation.get(key);
+    let environment = byConversation.get(environmentId);
+    if (environment === undefined) {
+      environment = new Map();
+      byConversation.set(environmentId, environment);
+    }
+    const bucket = environment.get(threadId);
     if (bucket) bucket.push(thread);
-    else byConversation.set(key, [thread]);
+    else environment.set(threadId, [thread]);
   };
   for (const thread of shells) {
     if (thread.deletedAt !== null) continue;
     if (isCaptainThreadId(thread.id)) add(thread.environmentId, thread.id, thread);
-    const parent = thread.lineage.parentThreadId;
-    if (parent !== null && thread.lineage.relationshipToParent === "subagent") {
-      add(thread.environmentId, parent, thread);
-    }
+    const parent =
+      thread.lineage.relationshipToParent === "subagent" ? thread.lineage.parentThreadId : null;
+    if (parent !== null) add(thread.environmentId, parent, thread);
     // A Solo on a linked machine belongs to the conversation that delegated it.
-    if (thread.delegatedFrom != null) {
+    if (
+      thread.delegatedFrom != null &&
+      (thread.delegatedFrom.threadId !== parent ||
+        thread.delegatedFrom.environmentId !== thread.environmentId)
+    ) {
       add(thread.delegatedFrom.environmentId, thread.delegatedFrom.threadId, thread);
     }
   }
-  return byConversation;
+  return {
+    get: (environmentId, threadId) => byConversation.get(environmentId)?.get(threadId),
+  };
 }
+
+export interface CaptainConversationIndex {
+  readonly get: (
+    environmentId: EnvironmentId,
+    threadId: ThreadId,
+  ) => ReadonlyArray<EnvironmentThreadShell> | undefined;
+}
+
+const NO_SHELLS: ReadonlyArray<EnvironmentThreadShell> = [];
 
 /** The shells one Captain reads: its conversations and their crews. */
 export function captainShells(
-  byConversation: Pick<ReadonlyMap<string, ReadonlyArray<EnvironmentThreadShell>>, "get">,
+  byConversation: CaptainConversationIndex,
   environmentId: EnvironmentId,
   captain: CaptainConversations,
 ): ReadonlyArray<EnvironmentThreadShell> {
-  const shells = new Set<EnvironmentThreadShell>();
-  for (const threadId of [captain.primaryThreadId, ...captain.earlierThreadIds]) {
-    for (const thread of byConversation.get(threadKey({ environmentId, threadId })) ?? []) {
-      shells.add(thread);
-    }
-  }
-  return [...shells];
+  const primary = byConversation.get(environmentId, captain.primaryThreadId) ?? NO_SHELLS;
+  const earlier = captain.earlierThreadIds.flatMap(
+    (threadId) => byConversation.get(environmentId, threadId) ?? NO_SHELLS,
+  );
+  if (earlier.length === 0) return primary;
+  return [...new Set([...primary, ...earlier])];
 }
 
 const asksUser = (thread: EnvironmentThreadShell) =>

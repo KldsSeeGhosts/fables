@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import {
   captainShells,
   captainShellsByConversation,
@@ -96,12 +97,16 @@ const captainActivityIndexAtom = Atom.make((get) => {
 }).pipe(Atom.withLabel("web-captain-activity-index"));
 
 const EMPTY_ACTIVITY_SHELLS: ReadonlyArray<EnvironmentThreadShell> = [];
-const captainConversationShellsAtom = Atom.family((key: string) =>
-  Atom.map(captainActivityIndexAtom, (index) => index.get(key) ?? EMPTY_ACTIVITY_SHELLS).pipe(
+const captainConversationShellsAtom = Atom.family((key: string) => {
+  const { environmentId, threadId } = parseThreadKey(key);
+  return Atom.map(
+    captainActivityIndexAtom,
+    (index) => index.get(environmentId, threadId) ?? EMPTY_ACTIVITY_SHELLS,
+  ).pipe(
     Atom.withEquality(sameActivityShells),
     Atom.withLabel(`web-captain-conversation-shells:${key}`),
-  ),
-);
+  );
+});
 
 export interface CaptainShelfActivity {
   readonly attention: number;
@@ -159,7 +164,10 @@ const captainActivityAtom = Atom.family((key: string) => {
     const family = liveOnly
       ? get(liveCaptainShellsAtom)
       : captainShells(
-          { get: (key) => get(captainConversationShellsAtom(key)) },
+          {
+            get: (environmentId, threadId) =>
+              get(captainConversationShellsAtom(threadKey({ environmentId, threadId }))),
+          },
           environmentId,
           captain,
         );

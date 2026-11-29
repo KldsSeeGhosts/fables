@@ -560,6 +560,27 @@ it("counts a Solo the Captain delegated to a linked machine as its running work"
   expect(isCaptainRelatedThread({ ...base, id: ThreadId.make("plain") })).toBe(false);
 });
 
+it("indexes a Solo that is both a subagent and delegated from the same conversation once", () => {
+  const base = scopeThreadShell(environmentId, v2ThreadShell);
+  const primary = { ...base, id: maria.primaryThreadId };
+  const solo = {
+    ...base,
+    id: ThreadId.make("local-solo"),
+    hasPendingApprovals: true,
+    runtime: { ...base.runtime!, status: "running" as const },
+    lineage: {
+      ...base.lineage,
+      parentThreadId: maria.primaryThreadId,
+      relationshipToParent: "subagent" as const,
+    },
+    delegatedFrom: { environmentId, threadId: maria.primaryThreadId, title: "Maria" },
+  };
+  const index = captainShellsByConversation([primary, solo]);
+  const family = captainShells(index, environmentId, { ...maria, earlierThreadIds: [] });
+  expect(family).toEqual([primary, solo]);
+  expect(captainThreadActivity(environmentId, maria, family).attention).toBe(1);
+});
+
 it("counts a child's approval once, not again where it rolls up onto the Captain", () => {
   const base = scopeThreadShell(environmentId, v2ThreadShell);
   const primary = {
