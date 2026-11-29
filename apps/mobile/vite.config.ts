@@ -50,6 +50,7 @@ const reactTests = [
   "src/native/NativeHeaderToolbar.test.tsx",
   "src/components/ComposerEditor.android.test.tsx",
   "src/components/ComposerEditor.ios.test.tsx",
+  "src/native/T3ComposerEditor.android.test.tsx",
   "src/native/V5StackHeader.ios.test.tsx",
   "src/native/createV5StackNavigator.ios.test.tsx",
   "src/features/layout/useCollapsedSplitColumn.test.tsx",
