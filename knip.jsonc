@@ -63,6 +63,9 @@
         "scripts/probe-claude-fork-local-rollback-replay.ts",
         "scripts/update-test-shard-weights.ts",
         "scripts/verify-background-live.ts",
+        // The fleet baseline runs by hand and preloads observe.ts with --import.
+        "integration/fleet-baseline/run.ts",
+        "integration/fleet-baseline/observe.ts",
         "src/provider/testFixtures/*.mjs",
         // graphqlgen reads its config.
         "graphql.config.ts",
