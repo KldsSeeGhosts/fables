@@ -871,14 +871,24 @@ it.effect("reconciles the same reset handoff after a restart before its presenta
         CREATE TRIGGER fail_restart_handoff_insert BEFORE INSERT ON captain_documents
         BEGIN SELECT RAISE(ABORT, 'Cannot write notes yet.'); END
       `;
+      yield* sql`
+        CREATE TRIGGER fail_restart_handoff_update BEFORE UPDATE ON captain_handoffs
+        BEGIN SELECT RAISE(ABORT, 'Cannot record handoff recovery yet.'); END
+      `;
       const reset = yield* service.resetConversation({
         captainId: captain.id,
         expectedThreadId: captain.primaryThreadId,
       });
       assert.notEqual(reset.primaryThreadId, captain.primaryThreadId);
       assert.equal((yield* store.document(reset, "NOTES.md")).content, "");
-      assert.lengthOf((yield* store.snapshot({ captainId: captain.id })).handoffRecoveries, 1);
-      yield* sql`DROP TRIGGER fail_restart_handoff_insert`;
+      const [pending] = (yield* store.snapshot({ captainId: captain.id })).handoffRecoveries;
+      assert.include(pending, {
+        state: "pending",
+        failureCode: null,
+        regenerationRequired: false,
+        previousThreadId: captain.primaryThreadId,
+        primaryThreadId: reset.primaryThreadId,
+      });
       return {
         captainId: captain.id,
         expectedThreadId: captain.primaryThreadId,
@@ -890,6 +900,9 @@ it.effect("reconciles the same reset handoff after a restart before its presenta
     yield* Effect.gen(function* () {
       const service = yield* CaptainService.CaptainService;
       const store = yield* CaptainStore.CaptainStore;
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`DROP TRIGGER fail_restart_handoff_insert`;
+      yield* sql`DROP TRIGGER fail_restart_handoff_update`;
       const retried = yield* service.resetConversation({
         captainId: resetInput.captainId,
         expectedThreadId: resetInput.expectedThreadId,
