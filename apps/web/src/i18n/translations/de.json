@@ -5091,6 +5091,8 @@
   "6676cd4b8299663f": "Übergeordneten Thread in diesem Chat öffnen",
   "63e8c7a0ef0513b5": "Verwandte Threads",
   "3dacde71994f5559": "{count, plural, one {{count} previous agent} other {{count} previous agents}}",
+  "8e6b35d5e6702e26": "{count} finished",
+  "e03dc417f6be8919": "latest {elapsed}",
   "3cc0508aa4308fbe": "On {label}",
   "9996d9dac573001a": "Auf {label} öffnen",
   "637a9767876bf9cf": "Zuletzt bestätigt {time}",
@@ -5128,6 +5130,7 @@
     },
     " fehlgeschlagen"
   ],
+  "ce575e16bf9a673a": "Solo-Verlauf anzeigen",
   "894c5dd152e17602": "Failed",
   "0bc72950072ee1aa": [
     "auf ",
@@ -5139,7 +5142,6 @@
   ],
   "3237699bd13dd4bb": "Subagent stoppen",
   "075398ac562d74b0": "Agentensitzung trennen",
-  "ce575e16bf9a673a": "Solo-Verlauf anzeigen",
   "f169e59fe234e9f1": "{name} konnte nicht hinzugefügt werden",
   "1de933b25248e5aa": "Repository {name}",
   "94662355bd93e456": "Kein Git-Repository",

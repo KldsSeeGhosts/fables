@@ -5076,6 +5076,8 @@
   "6676cd4b8299663f": "이 채팅에서 상위 스레드 열기",
   "63e8c7a0ef0513b5": "관련 스레드",
   "3dacde71994f5559": "{count, plural, one {{count} previous agent} other {{count} previous agents}}",
+  "8e6b35d5e6702e26": "{count} finished",
+  "e03dc417f6be8919": "latest {elapsed}",
   "3cc0508aa4308fbe": "On {label}",
   "9996d9dac573001a": "{label}에서 열기",
   "637a9767876bf9cf": "마지막 확인 {time}",
@@ -5113,6 +5115,7 @@
     },
     " 실패"
   ],
+  "ce575e16bf9a673a": "Solo 기록 보기",
   "894c5dd152e17602": "Failed",
   "0bc72950072ee1aa": [
     {
@@ -5124,7 +5127,6 @@
   ],
   "3237699bd13dd4bb": "서브에이전트 중지",
   "075398ac562d74b0": "에이전트 세션 연결 끊기",
-  "ce575e16bf9a673a": "Solo 기록 보기",
   "f169e59fe234e9f1": "{name}을(를) 추가하지 못했습니다",
   "1de933b25248e5aa": "저장소 {name}",
   "94662355bd93e456": "Git 저장소가 아님",
