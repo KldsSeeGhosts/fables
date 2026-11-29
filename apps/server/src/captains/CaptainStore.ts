@@ -3,11 +3,11 @@ import {
   FleetExecutionCapabilities,
   FleetProjectId,
   type FleetEnvironmentCapabilities,
-  type FleetProjectAssignInput,
+  type FleetProjectOwnershipInput,
   type FleetProjectOwnership,
   FleetProjectOwnershipTransfer,
   type FleetProjectRecord,
-  fleetProjectIdForNonGitProject,
+  fleetProjectIdForProject,
   CaptainDocument,
   CaptainDocumentName,
   CaptainError,
@@ -102,10 +102,15 @@ const encodeFleetTransfer = Schema.encodeEffect(
 const decodeFleetTransfer = Schema.decodeUnknownEffect(
   Schema.fromJsonString(FleetProjectOwnershipTransfer),
 );
+const decodeCandidateIds = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Array(CaptainId)),
+);
 
 interface FleetProjectOwnershipDbRow {
   readonly project_id: string;
   readonly fleet_project_id: string;
+  readonly authority_environment_id: string | null;
+  readonly authority_project_id: string | null;
   readonly owner_environment_id: string | null;
   readonly owner_captain_id: string | null;
   readonly revision: number;
@@ -126,6 +131,13 @@ const ownershipFromRow = Effect.fn("CaptainStore.ownershipFromRow")(function* (
   return {
     projectId: ProjectId.make(row.project_id),
     fleetProjectId: FleetProjectId.make(row.fleet_project_id),
+    replicaOf:
+      row.authority_environment_id === null || row.authority_project_id === null
+        ? null
+        : {
+            environmentId: EnvironmentId.make(row.authority_environment_id),
+            projectId: ProjectId.make(row.authority_project_id),
+          },
     owner:
       row.owner_environment_id === null || row.owner_captain_id === null
         ? null
@@ -135,9 +147,7 @@ const ownershipFromRow = Effect.fn("CaptainStore.ownershipFromRow")(function* (
           },
     revision: row.revision,
     updatedAt: row.updated_at,
-    ...(row.transfer_json === null
-      ? {}
-      : { transfer: yield* decodeFleetTransfer(row.transfer_json) }),
+    transfer: row.transfer_json === null ? null : yield* decodeFleetTransfer(row.transfer_json),
   };
 });
 
@@ -1183,79 +1193,99 @@ const make = Effect.gen(function* () {
     Effect.catchTags({ SqlError: captainUnavailable }),
   );
 
-  const projectTitleRows = () => sql<{
-    readonly project_id: string;
-    readonly title: string;
-    readonly workspace_root: string;
-  }>`
-    SELECT project_id, title, workspace_root FROM projection_projects WHERE deleted_at IS NULL
-  `;
-
-  const readOwnershipRows = sql<FleetProjectOwnershipDbRow>`
-    SELECT project_id, fleet_project_id, owner_environment_id, owner_captain_id, revision,
-      updated_at, transfer_json
-    FROM fleet_project_ownership
+  const fleetProjectRows = sql`
+    FROM fleet_project_ownership f
+    JOIN projection_projects p ON p.project_id = f.project_id AND p.deleted_at IS NULL
+    LEFT JOIN fleet_project_ownership_receipts r
+      ON r.project_id = f.project_id AND r.revision = f.revision
   `;
 
   const reconcileFleetProjects = Effect.fn("CaptainStore.reconcileFleetProjects")(
     function* (environmentId: EnvironmentId) {
-      const [projects, existing, captains] = yield* Effect.all(
-        [
-          projectTitleRows(),
-          readOwnershipRows,
-          sql<{ readonly id: string; readonly scoped_project_ids: string }>`
-        SELECT id, scoped_project_ids FROM captains
-        WHERE kind = 'duet' AND archived_at IS NULL
-      `,
-        ],
-        { concurrency: 3 },
-      );
-      const ownedProjects = new Set(existing.map((row) => row.project_id));
-      const missing = projects.filter((project) => !ownedProjects.has(project.project_id));
+      const missing = yield* sql<{ readonly project_id: ProjectId; readonly owner: string | null }>`
+        WITH scopes AS (
+          SELECT DISTINCT c.id, s.value AS project_id
+          FROM captains c, json_each(c.scoped_project_ids) s
+          WHERE c.kind = 'duet' AND c.archived_at IS NULL
+        )
+        SELECT p.project_id, CASE WHEN count(s.id) = 1 THEN min(s.id) END AS owner
+        FROM projection_projects p
+        LEFT JOIN scopes s ON s.project_id = p.project_id
+        WHERE p.deleted_at IS NULL AND NOT EXISTS (
+          SELECT 1 FROM fleet_project_ownership f WHERE f.project_id = p.project_id
+        )
+        GROUP BY p.project_id
+      `;
       if (missing.length === 0) return;
       const now = DateTime.formatIso(yield* DateTime.now);
-      const scopes = captains.map((captain) => ({
-        id: captain.id,
-        projects: JSON.parse(captain.scoped_project_ids) as ReadonlyArray<string>,
-      }));
       yield* Effect.forEach(
         missing,
-        (project) => {
-          const owners = scopes.filter((captain) => captain.projects.includes(project.project_id));
-          const owner = owners.length === 1 ? owners[0]!.id : null;
-          return sql`
+        ({ project_id, owner }) => sql`
         INSERT INTO fleet_project_ownership (
-          project_id, fleet_project_id, owner_environment_id, owner_captain_id, revision, updated_at, transfer_json
+          project_id, fleet_project_id, owner_environment_id, owner_captain_id, revision, updated_at
         ) VALUES (
-          ${project.project_id}, ${fleetProjectIdForNonGitProject(ProjectId.make(project.project_id))},
-          ${owner === null ? null : environmentId}, ${owner}, ${owner === null ? 0 : 1}, ${now}, NULL
+          ${project_id}, ${fleetProjectIdForProject(environmentId, project_id)},
+          ${owner === null ? null : environmentId}, ${owner}, ${owner === null ? 0 : 1}, ${now}
         )
         ON CONFLICT(project_id) DO NOTHING
-      `;
-        },
+        `,
         { concurrency: 1, discard: true },
       );
     },
+    transact,
     Effect.catchTags({ SqlError: captainUnavailable }),
   );
 
   const listFleetProjects = Effect.fn("CaptainStore.listFleetProjects")(
-    function* () {
-      const [projects, rows] = yield* Effect.all([projectTitleRows(), readOwnershipRows], {
-        concurrency: 2,
-      });
-      const titles = new Map(projects.map((project) => [project.project_id, project]));
+    function* (environmentId: EnvironmentId, projectId?: ProjectId) {
+      const rows = yield* sql<
+        FleetProjectOwnershipDbRow & {
+          readonly title: string;
+          readonly workspace_root: string;
+          readonly active_local_owner: 0 | 1;
+          readonly candidate_ids: string;
+        }
+      >`
+        SELECT f.*, r.transfer_json, p.title, p.workspace_root,
+          EXISTS (
+            SELECT 1 FROM captains c
+            WHERE c.id = f.owner_captain_id AND c.kind = 'duet' AND c.archived_at IS NULL
+          ) AS active_local_owner,
+          CASE WHEN f.revision = 0 THEN (
+            SELECT json_group_array(id) FROM (
+              SELECT c.id FROM captains c
+              WHERE c.kind = 'duet' AND c.archived_at IS NULL AND EXISTS (
+                SELECT 1 FROM json_each(c.scoped_project_ids) s WHERE s.value = f.project_id
+              ) ORDER BY c.id
+            )
+          ) ELSE '[]' END AS candidate_ids
+        ${fleetProjectRows}
+        ${projectId === undefined ? sql`` : sql`WHERE f.project_id = ${projectId}`}
+        ORDER BY f.project_id
+      `;
       const records: FleetProjectRecord[] = [];
       for (const row of rows) {
-        const project = titles.get(row.project_id);
-        if (project === undefined) continue;
         const ownership = yield* ownershipFromRow(row);
+        const candidateCaptainIds = yield* decodeCandidateIds(row.candidate_ids);
         records.push({
           ...ownership,
-          title: project.title,
-          workspaceRoot: project.workspace_root,
+          title: row.title,
+          workspaceRoot: row.workspace_root,
           repositoryKey: null,
           scopePath: null,
+          candidateCaptainIds,
+          ownerStatus:
+            ownership.replicaOf !== null
+              ? "replica"
+              : ownership.owner === null
+                ? candidateCaptainIds.length > 1
+                  ? "conflict"
+                  : "unassigned"
+                : ownership.owner.environmentId !== environmentId
+                  ? "remote"
+                  : row.active_local_owner
+                    ? "active"
+                    : "unavailable",
         });
       }
       return records;
@@ -1263,17 +1293,15 @@ const make = Effect.gen(function* () {
     Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
   );
 
-  const assignFleetProjectOwner = Effect.fn("CaptainStore.assignFleetProjectOwner")(
-    function* (input: FleetProjectAssignInput) {
+  const changeFleetProjectOwnership = Effect.fn("CaptainStore.changeFleetProjectOwnership")(
+    function* (environmentId: EnvironmentId, input: FleetProjectOwnershipInput) {
       const [row] = yield* sql<FleetProjectOwnershipDbRow>`
-      SELECT project_id, fleet_project_id, owner_environment_id, owner_captain_id, revision,
-        updated_at, transfer_json
-      FROM fleet_project_ownership WHERE project_id = ${input.projectId}
+        SELECT f.*, r.transfer_json ${fleetProjectRows} WHERE f.project_id = ${input.projectId}
     `;
       if (row === undefined) {
         return yield* new CaptainError({ code: "not_found", message: "Fleet project not found." });
       }
-      if (input.expectedRevision !== undefined && row.revision !== input.expectedRevision) {
+      if (row.revision !== input.expectedRevision) {
         return yield* new CaptainError({
           code: "conflict",
           message: "Fleet project ownership changed before the transfer.",
@@ -1282,28 +1310,78 @@ const make = Effect.gen(function* () {
       const now = DateTime.formatIso(yield* DateTime.now);
       const previous = yield* ownershipFromRow(row);
       const revision = row.revision + 1;
-      const transferObject =
-        input.owner === null
-          ? null
-          : { from: previous.owner, to: input.owner, revision, transferredAt: now };
-      const transfer = transferObject === null ? null : yield* encodeFleetTransfer(transferObject);
+      const replicaOf = input._tag === "replica" ? input.replicaOf : previous.replicaOf;
+      const owner = input._tag === "assign" ? input.owner : previous.owner;
+      if (input._tag === "assign" && replicaOf !== null) {
+        return yield* new CaptainError({
+          code: "conflict",
+          message:
+            "Change ownership on the fleet project's authority environment, not on a replica.",
+        });
+      }
+      if (input._tag === "replica" && owner !== null) {
+        return yield* new CaptainError({
+          code: "conflict",
+          message: "Unassign this project before linking it as a replica.",
+        });
+      }
+      if (replicaOf?.environmentId === environmentId) {
+        return yield* new CaptainError({
+          code: "invalid_request",
+          message: "A fleet replica must be on a different environment from its authority.",
+        });
+      }
+      if (owner?.environmentId === environmentId) {
+        const captain = yield* find(CaptainId.make(owner.captainId));
+        if (captain?.kind !== "duet" || captain.archivedAt !== null) {
+          return yield* new CaptainError({
+            code: "invalid_request",
+            message: "Select an active Duet as the owner.",
+          });
+        }
+      }
+      const fleetProjectId =
+        replicaOf === null
+          ? fleetProjectIdForProject(environmentId, input.projectId)
+          : fleetProjectIdForProject(replicaOf.environmentId, replicaOf.projectId);
+      const transfer =
+        input._tag === "assign"
+          ? {
+              from: previous.owner,
+              to: owner,
+              reviewer: owner ?? previous.owner,
+              revision,
+              transferredAt: now,
+            }
+          : null;
       yield* sql`
-      UPDATE fleet_project_ownership
-      SET fleet_project_id = ${input.fleetProjectId ?? row.fleet_project_id},
-        owner_environment_id = ${input.owner?.environmentId ?? null},
-        owner_captain_id = ${input.owner?.captainId ?? null},
-        revision = ${revision}, updated_at = ${now}, transfer_json = ${transfer}
-      WHERE project_id = ${input.projectId} AND revision = ${row.revision}
-    `;
+        UPDATE fleet_project_ownership
+        SET fleet_project_id = ${fleetProjectId},
+          authority_environment_id = ${replicaOf?.environmentId ?? null},
+          authority_project_id = ${replicaOf?.projectId ?? null},
+          owner_environment_id = ${owner?.environmentId ?? null},
+          owner_captain_id = ${owner?.captainId ?? null},
+          revision = ${revision}, updated_at = ${now}
+        WHERE project_id = ${input.projectId}
+      `;
+      if (transfer !== null) {
+        const receipt = yield* encodeFleetTransfer(transfer);
+        yield* sql`
+          INSERT INTO fleet_project_ownership_receipts (project_id, revision, transfer_json)
+          VALUES (${input.projectId}, ${revision}, ${receipt})
+        `;
+      }
       return {
         ...previous,
-        fleetProjectId: input.fleetProjectId ?? previous.fleetProjectId,
-        owner: input.owner,
+        fleetProjectId,
+        replicaOf,
+        owner,
         revision,
         updatedAt: now,
-        transfer: transferObject,
+        transfer,
       } satisfies FleetProjectOwnership;
     },
+    transact,
     Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
   );
 
@@ -1484,7 +1562,7 @@ const make = Effect.gen(function* () {
     deleteMemory,
     reconcileFleetProjects,
     listFleetProjects,
-    assignFleetProjectOwner,
+    changeFleetProjectOwnership,
     recordFleetEnvironmentCapabilities,
     listFleetEnvironmentCapabilities,
     snapshot,

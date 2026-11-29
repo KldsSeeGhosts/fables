@@ -3272,7 +3272,7 @@ const make = Effect.gen(function* () {
       const checkCoverage =
         chorusStore === undefined || isRetryOfAcceptedDelegation
           ? undefined
-          : assertChorusProjectUncovered(chorusStore, delegatedProjectId);
+          : assertChorusProjectUncovered(chorusStore, delegatedProjectId, scope.environmentId);
       if (checkCoverage !== undefined) yield* checkCoverage;
       const providers = yield* loadProviders;
       const target = yield* resolveTargetRechecking({

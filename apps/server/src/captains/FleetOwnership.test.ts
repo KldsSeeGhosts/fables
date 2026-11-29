@@ -2,7 +2,7 @@ import { assert, it } from "@effect/vitest";
 import {
   CaptainId,
   EnvironmentId,
-  FleetProjectId,
+  fleetProjectIdForProject,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -15,6 +15,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as CaptainStore from "./CaptainStore.ts";
+import { assertChorusProjectUncovered } from "./captainDelegation.ts";
 
 const layer = CaptainStore.layer.pipe(Layer.provideMerge(Sqlite.layerMemory));
 const here = EnvironmentId.make("environment-here");
@@ -22,7 +23,11 @@ const there = EnvironmentId.make("environment-there");
 const project = ProjectId.make("project:one");
 const second = ProjectId.make("project:two");
 
-const captain = (id: string, scopedProjectIds: ReadonlyArray<ProjectId>, archivedAt: string | null = null): Captain => ({
+const captain = (
+  id: string,
+  scopedProjectIds: ReadonlyArray<ProjectId>,
+  archivedAt: string | null = null,
+): Captain => ({
   id: CaptainId.make(id),
   primaryThreadId: ThreadId.make(`captain:${id}:0`),
   earlierThreadIds: [],
@@ -39,8 +44,10 @@ const captain = (id: string, scopedProjectIds: ReadonlyArray<ProjectId>, archive
   archivedAt,
 });
 
-const seedProject = (id: ProjectId, title = id) =>
-  Effect.flatMap(SqlClient.SqlClient, (sql) => sql`
+const seedProject = (id: ProjectId, title: string = id) =>
+  Effect.flatMap(
+    SqlClient.SqlClient,
+    (sql) => sql`
     INSERT INTO projection_projects (
       project_id, title, has_custom_title, workspace_root, default_model_selection_json,
       default_thread_env_mode, auto_pull, favicon_path, project_icon_json, scripts_json,
@@ -49,52 +56,147 @@ const seedProject = (id: ProjectId, title = id) =>
       ${id}, ${title}, 0, ${`/work/${id}`}, NULL, NULL, 1, NULL, NULL, '[]', '[]', NULL, NULL,
       '2026-11-24T10:00:00.000Z', '2026-11-24T10:00:00.000Z', NULL
     )
-  `);
+  `,
+  );
 
-it.effect("infers one scoped owner, leaves overlap and empty scope unowned, and transfers with a receipt", () =>
+it.effect(
+  "infers one scoped owner, leaves overlap and empty scope unowned, and transfers with a receipt",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* CaptainStore.CaptainStore;
+      yield* seedProject(project);
+      yield* seedProject(second);
+      yield* store.save(captain("owner", [project]));
+      yield* store.save(captain("overlap", [second]));
+      yield* store.save(captain("overlap-two", [second]));
+      yield* store.save(captain("everything", []));
+      yield* store.reconcileFleetProjects(here);
+
+      const rows = yield* store.listFleetProjects(here);
+      const owned = rows.find((row) => row.projectId === project);
+      const overlapping = rows.find((row) => row.projectId === second);
+      assert.equal(owned?.owner?.environmentId, here);
+      assert.equal(owned?.owner?.captainId, "owner");
+      assert.equal(owned?.revision, 1);
+      assert.equal(overlapping?.owner, null);
+      assert.equal(overlapping?.revision, 0);
+      assert.equal(owned?.fleetProjectId, fleetProjectIdForProject(here, project));
+      assert.equal(overlapping?.ownerStatus, "conflict");
+      assert.deepEqual(overlapping?.candidateCaptainIds, ["overlap", "overlap-two"]);
+      assert.include(
+        (yield* Effect.flip(assertChorusProjectUncovered(store, second, here))).message,
+        "Choose an owner before execution",
+      );
+
+      const stale = yield* store
+        .changeFleetProjectOwnership(here, {
+          _tag: "assign",
+          projectId: project,
+          owner: { environmentId: there, captainId: "receiver" },
+          expectedRevision: 0,
+        })
+        .pipe(Effect.flip);
+      assert.equal(stale._tag, "CaptainError");
+      if (stale._tag === "CaptainError") assert.equal(stale.code, "conflict");
+
+      const moved = yield* store.changeFleetProjectOwnership(here, {
+        _tag: "assign",
+        projectId: project,
+        owner: { environmentId: there, captainId: "receiver" },
+        expectedRevision: 1,
+      });
+      assert.equal(moved.revision, 2);
+      assert.equal(moved.fleetProjectId, owned?.fleetProjectId);
+      assert.deepEqual(moved.transfer, {
+        from: { environmentId: here, captainId: "owner" },
+        to: { environmentId: there, captainId: "receiver" },
+        reviewer: { environmentId: there, captainId: "receiver" },
+        revision: 2,
+        transferredAt: moved.updatedAt,
+      });
+      const returned = yield* store.changeFleetProjectOwnership(here, {
+        _tag: "assign",
+        projectId: project,
+        owner: { environmentId: here, captainId: "owner" },
+        expectedRevision: moved.revision,
+      });
+      assert.deepEqual(returned.transfer?.from, moved.owner);
+      assert.deepEqual(returned.transfer?.reviewer, owned?.owner);
+      yield* store.save(captain("owner", [project], "2026-11-24T11:00:00.000Z"));
+      assert.equal((yield* store.listFleetProjects(here, project))[0]?.ownerStatus, "unavailable");
+      yield* store.remove(CaptainId.make("owner"));
+      assert.equal((yield* store.listFleetProjects(here, project))[0]?.ownerStatus, "unavailable");
+      const cleared = yield* store.changeFleetProjectOwnership(here, {
+        _tag: "assign",
+        projectId: project,
+        owner: null,
+        expectedRevision: returned.revision,
+      });
+      assert.deepEqual(cleared.transfer?.reviewer, returned.owner);
+      assert.equal(cleared.transfer?.to, null);
+      yield* store.reconcileFleetProjects(here);
+      yield* assertChorusProjectUncovered(store, project, here);
+      const sql = yield* SqlClient.SqlClient;
+      const receipts = yield* sql<{ readonly revision: number }>`
+      SELECT revision FROM fleet_project_ownership_receipts
+      WHERE project_id = ${project} ORDER BY revision
+    `;
+      assert.deepEqual(
+        receipts.map((row) => row.revision),
+        [2, 3, 4],
+      );
+    }).pipe(Effect.provide(layer)),
+);
+
+it.effect("keeps identical local project IDs separate until linking an unassigned replica", () =>
   Effect.gen(function* () {
-    const store = yield* CaptainStore.CaptainStore;
-    yield* seedProject(project);
-    yield* seedProject(second);
-    yield* store.save(captain("owner", [project]));
-    yield* store.save(captain("overlap", [second]));
-    yield* store.save(captain("overlap-two", [second]));
-    yield* store.save(captain("everything", []));
-    yield* store.reconcileFleetProjects(here);
-
-    const rows = yield* store.listFleetProjects();
-    const owned = rows.find((row) => row.projectId === project);
-    const overlapping = rows.find((row) => row.projectId === second);
-    assert.equal(owned?.owner?.environmentId, here);
-    assert.equal(owned?.owner?.captainId, "owner");
-    assert.equal(owned?.revision, 1);
-    assert.equal(overlapping?.owner, null);
-    assert.equal(overlapping?.revision, 0);
-    assert.equal(owned?.fleetProjectId, `project:${project}`);
-
-    const stale = yield* store.assignFleetProjectOwner({
-      projectId: project,
-      owner: { environmentId: there, captainId: "receiver" },
-      expectedRevision: 0,
-    }).pipe(Effect.flip);
-    assert.equal(stale._tag, "CaptainError");
-    if (stale._tag === "CaptainError") assert.equal(stale.code, "conflict");
-
-    const moved = yield* store.assignFleetProjectOwner({
-      projectId: project,
-      fleetProjectId: FleetProjectId.make("repo:github.com/acme/fables"),
-      owner: { environmentId: there, captainId: "receiver" },
-      expectedRevision: 1,
-    });
-    assert.equal(moved.revision, 2);
-    assert.equal(moved.fleetProjectId, "repo:github.com/acme/fables");
-    assert.deepEqual(moved.transfer, {
-      from: { environmentId: here, captainId: "owner" },
-      to: { environmentId: there, captainId: "receiver" },
-      revision: 2,
-      transferredAt: moved.updatedAt,
-    });
-  }).pipe(Effect.provide(layer)),
+    const [authoritative] = yield* Effect.gen(function* () {
+      const store = yield* CaptainStore.CaptainStore;
+      yield* seedProject(project, "Shared title");
+      yield* store.save(captain("owner", [project]));
+      yield* store.reconcileFleetProjects(here);
+      return yield* store.listFleetProjects(here, project);
+    }).pipe(Effect.provide(Layer.fresh(layer)));
+    yield* Effect.gen(function* () {
+      const store = yield* CaptainStore.CaptainStore;
+      yield* seedProject(project, "Shared title");
+      yield* store.save(captain("empty-scope", []));
+      yield* store.reconcileFleetProjects(there);
+      const [independent] = yield* store.listFleetProjects(there, project);
+      assert.notEqual(independent?.fleetProjectId, authoritative?.fleetProjectId);
+      yield* assertChorusProjectUncovered(store, project, there);
+      const linked = yield* store.changeFleetProjectOwnership(there, {
+        _tag: "replica",
+        projectId: project,
+        expectedRevision: 0,
+        replicaOf: { environmentId: here, projectId: project },
+      });
+      assert.equal(linked.fleetProjectId, authoritative?.fleetProjectId);
+      assert.equal(linked.owner, null);
+      assert.include(
+        (yield* Effect.flip(assertChorusProjectUncovered(store, project, there))).message,
+        "resolve ownership before starting work",
+      );
+      const secondOwner = yield* Effect.flip(
+        store.changeFleetProjectOwnership(there, {
+          _tag: "assign",
+          projectId: project,
+          expectedRevision: linked.revision,
+          owner: { environmentId: there, captainId: "empty-scope" },
+        }),
+      );
+      assert.equal(secondOwner.code, "conflict");
+      const detached = yield* store.changeFleetProjectOwnership(there, {
+        _tag: "replica",
+        projectId: project,
+        expectedRevision: linked.revision,
+        replicaOf: null,
+      });
+      assert.equal(detached.fleetProjectId, independent?.fleetProjectId);
+      assert.equal(detached.owner, null);
+      yield* assertChorusProjectUncovered(store, project, there);
+    }).pipe(Effect.provide(Layer.fresh(layer)));
+  }),
 );
 
 it.effect("persists verified environment capabilities without credentials", () =>
@@ -106,13 +208,15 @@ it.effect("persists verified environment capabilities without credentials", () =
       capabilities: {
         platform: { os: "darwin" as const, arch: "arm64" as const, machine: "mac-studio" as const },
         access: "auto" as const,
-        providers: [{
-          providerInstanceId: ProviderInstanceId.make("claude"),
-          driverKind: ProviderDriverKind.make("claude"),
-          models: [{ id: "claude-sonnet-4-6", label: "Sonnet" }],
-          canRunChildTask: true,
-          constraints: ["runtimeModes:auto,full-access"],
-        }],
+        providers: [
+          {
+            providerInstanceId: ProviderInstanceId.make("claude"),
+            driverKind: ProviderDriverKind.make("claude"),
+            models: [{ id: "claude-sonnet-4-6", label: "Sonnet" }],
+            canRunChildTask: true,
+            constraints: ["runtimeModes:auto,full-access"],
+          },
+        ],
         concurrencyBudget: 20,
         observedAt: "2026-11-24T10:00:00.000Z",
       },

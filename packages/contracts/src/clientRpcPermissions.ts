@@ -84,6 +84,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.serverPrepareTriage]: AuthOrchestrationOperateScope,
   [WS_METHODS.captainsCreate]: AuthOrchestrationOperateScope,
   [WS_METHODS.captainsUpdate]: AuthOrchestrationOperateScope,
+  [WS_METHODS.captainsChangeFleetProjectOwnership]: AuthOrchestrationOperateScope,
   [WS_METHODS.captainsArchive]: AuthOrchestrationOperateScope,
   [WS_METHODS.captainsUnarchive]: AuthOrchestrationOperateScope,
   [WS_METHODS.captainsDelete]: AuthOrchestrationOperateScope,

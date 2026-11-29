@@ -273,6 +273,7 @@ it.effect(
           boxToolkitLayer(thread).pipe(
             Layer.provide(
               Layer.mock(CaptainStore.CaptainStore)({
+                reconcileFleetProjects: () => Effect.void,
                 listFleetProjects: () => Effect.succeed([]),
                 coveringDuetNames: (projectId) =>
                   projectId === boxProject ? Ref.get(covering) : Effect.succeed([]),

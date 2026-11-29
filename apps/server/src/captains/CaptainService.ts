@@ -13,10 +13,11 @@ import {
   type CaptainDelegatedTasksInput,
   OrchestrationV2SubagentJson,
   type ProjectId,
-  type FleetProjectAssignInput,
+  type FleetProjectOwnershipInput,
   type FleetProjectRecord,
   type FleetExecutionCapabilities,
   type CaptainSnapshot,
+  repositoryGroupingKeyOf,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -95,18 +96,12 @@ const make = Effect.gen(function* () {
   const posix = (value: string) => value.replaceAll("\\", "/");
   const repositoryEvidence = (project: {
     readonly workspaceRoot: string;
-    readonly repositoryIdentity?:
-      | {
-          readonly canonicalKey: string;
-          readonly rootPath?: string | undefined;
-        }
-      | null
-      | undefined;
+    readonly repositoryIdentity?: Parameters<typeof repositoryGroupingKeyOf>[0] | null | undefined;
   }) => {
     const identity = project.repositoryIdentity;
-    if (identity?.canonicalKey == null) return { repositoryKey: null, scopePath: null };
-    if (identity.rootPath === undefined)
-      return { repositoryKey: identity.canonicalKey, scopePath: null };
+    if (identity == null) return { repositoryKey: null, scopePath: null };
+    const repositoryKey = repositoryGroupingKeyOf(identity);
+    if (identity.rootPath === undefined) return { repositoryKey, scopePath: null };
     const root = posix(identity.rootPath).replace(/\/+$/, "");
     const workspace = posix(project.workspaceRoot).replace(/\/+$/, "");
     const scopePath =
@@ -115,7 +110,7 @@ const make = Effect.gen(function* () {
         : workspace.startsWith(`${root}/`)
           ? workspace.slice(root.length + 1)
           : null;
-    return { repositoryKey: identity.canonicalKey, scopePath };
+    return { repositoryKey, scopePath };
   };
 
   const localFleetCapabilities = Effect.fn("CaptainService.localFleetCapabilities")(
@@ -165,7 +160,7 @@ const make = Effect.gen(function* () {
     yield* store.reconcileFleetProjects(descriptor.environmentId);
     const [owned, shells, capabilities] = yield* Effect.all(
       [
-        store.listFleetProjects(),
+        store.listFleetProjects(descriptor.environmentId),
         projects.listShells({}).pipe(Effect.catch(CaptainStore.captainUnavailable)),
         localFleetCapabilities(),
       ],
@@ -197,18 +192,19 @@ const make = Effect.gen(function* () {
     };
   });
 
-  const assignFleetProjectOwner = Effect.fn("CaptainService.assignFleetProjectOwner")(function* (
-    input: FleetProjectAssignInput,
-  ) {
-    if (Option.isNone(serverEnvironmentOption)) {
-      return yield* invalid("Fleet project ownership requires an environment descriptor.");
-    }
-    const descriptor = yield* serverEnvironmentOption.value.getDescriptor;
-    yield* store.reconcileFleetProjects(descriptor.environmentId);
-    const assigned = yield* store.assignFleetProjectOwner(input);
-    yield* store.notify(CaptainId.make("fleet-ownership"));
-    return assigned;
-  });
+  const changeFleetProjectOwnership = Effect.fn("CaptainService.changeFleetProjectOwnership")(
+    function* (input: FleetProjectOwnershipInput) {
+      if (Option.isNone(serverEnvironmentOption)) {
+        return yield* invalid("Fleet project ownership requires an environment descriptor.");
+      }
+      const environmentId = yield* serverEnvironmentOption.value.getEnvironmentId;
+      yield* store.reconcileFleetProjects(environmentId);
+      const assigned = yield* store.changeFleetProjectOwnership(environmentId, input);
+      yield* store.notify(CaptainId.make("fleet-ownership"));
+      return assigned;
+    },
+    store.withProfileLock,
+  );
 
   const createPrimaryThread = Effect.fn("CaptainService.createPrimaryThread")(function* (
     threadId: ThreadId,
@@ -602,7 +598,7 @@ const make = Effect.gen(function* () {
     delete: deleteCaptain,
     resetConversation,
     delegatedTasksPage,
-    assignFleetProjectOwner,
+    changeFleetProjectOwnership,
     subscribe: (input: Parameters<typeof store.subscribe>[0]) =>
       input.captainId === undefined
         ? store.subscribe(input).pipe(Stream.mapEffect(fleetSnapshot))

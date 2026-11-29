@@ -12,9 +12,7 @@ import { ExecutionEnvironmentPlatform } from "./environment.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 
 /** Stable logical project identity shared by explicit replicas across environments. */
-export const FleetProjectId = TrimmedNonEmptyString.check(Schema.isMaxLength(160)).pipe(
-  Schema.brand("FleetProjectId"),
-);
+export const FleetProjectId = TrimmedNonEmptyString.pipe(Schema.brand("FleetProjectId"));
 export type FleetProjectId = typeof FleetProjectId.Type;
 
 export const FleetProjectOwnerRef = Schema.Struct({
@@ -23,9 +21,15 @@ export const FleetProjectOwnerRef = Schema.Struct({
 });
 export type FleetProjectOwnerRef = typeof FleetProjectOwnerRef.Type;
 
+const FleetProjectReplicaRef = Schema.Struct({
+  environmentId: EnvironmentId,
+  projectId: ProjectId,
+});
+
 export const FleetProjectOwnershipTransfer = Schema.Struct({
   from: Schema.NullOr(FleetProjectOwnerRef),
-  to: FleetProjectOwnerRef,
+  to: Schema.NullOr(FleetProjectOwnerRef),
+  reviewer: Schema.NullOr(FleetProjectOwnerRef),
   revision: NonNegativeInt,
   transferredAt: IsoDateTime,
 });
@@ -35,10 +39,11 @@ export type FleetProjectOwnershipTransfer = typeof FleetProjectOwnershipTransfer
 export const FleetProjectOwnership = Schema.Struct({
   projectId: ProjectId,
   fleetProjectId: FleetProjectId,
+  replicaOf: Schema.NullOr(FleetProjectReplicaRef),
   owner: Schema.NullOr(FleetProjectOwnerRef),
   revision: NonNegativeInt,
   updatedAt: IsoDateTime,
-  transfer: Schema.optional(Schema.NullOr(FleetProjectOwnershipTransfer)),
+  transfer: Schema.NullOr(FleetProjectOwnershipTransfer),
 });
 export type FleetProjectOwnership = typeof FleetProjectOwnership.Type;
 
@@ -50,6 +55,16 @@ export const FleetProjectRecord = Schema.Struct({
   repositoryKey: Schema.NullOr(Schema.String),
   /** Repository-relative monorepo scope, or null at the repository root/outside Git. */
   scopePath: Schema.NullOr(Schema.String),
+  candidateCaptainIds: Schema.Array(Schema.String),
+  /** Remote availability is determined by the client or by an authenticated peer request. */
+  ownerStatus: Schema.Literals([
+    "active",
+    "unavailable",
+    "remote",
+    "unassigned",
+    "conflict",
+    "replica",
+  ]),
 });
 export type FleetProjectRecord = typeof FleetProjectRecord.Type;
 
@@ -86,13 +101,21 @@ export const FleetEnvironmentCapabilities = Schema.Struct({
 });
 export type FleetEnvironmentCapabilities = typeof FleetEnvironmentCapabilities.Type;
 
-export const FleetProjectAssignInput = Schema.Struct({
+const fleetProjectChangeFields = {
   projectId: ProjectId,
-  fleetProjectId: Schema.optional(FleetProjectId),
-  owner: Schema.NullOr(FleetProjectOwnerRef),
-  expectedRevision: Schema.optional(NonNegativeInt),
-});
-export type FleetProjectAssignInput = typeof FleetProjectAssignInput.Type;
+  expectedRevision: NonNegativeInt,
+};
+export const FleetProjectOwnershipInput = Schema.Union([
+  Schema.TaggedStruct("assign", {
+    ...fleetProjectChangeFields,
+    owner: Schema.NullOr(FleetProjectOwnerRef),
+  }),
+  Schema.TaggedStruct("replica", {
+    ...fleetProjectChangeFields,
+    replicaOf: Schema.NullOr(FleetProjectReplicaRef),
+  }),
+]);
+export type FleetProjectOwnershipInput = typeof FleetProjectOwnershipInput.Type;
 
 export const FleetProjectCapabilityRequirement = Schema.Struct({
   os: Schema.optional(ExecutionEnvironmentPlatform.fields.os),
@@ -111,5 +134,7 @@ export const FleetCapabilityCheck = Schema.Struct({
 });
 export type FleetCapabilityCheck = typeof FleetCapabilityCheck.Type;
 
-export const fleetProjectIdForNonGitProject = (projectId: ProjectId): FleetProjectId =>
-  FleetProjectId.make(`project:${projectId}`);
+export const fleetProjectIdForProject = (
+  environmentId: EnvironmentId,
+  projectId: ProjectId,
+): FleetProjectId => FleetProjectId.make(JSON.stringify([environmentId, projectId]));

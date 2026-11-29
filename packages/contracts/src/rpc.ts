@@ -462,6 +462,7 @@ import {
   ScheduledTaskMutationResult,
 } from "./scheduledTask.ts";
 import * as Captains from "./captain.ts";
+import { FleetProjectOwnership, FleetProjectOwnershipInput } from "./fleet.ts";
 import { SecretRequestAnswerInput, SecretRequestError } from "./secretRequest.ts";
 import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeedback.ts";
 import {
@@ -663,6 +664,7 @@ export const WS_METHODS = {
   captainsScratchLineage: "captains.scratchLineage",
   captainsCreate: "captains.create",
   captainsUpdate: "captains.update",
+  captainsChangeFleetProjectOwnership: "captains.changeFleetProjectOwnership",
   captainsArchive: "captains.archive",
   captainsUnarchive: "captains.unarchive",
   captainsDelete: "captains.delete",
@@ -2472,6 +2474,15 @@ const WsCaptainsUpdateRpc = Rpc.make(WS_METHODS.captainsUpdate, {
   error: Schema.Union([Captains.CaptainError, EnvironmentAuthorizationError]),
 });
 
+const WsCaptainsChangeFleetProjectOwnershipRpc = Rpc.make(
+  WS_METHODS.captainsChangeFleetProjectOwnership,
+  {
+    payload: FleetProjectOwnershipInput,
+    success: FleetProjectOwnership,
+    error: Schema.Union([Captains.CaptainError, EnvironmentAuthorizationError]),
+  },
+);
+
 const WsCaptainsArchiveRpc = Rpc.make(WS_METHODS.captainsArchive, {
   payload: Captains.CaptainKey,
   success: Captains.Captain,
@@ -2706,6 +2717,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsCaptainsScratchLineageRpc,
   WsCaptainsCreateRpc,
   WsCaptainsUpdateRpc,
+  WsCaptainsChangeFleetProjectOwnershipRpc,
   WsCaptainsArchiveRpc,
   WsCaptainsUnarchiveRpc,
   WsCaptainsDeleteRpc,

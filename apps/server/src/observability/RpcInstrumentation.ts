@@ -280,6 +280,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.captainsScratchLineage]: "captains",
   [WS_METHODS.captainsCreate]: "captains",
   [WS_METHODS.captainsUpdate]: "captains",
+  [WS_METHODS.captainsChangeFleetProjectOwnership]: "captains",
   [WS_METHODS.captainsArchive]: "captains",
   [WS_METHODS.captainsUnarchive]: "captains",
   [WS_METHODS.captainsDelete]: "captains",

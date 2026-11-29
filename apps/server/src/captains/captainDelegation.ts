@@ -3,6 +3,7 @@ import {
   OrchestratorMcpFailure,
   repositoryGroupingKeyOf,
   type Captain,
+  type EnvironmentId,
   type ProjectId,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -52,24 +53,46 @@ export const soloRepositoryKey = Effect.fn("CaptainService.soloRepositoryKey")(f
 
 export const assertChorusProjectUncovered = Effect.fn(
   "CaptainService.assertChorusProjectUncovered",
-)(function* (store: CaptainStore.CaptainStore["Service"], projectId: ProjectId) {
-  const names = yield* store
-    .coveringDuetNames(projectId)
-    .pipe(
-      Effect.mapError(
-        (error) =>
-          new OrchestratorMcpFailure({ code: "orchestration_error", message: error.message }),
-      ),
-    );
-  const owned = (yield* store.listFleetProjects().pipe(Effect.orElseSucceed(() => []))).find(
-    (project) => project.projectId === projectId,
-  );
-  if (owned?.owner != null) {
-    return yield* new OrchestratorMcpFailure({
-      code: "invalid_request",
-      message: `This project is owned by ${owned.owner.captainId} on ${owned.owner.environmentId} at ownership revision ${owned.revision}. Route this with duet_send to that owner; do not start a Solo or substitute another machine.`,
-    });
+)(function* (
+  store: CaptainStore.CaptainStore["Service"],
+  projectId: ProjectId,
+  environmentId?: EnvironmentId,
+) {
+  const failed = (error: { readonly message: string }) =>
+    new OrchestratorMcpFailure({ code: "orchestration_error", message: error.message });
+  if (environmentId !== undefined) {
+    const [project] = yield* store
+      .reconcileFleetProjects(environmentId)
+      .pipe(
+        Effect.andThen(store.listFleetProjects(environmentId, projectId)),
+        Effect.mapError(failed),
+      );
+    if (project !== undefined) {
+      if (project.ownerStatus === "conflict") {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: `This project has overlapping Duet scopes. Choose an owner before execution: ${nameList(project.candidateCaptainIds)}.`,
+        });
+      }
+      if (project.replicaOf !== null) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: `This is a replica. Use project ${project.replicaOf.projectId} on ${project.replicaOf.environmentId} to resolve ownership before starting work.`,
+        });
+      }
+      if (project.owner !== null) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message:
+            project.ownerStatus === "unavailable"
+              ? `The Duet ${project.owner.captainId} owns this project but is archived or removed. Restore it or transfer ownership before execution.`
+              : `Route this with duet_send to ${project.owner.captainId} on ${project.owner.environmentId}, its owner at revision ${project.revision}. Do not start a Solo or choose a substitute.`,
+        });
+      }
+      return;
+    }
   }
+  const names = yield* store.coveringDuetNames(projectId).pipe(Effect.mapError(failed));
   if (names.length > 0) {
     return yield* new OrchestratorMcpFailure({
       code: "invalid_request",

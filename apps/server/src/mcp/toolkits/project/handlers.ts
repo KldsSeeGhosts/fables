@@ -358,7 +358,9 @@ const performLaunch = Effect.fn("ProjectMcp.performLaunch")(function* (
       });
     }
   }
-  if (chorusStore !== undefined) yield* assertChorusProjectUncovered(chorusStore, projectId);
+  if (chorusStore !== undefined) {
+    yield* assertChorusProjectUncovered(chorusStore, projectId, scope.environmentId);
+  }
   const project =
     replaying && input.workspaceStrategy?.type !== "existing_worktree"
       ? undefined
@@ -602,7 +604,9 @@ const performLaunch = Effect.fn("ProjectMcp.performLaunch")(function* (
   const result = yield* chorusStore === undefined
     ? launch
     : chorusStore.withProfileLock(
-        assertChorusProjectUncovered(chorusStore, projectId).pipe(Effect.andThen(launch)),
+        assertChorusProjectUncovered(chorusStore, projectId, scope.environmentId).pipe(
+          Effect.andThen(launch),
+        ),
       );
   const thread = result.projection.thread;
   const run = result.projection.runs.find((run) => run.userMessageId === messageId);

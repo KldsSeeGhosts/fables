@@ -7,11 +7,23 @@ export default Effect.gen(function* () {
     CREATE TABLE IF NOT EXISTS fleet_project_ownership (
       project_id TEXT PRIMARY KEY,
       fleet_project_id TEXT NOT NULL,
+      authority_environment_id TEXT,
+      authority_project_id TEXT,
       owner_environment_id TEXT,
       owner_captain_id TEXT,
       revision INTEGER NOT NULL CHECK (revision >= 0),
       updated_at TEXT NOT NULL,
-      transfer_json TEXT
+      CHECK ((authority_environment_id IS NULL) = (authority_project_id IS NULL)),
+      CHECK ((owner_environment_id IS NULL) = (owner_captain_id IS NULL)),
+      CHECK (authority_environment_id IS NULL OR owner_environment_id IS NULL)
+    )
+  `;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS fleet_project_ownership_receipts (
+      project_id TEXT NOT NULL,
+      revision INTEGER NOT NULL,
+      transfer_json TEXT NOT NULL,
+      PRIMARY KEY (project_id, revision)
     )
   `;
   yield* sql`
