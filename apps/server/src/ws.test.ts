@@ -2053,10 +2053,14 @@ it.effect("checkout mutation entry points reject a busy nested Windows project",
       };
       const calls: string[] = [];
       const exits = yield* Queue.unbounded<string>();
+      const projects = [
+        { id: projectId, workspaceRoot: "C:\\repo" },
+        { id: nestedProjectId, workspaceRoot: "C:\\repo\\packages\\app" },
+      ];
       const services = Layer.mergeAll(
         layerUnusedConfigRpcServices,
         Layer.mock(GitWorkflowService.GitWorkflowService)({
-          repositoryRoot: () => Effect.succeed("C:/repo"),
+          repositoryRoot: (cwd) => Effect.succeed(cwd.includes("packages") ? null : "C:/repo"),
           createRef: (input) =>
             Effect.sync(() => {
               calls.push(input.switchRef === true ? "createRef+switch" : "createRef");
@@ -2074,12 +2078,11 @@ it.effect("checkout mutation entry points reject a busy nested Windows project",
             }),
         }),
         Layer.mock(ProjectService.ProjectService)({
-          snapshot: Effect.succeed({
-            projects: [
-              { id: projectId, workspaceRoot: "C:\\repo" },
-              { id: nestedProjectId, workspaceRoot: "C:\\repo\\packages\\app" },
-            ],
-          } as never),
+          listShells: (options) => {
+            const requested = new Set(options?.projectIds ?? []);
+            return Effect.succeed(projects.filter((project) => requested.has(project.id)) as never);
+          },
+          snapshot: Effect.succeed({ projects } as never),
         }),
         Layer.mock(ThreadManagement.ThreadManagementService)({
           listWorkspaceOccupants: () => Effect.succeed([busyThread] as never),

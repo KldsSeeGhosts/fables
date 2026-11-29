@@ -121,6 +121,7 @@ const guardLayer = (input: {
   readonly realPaths?: Readonly<Record<string, string>>;
   readonly fileSystem?: FileSystem.FileSystem;
   readonly onShellLookup?: () => void;
+  readonly onProjectLookup?: (projectIds: ReadonlyArray<ProjectId>) => void;
 }) => {
   const fileSystem =
     input.fileSystem ??
@@ -135,6 +136,15 @@ const guardLayer = (input: {
           : Effect.succeed(cwd.startsWith("/repo/child") ? "/repo/child" : input.repositoryRoot),
     }),
     Layer.mock(ProjectService.ProjectService)({
+      listShells: (options) => {
+        input.onProjectLookup?.(options?.projectIds ?? []);
+        const requested = new Set(options?.projectIds ?? []);
+        return Effect.succeed(
+          (input.projects ?? defaultProjects).filter((project) =>
+            requested.has(project.id),
+          ) as never,
+        );
+      },
       snapshot: Effect.succeed({
         projects: input.projects ?? defaultProjects,
       } as never),
@@ -220,6 +230,47 @@ describe("assertCheckoutIdle", () => {
         }),
       ),
     ),
+  );
+
+  it.effect("refuses a switch when an active nested project's Git identity is unknown", () =>
+    Effect.gen(function* () {
+      const result = yield* assertCheckoutIdle("test", "/repo").pipe(
+        Effect.result,
+        Effect.provide(
+          guardLayer({
+            repositoryRoot: (cwd) => Effect.succeed(cwd === "/repo/packages/app" ? null : "/repo"),
+            threads: [thread("nested running", { projectId: nestedProjectId })],
+          }),
+        ),
+      );
+      expect(result._tag).toBe("Failure");
+    }),
+  );
+
+  it.effect("reads workspace roots only for active local occupant projects", () =>
+    Effect.gen(function* () {
+      const lookups: ProjectId[][] = [];
+      yield* assertCheckoutIdle("test", "/repo").pipe(
+        Effect.provide(
+          guardLayer({
+            repositoryRoot: "/repo",
+            threads: [
+              thread("child repository running", { projectId: childRepositoryProjectId }),
+              thread("other project running", { projectId: otherProjectId }),
+              thread("sibling idle", { projectId: siblingProjectId, activityRunStatus: null }),
+              thread("explicit worktree running", {
+                projectId: nestedProjectId,
+                worktreePath: "/elsewhere",
+              }),
+            ],
+            onProjectLookup: (projectIds) => {
+              lookups.push([...projectIds]);
+            },
+          }),
+        ),
+      );
+      expect(lookups).toEqual([[childRepositoryProjectId, otherProjectId]]);
+    }),
   );
 
   it.effect("allows a switch when no thread is working", () =>

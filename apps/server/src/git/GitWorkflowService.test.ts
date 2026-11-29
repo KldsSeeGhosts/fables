@@ -122,6 +122,15 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       const guardServices = Layer.mergeAll(
         Layer.succeed(GitWorkflowService.GitWorkflowService, workflow),
         Layer.mock(ProjectService.ProjectService)({
+          listShells: (options) => {
+            const requested = new Set(options?.projectIds ?? []);
+            return Effect.succeed(
+              [
+                { id: projectId, workspaceRoot: root },
+                { id: nestedProjectId, workspaceRoot: nestedRoot },
+              ].filter((project) => requested.has(project.id)) as never,
+            );
+          },
           snapshot: Effect.succeed({
             projects: [
               { id: projectId, workspaceRoot: root },
@@ -160,6 +169,116 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
           Layer.provideMerge(VcsProcess.layer),
           Layer.provideMerge(
             ServerConfig.layerTest(process.cwd(), { prefix: "t3-native-guard-config-" }).pipe(
+              Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+            ),
+          ),
+          Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+        ),
+      ),
+    ),
+  );
+
+  it.effect("blocks a real checkout switch until nested Git identity is positively separate", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const cwd = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-nested-probe-guard-" });
+      const workflow = yield* GitWorkflowService.GitWorkflowService;
+      const driver = yield* GitVcsDriver.GitVcsDriver;
+      const git = (args: ReadonlyArray<string>) =>
+        driver.execute({ operation: "test.setupRepo", cwd, args });
+      yield* git(["init", "-b", "main"]);
+      yield* fileSystem.writeFileString(path.join(cwd, "tracked.txt"), "main\n");
+      yield* git(["add", "tracked.txt"]);
+      yield* git(["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-m", "main"]);
+      yield* git(["checkout", "-b", "other"]);
+      yield* fileSystem.writeFileString(path.join(cwd, "tracked.txt"), "other\n");
+      yield* git(["add", "tracked.txt"]);
+      yield* git(["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-m", "other"]);
+      yield* git(["checkout", "main"]);
+
+      const nestedRoot = path.join(cwd, "packages", "app");
+      const nestedGit = path.join(nestedRoot, ".git");
+      yield* fileSystem.makeDirectory(nestedRoot, { recursive: true });
+      yield* fileSystem.writeFileString(nestedGit, "not a gitdir\n");
+      const projectId = ProjectId.make("project-nested-probe-root");
+      const nestedProjectId = ProjectId.make("project-nested-probe-nested");
+      const busyThread = {
+        id: ThreadId.make("thread-nested-probe"),
+        title: "nested probe running",
+        projectId: nestedProjectId,
+        worktreePath: null,
+        activityRunStatus: "running",
+      } as const;
+      let occupants: ReadonlyArray<typeof busyThread> = [busyThread];
+      const projects = [
+        { id: projectId, workspaceRoot: cwd },
+        { id: nestedProjectId, workspaceRoot: nestedRoot },
+      ];
+      const guardServices = Layer.mergeAll(
+        Layer.succeed(GitWorkflowService.GitWorkflowService, workflow),
+        Layer.mock(ProjectService.ProjectService)({
+          listShells: (options) => {
+            const requested = new Set(options?.projectIds ?? []);
+            return Effect.succeed(projects.filter((project) => requested.has(project.id)) as never);
+          },
+          snapshot: Effect.succeed({ projects } as never),
+        }),
+        Layer.mock(ThreadManagementService.ThreadManagementService)({
+          listWorkspaceOccupants: () => Effect.succeed(occupants as never),
+        }),
+      );
+      const switchRef = (refName: string) =>
+        withCheckoutMutationGuard("GitWorkflowService.switchRef", cwd, (checkoutCwd) =>
+          workflow.switchRef({ cwd: checkoutCwd, refName }),
+        ).pipe(Effect.exit, Effect.provide(guardServices));
+      const readBranch = driver
+        .execute({
+          operation: "test.currentBranch",
+          cwd,
+          args: ["branch", "--show-current"],
+        })
+        .pipe(Effect.map((result) => result.stdout.trim()));
+      const readTracked = fileSystem.readFileString(path.join(cwd, "tracked.txt"));
+
+      const blocked = yield* switchRef("other");
+      assert.isTrue(Exit.isFailure(blocked));
+      assert.equal(yield* readBranch, "main");
+      assert.equal(yield* readTracked, "main\n");
+
+      yield* fileSystem.remove(nestedGit, { recursive: true });
+      yield* driver.execute({
+        operation: "test.setupNestedRepo",
+        cwd: nestedRoot,
+        args: ["init", "-b", "nested"],
+      });
+      const positivelySeparate = yield* switchRef("other");
+      assert.isTrue(Exit.isSuccess(positivelySeparate));
+      assert.equal(yield* readBranch, "other");
+      assert.equal(yield* readTracked, "other\n");
+
+      occupants = [];
+      yield* fileSystem.remove(nestedGit, { recursive: true });
+      yield* fileSystem.writeFileString(nestedGit, "not a gitdir\n");
+      const idle = yield* switchRef("main");
+      assert.isTrue(Exit.isSuccess(idle));
+      assert.equal(yield* readBranch, "main");
+      assert.equal(yield* readTracked, "main\n");
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        GitWorkflowService.layer.pipe(
+          Layer.provide(
+            VcsDriverRegistry.layer.pipe(
+              Layer.provide(VcsProjectConfig.layer),
+              Layer.provide(VcsProcess.layer),
+            ),
+          ),
+          Layer.provide(Layer.mock(GitManager.GitManager)({})),
+          Layer.provideMerge(GitVcsDriver.layer),
+          Layer.provideMerge(VcsProcess.layer),
+          Layer.provideMerge(
+            ServerConfig.layerTest(process.cwd(), { prefix: "t3-nested-probe-config-" }).pipe(
               Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
             ),
           ),
@@ -218,6 +337,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
           const guardServices = Layer.mergeAll(
             Layer.succeed(GitWorkflowService.GitWorkflowService, workflow),
             Layer.mock(ProjectService.ProjectService)({
+              listShells: () => Effect.succeed([] as never),
               snapshot: Effect.succeed({ projects: [] } as never),
             }),
             Layer.mock(ThreadManagementService.ThreadManagementService)({
