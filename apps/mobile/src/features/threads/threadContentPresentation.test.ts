@@ -17,20 +17,23 @@ describe("thread content presentation", () => {
     ).toEqual({ kind: "ready" });
   });
 
-  it("explains uncached detail while disconnected instead of loading forever", () => {
-    expect(
-      projectThreadContentPresentation({
-        hasDetail: false,
-        detailError: null,
-        detailDeleted: false,
-        connectionState: "error",
-      }),
-    ).toEqual({
-      kind: "unavailable",
-      title: "Messages not cached",
-      detail: "Reconnect this environment to load the conversation.",
-    });
-  });
+  it.each(["error", "reconnecting"] as const)(
+    "explains uncached detail when the connection is %s",
+    (connectionState) => {
+      expect(
+        projectThreadContentPresentation({
+          hasDetail: false,
+          detailError: null,
+          detailDeleted: false,
+          connectionState,
+        }),
+      ).toEqual({
+        kind: "unavailable",
+        title: "Messages not cached",
+        detail: "Reconnect this environment to load the conversation.",
+      });
+    },
+  );
 
   it("shows a sync failure over cached messages instead of syncing forever", () => {
     expect(threadSyncStatusLabel("cached", "ready", true)).toBe("Could not sync messages");
