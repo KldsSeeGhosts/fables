@@ -4,15 +4,16 @@ import {
   captainHandoffRecoveryCopy,
 } from "@t3tools/client-runtime/state/captains";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { CaptainHandoffRecovery, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
+import { useStableCallback } from "../../lib/useStableCallback";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
@@ -23,11 +24,28 @@ export function CaptainHandoffRecoveryCard(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
 }) {
+  const recovery = useCaptainHandoffOfThread(props.environmentId, props.threadId);
+  if (recovery === undefined) return null;
+  return (
+    <RecoveryActions
+      key={JSON.stringify([props.environmentId, recovery.primaryThreadId])}
+      environmentId={props.environmentId}
+      recovery={recovery}
+    />
+  );
+}
+
+function RecoveryActions({
+  environmentId,
+  recovery,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly recovery: CaptainHandoffRecovery;
+}) {
   const gt = useGT();
   const messages = useMessages();
-  const handoff = useCaptainHandoffOfThread(props.environmentId, props.threadId);
   const allowed = useAtomValue(
-    serverEnvironment.resolveCaptainHandoff.permissionAtom(props.environmentId),
+    serverEnvironment.resolveCaptainHandoff.permissionAtom(environmentId),
   );
   const resolve = useAtomCommand(serverEnvironment.resolveCaptainHandoff, {
     label: "duet resolve handoff",
@@ -35,17 +53,30 @@ export function CaptainHandoffRecoveryCard(props: {
   });
   const selectDetail = useSelectWorkspaceDetail();
   const [busy, setBusy] = useState(false);
-  if (handoff === null) return null;
-  const { captain, recovery } = handoff;
+  const active = useRef(false);
+  const inFlight = useRef(false);
+  const confirmation = useRef<object | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- native dialog callbacks can outlive the mounted recovery
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+      confirmation.current = null;
+    };
+  }, []);
   const copy = captainHandoffRecoveryCopy(recovery, messages);
   const failed = recovery.state === "failed";
 
-  const run = async (action: "retry" | "abandon") => {
+  const run = useStableCallback(async (action: "retry" | "abandon") => {
+    if (!active.current || !allowed || inFlight.current || confirmation.current !== null) return;
+    inFlight.current = true;
     setBusy(true);
     const result = await resolve({
-      environmentId: props.environmentId,
-      input: { captainId: captain.id, primaryThreadId: recovery.primaryThreadId, action },
+      environmentId,
+      input: { captainId: recovery.captainId, primaryThreadId: recovery.primaryThreadId, action },
     });
+    inFlight.current = false;
+    if (!active.current) return;
     setBusy(false);
     if (result._tag === "Failure") {
       Dialog.alert(
@@ -60,22 +91,32 @@ export function CaptainHandoffRecoveryCard(props: {
         captainHandoffRecoveryCopy(result.value, messages).description,
       );
     }
-  };
+  });
   const abandon = () => {
+    if (!allowed || inFlight.current || confirmation.current !== null) return;
+    const token = {};
+    confirmation.current = token;
     const abandonCopy = captainHandoffAbandonCopy(messages);
     Dialog.confirm({
       title: abandonCopy.title,
       message: abandonCopy.description,
       confirmText: abandonCopy.confirm,
       destructive: true,
-      onConfirm: () => void run("abandon"),
+      onConfirm: () => {
+        if (confirmation.current !== token) return;
+        confirmation.current = null;
+        void run("abandon");
+      },
+      onCancel: () => {
+        if (confirmation.current === token) confirmation.current = null;
+      },
     });
   };
   const openPrevious = () =>
     selectDetail({
       name: "Thread",
       params: {
-        environmentId: String(props.environmentId),
+        environmentId: String(environmentId),
         threadId: String(recovery.previousThreadId),
       },
     });

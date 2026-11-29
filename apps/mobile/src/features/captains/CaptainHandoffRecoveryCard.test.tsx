@@ -19,7 +19,7 @@ vi.mock("../../components/ui/Button", () => ({
 }));
 
 const state = vi.hoisted(() => ({
-  handoff: null as unknown,
+  handoff: undefined as unknown,
   allowed: true,
   resolve: vi.fn(),
   confirm: vi.fn(),
@@ -70,6 +70,12 @@ async function mount() {
   );
   return {
     text: () => container.textContent ?? "",
+    rerender: async () =>
+      act(() =>
+        root.render(
+          <CaptainHandoffRecoveryCard environmentId={environmentId} threadId={primaryThreadId} />,
+        ),
+      ),
     button: (label: string) =>
       Array.from(container.querySelectorAll("button")).find(
         (button) => button.textContent === label,
@@ -91,13 +97,13 @@ function setup(handoff: unknown) {
 }
 
 it("renders nothing without an unresolved handoff", async () => {
-  setup(null);
+  setup(undefined);
   await using view = await mount();
   expect(view.text()).toBe("");
 });
 
 it("explains a full NOTES.md and abandons only after confirmation", async () => {
-  setup({ captain: { id: captainId }, recovery: failed });
+  setup(failed);
   await using view = await mount();
   expect(view.text()).toContain("NOTES.md is full; edit it or retry.");
 
@@ -107,15 +113,31 @@ it("explains a full NOTES.md and abandons only after confirmation", async () => 
   expect(request.destructive).toBe(true);
   expect(request.message).toContain("Queued messages");
 
-  await act(async () => request.onConfirm());
+  await act(async () => {
+    request.onConfirm();
+    request.onConfirm();
+  });
+  expect(state.resolve).toHaveBeenCalledTimes(1);
   expect(state.resolve).toHaveBeenCalledWith({
     environmentId,
     input: { captainId, primaryThreadId, action: "abandon" },
   });
 });
 
+it("ignores a native confirmation after the recovery disappears", async () => {
+  setup(failed);
+  await using view = await mount();
+  await act(() => view.button("Abandon").click());
+  const request = state.confirm.mock.calls[0]![0];
+
+  state.handoff = undefined;
+  await view.rerender();
+  await act(() => request.onConfirm());
+  expect(state.resolve).not.toHaveBeenCalled();
+});
+
 it("retries, reports a repeated failure and opens the previous conversation", async () => {
-  setup({ captain: { id: captainId }, recovery: failed });
+  setup(failed);
   state.resolve.mockResolvedValue({ _tag: "Success", value: failed });
   await using view = await mount();
 
@@ -137,7 +159,7 @@ it("retries, reports a repeated failure and opens the previous conversation", as
 });
 
 it("disables the actions without permission", async () => {
-  setup({ captain: { id: captainId }, recovery: { ...failed, state: "pending" } });
+  setup({ ...failed, state: "pending" });
   state.allowed = false;
   await using view = await mount();
   expect(view.text()).toContain("Handoff pending");
