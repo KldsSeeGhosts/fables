@@ -4,6 +4,10 @@ import type * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 // @effect-diagnostics-next-line nodeBuiltinImport:off - models the service manager reading disk through the launcher's Promise callback.
 import * as NodeFSP from "node:fs/promises";
+// @effect-diagnostics-next-line nodeBuiltinImport:off - locates the temporary native Windows launcher fixture.
+import * as NodeOS from "node:os";
+// @effect-diagnostics-next-line nodeBuiltinImport:off - locates files inside the native Windows launcher fixture.
+import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -13,7 +17,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
-import { vi } from "vite-plus/test";
+import { afterAll, beforeAll, vi } from "vite-plus/test";
 
 import {
   renderBootServicePlist,
@@ -86,6 +90,55 @@ vi.mock("node:child_process", async (importOriginal) => {
 
 // oxlint-disable-next-line t3code/no-global-process-runtime -- Records the host before tests simulate another platform.
 const HOST_PLATFORM = process.platform;
+
+let windowsRuntimeFixture: { readonly directory: string; readonly executable: string } | undefined;
+
+beforeAll(async () => {
+  if (HOST_PLATFORM !== "win32") return;
+  const directory = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-launcher-sea-"));
+  const loaderPath = NodePath.join(directory, "loader.cjs");
+  const executable = NodePath.join(directory, "t3-fixture.exe");
+  const configPath = NodePath.join(directory, "sea.json");
+  await NodeFSP.writeFile(
+    loaderPath,
+    `const fs = require("node:fs");
+const path = require("node:path");
+const Module = require("node:module");
+try {
+  const entry = path.join(path.dirname(process.execPath), "runtime-entry.cjs");
+  const child = new Module(entry, module);
+  child.filename = entry;
+  child.paths = Module._nodeModulePaths(path.dirname(entry));
+  child._compile(fs.readFileSync(entry, "utf8"), entry);
+} catch (error) {
+  console.error(error);
+  process.exit(2);
+}
+`,
+  );
+  await NodeFSP.writeFile(
+    configPath,
+    JSON.stringify({
+      main: loaderPath,
+      output: executable,
+      disableExperimentalSEAWarning: true,
+      useCodeCache: false,
+    }),
+  );
+  const childProcess = await import("node:child_process");
+  await new Promise<void>((resolve, reject) => {
+    childProcess.execFile(process.execPath, ["--build-sea", configPath], (error, _stdout, stderr) =>
+      error === null ? resolve() : reject(new Error(`Could not build the test SEA: ${stderr}`)),
+    );
+  });
+  windowsRuntimeFixture = { directory, executable };
+});
+
+afterAll(async () => {
+  if (windowsRuntimeFixture !== undefined) {
+    await NodeFSP.rm(windowsRuntimeFixture.directory, { recursive: true, force: true });
+  }
+});
 
 const writeSparseFile = (filePath: string, size: number) =>
   Effect.gen(function* () {
@@ -188,8 +241,24 @@ const writeFakeRuntime = (
     const executableName = process.platform === "win32" ? "t3.exe" : "t3";
     const entryPath = path.join(versionDir, executableName);
     yield* fs.makeDirectory(versionDir, { recursive: true });
-    // oxlint-disable-next-line t3code/no-global-process-runtime -- Only native Windows uses a real executable fixture.
-    if (process.platform === "win32" && HOST_PLATFORM !== "win32") {
+    // oxlint-disable-next-line t3code/no-global-process-runtime -- Native and simulated Windows need different executable shapes.
+    if (process.platform === "win32" && HOST_PLATFORM === "win32") {
+      const fixture = windowsRuntimeFixture;
+      if (fixture === undefined) {
+        throw new Error("The native Windows launcher executable fixture was not built.");
+      }
+      yield* Effect.promise(async () => {
+        await NodeFSP.link(fixture.executable, entryPath).catch(() =>
+          NodeFSP.copyFile(fixture.executable, entryPath),
+        );
+      });
+      const commonJsSource = childSource.replace(
+        /^import\s+(.+?)\s+from\s+(["'][^"']+["']);$/gm,
+        (_match, names: string, specifier: string) => `const ${names} = require(${specifier});`,
+      );
+      yield* fs.writeFileString(path.join(versionDir, "runtime-entry.cjs"), commonJsSource);
+      // oxlint-disable-next-line t3code/no-global-process-runtime -- Simulated Windows still runs the host shell.
+    } else if (process.platform === "win32") {
       yield* fs.writeFileString(path.join(versionDir, "runtime-entry"), childSource);
       yield* fs.writeFileString(
         entryPath,
