@@ -1,57 +1,38 @@
 import type { QueuedThreadMessage } from "./thread-outbox-model";
-import type { DraftComposerAttachment } from "../lib/composerImages";
 import { scopedThreadKey } from "../lib/scopedEntities";
-import { abortComposerDraftOperations } from "./composerDraftOperations";
 import { restoredNewTaskDraftKey } from "./new-task-draft-key";
-import {
-  appendComposerDraftAttachments,
-  clearComposerDraftContent,
-  flushComposerDrafts,
-  getComposerDraftSnapshot,
-  mergeComposerDraftContent,
-} from "./use-composer-drafts";
+import { endComposerDraftEditorSession, transferComposerDraftContent } from "./use-composer-drafts";
 
-export async function recoverFailedThreadDraft(message: QueuedThreadMessage): Promise<void> {
-  const sourceKey = scopedThreadKey(message.environmentId, message.threadId);
-  const targetKey = restoredNewTaskDraftKey(message.messageId);
-  const source = getComposerDraftSnapshot(sourceKey);
-  if (source.text.length === 0 && source.attachments.length === 0) {
-    abortComposerDraftOperations(sourceKey);
-    return;
-  }
+const runningBySourceKey = new Map<string, Promise<boolean>>();
 
-  await mergeComposerDraftContent(targetKey, {
-    text: source.text,
-    context: source.context,
-    attachments: [],
-  });
-  // Recovery may exceed caps; preserve every file and leave trimming to the editor.
-  appendComposerDraftAttachments(targetKey, attachmentsMissingFrom(targetKey, source.attachments), {
-    restore: true,
-  });
-  await flushComposerDrafts();
-  abortComposerDraftOperations(sourceKey);
-  // A paste still preparing can land in the source during the saves; move it with its reference.
-  const sourceIds = new Set(source.attachments.map((attachment) => attachment.id));
-  appendComposerDraftAttachments(
-    targetKey,
-    attachmentsMissingFrom(
-      targetKey,
-      getComposerDraftSnapshot(sourceKey).attachments.filter(
-        (attachment) => !sourceIds.has(attachment.id),
-      ),
-    ),
-    { restore: true, appendReference: true },
-  );
-  clearComposerDraftContent(sourceKey);
+export function failedThreadDraftSourceKey(message: QueuedThreadMessage): string {
+  return scopedThreadKey(message.environmentId, message.threadId);
 }
 
-function attachmentsMissingFrom(
-  draftKey: string,
-  attachments: ReadonlyArray<DraftComposerAttachment>,
-) {
-  const existingIds = new Set(
-    getComposerDraftSnapshot(draftKey).attachments.map((attachment) => attachment.id),
-  );
-  return attachments.filter((attachment) => !existingIds.has(attachment.id));
+/**
+ * Moves edits made on a failed new task's screen into its restored new-task draft and hands the
+ * screen's later input over to it (see `transferComposerDraftContent`). Resolves false when a
+ * recovery of the same draft was already running, which owns navigation, or when the restored
+ * draft was discarded meanwhile, leaving the screen's edits where they were.
+ */
+export async function recoverFailedThreadDraft(message: QueuedThreadMessage): Promise<boolean> {
+  const sourceKey = failedThreadDraftSourceKey(message);
+  const running = runningBySourceKey.get(sourceKey);
+  if (running) {
+    return running.then(
+      () => false,
+      () => false,
+    );
+  }
+  const recovery = transferComposerDraftContent(
+    sourceKey,
+    restoredNewTaskDraftKey(message.messageId),
+  ).finally(() => runningBySourceKey.delete(sourceKey));
+  runningBySourceKey.set(sourceKey, recovery);
+  return recovery;
+}
+
+/** The failed screen is no longer in use, so it stops mirroring the restored draft. */
+export function releaseFailedThreadDraftEditor(message: QueuedThreadMessage): void {
+  endComposerDraftEditorSession(failedThreadDraftSourceKey(message));
 }

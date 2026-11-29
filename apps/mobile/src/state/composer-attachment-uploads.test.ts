@@ -71,6 +71,9 @@ vi.mock("expo-file-system", () => {
         Buffer.from(value, options?.encoding === "base64" ? "base64" : "utf8"),
       );
     }
+    copySync(destination: File) {
+      native.files.set(destination.uri, native.files.get(this.uri)!);
+    }
     moveSync(destination: File) {
       native.files.set(destination.uri, native.files.get(this.uri)!);
       native.files.delete(this.uri);

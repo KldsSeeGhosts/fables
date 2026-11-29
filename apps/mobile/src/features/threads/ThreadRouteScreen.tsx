@@ -47,7 +47,10 @@ import { useConnectionsReady } from "../../state/workspace";
 import { useEnvironmentShellReadiness } from "../../state/shell";
 import { restoredNewTaskDraftKey } from "../../state/new-task-draft-key";
 import { clearPendingThreadCreationOutcome } from "../../state/pending-thread-creation";
-import { recoverFailedThreadDraft } from "../../state/recover-failed-thread-draft";
+import {
+  recoverFailedThreadDraft,
+  releaseFailedThreadDraftEditor,
+} from "../../state/recover-failed-thread-draft";
 import { useEnvironmentQuery } from "../../state/query";
 import { dismissGitActionResult, useGitActionProgress } from "../../state/use-vcs-action-state";
 import { vcsEnvironment } from "../../state/vcs";
@@ -129,6 +132,7 @@ import {
 } from "./thread-route-hydration";
 import { DUET_CONVERSATION_ORB_INSET, DuetConversationOrb } from "../captains/DuetConversationOrb";
 import { useDuetShell } from "../captains/useDuetShell";
+import { failedCreationRouteIsCurrent } from "./failed-creation-route-owner";
 import { ThreadHeader } from "./ThreadHeader";
 import { resumeThread } from "./resume-thread";
 import {
@@ -546,6 +550,7 @@ function ThreadRouteContent(
     return undefined;
   })();
   const navigation = useNavigation();
+  const routeKey = useRoute().key;
   const selectDetail = useSelectWorkspaceDetail();
   const openPullRequest = useOpenPullRequest();
   const mergeBack = useAtomCommand(threadEnvironment.mergeBack, "merge thread back");
@@ -935,14 +940,34 @@ function ThreadRouteContent(
   };
   const handleEditFailedCreation = async () => {
     const creation = selectedThreadCreation?.message;
-    if (!creation?.creation || routeThreadIdentity === null) {
+    if (
+      !creation?.creation ||
+      routeThreadIdentity === null ||
+      environmentIdRaw === null ||
+      threadId === null
+    ) {
       return;
     }
+    const owner = { routeKey, environmentId: environmentIdRaw, threadId };
+    const routeIsCurrent = () =>
+      failedCreationRouteIsCurrent({
+        ...owner,
+        focused: navigation.isFocused(),
+        state: navigation.getState(),
+      });
     // Open recovery by draft id or the sheet creates an empty draft and strands restored content.
     try {
-      await recoverFailedThreadDraft(creation);
+      if (!(await recoverFailedThreadDraft(creation))) return;
     } catch (error) {
-      Dialog.alert(gt("Could not restore draft"), errorDisplayMessage(error, m) ?? String(error));
+      // The source keeps its text; only the screen that asked may report the failure.
+      if (routeIsCurrent()) {
+        Dialog.alert(gt("Could not restore draft"), errorDisplayMessage(error, m) ?? String(error));
+      }
+      return;
+    }
+    // Left in place, the failed card's Edit task still opens the restored draft later.
+    if (!routeIsCurrent()) {
+      releaseFailedThreadDraftEditor(creation);
       return;
     }
     clearPendingThreadCreationOutcome(routeThreadIdentity);
