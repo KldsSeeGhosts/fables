@@ -47,7 +47,10 @@ import { useConnectionsReady } from "../../state/workspace";
 import { useEnvironmentShellReadiness } from "../../state/shell";
 import { restoredNewTaskDraftKey } from "../../state/new-task-draft-key";
 import { clearPendingThreadCreationOutcome } from "../../state/pending-thread-creation";
-import { recoverFailedThreadDraft } from "../../state/recover-failed-thread-draft";
+import {
+  recoverFailedThreadDraft,
+  releaseFailedThreadDraftEditor,
+} from "../../state/recover-failed-thread-draft";
 import { useEnvironmentQuery } from "../../state/query";
 import { dismissGitActionResult, useGitActionProgress } from "../../state/use-vcs-action-state";
 import { vcsEnvironment } from "../../state/vcs";
@@ -946,21 +949,25 @@ function ThreadRouteContent(
       return;
     }
     const owner = { routeKey, environmentId: environmentIdRaw, threadId };
+    const routeIsCurrent = () =>
+      failedCreationRouteIsCurrent({
+        ...owner,
+        focused: navigation.isFocused(),
+        state: navigation.getState(),
+      });
     // Open recovery by draft id or the sheet creates an empty draft and strands restored content.
     try {
       if (!(await recoverFailedThreadDraft(creation))) return;
     } catch (error) {
-      Dialog.alert(gt("Could not restore draft"), errorDisplayMessage(error, m) ?? String(error));
+      // The source keeps its text; only the screen that asked may report the failure.
+      if (routeIsCurrent()) {
+        Dialog.alert(gt("Could not restore draft"), errorDisplayMessage(error, m) ?? String(error));
+      }
       return;
     }
     // Left in place, the failed card's Edit task still opens the restored draft later.
-    if (
-      !failedCreationRouteIsCurrent({
-        ...owner,
-        focused: navigation.isFocused(),
-        state: navigation.getState(),
-      })
-    ) {
+    if (!routeIsCurrent()) {
+      releaseFailedThreadDraftEditor(creation);
       return;
     }
     clearPendingThreadCreationOutcome(routeThreadIdentity);

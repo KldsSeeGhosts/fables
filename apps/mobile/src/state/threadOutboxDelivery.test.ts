@@ -47,7 +47,9 @@ const harness = vi.hoisted(() => ({
       },
       File: class {
         exists = true;
-        parentDirectory = null;
+        name = "drafts.json";
+        // One shared document stands in for every file, so the directory lists nothing else.
+        parentDirectory = { list: () => [] };
 
         create() {}
 
@@ -229,6 +231,7 @@ beforeEach(() => {
 afterEach(() => {
   appAtomRegistry.set(harness.manager.queuedMessagesByThreadKeyAtom, {});
   appAtomRegistry.set(composerDrafts.composerDraftsAtom, {});
+  appAtomRegistry.set(composerDrafts.composerDraftHandoffsAtom, {});
   appAtomRegistry.set(composerDrafts.composerCloudDraftsAtom, { accountId: null, signedOut: {} });
   appAtomRegistry.set(editingQueuedMessageIdsAtom, {});
   appAtomRegistry.set(pendingThreadCreationOutcomesAtom, {});
@@ -780,10 +783,8 @@ describe("thread outbox recovery rollback", () => {
       text: "Original prompt\n\nPlease include tests",
       attachments: files,
     });
-    expect(composerDrafts.getComposerDraftSnapshot(sourceKey)).toMatchObject({
-      text: "",
-      attachments: [],
-    });
+    // The source's own draft is cleared; its editor shows the handed-off text until it closes.
+    expect(appAtomRegistry.get(composerDrafts.composerDraftsAtom)[sourceKey]).toBeUndefined();
     await recoverFailedThreadDraft(message);
     expect(composerDrafts.getComposerDraftSnapshot(targetKey).text).toBe(
       "Original prompt\n\nPlease include tests",
@@ -1120,7 +1121,7 @@ describe("failed-task recovery transfer", () => {
       expect(composerDrafts.getComposerDraftSnapshot(targetKey).text).toBe(
         "Original prompt\n\nSomething else entirely",
       );
-      expect(composerDrafts.getComposerDraftSnapshot(sourceKey).text).toBe("");
+      expect(appAtomRegistry.get(composerDrafts.composerDraftsAtom)[sourceKey]).toBeUndefined();
     } finally {
       write.restore();
       await composerDrafts.flushComposerDrafts();

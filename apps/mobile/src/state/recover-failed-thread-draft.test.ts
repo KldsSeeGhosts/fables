@@ -8,9 +8,8 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 /**
- * A drafts directory that keeps staged and committed files apart, like the device: a staged write
- * is invisible to a relaunch until it is moved over the committed file, and an overwriting move
- * removes the destination before renaming, as expo-file-system does on iOS.
+ * A drafts directory like the device's: an overwriting move removes the destination before
+ * renaming, as expo-file-system does on iOS, and `afterRemove` can kill or fail it there.
  */
 const disk = vi.hoisted(() => {
   const files = new Map<string, string>();
@@ -145,13 +144,15 @@ vi.mock("./thread-outbox", async () => {
 });
 
 import type { DraftComposerAttachment } from "../lib/composerImages";
+import { acknowledgeComposerNativeEvent } from "../native/composerEditorRevision";
 import { appAtomRegistry } from "./atom-registry";
 import { startComposerDraftOperation } from "./composerDraftOperations";
 import { recoverFailedThreadDraft } from "./recover-failed-thread-draft";
 import type { QueuedThreadMessage } from "./thread-outbox-model";
 import * as composerDrafts from "./use-composer-drafts";
 
-const DRAFTS_URI = "/documents/composer-drafts/drafts.json";
+const DRAFTS_DIRECTORY = "/documents/composer-drafts";
+const DRAFTS_URI = `${DRAFTS_DIRECTORY}/drafts.json`;
 const RELAUNCHED_AT = 8_000_000_000_000;
 
 function failedMessage(id: string, text = "Original prompt"): QueuedThreadMessage {
@@ -211,8 +212,11 @@ function decode(text: string | undefined) {
     : composerDrafts.decodePersistedComposerState(JSON.parse(text) as unknown).drafts;
 }
 
-/** What a relaunch would read if the process were killed with the disk in this state. */
-async function relaunch(files: ReadonlyMap<string, string>) {
+/** Runs `body` in a fresh process whose disk starts as `files`, then restores this process's disk. */
+async function inRelaunchedProcess<T>(
+  files: ReadonlyMap<string, string>,
+  body: (fresh: typeof composerDrafts) => Promise<T>,
+): Promise<T> {
   const live = new Map(disk.files);
   const installs = disk.hooks.installs.length;
   disk.files.clear();
@@ -221,19 +225,46 @@ async function relaunch(files: ReadonlyMap<string, string>) {
   // The relaunched process starts after every staged file this test process wrote.
   const now = vi.spyOn(Date, "now").mockReturnValue(RELAUNCHED_AT);
   try {
-    const fresh = await import("./use-composer-drafts");
-    await fresh.waitForComposerDraftsLoaded();
-    const { appAtomRegistry: freshRegistry } = await import("./atom-registry");
-    return {
-      drafts: freshRegistry.get(fresh.composerDraftsAtom),
-      files: new Map(disk.files),
-    };
+    return await body(await import("./use-composer-drafts"));
   } finally {
     now.mockRestore();
     disk.files.clear();
     for (const [uri, text] of live) disk.files.set(uri, text);
     disk.hooks.installs.length = installs;
   }
+}
+
+/** What a relaunch would read if the process were killed with the disk in this state. */
+async function relaunch(
+  files: ReadonlyMap<string, string>,
+  options?: { readonly drain?: boolean; readonly edit?: readonly [string, string] },
+) {
+  return inRelaunchedProcess(files, async (fresh) => {
+    await fresh.waitForComposerDraftsLoaded();
+    if (options?.edit) fresh.setComposerDraftText(...options.edit);
+    if (options?.drain || options?.edit) await fresh.flushComposerDrafts();
+    const { appAtomRegistry: freshRegistry } = await import("./atom-registry");
+    return {
+      drafts: freshRegistry.get(fresh.composerDraftsAtom),
+      handoffs: freshRegistry.get(fresh.composerDraftHandoffsAtom),
+      files: new Map(disk.files),
+    };
+  });
+}
+
+async function relaunchUnreadable(contents: string) {
+  return inRelaunchedProcess(new Map([[DRAFTS_URI, contents]]), async (fresh) => {
+    const loadError = await fresh.waitForComposerDraftsLoaded().then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    fresh.setComposerDraftText("environment-1:typed", "Typed while unreadable");
+    const flushError = await fresh.flushComposerDrafts().then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    return { loadError, flushError, files: new Map(disk.files) };
+  });
 }
 
 beforeEach(() => {
@@ -249,6 +280,7 @@ afterEach(async () => {
   disk.hooks.afterRemove = null;
   await composerDrafts.flushComposerDrafts();
   appAtomRegistry.set(composerDrafts.composerDraftsAtom, {});
+  appAtomRegistry.set(composerDrafts.composerDraftHandoffsAtom, {});
 });
 
 describe("failed-task recovery on disk", () => {
@@ -318,7 +350,13 @@ describe("failed-task recovery on disk", () => {
     composerDrafts.setComposerDraftText(sourceKey, "");
     write.resume();
     await recovering;
-    expect(disk.hooks.installs).toEqual([]);
+    // Only the handoff is committed; the deleted text never reaches the restored draft.
+    for (const installed of disk.hooks.installs) {
+      for (const [uri, text] of installed) {
+        if (uri.endsWith(".tmp")) continue;
+        expect(decode(text)[targetKey]?.text).toBe(message.text);
+      }
+    }
     expect(composerDrafts.getComposerDraftSnapshot(targetKey).text).toBe(message.text);
     await composerDrafts.flushComposerDrafts();
     const reloaded = await relaunch(new Map(disk.files));
@@ -379,33 +417,119 @@ describe("failed-task recovery on disk", () => {
     expect([...reloaded.files.keys()]).toEqual([DRAFTS_URI]);
   });
 
-  it("skips an unreadable staged file and drops an earlier process's leftovers", async () => {
-    const message = failedMessage("staged-leftovers");
+  it("keeps an acknowledged recovery when the move over the drafts file removes it and fails", async () => {
+    const message = failedMessage("remove-then-throw");
+    const { sourceKey, targetKey } = keysOf(message);
+    await seed({
+      [targetKey]: { text: message.text, attachments: [] },
+      [sourceKey]: { text: "Follow-up", attachments: [] },
+      "environment-1:other": { text: "Unrelated draft", attachments: [] },
+    });
+    disk.hooks.afterRemove = (destination) => {
+      if (destination !== DRAFTS_URI) return;
+      disk.hooks.afterRemove = null;
+      throw new Error("rename failed after removing the destination");
+    };
+    expect(await recoverFailedThreadDraft(message)).toBe(true);
+    expect(disk.files.has(DRAFTS_URI)).toBe(false);
+    const reloaded = await relaunch(new Map(disk.files));
+    expect(reloaded.drafts[targetKey]?.text).toBe(`${message.text}\n\nFollow-up`);
+    expect(reloaded.drafts[sourceKey]).toBeUndefined();
+    expect(reloaded.drafts["environment-1:other"]?.text).toBe("Unrelated draft");
+    expect([...reloaded.files.keys()]).toEqual([DRAFTS_URI]);
+    // Later writes still commit and supersede the leftover commit.
+    composerDrafts.setComposerDraftText("environment-1:other", "Edited later");
+    await composerDrafts.flushComposerDrafts();
+    const later = await relaunch(new Map(disk.files));
+    expect(later.drafts["environment-1:other"]?.text).toBe("Edited later");
+    expect(later.drafts[targetKey]?.text).toBe(`${message.text}\n\nFollow-up`);
+  });
+
+  it("never installs an uncommitted staged file, however new", async () => {
+    const message = failedMessage("abandoned-stage");
     const { sourceKey, targetKey } = keysOf(message);
     await seed({
       [targetKey]: { text: message.text, attachments: [] },
       [sourceKey]: { text: "Follow-up", attachments: [] },
     });
     const committed = disk.files.get(DRAFTS_URI)!;
-    const staged = (order: string) => `/documents/composer-drafts/drafts.json.${order}.tmp`;
-    // Gap crash: the older staged file is complete, the newer one was cut short.
-    const gap = await relaunch(
+    const abandoned = JSON.stringify({ schemaVersion: 1, commitGeneration: 99, drafts: {} });
+    const stagedOnly = await relaunch(
       new Map([
-        [staged("1000.1"), committed],
-        [staged("2000.1"), '{"schemaVersion":1,"dra'],
+        [`${DRAFTS_DIRECTORY}/drafts.json.1000.1.tmp`, abandoned],
+        [`${DRAFTS_DIRECTORY}/drafts.json.99.k3j2.tmp`, abandoned],
       ]),
     );
-    expect(gap.drafts[sourceKey]?.text).toBe("Follow-up");
-    expect([...gap.files.keys()]).toEqual([DRAFTS_URI]);
-    // With a committed file present, staged leftovers are never installed.
-    const leftover = await relaunch(
+    expect(stagedOnly.drafts).toEqual({});
+    expect([...stagedOnly.files.keys()]).toEqual([]);
+    const withCommitted = await relaunch(
       new Map([
         [DRAFTS_URI, committed],
-        [staged("3000.1"), JSON.stringify({ schemaVersion: 1, drafts: {} })],
+        [`${DRAFTS_DIRECTORY}/drafts.json.99.k3j2.tmp`, abandoned],
       ]),
     );
-    expect(leftover.drafts[sourceKey]?.text).toBe("Follow-up");
-    expect([...leftover.files.keys()]).toEqual([DRAFTS_URI]);
+    expect(withCommitted.drafts[sourceKey]?.text).toBe("Follow-up");
+    expect([...withCommitted.files.keys()]).toEqual([DRAFTS_URI]);
+  });
+
+  it("reads the newest valid commit and never writes over an unreadable drafts file", async () => {
+    const message = failedMessage("corrupt-destination");
+    const { sourceKey, targetKey } = keysOf(message);
+    await seed({
+      [targetKey]: { text: message.text, attachments: [] },
+      [sourceKey]: { text: "Follow-up", attachments: [] },
+    });
+    await recoverFailedThreadDraft(message);
+    const recovered = disk.files.get(DRAFTS_URI)!;
+    const generation = (JSON.parse(recovered) as { commitGeneration: number }).commitGeneration;
+    const commit = (value: number) => `${DRAFTS_DIRECTORY}/drafts.json.${value}.commit`;
+    // A cut-short drafts file and a torn newer commit lose to the newest readable commit.
+    const repaired = await relaunch(
+      new Map([
+        [DRAFTS_URI, '{"schemaVersion":1,"dra'],
+        [commit(generation), recovered],
+        [commit(generation + 5), '{"schemaVersion":1,"commitGen'],
+      ]),
+    );
+    expect(repaired.drafts[targetKey]?.text).toBe(`${message.text}\n\nFollow-up`);
+    expect([...repaired.files.keys()]).toEqual([DRAFTS_URI]);
+    // An older leftover commit never replaces a newer drafts file.
+    const stale = await relaunch(
+      new Map([
+        [DRAFTS_URI, recovered],
+        [commit(generation - 1), JSON.stringify({ schemaVersion: 1, drafts: {} })],
+      ]),
+    );
+    expect(stale.drafts[targetKey]?.text).toBe(`${message.text}\n\nFollow-up`);
+    expect([...stale.files.keys()]).toEqual([DRAFTS_URI]);
+    // With nothing readable, hydration fails and leaves the file for a later launch.
+    const unreadable = await relaunchUnreadable("{corrupt");
+    expect(unreadable.loadError).toBeDefined();
+    expect(unreadable.flushError).toBeDefined();
+    expect([...unreadable.files.entries()]).toEqual([[DRAFTS_URI, "{corrupt"]]);
+  });
+
+  it("commits under a fresh name after a restart that left commits behind", async () => {
+    const message = failedMessage("generation-names");
+    const { sourceKey, targetKey } = keysOf(message);
+    await seed({
+      [targetKey]: { text: message.text, attachments: [] },
+      [sourceKey]: { text: "Follow-up", attachments: [] },
+    });
+    const committed = disk.files.get(DRAFTS_URI)!;
+    // Unreadable leftovers above the drafts file's generation, as a killed process leaves them.
+    const reloaded = await relaunch(
+      new Map([
+        [DRAFTS_URI, committed],
+        [`${DRAFTS_DIRECTORY}/drafts.json.40.commit`, "{torn"],
+        [`${DRAFTS_DIRECTORY}/drafts.json.41.x.tmp`, "{torn"],
+      ]),
+      { edit: [sourceKey, "Written after restart"] },
+    );
+    const written = JSON.parse(reloaded.files.get(DRAFTS_URI)!) as { commitGeneration: number };
+    expect(written.commitGeneration).toBeGreaterThan(40);
+    expect([...reloaded.files.keys()]).toEqual([DRAFTS_URI]);
+    expect((await relaunch(reloaded.files)).drafts[sourceKey]?.text).toBe("Written after restart");
   });
 
   it("keeps the source and the committed file when installing the move fails", async () => {
@@ -437,23 +561,77 @@ describe("failed-task recovery on disk", () => {
 });
 
 describe("failed-task recovery input", () => {
-  it("moves a keyboard commit that reaches the hidden composer after recovery", async () => {
-    const message = failedMessage("late-ime");
+  it("applies a late full editor value to the restored draft once", async () => {
+    const message = failedMessage("late-full-value");
     const { sourceKey, targetKey } = keysOf(message);
     await seed({
       [targetKey]: { text: message.text, attachments: [] },
       [sourceKey]: { text: "Follow-up", attachments: [] },
     });
     await recoverFailedThreadDraft(message);
-    composerDrafts.setComposerDraftText(sourceKey, "composed late");
-    await composerDrafts.flushComposerDrafts();
-    expect(composerDrafts.getComposerDraftSnapshot(sourceKey).text).toBe("");
+    // Native editors report the whole text they show, which still includes the moved text.
+    composerDrafts.setComposerDraftText(sourceKey, "Follow-up typed late");
     expect(composerDrafts.getComposerDraftSnapshot(targetKey).text).toBe(
-      `${message.text}\n\nFollow-up\n\ncomposed late`,
+      `${message.text}\n\nFollow-up typed late`,
     );
+    expect(composerDrafts.getComposerDraftSnapshot(sourceKey).text).toBe("Follow-up typed late");
+    // A deletion and a replacement apply in place rather than appending another copy.
+    composerDrafts.setComposerDraftText(sourceKey, "Follow-up late");
+    composerDrafts.setComposerDraftText(sourceKey, "Follow");
+    expect(composerDrafts.getComposerDraftSnapshot(targetKey).text).toBe(
+      `${message.text}\n\nFollow`,
+    );
+    await composerDrafts.flushComposerDrafts();
     const reloaded = await relaunch(new Map(disk.files));
-    expect(reloaded.drafts[targetKey]?.text).toContain("composed late");
+    expect(reloaded.drafts[targetKey]?.text).toBe(`${message.text}\n\nFollow`);
     expect(reloaded.drafts[sourceKey]).toBeUndefined();
+  });
+
+  it("follows the moved text after the restored draft is edited elsewhere", async () => {
+    const message = failedMessage("late-after-edit");
+    const { sourceKey, targetKey } = keysOf(message);
+    await seed({
+      [targetKey]: { text: message.text, attachments: [] },
+      [sourceKey]: { text: "Follow-up", attachments: [] },
+    });
+    await recoverFailedThreadDraft(message);
+    composerDrafts.setComposerDraftText(targetKey, "Edited prompt\n\nFollow-up\n\nNotes");
+    composerDrafts.setComposerDraftText(sourceKey, "Follow-up!");
+    expect(composerDrafts.getComposerDraftSnapshot(targetKey).text).toBe(
+      "Edited prompt\n\nFollow-up!\n\nNotes",
+    );
+    // Once the moved text is gone from the restored draft, only what the editor adds is kept.
+    composerDrafts.setComposerDraftText(targetKey, "Rewritten");
+    composerDrafts.setComposerDraftText(sourceKey, "Follow-up! more");
+    expect(composerDrafts.getComposerDraftSnapshot(targetKey).text).toBe("Rewritten more");
+  });
+
+  it("keeps the iOS reset stamp across the handoff so in-flight events still apply", async () => {
+    const message = failedMessage("ios-reset");
+    const { sourceKey, targetKey } = keysOf(message);
+    await seed({
+      [targetKey]: { text: message.text, attachments: [] },
+      [sourceKey]: { text: "Follow-up", attachments: [] },
+    });
+    const stamp = composerDrafts.getComposerDraftResetGeneration(sourceKey);
+    await recoverFailedThreadDraft(message);
+    // An event the editor sent before it heard of the recovery carries the old stamp.
+    expect(
+      acknowledgeComposerNativeEvent(
+        0,
+        1,
+        composerDrafts.getComposerDraftResetGeneration(sourceKey),
+        stamp,
+      ),
+    ).toBe(1);
+    composerDrafts.setComposerDraftText(sourceKey, "Follow-up!");
+    expect(composerDrafts.getComposerDraftSnapshot(targetKey).text).toBe(
+      `${message.text}\n\nFollow-up!`,
+    );
+    // When the editor stops mirroring the restored draft, iOS drops what it sent before.
+    composerDrafts.endComposerDraftEditorSession(sourceKey);
+    expect(composerDrafts.getComposerDraftResetGeneration(sourceKey)).toBeGreaterThan(stamp);
+    expect(composerDrafts.getComposerDraftSnapshot(sourceKey).text).toBe("");
   });
 
   it("lets a pending paste finish and shows it in the restored draft", async () => {
@@ -516,6 +694,177 @@ describe("failed-task recovery attachments", () => {
     expect(harness.removePersistedFile).not.toHaveBeenCalled();
     const reloaded = await relaunch(new Map(disk.files));
     expect(reloaded.drafts[targetKey]?.attachments.map((entry) => entry.id)).toEqual(expected);
+    expect(reloaded.drafts[sourceKey]).toBeUndefined();
+  });
+});
+
+describe("failed-task recovery and other draft writers", () => {
+  async function recoverWhile(
+    message: QueuedThreadMessage,
+    write: () => Promise<unknown>,
+  ): Promise<void> {
+    const staged = pauseNextStagedWrite();
+    const recovering = recoverFailedThreadDraft(message);
+    await staged.reached;
+    // Queued behind the recovery's move, with its change already published.
+    const writing = write();
+    staged.resume();
+    expect(await recovering).toBe(true);
+    await writing;
+  }
+
+  async function expectRecoveredAfterRestart(message: QueuedThreadMessage) {
+    const { sourceKey, targetKey } = keysOf(message);
+    const reloaded = await relaunch(new Map(disk.files));
+    expect(reloaded.drafts[targetKey]?.text).toBe(`${message.text}\n\nFollow-up`);
+    expect(reloaded.drafts[sourceKey]).toBeUndefined();
+    return reloaded;
+  }
+
+  it("keeps the recovery when a share merge saves right after it", async () => {
+    const message = failedMessage("then-share");
+    const { sourceKey, targetKey } = keysOf(message);
+    await seed({
+      [targetKey]: { text: message.text, attachments: [] },
+      [sourceKey]: { text: "Follow-up", attachments: [] },
+    });
+    await recoverWhile(message, () =>
+      composerDrafts.mergeComposerDraftContent("environment-1:other", {
+        text: "Shared text",
+        attachments: [],
+        sourceShareId: "share-1",
+      }),
+    );
+    const reloaded = await expectRecoveredAfterRestart(message);
+    expect(reloaded.drafts["environment-1:other"]?.text).toBe("Shared text");
+    expect(reloaded.drafts["environment-1:other"]?.importedShareIds).toEqual(["share-1"]);
+  });
+
+  it("keeps the recovery when undoing a share merge saves right after it", async () => {
+    const message = failedMessage("then-undo");
+    const { sourceKey, targetKey } = keysOf(message);
+    await seed({
+      [targetKey]: { text: message.text, attachments: [] },
+      [sourceKey]: { text: "Follow-up", attachments: [] },
+    });
+    const snapshot = composerDrafts.getComposerDraftSnapshot("environment-1:other");
+    await composerDrafts.mergeComposerDraftContent("environment-1:other", {
+      text: "Shared text",
+      attachments: [],
+    });
+    const merged = composerDrafts.getComposerDraftSnapshot("environment-1:other");
+    await recoverWhile(message, () =>
+      composerDrafts.undoComposerDraftMerge("environment-1:other", snapshot, merged),
+    );
+    const reloaded = await expectRecoveredAfterRestart(message);
+    expect(reloaded.drafts["environment-1:other"]).toBeUndefined();
+  });
+
+  it("keeps the recovery when another environment's drafts are cleared right after it", async () => {
+    const message = failedMessage("then-clear");
+    const { sourceKey, targetKey } = keysOf(message);
+    await seed({
+      [targetKey]: { text: message.text, attachments: [] },
+      [sourceKey]: { text: "Follow-up", attachments: [] },
+      "environment-2:thread": { text: "Other machine", attachments: [] },
+    });
+    await recoverWhile(message, () =>
+      composerDrafts.clearComposerDraftsEnvironment(EnvironmentId.make("environment-2")),
+    );
+    const reloaded = await expectRecoveredAfterRestart(message);
+    expect(reloaded.drafts["environment-2:thread"]).toBeUndefined();
+  });
+});
+
+describe("failed-task recovery after the restored draft is sent or discarded", () => {
+  async function recoverWithQueuedPaste(message: QueuedThreadMessage) {
+    const { sourceKey, targetKey } = keysOf(message);
+    await seed({
+      [targetKey]: { text: message.text, attachments: [] },
+      [sourceKey]: { text: "Follow-up", attachments: [] },
+    });
+    await recoverFailedThreadDraft(message);
+    const paste = startComposerDraftOperation(sourceKey);
+    const staged = pauseNextStagedWrite();
+    // A paste lands in the hidden composer; its move into the restored draft is staging.
+    composerDrafts.appendComposerDraftAttachments(sourceKey, [fileAttachment("late-file")], {
+      appendReference: true,
+    });
+    await staged.reached;
+    return { paste, resume: staged.resume };
+  }
+
+  async function expectNothingRecreated(message: QueuedThreadMessage) {
+    const { sourceKey, targetKey } = keysOf(message);
+    const restored = composerDrafts.getComposerDraftSnapshot(targetKey);
+    expect(restored.text).toBe("");
+    expect(restored.attachments).toEqual([]);
+    expect(composerDrafts.getComposerDraftSnapshot(sourceKey)).toMatchObject({
+      text: "",
+      attachments: [],
+    });
+    const reloaded = await relaunch(new Map(disk.files), { drain: true });
+    expect(reloaded.drafts[targetKey]?.text ?? "").toBe("");
+    expect(reloaded.drafts[targetKey]?.attachments ?? []).toEqual([]);
+    expect(reloaded.drafts[sourceKey]).toBeUndefined();
+    expect(reloaded.handoffs).toEqual({});
+    return reloaded;
+  }
+
+  it("does not refill a sent draft that keeps its fresh-session setting", async () => {
+    const message = failedMessage("send-during-forward");
+    const { targetKey } = keysOf(message);
+    const { paste, resume } = await recoverWithQueuedPaste(message);
+    composerDrafts.setFreshSessionPending(targetKey, true);
+    composerDrafts.clearComposerDraftContent(targetKey, { deferAttachmentCleanup: true });
+    resume();
+    await composerDrafts.flushComposerDrafts();
+    expect(paste.signal.aborted).toBe(true);
+    const reloaded = await expectNothingRecreated(message);
+    expect(reloaded.drafts[targetKey]?.freshContext).toBe(true);
+  });
+
+  it("does not recreate a discarded draft", async () => {
+    const message = failedMessage("discard-during-forward");
+    const { targetKey } = keysOf(message);
+    const { paste, resume } = await recoverWithQueuedPaste(message);
+    composerDrafts.clearComposerDraft(targetKey);
+    resume();
+    await composerDrafts.flushComposerDrafts();
+    expect(paste.signal.aborted).toBe(true);
+    const reloaded = await expectNothingRecreated(message);
+    expect(reloaded.drafts[targetKey]).toBeUndefined();
+  });
+
+  it("moves a late file saved to the hidden composer after its move failed and the app died", async () => {
+    const message = failedMessage("late-file-restart");
+    const { sourceKey, targetKey } = keysOf(message);
+    await seed({
+      [targetKey]: { text: message.text, attachments: [] },
+      [sourceKey]: { text: "Follow-up", attachments: [] },
+    });
+    await recoverFailedThreadDraft(message);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const move = vi.spyOn(disk.File.prototype, "moveSync").mockImplementationOnce(() => {
+      throw new Error("rename failed");
+    });
+    try {
+      composerDrafts.appendComposerDraftAttachments(sourceKey, [fileAttachment("late-file")], {
+        appendReference: true,
+      });
+      await composerDrafts.flushComposerDrafts();
+    } finally {
+      move.mockRestore();
+      warn.mockRestore();
+    }
+    // The move failed, so the file is saved in the hidden composer, which only the handoff reaches.
+    const killed = new Map(disk.files);
+    expect(decode(killed.get(DRAFTS_URI))[sourceKey]?.attachments.map((file) => file.id)).toEqual([
+      "late-file",
+    ]);
+    const reloaded = await relaunch(killed, { drain: true });
+    expect(reloaded.drafts[targetKey]?.attachments.map((file) => file.id)).toEqual(["late-file"]);
+    expect(reloaded.drafts[targetKey]?.text).toContain("t3-context://v1/file/late-file");
     expect(reloaded.drafts[sourceKey]).toBeUndefined();
   });
 });
