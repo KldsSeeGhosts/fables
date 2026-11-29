@@ -1576,8 +1576,9 @@ function isAutoKeptDuetSource(tab: LayoutTab): boolean {
 }
 
 /**
- * Duet's ordinary navigation: content already in a tab takes focus, anything else shows in the
- * pane's passive tab, and no kept tab is created or overwritten. A page keeps its saved href.
+ * Duet's one view per pane, for navigation and for every same-pane open: content already in a tab
+ * takes focus, anything else (a launcher too) shows in the pane's passive tab, and no kept tab is
+ * created or overwritten. A page keeps its saved href.
  */
 export function replaceFocusedLayoutContent(
   state: LayoutState,
@@ -1590,7 +1591,16 @@ export function replaceFocusedLayoutContent(
       existing.tab.id,
     );
   }
-  return showLayoutContent(state, content);
+  if (content.kind !== "launcher") return showLayoutContent(state, content);
+  const anchor = selectLayoutOpenAnchor(state);
+  if (!anchor) return openLayoutTab(state, content);
+  if (anchor.tab.content.kind === "launcher" || isLayoutGhostTab(anchor.tab)) {
+    return focusLayoutTab(
+      replaceLayoutTabContent(state, anchor.tab.id, content, null),
+      anchor.tab.id,
+    );
+  }
+  return placeLayoutGhost(state, anchor.pane.id, anchor.tab.id, content, null);
 }
 
 /**

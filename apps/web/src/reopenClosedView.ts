@@ -124,7 +124,8 @@ export async function reopenClosedView(
   if (view.kind === "chat" || view.kind === "page") {
     const store = useLayoutStore.getState();
     const content = closedTabContent(view);
-    if (findLayoutPane(store.layout, view.paneId))
+    // A Duet pane shows one view, so the view reopens in place instead of as a tab beside it.
+    if (!store.singleViewPanes && findLayoutPane(store.layout, view.paneId))
       store.placeContent(content, { kind: "pane", paneId: view.paneId, index: view.index });
     else store.openTab(content, { placement: "active-pane" });
     return true;

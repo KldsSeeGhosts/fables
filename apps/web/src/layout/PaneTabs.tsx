@@ -1162,18 +1162,16 @@ export function usePaneSiblingTabs(
   const pane = useLayoutStore((state) =>
     paneId === null ? null : (findLayoutPane(state.layout, paneId)?.pane ?? null),
   );
-  // Duet browses through the pane's passive tab, so only kept tabs list beside the title.
-  const passiveHidden = useDuetShell();
+  // Duet headers list no sibling tabs; kept tabs stay in the layout for the standard shell.
+  const duet = useDuetShell();
   return (() => {
-    if (!pane || tabId === null || pane.tabs.length < 2) {
+    if (duet || !pane || tabId === null || pane.tabs.length < 2) {
       return { before: EMPTY_TABS, after: EMPTY_TABS };
     }
     const index = pane.tabs.findIndex((tab) => tab.id === tabId);
     if (index === -1) return { before: EMPTY_TABS, after: EMPTY_TABS };
-    const listed = (tabs: LayoutTab[]) =>
-      passiveHidden ? tabs.filter((tab) => !isLayoutGhostTab(tab)) : tabs;
-    const before = listed(pane.tabs.slice(0, index));
-    const after = listed(pane.tabs.slice(index + 1));
+    const before = pane.tabs.slice(0, index);
+    const after = pane.tabs.slice(index + 1);
     return {
       before: before.length === 0 ? EMPTY_TABS : before,
       after: after.length === 0 ? EMPTY_TABS : after,
@@ -1207,7 +1205,7 @@ export function buildLayoutTabMenuItems(
   );
   const hasSiblings = location.pane.tabs.length > 1;
   const items: ContextMenuItem<LayoutTabMenuId>[] = [
-    ...(isLayoutGhostTab(location.tab)
+    ...(isLayoutGhostTab(location.tab) && !useLayoutStore.getState().singleViewPanes
       ? [{ id: "layout:keep", label: m(msg("Keep open")), icon: "pin" } as const]
       : []),
     {
@@ -1527,7 +1525,10 @@ export function LayoutTabCloseButton({ tabId, title }: { tabId: string; title: s
 export function LayoutNewTabButton({ tabId }: { tabId: string | null }) {
   const gt = useGT();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
+  const duet = useDuetShell();
   const shortcut = shortcutLabelForCommand(keybindings, "tab.new");
+  // A Duet pane shows one view, so there is no same-pane tab to add.
+  if (duet) return null;
   return (
     <Tooltip>
       <TooltipTrigger

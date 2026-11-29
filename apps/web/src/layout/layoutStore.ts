@@ -37,6 +37,7 @@ import {
   showLayoutChatInNewWorkspace,
   openLayoutKeptTab,
   openLayoutTab,
+  replaceFocusedLayoutContent,
   placeLayoutContent,
   placeLayoutTabs,
   pullLayoutPane,
@@ -266,6 +267,11 @@ type LayoutPersistedState = Pick<LayoutStoreState, "layout" | "companionShares">
 
 interface LayoutStoreState {
   layout: LayoutState;
+  /**
+   * Each pane shows one view (the Duet shell, mirrored by the route sync): same-pane opens reuse
+   * it, and keeps and tab cycling do nothing. Saved tabs stay for the standard shell. Session only.
+   */
+  singleViewPanes: boolean;
   /** Transient placement for a new thread route, including launcher replacement; never persist it
    * into saved layout state. */
   newTabRequest: LayoutNewTabTicket | null;
@@ -387,7 +393,8 @@ interface LayoutStoreState {
 
 export const useLayoutStore = create<LayoutStoreState>()(
   persist(
-    (set) => {
+    (set, get) => {
+      const singleView = () => get().singleViewPanes;
       // Focus that leaves a maximized pane's group brings the other panes back.
       const keepMaximized = (layout: LayoutState, maximizedTabId: string | null) =>
         maximizedTabId !== null && isLayoutTabInFocusedGroup(layout, maximizedTabId)
@@ -501,6 +508,7 @@ export const useLayoutStore = create<LayoutStoreState>()(
             const existing = findLayoutTabByContent(layout, { kind: "chat", target });
             return existing ? focusLayoutTab(layout, existing.tab.id) : layout;
           }),
+        singleViewPanes: false,
         newTabRequest: null,
         maximizedTabId: null,
         toggleMaximizedTab: (tabId) =>
@@ -528,14 +536,28 @@ export const useLayoutStore = create<LayoutStoreState>()(
               ? { newTabRequest: null }
               : state,
           ),
-        openTab: (content, options) => apply((layout) => openLayoutTab(layout, content, options)),
-        openKeptTab: (content) => apply((layout) => openLayoutKeptTab(layout, content)),
+        openTab: (content, options) =>
+          apply((layout) =>
+            singleView() && (options?.placement ?? "active-pane") === "active-pane"
+              ? replaceFocusedLayoutContent(layout, content)
+              : openLayoutTab(layout, content, options),
+          ),
+        openKeptTab: (content) =>
+          apply((layout) =>
+            singleView()
+              ? replaceFocusedLayoutContent(layout, content)
+              : openLayoutKeptTab(layout, content),
+          ),
         replaceTabContent: (tabId, content) =>
           apply((layout) => replaceLayoutTabContent(layout, tabId, content)),
-        keepTab: (tabId) => apply((layout) => keepLayoutTab(layout, tabId)),
+        keepTab: (tabId) => {
+          if (!singleView()) apply((layout) => keepLayoutTab(layout, tabId));
+        },
         closeTab: (tabId) => apply((layout) => closeLayoutTab(layout, tabId)),
         closeTabsWhere: (predicate) => apply((layout) => closeLayoutTabsWhere(layout, predicate)),
-        focusAdjacentTab: (delta) => apply((layout) => focusAdjacentLayoutTab(layout, delta)),
+        focusAdjacentTab: (delta) => {
+          if (!singleView()) apply((layout) => focusAdjacentLayoutTab(layout, delta));
+        },
         resizeColumnEdge: (columnId, width, unitWidth, drawnUnitWidth) =>
           apply(
             (layout) =>

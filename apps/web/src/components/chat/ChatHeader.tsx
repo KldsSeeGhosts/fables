@@ -261,8 +261,8 @@ export const ChatHeader = memo(function ChatHeader({
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     if ((event.target as HTMLElement).closest("[data-thread-title-chevron]") !== null) return;
     closeMenu();
-    // A ghost tab is kept first; the next double-click renames.
-    if (ghostShown && layoutTabId !== null) {
+    // A ghost tab is kept first; the next double-click renames. Duet shows no tabs to keep.
+    if (ghostShown && !duet && layoutTabId !== null) {
       useLayoutStore.getState().keepTab(layoutTabId);
       return;
     }
@@ -408,7 +408,6 @@ export const ChatHeader = memo(function ChatHeader({
               threadId={activeThreadId}
               parentThreadLink={parentThreadLink}
               hiddenTerminal={hiddenTerminal}
-              siblingTabs={siblingTabs}
               renamingTitle={renamingTitle}
               onOpenThread={onOpenThread}
               onPointerDown={handleTabPointerDown}
