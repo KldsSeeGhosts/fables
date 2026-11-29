@@ -2132,18 +2132,26 @@ function liveHandoffTarget(
  * Hands `sourceKey`'s input to `targetKey` (or, with `forward`, moves input that arrived since).
  * Commits only if source, target and handoff did not change while staging, else composes again,
  * so disk never holds a cleared source with older text moved, nor a released target recreated.
+ * Resolves false, moving nothing, when the target was sent or discarded after the call.
  */
 export async function transferComposerDraftContent(
   sourceKey: string,
   targetKey: string,
   options?: { readonly forward?: boolean },
-): Promise<void> {
+): Promise<boolean> {
+  // Send and discard mark a reset; before the handoff exists nothing else stops a retry refilling it.
+  const targetReset = getComposerDraftResetGeneration(targetKey);
   ensureComposerDraftsLoaded();
   if (loadPromise !== null) {
     await loadPromise;
   }
+  let cancelled = false;
   const moved = await persistenceQueue.run(async () => {
     for (;;) {
+      if (getComposerDraftResetGeneration(targetKey) !== targetReset) {
+        cancelled = true;
+        return null;
+      }
       const current = appAtomRegistry.get(composerDraftsAtom);
       const handoffs = appAtomRegistry.get(composerDraftHandoffsAtom);
       const source = current[sourceKey];
@@ -2192,10 +2200,42 @@ export async function transferComposerDraftContent(
       return source?.attachments ?? [];
     }
   });
-  if (moved === null) return;
+  if (moved === null) return !cancelled;
   // The staged file captured other drafts as they were; persist any edits made to them meanwhile.
   schedulePersistComposerState();
   scheduleUnusedComposerAttachmentCleanup(moved);
+  return true;
+}
+
+function handedOffSourcesWithInput(targetKey: string): string[] {
+  const drafts = appAtomRegistry.get(composerDraftsAtom);
+  const handoffs = appAtomRegistry.get(composerDraftHandoffsAtom);
+  return Object.keys(handoffs).filter(
+    (sourceKey) =>
+      liveHandoffTarget(drafts, handoffs, sourceKey) === targetKey &&
+      hasTransferableContent(drafts[sourceKey]),
+  );
+}
+
+/** True while input handed to `targetKey`, such as a late paste, still waits in its source. */
+export function composerDraftAwaitsHandedOffInput(targetKey: string): boolean {
+  return handedOffSourcesWithInput(targetKey).length > 0;
+}
+
+/**
+ * Moves every input still waiting for `targetKey` into it, so a send includes it instead of the
+ * send's release dropping it. Rejects, leaving the input in its source, when a move fails.
+ */
+export async function settleComposerDraftHandoffInput(targetKey: string): Promise<void> {
+  for (
+    let sources = handedOffSourcesWithInput(targetKey);
+    sources.length > 0;
+    sources = handedOffSourcesWithInput(targetKey)
+  ) {
+    for (const sourceKey of sources) {
+      if (!(await transferComposerDraftContent(sourceKey, targetKey, { forward: true }))) return;
+    }
+  }
 }
 
 const forwardsInFlight = new Set<string>();

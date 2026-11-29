@@ -148,6 +148,7 @@ import { acknowledgeComposerNativeEvent } from "../native/composerEditorRevision
 import { appAtomRegistry } from "./atom-registry";
 import { startComposerDraftOperation } from "./composerDraftOperations";
 import { recoverFailedThreadDraft } from "./recover-failed-thread-draft";
+import { threadOutboxManager } from "./thread-outbox";
 import type { QueuedThreadMessage } from "./thread-outbox-model";
 import * as composerDrafts from "./use-composer-drafts";
 
@@ -866,5 +867,68 @@ describe("failed-task recovery after the restored draft is sent or discarded", (
     expect(reloaded.drafts[targetKey]?.attachments.map((file) => file.id)).toEqual(["late-file"]);
     expect(reloaded.drafts[targetKey]?.text).toContain("t3-context://v1/file/late-file");
     expect(reloaded.drafts[sourceKey]).toBeUndefined();
+  });
+});
+
+describe("failed-task recovery when the restored draft is sent or discarded early", () => {
+  it("waits for a paste still moving from the failed screen and sends it with the task", async () => {
+    const message = failedMessage("send-waits-for-forward");
+    const { sourceKey, targetKey } = keysOf(message);
+    await seed({
+      [targetKey]: { text: message.text, attachments: [] },
+      [sourceKey]: { text: "Follow-up", attachments: [] },
+    });
+    await recoverFailedThreadDraft(message);
+    const file = fileAttachment("late-sent");
+    const staged = pauseNextStagedWrite();
+    composerDrafts.appendComposerDraftAttachments(sourceKey, [file], { appendReference: true });
+    await staged.reached;
+    // Send is tapped while the paste's move into the restored draft is still staging.
+    expect(composerDrafts.composerDraftAwaitsHandedOffInput(targetKey)).toBe(true);
+    let settled = false;
+    const settling = composerDrafts
+      .settleComposerDraftHandoffInput(targetKey)
+      .then(() => (settled = true));
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    staged.resume();
+    await settling;
+    const sent = composerDrafts.getComposerDraftSnapshot(targetKey);
+    expect(sent.attachments).toEqual([file]);
+    expect(composerDrafts.composerDraftAwaitsHandedOffInput(targetKey)).toBe(false);
+    // The outbox owns the sent file, so the send's cleanup keeps it.
+    await threadOutboxManager.enqueue({
+      ...failedMessage("sent-task"),
+      attachments: sent.attachments,
+    });
+    composerDrafts.clearComposerDraftContent(targetKey, { deferAttachmentCleanup: true });
+    await composerDrafts.releaseUnusedComposerAttachmentFiles(sent.attachments);
+    expect(harness.removePersistedFile).not.toHaveBeenCalled();
+    const reloaded = await relaunch(new Map(disk.files));
+    expect(reloaded.drafts[sourceKey]).toBeUndefined();
+    expect(reloaded.handoffs).toEqual({});
+  });
+
+  it("does not recreate a restored draft discarded while the first move stages", async () => {
+    const message = failedMessage("discard-initial");
+    const { sourceKey, targetKey } = keysOf(message);
+    await seed({
+      [targetKey]: { text: message.text, attachments: [] },
+      [sourceKey]: { text: "Follow-up", attachments: [] },
+    });
+    const staged = pauseNextStagedWrite();
+    const recovering = recoverFailedThreadDraft(message);
+    await staged.reached;
+    composerDrafts.clearComposerDraft(targetKey);
+    staged.resume();
+    // Nothing to open: the screen stays and keeps its own edits.
+    expect(await recovering).toBe(false);
+    await composerDrafts.flushComposerDrafts();
+    expect(composerDrafts.getComposerDraftSnapshot(targetKey).text).toBe("");
+    expect(composerDrafts.getComposerDraftSnapshot(sourceKey).text).toBe("Follow-up");
+    const reloaded = await relaunch(new Map(disk.files));
+    expect(reloaded.drafts[targetKey]).toBeUndefined();
+    expect(reloaded.drafts[sourceKey]?.text).toBe("Follow-up");
+    expect(reloaded.handoffs).toEqual({});
   });
 });

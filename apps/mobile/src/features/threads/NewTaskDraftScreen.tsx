@@ -61,7 +61,9 @@ import { makeTurnCommandMetadata } from "../../lib/commandMetadata";
 
 import {
   clearComposerDraftContent,
+  composerDraftAwaitsHandedOffInput,
   getComposerDraftSnapshot,
+  settleComposerDraftHandoffInput,
   updateComposerDraftSettings,
   scheduleUnusedComposerAttachmentCleanup,
 } from "../../state/use-composer-drafts";
@@ -626,6 +628,19 @@ export function NewTaskDraftScreen(props: {
       !readEnvironmentScope(selectedProject.environmentId, AuthOrchestrationOperateScope)
     ) {
       return null;
+    }
+    // A restored draft may still be receiving a paste from the failed task's screen; send it too.
+    if (composerDraftAwaitsHandedOffInput(draftKey)) {
+      flow.setSubmitting(true);
+      const settled = await settlePromise(() => settleComposerDraftHandoffInput(draftKey));
+      flow.setSubmitting(false);
+      if (AsyncResult.isFailure(settled)) {
+        Dialog.alert(
+          gt("Could not restore draft"),
+          errorDisplayMessage(squashAtomCommandFailure(settled), m) ?? gt("Try again."),
+        );
+        return null;
+      }
     }
     const draft = getComposerDraftSnapshot(draftKey);
     if (appAtomRegistry.get(composerContextImportsAtom)[draftKey]) return null;
