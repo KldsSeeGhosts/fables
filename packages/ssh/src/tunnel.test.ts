@@ -135,7 +135,7 @@ const serve = (tries) => {
     }, ${publishDelayMs});
   });
 };
-serve(40);
+serve(0);
 `;
 
 // The launch's POSIX bootstrap without the account login shell around it, so the
@@ -158,12 +158,34 @@ const localRemoteShellLayer = (home: string) =>
           launches++ === 0
             ? ""
             : 'i=0; while [ ! -s "$HOME/servers" ] && [ "$i" -lt 200 ]; do sleep 0.05; i=$((i+1)); done; ';
+        const stdin = command.options.stdin;
+        const fastStdin =
+          typeof stdin === "object" &&
+          stdin !== null &&
+          "stream" in stdin &&
+          Stream.isStream(stdin.stream)
+            ? {
+                ...stdin,
+                stream: Stream.encodeText(
+                  stdin.stream.pipe(
+                    Stream.decodeText(),
+                    Stream.map((script) =>
+                      script.replace(
+                        /RECORD_DEADLINE=\$\(\(\$\(date \+%s\) \+ \d+\)\)/u,
+                        "RECORD_DEADLINE=$(($(date +%s) + 1))",
+                      ),
+                    ),
+                  ),
+                ),
+              }
+            : stdin;
         return spawner.spawn(
           ChildProcess.make(
             "sh",
             ["-c", `${gate}exec sh -s -- "$1"`, "sh", launchStateKey(command) ?? ""],
             {
               ...command.options,
+              stdin: fastStdin,
               env: { ...command.options.env, HOME: home },
               // Like an SSH session ending, the shell's exit leaves its nohup'd server running.
               detached: false,
@@ -1292,7 +1314,7 @@ describe("ssh tunnel scripts", () => {
 
   it.live("concurrent launches on one remote home record the server that owns it", () =>
     // The second row's server never publishes server-runtime.json.
-    Effect.forEach([1_500, null, "wrapper"] as const, (variant) =>
+    Effect.forEach([250, null, "wrapper"] as const, (variant) =>
       Effect.gen(function* () {
         const publishDelayMs = variant === "wrapper" ? 0 : variant;
         const fs = yield* FileSystem.FileSystem;
