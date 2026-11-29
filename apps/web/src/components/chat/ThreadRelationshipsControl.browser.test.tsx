@@ -20,6 +20,12 @@ const state = vi.hoisted(() => ({
   scratchRows: [] as unknown[],
   environments: {} as Record<string, unknown>,
   nowMinute: null as string | null,
+  canOperate: true,
+}));
+
+vi.mock(import("../../state/session"), async (original) => ({
+  ...(await original()),
+  useEnvironmentScope: (() => state.canOperate) as never,
 }));
 
 vi.mock(import("../../hooks/useNowMinute"), async (original) => {
@@ -108,6 +114,7 @@ const environmentId = EnvironmentId.make("environment");
 const threadId = ThreadId.make("fork");
 
 function setup() {
+  localStorage.clear();
   useRightPanelStore.setState(useRightPanelStore.getInitialState());
   state.commandSucceeds = false;
   state.relatedShells = [];
@@ -119,6 +126,7 @@ function setup() {
   state.scratchRows = [];
   state.environments = {};
   state.nowMinute = null;
+  state.canOperate = true;
   state.projection = {
     thread: {
       id: threadId,
@@ -700,8 +708,8 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
       label: "Remote VM",
     },
   });
-  state.captain = { primaryThreadId: captainThreadId };
-  state.projection = {
+  state.captain = { id: "duet", primaryThreadId: captainThreadId };
+  const captainProjection = {
     ...projection,
     thread: {
       ...projection.thread,
@@ -716,6 +724,15 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
     subagents: [
       remoteTask("waiting-old", "Old question", "waiting", "2026-11-20T08:00:00.000Z", null),
       remoteTask("working-old", "Old active Solo", "running", "2026-11-19T08:00:00.000Z", null),
+      ...Array.from({ length: 7 }, (_, index) =>
+        remoteTask(
+          `working-${index}`,
+          `Working ${index}`,
+          "running",
+          "2026-11-24T08:00:00.000Z",
+          null,
+        ),
+      ),
       remoteTask(
         "finished-newest",
         "Newest success",
@@ -758,22 +775,63 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
         "2026-11-22T10:00:00.000Z",
         "2026-11-23T10:30:00.000Z",
       ),
+      remoteTask(
+        "finished-stale-failure",
+        "Stale failure",
+        "failed",
+        "2026-11-22T10:00:00.000Z",
+        "2026-11-23T10:30:00.000Z",
+      ),
     ],
   };
-  await using screen = await render(
+  state.projection = captainProjection;
+  const renderPanel = (targetEnvironment = environmentId) => (
     <ThreadRelationshipsPanel
-      environmentId={environmentId}
+      environmentId={targetEnvironment}
       threadId={captainThreadId}
       showLineage
       showSideChats={false}
-    />,
+    />
   );
+  localStorage.setItem("t3code:duet-lineage-finished-expanded", JSON.stringify(true));
+  await using screen = await render(renderPanel());
 
   await expect.element(screen.getByText("Needs you", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("Working", { exact: true }).first()).toBeVisible();
-  await expect.element(screen.getByText("Recently finished", { exact: true })).toBeVisible();
+  const finishedToggle = screen.getByRole("button", { name: /4 finished/ });
+  await expect.element(finishedToggle).toHaveAttribute("aria-expanded", "false");
+  expect(finishedToggle.element().textContent).toContain("latest 1h ago");
   await expect.element(screen.getByRole("button", { name: /Old question/ })).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: /Old active Solo/ }))
+    .not.toBeInTheDocument();
+  await expect.element(screen.getByRole("button", { name: "Show 2 more" })).toBeVisible();
+  state.projection = {
+    ...captainProjection,
+    subagents: captainProjection.subagents.map((task) =>
+      task.id === "working-old" ? { ...task, status: "waiting" } : task,
+    ),
+  };
+  await screen.rerender(renderPanel());
   await expect.element(screen.getByRole("button", { name: /Old active Solo/ })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Show 1 more" })).not.toBeInTheDocument();
+  // Collapsed, the failure stays in view and the other outcomes fold away.
+  await expect.element(screen.getByRole("button", { name: /Middle failure/ })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: /Stale failure/ })).toBeVisible();
+  await expect.element(screen.getByText("Newest success", { exact: true })).not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("button", { name: "View Solo history" }))
+    .not.toBeInTheDocument();
+
+  await finishedToggle.click();
+  await expect.element(finishedToggle).toHaveAttribute("aria-expanded", "true");
+  expect(JSON.parse(localStorage.getItem("t3code:duet-lineage-finished-expanded")!)).toEqual([
+    JSON.stringify([environmentId, "duet"]),
+  ]);
+  await screen.rerender(renderPanel(EnvironmentId.make("other-environment")));
+  await expect.element(finishedToggle).toHaveAttribute("aria-expanded", "false");
+  await screen.rerender(renderPanel());
+  await expect.element(finishedToggle).toHaveAttribute("aria-expanded", "true");
   expect(screen.getByRole("button", { name: /Newest success/ }).element().textContent).toContain(
     "1h ago",
   );
@@ -784,14 +842,15 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
     "Stopped",
   );
 
-  const section = screen.getByText("Recently finished", { exact: true }).element().parentElement!;
+  const section = finishedToggle.element().parentElement!;
   const outcomeTitles = [...section.querySelectorAll("li button")].map(
     (button) => button.textContent ?? "",
   );
-  expect(outcomeTitles).toHaveLength(3);
+  expect(outcomeTitles).toHaveLength(4);
   expect(outcomeTitles[0]).toContain("Newest success");
   expect(outcomeTitles[1]).toContain("Middle failure");
   expect(outcomeTitles[2]).toContain("Oldest kept stop");
+  expect(outcomeTitles[3]).toContain("Stale failure");
   await expect.element(screen.getByText("Capped success", { exact: true })).not.toBeInTheDocument();
   await expect
     .element(screen.getByText("Incomplete outcome", { exact: true }))
@@ -801,7 +860,11 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
     .element(screen.getByText("Previous agents", { exact: true }))
     .not.toBeInTheDocument();
 
-  await screen.getByRole("button", { name: "View Solo history" }).click();
+  await expect
+    .element(screen.getByRole("button", { name: "View Solo history" }))
+    .not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "Lineage actions" }).click();
+  await screen.getByRole("menuitem", { name: "View Solo history" }).click();
   expect(state.openCaptainTasks).toHaveBeenCalledWith(
     { environmentId, threadId: captainThreadId },
     "all",
@@ -816,7 +879,7 @@ it("uses an already connected remote child shell for live approval state", async
   const captainThreadId = ThreadId.make("captain:duet:0");
   const childThreadId = ThreadId.make("remote-child");
   const at = (iso: string) => DateTime.makeUnsafe(iso);
-  state.captain = { primaryThreadId: captainThreadId };
+  state.captain = { id: "duet", primaryThreadId: captainThreadId };
   state.projection = {
     ...projection,
     thread: {
@@ -894,38 +957,50 @@ it("uses an already connected remote child shell for live approval state", async
   expect(rowText).not.toContain("Failed");
 });
 
-it("keeps Solo history available in an empty current Duet lineage", async () => {
-  setup();
-  const projection = makeThreadProjectionFixture();
-  const captainThreadId = ThreadId.make("captain:duet:0");
-  state.captain = { primaryThreadId: captainThreadId };
-  state.projection = {
-    ...projection,
-    thread: {
-      ...projection.thread,
-      id: captainThreadId,
-      lineage: {
-        rootThreadId: captainThreadId,
-        parentThreadId: null,
-        relationshipToParent: null,
+it.each([false, true])(
+  "keeps remote Duet history available with relay = %s and no operate grant",
+  async (relayManaged) => {
+    setup();
+    const projection = makeThreadProjectionFixture();
+    const captainThreadId = ThreadId.make("captain:duet:0");
+    const remoteEnvironmentId = EnvironmentId.make("remote");
+    state.environments = { [remoteEnvironmentId]: { label: "Remote", relayManaged } };
+    state.canOperate = false;
+    state.captain = { id: "duet", primaryThreadId: captainThreadId };
+    state.projection = {
+      ...projection,
+      thread: {
+        ...projection.thread,
+        id: captainThreadId,
+        lineage: {
+          rootThreadId: captainThreadId,
+          parentThreadId: null,
+          relationshipToParent: null,
+        },
       },
-    },
-    subagents: [],
-  };
-  await using screen = await render(
-    <ThreadRelationshipsPanel
-      environmentId={environmentId}
-      threadId={captainThreadId}
-      showLineage
-      showSideChats={false}
-    />,
-  );
-  await screen.getByRole("button", { name: "View Solo history" }).click();
-  expect(state.openCaptainTasks).toHaveBeenCalledWith(
-    { environmentId, threadId: captainThreadId },
-    "all",
-  );
-});
+      subagents: [],
+      providerSessions: [{ id: "session", status: "ready" }],
+    };
+    await using screen = await render(
+      <ThreadRelationshipsPanel
+        environmentId={remoteEnvironmentId}
+        threadId={captainThreadId}
+        showLineage
+        showSideChats={false}
+      />,
+    );
+    // With nothing finished, history lives in the Lineage menu.
+    await screen.getByRole("button", { name: "Lineage actions" }).click();
+    await expect
+      .element(screen.getByRole("menuitem", { name: "Disconnect agent session" }))
+      .not.toBeInTheDocument();
+    await screen.getByRole("menuitem", { name: "View Solo history" }).click();
+    expect(state.openCaptainTasks).toHaveBeenCalledWith(
+      { environmentId: remoteEnvironmentId, threadId: captainThreadId },
+      "all",
+    );
+  },
+);
 
 function scratchRow(input: {
   readonly id: string;
@@ -971,7 +1046,7 @@ function setupDuetConversation() {
   setup();
   const projection = makeThreadProjectionFixture();
   const captainThreadId = ThreadId.make("captain:duet:0");
-  state.captain = { primaryThreadId: captainThreadId };
+  state.captain = { id: "duet", primaryThreadId: captainThreadId };
   state.projection = {
     ...projection,
     thread: {
@@ -1020,8 +1095,8 @@ it("shows accepted linked Scratch work with its destination and live status, and
     .element(screen.getByRole("button", { name: "Draft the notes, Mac Studio, Done" }))
     .toBeVisible();
   expect(document.body.textContent).not.toContain("Last confirmed");
-  // Solo history stays where it was for the Duet.
-  await expect.element(screen.getByRole("button", { name: "View Solo history" })).toBeVisible();
+  // Solo history stays reachable from the Lineage menu for the Duet.
+  await expect.element(screen.getByRole("button", { name: "Lineage actions" })).toBeVisible();
 
   await working.click();
   expect(screen.router?.state.location.pathname).toBe("/studio/scratch-a");

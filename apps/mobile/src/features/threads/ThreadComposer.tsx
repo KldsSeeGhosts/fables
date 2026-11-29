@@ -44,6 +44,7 @@ import { themeColorWithAlpha } from "../../lib/mobileTheme";
 import { armAgentAwarenessLiveActivityForLocalWork } from "../agent-awareness/remoteRegistration";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import {
+  endComposerDraftEditorSession,
   getComposerDraftSnapshot,
   setComposerDraftText,
   composerContextImportsAtom,
@@ -513,6 +514,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   // A pending sheet presentation or focus restore has no composer left to act on.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- disposes the pending settings sheet presentation and focus restore on unmount
   useEffect(() => () => disposeSettingsSheetPresentation(), []);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- an unmounted or switched editor sends no more native input, so a recovered draft's handoff session ends
+  useEffect(() => () => endComposerDraftEditorSession(composerDraftKey), [composerDraftKey]);
 
   const onPressPreview = (source: FilePreviewSource) => {
     wasExpandedBeforePreviewRef.current = isFocused;

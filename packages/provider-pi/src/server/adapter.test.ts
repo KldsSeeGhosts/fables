@@ -5594,7 +5594,22 @@ describe("PiAdapterV2", () => {
           requestId: event.turnItem.requestId,
           answers: { [id]: answer },
         });
-        assert.equal((yield* fake.takeRequest("extension_ui_response"))["value"], answer);
+        const response = yield* fake.takeRequest("extension_ui_response");
+        if (id === "ui-custom") {
+          assert.equal(response["value"], dialog.options.at(-1));
+          yield* fake.emit({
+            type: "extension_ui_request",
+            method: "input",
+            id: "ui-custom-input",
+            title: `${dialog.title}\n\n${dialog.options.slice(0, -1).join("\n")}\n\nType your answer:`,
+            placeholder: "",
+          });
+          const followUp = yield* fake.takeRequest("extension_ui_response");
+          assert.equal(followUp["id"], "ui-custom-input");
+          assert.equal(followUp["value"], answer);
+        } else {
+          assert.equal(response["value"], answer);
+        }
       }
       yield* fake.emit({
         type: "tool_execution_end",

@@ -21,6 +21,7 @@ import { useProjects } from "../../state/entities";
 import { randomUUID } from "../../lib/utils";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { EnvironmentLifetimeNote } from "../EnvironmentLifetimeBadge";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -253,6 +254,14 @@ export function CaptainEditorDialog({
                       ))}
                     </SelectPopup>
                   </Select>
+                  <EnvironmentLifetimeNote environmentId={environmentId} />
+                </div>
+              ) : captain === undefined ? (
+                <div className="grid gap-1.5">
+                  <div className="text-label">
+                    {gt("Run on: {environment}", { environment: destination.label })}
+                  </div>
+                  <EnvironmentLifetimeNote environmentId={environmentId} />
                 </div>
               ) : null}
               <div className="flex items-start gap-3">
