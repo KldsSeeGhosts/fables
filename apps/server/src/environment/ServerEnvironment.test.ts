@@ -172,13 +172,17 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("ServerEnvironmen
       }),
   );
 
-  it.effect("reports boot-service, desktop-app, and standalone execution lifetimes", () =>
+  it.effect("reports the server's launch lifetime regardless of how a client connects", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const baseDir = yield* fs.makeTempDirectoryScoped();
       const config = yield* makeServerConfig(baseDir);
       yield* fs.makeDirectory(config.stateDir, { recursive: true });
-      const read = (overrides: Partial<ServerConfig.ServerConfig["Service"]>, managed: boolean) =>
+      const read = (
+        overrides: Partial<ServerConfig.ServerConfig["Service"]>,
+        managed: boolean,
+        sshManaged = false,
+      ) =>
         Effect.gen(function* () {
           const environment = yield* ServerEnvironment.ServerEnvironment;
           return yield* environment.getDescriptor;
@@ -189,17 +193,17 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("ServerEnvironmen
               Layer.provide(ServerConfig.layer({ ...config, ...overrides })),
             ),
           ),
-          Effect.provideService(
-            HostProcess.Environment,
-            managed
+          Effect.provideService(HostProcess.Environment, {
+            ...(sshManaged ? { T3CODE_SSH_MANAGED: "1" } : {}),
+            ...(managed
               ? {
                   [SERVICE_LAUNCHER_CONTEXT_ENV]: JSON.stringify({
                     protocol: 4,
                     childVersion: packageJson.version,
                   }),
                 }
-              : {},
-          ),
+              : {}),
+          }),
           Effect.provideService(ServiceLauncherHostProcess, {
             connected: managed,
             send: () => false,
@@ -209,11 +213,12 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("ServerEnvironmen
         );
 
       expect((yield* read({}, false)).executionLifetime).toBe("standalone");
+      expect((yield* read({}, false, true)).executionLifetime).toBe("ssh-client");
       expect(
         (yield* read({ mode: "desktop", desktopBootstrapToken: "bootstrap" }, false))
           .executionLifetime,
       ).toBe("desktop-app");
-      expect((yield* read({}, true)).executionLifetime).toBe("boot-service");
+      expect((yield* read({}, true, true)).executionLifetime).toBe("boot-service");
     }),
   );
   it.effect("names the environment and its machine from the overrides", () =>

@@ -188,6 +188,7 @@ export const make = Effect.gen(function* () {
   const serverConfig = yield* ServerConfig.ServerConfig;
   const secrets = yield* ServerSecretStore.ServerSecretStore;
   const identity = yield* ServerEnvironmentIdentity;
+  const hostEnvironment = yield* HostProcess.Environment;
   const hostPlatform = yield* HostProcess.Platform;
   const hostArchitecture = yield* HostProcess.Architecture;
   const hostLibc = hostPlatform === "linux" ? yield* HostProcess.LinuxLibc : undefined;
@@ -217,7 +218,9 @@ export const make = Effect.gen(function* () {
       ? "boot-service"
       : desktopLaunched
         ? "desktop-app"
-        : "standalone",
+        : hostEnvironment.T3CODE_SSH_MANAGED === "1"
+          ? "ssh-client"
+          : "standalone",
     platform: {
       os: platformOs(hostPlatform),
       arch: platformArch(hostArchitecture),
