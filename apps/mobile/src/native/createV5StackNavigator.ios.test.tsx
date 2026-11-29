@@ -87,7 +87,7 @@ const thread = { key: "thread", name: "Thread" };
 
 function fire(
   key: string,
-  event: "onWillAppear" | "onWillDisappear" | "onDidDisappear" | "onDismiss",
+  event: "onWillAppear" | "onWillDisappear" | "onDidAppear" | "onDidDisappear" | "onDismiss",
 ) {
   const handler = screens.get(key)?.[event] as (() => void) | undefined;
   if (!handler) throw new Error(`No ${event} for ${key}`);
@@ -230,6 +230,16 @@ it("releases thread route options after popped routes leave a retained tab", () 
     }
     expect(latest.slot?.byRoute.size).toBe(5);
 
+    const top = threadKeys[4]!;
+    const previous = threadKeys[3]!;
+    fire(top, "onWillDisappear");
+    fire(previous, "onWillAppear");
+    expect(latest.slot?.byRoute.size).toBe(5);
+    fire(top, "onWillAppear");
+    fire(top, "onDidAppear");
+    expect(latest.slot?.byRoute.size).toBe(5);
+    expect(navigation.dispatch).not.toHaveBeenCalled();
+
     for (const key of threadKeys.toReversed()) {
       routes = routes.filter((route) => route.key !== key);
       state = makeState(routes);
@@ -240,6 +250,13 @@ it("releases thread route options after popped routes leave a retained tab", () 
       expect(latest.slot?.byRoute.has(key)).toBe(false);
     }
     expect(latest.slot?.byRoute.size).toBe(0);
+
+    routes = [home, { key: top, name: "Thread" }];
+    state = makeState(routes);
+    descriptors = descriptorsFor(routes);
+    render();
+    fire(top, "onDismiss");
+    expect(latest.slot?.byRoute.get(top)).toMatchObject({ title: top });
   } finally {
     act(() => root.unmount());
     vi.unstubAllGlobals();
