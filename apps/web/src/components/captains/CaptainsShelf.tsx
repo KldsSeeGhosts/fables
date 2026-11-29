@@ -19,6 +19,8 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { parseScopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
+  captainAssignmentAttention,
+  captainAssignmentAttentionKey,
   captainConversationKeys,
   fleetChorusCaptain,
   fleetChorusStateLabel,
@@ -75,6 +77,7 @@ import { captainBriefTabAtom, openCaptainTasks, type CaptainDrawerTab } from "./
 import { CaptainProfileDialogs, useCaptainProfile } from "./CaptainBriefPanel";
 import { CaptainEditorDialog } from "./CaptainEditorDialog";
 import {
+  useCaptainAssignments,
   useCaptainDestinations,
   useCaptainEnvironments,
   useFleetChorus,
@@ -685,13 +688,17 @@ type CaptainShelfRowProps = Parameters<typeof CaptainShelfRow>[0];
 /** A row that reads its Captain's activity itself, so that activity re-renders only this row. */
 function LiveCaptainShelfRow({
   activityKey,
+  remoteAttention,
   ...props
-}: Omit<CaptainShelfRowProps, "attention" | "working" | "activity"> & { activityKey: string }) {
+}: Omit<CaptainShelfRowProps, "attention" | "working" | "activity"> & {
+  activityKey: string;
+  remoteAttention: number;
+}) {
   const live = useCaptainActivity(activityKey);
   return (
     <CaptainShelfRow
       {...props}
-      attention={live?.attention ?? 0}
+      attention={(live?.attention ?? 0) + remoteAttention}
       working={live?.working ?? false}
       activity={live ?? EMPTY_ACTIVITY}
       activityUnknown={live === null}
@@ -699,9 +706,17 @@ function LiveCaptainShelfRow({
   );
 }
 
-function CaptainShelfAttention({ keys, count }: { keys: string; count: number }) {
+function CaptainShelfAttention({
+  keys,
+  waitingKeys,
+  count,
+}: {
+  keys: string;
+  waitingKeys: string;
+  count: number;
+}) {
   const gt = useGT();
-  const attention = count + useCaptainShelfAttention(keys);
+  const attention = count + useCaptainShelfAttention(keys, waitingKeys);
   return attention > 0 ? (
     <DuetLiveCount
       tone="needs-input"
@@ -741,6 +756,8 @@ export function CaptainShelfList({
       activityUnknown?: boolean | undefined;
       /** Set to read this row's activity live instead of from the props above. */
       activityKey?: string | undefined;
+      /** Requests on this Captain's assignments on other machines, which no local shell shows. */
+      remoteAttention?: number | undefined;
     } & CaptainActivity
   >;
   activeThread: ScopedThreadRef | null;
@@ -759,13 +776,25 @@ export function CaptainShelfList({
       (count, row) =>
         count +
         Number(
-          row.activityKey === undefined && row.captain.archivedAt === null && row.attention > 0,
+          row.activityKey === undefined &&
+            row.captain.archivedAt === null &&
+            row.attention + (row.remoteAttention ?? 0) > 0,
         ),
       0,
     );
   const attentionKeys = rows
     .flatMap((row) =>
       row.captain.archivedAt === null && row.activityKey !== undefined && !row.activityUnknown
+        ? [row.activityKey]
+        : [],
+    )
+    .join("\n");
+  const waitingKeys = rows
+    .flatMap((row) =>
+      row.captain.archivedAt === null &&
+      row.activityKey !== undefined &&
+      !row.activityUnknown &&
+      (row.remoteAttention ?? 0) > 0
         ? [row.activityKey]
         : [],
     )
@@ -829,7 +858,7 @@ export function CaptainShelfList({
       <span className="truncate">
         <T>Duets</T>
       </span>
-      <CaptainShelfAttention keys={attentionKeys} count={attention} />
+      <CaptainShelfAttention keys={attentionKeys} waitingKeys={waitingKeys} count={attention} />
     </>
   );
 
@@ -847,6 +876,7 @@ export function CaptainShelfList({
             fleetState,
             activityUnknown,
             activityKey,
+            remoteAttention = 0,
             ...activity
           }) => {
             const key = duetRowKey(environmentId, captain);
@@ -867,14 +897,23 @@ export function CaptainShelfList({
               onOpen,
             };
             return activityKey !== undefined && !activityUnknown ? (
-              <LiveCaptainShelfRow key={key} {...shared} activityKey={activityKey} />
+              <LiveCaptainShelfRow
+                key={key}
+                {...shared}
+                activityKey={activityKey}
+                remoteAttention={remoteAttention}
+              />
             ) : (
               <CaptainShelfRow
                 key={key}
                 {...shared}
-                attention={attention}
+                attention={attention + remoteAttention}
                 working={working}
-                activity={captainShelfActivity({ ...activity, attention, working })}
+                activity={captainShelfActivity({
+                  ...activity,
+                  attention: attention + remoteAttention,
+                  working,
+                })}
               />
             );
           },
@@ -972,6 +1011,7 @@ export const CaptainsShelf = memo(function CaptainsShelf({
         })
       : null;
   const [creating, setCreating] = useState(false);
+  const remoteAttention = captainAssignmentAttention(useCaptainAssignments());
   if (supporting.length === 0) return null;
 
   const environments = supporting.map(({ environmentId }, index) => ({
@@ -990,6 +1030,8 @@ export const CaptainsShelf = memo(function CaptainsShelf({
         attention: 0,
         working: false,
         activityKey: captainActivityKey({ environmentId, captain }),
+        remoteAttention:
+          remoteAttention.get(captainAssignmentAttentionKey(environmentId, captain.id)) ?? 0,
       })),
     )
     .toSorted(

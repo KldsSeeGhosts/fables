@@ -1,5 +1,6 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
+  captainAssignmentInboxItems,
   captainInboxItems,
   captainThreadActivity,
   type CaptainInboxItem,
@@ -16,7 +17,7 @@ import { Button, ContentButton } from "../ui/button";
 import { Text } from "../ui/text";
 import { ApprovalBoundaryCard } from "./ApprovalBoundaryCard";
 import { CaptainAvatar } from "./CaptainAvatar";
-import type { CaptainChannelEnvironment } from "./captainsDirectory";
+import { useCaptainAssignments, type CaptainChannelEnvironment } from "./captainsDirectory";
 import {
   OverviewFinishedTaskRows,
   OverviewLocalTaskRows,
@@ -222,7 +223,11 @@ export function CaptainsInbox({
   const now = new Date(`${useNowMinute()}Z`);
   const nowMs = now.getTime();
   const hello = useTimeOfDayGreeting();
-  const items = captainInboxItems(environments, shells);
+  const assignments = useCaptainAssignments();
+  const shellItems = captainInboxItems(environments, shells);
+  const items = [...shellItems, ...captainAssignmentInboxItems(assignments, shellItems)].toSorted(
+    (a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.title.localeCompare(b.title),
+  );
   const captainOf = (environmentId: EnvironmentId, captainId: Captain["id"]) =>
     environments
       .find((environment) => environment.environmentId === environmentId)
