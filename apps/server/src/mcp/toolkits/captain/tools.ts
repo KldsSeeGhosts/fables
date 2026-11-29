@@ -25,11 +25,13 @@ import {
   chorusActivityTool,
 } from "../../../captains/chorusFleet.ts";
 import {
+  ChorusRouteRequestId,
+  DuetRouteStatusResult,
   DuetSendFields,
-  DuetSendReceipt,
   DuetSendResult,
   RouteReceiptInput,
   RouteDeliveryInput,
+  RouteDeliveryResult,
   RouteStatusInput,
   RouteStatusResult,
   routeDeliveryTool,
@@ -153,11 +155,12 @@ export const CaptainToolkit = Toolkit.make(
   Tool.make("duet_send", {
     ...options,
     description:
-      "Route the user's work request to a Duet's current conversation on its machine. Pass environmentId for a linked Duet. For questions, use duet_list or duet_read. Confirm acceptance only when the tool returns a thread link. For a retry after pending confirmation, reuse the same arguments and clientRequestId, if supplied. The result appears the next time the user messages Chorus.",
+      "Route the user's work request to a Duet's current conversation on its machine. Pass environmentId for a linked Duet. For questions, use duet_list or duet_read. Confirm acceptance only when the tool returns a thread link. For confirmation_pending or unconfirmed, give the user the requestId. If the user asks to retry, pass that requestId in place of any clientRequestId, with the original destination, message and mode. For an intentional repeat after a terminal route, omit requestId and use a fresh clientRequestId or omit it. Route updates arrive on the next user turn.",
     parameters: Schema.Struct({
       ...DuetSendFields,
       environmentId: DuetEnvironmentTarget,
       clientRequestId: Schema.optional(Schema.String),
+      requestId: Schema.optional(ChorusRouteRequestId),
     }),
     success: DuetSendResult,
     failure: OrchestratorMcpFailure,
@@ -166,6 +169,16 @@ export const CaptainToolkit = Toolkit.make(
   })
     .annotate(Tool.Destructive, true)
     .annotate(Tool.OpenWorld, true)
+    .annotate(McpInvocationContext.ListedWhen, McpInvocationContext.chorusOnly),
+  Tool.make("duet_route_status", {
+    ...options,
+    description:
+      "Check a remote Chorus route by the requestId returned by duet_send. Omit requestId to list recent unconfirmed routes. Use when the user asks about delivery. It only reads receipts and never sends work. Do not poll.",
+    parameters: Schema.Struct({ requestId: Schema.optional(ChorusRouteRequestId) }),
+    success: DuetRouteStatusResult,
+  })
+    .annotate(McpSchema.EnabledWhen, McpInvocationContext.captainOnly)
+    .annotate(Tool.Readonly, true)
     .annotate(McpInvocationContext.ListedWhen, McpInvocationContext.chorusOnly),
   Tool.make(activeChorusTool, { ...options, success: ActiveChorusResult })
     .annotate(Tool.Readonly, true)
@@ -179,7 +192,7 @@ export const CaptainToolkit = Toolkit.make(
   Tool.make(routeDeliveryTool, {
     ...writeOptions,
     parameters: RouteDeliveryInput,
-    success: DuetSendReceipt,
+    success: RouteDeliveryResult,
     dependencies: [...writeOptions.dependencies, OrchestratorMcpService.OrchestratorMcpService],
   })
     .annotate(Tool.Destructive, true)

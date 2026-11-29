@@ -175,51 +175,56 @@ const make = Effect.gen(function* () {
     environmentId: EnvironmentId,
     params: unknown,
   ) {
-    const { caller, limits } = yield* forwardingCaller(scope);
-    const chorus = McpInvocationContext.chorusOnly(scope);
-    if (chorus) {
-      const captain =
-        caller === undefined || Option.isNone(captains)
-          ? undefined
-          : yield* captains.value.byThread(caller.id).pipe(Effect.mapError(unavailable));
-      if (captain?.kind !== "chorus") {
+    const prepared = yield* Effect.gen(function* () {
+      const { caller, limits } = yield* forwardingCaller(scope);
+      const chorus = McpInvocationContext.chorusOnly(scope);
+      if (chorus) {
+        const captain =
+          caller === undefined || Option.isNone(captains)
+            ? undefined
+            : yield* captains.value.byThread(caller.id).pipe(Effect.mapError(unavailable));
+        if (captain?.kind !== "chorus") {
+          return yield* new OrchestratorMcpFailure({
+            code: "capability_denied",
+            message: "This thread is no longer the active Chorus.",
+          });
+        }
+      }
+      const encoded = (yield* Schema.encodeUnknownEffect(parameters as Schema.Encoder<unknown>)(
+        params,
+      ).pipe(Effect.mapError(unavailable))) as Record<string, unknown>;
+      const { environmentId: _target, ...args } = encoded;
+      yield* assertWithinLinkAccess(environmentId, args.runtimeMode);
+      // A pending upload lives here, so it cannot go with the call.
+      if (Array.isArray(args.attachments) && args.attachments.length > 0) {
         return yield* new OrchestratorMcpFailure({
-          code: "capability_denied",
-          message: "This thread is no longer the active Chorus.",
+          code: "invalid_request",
+          message: "A launch in a linked environment cannot carry attachments yet.",
         });
       }
-    }
-    const encoded = (yield* Schema.encodeUnknownEffect(parameters as Schema.Encoder<unknown>)(
-      params,
-    ).pipe(Effect.mapError(unavailable))) as Record<string, unknown>;
-    const { environmentId: _target, ...args } = encoded;
-    yield* assertWithinLinkAccess(environmentId, args.runtimeMode);
-    // A pending upload lives here, so it cannot go with the call.
-    if (Array.isArray(args.attachments) && args.attachments.length > 0) {
-      return yield* new OrchestratorMcpFailure({
-        code: "invalid_request",
-        message: "A launch in a linked environment cannot carry attachments yet.",
-      });
-    }
-    if (typeof args.clientRequestId === "string") {
-      args.clientRequestId = yield* scopedRequestId(scope.requestNamespace, args.clientRequestId);
-    }
-    // So a message sent there names the thread that sent it, even to a client that cannot reach here.
-    const sender =
-      caller === undefined
-        ? undefined
-        : {
-            environmentId: scope.environmentId,
-            threadId: caller.id,
-            title: caller.title,
-          };
+      if (typeof args.clientRequestId === "string") {
+        args.clientRequestId = yield* scopedRequestId(scope.requestNamespace, args.clientRequestId);
+      }
+      // So a message sent there names the thread that sent it, even to a client that cannot reach here.
+      const sender =
+        caller === undefined
+          ? undefined
+          : {
+              environmentId: scope.environmentId,
+              threadId: caller.id,
+              title: caller.title,
+            };
+      return {
+        arguments: args,
+        limits,
+        ...(sender === undefined ? {} : { sender }),
+        ...(chorus ? { senderCaptainKind: "chorus" as const } : {}),
+      };
+    }).pipe(Effect.mapError(PeerMcpClient.beforeTool));
     return yield* peers.call({
       environmentId,
       tool: toolName,
-      arguments: args,
-      limits,
-      ...(sender === undefined ? {} : { sender }),
-      ...(chorus ? { senderCaptainKind: "chorus" as const } : {}),
+      ...prepared,
       success: success as Schema.Decoder<A>,
     });
   });
@@ -297,7 +302,10 @@ const make = Effect.gen(function* () {
       : newest === undefined
         ? forwardTool(params)
         : readNewestOrRetry(forwardTool, newest, params);
-    return Effect.andThen(requireEnabled, forwarded);
+    return Effect.andThen(
+      requireEnabled.pipe(Effect.mapError(PeerMcpClient.beforeTool)),
+      forwarded,
+    );
   };
 
   /**

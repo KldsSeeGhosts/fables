@@ -272,6 +272,7 @@ const migrationEntries = [
   [126, "ChorusRoutes", Migration0126],
   [127, "RemoteChorusRoutes", Migration0127],
   [128, "PeerLinkChorusHome", Migration0128],
+  // 129 was used for local experiments. Shipped upgrades go from 128 to 130.
   [130, "ChorusDeliveryIntents", Migration0130],
 ] as const;
 

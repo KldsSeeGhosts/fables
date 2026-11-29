@@ -553,7 +553,15 @@ export const layer = McpToolAccess.toLayer(
             const scope = yield* McpInvocationContext.McpInvocationContext;
             const service = yield* OrchestratorMcpService.OrchestratorMcpService;
             const target = PeerForwarding.remoteTarget(scope, input.environmentId);
-            if (target === undefined) return yield* service.sendToDuet(scope, input);
+            if (target === undefined) {
+              if (input.requestId !== undefined) {
+                return yield* new OrchestratorMcpFailure({
+                  code: "invalid_request",
+                  message: "Pass the original linked environmentId with this route requestId.",
+                });
+              }
+              return yield* service.sendToDuet(scope, input);
+            }
             const { captain, store } = yield* owner;
             if (captain.kind !== "chorus" || !McpInvocationContext.chorusOnly(scope)) {
               return yield* chorusDenied();
@@ -567,13 +575,31 @@ export const layer = McpToolAccess.toLayer(
             );
           }),
       ),
+      duet_route_status: McpToolAccess.readsAsCaller(({ requestId }) =>
+        Effect.gen(function* () {
+          const scope = yield* McpInvocationContext.McpInvocationContext;
+          const { captain, store } = yield* owner;
+          if (captain.kind !== "chorus" || !McpInvocationContext.chorusOnly(scope)) {
+            return yield* chorusDenied();
+          }
+          return yield* RemoteChorusRoutes.status(
+            scope,
+            captain.id,
+            requestId,
+            Option.getOrUndefined(forwarding),
+          ).pipe(Effect.provideService(CaptainStore.CaptainStore, store));
+        }),
+      ),
       chorus_route_deliver: McpToolAccess.writesThreads(
         () => [],
-        ({ requestId, ...input }) =>
+        (input) =>
           Effect.gen(function* () {
             const scope = yield* McpInvocationContext.McpInvocationContext;
-            const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-            return yield* service.sendToDuet(scope, { ...input, remoteRequestId: requestId });
+            if (Option.isNone(store)) return yield* duetStateUnavailable();
+            return yield* RemoteChorusRoutes.receive(scope, input).pipe(
+              Effect.provideService(CaptainStore.CaptainStore, store.value),
+              Effect.provideService(Digest.Digest, crypto),
+            );
           }),
       ),
       chorus_active: McpToolAccess.reads(() =>

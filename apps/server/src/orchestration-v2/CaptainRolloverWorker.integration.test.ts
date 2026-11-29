@@ -31,6 +31,7 @@ import * as Schema from "effect/Schema";
 import * as Digest from "effect/crypto/Digest";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
+import type * as Tool from "effect/ai/Tool";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 
 import * as CaptainService from "../captains/CaptainService.ts";
@@ -1291,20 +1292,24 @@ it.effect(
         readonly requestId: string;
         readonly receipt: OrchestratorMcp.OrchestratorMcpDuetSendResult;
       }>();
+      let linkSession: string | null = null;
+      let lostAck = true;
+      let deliveryCalls = 0;
       const forwarding = Layer.mock(PeerForwarding.PeerForwarding)({
-        call: (caller, _tool, _environment, params) =>
+        call: (caller, tool, _environment, params) =>
           Effect.gen(function* () {
-            const { requestId, ...input } = yield* decodeRouteDelivery(params);
-            const receipt = yield* OrchestratorMcp.OrchestratorMcpService.pipe(
-              Effect.flatMap((service) =>
-                service.sendToDuet(
-                  remoteScope(caller.thread?.threadId ?? source.primaryThreadId, "original-link"),
-                  { ...input, remoteRequestId: requestId },
-                ),
+            deliveryCalls++;
+            const input = yield* decodeRouteDelivery(params);
+            const receipt = yield* RemoteChorusRoutes.receive(
+              remoteScope(
+                caller.thread?.threadId ?? source.primaryThreadId,
+                linkSession ?? "original-link",
               ),
-              Effect.provide(destination, { local: true }),
-            );
-            yield* Deferred.succeed(committed, { requestId, receipt });
+              input,
+            ).pipe(Effect.provide(destination, { local: true }));
+            if (!lostAck) return receipt as Tool.Success<typeof tool>;
+            if (!("messageId" in receipt)) return yield* Effect.die("Expected receiver acceptance");
+            yield* Deferred.succeed(committed, { requestId: input.requestId, receipt });
             return yield* Effect.never;
           }).pipe(Effect.orDie),
       });
@@ -1318,13 +1323,19 @@ it.effect(
           Fiber.join(send).pipe(Effect.andThen(Effect.die("Delivery finished before acceptance"))),
         );
         const beforeAck = yield* store.readChorusDeliveryIntent(accepted.requestId);
-        assert.equal(beforeAck.attempted, 1);
+        assert.equal(beforeAck.attempts, 1);
         assert.isNull(beforeAck.messageId);
+        const concurrent = yield* RemoteChorusRoutes.send(scope, source, environmentId, request);
+        assert.include(concurrent, {
+          requestId: accepted.requestId,
+          deliveryState: "confirmation_pending",
+        });
+        assert.equal(deliveryCalls, 1);
         yield* Fiber.interrupt(send);
+        lostAck = false;
         return accepted;
       }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(sender, forwarding)));
 
-      let linkSession: string | null = null;
       const peer = Layer.mock(PeerMcpClient.PeerMcpClient)({
         call: (input) =>
           Effect.gen(function* () {
@@ -1349,7 +1360,10 @@ it.effect(
             return yield* decodeRouteStatus({ route }).pipe(Effect.orDie);
           }),
       });
-      const links = Layer.mock(PeerLinks.PeerLinks)({ enabled: Effect.succeed(true) });
+      const links = Layer.mock(PeerLinks.PeerLinks)({
+        enabled: Effect.succeed(true),
+        names: () => Effect.succeed([]),
+      });
       const reopened = Layer.mergeAll(sender, forwarding, peer, links);
       const rolledSource = yield* Effect.gen(function* () {
         const captains = yield* CaptainService.CaptainService;
@@ -1358,10 +1372,30 @@ it.effect(
         const stillPending = yield* store.readChorusDeliveryIntent(requestId);
         assert.isNull(stillPending.messageId);
         assert.equal(stillPending.statusUnavailable, 1);
-        return yield* captains.resetConversation({
+        const [update] = yield* store.listChorusRouteUpdates(source.id, 6);
+        yield* store.markChorusRoutesDelivered([
+          { requestId, revision: update!.revision!, threadId: source.primaryThreadId },
+        ]);
+        const rolled = yield* captains.resetConversation({
           captainId: source.id,
           expectedThreadId: source.primaryThreadId,
         });
+        const readContext = yield* makeReadCaptainTurnContext;
+        const thread = yield* (yield* ProjectionStore.ProjectionStoreV2).getThread(
+          rolled.primaryThreadId,
+        );
+        const delivery = { providerThreadId: "rolled-chorus", usedTokens: null };
+        const background = yield* readContext(thread, delivery, { createdBy: "agent" });
+        assert.notInclude(background.text, requestId);
+        yield* background.delivered;
+        const userTurn = yield* readContext(thread, delivery, { createdBy: "user" });
+        assert.include(userTurn.text, `duet_route_status(requestId: "${requestId}")`);
+        yield* userTurn.delivered;
+        assert.notInclude(
+          (yield* readContext(thread, delivery, { createdBy: "user" })).text,
+          requestId,
+        );
+        return rolled;
       }).pipe(Effect.provide(reopened, { local: true }));
 
       linkSession = "replacement-link";
@@ -1406,6 +1440,26 @@ it.effect(
         });
         assert.equal(replay.messageId, receipt.messageId);
         assert.equal(replay.runId, receipt.runId);
+        const recoveryAfterError = yield* RemoteChorusRoutes.receive(replacement, {
+          ...request,
+          requestId,
+        }).pipe(
+          Effect.provideService(OrchestratorMcp.OrchestratorMcpService, {
+            ...service,
+            sendToDuet: (...args) =>
+              service.sendToDuet(...args).pipe(
+                Effect.andThen(
+                  Effect.fail(
+                    new OrchestratorMcpFailure({
+                      code: "thread_not_found",
+                      message: "Thread projection disappeared after dispatch.",
+                    }),
+                  ),
+                ),
+              ),
+          }),
+        );
+        assert.deepEqual(recoveryAfterError, { confirmationPending: true });
         const receipts = yield* sql<{ readonly commandId: string }>`
         SELECT command_id AS commandId FROM orchestration_command_receipts
         WHERE command_id LIKE 'command:mcp:chorus-delivery:duet-send:%' AND status = 'accepted'
@@ -1439,16 +1493,15 @@ it.effect(
         assert.equal(offline.statusUnavailable, 1);
         linkSession = "replacement-link";
         yield* RemoteChorusRoutes.refresh();
-        const repeated = yield* RemoteChorusRoutes.send(
-          {
-            ...scope,
-            requestNamespace: "new-sender-session",
-            thread: { ...scope.thread, threadId: rolledSource.primaryThreadId },
-          },
-          rolledSource,
-          environmentId,
-          { ...request, clientRequestId: requestId },
-        );
+        const rolledScope = {
+          ...scope,
+          requestNamespace: "new-sender-session",
+          thread: { ...scope.thread, threadId: rolledSource.primaryThreadId },
+        };
+        const repeated = yield* RemoteChorusRoutes.send(rolledScope, rolledSource, environmentId, {
+          ...request,
+          requestId,
+        });
         assert.include(repeated, {
           requestId,
           deliveryState: "terminal",
@@ -1463,6 +1516,45 @@ it.effect(
         assert.equal(
           (yield* store.readChorusDeliveryIntent(requestId)).messageId,
           receipt.messageId,
+        );
+        const fresh = yield* RemoteChorusRoutes.send(
+          rolledScope,
+          rolledSource,
+          environmentId,
+          request,
+        );
+        assert.equal(deliveryCalls, 2);
+        assert.equal(fresh.deliveryState, "accepted");
+        assert.notEqual(fresh.requestId, requestId);
+        if (!("messageId" in fresh)) return yield* Effect.die("Expected a fresh delivery receipt");
+        assert.notEqual(fresh.messageId, receipt.messageId);
+
+        const archived = yield* Effect.gen(function* () {
+          const captains = yield* CaptainService.CaptainService;
+          const target = yield* captains.create(newCaptain("archived-remote-duet"));
+          yield* captains.archive({ captainId: target.id });
+          return target;
+        }).pipe(Effect.provide(destination, { local: true }));
+        const refusal = yield* RemoteChorusRoutes.send(rolledScope, rolledSource, environmentId, {
+          ...request,
+          duetId: archived.id,
+        }).pipe(Effect.flip);
+        assert.equal(refusal.code, "invalid_request");
+        assert.equal(refusal.message, `Duet ${archived.name} is archived.`);
+        const [rejected] = (yield* store.listChorusRouteUpdates(source.id, 6)).filter(
+          (update) => update.failureState === "rejected",
+        );
+        assert.isDefined(rejected?.requestId);
+        const checked = yield* RemoteChorusRoutes.status(
+          rolledScope,
+          source.id,
+          rejected!.requestId!,
+          undefined,
+        );
+        assert.include(checked.routes[0], { deliveryState: "rejected" });
+        assert.deepEqual(
+          (yield* store.listChorusDeliveriesToCheck(32)).map((route) => route.requestId),
+          [fresh.requestId],
         );
       }).pipe(Effect.provide(reopened, { local: true }));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),

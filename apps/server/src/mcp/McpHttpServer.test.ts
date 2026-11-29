@@ -2176,7 +2176,7 @@ it.effect("uses the authenticated Duet profile to list Chorus read tools and hid
       const chorusSession = yield* session("chorusToken");
       const chorusChild = yield* session("chorusChildToken");
       const duetSession = yield* session("duetToken");
-      const readTools = ["duet_list", "duet_read", "duet_memory_search"];
+      const readTools = ["duet_list", "duet_read", "duet_memory_search", "duet_route_status"];
       const chorusTools = yield* chorusSession.listed;
       const duetTools = yield* duetSession.listed;
       const chorusChildTools = yield* chorusChild.listed;

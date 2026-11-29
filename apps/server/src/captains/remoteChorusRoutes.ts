@@ -2,12 +2,14 @@ import { OrchestratorMcpFailure, type Captain, type EnvironmentId } from "@t3too
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
-import * as Schema from "effect/Schema";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
-import type { OrchestratorMcpDuetSendInput } from "../mcp/OrchestratorMcpService.ts";
+import {
+  OrchestratorMcpService,
+  type OrchestratorMcpDuetSendInput,
+} from "../mcp/OrchestratorMcpService.ts";
 import { CaptainToolkit } from "../mcp/toolkits/captain/tools.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
@@ -15,14 +17,14 @@ import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import * as CaptainStore from "./CaptainStore.ts";
 import {
   hashRouteIdentity,
+  incomingRouteKey,
+  type RouteDeliveryInput,
   RouteStatusResult,
-  routeDeliveryTool,
   routeReceiptTool,
   routeStatusTool,
 } from "./chorusRouteProtocol.ts";
 
 const timeout = "5 seconds";
-const isMcpFailure = Schema.is(OrchestratorMcpFailure);
 const readLimits = { runtimeMode: "approval-required", interactionMode: "default" } as const;
 
 const storeFailure = (error: { readonly code: string; readonly message: string }) =>
@@ -31,11 +33,117 @@ const storeFailure = (error: { readonly code: string; readonly message: string }
     message: error.message,
   });
 
+const deliveryResult = (
+  scope: McpInvocationContext.McpInvocationScope,
+  intent: CaptainStore.ChorusDeliveryIntent,
+) => {
+  const fields = {
+    requestId: intent.requestId,
+    duetId: intent.duetId,
+    environmentId: intent.environmentId,
+    sentAt: intent.sentAt,
+    lastConfirmedAt: intent.lastConfirmedAt,
+  };
+  if (
+    intent.failureState !== null &&
+    intent.failureCode !== null &&
+    intent.failureMessage !== null
+  ) {
+    return {
+      ...fields,
+      deliveryState: intent.failureState,
+      error: { code: intent.failureCode, message: intent.failureMessage },
+    };
+  }
+  if (intent.messageId === null || intent.threadId === null || intent.runId === null) {
+    return intent.trackingExpired === 1
+      ? {
+          ...fields,
+          deliveryState: "unconfirmed" as const,
+          note: "Automatic confirmation has ended. This call started no new delivery. Use duet_route_status with requestId to check the original delivery.",
+        }
+      : {
+          ...fields,
+          deliveryState:
+            intent.attempts === 0 ? ("pending" as const) : ("confirmation_pending" as const),
+          note: "The linked machine has not confirmed this route. Keep this requestId. If the user asks to retry, pass it in place of any clientRequestId with the original destination, message and mode.",
+        };
+  }
+  return {
+    ...fields,
+    deliveryState: intent.terminal === 1 ? ("terminal" as const) : ("accepted" as const),
+    threadId: intent.threadId,
+    messageId: intent.messageId,
+    runId: intent.runId,
+    link: McpInvocationContext.threadLinkFor(
+      { ...scope, environmentId: intent.environmentId },
+      intent.threadId,
+    ),
+    status: intent.status ?? ("unknown" as const),
+    ...(intent.delivery === null ? {} : { delivery: intent.delivery }),
+    statusUnavailable:
+      intent.statusUnavailable === 1 || (intent.terminal === 0 && intent.trackingExpired === 1),
+  };
+};
+
+const definitiveRefusal = (
+  error: unknown,
+):
+  | { readonly state: "blocked" | "rejected"; readonly error: OrchestratorMcpFailure }
+  | undefined => {
+  if (!PeerMcpClient.PeerCallRefusal.is(error)) return undefined;
+  if (error.reason === "before_tool") return { state: "blocked", error };
+  if (error.reason === "unsupported_tool") {
+    return {
+      state: "blocked",
+      error: new OrchestratorMcpFailure({
+        code: "capability_denied",
+        message:
+          "Upgrade the linked machine before sending work to this Duet. Its server does not support durable Chorus delivery. No work was sent.",
+      }),
+    };
+  }
+  // Authorization can refuse before the delivery handler runs.
+  if (error.code === "capability_denied") return { state: "rejected", error };
+  return undefined;
+};
+
+export const receive = Effect.fn("RemoteChorusRoutes.receive")(function* (
+  scope: McpInvocationContext.McpInvocationScope,
+  { requestId, ...input }: typeof RouteDeliveryInput.Type,
+) {
+  const service = yield* OrchestratorMcpService;
+  const store = yield* CaptainStore.CaptainStore;
+  const crypto = yield* Digest.Digest;
+  const sender = McpInvocationContext.forwardedChorus(scope);
+  if (sender === undefined) {
+    return yield* new OrchestratorMcpFailure({
+      code: "capability_denied",
+      message: "This route requires a linked Chorus.",
+    });
+  }
+  const deliveryKey = yield* incomingRouteKey(crypto, sender, requestId);
+  return yield* service.sendToDuet(scope, { ...input, remoteRequestId: requestId }).pipe(
+    Effect.catch((error) =>
+      store.readIncomingChorusRoute({ deliveryKey }).pipe(
+        // The receipt commits with the message. A later projection failure can still fail the call.
+        Effect.match({
+          onFailure: () => ({ confirmationPending: true as const }),
+          onSuccess: (receipt) =>
+            receipt === null
+              ? { rejected: { code: error.code, message: error.message } }
+              : { confirmationPending: true as const },
+        }),
+      ),
+    ),
+  );
+});
+
 export const send = Effect.fn("RemoteChorusRoutes.send")(function* (
   scope: McpInvocationContext.McpInvocationScope,
   captain: Pick<Captain, "id" | "primaryThreadId">,
   environmentId: EnvironmentId,
-  input: OrchestratorMcpDuetSendInput,
+  input: OrchestratorMcpDuetSendInput & { readonly requestId?: string | undefined },
 ) {
   const store = yield* CaptainStore.CaptainStore;
   const peer = yield* PeerForwarding.PeerForwarding;
@@ -50,8 +158,16 @@ export const send = Effect.fn("RemoteChorusRoutes.send")(function* (
   ]);
   const retryKey =
     input.clientRequestId === undefined
-      ? `implicit:${fingerprint}`
-      : `explicit:${yield* hashRouteIdentity(crypto, [input.clientRequestId])}`;
+      ? null
+      : yield* hashRouteIdentity(crypto, [input.clientRequestId]);
+  if (input.requestId !== undefined && input.clientRequestId !== undefined) {
+    return yield* new OrchestratorMcpFailure({
+      code: "invalid_request",
+      message:
+        "Use requestId to retry a route or clientRequestId to identify a new route. Pass only one.",
+    });
+  }
+  yield* store.maintainChorusDeliveries().pipe(Effect.mapError(storeFailure));
   const intent = yield* store
     .prepareChorusDelivery({
       sourceCaptainId: captain.id,
@@ -60,83 +176,105 @@ export const send = Effect.fn("RemoteChorusRoutes.send")(function* (
       environmentId,
       duetId: input.duetId,
       requestId: yield* random.uuidV4(),
+      retryRequestId: input.requestId,
       clientRequestId: input.clientRequestId,
       retryKey,
       fingerprint,
     })
     .pipe(Effect.mapError(storeFailure));
 
-  const { latest, upgradeRequired } = yield* intent.messageId !== null
-    ? Effect.succeed({ latest: intent, upgradeRequired: false })
-    : Effect.uninterruptibleMask((restore) =>
-        Effect.gen(function* () {
-          yield* store.markChorusDeliveryAttempted(intent.requestId);
-          const delivery = yield* restore(
-            peer
-              .call(scope, CaptainToolkit.tools.chorus_route_deliver, environmentId, {
-                requestId: intent.requestId,
-                duetId: input.duetId,
-                message: input.message,
-                mode,
-              })
-              .pipe(Effect.timeout(timeout), Effect.result),
-          );
+  const latest = yield* Effect.uninterruptibleMask((restore) =>
+    Effect.gen(function* () {
+      const attempts = yield* store.claimChorusDeliveryAttempt(intent.requestId);
+      if (attempts !== undefined) {
+        const delivery = yield* restore(
+          peer
+            .call(scope, CaptainToolkit.tools.chorus_route_deliver, environmentId, {
+              requestId: intent.requestId,
+              duetId: input.duetId,
+              message: input.message,
+              mode,
+            })
+            .pipe(Effect.timeout(timeout), Effect.result),
+        );
+        // A refusal on a retry cannot rule out acceptance of an earlier attempt.
+        let refusal =
+          attempts === 1 && delivery._tag === "Failure"
+            ? definitiveRefusal(delivery.failure)
+            : undefined;
+        if (delivery._tag === "Success") {
+          const receipt = delivery.success;
           if (
-            delivery._tag === "Success" &&
-            delivery.success.environmentId === environmentId &&
-            delivery.success.duetId === input.duetId
+            "messageId" in receipt &&
+            receipt.environmentId === environmentId &&
+            receipt.duetId === input.duetId
           ) {
-            const receipt = delivery.success;
             yield* store.checkChorusDelivery(
               intent.requestId,
               { ...receipt, terminal: false, result: null },
               receipt,
             );
+          } else if (attempts === 1 && "rejected" in receipt) {
+            refusal = { state: "rejected", error: new OrchestratorMcpFailure(receipt.rejected) };
           }
-          return {
-            latest: yield* store.readChorusDeliveryIntent(intent.requestId),
-            upgradeRequired:
-              delivery._tag === "Failure" &&
-              isMcpFailure(delivery.failure) &&
-              delivery.failure.message === `Tool '${routeDeliveryTool}' not found`,
-          };
-        }).pipe(Effect.mapError(storeFailure)),
-      );
+        }
+        yield* store.finishChorusDeliveryAttempt(intent.requestId, attempts, refusal);
+      }
+      return yield* store.readChorusDeliveryIntent(intent.requestId);
+    }).pipe(Effect.mapError(storeFailure)),
+  );
+  const result = deliveryResult(scope, latest);
+  if ("error" in result) return yield* new OrchestratorMcpFailure(result.error);
+  return result;
+});
 
-  const fields = {
-    requestId: latest.requestId,
-    duetId: latest.duetId,
-    environmentId: latest.environmentId,
-    sentAt: latest.sentAt,
-    lastConfirmedAt: latest.lastConfirmedAt,
-  };
-  if (latest.messageId === null || latest.threadId === null || latest.runId === null) {
-    return {
-      ...fields,
-      deliveryState:
-        latest.attempted === 1 ? ("confirmation_pending" as const) : ("pending" as const),
-      note: upgradeRequired
-        ? "This peer version cannot confirm durable delivery. Upgrade the linked machine and retry with the same arguments."
-        : "The linked machine has not confirmed delivery. To retry, use the same arguments.",
-    };
+export const status = Effect.fn("RemoteChorusRoutes.status")(function* (
+  scope: McpInvocationContext.McpInvocationScope,
+  captainId: Captain["id"],
+  requestId: string | undefined,
+  peer: PeerForwarding.PeerForwarding["Service"] | undefined,
+) {
+  const store = yield* CaptainStore.CaptainStore;
+  yield* store.maintainChorusDeliveries().pipe(Effect.mapError(storeFailure));
+  const intents = yield* store
+    .findChorusDeliveryIntents(captainId, scope.environmentId, requestId)
+    .pipe(Effect.mapError(storeFailure));
+  if (requestId === undefined)
+    return { routes: intents.map((intent) => deliveryResult(scope, intent)) };
+  const [intent] = intents;
+  if (intent === undefined) {
+    return yield* new OrchestratorMcpFailure({
+      code: "invalid_request",
+      message: "Chorus route request ID not found.",
+    });
   }
-  return {
-    ...fields,
-    deliveryState: latest.terminal === 1 ? ("terminal" as const) : ("accepted" as const),
-    threadId: latest.threadId,
-    messageId: latest.messageId,
-    runId: latest.runId,
-    link: McpInvocationContext.threadLinkFor({ ...scope, environmentId }, latest.threadId),
-    status: latest.status ?? ("unknown" as const),
-    ...(latest.delivery === null ? {} : { delivery: latest.delivery }),
-    statusUnavailable: latest.statusUnavailable === 1,
-  };
+  if (
+    peer === undefined ||
+    intent.terminal === 1 ||
+    intent.failureState !== null ||
+    intent.attempts === 0
+  ) {
+    return { routes: [deliveryResult(scope, intent)] };
+  }
+  const receipt = yield* peer
+    .call(scope, CaptainToolkit.tools.chorus_route_receipt, intent.environmentId, { requestId })
+    .pipe(
+      Effect.map(({ route }) => route),
+      Effect.timeout(timeout),
+      Effect.orElseSucceed(() => null),
+    );
+  yield* store.checkChorusDelivery(requestId, receipt).pipe(Effect.mapError(storeFailure));
+  const latest = yield* store
+    .readChorusDeliveryIntent(requestId)
+    .pipe(Effect.mapError(storeFailure));
+  return { routes: [deliveryResult(scope, latest)] };
 });
 
 export const refresh = Effect.fn("RemoteChorusRoutes.refresh")(function* () {
   const peers = yield* PeerMcpClient.PeerMcpClient;
   const links = yield* PeerLinks.PeerLinks;
   const store = yield* CaptainStore.CaptainStore;
+  yield* store.maintainChorusDeliveries();
   if (!(yield* links.enabled)) return;
   const legacy = yield* store.pendingRemoteChorusRoutes(32);
   const intents = yield* store.listChorusDeliveriesToCheck(32);

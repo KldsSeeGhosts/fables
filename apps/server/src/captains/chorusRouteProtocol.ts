@@ -6,6 +6,7 @@ import {
   OrchestrationV2LinkedSender,
   OrchestrationV2RunStatus,
   OrchestratorMcpThreadSendResult,
+  OrchestratorMcpFailure,
   RunId,
   ThreadId,
 } from "@t3tools/contracts";
@@ -16,10 +17,10 @@ import * as Hex from "effect/encoding/Hex";
 
 export const routeStatusTool = "chorus_route_status";
 export const routeDeliveryTool = "chorus_route_deliver";
-const requestId = Schema.String.check(Schema.isUUID(4));
+export const ChorusRouteRequestId = Schema.String.check(Schema.isUUID(4));
 
 export const routeReceiptTool = "chorus_route_receipt";
-export const RouteReceiptInput = Schema.Struct({ requestId });
+export const RouteReceiptInput = Schema.Struct({ requestId: ChorusRouteRequestId });
 export const RouteStatusInput = Schema.Struct({ messageId: MessageId });
 
 export const RouteStatusResult = Schema.Struct({
@@ -41,7 +42,10 @@ export const DuetSendFields = {
   mode: Schema.optional(Schema.Literals(["auto", "queue", "steer", "restart"])),
 };
 
-export const RouteDeliveryInput = Schema.Struct({ ...DuetSendFields, requestId });
+export const RouteDeliveryInput = Schema.Struct({
+  ...DuetSendFields,
+  requestId: ChorusRouteRequestId,
+});
 
 export const DuetSendReceipt = Schema.Struct({
   ...OrchestratorMcpThreadSendResult.fields,
@@ -52,16 +56,36 @@ export const DuetSendReceipt = Schema.Struct({
   duetName: Schema.optionalKey(Schema.String),
 });
 
+const RouteError = Schema.Struct({
+  code: OrchestratorMcpFailure.fields.code,
+  message: OrchestratorMcpFailure.fields.message,
+});
+
+export const RouteDeliveryResult = Schema.Union([
+  DuetSendReceipt,
+  Schema.Struct({ rejected: RouteError }),
+  Schema.Struct({ confirmationPending: Schema.Literal(true) }),
+]);
+
 export const DuetSendResult = Schema.Struct({
   ...DuetSendReceipt.fields,
-  requestId: Schema.optionalKey(requestId),
+  requestId: Schema.optionalKey(ChorusRouteRequestId),
   deliveryState: Schema.optionalKey(
-    Schema.Literals(["pending", "confirmation_pending", "accepted", "terminal"]),
+    Schema.Literals([
+      "pending",
+      "confirmation_pending",
+      "unconfirmed",
+      "accepted",
+      "terminal",
+      "blocked",
+      "rejected",
+    ]),
   ),
   sentAt: Schema.optionalKey(IsoDateTime),
   lastConfirmedAt: Schema.optionalKey(Schema.NullOr(IsoDateTime)),
   statusUnavailable: Schema.optionalKey(Schema.Boolean),
   note: Schema.optionalKey(Schema.String),
+  error: Schema.optionalKey(RouteError),
   threadId: Schema.optionalKey(ThreadId),
   messageId: Schema.optionalKey(MessageId),
   runId: Schema.optionalKey(RunId),
@@ -69,6 +93,8 @@ export const DuetSendResult = Schema.Struct({
   status: Schema.optionalKey(Schema.Union([OrchestrationV2RunStatus, Schema.Literal("unknown")])),
   delivery: Schema.optionalKey(DuetSendReceipt.fields.delivery),
 });
+
+export const DuetRouteStatusResult = Schema.Struct({ routes: Schema.Array(DuetSendResult) });
 
 export const hashRouteIdentity = (crypto: Digest.Digest["Service"], parts: ReadonlyArray<string>) =>
   crypto
