@@ -40,9 +40,10 @@ const fixture = vi.hoisted(() => ({
   setMetadataPid: (_thread: ScopedThreadRef, _pid: number) => {},
   setSession: (
     _thread: ScopedThreadRef,
-    _status: "closed" | "starting" | "running",
+    _status: "closed" | "starting" | "running" | "exited",
     _version: number,
     _generation?: number,
+    _outputIncomplete = false,
   ) => {},
   sessionEvent: (
     _thread: ScopedThreadRef,
@@ -150,11 +151,12 @@ vi.mock("../state/terminalSessions", async () => {
       metadata(thread.environmentId),
       AsyncResult.waiting(AsyncResult.success([summary(thread.threadId, pid)])),
     );
-  fixture.setSession = (thread, status, version, generation) => {
+  fixture.setSession = (thread, status, version, generation, outputIncomplete) => {
     appAtomRegistry.set(session(thread.environmentId, thread.threadId), {
       ...EMPTY_TERMINAL_SESSION_STATE,
       status,
       version,
+      outputIncomplete: outputIncomplete ? { id: 1, skippedBytes: 0 } : null,
       ...(generation === undefined
         ? {}
         : { output: { ...EMPTY_TERMINAL_SESSION_STATE.output, generation } }),
@@ -388,6 +390,28 @@ it("closes an exited terminal on its own thread after navigating to one reusing 
     vi.runOnlyPendingTimers();
   });
   expect(onCloseTerminal.mock.calls).toEqual([["term-1", original]]);
+});
+
+it("leaves an exited terminal open when its output is incomplete", async () => {
+  const { original } = setup("starting");
+  const onCloseTerminal = vi.fn();
+  await using screen = await render(
+    <AppAtomRegistryProvider>
+      <Drawer threadRef={original} onCloseTerminal={onCloseTerminal} />
+    </AppAtomRegistryProvider>,
+  );
+  {
+    using _timers = fakeTimers();
+    await act(async () => {
+      fixture.pendingSurfaces.shift()?.();
+    });
+    await act(() => fixture.setSession(original, "exited", 2, undefined, true));
+    await act(() => vi.runOnlyPendingTimers());
+  }
+  expect(onCloseTerminal).not.toHaveBeenCalled();
+  await expect
+    .element(screen.getByText("Some output may be missing because the terminal fell behind"))
+    .toBeVisible();
 });
 
 // Thread navigation defaults have no `!terminalFocus`, so they apply in a focused terminal.
