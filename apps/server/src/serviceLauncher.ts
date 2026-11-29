@@ -442,6 +442,14 @@ const backupFailureReason = (cause: unknown) =>
       ? DB_BACKUP_AMBIGUOUS_REASON
       : "db-backup-failed";
 
+export function requiresManualDatabaseRecovery(update: ServiceUpdateRecord): boolean {
+  return (
+    update.status === "failed" &&
+    update.cancelledDbPath === undefined &&
+    (update.reason === DB_BACKUP_AMBIGUOUS_REASON || update.reason === DB_BACKUP_CONFLICT_REASON)
+  );
+}
+
 type DatabaseSuffix = (typeof DB_FILE_SUFFIXES)[number];
 
 interface DatabasePath {
@@ -1743,12 +1751,7 @@ export class Launcher {
     }
     const update = this.#state.update;
     if (update?.status !== "pending") {
-      if (
-        update?.status === "failed" &&
-        update.cancelledDbPath === undefined &&
-        (update.reason === DB_BACKUP_AMBIGUOUS_REASON ||
-          update.reason === DB_BACKUP_CONFLICT_REASON)
-      ) {
+      if (update !== undefined && requiresManualDatabaseRecovery(update)) {
         throw new Error(
           `SQLite rollback recovery required for legacy update ${update.id}; its terminal record does not prove the previous database is safe.`,
         );

@@ -1286,6 +1286,33 @@ process.disconnect();
       }),
   );
 
+  it.effect("does not replace a legacy update that still requires rollback recovery", () =>
+    Effect.gen(function* () {
+      const { service, makeService, fs, statePath } = yield* makeHarness("darwin");
+      const { unitPath } = yield* service.install();
+      const unit = yield* fs.readFileString(unitPath);
+      const selection = JSON.stringify({
+        protocol: SERVICE_LAUNCHER_PROTOCOL,
+        activeVersion: "1.2.3",
+        update: {
+          id: "ambiguous",
+          fromVersion: "1.2.3",
+          targetVersion: "1.2.4",
+          status: "failed",
+          reason: "db-backup-ambiguous",
+        },
+      });
+      yield* fs.writeFileString(statePath, selection);
+      const newer = yield* makeService(undefined, "1.2.4");
+      const result = yield* newer.install({ start: false }).pipe(Effect.result);
+      expect(result._tag === "Failure" && result.failure._tag).toBe(
+        "BootServiceDatabaseRecoveryRequiredError",
+      );
+      expect(yield* fs.readFileString(statePath)).toBe(selection);
+      expect(yield* fs.readFileString(unitPath)).toBe(unit);
+    }),
+  );
+
   it.effect("pauses only this home's running service for maintenance, even when it fails", () =>
     Effect.gen(function* () {
       const { service, commands, control, makeService, markersAtStop } = yield* makeHarness();

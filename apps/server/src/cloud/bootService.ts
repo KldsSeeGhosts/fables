@@ -22,6 +22,7 @@ import { acquireServiceSelectionLock } from "./serviceSelectionLock.ts";
 import { RESTORE_OOMD_WATCH_SCRIPT } from "./userManagerOom.ts";
 import {
   assertCancelledUpdateLayoutSafe,
+  requiresManualDatabaseRecovery,
   serviceLauncherIsRunning,
   serviceLauncherLockPath,
   serviceTaskName,
@@ -737,6 +738,15 @@ export class BootServiceDatabaseLayoutError extends Schema.TaggedError<BootServi
   }
 }
 
+export class BootServiceDatabaseRecoveryRequiredError extends Schema.TaggedError<BootServiceDatabaseRecoveryRequiredError>()(
+  "BootServiceDatabaseRecoveryRequiredError",
+  { updateId: Schema.String },
+) {
+  override get message(): string {
+    return `SQLite rollback recovery is required for update ${this.updateId}. Keep the database and rollback snapshot for manual recovery before replacing the service selection.`;
+  }
+}
+
 export const formatBootServiceBaseDirOption = (baseDir: string) =>
   `--base-dir '${baseDir.replaceAll("'", `'"'"'`)}'`;
 
@@ -779,6 +789,7 @@ export type BootServiceError =
   | BootServicePrerequisiteError
   | BootServiceUpdatePendingError
   | BootServiceDatabaseLayoutError
+  | BootServiceDatabaseRecoveryRequiredError
   | BootServiceDowngradeRefusedError;
 
 export interface BootServiceStatus {
@@ -1465,6 +1476,9 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
               });
             }
             const update = parseServiceState(previousStateText.value)?.update;
+            if (update !== undefined && requiresManualDatabaseRecovery(update)) {
+              return yield* new BootServiceDatabaseRecoveryRequiredError({ updateId: update.id });
+            }
             if (update?.status === "failed" && update.cancelledDbPath !== undefined) {
               const dbPath = update.cancelledDbPath;
               yield* Effect.tryPromise({
