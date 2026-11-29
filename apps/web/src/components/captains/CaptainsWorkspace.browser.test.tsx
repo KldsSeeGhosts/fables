@@ -113,6 +113,7 @@ const fixture = vi.hoisted(() => ({
   captains: [] as Captain[],
   fleetStatus: null as FleetChorusStatus | null,
   snapshots: new Map<string, CaptainSnapshot>(),
+  shells: null as ReadonlyArray<unknown> | null,
 }));
 vi.mock(import("./captainNavigation"), () => ({ useOpenCaptainThread: () => openThread }));
 vi.mock(import("./captainsDirectory"), () => ({
@@ -124,7 +125,7 @@ vi.mock(import("./captainsDirectory"), () => ({
   useCaptainDestinations: () => ({ destinations: [], destination: undefined }),
   useCaptainsDirectory: () => ({
     environments: [{ environmentId, label: "Local", loading: false, captains: fixture.captains }],
-    shells,
+    shells: (fixture.shells ?? shells) as typeof shells,
   }),
 }));
 vi.mock(import("./useCaptain"), async (importOriginal) => ({
@@ -172,6 +173,7 @@ function useFixture(captains: Captain[], snapshots: Map<string, CaptainSnapshot>
       fixture.captains = [];
       fixture.fleetStatus = null;
       fixture.snapshots = new Map();
+      fixture.shells = null;
     },
   };
 }
@@ -328,4 +330,28 @@ it("labels machine and Duet groups in a Chorus recap", async () => {
   await expect.element(screen.getByText("Maria")).toBeVisible();
   await expect.element(screen.getByText(/Review the release/)).toBeVisible();
   await expect.element(screen.getByText(/Machine unreachable: offline/)).toBeVisible();
+});
+
+it("marks a Duet card Done while its latest reply is unseen", async () => {
+  using _fixture = useFixture([captain], new Map([[captain.id, snapshot]]));
+  fixture.shells = [
+    {
+      ...primaryShell,
+      hasPendingApprovals: false,
+      lastVisitedAt: "2026-11-25T08:00:00.000Z",
+      latestRun: {
+        runId: RunId.make("maria-run"),
+        status: "completed" as const,
+        requestedAt: null,
+        startedAt: null,
+        completedAt: "2026-11-25T09:00:00.000Z",
+        assistantMessageId: null,
+      },
+    },
+  ];
+  await using screen = await render(<CaptainsWorkspace />, { router: "/captains" });
+  const card = screen.getByRole("button", { name: "Open Maria, Done" });
+  await expect.element(card).toBeVisible();
+  expect(card.element().querySelector("[data-duet-overview-done]")?.textContent).toBe("Done");
+  await expect.element(screen.getByText("Finished a reply you haven't seen")).toBeVisible();
 });

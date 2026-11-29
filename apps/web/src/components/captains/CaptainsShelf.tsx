@@ -25,6 +25,7 @@ import {
   fleetChorusCaptain,
   fleetChorusStateLabel,
   withoutStoredChoruses,
+  duetPresence,
 } from "@t3tools/client-runtime/state/captains";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
@@ -40,7 +41,14 @@ import {
 import { AsyncResult } from "effect/reactivity";
 import * as Schema from "effect/Schema";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { ClockIcon, EllipsisIcon, FoldersIcon, ListTodoIcon, PlusIcon } from "lucide-react";
+import {
+  CircleCheckIcon,
+  ClockIcon,
+  EllipsisIcon,
+  FoldersIcon,
+  ListTodoIcon,
+  PlusIcon,
+} from "lucide-react";
 import { useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 
@@ -148,6 +156,7 @@ function DuetChannelRow({
   machineKind = "server",
   attention,
   working,
+  done,
   archived,
   status,
   selected,
@@ -163,6 +172,8 @@ function DuetChannelRow({
   machineKind?: EnvironmentMachineKind | undefined;
   attention: number;
   working: boolean;
+  /** The latest reply finished after the user last viewed the conversation. */
+  done: boolean;
   archived: boolean;
   status: string;
   selected: boolean;
@@ -247,6 +258,14 @@ function DuetChannelRow({
         count: attention,
       })}
     />
+  ) : !archived && done ? (
+    <span
+      data-duet-live="done"
+      className="flex shrink-0 items-center gap-1 text-caption text-(--duet-ready)"
+    >
+      <CircleCheckIcon aria-hidden className="size-3" />
+      <span aria-hidden>{status}</span>
+    </span>
   ) : !archived && primary ? (
     <span className="text-meta text-placeholder tabular-nums">
       <SidebarRelativeTimeLabel timestamp={primary.updatedAt} />
@@ -333,13 +352,17 @@ function DuetChannelRow({
                   ? "text-(--duet-needs-input-text)"
                   : busy
                     ? "text-(--duet-working-text)"
-                    : "text-foreground/75",
+                    : !archived && done
+                      ? "text-(--duet-ready)"
+                      : "text-foreground/75",
               )}
             >
               {waiting ? (
                 <CaptainTaskRing status="needs-input" className="size-3" />
               ) : busy ? (
                 <CaptainTaskRing status="working" className="size-3" />
+              ) : !archived && done ? (
+                <CircleCheckIcon aria-hidden className="size-3 shrink-0" />
               ) : null}
               <span className="min-w-0 truncate">{lead ?? status}</span>
             </div>
@@ -512,13 +535,21 @@ function CaptainShelfRow({
       }
     })();
   };
+  const presence = duetPresence({ primary: activity.primary, attention, working });
   const status = archived
     ? gt("Archived")
-    : attention > 0
+    : presence === "waiting"
       ? gt("Needs input")
-      : working
+      : presence === "working"
         ? gt("Working", { $context: "Duet status" })
-        : gt("Ready");
+        : presence === "done" && isDuet
+          ? gt("Done", { $context: "Duet status, a reply the user has not seen yet" })
+          : // The fleet Chorus thread may live on another machine, so its quiet state stays Ready.
+            !isDuet || fleetState !== undefined
+            ? gt("Ready")
+            : presence === "idle"
+              ? gt("Idle", { $context: "Duet status" })
+              : gt("Status unavailable", { $context: "Duet status" });
   const rowStatus = fleetState === undefined ? status : fleetChorusStateLabel(fleetState, message);
   const avatarState = archived
     ? "archived"
@@ -601,6 +632,7 @@ function CaptainShelfRow({
         machineKind={machineKind}
         attention={attention}
         working={working}
+        done={presence === "done"}
         archived={archived}
         status={status}
         selected={selected}

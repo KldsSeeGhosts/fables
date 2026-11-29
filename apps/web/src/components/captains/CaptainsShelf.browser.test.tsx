@@ -102,6 +102,16 @@ const child = {
   },
 };
 
+const completedRun = {
+  runId: "run:maria" as never,
+  status: "completed" as const,
+  requestedAt: "2026-11-24T09:40:00.000Z",
+  startedAt: "2026-11-24T09:40:00.000Z",
+  completedAt: "2026-11-24T09:50:00.000Z",
+  assistantMessageId: null,
+};
+const visitedBeforeReply = "2026-11-24T09:45:00.000Z";
+
 function captainNamed(id: string, name: string): Captain {
   return {
     ...captain,
@@ -190,7 +200,7 @@ it("lists Duets as prominent two-line rows under one Duets section, without tree
   await using screen = await renderList({});
   const header = screen.container.querySelector('[data-sidebar-row="shelf:captains"]');
   expect(header?.textContent).toBe("Duets");
-  const row = screen.getByRole("button", { name: "Maria, Ready, All workspace, Coordinator" });
+  const row = screen.getByRole("button", { name: "Maria, Idle, All workspace, Coordinator" });
   await expect.element(row).toBeVisible();
   expect(row.element().className).toContain("h-12");
   const item = row.element().closest("li")!;
@@ -204,7 +214,7 @@ it("lists Duets as prominent two-line rows under one Duets section, without tree
 
 it("shows an idle channel's scope and compact activity time, with its details on hover", async () => {
   await using screen = await renderList({});
-  const row = screen.getByRole("button", { name: "Maria, Ready, All workspace, Coordinator" });
+  const row = screen.getByRole("button", { name: "Maria, Idle, All workspace, Coordinator" });
   await expect.element(row).toBeVisible();
   expect(row.element().textContent).toBe("Maria10mAll workspace");
   const avatar = row.element().querySelector("[data-captain-avatar]");
@@ -217,7 +227,7 @@ it("shows an idle channel's scope and compact activity time, with its details on
   const card = page.getByText("Coordinator", { exact: true });
   await expect.element(card).toBeVisible();
   await expect.element(page.getByText("All workspace", { exact: true }).last()).toBeVisible();
-  await expect.element(page.getByText("Ready", { exact: true })).toBeVisible();
+  await expect.element(page.getByText("Idle", { exact: true })).toBeVisible();
 });
 
 it("shows a working status on the first line and the scoped project on the second", async () => {
@@ -317,7 +327,7 @@ it("shows the scoped project's favicon and name when quiet", async () => {
   const scopedCaptain = { ...captain, scopedProjectIds: [project.id] };
   await using screen = await renderList({ captain: scopedCaptain }, { projects: [project] });
   const row = screen.getByRole("button", {
-    name: "Maria, Ready, Fables, Coordinator",
+    name: "Maria, Idle, Fables, Coordinator",
   });
   await expect.element(row).toBeVisible();
   expect(row.element().textContent).toContain("Fables");
@@ -326,7 +336,7 @@ it("shows the scoped project's favicon and name when quiet", async () => {
 it("shows the machine as an icon, named in the row's hover card, when Duets span machines", async () => {
   await using screen = await renderList({ label: "Mac Studio", machineKind: "mac-studio" });
   const row = screen.getByRole("button", {
-    name: "Maria, Ready, Mac Studio, All workspace, Coordinator",
+    name: "Maria, Idle, Mac Studio, All workspace, Coordinator",
   });
   await expect.element(row).toBeVisible();
   expect(row.element().textContent).toBe("Maria10mAll workspace");
@@ -539,4 +549,75 @@ it("pins the fleet Chorus above Duets without a machine label or a context menu"
     button: "right",
   });
   expect(show).not.toHaveBeenCalled();
+});
+
+it("marks an unseen finished reply Done and returns to Idle once the conversation is viewed", async () => {
+  const running = {
+    ...primary,
+    lastVisitedAt: visitedBeforeReply,
+    latestRun: { ...completedRun, status: "running" as const, completedAt: null },
+  };
+  const rowOf = (row: Partial<Parameters<typeof CaptainShelfList>[0]["rows"][number]>) => (
+    <ul>
+      <CaptainShelfList
+        rows={[{ environmentId, captain, attention: 0, working: false, primary, ...row }]}
+        activeThread={null}
+        onOpen={() => {}}
+      />
+    </ul>
+  );
+  await using screen = await renderList({ working: true, primary: running });
+  await expect.element(screen.getByRole("button", { name: /^Maria, Working/ })).toBeVisible();
+  expect(screen.container.querySelector('[data-duet-live="done"]')).toBeNull();
+
+  const finished = { ...running, latestRun: completedRun };
+  await screen.rerender(rowOf({ primary: finished }));
+  const done = screen.getByRole("button", { name: "Maria, Done, All workspace, Coordinator" });
+  await expect.element(done).toBeVisible();
+  const badge = done.element().querySelector('[data-duet-live="done"]');
+  expect(badge?.textContent).toBe("Done");
+  expect(badge?.querySelector("svg")).not.toBeNull();
+  expect(
+    done.element().querySelector("[data-captain-avatar]")?.getAttribute("data-captain-state"),
+  ).toBe("idle");
+
+  await screen.rerender(
+    rowOf({ primary: { ...finished, lastVisitedAt: completedRun.completedAt } }),
+  );
+  const idle = screen.getByRole("button", { name: "Maria, Idle, All workspace, Coordinator" });
+  await expect.element(idle).toBeVisible();
+  expect(idle.element().textContent).toBe("Maria10mAll workspace");
+  expect(screen.container.querySelector('[data-duet-live="done"]')).toBeNull();
+});
+
+it("keeps approvals ahead of an unseen reply and never calls failed or missing work Done", async () => {
+  const finished = { ...primary, lastVisitedAt: visitedBeforeReply, latestRun: completedRun };
+  {
+    await using screen = await renderList({
+      attention: 1,
+      primary: { ...finished, hasPendingApprovals: true },
+    });
+    const row = screen.getByRole("button", { name: /^Maria, Needs input/ });
+    await expect.element(row).toBeVisible();
+    expect(row.element().querySelector('[data-duet-live="needs-input"]')).not.toBeNull();
+    expect(row.element().querySelector('[data-duet-live="done"]')).toBeNull();
+  }
+  {
+    await using screen = await renderList({
+      primary: { ...finished, latestRun: { ...completedRun, status: "failed" } },
+    });
+    await expect
+      .element(screen.getByRole("button", { name: "Maria, Idle, All workspace, Coordinator" }))
+      .toBeVisible();
+    expect(screen.container.querySelector('[data-duet-live="done"]')).toBeNull();
+  }
+  {
+    // An offline or still-loading environment has no conversation shell to read.
+    await using screen = await renderList({ primary: undefined });
+    const row = screen.getByRole("button", {
+      name: "Maria, Status unavailable, All workspace, Coordinator",
+    });
+    await expect.element(row).toBeVisible();
+    expect(row.element().textContent).toBe("MariaAll workspace");
+  }
 });

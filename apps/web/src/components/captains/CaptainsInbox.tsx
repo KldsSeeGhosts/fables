@@ -2,12 +2,19 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   captainInboxItems,
   captainThreadActivity,
+  duetPresence,
   type CaptainInboxItem,
 } from "@t3tools/client-runtime/state/captains";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { Captain, EnvironmentId, FleetChorusHome, ScopedThreadRef } from "@t3tools/contracts";
 import { T, useGT, useLocale } from "gt-react";
-import { GitForkIcon, MessageCircleQuestionIcon, PlusIcon, ShieldAlertIcon } from "lucide-react";
+import {
+  CircleCheckIcon,
+  GitForkIcon,
+  MessageCircleQuestionIcon,
+  PlusIcon,
+  ShieldAlertIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
@@ -120,6 +127,7 @@ function blocked(thread: EnvironmentThreadShell) {
 function DuetOverviewCard({
   environmentId,
   captain,
+  primary,
   activeThreads,
   attention,
   working,
@@ -128,6 +136,7 @@ function DuetOverviewCard({
 }: {
   readonly environmentId: EnvironmentId;
   readonly captain: Captain;
+  readonly primary: EnvironmentThreadShell | undefined;
   readonly activeThreads: ReadonlyArray<EnvironmentThreadShell>;
   readonly attention: number;
   readonly working: boolean;
@@ -142,20 +151,28 @@ function DuetOverviewCard({
     activeThreads.filter((thread) => !blocked(thread)).length + remoteCounts.running;
   const waitingCount = activeThreads.filter(blocked).length + remoteCounts.waiting;
   const latestTask = [...activeThreads].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+  const done = duetPresence({ primary, attention, working }) === "done";
   const status =
     latestTask?.title ??
     (attention > 0
       ? gt("A request is waiting in conversation")
       : working
         ? gt("Working in conversation")
-        : gt("No active work"));
+        : done
+          ? gt("Finished a reply you haven't seen")
+          : gt("No active work"));
+  const doneLabel = gt("Done", { $context: "Duet status, a reply the user has not seen yet" });
   const state = attention > 0 ? "waiting" : working ? "working" : "idle";
   return (
     <li className="min-w-0">
       <ContentButton
         variant="selection-card"
         data-duet-overview-card=""
-        aria-label={gt("Open {name}", { name: captain.name })}
+        aria-label={
+          done
+            ? gt("Open {name}, {status}", { name: captain.name, status: doneLabel })
+            : gt("Open {name}", { name: captain.name })
+        }
         onClick={onOpen}
         className="h-full w-full"
       >
@@ -179,8 +196,17 @@ function DuetOverviewCard({
             <Text variant="body" tone="muted" truncate>
               {status}
             </Text>
-            {runningCount > 0 || waitingCount > 0 ? (
+            {runningCount > 0 || waitingCount > 0 || done ? (
               <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-meta">
+                {done ? (
+                  <span
+                    data-duet-overview-done=""
+                    className="flex items-center gap-1 text-(--duet-ready)"
+                  >
+                    <CircleCheckIcon aria-hidden className="size-3" />
+                    {doneLabel}
+                  </span>
+                ) : null}
                 {runningCount > 0 ? (
                   <span className="text-(--duet-working-text) tabular-nums">
                     {gt("{count} running", { count: runningCount })}
@@ -294,11 +320,12 @@ export function CaptainsInbox({
 
       {duets.length > 0 ? (
         <ul className="grid grid-cols-1 gap-3 @lg:grid-cols-2 @3xl:grid-cols-3">
-          {duets.map(({ environmentId, captain, children, attention, working }, index) => (
+          {duets.map(({ environmentId, captain, primary, children, attention, working }, index) => (
             <DuetOverviewCard
               key={`${environmentId}:${captain.id}`}
               environmentId={environmentId}
               captain={captain}
+              primary={primary}
               activeThreads={children}
               attention={attention}
               working={working}
