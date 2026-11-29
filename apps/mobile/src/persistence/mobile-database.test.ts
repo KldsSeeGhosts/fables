@@ -257,22 +257,37 @@ describe("mobile thread cache budget", () => {
         { threadId: "explicit-pin", pinned: true, observedAt: 1 },
       ]);
       yield* database.saveCache(environmentId, "thread", "focused", 6, payload(100));
-      yield* database.retainThreadCache(environmentId, "focused");
-      yield* database.saveCache(otherEnvironment, "thread", "other", 6, payload(40));
-      const evicted = yield* database.saveCache(environmentId, "shell", "snapshot", 3, "shell", [
-        { threadId: "explicit-pin", pinned: false, observedAt: 3 },
-      ]);
-      expect(evicted).toEqual([{ environment_id: environmentId, cache_key: "explicit-pin" }]);
-      expect(yield* database.loadCache(environmentId, "thread", "focused")).toEqual(
-        Option.some(payload(100)),
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          yield* database.retainThreadCache(environmentId, "focused");
+          yield* database.saveCache(otherEnvironment, "thread", "other", 6, payload(40));
+          const evicted = yield* database.saveCache(
+            environmentId,
+            "shell",
+            "snapshot",
+            3,
+            "shell",
+            [{ threadId: "explicit-pin", pinned: false, observedAt: 3 }],
+          );
+          expect(evicted).toEqual([{ environment_id: environmentId, cache_key: "explicit-pin" }]);
+          expect(yield* database.loadCache(environmentId, "thread", "focused")).toEqual(
+            Option.some(payload(100)),
+          );
+          yield* database.saveCache(environmentId, "shell", "snapshot", 3, "shell", [
+            { threadId: "other-pin", pinned: false, observedAt: 3 },
+          ]);
+          yield* database.saveCache(environmentId, "thread", "other-pin", 6, payload(80), [
+            { threadId: "other-pin", pinned: true, observedAt: 2 },
+          ]);
+          expect(yield* database.loadCache(otherEnvironment, "thread", "other")).toEqual(
+            Option.none(),
+          );
+        }),
       );
-      yield* database.saveCache(environmentId, "shell", "snapshot", 3, "shell", [
-        { threadId: "other-pin", pinned: false, observedAt: 3 },
+      yield* database.awaitThreadCacheSweep;
+      expect(yield* database.sweepThreadCache).toEqual([
+        { environment_id: environmentId, cache_key: "focused" },
       ]);
-      yield* database.saveCache(environmentId, "thread", "other-pin", 6, payload(80), [
-        { threadId: "other-pin", pinned: true, observedAt: 2 },
-      ]);
-      expect(yield* database.loadCache(otherEnvironment, "thread", "other")).toEqual(Option.none());
     }),
   );
 

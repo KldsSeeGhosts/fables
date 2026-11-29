@@ -23,6 +23,7 @@ function makeStores(initialPayload: string | null) {
     listCache: () => Effect.die("unused"),
     saveCache: () => Effect.die("unused"),
     retainThreadCache: () => Effect.void,
+    awaitThreadCacheSweep: Effect.never,
     sweepThreadCache: Effect.die("unused"),
     removeCache: () => Effect.die("unused"),
     clearCacheKind: () => Effect.die("unused"),

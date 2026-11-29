@@ -130,16 +130,16 @@ export const make = Effect.fn("MobileEnvironmentCacheStore.make")(function* () {
   const orderedWrite = <A, E>(effect: Effect.Effect<A, E>) =>
     effect.pipe(Effect.uninterruptible, writeLock.withPermit);
 
+  const trimCache = orderedWrite(
+    database.sweepThreadCache.pipe(
+      Effect.tap((evicted) => Effect.sync(() => invalidateEvicted(evicted))),
+    ),
+  ).pipe(Effect.catch((error) => Effect.logWarning("Could not trim mobile thread cache.", error)));
+
   // The first shell and thread reads can proceed before legacy cache cleanup.
   yield* Effect.sleep("1 second").pipe(
-    Effect.andThen(
-      orderedWrite(
-        database.sweepThreadCache.pipe(
-          Effect.tap((evicted) => Effect.sync(() => invalidateEvicted(evicted))),
-        ),
-      ),
-    ),
-    Effect.catch((error) => Effect.logWarning("Could not trim mobile thread cache.", error)),
+    Effect.andThen(trimCache),
+    Effect.andThen(database.awaitThreadCacheSweep.pipe(Effect.andThen(trimCache), Effect.forever)),
     Effect.forkScoped,
   );
 

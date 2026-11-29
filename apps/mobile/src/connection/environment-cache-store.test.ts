@@ -273,6 +273,7 @@ function makeDatabase() {
         return evictedThreads.splice(0);
       }),
     retainThreadCache: () => Effect.void,
+    awaitThreadCacheSweep: Effect.never,
     sweepThreadCache: Effect.succeed([]),
     removeCache: (environmentId, kind, cacheKey, removeThreadPin) =>
       Effect.sync(() => {

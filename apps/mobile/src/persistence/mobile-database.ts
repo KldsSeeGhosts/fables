@@ -4,6 +4,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import type { Scope } from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
@@ -153,6 +154,7 @@ export class MobileDatabase extends Context.Service<
       ReadonlyArray<EvictedThreadCache>,
       MobileDatabaseError
     >;
+    readonly awaitThreadCacheSweep: Effect.Effect<void>;
     readonly removeCache: (
       environmentId: EnvironmentId,
       kind: ClientCacheKind,
@@ -360,6 +362,7 @@ const makeAvailableWithOptions = Effect.fn("MobileDatabase.makeAvailable")(funct
       writeLock.withPermit,
     );
 
+  const sweepRequests = yield* Queue.sliding<void>(1);
   const activeThreads = new Set<{
     readonly environmentId: EnvironmentId;
     readonly threadId: string;
@@ -544,9 +547,12 @@ const makeAvailableWithOptions = Effect.fn("MobileDatabase.makeAvailable")(funct
         const entry = { environmentId, threadId };
         yield* Effect.acquireRelease(
           Effect.sync(() => activeThreads.add(entry)),
-          () => Effect.sync(() => activeThreads.delete(entry)),
+          () =>
+            Effect.sync(() => activeThreads.delete(entry)).pipe(
+              Effect.andThen(Queue.offer(sweepRequests, undefined)),
+            ),
         );
-        yield* write("touch-thread-cache", () =>
+        const touched = yield* write("touch-thread-cache", () =>
           database.runAsync(
             `UPDATE client_cache
            SET recency_key = ${NEXT_THREAD_RECENCY_KEY_SQL}
@@ -556,9 +562,11 @@ const makeAvailableWithOptions = Effect.fn("MobileDatabase.makeAvailable")(funct
             threadId,
           ),
         );
+        if (touched.changes > 0) yield* Queue.offer(sweepRequests, undefined);
       },
     ),
     sweepThreadCache: write("sweep-thread-cache", () => saveAndEvict()),
+    awaitThreadCacheSweep: Queue.take(sweepRequests),
     removeCache: Effect.fn("MobileDatabase.removeCache")(
       (environmentId, kind, cacheKey, removeThreadPin) =>
         write("remove-cache", async () => {
@@ -678,6 +686,7 @@ function makeUnavailable(error: MobileDatabaseError): MobileDatabase["Service"] 
     saveCache: Effect.fn("MobileDatabase.saveCache")(() => fail),
     retainThreadCache: Effect.fn("MobileDatabase.retainThreadCache")(() => fail),
     sweepThreadCache: fail,
+    awaitThreadCacheSweep: Effect.never,
     removeCache: Effect.fn("MobileDatabase.removeCache")(() => fail),
     clearCacheKind: Effect.fn("MobileDatabase.clearCacheKind")(() => fail),
     clearEnvironmentCache: Effect.fn("MobileDatabase.clearEnvironmentCache")(() => fail),
