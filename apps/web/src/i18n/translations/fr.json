@@ -3830,6 +3830,7 @@
   "2a546119bf3879ee": "Archives",
   "da49b8271b9dffa0": "Delete",
   "90585f4150afc7b3": "Archived",
+  "a237c2f8596768d9": "Activity unknown",
   "c68fa95eb2c37ce4": "En cours",
   "a553be36e93303cd": "Ready",
   "a23f6a80bc8334c5": "Actions for {name}",
@@ -5137,7 +5138,6 @@
       "v": "v"
     }
   ],
-  "ce575e16bf9a673a": "Afficher l’historique des Solos",
   "894c5dd152e17602": "Failed",
   "0bc72950072ee1aa": [
     "sur ",
@@ -5148,6 +5148,7 @@
     }
   ],
   "3237699bd13dd4bb": "Arrêter le sous-agent",
+  "ce575e16bf9a673a": "Afficher l’historique des Solos",
   "075398ac562d74b0": "Déconnecter la session de l’agent",
   "f169e59fe234e9f1": "Impossible d’ajouter {name}",
   "1de933b25248e5aa": "Dépôt {name}",

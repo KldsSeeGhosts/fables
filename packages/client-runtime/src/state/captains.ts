@@ -1,4 +1,5 @@
 import {
+  isCaptainThreadId,
   isOrchestrationV2WorkActive,
   type Captain,
   type CaptainDocumentName,
@@ -76,46 +77,103 @@ export function trackCaptainRouteRollover(
 }
 
 export const captainChildIsActive = (thread: EnvironmentThreadShell) =>
-  threadRuntimeIsActive(thread.runtime) ||
-  thread.hasPendingUserInput ||
-  thread.hasPendingApprovals ||
-  thread.pendingSubagentRequest != null;
+  threadRuntimeIsActive(thread.runtime) || thread.pendingSubagentRequest != null;
+
+type CaptainConversations = Pick<Captain, "primaryThreadId" | "earlierThreadIds">;
+
+/**
+ * Whether `thread` is one of the Captain's conversations or a task one of them delegated,
+ * here or on a linked machine. Tasks delegated before a reset still belong to the Captain.
+ */
+export function isCaptainActivityThread(
+  environmentId: EnvironmentId,
+  captain: CaptainConversations,
+  thread: Pick<EnvironmentThreadShell, "environmentId" | "id" | "lineage" | "delegatedFrom">,
+) {
+  const owns = (threadId: ThreadId | null | undefined) =>
+    threadId === captain.primaryThreadId ||
+    (threadId != null && captain.earlierThreadIds.includes(threadId));
+  if (thread.environmentId === environmentId) {
+    if (thread.id === captain.primaryThreadId) return true;
+    if (thread.lineage.relationshipToParent === "subagent" && owns(thread.lineage.parentThreadId))
+      return true;
+  }
+  return (
+    thread.delegatedFrom?.environmentId === environmentId && owns(thread.delegatedFrom.threadId)
+  );
+}
+
+/** Whether `thread` is any Captain's conversation or a task one of them delegated. */
+export const isCaptainRelatedThread = (
+  thread: Pick<EnvironmentThreadShell, "id" | "lineage" | "delegatedFrom">,
+) =>
+  isCaptainThreadId(thread.id) ||
+  (thread.lineage.relationshipToParent === "subagent" &&
+    thread.lineage.parentThreadId !== null &&
+    isCaptainThreadId(thread.lineage.parentThreadId)) ||
+  (thread.delegatedFrom != null && isCaptainThreadId(thread.delegatedFrom.threadId));
+
+const asksUser = (thread: EnvironmentThreadShell) =>
+  thread.hasPendingApprovals || thread.hasPendingUserInput;
+
+const childOwnRequestIsLive = (thread: EnvironmentThreadShell) =>
+  threadRuntimeIsActive(thread.runtime) && thread.runtime?.status !== "queued";
 
 export function captainThreadActivity(
   environmentId: EnvironmentId,
-  captain: Pick<Captain, "primaryThreadId" | "earlierThreadIds">,
+  captain: CaptainConversations,
   family: ReadonlyArray<EnvironmentThreadShell>,
 ) {
-  const local = family.filter(
-    (thread) => thread.environmentId === environmentId && thread.deletedAt === null,
-  );
-  const primary = local.find((thread) => thread.id === captain.primaryThreadId);
-  // Tasks delegated before a reset still belong to this Captain until they finish.
-  const conversations = new Set<ThreadId>([captain.primaryThreadId, ...captain.earlierThreadIds]);
-  const children = local.filter(
+  const owned = family.filter(
     (thread) =>
-      thread.archivedAt === null &&
-      thread.lineage.relationshipToParent === "subagent" &&
-      thread.lineage.parentThreadId !== null &&
-      conversations.has(thread.lineage.parentThreadId) &&
-      captainChildIsActive(thread),
+      thread.deletedAt === null && isCaptainActivityThread(environmentId, captain, thread),
   );
-  const attention = [primary, ...children].filter(
-    (thread) =>
-      thread?.hasPendingApprovals ||
-      thread?.hasPendingUserInput ||
-      thread?.pendingSubagentRequest != null,
-  ).length;
+  const primary = owned.find(
+    (thread) => thread.environmentId === environmentId && thread.id === captain.primaryThreadId,
+  );
+  const children = owned.filter(
+    (thread) => thread !== primary && thread.archivedAt === null && captainChildIsActive(thread),
+  );
+  const rollup = primary?.pendingSubagentRequest;
+  const currentConversation = { primaryThreadId: captain.primaryThreadId, earlierThreadIds: [] };
+  const rollupIsRepresented =
+    rollup != null &&
+    children.some(
+      (child) =>
+        isCaptainActivityThread(environmentId, currentConversation, child) &&
+        (child.pendingSubagentRequest === rollup ||
+          (childOwnRequestIsLive(child) &&
+            (rollup === "approval" ? child.hasPendingApprovals : child.hasPendingUserInput))),
+    );
   return {
     primary,
     children,
-    attention,
+    attention:
+      children.reduce(
+        (total, child) =>
+          total +
+          Number(childOwnRequestIsLive(child) && asksUser(child)) +
+          Number(child.pendingSubagentRequest != null),
+        0,
+      ) +
+      Number(primary !== undefined && asksUser(primary)) +
+      Number(rollup != null && !rollupIsRepresented),
     working:
       children.length > 0 ||
       threadRuntimeIsActive(primary?.runtime) ||
       (primary?.pendingBackgroundTasks.length ?? 0) > 0,
   };
 }
+
+export type CaptainActivity = ReturnType<typeof captainThreadActivity>;
+
+/** Activity that renders the same, so a selector can keep its previous value. */
+export const sameCaptainActivity = (a: CaptainActivity, b: CaptainActivity) =>
+  a.primary === b.primary &&
+  a.attention === b.attention &&
+  a.working === b.working &&
+  a.children.length === b.children.length &&
+  a.children.every((thread, index) => thread === b.children[index]);
 
 type CaptainEnvironment = {
   readonly environmentId: EnvironmentId;

@@ -3830,6 +3830,7 @@
   "2a546119bf3879ee": "Arquivar",
   "da49b8271b9dffa0": "Delete",
   "90585f4150afc7b3": "Archived",
+  "a237c2f8596768d9": "Activity unknown",
   "c68fa95eb2c37ce4": "Trabalhando",
   "a553be36e93303cd": "Ready",
   "a23f6a80bc8334c5": "Actions for {name}",
@@ -5136,7 +5137,6 @@
     },
     " falhou"
   ],
-  "ce575e16bf9a673a": "Ver histórico de Solos",
   "894c5dd152e17602": "Failed",
   "0bc72950072ee1aa": [
     "em ",
@@ -5147,6 +5147,7 @@
     }
   ],
   "3237699bd13dd4bb": "Parar subagente",
+  "ce575e16bf9a673a": "Ver histórico de Solos",
   "075398ac562d74b0": "Desconectar a sessão do agente",
   "f169e59fe234e9f1": "Não foi possível adicionar {name}",
   "1de933b25248e5aa": "Repositório {name}",
