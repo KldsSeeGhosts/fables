@@ -48,6 +48,7 @@ import * as Statement from "effect/sql/Statement";
 import { projectThreadAwarenessV2 } from "@t3tools/shared/agentAwareness";
 import { MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
 
+import { recordActiveWorkspace } from "../workspace/activeWorkspaceBindings.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as ProjectStore from "./ProjectStore.ts";
@@ -12566,7 +12567,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       // The shell intentionally hides silent compaction, but that presentation choice must not
       // decide whether the thread occupies its checkout.
       assert.equal(exactShell.activityRunStatus, null);
-      const occupants = yield* store.listWorkspaceOccupants();
+      const { statements, tracer } = traceSqlStatements();
+      const occupants = yield* store.listWorkspaceOccupants().pipe(Effect.withTracer(tracer));
       assert.deepEqual(
         occupants.find((occupant) => occupant.id === threadId),
         {
@@ -12576,6 +12578,52 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           workspacePath: fixture.expected,
           activityRunStatus: "running",
         },
+      );
+      assert.lengthOf(statements, 1);
+      const sql = yield* SqlClient.SqlClient;
+      const plan = yield* sql.unsafe<{ readonly detail: string }>(
+        `EXPLAIN QUERY PLAN ${statements[0]}`,
+      );
+      assert.isTrue(plan.some(({ detail }) => detail.includes("runs_active_workspace_idx")));
+      if (fixture.name !== "explicit worktree takes precedence") return;
+
+      const originalWorkspace = {
+        cwd: "/physical/worktree",
+        requestedPath: "/alias/worktree",
+        id: "1:2",
+        ancestors: ["1:1"],
+        linkParents: [],
+      };
+      recordActiveWorkspace(store, runId, originalWorkspace);
+      const first = (yield* store.getRun(threadId, runId))!;
+      const newer = { ...first, ordinal: 2, id: RunId.make(`${runId}:newer`) };
+      yield* store.apply({
+        id: EventId.make(`event:${threadId}:newer`),
+        type: "run.created",
+        threadId,
+        runId: newer.id,
+        occurredAt: now,
+        payload: newer,
+      });
+      assert.deepEqual(
+        (yield* store.listWorkspaceOccupants())
+          .filter((occupant) => occupant.id === threadId)
+          .map((occupant) => occupant.boundWorkspaces),
+        [undefined, [originalWorkspace]],
+      );
+      yield* store.apply({
+        id: EventId.make(`event:${threadId}:terminal`),
+        type: "run.updated",
+        threadId,
+        runId,
+        occurredAt: now,
+        payload: { ...first, status: "completed", completedAt: now },
+      });
+      assert.deepEqual(
+        (yield* store.listWorkspaceOccupants())
+          .filter((occupant) => occupant.id === threadId)
+          .map((occupant) => occupant.boundWorkspaces),
+        [undefined],
       );
     }),
   );

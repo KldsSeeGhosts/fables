@@ -9,10 +9,11 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Option from "effect/Option";
 import * as PlatformError from "effect/PlatformError";
 
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
-import { withTurnStartReservation } from "../workspace/workspaceLease.ts";
+import { reserveTurnStart } from "../workspace/workspaceLease.ts";
 import * as GitWorkflowService from "./GitWorkflowService.ts";
 import { withCheckoutMutationGuard } from "./sharedCheckoutGuard.ts";
 
@@ -53,6 +54,18 @@ const defaultProjects = [
 const checkCheckout = (operation: string, cwd: string) =>
   withCheckoutMutationGuard(operation, cwd, () => Effect.void);
 
+const withTurnStartReservation = <A, E, R>(
+  fs: FileSystem.FileSystem,
+  path: Path.Path,
+  cwd: string,
+  effect: Effect.Effect<A, E, R>,
+) =>
+  Effect.scoped(
+    reserveTurnStart(fs, path, cwd).pipe(
+      Effect.flatMap(({ verify }) => Effect.andThen(verify(), effect)),
+    ),
+  );
+
 const guardLayer = (input: {
   readonly repositoryRoot: string | null | ((cwd: string) => Effect.Effect<string | null, never>);
   readonly threads:
@@ -65,11 +78,24 @@ const guardLayer = (input: {
   readonly fileSystem?: FileSystem.FileSystem;
   readonly onShellLookup?: () => void;
 }) => {
-  const fileSystem =
-    input.fileSystem ??
-    FileSystem.makeNoop({
-      realPath: (target) => Effect.succeed(input.realPaths?.[target] ?? target),
-    });
+  const directoryIds = new Map<string, bigint>();
+  const stat = (target: string) => {
+    const key = input.windows === true ? target.toLowerCase() : target;
+    const ino = directoryIds.get(key) ?? BigInt(directoryIds.size + 1);
+    directoryIds.set(key, ino);
+    return Effect.succeed({
+      type: "Directory",
+      dev: 1n,
+      ino: Option.some(ino),
+    } as FileSystem.File.Info);
+  };
+  const fileSystem = FileSystem.FileSystem.of({
+    ...(input.fileSystem ??
+      FileSystem.makeNoop({
+        realPath: (target) => Effect.succeed(input.realPaths?.[target] ?? target),
+      })),
+    stat,
+  });
   return Layer.mergeAll(
     Layer.mock(GitWorkflowService.GitWorkflowService)({
       repositoryRoot: (cwd) =>

@@ -60,6 +60,7 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
@@ -2214,7 +2215,15 @@ it.effect("checkout RPCs refuse a busy nested Windows project and retain a verif
         Layer.fresh(layerConfigSources),
         Layer.succeed(
           FileSystem.FileSystem,
-          FileSystem.makeNoop({ realPath: (target) => Effect.succeed(target) }),
+          FileSystem.makeNoop({
+            realPath: (target) => Effect.succeed(target),
+            stat: (target) =>
+              Effect.succeed({
+                type: "Directory",
+                dev: 1n,
+                ino: Option.some(BigInt(target.length)),
+              } as FileSystem.File.Info),
+          }),
         ),
         NodePath.layerWin32,
         Layer.mock(PreviewAutomationBroker.PreviewAutomationBroker)({}),

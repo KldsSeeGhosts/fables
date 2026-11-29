@@ -56,6 +56,8 @@ import {
   withWorkspaceLease,
 } from "../workspace/workspaceLease.ts";
 import * as GitWorkflow from "../git/GitWorkflowService.ts";
+import { withCheckoutMutationGuard } from "../git/sharedCheckoutGuard.ts";
+import * as ThreadManagement from "./ThreadManagementService.ts";
 import {
   layerThreadWorktreeRestore,
   ThreadWorktreeRestore,
@@ -185,11 +187,13 @@ function startWithMissingWorktree(
         Layer.mock(EventSink.EventSinkV2)({ writeIfRunCurrent }),
         IdAllocator.layer,
         Layer.mock(TurnItemPositionStore.TurnItemPositionStoreV2)({}),
-        Layer.succeed(FileSystem.FileSystem, {
+        FileSystem.layerNoop({
           exists: () => Effect.succeed(worktreeExists),
-          realPath: (target: string) =>
-            normalize(target) in realPaths
-              ? Effect.succeed(realPaths[normalize(target)])
+          realPath: (target) => {
+            const resolved = realPaths[normalize(target)];
+            if (target === "/") return Effect.succeed(target);
+            return resolved !== undefined
+              ? Effect.succeed(resolved)
               : Effect.fail(
                   PlatformError.systemError({
                     _tag: "NotFound",
@@ -197,8 +201,9 @@ function startWithMissingWorktree(
                     method: "realPath",
                     pathOrDescriptor: target,
                   }),
-                ),
-        } as never),
+                );
+          },
+        }),
         layerWorktreeLocation(),
         layerNoTaskFolders,
         Layer.mock(GitWorkflow.GitWorkflowService)({
@@ -1396,7 +1401,10 @@ function makeLocalCommandHarness(input: {
         layerWorktreeLocation(input.worktreesDir),
         layerNoTaskFolders,
         input.fileSystem === undefined
-          ? FileSystem.layerNoop({ exists: () => Effect.succeed(true) })
+          ? FileSystem.layerNoop({
+              exists: () => Effect.succeed(true),
+              realPath: (target) => Effect.succeed(target),
+            })
           : Layer.succeed(FileSystem.FileSystem, input.fileSystem),
         input.gitWorkflow === undefined
           ? Layer.mock(GitWorkflow.GitWorkflowService)({
@@ -2116,7 +2124,9 @@ effectIt.effect(
         expect(harness.open).toHaveBeenCalledOnce();
         expect(harness.startRootRun).toHaveBeenCalledWith(
           expect.objectContaining({
-            runtimePolicy: expect.objectContaining({ cwd: worktreePath }),
+            runtimePolicy: expect.objectContaining({
+              cwd: yield* fileSystem.realPath(worktreePath),
+            }),
           }),
         );
         expect(harness.projection().runs.at(-1)?.status).toBe("running");
@@ -2976,6 +2986,7 @@ effectIt.effect.each(["cleanup-first", "startup-first"])(
       const workspaceRoot = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-start-" });
       const worktreePath = path.join(workspaceRoot, "project", "worktree");
       yield* fileSystem.makeDirectory(path.join(worktreePath, ".git"), { recursive: true });
+      const physicalWorktree = yield* fileSystem.realPath(worktreePath);
       const release = yield* Deferred.make<void>();
       const openEntered = yield* Deferred.make<void>();
       const harness = makeLocalCommandHarness({
@@ -3042,13 +3053,13 @@ effectIt.effect.each(["cleanup-first", "startup-first"])(
       );
       expect(harness.open).toHaveBeenCalledWith(
         expect.objectContaining({
-          runtimePolicy: expect.objectContaining({ cwd: worktreePath }),
+          runtimePolicy: expect.objectContaining({ cwd: physicalWorktree }),
         }),
       );
       expect(harness.startRootRun).toHaveBeenCalledWith(
         expect.objectContaining({
           appThread: expect.objectContaining({ worktreePath }),
-          runtimePolicy: expect.objectContaining({ cwd: worktreePath }),
+          runtimePolicy: expect.objectContaining({ cwd: physicalWorktree }),
         }),
       );
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
@@ -3154,8 +3165,6 @@ effectIt.effect.skipIf(!symlinksSupported)(
       yield* fs.makeDirectory(replacement);
       yield* fs.symlink(original, alias);
       const readAlias = yield* Deferred.make<void>();
-      const restoreEntered = yield* Deferred.make<void>();
-      const releaseRestore = yield* Deferred.make<void>();
       const fileSystem = FileSystem.FileSystem.of({
         ...fs,
         realPath: (target) =>
@@ -3173,15 +3182,25 @@ effectIt.effect.skipIf(!symlinksSupported)(
         fileSystem,
         failReadsAfterRunning: true,
       });
-      const restore = yield* withCheckpointRestoreReservation(
-        fileSystem,
-        path,
-        original,
-        Deferred.succeed(restoreEntered, undefined).pipe(
-          Effect.andThen(Deferred.await(releaseRestore)),
-        ),
-      ).pipe(Effect.forkChild({ startImmediately: true }));
-      yield* Deferred.await(restoreEntered);
+      const guardLayer = Layer.mergeAll(
+        Layer.mock(GitWorkflow.GitWorkflowService)({
+          repositoryRoot: (cwd) => Effect.succeed(cwd),
+        }),
+        Layer.mock(ThreadManagement.ThreadManagementService)({
+          listWorkspaceOccupants: () => Effect.succeed([]),
+        }),
+      );
+      const holdCheckout = Effect.fnUntraced(function* (cwd: string) {
+        const entered = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const mutation = yield* withCheckoutMutationGuard("test", cwd, () =>
+          Deferred.succeed(entered, undefined).pipe(Effect.andThen(Deferred.await(release))),
+        ).pipe(Effect.provide(guardLayer), Effect.forkChild({ startImmediately: true }));
+        yield* Deferred.await(entered);
+        return Deferred.succeed(release, undefined).pipe(Effect.andThen(Fiber.join(mutation)));
+      });
+      const releaseOriginal = yield* holdCheckout(original);
+      const releaseReplacement = yield* holdCheckout(replacement);
       const startup = yield* harness.start.pipe(
         Effect.result,
         Effect.forkChild({ startImmediately: true }),
@@ -3189,24 +3208,26 @@ effectIt.effect.skipIf(!symlinksSupported)(
       yield* Deferred.await(readAlias);
       yield* fs.remove(alias);
       yield* fs.symlink(replacement, alias);
-      yield* Deferred.succeed(releaseRestore, undefined);
-      yield* Fiber.join(restore);
+      yield* releaseOriginal;
       const result = yield* Fiber.join(startup);
       expect(result._tag).toBe("Failure");
       expect(harness.open).not.toHaveBeenCalled();
+      yield* releaseReplacement;
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
 effectIt.effect.skipIf(!symlinksSupported)(
-  "starts a provider with the reserved directory behind an alias",
+  "protects the workspace a run entered after its configured alias is retargeted",
   () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const parent = yield* fs.makeTempDirectoryScoped({ prefix: "t3-start-alias-" });
       const workspace = path.join(parent, "workspace");
+      const newTarget = path.join(parent, "new-target");
       const alias = path.join(parent, "alias");
       yield* fs.makeDirectory(workspace);
+      yield* fs.makeDirectory(newTarget);
       yield* fs.symlink(workspace, alias);
       const harness = makeLocalCommandHarness({
         text: "Continue",
@@ -3215,6 +3236,42 @@ effectIt.effect.skipIf(!symlinksSupported)(
         failReadsAfterRunning: true,
       });
       yield* harness.start;
+      const { thread } = harness.projection();
+      const boundWorkspace = harness.writeIfRunCurrent.mock.calls.find(([input]) =>
+        input.events.some(
+          (event) => event.type === "run.updated" && event.payload.status === "running",
+        ),
+      )?.[0].workspace;
+      yield* fs.remove(alias);
+      yield* fs.symlink(newTarget, alias);
+
+      const guardLayer = Layer.mergeAll(
+        Layer.mock(GitWorkflow.GitWorkflowService)({
+          repositoryRoot: (cwd) => Effect.succeed(cwd),
+        }),
+        Layer.mock(ThreadManagement.ThreadManagementService)({
+          listWorkspaceOccupants: () =>
+            Effect.sync(() => {
+              return [
+                {
+                  id: thread.id,
+                  projectId: thread.projectId,
+                  title: "running with original cwd",
+                  workspacePath: alias,
+                  activityRunStatus: "running" as const,
+                  ...(boundWorkspace === undefined ? {} : { boundWorkspaces: [boundWorkspace] }),
+                },
+              ];
+            }),
+        }),
+      );
+      const check = (cwd: string) =>
+        withCheckoutMutationGuard("test", cwd, () => Effect.void).pipe(
+          Effect.provide(guardLayer),
+          Effect.result,
+        );
+      expect((yield* check(workspace))._tag).toBe("Failure");
+      expect((yield* check(newTarget))._tag).toBe("Success");
       expect(harness.open).toHaveBeenCalledWith(
         expect.objectContaining({
           runtimePolicy: expect.objectContaining({ cwd: yield* fs.realPath(workspace) }),

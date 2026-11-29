@@ -5,11 +5,13 @@ import * as Path from "effect/Path";
 
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import {
-  hostPathsEqual,
-  hostPathsOverlap,
-  resolveHostPathForCheckout,
-  withCheckoutMutationReservation,
-} from "../workspace/workspaceLease.ts";
+  checkoutOverlapsWorkspace,
+  readDirectoryId,
+  resolveWorkspaceIdentity,
+  sameWorkspaceDirectory,
+  type WorkspaceIdentity,
+} from "../workspace/workspaceIdentity.ts";
+import { withCheckoutMutationReservation } from "../workspace/workspaceLease.ts";
 import * as GitWorkflowService from "./GitWorkflowService.ts";
 
 function describeBusyCheckout(titles: ReadonlyArray<string>): string {
@@ -24,7 +26,7 @@ function describeBusyCheckout(titles: ReadonlyArray<string>): string {
 const assertCheckoutIdle = Effect.fn("sharedCheckoutGuard.assertCheckoutIdle")(function* (
   operation: string,
   cwd: string,
-  checkoutRoot: string,
+  checkout: WorkspaceIdentity,
 ) {
   const threadManagement = yield* ThreadManagementService.ThreadManagementService;
   const fileSystem = yield* FileSystem.FileSystem;
@@ -47,7 +49,8 @@ const assertCheckoutIdle = Effect.fn("sharedCheckoutGuard.assertCheckoutIdle")(f
     );
 
   const workspacePaths = new Set<string>();
-  for (const { workspacePath, title } of occupants) {
+  for (const { workspacePath, title, boundWorkspaces } of occupants) {
+    if (boundWorkspaces !== undefined) continue;
     if (workspacePath === null) {
       return yield* inspectionError(
         `The project workspace for active thread '${title}' is missing.`,
@@ -59,31 +62,39 @@ const assertCheckoutIdle = Effect.fn("sharedCheckoutGuard.assertCheckoutIdle")(f
     workspacePaths.add(workspacePath);
   }
 
-  // An outer checkout can track or introduce files inside a separately rooted nested repo.
-  // Also protect the original path if the checkout can replace a link used to reach the workspace.
   const overlappingPaths = yield* Effect.forEach(
-    [...workspacePaths],
+    workspacePaths,
     (workspacePath) =>
-      resolveHostPathForCheckout(fileSystem, path, workspacePath, { allowMissing: true }).pipe(
+      resolveWorkspaceIdentity(fileSystem, path, workspacePath, {
+        allowMissing: true,
+        trackLinks: true,
+      }).pipe(
         Effect.mapError((cause) =>
           inspectionError(
             "Failed to resolve an active workspace before changing the checkout.",
             cause,
           ),
         ),
-        Effect.map((canonicalPath) =>
-          hostPathsOverlap(path, checkoutRoot, canonicalPath) ||
-          hostPathsOverlap(path, checkoutRoot, workspacePath)
-            ? workspacePath
-            : null,
+        Effect.map((workspace) =>
+          checkoutOverlapsWorkspace(path, checkout, workspace) ? workspacePath : null,
         ),
       ),
     { concurrency: 4 },
   );
   const overlapping = new Set(overlappingPaths);
-  const titles = occupants
-    .filter((occupant) => overlapping.has(occupant.workspacePath))
-    .map((occupant) => occupant.title);
+  const titles = [
+    ...new Map(
+      occupants
+        .filter(({ workspacePath, boundWorkspaces }) =>
+          boundWorkspaces === undefined
+            ? overlapping.has(workspacePath)
+            : boundWorkspaces.some((workspace) =>
+                checkoutOverlapsWorkspace(path, checkout, workspace),
+              ),
+        )
+        .map(({ id, title }) => [id, title]),
+    ).values(),
+  ];
   if (titles.length > 0) return yield* inspectionError(describeBusyCheckout(titles));
 });
 
@@ -101,7 +112,7 @@ export const withCheckoutMutationGuard = Effect.fn("sharedCheckoutGuard.withChec
     const probeCheckout = (verification: boolean) =>
       gitWorkflow.repositoryRoot(cwd, { bypassCache: true, strictWorkTreeProbe: true }).pipe(
         Effect.flatMap((root) =>
-          root === null ? Effect.succeed(null) : resolveHostPathForCheckout(fileSystem, path, root),
+          root === null ? Effect.succeed(null) : resolveWorkspaceIdentity(fileSystem, path, root),
         ),
         Effect.mapError(
           (cause) =>
@@ -134,7 +145,7 @@ export const withCheckoutMutationGuard = Effect.fn("sharedCheckoutGuard.withChec
       canonicalRoot,
       Effect.gen(function* () {
         const verifiedRoot = yield* probeCheckout(true);
-        if (!hostPathsEqual(path, canonicalRoot, verifiedRoot)) {
+        if (!sameWorkspaceDirectory(path, canonicalRoot, verifiedRoot)) {
           return yield* new GitCommandError({
             operation,
             command: "git rev-parse",
@@ -143,8 +154,20 @@ export const withCheckoutMutationGuard = Effect.fn("sharedCheckoutGuard.withChec
               "The checkout path was retargeted while it was being reserved, so the checkout was not changed.",
           });
         }
-        yield* assertCheckoutIdle(operation, cwd, verifiedRoot);
-        return yield* useCheckout(verifiedRoot);
+        yield* assertCheckoutIdle(operation, cwd, canonicalRoot);
+        const changed = (cause?: unknown) =>
+          new GitCommandError({
+            operation,
+            command: "git checkout",
+            cwd,
+            detail: "The checkout directory changed before the checkout could be modified.",
+            ...(cause === undefined ? {} : { cause }),
+          });
+        const id = yield* readDirectoryId(fileSystem, canonicalRoot.cwd).pipe(
+          Effect.mapError(changed),
+        );
+        if (id === null || id !== canonicalRoot.id) return yield* changed();
+        return yield* useCheckout(canonicalRoot.cwd);
       }),
     );
   },

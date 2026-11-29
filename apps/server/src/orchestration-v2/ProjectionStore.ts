@@ -1,3 +1,5 @@
+import { getActiveWorkspaces } from "../workspace/activeWorkspaceBindings.ts";
+import type { WorkspaceIdentity } from "../workspace/workspaceIdentity.ts";
 import type { ProjectThreadAwarenessV2Input } from "@t3tools/shared/agentAwareness";
 import { applyOrchestrationV2ThreadVisit, pendingGuestMessageCount } from "@t3tools/contracts";
 import { applyThreadPullRequestLinkUpdate } from "../sourceControl/threadPullRequests.ts";
@@ -512,6 +514,7 @@ export interface WorkspaceOccupant {
   /** Explicit worktree or the retained local project root. Null means the project is missing. */
   readonly workspacePath: string | null;
   readonly activityRunStatus: "preparing" | "starting" | "running" | "waiting";
+  readonly boundWorkspaces?: ReadonlyArray<WorkspaceIdentity>;
 }
 
 /** What a shell subscriber's trims read from an active thread, without building its shell. */
@@ -9237,7 +9240,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
           AND t.deleted_at IS NULL
         ORDER BY r.ordinal DESC, r.run_id DESC
       `;
-        const occupants = new Map<ThreadId, WorkspaceOccupant>();
+        const occupants: WorkspaceOccupant[] = [];
         for (const row of rows) {
           if (
             row.status !== "preparing" &&
@@ -9248,16 +9251,17 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
             continue;
           }
           const threadId = ThreadId.make(row.thread_id);
-          if (occupants.has(threadId)) continue;
-          occupants.set(threadId, {
+          const boundWorkspaces = getActiveWorkspaces(store, RunId.make(row.run_id));
+          occupants.push({
             id: threadId,
             title: row.title,
             projectId: ProjectId.make(row.project_id),
             workspacePath: row.workspace_path,
             activityRunStatus: row.status,
+            ...(boundWorkspaces === undefined ? {} : { boundWorkspaces }),
           });
         }
-        return [...occupants.values()];
+        return occupants;
       },
       Effect.mapError(shellSnapshotReadError),
     );
@@ -10119,7 +10123,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
       (...args: Args): Effect.Effect<A, E, R> =>
         method(...args).pipe(NodeSqliteClient.readOnly);
 
-    return {
+    const store: ProjectionStoreV2Shape = {
       apply,
       carryProviderTurnContextUsage,
       getAgentAwarenessSnapshot: readOnReader(getAgentAwarenessSnapshot),
@@ -10190,6 +10194,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
       searchThread: readOnReader(searchThread),
       searchThreadStream,
       getThreadAttachmentIds: readOnReader(getThreadAttachmentIds),
-    } satisfies ProjectionStoreV2Shape;
+    };
+    return store;
   }),
 );
