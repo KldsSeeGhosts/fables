@@ -1863,6 +1863,186 @@ if (context.update?.status === "pending") {
     }),
   );
 
+  it.effect("preserves the first WAL backup when a pending update resumes after restart", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped({
+        prefix: "t3-service-launcher-wal-restart-",
+      });
+      const statePath = path.join(root, "runtime", "service-state.json");
+      const databasePath = path.join(root, "userdata", "state.sqlite");
+      const backupDir = path.join(root, "runtime", "db-backup", "update-1");
+      const secondTrialPath = path.join(root, "second-trial");
+      const trialObservationPath = path.join(root, "trial-backup.json");
+      const seedRows = 20;
+      const writerRows = 25;
+      yield* fs.makeDirectory(path.dirname(databasePath), { recursive: true });
+      yield* fs.symlink("actual.sqlite", databasePath);
+      const seed = new NodeSqlite.DatabaseSync(databasePath);
+      seed.exec(`
+        PRAGMA journal_mode = wal;
+        CREATE TABLE events (id INTEGER PRIMARY KEY, payload TEXT NOT NULL);
+        WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${seedRows})
+        INSERT INTO events (payload) SELECT 'before the update ' || i FROM n;
+      `);
+      seed.close();
+
+      const writerSource = `
+const { DatabaseSync } = require("node:sqlite");
+const db = new DatabaseSync(${JSON.stringify(databasePath)});
+db.exec("PRAGMA journal_mode = wal;");
+const insert = db.prepare("INSERT INTO events (payload) VALUES ('uncheckpointed')");
+for (let i = 0; i < ${writerRows}; i++) insert.run();
+process.kill(process.pid, "SIGKILL");
+`;
+      const childProcess = yield* Effect.promise(() => import("node:child_process"));
+      const writerExited = Promise.withResolvers<number | null>();
+      const writer = childProcess.spawn(process.execPath, ["-e", writerSource], {
+        stdio: "ignore",
+      });
+      writer.once("error", () => writerExited.resolve(null));
+      writer.once("exit", (code) => writerExited.resolve(code));
+      assert.notEqual(yield* Effect.promise(() => writerExited.promise), 0);
+      assert.isTrue(yield* fs.exists(path.join(root, "userdata", "actual.sqlite-wal")));
+
+      const encoded = JSON.stringify({ databasePath, secondTrialPath, trialObservationPath });
+      const childSource = `
+import { existsSync, readdirSync, writeFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+const paths = ${encoded};
+const context = JSON.parse(process.env.T3_SERVICE_LAUNCHER_CONTEXT);
+if (context.update?.status === "pending") {
+  if (!existsSync(paths.secondTrialPath)) {
+    setInterval(() => {}, 1_000);
+  } else {
+    writeFileSync(paths.trialObservationPath, JSON.stringify(
+      readdirSync(${JSON.stringify(backupDir)}).sort(),
+    ));
+    const trial = new DatabaseSync(context.update.dbPath);
+    trial.exec("INSERT INTO events (payload) VALUES ('trial')");
+    trial.close();
+    process.exit(1);
+  }
+} else {
+  process.send("active");
+  setInterval(() => {}, 1_000);
+}
+`;
+      for (const version of ["1.0.0", "1.1.0"]) {
+        yield* writeFakeRuntime(
+          fs,
+          path,
+          path.join(root, "runtime", "versions", version),
+          childSource,
+        );
+      }
+      yield* Effect.promise(() =>
+        writeServiceState(statePath, {
+          protocol: SERVICE_LAUNCHER_PROTOCOL,
+          activeVersion: "1.0.0",
+          update: {
+            id: "update-1",
+            fromVersion: "1.0.0",
+            targetVersion: "1.1.0",
+            dbPath: databasePath,
+            status: "pending",
+          },
+        }),
+      );
+
+      const trialSpawned = Promise.withResolvers<void>();
+      const activeStarted = Promise.withResolvers<void>();
+      let spawns = 0;
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          spawnHook.current = (child) => {
+            spawns += 1;
+            if (spawns === 1) trialSpawned.resolve();
+            child.on("message", (message) => {
+              if (message === "active") activeStarted.resolve();
+            });
+          };
+        }),
+        () =>
+          Effect.sync(() => {
+            spawnHook.current = undefined;
+          }),
+      );
+      const launchers: Array<{ readonly launcher: Launcher; readonly running: Promise<void> }> = [];
+      yield* Effect.addFinalizer(() =>
+        Effect.promise(async () => {
+          for (const { launcher, running } of [...launchers].reverse()) {
+            await launcher.stop("SIGTERM");
+            await running.catch(() => undefined);
+          }
+        }),
+      );
+      const startLauncher = async () => {
+        const launcher = new Launcher(root, await readServiceState(statePath));
+        const running = launcher.run();
+        launchers.push({ launcher, running });
+        return { launcher, running };
+      };
+
+      const first = yield* Effect.promise(() => startLauncher());
+      yield* Effect.promise(() => trialSpawned.promise);
+      yield* Effect.promise(() => first.launcher.stop("SIGTERM"));
+      yield* Effect.promise(() => first.running);
+      assert.deepEqual(
+        (yield* Effect.promise(() => readServiceState(statePath))).update?.status,
+        "pending",
+      );
+      assert.include(yield* fs.readDirectory(backupDir), "database-wal");
+
+      // A trial can write before its launcher dies. The resumed update must keep the first snapshot.
+      const afterBackup = new NodeSqlite.DatabaseSync(databasePath);
+      afterBackup.exec("INSERT INTO events (payload) VALUES ('written after the first backup')");
+      afterBackup.close();
+      yield* fs.writeFileString(secondTrialPath, "resume");
+
+      const second = yield* Effect.promise(() => startLauncher());
+      yield* Effect.promise(() => activeStarted.promise);
+      yield* Effect.promise(() => second.launcher.stop("SIGTERM"));
+      yield* Effect.promise(() => second.running);
+
+      const state = yield* Effect.promise(() => readServiceState(statePath));
+      assert.equal(state.activeVersion, "1.0.0");
+      assert.equal(state.update?.status, "rolled-back");
+      assert.include(JSON.parse(yield* fs.readFileString(trialObservationPath)), "database-wal");
+      assert.isFalse(yield* fs.exists(backupDir));
+      assert.equal(yield* fs.readLink(databasePath), "actual.sqlite");
+      const restored = new NodeSqlite.DatabaseSync(databasePath);
+      try {
+        assert.equal(restored.prepare("PRAGMA integrity_check").get()?.integrity_check, "ok");
+        assert.equal(
+          restored.prepare("SELECT count(*) AS n FROM events").get()?.n,
+          seedRows + writerRows,
+        );
+        assert.equal(
+          restored
+            .prepare("SELECT count(*) AS n FROM events WHERE payload = 'uncheckpointed'")
+            .get()?.n,
+          writerRows,
+        );
+        assert.equal(
+          restored
+            .prepare(
+              "SELECT count(*) AS n FROM events WHERE payload = 'written after the first backup'",
+            )
+            .get()?.n,
+          0,
+        );
+        assert.equal(
+          restored.prepare("SELECT count(*) AS n FROM events WHERE payload = 'trial'").get()?.n,
+          0,
+        );
+      } finally {
+        restored.close();
+      }
+    }),
+  );
+
   const requestRejectedUpdate = (backupSpaceProbe: Partial<BackupSpaceProbe>) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
