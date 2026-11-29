@@ -150,6 +150,35 @@ it.effect(
     }).pipe(Effect.provide(layer)),
 );
 
+it.effect("infers the owner of a never-assigned project scoped after its first reconcile", () =>
+  Effect.gen(function* () {
+    const store = yield* CaptainStore.CaptainStore;
+    yield* seedProject(project);
+    yield* seedProject(second);
+    yield* store.reconcileFleetProjects(here);
+    yield* store.save(captain("later", [project]));
+    const cleared = yield* store.changeFleetProjectOwnership(here, {
+      _tag: "assign",
+      projectId: second,
+      owner: null,
+      expectedRevision: 0,
+    });
+    yield* store.save(captain("explicitly-unassigned", [second]));
+    yield* store.reconcileFleetProjects(here);
+
+    const [scoped] = yield* store.listFleetProjects(here, project);
+    assert.equal(scoped?.owner?.captainId, "later");
+    assert.equal(scoped?.revision, 1);
+    assert.include(
+      (yield* Effect.flip(assertChorusProjectUncovered(store, project, here))).message,
+      "Route this with duet_send to later",
+    );
+    const [unassigned] = yield* store.listFleetProjects(here, second);
+    assert.equal(unassigned?.owner, null);
+    assert.equal(unassigned?.revision, cleared.revision);
+  }).pipe(Effect.provide(layer)),
+);
+
 it.effect("keeps identical local project IDs separate until linking an unassigned replica", () =>
   Effect.gen(function* () {
     const [authoritative] = yield* Effect.gen(function* () {

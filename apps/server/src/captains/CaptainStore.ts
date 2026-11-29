@@ -1250,8 +1250,30 @@ const make = Effect.gen(function* () {
         )
         GROUP BY p.project_id
       `;
-      if (missing.length === 0) return;
+      // Revision 0 was never decided, so a scope added after the first reconcile still infers its owner.
+      const inferred = yield* sql<{ readonly project_id: ProjectId; readonly owner: string }>`
+        SELECT f.project_id, min(c.id) AS owner
+        FROM fleet_project_ownership f
+        JOIN captains c ON c.kind = 'duet' AND c.archived_at IS NULL AND EXISTS (
+          SELECT 1 FROM json_each(c.scoped_project_ids) s WHERE s.value = f.project_id
+        )
+        WHERE f.revision = 0 AND f.owner_captain_id IS NULL AND f.authority_environment_id IS NULL
+        GROUP BY f.project_id
+        HAVING count(DISTINCT c.id) = 1
+      `;
+      if (missing.length === 0 && inferred.length === 0) return;
       const now = DateTime.formatIso(yield* DateTime.now);
+      yield* Effect.forEach(
+        inferred,
+        ({ project_id, owner }) => sql`
+        UPDATE fleet_project_ownership
+        SET owner_environment_id = ${environmentId}, owner_captain_id = ${owner},
+          revision = 1, updated_at = ${now}
+        WHERE project_id = ${project_id} AND revision = 0 AND owner_captain_id IS NULL
+          AND authority_environment_id IS NULL
+        `,
+        { concurrency: 1, discard: true },
+      );
       yield* Effect.forEach(
         missing,
         ({ project_id, owner }) => sql`
