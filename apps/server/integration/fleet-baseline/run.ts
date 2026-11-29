@@ -233,6 +233,8 @@ const start = Effect.fn("FleetBaseline.start")(function* (input: {
   yield* stopOversized(Number(child.pid)).pipe(
     Effect.tap((rss) => Ref.update(peakKiB, (peak) => Math.max(peak, rss))),
     Effect.repeat(Schedule.spaced("1 second")),
+    // Stop polling once the server exits, so a reused PID is never killed.
+    Effect.raceFirst(child.exitCode.pipe(Effect.ignore)),
     Effect.catch((error) => Deferred.fail(guardFailure, fail(String(error)))),
     Effect.forkScoped,
   );
