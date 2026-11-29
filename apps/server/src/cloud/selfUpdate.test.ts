@@ -1,3 +1,5 @@
+// @effect-diagnostics-next-line nodeBuiltinImport:off - the portable test fixture needs a Windows junction.
+import * as NodeFSP from "node:fs/promises";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import type { ManagedPolicyDocument } from "@t3tools/contracts";
@@ -458,16 +460,22 @@ it.layer(NodeServices.layer)("server self update", (it) => {
     Effect.gen(function* () {
       const releaseDownload = yield* Deferred.make<void>();
       const sawDownloading = yield* Deferred.make<void>();
-      const accepted = yield* Deferred.make<void>();
+      const finished = yield* Deferred.make<void>();
       const { selfUpdate, order } = yield* makeHarness({
         beforeDownload: Deferred.await(releaseDownload),
         requestUpdate: () =>
           Effect.sync(() => {
             order.push("accept");
-          }).pipe(Effect.andThen(Deferred.succeed(accepted, undefined)), Effect.as("launcher-id")),
+            return "launcher-id";
+          }),
       });
 
-      const consumed = yield* ServerSelfUpdate.updateProgressStream(selfUpdate, {
+      const observedSelfUpdate = {
+        ...selfUpdate,
+        update: (...args: Parameters<typeof selfUpdate.update>) =>
+          selfUpdate.update(...args).pipe(Effect.ensuring(Deferred.succeed(finished, undefined))),
+      };
+      const consumed = yield* ServerSelfUpdate.updateProgressStream(observedSelfUpdate, {
         targetVersion: "1.1.0",
       }).pipe(
         Stream.tap((event) =>
@@ -486,7 +494,7 @@ it.layer(NodeServices.layer)("server self update", (it) => {
       );
 
       yield* Deferred.succeed(releaseDownload, undefined);
-      yield* Deferred.await(accepted);
+      yield* Deferred.await(finished);
       expect(order).toEqual(["download", "extract", "preflight", "accept"]);
       expect((yield* selfUpdate.update({ targetVersion: "1.1.0" }).pipe(Effect.flip)).reason).toBe(
         "A server update is already in progress.",
@@ -520,6 +528,11 @@ it.layer(NodeServices.layer)("pruning runtimes on start", (it) => {
   }) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+    const windows = (yield* HostProcess.Platform) === "win32";
+    const linkHome = (target: string, link: string) =>
+      windows
+        ? Effect.promise(() => NodeFSP.symlink(target, link, "junction"))
+        : fs.symlink(target, link);
     const tempDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-prune-on-start-" });
     const realHome = path.join(tempDir, "home");
     const baseDir = input.symlinkedHome ? path.join(tempDir, "linked-home") : realHome;
@@ -533,7 +546,7 @@ it.layer(NodeServices.layer)("pruning runtimes on start", (it) => {
       yield* fs.writeFileString(sentinel, `${version}\n`);
       yield* fs.utimes(sentinel, 0, 0);
     }
-    if (input.symlinkedHome) yield* fs.symlink(realHome, baseDir);
+    if (input.symlinkedHome) yield* linkHome(realHome, baseDir);
     const userHome = path.join(tempDir, "user");
     if (input.servicePlistStarts !== undefined) {
       const agentsDir = path.join(userHome, "Library", "LaunchAgents");
@@ -541,7 +554,7 @@ it.layer(NodeServices.layer)("pruning runtimes on start", (it) => {
       const programHome = input.servicePlistThroughLink
         ? path.join(tempDir, "alias-home")
         : baseDir;
-      if (input.servicePlistThroughLink) yield* fs.symlink(realHome, programHome);
+      if (input.servicePlistThroughLink) yield* linkHome(realHome, programHome);
       const program = path.join(programHome, "runtime", "versions", input.servicePlistStarts, "t3");
       yield* fs.writeFileString(
         path.join(agentsDir, "com.t3tools.t3code.service.plist"),

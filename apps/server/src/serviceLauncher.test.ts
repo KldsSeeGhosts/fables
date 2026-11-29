@@ -270,11 +270,16 @@ it("rejects contradictory service state", () => {
 });
 
 const unitPlan = (root: string, version: string) => ({
-  program: [`${root}/runtime/versions/${version}/t3`, "__service-launcher"],
+  program: [`${root.replaceAll("\\", "/")}/runtime/versions/${version}/t3`, "__service-launcher"],
   baseDir: root,
   logPath: `${root}/logs/boot-service.log`,
   unitPath: `${root}/unit/t3code.service`,
 });
+
+const linkDirectory = (fs: FileSystem.FileSystem, target: string, link: string) =>
+  HOST_PLATFORM === "win32"
+    ? Effect.promise(() => NodeFSP.symlink(target, link, "junction"))
+    : fs.symlink(target, link);
 
 const writeFakeRuntime = (
   fs: FileSystem.FileSystem,
@@ -388,6 +393,7 @@ it.layer(NodeServices.layer)("service state persistence", (it) => {
       const childSource = `
 const fs = require("node:fs");
 const context = JSON.parse(process.env.T3_SERVICE_LAUNCHER_CONTEXT);
+process.on("message", (message) => { if (message.type === "stop") process.exit(0); });
 if (context.update?.status === "pending") {
   if (context.childVersion !== context.update.targetVersion) throw new Error("wrong trial version");
   if (fs.readFileSync(${JSON.stringify(path.dirname(backupPath))} + "/" + context.update.id + "/database", "utf8") !== "before trial") {
@@ -683,7 +689,7 @@ setInterval(() => {}, 1_000);
     }),
   );
 
-  it.effect(
+  it.effect.skipIf(HOST_PLATFORM !== "linux")(
     "repoints the systemd unit the manager loads when environment.d moves XDG_CONFIG_HOME",
     () =>
       Effect.gen(function* () {
@@ -802,7 +808,7 @@ setInterval(() => {}, 1_000);
         versionDir,
         `
 import { writeFileSync } from "node:fs";
-writeFileSync(new URL("./started", import.meta.url), "");
+writeFileSync(${JSON.stringify(path.join(versionDir, "started"))}, "");
 process.exit(0);
 `,
       );
@@ -834,7 +840,7 @@ process.exit(0);
         versionDir,
         `
 import { writeFileSync } from "node:fs";
-writeFileSync(new URL("./started", import.meta.url), "");
+writeFileSync(${JSON.stringify(path.join(versionDir, "started"))}, "");
 process.exit(0);
 `,
       );
@@ -1059,7 +1065,7 @@ process.exit(0);
       const path = yield* Path.Path;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-launcher-alias-" });
       const alias = path.join(root, "alias");
-      yield* fs.symlink(root, alias);
+      yield* linkDirectory(fs, root, alias);
       const statePath = path.join(root, "runtime", "service-state.json");
       yield* writeFakeRuntime(
         fs,
@@ -1717,7 +1723,7 @@ if (context.update?.status === "pending") {
         yield* fs.makeDirectory(path.dirname(databaseFile), { recursive: true });
         if (kind === "dangling symlink") {
           yield* fs.makeDirectory(path.join(root, "data", "sub"));
-          yield* fs.symlink(path.join(root, "data", "sub"), path.dirname(databasePath));
+          yield* linkDirectory(fs, path.join(root, "data", "sub"), path.dirname(databasePath));
         } else {
           yield* fs.makeDirectory(path.dirname(databasePath), { recursive: true });
         }
@@ -1794,8 +1800,7 @@ if (context.update?.status === "pending") {
         const ownerPath = path.join(path.dirname(databasePath), "server-owner.sqlite");
         const observationsPath = path.join(root, "observations.json");
         yield* fs.makeDirectory(path.dirname(databasePath), { recursive: true });
-        // SQLite keeps -wal beside the symlink's target, so the backup must restore it there.
-        yield* fs.symlink("actual.sqlite", databasePath);
+        if (HOST_PLATFORM !== "win32") yield* fs.symlink("actual.sqlite", databasePath);
         const seed = new NodeSqlite.DatabaseSync(databasePath);
         seed.exec(`
         PRAGMA journal_mode = ${journalMode};
@@ -2707,7 +2712,7 @@ if (context.update?.status === "pending") {
       if (kind === "directory-link") {
         const targetDirectory = path.join(root, "real-userdata");
         yield* fs.makeDirectory(targetDirectory, { recursive: true });
-        yield* fs.symlink(targetDirectory, path.dirname(databasePath));
+        yield* linkDirectory(fs, targetDirectory, path.dirname(databasePath));
         mainPath = path.join(targetDirectory, "state.sqlite");
       } else {
         yield* fs.makeDirectory(path.dirname(databasePath), { recursive: true });
@@ -2822,7 +2827,7 @@ if (context.update?.status === "pending") {
         INSERT INTO events (payload) VALUES ('checkpointed');
       `);
         seed.close();
-        yield* fs.symlink(targetPath, databasePath);
+        if (kind !== "Windows regular path after link") yield* fs.symlink(targetPath, databasePath);
 
         const writerSource = `
 const { DatabaseSync } = require("node:sqlite");
@@ -2844,7 +2849,6 @@ process.kill(process.pid, "SIGKILL");
           yield* fs.remove(`${targetPath}-shm`, { force: true });
         }
         if (kind === "Windows regular path after link") {
-          yield* fs.remove(databasePath);
           yield* Effect.promise(() => NodeFSP.copyFile(targetPath, databasePath));
         }
         yield* fs.makeDirectory(backupDir, { recursive: true });
@@ -2939,7 +2943,7 @@ if (context.update?.status === "pending") {
         if (kind === "directory-link") {
           const targetDirectory = path.join(root, "real-userdata");
           yield* fs.makeDirectory(targetDirectory, { recursive: true });
-          yield* fs.symlink(targetDirectory, path.dirname(databasePath));
+          yield* linkDirectory(fs, targetDirectory, path.dirname(databasePath));
         } else {
           yield* fs.makeDirectory(path.dirname(databasePath), { recursive: true });
         }
@@ -3005,6 +3009,7 @@ if (context.update?.status === "pending") {
 
   it.effect.each([
     "late sidecar conflict",
+    "late hard-link conflict",
     "clone-probe conflict",
     "clone-probe provenance",
     "online lookup EACCES",
@@ -3019,14 +3024,15 @@ if (context.update?.status === "pending") {
       const backupRoot = path.join(root, "runtime", "db-backup");
       const targetPath = path.join(root, "data", "actual.sqlite");
       const databasePath = path.join(root, "userdata", "state.sqlite");
+      const fileLink = scenario === "late sidecar conflict" || scenario === "clone-probe conflict";
       yield* fs.makeDirectory(path.dirname(targetPath), { recursive: true });
       yield* fs.makeDirectory(path.dirname(databasePath), { recursive: true });
-      yield* fs.writeFileString(targetPath, "before");
-      yield* fs.symlink(targetPath, databasePath);
+      yield* fs.writeFileString(fileLink ? targetPath : databasePath, "before");
+      if (fileLink) yield* fs.symlink(targetPath, databasePath);
 
       const encoded = JSON.stringify({ databasePath, targetPath, scenario });
       const childSource = `
-import { rmSync, writeFileSync } from "node:fs";
+import { linkSync, rmSync, writeFileSync } from "node:fs";
 const paths = ${encoded};
 const context = JSON.parse(process.env.T3_SERVICE_LAUNCHER_CONTEXT);
 if (context.update?.status === "pending") process.exit(1);
@@ -3041,10 +3047,12 @@ process.on("message", (message) => {
     }
     firstId = message.updateId;
     if (paths.scenario === "late sidecar conflict") writeFileSync(paths.targetPath + "-wal", "late conflict");
+    if (paths.scenario === "late hard-link conflict") linkSync(paths.databasePath, paths.targetPath);
   }
   if (message.type === "update-cancelled") {
     process.send({ type: "cancelled", outcome: message.outcome, pid: process.pid });
     rmSync(paths.targetPath + "-wal", { force: true });
+    if (paths.scenario === "late hard-link conflict") rmSync(paths.targetPath);
     request();
   }
   if (message.type === "stop") process.exit(0);
@@ -3116,7 +3124,7 @@ setInterval(() => {}, 1_000);
                 const { update } = await readServiceState(statePath);
                 const backup = path.join(backupRoot, update!.id);
                 await NodeFSP.mkdir(backup);
-                await NodeFSP.copyFile(targetPath, path.join(backup, "database"));
+                await NodeFSP.copyFile(databasePath, path.join(backup, "database"));
                 await NodeFSP.writeFile(path.join(backup, "snapshot.json"), "{");
               }
               if (scenario === "clone-probe EACCES") throw eacces();
@@ -3226,7 +3234,7 @@ setInterval(() => {}, 1_000);
       const seedRows = 20;
       const writerRows = 25;
       yield* fs.makeDirectory(path.dirname(databasePath), { recursive: true });
-      yield* fs.symlink("actual.sqlite", databasePath);
+      if (HOST_PLATFORM !== "win32") yield* fs.symlink("actual.sqlite", databasePath);
       const seed = new NodeSqlite.DatabaseSync(databasePath);
       seed.exec(`
         PRAGMA journal_mode = wal;
