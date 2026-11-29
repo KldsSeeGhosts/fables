@@ -77,6 +77,27 @@ const emptyBackendObservabilitySettings: BackendObservabilitySettings = {
   otlpLogsUrl: Option.none(),
 };
 
+export const TEST_BACKEND_CONFIGURATION_FAILURES_ENV =
+  "T3CODE_DESKTOP_TEST_BACKEND_CONFIG_FAILURES";
+
+const PREVIEW_DESKTOP_VERSION_PATTERN = /^[^-+]+-preview\.\d{8}\.\d+$/;
+
+export function testBackendConfigurationFailureCount(input: {
+  readonly isDevelopment: boolean;
+  readonly appVersion: string;
+  readonly env: Readonly<Record<string, string | undefined>>;
+}): number {
+  if (!input.isDevelopment && !PREVIEW_DESKTOP_VERSION_PATTERN.test(input.appVersion)) {
+    return 0;
+  }
+  const raw = input.env[TEST_BACKEND_CONFIGURATION_FAILURES_ENV]?.trim();
+  if (raw === undefined || !/^[1-9]\d*$/.test(raw)) {
+    return 0;
+  }
+  const count = Number(raw);
+  return Number.isSafeInteger(count) ? count : 0;
+}
+
 const DESKTOP_BACKEND_ENV_NAMES = [
   "T3CODE_PORT",
   "T3CODE_MODE",
@@ -791,6 +812,13 @@ export const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
   // Random generation yields; serialize it so concurrent backends cannot capture distinct bootstrap secrets.
   const secretRef = yield* SynchronizedRef.make(Option.none<string>());
+  const testConfigurationFailuresRemaining = yield* Ref.make(
+    testBackendConfigurationFailureCount({
+      isDevelopment: environment.isDevelopment,
+      appVersion: environment.appVersion,
+      env: process.env,
+    }),
+  );
   const hostScope = yield* Effect.cached(
     readOrCreateHostScope.pipe(
       Effect.provideService(FileSystem.FileSystem, fileSystem),
@@ -905,6 +933,18 @@ export const make = Effect.gen(function* () {
   return DesktopBackendConfiguration.of({
     currentBootstrapToken,
     resolvePrimary: Effect.gen(function* () {
+      const injectTestFailure = yield* Ref.modify(
+        testConfigurationFailuresRemaining,
+        (remaining) => [remaining > 0, Math.max(0, remaining - 1)] as const,
+      );
+      if (injectTestFailure) {
+        return yield* PlatformError.systemError({
+          _tag: "Unknown",
+          module: "FileSystem",
+          method: "testBackendConfigurationFault",
+          cause: new Error("injected test backend configuration failure"),
+        });
+      }
       const { useWsl, wslRequested } = yield* describePrimary;
       if (useWsl) {
         return yield* buildWslPrimaryConfig;

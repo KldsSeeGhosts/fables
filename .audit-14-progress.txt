@@ -1,0 +1,3 @@
+progress
+- created ksg/audit-14-final from origin/ksg/audit-14-retry-stop after fetch
+- merged origin/ksg/dev cleanly; desktop delta remains limited to DesktopBackendManager and its test

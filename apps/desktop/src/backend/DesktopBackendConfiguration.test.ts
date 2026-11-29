@@ -17,6 +17,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
 import { ChildProcessSpawner } from "effect/process";
+import { vi } from "vite-plus/test";
 
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as DesktopManagedPolicy from "../app/DesktopManagedPolicy.ts";
@@ -59,22 +60,21 @@ const layerServerExposure = Layer.succeed(DesktopServerExposure.DesktopServerExp
   getAdvertisedEndpoints: Effect.succeed([]),
 } satisfies DesktopServerExposure.DesktopServerExposure["Service"]);
 
-function layerEnvironment(
-  baseDir: string,
-  options?: {
-    readonly appPath?: string;
-    readonly dirname?: string;
-    readonly isPackaged?: boolean;
-    readonly devServerUrl?: string;
-    readonly platform?: NodeJS.Platform;
-    readonly resourcesPath?: string;
-    readonly appVersion?: string;
-    readonly processArch?: NodeJS.Architecture;
-    readonly otlpTracesUrl?: string;
-    readonly otlpMetricsUrl?: string;
-    readonly otlpLogsUrl?: string;
-  },
-) {
+interface LayerEnvironmentOptions {
+  readonly appPath?: string;
+  readonly dirname?: string;
+  readonly isPackaged?: boolean;
+  readonly devServerUrl?: string;
+  readonly platform?: NodeJS.Platform;
+  readonly resourcesPath?: string;
+  readonly appVersion?: string;
+  readonly processArch?: NodeJS.Architecture;
+  readonly otlpTracesUrl?: string;
+  readonly otlpMetricsUrl?: string;
+  readonly otlpLogsUrl?: string;
+}
+
+function layerEnvironment(baseDir: string, options?: LayerEnvironmentOptions) {
   return DesktopEnvironment.layer({
     dirname: options?.dirname ?? "/repo/apps/desktop/src",
     homeDirectory: baseDir,
@@ -115,6 +115,7 @@ const withHarness = <A, E, R>(
     | DesktopBackendConfiguration.DesktopBackendConfiguration
   >,
   prepared = true,
+  environmentOptions?: LayerEnvironmentOptions,
 ) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
@@ -129,7 +130,7 @@ const withHarness = <A, E, R>(
           Layer.provideMerge(DesktopAppSettings.layerTest()),
           Layer.provideMerge(DesktopWslEnvironment.layerTest()),
           Layer.provideMerge(DesktopWslServerTree.layerTest()),
-          Layer.provideMerge(layerEnvironment(baseDir)),
+          Layer.provideMerge(layerEnvironment(baseDir, environmentOptions)),
         ),
       ),
     );
@@ -278,6 +279,36 @@ describe("DesktopBackendConfiguration", () => {
       }),
     ),
   );
+
+  it.effect("preview builds inject the test configuration fault once", () => {
+    vi.stubEnv(DesktopBackendConfiguration.TEST_BACKEND_CONFIGURATION_FAILURES_ENV, "1");
+    return withHarness(
+      Effect.gen(function* () {
+        const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
+        const failure = yield* configuration.resolvePrimary.pipe(Effect.flip);
+        assert.equal(failure.reason._tag, "Unknown");
+        assert.equal(failure.reason.method, "testBackendConfigurationFault");
+
+        const recovered = yield* configuration.resolvePrimary;
+        assert.equal(recovered.captureOutput, true);
+      }),
+      true,
+      { appVersion: "1.2.3-preview.20261129.1" },
+    ).pipe(Effect.ensuring(Effect.sync(() => vi.unstubAllEnvs())));
+  });
+
+  it.effect("production builds ignore the test configuration fault", () => {
+    vi.stubEnv(DesktopBackendConfiguration.TEST_BACKEND_CONFIGURATION_FAILURES_ENV, "1");
+    return withHarness(
+      Effect.gen(function* () {
+        const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
+        const config = yield* configuration.resolvePrimary;
+        assert.equal(config.captureOutput, true);
+      }),
+      true,
+      { appVersion: "1.2.3" },
+    ).pipe(Effect.ensuring(Effect.sync(() => vi.unstubAllEnvs())));
+  });
 
   it.effect("resolvePrimary starts from server.asar without materializing the WSL tree", () =>
     Effect.gen(function* () {
