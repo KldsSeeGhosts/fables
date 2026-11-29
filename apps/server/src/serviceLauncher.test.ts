@@ -2180,6 +2180,86 @@ if (context.update?.status === "pending") {
     }),
   );
 
+  it.effect("fails closed when snapshot provenance is corrupted during a trial", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped({
+        prefix: "t3-service-launcher-corrupt-provenance-",
+      });
+      const statePath = path.join(root, "runtime", "service-state.json");
+      const databasePath = path.join(root, "userdata", "state.sqlite");
+      const backupDir = path.join(root, "runtime", "db-backup", "update-1");
+      const snapshotPath = path.join(backupDir, "snapshot.json");
+      yield* fs.makeDirectory(path.dirname(databasePath), { recursive: true });
+      yield* fs.makeDirectory(backupDir, { recursive: true });
+      yield* fs.writeFileString(databasePath, "before trial");
+      yield* fs.writeFileString(path.join(backupDir, "database"), "before trial");
+      const canonicalDatabasePath = yield* fs.realPath(databasePath);
+      yield* fs.writeFileString(
+        snapshotPath,
+        backupSnapshotMetadata({
+          dbPath: databasePath,
+          sqlitePath: canonicalDatabasePath,
+          mainTargetPath: canonicalDatabasePath,
+        }),
+      );
+
+      const encoded = JSON.stringify({ snapshotPath });
+      const childSource = `
+import { writeFileSync } from "node:fs";
+const paths = ${encoded};
+const context = JSON.parse(process.env.T3_SERVICE_LAUNCHER_CONTEXT);
+if (context.update?.status === "pending") {
+  writeFileSync(context.update.dbPath, "trial");
+  writeFileSync(paths.snapshotPath, "corrupted during the trial");
+  process.exit(1);
+} else if (context.update !== undefined) {
+  process.exit(0);
+}
+`;
+      for (const version of ["1.0.0", "1.1.0"]) {
+        yield* writeFakeRuntime(
+          fs,
+          path,
+          path.join(root, "runtime", "versions", version),
+          childSource,
+        );
+      }
+      yield* Effect.promise(() =>
+        writeServiceState(statePath, {
+          protocol: SERVICE_LAUNCHER_PROTOCOL,
+          activeVersion: "1.0.0",
+          update: {
+            id: "update-1",
+            fromVersion: "1.0.0",
+            targetVersion: "1.1.0",
+            dbPath: databasePath,
+            status: "pending",
+          },
+        }),
+      );
+
+      const launcher = new Launcher(root, yield* Effect.promise(() => readServiceState(statePath)));
+      yield* Effect.promise(() =>
+        launcher.run().then(
+          () => Promise.reject(new Error("launcher unexpectedly completed")),
+          () => Promise.resolve(),
+        ),
+      );
+
+      const state = yield* Effect.promise(() => readServiceState(statePath));
+      assert.equal(state.update?.status, "failed");
+      assert.equal(
+        state.update?.status === "failed" ? state.update.reason : undefined,
+        "db-backup-ambiguous",
+      );
+      assert.equal(yield* fs.readFileString(databasePath), "trial");
+      assert.equal(yield* fs.readFileString(snapshotPath), "corrupted during the trial");
+      assert.isTrue(yield* fs.exists(path.join(backupDir, "database")));
+    }),
+  );
+
   it.effect("audit: offline backup preserves committed WAL data through a database symlink", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
