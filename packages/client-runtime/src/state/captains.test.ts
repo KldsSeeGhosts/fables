@@ -21,6 +21,8 @@ import {
   captainDelegatedLocalTasks,
   captainDocument,
   captainHandoffRecovery,
+  captainHandoffRecoveryCopy,
+  captainUnresolvedHandoff,
   captainInboxItems,
   captainRecentlyFinishedTasks,
   captainScheduledTasks,
@@ -439,4 +441,46 @@ it("finds pending handoff recovery for a Captain", () => {
   expect(captainHandoffRecovery(snapshot, maria.id)).toBe(recovery);
   expect(captainHandoffRecovery(snapshot, CaptainId.make("other"))).toBeUndefined();
   expect(captainHandoffRecovery(null, maria.id)).toBeUndefined();
+});
+
+it("shows only the unresolved handoff of a Captain's current conversation", () => {
+  const base = {
+    captainId: maria.id,
+    previousThreadId: maria.earlierThreadIds[0]!,
+    primaryThreadId: maria.primaryThreadId,
+    reason: "manual",
+    regenerationRequired: false,
+    failureCode: null,
+    failureMessage: null,
+    factsGeneratedAt: null,
+    attempts: 0,
+    createdAt: earlierAt,
+    updatedAt: laterAt,
+  } as const;
+  const snapshotWith = (
+    ...handoffRecoveries: NonNullable<CaptainSnapshot["handoffRecoveries"]>
+  ): CaptainSnapshot => ({ captains: [], documents: [], memories: [], handoffRecoveries });
+  const pending = { ...base, state: "pending" } as const;
+  expect(captainUnresolvedHandoff(snapshotWith(pending), maria)).toBe(pending);
+  for (const state of ["recovered", "abandoned"] as const) {
+    expect(captainUnresolvedHandoff(snapshotWith({ ...base, state }), maria)).toBeUndefined();
+  }
+  const stale = { ...pending, primaryThreadId: maria.earlierThreadIds[0]! };
+  expect(captainUnresolvedHandoff(snapshotWith(stale), maria)).toBeUndefined();
+  expect(
+    captainUnresolvedHandoff({ captains: [], documents: [], memories: [] }, maria),
+  ).toBeUndefined();
+});
+
+it("explains each handoff failure in one sentence", () => {
+  expect(captainHandoffRecoveryCopy({ state: "failed", failureCode: "notes_full" })).toEqual({
+    title: "Handoff failed",
+    description: "NOTES.md is full; edit it or retry.",
+  });
+  expect(captainHandoffRecoveryCopy({ state: "pending", failureCode: null }).title).toBe(
+    "Handoff pending",
+  );
+  expect(
+    captainHandoffRecoveryCopy({ state: "failed", failureCode: "preparation_failed" }).description,
+  ).toContain("could not be prepared");
 });
