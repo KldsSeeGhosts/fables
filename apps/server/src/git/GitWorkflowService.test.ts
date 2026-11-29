@@ -200,6 +200,15 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       const nestedRoot = path.join(cwd, "packages", "app");
       const nestedGit = path.join(nestedRoot, ".git");
       yield* fileSystem.makeDirectory(nestedRoot, { recursive: true });
+      yield* driver.execute({
+        operation: "test.setupNestedRepo",
+        cwd: nestedRoot,
+        args: ["init", "-b", "nested"],
+      });
+      // Prime the ordinary detection cache with a positive nested identity. The guarded mutation
+      // must still make a fresh strict probe after that repository is replaced by a malformed one.
+      assert.isNotNull(yield* workflow.repositoryRoot(nestedRoot));
+      yield* fileSystem.remove(nestedGit, { recursive: true });
       yield* fileSystem.writeFileString(nestedGit, "not a gitdir\n");
       const projectId = ProjectId.make("project-nested-probe-root");
       const nestedProjectId = ProjectId.make("project-nested-probe-nested");
