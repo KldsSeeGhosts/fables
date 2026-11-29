@@ -12,10 +12,12 @@ import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 
 import WorkflowsMigration from "../../apps/server/src/persistence/Migrations/110_Workflows.ts";
-import WorkflowRunTagsMigration from "../../apps/server/src/persistence/Migrations/115_WorkflowRunTags.ts";
-import WorkflowMailSenderMigration from "../../apps/server/src/persistence/Migrations/117_WorkflowMailSender.ts";
-import WorkflowPoolsMigration from "../../apps/server/src/persistence/Migrations/118_WorkflowPools.ts";
-import WorkflowRunSubjectMigration from "../../apps/server/src/persistence/Migrations/119_WorkflowRunSubject.ts";
+import WorkflowSkippedRunsMigration from "../../apps/server/src/persistence/Migrations/117_WorkflowSkippedRuns.ts";
+import WorkflowRunIndexesMigration from "../../apps/server/src/persistence/Migrations/118_WorkflowRunIndexes.ts";
+import WorkflowRunTagsMigration from "../../apps/server/src/persistence/Migrations/119_WorkflowRunTags.ts";
+import WorkflowMailSenderMigration from "../../apps/server/src/persistence/Migrations/121_WorkflowMailSender.ts";
+import WorkflowPoolsMigration from "../../apps/server/src/persistence/Migrations/122_WorkflowPools.ts";
+import WorkflowRunSubjectMigration from "../../apps/server/src/persistence/Migrations/123_WorkflowRunSubject.ts";
 import type { WorkflowDefinition } from "../../apps/server/src/workflows/workflow.ts";
 import {
   type AgentResult,
@@ -79,7 +81,8 @@ const world = Effect.fn("gradeWorkflow.world")(function* (
   const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-workflow-eval-" });
   const database = NodeSqliteClient.layer({ filename: path.join(directory, "state.sqlite") });
   yield* Effect.provide(
-    WorkflowsMigration.pipe(
+    Effect.andThen(WorkflowsMigration, WorkflowSkippedRunsMigration).pipe(
+      Effect.andThen(WorkflowRunIndexesMigration),
       Effect.andThen(WorkflowRunTagsMigration),
       Effect.andThen(WorkflowMailSenderMigration),
       Effect.andThen(WorkflowPoolsMigration),
