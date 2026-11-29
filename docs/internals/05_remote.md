@@ -67,7 +67,8 @@ side lists and revokes it in Sharing & access like any other session, and owns i
   The source saves the launch intent before forwarding. The destination verifies the linked
   Captain attestation and commits its receipt with the thread and initial run. The source
   can recover that receipt through the same linked read policy, including after a conversation
-  reset or relink. A retry with the original `clientRequestId` keeps the original owner across
+  reset or relink. Automatic recovery of unconfirmed launches runs for 15 minutes or while
+  a client is watching the original conversation. A retry with the original `clientRequestId` keeps the original owner across
   turns and conversation resets. Identical calls without a key share a receipt during the
   initiating turn. Distinct launches of identical work can use different keys.
   The destination keeps control of the Scratch workspace and execution. The source keeps
