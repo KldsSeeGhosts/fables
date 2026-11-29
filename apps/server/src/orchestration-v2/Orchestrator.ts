@@ -1627,6 +1627,19 @@ const hasRunningDelegatedTasks = (subagents: ReadonlyArray<OrchestrationV2Subage
       isOrchestrationV2WorkActive(task.status),
   );
 
+/** Interactive user input may continue without recovery context; derived work may not. */
+const isDirectUserClientMessage = (
+  message: Pick<
+    OrchestrationV2ConversationMessage,
+    "createdBy" | "creationSource" | "scheduledTaskId" | "retryOfRunId"
+  > & { readonly steerFollowUpOfRunId?: RunId },
+) =>
+  message.steerFollowUpOfRunId === undefined &&
+  message.retryOfRunId === undefined &&
+  message.createdBy === "user" &&
+  (message.creationSource === "web" || message.creationSource === "mobile") &&
+  message.scheduledTaskId === undefined;
+
 const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(function* () {
   const captainCanWake = yield* makeCaptainCanWake;
   const captainStore = yield* Effect.serviceOption(CaptainStore.CaptainStore);
@@ -2525,12 +2538,28 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       },
     ) {
       if (!(yield* projectionStore.canStartQueuedRun(threadId))) return;
-      if (yield* waitsForCaptainHandoff(threadId)) return;
+      const handoffPending = yield* waitsForCaptainHandoff(threadId);
+      const handoffHoldsRun = (
+        projection: Pick<OrchestrationV2ThreadProjection, "messages">,
+        run: OrchestrationV2Run,
+      ) => {
+        if (!handoffPending) return false;
+        if (run.steerWhenReadyRunId !== undefined) return true;
+        const message = projection.messages.find((message) => message.id === run.userMessageId);
+        return message === undefined || !isDirectUserClientMessage(message);
+      };
+      const nextStartableQueuedRun = (
+        projection: Pick<OrchestrationV2ThreadProjection, "runs" | "messages">,
+      ) =>
+        queuedRunsInDeliveryOrder(projection).find(
+          (run) => run.queueHeld !== true && !handoffHoldsRun(projection, run),
+        );
       let projection = yield* readCommandProjection(threadId);
       if (
         projection.thread.archivedAt !== null ||
         projection.thread.deletedAt !== null ||
-        projection.runs.some(isActiveRun)
+        projection.runs.some(isActiveRun) ||
+        (handoffPending && nextStartableQueuedRun(projection) === undefined)
       ) {
         return;
       }
@@ -2540,9 +2569,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
       let storedQueuedRun =
         options?.queuedRunId === undefined
-          ? nextQueuedRun(projection)
+          ? nextStartableQueuedRun(projection)
           : projection.runs.find(
-              (run) => run.id === options.queuedRunId && run.status === "queued",
+              (run) =>
+                run.id === options.queuedRunId &&
+                run.status === "queued" &&
+                !handoffHoldsRun(projection, run),
             );
       while (
         storedQueuedRun !== undefined &&
@@ -2552,7 +2584,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           queuedRunCancellationEvents(projection, storedQueuedRun, yield* DateTime.now),
         );
         projection = yield* readCommandProjection(threadId);
-        storedQueuedRun = nextQueuedRun(projection);
+        storedQueuedRun = nextStartableQueuedRun(projection);
       }
       // A wake that outlived some of its pull requests tells only the current ones.
       const currentWake =
@@ -8105,7 +8137,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const waitingForHandoff =
       startsOrQueuesRun &&
       (yield* waitsForCaptainHandoff(command.threadId).pipe(mapDispatchError(command)));
-    const shouldQueue = startsOrQueuesRun && (queueBehindRun !== undefined || waitingForHandoff);
+    const handoffHoldsCommand = waitingForHandoff && !isDirectUserClientMessage(command);
+    const shouldQueue = startsOrQueuesRun && (queueBehindRun !== undefined || handoffHoldsCommand);
     // An explicit pick queued ahead reaches the thread only when its run starts. A goal or
     // restart command that stops the active run goes first, so nothing queued applies before it.
     // Buffered provider wakes drain output their own provider already produced.
@@ -8169,7 +8202,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         projection.providerThreads.find(
           (candidate) => candidate.id === queueBehindRun?.providerThreadId,
         );
-      if (queueProviderThread === undefined && queueBehindRun !== undefined && !waitingForHandoff) {
+      if (
+        queueProviderThread === undefined &&
+        queueBehindRun !== undefined &&
+        !handoffHoldsCommand
+      ) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
@@ -8228,7 +8265,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const attemptId = idAllocator.derive.runAttempt({ runId, attemptOrdinal: 1 });
       const rootNodeId = idAllocator.derive.rootNode({ runId });
       const checkpointScope =
-        waitingForHandoff ||
+        handoffHoldsCommand ||
         queueBehindRun?.status === "preparing" ||
         worktreeMissingRun !== undefined
           ? null
