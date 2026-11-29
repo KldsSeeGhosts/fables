@@ -10,6 +10,7 @@ import {
   projectStackPresentation,
   projectWorkspaceStack,
   partitionStackPresentations,
+  discardDetachedStackScreen,
   reconcileStackScreens,
   type CollapsedSplitColumn,
 } from "./workspace-stack-projection";
@@ -174,6 +175,18 @@ describe("native workspace dismissal", () => {
     expect(
       nativeWorkspacePopCount(history([home, { ...thread, key: "replacement" }]), thread.key),
     ).toBe(0);
+  });
+
+  it("keeps a reattached key on a delayed dismissal and drops the descriptor on removal", () => {
+    const retained = {
+      routes: [home, thread],
+      descriptors: { home: { title: "Chats" }, thread: { title: "Conversation" } },
+    };
+    expect(discardDetachedStackScreen(retained, [home, thread], thread.key)).toBeNull();
+    expect(discardDetachedStackScreen(retained, [home], thread.key)).toEqual({
+      routes: [home],
+      descriptors: { home: retained.descriptors.home },
+    });
   });
 
   it("never removes the root or a route ahead of the active index", () => {

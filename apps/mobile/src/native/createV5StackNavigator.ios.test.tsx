@@ -1,5 +1,5 @@
 import type { ParamListBase, StackNavigationState } from "@react-navigation/native";
-import { act, createContext, type ComponentProps, type ReactNode } from "react";
+import { act, createContext, use, type ComponentProps, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import type { Stack as NativeStack } from "react-native-screens";
 import { expect, it, vi } from "vite-plus/test";
@@ -12,11 +12,15 @@ vi.mock("react-native", () => ({
   View: ({ children }: { children?: ReactNode }) => children,
 }));
 vi.mock("react-native-screens", () => ({
+  Tabs: {
+    Host: ({ children }: { children?: ReactNode }) => children,
+    Screen: ({ children }: { children?: ReactNode }) => children,
+  },
   Stack: {
     Host: ({ children }: { children?: ReactNode }) => children,
     Screen: (props: ScreenProps) => {
       screens.set(props.screenKey, props);
-      return null;
+      return props.children;
     },
   },
 }));
@@ -26,21 +30,68 @@ vi.mock("@react-navigation/native", () => ({
   usePreventRemoveContext: () => ({ preventedRoutes: {} }),
 }));
 vi.mock("@react-navigation/native-stack", () => ({ NativeStackView: () => null }));
+vi.mock("gt-react-native", () => ({
+  msg: (copy: string) => copy,
+  useGT: () => (copy: string) => copy,
+  useMessages: () => (copy: unknown) => String(copy),
+}));
 vi.mock("./V5StackHeader.ios", () => ({ V5StackHeader: () => null }));
-vi.mock("./NativeColumnContent.ios", () => ({ NativeColumnContent: () => null }));
+vi.mock("./NativeColumnContent.ios", () => ({
+  NativeColumnContent: ({ children }: { children?: ReactNode }) => children,
+}));
 vi.mock("./NativeScrollViewMarker", () => ({
   NativeScrollEdgeEffectsContext: createContext(undefined),
 }));
+vi.mock("../features/captains/useDuetShell", () => ({ useDuetShell: () => false }));
+vi.mock("../features/captains/useDuetTokens", () => ({
+  useDuetTokens: () => ({ foreground: "#fff" }),
+}));
+vi.mock("../features/layout/workspace/navigation-tabs", () => ({
+  WORKSPACE_TAB_LABELS: { threads: "Chats" },
+  NAVIGATION_TAB_ICONS: { threads: "text.bubble" },
+  useEnabledNavigationTabs: () => ["threads"],
+}));
+vi.mock("../features/layout/workspace/useSystemWorkspaceTabBar", () => ({
+  useCompactWorkspaceTabs: () => false,
+  useSystemWorkspaceTabBar: () => true,
+}));
+vi.mock("../components/ui/useControlTheme", () => ({
+  useControlTheme: () => ({ colors: { "--color-primary": "#fff" } }),
+}));
+vi.mock("./native-layout-metrics", () => ({ useDeviceType: () => "phone" }));
+vi.mock("../features/layout/workspace/WorkspaceTabDock", () => ({ WorkspaceTabDock: () => null }));
+vi.mock("../features/layout/workspace/WorkspaceTabDock.ios", () => ({
+  WorkspaceTabDock: () => null,
+}));
+vi.mock("../features/layout/AdaptiveWorkspaceLayout", () => ({
+  useAdaptiveWorkspaceLayout: () => ({ layout: { usesSplitView: false, variant: "expanded" } }),
+  useWorkspacePaneState: () => ({ panes: { primarySidebarVisible: true } }),
+}));
+vi.mock("../features/layout/workspace/useSelectWorkspaceTab", () => ({
+  useSelectWorkspaceTab: () => () => undefined,
+}));
+vi.mock("../features/layout/workspace/WorkspaceTabsContext", () => {
+  const context = createContext(null);
+  return { WorkspaceTabsContext: context, useWorkspaceTabs: () => use(context) };
+});
 
 import { V5CardStackView, type V5StackViewProps } from "./createV5StackNavigator.ios";
+import { NativeStackScreenOptions } from "./StackHeader";
+import { WorkspaceSlotOptionsContext, type WorkspaceSlotOptions } from "./v5-workspace-context";
+import { WorkspaceNativeTabs } from "../features/layout/workspace/WorkspaceNativeTabs.ios";
+import { WorkspaceTabsContext } from "../features/layout/workspace/WorkspaceTabsContext";
+import { initialWorkspaceTabsState } from "../features/layout/workspace/workspace-tabs-state";
 
 const home = { key: "home", name: "Home" };
 const thread = { key: "thread", name: "Thread" };
 
-function fire(key: string, event: "onWillAppear" | "onWillDisappear" | "onDidDisappear") {
+function fire(
+  key: string,
+  event: "onWillAppear" | "onWillDisappear" | "onDidAppear" | "onDidDisappear" | "onDismiss",
+) {
   const handler = screens.get(key)?.[event] as (() => void) | undefined;
   if (!handler) throw new Error(`No ${event} for ${key}`);
-  act(() => handler());
+  act(() => (handler as (key: string) => void)(key));
 }
 
 it("forgets native Back when a full-screen presentation covers the top card", () => {
@@ -88,6 +139,124 @@ it("forgets native Back when a full-screen presentation covers the top card", ()
     fire("home", "onWillAppear");
     fire("thread", "onDidDisappear");
     expect(onNativePopChange).toHaveBeenLastCalledWith("thread");
+  } finally {
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
+type Route = StackNavigationState<ParamListBase>["routes"][number];
+type Descriptors = V5StackViewProps["descriptors"];
+
+function makeState(routes: readonly Route[]): StackNavigationState<ParamListBase> {
+  return {
+    key: "stack",
+    type: "stack",
+    stale: false,
+    index: routes.length - 1,
+    routeNames: ["Home", "Thread"],
+    routes: [...routes],
+    preloadedRoutes: [],
+  };
+}
+
+it("releases thread route options after popped routes leave a retained tab", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  screens.clear();
+  const latest: { slot: WorkspaceSlotOptions | null } = { slot: null };
+  let routes: Route[] = [home];
+  let state = makeState(routes);
+  const navigation = { getState: () => state, emit: vi.fn(), dispatch: vi.fn() };
+  const descriptorFor = (route: Route) => ({
+    route,
+    navigation,
+    options: {},
+    render: () =>
+      route.name === "Thread" ? <NativeStackScreenOptions options={{ title: route.key }} /> : null,
+  });
+  const descriptorsFor = (current: readonly Route[]) =>
+    Object.fromEntries(
+      current.map((route) => [route.key, descriptorFor(route)]),
+    ) as unknown as Descriptors;
+  let descriptors = descriptorsFor(routes);
+
+  function Harness() {
+    latest.slot = use(WorkspaceSlotOptionsContext);
+    return (
+      <V5CardStackView
+        {...({
+          state,
+          navigation,
+          descriptors,
+          describe: () => descriptorFor(home),
+        } as unknown as V5StackViewProps)}
+      />
+    );
+  }
+
+  const workspace = {
+    state: initialWorkspaceTabsState("threads"),
+    dispatch: vi.fn(),
+    isTabActive: () => true,
+    bottomClearance: 0,
+    settingsOpen: false,
+    getScrollOffset: () => 0,
+    recordScrollOffset: () => undefined,
+    cancelSearch: () => undefined,
+  };
+  const root = createRoot(document.createElement("div"));
+  const render = () => {
+    const children = () => <Harness />;
+    act(() =>
+      root.render(
+        <WorkspaceTabsContext value={workspace}>
+          <WorkspaceNativeTabs hidden={false}>{children}</WorkspaceNativeTabs>
+        </WorkspaceTabsContext>,
+      ),
+    );
+  };
+
+  try {
+    render();
+    const threadKeys: string[] = [];
+    for (let index = 1; index <= 5; index += 1) {
+      const key = `thread-${index}`;
+      threadKeys.push(key);
+      routes.push({ key, name: "Thread" });
+      state = makeState(routes);
+      descriptors = descriptorsFor(routes);
+      render();
+      expect(latest.slot?.byRoute.has(key)).toBe(true);
+    }
+    expect(latest.slot?.byRoute.size).toBe(5);
+
+    const top = threadKeys[4]!;
+    const previous = threadKeys[3]!;
+    fire(top, "onWillDisappear");
+    fire(previous, "onWillAppear");
+    expect(latest.slot?.byRoute.size).toBe(5);
+    fire(top, "onWillAppear");
+    fire(top, "onDidAppear");
+    expect(latest.slot?.byRoute.size).toBe(5);
+    expect(navigation.dispatch).not.toHaveBeenCalled();
+
+    for (const key of threadKeys.toReversed()) {
+      routes = routes.filter((route) => route.key !== key);
+      state = makeState(routes);
+      descriptors = descriptorsFor(routes);
+      render();
+      expect(latest.slot?.byRoute.has(key)).toBe(true);
+      fire(key, "onDismiss");
+      expect(latest.slot?.byRoute.has(key)).toBe(false);
+    }
+    expect(latest.slot?.byRoute.size).toBe(0);
+
+    routes = [home, { key: top, name: "Thread" }];
+    state = makeState(routes);
+    descriptors = descriptorsFor(routes);
+    render();
+    fire(top, "onDismiss");
+    expect(latest.slot?.byRoute.get(top)).toMatchObject({ title: top });
   } finally {
     act(() => root.unmount());
     vi.unstubAllGlobals();
