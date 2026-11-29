@@ -134,9 +134,11 @@ function basename(path: string): string {
 
 export function ComposerEditor(props: ComposerEditorProps) {
   const generation = (props.readResetGeneration ?? NO_RESET)();
-  const focused = useRef(false);
+  const focusedRef = useRef(false);
   // Android events in deployed native builds carry a view revision but no draft reset stamp.
-  return <AndroidEditor key={generation} {...props} generation={generation} focused={focused} />;
+  return (
+    <AndroidEditor key={generation} {...props} generation={generation} focusedRef={focusedRef} />
+  );
 }
 
 function AndroidEditor({
@@ -157,9 +159,9 @@ function AndroidEditor({
   contentInsetVertical = 0,
   readResetGeneration = NO_RESET,
   generation,
-  focused,
+  focusedRef,
   ...props
-}: ComposerEditorProps & { readonly generation: number; readonly focused: RefObject<boolean> }) {
+}: ComposerEditorProps & { readonly generation: number; readonly focusedRef: RefObject<boolean> }) {
   const isMounted = useRef(true);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- ignores callbacks queued for the previous native view
   useLayoutEffect(() => {
@@ -175,8 +177,8 @@ function AndroidEditor({
   const nativeRef = useRef<NativeComposerEditorRef>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- restores keyboard focus on the replacement native view
   useLayoutEffect(() => {
-    if (focused.current) settleViewCommand(nativeRef.current?.focus());
-  }, [focused]);
+    if (focusedRef.current) settleViewCommand(nativeRef.current?.focus());
+  }, [focusedRef]);
   const mostRecentEventCountRef = useRef(0);
   const [mostRecentEventCount, setMostRecentEventCount] = useState(0);
   const [, forceNativeEventRender] = useState(0);
@@ -210,14 +212,14 @@ function AndroidEditor({
     () => ({
       focus: () => settleViewCommand(nativeRef.current?.focus()),
       blur: () => {
-        focused.current = false;
+        focusedRef.current = false;
         settleViewCommand(nativeRef.current?.blur());
       },
       setSelection: (nextSelection) =>
         settleViewCommand(nativeRef.current?.setSelection(nextSelection.start, nextSelection.end)),
       flushPendingInput: async () => {},
     }),
-    [],
+    [focusedRef],
   );
 
   const skillLabels = useMemo(() => composerSkillLabels(skills), [skills]);
@@ -453,12 +455,12 @@ function AndroidEditor({
         }}
         onComposerFocus={() => {
           if (!ownsInput()) return;
-          focused.current = true;
+          focusedRef.current = true;
           onFocus?.();
         }}
         onComposerBlur={() => {
           if (!ownsInput()) return;
-          focused.current = false;
+          focusedRef.current = false;
           onBlur?.();
         }}
         onComposerContentSizeChange={
