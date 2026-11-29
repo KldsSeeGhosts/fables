@@ -74,7 +74,7 @@ import { EnvironmentToolkit } from "./toolkits/environment/tools.ts";
 import * as EnvironmentHandlers from "./toolkits/environment/handlers.ts";
 import { ThemeToolkit } from "./toolkits/theme/tools.ts";
 import * as ThemeHandlers from "./toolkits/theme/handlers.ts";
-import { ProjectToolkit } from "./toolkits/project/tools.ts";
+import { DuetSoloToolkit, ProjectToolkit } from "./toolkits/project/tools.ts";
 import * as ProjectHandlers from "./toolkits/project/handlers.ts";
 import { AttachmentToolkit } from "./toolkits/attachment/tools.ts";
 import * as AttachmentHandlers from "./toolkits/attachment/handlers.ts";
@@ -1532,6 +1532,10 @@ const layerThemeToolkit = toolkitRegistration(ThemeToolkit, ThemeHandlers.layer)
 );
 
 export const layerProjectRegistration = toolkitRegistration(ProjectToolkit, ProjectHandlers.layer);
+export const layerDuetSoloRegistration = toolkitRegistration(
+  DuetSoloToolkit,
+  ProjectHandlers.layerDuetSolo,
+);
 
 // Reports may name any tool this server advertises, read when a report arrives.
 const layerFeedbackToolkit = toolkitRegistration(FeedbackToolkit, FeedbackHandlers.layer).pipe(
@@ -1609,6 +1613,7 @@ export const layerTools = Layer.mergeAll(
   layerCaptainToolkit,
   layerAttachmentToolkit,
   layerProjectRegistration,
+  layerDuetSoloRegistration,
   layerFeedbackToolkit,
   layerEnvironmentToolkit,
   layerThemeToolkit,

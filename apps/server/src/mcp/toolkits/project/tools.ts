@@ -25,6 +25,7 @@ import * as Path from "effect/Path";
 import * as DocumentText from "../../../provider/DocumentText.ts";
 import * as ServerConfig from "../../../config.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
+import * as ProviderAdapterRegistry from "../../../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as ThreadLaunchService from "../../../orchestration-v2/ThreadLaunchService.ts";
 import * as Digest from "effect/crypto/Digest";
@@ -221,6 +222,7 @@ const DuetSoloLaunchTool = Tool.make("duet_solo_launch", {
   dependencies: [
     ...threadLaunchOptions.dependencies,
     RepositoryIdentityResolver.RepositoryIdentityResolver,
+    ProviderAdapterRegistry.ProviderAdapterRegistryV2,
     Path.Path,
   ],
 })
@@ -261,7 +263,6 @@ const ScratchReceiptTool = Tool.make(receiptTool, {
 export const ProjectToolkit = Toolkit.make(
   ThreadLaunchTool,
   ChorusSoloLaunchTool,
-  DuetSoloLaunchTool,
   ScratchLaunchTool,
   ScratchReceiptTool,
   ProjectListTool,
@@ -271,3 +272,5 @@ export const ProjectToolkit = Toolkit.make(
   ProjectDeleteTool,
   ProjectCloneTool,
 );
+
+export const DuetSoloToolkit = Toolkit.make(DuetSoloLaunchTool);

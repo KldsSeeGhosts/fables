@@ -103,6 +103,9 @@ const runtimeModeRank: Record<RuntimeMode, number> = {
 };
 const interactionModeRank: Record<ProviderInteractionMode, number> = { plan: 0, default: 1 };
 
+export const runtimeModeWithinCeiling = (mode: RuntimeMode, ceiling: RuntimeMode | undefined) =>
+  ceiling !== undefined && runtimeModeRank[ceiling] < runtimeModeRank[mode] ? ceiling : mode;
+
 /**
  * The modes a client caller's writes are capped at: what it was approved
  * with, narrowed by what it asked for on this request. A read-only client

@@ -3,6 +3,8 @@ import { NodeHttpServer } from "@effect/platform-node";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
+  type Captain,
+  CaptainId,
   CommandId,
   OrchestratorMcpFailure,
   EventId,
@@ -28,8 +30,10 @@ import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
@@ -40,13 +44,16 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as TestClock from "effect/testing/TestClock";
 import * as SqlClient from "effect/sql/SqlClient";
 import { McpSchema, McpServer } from "effect/ai";
+import { layer as layerIds } from "@t3tools/provider-core/server/IdAllocator";
 
 import * as CaptainStore from "../captains/CaptainStore.ts";
-import { ProjectToolkit } from "../mcp/toolkits/project/tools.ts";
+import { DuetSoloToolkit, ProjectToolkit } from "../mcp/toolkits/project/tools.ts";
 import * as PeerMcpClient from "./PeerMcpClient.ts";
 import * as ServerConfig from "../config.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
+import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
+import * as GitWorkflow from "../git/GitWorkflowService.ts";
 import { idleThreadProjection, liveThreadShell } from "../mcp/McpToolAccess.testkit.ts";
 import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
@@ -68,6 +75,10 @@ import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
+import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
+import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
+import * as TextGeneration from "../textGeneration/TextGeneration.ts";
+import * as TerminalManager from "../terminal/Manager.ts";
 import * as SourceControlRepositoryService from "../sourceControl/SourceControlRepositoryService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import { layerNoTaskFolders } from "../orchestration-v2/ProviderTurnStartService.testkit.ts";
@@ -85,6 +96,9 @@ import * as PeerLinkRequests from "./PeerLinkRequests.ts";
 const laptop = descriptorOf("environment-laptop", "Laptop");
 const box = descriptorOf("environment-box", "Box");
 const boxProject = ProjectId.make("project:box");
+const laptopProject = ProjectId.make("project:laptop");
+const duetProject = ProjectId.make("project:laptop-duet-scope");
+const duetThread = ThreadId.make("captain:source-duet:0");
 const instanceId = ProviderInstanceId.make("codex");
 const driver = ProviderDriverKind.make("codex");
 const modelSelection = { instanceId, model: "gpt-5.4" };
@@ -781,6 +795,7 @@ const makeLaptop = (
   Effect.gen(function* () {
     const linking = kept ?? (yield* layerLinkingEnvironment(laptop).pipe(Layer.build));
     const layerDatabase = Layer.succeedContext(database);
+    const layerCaptains = CaptainStore.layer.pipe(Layer.provide(layerDatabase));
     const layerOrchestrator = Layer.mergeAll(
       layerDatabase,
       ProjectionStore.layer.pipe(Layer.provide(layerDatabase)),
@@ -822,10 +837,11 @@ const makeLaptop = (
           Layer.provide(
             Layer.mock(ProjectService.ProjectService)({
               // A cold enrichment cache: the project itself reports no identity yet.
-              getById: () =>
+              getById: (id) =>
                 Effect.succeedSome({
-                  workspaceRoot: "/home/me/app",
+                  workspaceRoot: id === duetProject ? "/home/me/duet" : "/home/me/app",
                   repositoryIdentity: null,
+                  deletedAt: null,
                 } as never),
             }),
           ),
@@ -833,17 +849,25 @@ const makeLaptop = (
             Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({
               resolve: (cwd) =>
                 Effect.succeed(
-                  cwd === "/home/me/app"
-                    ? ({ canonicalKey: "github.com/acme/app" } as RepositoryIdentity)
-                    : null,
+                  cwd === "/home/me/duet"
+                    ? ({
+                        rootPath: cwd,
+                        canonicalKey: "github.com/acme/upstream",
+                        origin: { canonicalKey: "github.com/acme/fables" },
+                      } as RepositoryIdentity)
+                    : cwd === "/home/me/app"
+                      ? ({ canonicalKey: "github.com/acme/app" } as RepositoryIdentity)
+                      : null,
                 ),
             }),
           ),
         ),
       ),
       Layer.provide(Layer.succeedContext(linking)),
+      Layer.provideMerge(layerCaptains),
       Layer.provide(Layer.mock(PeerLinkRequests.PeerLinkRequests)({})),
       Layer.provide(NodeCrypto.layer),
+      Layer.provide(NodeServices.layer),
       Layer.provideMerge(layerThreads),
       Layer.provide(
         Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
@@ -865,6 +889,7 @@ const makeLaptop = (
       orchestrator: Context.get(here, Orchestrator.OrchestratorV2),
       remote: Context.get(here, RemoteDelegation.RemoteDelegation),
       threads: Context.get(here, ThreadManagement.ThreadManagementService),
+      captains: Context.get(here, CaptainStore.CaptainStore),
       projections: Context.get(here, ProjectionStore.ProjectionStoreV2),
       sink: Context.get(here, EventSink.EventSinkV2),
       call: (name: string, args: Record<string, unknown>, scope = parentScope) =>
@@ -897,6 +922,7 @@ const parentScope: McpInvocationContext.McpInvocationScope = {
 const seedParent = (
   laptopEnv: Effect.Success<ReturnType<typeof makeLaptop>>,
   parentModelSelection: ModelSelection = modelSelection,
+  threadId = parentThreadId,
 ) =>
   Effect.gen(function* () {
     const now = yield* DateTime.now;
@@ -906,8 +932,8 @@ const seedParent = (
       createdBy: "user",
       creationSource: "web",
       commandId: CommandId.make("command:create:laptop-parent"),
-      threadId: parentThreadId,
-      projectId: ProjectId.make("project:laptop"),
+      threadId,
+      projectId: laptopProject,
       title: "Laptop parent",
       modelSelection: parentModelSelection,
       runtimeMode: "full-access",
@@ -921,7 +947,7 @@ const seedParent = (
         {
           id: EventId.make("event:seed-provider-thread:laptop-parent"),
           type: "provider-thread.updated",
-          threadId: parentThreadId,
+          threadId,
           driver,
           providerInstanceId: instanceId,
           occurredAt: now,
@@ -930,7 +956,7 @@ const seedParent = (
             driver,
             providerInstanceId: instanceId,
             providerSessionId: null,
-            appThreadId: parentThreadId,
+            appThreadId: threadId,
             ownerNodeId: parentRootNode,
             nativeThreadRef: { driver, nativeId: "native:laptop-parent", strength: "strong" },
             nativeConversationHeadRef: null,
@@ -946,7 +972,7 @@ const seedParent = (
         {
           id: EventId.make("event:seed-node:laptop-parent"),
           type: "node.updated",
-          threadId: parentThreadId,
+          threadId,
           runId: parentRunId,
           nodeId: parentRootNode,
           driver,
@@ -954,7 +980,7 @@ const seedParent = (
           occurredAt: now,
           payload: {
             id: parentRootNode,
-            threadId: parentThreadId,
+            threadId,
             runId: parentRunId,
             parentNodeId: null,
             rootNodeId: parentRootNode,
@@ -973,14 +999,14 @@ const seedParent = (
         {
           id: EventId.make("event:seed-run:laptop-parent"),
           type: "run.updated",
-          threadId: parentThreadId,
+          threadId,
           runId: parentRunId,
           nodeId: parentRootNode,
           providerInstanceId: instanceId,
           occurredAt: now,
           payload: {
             id: parentRunId,
-            threadId: parentThreadId,
+            threadId,
             ordinal: 1,
             providerInstanceId: instanceId,
             modelSelection: parentModelSelection,
@@ -999,6 +1025,483 @@ const seedParent = (
       ],
     });
   });
+
+const duetScope = {
+  ...parentScope,
+  thread: { ...parentScope.thread!, threadId: duetThread },
+};
+
+const seedScopedDuet = Effect.fnUntraced(function* (
+  source: Effect.Success<ReturnType<typeof makeLaptop>>,
+) {
+  const profile = {
+    id: CaptainId.make("source-duet"),
+    kind: "duet",
+    primaryThreadId: duetThread,
+    earlierThreadIds: [],
+    name: "Source Duet",
+    role: "",
+    instructions: "",
+    avatar: { preset: "compass", color: "violet" },
+    scopedProjectIds: [duetProject],
+    coordinatorOnly: true,
+    reportPolicy: "react",
+    createdAt: "2026-11-24T00:00:00.000Z",
+    updatedAt: "2026-11-24T00:00:00.000Z",
+    archivedAt: null,
+  } satisfies Captain;
+  yield* source.captains.save(profile);
+  yield* seedParent(source, modelSelection, duetThread);
+  return profile;
+});
+
+const layerSoloGit = GitVcsDriver.layer.pipe(
+  Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-linked-solo-git-" })),
+  Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+);
+
+const serveSoloBox = Effect.gen(function* () {
+  const git = yield* GitVcsDriver.GitVcsDriver;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: "t3-linked-solo-" }));
+  const checkout = Effect.fnUntraced(function* (name: string, origin: string) {
+    const cwd = path.join(root, name);
+    yield* fs.makeDirectory(cwd);
+    for (const args of [
+      ["init", "-b", "dev"],
+      ["config", "user.name", "Linked Solo test"],
+      ["config", "user.email", "solo@example.test"],
+      ["commit", "--allow-empty", "-m", name],
+      ["remote", "add", "upstream", "https://github.com/acme/upstream.git"],
+      ["remote", "add", "origin", `git@github.com:acme/${origin}.git`],
+    ]) {
+      yield* git.execute({ operation: "linked-solo-test", cwd, args });
+    }
+    return cwd;
+  });
+  const workspace = yield* checkout("fables", "fables");
+  const otherFork = yield* checkout("same-title", "other-fork");
+  const duplicate = yield* checkout("duplicate", "fables");
+  const model = { instanceId: boxClaude.instanceId, model: "claude-sonnet-4-6" };
+  const project = (id: ProjectId, workspaceRoot: string) => ({
+    id,
+    title: "Same title",
+    workspaceRoot,
+    repositoryIdentity: null,
+    defaultModelSelection: model,
+    scripts: [],
+    createdAt: "2026-11-24T00:00:00.000Z",
+    updatedAt: "2026-11-24T00:00:00.000Z",
+    deletedAt: null,
+  });
+  const match = project(boxProject, workspace);
+  const unrelated = project(ProjectId.make("project:other-fork"), otherFork);
+  const secondMatch = project(ProjectId.make("project:duplicate"), duplicate);
+  const registrations = yield* Ref.make([unrelated, match]);
+  const projects = Layer.mock(ProjectService.ProjectService)({
+    listShells: () => Ref.get(registrations),
+    getById: (id) =>
+      Ref.get(registrations).pipe(
+        Effect.map((listed) => Option.fromNullishOr(listed.find((entry) => entry.id === id))),
+      ),
+  });
+  const database = SqlitePersistence.layerMemory;
+  const receipts = CommandReceiptStore.layer.pipe(Layer.provide(database));
+  const adapters = ProviderAdapterRegistry.layerFromAdapters([
+    { ...adapter, instanceId: model.instanceId, driver: boxClaude.driver },
+  ]);
+  const replay = ProviderReplayHarness.layerWithRegistry(
+    { name: "scoped-duet-solo-box" },
+    adapters,
+    { databaseLayer: database, runEffectWorker: false },
+  );
+  const settings = ServerSettings.layerTest({
+    providerInstances: { [boxClaude.instanceId]: { driver: boxClaude.driver, enabled: true } },
+  });
+  const threads = ThreadManagement.layer.pipe(
+    Layer.provide(Layer.mergeAll(replay, receipts, settings)),
+  );
+  const launchCount = yield* Ref.make(0);
+  const layerServices = Layer.mergeAll(
+    projects,
+    settings,
+    Layer.succeed(GitVcsDriver.GitVcsDriver, git),
+    Layer.mock(GitWorkflow.GitWorkflowService)({
+      repositoryRoot: (cwd) =>
+        git
+          .execute({ operation: "linked-solo-test", cwd, args: ["rev-parse", "--show-toplevel"] })
+          .pipe(Effect.map((result) => result.stdout.trim())),
+      currentBranch: (cwd) =>
+        git
+          .execute({ operation: "linked-solo-test", cwd, args: ["branch", "--show-current"] })
+          .pipe(Effect.map((result) => result.stdout.trim() || null)),
+      hasCommit: ({ cwd, refName }) =>
+        git.resolveCommit({ cwd, revision: refName }).pipe(
+          Effect.as(true),
+          Effect.orElseSucceed(() => false),
+        ),
+      renameBranch: git.renameBranch,
+      listLocalBranchNames: git.listLocalBranchNames,
+      createWorktree: (input, options) =>
+        Ref.update(launchCount, (count) => count + 1).pipe(
+          Effect.andThen(
+            git.createWorktree({ ...input, path: path.join(root, "solo-worktree") }, options),
+          ),
+        ),
+    }),
+    Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
+      namedProjectsRoot: root,
+      isScratchProject: () => Effect.succeed(false),
+      folderForThread: () => Effect.succeedNone,
+    }),
+    Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([boxClaude]) }),
+    Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({ get: () => Effect.succeed(null) }),
+    Layer.mock(CheckpointStore.CheckpointStore)({ isGitRepository: () => Effect.succeed(true) }),
+    Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({
+      runForThread: () => Effect.succeed({ status: "no-script" }),
+    }),
+    Layer.mock(TextGeneration.TextGeneration)({
+      generateBranchName: () => Effect.succeed({ branch: "scope-test" }),
+    }),
+    Layer.mock(TerminalManager.TerminalManager)({}),
+    layerNoTaskFolders,
+    layerIds,
+    WorktreeSetupTracker.layer,
+    DocumentText.layer.pipe(Layer.provideMerge(NodeServices.layer)),
+    NodeCrypto.layer,
+    ProjectionStore.layer.pipe(Layer.provide(database)),
+    RepositoryIdentityResolver.layer.pipe(Layer.provide(NodeServices.layer)),
+    Layer.mock(SourceControlRepositoryService.SourceControlRepositoryService)({}),
+    replay,
+    receipts,
+    threads,
+    database,
+  );
+  const services = yield* Layer.build(ThreadLaunch.layer.pipe(Layer.provideMerge(layerServices)));
+  const peer = yield* servePeer(
+    box,
+    Layer.merge(
+      McpHttpServer.layerDuetSoloRegistration,
+      McpHttpServer.layerOrchestratorToolkit,
+    ).pipe(
+      Layer.provide(Layer.succeedContext(services)),
+      Layer.provide(adapters),
+      Layer.provide(
+        Layer.mergeAll(
+          Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
+          Layer.mock(SecretRequests.SecretRequests)({}),
+          Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+          Layer.mock(PeerForwarding.PeerForwarding)({}),
+          Layer.mock(PeerLinkRequests.PeerLinkRequests)({}),
+          Layer.mock(PeerLinks.PeerLinks)({}),
+        ),
+      ),
+    ),
+  );
+  return {
+    peer,
+    workspace,
+    match,
+    unrelated,
+    secondMatch,
+    registrations,
+    launchCount,
+    threads: Context.get(services, ThreadManagement.ThreadManagementService),
+    sink: Context.get(services, EventSink.EventSinkV2),
+    sql: Context.get(services, SqlClient.SqlClient),
+    head: (cwd: string) =>
+      git
+        .execute({ operation: "linked-solo-head", cwd, args: ["rev-parse", "HEAD"] })
+        .pipe(Effect.map((result) => result.stdout.trim())),
+  };
+}).pipe(Effect.provide(layerSoloGit));
+
+type TestLaptop = Effect.Success<ReturnType<typeof makeLaptop>>;
+const makeSoloLaptop = Effect.fnUntraced(function* (
+  intercept: (
+    peer: PeerMcpClient.PeerMcpClient["Service"],
+  ) => PeerMcpClient.PeerMcpClient["Service"] = (peer) => peer,
+) {
+  const linking = yield* Layer.build(layerLinkingEnvironment(laptop));
+  const peer = Context.get(linking, PeerMcpClient.PeerMcpClient);
+  const database = yield* Layer.build(SqlitePersistence.layerMemory);
+  const offers = yield* SubscriptionRef.make<
+    ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+  >([]);
+  const source = yield* makeLaptop(
+    database,
+    offers,
+    Context.add(linking, PeerMcpClient.PeerMcpClient, intercept(peer)),
+  );
+  const profile = yield* seedScopedDuet(source);
+  return { source, peer, profile };
+});
+
+const scopedSolo = (
+  source: TestLaptop,
+  overrides: Record<string, unknown> = {},
+  scope: McpInvocationContext.McpInvocationScope = duetScope,
+) =>
+  source.call(
+    "delegate_task",
+    {
+      task: "Run the focused checks on the linked checkout.",
+      title: "Scoped Solo",
+      isolation: "worktree",
+      target: {
+        environmentId: box.environmentId,
+        projectId: duetProject,
+        providerInstanceId: boxClaude.instanceId,
+        model: "claude-sonnet-4-6",
+      },
+      clientRequestId: "linked-solo",
+      ...overrides,
+    },
+    scope,
+  );
+
+const soloFailure = (result: McpSchema.CallToolResult) => {
+  const text = result.content[0];
+  return result.isError === true && text?.type === "text" ? JSON.parse(text.text) : undefined;
+};
+
+it.live(
+  "records one scoped Duet Solo from the linked project's HEAD after accepted replies are lost",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const destination = yield* serveSoloBox;
+        const replies = yield* Ref.make(0);
+        const { source, profile } = yield* makeSoloLaptop((peer) => ({
+          call: (input) =>
+            input.tool !== "duet_solo_launch"
+              ? peer.call(input)
+              : peer.call(input).pipe(
+                  Effect.tap(() =>
+                    Effect.gen(function* () {
+                      if ((yield* Ref.updateAndGet(replies, (count) => count + 1)) > 2) return;
+                      return yield* new OrchestratorMcpFailure({
+                        code: "orchestration_error",
+                        message: "Lost the reply after the linked machine accepted the launch.",
+                      });
+                    }),
+                  ),
+                ),
+        }));
+        yield* linkTo(source.links, destination.peer, "auto");
+        const limitedScope = { ...duetScope, runtimeModeCeiling: "auto-accept-edits" as const };
+        const lost = yield* scopedSolo(source, {}, limitedScope);
+        expect(soloFailure(lost)).toMatchObject({
+          message: expect.stringContaining("linked-solo"),
+        });
+        expect(yield* Ref.get(replies), JSON.stringify(lost.content)).toBe(2);
+        expect(
+          (yield* source.threads.getThreadRecords(duetThread, ["subagents"])).subagents,
+        ).toEqual([]);
+
+        const accepted = yield* scopedSolo(
+          source,
+          {},
+          {
+            ...limitedScope,
+            requestNamespace: "provider-session:resumed-duet",
+          },
+        );
+        expect(accepted.isError, JSON.stringify(accepted.content)).toBe(false);
+        const { subagents } = yield* source.threads.getThreadRecords(duetThread, ["subagents"]);
+        expect(subagents).toHaveLength(1);
+        const solo = subagents[0]!;
+        expect(solo).toMatchObject({
+          threadId: duetThread,
+          runId: parentRunId,
+          origin: "app_owned",
+          childThreadId: null,
+          remoteChild: { environmentId: box.environmentId, projectId: boxProject, label: "Box" },
+        });
+        const child = solo.remoteChild!;
+        const retry = yield* scopedSolo(source);
+        expect(retry.structuredContent).toMatchObject({
+          taskId: solo.id,
+          remoteChild: { threadId: child.threadId },
+        });
+        expect(yield* Ref.get(replies)).toBe(3);
+
+        yield* destination.threads.streamStoredEventsFrom({ threadId: child.threadId }).pipe(
+          Stream.filter(
+            (stored) =>
+              stored.event.type === "run.updated" &&
+              (stored.commandId?.endsWith(":release") === true ||
+                stored.event.payload.status === "failed"),
+          ),
+          Stream.runHead,
+        );
+        const remote = yield* destination.threads.getThreadProjection(child.threadId);
+        expect(remote.thread).toMatchObject({
+          projectId: boxProject,
+          runtimeMode: "auto-accept-edits",
+          linkOrigin: { access: "auto" },
+          delegatedFrom: {
+            environmentId: laptop.environmentId,
+            threadId: duetThread,
+            title: "Laptop parent",
+          },
+        });
+        expect(solo.prompt).toContain("Rules for Solos from Duet Source Duet");
+        expect(remote.thread.worktreePath).not.toBeNull();
+        expect(remote.thread.worktreePath).not.toBe(destination.workspace);
+        expect(yield* destination.head(remote.thread.worktreePath!)).toBe(
+          yield* destination.head(destination.workspace),
+        );
+        expect(yield* Ref.get(destination.launchCount)).toBe(1);
+        expect(
+          yield* destination.sql`SELECT thread_id AS id FROM orchestration_v2_projection_threads`,
+        ).toEqual([{ id: child.threadId }]);
+
+        const rolled = yield* source.captains.save({
+          ...profile,
+          primaryThreadId: ThreadId.make("captain:source-duet:1"),
+          earlierThreadIds: [duetThread],
+          earlierThreadEndReasons: ["manual"],
+        });
+        expect(yield* source.captains.findByConversation(duetThread)).toEqual(rolled);
+        const lineage = (yield* Effect.forEach(rolled.earlierThreadIds, (threadId) =>
+          source.threads.getThreadRecords(threadId, ["subagents"]),
+        )).flatMap(({ subagents }) => subagents);
+        expect(lineage.map(({ id, remoteChild }) => ({ id, remoteChild }))).toEqual([
+          { id: solo.id, remoteChild: child },
+        ]);
+        const stale = yield* scopedSolo(source, { clientRequestId: "stale-conversation" });
+        expect(soloFailure(stale)).toMatchObject({ code: "parent_not_active" });
+
+        const childRun = remote.runs.find((run) => run.id === child.runId);
+        expect(childRun).toBeDefined();
+        const now = yield* DateTime.now;
+        yield* destination.sink.write({
+          events: [
+            {
+              id: EventId.make("event:complete-scoped-solo"),
+              type: "run.updated",
+              threadId: child.threadId,
+              runId: childRun!.id,
+              occurredAt: now,
+              payload: { ...childRun!, status: "completed", completedAt: now },
+            },
+          ],
+        });
+        expect(yield* taskResult(source, solo.id, duetThread)).toMatchObject({
+          threadId: duetThread,
+          status: "completed",
+          remoteChild: child,
+        });
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.live(
+  "scoped Duet Solo refuses out-of-scope projects, missing or ambiguous counterparts, and lower link grants",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const destination = yield* serveSoloBox;
+        const { source, peer } = yield* makeSoloLaptop();
+        yield* linkTo(source.links, destination.peer, "read-only");
+        const readOnly = yield* scopedSolo(source);
+        expect(soloFailure(readOnly)).toMatchObject({
+          code: "capability_denied",
+          message: expect.stringContaining("read-only"),
+        });
+        yield* linkTo(source.links, destination.peer, "auto");
+        const valid = {
+          environmentId: box.environmentId,
+          providerInstanceId: boxClaude.instanceId,
+          model: "claude-sonnet-4-6",
+        };
+        for (const projectId of [laptopProject, boxProject]) {
+          const wrong = yield* scopedSolo(source, { target: { ...valid, projectId } });
+          expect(soloFailure(wrong)).toMatchObject({
+            code: "invalid_request",
+            message: expect.stringContaining("local project"),
+          });
+        }
+        const escalation = yield* scopedSolo(source, { runtimeMode: "full-access" });
+        expect(soloFailure(escalation)).toMatchObject({
+          code: "runtime_mode_escalation_denied",
+        });
+        const provider = yield* scopedSolo(source, {
+          target: { ...valid, providerInstanceId: ProviderInstanceId.make("missing") },
+        });
+        expect(soloFailure(provider)).toMatchObject({ code: "provider_unavailable" });
+        yield* Ref.set(destination.registrations, [destination.unrelated]);
+        const missing = yield* scopedSolo(source, { target: valid });
+        expect(soloFailure(missing)).toMatchObject({
+          code: "invalid_request",
+          message: expect.stringContaining("No registered Git project"),
+        });
+        yield* Ref.set(destination.registrations, [destination.match, destination.secondMatch]);
+        const ambiguous = yield* scopedSolo(source, { target: valid });
+        expect(soloFailure(ambiguous)).toMatchObject({
+          code: "invalid_request",
+          message: expect.stringContaining("Several projects"),
+        });
+        const unattested = yield* peer
+          .call({
+            environmentId: box.environmentId,
+            tool: "duet_solo_launch",
+            arguments: {
+              repositoryKey: "github.com/acme/fables",
+              title: "Untrusted Solo",
+              message: "A free-form source claim.",
+              modelSelection: { instanceId: boxClaude.instanceId, model: "claude-sonnet-4-6" },
+              clientRequestId: "untrusted",
+            },
+            limits: { runtimeMode: "auto", interactionMode: "default" },
+            success: DuetSoloToolkit.tools.duet_solo_launch.successSchema,
+          })
+          .pipe(Effect.flip);
+        expect(unattested.code).toBe("capability_denied");
+        yield* source.settings.updateSettings({ linkedEnvironmentsEnabled: false });
+        const disabled = yield* scopedSolo(source, { target: valid });
+        expect(soloFailure(disabled)).toMatchObject({
+          code: "capability_denied",
+          message: expect.stringContaining("Linked environments"),
+        });
+        expect(
+          yield* destination.sql`SELECT thread_id FROM orchestration_v2_projection_threads`,
+        ).toEqual([]);
+        expect(
+          (yield* source.threads.getThreadRecords(duetThread, ["subagents"])).subagents,
+        ).toEqual([]);
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.live(
+  "a scoped Duet is told to upgrade a linked receiver that does not support its Solo tool",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const legacy = yield* servePeer(box, Layer.empty);
+        const attempted = yield* Ref.make<ReadonlyArray<string>>([]);
+        const { source } = yield* makeSoloLaptop((peer) => ({
+          call: (input) =>
+            Ref.update(attempted, (tools) => [...tools, input.tool]).pipe(
+              Effect.andThen(peer.call(input)),
+            ),
+        }));
+        yield* linkTo(source.links, legacy, "auto");
+        const result = yield* scopedSolo(source);
+        expect(soloFailure(result)).toMatchObject({
+          code: "invalid_request",
+          message: expect.stringContaining("Upgrade the linked machine"),
+        });
+        expect(yield* Ref.get(attempted)).toEqual(["duet_solo_launch"]);
+        expect(
+          (yield* source.threads.getThreadRecords(duetThread, ["subagents"])).subagents,
+        ).toEqual([]);
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
 
 const delegateToBox = (laptopEnv: Effect.Success<ReturnType<typeof makeLaptop>>) =>
   laptopEnv
@@ -1026,10 +1529,14 @@ const delegateToBox = (laptopEnv: Effect.Success<ReturnType<typeof makeLaptop>>)
     );
 
 /** Waits until the task here has the result its thread there ended with. */
-const taskResult = (laptopEnv: Effect.Success<ReturnType<typeof makeLaptop>>, taskId: NodeId) =>
+const taskResult = (
+  laptopEnv: Effect.Success<ReturnType<typeof makeLaptop>>,
+  taskId: NodeId,
+  threadId = parentThreadId,
+) =>
   laptopEnv.orchestrator
     .streamStoredEventsFrom({
-      threadId: parentThreadId,
+      threadId,
       afterSequence: 0,
       eventType: "subagent.updated",
     })

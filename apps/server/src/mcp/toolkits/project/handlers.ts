@@ -6,6 +6,7 @@ import {
   OrchestratorMcpFailure,
   type OrchestrationV2ThreadLaunchWorkspaceStrategy,
   ProjectId,
+  type ProviderInstanceId,
   type TaskFolderError,
   type Project as ProjectRecord,
   type ServerProvider,
@@ -16,6 +17,7 @@ import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import { OrchestratorRuntimeModeAboveCeilingError } from "../../../orchestration-v2/Orchestrator.ts";
 import { outputRequestProblem } from "../../../orchestration-v2/runOutput.ts";
@@ -23,6 +25,7 @@ import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts"
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
 import * as Claims from "../../../orchestration-v2/AttachmentClaims.ts";
 import * as Project from "../../../project/ProjectService.ts";
+import * as RepositoryIdentityResolver from "../../../project/RepositoryIdentityResolver.ts";
 import * as ProjectCloneTracker from "../../../project/ProjectCloneTracker.ts";
 import { mutateProjectWithClone } from "../../../project/ProjectMutation.ts";
 import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.ts";
@@ -30,6 +33,7 @@ import * as Repositories from "../../../sourceControl/SourceControlRepositorySer
 import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
+import * as ProviderAdapterRegistry from "../../../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as DateTime from "effect/DateTime";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import {
@@ -62,7 +66,7 @@ import {
   unavailable,
 } from "../../threadAccess.ts";
 import { assertSameLink } from "../../linkOrigin.ts";
-import { ProjectToolkit } from "./tools.ts";
+import { DuetSoloToolkit, ProjectToolkit } from "./tools.ts";
 
 const isAboveCeilingError = Schema.is(OrchestratorRuntimeModeAboveCeilingError);
 
@@ -239,7 +243,7 @@ const withSavedProjectSettingsAfterCreate = withSavedProjectSettings.pipe(
 type ThreadLaunchParameters = typeof ProjectToolkit.tools.t3_thread_launch.parametersSchema.Type;
 
 const performLaunch = Effect.fn("ProjectMcp.performLaunch")(function* (
-  requiresChorus: boolean,
+  solo: "chorus" | { readonly duetAdapters: ReadonlyArray<ProviderInstanceId> } | undefined,
   input: ThreadLaunchParameters,
   { runtimeMode, interactionMode, linkOrigin }: McpToolAccess.StartedModes,
   trustedCommandId?: CommandId,
@@ -247,7 +251,7 @@ const performLaunch = Effect.fn("ProjectMcp.performLaunch")(function* (
   const scope = yield* McpInvocationContext.McpInvocationContext;
   const context = yield* readCaller();
   const { caller } = context;
-  const chorus = requiresChorus ? McpInvocationContext.forwardedChorus(scope) : undefined;
+  const chorus = solo === "chorus" ? McpInvocationContext.forwardedChorus(scope) : undefined;
   if (
     chorus !== undefined &&
     (input.delegatedFrom?.environmentId !== chorus.environmentId ||
@@ -269,7 +273,7 @@ const performLaunch = Effect.fn("ProjectMcp.performLaunch")(function* (
     (input.clientRequestId === undefined
       ? yield* newCommandId()
       : yield* launchCommandId(
-          requiresChorus ? `${scope.requestNamespace}:chorus-solo` : scope.requestNamespace,
+          solo === "chorus" ? `${scope.requestNamespace}:chorus-solo` : scope.requestNamespace,
           input.clientRequestId,
         ));
   const threadId = ThreadId.make(commandId);
@@ -399,6 +403,21 @@ const performLaunch = Effect.fn("ProjectMcp.performLaunch")(function* (
       const provider = OrchestrationMcp.withWorkspaceModels(providers, cwd).find(
         (candidate) => candidate.instanceId === instanceId,
       );
+      if (typeof solo === "object") {
+        const constraints =
+          provider === undefined
+            ? ["Provider instance is not registered."]
+            : OrchestrationMcp.providerConstraints(
+                provider,
+                solo.duetAdapters.includes(instanceId),
+              );
+        if (constraints.length > 0) {
+          return yield* new OrchestratorMcpFailure({
+            code: "provider_unavailable",
+            message: `Provider ${instanceId} cannot run this linked Solo. ${constraints.join(" ")}`,
+          });
+        }
+      }
       // Checked with the same provider snapshot that validates the options below.
       yield* refuseAgentModePick({
         callerRuntimeMode: context.limits.runtimeMode,
@@ -599,7 +618,7 @@ const performLaunch = Effect.fn("ProjectMcp.performLaunch")(function* (
 const launchThread = (requiresChorus: boolean) =>
   McpToolAccess.startsThreads(
     (input: ThreadLaunchParameters) => input,
-    (input, modes) => performLaunch(requiresChorus, input, modes),
+    (input, modes) => performLaunch(requiresChorus ? "chorus" : undefined, input, modes),
     // The launched thread carries the caller's link, if it has one.
     "stamped",
     requiresChorus
@@ -630,7 +649,7 @@ const launchThread = (requiresChorus: boolean) =>
   );
 
 const launchDuetSolo = Effect.fn("ProjectMcp.launchDuetSolo")(function* (
-  input: typeof ProjectToolkit.tools.duet_solo_launch.parametersSchema.Type,
+  input: typeof DuetSoloToolkit.tools.duet_solo_launch.parametersSchema.Type,
   modes: McpToolAccess.StartedModes,
 ) {
   const context = yield* readCaller();
@@ -663,13 +682,17 @@ const launchDuetSolo = Effect.fn("ProjectMcp.launchDuetSolo")(function* (
   const projectId =
     previous?.projectId ??
     (yield* Effect.gen(function* () {
+      const resolver = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
+      const path = yield* Path.Path;
       const projects = yield* Project.ProjectService;
       const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
       const listed = yield* projects.listShells().pipe(Effect.mapError(unavailable));
       const matches = yield* Effect.filter(
         listed,
         (project) =>
-          soloRepositoryKey(project.workspaceRoot).pipe(Effect.map((key) => key === repositoryKey)),
+          soloRepositoryKey(project.workspaceRoot, resolver, path).pipe(
+            Effect.map((key) => key === repositoryKey),
+          ),
         { concurrency: 4 },
       );
       if (matches.length !== 1 || (yield* folders.isScratchProject(matches[0]!.id))) {
@@ -689,8 +712,14 @@ const launchDuetSolo = Effect.fn("ProjectMcp.launchDuetSolo")(function* (
       message: 'Repositories apply only with isolation "worktree". No Solo was created.',
     });
   }
+  const duetAdapters =
+    previous === null
+      ? yield* ProviderAdapterRegistry.ProviderAdapterRegistryV2.pipe(
+          Effect.flatMap((registry) => registry.list()),
+        )
+      : [];
   return yield* performLaunch(
-    false,
+    { duetAdapters },
     {
       ...args,
       clientRequestId,
@@ -713,14 +742,17 @@ const launchDuetSolo = Effect.fn("ProjectMcp.launchDuetSolo")(function* (
   );
 });
 
-export const layer = McpToolAccess.toLayer(ProjectToolkit, {
-  t3_thread_launch: launchThread(false),
-  chorus_solo_launch: launchThread(true),
+export const layerDuetSolo = McpToolAccess.toLayer(DuetSoloToolkit, {
   duet_solo_launch: McpToolAccess.startsThreads(
-    (input: typeof ProjectToolkit.tools.duet_solo_launch.parametersSchema.Type) => input,
+    (input: typeof DuetSoloToolkit.tools.duet_solo_launch.parametersSchema.Type) => input,
     launchDuetSolo,
     "stamped",
   ),
+});
+
+export const layer = McpToolAccess.toLayer(ProjectToolkit, {
+  t3_thread_launch: launchThread(false),
+  chorus_solo_launch: launchThread(true),
   captain_scratch_launch: McpToolAccess.startsThreads(
     (input: typeof ProjectToolkit.tools.captain_scratch_launch.parametersSchema.Type) => input,
     ({ requestId, ...args }, modes) =>
@@ -729,7 +761,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
         const lineage = yield* Effect.serviceOption(ScratchLineage);
         if (Option.isNone(lineage)) return yield* unavailable();
         return yield* lineage.value.receive(scope, requestId, args, threads, (commandId) =>
-          performLaunch(false, { ...args, scratch: true }, modes, commandId),
+          performLaunch(undefined, { ...args, scratch: true }, modes, commandId),
         );
       }),
     "stamped",

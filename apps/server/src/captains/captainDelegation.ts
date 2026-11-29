@@ -40,9 +40,9 @@ export const captainDelegationProject = Effect.fn("CaptainService.delegationProj
 
 export const soloRepositoryKey = Effect.fn("CaptainService.soloRepositoryKey")(function* (
   workspaceRoot: string,
+  resolver: RepositoryIdentityResolver.RepositoryIdentityResolver["Service"],
+  path: Path.Path,
 ) {
-  const resolver = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
-  const path = yield* Path.Path;
   const identity = yield* resolver.resolve(workspaceRoot, { refresh: true });
   // A subdirectory in the same repository is not the same project checkout.
   return identity?.rootPath !== undefined && path.relative(identity.rootPath, workspaceRoot) === ""

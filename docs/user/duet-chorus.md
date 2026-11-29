@@ -19,3 +19,11 @@ Link only your own machines. Linking a machine grants it full operator trust. Th
 A linked machine can miss a fleet read while it is offline or running an older version. In that case, Chorus answers and recaps can be incomplete. The Chorus recap lists machines that did not respond. When you enable scheduled recaps, the suggested time for Chorus is 15 minutes after the suggested time for other Duets.
 
 A confirmed route can show an unknown status while its machine is offline. Routed work finishing does not wake Chorus. It gets route updates on your next user turn. Its own Solos can wake it when they finish.
+
+## Run a Duet's Solo on a linked machine
+
+Ask the Duet that owns the project to delegate a Solo to the linked machine. Register one checkout of the same Git repository on that machine. The Duet selects the project from its own workspace scope, and Fables matches the registered Git checkouts by repository identity. Projects with the same title or forks with the same upstream can belong to different repositories.
+
+Ask for worktree isolation to give the Solo a separate checkout from the linked project's current commit. The link's access level still limits the Solo. Its task belongs to the Duet conversation that started it, including after the Duet starts a new conversation.
+
+Update both servers to enable this. If a checkout still uses an old URL after a GitHub repository rename, update its `origin` to the current repository URL. For a checkout of Fables itself, the current URL is `https://github.com/KldsSeeGhosts/fables.git`. GitHub redirects can keep fetch working while the saved URL identifies a different repository to Fables.

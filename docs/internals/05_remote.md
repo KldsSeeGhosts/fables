@@ -63,6 +63,15 @@ side lists and revokes it in Sharing & access like any other session, and owns i
   session-scoped `chorus_route_status` on upgraded receivers. Legacy command IDs are scoped to the
   link session, so a legacy retry after relinking can dispatch again. A new sender requires the
   durable peer tool. An older receiver explicitly blocks the send and prompts for an upgrade.
+- **A scoped Duet's linked Solo stays in the initiating conversation.** The sending server checks
+  the active primary profile and selects a project in its scope. Both servers resolve repository
+  identities from registered Git roots and match by the fork's origin when it differs from upstream.
+  Only a linked Duet attestation can use the scoped Solo launch tool. The receiver picks the unique
+  matching project and keeps its usual mode, provider and worktree checks. The sender stores the
+  accepted thread as a remote delegated task. Conversation rollover keeps that record under the
+  original conversation. Retry an unconfirmed launch with the same `clientRequestId` from that
+  conversation. A relink that fences the new session away from the accepted thread refuses the
+  replay. Older receivers require an upgrade before they can accept this launch.
 - **Linked Scratch acceptance records the exact initiating Duet or Chorus conversation.**
   The source saves the launch intent before forwarding. The destination verifies the linked
   Captain attestation and commits its receipt with the thread and initial run. The source

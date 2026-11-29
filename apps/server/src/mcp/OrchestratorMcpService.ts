@@ -508,7 +508,7 @@ export const requireAdvertisedModel = (provider: ServerProvider, model: string) 
   );
 };
 
-function providerConstraints(
+export function providerConstraints(
   provider: ServerProvider | undefined,
   supportsOrchestrationV2: boolean,
 ): ReadonlyArray<string> {
@@ -3200,13 +3200,14 @@ const make = Effect.gen(function* () {
         const scope = yield* requireThreadScope(callerScope, "delegate_task");
         // The task's child runs as an ordinary thread there; this thread keeps the task.
         const isChorus = currentCaptain?.kind === "chorus";
+        const crewCaptain = isChorus || scopedDuet ? currentCaptain : undefined;
         const { taskId } = yield* remoteDelegation.delegate(
           isChorus ? { ...scope, chorus: true } : scope,
           {
             ...input,
-            ...(isChorus
-              ? { task: `${formatCaptainCrewRules(currentCaptain, "")}\n\n${input.task}` }
-              : {}),
+            ...(crewCaptain === undefined
+              ? {}
+              : { task: `${formatCaptainCrewRules(crewCaptain, "")}\n\n${input.task}` }),
             target: { ...input.target, environmentId },
           },
           scopedDuet ? currentCaptain : undefined,

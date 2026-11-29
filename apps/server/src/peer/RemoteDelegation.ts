@@ -38,7 +38,7 @@ import { derive } from "@t3tools/provider-core/server/IdAllocator";
 
 import { captainDelegationProject, soloRepositoryKey } from "../captains/captainDelegation.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
-import { ProjectToolkit } from "../mcp/toolkits/project/tools.ts";
+import { DuetSoloToolkit, ProjectToolkit } from "../mcp/toolkits/project/tools.ts";
 import {
   providerOptionDescriptors,
   resolveInteractionMode,
@@ -351,13 +351,7 @@ const make = Effect.gen(function* () {
               const identity =
                 project === undefined || project.deletedAt !== null
                   ? undefined
-                  : yield* soloRepositoryKey(project.workspaceRoot).pipe(
-                      Effect.provideService(
-                        RepositoryIdentityResolver.RepositoryIdentityResolver,
-                        repositoryIdentities,
-                      ),
-                      Effect.provideService(Path.Path, path),
-                    );
+                  : yield* soloRepositoryKey(project.workspaceRoot, repositoryIdentities, path);
               if (identity === undefined) {
                 return yield* new OrchestratorMcpFailure({
                   code: "invalid_request",
@@ -370,6 +364,13 @@ const make = Effect.gen(function* () {
       // The provider and model inherit as they do for a task here. Another
       // provider there has no model to inherit, so the caller names one.
       const inherited = parent.thread.modelSelection;
+      const parentRuntimeMode =
+        duetProjectId === undefined
+          ? parent.thread.runtimeMode
+          : McpInvocationContext.runtimeModeWithinCeiling(
+              parent.thread.runtimeMode,
+              scope.runtimeModeCeiling,
+            );
       const instanceId =
         target.driverKind === undefined
           ? (target.providerInstanceId ?? inherited.instanceId)
@@ -395,7 +396,7 @@ const make = Effect.gen(function* () {
       const options =
         target.options ??
         (inheritedOptions === undefined ||
-        (parent.thread.runtimeMode === "full-access" &&
+        (parentRuntimeMode === "full-access" &&
           (yield* links.get(target.environmentId).pipe(
             Effect.map((link) => Option.getOrUndefined(link)?.access === "full-access"),
             Effect.orElseSucceed(() => false),
@@ -415,7 +416,7 @@ const make = Effect.gen(function* () {
       const runtimeMode =
         input.runtimeMode === undefined || input.runtimeMode === "inherit"
           ? undefined
-          : yield* resolveRuntimeMode(parent.thread.runtimeMode, input.runtimeMode);
+          : yield* resolveRuntimeMode(parentRuntimeMode, input.runtimeMode);
       const interactionMode =
         input.interactionMode === undefined || input.interactionMode === "inherit"
           ? undefined
@@ -434,7 +435,7 @@ const make = Effect.gen(function* () {
         repositoryKey !== undefined && duetProjectId !== undefined
           ? forwarding.call(
               { ...scope, duetSoloProjectId: duetProjectId },
-              ProjectToolkit.tools.duet_solo_launch,
+              DuetSoloToolkit.tools.duet_solo_launch,
               target.environmentId,
               {
                 ...launchArgs,
@@ -485,10 +486,19 @@ const make = Effect.gen(function* () {
         ? launch
         : launch.pipe(
             // A lost reply can follow acceptance. Replay once with the exact same request key.
-            Effect.retry({
-              times: 1,
-              while: (error) => !PeerCallRefusal.is(error) && error.code === "orchestration_error",
-            }),
+            Effect.catchIf(
+              (error) => !PeerCallRefusal.is(error) && error.code === "orchestration_error",
+              () =>
+                launch.pipe(
+                  Effect.mapError(
+                    (error) =>
+                      new OrchestratorMcpFailure({
+                        code: error.code,
+                        message: `The linked Solo's launch is unconfirmed. Retry the same delegate_task request with clientRequestId ${JSON.stringify(key)}. ${error.message}`,
+                      }),
+                  ),
+                ),
+            ),
             Effect.catchIf(
               (error) => PeerCallRefusal.is(error) && error.reason === "unsupported_tool",
               () =>

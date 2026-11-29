@@ -180,9 +180,18 @@ const make = Effect.gen(function* () {
     params: unknown,
   ) {
     const prepared = yield* Effect.gen(function* () {
-      const { caller, limits } = yield* forwardingCaller(scope);
+      const { caller, limits: callerLimits } = yield* forwardingCaller(scope);
       const chorus = McpInvocationContext.chorusOnly(scope);
       const duetSolo = toolName === "duet_solo_launch";
+      const limits = duetSolo
+        ? {
+            ...callerLimits,
+            runtimeMode: McpInvocationContext.runtimeModeWithinCeiling(
+              callerLimits.runtimeMode,
+              scope.runtimeModeCeiling,
+            ),
+          }
+        : callerLimits;
       const captainThread =
         scope.thread !== undefined &&
         scope.thread.subagent !== true &&
