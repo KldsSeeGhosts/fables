@@ -302,6 +302,44 @@ describe("mobile thread cache budget", () => {
     }),
   );
 
+  it.effect("evicts over-budget legacy rows while migrating", () =>
+    Effect.gen(function* () {
+      const sqlite = yield* Effect.promise(() => sqliteDatabase(createVersion1Schema));
+      const insert = sqlite.prepare(
+        `INSERT INTO client_cache
+           (environment_id, kind, cache_key, schema_version, payload, updated_at)
+         VALUES (?, 'thread', ?, 6, ?, ?)`,
+      );
+      for (let index = 1; index <= 5; index += 1) {
+        insert.run(environmentId, `legacy-${index}`, payload(30), index);
+      }
+      sqlite
+        .prepare(
+          `INSERT INTO client_cache
+             (environment_id, kind, cache_key, schema_version, payload, updated_at)
+           VALUES (?, 'shell', 'snapshot', 3, ?, ?)`,
+        )
+        .run(
+          environmentId,
+          JSON.stringify({
+            schemaVersion: 3,
+            environmentId,
+            snapshot: {
+              threads: [{ id: "legacy-1", pinnedAt: "2026-07-29T12:00:00.000Z" }],
+              archivedThreads: [],
+            },
+          }),
+          10,
+        );
+
+      const database = yield* MobileDatabase.makeWithOptions(threadCacheOptions());
+      expect((yield* database.loadCache(environmentId, "thread", "legacy-1"))._tag).toBe("Some");
+      expect((yield* database.loadCache(environmentId, "thread", "legacy-2"))._tag).toBe("None");
+      expect((yield* database.loadCache(environmentId, "thread", "legacy-3"))._tag).toBe("Some");
+      expect((yield* database.loadCache(environmentId, "thread", "legacy-5"))._tag).toBe("Some");
+    }),
+  );
+
   it.effect("migrates a 0.2.23 cache and preserves its records", () =>
     Effect.gen(function* () {
       const sqlite = yield* Effect.promise(() => sqliteDatabase(createVersion1Schema));

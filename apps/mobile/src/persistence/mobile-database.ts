@@ -173,6 +173,30 @@ function payloadBytes(payload: string): number {
   return textEncoder.encode(payload).length;
 }
 
+function extractShellCachePins(payload: string): Array<string> {
+  try {
+    const value: unknown = JSON.parse(payload);
+    if (typeof value !== "object" || value === null || !("snapshot" in value)) return [];
+    const snapshot = value.snapshot;
+    if (typeof snapshot !== "object" || snapshot === null) return [];
+    const threads = [
+      ...("threads" in snapshot && Array.isArray(snapshot.threads) ? snapshot.threads : []),
+      ...("archivedThreads" in snapshot && Array.isArray(snapshot.archivedThreads)
+        ? snapshot.archivedThreads
+        : []),
+    ];
+    return threads.flatMap((thread) => {
+      if (typeof thread !== "object" || thread === null) return [];
+      if (!("id" in thread) || typeof thread.id !== "string") return [];
+      return "pinnedAt" in thread && thread.pinnedAt !== null && thread.pinnedAt !== undefined
+        ? [thread.id]
+        : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
 const NEXT_THREAD_RECENCY_KEY_SQL = `(
   SELECT COALESCE(MAX(recency_key), 0) + 1
   FROM client_cache
@@ -321,9 +345,29 @@ const makeAvailableWithOptions = Effect.fn("MobileDatabase.makeAvailable")(funct
                   ON client_cache (kind, recency_key DESC, cache_key);
               `);
         if ((schema?.user_version ?? 0) < DATABASE_SCHEMA_VERSION) {
+          const shellRows = await transaction.getAllAsync<{
+            readonly environment_id: string;
+            readonly payload: string;
+          }>("SELECT environment_id, payload FROM client_cache WHERE kind = 'shell'");
+          for (const row of shellRows) {
+            for (const threadId of extractShellCachePins(row.payload)) {
+              await transaction.runAsync(
+                `INSERT OR IGNORE INTO client_thread_cache_pins (environment_id, thread_id, pinned_at)
+                 VALUES (?, ?, 0)`,
+                row.environment_id,
+                threadId,
+              );
+            }
+          }
           await transaction.execAsync(`PRAGMA user_version = ${DATABASE_SCHEMA_VERSION};`);
         }
       });
+      await database.getAllAsync(
+        EVICT_THREAD_CACHE_SQL,
+        budget.recentPinCount,
+        budget.budgetBytes + budget.writeBatchBytes,
+        Math.max(0, budget.budgetBytes - budget.hysteresisBytes),
+      );
     },
     catch: databaseError("migrate"),
   });
