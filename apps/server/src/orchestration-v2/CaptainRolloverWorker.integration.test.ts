@@ -39,6 +39,7 @@ import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter"
 
 import * as CaptainService from "../captains/CaptainService.ts";
 import * as CaptainStore from "../captains/CaptainStore.ts";
+import { CAPTAIN_DOCUMENT_MAX_LENGTH } from "../captains/captainHandoff.ts";
 import {
   incomingRouteKey,
   RouteDeliveryInput,
@@ -673,6 +674,54 @@ it.effect("withholds rollover resends until handoff recovery completes", () =>
         (yield* store.document(reset, "NOTES.md")).content,
         "## Handoff from the previous conversation",
       );
+    }).pipe(Effect.provide(fixture.base));
+  }),
+);
+
+it.effect("waits for a notes edit instead of polling a handoff that NOTES cannot hold", () =>
+  Effect.gen(function* () {
+    const fixture = yield* makeFixture();
+    yield* Effect.gen(function* () {
+      const captains = yield* CaptainService.CaptainService;
+      const store = yield* CaptainStore.CaptainStore;
+      const captain = yield* captains.create(newCaptain("rollover-full-notes"));
+      const full = yield* captains.updateDocument({
+        captainId: captain.id,
+        name: "NOTES.md",
+        content: "x".repeat(CAPTAIN_DOCUMENT_MAX_LENGTH),
+        expectedRevision: 0,
+      });
+      const run = makeRun(captain.primaryThreadId, 1, "failed");
+      const reset = yield* captains.resetConversation(
+        {
+          captainId: captain.id,
+          expectedThreadId: captain.primaryThreadId,
+          reason: "context_overflow",
+        },
+        { run, failedMessage: message(run, "Resume once notes have room") },
+      );
+      const [pending] = yield* store.pendingRolloverResends(reset.primaryThreadId);
+      const before = (yield* store.snapshot({ captainId: captain.id })).handoffRecoveries?.[0];
+      assert.include(before, { state: "failed", failureCode: "notes_full" });
+
+      const recovered = yield* Effect.gen(function* () {
+        const attempts = store
+          .snapshot({ captainId: captain.id })
+          .pipe(Effect.map((snapshot) => snapshot.handoffRecoveries?.[0]?.attempts));
+        yield* TestClock.adjust("10 seconds");
+        const settled = yield* attempts;
+        yield* TestClock.adjust("30 seconds");
+        assert.equal(yield* attempts, settled);
+        assert.deepEqual(fixture.sends, []);
+        yield* captains.updateDocument({
+          captainId: captain.id,
+          name: "NOTES.md",
+          content: "Room again.",
+          expectedRevision: full.revision,
+        });
+        return yield* Deferred.await(fixture.nextSent);
+      }).pipe(Effect.provide(CaptainRolloverWorker.layer));
+      assert.deepEqual(recovered, pending);
     }).pipe(Effect.provide(fixture.base));
   }),
 );

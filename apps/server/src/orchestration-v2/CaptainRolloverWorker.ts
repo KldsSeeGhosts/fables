@@ -16,6 +16,8 @@ import * as ThreadManagement from "./ThreadManagementService.ts";
 
 const RESEND_RETRY_INTERVAL = "5 seconds";
 const HANDOFF_PENDING = "captain-handoff-pending" as const;
+// Full NOTES fails identically on every retry; a notes edit or resolveHandoff resumes the drain.
+const HANDOFF_NEEDS_NOTES_ROOM = "captain-handoff-needs-notes-room" as const;
 
 export const layer = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -32,7 +34,10 @@ export const layer = Layer.effectDiscard(
         if (yield* store.hasUnresolvedCaptainHandoff(threadId)) {
           yield* captains.recoverCaptainHandoff(threadId);
           if (yield* store.hasUnresolvedCaptainHandoff(threadId)) {
-            return yield* Effect.fail(HANDOFF_PENDING);
+            const job = yield* store.readCaptainHandoff(threadId);
+            return yield* Effect.fail(
+              job?.failureCode === "notes_full" ? HANDOFF_NEEDS_NOTES_ROOM : HANDOFF_PENDING,
+            );
           }
         }
         for (const pending of yield* store.pendingRolloverResends(threadId)) {
@@ -62,16 +67,25 @@ export const layer = Layer.effectDiscard(
       threadId: ThreadId,
     ) => {
       const retryLater = drain(threadId, false).pipe(
-        Effect.retry({ schedule: Schedule.spaced(RESEND_RETRY_INTERVAL) }),
+        Effect.retry({
+          schedule: Schedule.spaced(RESEND_RETRY_INTERVAL),
+          while: (cause) => cause !== HANDOFF_NEEDS_NOTES_ROOM,
+        }),
+        Effect.catchIf(
+          (cause) => cause === HANDOFF_NEEDS_NOTES_ROOM,
+          () => Effect.void,
+        ),
         Effect.delay(RESEND_RETRY_INTERVAL),
         FiberMap.run(delayedDrains, threadId, { onlyIfMissing: true }),
       );
       return drain(threadId, true).pipe(
         Effect.catch((cause) =>
-          (cause === HANDOFF_PENDING
+          cause === HANDOFF_NEEDS_NOTES_ROOM
             ? Effect.void
-            : Effect.logWarning("Duet rollover resend remains pending.", { threadId, cause })
-          ).pipe(Effect.andThen(retryLater)),
+            : (cause === HANDOFF_PENDING
+                ? Effect.void
+                : Effect.logWarning("Duet rollover resend remains pending.", { threadId, cause })
+              ).pipe(Effect.andThen(retryLater)),
         ),
         Effect.asVoid,
       );
