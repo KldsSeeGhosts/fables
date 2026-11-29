@@ -11,6 +11,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -46,6 +47,7 @@ import type { ComposerEditorProps, ComposerEditorSelection } from "./T3ComposerE
 const NATIVE_MODULE_NAME = "T3ComposerEditor";
 const EMPTY_SKILLS: NonNullable<ComposerEditorProps["skills"]> = [];
 const EMPTY_MODELS: NonNullable<ComposerEditorProps["models"]> = [];
+const NO_RESET = () => 0;
 
 type NativeEditorEvent = NativeSyntheticEvent<{
   readonly value: string;
@@ -145,12 +147,21 @@ export function ComposerEditor({
   onContentSizeChange,
   onSubmit,
   contentInsetVertical = 0,
+  readResetGeneration = NO_RESET,
   ...props
 }: ComposerEditorProps) {
   const nativeRef = useRef<NativeComposerEditorRef>(null);
   const mostRecentEventCountRef = useRef(0);
   const [mostRecentEventCount, setMostRecentEventCount] = useState(0);
   const [, forceNativeEventRender] = useState(0);
+  // Android events carry no reset stamp (iOS's do). Until a reset is rendered to the view, an
+  // event describes text the reset replaced, such as a source draft whose recovery session ended.
+  const renderedResetGeneration = readResetGeneration();
+  const committedResetGenerationRef = useRef(renderedResetGeneration);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records which draft reset the native view has been sent
+  useLayoutEffect(() => {
+    committedResetGenerationRef.current = renderedResetGeneration;
+  }, [renderedResetGeneration]);
   // Start history empty so restored drafts or recycled views receive a non-echo controlled payload.
   const nativeEventSnapshotsRef = useRef<ComposerNativeEventSnapshot[]>([]);
   // Tokens advance from the previous committed value; render-phase state keeps
@@ -301,6 +312,13 @@ export function ComposerEditor({
       if (acknowledgedEventCount === null) {
         return false;
       }
+      if (readResetGeneration() > committedResetGenerationRef.current) {
+        // Acknowledge without applying, so the reset render outranks the view's stale text.
+        mostRecentEventCountRef.current = acknowledgedEventCount;
+        setMostRecentEventCount(acknowledgedEventCount);
+        forceNativeEventRender((sequence) => sequence + 1);
+        return false;
+      }
       mostRecentEventCountRef.current = acknowledgedEventCount;
       nativeEventSnapshotsRef.current.push({
         eventCount: acknowledgedEventCount,
@@ -309,7 +327,7 @@ export function ComposerEditor({
       });
       return acknowledgedEventCount;
     },
-    [nativeEventSnapshotsRef],
+    [nativeEventSnapshotsRef, readResetGeneration],
   );
   const { systemColorsActive } = useAppearancePreferences();
   const themeJson = JSON.stringify({
