@@ -376,7 +376,7 @@ interface PersistHistoryRequest {
 
 type PendingProcessEvent =
   | { type: "output"; data: string; bytes: number }
-  | { type: "exit"; event: PtyAdapter.PtyExitEvent };
+  | { type: "exit"; event: PtyAdapter.PtyExitEvent; outputIncomplete?: true };
 
 type DrainProcessEventAction =
   | { type: "idle" }
@@ -402,6 +402,7 @@ type DrainProcessEventAction =
       sequence: number;
       exitCode: number | null;
       exitSignal: number | null;
+      outputIncomplete: boolean;
     };
 
 interface TerminalManagerState {
@@ -617,6 +618,7 @@ function enqueueProcessEvent(
     const notice = processOutput(PAUSED_EXIT_NOTICE);
     session.pendingProcessEvents.push(notice);
     session.pendingProcessBytes += notice.bytes;
+    event = { ...event, outputIncomplete: true };
   }
   session.pendingProcessEvents.push(event);
   if (event.type === "output") {
@@ -2928,6 +2930,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
           sequence: eventStamp.sequence,
           exitCode: session.exitCode,
           exitSignal: session.exitSignal,
+          outputIncomplete: nextEvent.outputIncomplete === true,
         } as const;
       });
 
@@ -2975,6 +2978,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         sequence: action.sequence,
         exitCode: action.exitCode,
         exitSignal: action.exitSignal,
+        ...(action.outputIncomplete ? { outputIncomplete: { skippedBytes: 0 } } : {}),
       });
       yield* evictInactiveSessionsIfNeeded();
       return;

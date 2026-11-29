@@ -177,6 +177,8 @@ export function terminalOutputStream<A extends TerminalEvent | TerminalAttachStr
       let lifecycle = 0;
       let deadline = 0n;
       let overflowed = false;
+      // Live output bytes dropped since the last recovery snapshot reported them.
+      let skippedBytes = 0;
       let subscription = 0;
       let unsubscribe: (() => void) | null = null;
       const release = () => {
@@ -200,6 +202,13 @@ export function terminalOutputStream<A extends TerminalEvent | TerminalAttachStr
             (event) =>
               Effect.sync(() => {
                 if (id !== subscription) return;
+                if (reportRecovery && event.type === "snapshot") {
+                  event = {
+                    ...event,
+                    snapshot: { ...event.snapshot, outputIncomplete: { skippedBytes } },
+                  };
+                  skippedBytes = 0;
+                }
                 // Use the existing snapshot format, before the replay (which can end mid-control).
                 if (
                   reportRecovery &&
@@ -227,6 +236,10 @@ export function terminalOutputStream<A extends TerminalEvent | TerminalAttachStr
                 if (event.type !== "output") lifecycle += 1;
                 // A single snapshot must fit even when history fills the budget.
                 if (queued - sizes[head]! > maxQueued) {
+                  for (let index = head; index < pending.length; index += 1) {
+                    const dropped = pending[index];
+                    if (dropped?.type === "output") skippedBytes += Buffer.byteLength(dropped.data);
+                  }
                   release();
                   overflowed = true;
                 }

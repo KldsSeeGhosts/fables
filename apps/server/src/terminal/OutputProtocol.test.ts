@@ -261,6 +261,10 @@ describe("terminal output stream", () => {
         const recovery = yield* decodeAttachEvent(encoded);
         if (recovery.type !== "snapshot") throw new Error("Expected recovery snapshot");
         assert.include(recovery.snapshot.history, "showing retained history");
+        // The queue overflowed its 256 KiB budget, so it dropped about that much live output.
+        const skipped = recovery.snapshot.outputIncomplete?.skippedBytes ?? 0;
+        assert.isAbove(skipped, 128 * 1024);
+        assert.isAtMost(skipped, 100 * Buffer.byteLength("99:" + "界".repeat(1365)));
         assert.isTrue(recovery.snapshot.history.endsWith("fresh history"));
         assert.equal(publisher.listeners.size, 2);
         for (let index = 0; index < 7; index++) {

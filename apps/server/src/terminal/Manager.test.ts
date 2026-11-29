@@ -2029,6 +2029,10 @@ it.layer(
         expect(events.at(-2)).toMatchObject({ type: "activity", lastCommandExitCode: 42 });
       }
       expect(events.at(-1)).toMatchObject({ type: "exited", exitCode: 23 });
+      const exit = events.at(-1);
+      expect(exit?.type === "exited" ? exit.outputIncomplete : null).toEqual(
+        exitWhilePaused ? { skippedBytes: 0 } : undefined,
+      );
       expect(events.map((event) => event.sequence)).toEqual(
         events.map((_, index) => events[0]!.sequence! + index),
       );
