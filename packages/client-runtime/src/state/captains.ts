@@ -1,4 +1,5 @@
 import {
+  isCaptainThreadId,
   isOrchestrationV2WorkActive,
   type Captain,
   type CaptainDocumentName,
@@ -104,6 +105,16 @@ export function isCaptainActivityThread(
     thread.delegatedFrom?.environmentId === environmentId && owns(thread.delegatedFrom.threadId)
   );
 }
+
+/** Whether `thread` is any Captain's conversation or a task one of them delegated. */
+export const isCaptainRelatedThread = (
+  thread: Pick<EnvironmentThreadShell, "id" | "lineage" | "delegatedFrom">,
+) =>
+  isCaptainThreadId(thread.id) ||
+  (thread.lineage.relationshipToParent === "subagent" &&
+    thread.lineage.parentThreadId !== null &&
+    isCaptainThreadId(thread.lineage.parentThreadId)) ||
+  (thread.delegatedFrom != null && isCaptainThreadId(thread.delegatedFrom.threadId));
 
 const asksUser = (thread: EnvironmentThreadShell) =>
   thread.hasPendingApprovals || thread.hasPendingUserInput;

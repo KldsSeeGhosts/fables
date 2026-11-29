@@ -54,7 +54,7 @@ import {
   captainActivityKey,
   useCaptainActivity,
   useCaptainNeedsUser,
-  useShellsWithoutCaptain,
+  useCaptainShellsExcept,
 } from "../../state/captainActivity";
 import { useProjects } from "../../state/entities";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
@@ -217,7 +217,9 @@ function DuetChannelRow({
           thread?.pendingSubagentRequest != null,
       )
     : undefined;
-  const liveThread = attentionThread ?? (busy ? running[0] : undefined);
+  const liveCandidate = attentionThread ?? (busy ? running[0] : undefined);
+  // A conversation titled after its Duet adds nothing to the row.
+  const liveThread = liveCandidate?.title === name ? undefined : liveCandidate;
   const lead = busy && running.length > 0 ? gt("{count} running", { count: running.length }) : null;
   const role = captain.role.trim();
   const details = (
@@ -936,7 +938,7 @@ export function CaptainsShelf({
     chorusLive && home !== null
       ? captainActivityKey({ environmentId: home.environmentId, captain: homeCaptain })
       : null;
-  const shells = useShellsWithoutCaptain(chorusKey, supporting.length > 0);
+  const shells = useCaptainShellsExcept(chorusKey, supporting.length > 0);
   const chorusNeedsUser = useCaptainNeedsUser(chorusKey);
   const [creating, setCreating] = useState(false);
   if (supporting.length === 0) return null;

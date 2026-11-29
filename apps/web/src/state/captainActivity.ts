@@ -3,6 +3,7 @@ import { arrayElementsEqual } from "@t3tools/client-runtime/state/entities";
 import {
   captainThreadActivity,
   isCaptainActivityThread,
+  isCaptainRelatedThread,
   sameCaptainActivity,
   type CaptainActivity,
 } from "@t3tools/client-runtime/state/captains";
@@ -45,18 +46,21 @@ const captainActivityAtom = Atom.family((key: string) => {
   }).pipe(Atom.withLabel(`web-captain-activity:${key}`));
 });
 
-// Shells without one Captain's threads, so that Captain's updates skip lists that read the rest.
-const shellsWithoutCaptainAtom = Atom.family((key: string) => {
-  const { environmentId, captain } = parseKey(key);
+// Only Captain conversations and their tasks, minus one Captain's: other threads' updates, and
+// that Captain's, then skip the list that reads the rest.
+const captainShellsExceptAtom = Atom.family((key: string) => {
+  const except = key === "" ? null : parseKey(key);
   let previous: ReadonlyArray<EnvironmentThreadShell> = [];
   return Atom.make((get) => {
     const next = get(environmentThreadShells.threadShellsAtom).filter(
-      (thread) => !isCaptainActivityThread(environmentId, captain, thread),
+      (thread) =>
+        isCaptainRelatedThread(thread) &&
+        (except === null || !isCaptainActivityThread(except.environmentId, except.captain, thread)),
     );
     if (arrayElementsEqual(previous, next)) return previous;
     previous = next;
     return next;
-  }).pipe(Atom.withLabel(`web-shells-without-captain:${key}`));
+  }).pipe(Atom.withLabel(`web-captain-shells-except:${key}`));
 });
 
 const captainNeedsUserAtom = Atom.family((key: string) =>
@@ -80,20 +84,14 @@ export function useCaptainNeedsUser(key: string | null): boolean {
   return useAtomValue(key === null ? NO_ATTENTION_ATOM : captainNeedsUserAtom(key));
 }
 
-/** Every thread shell except one Captain's, or all of them without a key. */
-export function useShellsWithoutCaptain(
+/** Captain conversations and their tasks, except one Captain's when `key` names it. */
+export function useCaptainShellsExcept(
   key: string | null,
   enabled: boolean,
 ): ReadonlyArray<EnvironmentThreadShell> {
-  return useAtomValue(
-    !enabled
-      ? EMPTY_SHELLS_ATOM
-      : key === null
-        ? environmentThreadShells.threadShellsAtom
-        : shellsWithoutCaptainAtom(key),
-  );
+  return useAtomValue(enabled ? captainShellsExceptAtom(key ?? "") : EMPTY_SHELLS_ATOM);
 }
 
 const EMPTY_SHELLS_ATOM = Atom.make<ReadonlyArray<EnvironmentThreadShell>>(Object.freeze([])).pipe(
-  Atom.withLabel("web-shells-without-captain:disabled"),
+  Atom.withLabel("web-captain-shells-except:disabled"),
 );
