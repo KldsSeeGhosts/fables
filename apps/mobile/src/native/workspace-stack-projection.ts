@@ -171,6 +171,21 @@ export function reconcileStackScreens<T extends { readonly key: string }>(
   return screens;
 }
 
+/** A delayed JS dismissal must leave a reattached screen and its descriptor intact. */
+export function discardDetachedStackScreen<Route extends { readonly key: string }, Descriptor>(
+  retained: {
+    readonly routes: readonly Route[];
+    readonly descriptors: Readonly<Record<string, Descriptor>>;
+  },
+  active: ReadonlyArray<{ readonly key: string }>,
+  key: string,
+) {
+  if (active.some((route) => route.key === key)) return null;
+  const descriptors = { ...retained.descriptors };
+  delete descriptors[key];
+  return { routes: retained.routes.filter((route) => route.key !== key), descriptors };
+}
+
 /** Whether a route is presented over the stack (a sheet or modal) rather than pushed. */
 export function isPresentedRoute(options: { readonly presentation?: string } | undefined) {
   const presentation = options?.presentation;

@@ -24,18 +24,20 @@ export const WorkspaceSlotOptionsContext = createContext<WorkspaceSlotOptions | 
 export function useReleaseWorkspaceSlotOptions(
   slot: WorkspaceSlotOptions | null,
   routes: ReadonlyArray<{ readonly key: string }>,
+  primaryKey?: string,
 ): void {
   const rendered = useRef<ReadonlySet<string> | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- prunes the external slot store after its native stack stops retaining a route; render cannot write there
   useEffect(() => {
     const current = new Set(routes.map((route) => route.key));
+    if (primaryKey !== undefined) current.add(primaryKey);
     const previous = rendered.current;
     rendered.current = current;
     if (!slot || !previous) return;
     for (const key of previous) {
       if (!current.has(key)) slot.release(key);
     }
-  }, [slot, routes]);
+  }, [slot, routes, primaryKey]);
 }
 
 /** A route's options with whatever its screens set within this slot on top. */

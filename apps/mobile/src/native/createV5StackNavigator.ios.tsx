@@ -36,6 +36,7 @@ import {
   isPresentedRoute,
   nativeStackPopAction,
   partitionStackPresentations,
+  discardDetachedStackScreen,
   reconcileStackScreens,
 } from "./workspace-stack-projection";
 
@@ -146,17 +147,11 @@ export function V5CardStackView(
     [props.navigation, setNativePopSource, setScreens],
   );
   const removeDismissed = (key: string) => {
-    if (!props.navigation.getState().routes.some((route) => route.key === key)) {
-      setScreens((current) => {
-        const descriptors = { ...current.descriptors };
-        delete descriptors[key];
-        return {
-          ...current,
-          routes: current.routes.filter((route) => route.key !== key),
-          descriptors,
-        };
-      });
-    }
+    const active = props.navigation.getState().routes;
+    setScreens((current) => {
+      const remaining = discardDetachedStackScreen(current, active, key);
+      return remaining ? { ...current, ...remaining } : current;
+    });
   };
   return (
     <View className="flex-1 bg-screen">

@@ -69,6 +69,7 @@ import {
   nativeWorkspacePopAction,
   projectWorkspaceStack,
   partitionStackPresentations,
+  discardDetachedStackScreen,
   reconcileStackScreens,
   isPresentedRoute,
 } from "../../native/workspace-stack-projection";
@@ -266,7 +267,11 @@ function WorkspaceColumns(
     });
   }
 
-  useReleaseWorkspaceSlotOptions(use(WorkspaceSlotOptionsContext), screens.routes);
+  useReleaseWorkspaceSlotOptions(
+    use(WorkspaceSlotOptionsContext),
+    screens.routes,
+    props.primary.key,
+  );
   const workspaceTabs = useWorkspaceTabs();
   const selectedTab = workspaceTabs?.state.selectedTab;
   const settingsOpen = workspaceTabs?.settingsOpen ?? false;
@@ -324,16 +329,16 @@ function WorkspaceColumns(
         )
       : null;
   const handleNativeDismiss = (key: string, native: boolean) => {
-    setScreens((current) => ({
-      ...current,
-      routes: current.routes.filter((route) => route.key !== key),
-      completed: new Set([...current.completed, key]),
-    }));
-    if (native) {
-      const state = props.navigation.getState();
-      const action = nativeWorkspacePopAction(state, key);
-      if (action) props.navigation.dispatch(action);
-    }
+    const state = props.navigation.getState();
+    const action = native ? nativeWorkspacePopAction(state, key) : null;
+    setScreens((current) => {
+      if (action && current.observedRoutes.some((route) => route.key === key)) {
+        return { ...current, completed: new Set([...current.completed, key]) };
+      }
+      const remaining = discardDetachedStackScreen(current, native ? [] : state.routes, key);
+      return remaining ? { ...current, ...remaining } : current;
+    });
+    if (action) props.navigation.dispatch(action);
   };
 
   const primary = props.descriptors[props.primary.key];
