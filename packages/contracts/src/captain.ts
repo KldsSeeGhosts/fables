@@ -136,7 +136,12 @@ export const CaptainHandoffFacts = Schema.Struct({
 });
 export type CaptainHandoffFacts = typeof CaptainHandoffFacts.Type;
 
-export const CaptainHandoffRecoveryState = Schema.Literals(["pending", "failed"]);
+export const CaptainHandoffRecoveryState = Schema.Literals([
+  "pending",
+  "failed",
+  "recovered",
+  "abandoned",
+]);
 export type CaptainHandoffRecoveryState = typeof CaptainHandoffRecoveryState.Type;
 
 export const CaptainHandoffRecoveryFailureCode = Schema.Literals([
@@ -316,6 +321,13 @@ export const CaptainResetInput = Schema.Struct({
   reason: Schema.optionalKey(CaptainConversationEndReason),
 });
 export type CaptainResetInput = typeof CaptainResetInput.Type;
+
+export const CaptainResolveHandoffInput = Schema.Struct({
+  ...CaptainKey.fields,
+  primaryThreadId: ThreadId,
+  action: Schema.Literals(["retry", "abandon"]),
+});
+export type CaptainResolveHandoffInput = typeof CaptainResolveHandoffInput.Type;
 
 export const CaptainUpdateDocumentInput = Schema.Struct({
   ...CaptainKey.fields,

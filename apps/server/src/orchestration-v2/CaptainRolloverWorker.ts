@@ -3,12 +3,14 @@ import * as Effect from "effect/Effect";
 import * as FiberMap from "effect/FiberMap";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
+import * as Stream from "effect/Stream";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 
 import * as CaptainService from "../captains/CaptainService.ts";
 import * as CaptainStore from "../captains/CaptainStore.ts";
 import { handleCaptainTurnEnd, type RolloverRun } from "../captains/captainRollover.ts";
 import { forkParked } from "../serverActivation.ts";
+import * as Orchestrator from "./Orchestrator.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 
@@ -21,16 +23,15 @@ export const layer = Layer.effectDiscard(
     const store = yield* CaptainStore.CaptainStore;
     const commands = yield* ThreadCommandExecutor.ThreadCommandExecutor;
     const threads = yield* ThreadManagement.ThreadManagementService;
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
     const resendLock = yield* KeyedLock.make<ThreadId>();
     const delayedDrains = yield* FiberMap.make<ThreadId>();
 
     const drain = Effect.fn("CaptainRolloverWorker.drain")(
       function* (threadId: ThreadId, retryImmediately: boolean) {
-        const handoff = yield* store.readCaptainHandoff({ primaryThreadId: threadId });
-        if (handoff !== undefined && handoff.status !== "written") {
-          yield* captains.recoverCaptainHandoffs({ captainId: handoff.captainId });
-          const recovered = yield* store.readCaptainHandoff({ primaryThreadId: threadId });
-          if (recovered !== undefined && recovered.status !== "written") {
+        if (yield* store.hasUnresolvedCaptainHandoff(threadId)) {
+          yield* captains.recoverCaptainHandoff(threadId);
+          if (yield* store.hasUnresolvedCaptainHandoff(threadId)) {
             return yield* Effect.fail(HANDOFF_PENDING);
           }
         }
@@ -52,6 +53,7 @@ export const layer = Layer.effectDiscard(
             : send;
           yield* store.clearRolloverResend(pending.commandId);
         }
+        yield* orchestrator.resumeCaptainQueue(threadId);
       },
       (effect, threadId) => resendLock.withLock(threadId, effect),
     );
@@ -123,15 +125,24 @@ export const layer = Layer.effectDiscard(
     yield* Effect.acquireRelease(commands.setCaptainTurnEndHandler(onTerminal), () =>
       commands.setCaptainTurnEndHandler(() => Effect.void),
     );
+    const resumedHandoffs = yield* store.subscribeResumedHandoffs;
+    yield* forkParked(Stream.runForEach(Stream.fromSubscription(resumedHandoffs), drainOrSchedule));
     yield* forkParked(
-      captains.recoverCaptainHandoffs({}).pipe(
-        Effect.andThen(store.pendingRolloverResends(undefined)),
-        Effect.flatMap((rows) =>
-          Effect.forEach(new Set(rows.map((row) => row.threadId)), drainOrSchedule, {
+      Effect.gen(function* () {
+        for (const row of yield* store.pendingCaptainHandoffs()) {
+          yield* captains.recoverCaptainHandoff(row.primaryThreadId);
+        }
+        const resends = yield* store.pendingRolloverResends(undefined);
+        const queued = yield* store.queuedThreadsWithResolvedHandoffs();
+        yield* Effect.forEach(
+          new Set([...resends, ...queued].map((row) => row.threadId)),
+          drainOrSchedule,
+          {
             concurrency: 4,
             discard: true,
-          }),
-        ),
+          },
+        );
+      }).pipe(
         Effect.tapError((cause) =>
           Effect.logWarning("Could not restore Duet rollover resends.", { cause }),
         ),

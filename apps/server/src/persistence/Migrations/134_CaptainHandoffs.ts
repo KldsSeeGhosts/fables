@@ -11,7 +11,7 @@ export default Effect.gen(function* () {
       reset_reason TEXT NOT NULL CHECK (
         reset_reason IN ('manual', 'context_overflow', 'compaction_failed', 'threshold')
       ),
-      status TEXT NOT NULL CHECK (status IN ('pending', 'written', 'failed')),
+      status TEXT NOT NULL CHECK (status IN ('pending', 'written', 'failed', 'abandoned')),
       facts_json TEXT,
       facts_generated_at TEXT,
       failure_code TEXT CHECK (

@@ -28,8 +28,11 @@ export interface CaptainOpenLoops {
   readonly pendingRequests: ReadonlyArray<CaptainHandoffRequest>;
 }
 
+const boundedText = (text: string, length: number) =>
+  text.slice(0, length).replace(/[\uD800-\uDBFF]$/u, "");
+
 const truncate = (text: string, length: number) =>
-  text.length <= length ? text : `${text.slice(0, length)}…`;
+  text.length <= length ? text : `${boundedText(text, length)}…`;
 
 const singleLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
@@ -293,9 +296,21 @@ export const prepare = Effect.fn("CaptainHandoff.prepare")(function* (input: {
 
   return {
     generatedAt: DateTime.formatIso(yield* DateTime.now),
-    ...openLoops,
-    lastUserMessage: lastUserRow?.text ?? undefined,
-    lastAssistantMessage: lastAssistantRow?.text ?? undefined,
+    activeTasks: openLoops.activeTasks.map((task) => ({
+      ...task,
+      id: boundedText(task.id, 128),
+      title: boundedText(task.title, 256),
+      followId: boundedText(task.followId, 256),
+    })),
+    pendingRequests: openLoops.pendingRequests.map((request) => ({
+      ...request,
+      threadId: boundedText(request.threadId, 256),
+      requestId: boundedText(request.requestId, 128),
+      detail: request.detail === undefined ? undefined : boundedText(request.detail, 256),
+    })),
+    lastUserMessage: lastUserRow?.text == null ? undefined : boundedText(lastUserRow.text, 501),
+    lastAssistantMessage:
+      lastAssistantRow?.text == null ? undefined : boundedText(lastAssistantRow.text, 1_001),
     scheduledTaskCount: scheduledTasks?.count ?? 0,
     resetReason: input.resetReason,
   } satisfies CaptainHandoffFacts;

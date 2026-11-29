@@ -316,6 +316,7 @@ const fixture = <R = never, E = never>(
         updatedAt: timestamp,
       }),
     listMemories: () => Effect.succeed([]),
+    readCaptainHandoff: () => Effect.undefined,
   });
   const layer = CaptainHonchoMemory.layer.pipe(
     Layer.provideMerge(

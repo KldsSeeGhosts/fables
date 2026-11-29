@@ -284,6 +284,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.captainsUnarchive]: "captains",
   [WS_METHODS.captainsDelete]: "captains",
   [WS_METHODS.captainsResetConversation]: "captains",
+  [WS_METHODS.captainsResolveHandoff]: "captains",
   [WS_METHODS.captainsUpdateDocument]: "captains",
   [WS_METHODS.captainsUpsertMemory]: "captains",
   [WS_METHODS.captainsDeleteMemory]: "captains",
