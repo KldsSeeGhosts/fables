@@ -1,7 +1,6 @@
 import {
   isCaptainThreadId,
   OrchestratorMcpFailure,
-  repositoryGroupingKeyOf,
   type Captain,
   type ProjectId,
   type ThreadId,
@@ -46,7 +45,7 @@ export const soloRepositoryKey = Effect.fn("CaptainService.soloRepositoryKey")(f
   const identity = yield* resolver.resolve(workspaceRoot, { refresh: true });
   // A subdirectory in the same repository is not the same project checkout.
   return identity?.rootPath !== undefined && path.relative(identity.rootPath, workspaceRoot) === ""
-    ? repositoryGroupingKeyOf(identity)
+    ? identity.canonicalKey
     : undefined;
 });
 
@@ -61,6 +60,15 @@ export const assertChorusProjectUncovered = Effect.fn(
           new OrchestratorMcpFailure({ code: "orchestration_error", message: error.message }),
       ),
     );
+  const owned = (yield* store.listFleetProjects().pipe(Effect.orElseSucceed(() => []))).find(
+    (project) => project.projectId === projectId,
+  );
+  if (owned?.owner != null) {
+    return yield* new OrchestratorMcpFailure({
+      code: "invalid_request",
+      message: `This project is owned by ${owned.owner.captainId} on ${owned.owner.environmentId} at ownership revision ${owned.revision}. Route this with duet_send to that owner; do not start a Solo or substitute another machine.`,
+    });
+  }
   if (names.length > 0) {
     return yield* new OrchestratorMcpFailure({
       code: "invalid_request",

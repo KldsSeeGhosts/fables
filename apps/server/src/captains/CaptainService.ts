@@ -5,7 +5,7 @@ import {
   EventId,
   type ThreadId,
   type CaptainCreateInput,
-  type CaptainId,
+  CaptainId,
   type CaptainResetInput,
   type CaptainUpdateInput,
   type OrchestrationV2CreationSource,
@@ -13,12 +13,16 @@ import {
   type CaptainDelegatedTasksInput,
   OrchestrationV2SubagentJson,
   type ProjectId,
+  type FleetProjectAssignInput,
+  type FleetProjectRecord,
+  type CaptainSnapshot,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as Option from "effect/Option";
 import * as SqlClient from "effect/sql/SqlClient";
 
@@ -32,6 +36,8 @@ import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ProjectService from "../project/ProjectService.ts";
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as CaptainHandoff from "./captainHandoff.ts";
 import * as CaptainStore from "./CaptainStore.ts";
@@ -69,6 +75,8 @@ const make = Effect.gen(function* () {
   const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
   const projects = yield* ProjectService.ProjectService;
   const schedules = yield* ScheduledTaskService.ScheduledTaskService;
+  const serverEnvironmentOption = yield* Effect.serviceOption(ServerEnvironment.ServerEnvironment);
+  const providersOption = yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry);
 
   const validateScope = Effect.fn("CaptainService.validateScope")(function* (
     ids: ReadonlyArray<ProjectId>,
@@ -81,6 +89,104 @@ const make = Effect.gen(function* () {
       if (Option.isNone(project)) return yield* invalid(`Project ${id} was not found.`);
     }
     return distinctIds;
+  });
+
+  const posix = (value: string) => value.replaceAll("\\", "/");
+  const repositoryEvidence = (project: {
+    readonly workspaceRoot: string;
+    readonly repositoryIdentity?: {
+      readonly canonicalKey: string;
+      readonly rootPath?: string | undefined;
+    } | null | undefined;
+  }) => {
+    const identity = project.repositoryIdentity;
+    if (identity?.canonicalKey == null) return { repositoryKey: null, scopePath: null };
+    if (identity.rootPath === undefined) return { repositoryKey: identity.canonicalKey, scopePath: null };
+    const root = posix(identity.rootPath).replace(/\/+$/, "");
+    const workspace = posix(project.workspaceRoot).replace(/\/+$/, "");
+    const scopePath = workspace === root
+      ? null
+      : workspace.startsWith(`${root}/`)
+        ? workspace.slice(root.length + 1)
+        : null;
+    return { repositoryKey: identity.canonicalKey, scopePath };
+  };
+
+  const localFleetCapabilities = Effect.fn("CaptainService.localFleetCapabilities")(function* () {
+    if (Option.isNone(serverEnvironmentOption)) return null;
+    const [descriptor, installed] = yield* Effect.all([
+      serverEnvironmentOption.value.getDescriptor,
+      Option.isSome(providersOption) ? providersOption.value.getProviders : Effect.succeed([]),
+    ], { concurrency: 2 });
+    return {
+      platform: descriptor.platform,
+      access: "local" as const,
+      providers: installed
+        .filter((provider) => provider.enabled && provider.installed)
+        .map((provider) => ({
+          providerInstanceId: provider.instanceId,
+          driverKind: provider.driver,
+          models: provider.models.map((model) => ({ id: model.slug, label: model.name })),
+          canRunChildTask:
+            provider.status !== "disabled" &&
+            (provider.availability ?? "available") === "available" &&
+            provider.unavailableReason === undefined,
+          constraints: [
+            ...(provider.supportedRuntimeModes === undefined
+              ? []
+              : [`runtimeModes:${provider.supportedRuntimeModes.join(",")}`]),
+            ...(provider.showInteractionModeToggle === false ? ["interactionMode:default-only"] : []),
+          ],
+        })),
+      concurrencyBudget: 20,
+      observedAt: DateTime.formatIso(yield* DateTime.now),
+    };
+  });
+
+  const fleetSnapshot = Effect.fn("CaptainService.fleetSnapshot")(function* (
+    snapshot: CaptainSnapshot,
+  ) {
+    if (Option.isNone(serverEnvironmentOption)) return { ...snapshot, fleetProjects: [], fleetEnvironments: [] };
+    const descriptor = yield* serverEnvironmentOption.value.getDescriptor;
+    yield* store.reconcileFleetProjects(descriptor.environmentId);
+    const [owned, shells, capabilities] = yield* Effect.all([
+      store.listFleetProjects(),
+      projects.listShells({}).pipe(Effect.catch(CaptainStore.captainUnavailable)),
+      localFleetCapabilities(),
+    ], { concurrency: 3 });
+    const evidence = new Map(shells.map((project) => [project.id, repositoryEvidence(project)]));
+    const fleetProjects = owned.map(
+      (project): FleetProjectRecord => ({ ...project, ...evidence.get(project.projectId) }),
+    );
+    const local = capabilities === null
+      ? []
+      : [{
+          environmentId: descriptor.environmentId,
+          label: descriptor.label,
+          capabilities,
+        }];
+    const remote = yield* store.listFleetEnvironmentCapabilities();
+    return {
+      ...snapshot,
+      fleetProjects,
+      fleetEnvironments: [
+        ...local,
+        ...remote.filter((report) => report.environmentId !== descriptor.environmentId),
+      ],
+    };
+  });
+
+  const assignFleetProjectOwner = Effect.fn("CaptainService.assignFleetProjectOwner")(function* (
+    input: FleetProjectAssignInput,
+  ) {
+    if (Option.isNone(serverEnvironmentOption)) {
+      return yield* invalid("Fleet project ownership requires an environment descriptor.");
+    }
+    const descriptor = yield* serverEnvironmentOption.value.getDescriptor;
+    yield* store.reconcileFleetProjects(descriptor.environmentId);
+    const assigned = yield* store.assignFleetProjectOwner(input);
+    yield* store.notify(CaptainId.make("fleet-ownership"));
+    return assigned;
   });
 
   const createPrimaryThread = Effect.fn("CaptainService.createPrimaryThread")(function* (
@@ -475,7 +581,9 @@ const make = Effect.gen(function* () {
     delete: deleteCaptain,
     resetConversation,
     delegatedTasksPage,
-    subscribe: store.subscribe,
+    assignFleetProjectOwner,
+    subscribe: (input: Parameters<typeof store.subscribe>[0]) =>
+      store.subscribe(input).pipe(Stream.mapEffect(fleetSnapshot)),
     updateDocument: store.updateDocument,
     upsertMemory: store.upsertMemory,
     deleteMemory: store.deleteMemory,

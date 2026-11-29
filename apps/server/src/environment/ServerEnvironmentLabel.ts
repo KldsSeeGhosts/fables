@@ -182,7 +182,7 @@ const resolveFriendlyHostLabel = Effect.fn("resolveFriendlyHostLabel")(function*
   return null;
 });
 
-const isWsl = Effect.fn("isWsl")(function* () {
+export const isWslEnvironment = Effect.fn("isWslEnvironment")(function* () {
   if ((yield* HostProcess.Platform) !== "linux") {
     return false;
   }
@@ -215,7 +215,7 @@ export const resolveServerEnvironmentLabel = Effect.fn("resolveServerEnvironment
   const hostname = normalizeLabel(yield* HostProcess.Hostname);
   if (hostname) {
     // WSL inherits the Windows hostname, so qualify it to tell the two environments apart.
-    if (yield* isWsl()) {
+    if (yield* isWslEnvironment()) {
       const distro = normalizeLabel((yield* HostProcess.Environment).WSL_DISTRO_NAME);
       return distro ? `${hostname} WSL (${distro})` : `${hostname} WSL`;
     }

@@ -808,6 +808,8 @@ it.effect(
           captains: [],
           documents: [],
           memories: [],
+          fleetProjects: [],
+          fleetEnvironments: [],
         });
       }).pipe(Effect.provide(layer));
     }),

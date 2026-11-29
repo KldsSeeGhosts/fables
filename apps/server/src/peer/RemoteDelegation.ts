@@ -63,6 +63,7 @@ import { forkParked } from "../serverActivation.ts";
 import * as PeerForwarding from "./PeerForwarding.ts";
 import * as PeerLinks from "./PeerLinks.ts";
 import * as PeerMcpClient from "./PeerMcpClient.ts";
+import * as CaptainStore from "../captains/CaptainStore.ts";
 import * as DuetSoloJournal from "./DuetSoloJournal.ts";
 import { ThreadLaunchResult } from "../captains/scratchLineageProtocol.ts";
 import {
@@ -187,6 +188,7 @@ const make = Effect.gen(function* () {
   const crypto = yield* Digest.Digest;
   const links = yield* PeerLinks.PeerLinks;
   const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
+  const captainStore = yield* Effect.serviceOption(CaptainStore.CaptainStore);
   const threads = yield* ThreadManagement.ThreadManagementService;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const projects = yield* ProjectService.ProjectService;
@@ -292,6 +294,78 @@ const make = Effect.gen(function* () {
       });
     }
     return chosen.providerInstanceId;
+  });
+
+  /** Verifies the concrete execution target before any launch leaves this environment. */
+  const verifyRemoteExecution = Effect.fn("RemoteDelegation.verifyRemoteExecution")(function* (
+    scope: ThreadScope,
+    environmentId: EnvironmentId,
+    instanceId: ProviderInstanceId,
+    model: string,
+    required: NonNullable<OrchestratorMcpDelegateTaskInput["target"]>["requiredCapabilities"],
+  ) {
+    const [resolved, remote] = yield* Effect.all([
+      links.resolve(environmentId).pipe(
+        Effect.mapError(
+          (error) =>
+            new OrchestratorMcpFailure({ code: "orchestration_error", message: error.message }),
+        ),
+      ),
+      forwarding.call(scope, RemoteCapabilitiesTool, environmentId, { search: model }),
+    ], { concurrency: 2 });
+    const provider = remote.providers.find((candidate) => candidate.providerInstanceId === instanceId);
+    if (provider === undefined || !provider.canRunChildTask) {
+      return yield* new OrchestratorMcpFailure({
+        code: "provider_unavailable",
+        message: `${resolved.link.label} cannot run a child task on provider instance ${instanceId}. orchestrator_capabilities with this environmentId lists verified providers.`,
+      });
+    }
+    if (!provider.models.some((candidate) => candidate.id === model)) {
+      return yield* new OrchestratorMcpFailure({
+        code: "invalid_request",
+        message: `${resolved.link.label} did not verify model ${model} on provider instance ${instanceId}. Choose a model returned by orchestrator_capabilities with this environmentId.`,
+      });
+    }
+    const platform = resolved.descriptor.platform;
+    const mismatches: string[] = [];
+    if (required?.os !== undefined && platform.os !== required.os)
+      mismatches.push(`os ${platform.os}, not ${required.os}`);
+    if (required?.arch !== undefined && platform.arch !== required.arch)
+      mismatches.push(`architecture ${platform.arch}, not ${required.arch}`);
+    if (required?.machine !== undefined && platform.machine !== required.machine)
+      mismatches.push(`machine ${platform.machine ?? "unknown"}, not ${required.machine}`);
+    if (required?.wsl !== undefined && (platform.wsl === true) !== required.wsl)
+      mismatches.push(platform.wsl === true ? "WSL, not a native Linux environment" : "not WSL");
+    if (required?.fleetProjectId !== undefined && resolved.capabilities.fleetProjectOwnership !== true)
+      mismatches.push("no explicit fleet project ownership report");
+    if (mismatches.length > 0) {
+      return yield* new OrchestratorMcpFailure({
+        code: "provider_unavailable",
+        message: `${resolved.link.label} cannot run this task: ${mismatches.join("; ")}. No substitute environment, provider, account, or model was used.`,
+      });
+    }
+    if (Option.isSome(captainStore)) {
+      yield* captainStore.value.recordFleetEnvironmentCapabilities({
+        environmentId,
+        label: resolved.link.label,
+        capabilities: {
+          platform,
+          access: resolved.link.access,
+          providers: remote.providers.map((candidate) => ({
+            providerInstanceId: candidate.providerInstanceId,
+            driverKind: candidate.driverKind,
+            models: candidate.models.map((remoteModel) => ({
+              id: remoteModel.id,
+              ...(remoteModel.label === undefined ? {} : { label: remoteModel.label }),
+            })),
+            canRunChildTask: candidate.canRunChildTask,
+            constraints: candidate.constraints,
+          })),
+          concurrencyBudget: 20,
+          observedAt: DateTime.formatIso(yield* DateTime.now),
+        },
+      }).pipe(Effect.ignoreCause({ log: true }));
+    }
   });
 
   const recordSolo = Effect.fn("RemoteDelegation.recordSolo")(function* (
@@ -527,6 +601,13 @@ const make = Effect.gen(function* () {
           message: "Pass target.model from orchestrator_capabilities with this environmentId.",
         });
       }
+      yield* verifyRemoteExecution(
+        scope,
+        target.environmentId,
+        instanceId,
+        model,
+        target.requiredCapabilities,
+      );
       const inheritedOptions =
         instanceId === inherited.instanceId && model === inherited.model
           ? inherited.options

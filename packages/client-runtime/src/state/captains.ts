@@ -453,3 +453,33 @@ export const captainConversationKeys = (
     )
     .sort()
     .join("\n");
+
+/** Distinct owners claiming the same logical fleet project across environment snapshots. */
+export function fleetProjectOwnershipConflicts(
+  environments: ReadonlyArray<{
+    readonly environmentId: EnvironmentId;
+    readonly snapshot: CaptainSnapshot | null | undefined;
+  }>,
+) {
+  const replicas = new Map<string, NonNullable<CaptainSnapshot["fleetProjects"]>[number][]>();
+  for (const environment of environments) {
+    for (const project of environment.snapshot?.fleetProjects ?? []) {
+      const rows = replicas.get(project.fleetProjectId) ?? [];
+      rows.push(project);
+      replicas.set(project.fleetProjectId, rows);
+    }
+  }
+  return [...replicas.entries()].flatMap(([fleetProjectId, projects]) => {
+    const owners = new Set(
+      projects.flatMap((project) =>
+        project.owner === null ? [] : [`${project.owner.environmentId}:${project.owner.captainId}`],
+      ),
+    );
+    return owners.size > 1 ? [{ fleetProjectId, owners: [...owners].sort(), projects }] : [];
+  });
+}
+
+/** Capability reports keyed by environment for cheap lookups in ownership and routing UI. */
+export function fleetCapabilitiesByEnvironment(snapshot: CaptainSnapshot | null | undefined) {
+  return new Map((snapshot?.fleetEnvironments ?? []).map((report) => [report.environmentId, report]));
+}

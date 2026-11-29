@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 
 import {
   EnvironmentId,
+  ForwardCompatibleOptional,
   IsoDateTime,
   ProjectId,
   ThreadId,
@@ -15,6 +16,7 @@ import {
   OrchestrationV2ShellThreadStatus,
   OrchestrationV2Subagent,
 } from "./orchestrationV2.ts";
+import { FleetEnvironmentCapabilities, FleetProjectRecord } from "./fleet.ts";
 import { ProviderInteractionMode, RuntimeMode } from "./providerPolicy.ts";
 
 export const CaptainId = TrimmedNonEmptyString.check(Schema.isMaxLength(128)).pipe(
@@ -173,6 +175,9 @@ export const CaptainSnapshot = Schema.Struct({
   captains: Schema.Array(Captain),
   documents: Schema.Array(CaptainDocument),
   memories: Schema.Array(CaptainMemory),
+  // Absent from servers before explicit fleet ownership.
+  fleetProjects: ForwardCompatibleOptional(Schema.Array(FleetProjectRecord)),
+  fleetEnvironments: ForwardCompatibleOptional(Schema.Array(FleetEnvironmentCapabilities)),
 });
 export type CaptainSnapshot = typeof CaptainSnapshot.Type;
 

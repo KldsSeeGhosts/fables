@@ -21,6 +21,7 @@ import {
   TrimmedNonEmptyString,
   TurnItemId,
 } from "./baseSchemas.ts";
+import { FleetProjectCapabilityRequirement } from "./fleet.ts";
 import {
   ScheduledTaskRunStatus,
   ScheduledTaskSchedule,
@@ -124,6 +125,12 @@ export const OrchestratorMcpTarget = Schema.Struct({
     ProjectId.annotate({
       description:
         "Linked project ID, or a local scoped project ID for a Duet. Defaults to a repository match.",
+    }),
+  ),
+  requiredCapabilities: Schema.optional(
+    FleetProjectCapabilityRequirement.annotate({
+      description:
+        "Verified execution requirements for linked work. Unmet platform, provider, model, or logical-project requirements stop before launch.",
     }),
   ),
 });

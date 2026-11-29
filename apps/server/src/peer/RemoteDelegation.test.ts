@@ -1974,6 +1974,21 @@ it.effect("a task delegated to the box wakes the laptop's parent when it ends th
       expect(delegated.link).toBe(
         `[Laptop parent](t3-thread://v2/${box.environmentId}/${delegated.remoteChild.threadId})`,
       );
+      const verified = yield* a.captains.listFleetEnvironmentCapabilities();
+      expect(verified).toHaveLength(1);
+      expect(verified[0]).toMatchObject({
+        environmentId: box.environmentId,
+        capabilities: {
+          platform: box.platform,
+          access: "full-access",
+          concurrencyBudget: 20,
+        },
+      });
+      expect(verified[0]?.capabilities.providers).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ providerInstanceId: instanceId, canRunChildTask: true }),
+        ]),
+      );
       // ...naming the parent here, so the thread there links back to it.
       expect(yield* Ref.get(thread.delegatedFrom)).toEqual({
         environmentId: laptop.environmentId,
