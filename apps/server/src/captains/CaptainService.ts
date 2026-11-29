@@ -15,6 +15,7 @@ import {
   type ProjectId,
   type FleetProjectAssignInput,
   type FleetProjectRecord,
+  type FleetExecutionCapabilities,
   type CaptainSnapshot,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
@@ -94,77 +95,97 @@ const make = Effect.gen(function* () {
   const posix = (value: string) => value.replaceAll("\\", "/");
   const repositoryEvidence = (project: {
     readonly workspaceRoot: string;
-    readonly repositoryIdentity?: {
-      readonly canonicalKey: string;
-      readonly rootPath?: string | undefined;
-    } | null | undefined;
+    readonly repositoryIdentity?:
+      | {
+          readonly canonicalKey: string;
+          readonly rootPath?: string | undefined;
+        }
+      | null
+      | undefined;
   }) => {
     const identity = project.repositoryIdentity;
     if (identity?.canonicalKey == null) return { repositoryKey: null, scopePath: null };
-    if (identity.rootPath === undefined) return { repositoryKey: identity.canonicalKey, scopePath: null };
+    if (identity.rootPath === undefined)
+      return { repositoryKey: identity.canonicalKey, scopePath: null };
     const root = posix(identity.rootPath).replace(/\/+$/, "");
     const workspace = posix(project.workspaceRoot).replace(/\/+$/, "");
-    const scopePath = workspace === root
-      ? null
-      : workspace.startsWith(`${root}/`)
-        ? workspace.slice(root.length + 1)
-        : null;
+    const scopePath =
+      workspace === root
+        ? null
+        : workspace.startsWith(`${root}/`)
+          ? workspace.slice(root.length + 1)
+          : null;
     return { repositoryKey: identity.canonicalKey, scopePath };
   };
 
-  const localFleetCapabilities = Effect.fn("CaptainService.localFleetCapabilities")(function* () {
-    if (Option.isNone(serverEnvironmentOption)) return null;
-    const [descriptor, installed] = yield* Effect.all([
-      serverEnvironmentOption.value.getDescriptor,
-      Option.isSome(providersOption) ? providersOption.value.getProviders : Effect.succeed([]),
-    ], { concurrency: 2 });
-    return {
-      platform: descriptor.platform,
-      access: "local" as const,
-      providers: installed
-        .filter((provider) => provider.enabled && provider.installed)
-        .map((provider) => ({
-          providerInstanceId: provider.instanceId,
-          driverKind: provider.driver,
-          models: provider.models.map((model) => ({ id: model.slug, label: model.name })),
-          canRunChildTask:
-            provider.status !== "disabled" &&
-            (provider.availability ?? "available") === "available" &&
-            provider.unavailableReason === undefined,
-          constraints: [
-            ...(provider.supportedRuntimeModes === undefined
-              ? []
-              : [`runtimeModes:${provider.supportedRuntimeModes.join(",")}`]),
-            ...(provider.showInteractionModeToggle === false ? ["interactionMode:default-only"] : []),
-          ],
-        })),
-      concurrencyBudget: 20,
-      observedAt: DateTime.formatIso(yield* DateTime.now),
-    };
-  });
+  const localFleetCapabilities = Effect.fn("CaptainService.localFleetCapabilities")(
+    function* (): Effect.fn.Return<FleetExecutionCapabilities | null> {
+      if (Option.isNone(serverEnvironmentOption)) return null;
+      const [descriptor, installed] = yield* Effect.all(
+        [
+          serverEnvironmentOption.value.getDescriptor,
+          Option.isSome(providersOption) ? providersOption.value.getProviders : Effect.succeed([]),
+        ],
+        { concurrency: 2 },
+      );
+      return {
+        platform: descriptor.platform,
+        access: "local",
+        providers: installed
+          .filter((provider) => provider.enabled && provider.installed)
+          .map((provider) => ({
+            providerInstanceId: provider.instanceId,
+            driverKind: provider.driver,
+            models: provider.models.map((model) => ({ id: model.slug, label: model.name })),
+            canRunChildTask:
+              provider.status !== "disabled" &&
+              (provider.availability ?? "available") === "available" &&
+              provider.unavailableReason === undefined,
+            constraints: [
+              ...(provider.supportedRuntimeModes === undefined
+                ? []
+                : [`runtimeModes:${provider.supportedRuntimeModes.join(",")}`]),
+              ...(provider.showInteractionModeToggle === false
+                ? ["interactionMode:default-only"]
+                : []),
+            ],
+          })),
+        concurrencyBudget: null,
+        observedAt: DateTime.formatIso(yield* DateTime.now),
+      };
+    },
+  );
 
   const fleetSnapshot = Effect.fn("CaptainService.fleetSnapshot")(function* (
     snapshot: CaptainSnapshot,
-  ) {
-    if (Option.isNone(serverEnvironmentOption)) return { ...snapshot, fleetProjects: [], fleetEnvironments: [] };
+  ): Effect.fn.Return<CaptainSnapshot, CaptainError> {
+    if (Option.isNone(serverEnvironmentOption))
+      return { ...snapshot, fleetProjects: [], fleetEnvironments: [] };
     const descriptor = yield* serverEnvironmentOption.value.getDescriptor;
     yield* store.reconcileFleetProjects(descriptor.environmentId);
-    const [owned, shells, capabilities] = yield* Effect.all([
-      store.listFleetProjects(),
-      projects.listShells({}).pipe(Effect.catch(CaptainStore.captainUnavailable)),
-      localFleetCapabilities(),
-    ], { concurrency: 3 });
-    const evidence = new Map(shells.map((project) => [project.id, repositoryEvidence(project)]));
-    const fleetProjects = owned.map(
-      (project): FleetProjectRecord => ({ ...project, ...evidence.get(project.projectId) }),
+    const [owned, shells, capabilities] = yield* Effect.all(
+      [
+        store.listFleetProjects(),
+        projects.listShells({}).pipe(Effect.catch(CaptainStore.captainUnavailable)),
+        localFleetCapabilities(),
+      ],
+      { concurrency: 3 },
     );
-    const local = capabilities === null
-      ? []
-      : [{
-          environmentId: descriptor.environmentId,
-          label: descriptor.label,
-          capabilities,
-        }];
+    const evidence = new Map(shells.map((project) => [project.id, repositoryEvidence(project)]));
+    const fleetProjects = owned.map((project): FleetProjectRecord => ({
+      ...project,
+      ...evidence.get(project.projectId),
+    }));
+    const local =
+      capabilities === null
+        ? []
+        : [
+            {
+              environmentId: descriptor.environmentId,
+              label: descriptor.label,
+              capabilities,
+            },
+          ];
     const remote = yield* store.listFleetEnvironmentCapabilities();
     return {
       ...snapshot,
@@ -583,7 +604,9 @@ const make = Effect.gen(function* () {
     delegatedTasksPage,
     assignFleetProjectOwner,
     subscribe: (input: Parameters<typeof store.subscribe>[0]) =>
-      store.subscribe(input).pipe(Stream.mapEffect(fleetSnapshot)),
+      input.captainId === undefined
+        ? store.subscribe(input).pipe(Stream.mapEffect(fleetSnapshot))
+        : store.subscribe(input),
     updateDocument: store.updateDocument,
     upsertMemory: store.upsertMemory,
     deleteMemory: store.deleteMemory,

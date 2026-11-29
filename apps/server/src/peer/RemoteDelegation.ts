@@ -304,16 +304,27 @@ const make = Effect.gen(function* () {
     model: string,
     required: NonNullable<OrchestratorMcpDelegateTaskInput["target"]>["requiredCapabilities"],
   ) {
-    const [resolved, remote] = yield* Effect.all([
-      links.resolve(environmentId).pipe(
+    const resolved = yield* links
+      .resolve(environmentId)
+      .pipe(
         Effect.mapError(
           (error) =>
             new OrchestratorMcpFailure({ code: "orchestration_error", message: error.message }),
         ),
-      ),
-      forwarding.call(scope, RemoteCapabilitiesTool, environmentId, { search: model }),
-    ], { concurrency: 2 });
-    const provider = remote.providers.find((candidate) => candidate.providerInstanceId === instanceId);
+      );
+    if (resolved.capabilities.fleetProjectOwnership !== true) {
+      if (required === undefined) return;
+      return yield* new OrchestratorMcpFailure({
+        code: "capability_denied",
+        message: `Upgrade ${resolved.link.label} before requesting verified execution capabilities. No work was sent.`,
+      });
+    }
+    const remote = yield* forwarding.call(scope, RemoteCapabilitiesTool, environmentId, {
+      search: model,
+    });
+    const provider = remote.providers.find(
+      (candidate) => candidate.providerInstanceId === instanceId,
+    );
     if (provider === undefined || !provider.canRunChildTask) {
       return yield* new OrchestratorMcpFailure({
         code: "provider_unavailable",
@@ -334,10 +345,21 @@ const make = Effect.gen(function* () {
       mismatches.push(`architecture ${platform.arch}, not ${required.arch}`);
     if (required?.machine !== undefined && platform.machine !== required.machine)
       mismatches.push(`machine ${platform.machine ?? "unknown"}, not ${required.machine}`);
-    if (required?.wsl !== undefined && (platform.wsl === true) !== required.wsl)
-      mismatches.push(platform.wsl === true ? "WSL, not a native Linux environment" : "not WSL");
-    if (required?.fleetProjectId !== undefined && resolved.capabilities.fleetProjectOwnership !== true)
-      mismatches.push("no explicit fleet project ownership report");
+    if (required?.wsl !== undefined && platform.wsl !== required.wsl)
+      mismatches.push(
+        platform.wsl === undefined
+          ? "WSL status unverified; upgrade the target and retry"
+          : platform.wsl
+            ? "WSL, not a native Linux environment"
+            : "not WSL",
+      );
+    if (required?.providerInstanceId !== undefined && instanceId !== required.providerInstanceId)
+      mismatches.push("different provider instance than required");
+    if (required?.model !== undefined && model !== required.model)
+      mismatches.push("different model than required");
+    if (required?.fleetProjectId !== undefined)
+      mismatches.push("no verified fleet replica for this launch");
+    if (resolved.link.access === "read-only") mismatches.push("the link is read-only");
     if (mismatches.length > 0) {
       return yield* new OrchestratorMcpFailure({
         code: "provider_unavailable",
@@ -345,26 +367,28 @@ const make = Effect.gen(function* () {
       });
     }
     if (Option.isSome(captainStore)) {
-      yield* captainStore.value.recordFleetEnvironmentCapabilities({
-        environmentId,
-        label: resolved.link.label,
-        capabilities: {
-          platform,
-          access: resolved.link.access,
-          providers: remote.providers.map((candidate) => ({
-            providerInstanceId: candidate.providerInstanceId,
-            driverKind: candidate.driverKind,
-            models: candidate.models.map((remoteModel) => ({
-              id: remoteModel.id,
-              ...(remoteModel.label === undefined ? {} : { label: remoteModel.label }),
+      yield* captainStore.value
+        .recordFleetEnvironmentCapabilities({
+          environmentId,
+          label: resolved.link.label,
+          capabilities: {
+            platform,
+            access: resolved.link.access,
+            providers: remote.providers.map((candidate) => ({
+              providerInstanceId: candidate.providerInstanceId,
+              driverKind: candidate.driverKind,
+              models: candidate.models.map((remoteModel) => ({
+                id: remoteModel.id,
+                ...(remoteModel.label === undefined ? {} : { label: remoteModel.label }),
+              })),
+              canRunChildTask: candidate.canRunChildTask,
+              constraints: candidate.constraints,
             })),
-            canRunChildTask: candidate.canRunChildTask,
-            constraints: candidate.constraints,
-          })),
-          concurrencyBudget: 20,
-          observedAt: DateTime.formatIso(yield* DateTime.now),
-        },
-      }).pipe(Effect.ignoreCause({ log: true }));
+            concurrencyBudget: null,
+            observedAt: DateTime.formatIso(yield* DateTime.now),
+          },
+        })
+        .pipe(Effect.ignoreCause({ log: true }));
     }
   });
 

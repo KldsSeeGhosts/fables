@@ -73,8 +73,8 @@ export const FleetExecutionCapabilities = Schema.Struct({
   platform: ExecutionEnvironmentPlatform,
   access: Schema.Union([Schema.Literal("local"), AuthMcpClientAccess]),
   providers: Schema.Array(FleetProviderCapability),
-  /** Upper bound for simultaneous child tasks the environment advertises. */
-  concurrencyBudget: NonNegativeInt,
+  /** Null when the environment reports no execution budget. */
+  concurrencyBudget: Schema.NullOr(NonNegativeInt),
   observedAt: IsoDateTime,
 });
 export type FleetExecutionCapabilities = typeof FleetExecutionCapabilities.Type;
@@ -113,13 +113,3 @@ export type FleetCapabilityCheck = typeof FleetCapabilityCheck.Type;
 
 export const fleetProjectIdForNonGitProject = (projectId: ProjectId): FleetProjectId =>
   FleetProjectId.make(`project:${projectId}`);
-
-export const fleetProjectIdForRepository = (
-  repositoryKey: string,
-  scopePath?: string | null,
-): FleetProjectId =>
-  FleetProjectId.make(
-    scopePath === undefined || scopePath === null || scopePath === "" || scopePath === "."
-      ? `repo:${repositoryKey}`
-      : `repo:${repositoryKey}:scope:${scopePath}`,
-  );

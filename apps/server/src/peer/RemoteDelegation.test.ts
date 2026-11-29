@@ -257,8 +257,8 @@ const boxProjects: ReadonlyArray<Project> = [
   },
 ];
 
-const serveBox = (thread: BoxThread) => {
-  return servePeer(box, boxToolkitLayer(thread));
+const serveBox = (thread: BoxThread, descriptor = box) => {
+  return servePeer(descriptor, boxToolkitLayer(thread));
 };
 
 it.effect(
@@ -273,6 +273,7 @@ it.effect(
           boxToolkitLayer(thread).pipe(
             Layer.provide(
               Layer.mock(CaptainStore.CaptainStore)({
+                listFleetProjects: () => Effect.succeed([]),
                 coveringDuetNames: (projectId) =>
                   projectId === boxProject ? Ref.get(covering) : Effect.succeed([]),
                 withProfileLock: (effect) => effect,
@@ -1875,14 +1876,16 @@ it.live(
     ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
-const delegateToBox = (laptopEnv: Effect.Success<ReturnType<typeof makeLaptop>>) =>
+const delegateToBox = (
+  laptopEnv: Effect.Success<ReturnType<typeof makeLaptop>>,
+  selection = { providerInstanceId: instanceId, model: "gpt-5.4" },
+) =>
   laptopEnv
     .call("delegate_task", {
       task: "Run the full suite on the box.",
       target: {
         environmentId: box.environmentId,
-        providerInstanceId: instanceId,
-        model: "gpt-5.4",
+        ...selection,
       },
       mode: "async",
       clientRequestId: "suite-on-box",
@@ -1953,7 +1956,11 @@ it.effect("a task delegated to the box wakes the laptop's parent when it ends th
   Effect.scoped(
     Effect.gen(function* () {
       const thread = yield* makeBoxThread;
-      const b = yield* serveBox(thread);
+      const descriptor = {
+        ...box,
+        capabilities: { ...box.capabilities, fleetProjectOwnership: true },
+      };
+      const b = yield* serveBox(thread, descriptor);
       const offers = yield* SubscriptionRef.make<
         ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
       >([]);
@@ -1962,7 +1969,8 @@ it.effect("a task delegated to the box wakes the laptop's parent when it ends th
       yield* linkTo(a.links, b, "full-access");
       yield* seedParent(a);
 
-      const delegated = yield* delegateToBox(a);
+      const selection = { providerInstanceId: boxClaude.instanceId, model: "claude-sonnet-4-6" };
+      const delegated = yield* delegateToBox(a, selection);
       expect(delegated).toMatchObject({
         status: "running",
         childThreadId: null,
@@ -1981,12 +1989,15 @@ it.effect("a task delegated to the box wakes the laptop's parent when it ends th
         capabilities: {
           platform: box.platform,
           access: "full-access",
-          concurrencyBudget: 20,
+          concurrencyBudget: null,
         },
       });
       expect(verified[0]?.capabilities.providers).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ providerInstanceId: instanceId, canRunChildTask: true }),
+          expect.objectContaining({
+            providerInstanceId: boxClaude.instanceId,
+            canRunChildTask: true,
+          }),
         ]),
       );
       // ...naming the parent here, so the thread there links back to it.
@@ -1996,7 +2007,7 @@ it.effect("a task delegated to the box wakes the laptop's parent when it ends th
         title: "Laptop parent",
       });
       // A retry with the same key launches nothing new and records nothing new.
-      const retried = yield* delegateToBox(a);
+      const retried = yield* delegateToBox(a, selection);
       expect(retried.taskId).toBe(delegated.taskId);
       expect((yield* a.orchestrator.getThreadProjection(parentThreadId)).subagents).toHaveLength(1);
 

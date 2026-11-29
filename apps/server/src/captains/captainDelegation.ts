@@ -1,6 +1,7 @@
 import {
   isCaptainThreadId,
   OrchestratorMcpFailure,
+  repositoryGroupingKeyOf,
   type Captain,
   type ProjectId,
   type ThreadId,
@@ -45,7 +46,7 @@ export const soloRepositoryKey = Effect.fn("CaptainService.soloRepositoryKey")(f
   const identity = yield* resolver.resolve(workspaceRoot, { refresh: true });
   // A subdirectory in the same repository is not the same project checkout.
   return identity?.rootPath !== undefined && path.relative(identity.rootPath, workspaceRoot) === ""
-    ? identity.canonicalKey
+    ? repositoryGroupingKeyOf(identity)
     : undefined;
 });
 

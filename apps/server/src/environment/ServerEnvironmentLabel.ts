@@ -187,10 +187,10 @@ export const isWslEnvironment = Effect.fn("isWslEnvironment")(function* () {
     return false;
   }
   const fileSystem = yield* FileSystem.FileSystem;
-  const kernelRelease = yield* fileSystem
-    .readFileString("/proc/sys/kernel/osrelease")
-    .pipe(Effect.orElseSucceed(() => ""));
-  return kernelRelease.toLowerCase().includes("microsoft");
+  return yield* fileSystem.readFileString("/proc/sys/kernel/osrelease").pipe(
+    Effect.map((release) => release.toLowerCase().includes("microsoft")),
+    Effect.orElseSucceed(() => undefined),
+  );
 });
 
 // Names this environment instead of the machine, e.g. for staged demos and scenario captures.

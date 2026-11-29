@@ -1,6 +1,7 @@
 import {
   Captain,
   FleetExecutionCapabilities,
+  FleetProjectId,
   type FleetEnvironmentCapabilities,
   type FleetProjectAssignInput,
   type FleetProjectOwnership,
@@ -98,6 +99,9 @@ const encodeFleetCapabilities = Schema.encodeEffect(
 const encodeFleetTransfer = Schema.encodeEffect(
   Schema.fromJsonString(FleetProjectOwnershipTransfer),
 );
+const decodeFleetTransfer = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(FleetProjectOwnershipTransfer),
+);
 
 interface FleetProjectOwnershipDbRow {
   readonly project_id: string;
@@ -116,19 +120,25 @@ interface FleetCapabilitiesRow {
   readonly observed_at: string;
 }
 
-const ownershipFromRow = (row: FleetProjectOwnershipDbRow): FleetProjectOwnership => ({
-  projectId: ProjectId.make(row.project_id),
-  fleetProjectId: row.fleet_project_id as FleetProjectOwnership["fleetProjectId"],
-  owner:
-    row.owner_environment_id === null || row.owner_captain_id === null
-      ? null
-      : {
-          environmentId: EnvironmentId.make(row.owner_environment_id),
-          captainId: row.owner_captain_id,
-        },
-  revision: row.revision,
-  updatedAt: row.updated_at,
-  ...(row.transfer_json === null ? {} : { transfer: JSON.parse(row.transfer_json) }),
+const ownershipFromRow = Effect.fn("CaptainStore.ownershipFromRow")(function* (
+  row: FleetProjectOwnershipDbRow,
+): Effect.fn.Return<FleetProjectOwnership, Schema.SchemaError> {
+  return {
+    projectId: ProjectId.make(row.project_id),
+    fleetProjectId: FleetProjectId.make(row.fleet_project_id),
+    owner:
+      row.owner_environment_id === null || row.owner_captain_id === null
+        ? null
+        : {
+            environmentId: EnvironmentId.make(row.owner_environment_id),
+            captainId: row.owner_captain_id,
+          },
+    revision: row.revision,
+    updatedAt: row.updated_at,
+    ...(row.transfer_json === null
+      ? {}
+      : { transfer: yield* decodeFleetTransfer(row.transfer_json) }),
+  };
 });
 
 export const captainUnavailable = (cause: unknown) =>
@@ -1187,29 +1197,33 @@ const make = Effect.gen(function* () {
     FROM fleet_project_ownership
   `;
 
-  const reconcileFleetProjects = Effect.fn("CaptainStore.reconcileFleetProjects")(function* (
-    environmentId: EnvironmentId,
-  ) {
-    const [projects, existing, captains] = yield* Effect.all([
-      projectTitleRows(),
-      readOwnershipRows,
-      sql<{ readonly id: string; readonly scoped_project_ids: string }>`
+  const reconcileFleetProjects = Effect.fn("CaptainStore.reconcileFleetProjects")(
+    function* (environmentId: EnvironmentId) {
+      const [projects, existing, captains] = yield* Effect.all(
+        [
+          projectTitleRows(),
+          readOwnershipRows,
+          sql<{ readonly id: string; readonly scoped_project_ids: string }>`
         SELECT id, scoped_project_ids FROM captains
         WHERE kind = 'duet' AND archived_at IS NULL
       `,
-    ], { concurrency: 3 });
-    const ownedProjects = new Set(existing.map((row) => row.project_id));
-    const missing = projects.filter((project) => !ownedProjects.has(project.project_id));
-    if (missing.length === 0) return;
-    const now = DateTime.formatIso(yield* DateTime.now);
-    const scopes = captains.map((captain) => ({
-      id: captain.id,
-      projects: JSON.parse(captain.scoped_project_ids) as ReadonlyArray<string>,
-    }));
-    yield* Effect.forEach(missing, (project) => {
-      const owners = scopes.filter((captain) => captain.projects.includes(project.project_id));
-      const owner = owners.length === 1 ? owners[0]!.id : null;
-      return sql`
+        ],
+        { concurrency: 3 },
+      );
+      const ownedProjects = new Set(existing.map((row) => row.project_id));
+      const missing = projects.filter((project) => !ownedProjects.has(project.project_id));
+      if (missing.length === 0) return;
+      const now = DateTime.formatIso(yield* DateTime.now);
+      const scopes = captains.map((captain) => ({
+        id: captain.id,
+        projects: JSON.parse(captain.scoped_project_ids) as ReadonlyArray<string>,
+      }));
+      yield* Effect.forEach(
+        missing,
+        (project) => {
+          const owners = scopes.filter((captain) => captain.projects.includes(project.project_id));
+          const owner = owners.length === 1 ? owners[0]!.id : null;
+          return sql`
         INSERT INTO fleet_project_ownership (
           project_id, fleet_project_id, owner_environment_id, owner_captain_id, revision, updated_at, transfer_json
         ) VALUES (
@@ -1218,53 +1232,62 @@ const make = Effect.gen(function* () {
         )
         ON CONFLICT(project_id) DO NOTHING
       `;
-    }, { concurrency: 1, discard: true });
-  }, Effect.catchTags({ SqlError: captainUnavailable }));
+        },
+        { concurrency: 1, discard: true },
+      );
+    },
+    Effect.catchTags({ SqlError: captainUnavailable }),
+  );
 
-  const listFleetProjects = Effect.fn("CaptainStore.listFleetProjects")(function* () {
-    const [projects, rows] = yield* Effect.all([projectTitleRows(), readOwnershipRows], {
-      concurrency: 2,
-    });
-    const titles = new Map(projects.map((project) => [project.project_id, project]));
-    return rows.flatMap((row): FleetProjectRecord[] => {
-      const project = titles.get(row.project_id);
-      if (project === undefined) return [];
-      const ownership = ownershipFromRow(row);
-      return [{
-        ...ownership,
-        title: project.title,
-        workspaceRoot: project.workspace_root,
-        repositoryKey: null,
-        scopePath: null,
-      }];
-    });
-  }, Effect.catchTags({ SqlError: captainUnavailable }));
+  const listFleetProjects = Effect.fn("CaptainStore.listFleetProjects")(
+    function* () {
+      const [projects, rows] = yield* Effect.all([projectTitleRows(), readOwnershipRows], {
+        concurrency: 2,
+      });
+      const titles = new Map(projects.map((project) => [project.project_id, project]));
+      const records: FleetProjectRecord[] = [];
+      for (const row of rows) {
+        const project = titles.get(row.project_id);
+        if (project === undefined) continue;
+        const ownership = yield* ownershipFromRow(row);
+        records.push({
+          ...ownership,
+          title: project.title,
+          workspaceRoot: project.workspace_root,
+          repositoryKey: null,
+          scopePath: null,
+        });
+      }
+      return records;
+    },
+    Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
+  );
 
-  const assignFleetProjectOwner = Effect.fn("CaptainStore.assignFleetProjectOwner")(function* (
-    input: FleetProjectAssignInput,
-  ) {
-    const [row] = yield* sql<FleetProjectOwnershipDbRow>`
+  const assignFleetProjectOwner = Effect.fn("CaptainStore.assignFleetProjectOwner")(
+    function* (input: FleetProjectAssignInput) {
+      const [row] = yield* sql<FleetProjectOwnershipDbRow>`
       SELECT project_id, fleet_project_id, owner_environment_id, owner_captain_id, revision,
         updated_at, transfer_json
       FROM fleet_project_ownership WHERE project_id = ${input.projectId}
     `;
-    if (row === undefined) {
-      return yield* new CaptainError({ code: "not_found", message: "Fleet project not found." });
-    }
-    if (input.expectedRevision !== undefined && row.revision !== input.expectedRevision) {
-      return yield* new CaptainError({
-        code: "conflict",
-        message: "Fleet project ownership changed before the transfer.",
-      });
-    }
-    const now = DateTime.formatIso(yield* DateTime.now);
-    const previous = ownershipFromRow(row);
-    const revision = row.revision + 1;
-    const transferObject = input.owner === null
-      ? null
-      : { from: previous.owner, to: input.owner, revision, transferredAt: now };
-    const transfer = transferObject === null ? null : yield* encodeFleetTransfer(transferObject);
-    yield* sql`
+      if (row === undefined) {
+        return yield* new CaptainError({ code: "not_found", message: "Fleet project not found." });
+      }
+      if (input.expectedRevision !== undefined && row.revision !== input.expectedRevision) {
+        return yield* new CaptainError({
+          code: "conflict",
+          message: "Fleet project ownership changed before the transfer.",
+        });
+      }
+      const now = DateTime.formatIso(yield* DateTime.now);
+      const previous = yield* ownershipFromRow(row);
+      const revision = row.revision + 1;
+      const transferObject =
+        input.owner === null
+          ? null
+          : { from: previous.owner, to: input.owner, revision, transferredAt: now };
+      const transfer = transferObject === null ? null : yield* encodeFleetTransfer(transferObject);
+      yield* sql`
       UPDATE fleet_project_ownership
       SET fleet_project_id = ${input.fleetProjectId ?? row.fleet_project_id},
         owner_environment_id = ${input.owner?.environmentId ?? null},
@@ -1272,21 +1295,24 @@ const make = Effect.gen(function* () {
         revision = ${revision}, updated_at = ${now}, transfer_json = ${transfer}
       WHERE project_id = ${input.projectId} AND revision = ${row.revision}
     `;
-    return {
-      ...previous,
-      fleetProjectId: input.fleetProjectId ?? previous.fleetProjectId,
-      owner: input.owner,
-      revision,
-      updatedAt: now,
-      transfer: transferObject,
-    } satisfies FleetProjectOwnership;
-  }, Effect.catchTags({ SqlError: captainUnavailable }));
+      return {
+        ...previous,
+        fleetProjectId: input.fleetProjectId ?? previous.fleetProjectId,
+        owner: input.owner,
+        revision,
+        updatedAt: now,
+        transfer: transferObject,
+      } satisfies FleetProjectOwnership;
+    },
+    Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
+  );
 
-  const recordFleetEnvironmentCapabilities = Effect.fn("CaptainStore.recordFleetEnvironmentCapabilities")(function* (
-    report: FleetEnvironmentCapabilities,
-  ) {
-    const capabilitiesJson = yield* encodeFleetCapabilities(report.capabilities);
-    yield* sql`
+  const recordFleetEnvironmentCapabilities = Effect.fn(
+    "CaptainStore.recordFleetEnvironmentCapabilities",
+  )(
+    function* (report: FleetEnvironmentCapabilities) {
+      const capabilitiesJson = yield* encodeFleetCapabilities(report.capabilities);
+      yield* sql`
       INSERT INTO fleet_environment_capabilities (environment_id, label, capabilities_json, observed_at)
       VALUES (${report.environmentId}, ${report.label}, ${capabilitiesJson}, ${report.capabilities.observedAt})
       ON CONFLICT(environment_id) DO UPDATE SET
@@ -1294,23 +1320,33 @@ const make = Effect.gen(function* () {
         capabilities_json = excluded.capabilities_json,
         observed_at = excluded.observed_at
     `;
-  }, Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }));
+    },
+    Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
+  );
 
-  const listFleetEnvironmentCapabilities = Effect.fn("CaptainStore.listFleetEnvironmentCapabilities")(function* () {
-    const rows = yield* sql<FleetCapabilitiesRow>`
+  const listFleetEnvironmentCapabilities = Effect.fn(
+    "CaptainStore.listFleetEnvironmentCapabilities",
+  )(
+    function* () {
+      const rows = yield* sql<FleetCapabilitiesRow>`
       SELECT environment_id, label, capabilities_json, observed_at
       FROM fleet_environment_capabilities ORDER BY label, environment_id
     `;
-    return yield* Effect.forEach(rows, (row) =>
-      decodeFleetCapabilities(row.capabilities_json).pipe(
-        Effect.map((capabilities) => ({
-          environmentId: EnvironmentId.make(row.environment_id),
-          label: row.label,
-          capabilities,
-        } satisfies FleetEnvironmentCapabilities)),
-      ),
-    );
-  }, Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }));
+      return yield* Effect.forEach(rows, (row) =>
+        decodeFleetCapabilities(row.capabilities_json).pipe(
+          Effect.map(
+            (capabilities) =>
+              ({
+                environmentId: EnvironmentId.make(row.environment_id),
+                label: row.label,
+                capabilities,
+              }) satisfies FleetEnvironmentCapabilities,
+          ),
+        ),
+      );
+    },
+    Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
+  );
 
   const snapshot = Effect.fn("CaptainStore.snapshot")(
     function* ({ captainId }: CaptainSubscribeInput) {
@@ -1319,12 +1355,25 @@ const make = Effect.gen(function* () {
           yield* sql`${profiles} ORDER BY created_at, id`,
           (row) => decodeCaptain(row),
         );
-        return { captains, documents: [], memories: [], fleetProjects: [], fleetEnvironments: [] } satisfies CaptainSnapshot;
+        return {
+          captains,
+          documents: [],
+          memories: [],
+          fleetProjects: [],
+          fleetEnvironments: [],
+        } satisfies CaptainSnapshot;
       }
       return yield* transact(
         Effect.gen(function* () {
           const captain = yield* find(captainId);
-          if (captain === undefined) return { captains: [], documents: [], memories: [], fleetProjects: [], fleetEnvironments: [] };
+          if (captain === undefined)
+            return {
+              captains: [],
+              documents: [],
+              memories: [],
+              fleetProjects: [],
+              fleetEnvironments: [],
+            };
           const storedDocuments = yield* Effect.forEach(
             yield* sql`${documents} WHERE captain_id = ${captainId}`,
             (row) => decodeDocument(row),

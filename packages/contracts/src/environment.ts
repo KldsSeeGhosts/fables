@@ -50,6 +50,7 @@ export const ExecutionEnvironmentPlatform = Schema.Struct({
   os: ExecutionEnvironmentPlatformOs,
   arch: ExecutionEnvironmentPlatformArch,
   machine: ForwardCompatibleOptional(EnvironmentMachineKind),
+  wsl: Schema.optionalKey(Schema.Boolean),
 });
 
 // Kept outside settings.ts to avoid an orchestration import cycle.

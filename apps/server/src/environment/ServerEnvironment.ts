@@ -195,7 +195,7 @@ export const make = Effect.gen(function* () {
   const cwdBaseName = path.basename(serverConfig.cwd).trim();
   const label = yield* resolveServerEnvironmentLabel({ cwdBaseName });
   const machine = yield* detectServerEnvironmentMachineKind();
-  const wsl = yield* isWslEnvironment().pipe(Effect.orElseSucceed(() => false));
+  const wsl = yield* isWslEnvironment();
   const launcher = yield* resolveServiceLauncherMode();
   const serverSelfUpdate = resolveServerSelfUpdateCapability({
     desktopManaged: serverConfig.mode === "desktop",
@@ -216,7 +216,7 @@ export const make = Effect.gen(function* () {
       os: platformOs(hostPlatform),
       arch: platformArch(hostArchitecture),
       ...(machine === null ? {} : { machine }),
-      ...(wsl ? { wsl: true } : {}),
+      ...(wsl === undefined ? {} : { wsl }),
     },
     serverVersion: packageJson.version,
     orchestrationProtocolVersion: ORCHESTRATION_PROTOCOL_VERSION,
