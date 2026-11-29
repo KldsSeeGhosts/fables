@@ -5,7 +5,10 @@ import {
   EnvironmentId,
   ForwardCompatibleOptional,
   IsoDateTime,
+  NonNegativeInt,
   ProjectId,
+  RunId,
+  RuntimeRequestId,
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
@@ -17,6 +20,7 @@ import {
   OrchestrationV2Subagent,
 } from "./orchestrationV2.ts";
 import { FleetEnvironmentCapabilities, FleetProjectRecord } from "./fleet.ts";
+import { ProviderInstanceId } from "./providerInstance.ts";
 import { ProviderInteractionMode, RuntimeMode } from "./providerPolicy.ts";
 
 export const CaptainId = TrimmedNonEmptyString.check(Schema.isMaxLength(128)).pipe(
@@ -293,6 +297,130 @@ export const CaptainDelegatedTasksPage = Schema.Struct({
   hasMore: Schema.Boolean,
 });
 export type CaptainDelegatedTasksPage = typeof CaptainDelegatedTasksPage.Type;
+
+const AssignmentText = TrimmedNonEmptyString.check(Schema.isMaxLength(512));
+const AssignmentCommit = Schema.String.check(Schema.isPattern(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u));
+const AssignmentEvidence = Schema.Struct({
+  kind: Schema.Literals(["commit", "diff", "artifact"]),
+  id: AssignmentText,
+  // Uncaptured references are display-only. Their locator is never read from disk or fetched.
+  content: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(131_072))),
+});
+const AssignmentResult = Schema.Struct({
+  evidence: Schema.Array(AssignmentEvidence).check(Schema.isMinLength(1), Schema.isMaxLength(4)),
+  tests: Schema.Array(
+    Schema.Struct({
+      command: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(4096)),
+      outcome: Schema.Literals(["passed", "failed", "not_run"]),
+    }),
+  ).check(Schema.isMaxLength(20)),
+  limitations: Schema.Array(AssignmentText).check(Schema.isMaxLength(12)),
+  push: Schema.Literals(["not_attempted", "succeeded", "failed", "unknown"]),
+});
+const AssignmentIntegration = Schema.Struct({
+  commit: AssignmentCommit,
+  deploymentReceipt: Schema.optionalKey(AssignmentText),
+});
+const AssignmentReview = Schema.Literals(["approved", "changes_requested", "reopened"]);
+export const CaptainAssignmentResultRecord = Schema.Struct({
+  result: AssignmentResult,
+  review: Schema.NullOr(AssignmentReview),
+  integration: Schema.NullOr(AssignmentIntegration),
+  revision: NonNegativeInt,
+  updatedAt: IsoDateTime,
+});
+export type CaptainAssignmentResultRecord = typeof CaptainAssignmentResultRecord.Type;
+
+export const CaptainAssignmentExecutionInput = Schema.Struct({
+  threadId: ThreadId,
+  runId: RunId,
+});
+export type CaptainAssignmentExecutionInput = typeof CaptainAssignmentExecutionInput.Type;
+export const CaptainAssignmentRecordInput = Schema.Struct({
+  ...CaptainAssignmentExecutionInput.fields,
+  expectedRevision: NonNegativeInt,
+  change: Schema.Union([
+    Schema.Struct({ kind: Schema.Literal("produce"), result: AssignmentResult }),
+    Schema.Struct({ kind: Schema.Literal("review"), decision: AssignmentReview }),
+    Schema.Struct({ kind: Schema.Literal("integrate"), integration: AssignmentIntegration }),
+  ]),
+});
+export type CaptainAssignmentRecordInput = typeof CaptainAssignmentRecordInput.Type;
+
+const AssignmentExecutionState = Schema.Literals([
+  "queued",
+  "running",
+  "blocked",
+  "completed",
+  "failed",
+  "cancelled",
+  "unknown",
+]);
+const AssignmentSettlement = Schema.Literals(["none", "result_produced", "reviewed", "integrated"]);
+
+export const CaptainAssignmentExecution = Schema.Struct({
+  projectId: ProjectId,
+  providerInstanceId: ProviderInstanceId,
+  state: AssignmentExecutionState,
+  requestedAt: IsoDateTime,
+  startedAt: Schema.NullOr(IsoDateTime),
+  completedAt: Schema.NullOr(IsoDateTime),
+  attempt: Schema.NullOr(
+    Schema.Struct({
+      id: Schema.String,
+      startedAt: Schema.NullOr(IsoDateTime),
+      completedAt: Schema.NullOr(IsoDateTime),
+      permissions: Schema.NullOr(
+        Schema.Struct({ runtimeMode: RuntimeMode, interactionMode: ProviderInteractionMode }),
+      ),
+      workspace: Schema.NullOr(
+        Schema.Struct({
+          path: Schema.String,
+          baseCommit: Schema.NullOr(AssignmentCommit),
+        }),
+      ),
+    }),
+  ),
+  record: Schema.NullOr(CaptainAssignmentResultRecord),
+});
+export type CaptainAssignmentExecution = typeof CaptainAssignmentExecution.Type;
+
+export const CaptainAssignmentSummary = Schema.Struct({
+  id: Schema.String,
+  captainId: CaptainId,
+  sourceThreadId: Schema.NullOr(ThreadId),
+  environmentId: EnvironmentId,
+  threadId: Schema.NullOr(ThreadId),
+  runId: Schema.NullOr(RunId),
+  title: Schema.String,
+  delivery: Schema.Literals(["source_queued", "destination_accepted", "rejected"]),
+  execution: AssignmentExecutionState,
+  settlement: AssignmentSettlement,
+  statusAvailable: Schema.Boolean,
+  pendingRequest: Schema.NullOr(
+    Schema.Struct({
+      id: RuntimeRequestId,
+      kind: OrchestrationV2PendingRuntimeRequestSummary.fields.kind,
+    }),
+  ),
+  updatedAt: IsoDateTime,
+});
+export type CaptainAssignmentSummary = typeof CaptainAssignmentSummary.Type;
+
+const CaptainAssignmentCursor = Schema.Struct({
+  open: Schema.Boolean,
+  updatedAt: IsoDateTime,
+  id: Schema.String,
+});
+export const CaptainAssignmentsInput = Schema.Struct({
+  cursor: Schema.optionalKey(CaptainAssignmentCursor),
+});
+export type CaptainAssignmentsInput = typeof CaptainAssignmentsInput.Type;
+export const CaptainAssignmentsPage = Schema.Struct({
+  assignments: Schema.Array(CaptainAssignmentSummary),
+  nextCursor: Schema.NullOr(CaptainAssignmentCursor),
+});
+export type CaptainAssignmentsPage = typeof CaptainAssignmentsPage.Type;
 
 export const CaptainKey = Schema.Struct({ captainId: CaptainId });
 

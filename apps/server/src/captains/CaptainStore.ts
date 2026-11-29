@@ -739,9 +739,9 @@ const make = Effect.gen(function* () {
       const sentAt = DateTime.formatIso(yield* DateTime.now);
       yield* sql`
         INSERT INTO chorus_delivery_intents (
-          request_id, source_captain_id, source_environment_id, environment_id, duet_id,
+          request_id, source_captain_id, source_thread_id, source_environment_id, environment_id, duet_id,
           retry_key, fingerprint, sent_at
-        ) VALUES (${input.requestId}, ${input.sourceCaptainId}, ${input.sourceEnvironmentId},
+        ) VALUES (${input.requestId}, ${input.sourceCaptainId}, ${input.sourceThreadId}, ${input.sourceEnvironmentId},
           ${input.environmentId}, ${input.duetId}, ${input.retryKey}, ${input.fingerprint}, ${sentAt})
       `;
       return yield* readChorusDeliveryIntent(input.requestId);
