@@ -9,6 +9,21 @@ export interface EnvironmentLifetimeCopy {
   readonly description: string;
 }
 
+type LifetimeDescriptor = Pick<ExecutionEnvironmentDescriptor, "executionLifetime" | "platform">;
+
+export function environmentLifetimeDescriptor(
+  live: LifetimeDescriptor | null | undefined,
+  prepared: LifetimeDescriptor | null | undefined,
+): LifetimeDescriptor | null {
+  // Older SSH launchers can report a managed server as standalone or omit its lifetime.
+  if (prepared?.executionLifetime === "ssh-client") {
+    if (live?.executionLifetime === undefined || live.executionLifetime === "standalone") {
+      return prepared;
+    }
+  }
+  return live ?? prepared ?? null;
+}
+
 function platformName(platform: ExecutionEnvironmentDescriptor["platform"]): string | null {
   const os =
     platform.os === "darwin"
@@ -24,7 +39,7 @@ function platformName(platform: ExecutionEnvironmentDescriptor["platform"]): str
 
 /** Null for servers older than the lifetime field, which say nothing about it. */
 export function environmentLifetimeCopy(
-  descriptor: Pick<ExecutionEnvironmentDescriptor, "executionLifetime" | "platform"> | null,
+  descriptor: LifetimeDescriptor | null,
   resolve: MFunctionType = mFallback,
 ): EnvironmentLifetimeCopy | null {
   const lifetime = descriptor?.executionLifetime;
@@ -70,5 +85,7 @@ export function environmentLifetimeCopy(
           ),
         ),
       };
+    default:
+      return null;
   }
 }

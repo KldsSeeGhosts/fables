@@ -252,7 +252,7 @@ export const ExecutionEnvironmentDescriptor = Schema.Struct({
   environmentId: EnvironmentId,
   label: TrimmedNonEmptyString,
   platform: ExecutionEnvironmentPlatform,
-  executionLifetime: Schema.optionalKey(ExecutionEnvironmentLifetime),
+  executionLifetime: ForwardCompatibleOptional(ExecutionEnvironmentLifetime),
   serverVersion: TrimmedNonEmptyString,
   orchestrationProtocolVersion: Schema.optionalKey(Schema.Int),
   /** Highest migration this server's database holds; absent on older servers. */
