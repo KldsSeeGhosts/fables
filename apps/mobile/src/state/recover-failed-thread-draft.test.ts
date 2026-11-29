@@ -3,6 +3,7 @@ import {
   ComposerContextId,
   EnvironmentId,
   MessageId,
+  ProjectId,
   ThreadId,
 } from "@t3tools/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -90,6 +91,7 @@ const disk = vi.hoisted(() => {
 
 const harness = vi.hoisted(() => ({
   removePersistedFile: vi.fn(async (_uri: string) => undefined),
+  writeOutbox: vi.fn<(_message: QueuedThreadMessage) => Promise<void>>(async () => {}),
 }));
 
 vi.mock("react-native", () => ({ Alert: { alert: vi.fn() } }));
@@ -136,7 +138,7 @@ vi.mock("./thread-outbox", async () => {
     registry: appAtomRegistry,
     storage: {
       load: async () => ({ messages: [], errors: [] }),
-      write: async () => undefined,
+      write: harness.writeOutbox,
       remove: async () => undefined,
     },
   });
@@ -282,6 +284,7 @@ beforeEach(() => {
   disk.hooks.afterRemove = null;
   disk.hooks.installs.length = 0;
   harness.removePersistedFile.mockClear();
+  harness.writeOutbox.mockReset();
   vi.mocked(Alert.alert).mockClear();
 });
 
@@ -919,28 +922,106 @@ describe("failed-task recovery when the restored draft is sent or discarded earl
     expect(reloaded.handoffs).toEqual({});
   });
 
-  it("does not recreate a restored draft discarded while the first move stages", async () => {
-    const message = failedMessage("discard-initial");
-    const { sourceKey, targetKey } = keysOf(message);
-    await seed({
-      [targetKey]: { text: message.text, attachments: [] },
-      [sourceKey]: { text: "Follow-up", attachments: [] },
-    });
-    const staged = pauseNextStagedWrite();
-    const recovering = recoverFailedThreadDraft(message);
-    await staged.reached;
-    composerDrafts.clearComposerDraft(targetKey);
-    staged.resume();
-    // Nothing to open: the screen stays and keeps its own edits.
-    expect(await recovering).toBe(false);
-    await composerDrafts.flushComposerDrafts();
-    expect(composerDrafts.getComposerDraftSnapshot(targetKey).text).toBe("");
-    expect(composerDrafts.getComposerDraftSnapshot(sourceKey).text).toBe("Follow-up");
-    const reloaded = await relaunch(new Map(disk.files));
-    expect(reloaded.drafts[targetKey]).toBeUndefined();
-    expect(reloaded.drafts[sourceKey]?.text).toBe("Follow-up");
-    expect(reloaded.handoffs).toEqual({});
-  });
+  it.each([true, false])(
+    "cancels an initial transfer on discard (target exists: %s)",
+    async (exists) => {
+      const message = failedMessage("discard-initial");
+      const { sourceKey, targetKey } = keysOf(message);
+      await seed({
+        ...(exists ? { [targetKey]: { text: message.text, attachments: [] } } : {}),
+        [sourceKey]: { text: "Follow-up", attachments: [] },
+      });
+      const staged = pauseNextStagedWrite();
+      const recovering = recoverFailedThreadDraft(message);
+      await staged.reached;
+      composerDrafts.clearComposerDraft(targetKey);
+      staged.resume();
+      // Nothing to open: the screen stays and keeps its own edits.
+      expect(await recovering).toBe(false);
+      await composerDrafts.flushComposerDrafts();
+      expect(composerDrafts.getComposerDraftSnapshot(targetKey).text).toBe("");
+      expect(composerDrafts.getComposerDraftSnapshot(sourceKey).text).toBe("Follow-up");
+      const reloaded = await relaunch(new Map(disk.files));
+      expect(reloaded.drafts[targetKey]).toBeUndefined();
+      expect(reloaded.drafts[sourceKey]?.text).toBe("Follow-up");
+      expect(reloaded.handoffs).toEqual({});
+    },
+  );
+
+  it.each([true, false])(
+    "retains a paste accepted during outbox enqueue (enqueue succeeds: %s)",
+    async (succeeds) => {
+      const message = failedMessage("paste-during-enqueue");
+      const { sourceKey, targetKey } = keysOf(message);
+      const original = fileAttachment("sent-file");
+      const late = fileAttachment("late-enqueue");
+      const project = {
+        environmentId: message.environmentId,
+        projectId: ProjectId.make("project-1"),
+        createdAt: message.createdAt,
+      };
+      await seed({
+        [targetKey]: { text: message.text, attachments: [original], project },
+        [sourceKey]: { text: "Follow-up", attachments: [] },
+      });
+      await recoverFailedThreadDraft(message);
+      const snapshot = composerDrafts.getComposerDraftSnapshot(targetKey);
+      const queued = {
+        ...failedMessage("queued-task"),
+        text: snapshot.text,
+        attachments: snapshot.attachments,
+      };
+      const writing = Promise.withResolvers<void>();
+      const resumeWrite = Promise.withResolvers<void>();
+      harness.writeOutbox.mockImplementationOnce(async () => {
+        writing.resolve();
+        await resumeWrite.promise;
+        if (!succeeds) throw new Error("outbox unavailable");
+      });
+      const resumeHandoff = composerDrafts.pauseComposerDraftHandoffForSend(targetKey);
+      const sending = threadOutboxManager
+        .enqueue(queued)
+        .then(
+          () => {
+            composerDrafts.clearComposerDraftContent(targetKey, {
+              clearModelSelection: true,
+              clearWorkspaceSelection: true,
+              deferAttachmentCleanup: true,
+              preserveHandedOffInput: true,
+            });
+            return true;
+          },
+          () => false,
+        )
+        .finally(() => resumeHandoff?.());
+      await writing.promise;
+      expect(
+        composerDrafts.appendComposerDraftAttachments(sourceKey, [late], { appendReference: true }),
+      ).toBe(0);
+      await composerDrafts.flushComposerDrafts();
+      resumeWrite.resolve();
+      expect(await sending).toBe(succeeds);
+      await composerDrafts.flushComposerDrafts();
+      const reloaded = await relaunch(new Map(disk.files));
+      expect(reloaded.drafts[targetKey]?.attachments).toEqual(succeeds ? [late] : [original, late]);
+      expect(reloaded.drafts[targetKey]?.project).toEqual(project);
+      expect(reloaded.drafts[targetKey]?.text).toContain("t3-context://v1/file/late-enqueue");
+      if (succeeds) {
+        const outbox = Object.values(
+          appAtomRegistry.get(threadOutboxManager.queuedMessagesByThreadKeyAtom),
+        ).flat();
+        expect(outbox).toContain(queued);
+        expect(queued.attachments).toEqual([original]);
+        expect(reloaded.drafts[targetKey]?.text).not.toContain("Follow-up");
+        expect(reloaded.handoffs).toEqual({});
+        await composerDrafts.releaseUnusedComposerAttachmentFiles([original, late]);
+        expect(harness.removePersistedFile).not.toHaveBeenCalled();
+      } else {
+        expect(reloaded.drafts[targetKey]?.text).toContain("Follow-up");
+        expect(reloaded.handoffs[sourceKey]).toBe(targetKey);
+      }
+    },
+  );
 });
 
 describe("drafts file shared with older app versions and failing storage", () => {

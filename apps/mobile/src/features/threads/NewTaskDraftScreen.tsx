@@ -63,6 +63,7 @@ import {
   clearComposerDraftContent,
   composerDraftAwaitsHandedOffInput,
   getComposerDraftSnapshot,
+  pauseComposerDraftHandoffForSend,
   settleComposerDraftHandoffInput,
   updateComposerDraftSettings,
   scheduleUnusedComposerAttachmentCleanup,
@@ -728,36 +729,42 @@ export function NewTaskDraftScreen(props: {
       return null;
     }
     // Persist locally before clearing or leaving the draft; server setup runs on the thread.
-    flow.setSubmitting(true);
-    const queued = await settlePromise(() => enqueueThreadOutboxMessage(message));
-    flow.setSubmitting(false);
-    if (AsyncResult.isFailure(queued)) {
-      const error = squashAtomCommandFailure(queued);
-      Dialog.alert(
-        gt("Could not queue task"),
-        errorDisplayMessage(error, m) ?? gt("The task could not be saved to the outbox."),
+    const resumeHandoff = pauseComposerDraftHandoffForSend(draftKey);
+    try {
+      flow.setSubmitting(true);
+      const queued = await settlePromise(() => enqueueThreadOutboxMessage(message));
+      flow.setSubmitting(false);
+      if (AsyncResult.isFailure(queued)) {
+        const error = squashAtomCommandFailure(queued);
+        Dialog.alert(
+          gt("Could not queue task"),
+          errorDisplayMessage(error, m) ?? gt("The task could not be saved to the outbox."),
+        );
+        return null;
+      }
+      promptInputRef.current?.blur();
+      navigation.dispatch(
+        CommonActions.setParams(
+          submittedThreadParams(String(message.environmentId), String(message.threadId)),
+        ),
       );
-      return null;
+      // The composer has moved to the submitted thread; a pick still converting
+      // would otherwise resurrect this draft.
+      abortComposerDraftOperations(draftKey);
+      const draftSnapshot = getComposerDraftSnapshot(draftKey);
+      // The queued message owns the attachments now, so the sweep is deferred
+      // until the write confirms it.
+      clearComposerDraftContent(draftKey, {
+        clearModelSelection: true,
+        clearWorkspaceSelection: true,
+        deferAttachmentCleanup: true,
+        preserveHandedOffInput: true,
+      });
+      scheduleUnusedComposerAttachmentCleanup(draftSnapshot.attachments);
+      return message.messageId;
+    } finally {
+      resumeHandoff?.();
     }
-    promptInputRef.current?.blur();
-    navigation.dispatch(
-      CommonActions.setParams(
-        submittedThreadParams(String(message.environmentId), String(message.threadId)),
-      ),
-    );
-    // The composer has moved to the submitted thread; a pick still converting
-    // would otherwise resurrect this draft.
-    abortComposerDraftOperations(draftKey);
-    const draftSnapshot = getComposerDraftSnapshot(draftKey);
-    // The queued message owns the attachments now, so the sweep is deferred
-    // until the write confirms it.
-    clearComposerDraftContent(draftKey, {
-      clearModelSelection: true,
-      clearWorkspaceSelection: true,
-      deferAttachmentCleanup: true,
-    });
-    scheduleUnusedComposerAttachmentCleanup(draftSnapshot.attachments);
-    return message.messageId;
   }
 
   // Keep the current surface until the local draft selection is ready. Publishing
