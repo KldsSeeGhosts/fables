@@ -2985,6 +2985,54 @@ setInterval(() => {}, 1_000);
     }),
   );
 
+  it.effect(
+    "rechecks a cancelled update's live layout before restarting the previous runtime",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-cancelled-layout-" });
+        const statePath = path.join(root, "runtime", "service-state.json");
+        const dbPath = path.join(root, "userdata", "state.sqlite");
+        const shmPath = dbPath + "-shm";
+        yield* fs.makeDirectory(path.dirname(dbPath), { recursive: true });
+        yield* fs.writeFileString(dbPath, "previous database");
+        yield* Effect.promise(() => NodeFSP.link(dbPath, shmPath));
+        yield* writeFakeRuntime(
+          fs,
+          path,
+          path.join(root, "runtime", "versions", "1.0.0"),
+          "process.exit(0);\n",
+        );
+        const failed = {
+          protocol: SERVICE_LAUNCHER_PROTOCOL,
+          activeVersion: "1.0.0",
+          update: {
+            id: "cancelled",
+            fromVersion: "1.0.0",
+            targetVersion: "1.1.0",
+            status: "failed",
+            reason: "db-backup-conflict",
+            cancelledDbPath: dbPath,
+          },
+        } as const;
+        yield* Effect.promise(() => writeServiceState(statePath, failed));
+        const unit = yield* fakeServiceUnit(fs, path, root, "1.1.0");
+        const run = async () =>
+          new Launcher(root, await readServiceState(statePath), { serviceUnit: unit }).run();
+        const spawnCount = spawnedChildren.length;
+        yield* Effect.promise(() => expect(run()).rejects.toThrow("alias each other"));
+        assert.equal(spawnedChildren.length, spawnCount);
+        assert.equal(yield* fs.readFileString(dbPath), "previous database");
+        yield* fs.remove(shmPath);
+        yield* Effect.promise(() =>
+          expect(run()).rejects.toThrow("Active child exited unexpectedly"),
+        );
+        assert.equal(spawnedChildren.length, spawnCount + 1);
+        assert.equal(unit.reloads, 0);
+      }),
+  );
+
   it.effect("preserves the first WAL backup when a pending update resumes after restart", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

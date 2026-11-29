@@ -1653,16 +1653,15 @@ export class Launcher {
           `SQLite rollback recovery required for legacy update ${update.id}; its terminal record does not prove the previous database is safe.`,
         );
       }
-      if (update?.status === "failed" && update.cancelledDbPath !== undefined) {
-        await this.#assertPreTrialStartupSafe(update.cancelledDbPath);
-      }
       if (update !== undefined && update.cancelledDbPath === undefined) {
         await discardDatabaseBackup(this.#baseDir, update.id).catch(() => undefined);
       }
       try {
         await this.#startChild(this.#state.activeVersion, "active", update);
       } finally {
-        if (update !== undefined) await this.#repointServiceUnit(this.#state.activeVersion);
+        if (update !== undefined && update.cancelledDbPath === undefined) {
+          await this.#repointServiceUnit(this.#state.activeVersion);
+        }
       }
       return;
     }
@@ -1722,6 +1721,9 @@ export class Launcher {
       throw new Error(`Selected t3@${version} runtime is missing or incomplete.`);
     }
     if (this.#stopping) return;
+    if (role === "active" && update?.status === "failed" && update.cancelledDbPath !== undefined) {
+      await this.#assertPreTrialStartupSafe(update.cancelledDbPath);
+    }
     const paths = runtimePaths(this.#baseDir, version);
     const context: ServiceLauncherContext = {
       protocol: SERVICE_LAUNCHER_PROTOCOL,
@@ -2056,10 +2058,8 @@ export class Launcher {
     throw new Error(`Active child exited unexpectedly (${String(code ?? signal ?? "unknown")}).`);
   }
 
-  // Stay idle until the lock frees to avoid supervisor restart loops. A pending update resumes its
-  // trial, since the other owner may have migrated the database past fromVersion. It stays pending
-  // only once its backup is gone, so no later trial, even after a launcher restart, restores it over
-  // the other owner's writes; exit 78 comes before the child opens the database.
+  // Exit 78 comes before the child opens the database. Reset to the backup phase before
+  // dropping the snapshot, since the other owner may write while this launcher waits.
   async #idleWhileStateDirOwned(): Promise<void> {
     this.#clearTimer();
     const pending = this.#state.update;
@@ -2071,7 +2071,6 @@ export class Launcher {
       );
       if (!discarded) {
         await this.#cancelPendingUpdate(pending, "state-dir-owned");
-        await this.#repointServiceUnit(pending.fromVersion);
       }
     }
     this.#releaseServing();
@@ -2103,12 +2102,7 @@ export class Launcher {
     this.#log("[service-launcher] The T3 home is free again. Starting the server.\n");
     const update = this.#state.update;
     if (update?.status === "pending") await this.#startTrial(update);
-    else {
-      if (update?.status === "failed" && update.cancelledDbPath !== undefined) {
-        await this.#assertPreTrialStartupSafe(update.cancelledDbPath);
-      }
-      await this.#startChild(this.#state.activeVersion, "active", update);
-    }
+    else await this.#startChild(this.#state.activeVersion, "active", update);
   }
 
   async #cancelPendingUpdate(pending: PendingServiceUpdate, reason: string) {
@@ -2125,6 +2119,7 @@ export class Launcher {
     try {
       const plan = await databaseFilePlan(dbPath);
       assertDatabaseLayoutSafe(dbPath, plan);
+      statDatabaseFiles(plan.files);
       await assertDatabaseOutsideBackupRoot(
         plan,
         NodePath.join(this.#baseDir, "runtime", "db-backup"),
@@ -2138,13 +2133,8 @@ export class Launcher {
   }
 
   async #failWithoutRestore(pending: PendingServiceUpdate, reason: string): Promise<void> {
-    const outcome = await this.#cancelPendingUpdate(pending, reason);
-    await this.#assertPreTrialStartupSafe(pending.dbPath);
-    try {
-      await this.#startChild(pending.fromVersion, "active", outcome);
-    } finally {
-      await this.#repointServiceUnit(pending.fromVersion);
-    }
+    await this.#cancelPendingUpdate(pending, reason);
+    await this.#startChild(pending.fromVersion, "active", this.#state.update);
   }
 
   async #returnToPrevious(
