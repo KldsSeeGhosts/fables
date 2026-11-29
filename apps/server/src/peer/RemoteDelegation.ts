@@ -635,10 +635,7 @@ const make = Effect.gen(function* () {
               commandId,
               Effect.gen(function* () {
                 yield* soloJournal.saveIntent(scopedDuet.id, key, commandId, fingerprint, intent);
-                const link = yield* links
-                  .get(intent.environmentId)
-                  .pipe(Effect.mapError(() => soloUnavailable));
-                const launch = forwarding
+                const launched = yield* forwarding
                   .call(
                     { ...scope, duetSoloProjectId: duetProjectId },
                     DuetSoloToolkit.tools.duet_solo_launch_durable,
@@ -654,11 +651,11 @@ const make = Effect.gen(function* () {
                       duration: "30 seconds",
                       orElse: () => Effect.fail(unconfirmedSolo(key)),
                     }),
+                    Effect.result,
                   );
-                const first = yield* Effect.result(launch);
-                if (first._tag === "Success")
-                  return yield* recordSolo(commandId, intent, first.success);
-                const failure = first.failure;
+                if (launched._tag === "Success")
+                  return yield* recordSolo(commandId, intent, launched.success);
+                const failure = launched.failure;
                 const refusal = PeerMcpClient.PeerCallRefusal.is(failure) ? failure : undefined;
                 if (
                   refusal?.reason === "before_tool" ||
@@ -674,19 +671,8 @@ const make = Effect.gen(function* () {
                     });
                   return yield* failure;
                 }
-                const currentLink = yield* links
-                  .get(intent.environmentId)
-                  .pipe(Effect.orElseSucceed(Option.none));
-                if (
-                  Option.isSome(link) &&
-                  Option.isSome(currentLink) &&
-                  DateTime.Equivalence(link.value.linkedAt, currentLink.value.linkedAt)
-                ) {
-                  const replay = yield* Effect.result(launch);
-                  if (replay._tag === "Success")
-                    return yield* recordSolo(commandId, intent, replay.success);
-                }
-                return yield* unconfirmedSolo(key);
+                const recovered = yield* reconcileSolo(commandId);
+                return recovered ?? (yield* unconfirmedSolo(key));
               }),
             );
           }),

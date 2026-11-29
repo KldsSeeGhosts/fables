@@ -1287,8 +1287,52 @@ const soloFailure = (result: McpSchema.CallToolResult) => {
   return result.isError === true && text?.type === "text" ? JSON.parse(text.text) : undefined;
 };
 
+it.live("confirms a lost scoped Solo launch reply with a read-only receipt", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const destination = yield* serveSoloBox;
+      const attempted = yield* Ref.make<ReadonlyArray<string>>([]);
+      const { source } = yield* makeSoloLaptop((peer) => ({
+        call: (input) =>
+          Ref.update(attempted, (seen) => [...seen, input.tool]).pipe(
+            Effect.andThen(peer.call(input)),
+            Effect.tap(() =>
+              input.tool === durableDuetSoloTool
+                ? Effect.fail(
+                    new OrchestratorMcpFailure({
+                      code: "orchestration_error",
+                      message: "Lost the reply after the linked machine accepted the launch.",
+                    }),
+                  )
+                : Effect.void,
+            ),
+          ),
+      }));
+      yield* linkTo(source.links, destination.peer, "auto");
+      const accepted = yield* scopedSolo(source);
+      expect(accepted.isError, JSON.stringify(accepted.content)).toBe(false);
+      const { subagents } = yield* source.threads.getThreadRecords(duetThread, ["subagents"]);
+      expect(subagents).toHaveLength(1);
+      const solo = subagents[0]!;
+      expect(solo).toMatchObject({
+        threadId: duetThread,
+        runId: parentRunId,
+        remoteChild: { environmentId: box.environmentId, projectId: boxProject },
+      });
+      expect(accepted.structuredContent).toMatchObject({ taskId: solo.id });
+      expect((yield* scopedSolo(source)).structuredContent).toMatchObject({ taskId: solo.id });
+      expect(
+        (yield* Ref.get(attempted)).filter(
+          (tool) => tool === durableDuetSoloTool || tool === duetSoloReceiptTool,
+        ),
+      ).toEqual([durableDuetSoloTool, duetSoloReceiptTool]);
+      expect(yield* Ref.get(destination.launchCount)).toBe(1);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
 it.live(
-  "reconciles both lost scoped Solo replies after restart and rollover over a read-only relink",
+  "reconciles an unconfirmed scoped Solo after restart and rollover over a read-only relink",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -1299,8 +1343,8 @@ it.live(
         >([]);
         const linking = yield* Layer.build(layerLinkingEnvironment(laptop));
         const peer = Context.get(linking, PeerMcpClient.PeerMcpClient);
-        const launches = yield* Ref.make<ReadonlyArray<Record<string, unknown>>>([]);
         const attempted = yield* Ref.make<ReadonlyArray<string>>([]);
+        const dropReceiptReply = yield* Ref.make(true);
         const sql = Context.get(database, SqlClient.SqlClient);
         const tracked = Context.add(linking, PeerMcpClient.PeerMcpClient, {
           call: (input) =>
@@ -1316,19 +1360,18 @@ it.live(
                   : Effect.void,
               ),
               Effect.andThen(peer.call(input)),
-              Effect.tap(() =>
-                input.tool === durableDuetSoloTool
-                  ? Ref.update(launches, (seen) => [...seen, input.arguments]).pipe(
-                      Effect.andThen(
-                        Effect.fail(
-                          new OrchestratorMcpFailure({
-                            code: "orchestration_error",
-                            message: "Lost the reply after the linked machine accepted the launch.",
-                          }),
-                        ),
-                      ),
-                    )
-                  : Effect.void,
+              Effect.tap(
+                Effect.fnUntraced(function* () {
+                  if (
+                    input.tool === durableDuetSoloTool ||
+                    (input.tool === duetSoloReceiptTool && (yield* Ref.get(dropReceiptReply)))
+                  ) {
+                    return yield* new OrchestratorMcpFailure({
+                      code: "orchestration_error",
+                      message: "Lost the linked machine's reply.",
+                    });
+                  }
+                }),
               ),
             ),
         });
@@ -1340,19 +1383,22 @@ it.live(
             yield* linkTo(before.links, destination.peer, "auto");
             const lost = yield* scopedSolo(before, {}, limited);
             expect(soloFailure(lost)).toMatchObject({
+              code: "orchestration_error",
               message: expect.stringContaining("linked-solo"),
             });
-            const sent = yield* Ref.get(launches);
-            expect(sent).toHaveLength(2);
-            expect(sent[1]).toEqual(sent[0]);
+            expect(yield* Ref.get(attempted)).toEqual([durableDuetSoloTool, duetSoloReceiptTool]);
             expect(
               (yield* before.threads.getThreadRecords(duetThread, ["subagents"])).subagents,
             ).toEqual([]);
-            const [row] = yield* sql<{ intentJson: string; receiptJson: string | null }>`
-              SELECT intent_json AS intentJson, receipt_json AS receiptJson
+            const [row] = yield* sql<{
+              intentJson: string;
+              receiptJson: string | null;
+              status: string;
+            }>`
+              SELECT intent_json AS intentJson, receipt_json AS receiptJson, status
               FROM duet_solo_launch_intents
             `;
-            expect(row?.receiptJson).toBeNull();
+            expect(row).toMatchObject({ receiptJson: null, status: "pending" });
             const { lookup } = JSON.parse(row!.intentJson);
             const run = (yield* before.threads.getThreadRecords(duetThread, ["runs"])).runs[0]!;
             const now = yield* DateTime.now;
@@ -1395,6 +1441,7 @@ it.live(
           earlierThreadEndReasons: ["manual"],
         });
         yield* linkTo(after.links, destination.peer, "read-only");
+        yield* Ref.set(dropReceiptReply, false);
         const check = {
           environmentId: box.environmentId,
           tool: duetSoloReceiptTool,
@@ -1472,10 +1519,11 @@ it.live(
         expect(
           (yield* after.threads.getThreadRecords(newConversation, ["subagents"])).subagents,
         ).toEqual([]);
-        expect(yield* Ref.get(attempted)).toContain(duetSoloReceiptTool);
         expect(
-          (yield* Ref.get(attempted)).filter((tool) => tool === durableDuetSoloTool),
-        ).toHaveLength(2);
+          (yield* Ref.get(attempted)).filter(
+            (tool) => tool === durableDuetSoloTool || tool === duetSoloReceiptTool,
+          ),
+        ).toEqual([durableDuetSoloTool, duetSoloReceiptTool, duetSoloReceiptTool]);
         const stale = yield* scopedSolo(after, { clientRequestId: "stale-conversation" });
         expect(soloFailure(stale)).toMatchObject({ code: "parent_not_active" });
 
@@ -1622,7 +1670,7 @@ it.live("binds the scoped Solo key to its original source and receiver payload",
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
-it.live("a missing Solo receipt only triggers reads on a later retry", () =>
+it.live("an unconfirmed scoped Solo only checks for a receipt on a same-key retry", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const destination = yield* serveSoloBox;
@@ -1656,7 +1704,7 @@ it.live("a missing Solo receipt only triggers reads on a later retry", () =>
       });
       expect(yield* Ref.get(calls)).toEqual([
         durableDuetSoloTool,
-        durableDuetSoloTool,
+        duetSoloReceiptTool,
         duetSoloReceiptTool,
       ]);
       expect(yield* Ref.get(destination.launchCount)).toBe(0);
