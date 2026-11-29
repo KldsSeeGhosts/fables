@@ -118,7 +118,7 @@ import {
   delegatedTaskRuns,
   runOutcome,
 } from "../orchestration-v2/RestartBackgroundNote.ts";
-import { incomingRouteKey } from "../captains/chorusRouteProtocol.ts";
+import { durableRouteMessageId, incomingRouteKey } from "../captains/chorusRouteProtocol.ts";
 import * as CaptainStore from "../captains/CaptainStore.ts";
 import { formatCaptainCrewRules } from "../captains/captainTurnContext.ts";
 import {
@@ -2606,11 +2606,10 @@ const make = Effect.gen(function* () {
     const key = route?.requestKey ?? (yield* requestKey(input.clientRequestId));
     const operation = route === undefined ? "thread-send" : "duet-send";
     const commandId = route?.commandId ?? stableCommandId({ scope, requestKey: key, operation });
-    const messageId = stableOperationMessageId({
-      scope,
-      requestKey: key,
-      operation,
-    });
+    const messageId =
+      route?.source === "linked" && route.deliveryKey !== undefined
+        ? durableRouteMessageId(route.deliveryKey)
+        : stableOperationMessageId({ scope, requestKey: key, operation });
     const send = threadManagement
       .sendToThread({
         projectId: target.thread.projectId,

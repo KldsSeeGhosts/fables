@@ -1657,6 +1657,14 @@ it.effect(
         const beforeAck = yield* store.readChorusDeliveryIntent(accepted.requestId);
         assert.equal(beforeAck.attempts, 1);
         assert.isNull(beforeAck.messageId);
+        // The source's pre-acceptance receipt key must match the destination's message.
+        const sql = yield* SqlClient.SqlClient;
+        const [expected] = yield* sql<{ readonly id: string }>`
+          SELECT expected_message_id AS id FROM chorus_delivery_intents
+          WHERE request_id = ${accepted.requestId}
+        `;
+        assert.isTrue("messageId" in accepted.receipt);
+        if ("messageId" in accepted.receipt) assert.equal(expected?.id, accepted.receipt.messageId);
         const concurrent = yield* RemoteChorusRoutes.send(scope, source, environmentId, request);
         assert.include(concurrent, {
           requestId: accepted.requestId,

@@ -46,6 +46,7 @@ import {
 import { reserveTurnStart, withWorkspaceLease } from "../workspace/workspaceLease.ts";
 import { hostPathsEqual } from "../workspace/workspaceIdentity.ts";
 import * as GitWorkflowService from "../git/GitWorkflowService.ts";
+import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as ProviderAuthService from "../provider/ProviderAuthService.ts";
@@ -367,6 +368,7 @@ export const layer: Layer.Layer<
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const projects = yield* ProjectService.ProjectService;
+    const git = Option.getOrUndefined(yield* Effect.serviceOption(GitVcsDriver.GitVcsDriver));
     const readCaptainContext = yield* makeReadCaptainTurnContext;
     const setupScripts = yield* ProjectSetupScriptRunner.ProjectSetupScriptRunner;
     const providerAuth = yield* ProviderAuthService.ProviderAuthService;
@@ -2156,6 +2158,33 @@ export const layer: Layer.Layer<
         status: "running",
         startedAt: run.startedAt ?? now,
       };
+      const assignmentCwd =
+        run.delegatedTaskId !== undefined ||
+        projection.thread.delegatedFrom !== undefined ||
+        projection.thread.linkOrigin !== undefined ||
+        message.senderThreadId !== undefined ||
+        message.linkedSender !== undefined
+          ? resolvedRuntimePolicy.cwd
+          : null;
+      const baseCommit =
+        assignmentCwd === null || git === undefined
+          ? null
+          : yield* git
+              .execute({
+                operation: "assignment-base-commit",
+                cwd: assignmentCwd,
+                args: ["rev-parse", "--verify", "HEAD^{commit}"],
+                timeoutMs: 2_000,
+                maxOutputBytes: 128,
+              })
+              .pipe(
+                Effect.map(({ stdout }) => stdout.trim()),
+                Effect.filterOrElse(
+                  (sha) => /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(sha),
+                  () => Effect.succeed(null),
+                ),
+                Effect.orElseSucceed(() => null),
+              );
       const runningAttempt: OrchestrationV2RunAttempt = {
         ...attempt,
         ...(runningProviderThread.nativeThreadRef?.nativeId == null
@@ -2167,6 +2196,17 @@ export const layer: Layer.Layer<
           runtimeMode: projection.thread.runtimeMode,
           interactionMode: projection.thread.interactionMode,
         },
+        ...(assignmentCwd === null
+          ? {}
+          : {
+              assignmentStart: {
+                permissions: {
+                  runtimeMode: resolvedRuntimePolicy.runtimeMode,
+                  interactionMode: resolvedRuntimePolicy.interactionMode,
+                },
+                workspace: { path: assignmentCwd, baseCommit },
+              },
+            }),
       };
       const runningRootNode: OrchestrationV2ExecutionNode = {
         ...rootNode,

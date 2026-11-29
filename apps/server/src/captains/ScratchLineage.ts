@@ -122,6 +122,7 @@ const make = Effect.gen(function* () {
   }) {
     const { scope, captain, destinationEnvironmentId, destinationLabel, fingerprint, retryKey } =
       input;
+    const expectedThreadId = yield* commandForScratch(crypto, scope.environmentId, input.requestId);
     return yield* sql
       .withTransaction(
         Effect.gen(function* () {
@@ -140,10 +141,11 @@ const make = Effect.gen(function* () {
         INSERT INTO captain_scratch_launches (
           request_id, source_environment_id, source_captain_id, source_thread_id,
           source_kind, source_title, destination_environment_id, destination_label,
-          retry_key, fingerprint
+          retry_key, fingerprint, expected_thread_id
         )
         SELECT ${input.requestId}, ${scope.environmentId}, id, primary_thread_id, kind, name,
-          ${destinationEnvironmentId}, ${destinationLabel}, ${retryKey}, ${fingerprint}
+          ${destinationEnvironmentId}, ${destinationLabel}, ${retryKey}, ${fingerprint},
+          ${expectedThreadId}
         FROM captains
         WHERE id = ${captain.id} AND primary_thread_id = ${captain.primaryThreadId}
           AND archived_at IS NULL

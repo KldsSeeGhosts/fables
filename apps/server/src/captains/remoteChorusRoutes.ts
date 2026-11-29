@@ -16,6 +16,7 @@ import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import * as CaptainStore from "./CaptainStore.ts";
 import {
+  durableRouteMessageId,
   hashRouteIdentity,
   incomingRouteKey,
   type FleetRouteBinding,
@@ -200,6 +201,14 @@ export const send = Effect.fn("RemoteChorusRoutes.send")(function* (
     });
   }
   yield* store.maintainChorusDeliveries().pipe(Effect.mapError(storeFailure));
+  const requestId = yield* random.uuidV4();
+  const expectedMessageId = durableRouteMessageId(
+    yield* incomingRouteKey(
+      crypto,
+      { environmentId: scope.environmentId, threadId: captain.primaryThreadId },
+      requestId,
+    ),
+  );
   const intent = yield* store
     .prepareChorusDelivery({
       sourceCaptainId: captain.id,
@@ -207,7 +216,8 @@ export const send = Effect.fn("RemoteChorusRoutes.send")(function* (
       sourceEnvironmentId: scope.environmentId,
       environmentId,
       duetId: input.duetId,
-      requestId: yield* random.uuidV4(),
+      requestId,
+      expectedMessageId,
       retryRequestId: input.requestId,
       clientRequestId: input.clientRequestId,
       retryKey,
