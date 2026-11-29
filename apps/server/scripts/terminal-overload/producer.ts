@@ -1,8 +1,8 @@
-import { once } from "node:events";
-import { createInterface } from "node:readline";
+import * as NodeEvents from "node:events";
+import * as NodeReadline from "node:readline";
 
 if (process.argv[2] === "echo") {
-  for await (const line of createInterface({ input: process.stdin })) {
+  for await (const line of NodeReadline.createInterface({ input: process.stdin })) {
     process.stdout.write(`receipt:${line}\n`);
   }
 } else {
@@ -15,13 +15,14 @@ if (process.argv[2] === "echo") {
   let written = 0;
   for (let tick = 1; tick <= ticks; tick++) {
     await new Promise<void>((resolve) =>
+      // @effect-diagnostics-next-line globalTimers:off -- The fixture's independent process owns its write cadence.
       setTimeout(resolve, Math.max(0, start + tick * 10 - performance.now())),
     );
     const target = Math.floor((tick * rate) / 100 / line.length) * line.length;
     while (written < target) {
       const data = block.slice(0, target - written);
       written += data.length;
-      if (!process.stdout.write(data)) await once(process.stdout, "drain");
+      if (!process.stdout.write(data)) await NodeEvents.EventEmitter.once(process.stdout, "drain");
     }
   }
   await new Promise<void>((resolve) => {

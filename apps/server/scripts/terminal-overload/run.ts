@@ -3,10 +3,10 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- NodeHttpServer takes a native server factory.
 import * as NodeHttp from "node:http";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- The separate load client reports timings over Node IPC.
-import { fork } from "node:child_process";
-import { availableParallelism, cpus, release } from "node:os";
-import { monitorEventLoopDelay, performance } from "node:perf_hooks";
-import { fileURLToPath } from "node:url";
+import * as NodeChildProcess from "node:child_process";
+import * as NodeOS from "node:os";
+import * as NodePerfHooks from "node:perf_hooks";
+import * as NodeURL from "node:url";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -16,6 +16,7 @@ import {
   type TerminalEvent,
   WS_METHODS,
 } from "@t3tools/contracts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
 import * as Console from "effect/Console";
 import * as Context from "effect/Context";
@@ -28,9 +29,6 @@ import { Command, Flag } from "effect/cli";
 import { HttpRouter, HttpServer } from "effect/http";
 import { Rpc, RpcGroup, RpcSerialization, RpcServer } from "effect/rpc";
 import * as ProcessRunner from "../../src/processRunner.ts";
-import * as TerminalManager from "../../src/terminal/Manager.ts";
-import * as NodePtyAdapter from "../../src/terminal/NodePtyAdapter.ts";
-import { terminalOutputStream, withOutputWindow } from "../../src/terminal/OutputProtocol.ts";
 import {
   subscribers,
   type ClientEvent,
@@ -39,6 +37,15 @@ import {
 } from "./client.ts";
 
 const MiB = 1024 * 1024;
+const baselineRef = process.env["T3_TERMINAL_BASELINE_REF"] ?? null;
+if (baselineRef !== null) await import("./baseline.ts");
+const [TerminalManager, NodePtyAdapter, { terminalOutputStream, withOutputWindow }] =
+  await Promise.all([
+    import("../../src/terminal/Manager.ts"),
+    import("../../src/terminal/NodePtyAdapter.ts"),
+    import("../../src/terminal/OutputProtocol.ts"),
+  ]);
+const { performance } = NodePerfHooks;
 const SESSION = { terminalId: "default" };
 const tag = WS_METHODS.terminalObserve;
 const group = RpcGroup.make(
@@ -108,6 +115,7 @@ export const run = Effect.fn("terminalOverload.run")(function* (
   stallMs: number,
 ) {
   const fs = yield* FileSystem.FileSystem;
+  const platform = yield* HostProcess.Platform;
   const tempDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-terminal-overload-" });
   const ptyAdapter = yield* PtyAdapter.PtyAdapter;
   let pending = 0;
@@ -115,6 +123,8 @@ export const run = Effect.fn("terminalOverload.run")(function* (
   let seen = 0;
   let published = 0;
   let gate: Promise<void> | undefined;
+  let releasedAt: number | undefined;
+  let drainMs: number | undefined;
   const children = new Set<PtyAdapter.PtyProcess>();
   yield* Effect.addFinalizer(() =>
     Effect.sync(() => {
@@ -173,6 +183,9 @@ export const run = Effect.fn("terminalOverload.run")(function* (
         const size = processBytes(event);
         pending -= size;
         published += size;
+        if (releasedAt !== undefined && drainMs === undefined && pending === 0) {
+          drainMs = performance.now() - releasedAt;
+        }
       }),
     ),
     (stop) => Effect.sync(stop),
@@ -252,13 +265,15 @@ export const run = Effect.fn("terminalOverload.run")(function* (
   for (const threadId of ["primary", "side"]) {
     yield* manager.open({ ...SESSION, threadId, cwd: tempDir, env: { PS1: "" } });
   }
-  const fixture = fileURLToPath(new URL("./producer.ts", import.meta.url));
+  const fixture = NodeURL.fileURLToPath(new URL("./producer.ts", import.meta.url));
   const invocation = `exec ${quote(process.execPath)} ${quote(fixture)}`;
   const writeTerminal = (threadId: string, data: string) =>
     manager.write({ ...SESSION, threadId, data });
 
   const clients = yield* Effect.acquireRelease(
-    Effect.sync(() => fork(fileURLToPath(new URL("./client.ts", import.meta.url)))),
+    Effect.sync(() =>
+      NodeChildProcess.fork(NodeURL.fileURLToPath(new URL("./client.ts", import.meta.url))),
+    ),
     (child) => Effect.sync(() => child.kill()),
   );
   const send = (command: ClientCommand) => clients.send(command);
@@ -318,7 +333,7 @@ export const run = Effect.fn("terminalOverload.run")(function* (
     Object.fromEntries(subscribers.map((name) => [name, traces[name].read()]));
   const rssStart = process.memoryUsage.rss();
   const cpuStart = process.cpuUsage();
-  const timer = monitorEventLoopDelay({ resolution: 10 });
+  const timer = NodePerfHooks.monitorEventLoopDelay({ resolution: 10 });
   const started = performance.now();
   let rssPeak = rssStart;
   const sample = () => {
@@ -344,6 +359,7 @@ export const run = Effect.fn("terminalOverload.run")(function* (
   yield* Effect.acquireRelease(
     Effect.sync(() => {
       timer.enable();
+      // @effect-diagnostics-next-line globalTimersInEffect:off -- Keep sampling the host even when publication stalls.
       return setInterval(sample, 1000);
     }),
     (interval) =>
@@ -367,6 +383,8 @@ export const run = Effect.fn("terminalOverload.run")(function* (
           Effect.ensuring(
             Effect.sync(() => {
               gate = undefined;
+              releasedAt = performance.now();
+              if (pending === 0) drainMs = 0;
               resolve();
             }),
           ),
@@ -400,16 +418,17 @@ export const run = Effect.fn("terminalOverload.run")(function* (
   return {
     node: process.version,
     host: {
-      platform: process.platform,
-      release: release(),
-      cpu: cpus()[0]?.model,
-      parallelism: availableParallelism(),
+      platform,
+      release: NodeOS.release(),
+      cpu: NodeOS.cpus()[0]?.model,
+      parallelism: NodeOS.availableParallelism(),
     },
     config: {
       rateMiB: rate,
       seconds,
       stallMs,
       fixture: "fixture-25",
+      baselineRef,
       transport: "loopback WebSocket, JSON, no compression",
     },
     wallMs,
@@ -421,6 +440,7 @@ export const run = Effect.fn("terminalOverload.run")(function* (
     eventLoopMaxMs: timer.max / 1e6,
     processPendingPeak: pendingPeak,
     processPendingEnd: pending,
+    drainMs,
     seen,
     published,
     sideSamples: latencies.length,
@@ -478,8 +498,11 @@ const command = Command.make(
 
 if (import.meta.main) {
   Command.run(command, { version: "1.0.0" }).pipe(
-    Effect.provide(Layer.merge(ProcessRunner.layer, NodePtyAdapter.layer)),
-    Effect.provide(NodeServices.layer),
+    Effect.provide(
+      Layer.merge(ProcessRunner.layer, NodePtyAdapter.layer).pipe(
+        Layer.provideMerge(NodeServices.layer),
+      ),
+    ),
     NodeRuntime.runMain,
   );
 }
