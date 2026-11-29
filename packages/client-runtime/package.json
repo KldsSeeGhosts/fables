@@ -395,6 +395,10 @@
       "types": "./src/state/captainPalette.ts",
       "default": "./src/state/captainPalette.ts"
     },
+    "./state/fleet-ownership": {
+      "types": "./src/state/fleetOwnership.ts",
+      "default": "./src/state/fleetOwnership.ts"
+    },
     "./state/captain-creatures": {
       "types": "./src/state/captainCreatures.ts",
       "default": "./src/state/captainCreatures.ts"

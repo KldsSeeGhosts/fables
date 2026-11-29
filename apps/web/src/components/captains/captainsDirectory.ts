@@ -1,7 +1,9 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { AuthOrchestrationReadScope, type Captain, type EnvironmentId } from "@t3tools/contracts";
 import { selectFleetChorus, type FleetChorusView } from "@t3tools/client-runtime/state/captains";
-import { AsyncResult } from "effect/reactivity";
+import type { FleetEnvironmentSnapshot } from "@t3tools/client-runtime/state/fleet-ownership";
+import * as Equal from "effect/Equal";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { useContext } from "react";
 
 import { useThreadShells } from "../../state/entities";
@@ -13,6 +15,22 @@ import { useEnvironmentsWithScope } from "../../state/session";
 const captainResults = environmentAtomList("captain-shelf:environments", (environmentId) =>
   serverEnvironment.captainsLive({ environmentId, input: {} }),
 );
+const fleetOwnershipResults = environmentAtomList("fleet-ownership:environments", (environmentId) =>
+  Atom.map(serverEnvironment.captainsLive({ environmentId, input: {} }), (result) => {
+    const snapshot = AsyncResult.getOrElse(result, () => null);
+    return snapshot === null
+      ? null
+      : {
+          captains: snapshot.captains.map(({ id, name, kind, archivedAt }) => ({
+            id,
+            name,
+            kind,
+            archivedAt,
+          })),
+          fleetProjects: snapshot.fleetProjects,
+        };
+  }).pipe(Atom.withEquality(Equal.equals)),
+);
 const createPermissions = environmentAtomList("captain-shelf:create", (environmentId) =>
   serverEnvironment.createCaptain.permissionAtom(environmentId),
 );
@@ -20,8 +38,7 @@ const fleetChorusResults = environmentAtomList("captain-shelf:fleet-chorus", (en
   serverEnvironment.fleetChorusLive({ environmentId, input: {} }),
 );
 
-/** Connected environments that can list Captains, with each one's live Captain list. */
-export function useCaptainEnvironments() {
+function useReadableCaptainEnvironments() {
   const { environments } = useEnvironments();
   const readable = useEnvironmentsWithScope(environments, AuthOrchestrationReadScope);
   const supporting = environments.filter(
@@ -29,8 +46,25 @@ export function useCaptainEnvironments() {
       readable.has(environmentId) && serverConfig?.environment.capabilities.captains === true,
   );
   const key = environmentIdsKey(supporting.map(({ environmentId }) => environmentId));
+  return { supporting, key };
+}
+
+/** Connected environments that can list Captains, with each one's live Captain list. */
+export function useCaptainEnvironments() {
+  const { supporting, key } = useReadableCaptainEnvironments();
   const results = useAtomValue(captainResults(key));
   return { supporting, key, results };
+}
+
+/** Each readable environment's live Captain snapshot, which carries its fleet projects. */
+export function useFleetSnapshots(): ReadonlyArray<FleetEnvironmentSnapshot> {
+  const { supporting, key } = useReadableCaptainEnvironments();
+  const results = useAtomValue(fleetOwnershipResults(key));
+  return supporting.map(({ environmentId, label }, index) => ({
+    environmentId,
+    label,
+    snapshot: results[index],
+  }));
 }
 
 /** The one fleet Chorus projection, chosen from the connected servers that understand it. */

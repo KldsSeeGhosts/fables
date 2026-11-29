@@ -21,7 +21,11 @@ import {
   type NativeStackTypeBag,
 } from "@react-navigation/native-stack";
 import { use, useCallback, useRef, useState, type ComponentProps } from "react";
-import { WorkspaceSlotOptionsContext, slotScreenOptions } from "./v5-workspace-context";
+import {
+  WorkspaceSlotOptionsContext,
+  slotScreenOptions,
+  useReleaseWorkspaceSlotOptions,
+} from "./v5-workspace-context";
 import { StyleSheet, View } from "react-native";
 import { Stack } from "react-native-screens";
 import { NativeScrollEdgeEffectsContext } from "./NativeScrollViewMarker";
@@ -32,6 +36,7 @@ import {
   isPresentedRoute,
   nativeStackPopAction,
   partitionStackPresentations,
+  discardDetachedStackScreen,
   reconcileStackScreens,
 } from "./workspace-stack-projection";
 
@@ -109,6 +114,7 @@ export function V5CardStackView(
       observedDescriptors: props.descriptors,
     });
   }
+  useReleaseWorkspaceSlotOptions(slot, screens.routes);
   // Retain the real descriptor through dismissal; placeholders reject setOptions and dispatch.
   const nativeDismiss = useCallback(
     (key: string) => {
@@ -141,17 +147,11 @@ export function V5CardStackView(
     [props.navigation, setNativePopSource, setScreens],
   );
   const removeDismissed = (key: string) => {
-    if (!props.navigation.getState().routes.some((route) => route.key === key)) {
-      setScreens((current) => {
-        const descriptors = { ...current.descriptors };
-        delete descriptors[key];
-        return {
-          ...current,
-          routes: current.routes.filter((route) => route.key !== key),
-          descriptors,
-        };
-      });
-    }
+    const active = props.navigation.getState().routes;
+    setScreens((current) => {
+      const remaining = discardDetachedStackScreen(current, active, key);
+      return remaining ? { ...current, ...remaining } : current;
+    });
   };
   return (
     <View className="flex-1 bg-screen">

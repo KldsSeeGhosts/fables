@@ -33,6 +33,7 @@ export function useInspectorBarSlot() {
     () => ({
       byRoute: NO_ROUTES,
       set: (_routeKey: string, options: object) => store.set(options),
+      release: () => undefined,
     }),
     [store],
   );

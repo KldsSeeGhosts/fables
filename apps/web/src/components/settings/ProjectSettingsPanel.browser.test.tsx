@@ -120,11 +120,11 @@ vi.mock(import("../ui/toast"), async (original) => {
 // These sections have separate data sources and their own tests.
 vi.mock(import("./ProjectDefaultsSettings"), async (original) => ({
   ...(await original()),
-  ProjectDefaultsSettings: (() => null) as never,
+  ProjectDefaultsSettings: () => <section id="project-defaults" />,
 }));
 vi.mock(import("./ProjectActionsSettings"), async (original) => ({
   ...(await original()),
-  ProjectActionsSettings: (() => null) as never,
+  ProjectActionsSettings: () => <section id="project-actions" />,
 }));
 
 vi.mock(import("../files/projectFilesQueryState"), async (original) => ({
@@ -338,6 +338,14 @@ async function expectProjectAccessDeniedToast(title: string) {
 }
 
 describe("project organization", () => {
+  it("mounts each project settings section only once", async () => {
+    setup();
+    await using screen = await mountPanel();
+    for (const id of ["project-defaults", "project-actions", "project-repositories"]) {
+      expect(screen.container.querySelectorAll(`[id="${id}"]`)).toHaveLength(1);
+    }
+  });
+
   it("archives the checkout on every machine while one machine is picked", async () => {
     setup();
     await using _screen = await mountPanel({ machine: primaryId });

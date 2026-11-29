@@ -91,7 +91,18 @@ function RetainedWorkspaceTab(props: {
     setOptionsByRoute((current) =>
       new Map(current).set(routeKey, { ...current.get(routeKey), ...options }),
     );
-  const slotOptions = { byRoute: optionsByRoute, set: setRouteOptions };
+  const releaseRouteOptions = (routeKey: string) =>
+    setOptionsByRoute((current) => {
+      if (!current.has(routeKey)) return current;
+      const next = new Map(current);
+      next.delete(routeKey);
+      return next;
+    });
+  const slotOptions = {
+    byRoute: optionsByRoute,
+    set: setRouteOptions,
+    release: releaseRouteOptions,
+  };
   const mounted = content !== null && !content.headerOnly;
   const headerOnly = content?.headerOnly === true;
   const { slot, setMountedSlots, setPrewarmRequests } = props;
