@@ -5,4 +5,6 @@ progress
 - installed dependencies with vp i
 - DesktopBackendManager.test.ts passes on the resume branch: 22/22
 - DesktopBackendConfiguration.test.ts passes on the resume branch: 21/21
-- next: prove the regression fails with the e775e6556f manager, assess the preview-only fault hook, and build one preview package
+- baseline proof: on detached e775e6556f with the regression test applied, the focused test failed with actual {desired:false,retry:false,attempt:0}
+- fixed proof: the same focused test passes on ksg/audit-14-resume
+- next: assess the preview-only fault hook, refine it only where needed, and build one preview package
