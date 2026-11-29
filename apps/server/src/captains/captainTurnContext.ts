@@ -9,6 +9,7 @@ import {
   type OrchestrationV2LinkedSender,
   type ThreadId,
 } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -215,17 +216,35 @@ type ChorusRouteUpdate = Effect.Success<
   ReturnType<CaptainStore.CaptainStore["Service"]["listChorusRouteUpdates"]>
 >[number];
 
-const formatChorusRouteUpdates = (updates: ReadonlyArray<ChorusRouteUpdate>) =>
+const formatChorusRouteUpdates = (updates: ReadonlyArray<ChorusRouteUpdate>, now: DateTime.Utc) =>
   updates.length === 0
     ? ""
     : `Routed since your last turn:
 ${updates
   .map((update) => {
+    const name = prefix(update.duetName ?? "Unavailable Duet", 80);
+    if (update.threadId === null) {
+      const status = update.attempted === 0 ? "pending delivery" : "delivery confirmation pending";
+      return `- ${name} on ${update.environmentId}: ${status} since ${update.sentAt}.`;
+    }
+    const age =
+      update.lastConfirmedAt === null
+        ? null
+        : Math.max(
+            0,
+            Math.floor((DateTime.toEpochMillis(now) - Date.parse(update.lastConfirmedAt)) / 1000),
+          );
+    const status =
+      age === null
+        ? update.status
+        : update.statusUnavailable === 1
+          ? `status unavailable, last confirmed ${update.status} ${age}s ago`
+          : `last confirmed ${update.status} ${age}s ago`;
     const summary =
       update.result === null || update.result.trim() === ""
         ? ""
         : ` ${firstParagraph(update.result)}`;
-    return `- ${prefix(update.duetName ?? "Unavailable Duet", 80)} [${update.runId}]: ${update.status}.${summary} Read the Duet thread with t3_thread_read(threadId: "${update.threadId}"${update.remote === 1 ? `, environmentId: "${update.environmentId}"` : ""}).`;
+    return `- ${name} [${update.runId}]: ${status}.${summary} Read the Duet thread with t3_thread_read(threadId: "${update.threadId}"${update.remote === 1 ? `, environmentId: "${update.environmentId}"` : ""}).`;
   })
   .join("\n")}`;
 
@@ -379,12 +398,22 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
     function* (updates: ReadonlyArray<ChorusRouteUpdate>) {
       if (Option.isNone(store) || updates.length === 0) return;
       yield* store.value.markChorusRoutesDelivered(
-        updates.map(({ messageId, environmentId, remote, status, terminal }) => ({
-          messageId,
-          ...(remote === 1 ? { remoteEnvironmentId: environmentId } : {}),
-          status,
-          terminal: terminal === 1,
-        })),
+        updates.flatMap<
+          Parameters<CaptainStore.CaptainStore["Service"]["markChorusRoutesDelivered"]>[0][number]
+        >((update) => {
+          const { requestId, revision, messageId, environmentId, remote, status, terminal } =
+            update;
+          if (requestId !== null && revision !== null) return [{ requestId, revision }];
+          if (messageId === null) return [];
+          return [
+            {
+              messageId,
+              ...(remote === 1 ? { remoteEnvironmentId: environmentId } : {}),
+              status,
+              terminal: terminal === 1,
+            },
+          ];
+        }),
       );
     },
     Effect.catch((cause) =>
@@ -550,7 +579,7 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
             ? longTermMemoryBlock
             : "",
           formatCaptainReports(reports, threadId),
-          formatChorusRouteUpdates(chorusRouteUpdates),
+          formatChorusRouteUpdates(chorusRouteUpdates, yield* DateTime.now),
           routedByChorus,
           delivery === undefined
             ? ""

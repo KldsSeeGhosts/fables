@@ -464,6 +464,13 @@ it.effect("allows cross-Duet reads on a read-only linked Chorus session", () =>
     });
     expect(write.isError).toBe(true);
     expect(JSON.stringify(write.content)).toContain("approved for read-only access");
+    const hiddenWrite = yield* callAs(mcp, forwarded)("chorus_route_deliver", {
+      duetId: captain.id,
+      message: "write",
+      requestId: "a8b81a49-13d5-43a2-8f98-174b449aa3c7",
+    });
+    expect(hiddenWrite.isError).toBe(true);
+    expect(JSON.stringify(hiddenWrite.content)).toContain("approved for read-only access");
     const ownDocument = yield* Effect.result(
       callAs(mcp, forwarded)("captain_document_write", {
         name: "NOTES.md",
@@ -527,14 +534,64 @@ it.effect("repeats a remote send under the same identity after losing the accept
     const first = yield* call("duet_send", input);
     const repeated = yield* call("duet_send", input);
     expect(requests.size).toBe(1);
+    const { requestId } = first.structuredContent as { requestId: string };
     expect(first.structuredContent).toMatchObject({
       deliveryState: "confirmation_pending",
       requestId: expect.any(String),
     });
     expect(repeated.structuredContent).toMatchObject({
       deliveryState: "accepted",
-      requestId: (first.structuredContent as { requestId: string }).requestId,
+      requestId,
       messageId: "message:accepted",
+    });
+    const aliased = yield* call("duet_send", { ...input, clientRequestId: requestId });
+    expect(aliased.structuredContent).toEqual(repeated.structuredContent);
+    const conflict = yield* call("duet_send", {
+      ...input,
+      message: "Different assignment",
+      clientRequestId: requestId,
+    });
+    expect(conflict.isError).toBe(true);
+    expect(JSON.stringify(conflict.content)).toContain("different arguments");
+    expect(attempt).toBe(2);
+  }).pipe(Effect.scoped, Effect.provide(layers())),
+);
+
+it.effect("reports an older Chorus peer without falling back to a legacy send", () =>
+  Effect.gen(function* () {
+    const store = yield* CaptainStore.CaptainStore;
+    const mcp = yield* McpServer.McpServer;
+    yield* store.save(chorus);
+    const oldCall = fleetState.call;
+    const tools: Array<string> = [];
+    yield* Effect.acquireRelease(
+      Effect.sync(() => {
+        fleetState.call = (call) => {
+          const [, tool] = call as [unknown, { name: string }];
+          tools.push(tool.name);
+          return Effect.fail(
+            new OrchestratorMcpFailure({
+              code: "invalid_request",
+              message: `Tool '${tool.name}' not found`,
+            }),
+          );
+        };
+      }),
+      () =>
+        Effect.sync(() => {
+          fleetState.call = oldCall;
+        }),
+    );
+    const result = yield* callAs(mcp, createCaller(chorus.primaryThreadId))("duet_send", {
+      duetId: captain.id,
+      environmentId: remoteEnvironmentId,
+      message: "Fix the checkout test.",
+    });
+    expect(tools).toEqual(["chorus_route_deliver"]);
+    expect(result.structuredContent).toMatchObject({
+      deliveryState: "confirmation_pending",
+      requestId: expect.any(String),
+      note: expect.stringContaining("Upgrade the linked machine"),
     });
   }).pipe(Effect.scoped, Effect.provide(layers())),
 );

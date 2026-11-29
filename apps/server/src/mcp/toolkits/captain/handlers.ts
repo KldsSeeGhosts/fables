@@ -9,12 +9,15 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
 import * as CaptainBriefService from "../../../captains/CaptainBriefService.ts";
 import { captainDigestNewLines } from "../../../captains/captainDigest.ts";
 import * as CaptainHonchoMemory from "../../../captains/CaptainHonchoMemory.ts";
 import * as CaptainStore from "../../../captains/CaptainStore.ts";
+import { incomingRouteKey } from "../../../captains/chorusRouteProtocol.ts";
+import * as RemoteChorusRoutes from "../../../captains/remoteChorusRoutes.ts";
 import * as ServerEnvironment from "../../../environment/ServerEnvironment.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
@@ -105,6 +108,7 @@ export const layer = McpToolAccess.toLayer(
     const briefs = yield* Effect.serviceOption(CaptainBriefService.CaptainBriefService);
     const honcho = yield* Effect.serviceOption(CaptainHonchoMemory.CaptainHonchoMemory);
     const random = yield* SecureRandom.SecureRandom;
+    const crypto = yield* Digest.Digest;
     const projects = yield* ProjectService.ProjectService;
     const environment = yield* ServerEnvironment.ServerEnvironment;
     const forwarding = yield* Effect.serviceOption(PeerForwarding.PeerForwarding);
@@ -555,42 +559,21 @@ export const layer = McpToolAccess.toLayer(
               return yield* chorusDenied();
             }
             if (Option.isNone(forwarding)) return yield* duetStateUnavailable();
-            const peer = forwarding.value;
-            return yield* Effect.uninterruptibleMask((restore) =>
-              Effect.gen(function* () {
-                const sent = yield* restore(
-                  peer
-                    .call(scope, CaptainToolkit.tools.duet_send, target, {
-                      ...input,
-                      environmentId: target,
-                    })
-                    .pipe(
-                      Effect.timeout(FLEET_PEER_TIMEOUT),
-                      Effect.mapError((error) =>
-                        isMcpFailure(error)
-                          ? error
-                          : new OrchestratorMcpFailure({
-                              code: "orchestration_error",
-                              message: "The linked machine did not confirm the route in time.",
-                            }),
-                      ),
-                    ),
-                );
-                if (sent.environmentId !== target || sent.duetId !== input.duetId) {
-                  return yield* new OrchestratorMcpFailure({
-                    code: "orchestration_error",
-                    message: "The linked machine returned a receipt for a different destination.",
-                  });
-                }
-                yield* store
-                  .recordRemoteChorusRoute(captain.id, {
-                    ...sent,
-                    duetName: sent.duetName ?? sent.duetId,
-                  })
-                  .pipe(Effect.mapError(failed));
-                return sent;
-              }),
+            return yield* RemoteChorusRoutes.send(scope, captain, target, input).pipe(
+              Effect.provideService(CaptainStore.CaptainStore, store),
+              Effect.provideService(PeerForwarding.PeerForwarding, forwarding.value),
+              Effect.provideService(Digest.Digest, crypto),
+              Effect.provideService(SecureRandom.SecureRandom, random),
             );
+          }),
+      ),
+      chorus_route_deliver: McpToolAccess.writesThreads(
+        () => [],
+        ({ requestId, ...input }) =>
+          Effect.gen(function* () {
+            const scope = yield* McpInvocationContext.McpInvocationContext;
+            const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+            return yield* service.sendToDuet(scope, { ...input, remoteRequestId: requestId });
           }),
       ),
       chorus_active: McpToolAccess.reads(() =>
@@ -628,13 +611,27 @@ export const layer = McpToolAccess.toLayer(
           return yield* briefs.value.readLocalChorusMachineActivity().pipe(Effect.mapError(failed));
         }),
       ),
+      chorus_route_receipt: McpToolAccess.reads(({ requestId }) =>
+        Effect.gen(function* () {
+          const scope = yield* McpInvocationContext.McpInvocationContext;
+          const sender = McpInvocationContext.forwardedChorus(scope);
+          if (sender === undefined) return yield* chorusDenied();
+          if (Option.isNone(store)) return yield* duetStateUnavailable();
+          const route = yield* store.value
+            .readIncomingChorusRoute({
+              deliveryKey: yield* incomingRouteKey(crypto, sender, requestId),
+            })
+            .pipe(Effect.mapError(failed));
+          return { route };
+        }),
+      ),
       chorus_route_status: McpToolAccess.reads(({ messageId }) =>
         Effect.gen(function* () {
           const { client } = yield* McpInvocationContext.McpInvocationContext;
           if (client?.linked !== true) return yield* chorusDenied();
           if (Option.isNone(store)) return yield* duetStateUnavailable();
           const route = yield* store.value
-            .readIncomingChorusRoute(client.sessionId, messageId)
+            .readIncomingChorusRoute({ senderSessionId: client.sessionId, messageId })
             .pipe(Effect.mapError(failed));
           return { route };
         }),

@@ -47,6 +47,16 @@ side lists and revokes it in Sharing & access like any other session, and owns i
   predates coverage checks rejects it.
 - **Namespace idempotency keys.** All callers on the linking side share one session on the receiving
   side, so idempotency keys must be hashed with the caller's namespace before forwarding.
+- **Remote Chorus delivery survives conversation and link changes.** The sender saves a random ID
+  under its Chorus profile before sending. Exact unkeyed requests share an identity. A fresh
+  `clientRequestId` starts a separate request, and reusing an ID with different arguments is refused.
+  The peer commits the receipt with the command and its execution intent. The sender's background
+  check only reads receipts. A retry that could still start work goes through the current
+  conversation, link, and mode checks. A replacement link can recover the receipt with the original
+  opaque ID and sending Chorus identity. The sender retains identity for the life of the Chorus
+  profile, and the receiver retains it with its database receipts. A new sender requires the peer's
+  durable delivery tool. Existing legacy sends and session-scoped status reads still work on
+  upgraded receivers.
 - **Clients read linked threads as standard thread streams.**
   [`PeerThreadRelay`](../../apps/server/src/peer/PeerThreadRelay.ts) proxies the same stream format
   read-only so there is no second transcript schema to maintain.
