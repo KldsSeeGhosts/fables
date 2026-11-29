@@ -797,6 +797,8 @@ export const OrchestrationV2ThreadLaunchWorkspaceStrategy = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("worktree"),
     baseRef: GitRefName,
+    /** The branch `baseRef` was read from, for matching sibling repositories. */
+    baseBranch: Schema.optional(GitRefName),
     branch: Schema.optional(GitRefName),
     startFromOrigin: Schema.optional(Schema.Boolean),
     repositories: Schema.optional(

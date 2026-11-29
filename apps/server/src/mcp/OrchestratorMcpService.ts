@@ -73,6 +73,7 @@ import {
   SECRET_REQUEST_UNSAVED_NOTE,
 } from "@t3tools/contracts";
 import { getProviderOptionCurrentValue, withLegacyUltracodeEffort } from "@t3tools/shared/model";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
@@ -136,6 +137,8 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as ProcessRunner from "../processRunner.ts";
 import {
   forwardedChorus,
   clientModeCeiling,
@@ -1422,6 +1425,8 @@ const make = Effect.gen(function* () {
   const taskFolders = yield* TaskFolders.TaskFolders;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const remoteDelegation = yield* RemoteDelegation.RemoteDelegation;
+  const serverEnvironment = yield* Effect.serviceOption(ServerEnvironment.ServerEnvironment);
+  const processRunner = yield* Effect.serviceOption(ProcessRunner.ProcessRunner);
 
   const requireProject = (projectId: ProjectId) =>
     projects.getById(projectId).pipe(
@@ -1514,9 +1519,142 @@ const make = Effect.gen(function* () {
             Effect.map((resolved) => resolved.commitSha === base.commitSha),
             Effect.orElseSucceed(() => false),
           ));
-      return { ...strategy, baseRef: branchAtBase ? parentBranch : base.commitSha };
+      return {
+        ...strategy,
+        baseRef: base.commitSha,
+        ...(branchAtBase ? { baseBranch: parentBranch } : {}),
+      };
     },
   );
+
+  const localPlatformOs = (platform: NodeJS.Platform) => {
+    switch (platform) {
+      case "darwin":
+        return "darwin" as const;
+      case "linux":
+        return "linux" as const;
+      case "win32":
+        return "windows" as const;
+      default:
+        return "unknown" as const;
+    }
+  };
+  const localPlatformArch = (architecture: NodeJS.Architecture) => {
+    switch (architecture) {
+      case "arm64":
+        return "arm64" as const;
+      case "x64":
+        return "x64" as const;
+      default:
+        return "other" as const;
+    }
+  };
+
+  /** Verifies a concrete local target before dispatch; an unverifiable requirement blocks the launch. */
+  const verifyLocalExecution = Effect.fn("OrchestratorMcpService.verifyLocalExecution")(function* (
+    environmentId: EnvironmentId,
+    project: Project,
+    target: ResolvedTarget,
+    required: NonNullable<OrchestratorMcpDelegateTaskInput["target"]>["requiredCapabilities"],
+  ): Effect.fn.Return<void, OrchestratorMcpFailure> {
+    if (required === undefined) return;
+    const descriptor = Option.isSome(serverEnvironment)
+      ? yield* serverEnvironment.value.getDescriptor.pipe(Effect.orElseSucceed(() => undefined))
+      : undefined;
+    const platform = descriptor?.platform ?? {
+      os: localPlatformOs(yield* HostProcess.Platform),
+      arch: localPlatformArch(yield* HostProcess.Architecture),
+    };
+    const mismatches: string[] = [];
+    if (required.os !== undefined && platform.os !== required.os)
+      mismatches.push(`os ${platform.os}, not ${required.os}`);
+    if (required.arch !== undefined && platform.arch !== required.arch)
+      mismatches.push(`architecture ${platform.arch}, not ${required.arch}`);
+    if (required.machine !== undefined && platform.machine !== required.machine)
+      mismatches.push(
+        platform.machine === undefined
+          ? `machine unverified, not ${required.machine}`
+          : `machine ${platform.machine}, not ${required.machine}`,
+      );
+    if (required.wsl !== undefined && platform.wsl !== required.wsl)
+      mismatches.push(
+        platform.wsl === undefined
+          ? "WSL status unverified"
+          : platform.wsl
+            ? "WSL, not a native Linux environment"
+            : "not WSL",
+      );
+    if (
+      required.providerInstanceId !== undefined &&
+      target.modelSelection.instanceId !== required.providerInstanceId
+    )
+      mismatches.push(
+        `provider instance ${target.modelSelection.instanceId}, not ${required.providerInstanceId}`,
+      );
+    if (required.model !== undefined && target.modelSelection.model !== required.model)
+      mismatches.push(`model ${target.modelSelection.model}, not ${required.model}`);
+    if (required.baseRevision !== undefined) {
+      const hasBaseRevision = yield* gitDriver
+        .resolveCommit({ cwd: project.workspaceRoot, revision: required.baseRevision })
+        .pipe(
+          Effect.as(true),
+          Effect.orElseSucceed(() => false),
+        );
+      if (!hasBaseRevision) {
+        mismatches.push(
+          `project "${project.title}" (${project.workspaceRoot}) does not contain base revision ${required.baseRevision}`,
+        );
+      }
+    }
+    if (required.fleetProjectId !== undefined) {
+      const fleetProject = Option.isSome(captainStore)
+        ? yield* captainStore.value.reconcileFleetProjects(environmentId).pipe(
+            Effect.andThen(captainStore.value.listFleetProjects(environmentId, project.id)),
+            Effect.map((projects) => projects[0]),
+            Effect.orElseSucceed(() => undefined),
+          )
+        : undefined;
+      if (fleetProject?.fleetProjectId !== required.fleetProjectId) {
+        mismatches.push(
+          fleetProject === undefined
+            ? `fleet project ${required.fleetProjectId} is not verified for project "${project.title}"`
+            : `fleet project ${fleetProject.fleetProjectId}, not ${required.fleetProjectId}`,
+        );
+      }
+    }
+    if (required.iosSimulatorSdk === true) {
+      const sdk =
+        platform.os === "darwin" && Option.isSome(processRunner)
+          ? yield* processRunner.value
+              .run({
+                command: "xcrun",
+                args: ["--sdk", "iphonesimulator", "--show-sdk-version"],
+                timeout: "3 seconds",
+                maxOutputBytes: 1024,
+              })
+              .pipe(
+                Effect.map((result) => {
+                  const version = result.stdout.trim();
+                  return result.code === 0 && /^\d+(?:\.\d+)*$/u.test(version) ? version : null;
+                }),
+                Effect.orElseSucceed(() => null),
+              )
+          : null;
+      if (sdk === null) {
+        mismatches.push(
+          platform.os === "darwin"
+            ? "iOS Simulator SDK not verified"
+            : `iOS Simulator SDK requires macOS, not ${platform.os}`,
+        );
+      }
+    }
+    if (mismatches.length > 0) {
+      return yield* failure(
+        "provider_unavailable",
+        `This environment cannot run this task: ${mismatches.join("; ")}. Choose a matching host, provider instance, model, or base revision explicitly; no substitute was used.`,
+      );
+    }
+  });
 
   const projectDefaultModelSelection = Effect.fn(
     "OrchestratorMcpService.projectDefaultModelSelection",
@@ -3167,12 +3305,6 @@ const make = Effect.gen(function* () {
         input.target === undefined
           ? undefined
           : PeerForwarding.remoteTarget(callerScope, input.target.environmentId);
-      if (input.target?.requiredCapabilities !== undefined && environmentId === undefined) {
-        return yield* failure(
-          "invalid_request",
-          "Verified execution requirements need an explicit linked environmentId. No child was created.",
-        );
-      }
       const callerThreadId = callerScope.thread?.threadId;
       const callerCaptainStore =
         callerThreadId !== undefined && isCaptainThreadId(callerThreadId)
@@ -3297,10 +3429,19 @@ const make = Effect.gen(function* () {
         parent.thread.interactionMode,
         input.interactionMode,
       );
+      const localTargetProject = targetProject ?? (yield* requireProject(delegatedProjectId));
+      if (!isRetryOfAcceptedDelegation) {
+        yield* verifyLocalExecution(
+          scope.environmentId,
+          localTargetProject,
+          target,
+          input.target?.requiredCapabilities,
+        );
+      }
       const workspaceStrategy =
         input.isolation === "worktree" && !isRetryOfAcceptedDelegation
           ? yield* delegatedWorktreeStrategy(
-              targetProject ?? (yield* requireProject(delegatedProjectId)),
+              localTargetProject,
               targetParent.thread.worktreePath,
               targetParent.thread.branch,
               input.repositories,

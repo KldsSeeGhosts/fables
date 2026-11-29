@@ -130,7 +130,7 @@ export const OrchestratorMcpTarget = Schema.Struct({
   requiredCapabilities: Schema.optional(
     FleetProjectCapabilityRequirement.annotate({
       description:
-        "Checks the chosen linked target before launch. Specify OS, architecture, WSL status, iOS Simulator SDK, base commit, access, provider, model, or fleet project as needed. No substitute is selected.",
+        "Checks the chosen local or linked target before launch. Specify OS, architecture, WSL status, iOS Simulator SDK, base commit, access, provider, model, or fleet project as needed. No substitute is selected.",
     }),
   ),
 });

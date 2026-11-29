@@ -33,6 +33,7 @@ import {
 } from "@t3tools/contracts";
 import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
 import { formatThreadLink, hostedThreadLink } from "@t3tools/shared/threadLinks";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -3476,6 +3477,7 @@ describe("OrchestratorMcpService provider resolution", () => {
       readonly select?: boolean;
       /** Also names the project's own repository, which a Git project always checks out. */
       readonly nameProjectRoot?: boolean;
+      readonly verifyRefusals?: boolean;
     }) {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -3647,6 +3649,36 @@ describe("OrchestratorMcpService provider resolution", () => {
             ? {}
             : { repositories: selectedPath === undefined ? [] : [{ path: selectedPath }] }),
         });
+        if (input.verifyRefusals === true) {
+          const accepted = yield* Ref.get(request);
+          const otherInstance = ProviderInstanceId.make("codex-other");
+          const hostPlatform = yield* HostProcess.Platform;
+          for (const [name, requiredCapabilities, detail] of [
+            [
+              "provider",
+              { providerInstanceId: otherInstance },
+              `provider instance ${codexInstanceId}, not ${otherInstance}`,
+            ],
+            [
+              "toolchain",
+              { os: hostPlatform === "win32" ? ("darwin" as const) : ("windows" as const) },
+              "os ",
+            ],
+            ["base revision", { baseRevision: "f".repeat(40) }, "does not contain base revision"],
+          ] as const) {
+            const error = yield* service
+              .delegateTask(scope, {
+                ...options,
+                target: { requiredCapabilities },
+                clientRequestId: `verified-${name}`,
+              })
+              .pipe(Effect.flip);
+            assert.equal(error.code, "provider_unavailable", name);
+            assert.include(error.message, detail, name);
+            assert.include(error.message, "no substitute was used", name);
+            assert.strictEqual(yield* Ref.get(request), accepted, `${name} dispatched work`);
+          }
+        }
       }).pipe(Effect.provide(OrchestratorMcpService.layer.pipe(Layer.provide(dependencies))));
     });
 
@@ -3673,6 +3705,7 @@ describe("OrchestratorMcpService provider resolution", () => {
         projectIsRepository: true,
         trackedCount: 0,
         parentInWorktree: true,
+        verifyRefusals: true,
       },
       {
         name: "a Git project named as its own repository",
