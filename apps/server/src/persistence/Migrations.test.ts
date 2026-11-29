@@ -59,36 +59,47 @@ describe("runMigrations", () => {
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
-  it.effect("applies only Chorus delivery migration 130 after shipped migration 128", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      yield* runMigrations({ toMigrationInclusive: 128 });
-      const shipped = yield* history;
-      assert.deepEqual(shipped.at(-1), [128, "PeerLinkChorusHome"]);
-      yield* sql`
+  it.effect(
+    "upgrades a shipped database through Chorus delivery and the active-workspace index",
+    () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* runMigrations({ toMigrationInclusive: 128 });
+        const shipped = yield* history;
+        assert.deepEqual(shipped.at(-1), [128, "PeerLinkChorusHome"]);
+        yield* sql`
         INSERT INTO chorus_incoming_routes
           (receipt_message_id, sender_session_id, message_id, run_id, thread_id)
         VALUES ('legacy-receipt', 'legacy-link', 'legacy-message', 'legacy-run', 'legacy-thread')
       `;
 
-      assert.deepEqual(yield* runMigrations({ toMigrationInclusive: 130 }), [
-        [130, "ChorusDeliveryIntents"],
-      ]);
-      assert.deepEqual(yield* history, [...shipped, [130, "ChorusDeliveryIntents"]]);
-      assert.deepEqual(yield* sql`SELECT * FROM chorus_incoming_routes`, [
-        {
-          receipt_message_id: "legacy-receipt",
-          sender_session_id: "legacy-link",
-          message_id: "legacy-message",
-          run_id: "legacy-run",
-          thread_id: "legacy-thread",
-          settled_run_id: null,
-          delivery_key: null,
-        },
-      ]);
-      assert.deepEqual(yield* sql`SELECT * FROM chorus_delivery_intents`, []);
-      assert.deepEqual(yield* runMigrations(), []);
-    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+        assert.deepEqual(yield* runMigrations({ toMigrationInclusive: 130 }), [
+          [130, "ChorusDeliveryIntents"],
+        ]);
+        assert.deepEqual(yield* history, [...shipped, [130, "ChorusDeliveryIntents"]]);
+        assert.deepEqual(yield* sql`SELECT * FROM chorus_incoming_routes`, [
+          {
+            receipt_message_id: "legacy-receipt",
+            sender_session_id: "legacy-link",
+            message_id: "legacy-message",
+            run_id: "legacy-run",
+            thread_id: "legacy-thread",
+            settled_run_id: null,
+            delivery_key: null,
+          },
+        ]);
+        assert.deepEqual(yield* sql`SELECT * FROM chorus_delivery_intents`, []);
+        assert.deepEqual(yield* runMigrations(), [[131, "ActiveWorkspaceRunIndex"]]);
+        assert.deepEqual(yield* history, migrationManifest);
+        assert.deepEqual(
+          yield* sql`
+          SELECT name FROM sqlite_master
+          WHERE type = 'index' AND name = 'orchestration_v2_projection_runs_active_workspace_idx'
+        `,
+          [{ name: "orchestration_v2_projection_runs_active_workspace_idx" }],
+        );
+        assert.deepEqual(yield* runMigrations(), []);
+      }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
   it.effect("refuses to start when another migration took a V2 id", () =>
