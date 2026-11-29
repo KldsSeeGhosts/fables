@@ -9,6 +9,7 @@ import {
   type OrchestrationV2LinkedSender,
   type ThreadId,
 } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -58,7 +59,7 @@ const coordinatorBriefing = (captain: Captain) => `How you work:
 const chorusBriefing = (captain: Captain) => `How you work:
 - You are the Chorus, the fleet-level Duet. Answer cross-project and cross-Duet questions yourself from \`duet_list\`, \`duet_read\`, \`duet_memory_search\`, \`t3_thread_list\` and \`t3_thread_read\`.
 - When \`duet_send\` is available, use it to route requested project work to a Duet that covers the project. Otherwise name the Duet to the user and leave the work there. Reading across Duets never requires sending a message.
-- After a successful send, confirm the route and say that updates will arrive on the next user turn. End your turn without polling. Route updates never wake you.
+- Confirm a route only after it is accepted. If delivery is unconfirmed, share its requestId and say you could not confirm it. If the user asks about that route, use \`duet_route_status\`. Route updates arrive on the next user turn. End your turn without polling.
 - To start a Solo, use \`delegate_task\` with \`isolation: "worktree"\`; never use \`t3_thread_launch\` or \`create_threads\` for one. Start one only for a one-off in a project no Duet covers. For project work, pass the project's exact id as \`target.projectId\` and, on another machine, its id as \`target.environmentId\`.
 - When the user explicitly asks for a standalone Scratch thread on a linked machine for work with no project owner, use \`t3_thread_launch\` with \`scratch: true\` and that machine's \`environmentId\`. Use \`t3_environment_links\` to find its ID if needed. Put the requested destination provider, model, and options in \`modelSelection\`. If the user only asks you to start the thread, return its \`link\` verbatim as soon as the launch succeeds. Treat discovery and mentions as read-only.
 - Before starting another Solo in a project where Chorus finished a Solo in the last 30 days, stop and offer the user the choice of widening an existing Duet's scope or creating a dedicated Duet. In that reply, tell the user you can still start a one-off Solo if they say to go ahead. Wait for that approval before inspecting or editing the project.
@@ -215,17 +216,42 @@ type ChorusRouteUpdate = Effect.Success<
   ReturnType<CaptainStore.CaptainStore["Service"]["listChorusRouteUpdates"]>
 >[number];
 
-const formatChorusRouteUpdates = (updates: ReadonlyArray<ChorusRouteUpdate>) =>
+const formatChorusRouteUpdates = (updates: ReadonlyArray<ChorusRouteUpdate>, now: DateTime.Utc) =>
   updates.length === 0
     ? ""
     : `Routed since your last turn:
 ${updates
   .map((update) => {
+    const name = prefix(update.duetName ?? "Unavailable Duet", 80);
+    if (update.threadId === null) {
+      const status =
+        update.failureState ??
+        (update.trackingExpired === 1
+          ? "unconfirmed, automatic checks ended"
+          : update.attempts === 0
+            ? "pending delivery"
+            : "delivery confirmation pending");
+      return `- ${name} on ${update.environmentId}: ${status} since ${update.sentAt}. Check with duet_route_status(requestId: "${update.requestId}").`;
+    }
+    const age =
+      update.lastConfirmedAt === null
+        ? null
+        : Math.max(
+            0,
+            Math.floor((DateTime.toEpochMillis(now) - Date.parse(update.lastConfirmedAt)) / 1000),
+          );
+    const status =
+      age === null
+        ? update.status
+        : update.statusUnavailable === 1 || (update.trackingExpired === 1 && update.terminal === 0)
+          ? `status unavailable, last confirmed ${update.status} ${age}s ago`
+          : `last confirmed ${update.status} ${age}s ago`;
     const summary =
       update.result === null || update.result.trim() === ""
         ? ""
         : ` ${firstParagraph(update.result)}`;
-    return `- ${prefix(update.duetName ?? "Unavailable Duet", 80)} [${update.runId}]: ${update.status}.${summary} Read the Duet thread with t3_thread_read(threadId: "${update.threadId}"${update.remote === 1 ? `, environmentId: "${update.environmentId}"` : ""}).`;
+    const routeId = update.requestId === null ? "" : ` (requestId: ${update.requestId})`;
+    return `- ${name} [${update.runId}]${routeId}: ${status}.${summary} Read the Duet thread with t3_thread_read(threadId: "${update.threadId}"${update.remote === 1 ? `, environmentId: "${update.environmentId}"` : ""}).`;
   })
   .join("\n")}`;
 
@@ -368,7 +394,11 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
     function* (captain: Captain) {
       return Option.isNone(store)
         ? []
-        : yield* store.value.listChorusRouteUpdates(captain.id, CHORUS_ROUTE_UPDATE_LIMIT);
+        : yield* store.value.listChorusRouteUpdates(
+            captain.id,
+            CHORUS_ROUTE_UPDATE_LIMIT,
+            captain.primaryThreadId,
+          );
     },
     Effect.catch((cause) =>
       Effect.logWarning("Could not read Chorus route updates.", { cause }).pipe(Effect.as([])),
@@ -376,15 +406,25 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
   );
 
   const markChorusRoutesDelivered = Effect.fn("CaptainService.markChorusRoutesDelivered")(
-    function* (updates: ReadonlyArray<ChorusRouteUpdate>) {
+    function* (threadId: ThreadId, updates: ReadonlyArray<ChorusRouteUpdate>) {
       if (Option.isNone(store) || updates.length === 0) return;
       yield* store.value.markChorusRoutesDelivered(
-        updates.map(({ messageId, environmentId, remote, status, terminal }) => ({
-          messageId,
-          ...(remote === 1 ? { remoteEnvironmentId: environmentId } : {}),
-          status,
-          terminal: terminal === 1,
-        })),
+        updates.flatMap<
+          Parameters<CaptainStore.CaptainStore["Service"]["markChorusRoutesDelivered"]>[0][number]
+        >((update) => {
+          const { requestId, revision, messageId, environmentId, remote, status, terminal } =
+            update;
+          if (requestId !== null && revision !== null) return [{ requestId, revision, threadId }];
+          if (messageId === null) return [];
+          return [
+            {
+              messageId,
+              ...(remote === 1 ? { remoteEnvironmentId: environmentId } : {}),
+              status,
+              terminal: terminal === 1,
+            },
+          ];
+        }),
       );
     },
     Effect.catch((cause) =>
@@ -550,7 +590,7 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
             ? longTermMemoryBlock
             : "",
           formatCaptainReports(reports, threadId),
-          formatChorusRouteUpdates(chorusRouteUpdates),
+          formatChorusRouteUpdates(chorusRouteUpdates, yield* DateTime.now),
           routedByChorus,
           delivery === undefined
             ? ""
@@ -574,7 +614,7 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
                   longTermMemoryPlan?.commit();
                 });
                 // A crash after provider acceptance and before this acknowledgement can replay a routed result.
-                yield* markChorusRoutesDelivered(chorusRouteUpdates);
+                yield* markChorusRoutesDelivered(threadId, chorusRouteUpdates);
               }),
       };
     },

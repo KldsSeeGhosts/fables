@@ -10,8 +10,6 @@ import {
   CaptainMemoryId,
   CaptainMemoryText,
   EnvironmentId,
-  OrchestrationV2LinkedSender,
-  OrchestratorMcpThreadSendResult,
   OrchestratorMcpFailure,
   ThreadId,
 } from "@t3tools/contracts";
@@ -27,10 +25,19 @@ import {
   chorusActivityTool,
 } from "../../../captains/chorusFleet.ts";
 import {
-  routeStatusInput,
-  routeStatusResult,
+  ChorusRouteRequestId,
+  DuetRouteStatusResult,
+  DuetSendFields,
+  DuetSendResult,
+  RouteReceiptInput,
+  RouteDeliveryInput,
+  RouteDeliveryResult,
+  RouteStatusInput,
+  RouteStatusResult,
+  routeDeliveryTool,
+  routeReceiptTool,
   routeStatusTool,
-} from "../../../captains/remoteChorusRoutes.ts";
+} from "../../../captains/chorusRouteProtocol.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -148,28 +155,30 @@ export const CaptainToolkit = Toolkit.make(
   Tool.make("duet_send", {
     ...options,
     description:
-      "Route the user's work request to a Duet's current conversation on its machine. Pass environmentId for a linked Duet. For questions, use duet_list or duet_read. Confirm the route with the returned thread link. The result appears the next time the user messages Chorus.",
+      "Route the user's work request to a Duet's current conversation on its machine. Pass environmentId for a linked Duet. For questions, use duet_list or duet_read. Confirm acceptance only when the tool returns a thread link. For confirmation_pending or unconfirmed, give the user the requestId. If the user asks to retry, pass that requestId in place of any clientRequestId, with the original destination, message and mode. For an intentional repeat after a terminal route, omit requestId and use a fresh clientRequestId or omit it. Route updates arrive on the next user turn.",
     parameters: Schema.Struct({
-      duetId: CaptainId,
+      ...DuetSendFields,
       environmentId: DuetEnvironmentTarget,
-      message: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100000)),
-      mode: Schema.optional(Schema.Literals(["auto", "queue", "steer", "restart"])),
       clientRequestId: Schema.optional(Schema.String),
+      requestId: Schema.optional(ChorusRouteRequestId),
     }),
-    success: Schema.Struct({
-      ...OrchestratorMcpThreadSendResult.fields,
-      duetId: CaptainId,
-      environmentId: EnvironmentId,
-      link: Schema.String,
-      linkedSender: Schema.optionalKey(OrchestrationV2LinkedSender),
-      duetName: Schema.optionalKey(Schema.String),
-    }),
+    success: DuetSendResult,
     failure: OrchestratorMcpFailure,
     failureMode: "return" as const,
     dependencies: [...writeOptions.dependencies, OrchestratorMcpService.OrchestratorMcpService],
   })
     .annotate(Tool.Destructive, true)
     .annotate(Tool.OpenWorld, true)
+    .annotate(McpInvocationContext.ListedWhen, McpInvocationContext.chorusOnly),
+  Tool.make("duet_route_status", {
+    ...options,
+    description:
+      "Check a remote Chorus route by the requestId returned by duet_send. Omit requestId to list recent unconfirmed routes. Use when the user asks about delivery. It only reads receipts and never sends work. Do not poll.",
+    parameters: Schema.Struct({ requestId: Schema.optional(ChorusRouteRequestId) }),
+    success: DuetRouteStatusResult,
+  })
+    .annotate(McpSchema.EnabledWhen, McpInvocationContext.captainOnly)
+    .annotate(Tool.Readonly, true)
     .annotate(McpInvocationContext.ListedWhen, McpInvocationContext.chorusOnly),
   Tool.make(activeChorusTool, { ...options, success: ActiveChorusResult })
     .annotate(Tool.Readonly, true)
@@ -180,10 +189,26 @@ export const CaptainToolkit = Toolkit.make(
   Tool.make(chorusActivityTool, { ...options, success: ChorusMachineActivity })
     .annotate(Tool.Readonly, true)
     .annotate(McpInvocationContext.ListedWhen, () => false),
+  Tool.make(routeDeliveryTool, {
+    ...writeOptions,
+    parameters: RouteDeliveryInput,
+    success: RouteDeliveryResult,
+    dependencies: [...writeOptions.dependencies, OrchestratorMcpService.OrchestratorMcpService],
+  })
+    .annotate(Tool.Destructive, true)
+    .annotate(Tool.OpenWorld, true)
+    .annotate(McpInvocationContext.ListedWhen, () => false),
+  Tool.make(routeReceiptTool, {
+    ...options,
+    parameters: RouteReceiptInput,
+    success: RouteStatusResult,
+  })
+    .annotate(Tool.Readonly, true)
+    .annotate(McpInvocationContext.ListedWhen, () => false),
   Tool.make(routeStatusTool, {
     ...options,
-    parameters: routeStatusInput,
-    success: routeStatusResult,
+    parameters: RouteStatusInput,
+    success: RouteStatusResult,
   })
     .annotate(Tool.Readonly, true)
     .annotate(McpInvocationContext.ListedWhen, () => false),
