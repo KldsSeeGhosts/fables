@@ -7,8 +7,14 @@ import {
 } from "@t3tools/provider-core/server/maintenanceResolver";
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as Path from "effect/Path";
+import * as Sink from "effect/Sink";
+import * as Stream from "effect/Stream";
 import { HttpClient, HttpClientResponse } from "effect/http";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { makeCodexMaintenanceResolver } from "./codexMaintenance.ts";
 
 const RELEASES = "https://releases.openai.com/codex";
@@ -168,13 +174,48 @@ it.layer(NodeServices.layer)("Codex maintenance release channel", (it) => {
   it.effect("keeps npm-managed Codex on npm", () => {
     const requests: Array<string> = [];
     return Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-codex-npm-" });
+      const npmPath = path.join(directory, "bin", "npm");
+      yield* fileSystem.makeDirectory(path.dirname(npmPath), { recursive: true });
+      yield* fileSystem.writeFileString(npmPath, "#!/bin/sh\n");
+      yield* fileSystem.chmod(npmPath, 0o755);
+      const npmProbes: Array<ReadonlyArray<string>> = [];
+      const npmSpawner = ChildProcessSpawner.make((command) => {
+        if (!ChildProcess.isStandardCommand(command) || command.command !== npmPath) {
+          return Effect.die("version checks may only ask npm");
+        }
+        npmProbes.push(command.args.map(String));
+        return Effect.succeed(
+          ChildProcessSpawner.makeHandle({
+            pid: ChildProcessSpawner.ProcessId(1),
+            exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(1)),
+            isRunning: Effect.succeed(false),
+            kill: () => Effect.void,
+            unref: Effect.succeed(Effect.void),
+            stdin: Sink.drain,
+            stdout: Stream.encodeText(
+              Stream.make(JSON.stringify({ "@openai/codex": { latest: "0.164.0" } })),
+            ),
+            stderr: Stream.empty,
+            all: Stream.empty,
+            getInputFd: () => Sink.drain,
+            getOutputFd: () => Stream.empty,
+          }),
+        );
+      });
       const capabilities = yield* resolveMaintenance(
-        {},
-        "/usr/local/lib/node_modules/@openai/codex/bin/codex.js",
-      );
+        { PATH: path.dirname(npmPath) },
+        "/opt/codex-npm/lib/node_modules/@openai/codex/bin/codex.js",
+      ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, npmSpawner));
       expect(capabilities.latestVersionLookup).toBeUndefined();
+      expect(capabilities.lookupLatestVersion).toBeDefined();
       expect(yield* resolveLatestProviderVersion(capabilities)).toBe("0.164.0");
-      expect(requests).toEqual([NPM]);
+      expect(requests).toEqual([]);
+      expect(npmProbes).toEqual([
+        ["outdated", "-g", "--prefix", "/opt/codex-npm", "--json", "@openai/codex"],
+      ]);
       expect(capabilities.update?.executable).toBe("npm");
     }).pipe(
       Effect.provide(ProviderLatestVersions.layer),
