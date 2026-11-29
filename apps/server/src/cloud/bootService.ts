@@ -21,6 +21,7 @@ import * as ProcessRunner from "../processRunner.ts";
 import { acquireServiceSelectionLock } from "./serviceSelectionLock.ts";
 import { RESTORE_OOMD_WATCH_SCRIPT } from "./userManagerOom.ts";
 import {
+  assertCancelledUpdateLayoutSafe,
   serviceLauncherIsRunning,
   serviceLauncherLockPath,
   serviceTaskName,
@@ -727,6 +728,15 @@ export class BootServiceDowngradeRefusedError extends Schema.TaggedError<BootSer
   }
 }
 
+export class BootServiceDatabaseLayoutError extends Schema.TaggedError<BootServiceDatabaseLayoutError>()(
+  "BootServiceDatabaseLayoutError",
+  { dbPath: Schema.String, cause: Schema.Defect() },
+) {
+  override get message(): string {
+    return `A cancelled update left an unsafe SQLite layout at ${this.dbPath}. Check the database file and its SQLite sidecars before retrying the service install.`;
+  }
+}
+
 export const formatBootServiceBaseDirOption = (baseDir: string) =>
   `--base-dir '${baseDir.replaceAll("'", `'"'"'`)}'`;
 
@@ -768,6 +778,7 @@ export type BootServiceError =
   | BootServiceInstallError
   | BootServicePrerequisiteError
   | BootServiceUpdatePendingError
+  | BootServiceDatabaseLayoutError
   | BootServiceDowngradeRefusedError;
 
 export interface BootServiceStatus {
@@ -1417,7 +1428,13 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
         unitPath,
         Effect.gen(function* () {
           const currentlyInstalled = yield* fs.exists(unitPath);
-          const previousStateText = yield* fs.readFileString(statePath).pipe(Effect.option);
+          const previousStateText = yield* fs.readFileString(statePath).pipe(
+            Effect.asSome,
+            Effect.catchIf(
+              (cause) => cause.reason._tag === "NotFound",
+              () => Effect.succeedNone,
+            ),
+          );
           if (Option.isSome(previousStateText)) {
             const installedVersion = serviceStateActiveVersion(previousStateText.value);
             if (serviceStateHasPendingUpdate(previousStateText.value)) {
@@ -1445,6 +1462,14 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
               return yield* new BootServiceDowngradeRefusedError({
                 installedVersion,
                 targetVersion: input.cliVersion,
+              });
+            }
+            const update = parseServiceState(previousStateText.value)?.update;
+            if (update?.status === "failed" && update.cancelledDbPath !== undefined) {
+              const dbPath = update.cancelledDbPath;
+              yield* Effect.tryPromise({
+                try: () => assertCancelledUpdateLayoutSafe(input.baseDir, dbPath),
+                catch: (cause) => new BootServiceDatabaseLayoutError({ dbPath, cause }),
               });
             }
           }

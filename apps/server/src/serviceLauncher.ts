@@ -1170,6 +1170,23 @@ async function discardDatabaseBackup(baseDir: string, updateId: string): Promise
   await syncDirectory(NodePath.dirname(backupDir));
 }
 
+export async function assertCancelledUpdateLayoutSafe(
+  baseDir: string,
+  dbPath: string,
+): Promise<void> {
+  try {
+    const plan = await databaseFilePlan(dbPath);
+    assertDatabaseLayoutSafe(dbPath, plan);
+    statDatabaseFiles(plan.files);
+    await assertDatabaseOutsideBackupRoot(plan, NodePath.join(baseDir, "runtime", "db-backup"));
+  } catch (cause) {
+    throw new Error(
+      `SQLite layout must be checked before restarting the previous server: ${String(cause)}`,
+      { cause },
+    );
+  }
+}
+
 export async function readServiceState(filePath: string): Promise<ServiceState> {
   const contents = await NodeFSP.readFile(filePath, "utf8");
   const state = parseServiceState(contents) ?? adoptLegacyServiceState(contents);
@@ -1722,7 +1739,7 @@ export class Launcher {
     }
     if (this.#stopping) return;
     if (role === "active" && update?.status === "failed" && update.cancelledDbPath !== undefined) {
-      await this.#assertPreTrialStartupSafe(update.cancelledDbPath);
+      await assertCancelledUpdateLayoutSafe(this.#baseDir, update.cancelledDbPath);
     }
     const paths = runtimePaths(this.#baseDir, version);
     const context: ServiceLauncherContext = {
@@ -2113,23 +2130,6 @@ export class Launcher {
       update: { ...outcome, cancelledDbPath: pending.dbPath },
     });
     return outcome;
-  }
-
-  async #assertPreTrialStartupSafe(dbPath: string): Promise<void> {
-    try {
-      const plan = await databaseFilePlan(dbPath);
-      assertDatabaseLayoutSafe(dbPath, plan);
-      statDatabaseFiles(plan.files);
-      await assertDatabaseOutsideBackupRoot(
-        plan,
-        NodePath.join(this.#baseDir, "runtime", "db-backup"),
-      );
-    } catch (cause) {
-      throw new Error(
-        `SQLite layout must be checked before restarting the previous server: ${String(cause)}`,
-        { cause },
-      );
-    }
   }
 
   async #failWithoutRestore(pending: PendingServiceUpdate, reason: string): Promise<void> {
