@@ -10,6 +10,7 @@ import {
   AuthAccessWriteScope,
   type AuthMcpClientAccess,
   type EnvironmentId,
+  type FleetExecutionCapabilities,
   type PeerLinkSummary,
 } from "@t3tools/contracts";
 import {
@@ -55,6 +56,8 @@ import {
 import { Input } from "../ui/input";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { ITEM_ROW_CLASSNAME, ITEM_ROW_INNER_CLASSNAME } from "./itemRows";
+import { useCaptains } from "../captains/useCaptain";
+import { FleetCapabilitiesLine } from "./FleetCapabilitiesLine";
 import { LinkAccessPicker } from "./LinkAccessPicker";
 import { LinkAddressWarning, LinkMachineSelect } from "./LinkMachineSelect";
 import { LinkSeveralEnvironmentsAction } from "./LinkSeveralEnvironments";
@@ -100,6 +103,7 @@ export function LinkedEnvironmentsSettings({
     },
   );
   const canLink = useAtomValue(peerLinkEnvironment.link.permissionAtom(environmentId));
+  const fleetEnvironments = useCaptains(environmentId).data?.fleetEnvironments;
   const search = searchableSetting("linked-environments");
   // A batch needs at least two other machines this app has saved.
   const otherMachines = useEnvironments().environments.length - 1;
@@ -140,6 +144,10 @@ export function LinkedEnvironmentsSettings({
             key={link.environmentId}
             environmentId={environmentId}
             link={link}
+            capabilities={
+              fleetEnvironments?.find((report) => report.environmentId === link.environmentId)
+                ?.capabilities
+            }
           />
         ))
       )}
@@ -150,9 +158,11 @@ export function LinkedEnvironmentsSettings({
 function LinkedEnvironmentRow({
   environmentId,
   link,
+  capabilities,
 }: {
   readonly environmentId: EnvironmentId;
   readonly link: PeerLinkSummary;
+  readonly capabilities: FleetExecutionCapabilities | undefined;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -188,6 +198,9 @@ function LinkedEnvironmentRow({
             <TooltipPopup side="top">{m(accessConfig[link.access].label)}</TooltipPopup>
           </Tooltip>
           <p className="truncate text-meta text-muted-foreground/80">{link.urls.join(", ")}</p>
+          {capabilities === undefined ? null : (
+            <FleetCapabilitiesLine capabilities={capabilities} />
+          )}
         </div>
         {canUnlink ? (
           <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto sm:justify-end">
