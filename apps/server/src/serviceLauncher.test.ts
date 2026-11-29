@@ -18,6 +18,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as SqlClient from "effect/sql/SqlClient";
 import { afterAll, beforeAll, vi } from "vite-plus/test";
 
 import {
@@ -26,6 +27,8 @@ import {
   renderBootServiceUnit,
 } from "./cloud/bootService.ts";
 import { ServiceLauncherHostProcess } from "./cloud/serviceLauncherClient.ts";
+import * as ServerConfig from "./config.ts";
+import * as SqlitePersistence from "./persistence/Sqlite.ts";
 import * as ProcessRunner from "./processRunner.ts";
 import * as ServerOwnership from "./serverOwnership.ts";
 import {
@@ -1705,6 +1708,120 @@ if (context.update?.status === "pending") {
       assert.equal((yield* HostProcess.Environment).T3CODE_TEST_SERVICE_TOKEN, "inherited");
       assert.equal(yield* fs.readFileString(envPath), "T3CODE_TEST_SERVICE_TOKEN=changed\n");
     }),
+  );
+
+  it.effect("refuses a CLI write during a reserved trial before rollback can lose it", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const { baseDir, dbPath, stateDir } = yield* ServerConfig.ServerConfig;
+      const statePath = path.join(baseDir, "runtime", "service-state.json");
+      const cliWrite = (marker: string) =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          yield* sql`CREATE TABLE IF NOT EXISTS rollback_probe (marker TEXT NOT NULL)`;
+          yield* sql`INSERT INTO rollback_probe VALUES (${marker})`;
+        }).pipe(Effect.provide(SqlitePersistence.layerCliConfig));
+      yield* cliWrite("before trial");
+
+      yield* writeFakeRuntime(
+        fs,
+        path,
+        path.join(baseDir, "runtime", "versions", "1.1.0"),
+        `
+const { DatabaseSync } = require("node:sqlite");
+const owner = new DatabaseSync(${JSON.stringify(path.join(stateDir, "server-owner.sqlite"))});
+owner.exec("BEGIN EXCLUSIVE");
+const context = JSON.parse(process.env.T3_SERVICE_LAUNCHER_CONTEXT);
+const db = new DatabaseSync(context.update.dbPath);
+db.exec("INSERT INTO rollback_probe VALUES ('trial')");
+process.once("message", () => {
+  db.close();
+  owner.close();
+  process.exit(1);
+});
+process.send("trial");
+`,
+      );
+      yield* writeFakeRuntime(
+        fs,
+        path,
+        path.join(baseDir, "runtime", "versions", "1.0.0"),
+        `
+process.send("restored");
+process.on("message", () => process.exit(0));
+`,
+      );
+      yield* Effect.promise(() =>
+        writeServiceState(statePath, {
+          protocol: SERVICE_LAUNCHER_PROTOCOL,
+          activeVersion: "1.0.0",
+          update: {
+            id: "cli-write",
+            fromVersion: "1.0.0",
+            targetVersion: "1.1.0",
+            dbPath,
+            status: "pending",
+            phase: "backup",
+          },
+        }),
+      );
+      const trial = Promise.withResolvers<NodeChildProcess.ChildProcess>();
+      const restored = Promise.withResolvers<void>();
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          spawnHook.current = (child) =>
+            child.on("message", (message) => {
+              if (message === "trial") trial.resolve(child);
+              if (message === "restored") restored.resolve();
+            });
+        }),
+        () =>
+          Effect.sync(() => {
+            spawnHook.current = undefined;
+          }),
+      );
+      const launcher = new Launcher(
+        baseDir,
+        yield* Effect.promise(() => readServiceState(statePath)),
+      );
+      const running = launcher.run();
+      yield* Effect.addFinalizer(() =>
+        Effect.promise(async () => {
+          await launcher.stop("SIGTERM");
+          await running;
+        }),
+      );
+      const child = yield* Effect.promise(() => trial.promise);
+      assert.isTrue(yield* fs.exists(path.join(stateDir, "service-update-owner.json")));
+      const duringTrial = yield* cliWrite("acknowledged by CLI").pipe(Effect.result);
+      child.send("fail");
+      yield* Effect.promise(() => restored.promise);
+      const state = yield* Effect.promise(() => readServiceState(statePath));
+      assert.equal(state.update?.status, "rolled-back");
+      {
+        using db = new NodeSqlite.DatabaseSync(dbPath, { readOnly: true });
+        assert.deepEqual(
+          db
+            .prepare("SELECT marker FROM rollback_probe")
+            .all()
+            .map((row) => row.marker),
+          ["before trial"],
+        );
+      }
+      assert.equal(
+        duringTrial._tag,
+        "Failure",
+        "The CLI acknowledged a write that rollback erased",
+      );
+      if (duringTrial._tag === "Failure") {
+        assert.match(duringTrial.failure.message, /wait .* (?:update|launcher)/i);
+      }
+      yield* cliWrite("after rollback");
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-cli-trial-" })),
+    ),
   );
 
   it.effect.each(["file", "symlink", "dangling symlink"] as const)(
