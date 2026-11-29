@@ -10,6 +10,7 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import * as ServerOwnership from "../serverOwnership.ts";
 import * as DatabaseMaintenance from "./DatabaseMaintenance.ts";
 import * as Sqlite from "./Sqlite.ts";
 
@@ -131,6 +132,8 @@ it.layer(DatabaseMaintenance.layer.pipe(Layer.provideMerge(NodeServices.layer)))
         const path = yield* Path.Path;
         const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-requested-reclaim-" });
         const dbPath = path.join(baseDir, "userdata", "statev2.sqlite");
+        const serverRuntimeStatePath = path.join(path.dirname(dbPath), "server-runtime.json");
+        const reclaim = DatabaseMaintenance.runRequestedReclaim({ dbPath, serverRuntimeStatePath });
         const files = DatabaseMaintenance.reclaimFiles(path, dbPath);
         yield* Effect.void.pipe(Effect.provide(Sqlite.layerFromPath(dbPath)));
         const autoVacuum = Effect.flatMap(
@@ -149,12 +152,20 @@ it.layer(DatabaseMaintenance.layer.pipe(Layer.provideMerge(NodeServices.layer)))
         }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: dbPath })));
 
         // Every server exit runs this; without a request it must leave the database alone.
-        yield* DatabaseMaintenance.runRequestedReclaim(dbPath);
+        yield* reclaim;
         assert.equal(yield* autoVacuum, 0);
 
         yield* fs.writeFileString(files.request, "");
         yield* fs.writeFileString(files.failure, "an earlier failure");
-        yield* DatabaseMaintenance.runRequestedReclaim(dbPath);
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            yield* ServerOwnership.holdServerOwnershipLock(serverRuntimeStatePath);
+            yield* reclaim;
+            assert.isTrue(yield* fs.exists(files.request));
+            assert.equal(yield* autoVacuum, 0);
+          }),
+        );
+        yield* reclaim;
         assert.isFalse(yield* fs.exists(files.request));
         assert.isFalse(yield* fs.exists(files.failure));
         assert.equal(yield* autoVacuum, 2);
@@ -168,7 +179,10 @@ it.layer(DatabaseMaintenance.layer.pipe(Layer.provideMerge(NodeServices.layer)))
         yield* fs.makeDirectory(path.dirname(brokenPath));
         yield* fs.writeFileString(brokenPath, "not a database");
         yield* fs.writeFileString(broken.request, "");
-        yield* DatabaseMaintenance.runRequestedReclaim(brokenPath);
+        yield* DatabaseMaintenance.runRequestedReclaim({
+          dbPath: brokenPath,
+          serverRuntimeStatePath: path.join(path.dirname(brokenPath), "server-runtime.json"),
+        });
         assert.isFalse(
           yield* fs.exists(broken.request),
           "a failed repair must not rerun on every exit",
