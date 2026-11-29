@@ -640,7 +640,7 @@ async function writeDatabaseBackupSnapshot(
 
 function backupProvenanceError(backupDir: string, reason: string): DatabaseBackupProvenanceError {
   return new DatabaseBackupProvenanceError(
-    `The SQLite rollback backup at ${backupDir} is not safe to use: ${reason}. The backup and live database files were preserved for manual recovery.`,
+    `The SQLite rollback backup at ${backupDir} is not safe to use: ${reason}. Keep the backup and live database files for manual recovery.`,
   );
 }
 
@@ -1133,6 +1133,7 @@ async function restoreDatabaseBackup(
   await markDatabaseRestorePending(backupDir);
   const journalEntry = plan.journal.entry;
   const directories = new Set([NodePath.dirname(journalEntry)]);
+  const optionalDirectories = new Set<string>();
   await verifyRestorePlan();
   await NodeFSP.rm(journalEntry, { force: true });
   for (const file of plan.files) {
@@ -1140,12 +1141,16 @@ async function restoreDatabaseBackup(
     if (validated.present[file.suffix]) {
       await copyDatabaseFile(databaseBackupFile(backupDir, file.suffix), file.target);
       await syncFile(file.target);
+      directories.add(NodePath.dirname(file.target));
     } else {
       await NodeFSP.rm(file.target, { force: true });
+      optionalDirectories.add(NodePath.dirname(file.target));
     }
-    directories.add(NodePath.dirname(file.target));
   }
   for (const directory of directories) await syncDirectory(directory);
+  for (const directory of optionalDirectories) {
+    if (!directories.has(directory)) await syncDirectory(directory).catch(optionalEntry);
+  }
   const restored = await verifyRestorePlan();
   if (
     restored.journal.stat !== undefined ||
@@ -1721,7 +1726,20 @@ export class Launcher {
     const context: ServiceLauncherContext = {
       protocol: SERVICE_LAUNCHER_PROTOCOL,
       childVersion: version,
-      ...(update === undefined ? {} : { update }),
+      ...(update === undefined
+        ? {}
+        : {
+            update:
+              update.status === "pending"
+                ? update
+                : {
+                    id: update.id,
+                    fromVersion: update.fromVersion,
+                    targetVersion: update.targetVersion,
+                    status: update.status,
+                    ...(update.reason === undefined ? {} : { reason: update.reason }),
+                  },
+          }),
     };
     const spawnArguments = runtimeSpawnArguments(paths);
     const appendStdout = this.#output === undefined && isRegularFile(1);

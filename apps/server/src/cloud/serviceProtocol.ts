@@ -180,7 +180,10 @@ export const isExactServiceVersion = (version: string): boolean =>
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-function decodeServiceUpdate(value: unknown): ServiceUpdateRecord | undefined {
+function decodeServiceUpdate(
+  value: unknown,
+  readLauncherState = false,
+): ServiceUpdateRecord | undefined {
   if (!isRecord(value)) return undefined;
   const { id, fromVersion, targetVersion, status } = value;
   if (
@@ -217,7 +220,8 @@ function decodeServiceUpdate(value: unknown): ServiceUpdateRecord | undefined {
       targetVersion,
       status,
       ...(typeof value.reason === "string" ? { reason: value.reason } : {}),
-      ...(status === "failed" &&
+      ...(readLauncherState &&
+      status === "failed" &&
       typeof value.cancelledDbPath === "string" &&
       value.cancelledDbPath.trim() !== ""
         ? { cancelledDbPath: value.cancelledDbPath }
@@ -266,7 +270,7 @@ export function compareExactServiceVersions(left: string, right: string): number
 
 export function decodeServiceState(value: unknown): ServiceState | undefined {
   if (!isRecord(value)) return undefined;
-  const update = value.update === undefined ? undefined : decodeServiceUpdate(value.update);
+  const update = value.update === undefined ? undefined : decodeServiceUpdate(value.update, true);
   if (
     // A protocol-3 installer can select a protocol-4 runtime.
     !isSupportedLauncherProtocol(value.protocol) ||

@@ -2364,6 +2364,28 @@ if (context.update?.status === "pending") {
         if (problem === "invalid metadata") {
           assert.equal(yield* fs.readFileString(snapshotPath), "corrupted during the trial");
           assert.isTrue(yield* fs.exists(path.join(backupDir, "database")));
+          yield* Effect.promise(() =>
+            writeServiceState(statePath, {
+              protocol: SERVICE_LAUNCHER_PROTOCOL,
+              activeVersion: "1.0.0",
+              update: {
+                id: "update-1",
+                fromVersion: "1.0.0",
+                targetVersion: "1.1.0",
+                status: "failed",
+                reason: "db-backup-ambiguous",
+              },
+            }),
+          );
+          const legacy = new Launcher(
+            root,
+            yield* Effect.promise(() => readServiceState(statePath)),
+          );
+          yield* Effect.promise(() =>
+            expect(legacy.run()).rejects.toThrow("recovery required for legacy update"),
+          );
+          assert.equal(spawnedChildren.length, spawnCount + 1);
+          assert.isTrue(yield* fs.exists(path.join(backupDir, "database")));
         }
       }),
   );
