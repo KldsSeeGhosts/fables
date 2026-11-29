@@ -44,6 +44,7 @@ import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as McpOAuth from "../auth/McpOAuth.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as CaptainService from "../captains/CaptainService.ts";
 import * as CaptainStore from "../captains/CaptainStore.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
@@ -2075,6 +2076,7 @@ it.effect("uses the authenticated Duet profile to list Chorus read tools and hid
             Layer.mock(PullRequestService.PullRequestService)({
               servesProject: (projectId) => Effect.succeed(projectId !== "project-noForgeToken"),
             }),
+            Layer.mock(CaptainService.CaptainService)({}),
             Layer.mock(GitManager.GitManager)({}),
             Layer.mock(Orchestrator.OrchestratorV2)({}),
             Layer.mock(ProjectionStore.ProjectionStoreV2)({
