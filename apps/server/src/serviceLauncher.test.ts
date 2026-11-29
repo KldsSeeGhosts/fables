@@ -4,7 +4,6 @@ import type * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 // @effect-diagnostics-next-line nodeBuiltinImport:off - models the service manager reading disk through the launcher's Promise callback.
 import * as NodeFSP from "node:fs/promises";
-// @effect-diagnostics-next-line nodeBuiltinImport:off - locates the temporary native Windows launcher fixture.
 import * as NodeOS from "node:os";
 // @effect-diagnostics-next-line nodeBuiltinImport:off - locates files inside the native Windows launcher fixture.
 import * as NodePath from "node:path";
