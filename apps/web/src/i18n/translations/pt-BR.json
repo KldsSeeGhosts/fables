@@ -5088,6 +5088,8 @@
   "6676cd4b8299663f": "Abrir a thread principal neste chat",
   "63e8c7a0ef0513b5": "Threads relacionadas",
   "3dacde71994f5559": "{count, plural, one {{count} previous agent} other {{count} previous agents}}",
+  "8e6b35d5e6702e26": "{count} finished",
+  "e03dc417f6be8919": "latest {elapsed}",
   "3cc0508aa4308fbe": "On {label}",
   "9996d9dac573001a": "Abrir em {label}",
   "637a9767876bf9cf": "Confirmado pela última vez {time}",
@@ -5125,6 +5127,7 @@
     },
     " falhou"
   ],
+  "ce575e16bf9a673a": "Ver histórico de Solos",
   "894c5dd152e17602": "Failed",
   "0bc72950072ee1aa": [
     "em ",
@@ -5136,7 +5139,6 @@
   ],
   "3237699bd13dd4bb": "Parar subagente",
   "075398ac562d74b0": "Desconectar a sessão do agente",
-  "ce575e16bf9a673a": "Ver histórico de Solos",
   "f169e59fe234e9f1": "Não foi possível adicionar {name}",
   "1de933b25248e5aa": "Repositório {name}",
   "94662355bd93e456": "Não é um repositório Git",

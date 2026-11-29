@@ -5078,6 +5078,8 @@
   "6676cd4b8299663f": "このチャットで親スレッドを開く",
   "63e8c7a0ef0513b5": "関連するスレッド",
   "3dacde71994f5559": "{count, plural, one {{count} previous agent} other {{count} previous agents}}",
+  "8e6b35d5e6702e26": "{count} finished",
+  "e03dc417f6be8919": "latest {elapsed}",
   "3cc0508aa4308fbe": "On {label}",
   "9996d9dac573001a": "{label} で開く",
   "637a9767876bf9cf": "最終確認 {time}",
@@ -5115,6 +5117,7 @@
     },
     " が失敗しました"
   ],
+  "ce575e16bf9a673a": "Solo履歴を表示",
   "894c5dd152e17602": "Failed",
   "0bc72950072ee1aa": [
     {
@@ -5126,7 +5129,6 @@
   ],
   "3237699bd13dd4bb": "サブエージェントを停止",
   "075398ac562d74b0": "エージェントのセッションを切断",
-  "ce575e16bf9a673a": "Solo履歴を表示",
   "f169e59fe234e9f1": "{name} を追加できませんでした",
   "1de933b25248e5aa": "リポジトリ {name}",
   "94662355bd93e456": "Git リポジトリではありません",

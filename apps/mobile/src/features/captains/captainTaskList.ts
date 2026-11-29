@@ -3,6 +3,7 @@ import {
   captainLocalTaskStatus,
   captainTaskActivityMs,
   captainTaskDetail,
+  captainTaskFinishedMs,
   captainTaskIsRecent,
   compareCaptainTasks,
   type CaptainTaskStatus,
@@ -41,6 +42,7 @@ export function captainTaskGroups(input: {
   readonly range: CaptainTaskRange;
   readonly nowMs: number;
   readonly captainId?: string | undefined;
+  readonly includeFailures?: boolean;
 }): CaptainTaskGroup[] {
   const cutoffMs = input.nowMs - DAY_MS;
   return input.environments.flatMap(({ environmentId, captains }) =>
@@ -67,12 +69,25 @@ export function captainTaskGroups(input: {
         })
         .filter(
           (row) =>
-            input.range === "all" || captainTaskIsRecent(row.status, row.updatedAtMs, cutoffMs),
+            input.range === "all" ||
+            (input.includeFailures === true && row.status === "failed") ||
+            captainTaskIsRecent(row.status, row.updatedAtMs, cutoffMs),
         )
         .sort(compareCaptainTasks);
       return rows.length === 0 ? [] : [{ environmentId, captain, rows }];
     }),
   );
+}
+
+export function captainTaskLatestFinishMs(rows: ReadonlyArray<CaptainTaskRow>): number | null {
+  let latest: number | null = null;
+  for (const { thread } of rows) {
+    const finished = captainTaskFinishedMs({ thread });
+    if (finished !== null && Number.isFinite(finished) && (latest === null || finished > latest)) {
+      latest = finished;
+    }
+  }
+  return latest;
 }
 
 export interface CaptainTaskSection {

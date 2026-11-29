@@ -2,7 +2,12 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import { CaptainId, EnvironmentId, ThreadId, type Captain } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { captainTaskGroups, captainTaskSections, captainTasksEmptyState } from "./captainTaskList";
+import {
+  captainTaskGroups,
+  captainTaskLatestFinishMs,
+  captainTaskSections,
+  captainTasksEmptyState,
+} from "./captainTaskList";
 
 const environmentId = EnvironmentId.make("home");
 const nowMs = Date.parse("2026-11-25T12:00:00.000Z");
@@ -88,6 +93,27 @@ describe("captainTaskGroups", () => {
       "old-done",
       "question",
     ]);
+  });
+
+  it("keeps old failures for the Duet sheet and reports actual finish time", () => {
+    const completedAt = "2026-11-20T09:00:00.000Z";
+    const failed = task("old-failure", maria.primaryThreadId, {
+      latestRun: { status: "failed", completedAt } as EnvironmentThreadShell["latestRun"],
+      updatedAt: "2026-11-20T10:00:00.000Z",
+    });
+    const [group] = captainTaskGroups({
+      environments: [{ environmentId, captains: [maria] }],
+      shells: [...shells, failed],
+      range: "today",
+      nowMs,
+      includeFailures: true,
+    });
+    expect(group!.rows.map(({ thread }) => thread.id)).toEqual([
+      "fresh-done",
+      "old-failure",
+      "question",
+    ]);
+    expect(captainTaskLatestFinishMs(group!.rows)).toBe(Date.parse(completedAt));
   });
 
   it("narrows to one Captain and skips archived Captains", () => {
