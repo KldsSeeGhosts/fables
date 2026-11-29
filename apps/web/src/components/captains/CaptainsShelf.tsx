@@ -17,10 +17,9 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { parseScopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   captainConversationKeys,
-  captainThreadActivity,
   fleetChorusCaptain,
   fleetChorusStateLabel,
   withoutStoredChoruses,
@@ -40,7 +39,7 @@ import { AsyncResult } from "effect/reactivity";
 import * as Schema from "effect/Schema";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { ClockIcon, EllipsisIcon, FoldersIcon, ListTodoIcon, PlusIcon } from "lucide-react";
-import { useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { memo, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 
 import { contextMenuSourceOf, openContextMenuFromKeyboard } from "../../contextMenuSource";
@@ -52,8 +51,9 @@ import { cn } from "../../lib/utils";
 import {
   captainActivityKey,
   useCaptainActivity,
-  useCaptainNeedsUser,
-  useCaptainShellsExcept,
+  captainShelfActivity,
+  useCaptainShelfAttention,
+  type CaptainShelfActivity,
 } from "../../state/captainActivity";
 import { useProjects } from "../../state/entities";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
@@ -173,7 +173,7 @@ function DuetChannelRow({
   status: string;
   activityUnknown: boolean;
   selected: boolean;
-  activity: CaptainActivity;
+  activity: CaptainShelfActivity;
   fleetState?: FleetChorusState | undefined;
   onMenu: (position: { x: number; y: number }, source: ContextMenuSource) => void;
   onOpen: () => void;
@@ -182,7 +182,7 @@ function DuetChannelRow({
   const gt = useGT();
   const { name } = captain;
   const projects = useProjects();
-  const { primary, children: running = [] } = activity;
+  const { backgroundTasks, childCount, leadTitle, lastActiveAt } = activity;
   const waiting = !archived && attention > 0;
   const busy = !archived && !waiting && working;
   const rowKey = duetRowKey(environmentId, captain);
@@ -209,26 +209,16 @@ function DuetChannelRow({
         : captain.scopedProjectIds.length === 1
           ? (scoped[0]?.title ?? gt("1 project"))
           : gt("{count} projects", { count: captain.scopedProjectIds.length });
-  const backgroundTasks = primary?.pendingBackgroundTasks.length ?? 0;
-  const attentionThread = waiting
-    ? (running.find(
-        (thread) =>
-          thread.hasPendingApprovals ||
-          thread.hasPendingUserInput ||
-          thread.pendingSubagentRequest != null,
-      ) ?? primary)
-    : undefined;
-  const liveCandidate = attentionThread ?? (busy ? running[0] : undefined);
   // A conversation titled after its Duet adds nothing to the row.
-  const liveThread = liveCandidate?.title === name ? undefined : liveCandidate;
-  const lead = busy && running.length > 0 ? gt("{count} running", { count: running.length }) : null;
+  const liveTitle = leadTitle === name ? undefined : leadTitle;
+  const lead = busy && childCount > 0 ? gt("{count} running", { count: childCount }) : null;
   const role = captain.role.trim();
   const details = (
     archived
       ? []
       : [
           lead,
-          liveThread?.title,
+          liveTitle,
           ...(label === undefined ? [] : [label]),
           ...(waiting || busy ? [] : [scope, role]),
         ]
@@ -258,9 +248,9 @@ function DuetChannelRow({
     />
   ) : !archived && activityUnknown && fleetState === "ready" ? (
     <span className="text-meta text-placeholder">{status}</span>
-  ) : !archived && primary ? (
+  ) : !archived && lastActiveAt !== undefined ? (
     <span className="text-meta text-placeholder tabular-nums">
-      <SidebarRelativeTimeLabel timestamp={primary.updatedAt} />
+      <SidebarRelativeTimeLabel timestamp={lastActiveAt} />
     </span>
   ) : null;
 
@@ -354,8 +344,8 @@ function DuetChannelRow({
               ) : null}
               <span className="min-w-0 truncate">{lead ?? status}</span>
             </div>
-            {liveThread?.title ? (
-              <div className="min-w-0 truncate text-foreground/75">{liveThread.title}</div>
+            {liveTitle ? (
+              <div className="min-w-0 truncate text-foreground/75">{liveTitle}</div>
             ) : null}
             {role !== "" ? <div className="min-w-0 line-clamp-2">{role}</div> : null}
             <div className="flex min-w-0 items-center gap-2">
@@ -397,13 +387,13 @@ function DuetChannelRow({
                   </Var>
                 </T>
               </div>
-            ) : primary ? (
+            ) : lastActiveAt !== undefined ? (
               <div className="flex min-w-0 items-center gap-2">
                 <ClockIcon aria-hidden className="size-3 shrink-0" />
                 <T>
                   Active{" "}
                   <Var>
-                    <RelativeTime timestamp={primary.updatedAt} />
+                    <RelativeTime timestamp={lastActiveAt} />
                   </Var>
                 </T>
               </div>
@@ -438,14 +428,14 @@ function CaptainShelfRow({
   machineKind?: EnvironmentMachineKind | undefined;
   attention: number;
   working: boolean;
-  activity: CaptainActivity;
+  activity: CaptainShelfActivity;
   selected: boolean;
   fleetState?: FleetChorusState | undefined;
   /** The row has no live view of this Captain's work, as for a Chorus seen only by relay. */
   activityUnknown?: boolean | undefined;
   canMoveUp?: boolean;
   canMoveDown?: boolean;
-  onMove?: ((direction: DuetMoveDirection) => void) | undefined;
+  onMove?: ((key: string, direction: DuetMoveDirection) => void) | undefined;
   onOpen: (threadRef: ScopedThreadRef) => void;
 }) {
   const gt = useGT();
@@ -513,10 +503,10 @@ function CaptainShelfRow({
           profile.edit();
           return;
         case "move-up":
-          onMove?.("up");
+          onMove?.(duetRowKey(environmentId, captain), "up");
           return;
         case "move-down":
-          onMove?.("down");
+          onMove?.(duetRowKey(environmentId, captain), "down");
           return;
         case "archive":
           void profile.changeArchive();
@@ -573,10 +563,16 @@ function CaptainShelfRow({
         </MenuItem>
         {isDuet && onMove && current.kind !== "chorus" ? (
           <>
-            <MenuItem disabled={!canMoveUp} onClick={() => onMove("up")}>
+            <MenuItem
+              disabled={!canMoveUp}
+              onClick={() => onMove(duetRowKey(environmentId, captain), "up")}
+            >
               <T>Move up</T>
             </MenuItem>
-            <MenuItem disabled={!canMoveDown} onClick={() => onMove("down")}>
+            <MenuItem
+              disabled={!canMoveDown}
+              onClick={() => onMove(duetRowKey(environmentId, captain), "down")}
+            >
               <T>Move down</T>
             </MenuItem>
           </>
@@ -682,6 +678,8 @@ function CaptainShelfRow({
   );
 }
 
+const EMPTY_ACTIVITY = captainShelfActivity({ attention: 0, working: false });
+
 type CaptainShelfRowProps = Parameters<typeof CaptainShelfRow>[0];
 
 /** A row that reads its Captain's activity itself, so that activity re-renders only this row. */
@@ -695,10 +693,27 @@ function LiveCaptainShelfRow({
       {...props}
       attention={live?.attention ?? 0}
       working={live?.working ?? false}
-      activity={{ primary: live?.primary, children: live?.children }}
+      activity={live ?? EMPTY_ACTIVITY}
       activityUnknown={live === null}
     />
   );
+}
+
+function CaptainShelfAttention({ keys, count }: { keys: string; count: number }) {
+  const gt = useGT();
+  const attention = count + useCaptainShelfAttention(keys);
+  return attention > 0 ? (
+    <DuetLiveCount
+      tone="needs-input"
+      count={attention}
+      label={gt(
+        "{count, plural, one {{count} Duet needs input} other {{count} Duets need input}}",
+        {
+          count: attention,
+        },
+      )}
+    />
+  ) : null;
 }
 
 /**
@@ -741,15 +756,20 @@ export function CaptainShelfList({
   const attention =
     attentionTotal ??
     rows.reduce(
-      (count, row) => count + Number(row.captain.archivedAt === null && row.attention > 0),
+      (count, row) =>
+        count +
+        Number(
+          row.activityKey === undefined && row.captain.archivedAt === null && row.attention > 0,
+        ),
       0,
     );
-  const attentionLabel = gt(
-    "{count, plural, one {{count} Duet needs input} other {{count} Duets need input}}",
-    {
-      count: attention,
-    },
-  );
+  const attentionKeys = rows
+    .flatMap((row) =>
+      row.captain.archivedAt === null && row.activityKey !== undefined && !row.activityUnknown
+        ? [row.activityKey]
+        : [],
+    )
+    .join("\n");
   const [savedDuetOrder, setSavedDuetOrder] = useLocalStorage(
     DUET_ORDER_STORAGE_KEY,
     [] as Array<string>,
@@ -809,9 +829,7 @@ export function CaptainShelfList({
       <span className="truncate">
         <T>Duets</T>
       </span>
-      {attention > 0 ? (
-        <DuetLiveCount tone="needs-input" count={attention} label={attentionLabel} />
-      ) : null}
+      <CaptainShelfAttention keys={attentionKeys} count={attention} />
     </>
   );
 
@@ -845,9 +863,7 @@ export function CaptainShelfList({
               activityUnknown,
               canMoveUp: activeIndex !== undefined && activeIndex > 0,
               canMoveDown: activeIndex !== undefined && activeIndex < activeCount - 1,
-              ...(captain.kind === "chorus"
-                ? {}
-                : { onMove: (direction: DuetMoveDirection) => handleMoveDuet(key, direction) }),
+              ...(captain.kind === "chorus" ? {} : { onMove: handleMoveDuet }),
               onOpen,
             };
             return activityKey !== undefined && !activityUnknown ? (
@@ -858,7 +874,7 @@ export function CaptainShelfList({
                 {...shared}
                 attention={attention}
                 working={working}
-                activity={activity}
+                activity={captainShelfActivity({ ...activity, attention, working })}
               />
             );
           },
@@ -914,15 +930,15 @@ export function CaptainShelfList({
   );
 }
 
-export function CaptainsShelf({
+export const CaptainsShelf = memo(function CaptainsShelf({
   primaryEnvironmentId,
-  activeThread,
+  activeThreadKey,
   overviewActive,
   onOpen,
   onOpenOverview,
 }: {
   primaryEnvironmentId: EnvironmentId | null;
-  activeThread: ScopedThreadRef | null;
+  activeThreadKey: string | null;
   overviewActive: boolean;
   onOpen: (threadRef: ScopedThreadRef) => void;
   onOpenOverview: () => void;
@@ -949,10 +965,12 @@ export function CaptainsShelf({
     supporting[homeIndex]!.connection.phase === "connected";
   const chorusKey =
     chorusLive && home !== null
-      ? captainActivityKey({ environmentId: home.environmentId, captain: homeCaptain })
+      ? captainActivityKey({
+          environmentId: home.environmentId,
+          captain: homeCaptain,
+          liveOnly: true,
+        })
       : null;
-  const shells = useCaptainShellsExcept(chorusKey, supporting.length > 0);
-  const chorusNeedsUser = useCaptainNeedsUser(chorusKey);
   const [creating, setCreating] = useState(false);
   if (supporting.length === 0) return null;
 
@@ -969,7 +987,9 @@ export function CaptainsShelf({
         ...(supporting.length > 1 ? { label } : {}),
         machineKind: resolveEnvironmentMachineKind(serverConfig ?? null),
         captain,
-        ...captainThreadActivity(environmentId, captain, shells),
+        attention: 0,
+        working: false,
+        activityKey: captainActivityKey({ environmentId, captain }),
       })),
     )
     .toSorted(
@@ -983,8 +1003,6 @@ export function CaptainsShelf({
           captain: homeCaptain ?? fleetChorusCaptain(fleet.status),
           attention: 0,
           working: false,
-          primary: undefined,
-          children: undefined,
           fleetState: fleet.status.state,
           activityUnknown: chorusKey === null,
           ...(chorusKey === null ? {} : { activityKey: chorusKey }),
@@ -1011,12 +1029,7 @@ export function CaptainsShelf({
     <>
       <CaptainShelfList
         rows={rows}
-        activeThread={activeThread}
-        attention={
-          storedRows.filter(
-            ({ captain, attention }) => captain.archivedAt === null && attention > 0,
-          ).length + Number(chorusNeedsUser && homeCaptain?.archivedAt === null)
-        }
+        activeThread={activeThreadKey === null ? null : parseScopedThreadKey(activeThreadKey)}
         overviewActive={overviewActive}
         onOpen={(threadRef) => {
           if (
@@ -1045,4 +1058,4 @@ export function CaptainsShelf({
       ) : null}
     </>
   );
-}
+});

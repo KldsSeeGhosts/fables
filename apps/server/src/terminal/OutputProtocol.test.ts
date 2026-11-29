@@ -170,6 +170,44 @@ const chunkBytes = (message: RpcMessage.FromServerEncoded) =>
   Buffer.byteLength(JSON.stringify(message));
 
 describe("terminal output stream", () => {
+  it.effect("counts each dropped UTF-8 chunk across consecutive overflows before recovery", () =>
+    Effect.gen(function* () {
+      const publisher = makePublisher();
+      const dropped = "界".repeat(20);
+      let attempts = 0;
+      const pull = yield* Stream.toPull(
+        terminalOutputStream(
+          attach(publisher, ""),
+          (listener, registerCleanup) =>
+            attach(publisher, "")(listener, registerCleanup).pipe(
+              Effect.tap(() =>
+                ++attempts === 1
+                  ? publisher
+                      .publish(output(dropped))
+                      .pipe(Effect.andThen(publisher.publish(output(dropped))))
+                  : Effect.void,
+              ),
+            ),
+          { maxQueued: 225 },
+        ),
+      );
+      yield* pull;
+      yield* publisher.publish(output(dropped));
+      yield* publisher.publish(output(dropped));
+      yield* publisher.publish(output(dropped));
+      assert.equal(publisher.listeners.size, 0);
+
+      const [recovery] = yield* pull;
+      assert.equal(attempts, 2);
+      assert.equal(recovery.type, "snapshot");
+      if (recovery.type === "snapshot") {
+        assert.deepEqual(recovery.snapshot.outputIncomplete, {
+          skippedBytes: 5 * Buffer.byteLength(dropped),
+        });
+      }
+    }),
+  );
+
   it.effect.each([WS_METHODS.terminalAttach, WS_METHODS.terminalObserve])(
     "releases only the ACK-stalled subscriber on %s and resumes safely",
     (tag) =>
@@ -261,6 +299,10 @@ describe("terminal output stream", () => {
         const recovery = yield* decodeAttachEvent(encoded);
         if (recovery.type !== "snapshot") throw new Error("Expected recovery snapshot");
         assert.include(recovery.snapshot.history, "showing retained history");
+        // The queue overflowed its 256 KiB budget, so it dropped about that much live output.
+        const skipped = recovery.snapshot.outputIncomplete?.skippedBytes ?? 0;
+        assert.isAbove(skipped, 128 * 1024);
+        assert.isAtMost(skipped, 100 * Buffer.byteLength("99:" + "界".repeat(1365)));
         assert.isTrue(recovery.snapshot.history.endsWith("fresh history"));
         assert.equal(publisher.listeners.size, 2);
         for (let index = 0; index < 7; index++) {

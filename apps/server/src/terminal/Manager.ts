@@ -337,6 +337,8 @@ interface TerminalSessionState {
   pendingProcessBytes: number;
   processEventDrainRunning: boolean;
   processOutputPaused: boolean;
+  exitedWhileOutputPaused: boolean;
+  shellInstanceId: string | null;
   exitCode: number | null;
   exitSignal: number | null;
   updatedAt: string;
@@ -376,7 +378,7 @@ interface PersistHistoryRequest {
 
 type PendingProcessEvent =
   | { type: "output"; data: string; bytes: number }
-  | { type: "exit"; event: PtyAdapter.PtyExitEvent };
+  | { type: "exit"; event: PtyAdapter.PtyExitEvent; outputIncomplete?: true };
 
 type DrainProcessEventAction =
   | { type: "idle" }
@@ -402,6 +404,7 @@ type DrainProcessEventAction =
       sequence: number;
       exitCode: number | null;
       exitSignal: number | null;
+      outputIncomplete: boolean;
     };
 
 interface TerminalManagerState {
@@ -465,9 +468,11 @@ function snapshot(
     label: terminalWireLabel(session),
     updatedAt: session.updatedAt,
     sequence: session.eventSequence,
+    ...(session.shellInstanceId === null ? {} : { shellInstanceId: session.shellInstanceId }),
     cols: session.cols,
     rows: session.rows,
     ...(session.startupError === null ? {} : { error: session.startupError }),
+    ...(session.exitedWhileOutputPaused ? { outputIncomplete: { skippedBytes: 0 } } : {}),
   };
 }
 
@@ -617,6 +622,7 @@ function enqueueProcessEvent(
     const notice = processOutput(PAUSED_EXIT_NOTICE);
     session.pendingProcessEvents.push(notice);
     session.pendingProcessBytes += notice.bytes;
+    event = { ...event, outputIncomplete: true };
   }
   session.pendingProcessEvents.push(event);
   if (event.type === "output") {
@@ -2910,6 +2916,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         session.childCommandLabel = null;
         session.lastCommandExitCode = null;
         session.status = "exited";
+        session.exitedWhileOutputPaused = nextEvent.outputIncomplete === true;
         session.pendingHistoryControlSequence = "";
         resetProcessDrain(session);
         session.exitCode = Number.isInteger(nextEvent.event.exitCode)
@@ -2928,6 +2935,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
           sequence: eventStamp.sequence,
           exitCode: session.exitCode,
           exitSignal: session.exitSignal,
+          outputIncomplete: session.exitedWhileOutputPaused,
         } as const;
       });
 
@@ -2975,6 +2983,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         sequence: action.sequence,
         exitCode: action.exitCode,
         exitSignal: action.exitSignal,
+        ...(action.outputIncomplete ? { outputIncomplete: { skippedBytes: 0 } } : {}),
       });
       yield* evictInactiveSessionsIfNeeded();
       return;
@@ -3136,6 +3145,8 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     yield* modifyManagerState((state) => {
       session.status = "starting";
       session.startupError = null;
+      session.exitedWhileOutputPaused = false;
+      session.shellInstanceId = NodeCrypto.randomUUID();
       session.shell = null;
       session.cwd = input.cwd;
       session.worktreePath = input.worktreePath ?? null;
@@ -3612,6 +3623,8 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         pendingProcessEvents: [],
         pendingProcessEventIndex: 0,
         pendingProcessBytes: 0,
+        exitedWhileOutputPaused: false,
+        shellInstanceId: null,
         processEventDrainRunning: false,
         processOutputPaused: false,
         exitCode: null,

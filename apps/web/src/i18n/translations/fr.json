@@ -13527,6 +13527,8 @@
   "b9b15712aeaa3872": "Fables is still on {current}. Install {version} again from the update button.",
   "c71800d2ac63d3a7": "KSG {targetVersion} is not published or could not be verified yet",
   "49214c047fbb1606": "Mise à jour du fournisseur interrompue",
+  "fc2c289f4e8ff1f9": "Skipped {size} of output to keep up",
+  "bc1e8acb5bc1da95": "Some output may be missing because the terminal fell behind",
   "52adbc863aeb5e59": "Échec de la copie",
   "0944728904d886d2": "Saturation et luminosité de {label}",
   "dded2cb4e4d26338": "Saturation de {label}",

@@ -1,5 +1,6 @@
 import type * as DateTime from "effect/DateTime";
 import { msg } from "gt-react";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { useAtomValue } from "@effect/atom-react";
 import type {
   EnvironmentProject,
@@ -11,6 +12,8 @@ import type {
 } from "@t3tools/client-runtime/state/shell";
 import {
   EMPTY_THREAD_HISTORY_META,
+  isShownUnderParent,
+  resolveListedAncestorThreadRef,
   type EnvironmentThreadStatus,
   type ThreadHistoryMeta,
 } from "@t3tools/client-runtime/state/threads";
@@ -168,9 +171,41 @@ export function useQuietThreadShell(ref: ScopedThreadRef | null): EnvironmentThr
   );
 }
 
-/** Every thread shell, held through streaming ticks; see quietThreadShellAtom. */
-export function useQuietThreadShells(): ReadonlyArray<EnvironmentThreadShell> {
-  return useAtomValue(environmentThreadShells.quietThreadShellsAtom);
+const quietListedThreadShellsAtom = Atom.make((get) => {
+  const delegated = get(environmentThreadShells.delegatedUnderParentAtom);
+  return get(environmentThreadShells.quietThreadShellsAtom).filter(
+    (thread) =>
+      !isShownUnderParent(
+        { environmentId: thread.environmentId, threadId: thread.id },
+        thread.lineage,
+        delegated,
+      ),
+  );
+}).pipe(
+  Atom.withEquality<ReadonlyArray<EnvironmentThreadShell>>(arrayElementsEqual),
+  Atom.withLabel("web-quiet-listed-thread-shells"),
+);
+
+const listedAncestorKeyAtom = Atom.family((key: string) => {
+  const ref = parseThreadKey(key);
+  return Atom.map(environmentThreadShells.quietThreadShellsAtom, (threads) =>
+    scopedThreadKey(resolveListedAncestorThreadRef(ref, threads)),
+  ).pipe(Atom.withLabel(`web-sidebar-listed-ancestor:${key}`));
+});
+const NO_LISTED_ANCESTOR_ATOM = Atom.make<string | null>(null);
+
+/** The open thread's row, even when the open thread itself is nested. */
+export function useListedAncestorThreadKey(ref: ScopedThreadRef | null): string | null {
+  return useAtomValue(
+    ref === null ? NO_LISTED_ANCESTOR_ATOM : listedAncestorKeyAtom(threadKey(ref)),
+  );
+}
+
+/** Thread shells held through streaming ticks. Navigation can skip work shown under a parent. */
+export function useQuietThreadShells(listedOnly = false): ReadonlyArray<EnvironmentThreadShell> {
+  return useAtomValue(
+    listedOnly ? quietListedThreadShellsAtom : environmentThreadShells.quietThreadShellsAtom,
+  );
 }
 
 export function useQuietThreadShellsWhen(enabled: boolean): ReadonlyArray<EnvironmentThreadShell> {

@@ -4300,6 +4300,8 @@
   "22bf66da85844cc2": "Bifoga markerad utdata",
   "90de47fa94f44b62": "Tryck på första och sista raden för att markera ett intervall.",
   "59d1d5892fa0fffc": "Markera färre rader för att hålla dig inom kontextgränsen.",
+  "fc2c289f4e8ff1f9": "Skipped {size} of output to keep up",
+  "bc1e8acb5bc1da95": "Some output may be missing because the terminal fell behind",
   "40cf84b0dfd5c39e": "Ingen terminalutdata",
   "2b0026cf52513911": "Det finns ingen synlig utdata att bifoga.",
   "44f2d3f1fa6061b8": "Terminal",

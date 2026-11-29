@@ -364,6 +364,19 @@ it("closes and reports a shell that exits while attached", () => {
   expect(live).toEqual([true, false]);
 });
 
+it.each([true, false])(
+  "keeps the final scrollback when output was skipped (was running: %s)",
+  (running) => {
+    const { attached, emit, mount, of, exits } = setup();
+    mount(attached);
+    if (running) emit({ status: "running", version: 1 });
+    emit({ status: "exited", version: 2, outputIncomplete: { id: 1, skippedBytes: 0 } });
+    expect(of("close")).toEqual([]);
+    expect(of("open")).toEqual([]);
+    expect(exits).toEqual([]);
+  },
+);
+
 it("does not reopen an ended shell after a viewer is granted operate", () => {
   const { attached, flush, access, emit, observe, mount, of } = setup();
   access.canOperate = false;

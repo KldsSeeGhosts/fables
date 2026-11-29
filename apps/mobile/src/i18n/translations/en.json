@@ -4301,6 +4301,8 @@
   "22bf66da85844cc2": "Attach selected output",
   "90de47fa94f44b62": "Tap the first and last line to select a range.",
   "59d1d5892fa0fffc": "Select fewer lines to fit the context limit.",
+  "fc2c289f4e8ff1f9": "Skipped {size} of output to keep up",
+  "bc1e8acb5bc1da95": "Some output may be missing because the terminal fell behind",
   "40cf84b0dfd5c39e": "No terminal output",
   "2b0026cf52513911": "There is no visible output to attach.",
   "44f2d3f1fa6061b8": "Terminal",

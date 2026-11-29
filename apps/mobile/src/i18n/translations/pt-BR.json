@@ -4294,6 +4294,8 @@
   "22bf66da85844cc2": "Anexar a saída selecionada",
   "90de47fa94f44b62": "Toque na primeira e na última linha para selecionar um intervalo.",
   "59d1d5892fa0fffc": "Selecione menos linhas para caber no limite de contexto.",
+  "fc2c289f4e8ff1f9": "Skipped {size} of output to keep up",
+  "bc1e8acb5bc1da95": "Some output may be missing because the terminal fell behind",
   "40cf84b0dfd5c39e": "Nenhuma saída do terminal",
   "2b0026cf52513911": "Não há saída visível para anexar.",
   "44f2d3f1fa6061b8": "Terminal",

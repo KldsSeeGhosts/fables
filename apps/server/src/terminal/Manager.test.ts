@@ -14,6 +14,7 @@ import {
   TerminalAttachStreamEvent,
   type TerminalEvent,
   type TerminalOpenInput,
+  type TerminalSessionSnapshot,
   ProviderDriverKind,
   ProviderInstanceId,
   retainedTerminalHistory,
@@ -2012,26 +2013,36 @@ it.layer(
         process.emitExit({ exitCode: 23, signal: null });
       }
       yield* Deferred.await(exited);
+      let pausedSnapshot: TerminalSessionSnapshot | undefined;
       if (exitWhilePaused) {
         expect(paused).toBe(true);
         expect(output.slice(0, -1)).toEqual(["start", ...chunks, "\x1b["]);
         expect(output.at(-1)).toContain("last output may be incomplete");
-        const history = yield* Deferred.make<string>();
+        const attached = yield* Deferred.make<TerminalSessionSnapshot>();
         const stop = yield* manager.observeStream(primary, (event) =>
-          event.type === "snapshot"
-            ? Deferred.succeed(history, event.snapshot.history)
-            : Effect.void,
+          event.type === "snapshot" ? Deferred.succeed(attached, event.snapshot) : Effect.void,
         );
         stop();
-        expect(yield* Deferred.await(history)).toContain("last output may be incomplete");
+        pausedSnapshot = yield* Deferred.await(attached);
+        expect(pausedSnapshot.history).toContain("last output may be incomplete");
+        expect(pausedSnapshot.outputIncomplete).toEqual({ skippedBytes: 0 });
       } else {
         expect(output).toEqual(["start", ...chunks, "\x1b]633;D;", "42\x07\x1b[32mend\x1b[0m"]);
         expect(events.at(-2)).toMatchObject({ type: "activity", lastCommandExitCode: 42 });
       }
       expect(events.at(-1)).toMatchObject({ type: "exited", exitCode: 23 });
+      const exit = events.at(-1);
+      expect(exit?.type === "exited" ? exit.outputIncomplete : null).toEqual(
+        exitWhilePaused ? { skippedBytes: 0 } : undefined,
+      );
       expect(events.map((event) => event.sequence)).toEqual(
         events.map((_, index) => events[0]!.sequence! + index),
       );
+      if (pausedSnapshot) {
+        const restarted = yield* manager.open(primary);
+        expect(restarted.outputIncomplete).toBeUndefined();
+        expect(restarted.shellInstanceId).not.toBe(pausedSnapshot.shellInstanceId);
+      }
     }),
   );
 
