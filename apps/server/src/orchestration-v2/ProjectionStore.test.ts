@@ -28,6 +28,7 @@ import {
   RuntimeRequestId,
   RunAttemptId,
   RunId,
+  IDLE_COMPACTION_TEXT,
   ThreadId,
   TurnItemId,
   type ThreadPullRequestLink,
@@ -47,8 +48,10 @@ import * as Statement from "effect/sql/Statement";
 import { projectThreadAwarenessV2 } from "@t3tools/shared/agentAwareness";
 import { MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
 
+import { recordActiveWorkspace } from "../workspace/activeWorkspaceBindings.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import * as ProjectStore from "./ProjectStore.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ContextHandoffService from "./ContextHandoffService.ts";
 import {
@@ -12397,6 +12400,231 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           assert.notMatch(detail, /turn_items_(thread_ordinal|thread_run)_idx \(thread_id=\?\)$/);
         }
       }
+    }),
+  );
+  it.effect.each([
+    {
+      name: "explicit worktree takes precedence",
+      worktreePath: "/alias/worktree",
+      projectRoot: "/repo",
+      expected: "/alias/worktree",
+    },
+    {
+      name: "retained local project root",
+      worktreePath: null,
+      projectRoot: "/retained/nested",
+      expected: "/retained/nested",
+    },
+    {
+      name: "missing local project",
+      worktreePath: null,
+      projectRoot: null,
+      expected: null,
+    },
+  ])("lists archived hidden compaction occupancy with $name", (fixture) =>
+    Effect.gen(function* () {
+      const store = yield* ProjectionStore.ProjectionStoreV2;
+      const now = yield* DateTime.now;
+      const threadId = ThreadId.make(`thread:workspace-occupant:${fixture.name}`);
+      const projectId = ProjectId.make(`project:workspace-occupant:${fixture.name}`);
+      const runId = RunId.make(`run:workspace-occupant:${fixture.name}`);
+      const messageId = MessageId.make(`message:workspace-occupant:${fixture.name}`);
+      const nodeId = NodeId.make(`node:workspace-occupant:${fixture.name}`);
+      const { worktreePath, projectRoot } = fixture;
+      if (projectRoot !== null) {
+        const projects = yield* ProjectStore.make;
+        const at = DateTime.formatIso(now);
+        const event = {
+          aggregateKind: "project",
+          aggregateId: projectId,
+          occurredAt: at,
+          commandId: null,
+          causationEventId: null,
+          correlationId: null,
+          metadata: {},
+        } as const;
+        yield* projects.apply({
+          ...event,
+          sequence: 1,
+          eventId: EventId.make(`event:${projectId}:created`),
+          type: "project.created",
+          payload: {
+            projectId,
+            title: "Checkout project",
+            workspaceRoot: projectRoot,
+            defaultModelSelection: null,
+            scripts: [],
+            createdAt: at,
+            updatedAt: at,
+          },
+        });
+        yield* projects.apply({
+          ...event,
+          sequence: 2,
+          eventId: EventId.make(`event:${projectId}:deleted`),
+          type: "project.deleted",
+          payload: { projectId, deletedAt: at },
+        });
+        assert.isTrue(Option.isNone(yield* projects.getShell(projectId)));
+      }
+      const thread = {
+        createdBy: "user" as const,
+        creationSource: "web" as const,
+        id: threadId,
+        projectId,
+        title: "Aliased archived compaction",
+        providerInstanceId,
+        modelSelection,
+        runtimeMode: "full-access" as const,
+        interactionMode: "default" as const,
+        branch: null,
+        worktreePath,
+        activeProviderThreadId: null,
+        lineage: {
+          parentThreadId: null,
+          relationshipToParent: null,
+          rootThreadId: threadId,
+        },
+        forkedFrom: null,
+        createdAt: now,
+        updatedAt: now,
+        archivedAt: null,
+        settledOverride: null,
+        settledAt: null,
+        lastVisitedAt: null,
+        deletedAt: null,
+      };
+      yield* store.apply({
+        id: EventId.make(`event:${threadId}:created`),
+        type: "thread.created",
+        threadId,
+        occurredAt: now,
+        payload: thread,
+      });
+      yield* store.apply({
+        id: EventId.make(`event:${threadId}:message`),
+        type: "message.updated",
+        threadId,
+        runId,
+        occurredAt: now,
+        payload: {
+          id: messageId,
+          threadId,
+          runId,
+          nodeId,
+          role: "user",
+          text: IDLE_COMPACTION_TEXT,
+          attachments: [],
+          streaming: false,
+          createdBy: "agent",
+          creationSource: "server",
+          createdAt: now,
+          updatedAt: now,
+        },
+      });
+      yield* store.apply({
+        id: EventId.make(`event:${threadId}:run`),
+        type: "run.created",
+        threadId,
+        runId,
+        nodeId,
+        driver,
+        providerInstanceId,
+        occurredAt: now,
+        payload: {
+          id: runId,
+          threadId,
+          ordinal: 1,
+          providerInstanceId,
+          modelSelection,
+          providerThreadId: null,
+          userMessageId: messageId,
+          rootNodeId: nodeId,
+          activeAttemptId: null,
+          status: "running",
+          requestedAt: now,
+          startedAt: now,
+          completedAt: null,
+          checkpointId: null,
+          contextHandoffId: null,
+        },
+      });
+      yield* store.apply({
+        id: EventId.make(`event:${threadId}:archived`),
+        type: "thread.archived",
+        threadId,
+        occurredAt: now,
+        payload: { ...thread, archivedAt: now },
+      });
+
+      const lexicalMiss = yield* store.getShellSnapshot({ worktreePath: "/physical/worktree" });
+      assert.lengthOf([...lexicalMiss.threads, ...lexicalMiss.archivedThreads], 0);
+      const exactHit = yield* store.getShellSnapshot({
+        threadIds: [threadId],
+        location: "archive",
+      });
+      const exactShell = exactHit.archivedThreads[0]!;
+      // The shell intentionally hides silent compaction, but that presentation choice must not
+      // decide whether the thread occupies its checkout.
+      assert.equal(exactShell.activityRunStatus, null);
+      const { statements, tracer } = traceSqlStatements();
+      const occupants = yield* store.listWorkspaceOccupants().pipe(Effect.withTracer(tracer));
+      assert.deepEqual(
+        occupants.find((occupant) => occupant.id === threadId),
+        {
+          id: threadId,
+          title: thread.title,
+          projectId,
+          workspacePath: fixture.expected,
+          activityRunStatus: "running",
+        },
+      );
+      assert.lengthOf(statements, 1);
+      const sql = yield* SqlClient.SqlClient;
+      const plan = yield* sql.unsafe<{ readonly detail: string }>(
+        `EXPLAIN QUERY PLAN ${statements[0]}`,
+      );
+      assert.isTrue(plan.some(({ detail }) => detail.includes("runs_active_workspace_idx")));
+      if (fixture.name !== "explicit worktree takes precedence") return;
+
+      const originalWorkspace = {
+        cwd: "/physical/worktree",
+        requestedPath: "/alias/worktree",
+        id: "1:2",
+        ancestors: ["1:1"],
+        linkParents: [],
+      };
+      recordActiveWorkspace(store, runId, originalWorkspace);
+      const first = (yield* store.getRun(threadId, runId))!;
+      const newer = { ...first, ordinal: 2, id: RunId.make(`${runId}:newer`) };
+      yield* store.apply({
+        id: EventId.make(`event:${threadId}:newer`),
+        type: "run.created",
+        threadId,
+        runId: newer.id,
+        occurredAt: now,
+        payload: newer,
+      });
+      assert.deepEqual(
+        (yield* store.listWorkspaceOccupants())
+          .filter((occupant) => occupant.id === threadId)
+          .map((occupant) => occupant.boundWorkspaces),
+        [undefined, [originalWorkspace]],
+      );
+      yield* store.apply({
+        id: EventId.make(`event:${threadId}:terminal`),
+        type: "run.updated",
+        threadId,
+        runId,
+        occurredAt: now,
+        payload: { ...first, status: "completed", completedAt: now },
+      });
+      assert.deepEqual(
+        (yield* store.listWorkspaceOccupants())
+          .filter((occupant) => occupant.id === threadId)
+          .map((occupant) => occupant.boundWorkspaces),
+        [undefined],
+      );
     }),
   );
 });

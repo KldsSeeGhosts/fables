@@ -43,7 +43,8 @@ import {
   CLAUDE_PROVIDER,
   CLAUDE_QUERY_ENDED_BEFORE_TURN_DETAIL,
 } from "./Adapters/ClaudeAdapterV2.ts";
-import { withTurnStartReservation, withWorkspaceLease } from "../workspace/workspaceLease.ts";
+import { reserveTurnStart, withWorkspaceLease } from "../workspace/workspaceLease.ts";
+import { hostPathsEqual } from "../workspace/workspaceIdentity.ts";
 import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
@@ -157,6 +158,7 @@ export function abandonedProviderTurns(
 }
 
 const CUT_TURN_SETTLED = "cut-turn-settled";
+const WORKTREE_REMOVED = Symbol("worktree removed while waiting for cleanup");
 
 /**
  * The previous run's cancelled or interrupted turn when no adapter said whether it kept the
@@ -616,6 +618,7 @@ export const layer: Layer.Layer<
         readonly willRetry?: boolean;
       },
       captureStartingRun: (run: OrchestrationV2Run) => void,
+      reserved: Effect.Success<ReturnType<typeof reserveTurnStart>> | undefined,
     ) {
       const { runId } = input;
       const projection = yield* projectionStore.getTurnStartContext(input.threadId, runId);
@@ -627,6 +630,10 @@ export const layer: Layer.Layer<
         return;
       }
       captureStartingRun(run);
+      if (reserved !== undefined) {
+        const current = yield* reserved.verify(projection.thread.worktreePath !== null);
+        if (reserved.workspace.id !== null && current.id === null) return WORKTREE_REMOVED;
+      }
       const rootNode = projection.nodes.find((candidate) => candidate.id === run.rootNodeId);
       const attempt = projection.attempts.find((candidate) => candidate.id === run.activeAttemptId);
       const providerThread = projection.providerThreads.find(
@@ -1009,7 +1016,17 @@ export const layer: Layer.Layer<
         });
         return;
       }
-      const resolvedRuntimePolicy = resolvedPolicy.success;
+      const policy = resolvedPolicy.success;
+      const requested = policy.cwd === null ? null : path.resolve(policy.cwd);
+      const workspace =
+        requested === null
+          ? undefined
+          : reserved !== undefined &&
+              hostPathsEqual(path, reserved.workspace.requestedPath, requested)
+            ? yield* reserved.verify()
+            : yield* (yield* reserveTurnStart(fileSystem, path, requested)).verify();
+      const resolvedRuntimePolicy =
+        workspace === undefined ? policy : { ...policy, cwd: workspace.cwd };
       if (!(yield* isCurrentAttemptInStatus("starting"))) return;
       const existingSessionProjection = projection.providerSessions.find(
         (candidate) => candidate.id === providerSessionId,
@@ -2257,6 +2274,7 @@ export const layer: Layer.Layer<
         activeAttemptId: attempt.id,
         expectedStatus: "starting",
         events,
+        ...(workspace === undefined ? {} : { workspace }),
       });
       if (!runningWrite.committed) {
         return;
@@ -2530,24 +2548,42 @@ export const layer: Layer.Layer<
             (yield* projects
               .getById(thread.projectId, { includeDeleted: true })
               .pipe(Effect.map((project) => Option.getOrUndefined(project)?.workspaceRoot)));
-          // Settling a turn a restart cut off changes what a start reads, so it starts once more.
-          const startSettled = start(input, captureStartingRun).pipe(
+          const startSettled = Effect.gen(function* () {
+            const reserved =
+              cwd === undefined
+                ? undefined
+                : yield* reserveTurnStart(fileSystem, path, path.resolve(cwd));
+            // Settling a turn a restart cut off changes what a start reads.
+            const begin = start(input, captureStartingRun, reserved);
+            const settled = begin.pipe(
+              Effect.filterOrElse(
+                (started) => started !== CUT_TURN_SETTLED,
+                () => begin,
+              ),
+              Effect.map((started) => (started === CUT_TURN_SETTLED ? undefined : started)),
+            );
+            return yield* thread.worktreePath === null
+              ? settled
+              : withWorkspaceLease(path.resolve(thread.worktreePath), settled);
+          });
+          const startReserved = Effect.scoped(startSettled);
+          // Cleanup may remove a worktree before startup acquires its lease.
+          const providerTurn = yield* startReserved.pipe(
             Effect.filterOrElse(
-              (started) => started !== CUT_TURN_SETTLED,
-              () => start(input, captureStartingRun),
+              (started) => started !== WORKTREE_REMOVED,
+              () =>
+                startReserved.pipe(
+                  Effect.filterOrFail(
+                    (started) => started !== WORKTREE_REMOVED,
+                    () =>
+                      new ProviderTurnStartError({
+                        runId: input.runId,
+                        cause: "The workspace was removed again while startup was waiting.",
+                      }),
+                  ),
+                ),
             ),
-            Effect.map((started) => (started === CUT_TURN_SETTLED ? undefined : started)),
           );
-          const providerTurn = yield* cwd === undefined
-            ? startSettled
-            : withTurnStartReservation(
-                fileSystem,
-                path,
-                path.resolve(cwd),
-                thread.worktreePath === null
-                  ? startSettled
-                  : withWorkspaceLease(path.resolve(thread.worktreePath), startSettled),
-              );
           if (providerTurn !== undefined && "worktreeSetup" in providerTurn) {
             yield* providerTurn.worktreeSetup;
           } else if (providerTurn !== undefined) {
