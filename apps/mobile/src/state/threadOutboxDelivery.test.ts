@@ -1043,3 +1043,268 @@ describe("thread outbox recovery rollback", () => {
     }),
   );
 });
+
+describe("failed-task recovery transfer", () => {
+  const recoveryKeys = (message: QueuedThreadMessage) => ({
+    sourceKey: `${message.environmentId}:${message.threadId}`,
+    targetKey: `new-task:restored-${message.messageId}`,
+  });
+
+  /** Holds the next draft write after it reaches disk, like a slow flash or busy queue. */
+  function pauseNextDraftWrite() {
+    const saving = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    const write = harness.draftFile.File.prototype.write;
+    const spy = vi
+      .spyOn(harness.draftFile.File.prototype, "write")
+      .mockImplementationOnce(async function (value) {
+        write(value);
+        saving.resolve();
+        await resume.promise;
+      });
+    return {
+      saving: saving.promise,
+      resume: () => resume.resolve(),
+      restore: () => {
+        resume.resolve();
+        spy.mockRestore();
+      },
+    };
+  }
+
+  async function persistedDrafts() {
+    const raw = await new harness.draftFile.File().text();
+    return composerDrafts.decodePersistedComposerState(JSON.parse(raw) as unknown).drafts;
+  }
+
+  function contentOf(drafts: Record<string, composerDrafts.ComposerDraft>, keys: string[]) {
+    return keys.map((key) => drafts[key]?.text ?? "").join("\n");
+  }
+
+  function occurrences(text: string, phrase: string) {
+    return text.split(phrase).length - 1;
+  }
+
+  async function startRecovery(message: QueuedThreadMessage, source: composerDrafts.ComposerDraft) {
+    const { sourceKey, targetKey } = recoveryKeys(message);
+    await composerDrafts.waitForComposerDraftsLoaded();
+    appAtomRegistry.set(composerDrafts.composerDraftsAtom, {
+      [targetKey]: { text: message.text, attachments: [] },
+      [sourceKey]: source,
+    });
+    return { sourceKey, targetKey };
+  }
+
+  it("keeps text typed while failed-task recovery is saving, after reload too", async () => {
+    const message = queuedMessage({ messageId: "audit-recovery", text: "Original prompt" });
+    const { sourceKey, targetKey } = await startRecovery(message, {
+      text: "Follow-up",
+      attachments: [],
+    });
+    const write = pauseNextDraftWrite();
+    try {
+      const recovering = recoverFailedThreadDraft(message);
+      await write.saving;
+      composerDrafts.setComposerDraftText(sourceKey, "Follow-up plus newly typed text");
+      write.resume();
+      await recovering;
+      const live = appAtomRegistry.get(composerDrafts.composerDraftsAtom);
+      expect(live[targetKey]?.text).toBe("Original prompt\n\nFollow-up plus newly typed text");
+      expect(live[sourceKey]?.text ?? "").toBe("");
+      await composerDrafts.flushComposerDrafts();
+      const saved = contentOf(await persistedDrafts(), [sourceKey, targetKey]);
+      expect(occurrences(saved, "plus newly typed text")).toBe(1);
+      expect(occurrences(saved, "Follow-up")).toBe(1);
+    } finally {
+      write.restore();
+      await composerDrafts.flushComposerDrafts();
+    }
+  });
+
+  it("moves a replacement edit instead of the text it replaced", async () => {
+    const message = queuedMessage({ messageId: "replacement-edit", text: "Original prompt" });
+    const { sourceKey, targetKey } = await startRecovery(message, {
+      text: "Follow-up",
+      attachments: [],
+    });
+    const write = pauseNextDraftWrite();
+    try {
+      const recovering = recoverFailedThreadDraft(message);
+      await write.saving;
+      composerDrafts.setComposerDraftText(sourceKey, "Something else entirely");
+      write.resume();
+      await recovering;
+      expect(composerDrafts.getComposerDraftSnapshot(targetKey).text).toBe(
+        "Original prompt\n\nSomething else entirely",
+      );
+      expect(composerDrafts.getComposerDraftSnapshot(sourceKey).text).toBe("");
+    } finally {
+      write.restore();
+      await composerDrafts.flushComposerDrafts();
+    }
+  });
+
+  it("moves context inserted while recovery is saving", async () => {
+    const message = queuedMessage({ messageId: "late-context", text: "Original prompt" });
+    const { sourceKey, targetKey } = await startRecovery(message, {
+      text: "Follow-up",
+      attachments: [],
+    });
+    const record = {
+      version: 1 as const,
+      contextId: ComposerContextId.make("late-skill"),
+      kind: "skill" as const,
+      label: "Skill",
+      name: "skill",
+    };
+    const write = pauseNextDraftWrite();
+    try {
+      const recovering = recoverFailedThreadDraft(message);
+      await write.saving;
+      composerDrafts.insertComposerDraftContext(sourceKey, {
+        text: "[Skill](t3-context://v1/skill/late-skill)",
+        context: { version: 1, records: [record] },
+      });
+      write.resume();
+      await recovering;
+      const restored = composerDrafts.getComposerDraftSnapshot(targetKey);
+      expect(restored.text).toContain("Follow-up");
+      expect(occurrences(restored.text, "t3-context://v1/skill/late-skill")).toBe(1);
+      expect(restored.context?.records).toEqual([record]);
+      expect(composerDrafts.getComposerDraftSnapshot(sourceKey).context).toBeUndefined();
+    } finally {
+      write.restore();
+      await composerDrafts.flushComposerDrafts();
+    }
+  });
+
+  it("transfers once when recovery is tapped twice while saving", async () => {
+    const message = queuedMessage({
+      messageId: "double-recovery",
+      text: "Original prompt",
+      fileUri: "file:///documents/report.pdf",
+    });
+    const attachment = message.attachments[0]!;
+    const { sourceKey, targetKey } = await startRecovery(message, {
+      text: "Follow-up",
+      attachments: [attachment],
+    });
+    const write = pauseNextDraftWrite();
+    try {
+      const first = recoverFailedThreadDraft(message);
+      await write.saving;
+      const second = recoverFailedThreadDraft(message);
+      composerDrafts.setComposerDraftText(sourceKey, "Follow-up and more");
+      write.resume();
+      expect(await Promise.all([first, second])).toEqual([true, false]);
+      const restored = composerDrafts.getComposerDraftSnapshot(targetKey);
+      expect(restored.text).toBe("Original prompt\n\nFollow-up and more");
+      expect(restored.attachments).toEqual([attachment]);
+      expect(composerDrafts.getComposerDraftSnapshot(sourceKey).attachments).toEqual([]);
+    } finally {
+      write.restore();
+      await composerDrafts.flushComposerDrafts();
+    }
+  });
+
+  it("keeps late edits in the source when the transfer cannot be saved, then moves them once", async () => {
+    const message = queuedMessage({ messageId: "failed-transfer-save", text: "Original prompt" });
+    const { sourceKey, targetKey } = await startRecovery(message, {
+      text: "Follow-up",
+      attachments: [],
+    });
+    const failingWrite = vi
+      .spyOn(harness.draftFile.File.prototype, "write")
+      .mockImplementationOnce(async () => {
+        composerDrafts.setComposerDraftText(sourceKey, "Follow-up typed during the failed save");
+        throw new Error("disk full");
+      });
+    try {
+      await expect(recoverFailedThreadDraft(message)).rejects.toThrow("Composer draft persistence");
+    } finally {
+      failingWrite.mockRestore();
+    }
+    expect(composerDrafts.getComposerDraftSnapshot(sourceKey).text).toBe(
+      "Follow-up typed during the failed save",
+    );
+    expect(composerDrafts.getComposerDraftSnapshot(targetKey).text).toBe("Original prompt");
+
+    await recoverFailedThreadDraft(message);
+    expect(composerDrafts.getComposerDraftSnapshot(targetKey).text).toBe(
+      "Original prompt\n\nFollow-up typed during the failed save",
+    );
+    await composerDrafts.flushComposerDrafts();
+    const saved = contentOf(await persistedDrafts(), [sourceKey, targetKey]);
+    expect(occurrences(saved, "typed during the failed save")).toBe(1);
+  });
+
+  it("leaves each saved state with the content in exactly one draft if the app restarts", async () => {
+    const message = queuedMessage({ messageId: "restart-transfer", text: "Original prompt" });
+    const { sourceKey, targetKey } = await startRecovery(message, {
+      text: "Follow-up",
+      attachments: [],
+    });
+    composerDrafts.schedulePersistComposerState();
+    await composerDrafts.flushComposerDrafts();
+    const beforeTransfer = await persistedDrafts();
+    expect(occurrences(contentOf(beforeTransfer, [sourceKey, targetKey]), "Follow-up")).toBe(1);
+    const write = pauseNextDraftWrite();
+    try {
+      const recovering = recoverFailedThreadDraft(message);
+      await write.saving;
+      // A restart now reads the transfer's write: both drafts change together.
+      const midTransfer = await persistedDrafts();
+      expect(midTransfer[targetKey]?.text).toBe("Original prompt\n\nFollow-up");
+      expect(midTransfer[sourceKey]?.text ?? "").toBe("");
+      write.resume();
+      await recovering;
+    } finally {
+      write.restore();
+      await composerDrafts.flushComposerDrafts();
+    }
+
+    // Relaunch from the transferred file and recover again: nothing is duplicated.
+    appAtomRegistry.set(composerDrafts.composerDraftsAtom, {});
+    composerDrafts.resetComposerDraftsLoadState();
+    await composerDrafts.waitForComposerDraftsLoaded();
+    await recoverFailedThreadDraft(message);
+    expect(composerDrafts.getComposerDraftSnapshot(targetKey).text).toBe(
+      "Original prompt\n\nFollow-up",
+    );
+  });
+
+  it("keeps ownership of every file moved during recovery, above the attachment cap", async () => {
+    const message = queuedMessage({ messageId: "owned-files", text: "Original prompt" });
+    const files = Array.from(
+      { length: 10 },
+      (_, index) =>
+        queuedMessage({
+          messageId: `owned-${index}`,
+          text: "",
+          fileUri: `file:///documents/owned-${index}.pdf`,
+        }).attachments[0]!,
+    );
+    const { sourceKey, targetKey } = await startRecovery(message, {
+      text: "Follow-up",
+      attachments: files.slice(0, 9),
+    });
+    const write = pauseNextDraftWrite();
+    try {
+      const recovering = recoverFailedThreadDraft(message);
+      await write.saving;
+      composerDrafts.appendComposerDraftAttachments(sourceKey, [files[9]!], { restore: true });
+      write.resume();
+      await recovering;
+    } finally {
+      write.restore();
+      await composerDrafts.flushComposerDrafts();
+    }
+    await composerDrafts.releaseUnusedComposerAttachmentFiles(files);
+    expect(harness.removePersistedFile).not.toHaveBeenCalled();
+    const saved = await persistedDrafts();
+    expect(saved[targetKey]?.attachments.map((attachment) => attachment.id)).toEqual(
+      files.map((attachment) => attachment.id),
+    );
+    expect(saved[sourceKey]?.attachments ?? []).toEqual([]);
+  });
+});

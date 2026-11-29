@@ -1910,6 +1910,78 @@ export async function mergeComposerDraftContent(
   return { skippedAttachmentCount };
 }
 
+function transferComposerDraftContentState(
+  current: Record<string, ComposerDraft>,
+  sourceKey: string,
+  targetKey: string,
+): Record<string, ComposerDraft> {
+  const source = normalizeDraft(current[sourceKey]);
+  const merged = mergeComposerDraftContentState(current, targetKey, {
+    text: source.text,
+    ...(source.context === undefined ? {} : { context: source.context }),
+    attachments: [],
+  });
+  const target = normalizeDraft(merged[targetKey]);
+  const targetIds = new Set(target.attachments.map((attachment) => attachment.id));
+  // Recovery may exceed send caps; keep every file and let the editor ask for trimming.
+  const moved = source.attachments.filter((attachment) => !targetIds.has(attachment.id));
+  const withTarget =
+    moved.length === 0
+      ? merged
+      : { ...merged, [targetKey]: { ...target, attachments: [...target.attachments, ...moved] } };
+  return clearComposerDraftContentState(withTarget, sourceKey);
+}
+
+/**
+ * Moves one draft's content into another. The drafts file is written whole and atomically, so
+ * the cleared source and the merged target reach disk together; the atom only adopts that state
+ * if neither draft changed while it was saving, otherwise the newer source is transferred instead.
+ */
+export async function transferComposerDraftContent(
+  sourceKey: string,
+  targetKey: string,
+): Promise<void> {
+  ensureComposerDraftsLoaded();
+  if (loadPromise !== null) {
+    await loadPromise;
+  }
+  let previousAttachments: ReadonlyArray<DraftComposerAttachment> = [];
+  for (;;) {
+    const current = appAtomRegistry.get(composerDraftsAtom);
+    const source = current[sourceKey];
+    const target = current[targetKey];
+    if (source === undefined || (source.text.length === 0 && source.attachments.length === 0)) {
+      break;
+    }
+    const next = transferComposerDraftContentState(current, sourceKey, targetKey);
+    const adopted = await persistenceQueue.run(async () => {
+      await writePersistedComposerState(
+        next,
+        appAtomRegistry.get(stickyComposerModelSelectionAtom),
+      );
+      // Adopt inside the queue so no older snapshot can be written between this write and the publish.
+      const latest = appAtomRegistry.get(composerDraftsAtom);
+      if (latest[sourceKey] !== source || latest[targetKey] !== target) return false;
+      const adoptedDrafts = { ...latest };
+      for (const key of [sourceKey, targetKey]) {
+        const draft = next[key];
+        if (draft === undefined) delete adoptedDrafts[key];
+        else adoptedDrafts[key] = draft;
+      }
+      appAtomRegistry.set(composerDraftsAtom, adoptedDrafts);
+      return true;
+    });
+    if (adopted) {
+      previousAttachments = source.attachments;
+      markComposerDraftReset(sourceKey);
+      // The write captured other drafts as they were; persist any edits made to them meanwhile.
+      schedulePersistComposerState();
+      break;
+    }
+  }
+  scheduleUnusedComposerAttachmentCleanup(previousAttachments);
+}
+
 export function sameComposerDraftState(a: ComposerDraft, b: ComposerDraft): boolean {
   return (
     a.text === b.text &&

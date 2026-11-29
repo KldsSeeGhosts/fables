@@ -940,7 +940,7 @@ function ThreadRouteContent(
     }
     // Open recovery by draft id or the sheet creates an empty draft and strands restored content.
     try {
-      await recoverFailedThreadDraft(creation);
+      if (!(await recoverFailedThreadDraft(creation))) return;
     } catch (error) {
       Dialog.alert(gt("Could not restore draft"), errorDisplayMessage(error, m) ?? String(error));
       return;
