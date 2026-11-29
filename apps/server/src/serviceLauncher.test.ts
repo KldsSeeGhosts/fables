@@ -3355,7 +3355,9 @@ setInterval(() => {}, 1_000);
       assert.equal(state.update?.status, "rolled-back");
       assert.equal(spawns, 2);
       assert.isFalse(yield* fs.exists(backupDir));
-      assert.equal(yield* fs.readLink(databasePath), "actual.sqlite");
+      if (HOST_PLATFORM !== "win32") {
+        assert.equal(yield* fs.readLink(databasePath), "actual.sqlite");
+      }
       const restored = new NodeSqlite.DatabaseSync(databasePath);
       try {
         assert.equal(restored.prepare("PRAGMA integrity_check").get()?.integrity_check, "ok");
