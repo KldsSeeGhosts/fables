@@ -50,6 +50,7 @@ import { MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import * as ProjectStore from "./ProjectStore.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ContextHandoffService from "./ContextHandoffService.ts";
 import {
@@ -12400,16 +12401,71 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       }
     }),
   );
-  it.effect("lists archived hidden compaction runs as workspace occupants", () =>
+  it.effect.each([
+    {
+      name: "explicit worktree takes precedence",
+      worktreePath: "/alias/worktree",
+      projectRoot: "/repo",
+      expected: "/alias/worktree",
+    },
+    {
+      name: "retained local project root",
+      worktreePath: null,
+      projectRoot: "/retained/nested",
+      expected: "/retained/nested",
+    },
+    {
+      name: "missing local project",
+      worktreePath: null,
+      projectRoot: null,
+      expected: null,
+    },
+  ])("lists archived hidden compaction occupancy with $name", (fixture) =>
     Effect.gen(function* () {
       const store = yield* ProjectionStore.ProjectionStoreV2;
       const now = yield* DateTime.now;
-      const threadId = ThreadId.make("thread:workspace-occupant:compaction");
-      const projectId = ProjectId.make("project:workspace-occupant:compaction");
-      const runId = RunId.make("run:workspace-occupant:compaction");
-      const messageId = MessageId.make("message:workspace-occupant:compaction");
-      const nodeId = NodeId.make("node:workspace-occupant:compaction");
-      const worktreePath = "/alias/worktree";
+      const threadId = ThreadId.make(`thread:workspace-occupant:${fixture.name}`);
+      const projectId = ProjectId.make(`project:workspace-occupant:${fixture.name}`);
+      const runId = RunId.make(`run:workspace-occupant:${fixture.name}`);
+      const messageId = MessageId.make(`message:workspace-occupant:${fixture.name}`);
+      const nodeId = NodeId.make(`node:workspace-occupant:${fixture.name}`);
+      const { worktreePath, projectRoot } = fixture;
+      if (projectRoot !== null) {
+        const projects = yield* ProjectStore.make;
+        const at = DateTime.formatIso(now);
+        const event = {
+          aggregateKind: "project",
+          aggregateId: projectId,
+          occurredAt: at,
+          commandId: null,
+          causationEventId: null,
+          correlationId: null,
+          metadata: {},
+        } as const;
+        yield* projects.apply({
+          ...event,
+          sequence: 1,
+          eventId: EventId.make(`event:${projectId}:created`),
+          type: "project.created",
+          payload: {
+            projectId,
+            title: "Checkout project",
+            workspaceRoot: projectRoot,
+            defaultModelSelection: null,
+            scripts: [],
+            createdAt: at,
+            updatedAt: at,
+          },
+        });
+        yield* projects.apply({
+          ...event,
+          sequence: 2,
+          eventId: EventId.make(`event:${projectId}:deleted`),
+          type: "project.deleted",
+          payload: { projectId, deletedAt: at },
+        });
+        assert.isTrue(Option.isNone(yield* projects.getShell(projectId)));
+      }
       const thread = {
         createdBy: "user" as const,
         creationSource: "web" as const,
@@ -12438,14 +12494,14 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         deletedAt: null,
       };
       yield* store.apply({
-        id: EventId.make("event:workspace-occupant:thread-created"),
+        id: EventId.make(`event:${threadId}:created`),
         type: "thread.created",
         threadId,
         occurredAt: now,
         payload: thread,
       });
       yield* store.apply({
-        id: EventId.make("event:workspace-occupant:message"),
+        id: EventId.make(`event:${threadId}:message`),
         type: "message.updated",
         threadId,
         runId,
@@ -12466,7 +12522,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         },
       });
       yield* store.apply({
-        id: EventId.make("event:workspace-occupant:run"),
+        id: EventId.make(`event:${threadId}:run`),
         type: "run.created",
         threadId,
         runId,
@@ -12493,7 +12549,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         },
       });
       yield* store.apply({
-        id: EventId.make("event:workspace-occupant:archived"),
+        id: EventId.make(`event:${threadId}:archived`),
         type: "thread.archived",
         threadId,
         occurredAt: now,
@@ -12502,7 +12558,10 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
 
       const lexicalMiss = yield* store.getShellSnapshot({ worktreePath: "/physical/worktree" });
       assert.lengthOf([...lexicalMiss.threads, ...lexicalMiss.archivedThreads], 0);
-      const exactHit = yield* store.getShellSnapshot({ worktreePath });
+      const exactHit = yield* store.getShellSnapshot({
+        threadIds: [threadId],
+        location: "archive",
+      });
       const exactShell = exactHit.archivedThreads[0]!;
       // The shell intentionally hides silent compaction, but that presentation choice must not
       // decide whether the thread occupies its checkout.
@@ -12514,7 +12573,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           id: threadId,
           title: thread.title,
           projectId,
-          worktreePath,
+          workspacePath: fixture.expected,
           activityRunStatus: "running",
         },
       );

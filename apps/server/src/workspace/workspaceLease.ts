@@ -32,12 +32,45 @@ export const hostPathsEqual = (path: Path.Path, left: string, right: string) =>
   path.relative(normalizeHostPath(path, left), normalizeHostPath(path, right)) === "";
 
 /** True when `child` is `parent` or below it, using the host's path semantics. */
-export const hostPathContains = (path: Path.Path, parent: string, child: string) => {
+const hostPathContains = (path: Path.Path, parent: string, child: string) => {
   const relative = path.relative(normalizeHostPath(path, parent), normalizeHostPath(path, child));
   return (
     relative === "" ||
     (!path.isAbsolute(relative) && relative !== ".." && !relative.startsWith(`..${path.sep}`))
   );
+};
+
+export const hostPathsOverlap = (path: Path.Path, first: string, second: string) =>
+  hostPathContains(path, first, second) || hostPathContains(path, second, first);
+
+/** Checkout safety needs a real identity, or a verified missing suffix below a real ancestor. */
+export const resolveHostPathForCheckout = (
+  fileSystem: FileSystem.FileSystem,
+  path: Path.Path,
+  target: string,
+  options?: { readonly allowMissing?: boolean },
+) => {
+  const resolve = (candidate: string): ReturnType<FileSystem.FileSystem["realPath"]> =>
+    fileSystem.realPath(candidate).pipe(
+      Effect.map((realPath) => normalizeHostPath(path, realPath)),
+      Effect.catchReason("PlatformError", "NotFound", (_, error) => {
+        const parent = path.dirname(candidate);
+        if (options?.allowMissing !== true || parent === candidate) return Effect.fail(error);
+        // realpath also reports ENOENT for a dangling link. Only climb past an absent entry.
+        return fileSystem.lstat(candidate).pipe(
+          Effect.as(true),
+          Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(false)),
+          Effect.flatMap((exists) =>
+            exists
+              ? Effect.fail(error)
+              : resolve(parent).pipe(
+                  Effect.map((resolved) => path.join(resolved, path.basename(candidate))),
+                ),
+          ),
+        );
+      }),
+    );
+  return resolve(normalizeHostPath(path, target));
 };
 
 /**
@@ -92,10 +125,10 @@ export const withWorkspaceLease = <A, E, R>(
 // startup in any overlapping workspace: symlink aliases, parents, and children.
 // Kept apart from withWorkspaceLease because that lease is non-reentrant and
 // restores call Git work that leases the project root.
-interface Reservation {
-  readonly cwd: string;
-  readonly kind: "restore" | "turn-start" | "checkout-mutation";
-}
+type Reservation = { readonly cwd: string } & (
+  | { readonly kind: "restore" | "checkout-mutation" }
+  | { readonly kind: "turn-start"; readonly requestedPath: string }
+);
 
 const reservations = new Set<Reservation>();
 let reservationReleased = Deferred.makeUnsafe<void>();
@@ -106,7 +139,14 @@ const rewritesWorkspace = (kind: Reservation["kind"]) => kind !== "turn-start";
 
 const conflicts = (path: Path.Path, a: Reservation, b: Reservation) =>
   (rewritesWorkspace(a.kind) || rewritesWorkspace(b.kind)) &&
-  (hostPathContains(path, a.cwd, b.cwd) || hostPathContains(path, b.cwd, a.cwd));
+  (hostPathsOverlap(path, a.cwd, b.cwd) ||
+    // A checkout can replace the link a startup uses, even if its destination is disjoint.
+    (a.kind === "checkout-mutation" &&
+      b.kind === "turn-start" &&
+      hostPathsOverlap(path, a.cwd, b.requestedPath)) ||
+    (b.kind === "checkout-mutation" &&
+      a.kind === "turn-start" &&
+      hostPathsOverlap(path, b.cwd, a.requestedPath)));
 
 const reserve = (path: Path.Path, reservation: Reservation): Effect.Effect<void> =>
   Effect.suspend(() => {
@@ -127,8 +167,21 @@ const release = (reservation: Reservation) =>
     Deferred.doneUnsafe(released, Effect.void);
   });
 
+const withCanonicalReservation = <A, E, R>(
+  path: Path.Path,
+  candidate: Reservation,
+  effect: Effect.Effect<A, E, R>,
+) =>
+  Effect.suspend(() => {
+    const reservation = { ...candidate };
+    return reserve(path, reservation).pipe(
+      Effect.andThen(effect),
+      Effect.ensuring(release(reservation)),
+    );
+  });
+
 const withReservation =
-  (kind: Reservation["kind"]) =>
+  (kind: "restore" | "turn-start") =>
   <A, E, R>(
     fileSystem: FileSystem.FileSystem,
     path: Path.Path,
@@ -136,13 +189,15 @@ const withReservation =
     effect: Effect.Effect<A, E, R>,
   ): Effect.Effect<A, E, R> =>
     canonicalizeHostPath(fileSystem, path, cwd).pipe(
-      Effect.flatMap((canonical) => {
-        const reservation: Reservation = { cwd: canonical, kind };
-        return reserve(path, reservation).pipe(
-          Effect.andThen(effect),
-          Effect.ensuring(release(reservation)),
-        );
-      }),
+      Effect.flatMap((canonical) =>
+        withCanonicalReservation(
+          path,
+          kind === "restore"
+            ? { kind, cwd: canonical }
+            : { kind, cwd: canonical, requestedPath: cwd },
+          effect,
+        ),
+      ),
     );
 
 /** Exclusive over every overlapping workspace while checkpoint files are restored. */
@@ -151,5 +206,9 @@ export const withCheckpointRestoreReservation = withReservation("restore");
 /** Waits out overlapping restores; turn startups never wait on each other. */
 export const withTurnStartReservation = withReservation("turn-start");
 
-/** Serializes checkout rewrites with overlapping restores and turn startups. */
-export const withCheckoutMutationReservation = withReservation("checkout-mutation");
+/** Reserves the exact canonical root that the checkout mutation will use. */
+export const withCheckoutMutationReservation = <A, E, R>(
+  path: Path.Path,
+  canonicalCwd: string,
+  effect: Effect.Effect<A, E, R>,
+) => withCanonicalReservation(path, { kind: "checkout-mutation", cwd: canonicalCwd }, effect);

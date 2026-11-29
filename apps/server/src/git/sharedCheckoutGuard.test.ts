@@ -8,16 +8,12 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as PlatformError from "effect/PlatformError";
 
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
-import * as ProjectService from "../project/ProjectService.ts";
 import { withTurnStartReservation } from "../workspace/workspaceLease.ts";
 import * as GitWorkflowService from "./GitWorkflowService.ts";
-import {
-  assertCheckoutIdle,
-  busyThreadsInCheckout,
-  withCheckoutMutationGuard,
-} from "./sharedCheckoutGuard.ts";
+import { withCheckoutMutationGuard } from "./sharedCheckoutGuard.ts";
 
 const projectId = ProjectId.make("project-a");
 const otherProjectId = ProjectId.make("project-b");
@@ -53,62 +49,8 @@ const defaultProjects = [
   { id: otherProjectId, workspaceRoot: "/other" },
 ];
 
-describe("busyThreadsInCheckout", () => {
-  it.effect("finds running local threads in the project root checkout", () =>
-    Effect.gen(function* () {
-      const path = yield* Path.Path;
-      const busy = busyThreadsInCheckout({
-        path,
-        checkoutPaths: ["/repo"],
-        projectIds: new Set([projectId]),
-        threads: [
-          thread("local running"),
-          thread("local idle", { activityRunStatus: null }),
-          thread("worktree running", { worktreePath: "/worktrees/a" }),
-          thread("other project", { projectId: otherProjectId }),
-        ],
-      });
-
-      expect(busy.map(({ title }) => title)).toEqual(["local running"]);
-    }).pipe(Effect.provide(NodePath.layerPosix)),
-  );
-
-  it.effect("finds running threads that share a worktree", () =>
-    Effect.gen(function* () {
-      const path = yield* Path.Path;
-      const busy = busyThreadsInCheckout({
-        path,
-        checkoutPaths: ["/worktrees/a"],
-        projectIds: new Set(),
-        threads: [
-          thread("same worktree", { worktreePath: "/worktrees/a", activityRunStatus: "waiting" }),
-          thread("other worktree", { worktreePath: "/worktrees/b" }),
-          thread("backslash in a POSIX name", { worktreePath: "/worktrees/a\\b" }),
-          thread("local running"),
-        ],
-      });
-
-      expect(busy.map(({ title }) => title)).toEqual(["same worktree"]);
-    }).pipe(Effect.provide(NodePath.layerPosix)),
-  );
-
-  it.effect("uses Windows separator and case rules for worktree equality", () =>
-    Effect.gen(function* () {
-      const path = yield* Path.Path;
-      const busy = busyThreadsInCheckout({
-        path,
-        checkoutPaths: ["C:\\Repo"],
-        projectIds: new Set(),
-        threads: [
-          thread("same worktree", { worktreePath: "c:/repo" }),
-          thread("different worktree", { worktreePath: "C:/repo2" }),
-        ],
-      });
-
-      expect(busy.map(({ title }) => title)).toEqual(["same worktree"]);
-    }).pipe(Effect.provide(NodePath.layerWin32)),
-  );
-});
+const checkCheckout = (operation: string, cwd: string) =>
+  withCheckoutMutationGuard(operation, cwd, () => Effect.void);
 
 const guardLayer = (input: {
   readonly repositoryRoot: string | null | ((cwd: string) => Effect.Effect<string | null, never>);
@@ -121,7 +63,6 @@ const guardLayer = (input: {
   readonly realPaths?: Readonly<Record<string, string>>;
   readonly fileSystem?: FileSystem.FileSystem;
   readonly onShellLookup?: () => void;
-  readonly onProjectLookup?: (projectIds: ReadonlyArray<ProjectId>) => void;
 }) => {
   const fileSystem =
     input.fileSystem ??
@@ -133,32 +74,30 @@ const guardLayer = (input: {
       repositoryRoot: (cwd) =>
         typeof input.repositoryRoot === "function"
           ? input.repositoryRoot(cwd)
-          : Effect.succeed(cwd.startsWith("/repo/child") ? "/repo/child" : input.repositoryRoot),
-    }),
-    Layer.mock(ProjectService.ProjectService)({
-      listShells: (options) => {
-        input.onProjectLookup?.(options?.projectIds ?? []);
-        const requested = new Set(options?.projectIds ?? []);
-        return Effect.succeed(
-          (input.projects ?? defaultProjects).filter((project) =>
-            requested.has(project.id),
-          ) as never,
-        );
-      },
-      snapshot: Effect.succeed({
-        projects: input.projects ?? defaultProjects,
-      } as never),
+          : Effect.succeed(input.repositoryRoot),
     }),
     Layer.mock(ThreadManagementService.ThreadManagementService)({
       listWorkspaceOccupants: () => {
         input.onShellLookup?.();
         const threads = typeof input.threads === "function" ? input.threads() : input.threads;
+        const roots = new Map(
+          (input.projects ?? defaultProjects).map(({ id, workspaceRoot }) => [id, workspaceRoot]),
+        );
         return input.failOccupantLookup
           ? Effect.fail("workspace occupant lookup failed" as never)
           : Effect.succeed(
-              threads.filter(
-                (candidate) => (candidate.activityRunStatus ?? null) !== null,
-              ) as never,
+              threads.flatMap((candidate) => {
+                const { activityRunStatus, worktreePath, ...thread } = candidate;
+                return activityRunStatus === null
+                  ? []
+                  : [
+                      {
+                        ...thread,
+                        activityRunStatus,
+                        workspacePath: worktreePath ?? roots.get(thread.projectId) ?? null,
+                      },
+                    ];
+              }),
             );
       },
     }),
@@ -167,10 +106,10 @@ const guardLayer = (input: {
   );
 };
 
-describe("assertCheckoutIdle", () => {
+describe("checkout occupancy", () => {
   it.effect("refuses a switch from a subdirectory of a busy checkout", () =>
     Effect.gen(function* () {
-      const error = yield* assertCheckoutIdle("test", "/repo/src").pipe(
+      const error = yield* checkCheckout("test", "/repo/src").pipe(
         Effect.flip,
         Effect.provide(guardLayer({ repositoryRoot: "/repo", threads: [thread("local running")] })),
       );
@@ -180,7 +119,7 @@ describe("assertCheckoutIdle", () => {
 
   it.effect("refuses a switch when active thread inspection fails", () =>
     Effect.gen(function* () {
-      const error = yield* assertCheckoutIdle("test", "/repo").pipe(
+      const error = yield* checkCheckout("test", "/repo").pipe(
         Effect.flip,
         Effect.provide(
           guardLayer({
@@ -196,7 +135,7 @@ describe("assertCheckoutIdle", () => {
 
   it.effect("refuses a switch while a nested project or archived thread is working", () =>
     Effect.gen(function* () {
-      const error = yield* assertCheckoutIdle("test", "/repo").pipe(
+      const error = yield* checkCheckout("test", "/repo").pipe(
         Effect.flip,
         Effect.provide(
           guardLayer({
@@ -205,7 +144,6 @@ describe("assertCheckoutIdle", () => {
               thread("nested running", { projectId: nestedProjectId }),
               thread("archived running", { archived: true }),
               thread("other running", { projectId: otherProjectId }),
-              thread("child repository running", { projectId: childRepositoryProjectId }),
             ],
           }),
         ),
@@ -217,13 +155,13 @@ describe("assertCheckoutIdle", () => {
     }),
   );
 
-  it.effect("allows sibling and separate nested repositories", () =>
-    assertCheckoutIdle("test", "/repo").pipe(
+  it.effect("allows disjoint active workspaces", () =>
+    checkCheckout("test", "/repo").pipe(
       Effect.provide(
         guardLayer({
           repositoryRoot: "/repo",
           threads: [
-            thread("child repository running", { projectId: childRepositoryProjectId }),
+            thread("different worktree running", { worktreePath: "/worktrees/a" }),
             thread("sibling running", { projectId: siblingProjectId }),
             thread("POSIX backslash running", { projectId: posixBackslashProjectId }),
           ],
@@ -232,49 +170,133 @@ describe("assertCheckoutIdle", () => {
     ),
   );
 
-  it.effect("refuses a switch when an active nested project's Git identity is unknown", () =>
+  it.effect.each([
+    { name: "nested project", root: "/repo", occupant: { projectId: childRepositoryProjectId } },
+    { name: "explicit nested worktree", root: "/repo", occupant: { worktreePath: "/repo/child" } },
+    { name: "enclosing workspace", root: "/repo/child", occupant: { worktreePath: "/repo" } },
+  ])("refuses overlap with an active $name", ({ root, occupant }) =>
     Effect.gen(function* () {
-      const result = yield* assertCheckoutIdle("test", "/repo").pipe(
-        Effect.result,
-        Effect.provide(
-          guardLayer({
-            repositoryRoot: (cwd) => Effect.succeed(cwd === "/repo/packages/app" ? null : "/repo"),
-            threads: [thread("nested running", { projectId: nestedProjectId })],
-          }),
-        ),
+      const error = yield* checkCheckout("test", root).pipe(
+        Effect.flip,
+        Effect.provide(guardLayer({ repositoryRoot: root, threads: [thread("active", occupant)] })),
       );
-      expect(result._tag).toBe("Failure");
+      expect(error.detail).toContain("'active'");
     }),
   );
 
-  it.effect("reads workspace roots only for active local occupant projects", () =>
+  it.effect("refuses an active local thread whose project root is missing", () =>
     Effect.gen(function* () {
-      const lookups: ProjectId[][] = [];
-      yield* assertCheckoutIdle("test", "/repo").pipe(
+      const error = yield* checkCheckout("test", "/repo").pipe(
+        Effect.flip,
         Effect.provide(
           guardLayer({
             repositoryRoot: "/repo",
-            threads: [
-              thread("child repository running", { projectId: childRepositoryProjectId }),
-              thread("other project running", { projectId: otherProjectId }),
-              thread("sibling idle", { projectId: siblingProjectId, activityRunStatus: null }),
-              thread("explicit worktree running", {
-                projectId: nestedProjectId,
-                worktreePath: "/elsewhere",
-              }),
-            ],
-            onProjectLookup: (projectIds) => {
-              lookups.push([...projectIds]);
-            },
+            threads: [thread("unmapped")],
+            projects: [],
           }),
         ),
       );
-      expect(lookups).toEqual([[childRepositoryProjectId, otherProjectId]]);
+      expect(error.detail).toContain(
+        "The project workspace for active thread 'unmapped' is missing",
+      );
+    }),
+  );
+
+  it.effect.each([false, true])(
+    "refuses when realPath denies access to an active alias (explicit worktree: %s)",
+    (explicit) =>
+      Effect.gen(function* () {
+        const alias = "/alias/active";
+        const denied = PlatformError.systemError({
+          _tag: "PermissionDenied",
+          module: "FileSystem",
+          method: "realPath",
+          pathOrDescriptor: alias,
+        });
+        const error = yield* checkCheckout("test", "/repo").pipe(
+          Effect.flip,
+          Effect.provide(
+            guardLayer({
+              repositoryRoot: "/repo",
+              threads: [thread("aliased", { worktreePath: explicit ? alias : null })],
+              projects: [{ id: projectId, workspaceRoot: alias }],
+              fileSystem: FileSystem.makeNoop({
+                realPath: (target) =>
+                  target === alias ? Effect.fail(denied) : Effect.succeed(target),
+                lstat: () =>
+                  Effect.die("PermissionDenied must not trigger a missing-path fallback"),
+              }),
+            }),
+          ),
+        );
+        expect(error.detail).toContain("Failed to resolve an active workspace");
+      }),
+  );
+
+  it.effect.each([
+    { ancestor: "/repo", blocked: true },
+    { ancestor: "/disjoint", blocked: false },
+  ])("checks a removed workspace against its existing alias ancestor $ancestor", (fixture) =>
+    Effect.gen(function* () {
+      const target = "/alias/removed";
+      const missing = PlatformError.systemError({
+        _tag: "NotFound",
+        module: "FileSystem",
+        method: "realPath",
+        pathOrDescriptor: target,
+      });
+      const result = yield* checkCheckout("test", "/repo").pipe(
+        Effect.result,
+        Effect.provide(
+          guardLayer({
+            repositoryRoot: "/repo",
+            threads: [thread("removed", { worktreePath: target })],
+            fileSystem: FileSystem.makeNoop({
+              realPath: (name) =>
+                name === target
+                  ? Effect.fail(missing)
+                  : Effect.succeed(name === "/alias" ? fixture.ancestor : name),
+            }),
+          }),
+        ),
+      );
+      expect(result._tag === "Failure").toBe(fixture.blocked);
+    }),
+  );
+
+  it.effect("probes each distinct active path once and never probes occupant Git metadata", () =>
+    Effect.gen(function* () {
+      const roots: string[] = [];
+      const paths: string[] = [];
+      yield* checkCheckout("test", "/repo").pipe(
+        Effect.provide(
+          guardLayer({
+            repositoryRoot: (cwd) => {
+              roots.push(cwd);
+              return Effect.succeed("/repo");
+            },
+            threads: [
+              thread("local active", { projectId: siblingProjectId }),
+              thread("same path active", { worktreePath: "/repo2" }),
+              thread("nested idle", { projectId: nestedProjectId, activityRunStatus: null }),
+            ],
+            fileSystem: FileSystem.makeNoop({
+              realPath: (target) =>
+                Effect.sync(() => {
+                  paths.push(target);
+                  return target;
+                }),
+            }),
+          }),
+        ),
+      );
+      expect(roots).toEqual(["/repo", "/repo"]);
+      expect(paths).toEqual(["/repo", "/repo", "/repo2"]);
     }),
   );
 
   it.effect("allows a switch when no thread is working", () =>
-    assertCheckoutIdle("test", "/repo").pipe(
+    checkCheckout("test", "/repo").pipe(
       Effect.provide(
         guardLayer({
           repositoryRoot: "/repo",
@@ -323,7 +345,7 @@ describe("assertCheckoutIdle", () => {
   ])("refuses a switch while a Windows nested project is working: $name", (fixture) =>
     Effect.gen(function* () {
       const busy = thread("nested Windows running", { projectId: nestedProjectId });
-      const result = yield* assertCheckoutIdle("test", fixture.cwd).pipe(
+      const result = yield* checkCheckout("test", fixture.cwd).pipe(
         Effect.result,
         Effect.provide(
           guardLayer({
@@ -343,7 +365,7 @@ describe("assertCheckoutIdle", () => {
 
   it.effect("refuses a switch through a symlinked nested project alias", () =>
     Effect.gen(function* () {
-      const result = yield* assertCheckoutIdle("test", "/repo").pipe(
+      const result = yield* checkCheckout("test", "/repo").pipe(
         Effect.result,
         Effect.provide(
           guardLayer({
@@ -368,7 +390,7 @@ describe("assertCheckoutIdle", () => {
       const aliasedThread = thread("aliased worktree running", {
         worktreePath: "/alias/worktree",
       });
-      const result = yield* assertCheckoutIdle("test", "/alias/worktree").pipe(
+      const result = yield* checkCheckout("test", "/alias/worktree").pipe(
         Effect.result,
         Effect.provide(
           guardLayer({
@@ -400,7 +422,7 @@ describe("assertCheckoutIdle", () => {
     "finds an archived running worktree thread across symlink spellings: $name",
     ({ storedWorktreePath, mutationCwd }) =>
       Effect.gen(function* () {
-        const result = yield* assertCheckoutIdle("test", mutationCwd).pipe(
+        const result = yield* checkCheckout("test", mutationCwd).pipe(
           Effect.result,
           Effect.provide(
             guardLayer({
@@ -424,9 +446,12 @@ describe("assertCheckoutIdle", () => {
 });
 
 describe("withCheckoutMutationGuard", () => {
-  it.effect("holds an overlapping turn start until the guarded mutation finishes", () => {
+  it.effect.each([
+    { name: "nested path", physical: "/repo/packages/app" },
+    { name: "nested alias with a disjoint target", physical: "/other/app" },
+  ])("holds a turn start at a $name until checkout finishes", ({ physical }) => {
     const fileSystem = FileSystem.makeNoop({
-      realPath: (target) => Effect.succeed(target),
+      realPath: (target) => Effect.succeed(target === "/repo/packages/app" ? physical : target),
     });
     const layer = guardLayer({
       repositoryRoot: "/repo",
@@ -463,9 +488,12 @@ describe("withCheckoutMutationGuard", () => {
     ).pipe(Effect.provide(layer));
   });
 
-  it.effect("checks again after an overlapping turn startup wins the reservation", () => {
+  it.effect.each([
+    { name: "nested path", physical: "/repo/packages/app" },
+    { name: "nested alias with a disjoint target", physical: "/other/app" },
+  ])("checks again after startup at a $name wins the reservation", ({ physical }) => {
     const fileSystem = FileSystem.makeNoop({
-      realPath: (target) => Effect.succeed(target),
+      realPath: (target) => Effect.succeed(target === "/repo/packages/app" ? physical : target),
     });
     let shellLookups = 0;
     let runningThreads: ReadonlyArray<ReturnType<typeof thread>> = [];

@@ -15,7 +15,6 @@ import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as GitManager from "./GitManager.ts";
 import * as GitWorkflowService from "./GitWorkflowService.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
-import * as ProjectService from "../project/ProjectService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import { withCheckoutMutationGuard } from "./sharedCheckoutGuard.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
@@ -105,7 +104,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       const root = yield* workflow.repositoryRoot(cwd);
       assert.isNotNull(root);
       if (root === null) return;
-      const projectId = ProjectId.make("project-native-root");
       const nestedProjectId = ProjectId.make("project-native-nested");
       // Native Windows Git reports forward slashes while a project commonly
       // stores the host's backslash spelling. Keep that exact mismatch here.
@@ -116,30 +114,13 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
         id: ThreadId.make("thread-native-nested"),
         title: "native nested running",
         projectId: nestedProjectId,
-        worktreePath: null,
+        workspacePath: nestedRoot,
         activityRunStatus: "running",
-      };
+      } as const;
       const guardServices = Layer.mergeAll(
         Layer.succeed(GitWorkflowService.GitWorkflowService, workflow),
-        Layer.mock(ProjectService.ProjectService)({
-          listShells: (options) => {
-            const requested = new Set(options?.projectIds ?? []);
-            return Effect.succeed(
-              [
-                { id: projectId, workspaceRoot: root },
-                { id: nestedProjectId, workspaceRoot: nestedRoot },
-              ].filter((project) => requested.has(project.id)) as never,
-            );
-          },
-          snapshot: Effect.succeed({
-            projects: [
-              { id: projectId, workspaceRoot: root },
-              { id: nestedProjectId, workspaceRoot: nestedRoot },
-            ],
-          } as never),
-        }),
         Layer.mock(ThreadManagementService.ThreadManagementService)({
-          listWorkspaceOccupants: () => Effect.succeed([busyThread] as never),
+          listWorkspaceOccupants: () => Effect.succeed([busyThread]),
         }),
       );
       const exit = yield* withCheckoutMutationGuard(
@@ -195,6 +176,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       const tracked = path.join(nestedRoot, "tracked.txt");
       const commit = ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-m"];
       yield* git(["init", "-b", "main"]);
+      yield* git(["config", "core.autocrlf", "false"]);
       yield* fileSystem.makeDirectory(nestedRoot, { recursive: true });
       yield* fileSystem.writeFileString(tracked, "main\n");
       yield* git(["add", "packages/app/tracked.txt"]);
@@ -205,6 +187,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
       yield* git([...commit, "other"]);
       yield* git(["checkout", "main"]);
       yield* git(["init", "-b", "nested"], nestedRoot);
+      yield* git(["config", "core.autocrlf", "false"], nestedRoot);
       yield* git(["add", "tracked.txt"], nestedRoot);
       yield* git([...commit, "nested"], nestedRoot);
       assert.notEqual(
@@ -217,16 +200,12 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
         id: ThreadId.make("thread-nested-checkout"),
         title: "nested checkout running",
         projectId: nestedProjectId,
-        worktreePath: null,
+        workspacePath: nestedRoot,
         activityRunStatus: "running",
       } as const;
       let occupants: ReadonlyArray<typeof busyThread> = [busyThread];
       const guardServices = Layer.mergeAll(
         Layer.succeed(GitWorkflowService.GitWorkflowService, workflow),
-        Layer.mock(ProjectService.ProjectService)({
-          listShells: () =>
-            Effect.succeed([{ id: nestedProjectId, workspaceRoot: nestedRoot }] as never),
-        }),
         Layer.mock(ThreadManagementService.ThreadManagementService)({
           listWorkspaceOccupants: () => Effect.succeed(occupants),
         }),
@@ -287,7 +266,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
   );
 
   it.effect.skipIf(!symlinksSupported)(
-    "blocks a real checkout switch through either spelling of a symlink alias",
+    "blocks a real checkout switch across symlink spellings or an unresolved active alias",
     () =>
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
@@ -301,6 +280,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
         const git = (args: ReadonlyArray<string>) =>
           driver.execute({ operation: "test.setupRepo", cwd: physical, args });
         yield* git(["init", "-b", "main"]);
+        yield* git(["config", "core.autocrlf", "false"]);
         yield* fileSystem.writeFileString(path.join(physical, "tracked.txt"), "main\n");
         yield* git(["add", "tracked.txt"]);
         yield* git(["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-m", "main"]);
@@ -311,6 +291,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
         yield* git(["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-m", "other"]);
         yield* git(["checkout", "main"]);
         yield* fileSystem.symlink(physical, alias);
+        const dangling = path.join(parent, "dangling");
+        yield* fileSystem.symlink(path.join(parent, "missing"), dangling);
 
         for (const fixture of [
           {
@@ -323,23 +305,24 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
             storedWorktreePath: physical,
             mutationCwd: alias,
           },
+          {
+            name: "stored dangling alias",
+            storedWorktreePath: dangling,
+            mutationCwd: physical,
+          },
         ]) {
           const busyThread = {
             archived: true,
             id: ThreadId.make(`thread-native-alias-${fixture.name}`),
             title: `archived aliased worktree running: ${fixture.name}`,
             projectId: ProjectId.make("project-native-alias"),
-            worktreePath: fixture.storedWorktreePath,
+            workspacePath: fixture.storedWorktreePath,
             activityRunStatus: "running",
-          };
+          } as const;
           const guardServices = Layer.mergeAll(
             Layer.succeed(GitWorkflowService.GitWorkflowService, workflow),
-            Layer.mock(ProjectService.ProjectService)({
-              listShells: () => Effect.succeed([] as never),
-              snapshot: Effect.succeed({ projects: [] } as never),
-            }),
             Layer.mock(ThreadManagementService.ThreadManagementService)({
-              listWorkspaceOccupants: () => Effect.succeed([busyThread] as never),
+              listWorkspaceOccupants: () => Effect.succeed([busyThread]),
             }),
           );
           const exit = yield* withCheckoutMutationGuard(

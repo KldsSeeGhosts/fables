@@ -2038,60 +2038,67 @@ it.effect(
     ),
 );
 
-it.effect("checkout mutation entry points reject a busy nested Windows project", () =>
+it.effect("checkout RPCs refuse a busy nested Windows project and retain a verified root", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const browser = yield* ServerBrowser.ServerBrowser;
-      const projectId = ProjectId.make("project:windows-root");
       const nestedProjectId = ProjectId.make("project:windows-nested");
       const busyThread = {
         id: ThreadId.make("thread:windows-nested"),
         title: "nested Windows running",
         projectId: nestedProjectId,
-        worktreePath: null,
+        workspacePath: "C:\\repo\\packages\\app",
         activityRunStatus: "running",
-      };
+      } as const;
       const calls: string[] = [];
-      const exits = yield* Queue.unbounded<string>();
-      const projects = [
-        { id: projectId, workspaceRoot: "C:\\repo" },
-        { id: nestedProjectId, workspaceRoot: "C:\\repo\\packages\\app" },
-      ];
+      const mutationCwds: string[] = [];
+      let busy = true;
+      let aliasTarget = "C:/repo";
+      const exits = yield* Queue.unbounded<Exit.Exit<unknown, unknown>>();
       const services = Layer.mergeAll(
         layerUnusedConfigRpcServices,
         Layer.mock(GitWorkflowService.GitWorkflowService)({
-          repositoryRoot: (cwd) => Effect.succeed(cwd.includes("packages") ? null : "C:/repo"),
+          repositoryRoot: (cwd) =>
+            Effect.sync(() => (cwd === "C:\\alias" ? aliasTarget : "C:/repo")),
           createRef: (input) =>
             Effect.sync(() => {
+              if (input.switchRef) mutationCwds.push(input.cwd);
               calls.push(input.switchRef === true ? "createRef+switch" : "createRef");
               return { refName: input.refName };
             }),
           switchRef: (input) =>
             Effect.sync(() => {
+              mutationCwds.push(input.cwd);
               calls.push("switchRef");
               return { refName: input.refName };
             }),
-          preparePullRequestThread: () =>
+          preparePullRequestThread: (input) =>
             Effect.sync(() => {
+              mutationCwds.push(input.cwd);
               calls.push("preparePullRequestThread");
-              return {} as never;
+              return {
+                branch: "feature-review",
+                worktreePath: null,
+                isOnPullRequestHead: true,
+                pullRequest: {
+                  number: 123,
+                  title: "Checkout fixture",
+                  url: "https://example.test/owner/repo/pull/123",
+                  baseBranch: "main",
+                  headBranch: "feature-review",
+                  state: "open" as const,
+                },
+              };
             }),
         }),
-        Layer.mock(ProjectService.ProjectService)({
-          listShells: (options) => {
-            const requested = new Set(options?.projectIds ?? []);
-            return Effect.succeed(projects.filter((project) => requested.has(project.id)) as never);
-          },
-          snapshot: Effect.succeed({ projects } as never),
-        }),
         Layer.mock(ThreadManagement.ThreadManagementService)({
-          listWorkspaceOccupants: () => Effect.succeed([busyThread] as never),
+          listWorkspaceOccupants: () =>
+            Effect.sync(() => {
+              if (busy) return [busyThread];
+              aliasTarget = "C:/elsewhere";
+              return [];
+            }),
         }),
-        Layer.succeed(
-          FileSystem.FileSystem,
-          FileSystem.makeNoop({ realPath: (target) => Effect.succeed(target) }),
-        ),
-        NodePath.layerWin32,
         Layer.mock(VcsStatusBroadcaster.VcsStatusBroadcaster)({
           refreshAfterCheckout: () => Effect.void,
           refreshStatus: () => Effect.succeed({} as never),
@@ -2109,7 +2116,7 @@ it.effect("checkout mutation entry points reject a busy nested Windows project",
       const server = yield* RpcServer.makeNoSerialization(WsRpcGroup, {
         ...WS_RPC_SERVER_OPTIONS,
         onFromServer: (response) =>
-          response._tag === "Exit" ? Queue.offer(exits, response.exit._tag) : Effect.void,
+          response._tag === "Exit" ? Queue.offer(exits, response.exit) : Effect.void,
       }).pipe(
         Effect.provide(
           layerWsRpc(
@@ -2144,32 +2151,71 @@ it.effect("checkout mutation entry points reject a busy nested Windows project",
         refName: "feature-create",
         switchRef: false,
       });
-      assert.equal(yield* Queue.take(exits), "Success");
+      assert.equal((yield* Queue.take(exits))._tag, "Success");
       assert.deepEqual(calls, ["createRef"]);
 
+      const expectBusy = Effect.gen(function* () {
+        const exit = yield* Queue.take(exits);
+        if (Exit.isSuccess(exit)) assert.fail("The busy checkout was accepted");
+        assert.include(Cause.pretty(exit.cause), "nested Windows running");
+      });
       yield* request("switch", WS_METHODS.vcsSwitchRef, {
         cwd: "C:\\repo",
         refName: "feature-switch",
       });
-      assert.equal(yield* Queue.take(exits), "Failure");
+      yield* expectBusy;
       yield* request("create-switch", WS_METHODS.vcsCreateRef, {
         cwd: "C:\\repo",
         refName: "feature-create-switch",
         switchRef: true,
       });
-      assert.equal(yield* Queue.take(exits), "Failure");
+      yield* expectBusy;
       yield* request("prepare-local", WS_METHODS.gitPreparePullRequestThread, {
         cwd: "C:\\repo",
         reference: "123",
         mode: "local",
       });
-      assert.equal(yield* Queue.take(exits), "Failure");
+      yield* expectBusy;
       assert.deepEqual(calls, ["createRef"]);
+      assert.deepEqual(mutationCwds, []);
+
+      busy = false;
+      const alias = "C:\\alias";
+      for (const { id, tag, payload } of [
+        { id: "idle-switch", tag: WS_METHODS.vcsSwitchRef, payload: { refName: "feature-switch" } },
+        {
+          id: "idle-create-switch",
+          tag: WS_METHODS.vcsCreateRef,
+          payload: { refName: "feature-create-switch", switchRef: true },
+        },
+        {
+          id: "idle-prepare-local",
+          tag: WS_METHODS.gitPreparePullRequestThread,
+          payload: { reference: "123", mode: "local" },
+        },
+      ]) {
+        aliasTarget = "C:/repo";
+        yield* request(id, tag, { ...payload, cwd: alias });
+        const exit = yield* Queue.take(exits);
+        if (Exit.isFailure(exit)) assert.fail(Cause.pretty(exit.cause));
+        assert.equal(aliasTarget, "C:/elsewhere", id);
+      }
+      assert.deepEqual(calls, [
+        "createRef",
+        "switchRef",
+        "createRef+switch",
+        "preparePullRequestThread",
+      ]);
+      assert.deepEqual(mutationCwds, ["C:\\repo", "C:\\repo", "C:\\repo"]);
     }),
   ).pipe(
     Effect.provide(
       Layer.mergeAll(
         Layer.fresh(layerConfigSources),
+        Layer.succeed(
+          FileSystem.FileSystem,
+          FileSystem.makeNoop({ realPath: (target) => Effect.succeed(target) }),
+        ),
         NodePath.layerWin32,
         Layer.mock(PreviewAutomationBroker.PreviewAutomationBroker)({}),
         Layer.mock(ServerBrowser.ServerBrowser)({}),

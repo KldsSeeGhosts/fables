@@ -509,7 +509,8 @@ export interface WorkspaceOccupant {
   readonly id: ThreadId;
   readonly title: string;
   readonly projectId: ProjectId;
-  readonly worktreePath: string | null;
+  /** Explicit worktree or the retained local project root. Null means the project is missing. */
+  readonly workspacePath: string | null;
   readonly activityRunStatus: "preparing" | "starting" | "running" | "waiting";
 }
 
@@ -9215,7 +9216,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
           readonly thread_id: string;
           readonly project_id: string;
           readonly title: string;
-          readonly worktree_path: string | null;
+          readonly workspace_path: string | null;
           readonly status: string;
           readonly ordinal: number;
           readonly run_id: string;
@@ -9224,12 +9225,14 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
           t.thread_id,
           t.project_id,
           t.title,
-          json_extract(t.payload_json, '$.worktreePath') AS worktree_path,
+          COALESCE(json_extract(t.payload_json, '$.worktreePath'), p.workspace_root) AS workspace_path,
           r.status,
           r.ordinal,
           r.run_id
         FROM orchestration_v2_projection_runs r
         INNER JOIN orchestration_v2_projection_threads t ON t.thread_id = r.thread_id
+        LEFT JOIN projection_projects p
+          ON p.project_id = t.project_id AND json_extract(t.payload_json, '$.worktreePath') IS NULL
         WHERE r.status IN ('preparing', 'starting', 'running', 'waiting')
           AND t.deleted_at IS NULL
         ORDER BY r.ordinal DESC, r.run_id DESC
@@ -9250,7 +9253,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
             id: threadId,
             title: row.title,
             projectId: ProjectId.make(row.project_id),
-            worktreePath: row.worktree_path,
+            workspacePath: row.workspace_path,
             activityRunStatus: row.status,
           });
         }
