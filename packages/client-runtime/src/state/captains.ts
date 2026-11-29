@@ -3,6 +3,7 @@ import {
   isOrchestrationV2WorkActive,
   type Captain,
   type CaptainDocumentName,
+  type CaptainHandoffRecovery,
   type CaptainId,
   type CaptainSnapshot,
   type FleetChorusState,
@@ -23,6 +24,66 @@ import { threadRuntimeIsActive, type EnvironmentThreadShell } from "./models.ts"
 
 export const captainForThread = (snapshot: CaptainSnapshot | null, threadId: ThreadId) =>
   snapshot?.captains.find((captain) => captain.primaryThreadId === threadId);
+
+export const captainHandoffRecovery = (snapshot: CaptainSnapshot | null, captainId: CaptainId) =>
+  snapshot?.handoffRecoveries?.find((recovery) => recovery.captainId === captainId);
+
+/**
+ * The reset handoff that still needs the user for a Captain's current conversation. Recovered
+ * and abandoned handoffs, older conversations' records, and older servers all return undefined.
+ */
+export const captainUnresolvedHandoff = (
+  snapshot: CaptainSnapshot | null,
+  captain: Pick<Captain, "id" | "primaryThreadId">,
+) =>
+  snapshot?.handoffRecoveries?.find(
+    (recovery) =>
+      recovery.captainId === captain.id &&
+      recovery.primaryThreadId === captain.primaryThreadId &&
+      (recovery.state === "pending" || recovery.state === "failed"),
+  );
+
+export function captainHandoffForThread(snapshot: CaptainSnapshot | null, threadId: ThreadId) {
+  const captain = captainForThread(snapshot, threadId);
+  return captain?.archivedAt === null ? captainUnresolvedHandoff(snapshot, captain) : undefined;
+}
+
+export function captainHandoffRecoveryCopy(
+  recovery: Pick<CaptainHandoffRecovery, "state" | "failureCode">,
+  resolve: MFunctionType = mFallback,
+) {
+  if (recovery.state !== "failed") {
+    return {
+      title: resolve(msg("Handoff pending")),
+      description: resolve(msg("Autonomous work waits for the handoff.")),
+    };
+  }
+  const title = resolve(msg("Handoff failed"));
+  switch (recovery.failureCode) {
+    case "notes_full":
+      return { title, description: resolve(msg("NOTES.md is full; edit it or retry.")) };
+    case "write_failed":
+      return {
+        title,
+        description: resolve(msg("Could not save the handoff; retry or abandon it.")),
+      };
+    default:
+      return {
+        title,
+        description: resolve(msg("Could not prepare the handoff; retry or abandon it.")),
+      };
+  }
+}
+
+export const captainHandoffAbandonCopy = (resolve: MFunctionType = mFallback) => ({
+  title: resolve(msg("Abandon this handoff?")),
+  description: resolve(
+    msg(
+      "This conversation continues without notes from the previous one. Queued messages and autonomous work held for the handoff start running.",
+    ),
+  ),
+  confirm: resolve(msg("Abandon handoff")),
+});
 
 export const captainForEarlierConversation = (
   snapshot: CaptainSnapshot | null,

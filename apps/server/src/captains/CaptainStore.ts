@@ -3,6 +3,10 @@ import {
   CaptainDocument,
   CaptainDocumentName,
   CaptainError,
+  CaptainHandoffFacts,
+  type CaptainConversationEndReason,
+  type CaptainHandoffRecovery,
+  type CaptainHandoffRecoveryFailureCode,
   CaptainMemory,
   ChatAttachment,
   type EnvironmentId,
@@ -39,6 +43,7 @@ import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
 import type * as Statement from "effect/sql/Statement";
+import { formatCaptainHandoff, upsertCaptainHandoffSection } from "./captainHandoff.ts";
 
 const CaptainRow = Schema.Struct({
   ...Captain.fields,
@@ -70,6 +75,8 @@ const RolloverResendJson = Schema.fromJsonString(
 );
 const encodeRolloverResend = Schema.encodeEffect(RolloverResendJson);
 const decodeRolloverResend = Schema.decodeUnknownEffect(RolloverResendJson);
+const encodeHandoffFacts = Schema.encodeEffect(Schema.fromJsonString(CaptainHandoffFacts));
+const decodeHandoffFacts = Schema.decodeUnknownEffect(Schema.fromJsonString(CaptainHandoffFacts));
 
 const MemoryRow = Schema.Struct({
   ...CaptainMemory.fields,
@@ -101,6 +108,41 @@ const activeChorusConflict = () =>
     code: "conflict",
     message: "An active Chorus already exists on this machine.",
   });
+
+export interface CaptainHandoffJob {
+  readonly captainId: CaptainId;
+  readonly previousThreadId: ThreadId;
+  readonly primaryThreadId: ThreadId;
+  readonly reason: CaptainConversationEndReason;
+  readonly status: "pending" | "written" | "failed" | "abandoned";
+  readonly factsJson: string | null;
+  readonly factsGeneratedAt: string | null;
+  readonly failureCode: CaptainHandoffRecoveryFailureCode | null;
+  readonly failureMessage: string | null;
+  readonly attempts: number;
+  readonly notesRevision: number | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly writtenAt: string | null;
+}
+
+export const isUnresolvedCaptainHandoff = (job: CaptainHandoffJob) =>
+  job.status === "pending" || job.status === "failed";
+
+export const captainHandoffRecovery = (row: CaptainHandoffJob): CaptainHandoffRecovery => ({
+  captainId: row.captainId,
+  previousThreadId: row.previousThreadId,
+  primaryThreadId: row.primaryThreadId,
+  reason: row.reason,
+  state: row.status === "written" ? "recovered" : row.status,
+  regenerationRequired: isUnresolvedCaptainHandoff(row) && row.factsJson === null,
+  failureCode: row.failureCode,
+  failureMessage: row.failureMessage,
+  factsGeneratedAt: row.factsGeneratedAt,
+  attempts: row.attempts,
+  createdAt: row.createdAt,
+  updatedAt: row.updatedAt,
+});
 
 export type ChorusRouteSource =
   | {
@@ -230,6 +272,7 @@ type CaptainChange = { readonly captainId: CaptainId; readonly kind: "profile" |
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const changes = yield* PubSub.unbounded<CaptainChange>();
+  const resumedHandoffs = yield* PubSub.unbounded<ThreadId>();
   const notify = (captainId: CaptainId, kind: CaptainChange["kind"] = "profile") =>
     PubSub.publish(changes, { captainId, kind }).pipe(Effect.asVoid);
   const transact = sql.withTransaction;
@@ -1023,6 +1066,7 @@ const make = Effect.gen(function* () {
               WHERE captains.id = ${id}
             )
           `;
+        yield* sql`DELETE FROM captain_handoffs WHERE captain_id = ${id}`;
         yield* sql`DELETE FROM captains WHERE id = ${id}`;
       }),
     );
@@ -1052,6 +1096,186 @@ const make = Effect.gen(function* () {
     `;
     return yield* Effect.forEach(rows, (row) => decodeMemory(row));
   }, Effect.catch(captainUnavailable));
+
+  const handoffRows = sql`
+    SELECT captain_id AS captainId, previous_thread_id AS previousThreadId,
+      primary_thread_id AS primaryThreadId, reset_reason AS reason, status,
+      facts_json AS factsJson, facts_generated_at AS factsGeneratedAt,
+      failure_code AS failureCode, failure_message AS failureMessage, attempts,
+      notes_revision AS notesRevision, created_at AS createdAt, updated_at AS updatedAt,
+      written_at AS writtenAt
+    FROM captain_handoffs
+  `;
+
+  const listHandoffRecoveries = Effect.fn("CaptainStore.listHandoffRecoveries")(
+    function* (captainId: CaptainId | undefined) {
+      const rows = yield* sql<CaptainHandoffJob>`
+        ${handoffRows}
+        WHERE primary_thread_id IN (
+          SELECT primary_thread_id FROM captains ${captainId === undefined ? sql`` : sql`WHERE id = ${captainId}`}
+        )
+        ORDER BY updated_at, captain_id
+      `;
+      return rows.map(captainHandoffRecovery);
+    },
+    Effect.catchTags({ SqlError: captainUnavailable }),
+  );
+
+  const readCaptainHandoff = Effect.fn("CaptainStore.readCaptainHandoff")(
+    (primaryThreadId: ThreadId) =>
+      sql<CaptainHandoffJob>`
+        ${handoffRows} WHERE primary_thread_id = ${primaryThreadId}
+      `.pipe(Effect.map((rows) => rows.at(0))),
+    Effect.catchTags({ SqlError: captainUnavailable }),
+  );
+
+  const hasUnresolvedCaptainHandoff = Effect.fn("CaptainStore.hasUnresolvedCaptainHandoff")(
+    (threadId: ThreadId) =>
+      sql`
+        SELECT 1 FROM captain_handoffs
+        WHERE primary_thread_id = ${threadId} AND status IN ('pending', 'failed')
+      `.pipe(Effect.map((rows) => rows.length > 0)),
+    Effect.catchTags({ SqlError: captainUnavailable }),
+  );
+
+  const pendingCaptainHandoffs = Effect.fn("CaptainStore.pendingCaptainHandoffs")(
+    () => sql<{ readonly primaryThreadId: ThreadId }>`
+      SELECT primary_thread_id AS primaryThreadId FROM captain_handoffs
+      WHERE status IN ('pending', 'failed') ORDER BY updated_at, captain_id
+    `,
+    Effect.catchTags({ SqlError: captainUnavailable }),
+  );
+
+  const queuedThreadsWithResolvedHandoffs = Effect.fn(
+    "CaptainStore.queuedThreadsWithResolvedHandoffs",
+  )(
+    () => sql<{ readonly threadId: ThreadId }>`
+      SELECT DISTINCT run.thread_id AS threadId
+      FROM orchestration_v2_projection_runs AS run
+      JOIN captain_handoffs AS handoff ON handoff.primary_thread_id = run.thread_id
+      WHERE run.status = 'queued' AND handoff.status IN ('written', 'abandoned')
+        AND json_extract(run.payload_json, '$.queueHeld') IS NOT 1
+    `,
+    Effect.catchTags({ SqlError: captainUnavailable }),
+  );
+
+  const abandonCaptainHandoff = Effect.fn("CaptainStore.abandonCaptainHandoff")(
+    function* (job: CaptainHandoffJob) {
+      const now = DateTime.formatIso(yield* DateTime.now);
+      yield* sql`
+        UPDATE captain_handoffs SET status = 'abandoned', updated_at = ${now}
+        WHERE primary_thread_id = ${job.primaryThreadId} AND status IN ('pending', 'failed')
+      `;
+      yield* notify(job.captainId, "profile");
+      yield* PubSub.publish(resumedHandoffs, job.primaryThreadId);
+    },
+    Effect.catchTags({ SqlError: captainUnavailable }),
+  );
+
+  const saveHandoffIntent = Effect.fn("CaptainStore.saveHandoffIntent")(
+    function* (input: {
+      readonly captainId: CaptainId;
+      readonly previousThreadId: ThreadId;
+      readonly primaryThreadId: ThreadId;
+      readonly reason: CaptainConversationEndReason;
+      readonly facts: CaptainHandoffFacts | null;
+    }) {
+      const now = DateTime.formatIso(yield* DateTime.now);
+      const factsJson = input.facts === null ? null : yield* encodeHandoffFacts(input.facts);
+      const preparationFailed = input.facts === null;
+      yield* sql`
+        INSERT INTO captain_handoffs (
+          captain_id, previous_thread_id, primary_thread_id, reset_reason, status,
+          facts_json, facts_generated_at, failure_code, failure_message, attempts,
+          created_at, updated_at
+        ) VALUES (
+          ${input.captainId}, ${input.previousThreadId}, ${input.primaryThreadId},
+          ${input.reason}, 'pending', ${factsJson},
+          ${input.facts?.generatedAt ?? null},
+          ${preparationFailed ? "preparation_failed" : null},
+          ${preparationFailed ? "The handoff facts could not be read." : null},
+          0, ${now}, ${now}
+        )
+      `;
+    },
+    Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
+  );
+
+  const writeCaptainHandoffPresentation = Effect.fn("CaptainStore.writeCaptainHandoffPresentation")(
+    function* (input: { readonly job: CaptainHandoffJob; readonly facts: CaptainHandoffFacts }) {
+      const { job, facts } = input;
+      const factsJson = yield* encodeHandoffFacts(facts);
+      const now = DateTime.formatIso(yield* DateTime.now);
+      const outcome = yield* transact(
+        Effect.gen(function* () {
+          const captain = yield* requireCaptain(job.captainId);
+          const notes = yield* document(captain, "NOTES.md");
+          const next = upsertCaptainHandoffSection(notes.content, formatCaptainHandoff(facts));
+          let revision = notes.revision;
+          if (next.included && next.content !== notes.content) {
+            revision = notes.revision + 1;
+            const written = yield* sql`
+              INSERT INTO captain_documents (captain_id, name, content, revision, updated_at)
+              VALUES (${captain.id}, 'NOTES.md', ${next.content}, ${revision}, ${now})
+              ON CONFLICT(captain_id, name) DO UPDATE SET
+                content = excluded.content, revision = excluded.revision, updated_at = excluded.updated_at
+              WHERE captain_documents.revision = ${notes.revision}
+              RETURNING revision
+            `;
+            if (written.length === 0) {
+              return yield* new CaptainError({
+                code: "conflict",
+                message: "NOTES.md changed while recovering the handoff.",
+              });
+            }
+          }
+          yield* sql`
+            UPDATE captain_handoffs SET
+              status = ${next.included ? "written" : "failed"},
+              facts_json = ${factsJson}, facts_generated_at = ${facts.generatedAt},
+              failure_code = ${next.included ? null : "notes_full"},
+              failure_message = ${next.included ? null : "NOTES.md has no room for the handoff."},
+              attempts = attempts + 1, notes_revision = ${next.included ? revision : null},
+              written_at = ${next.included ? now : null}, updated_at = ${now}
+            WHERE captain_id = ${job.captainId} AND primary_thread_id = ${job.primaryThreadId}
+              AND status IN ('pending', 'failed')
+          `;
+          return next.included;
+        }),
+      );
+      yield* notify(job.captainId, "profile");
+      if (outcome) yield* PubSub.publish(resumedHandoffs, job.primaryThreadId);
+    },
+    Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
+  );
+
+  const failCaptainHandoff = Effect.fn("CaptainStore.failCaptainHandoff")(
+    function* (input: {
+      readonly job: CaptainHandoffJob;
+      readonly failureCode: Exclude<CaptainHandoffRecoveryFailureCode, "notes_full">;
+      readonly facts?: CaptainHandoffFacts;
+    }) {
+      const failureMessage =
+        input.failureCode === "preparation_failed"
+          ? "The handoff facts could not be read."
+          : "The handoff could not be written.";
+      const now = DateTime.formatIso(yield* DateTime.now);
+      const factsJson = input.facts === undefined ? null : yield* encodeHandoffFacts(input.facts);
+      yield* sql`
+        UPDATE captain_handoffs SET
+          status = 'failed', failure_code = ${input.failureCode}, failure_message = ${failureMessage},
+          facts_json = COALESCE(${factsJson}, facts_json),
+          facts_generated_at = COALESCE(${input.facts?.generatedAt ?? null}, facts_generated_at),
+          attempts = attempts + 1, updated_at = ${now}
+        WHERE captain_id = ${input.job.captainId} AND primary_thread_id = ${input.job.primaryThreadId}
+          AND status IN ('pending', 'failed')
+      `;
+      yield* notify(input.job.captainId, "profile");
+    },
+    Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
+  );
+
+  const decodeCaptainHandoffFacts = (factsJson: string) => decodeHandoffFacts(factsJson);
 
   const updateDocument = Effect.fn("CaptainStore.updateDocument")(
     function* (input: CaptainUpdateDocumentInput, ownerThreadId?: ThreadId) {
@@ -1151,16 +1375,27 @@ const make = Effect.gen(function* () {
   const snapshot = Effect.fn("CaptainStore.snapshot")(
     function* ({ captainId }: CaptainSubscribeInput) {
       if (captainId === undefined) {
-        const captains = yield* Effect.forEach(
-          yield* sql`${profiles} ORDER BY created_at, id`,
-          (row) => decodeCaptain(row),
+        return yield* transact(
+          Effect.gen(function* () {
+            const captains = yield* Effect.forEach(
+              yield* sql`${profiles} ORDER BY created_at, id`,
+              (row) => decodeCaptain(row),
+            );
+            return {
+              captains,
+              documents: [],
+              memories: [],
+              handoffRecoveries: yield* listHandoffRecoveries(undefined),
+            } satisfies CaptainSnapshot;
+          }),
         );
-        return { captains, documents: [], memories: [] } satisfies CaptainSnapshot;
       }
       return yield* transact(
         Effect.gen(function* () {
           const captain = yield* find(captainId);
-          if (captain === undefined) return { captains: [], documents: [], memories: [] };
+          if (captain === undefined) {
+            return { captains: [], documents: [], memories: [], handoffRecoveries: [] };
+          }
           const storedDocuments = yield* Effect.forEach(
             yield* sql`${documents} WHERE captain_id = ${captainId}`,
             (row) => decodeDocument(row),
@@ -1179,6 +1414,7 @@ const make = Effect.gen(function* () {
                 },
             ),
             memories: yield* listMemories(captainId, { limit: -1 }),
+            handoffRecoveries: yield* listHandoffRecoveries(captainId),
           } satisfies CaptainSnapshot;
         }),
       );
@@ -1258,6 +1494,16 @@ const make = Effect.gen(function* () {
     markChorusRoutesDelivered,
     save,
     latestCompletedCompactionAt,
+    saveHandoffIntent,
+    readCaptainHandoff,
+    hasUnresolvedCaptainHandoff,
+    pendingCaptainHandoffs,
+    queuedThreadsWithResolvedHandoffs,
+    subscribeResumedHandoffs: PubSub.subscribe(resumedHandoffs),
+    abandonCaptainHandoff,
+    writeCaptainHandoffPresentation,
+    failCaptainHandoff,
+    decodeCaptainHandoffFacts,
     saveRolloverResend,
     pendingRolloverResends,
     clearRolloverResend,

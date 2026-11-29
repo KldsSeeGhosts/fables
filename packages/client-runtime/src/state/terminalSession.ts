@@ -2,6 +2,7 @@ import type {
   EnvironmentId,
   TerminalAttachStreamEvent,
   TerminalMetadataStreamEvent,
+  TerminalOutputIncomplete,
   TerminalSessionSnapshot,
   TerminalSummary,
   ThreadId,
@@ -32,11 +33,23 @@ export interface TerminalGrid {
   readonly rows: number;
 }
 
+/**
+ * The server skipped some of this terminal's output to keep up. `id` changes with
+ * every new skip, so a viewer can dismiss one notice and still see the next.
+ */
+export interface TerminalOutputIncompleteNotice {
+  readonly id: number;
+  /** Counted stream drops since the shell started. */
+  readonly skippedBytes: number;
+  readonly hasUncountedOutput?: true;
+}
+
 export interface TerminalSessionState {
   readonly summary: TerminalSummary | null;
   readonly pid: number | null;
   readonly supportsConditionalWrites: boolean;
   readonly output: TerminalOutputState;
+  readonly outputIncomplete: TerminalOutputIncompleteNotice | null;
   /** Null when the server predates shared terminal geometry. */
   readonly grid: TerminalGrid | null;
   readonly status: TerminalSessionSnapshot["status"] | "closed";
@@ -49,8 +62,10 @@ export interface TerminalSessionState {
 
 export interface TerminalBufferState {
   readonly pid: number | null;
+  readonly shellInstanceId?: string;
   readonly supportsConditionalWrites: boolean;
   readonly output: TerminalOutputState;
+  readonly outputIncomplete: TerminalOutputIncompleteNotice | null;
   readonly grid: TerminalGrid | null;
   readonly status: TerminalSessionSnapshot["status"] | "closed";
   readonly error: string | null;
@@ -93,6 +108,7 @@ export const EMPTY_TERMINAL_BUFFER_STATE = Object.freeze<TerminalBufferState>({
   pid: null,
   supportsConditionalWrites: false,
   output: EMPTY_TERMINAL_OUTPUT_STATE,
+  outputIncomplete: null,
   grid: null,
   status: "closed",
   error: null,
@@ -106,6 +122,7 @@ export const EMPTY_TERMINAL_SESSION_STATE = Object.freeze<TerminalSessionState>(
   pid: null,
   supportsConditionalWrites: false,
   output: EMPTY_TERMINAL_OUTPUT_STATE,
+  outputIncomplete: null,
   grid: null,
   status: "closed",
   error: null,
@@ -116,6 +133,21 @@ export const EMPTY_TERMINAL_SESSION_STATE = Object.freeze<TerminalSessionState>(
 });
 
 let terminalAttachGeneration = 0;
+let outputIncompleteNoticeId = 0;
+
+function nextOutputIncomplete(
+  current: TerminalOutputIncompleteNotice | null,
+  reported: TerminalOutputIncomplete | undefined,
+): TerminalOutputIncompleteNotice | null {
+  if (reported === undefined) return current;
+  const pausedExit = reported.skippedBytes === 0 || reported.exitWhilePaused === true;
+  if (reported.skippedBytes === 0 && current?.hasUncountedOutput) return current;
+  return {
+    id: ++outputIncompleteNoticeId,
+    skippedBytes: (current?.skippedBytes ?? 0) + reported.skippedBytes,
+    ...(current?.hasUncountedOutput || pausedExit ? { hasUncountedOutput: true } : {}),
+  };
+}
 
 /** A reinstalled attach stream must not reuse an old renderer's output cursor. */
 export function nextTerminalAttachSeedState(): TerminalBufferState {
@@ -133,10 +165,19 @@ function terminalBufferStateFromSnapshot(
   maxBufferBytes: number,
   current: TerminalBufferState = EMPTY_TERMINAL_BUFFER_STATE,
 ): TerminalBufferState {
+  const sameShell =
+    snapshot.shellInstanceId === undefined || current.shellInstanceId === snapshot.shellInstanceId;
   return {
     pid: snapshot.pid,
+    ...(snapshot.shellInstanceId === undefined
+      ? {}
+      : { shellInstanceId: snapshot.shellInstanceId }),
     supportsConditionalWrites: snapshot.supportsConditionalWrites === true,
     output: resetOutput(current.output, snapshot, maxBufferBytes),
+    outputIncomplete: nextOutputIncomplete(
+      sameShell ? current.outputIncomplete : null,
+      snapshot.outputIncomplete,
+    ),
     grid: nextGrid(current.grid, snapshot),
     status: snapshot.status,
     error: snapshot.error ?? null,
@@ -171,6 +212,7 @@ export function combineTerminalSessionState(
     pid: buffer.pid,
     supportsConditionalWrites: buffer.supportsConditionalWrites,
     output: buffer.output,
+    outputIncomplete: buffer.outputIncomplete,
     grid: buffer.grid,
     status: buffer.version > 0 ? buffer.status : (summary?.status ?? buffer.status),
     error: buffer.error,
@@ -204,7 +246,10 @@ export function applyTerminalAttachStreamEvent(
     }
     case "restarted":
       return {
-        ...terminalBufferStateFromSnapshot(event.snapshot, maxBufferBytes, current),
+        ...terminalBufferStateFromSnapshot(event.snapshot, maxBufferBytes, {
+          ...current,
+          outputIncomplete: null,
+        }),
         lifecycleVersion: current.lifecycleVersion + 1,
       };
     case "output":
@@ -225,6 +270,7 @@ export function applyTerminalAttachStreamEvent(
     case "exited":
       return {
         ...current,
+        outputIncomplete: nextOutputIncomplete(current.outputIncomplete, event.outputIncomplete),
         status: "exited",
         error: null,
         version: current.version + 1,

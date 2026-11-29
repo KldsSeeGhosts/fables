@@ -56,7 +56,8 @@ const queuedSize = (event: TerminalEvent | TerminalAttachStreamEvent) =>
               byteLengthOf(event.snapshot.history) +
               byteLengthOf(event.snapshot.cwd) +
               byteLengthOf(event.snapshot.worktreePath) +
-              byteLengthOf(event.snapshot.label)
+              byteLengthOf(event.snapshot.label) +
+              byteLengthOf(event.snapshot.shellInstanceId)
             : 0);
 
 // Byte-windowed streams carry TerminalAttachStreamEvent, whose encoded form is the
@@ -177,6 +178,10 @@ export function terminalOutputStream<A extends TerminalEvent | TerminalAttachStr
       let lifecycle = 0;
       let deadline = 0n;
       let overflowed = false;
+      let skippedBytes = 0;
+      let shellInstanceId: string | undefined;
+      let pendingShellStart = 0;
+      let recoverySnapshot: A | undefined;
       let subscription = 0;
       let unsubscribe: (() => void) | null = null;
       const release = () => {
@@ -188,6 +193,8 @@ export function terminalOutputStream<A extends TerminalEvent | TerminalAttachStr
         head = 0;
         queued = 0;
         lifecycle = 0;
+        pendingShellStart = 0;
+        recoverySnapshot = undefined;
       };
       const urgent = () => lifecycle > 0 || queued >= MAX_PENDING_BYTES;
       yield* Effect.addFinalizer(() => Effect.sync(release));
@@ -200,6 +207,15 @@ export function terminalOutputStream<A extends TerminalEvent | TerminalAttachStr
             (event) =>
               Effect.sync(() => {
                 if (id !== subscription) return;
+                if (
+                  "snapshot" in event &&
+                  event.snapshot.shellInstanceId !== undefined &&
+                  event.snapshot.shellInstanceId !== shellInstanceId
+                ) {
+                  shellInstanceId = event.snapshot.shellInstanceId;
+                  skippedBytes = 0;
+                  pendingShellStart = pending.length;
+                }
                 // Use the existing snapshot format, before the replay (which can end mid-control).
                 if (
                   reportRecovery &&
@@ -218,6 +234,7 @@ export function terminalOutputStream<A extends TerminalEvent | TerminalAttachStr
                     };
                   }
                 }
+                if (reportRecovery && event.type === "snapshot") recoverySnapshot = event;
                 reportRecovery = false;
                 const wasEmpty = head === pending.length;
                 const size = queuedSize(event);
@@ -227,6 +244,14 @@ export function terminalOutputStream<A extends TerminalEvent | TerminalAttachStr
                 if (event.type !== "output") lifecycle += 1;
                 // A single snapshot must fit even when history fills the budget.
                 if (queued - sizes[head]! > maxQueued) {
+                  for (
+                    let index = Math.max(head, pendingShellStart);
+                    index < pending.length;
+                    index += 1
+                  ) {
+                    const dropped = pending[index];
+                    if (dropped?.type === "output") skippedBytes += Buffer.byteLength(dropped.data);
+                  }
                   release();
                   overflowed = true;
                 }
@@ -249,6 +274,20 @@ export function terminalOutputStream<A extends TerminalEvent | TerminalAttachStr
         pending[head] = undefined;
         head += 1;
         if (event.type !== "output") lifecycle -= 1;
+        // A queued recovery snapshot can itself be discarded by another overflow.
+        if (event === recoverySnapshot && event.type === "snapshot") {
+          recoverySnapshot = undefined;
+          if (skippedBytes > 0) {
+            const outputIncomplete = {
+              skippedBytes,
+              ...(event.snapshot.outputIncomplete === undefined
+                ? {}
+                : { exitWhilePaused: true as const }),
+            };
+            skippedBytes = 0;
+            return { ...event, snapshot: { ...event.snapshot, outputIncomplete } };
+          }
+        }
         return event;
       };
       const takeBatch = (): Arr.NonEmptyReadonlyArray<A> => {
@@ -262,6 +301,7 @@ export function terminalOutputStream<A extends TerminalEvent | TerminalAttachStr
         if (head * 2 >= pending.length) {
           pending = pending.slice(head);
           sizes = sizes.slice(head);
+          pendingShellStart = Math.max(0, pendingShellStart - head);
           head = 0;
         }
         return batch;

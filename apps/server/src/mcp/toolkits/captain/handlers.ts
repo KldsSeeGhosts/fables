@@ -13,6 +13,7 @@ import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
 import * as CaptainBriefService from "../../../captains/CaptainBriefService.ts";
+import * as CaptainService from "../../../captains/CaptainService.ts";
 import { captainDigestNewLines } from "../../../captains/captainDigest.ts";
 import * as CaptainHonchoMemory from "../../../captains/CaptainHonchoMemory.ts";
 import * as CaptainStore from "../../../captains/CaptainStore.ts";
@@ -660,6 +661,17 @@ export const layer = McpToolAccess.toLayer(
             .readIncomingChorusRoute({ senderSessionId: client.sessionId, messageId })
             .pipe(Effect.mapError(failed));
           return { route };
+        }),
+      ),
+      captain_resolve_handoff: McpToolAccess.writes(({ action }) =>
+        Effect.gen(function* () {
+          const scope = yield* McpInvocationContext.McpInvocationContext;
+          if (scope.thread?.subagent === true) return yield* denied();
+          const { captain, threadId } = yield* owner;
+          const captains = yield* CaptainService.CaptainService;
+          return yield* captains
+            .resolveHandoff({ captainId: captain.id, primaryThreadId: threadId, action })
+            .pipe(Effect.mapError(failed));
         }),
       ),
       captain_read: McpToolAccess.readsAsCaller(() =>

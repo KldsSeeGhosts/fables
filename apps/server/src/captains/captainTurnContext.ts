@@ -474,6 +474,7 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
       const { document, listMemories } = store.value;
       const agents = yield* document(captain, "AGENTS.md");
       const notes = yield* document(captain, "NOTES.md");
+      const handoff = yield* store.value.readCaptainHandoff(threadId);
       const memories = yield* listMemories(captain.id, { essential: true, limit: 8 });
       const scopedProjects = yield* projectEntries(captain.scopedProjectIds);
       // Earlier conversations can't be woken, so their late reports surface here under react too.
@@ -558,7 +559,10 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
         projects: scopedProjects,
         memories,
         agents: agents.content,
-        notes: notes.content,
+        notes:
+          handoff?.status === "abandoned"
+            ? splitCaptainHandoffSection(notes.content).rest
+            : notes.content,
         ...(fleetRoster === undefined ? {} : { fleetRoster }),
         ...(repeatSoloProjects.length === 0 ? {} : { repeatSoloProjects }),
       });

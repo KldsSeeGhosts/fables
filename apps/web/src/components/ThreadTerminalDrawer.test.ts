@@ -13,6 +13,8 @@ import {
   synchronizeTerminalSession,
 } from "./ThreadTerminalDrawer";
 
+vi.mock("@pierre/diffs/worker/worker.js?worker", () => ({ default: vi.fn() }));
+
 describe("terminal selection actions", () => {
   it("handles an exit that lands while the terminal surface is still loading", () => {
     expect(shouldHandleTerminalExit("exited", "running", false, 1)).toBe(true);

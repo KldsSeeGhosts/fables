@@ -3,6 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
   CaptainId,
+  CommandId,
   EnvironmentId,
   EventId,
   MessageId,
@@ -14,6 +15,7 @@ import {
   ProviderThreadId,
   ProviderTurnId,
   RunId,
+  ScheduledTaskId,
   TurnItemId,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2DomainEvent,
@@ -30,12 +32,14 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Digest from "effect/crypto/Digest";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import type * as Tool from "effect/ai/Tool";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 
 import * as CaptainService from "../captains/CaptainService.ts";
 import * as CaptainStore from "../captains/CaptainStore.ts";
+import { CAPTAIN_DOCUMENT_MAX_LENGTH } from "../captains/captainHandoff.ts";
 import {
   incomingRouteKey,
   RouteDeliveryInput,
@@ -64,6 +68,7 @@ import { layerNoTaskFolders } from "./ProviderTurnStartService.testkit.ts";
 import * as EventSink from "./EventSink.ts";
 import * as EventStore from "./EventStore.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
+import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
@@ -108,6 +113,7 @@ type TestDatabase = Layer.Layer<
 const makeFixture = Effect.fn("CaptainRolloverWorkerTest.makeFixture")(function* (
   observeRunUpdates = false,
   database: TestDatabase = Sqlite.layerMemory,
+  withCaptainStore = false,
 ) {
   const firstSend = yield* Deferred.make<void>();
   const nextSent = yield* Deferred.make<ThreadManagement.ThreadManagementSendInput>();
@@ -202,17 +208,22 @@ const makeFixture = Effect.fn("CaptainRolloverWorkerTest.makeFixture")(function*
   const replay = ProviderReplayHarness.layerWithRegistry(
     { name: "captain-rollover-steering" },
     registry,
-    { runEffectWorker: false, databaseLayer: database },
+    { runEffectWorker: false, databaseLayer: database, withCaptainStore },
   );
   const persistence: Layer.Layer<
     | EventSink.EventSinkV2
     | ProjectionStore.ProjectionStoreV2
+    | Orchestrator.OrchestratorV2
     | ThreadCommandExecutor.ThreadCommandExecutor,
     Error,
     SqlClient.SqlClient
   > = observeRunUpdates
     ? Layer.merge(ProjectionStore.layer, replay)
-    : Layer.merge(layerPersistence, ThreadCommandExecutor.layer);
+    : Layer.mergeAll(
+        layerPersistence,
+        ThreadCommandExecutor.layer,
+        Layer.mock(Orchestrator.OrchestratorV2)({ resumeCaptainQueue: () => Effect.void }),
+      );
   const base = CaptainService.layer.pipe(
     Layer.provideMerge(
       Layer.mergeAll(
@@ -619,6 +630,327 @@ it.effect("recovers a durable resend after the rollover worker's immediate retri
       }).pipe(Effect.provide(CaptainRolloverWorker.layer));
       assert.deepEqual(recovered, pending);
     }).pipe(Effect.provide(fixture.base));
+  }),
+);
+
+it.effect("withholds rollover resends until handoff recovery completes", () =>
+  Effect.gen(function* () {
+    const fixture = yield* makeFixture();
+    yield* Effect.gen(function* () {
+      const captains = yield* CaptainService.CaptainService;
+      const store = yield* CaptainStore.CaptainStore;
+      const sql = yield* SqlClient.SqlClient;
+      const captain = yield* captains.create(newCaptain("rollover-handoff-gate"));
+      const run = makeRun(captain.primaryThreadId, 1, "failed");
+      yield* sql`
+        CREATE TRIGGER fail_rollover_handoff_insert BEFORE INSERT ON captain_documents
+        BEGIN SELECT RAISE(ABORT, 'Cannot write notes yet.'); END
+      `;
+      const reset = yield* captains.resetConversation(
+        {
+          captainId: captain.id,
+          expectedThreadId: captain.primaryThreadId,
+          reason: "context_overflow",
+        },
+        { run, failedMessage: message(run, "Resume after handoff recovery") },
+      );
+      const [pending] = yield* store.pendingRolloverResends(reset.primaryThreadId);
+      assert.equal(pending?.text, "Resume after handoff recovery");
+      const [recovery] = (yield* store.snapshot({ captainId: captain.id })).handoffRecoveries;
+      assert.include(recovery, { state: "failed", failureCode: "write_failed" });
+
+      const recovered = yield* Effect.gen(function* () {
+        yield* TestClock.adjust("5 seconds");
+        assert.deepEqual(fixture.sends, []);
+        assert.deepEqual(yield* store.pendingRolloverResends(reset.primaryThreadId), [pending]);
+        yield* sql`DROP TRIGGER fail_rollover_handoff_insert`;
+        yield* TestClock.adjust("5 seconds");
+        return yield* Deferred.await(fixture.nextSent);
+      }).pipe(Effect.provide(CaptainRolloverWorker.layer));
+      assert.deepEqual(recovered, pending);
+      const [resolved] = (yield* store.snapshot({ captainId: captain.id })).handoffRecoveries;
+      assert.equal(resolved?.state, "recovered");
+      assert.include(
+        (yield* store.document(reset, "NOTES.md")).content,
+        "## Handoff from the previous conversation",
+      );
+    }).pipe(Effect.provide(fixture.base));
+  }),
+);
+
+it.effect("waits for a notes edit instead of polling a handoff that NOTES cannot hold", () =>
+  Effect.gen(function* () {
+    const fixture = yield* makeFixture();
+    yield* Effect.gen(function* () {
+      const captains = yield* CaptainService.CaptainService;
+      const store = yield* CaptainStore.CaptainStore;
+      const captain = yield* captains.create(newCaptain("rollover-full-notes"));
+      const full = yield* captains.updateDocument({
+        captainId: captain.id,
+        name: "NOTES.md",
+        content: "x".repeat(CAPTAIN_DOCUMENT_MAX_LENGTH),
+        expectedRevision: 0,
+      });
+      const run = makeRun(captain.primaryThreadId, 1, "failed");
+      const reset = yield* captains.resetConversation(
+        {
+          captainId: captain.id,
+          expectedThreadId: captain.primaryThreadId,
+          reason: "context_overflow",
+        },
+        { run, failedMessage: message(run, "Resume once notes have room") },
+      );
+      const [pending] = yield* store.pendingRolloverResends(reset.primaryThreadId);
+      const before = (yield* store.snapshot({ captainId: captain.id })).handoffRecoveries?.[0];
+      assert.include(before, { state: "failed", failureCode: "notes_full" });
+
+      const recovered = yield* Effect.gen(function* () {
+        const attempts = store
+          .snapshot({ captainId: captain.id })
+          .pipe(Effect.map((snapshot) => snapshot.handoffRecoveries?.[0]?.attempts));
+        yield* TestClock.adjust("10 seconds");
+        const settled = yield* attempts;
+        yield* TestClock.adjust("30 seconds");
+        assert.equal(yield* attempts, settled);
+        assert.deepEqual(fixture.sends, []);
+        yield* captains.updateDocument({
+          captainId: captain.id,
+          name: "NOTES.md",
+          content: "Room again.",
+          expectedRevision: full.revision,
+        });
+        return yield* Deferred.await(fixture.nextSent);
+      }).pipe(Effect.provide(CaptainRolloverWorker.layer));
+      assert.deepEqual(recovered, pending);
+    }).pipe(Effect.provide(fixture.base));
+  }),
+);
+
+it.effect("lets user messages bypass a full-NOTES handoff while autonomous work stays held", () =>
+  Effect.gen(function* () {
+    const fixture = yield* makeFixture(true, Sqlite.layerMemory, true);
+    yield* Effect.gen(function* () {
+      const captains = yield* CaptainService.CaptainService;
+      const store = yield* CaptainStore.CaptainStore;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const sink = yield* EventSink.EventSinkV2;
+      const captain = yield* captains.create(newCaptain("rollover-user-bypass"));
+      yield* captains.updateDocument({
+        captainId: captain.id,
+        name: "NOTES.md",
+        content: "x".repeat(CAPTAIN_DOCUMENT_MAX_LENGTH),
+        expectedRevision: 0,
+      });
+      const reset = yield* captains.resetConversation({
+        captainId: captain.id,
+        expectedThreadId: captain.primaryThreadId,
+        reason: "context_overflow",
+      });
+      const threadId = reset.primaryThreadId;
+      assert.include((yield* store.snapshot({ captainId: captain.id })).handoffRecoveries?.[0], {
+        state: "failed",
+        failureCode: "notes_full",
+      });
+
+      const statusOf = (messageId: MessageId) =>
+        projections
+          .getThreadRecords(threadId, ["runs"])
+          .pipe(
+            Effect.map(
+              (records) => records.runs.find((run) => run.userMessageId === messageId)?.status,
+            ),
+          );
+      const runOf = (messageId: MessageId) =>
+        projections
+          .getThreadRecords(threadId, ["runs"])
+          .pipe(
+            Effect.map((records) => records.runs.find((run) => run.userMessageId === messageId)),
+          );
+      const autonomous = {
+        type: "message.dispatch",
+        commandId: CommandId.make("held-autonomous-send"),
+        threadId,
+        messageId: MessageId.make("held-autonomous-message"),
+        text: "Continue autonomous recovery work.",
+        attachments: [],
+        dispatchMode: { type: "start_immediately" },
+        createdBy: "agent",
+        creationSource: "mcp",
+      } as const;
+      yield* orchestrator.dispatch(autonomous);
+      assert.equal(yield* statusOf(autonomous.messageId), "queued");
+
+      const retry = {
+        type: "message.dispatch",
+        commandId: CommandId.make("held-retry-send"),
+        threadId,
+        messageId: MessageId.make("held-retry-message"),
+        retryOfRunId: RunId.make("run:held-retry-source"),
+        text: "Retry the failed prompt.",
+        attachments: [],
+        dispatchMode: { type: "start_immediately" },
+        createdBy: "user",
+        creationSource: "web",
+      } as const;
+      yield* orchestrator.dispatch(retry);
+      assert.equal(yield* statusOf(retry.messageId), "queued");
+
+      const user = {
+        type: "message.dispatch",
+        commandId: CommandId.make("user-bypass-send"),
+        threadId,
+        messageId: MessageId.make("user-bypass-message"),
+        text: "Answer me while the handoff is stuck.",
+        attachments: [],
+        dispatchMode: { type: "start_immediately" },
+        createdBy: "user",
+        creationSource: "web",
+      } as const;
+      yield* orchestrator.dispatch(user);
+      assert.equal(yield* statusOf(user.messageId), "starting");
+      assert.equal(yield* statusOf(autonomous.messageId), "queued");
+      assert.equal(yield* statusOf(retry.messageId), "queued");
+      const started = yield* runOf(user.messageId);
+      assert.isDefined(started);
+      const agentSteer = {
+        ...autonomous,
+        commandId: CommandId.make("held-agent-steer-send"),
+        messageId: MessageId.make("held-agent-steer-message"),
+        dispatchMode: { type: "steer_active", targetRunId: started!.id },
+      } as const;
+      yield* orchestrator.dispatch(agentSteer);
+      assert.include(yield* runOf(agentSteer.messageId), { status: "queued" });
+      assert.isUndefined((yield* runOf(agentSteer.messageId))?.steerWhenReadyRunId);
+
+      const followUp = {
+        type: "message.dispatch",
+        commandId: CommandId.make("user-bypass-follow-up-send"),
+        threadId,
+        messageId: MessageId.make("user-bypass-follow-up-message"),
+        text: "Continue after the first answer.",
+        attachments: [],
+        dispatchMode: { type: "queue_after_active" },
+        createdBy: "user",
+        creationSource: "web",
+      } as const;
+      yield* orchestrator.dispatch(followUp);
+      assert.equal(yield* statusOf(followUp.messageId), "queued");
+      const followUpRun = yield* runOf(followUp.messageId);
+      assert.isDefined(followUpRun);
+      const laterFollowUp = {
+        ...followUp,
+        commandId: CommandId.make("user-bypass-later-follow-up-send"),
+        messageId: MessageId.make("user-bypass-later-follow-up-message"),
+        creationSource: "mobile",
+      } as const;
+      yield* orchestrator.dispatch(laterFollowUp);
+      yield* sink.write({
+        events: [
+          {
+            id: EventId.make("user-bypass-first-complete"),
+            type: "run.updated",
+            threadId,
+            occurredAt: at(20),
+            payload: { ...started!, status: "completed", startedAt: at(19), completedAt: at(20) },
+          },
+          {
+            id: EventId.make("user-bypass-missing-queued-root"),
+            type: "run.updated",
+            threadId,
+            occurredAt: at(20),
+            payload: { ...followUpRun!, rootNodeId: null },
+          },
+        ],
+      });
+      yield* orchestrator.resumeCaptainQueue(threadId);
+      assert.equal(yield* statusOf(followUp.messageId), "failed");
+      yield* orchestrator.resumeCaptainQueue(threadId);
+      assert.equal(yield* statusOf(laterFollowUp.messageId), "starting");
+      assert.equal(yield* statusOf(autonomous.messageId), "queued");
+      assert.equal(yield* statusOf(retry.messageId), "queued");
+      assert.equal(yield* statusOf(agentSteer.messageId), "queued");
+    }).pipe(Effect.provide(fixture.base));
+  }),
+);
+
+it.effect("queues scheduled work while recovery is unresolved and releases it on abandonment", () =>
+  Effect.gen(function* () {
+    const fixture = yield* makeFixture(true, Sqlite.layerMemory, true);
+    yield* Effect.gen(function* () {
+      const captains = yield* CaptainService.CaptainService;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const sink = yield* EventSink.EventSinkV2;
+      const sql = yield* SqlClient.SqlClient;
+      const captain = yield* captains.create(newCaptain("rollover-abandon"));
+      yield* sql`
+        CREATE TRIGGER fail_abandoned_handoff BEFORE INSERT ON captain_documents
+        BEGIN SELECT RAISE(ABORT, 'Cannot write notes.'); END
+      `;
+      const reset = yield* captains.resetConversation({
+        captainId: captain.id,
+        expectedThreadId: captain.primaryThreadId,
+      });
+      const threadId = reset.primaryThreadId;
+      const send = {
+        type: "message.dispatch",
+        commandId: CommandId.make("held-scheduled-send"),
+        threadId,
+        messageId: MessageId.make("held-scheduled-message"),
+        scheduledTaskId: ScheduledTaskId.make("held-scheduled-task"),
+        text: "Preserve the scheduled task.",
+        attachments: [],
+        dispatchMode: { type: "queue_after_active" },
+        createdBy: "agent",
+        creationSource: "mcp",
+      } as const;
+      yield* orchestrator.dispatch(send);
+      yield* orchestrator.resumeCaptainQueue(threadId);
+      const [run] = (yield* projections.getThreadRecords(threadId, ["runs"])).runs;
+      assert.equal(run?.status, "queued");
+      const afterSequence = yield* sink.latestSequence({ threadId });
+      const resolution = {
+        captainId: captain.id,
+        primaryThreadId: threadId,
+        action: "abandon",
+      } as const;
+      const snapshots = yield* captains.subscribe({}).pipe(
+        Stream.tap((snapshot) =>
+          snapshot.handoffRecoveries?.[0]?.state === "failed"
+            ? captains.resolveHandoff(resolution)
+            : Effect.void,
+        ),
+        Stream.takeUntil((snapshot) => snapshot.handoffRecoveries?.[0]?.state === "abandoned"),
+        Stream.runCollect,
+      );
+      assert.include(snapshots.at(-1)?.handoffRecoveries?.[0], {
+        state: "abandoned",
+        previousThreadId: captain.primaryThreadId,
+        primaryThreadId: threadId,
+      });
+      assert.equal(
+        (yield* captains.resolveHandoff({ ...resolution, action: "retry" })).state,
+        "abandoned",
+      );
+      yield* sink.stream({ threadId, afterSequence, eventType: "run.updated" }).pipe(
+        Stream.filter(
+          ({ event }) => event.type === "run.updated" && event.payload.status === "starting",
+        ),
+        Stream.take(1),
+        Stream.runDrain,
+      );
+      assert.isTrue((yield* orchestrator.dispatch(send)).replayed);
+      const resumed = yield* projections.getThreadRecords(threadId, ["runs", "messages"]);
+      assert.deepEqual(
+        resumed.runs.map(({ id, status }) => [id, status]),
+        [[run?.id, "starting"]],
+      );
+      assert.deepEqual(
+        resumed.messages.map(({ id }) => id),
+        [send.messageId],
+      );
+    }).pipe(Effect.provide(CaptainRolloverWorker.layer.pipe(Layer.provideMerge(fixture.base))));
   }),
 );
 

@@ -667,6 +667,7 @@ export const WS_METHODS = {
   captainsUnarchive: "captains.unarchive",
   captainsDelete: "captains.delete",
   captainsResetConversation: "captains.resetConversation",
+  captainsResolveHandoff: "captains.resolveHandoff",
   captainsUpdateDocument: "captains.updateDocument",
   captainsUpsertMemory: "captains.upsertMemory",
   captainsDeleteMemory: "captains.deleteMemory",
@@ -2496,6 +2497,12 @@ const WsCaptainsResetConversationRpc = Rpc.make(WS_METHODS.captainsResetConversa
   error: Schema.Union([Captains.CaptainError, EnvironmentAuthorizationError]),
 });
 
+const WsCaptainsResolveHandoffRpc = Rpc.make(WS_METHODS.captainsResolveHandoff, {
+  payload: Captains.CaptainResolveHandoffInput,
+  success: Captains.CaptainHandoffRecovery,
+  error: Schema.Union([Captains.CaptainError, EnvironmentAuthorizationError]),
+});
+
 const WsCaptainsUpdateDocumentRpc = Rpc.make(WS_METHODS.captainsUpdateDocument, {
   payload: Captains.CaptainUpdateDocumentInput,
   success: Captains.CaptainDocument,
@@ -2710,6 +2717,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsCaptainsUnarchiveRpc,
   WsCaptainsDeleteRpc,
   WsCaptainsResetConversationRpc,
+  WsCaptainsResolveHandoffRpc,
   WsCaptainsUpdateDocumentRpc,
   WsCaptainsUpsertMemoryRpc,
   WsCaptainsDeleteMemoryRpc,

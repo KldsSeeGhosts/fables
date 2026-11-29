@@ -1,5 +1,5 @@
 import { CaptainAvatar } from "./CaptainAvatar";
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 import { render } from "../../../test/render";
 
 it("draws the emblem's creature in its palette with the line on its own layer", async () => {
@@ -50,6 +50,50 @@ it("moves only by transform, and not at all under reduced motion", async () => {
       for (const property of style) expect(["transform", "opacity"]).toContain(property);
     }
   }
+});
+
+it("pauses working motion outside the scroll viewport or in a hidden document", async () => {
+  await using screen = await render(
+    <div data-testid="avatar-viewport" style={{ height: 40, overflow: "auto" }}>
+      <CaptainAvatar
+        avatar={{ preset: "circle", color: "blue" }}
+        state="working"
+        activity="command"
+      />
+      <div style={{ height: 100 }} />
+    </div>,
+  );
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  using visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  document.dispatchEvent(new Event("visibilitychange"));
+
+  const viewport = screen.getByTestId("avatar-viewport").element();
+  const avatar = viewport.querySelector<HTMLElement>("[data-captain-avatar]")!;
+  Object.assign(avatar.style, {
+    display: "block",
+    position: "relative",
+    width: "24px",
+    height: "24px",
+  });
+  const layer = avatar.querySelector("[data-captain-creature-body]")!;
+  const playState = () => getComputedStyle(layer).animationPlayState;
+  viewport.scrollTop = 0;
+  await vi.waitFor(() => expect(playState()).toBe("running"));
+
+  viewport.scrollTop = 100;
+  await vi.waitFor(() => expect(playState()).toBe("paused"));
+  expect(getComputedStyle(layer).willChange).toBe("auto");
+
+  viewport.scrollTop = 0;
+  await vi.waitFor(() => expect(playState()).toBe("running"));
+
+  visibility.mockReturnValue("hidden");
+  document.dispatchEvent(new Event("visibilitychange"));
+  expect(playState()).toBe("paused");
+
+  visibility.mockReturnValue("visible");
+  document.dispatchEvent(new Event("visibilitychange"));
+  expect(playState()).toBe("running");
 });
 
 it.each([

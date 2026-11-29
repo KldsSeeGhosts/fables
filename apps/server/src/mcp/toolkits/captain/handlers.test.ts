@@ -9,6 +9,8 @@ import {
   ProviderInstanceId,
   ThreadId,
   type Captain,
+  type CaptainHandoffRecovery,
+  type CaptainResolveHandoffInput,
   OrchestratorMcpFailure,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -23,6 +25,7 @@ import { McpSchema, McpServer } from "effect/ai";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
 import * as CaptainHonchoMemory from "../../../captains/CaptainHonchoMemory.ts";
+import * as CaptainService from "../../../captains/CaptainService.ts";
 import * as CaptainStore from "../../../captains/CaptainStore.ts";
 import * as ServerEnvironment from "../../../environment/ServerEnvironment.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
@@ -61,6 +64,22 @@ const captain = {
   updatedAt: "2026-11-24T12:00:00.000Z",
   archivedAt: null,
 } satisfies Captain;
+
+const resolvedHandoff = {
+  captainId: captain.id,
+  previousThreadId: ThreadId.make("captain:maria:previous"),
+  primaryThreadId: captain.primaryThreadId,
+  reason: "manual",
+  state: "recovered",
+  regenerationRequired: false,
+  failureCode: null,
+  failureMessage: null,
+  factsGeneratedAt: captain.createdAt,
+  attempts: 1,
+  createdAt: captain.createdAt,
+  updatedAt: captain.createdAt,
+} satisfies CaptainHandoffRecovery;
+const resolveHandoffInputs: Array<CaptainResolveHandoffInput> = [];
 
 const chorus = {
   ...captain,
@@ -139,6 +158,15 @@ const layers = (honcho: Layer.Layer<CaptainHonchoMemory.CaptainHonchoMemory> = h
       }),
     ),
     Layer.provideMerge(CaptainStore.layer),
+    Layer.provideMerge(
+      Layer.mock(CaptainService.CaptainService)({
+        resolveHandoff: (input) =>
+          Effect.sync(() => {
+            resolveHandoffInputs.push(input);
+            return resolvedHandoff;
+          }),
+      }),
+    ),
     Layer.provideMerge(
       Layer.mock(ProjectService.ProjectService)({
         getById: (id) =>
@@ -483,6 +511,43 @@ it.effect("allows cross-Duet reads on a read-only linked Chorus session", () =>
       }),
     );
     expect(ownDocument._tag).toBe("Failure");
+  }).pipe(Effect.provide(layers())),
+);
+
+it.effect("lets only the owning Duet resolve its reset handoff with orchestration access", () =>
+  Effect.gen(function* () {
+    const store = yield* CaptainStore.CaptainStore;
+    yield* store.save(captain);
+    resolveHandoffInputs.length = 0;
+    const mcp = yield* McpServer.McpServer;
+    const call = callAs(mcp, createCaller(captain.primaryThreadId));
+    expect((yield* call("captain_read", {})).isError).toBe(false);
+    const resolved = yield* call("captain_resolve_handoff", { action: "retry" });
+    expect(resolved.isError).toBe(false);
+    expect(resolved.structuredContent).toEqual(resolvedHandoff);
+    expect(resolveHandoffInputs).toEqual([
+      { captainId: captain.id, primaryThreadId: captain.primaryThreadId, action: "retry" },
+    ]);
+
+    const otherThread = yield* callAs(mcp, createCaller(ThreadId.make("thread:other")))(
+      "captain_resolve_handoff",
+      { action: "abandon" },
+    ).pipe(Effect.flip);
+    expect(otherThread.message).toContain("not found");
+    const ownerCaller = createCaller(captain.primaryThreadId);
+    const solo = yield* callAs(mcp, {
+      ...ownerCaller,
+      thread: { ...ownerCaller.thread!, subagent: true },
+    })("captain_resolve_handoff", { action: "abandon" });
+    expect(solo.isError).toBe(true);
+    expect(JSON.stringify(solo.content)).toContain("active primary thread of a Duet");
+    const withoutOrchestration = yield* callAs(mcp, {
+      ...createCaller(captain.primaryThreadId),
+      capabilities: new Set(["preview"] as const),
+    })("captain_resolve_handoff", { action: "abandon" });
+    expect(withoutOrchestration.isError).toBe(true);
+    expect(JSON.stringify(withoutOrchestration.content)).toContain("cannot control threads");
+    expect(resolveHandoffInputs).toHaveLength(1);
   }).pipe(Effect.provide(layers())),
 );
 

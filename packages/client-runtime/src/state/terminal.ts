@@ -173,6 +173,7 @@ export type TerminalLifecycleEvent =
       readonly type: "status";
       readonly status: TerminalBufferState["status"];
       readonly version: number;
+      readonly outputIncomplete?: boolean;
     }
   | { readonly type: "reopen-failed" };
 
@@ -203,6 +204,9 @@ export function transitionTerminalLifecycle(
         return { state: { ...state, wasRunning: true, reopened: false }, command: null };
       }
       if (event.status !== "closed" && event.status !== "exited") return { state, command: null };
+      if (event.status === "exited" && event.outputIncomplete) {
+        return { state: { ...state, reopened: true }, command: null };
+      }
       if (state.wasRunning) {
         return { state: { ...state, wasRunning: false, reopened: true }, command: "exit" };
       }
@@ -421,7 +425,16 @@ export function createTerminalSession(
       sendResize();
     }
 
-    apply({ type: "status", status, version: buffer.version }, registry, input);
+    apply(
+      {
+        type: "status",
+        status,
+        version: buffer.version,
+        outputIncomplete: buffer.outputIncomplete !== null,
+      },
+      registry,
+      input,
+    );
   };
 
   const label = `terminal-session:${environmentId}:${threadId}:${terminalId}`;
