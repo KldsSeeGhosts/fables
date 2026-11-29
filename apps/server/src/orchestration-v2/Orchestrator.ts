@@ -422,6 +422,7 @@ export interface OrchestratorV2DispatchResult {
 
 export interface OrchestratorV2Shape {
   readonly resumeQueuedRuns: Effect.Effect<number, OrchestratorV2Error>;
+  readonly resumeCaptainQueue: (threadId: ThreadId) => Effect.Effect<void, OrchestratorV2Error>;
   readonly recoverDelegatedTasks: Effect.Effect<void>;
   readonly recoverDelegatedTask: (
     threadId: ThreadId,
@@ -1626,9 +1627,54 @@ const hasRunningDelegatedTasks = (subagents: ReadonlyArray<OrchestrationV2Subage
       isOrchestrationV2WorkActive(task.status),
   );
 
+/** Interactive user input may continue without recovery context; derived work may not. */
+const isDirectUserClientMessage = (
+  message: Pick<
+    OrchestrationV2ConversationMessage,
+    | "createdBy"
+    | "creationSource"
+    | "scheduledTaskId"
+    | "retryOfRunId"
+    | "senderThreadId"
+    | "linkedSender"
+  >,
+) =>
+  message.retryOfRunId === undefined &&
+  message.createdBy === "user" &&
+  (message.creationSource === "web" || message.creationSource === "mobile") &&
+  message.scheduledTaskId === undefined &&
+  message.senderThreadId === undefined &&
+  message.linkedSender === undefined;
+
+const isDirectUserQueuedRun = (
+  projection: Pick<OrchestrationV2ThreadProjection, "messages" | "turnItems">,
+  run: OrchestrationV2Run,
+) => {
+  if (
+    run.steerWhenReadyRunId !== undefined ||
+    run.restartContinuationOfRunId !== undefined ||
+    run.manualContinuationOfRunId !== undefined ||
+    run.usageLimitContinuationOfRunId !== undefined
+  )
+    return false;
+  const message = projection.messages.find(({ id }) => id === run.userMessageId);
+  // A fresh queued send has no turn item yet. Requeued steers keep their original item.
+  return (
+    message !== undefined &&
+    isDirectUserClientMessage(message) &&
+    !projection.turnItems.some(
+      (item) => item.type === "user_message" && item.messageId === message.id,
+    )
+  );
+};
+
 const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(function* () {
   const captainCanWake = yield* makeCaptainCanWake;
   const captainStore = yield* Effect.serviceOption(CaptainStore.CaptainStore);
+  const waitsForCaptainHandoff = (threadId: ThreadId) =>
+    isCaptainThreadId(threadId) && Option.isSome(captainStore)
+      ? captainStore.value.hasUnresolvedCaptainHandoff(threadId)
+      : Effect.succeed(false);
   const checkpointService = yield* CheckpointServiceV2;
   const commandPolicy = yield* CommandPolicyV2;
   const contextHandoffService = yield* ContextHandoffServiceV2;
@@ -2305,17 +2351,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const failQueuedRunStart = Effect.fn("Orchestrator.failQueuedRunStart")(function* (
     threadId: ThreadId,
     cause: unknown,
-    queuedRunId?: RunId,
+    queuedRunId: RunId,
   ) {
     const projection = yield* projectionStore.getThreadRecords(
       threadId,
       ["runs", "nodes", "attempts", "providerThreads", "turnItems", "messages"],
       { turnItemTypes: ["user_message"], messageRoles: ["user"] },
     );
-    const queuedRun =
-      queuedRunId === undefined
-        ? nextQueuedRun(projection)
-        : projection.runs.find((run) => run.id === queuedRunId && run.status === "queued");
+    const queuedRun = projection.runs.find(
+      (run) => run.id === queuedRunId && run.status === "queued",
+    );
     if (queuedRun === undefined) return;
     // A steer that fell back to the queue keeps its user item, hidden while the
     // run is queued. Republish it before the failure so clients whose bounded
@@ -2507,19 +2552,28 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     return true;
   });
 
+  type QueuedRunStartOptions = {
+    readonly failedRunId?: RunId;
+    readonly endedRunId?: RunId;
+    readonly queuedRunId?: RunId;
+    /** Treat the latest executed run as the one that just ended, as its run-end handler would. */
+    readonly latestRunEnded?: boolean;
+    readonly userStarted?: boolean;
+  };
   const startNextQueuedRunOnce = Effect.fn("Orchestrator.startNextQueuedRun")(
     function* (
       threadId: ThreadId,
-      options?: {
-        readonly failedRunId?: RunId;
-        readonly endedRunId?: RunId;
-        readonly queuedRunId?: RunId;
-        /** Treat the latest executed run as the one that just ended, as its run-end handler would. */
-        readonly latestRunEnded?: boolean;
-        readonly userStarted?: boolean;
-      },
+      selection: { runId?: RunId; readonly options?: QueuedRunStartOptions | undefined },
     ) {
+      const { options } = selection;
       if (!(yield* projectionStore.canStartQueuedRun(threadId))) return;
+      const handoffPending = yield* waitsForCaptainHandoff(threadId);
+      const nextStartableQueuedRun = (projection: OrchestrationV2ThreadProjection) =>
+        handoffPending
+          ? queuedRunsInDeliveryOrder(projection).find(
+              (run) => run.queueHeld !== true && isDirectUserQueuedRun(projection, run),
+            )
+          : nextQueuedRun(projection);
       let projection = yield* readCommandProjection(threadId);
       if (
         projection.thread.archivedAt !== null ||
@@ -2534,9 +2588,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
       let storedQueuedRun =
         options?.queuedRunId === undefined
-          ? nextQueuedRun(projection)
+          ? nextStartableQueuedRun(projection)
           : projection.runs.find(
-              (run) => run.id === options.queuedRunId && run.status === "queued",
+              (run) =>
+                run.id === options.queuedRunId &&
+                run.status === "queued" &&
+                (!handoffPending || isDirectUserQueuedRun(projection, run)),
             );
       while (
         storedQueuedRun !== undefined &&
@@ -2546,8 +2603,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           queuedRunCancellationEvents(projection, storedQueuedRun, yield* DateTime.now),
         );
         projection = yield* readCommandProjection(threadId);
-        storedQueuedRun = nextQueuedRun(projection);
+        storedQueuedRun = nextStartableQueuedRun(projection);
       }
+      if (storedQueuedRun !== undefined) selection.runId = storedQueuedRun.id;
       // A wake that outlived some of its pull requests tells only the current ones.
       const currentWake =
         storedQueuedRun === undefined
@@ -3422,17 +3480,23 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ],
       );
     },
-    (effect, threadId, options?) =>
+    (effect, threadId, selection) =>
       effect.pipe(
-        Effect.catch((cause) => failQueuedRunStart(threadId, cause, options?.queuedRunId)),
+        Effect.catch((cause) =>
+          selection.runId === undefined
+            ? Effect.logWarning("Could not select a queued run", { threadId, cause })
+            : failQueuedRunStart(threadId, cause, selection.runId),
+        ),
       ),
   );
 
   // A provider failure hold leaves buffered wakes unheld, so a second pass starts the first one.
-  const startNextQueuedRun = (...args: Parameters<typeof startNextQueuedRunOnce>) =>
-    startNextQueuedRunOnce(...args).pipe(
-      Effect.flatMap((wakeLeftUnheld) =>
-        wakeLeftUnheld === true ? startNextQueuedRunOnce(args[0]) : Effect.void,
+  const startNextQueuedRun = (threadId: ThreadId, options?: QueuedRunStartOptions) =>
+    Effect.suspend(() =>
+      startNextQueuedRunOnce(threadId, { options }).pipe(
+        Effect.flatMap((wakeLeftUnheld) =>
+          wakeLeftUnheld === true ? startNextQueuedRunOnce(threadId, {}) : Effect.void,
+        ),
       ),
     );
 
@@ -3726,6 +3790,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           commandType: "message.dispatch",
           cause,
         }),
+    ),
+  );
+
+  const resumeCaptainQueue = Effect.fn("Orchestrator.resumeCaptainQueue")((threadId: ThreadId) =>
+    threadDispatch.withLock(threadId, startNextQueuedRun(threadId)).pipe(
+      Effect.asVoid,
+      Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })),
     ),
   );
 
@@ -7624,6 +7695,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       projection = applyToProjection(projection, event);
     }
     let modelSelection = command.modelSelection ?? projection.thread.modelSelection;
+    const handoffHoldsCommand =
+      (command.steerFollowUpOfRunId !== undefined ||
+        command.restartContinuationOfRunId !== undefined ||
+        command.manualContinuationOfRunId !== undefined ||
+        command.usageLimitContinuationOfRunId !== undefined ||
+        !isDirectUserClientMessage(command)) &&
+      (yield* waitsForCaptainHandoff(command.threadId).pipe(mapDispatchError(command)));
     // Native goal commands must not steer an existing turn.
     const parsedGoalCommand = parseGoalCommand(command);
     const goalCommand =
@@ -7636,6 +7714,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       goalCommand === null
         ? resolveMessageDispatch(projection, command)
         : resolveMessageDispatchIntent(projection, command.dispatchMode, command.deliveryIntent);
+    if (
+      handoffHoldsCommand &&
+      (dispatchMode.type === "steer_active" || dispatchMode.type === "restart_active")
+    ) {
+      dispatchMode = { type: "queue_after_active" };
+    }
     if (dispatchMode.type === "steer_active" || dispatchMode.type === "restart_active") {
       const targetRunId = dispatchMode.targetRunId;
       const target = projection.runs.find((run) => run.id === targetRunId);
@@ -7739,7 +7823,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     let queuedRunStop:
       | { readonly runId: RunId; readonly reason: string; readonly skipsHeldQueue?: true }
       | undefined;
-    if (goalCommand !== null) {
+    if (!handoffHoldsCommand && goalCommand !== null) {
       // A goal command never joins a running turn. One that starts or ends goal
       // work stops the run and goes first in the queue; the rest wait. A send
       // that asked to be queued (no delivery intent) only queues, and a run
@@ -7886,6 +7970,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const noticeKind = command.notification?.source.kind;
     const commandNotice = noticeKind === "command" && command.creationSource === "server";
     if (
+      !handoffHoldsCommand &&
       !freshContext &&
       // A steer follow-up was declined by the active turn; steering it again loses it.
       command.steerFollowUpOfRunId === undefined &&
@@ -8089,7 +8174,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       dispatchMode.type === "defer_start" ||
       dispatchMode.type === "start_immediately" ||
       dispatchMode.type === "queue_after_active";
-    const shouldQueue = queueBehindRun !== undefined && startsOrQueuesRun;
+    const shouldQueue = startsOrQueuesRun && (queueBehindRun !== undefined || handoffHoldsCommand);
     // An explicit pick queued ahead reaches the thread only when its run starts. A goal or
     // restart command that stops the active run goes first, so nothing queued applies before it.
     // Buffered provider wakes drain output their own provider already produced.
@@ -8151,9 +8236,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const queueProviderThread =
         activeProviderThread ??
         projection.providerThreads.find(
-          (candidate) => candidate.id === queueBehindRun.providerThreadId,
+          (candidate) => candidate.id === queueBehindRun?.providerThreadId,
         );
-      if (queueProviderThread === undefined) {
+      if (
+        queueProviderThread === undefined &&
+        queueBehindRun !== undefined &&
+        !handoffHoldsCommand
+      ) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
@@ -8165,7 +8254,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const runId = idAllocator.derive.run({ threadId: command.threadId, ordinal });
       const targetProviderThread = freshContext
         ? undefined
-        : modelSelection.instanceId === queueProviderThread.providerInstanceId
+        : modelSelection.instanceId === queueProviderThread?.providerInstanceId
           ? queueProviderThread
           : rootProviderThreadsForProvider(projection, modelSelection.instanceId)[0];
       const queuedAdapter = yield* providerAdapters
@@ -8212,7 +8301,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const attemptId = idAllocator.derive.runAttempt({ runId, attemptOrdinal: 1 });
       const rootNodeId = idAllocator.derive.rootNode({ runId });
       const checkpointScope =
-        queueBehindRun.status === "preparing" || worktreeMissingRun !== undefined
+        handoffHoldsCommand ||
+        queueBehindRun?.status === "preparing" ||
+        worktreeMissingRun !== undefined
           ? null
           : yield* runtimePolicy.resolve({ thread: projection.thread, modelSelection }).pipe(
               Effect.flatMap((resolvedRuntimePolicy) =>
@@ -12197,6 +12288,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         commandId: command.commandId,
         commandType: command.type,
         cause: "Automatic completion deliveries cannot be promoted to Steer.",
+      });
+    }
+    if (
+      !isDirectUserQueuedRun(projection, queuedRun) &&
+      (yield* waitsForCaptainHandoff(command.threadId).pipe(mapDispatchError(command)))
+    ) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: "This message is waiting for the Duet's reset handoff.",
       });
     }
 
@@ -17493,6 +17594,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 
   return OrchestratorV2.of({
     resumeQueuedRuns,
+    resumeCaptainQueue,
     recoverDelegatedTasks,
     recoverDelegatedTask,
     cancelDelegatedTask,

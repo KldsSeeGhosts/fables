@@ -1477,6 +1477,7 @@ function makeLocalCommandHarness(input: {
                 } as never),
               document: () => Effect.succeed({ content: "" } as never),
               listMemories: () => Effect.succeed([]),
+              readCaptainHandoff: () => Effect.undefined,
             })
           : Layer.empty,
       ),

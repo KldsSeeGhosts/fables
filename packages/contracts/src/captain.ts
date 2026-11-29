@@ -104,6 +104,69 @@ export const CaptainConversationEndReason = Schema.Literals([
 ]);
 export type CaptainConversationEndReason = typeof CaptainConversationEndReason.Type;
 
+const CaptainHandoffIdText = Schema.String.check(Schema.isMaxLength(128));
+const CaptainHandoffLineText = Schema.String.check(Schema.isMaxLength(256));
+
+export const CaptainHandoffTask = Schema.Struct({
+  id: CaptainHandoffIdText,
+  title: CaptainHandoffLineText,
+  status: Schema.String.check(Schema.isMaxLength(32)),
+  progress: Schema.optional(CaptainHandoffLineText),
+  followId: CaptainHandoffLineText,
+});
+export type CaptainHandoffTask = typeof CaptainHandoffTask.Type;
+
+export const CaptainHandoffRequest = Schema.Struct({
+  kind: Schema.String.check(Schema.isMaxLength(32)),
+  threadId: CaptainHandoffLineText,
+  requestId: CaptainHandoffIdText,
+  detail: Schema.optional(CaptainHandoffLineText),
+});
+export type CaptainHandoffRequest = typeof CaptainHandoffRequest.Type;
+
+/** The bounded canonical continuity record; NOTES.md is only one presentation of it. */
+export const CaptainHandoffFacts = Schema.Struct({
+  generatedAt: IsoDateTime,
+  activeTasks: Schema.Array(CaptainHandoffTask).check(Schema.isMaxLength(12)),
+  pendingRequests: Schema.Array(CaptainHandoffRequest).check(Schema.isMaxLength(12)),
+  lastUserMessage: Schema.optional(Schema.String.check(Schema.isMaxLength(501))),
+  lastAssistantMessage: Schema.optional(Schema.String.check(Schema.isMaxLength(1_001))),
+  scheduledTaskCount: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  resetReason: Schema.optional(CaptainConversationEndReason),
+});
+export type CaptainHandoffFacts = typeof CaptainHandoffFacts.Type;
+
+export const CaptainHandoffRecoveryState = Schema.Literals([
+  "pending",
+  "failed",
+  "recovered",
+  "abandoned",
+]);
+export type CaptainHandoffRecoveryState = typeof CaptainHandoffRecoveryState.Type;
+
+export const CaptainHandoffRecoveryFailureCode = Schema.Literals([
+  "preparation_failed",
+  "notes_full",
+  "write_failed",
+]);
+export type CaptainHandoffRecoveryFailureCode = typeof CaptainHandoffRecoveryFailureCode.Type;
+
+export const CaptainHandoffRecovery = Schema.Struct({
+  captainId: CaptainId,
+  previousThreadId: ThreadId,
+  primaryThreadId: ThreadId,
+  reason: CaptainConversationEndReason,
+  state: CaptainHandoffRecoveryState,
+  regenerationRequired: Schema.Boolean,
+  failureCode: Schema.NullOr(CaptainHandoffRecoveryFailureCode),
+  failureMessage: Schema.NullOr(Schema.String.check(Schema.isMaxLength(240))),
+  factsGeneratedAt: Schema.NullOr(IsoDateTime),
+  attempts: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  createdAt: IsoDateTime,
+  updatedAt: IsoDateTime,
+});
+export type CaptainHandoffRecovery = typeof CaptainHandoffRecovery.Type;
+
 /** Reasons align by index with `earlierThreadIds`; absent entries predate reasons and are manual. */
 export const captainEarlierConversations = (
   captain: Pick<Captain, "earlierThreadIds" | "earlierThreadEndReasons">,
@@ -173,6 +236,8 @@ export const CaptainSnapshot = Schema.Struct({
   captains: Schema.Array(Captain),
   documents: Schema.Array(CaptainDocument),
   memories: Schema.Array(CaptainMemory),
+  // Optional so clients can pair with servers older than durable reset recovery.
+  handoffRecoveries: Schema.optionalKey(Schema.Array(CaptainHandoffRecovery)),
 });
 export type CaptainSnapshot = typeof CaptainSnapshot.Type;
 
@@ -256,6 +321,13 @@ export const CaptainResetInput = Schema.Struct({
   reason: Schema.optionalKey(CaptainConversationEndReason),
 });
 export type CaptainResetInput = typeof CaptainResetInput.Type;
+
+export const CaptainResolveHandoffInput = Schema.Struct({
+  ...CaptainKey.fields,
+  primaryThreadId: ThreadId,
+  action: Schema.Literals(["retry", "abandon"]),
+});
+export type CaptainResolveHandoffInput = typeof CaptainResolveHandoffInput.Type;
 
 export const CaptainUpdateDocumentInput = Schema.Struct({
   ...CaptainKey.fields,
