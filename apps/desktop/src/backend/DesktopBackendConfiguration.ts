@@ -82,7 +82,7 @@ export const TEST_BACKEND_CONFIGURATION_FAILURES_ENV =
 
 const PREVIEW_DESKTOP_VERSION_PATTERN = /^[^-+]+-preview\.\d{8}\.\d+$/;
 
-export function testBackendConfigurationFailureCount(input: {
+function testBackendConfigurationFailureCount(input: {
   readonly isDevelopment: boolean;
   readonly appVersion: string;
   readonly env: Readonly<Record<string, string | undefined>>;
@@ -108,6 +108,7 @@ const DESKTOP_BACKEND_ENV_NAMES = [
   "T3CODE_DESKTOP_HTTPS_ENDPOINTS",
   "T3CODE_TAILSCALE_SERVE",
   "T3CODE_TAILSCALE_SERVE_PORT",
+  TEST_BACKEND_CONFIGURATION_FAILURES_ENV,
 ] as const;
 
 // Windows forwards these variables into WSL only through WSLENV.
@@ -810,13 +811,14 @@ export const make = Effect.gen(function* () {
   const desktopState = yield* DesktopState.DesktopState;
   const mac = yield* Mac.Mac;
   const random = yield* SecureRandom.SecureRandom;
+  const hostEnvironment = yield* HostProcess.Environment;
   // Random generation yields; serialize it so concurrent backends cannot capture distinct bootstrap secrets.
   const secretRef = yield* SynchronizedRef.make(Option.none<string>());
   const testConfigurationFailuresRemaining = yield* Ref.make(
     testBackendConfigurationFailureCount({
       isDevelopment: environment.isDevelopment,
       appVersion: environment.appVersion,
-      env: process.env,
+      env: hostEnvironment,
     }),
   );
   const hostScope = yield* Effect.cached(
@@ -938,12 +940,14 @@ export const make = Effect.gen(function* () {
         (remaining) => [remaining > 0, Math.max(0, remaining - 1)] as const,
       );
       if (injectTestFailure) {
-        return yield* PlatformError.systemError({
-          _tag: "Unknown",
-          module: "FileSystem",
-          method: "testBackendConfigurationFault",
-          cause: new Error("injected test backend configuration failure"),
-        });
+        return yield* Effect.fail(
+          PlatformError.systemError({
+            _tag: "Unknown",
+            module: "FileSystem",
+            method: "testBackendConfigurationFault",
+            cause: new Error("injected test backend configuration failure"),
+          }),
+        );
       }
       const { useWsl, wslRequested } = yield* describePrimary;
       if (useWsl) {

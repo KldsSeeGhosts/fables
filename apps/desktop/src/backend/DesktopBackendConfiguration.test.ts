@@ -291,6 +291,9 @@ describe("DesktopBackendConfiguration", () => {
 
         const recovered = yield* configuration.resolvePrimary;
         assert.equal(recovered.captureOutput, true);
+        assert.isUndefined(
+          recovered.env[DesktopBackendConfiguration.TEST_BACKEND_CONFIGURATION_FAILURES_ENV],
+        );
       }),
       true,
       { appVersion: "1.2.3-preview.20261129.1" },

@@ -7,4 +7,7 @@ progress
 - DesktopBackendConfiguration.test.ts passes on the resume branch: 21/21
 - baseline proof: on detached e775e6556f with the regression test applied, the focused test failed with actual {desired:false,retry:false,attempt:0}
 - fixed proof: the same focused test passes on ksg/audit-14-resume
-- next: assess the preview-only fault hook, refine it only where needed, and build one preview package
+- fault hook decision: keep it; packaged proof needs a first-resolve failure, and it is limited to development or preview versions
+- refined the hook to read the host environment through the existing service, keep its variable out of backend child env, and make its parser private
+- DesktopBackendConfiguration.test.ts passes after refinement: 21/21
+- next: build one unsigned preview package and run isolated cold starts
