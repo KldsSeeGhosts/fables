@@ -39,8 +39,9 @@ export interface TerminalGrid {
  */
 export interface TerminalOutputIncompleteNotice {
   readonly id: number;
-  /** Total skipped since the shell started; 0 when the server could not count it. */
+  /** Counted stream drops since the shell started. */
   readonly skippedBytes: number;
+  readonly hasUncountedOutput?: true;
 }
 
 export interface TerminalSessionState {
@@ -61,6 +62,7 @@ export interface TerminalSessionState {
 
 export interface TerminalBufferState {
   readonly pid: number | null;
+  readonly shellInstanceId?: string;
   readonly supportsConditionalWrites: boolean;
   readonly output: TerminalOutputState;
   readonly outputIncomplete: TerminalOutputIncompleteNotice | null;
@@ -138,9 +140,12 @@ function nextOutputIncomplete(
   reported: TerminalOutputIncomplete | undefined,
 ): TerminalOutputIncompleteNotice | null {
   if (reported === undefined) return current;
+  const pausedExit = reported.skippedBytes === 0 || reported.exitWhilePaused === true;
+  if (reported.skippedBytes === 0 && current?.hasUncountedOutput) return current;
   return {
     id: ++outputIncompleteNoticeId,
     skippedBytes: (current?.skippedBytes ?? 0) + reported.skippedBytes,
+    ...(current?.hasUncountedOutput || pausedExit ? { hasUncountedOutput: true } : {}),
   };
 }
 
@@ -160,12 +165,19 @@ function terminalBufferStateFromSnapshot(
   maxBufferBytes: number,
   current: TerminalBufferState = EMPTY_TERMINAL_BUFFER_STATE,
 ): TerminalBufferState {
+  const sameShell =
+    snapshot.shellInstanceId === undefined || current.shellInstanceId === snapshot.shellInstanceId;
   return {
     pid: snapshot.pid,
+    ...(snapshot.shellInstanceId === undefined
+      ? {}
+      : { shellInstanceId: snapshot.shellInstanceId }),
     supportsConditionalWrites: snapshot.supportsConditionalWrites === true,
     output: resetOutput(current.output, snapshot, maxBufferBytes),
-    // A reattachment snapshot keeps the notice; only a restart clears it.
-    outputIncomplete: nextOutputIncomplete(current.outputIncomplete, snapshot.outputIncomplete),
+    outputIncomplete: nextOutputIncomplete(
+      sameShell ? current.outputIncomplete : null,
+      snapshot.outputIncomplete,
+    ),
     grid: nextGrid(current.grid, snapshot),
     status: snapshot.status,
     error: snapshot.error ?? null,

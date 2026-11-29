@@ -24,7 +24,7 @@ export function TerminalOutputIncompleteNotice({
     <Alert variant="warning" density="strip" edge="bottom" role="status">
       <TriangleAlertIcon />
       <AlertDescription>
-        {notice.skippedBytes > 0
+        {notice.skippedBytes > 0 && !notice.hasUncountedOutput
           ? gt("Skipped {size} of output to keep up", {
               size: formatBytes(notice.skippedBytes),
             })

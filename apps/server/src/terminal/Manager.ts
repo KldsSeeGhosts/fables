@@ -337,6 +337,8 @@ interface TerminalSessionState {
   pendingProcessBytes: number;
   processEventDrainRunning: boolean;
   processOutputPaused: boolean;
+  exitedWhileOutputPaused: boolean;
+  shellInstanceId: string | null;
   exitCode: number | null;
   exitSignal: number | null;
   updatedAt: string;
@@ -466,9 +468,11 @@ function snapshot(
     label: terminalWireLabel(session),
     updatedAt: session.updatedAt,
     sequence: session.eventSequence,
+    ...(session.shellInstanceId === null ? {} : { shellInstanceId: session.shellInstanceId }),
     cols: session.cols,
     rows: session.rows,
     ...(session.startupError === null ? {} : { error: session.startupError }),
+    ...(session.exitedWhileOutputPaused ? { outputIncomplete: { skippedBytes: 0 } } : {}),
   };
 }
 
@@ -2912,6 +2916,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         session.childCommandLabel = null;
         session.lastCommandExitCode = null;
         session.status = "exited";
+        session.exitedWhileOutputPaused = nextEvent.outputIncomplete === true;
         session.pendingHistoryControlSequence = "";
         resetProcessDrain(session);
         session.exitCode = Number.isInteger(nextEvent.event.exitCode)
@@ -2930,7 +2935,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
           sequence: eventStamp.sequence,
           exitCode: session.exitCode,
           exitSignal: session.exitSignal,
-          outputIncomplete: nextEvent.outputIncomplete === true,
+          outputIncomplete: session.exitedWhileOutputPaused,
         } as const;
       });
 
@@ -3140,6 +3145,8 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     yield* modifyManagerState((state) => {
       session.status = "starting";
       session.startupError = null;
+      session.exitedWhileOutputPaused = false;
+      session.shellInstanceId = NodeCrypto.randomUUID();
       session.shell = null;
       session.cwd = input.cwd;
       session.worktreePath = input.worktreePath ?? null;
@@ -3616,6 +3623,8 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         pendingProcessEvents: [],
         pendingProcessEventIndex: 0,
         pendingProcessBytes: 0,
+        exitedWhileOutputPaused: false,
+        shellInstanceId: null,
         processEventDrainRunning: false,
         processOutputPaused: false,
         exitCode: null,

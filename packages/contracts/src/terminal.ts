@@ -338,6 +338,8 @@ export type TerminalSessionStatus = typeof TerminalSessionStatus.Type;
 // The server skipped terminal output to keep up; 0 bytes when the amount is unknown.
 export const TerminalOutputIncomplete = Schema.Struct({
   skippedBytes: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  // A recovery may report both counted stream drops and an uncounted paused exit.
+  exitWhilePaused: Schema.optional(Schema.Literal(true)),
 });
 export type TerminalOutputIncomplete = typeof TerminalOutputIncomplete.Type;
 
@@ -359,12 +361,13 @@ export const TerminalSessionSnapshot = Schema.Struct({
   label: Schema.String.check(Schema.isMaxLength(128)),
   updatedAt: Schema.String,
   sequence: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  shellInstanceId: Schema.optional(Schema.String.check(Schema.isUUID())),
   // The PTY grid every renderer of this terminal should draw; absent from older servers.
   cols: Schema.optional(TerminalColsSchema),
   rows: Schema.optional(TerminalRowsSchema),
   // Why the shell failed to start, kept so later attachments can show it.
   error: Schema.optional(Schema.String.check(Schema.isNonEmpty())),
-  // Set on a recovery snapshot that replaced live output this stream could not deliver.
+  // Stream-local dropped bytes, an uncounted paused exit, or both.
   outputIncomplete: Schema.optional(TerminalOutputIncomplete),
 });
 export type TerminalSessionSnapshot = typeof TerminalSessionSnapshot.Type;

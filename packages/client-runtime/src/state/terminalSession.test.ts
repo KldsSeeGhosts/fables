@@ -68,12 +68,55 @@ describe("terminal session reducers", () => {
     expect(state.outputIncomplete?.skippedBytes).toBe(2048);
     expect(state.outputIncomplete?.id).not.toBe(first?.id);
 
+    const pausedExit = state.outputIncomplete;
+    state = applyTerminalAttachStreamEvent(
+      state,
+      event({
+        ...BASE_SNAPSHOT,
+        status: "exited",
+        pid: null,
+        outputIncomplete: { skippedBytes: 0 },
+      }),
+    );
+    expect(state.outputIncomplete).toBe(pausedExit);
+
+    state = applyTerminalAttachStreamEvent(
+      state,
+      event({
+        ...BASE_SNAPSHOT,
+        status: "exited",
+        pid: null,
+        outputIncomplete: { skippedBytes: 512, exitWhilePaused: true },
+      }),
+    );
+    expect(state.outputIncomplete).toMatchObject({
+      skippedBytes: 2560,
+      hasUncountedOutput: true,
+    });
+    expect(state.outputIncomplete?.id).not.toBe(pausedExit?.id);
+
     state = applyTerminalAttachStreamEvent(state, {
       ...TARGET,
       type: "restarted",
       snapshot: BASE_SNAPSHOT,
     });
     expect(state.outputIncomplete).toBeNull();
+  });
+
+  it("does not carry skipped output onto a shell restarted while the stream was disconnected", () => {
+    const state = applyTerminalAttachStreamEvent(EMPTY_TERMINAL_BUFFER_STATE, {
+      type: "snapshot",
+      snapshot: {
+        ...BASE_SNAPSHOT,
+        shellInstanceId: "first",
+        outputIncomplete: { skippedBytes: 2048 },
+      },
+    });
+    const reattached = applyTerminalAttachStreamEvent(state, {
+      type: "snapshot",
+      snapshot: { ...BASE_SNAPSHOT, shellInstanceId: "second" },
+    });
+    expect(reattached.outputIncomplete).toBeNull();
   });
   it.each([
     {

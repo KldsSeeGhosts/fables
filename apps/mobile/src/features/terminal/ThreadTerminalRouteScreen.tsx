@@ -523,9 +523,10 @@ function ThreadTerminal(props: {
         }
       : null,
   });
+  // The subscription resumes itself and keeps its scrollback notice across socket reconnects.
   const terminalAttachInput = useMemo(
     () =>
-      launchLocation !== null && hasResolvedFontPreference && isEnvironmentReady
+      launchLocation !== null && hasResolvedFontPreference
         ? {
             threadId: selectedThread.id,
             terminalId,
@@ -541,7 +542,6 @@ function ThreadTerminal(props: {
     [
       hasResolvedFontPreference,
       initialAttachGridSize,
-      isEnvironmentReady,
       launchLocation,
       pendingLaunch,
       selectedThread.id,
@@ -922,6 +922,11 @@ function ThreadTerminal(props: {
             paddingBottom: Platform.OS === "android" && !isKeyboardVisible ? insets.bottom : 0,
           }}
         >
+          <TerminalOutputIncompleteNotice
+            notice={
+              isEnvironmentReady && terminal.error === null ? terminal.outputIncomplete : null
+            }
+          />
           {!isEnvironmentReady ? (
             <EnvironmentConnectionNotice
               environmentLabel={
@@ -981,7 +986,6 @@ function ThreadTerminal(props: {
             <EmptyState title={gt("Terminal unavailable")} detail={terminal.error} />
           ) : (
             <>
-              <TerminalOutputIncompleteNotice notice={terminal.outputIncomplete} />
               <View
                 style={{
                   flex: 1,

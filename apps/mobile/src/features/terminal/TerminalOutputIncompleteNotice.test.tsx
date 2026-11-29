@@ -37,7 +37,19 @@ it("stays dismissed until the server reports another skip", () => {
     act(() => container.querySelector("button")!.click());
     expect(container.textContent).toBe("");
 
-    act(() => root.render(<TerminalOutputIncompleteNotice notice={{ id: 2, skippedBytes: 0 }} />));
+    act(() => root.render(<TerminalOutputIncompleteNotice notice={null} />));
+    act(() =>
+      root.render(<TerminalOutputIncompleteNotice notice={{ id: 1, skippedBytes: 2048 }} />),
+    );
+    expect(container.textContent).toBe("");
+
+    act(() =>
+      root.render(
+        <TerminalOutputIncompleteNotice
+          notice={{ id: 2, skippedBytes: 2048, hasUncountedOutput: true }}
+        />,
+      ),
+    );
     expect(container.textContent).toBe(
       "Some output may be missing because the terminal fell behind",
     );
