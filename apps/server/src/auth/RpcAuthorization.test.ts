@@ -90,6 +90,12 @@ describe("RPC authorization scopes", () => {
     }
   });
 
+  it("requires orchestration read access for Captain Scratch lineage", () => {
+    expect(requiredScopeForRpcMethod(WS_METHODS.captainsScratchLineage)).toBe(
+      AuthOrchestrationReadScope,
+    );
+  });
+
   it("lets file readers see a task folder and takes source control to add a repository to it", () => {
     expect(requiredScopeForRpcMethod(WS_METHODS.workspaceTaskFolder)).toBe(AuthFilesystemReadScope);
     expect(requiredScopeForRpcMethod(WS_METHODS.workspaceAddTaskFolderRepository)).toBe(

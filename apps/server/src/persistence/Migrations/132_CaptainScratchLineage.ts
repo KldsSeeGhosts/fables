@@ -25,11 +25,12 @@ export default Effect.gen(function* () {
       source_title TEXT NOT NULL,
       destination_environment_id TEXT NOT NULL,
       destination_label TEXT NOT NULL,
-      retry_key TEXT,
+      retry_key TEXT NOT NULL,
       fingerprint TEXT NOT NULL,
       attempts INTEGER NOT NULL DEFAULT 0,
       refused INTEGER NOT NULL DEFAULT 0,
       receipt_json TEXT,
+      first_attempt_at TEXT,
       checked_at TEXT,
       confirmed_at TEXT,
       status_available INTEGER NOT NULL DEFAULT 0
@@ -37,7 +38,7 @@ export default Effect.gen(function* () {
   `;
   yield* sql`
     CREATE UNIQUE INDEX captain_scratch_launch_retry_idx
-    ON captain_scratch_launches(source_captain_id, retry_key) WHERE retry_key IS NOT NULL
+    ON captain_scratch_launches(source_captain_id, retry_key)
   `;
   yield* sql`
     CREATE INDEX captain_scratch_launch_conversation_idx

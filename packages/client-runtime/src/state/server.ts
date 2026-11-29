@@ -1526,6 +1526,10 @@ export function createServerEnvironmentAtoms<R, E>(
       Atom.withLabel(`environment-data:server:captains:fleet-chorus-across:${environmentIdsKey}`),
     );
   });
+  const captainScratchLineageLive = createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+    label: "environment-data:server:captains:scratch-lineage",
+    tag: WS_METHODS.captainsScratchLineage,
+  });
   // One change of a run or file at a time per target, so a double click does not act twice.
   const workflowRunConcurrency = {
     mode: "singleFlight" as const,
@@ -1719,6 +1723,7 @@ export function createServerEnvironmentAtoms<R, E>(
     captainsLiveAcross,
     fleetChorusLive,
     fleetChorusLiveAcross,
+    captainScratchLineageLive,
     scheduledTasksLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:scheduled-tasks:live",
       tag: WS_METHODS.scheduledTasksSubscribe,

@@ -534,12 +534,6 @@ const layerBase: Layer.Layer<
             events: normalized,
           });
           const outcomes = yield* applyStoredEvents(committed);
-          const scratch = yield* Effect.serviceOption(ScratchLaunchDispatch);
-          if (Option.isSome(scratch) && scratch.value.commandId === input.commandId) {
-            yield* commitScratchLaunch(scratch.value, normalized, input.acceptedAt).pipe(
-              Effect.provideService(SqlClient.SqlClient, sql),
-            );
-          }
           yield* effectOutbox.enqueue(input.effects);
           return { committed, outcomes };
         }).pipe(Effect.withTracerEnabled(false)),
@@ -878,6 +872,12 @@ const layerBase: Layer.Layer<
               input.threadId,
               DateTime.formatIso(input.acceptedAt),
             ).pipe(Effect.provideService(SqlClient.SqlClient, sql));
+          }
+          const scratch = yield* Effect.serviceOption(ScratchLaunchDispatch);
+          if (Option.isSome(scratch) && scratch.value.commandId === input.commandId) {
+            yield* commitScratchLaunch(scratch.value, normalized, input.acceptedAt).pipe(
+              Effect.provideService(SqlClient.SqlClient, sql),
+            );
           }
           yield* effectOutbox.enqueue(input.effects);
           const receipt: CommandReceiptStore.CommandReceiptV2 = {

@@ -4,11 +4,8 @@ import {
   NonNegativeInt,
   ModelSelection,
   TrimmedNonEmptyString,
-  ThreadId,
-  RunId,
   OrchestrationV2DelegatedFrom,
   OrchestrationV2WorkflowOrigin,
-  OrchestrationV2RunStatus,
   OrchestrationV2ThreadLaunchWorkspaceStrategy,
   RuntimeMode,
   ProviderInteractionMode,
@@ -39,6 +36,14 @@ import * as ThreadManagementService from "../../../orchestration-v2/ThreadManage
 import * as SourceControlRepositoryService from "../../../sourceControl/SourceControlRepositoryService.ts";
 import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
+import {
+  launchTool,
+  receiptTool,
+  ScratchDeliveryResult,
+  ScratchReceiptResult,
+  ScratchRequestId,
+  ThreadLaunchResult,
+} from "../../../captains/scratchLineageProtocol.ts";
 
 const shared = {
   success: Project,
@@ -169,14 +174,7 @@ const threadLaunchOptions = {
     /** Set by a linked environment whose workflow run this thread is a step of; ignored otherwise. */
     workflowRun: Schema.optional(OrchestrationV2WorkflowOrigin),
   }),
-  success: Schema.Struct({
-    threadId: ThreadId,
-    link: Schema.optional(Schema.String),
-    projectId: ProjectId,
-    modelSelection: ModelSelection,
-    runId: Schema.NullOr(RunId),
-    status: Schema.NullOr(OrchestrationV2RunStatus),
-  }),
+  success: ThreadLaunchResult,
   dependencies: [
     ...shared.dependencies,
     ThreadLaunchService.ThreadLaunchService,
@@ -202,9 +200,42 @@ const ChorusSoloLaunchTool = Tool.make("chorus_solo_launch", {
   .annotate(Tool.OpenWorld, true)
   .annotate(McpInvocationContext.ListedWhen, () => false);
 
+const scratchFields = threadLaunchOptions.parameters.fields;
+const ScratchLaunchTool = Tool.make(launchTool, {
+  ...threadLaunchOptions,
+  description: "Accept a linked Captain's standalone Scratch launch.",
+  parameters: Schema.Struct({
+    requestId: ScratchRequestId,
+    title: scratchFields.title,
+    generateTitle: scratchFields.generateTitle,
+    modelSelection: scratchFields.modelSelection,
+    runtimeMode: scratchFields.runtimeMode,
+    interactionMode: scratchFields.interactionMode,
+    message: scratchFields.message,
+    outputSchema: scratchFields.outputSchema,
+  }),
+  success: ScratchDeliveryResult,
+})
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpInvocationContext.ListedWhen, () => false);
+
+const ScratchReceiptTool = Tool.make(receiptTool, {
+  ...shared,
+  description: "Read the receipt for a linked Captain's accepted Scratch launch.",
+  parameters: Schema.Struct({ requestId: ScratchRequestId }),
+  success: ScratchReceiptResult,
+  dependencies: [...shared.dependencies, Digest.Digest],
+})
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(McpInvocationContext.ListedWhen, () => false);
+
 export const ProjectToolkit = Toolkit.make(
   ThreadLaunchTool,
   ChorusSoloLaunchTool,
+  ScratchLaunchTool,
+  ScratchReceiptTool,
   ProjectListTool,
   ProjectReadTool,
   ProjectCreateTool,

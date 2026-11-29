@@ -83,8 +83,8 @@ export const LINK_EXPIRES_AT_HEADER = "t3-link-expires-at";
 export const SENDER_THREAD_HEADER = "t3-sender-thread";
 
 /**
- * `T3-Sender-Captain-Kind: chorus` attests that the sender thread named by a
- * linked environment is its Chorus. Read only from a linked client; it grants
+ * `T3-Sender-Captain-Kind: chorus | duet` attests that the sender thread named by a
+ * linked environment is its Duet or Chorus. Read only from a linked client; Chorus grants
  * scoped fleet operations there, never local Chorus ownership.
  */
 export const SENDER_CAPTAIN_KIND_HEADER = "t3-sender-captain-kind";

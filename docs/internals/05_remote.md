@@ -63,6 +63,20 @@ side lists and revokes it in Sharing & access like any other session, and owns i
   session-scoped `chorus_route_status` on upgraded receivers. Legacy command IDs are scoped to the
   link session, so a legacy retry after relinking can dispatch again. A new sender requires the
   durable peer tool. An older receiver explicitly blocks the send and prompts for an upgrade.
+- **Linked Scratch acceptance records the exact initiating Duet or Chorus conversation.**
+  The source saves the launch intent before forwarding. The destination verifies the linked
+  Captain attestation and commits its receipt with the thread and initial run. The source
+  can recover that receipt through the same linked read policy, including after a conversation
+  reset or relink. A retry with the original `clientRequestId` keeps the original owner across
+  turns and conversation resets. Identical calls without a key share a receipt during the
+  initiating turn. Distinct launches of identical work can use different keys.
+  The destination keeps control of the Scratch workspace and execution. The source keeps
+  the last confirmed metadata and refreshes it while a client has that conversation open.
+- **Upgrade linked destinations before launching Scratch with Lineage.** The sender requires
+  the receipt-capable tool. Existing peers can still make legacy launches on an upgraded
+  destination. The legacy launch receipt identifies the destination thread and link session,
+  which alone do not establish the exact originating conversation. Backfill requires
+  persisted authenticated evidence tying that conversation to the accepted destination launch.
 - **Clients read linked threads as standard thread streams.**
   [`PeerThreadRelay`](../../apps/server/src/peer/PeerThreadRelay.ts) proxies the same stream format
   read-only so there is no second transcript schema to maintain.

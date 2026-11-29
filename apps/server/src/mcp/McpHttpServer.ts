@@ -283,10 +283,11 @@ const withSenderThread = (
   // Only an authenticated linked environment may carry this attestation. The
   // forwarding server adds it after its own captain lookup; it never makes the
   // forwarded caller a local Chorus here.
+  const requestedKind = request.headers[McpInvocationContext.SENDER_CAPTAIN_KIND_HEADER];
   const senderCaptainKind =
     /^captain:.+:(?:0|[1-9][0-9]*)$/su.test(decoded.value.threadId) &&
-    request.headers[McpInvocationContext.SENDER_CAPTAIN_KIND_HEADER] === "chorus"
-      ? ("chorus" as const)
+    (requestedKind === "chorus" || requestedKind === "duet")
+      ? requestedKind
       : undefined;
   return {
     ...invocation,

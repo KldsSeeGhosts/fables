@@ -1,5 +1,6 @@
 import {
   type EnvironmentId,
+  isCaptainThreadId,
   OrchestratorMcpFailure,
   type OrchestratorMcpEnvironmentLinksResult,
   OrchestratorMcpThreadInterruptInput,
@@ -22,6 +23,8 @@ import * as Schema from "effect/Schema";
 import type * as Tool from "effect/ai/Tool";
 
 import * as CaptainStore from "../captains/CaptainStore.ts";
+import { ScratchLineage } from "../captains/ScratchLineage.ts";
+import { isStandaloneScratch } from "../captains/scratchLineageProtocol.ts";
 import { runtimeModeRank } from "../mcp/delegatedTaskModes.ts";
 import { assertNotLinked } from "../mcp/linkOrigin.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
@@ -116,6 +119,7 @@ export const readNewestOrRetry = Effect.fn("PeerForwarding.readNewestOrRetry")(f
 const make = Effect.gen(function* () {
   const peers = yield* PeerMcpClient.PeerMcpClient;
   const captains = yield* Effect.serviceOption(CaptainStore.CaptainStore);
+  const scratchLineage = yield* Effect.serviceOption(ScratchLineage);
   const links = yield* PeerLinks.PeerLinks;
   const crypto = yield* Digest.Digest;
   const threads = yield* ThreadManagement.ThreadManagementService;
@@ -178,17 +182,31 @@ const make = Effect.gen(function* () {
     const prepared = yield* Effect.gen(function* () {
       const { caller, limits } = yield* forwardingCaller(scope);
       const chorus = McpInvocationContext.chorusOnly(scope);
-      if (chorus) {
-        const captain =
-          caller === undefined || Option.isNone(captains)
-            ? undefined
-            : yield* captains.value.byThread(caller.id).pipe(Effect.mapError(unavailable));
-        if (captain?.kind !== "chorus") {
-          return yield* new OrchestratorMcpFailure({
-            code: "capability_denied",
-            message: "This thread is no longer the active Chorus.",
-          });
-        }
+      const captainThread =
+        scope.thread !== undefined &&
+        scope.thread.subagent !== true &&
+        caller?.id === scope.thread.threadId &&
+        isCaptainThreadId(caller.id)
+          ? caller.id
+          : undefined;
+      const captain =
+        (chorus || toolName === "t3_thread_launch") &&
+        captainThread !== undefined &&
+        Option.isSome(captains)
+          ? yield* captains.value
+              .findByConversation(captainThread)
+              .pipe(Effect.mapError(unavailable))
+          : undefined;
+      if (
+        chorus &&
+        (captain?.kind !== "chorus" ||
+          captain.primaryThreadId !== captainThread ||
+          captain.archivedAt !== null)
+      ) {
+        return yield* new OrchestratorMcpFailure({
+          code: "capability_denied",
+          message: "This thread is no longer the active Chorus.",
+        });
       }
       const encoded = (yield* Schema.encodeUnknownEffect(parameters as Schema.Encoder<unknown>)(
         params,
@@ -201,6 +219,20 @@ const make = Effect.gen(function* () {
           code: "invalid_request",
           message: "A launch in a linked environment cannot carry attachments yet.",
         });
+      }
+      if (toolName === "t3_thread_launch" && isStandaloneScratch(args) && captain !== undefined) {
+        if (captain.primaryThreadId !== captainThread || captain.archivedAt !== null)
+          return yield* new OrchestratorMcpFailure({
+            code: "capability_denied",
+            message: "This thread is no longer the active Captain conversation.",
+          });
+        return {
+          kind: "scratch" as const,
+          captain,
+          args,
+          limits,
+          activeRunId: caller?.activeRunId ?? null,
+        };
       }
       if (typeof args.clientRequestId === "string") {
         args.clientRequestId = yield* scopedRequestId(scope.requestNamespace, args.clientRequestId);
@@ -215,16 +247,29 @@ const make = Effect.gen(function* () {
               title: caller.title,
             };
       return {
+        kind: "ordinary" as const,
         arguments: args,
         limits,
         ...(sender === undefined ? {} : { sender }),
         ...(chorus ? { senderCaptainKind: "chorus" as const } : {}),
       };
     }).pipe(Effect.mapError(PeerMcpClient.beforeTool));
+    if (prepared.kind === "scratch") {
+      if (Option.isNone(scratchLineage)) return yield* unavailable();
+      return (yield* scratchLineage.value.send({
+        scope,
+        captain: prepared.captain,
+        activeRunId: prepared.activeRunId,
+        environmentId,
+        args: prepared.args,
+        limits: prepared.limits,
+      })) as A;
+    }
+    const { kind: _kind, ...call } = prepared;
     return yield* peers.call({
       environmentId,
       tool: toolName,
-      ...prepared,
+      ...call,
       success: success as Schema.Decoder<A>,
     });
   });
