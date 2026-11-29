@@ -319,9 +319,9 @@ function DuetFinishedSection(props: {
         aria-controls={expanded ? listId : undefined}
         onClick={() => setExpanded(!expanded)}
       >
-        <MenuItemLabel className="min-w-0 flex-1">
+        <span className="min-w-0 flex-1 truncate text-caption">
           {gt("{count} finished", { count: props.rows.length, $context: "finished Solo tasks" })}
-        </MenuItemLabel>
+        </span>
         {props.latestFinishedMs === null ? null : (
           <span className={THREAD_DETAILS_PANEL_META_CLASS}>
             {gt("latest {elapsed}", {
