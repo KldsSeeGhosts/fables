@@ -19,11 +19,23 @@ import {
   type ScrollVisibility,
 } from "../../lib/scroll-visibility";
 import { CAPTAIN_TASK_STATUS_LABELS } from "./captainLabels";
-import type { CaptainTaskStatus } from "@t3tools/client-runtime/state/captain-tasks";
+import {
+  duetFinishedExpansionKey,
+  foldCaptainFinishedTasks,
+  pageCaptainWorkingTasks,
+  toggleExpandedDuetKey,
+  type CaptainTaskStatus,
+} from "@t3tools/client-runtime/state/captain-tasks";
+import { useAtomValue } from "@effect/atom-react";
+import { AsyncResult } from "effect/reactivity";
+import { relativeTime } from "../../lib/time";
+import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import {
   captainTasksEmptyState,
   captainTaskGroups,
+  captainTaskLatestFinishMs,
   captainTaskSections,
   type CaptainTaskRange,
   type CaptainTaskRow,
@@ -229,6 +241,7 @@ export function CaptainTasksSheet({ route }: StaticScreenProps<CaptainTasksParam
     range,
     nowMs,
     captainId: route.params?.captainId,
+    includeFailures: isDuet,
   });
   const single = route.params?.captainId !== undefined;
   const fallbackTitle = gt("Duet tasks");
@@ -314,6 +327,8 @@ export function CaptainTasksSheet({ route }: StaticScreenProps<CaptainTasksParam
               <CaptainTaskGroup
                 key={`${group.environmentId}:${group.captain.id}`}
                 group={group}
+                range={range}
+                nowMs={nowMs}
                 single={single}
                 isDuet={isDuet}
                 visible={visible}
@@ -337,6 +352,8 @@ export function CaptainTasksSheet({ route }: StaticScreenProps<CaptainTasksParam
 
 type TaskGroupProps = {
   readonly group: ReturnType<typeof captainTaskGroups>[number];
+  readonly range: CaptainTaskRange;
+  readonly nowMs: number;
   readonly single: boolean;
   readonly isDuet: boolean;
   readonly visible: boolean;
@@ -349,6 +366,9 @@ function CaptainTaskGroup(props: TaskGroupProps) {
   const { captain, rows } = props.group;
   const layout = useScrollSectionOffset();
   const tokens = useDuetTokens();
+  const finished = useDuetFinishedExpanded(
+    duetFinishedExpansionKey(props.group.environmentId, captain.id),
+  );
   const name = props.environmentLabel
     ? `${captain.name} · ${props.environmentLabel}`
     : captain.name;
@@ -377,6 +397,10 @@ function CaptainTaskGroup(props: TaskGroupProps) {
             <DuetTaskSection
               key={section.kind}
               section={section}
+              // All is the full history, so only Today folds finished Solos.
+              finishedExpanded={props.range === "all" || finished.expanded}
+              onToggleFinished={props.range === "all" ? undefined : finished.toggle}
+              nowMs={props.nowMs}
               offset={layout.offset}
               visible={props.visible}
               viewport={props.viewport}
@@ -397,24 +421,93 @@ function CaptainTaskGroup(props: TaskGroupProps) {
   );
 }
 
+/** Whether a Duet's Today list shows every finished Solo, remembered per Duet. */
+function useDuetFinishedExpanded(key: string) {
+  const expanded = useAtomValue(mobilePreferencesAtom, (preferences) =>
+    AsyncResult.isSuccess(preferences)
+      ? (preferences.value.expandedDuetFinished ?? []).includes(key)
+      : undefined,
+  );
+  const save = useAtomCommand(saveMobilePreferences);
+  // Transforms read optimistic state so same-frame presses toggle twice.
+  const toggle = () => {
+    if (expanded === undefined) return;
+    void save({
+      transform: (current) => ({
+        expandedDuetFinished: toggleExpandedDuetKey(current.expandedDuetFinished, key),
+      }),
+    });
+  };
+  return { expanded: expanded ?? false, toggle } as const;
+}
+
 function DuetTaskSection(props: {
   readonly section: ReturnType<typeof captainTaskSections>[number];
+  readonly finishedExpanded: boolean;
+  readonly onToggleFinished: (() => void) | undefined;
+  readonly nowMs: number;
   readonly offset: number;
   readonly visible: boolean;
   readonly viewport: ScrollVisibility;
   readonly onOpen: (row: CaptainTaskRow) => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
+  const tokens = useDuetTokens();
   const layout = useScrollSectionOffset(props.offset);
+  const [extra, setExtra] = useState(0);
   const { section } = props;
+  const { visible: rows, hiddenCount: hiddenRunning } =
+    section.kind === "running"
+      ? pageCaptainWorkingTasks(section.rows, (row) => row.status, extra)
+      : {
+          visible: foldCaptainFinishedTasks(
+            section.rows,
+            (row) => row.status,
+            props.finishedExpanded,
+          ).visible,
+          hiddenCount: 0,
+        };
+  const latestMs = section.kind === "finished" ? captainTaskLatestFinishMs(section.rows) : null;
+  const finishedLabel = gt("Finished · {count}", { count: section.rows.length });
   return (
     <View onLayout={layout.onLayout}>
-      <DuetSectionHeading>
-        {section.kind === "running"
-          ? gt("Running · {count}", { count: section.rows.length })
-          : gt("Finished · {count}", { count: section.rows.length })}
-      </DuetSectionHeading>
-      {section.rows.map((row, index) => (
+      {section.kind === "finished" && props.onToggleFinished !== undefined ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: props.finishedExpanded }}
+          accessibilityLabel={finishedLabel}
+          onPress={props.onToggleFinished}
+          className="flex-row items-center gap-2 pb-1 pl-4 pr-2.5 pt-3.5"
+        >
+          <Text
+            className="min-w-0 flex-1 font-t3-medium"
+            style={{ fontSize: 13, color: tokens.muted }}
+          >
+            {finishedLabel}
+          </Text>
+          {latestMs !== null ? (
+            <Text style={{ fontSize: 12, color: tokens.meta }}>
+              {gt("latest {elapsed}", {
+                elapsed: relativeTime(new Date(latestMs).toISOString(), props.nowMs, m),
+                $context: "when the most recent Solo task finished",
+              })}
+            </Text>
+          ) : null}
+          <SymbolView
+            name={props.finishedExpanded ? "chevron.down" : "chevron.right"}
+            size={12}
+            tintColor={tokens.icon}
+          />
+        </Pressable>
+      ) : (
+        <DuetSectionHeading>
+          {section.kind === "running"
+            ? gt("Running · {count}", { count: section.rows.length })
+            : finishedLabel}
+        </DuetSectionHeading>
+      )}
+      {rows.map((row, index) => (
         <DuetTaskRow
           key={row.thread.id}
           row={row}
@@ -425,6 +518,17 @@ function DuetTaskSection(props: {
           onOpen={() => props.onOpen(row)}
         />
       ))}
+      {hiddenRunning > 0 ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setExtra((count) => count + hiddenRunning)}
+          className="py-2.5 pl-4 pr-2.5"
+        >
+          <Text style={{ fontSize: 13, color: tokens.muted }}>
+            {gt("Show {count} more", { count: hiddenRunning })}
+          </Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }

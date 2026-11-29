@@ -271,8 +271,18 @@ const makeSshBroker = Effect.fn("clientRuntime.connection.broker.makeSsh")(funct
       bearerToken: prepared.bearerToken,
       connectionMethod: "ssh",
     });
+    const lifetimeOverride =
+      prepared.bootstrap.remoteServerKind === "managed" && authorized.descriptor !== undefined
+        ? {
+            descriptor: {
+              ...authorized.descriptor,
+              executionLifetime: "ssh-client" as const,
+            },
+          }
+        : {};
     return {
       ...authorized,
+      ...lifetimeOverride,
       target,
     } satisfies PreparedConnection;
   });

@@ -10,7 +10,13 @@ import {
   captainTaskFinishedMs,
   captainTaskIsRecent,
   captainThreadTaskStatus,
+  captainWorkingVisibleCount,
   compareCaptainTasks,
+  duetFinishedExpansionKey,
+  foldCaptainFinishedTasks,
+  normalizeExpandedDuetKeys,
+  pageCaptainWorkingTasks,
+  toggleExpandedDuetKey,
 } from "./captainTasks.ts";
 
 const idle = {
@@ -286,5 +292,60 @@ describe("captainTaskDetail", () => {
         subagent,
       }),
     ).toBe("child branch");
+  });
+});
+
+describe("foldCaptainFinishedTasks", () => {
+  const rows = [
+    { id: "a", status: "done" },
+    { id: "b", status: "failed" },
+    { id: "c", status: "stopped" },
+  ] as const;
+  const statusOf = (row: (typeof rows)[number]) => row.status;
+
+  it("keeps failures visible while collapsed", () => {
+    expect(foldCaptainFinishedTasks(rows, statusOf, false)).toEqual({
+      visible: [rows[1]],
+      folded: 2,
+    });
+  });
+
+  it("shows every row when expanded", () => {
+    expect(foldCaptainFinishedTasks(rows, statusOf, true)).toEqual({ visible: rows, folded: 0 });
+  });
+});
+
+describe("captainWorkingVisibleCount", () => {
+  it("shows a single leftover row instead of a Show 1 more control", () => {
+    expect(captainWorkingVisibleCount(7)).toBe(7);
+    expect(captainWorkingVisibleCount(8)).toBe(6);
+    expect(captainWorkingVisibleCount(3)).toBe(3);
+  });
+
+  it("caps working rows without hiding any rows that need input", () => {
+    const attention = Array.from({ length: 8 }, () => "needs-input" as const);
+    const work = Array.from({ length: 8 }, () => "working" as const);
+    const page = (rows: Array<"needs-input" | "working">) =>
+      pageCaptainWorkingTasks(rows, (status) => status);
+    expect(page([...attention, ...work])).toEqual({
+      visible: [...attention, ...work.slice(0, 6)],
+      hiddenCount: 2,
+    });
+    expect(page([...attention, "needs-input", ...work.slice(1)])).toEqual({
+      visible: [...attention, "needs-input", ...work.slice(1)],
+      hiddenCount: 0,
+    });
+  });
+});
+
+describe("Duet expansion preferences", () => {
+  it("keeps the newest distinct keys within a fixed limit", () => {
+    const keys = Array.from({ length: 300 }, (_, i) => `env:duet-${i}`);
+    const normalized = normalizeExpandedDuetKeys([false, ...keys, keys.at(-1), ""]);
+    expect(normalizeExpandedDuetKeys("true")).toEqual([]);
+    expect(normalized).toEqual(keys.slice(-100));
+    expect(toggleExpandedDuetKey(normalized, "env:new")).toEqual([...keys.slice(-99), "env:new"]);
+    expect(toggleExpandedDuetKey(normalized, keys[299]!)).toEqual(keys.slice(-100, -1));
+    expect(duetFinishedExpansionKey("a:b", "c")).not.toBe(duetFinishedExpansionKey("a", "b:c"));
   });
 });
