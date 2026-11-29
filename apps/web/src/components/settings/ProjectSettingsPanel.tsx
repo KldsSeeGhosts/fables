@@ -731,9 +731,6 @@ function ProjectDetail({
         <ProjectWorktreeLayoutSettings members={group.memberProjects} />
         {checkoutChoices}
         <ProjectFleetOwnerSettings members={group.memberProjects} />
-        <ProjectActionsSettings />
-        <ProjectDefaultsSettings category="project" />
-        <ProjectRepositoriesSettings members={group.memberProjects} />
         {canOrganize ? (
           <SettingsSection title={gt("Organization")}>
             <SettingsRow
