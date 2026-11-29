@@ -59,6 +59,9 @@ export const QueuedThreadMessageSchema = Schema.Struct({
   commandId: CommandId,
   text: Schema.String,
   restoreToDraft: Schema.optional(Schema.Boolean),
+  recoveredDraft: Schema.optional(
+    Schema.Struct({ key: Schema.String, untrimmedText: Schema.optional(Schema.String) }),
+  ),
   context: Schema.optional(OrchestrationMessageContext),
   attachments: Schema.Array(DraftComposerAttachmentSchema),
   modelSelection: Schema.optional(ModelSelection),
@@ -96,6 +99,7 @@ export interface QueuedThreadMessage {
   readonly commandId: CommandId;
   readonly text: string;
   readonly restoreToDraft?: boolean;
+  readonly recoveredDraft?: { readonly key: string; readonly untrimmedText?: string };
   readonly context?: OrchestrationMessageContext;
   readonly attachments: ReadonlyArray<DraftComposerAttachment>;
   readonly modelSelection?: ModelSelectionType;

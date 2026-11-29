@@ -43,6 +43,7 @@ import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/men
 import { Switch } from "../ui/switch";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { EnvironmentLifetimeBadge } from "../EnvironmentLifetimeBadge";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Button, InlineButton } from "../ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../ui/empty";
@@ -293,6 +294,7 @@ ${serverVersion ? `${gt("Version {version}", { version: serverVersion })}\n` : "
               {statusTooltip}
             </TooltipPopup>
           </Tooltip>
+          <EnvironmentLifetimeBadge environmentId={environmentId} />
           <InlineButton
             tone="muted"
             aria-expanded={routesOpen}
