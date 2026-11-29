@@ -1,3 +1,5 @@
 progress
-- created ksg/audit-14-final from origin/ksg/audit-14-retry-stop after fetch
-- merged origin/ksg/dev cleanly; desktop delta remains limited to DesktopBackendManager and its test
+- created ksg/audit-14-resume from origin/ksg/audit-14-final at 1741f7f8b7
+- read issue #14 and the prior notes
+- merged origin/ksg/dev 6c4a4b0dc6 cleanly
+- next: install dependencies if needed, run focused tests, assess the preview-only fault hook, and prove the baseline regression
