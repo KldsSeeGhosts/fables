@@ -44,6 +44,7 @@ import { ThreadFind, ThreadFindCanvas } from "./chat/ThreadFindProvider";
 import { closeThreadFind, openThreadFind, useThreadFindOpen } from "./chat/threadFindStore";
 import { THREAD_FIND_BAR_RESERVED_HEIGHT } from "./chat/ThreadFindBar";
 import { useUsageLimitRecoveryBannerItem } from "./chat/UsageLimitRecoveryBanner";
+import { useCaptainHandoffRecoveryBannerItem } from "./captains/CaptainHandoffRecoveryBanner";
 import {
   isThreadEnvironmentLocked,
   resolveDraftHeroState,
@@ -3052,6 +3053,10 @@ export default function ChatView(props: ChatViewProps) {
   })() as TimelineUsageLimit | null;
   const focusComposerAtEnd = () => composerRef.current?.focusAtEnd();
   const focusComposerAtEndStable = useStableCallback(focusComposerAtEnd);
+  const captainHandoffBanner = useCaptainHandoffRecoveryBannerItem({
+    threadRef: routeThreadDetailRef,
+    onOpenThread: (threadId) => void onOpenRelatedThreadStable(threadId),
+  });
   const composerBannerItems = (() => {
     const fallbackSelection = draftFallback?.selection;
     const defaultSelection =
@@ -3102,6 +3107,7 @@ export default function ChatView(props: ChatViewProps) {
           ]
         : [];
     const limitRecoveryItems = limitRecoveryBanner === null ? [] : [limitRecoveryBanner];
+    const captainHandoffItems = captainHandoffBanner === null ? [] : [captainHandoffBanner];
     const extensionStatusBanner = extensionStatusBannerItem(
       deriveProviderExtensionStatuses(serverProjection),
     );
@@ -3126,6 +3132,7 @@ export default function ChatView(props: ChatViewProps) {
         ...feedbackBannerItems,
         ...fallbackItems,
         ...limitRecoveryItems,
+        ...captainHandoffItems,
         ...extensionStatusItems,
         ...usageLimitsItems,
         ...projectCloneItems,
@@ -3138,6 +3145,7 @@ export default function ChatView(props: ChatViewProps) {
       ...feedbackBannerItems,
       ...fallbackItems,
       ...limitRecoveryItems,
+      ...captainHandoffItems,
       ...extensionStatusItems,
       ...usageLimitsItems,
       ...projectCloneItems,

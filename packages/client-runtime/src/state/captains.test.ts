@@ -20,7 +20,10 @@ import {
   captainConversationKeys,
   captainDelegatedLocalTasks,
   captainDocument,
+  captainHandoffForThread,
   captainHandoffRecovery,
+  captainHandoffRecoveryCopy,
+  captainUnresolvedHandoff,
   captainInboxItems,
   captainRecentlyFinishedTasks,
   captainScheduledTasks,
@@ -79,10 +82,20 @@ const earlierAt = "2026-11-24T08:00:00.000Z";
 const laterAt = "2026-11-24T09:00:00.000Z";
 const maria = {
   id: CaptainId.make("maria"),
+  name: "Maria",
+  role: "",
+  instructions: "",
+  avatar: { preset: "circle", color: "blue" },
+  scopedProjectIds: [],
+  reportPolicy: "react",
+  coordinatorOnly: false,
+  kind: "duet",
   primaryThreadId: ThreadId.make("captain:maria:1"),
   earlierThreadIds: [ThreadId.make("captain:maria:0")],
+  createdAt: earlierAt,
+  updatedAt: laterAt,
   archivedAt: null,
-} satisfies Pick<Captain, "id" | "primaryThreadId" | "earlierThreadIds" | "archivedAt">;
+} satisfies Captain;
 
 it("chooses the useful fleet Chorus projection and hides stored Chorus rows", () => {
   const homeThreadId = ThreadId.make("captain:chorus:0");
@@ -443,6 +456,59 @@ it("finds pending handoff recovery for a Captain", () => {
   expect(captainHandoffRecovery(snapshot, maria.id)).toBe(recovery);
   expect(captainHandoffRecovery(snapshot, CaptainId.make("other"))).toBeUndefined();
   expect(captainHandoffRecovery(null, maria.id)).toBeUndefined();
+});
+
+it("shows only the unresolved handoff of a Captain's current conversation", () => {
+  const base = {
+    captainId: maria.id,
+    previousThreadId: maria.earlierThreadIds[0]!,
+    primaryThreadId: maria.primaryThreadId,
+    reason: "manual",
+    regenerationRequired: false,
+    failureCode: null,
+    failureMessage: null,
+    factsGeneratedAt: null,
+    attempts: 0,
+    createdAt: earlierAt,
+    updatedAt: laterAt,
+  } as const;
+  const snapshotWith = (
+    ...handoffRecoveries: NonNullable<CaptainSnapshot["handoffRecoveries"]>
+  ): CaptainSnapshot => ({ captains: [maria], documents: [], memories: [], handoffRecoveries });
+  const pending = { ...base, state: "pending" } as const;
+  expect(captainUnresolvedHandoff(snapshotWith(pending), maria)).toBe(pending);
+  const failed = { ...base, state: "failed" } as const;
+  const snapshot = snapshotWith({ ...failed, captainId: CaptainId.make("other") }, failed);
+  expect(captainHandoffForThread(snapshot, maria.primaryThreadId)).toBe(failed);
+  expect(captainHandoffForThread(snapshot, maria.earlierThreadIds[0]!)).toBeUndefined();
+  expect(captainHandoffForThread(snapshot, ThreadId.make("solo"))).toBeUndefined();
+  expect(
+    captainHandoffForThread(
+      { ...snapshot, captains: [{ ...maria, archivedAt: laterAt }] },
+      maria.primaryThreadId,
+    ),
+  ).toBeUndefined();
+  for (const state of ["recovered", "abandoned"] as const) {
+    expect(captainUnresolvedHandoff(snapshotWith({ ...base, state }), maria)).toBeUndefined();
+  }
+  const stale = { ...pending, primaryThreadId: maria.earlierThreadIds[0]! };
+  expect(captainUnresolvedHandoff(snapshotWith(stale), maria)).toBeUndefined();
+  expect(
+    captainUnresolvedHandoff({ captains: [], documents: [], memories: [] }, maria),
+  ).toBeUndefined();
+});
+
+it("explains each handoff failure in one sentence", () => {
+  expect(captainHandoffRecoveryCopy({ state: "failed", failureCode: "notes_full" })).toEqual({
+    title: "Handoff failed",
+    description: "NOTES.md is full; edit it or retry.",
+  });
+  expect(captainHandoffRecoveryCopy({ state: "pending", failureCode: null }).title).toBe(
+    "Handoff pending",
+  );
+  expect(
+    captainHandoffRecoveryCopy({ state: "failed", failureCode: "preparation_failed" }).description,
+  ).toBe("Could not prepare the handoff; retry or abandon it.");
 });
 
 it("counts a Solo the Captain delegated to a linked machine as its running work", () => {
