@@ -475,20 +475,68 @@ it.effect("allows cross-Duet reads on a read-only linked Chorus session", () =>
   }).pipe(Effect.provide(layers())),
 );
 
-it.effect("returns a remote send failure without recording a receipt", () =>
+it.effect("repeats a remote send under the same identity after losing the acceptance reply", () =>
   Effect.gen(function* () {
     const store = yield* CaptainStore.CaptainStore;
     yield* store.save(chorus);
     const mcp = yield* McpServer.McpServer;
-    const result = yield* callAs(mcp, createCaller(chorus.primaryThreadId))("duet_send", {
+    const requests = new Set<string>();
+    let attempt = 0;
+    const oldCall = fleetState.call;
+    yield* Effect.acquireRelease(
+      Effect.sync(() => {
+        fleetState.call = (call) => {
+          const [, , , params] = call as [
+            unknown,
+            unknown,
+            unknown,
+            { requestId?: string; clientRequestId?: string },
+          ];
+          requests.add(params.requestId ?? params.clientRequestId ?? `anonymous-${attempt}`);
+          if (++attempt === 1) {
+            return Effect.fail(
+              new OrchestratorMcpFailure({
+                code: "orchestration_error",
+                message: "Destination accepted, but the reply was lost.",
+              }),
+            );
+          }
+          return Effect.succeed({
+            duetId: captain.id,
+            environmentId: remoteEnvironmentId,
+            threadId: captain.primaryThreadId,
+            messageId: "message:accepted",
+            runId: "run:accepted",
+            link: "t3-thread://v2/remote-mac/captain:maria:0",
+            status: "queued",
+            delivery: "queued",
+          });
+        };
+      }),
+      () =>
+        Effect.sync(() => {
+          fleetState.call = oldCall;
+        }),
+    );
+    const call = callAs(mcp, createCaller(chorus.primaryThreadId));
+    const input = {
       duetId: captain.id,
       environmentId: remoteEnvironmentId,
       message: "Fix the checkout test.",
+    };
+    const first = yield* call("duet_send", input);
+    const repeated = yield* call("duet_send", input);
+    expect(requests.size).toBe(1);
+    expect(first.structuredContent).toMatchObject({
+      deliveryState: "confirmation_pending",
+      requestId: expect.any(String),
     });
-    expect(result.isError).toBe(true);
-    expect(JSON.stringify(result.content)).toContain("unreachable");
-    expect(yield* store.pendingRemoteChorusRoutes(4)).toEqual([]);
-  }).pipe(Effect.provide(layers())),
+    expect(repeated.structuredContent).toMatchObject({
+      deliveryState: "accepted",
+      requestId: (first.structuredContent as { requestId: string }).requestId,
+      messageId: "message:accepted",
+    });
+  }).pipe(Effect.scoped, Effect.provide(layers())),
 );
 
 it.effect("merges Chorus local and Honcho memories with labels, dedupe, and the result cap", () => {
