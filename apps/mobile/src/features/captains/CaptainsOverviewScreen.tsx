@@ -36,6 +36,7 @@ import {
 import { CaptainEnvironmentNotices } from "./captainSheetSupport";
 import { DuetCreature } from "./DuetCreature";
 import { duetRowTrail } from "./duetHomeRow";
+import { useDuetTokens } from "./useDuetTokens";
 import { useCaptainsDirectory, useFleetChorus } from "./useCaptainsDirectory";
 
 type OverviewEntry = (
@@ -54,6 +55,7 @@ function DuetRow(props: {
   const gt = useGT();
   const m = useMessages();
   const { row, nowMs } = props;
+  const tokens = useDuetTokens();
   const { captain, activity, fleetState, environment } = row;
   const trail = duetRowTrail(row);
   const status =
@@ -63,7 +65,9 @@ function DuetRow(props: {
         ? m(DUET_WAITING_LABELS[trail.on])
         : trail.kind === "working"
           ? gt("Working", { $context: "Duet state" })
-          : relativeTime(trail.at, nowMs, m);
+          : trail.kind === "done"
+            ? gt("Done", { $context: "Duet state, a reply the user has not seen yet" })
+            : relativeTime(trail.at, nowMs, m);
   const detail = [captain.role, props.showEnvironment ? environment.label : ""]
     .filter(Boolean)
     .join(" · ");
@@ -89,7 +93,14 @@ function DuetRow(props: {
           >
             {captain.name}
           </Text>
-          {fleetState === undefined ? (
+          {fleetState === undefined && trail.kind === "done" ? (
+            <View className="flex-row items-center gap-1">
+              <SymbolView name="checkmark.circle" size={12} tintColor={tokens.ready} />
+              <Text className="font-t3-medium text-xs" style={{ color: tokens.ready }}>
+                {status}
+              </Text>
+            </View>
+          ) : fleetState === undefined ? (
             <Text
               className={
                 trail.kind === "waiting"

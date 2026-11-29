@@ -1,4 +1,4 @@
-import type { CaptainInboxItem } from "@t3tools/client-runtime/state/captains";
+import { duetPresence, type CaptainInboxItem } from "@t3tools/client-runtime/state/captains";
 import type {
   EnvironmentProject,
   EnvironmentThreadShell,
@@ -9,20 +9,24 @@ type ActivityThread = Pick<
   EnvironmentThreadShell,
   "hasPendingApprovals" | "hasPendingUserInput" | "pendingSubagentRequest" | "updatedAt"
 >;
+type PrimaryThread = ActivityThread & Pick<EnvironmentThreadShell, "latestRun" | "lastVisitedAt">;
 
 /**
- * What a Duet row shows where desktop puts the time: what it waits on, else Working, else the
- * time of its last activity. Waiting wins because it needs the user.
+ * What a Duet row shows where desktop puts the time: what it waits on, else Working, else Done
+ * for a reply the user has not seen, else the time of its last activity. Waiting wins because it
+ * needs the user. `unknown` keeps the time but claims no state while the conversation is missing.
  */
 export type DuetRowTrail =
   | { readonly kind: "waiting"; readonly on: CaptainInboxItem["kind"] }
   | { readonly kind: "working" }
-  | { readonly kind: "idle"; readonly at: string };
+  | { readonly kind: "done" }
+  | { readonly kind: "idle"; readonly at: string }
+  | { readonly kind: "unknown"; readonly at: string };
 
 export function duetRowTrail(input: {
-  readonly captain: Pick<Captain, "updatedAt">;
+  readonly captain: Pick<Captain, "updatedAt" | "archivedAt">;
   readonly activity: {
-    readonly primary: ActivityThread | undefined;
+    readonly primary: PrimaryThread | undefined;
     readonly children: ReadonlyArray<ActivityThread>;
     readonly working: boolean;
   };
@@ -37,7 +41,15 @@ export function duetRowTrail(input: {
     return { kind: "waiting", on: "subagent-request" };
   }
   if (input.activity.working) return { kind: "working" };
-  return { kind: "idle", at: input.activity.primary?.updatedAt ?? input.captain.updatedAt };
+  const { primary } = input.activity;
+  if (primary === undefined) return { kind: "unknown", at: input.captain.updatedAt };
+  if (
+    input.captain.archivedAt === null &&
+    duetPresence({ primary, attention: 0, working: false }) === "done"
+  ) {
+    return { kind: "done" };
+  }
+  return { kind: "idle", at: primary.updatedAt };
 }
 
 /** The second line's scope: one project with its badge, several, or every project. */

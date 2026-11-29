@@ -30,15 +30,30 @@ export interface DuetHomeRow {
   readonly fleetState?: FleetChorusState | undefined;
 }
 
+/** The row's state in words, so it reads without its colour. */
+function useTrailLabel() {
+  const gt = useGT();
+  const m = useMessages();
+  return (trail: DuetRowTrail) =>
+    trail.kind === "waiting"
+      ? m(DUET_WAITING_LABELS[trail.on])
+      : trail.kind === "working"
+        ? gt("Working", { $context: "Duet state" })
+        : trail.kind === "done"
+          ? gt("Done", { $context: "Duet state, a reply the user has not seen yet" })
+          : trail.kind === "idle"
+            ? gt("Idle", { $context: "Duet state" })
+            : gt("Status unavailable", { $context: "Duet state" });
+}
+
 function Trail(props: {
   readonly trail: DuetRowTrail;
+  readonly label: string;
   readonly tokens: DuetTokens;
   readonly visible: boolean;
 }) {
-  const gt = useGT();
-  const m = useMessages();
-  const { trail, tokens } = props;
-  if (trail.kind === "idle") {
+  const { trail, label, tokens } = props;
+  if (trail.kind === "idle" || trail.kind === "unknown") {
     return (
       <Text style={{ fontSize: 12, lineHeight: 16, color: tokens.placeholder }}>
         <RelativeTime timestamp={trail.at} />
@@ -54,23 +69,20 @@ function Trail(props: {
           className="font-t3-medium"
           style={{ fontSize: 13, lineHeight: 18, color: tokens.workingText }}
         >
-          {gt("Working", { $context: "Duet state" })}
+          {label}
         </WorkingStatusShine>
       </View>
     );
   }
+  const [icon, tint, color] =
+    trail.kind === "done"
+      ? (["checkmark.circle", tokens.ready, tokens.ready] as const)
+      : ([DUET_WAITING_ICONS[trail.on], tokens.needsInput, tokens.needsInputText] as const);
   return (
     <View className="flex-row items-center gap-1">
-      <SymbolView name={DUET_WAITING_ICONS[trail.on]} size={13} tintColor={tokens.needsInput} />
-      <Text
-        className="font-t3-medium"
-        style={{
-          fontSize: 13,
-          lineHeight: 18,
-          color: tokens.needsInputText,
-        }}
-      >
-        {m(DUET_WAITING_LABELS[trail.on])}
+      <SymbolView name={icon} size={13} tintColor={tint} />
+      <Text className="font-t3-medium" style={{ fontSize: 13, lineHeight: 18, color }}>
+        {label}
       </Text>
     </View>
   );
@@ -89,6 +101,7 @@ export function DuetHomeSection(props: {
 }) {
   const gt = useGT();
   const message = useMessages();
+  const trailLabel = useTrailLabel();
   const tokens = useDuetTokens();
   const navigation = useNavigation();
   const selectDetail = useSelectWorkspaceDetail();
@@ -152,6 +165,7 @@ export function DuetHomeSection(props: {
       </View>
       {props.rows.map(({ environment, captain, activity, fleetState }) => {
         const trail = duetRowTrail({ captain, activity });
+        const status = trailLabel(trail);
         const scope = duetRowScope(environment.environmentId, captain, props.projects);
         const scopeText =
           fleetState !== undefined
@@ -183,6 +197,7 @@ export function DuetHomeSection(props: {
             selected={selected}
             disabled={disabled}
             trail={trail}
+            trailLabel={status}
             tokens={tokens}
             fleet={fleetState !== undefined}
             scope={scope}
@@ -191,7 +206,12 @@ export function DuetHomeSection(props: {
                 ? `${scopeText} · ${environment.label}`
                 : scopeText
             }
-            accessibilityLabel={[captain.name, scopeText].join(", ")}
+            accessibilityLabel={
+              // The fleet row already names its state; a remote Chorus has no shell to read.
+              fleetState !== undefined && trail.kind === "unknown"
+                ? [captain.name, scopeText].join(", ")
+                : [captain.name, status, scopeText].join(", ")
+            }
             onPress={() => {
               if (fleetState !== undefined) {
                 props.onOpenFleet();
@@ -221,6 +241,7 @@ function DuetChannelRow(props: {
   readonly selected: boolean;
   readonly disabled: boolean;
   readonly trail: DuetRowTrail;
+  readonly trailLabel: string;
   readonly tokens: DuetTokens;
   readonly fleet: boolean;
   readonly scope: ReturnType<typeof duetRowScope>;
@@ -262,7 +283,7 @@ function DuetChannelRow(props: {
       <DuetCreature
         captain={captain}
         size={32}
-        state={trail.kind}
+        state={trail.kind === "waiting" || trail.kind === "working" ? trail.kind : "idle"}
         archived={captain.archivedAt !== null}
         visible={visible}
         glance={glance}
@@ -277,7 +298,7 @@ function DuetChannelRow(props: {
           >
             {captain.name}
           </Text>
-          <Trail trail={trail} tokens={tokens} visible={visible} />
+          <Trail trail={trail} label={props.trailLabel} tokens={tokens} visible={visible} />
         </View>
         <View className="mt-px flex-row items-center gap-1.5">
           {scope.kind === "project" ? (

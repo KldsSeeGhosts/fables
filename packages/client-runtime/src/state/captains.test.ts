@@ -27,7 +27,7 @@ import {
   duetPresence,
 } from "./captains.ts";
 import { threadKey } from "./entities.ts";
-import { scopeThreadShell } from "./models.ts";
+import { scopeThreadShell, type EnvironmentThreadShell } from "./models.ts";
 import { v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
 
 const task = (
@@ -385,7 +385,7 @@ it("moves a Duet from working to unseen done to idle once the user views it", ()
     latestRun: { ...run, status: "running" as const, completedAt: null },
     runtime: { ...base.runtime!, status: "running" as const },
   };
-  const presence = (shell: typeof primary) =>
+  const presence = (shell: EnvironmentThreadShell) =>
     duetPresence(captainThreadActivity(environmentId, maria, [shell]));
 
   expect(presence(primary)).toBe("working");

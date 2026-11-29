@@ -8,9 +8,23 @@ const thread = (overrides: Record<string, unknown> = {}) => ({
   hasPendingUserInput: false,
   pendingSubagentRequest: null,
   updatedAt: "2026-11-25T11:58:00.000Z",
+  latestRun: null,
+  lastVisitedAt: "2026-11-25T11:00:00.000Z",
   ...overrides,
 });
-const captain = { updatedAt: "2026-11-20T00:00:00.000Z" };
+const run = (
+  status: "running" | "completed" | "failed" | "cancelled",
+  completedAt: string | null,
+) => ({
+  runId: "run:duet" as never,
+  status,
+  requestedAt: null,
+  startedAt: null,
+  completedAt,
+  assistantMessageId: null,
+});
+const replied = run("completed", "2026-11-25T11:58:00.000Z");
+const captain = { updatedAt: "2026-11-20T00:00:00.000Z", archivedAt: null };
 
 describe("duetRowTrail", () => {
   it.each([
@@ -20,9 +34,50 @@ describe("duetRowTrail", () => {
       trail: { kind: "idle", at: "2026-11-25T11:58:00.000Z" },
     },
     {
-      name: "falls back to the Duet's own time without a conversation shell",
+      name: "keeps the Duet's own time but claims no state without a conversation shell",
       activity: { primary: undefined, children: [], working: false },
-      trail: { kind: "idle", at: "2026-11-20T00:00:00.000Z" },
+      trail: { kind: "unknown", at: "2026-11-20T00:00:00.000Z" },
+    },
+    {
+      name: "shows Working while the reply streams",
+      activity: {
+        primary: thread({ latestRun: run("running", null) }),
+        children: [],
+        working: true,
+      },
+      trail: { kind: "working" },
+    },
+    {
+      name: "shows Done for a reply that finished after the last visit",
+      activity: { primary: thread({ latestRun: replied }), children: [], working: false },
+      trail: { kind: "done" },
+    },
+    {
+      name: "returns to idle once the user has viewed the reply",
+      activity: {
+        primary: thread({ latestRun: replied, lastVisitedAt: "2026-11-25T12:00:00.000Z" }),
+        children: [],
+        working: false,
+      },
+      trail: { kind: "idle", at: "2026-11-25T11:58:00.000Z" },
+    },
+    {
+      name: "never calls a failed or cancelled run Done",
+      activity: {
+        primary: thread({ latestRun: run("failed", "2026-11-25T11:58:00.000Z") }),
+        children: [thread({ latestRun: run("cancelled", "2026-11-25T11:58:00.000Z") })],
+        working: false,
+      },
+      trail: { kind: "idle", at: "2026-11-25T11:58:00.000Z" },
+    },
+    {
+      name: "keeps an approval ahead of an unseen reply",
+      activity: {
+        primary: thread({ latestRun: replied, hasPendingApprovals: true }),
+        children: [],
+        working: false,
+      },
+      trail: { kind: "waiting", on: "approval" },
     },
     {
       name: "replaces the time with Working",
@@ -49,6 +104,15 @@ describe("duetRowTrail", () => {
     },
   ])("$name", ({ activity, trail }) => {
     expect(duetRowTrail({ captain, activity })).toEqual(trail);
+  });
+
+  it("keeps an archived Duet's unseen reply quiet", () => {
+    expect(
+      duetRowTrail({
+        captain: { ...captain, archivedAt: "2026-11-25T12:00:00.000Z" },
+        activity: { primary: thread({ latestRun: replied }), children: [], working: false },
+      }),
+    ).toEqual({ kind: "idle", at: "2026-11-25T11:58:00.000Z" });
   });
 });
 
