@@ -10,4 +10,6 @@ progress
 - fault hook decision: keep it; packaged proof needs a first-resolve failure, and it is limited to development or preview versions
 - refined the hook to read the host environment through the existing service, keep its variable out of backend child env, and make its parser private
 - DesktopBackendConfiguration.test.ts passes after refinement: 21/21
-- next: build one unsigned preview package and run isolated cold starts
+- built one unsigned macOS arm64 preview package: 0.2.17-preview.20261129.1, target dir, output .audit-14-release
+- fault-injected packaged cold starts: 5/5 ready, exactly 1 retry each, times to ready 3399, 2212, 2686, 2890, 2952 ms
+- next: finish normal packaged cold starts, then final focused checks and cleanup
