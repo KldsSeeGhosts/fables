@@ -19,7 +19,6 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
-  captainAttentionTotal,
   captainConversationKeys,
   captainThreadActivity,
   fleetChorusCaptain,
@@ -156,6 +155,7 @@ function DuetChannelRow({
   working,
   archived,
   status,
+  activityUnknown,
   selected,
   activity,
   fleetState,
@@ -171,6 +171,7 @@ function DuetChannelRow({
   working: boolean;
   archived: boolean;
   status: string;
+  activityUnknown: boolean;
   selected: boolean;
   activity: CaptainActivity;
   fleetState?: FleetChorusState | undefined;
@@ -210,12 +211,12 @@ function DuetChannelRow({
           : gt("{count} projects", { count: captain.scopedProjectIds.length });
   const backgroundTasks = primary?.pendingBackgroundTasks.length ?? 0;
   const attentionThread = waiting
-    ? [primary, ...running].find(
+    ? (running.find(
         (thread) =>
-          thread?.hasPendingApprovals ||
-          thread?.hasPendingUserInput ||
-          thread?.pendingSubagentRequest != null,
-      )
+          thread.hasPendingApprovals ||
+          thread.hasPendingUserInput ||
+          thread.pendingSubagentRequest != null,
+      ) ?? primary)
     : undefined;
   const liveCandidate = attentionThread ?? (busy ? running[0] : undefined);
   // A conversation titled after its Duet adds nothing to the row.
@@ -255,6 +256,8 @@ function DuetChannelRow({
         count: attention,
       })}
     />
+  ) : !archived && activityUnknown && fleetState === "ready" ? (
+    <span className="text-meta text-placeholder">{status}</span>
   ) : !archived && primary ? (
     <span className="text-meta text-placeholder tabular-nums">
       <SidebarRelativeTimeLabel timestamp={primary.updatedAt} />
@@ -532,7 +535,8 @@ function CaptainShelfRow({
         : working
           ? gt("Working", { $context: "Duet status" })
           : gt("Ready");
-  const rowStatus = fleetState === undefined ? status : fleetChorusStateLabel(fleetState, message);
+  const reachability = fleetState === undefined ? null : fleetChorusStateLabel(fleetState, message);
+  const rowStatus = fleetState === "ready" ? status : (reachability ?? status);
   const avatarState = archived
     ? "archived"
     : attention > 0
@@ -616,6 +620,7 @@ function CaptainShelfRow({
         working={working}
         archived={archived}
         status={status}
+        activityUnknown={activityUnknown}
         selected={selected}
         activity={activity}
         fleetState={fleetState}
@@ -638,7 +643,11 @@ function CaptainShelfRow({
       <ContentButton
         variant="inset-row-multiline"
         aria-current={selected ? "page" : undefined}
-        aria-label={gt("{name}, {status}", { name: current.name, status: rowStatus })}
+        aria-label={
+          fleetState === "ready" && reachability !== null
+            ? gt("{name}, {status}, {detail}", { name: current.name, status, detail: reachability })
+            : gt("{name}, {status}", { name: current.name, status: rowStatus })
+        }
         aria-disabled={fleetState !== undefined && fleetState !== "ready" ? true : undefined}
         onClick={() => onOpen(threadRef)}
       >
@@ -657,6 +666,9 @@ function CaptainShelfRow({
           >
             {rowStatus}
           </span>
+          {fleetState === "ready" ? (
+            <span className="truncate text-micro text-muted-foreground">{reachability}</span>
+          ) : null}
         </span>
         {label ? (
           <span className="max-w-20 truncate text-micro text-muted-foreground">{label}</span>
@@ -684,6 +696,7 @@ function LiveCaptainShelfRow({
       attention={live?.attention ?? 0}
       working={live?.working ?? false}
       activity={{ primary: live?.primary, children: live?.children }}
+      activityUnknown={live === null}
     />
   );
 }
@@ -999,7 +1012,11 @@ export function CaptainsShelf({
       <CaptainShelfList
         rows={rows}
         activeThread={activeThread}
-        attention={captainAttentionTotal(environments, shells) + Number(chorusNeedsUser)}
+        attention={
+          storedRows.filter(
+            ({ captain, attention }) => captain.archivedAt === null && attention > 0,
+          ).length + Number(chorusNeedsUser && homeCaptain?.archivedAt === null)
+        }
         overviewActive={overviewActive}
         onOpen={(threadRef) => {
           if (

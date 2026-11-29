@@ -5139,7 +5139,6 @@
     },
     " failed"
   ],
-  "ce575e16bf9a673a": "View Solo history",
   "894c5dd152e17602": "Failed",
   "0bc72950072ee1aa": [
     "on ",
@@ -5150,6 +5149,7 @@
     }
   ],
   "3237699bd13dd4bb": "Stop subagent",
+  "ce575e16bf9a673a": "View Solo history",
   "075398ac562d74b0": "Disconnect agent session",
   "f169e59fe234e9f1": "Could not add {name}",
   "1de933b25248e5aa": "Repository {name}",

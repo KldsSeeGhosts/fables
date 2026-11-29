@@ -5137,7 +5137,6 @@
     },
     " falhou"
   ],
-  "ce575e16bf9a673a": "Ver histórico de Solos",
   "894c5dd152e17602": "Failed",
   "0bc72950072ee1aa": [
     "em ",
@@ -5148,6 +5147,7 @@
     }
   ],
   "3237699bd13dd4bb": "Parar subagente",
+  "ce575e16bf9a673a": "Ver histórico de Solos",
   "075398ac562d74b0": "Desconectar a sessão do agente",
   "f169e59fe234e9f1": "Não foi possível adicionar {name}",
   "1de933b25248e5aa": "Repositório {name}",

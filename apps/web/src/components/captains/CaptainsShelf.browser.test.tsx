@@ -1,25 +1,36 @@
 import "~/index.css";
 
+import { RegistryContext } from "@effect/atom-react";
+import { PrimaryConnectionTarget } from "@t3tools/client-runtime/connection";
+import type { EnvironmentShellStatus } from "@t3tools/client-runtime/state/shell";
 import { scopeThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   CaptainId,
   EnvironmentId,
   ProjectId,
   ProviderInstanceId,
+  RunId,
+  RuntimeRequestId,
   ThreadId,
   type Captain,
   type ContextMenuItem,
   type ContextMenuSource,
   type LocalApi,
+  type OrchestrationV2ShellSnapshot,
   type OrchestrationV2ThreadShell,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
+import { Atom, AtomRegistry } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { act, render } from "../../../test/render";
+import { environmentCatalog } from "../../connection/catalog";
 import { readLocalApi } from "../../localApi";
-import { useCaptainActivity } from "../../state/captainActivity";
+import { captainActivityKey, useCaptainActivity } from "../../state/captainActivity";
 import { useProjects } from "../../state/entities";
+import { environmentShell } from "../../state/shell";
+import { threadEnvironment } from "../../state/threads";
 
 vi.mock(import("../../hooks/useTheme"), async (original) => {
   const actual = await original();
@@ -640,11 +651,109 @@ it("says a Chorus seen only through a relay has unknown activity, not that it is
   await using screen = await renderChorus(null, { activityKey: undefined, activityUnknown: true });
   const row = screen.getByRole("button", { name: "Chorus, Activity unknown, Fleet coordinator" });
   await expect.element(row).toBeVisible();
+  await expect.element(row.getByText("Activity unknown")).toBeVisible();
   expect(vi.mocked(useCaptainActivity)).not.toHaveBeenCalled();
   expect(
     row.element().querySelector("[data-captain-avatar]")?.getAttribute("data-captain-state"),
   ).toBe("idle");
   expect(screen.container.querySelector("[data-duet-live]")).toBeNull();
+});
+
+it("waits for fresh Chorus and linked Solo shells after reconnecting", async () => {
+  vi.mocked(useCaptainActivity).mockReset();
+  const linked = EnvironmentId.make("linked");
+  const shellStatuses = Atom.family((id: EnvironmentId) =>
+    Atom.make<EnvironmentShellStatus>(id === environmentId ? "cached" : "live"),
+  );
+  const solo: OrchestrationV2ThreadShell = {
+    ...baseThread,
+    id: ThreadId.make("linked-solo"),
+    status: "waiting",
+    activityRunStatus: "waiting",
+    latestRunId: RunId.make("solo-run"),
+    pendingRuntimeRequest: {
+      id: RuntimeRequestId.make("approve"),
+      kind: "command",
+      createdAt: now,
+    },
+    delegatedFrom: { environmentId, threadId: chorus.primaryThreadId, title: "Chorus" },
+  };
+  const emptySnapshot = {
+    schemaVersion: 1,
+    snapshotSequence: 0,
+    projects: [],
+    archivedThreads: [],
+    threads: [],
+  } satisfies OrchestrationV2ShellSnapshot;
+  const snapshots = Atom.family((id: EnvironmentId) =>
+    Atom.make<OrchestrationV2ShellSnapshot>({
+      ...emptySnapshot,
+      threads: id === environmentId ? [{ ...baseThread, id: chorus.primaryThreadId }] : [solo],
+    }),
+  );
+  using _shells = vi.spyOn(environmentShell, "statusAtom").mockImplementation(shellStatuses);
+  using _snapshots = vi.spyOn(threadEnvironment, "snapshotAtom").mockImplementation(snapshots);
+  using _catalog = vi.spyOn(environmentCatalog.catalogValueAtom, "read").mockReturnValue({
+    isReady: true,
+    entries: new Map(
+      [environmentId, linked].map((id) => [
+        id,
+        {
+          enabled: true,
+          profile: Option.none(),
+          target: new PrimaryConnectionTarget({
+            environmentId: id,
+            label: id,
+            httpBaseUrl: "https://example.test",
+            wsBaseUrl: "wss://example.test",
+          }),
+        },
+      ]),
+    ),
+  });
+  const registry = AtomRegistry.make();
+  using _registry = { [Symbol.dispose]: () => registry.dispose() };
+  registry.mount(shellStatuses(linked));
+  registry.mount(snapshots(linked));
+  await using screen = await render(
+    <RegistryContext.Provider value={registry}>
+      <ul>
+        <CaptainShelfList
+          activeThread={null}
+          onOpen={() => {}}
+          rows={[
+            {
+              environmentId,
+              captain: chorus,
+              attention: 0,
+              working: false,
+              fleetState: "ready",
+              activityKey: captainActivityKey({ environmentId, captain: chorus }),
+            },
+          ]}
+        />
+      </ul>
+    </RegistryContext.Provider>,
+  );
+  const unknown = screen.getByRole("button", {
+    name: "Chorus, Activity unknown, Fleet coordinator",
+  });
+  const ready = screen.getByRole("button", { name: "Chorus, Ready, Fleet coordinator" });
+  await expect.element(unknown).toBeVisible();
+  await act(() => registry.set(shellStatuses(environmentId), "live"));
+  const waiting = screen.getByRole("button", { name: /^Chorus, Needs input/ });
+  await expect.element(waiting).toBeVisible();
+  await expect.element(waiting.getByLabelText("1 request")).toBeVisible();
+  await act(() => registry.set(shellStatuses(linked), "cached"));
+  await expect.element(ready).toBeVisible();
+  await act(() => {
+    registry.set(shellStatuses(environmentId), "synchronizing");
+    registry.set(snapshots(linked), { ...emptySnapshot, snapshotSequence: 1 });
+    registry.set(shellStatuses(linked), "live");
+  });
+  await expect.element(unknown).toBeVisible();
+  await act(() => registry.set(shellStatuses(environmentId), "live"));
+  await expect.element(ready).toBeVisible();
 });
 
 it("keeps an offline Chorus home's reachability apart from its work", async () => {

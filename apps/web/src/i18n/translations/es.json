@@ -5137,7 +5137,6 @@
     },
     " falló"
   ],
-  "ce575e16bf9a673a": "Ver historial de Solos",
   "894c5dd152e17602": "Failed",
   "0bc72950072ee1aa": [
     "en ",
@@ -5148,6 +5147,7 @@
     }
   ],
   "3237699bd13dd4bb": "Detener subagente",
+  "ce575e16bf9a673a": "Ver historial de Solos",
   "075398ac562d74b0": "Desconectar la sesión del agente",
   "f169e59fe234e9f1": "No se pudo añadir {name}",
   "1de933b25248e5aa": "Repositorio {name}",
