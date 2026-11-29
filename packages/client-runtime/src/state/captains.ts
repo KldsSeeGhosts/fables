@@ -2,6 +2,8 @@ import {
   isCaptainThreadId,
   isOrchestrationV2WorkActive,
   type Captain,
+  type CaptainAssignmentsPage,
+  type CaptainAssignmentSummary,
   type CaptainDocumentName,
   type CaptainHandoffRecovery,
   type CaptainId,
@@ -24,6 +26,84 @@ import { threadRuntimeIsActive, type EnvironmentThreadShell } from "./models.ts"
 
 export const captainForThread = (snapshot: CaptainSnapshot | null, threadId: ThreadId) =>
   snapshot?.captains.find((captain) => captain.primaryThreadId === threadId);
+
+export function captainAssignmentState(
+  assignment: Pick<
+    CaptainAssignmentSummary,
+    "delivery" | "execution" | "settlement" | "statusAvailable"
+  >,
+) {
+  if (assignment.settlement !== "none") return assignment.settlement;
+  if (assignment.delivery === "rejected" || assignment.execution === "failed") return "failed";
+  if (assignment.execution === "cancelled") return "cancelled";
+  if (!assignment.statusAvailable) return "unknown";
+  if (assignment.delivery === "source_queued" && assignment.execution !== "blocked") {
+    return "source_queued";
+  }
+  if (assignment.execution === "queued") return "destination_accepted";
+  return assignment.execution;
+}
+
+export function indexCaptainAssignments(
+  pages: ReadonlyArray<{
+    readonly environmentId: EnvironmentId;
+    readonly page: CaptainAssignmentsPage;
+    readonly connected: boolean;
+  }>,
+) {
+  type AssignmentCard = CaptainAssignmentSummary & { readonly cardKey: string };
+  type Observation = { readonly item: CaptainAssignmentSummary; readonly connected: boolean };
+  const observations = new Map<string, { source?: Observation; destination?: Observation }>();
+  for (const { environmentId, page, connected } of pages) {
+    for (const item of page.assignments) {
+      const key =
+        item.receiptKey === null
+          ? JSON.stringify([environmentId, item.id])
+          : JSON.stringify([item.environmentId, item.receiptKey]);
+      const known = observations.get(key) ?? {};
+      if (item.destinationProjection) known.destination ??= { item, connected };
+      else known.source ??= { item, connected };
+      observations.set(key, known);
+    }
+  }
+  const byEnvironment = new Map<EnvironmentId, Map<CaptainId, AssignmentCard[]>>();
+  const needsYou = new Map<string, AssignmentCard>();
+  for (const [cardKey, { source, destination }] of observations) {
+    const identity = source ?? destination;
+    if (identity === undefined) continue;
+    const execution = destination?.connected ? destination : identity;
+    const item = identity.item;
+    const assignment = {
+      ...item,
+      cardKey,
+      delivery: destination?.item.delivery ?? item.delivery,
+      threadId: execution.item.threadId ?? destination?.item.threadId ?? item.threadId,
+      runId: execution.item.runId ?? destination?.item.runId ?? item.runId,
+      execution: execution.item.execution,
+      statusAvailable: execution.connected && execution.item.statusAvailable,
+      settlement: destination?.item.settlement ?? item.settlement,
+      pendingRequest: execution.item.pendingRequest,
+    };
+    let captains = byEnvironment.get(item.ownerEnvironmentId);
+    if (captains === undefined) {
+      captains = new Map();
+      byEnvironment.set(item.ownerEnvironmentId, captains);
+    }
+    const bucket = captains.get(item.captainId);
+    if (bucket === undefined) captains.set(item.captainId, [assignment]);
+    else bucket.push(assignment);
+    if (assignment.pendingRequest !== null && assignment.threadId !== null) {
+      needsYou.set(
+        JSON.stringify([item.environmentId, item.threadId, assignment.pendingRequest.id]),
+        assignment,
+      );
+    }
+  }
+  return { byEnvironment, needsYou };
+}
+
+export const assignmentEvidenceAvailability = (evidence: { readonly content?: string }) =>
+  evidence.content === undefined ? "unavailable" : "captured";
 
 export const captainHandoffRecovery = (snapshot: CaptainSnapshot | null, captainId: CaptainId) =>
   snapshot?.handoffRecoveries?.find((recovery) => recovery.captainId === captainId);

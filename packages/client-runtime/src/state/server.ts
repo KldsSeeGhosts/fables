@@ -1506,6 +1506,18 @@ export function createServerEnvironmentAtoms<R, E>(
     label: "environment-data:server:captains:delegated-tasks-page",
     tag: WS_METHODS.captainsDelegatedTasksPage,
   });
+  const captainAssignmentsLive = createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+    label: "environment-data:server:captains:assignments",
+    tag: WS_METHODS.captainsSubscribeAssignments,
+  });
+  const captainAssignmentsPage = createEnvironmentRpcQueryAtomFamily(runtime, {
+    label: "environment-data:server:captains:assignments-page",
+    tag: WS_METHODS.captainsAssignmentsPage,
+  });
+  const captainAssignmentExecution = createEnvironmentRpcQueryAtomFamily(runtime, {
+    label: "environment-data:server:captains:assignment-execution",
+    tag: WS_METHODS.captainsAssignmentExecution,
+  });
   const captainsLiveAcross = Atom.family((environmentIdsKey: string) => {
     const sources = (JSON.parse(environmentIdsKey) as EnvironmentId[]).map((environmentId) => ({
       environmentId,
@@ -1726,6 +1738,9 @@ export function createServerEnvironmentAtoms<R, E>(
     captainsLive,
     captainsLiveAcross,
     captainsDelegatedTasksPage,
+    captainAssignmentsLive,
+    captainAssignmentsPage,
+    captainAssignmentExecution,
     fleetChorusLive,
     fleetChorusLiveAcross,
     captainScratchLineageLive,
@@ -2042,6 +2057,10 @@ export function createServerEnvironmentAtoms<R, E>(
         mode: "serial",
         key: ({ environmentId, input }) => JSON.stringify([environmentId, input.captainId]),
       },
+    }),
+    recordCaptainAssignmentResult: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:captains:record-assignment-result",
+      tag: WS_METHODS.captainsRecordAssignmentResult,
     }),
     updateCaptainDocument: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:captains:updateDocument",
