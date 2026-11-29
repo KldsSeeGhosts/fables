@@ -9,6 +9,7 @@ import {
   CaptainMemory,
   CaptainMemoryId,
   CaptainMemoryText,
+  CaptainHandoffRecovery,
   EnvironmentId,
   OrchestratorMcpFailure,
   ThreadId,
@@ -38,6 +39,7 @@ import {
   routeReceiptTool,
   routeStatusTool,
 } from "../../../captains/chorusRouteProtocol.ts";
+import * as CaptainService from "../../../captains/CaptainService.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -212,6 +214,16 @@ export const CaptainToolkit = Toolkit.make(
   })
     .annotate(Tool.Readonly, true)
     .annotate(McpInvocationContext.ListedWhen, () => false),
+  Tool.make("captain_resolve_handoff", {
+    ...writeOptions,
+    description:
+      "Resolve your Duet's reset handoff. Retry recovery, or abandon it to release queued work without the handoff.",
+    parameters: Schema.Struct({ action: Schema.Literals(["retry", "abandon"]) }),
+    success: CaptainHandoffRecovery,
+    dependencies: [...writeOptions.dependencies, CaptainService.CaptainService],
+  })
+    .annotate(McpSchema.EnabledWhen, McpInvocationContext.captainOnly)
+    .annotate(Tool.Destructive, true),
   Tool.make("captain_read", {
     ...options,
     description: "Read your Duet profile, workspace scope and report policy.",

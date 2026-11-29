@@ -398,6 +398,7 @@ const layerCaptainRolloverWorkerProvided = CaptainRolloverWorker.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
       ThreadCommandExecutor.layer,
+      layerOrchestratorProvided,
       layerCaptainProvided,
       layerCaptainBriefProvided,
       CaptainStore.layer,

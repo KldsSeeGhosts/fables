@@ -20,6 +20,7 @@ import {
   captainConversationKeys,
   captainDelegatedLocalTasks,
   captainDocument,
+  captainHandoffRecovery,
   captainInboxItems,
   captainRecentlyFinishedTasks,
   captainScheduledTasks,
@@ -411,10 +412,37 @@ it("finds a named document belonging to the selected Captain", () => {
       digest,
     ],
     memories: [],
+    handoffRecoveries: [],
   };
   expect(captainDocument(snapshot, maria.id, "DIGEST.md")).toBe(digest);
   expect(captainDocument(snapshot, maria.id, "CREW.md")).toBeUndefined();
   expect(captainDocument(null, maria.id, "DIGEST.md")).toBeUndefined();
+});
+
+it("finds pending handoff recovery for a Captain", () => {
+  const recovery = {
+    captainId: maria.id,
+    previousThreadId: maria.earlierThreadIds[0]!,
+    primaryThreadId: maria.primaryThreadId,
+    reason: "manual",
+    state: "failed",
+    regenerationRequired: false,
+    failureCode: "notes_full",
+    failureMessage: "NOTES.md has no room for the handoff.",
+    factsGeneratedAt: earlierAt,
+    attempts: 1,
+    createdAt: earlierAt,
+    updatedAt: laterAt,
+  } as const;
+  const snapshot: CaptainSnapshot = {
+    captains: [],
+    documents: [],
+    memories: [],
+    handoffRecoveries: [recovery],
+  };
+  expect(captainHandoffRecovery(snapshot, maria.id)).toBe(recovery);
+  expect(captainHandoffRecovery(snapshot, CaptainId.make("other"))).toBeUndefined();
+  expect(captainHandoffRecovery(null, maria.id)).toBeUndefined();
 });
 
 it("counts a Solo the Captain delegated to a linked machine as its running work", () => {

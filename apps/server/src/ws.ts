@@ -2491,6 +2491,7 @@ export const layerWsRpc = (
         [WS_METHODS.captainsUnarchive]: (input) => captains.unarchive(input),
         [WS_METHODS.captainsDelete]: (input) => captains.delete(input),
         [WS_METHODS.captainsResetConversation]: (input) => captains.resetConversation(input),
+        [WS_METHODS.captainsResolveHandoff]: (input) => captains.resolveHandoff(input),
         [WS_METHODS.captainsUpdateDocument]: (input) => captains.updateDocument(input),
         [WS_METHODS.captainsUpsertMemory]: (input) => captains.upsertMemory(input),
         [WS_METHODS.captainsDeleteMemory]: (input) => captains.deleteMemory(input),

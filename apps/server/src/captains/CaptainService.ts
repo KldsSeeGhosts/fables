@@ -7,10 +7,13 @@ import {
   type CaptainCreateInput,
   type CaptainId,
   type CaptainResetInput,
+  type CaptainResolveHandoffInput,
   type CaptainUpdateInput,
+  type CaptainUpdateDocumentInput,
   type OrchestrationV2CreationSource,
   type OrchestrationV2Run,
   type CaptainDelegatedTasksInput,
+  type CaptainHandoffFacts,
   OrchestrationV2SubagentJson,
   type ProjectId,
 } from "@t3tools/contracts";
@@ -21,6 +24,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as KeyedLock from "@t3tools/shared/KeyedLock";
 
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import {
@@ -69,6 +73,7 @@ const make = Effect.gen(function* () {
   const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
   const projects = yield* ProjectService.ProjectService;
   const schedules = yield* ScheduledTaskService.ScheduledTaskService;
+  const handoffLocks = yield* KeyedLock.make<ThreadId>();
 
   const validateScope = Effect.fn("CaptainService.validateScope")(function* (
     ids: ReadonlyArray<ProjectId>,
@@ -230,6 +235,82 @@ const make = Effect.gen(function* () {
     store.withProfileLock,
   );
 
+  const recoverHandoff = Effect.fn("CaptainService.recoverHandoff")(function* (
+    job: CaptainStore.CaptainHandoffJob,
+  ) {
+    let facts: CaptainHandoffFacts | undefined;
+    if (job.factsJson !== null) {
+      const decoded = yield* Effect.result(store.decodeCaptainHandoffFacts(job.factsJson));
+      if (decoded._tag === "Success") facts = decoded.success;
+    }
+    if (facts === undefined) {
+      const captain = yield* store.requireCaptain(job.captainId);
+      const prepared = yield* Effect.result(
+        CaptainHandoff.prepare({
+          captain,
+          previousThreadId: job.previousThreadId,
+          scheduledTaskThreadId: job.primaryThreadId,
+          resetReason: job.reason,
+        }).pipe(Effect.provideService(SqlClient.SqlClient, sql)),
+      );
+      if (prepared._tag === "Failure") {
+        return yield* store.failCaptainHandoff({ job, failureCode: "preparation_failed" });
+      }
+      facts = prepared.success;
+    }
+
+    yield* store
+      .writeCaptainHandoffPresentation({ job, facts })
+      .pipe(
+        Effect.catch(() => store.failCaptainHandoff({ job, facts, failureCode: "write_failed" })),
+      );
+  });
+
+  const recoverCaptainHandoff = Effect.fn("CaptainService.recoverCaptainHandoff")(
+    function* (threadId: ThreadId) {
+      const job = yield* store.readCaptainHandoff(threadId);
+      if (job !== undefined && CaptainStore.isUnresolvedCaptainHandoff(job)) {
+        yield* recoverHandoff(job);
+      }
+    },
+    (effect, threadId) =>
+      handoffLocks
+        .withLock(threadId, effect)
+        .pipe(
+          Effect.catch((cause) =>
+            Effect.logWarning("Could not recover a Duet handoff.", { threadId, cause }),
+          ),
+        ),
+  );
+
+  const resolveHandoff = Effect.fn("CaptainService.resolveHandoff")(
+    function* (input: CaptainResolveHandoffInput) {
+      const captain = yield* store.requireCaptain(input.captainId);
+      if (input.primaryThreadId !== captain.primaryThreadId) {
+        return yield* new CaptainError({
+          code: "conflict",
+          message: "The Duet's primary conversation has already changed.",
+        });
+      }
+      const job = yield* store.readCaptainHandoff(input.primaryThreadId);
+      if (job === undefined) return yield* invalid("This conversation has no reset handoff.");
+      if (!CaptainStore.isUnresolvedCaptainHandoff(job)) {
+        return CaptainStore.captainHandoffRecovery(job);
+      }
+      if (input.action === "retry") {
+        yield* recoverHandoff(job);
+      } else {
+        yield* store.abandonCaptainHandoff(job);
+      }
+      const updated = yield* store.readCaptainHandoff(input.primaryThreadId);
+      if (updated === undefined) return yield* invalid("This conversation has no reset handoff.");
+      return CaptainStore.captainHandoffRecovery(updated);
+    },
+    Effect.uninterruptible,
+    (effect, input) => handoffLocks.withLock(input.primaryThreadId, effect),
+    store.withProfileLock,
+  );
+
   const requireQuietConversation = Effect.fn("CaptainService.requireQuietConversation")(function* (
     threadId: ThreadId,
     waitForCrew: boolean,
@@ -267,7 +348,10 @@ const make = Effect.gen(function* () {
       const current = yield* store.requireCaptain(input.captainId);
       const { primaryThreadId: previousId } = current;
       if (input.expectedThreadId !== previousId) {
-        if (current.earlierThreadIds[0] === input.expectedThreadId) return current;
+        if (current.earlierThreadIds[0] === input.expectedThreadId) {
+          yield* recoverCaptainHandoff(previousId);
+          return current;
+        }
         return yield* new CaptainError({
           code: "conflict",
           message: "The Duet's primary conversation has already changed.",
@@ -275,11 +359,14 @@ const make = Effect.gen(function* () {
       }
       if (current.archivedAt !== null)
         return yield* invalid("Restore the Duet before resetting it.");
+      if (yield* store.hasUnresolvedCaptainHandoff(previousId)) {
+        return yield* invalid("Retry or abandon the pending handoff before resetting again.");
+      }
       const primaryThreadId = captainPrimaryThreadId(
         current.id,
         current.earlierThreadIds.length + 1,
       );
-      const { captain, handoff } = yield* threadCommands.withLock(
+      const captain = yield* threadCommands.withLock(
         previousId,
         Effect.gen(function* () {
           const { thread: previous, runs } = yield* requireQuietConversation(
@@ -326,7 +413,7 @@ const make = Effect.gen(function* () {
             Effect.catch((cause) =>
               Effect.logWarning("Could not read the Duet handoff before resetting.", {
                 cause,
-              }).pipe(Effect.as(Option.none<string>())),
+              }).pipe(Effect.as(Option.none<CaptainHandoffFacts>())),
             ),
           );
           yield* createPrimaryThread(primaryThreadId, previous.projectId, current.name, previous);
@@ -370,7 +457,7 @@ const make = Effect.gen(function* () {
                 })
                 .pipe(Effect.catch(CaptainStore.captainUnavailable));
             }
-            return yield* store.save({
+            const saved = yield* store.save({
               ...current,
               primaryThreadId,
               earlierThreadIds: [previousId, ...current.earlierThreadIds],
@@ -380,6 +467,14 @@ const make = Effect.gen(function* () {
               ],
               updatedAt: DateTime.formatIso(now),
             });
+            yield* store.saveHandoffIntent({
+              captainId: current.id,
+              previousThreadId: previousId,
+              primaryThreadId,
+              reason: input.reason ?? "manual",
+              facts: Option.getOrNull(handoff),
+            });
+            return saved;
           });
           const captain = yield* followUps.length === 0
             ? sql
@@ -391,19 +486,12 @@ const make = Effect.gen(function* () {
                   EventSinkStreamError: CaptainStore.captainUnavailable,
                 }),
               );
-          return { captain, handoff };
+          return captain;
         }),
       );
-      if (Option.isSome(handoff)) {
-        yield* CaptainHandoff.save({ captain, section: handoff.value }).pipe(
-          Effect.provideService(CaptainStore.CaptainStore, store),
-          Effect.catch((cause) =>
-            Effect.logWarning("Could not write the Duet handoff after resetting.", { cause }),
-          ),
-        );
-      }
       yield* schedules.invalidateList;
       yield* store.notify(captain.id);
+      yield* recoverCaptainHandoff(captain.primaryThreadId);
       return captain;
     },
     Effect.uninterruptible,
@@ -459,11 +547,36 @@ const make = Effect.gen(function* () {
       if (current?.kind === "chorus") {
         return yield* invalid("Change the Chorus home in Settings.");
       }
-      yield* store.remove(captainId);
+      if (current !== undefined) {
+        yield* handoffLocks.withLock(current.primaryThreadId, store.remove(captainId));
+      }
     },
     Effect.uninterruptible,
     store.withProfileLock,
   );
+
+  const updateNotesWithRecovery = Effect.fn("CaptainService.updateNotesWithRecovery")(function* (
+    input: CaptainUpdateDocumentInput,
+  ) {
+    const captain = yield* store.requireCaptain(input.captainId);
+    return yield* handoffLocks.withLock(
+      captain.primaryThreadId,
+      Effect.gen(function* () {
+        const job = yield* store.readCaptainHandoff(captain.primaryThreadId);
+        const updated = yield* store.updateDocument(input);
+        if (job === undefined || !CaptainStore.isUnresolvedCaptainHandoff(job)) return updated;
+        return yield* recoverHandoff(job).pipe(
+          Effect.andThen(store.document(captain, "NOTES.md")),
+          Effect.catch((cause) =>
+            Effect.logWarning("Could not recover a Duet handoff after editing notes.", {
+              threadId: captain.primaryThreadId,
+              cause,
+            }).pipe(Effect.as(updated)),
+          ),
+        );
+      }),
+    );
+  }, store.withProfileLock);
 
   return {
     create,
@@ -474,9 +587,14 @@ const make = Effect.gen(function* () {
       setArchived(input, false, fleet),
     delete: deleteCaptain,
     resetConversation,
+    resolveHandoff,
+    recoverCaptainHandoff,
     delegatedTasksPage,
     subscribe: store.subscribe,
-    updateDocument: store.updateDocument,
+    updateDocument: (input: CaptainUpdateDocumentInput, ownerThreadId?: ThreadId) =>
+      input.name === "NOTES.md" && ownerThreadId === undefined
+        ? updateNotesWithRecovery(input)
+        : store.updateDocument(input, ownerThreadId),
     upsertMemory: store.upsertMemory,
     deleteMemory: store.deleteMemory,
   };

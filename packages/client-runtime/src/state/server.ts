@@ -2031,6 +2031,14 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:captains:resetConversation",
       tag: WS_METHODS.captainsResetConversation,
     }),
+    resolveCaptainHandoff: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:captains:resolveHandoff",
+      tag: WS_METHODS.captainsResolveHandoff,
+      concurrency: {
+        mode: "serial",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.captainId]),
+      },
+    }),
     updateCaptainDocument: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:captains:updateDocument",
       tag: WS_METHODS.captainsUpdateDocument,
