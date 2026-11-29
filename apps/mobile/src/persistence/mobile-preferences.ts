@@ -6,6 +6,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import { SavedViewIdentity } from "@t3tools/client-runtime/saved-views";
+import { normalizeExpandedDuetKeys } from "@t3tools/client-runtime/state/captain-tasks";
 import {
   EnvironmentId,
   IssueInvolvement,
@@ -376,9 +377,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     );
   }
   if (Array.isArray(parsed.expandedDuetFinished)) {
-    preferences.expandedDuetFinished = parsed.expandedDuetFinished.filter(
-      (key): key is string => typeof key === "string",
-    );
+    preferences.expandedDuetFinished = normalizeExpandedDuetKeys(parsed.expandedDuetFinished);
   }
   if (Array.isArray(parsed.dismissedDatabaseStorageNotices)) {
     preferences.dismissedDatabaseStorageNotices = parsed.dismissedDatabaseStorageNotices.filter(

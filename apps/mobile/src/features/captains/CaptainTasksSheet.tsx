@@ -20,8 +20,10 @@ import {
 } from "../../lib/scroll-visibility";
 import { CAPTAIN_TASK_STATUS_LABELS } from "./captainLabels";
 import {
-  captainWorkingVisibleCount,
+  duetFinishedExpansionKey,
   foldCaptainFinishedTasks,
+  pageCaptainWorkingTasks,
+  toggleExpandedDuetKey,
   type CaptainTaskStatus,
 } from "@t3tools/client-runtime/state/captain-tasks";
 import { useAtomValue } from "@effect/atom-react";
@@ -33,6 +35,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import {
   captainTasksEmptyState,
   captainTaskGroups,
+  captainTaskLatestFinishMs,
   captainTaskSections,
   type CaptainTaskRange,
   type CaptainTaskRow,
@@ -238,6 +241,7 @@ export function CaptainTasksSheet({ route }: StaticScreenProps<CaptainTasksParam
     range,
     nowMs,
     captainId: route.params?.captainId,
+    includeFailures: isDuet,
   });
   const single = route.params?.captainId !== undefined;
   const fallbackTitle = gt("Duet tasks");
@@ -362,7 +366,9 @@ function CaptainTaskGroup(props: TaskGroupProps) {
   const { captain, rows } = props.group;
   const layout = useScrollSectionOffset();
   const tokens = useDuetTokens();
-  const finished = useDuetFinishedExpanded(`${props.group.environmentId}:${captain.id}`);
+  const finished = useDuetFinishedExpanded(
+    duetFinishedExpansionKey(props.group.environmentId, captain.id),
+  );
   const name = props.environmentLabel
     ? `${captain.name} · ${props.environmentLabel}`
     : captain.name;
@@ -417,25 +423,22 @@ function CaptainTaskGroup(props: TaskGroupProps) {
 
 /** Whether a Duet's Today list shows every finished Solo, remembered per Duet. */
 function useDuetFinishedExpanded(key: string) {
-  const preferences = useAtomValue(mobilePreferencesAtom);
+  const expanded = useAtomValue(mobilePreferencesAtom, (preferences) =>
+    AsyncResult.isSuccess(preferences)
+      ? (preferences.value.expandedDuetFinished ?? []).includes(key)
+      : undefined,
+  );
   const save = useAtomCommand(saveMobilePreferences);
-  const loaded = AsyncResult.isSuccess(preferences);
-  const expanded = loaded && (preferences.value.expandedDuetFinished ?? []).includes(key);
   // Transforms read optimistic state so same-frame presses toggle twice.
   const toggle = () => {
-    if (!loaded) return;
+    if (expanded === undefined) return;
     void save({
-      transform: (current) => {
-        const keys = current.expandedDuetFinished ?? [];
-        return {
-          expandedDuetFinished: keys.includes(key)
-            ? keys.filter((entry) => entry !== key)
-            : [...keys, key],
-        };
-      },
+      transform: (current) => ({
+        expandedDuetFinished: toggleExpandedDuetKey(current.expandedDuetFinished, key),
+      }),
     });
   };
-  return { expanded, toggle } as const;
+  return { expanded: expanded ?? false, toggle } as const;
 }
 
 function DuetTaskSection(props: {
@@ -454,12 +457,18 @@ function DuetTaskSection(props: {
   const layout = useScrollSectionOffset(props.offset);
   const [extra, setExtra] = useState(0);
   const { section } = props;
-  const rows =
+  const { visible: rows, hiddenCount: hiddenRunning } =
     section.kind === "running"
-      ? section.rows.slice(0, captainWorkingVisibleCount(section.rows.length) + extra)
-      : foldCaptainFinishedTasks(section.rows, (row) => row.status, props.finishedExpanded).visible;
-  const hiddenRunning = section.kind === "running" ? section.rows.length - rows.length : 0;
-  const latestMs = section.rows[0]?.updatedAtMs ?? 0;
+      ? pageCaptainWorkingTasks(section.rows, (row) => row.status, extra)
+      : {
+          visible: foldCaptainFinishedTasks(
+            section.rows,
+            (row) => row.status,
+            props.finishedExpanded,
+          ).visible,
+          hiddenCount: 0,
+        };
+  const latestMs = section.kind === "finished" ? captainTaskLatestFinishMs(section.rows) : null;
   const finishedLabel = gt("Finished · {count}", { count: section.rows.length });
   return (
     <View onLayout={layout.onLayout}>
@@ -477,7 +486,7 @@ function DuetTaskSection(props: {
           >
             {finishedLabel}
           </Text>
-          {latestMs > 0 ? (
+          {latestMs !== null ? (
             <Text style={{ fontSize: 12, color: tokens.meta }}>
               {gt("latest {elapsed}", {
                 elapsed: relativeTime(new Date(latestMs).toISOString(), props.nowMs, m),
