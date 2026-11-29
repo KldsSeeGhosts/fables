@@ -999,6 +999,34 @@ describe("pruneInactiveDuetPreviews", () => {
       [[["captain:ye:0!", "kept"]], [["t:captain:ye:0"]], [["visible"]]],
     ]);
   });
+
+  it("drops an abandoned passive Duet after a detour returns to the automatic source Duet", () => {
+    let state = layoutOf([[["~captain:ye:0!"]]]);
+    for (const content of [chatOf("storage"), chatOf("captain:zina:0"), chatOf("captain:ye:0")]) {
+      state = pruneInactiveDuetPreviews(replaceFocusedLayoutContent(state, content));
+    }
+
+    expect(shapeOf(state)).toEqual([[[["captain:ye:0!"]]]]);
+    expect(autoKeptDuetSourceOf(state, "captain:ye:0")).toBe(true);
+  });
+
+  it("drops a passive Duet when focus returns to a deliberately kept Duet", () => {
+    let state = layoutOf([[["captain:alpha:0!"]]]);
+    for (const content of [chatOf("captain:beta:0"), chatOf("captain:alpha:0")]) {
+      state = pruneInactiveDuetPreviews(replaceFocusedLayoutContent(state, content));
+    }
+
+    expect(shapeOf(state)).toEqual([[[["captain:alpha:0!"]]]]);
+    expect(autoKeptDuetSourceOf(state, "captain:alpha:0")).toBeUndefined();
+  });
+
+  it("keeps kept Duets, lineage previews and the active preview", () => {
+    const state = layoutOf([[["captain:alpha:0", "captain:ye:0", "~captain:zina:0!", "~solo"]]]);
+    const pane = state.workspaces[0]!.columns[0]!.panes[0]!;
+    pane.tabs[3] = { ...pane.tabs[3]!, ghostOf: refOf("captain:zina:0") };
+
+    expect(pruneInactiveDuetPreviews(state)).toBe(state);
+  });
 });
 
 describe("moveLayoutTab", () => {

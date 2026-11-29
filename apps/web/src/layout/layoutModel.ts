@@ -1546,7 +1546,7 @@ function isDuetChat(content: LayoutTabContent): boolean {
   );
 }
 
-/** A Duet closes abandoned sidebar previews when it comes back into view. */
+/** A Duet closes abandoned sidebar previews, including other passive Duets, when it comes back into view. */
 export function pruneInactiveDuetPreviews(state: LayoutState): LayoutState {
   return mapPanes(state, (pane) => {
     if (pane.tabs.length < 2) return pane;
@@ -1557,8 +1557,7 @@ export function pruneInactiveDuetPreviews(state: LayoutState): LayoutState {
         tab === active ||
         tab.ghostOf !== null ||
         tab.content.kind !== "chat" ||
-        tab.content.target.kind !== "server" ||
-        isDuetChat(tab.content),
+        tab.content.target.kind !== "server",
     );
     return tabs.length === pane.tabs.length ? pane : { ...pane, tabs };
   });
