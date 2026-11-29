@@ -48,23 +48,22 @@ it("accepts the route New Task submitted in place, as the real StackRouter keeps
   const { submittedThreadParams } = await import("./thread-route-state");
   const router = StackRouter({});
   const options = { routeNames: ["Home", "Thread"], routeParamList: {}, routeGetIdList: {} };
-  const draft = router.getStateForAction(
+  type State = ReturnType<typeof router.getInitialState>;
+  const step = (state: State, action: Parameters<typeof router.getStateForAction>[1]): State => {
+    const next = router.getStateForAction(state, action, options);
+    if (!next || next.stale !== false) throw new Error(`${action.type} did not apply`);
+    return next;
+  };
+  const draft = step(
     router.getInitialState(options),
     CommonActions.navigate("Thread", { draft: { projectId: "project" } }),
-    options,
   );
-  if (!draft || draft.stale !== false) throw new Error("Draft route was not initialized");
   const draftRoute = draft.routes[draft.index]!;
   const input = { routeKey: draftRoute.key, environmentId: "env", threadId: "thread" };
   // Still a draft: Edit task must not replace it.
   expect(failedCreationRouteIsCurrent({ ...input, focused: true, state: draft })).toBe(false);
 
-  const submitted = router.getStateForAction(
-    draft,
-    CommonActions.setParams(submittedThreadParams("env", "thread")),
-    options,
-  );
-  if (!submitted) throw new Error("Thread route was not submitted");
+  const submitted = step(draft, CommonActions.setParams(submittedThreadParams("env", "thread")));
   expect(submitted.routes[submitted.index]!.params).toEqual({
     draft: undefined,
     environmentId: "env",
@@ -76,17 +75,12 @@ it("accepts the route New Task submitted in place, as the real StackRouter keeps
     failedCreationRouteIsCurrent({ ...input, threadId: "other", focused: true, state: submitted }),
   ).toBe(false);
   // Opening another thread reuses this route, which then shows that thread.
-  const reused = router.getStateForAction(
+  const reused = step(
     submitted,
     CommonActions.navigate("Thread", { environmentId: "env", threadId: "other" }),
-    options,
   );
-  expect(reused?.routes[reused.index]?.key).toBe(draftRoute.key);
-  expect(failedCreationRouteIsCurrent({ ...input, focused: true, state: reused! })).toBe(false);
-  const replaced = router.getStateForAction(
-    submitted,
-    CommonActions.setParams({ draft: { projectId: "project" } }),
-    options,
-  );
-  expect(failedCreationRouteIsCurrent({ ...input, focused: true, state: replaced! })).toBe(false);
+  expect(reused.routes[reused.index]!.key).toBe(draftRoute.key);
+  expect(failedCreationRouteIsCurrent({ ...input, focused: true, state: reused })).toBe(false);
+  const replaced = step(submitted, CommonActions.setParams({ draft: { projectId: "project" } }));
+  expect(failedCreationRouteIsCurrent({ ...input, focused: true, state: replaced })).toBe(false);
 });

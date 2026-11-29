@@ -2321,6 +2321,7 @@ describe("mobile composer drafts", () => {
     expect(JSON.parse(composerDraftFileMocks.getDocument())).toEqual({
       schemaVersion: 1,
       commitGeneration: expect.any(Number),
+      commitBase: expect.any(String),
       drafts: {
         "environment-2:thread-2": { text: "keep", attachments: [] },
       },
