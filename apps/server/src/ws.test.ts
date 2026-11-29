@@ -1,5 +1,6 @@
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
+import * as NodePath from "@effect/platform-node/NodePath";
 import { WebSocket } from "@effect/platform-node/NodeWS";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Bind an isolated WebSocket negotiation fixture.
 import * as NodeHttp from "node:http";
@@ -2035,6 +2036,147 @@ it.effect(
         ),
       ),
     ),
+);
+
+it.effect("checkout mutation entry points reject a busy nested Windows project", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const browser = yield* ServerBrowser.ServerBrowser;
+      const projectId = ProjectId.make("project:windows-root");
+      const nestedProjectId = ProjectId.make("project:windows-nested");
+      const busyThread = {
+        id: ThreadId.make("thread:windows-nested"),
+        title: "nested Windows running",
+        projectId: nestedProjectId,
+        worktreePath: null,
+        activityRunStatus: "running",
+      };
+      const calls: string[] = [];
+      const exits = yield* Queue.unbounded<string>();
+      const services = Layer.mergeAll(
+        layerUnusedConfigRpcServices,
+        Layer.mock(GitWorkflowService.GitWorkflowService)({
+          repositoryRoot: () => Effect.succeed("C:/repo"),
+          createRef: (input) =>
+            Effect.sync(() => {
+              calls.push(input.switchRef === true ? "createRef+switch" : "createRef");
+              return { refName: input.refName };
+            }),
+          switchRef: (input) =>
+            Effect.sync(() => {
+              calls.push("switchRef");
+              return { refName: input.refName };
+            }),
+          preparePullRequestThread: () =>
+            Effect.sync(() => {
+              calls.push("preparePullRequestThread");
+              return {} as never;
+            }),
+        }),
+        Layer.mock(ProjectService.ProjectService)({
+          snapshot: Effect.succeed({
+            projects: [
+              { id: projectId, workspaceRoot: "C:\\repo" },
+              { id: nestedProjectId, workspaceRoot: "C:\\repo\\packages\\app" },
+            ],
+          } as never),
+        }),
+        Layer.mock(ThreadManagement.ThreadManagementService)({
+          getShellSnapshot: (options) =>
+            Effect.succeed({
+              threads: options?.projectId === nestedProjectId ? [busyThread] : [],
+              archivedThreads: [],
+            } as never),
+        }),
+        Layer.succeed(
+          FileSystem.FileSystem,
+          FileSystem.makeNoop({ realPath: (target) => Effect.succeed(target) }),
+        ),
+        NodePath.layerWin32,
+        Layer.mock(VcsStatusBroadcaster.VcsStatusBroadcaster)({
+          refreshAfterCheckout: () => Effect.void,
+          refreshStatus: () => Effect.void,
+        }),
+        Layer.mock(ExternalLauncher.ExternalLauncher)({}),
+        Layer.mock(ProviderRegistry.ProviderRegistry)({}),
+        Layer.mock(UsageLimitSources.UsageLimitSources)({}),
+        Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({}),
+        Layer.mock(DirectEndpoints.DirectEndpoints)({}),
+        Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({ namedProjectsRoot: "/unused" }),
+        Layer.mock(ScratchThreadPromotion.ScratchThreadPromotion)({}),
+        Layer.mock(ServerEnvironment.ServerEnvironment)({}),
+        Layer.mock(EnvironmentAuth.EnvironmentAuth)({}),
+      );
+      const server = yield* RpcServer.makeNoSerialization(WsRpcGroup, {
+        ...WS_RPC_SERVER_OPTIONS,
+        onFromServer: (response) =>
+          response._tag === "Exit" ? Queue.offer(exits, response.exit._tag) : Effect.void,
+      }).pipe(
+        Effect.provide(
+          layerWsRpc(
+            {
+              sessionId: AuthSessionId.make("checkout-guard-test"),
+              subject: "checkout-guard-test",
+              method: "browser-session-cookie",
+              scopes: [AuthSourceControlWriteScope],
+            },
+            {},
+            browser,
+            () => Effect.void,
+            { secretReferences: true },
+          ).pipe(
+            Layer.provide(services),
+            Layer.merge(RpcAuthorization.layer([AuthSourceControlWriteScope])),
+          ),
+        ),
+      );
+      const request = (id: string, tag: string, payload: Record<string, unknown>) =>
+        server.write(0, {
+          _tag: "Request",
+          id: RpcMessage.RequestId(id),
+          tag,
+          payload,
+          headers: Headers.empty,
+        });
+
+      // The unguarded create succeeds, so later failures cannot be authorization noise.
+      yield* request("create-only", WS_METHODS.vcsCreateRef, {
+        cwd: "C:\\repo",
+        refName: "feature-create",
+        switchRef: false,
+      });
+      assert.equal(yield* Queue.take(exits), "Success");
+      assert.deepEqual(calls, ["createRef"]);
+
+      yield* request("switch", WS_METHODS.vcsSwitchRef, {
+        cwd: "C:\\repo",
+        refName: "feature-switch",
+      });
+      assert.equal(yield* Queue.take(exits), "Failure");
+      yield* request("create-switch", WS_METHODS.vcsCreateRef, {
+        cwd: "C:\\repo",
+        refName: "feature-create-switch",
+        switchRef: true,
+      });
+      assert.equal(yield* Queue.take(exits), "Failure");
+      yield* request("prepare-local", WS_METHODS.gitPreparePullRequestThread, {
+        cwd: "C:\\repo",
+        reference: "123",
+        mode: "local",
+      });
+      assert.equal(yield* Queue.take(exits), "Failure");
+      assert.deepEqual(calls, ["createRef"]);
+    }),
+  ).pipe(
+    Effect.provide(
+      Layer.mergeAll(
+        Layer.fresh(layerConfigSources),
+        NodePath.layerWin32,
+        Layer.mock(PreviewAutomationBroker.PreviewAutomationBroker)({}),
+        Layer.mock(ServerBrowser.ServerBrowser)({}),
+      ),
+    ),
+  ),
 );
 
 it.effect(
