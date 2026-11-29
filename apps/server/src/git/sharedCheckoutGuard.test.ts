@@ -1,3 +1,4 @@
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodePath from "@effect/platform-node/NodePath";
 import { ProjectId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
@@ -566,6 +567,41 @@ describe("withCheckoutMutationGuard", () => {
       }
       expect(events).toEqual([]);
     }),
+  );
+
+  it.effect("refuses a directory replaced during occupancy inspection", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const parent = yield* fs.makeTempDirectoryScoped({ prefix: "t3-replaced-checkout-" });
+      const checkout = path.join(parent, "checkout");
+      yield* fs.makeDirectory(checkout);
+      let entered = false;
+      const result = yield* withCheckoutMutationGuard("test", checkout, () =>
+        Effect.sync(() => {
+          entered = true;
+        }),
+      ).pipe(
+        Effect.result,
+        Effect.provide(
+          Layer.mergeAll(
+            Layer.mock(GitWorkflowService.GitWorkflowService)({
+              repositoryRoot: () => Effect.succeed(checkout),
+            }),
+            Layer.mock(ThreadManagementService.ThreadManagementService)({
+              listWorkspaceOccupants: () =>
+                Effect.orDie(
+                  fs
+                    .rename(checkout, path.join(parent, "old"))
+                    .pipe(Effect.andThen(fs.makeDirectory(checkout)), Effect.as([])),
+                ),
+            }),
+          ),
+        ),
+      );
+      expect(result._tag).toBe("Failure");
+      expect(entered).toBe(false);
+    }).pipe(Effect.provide(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))),
   );
 
   it.effect("refuses the mutation when the verification repository probe fails", () =>

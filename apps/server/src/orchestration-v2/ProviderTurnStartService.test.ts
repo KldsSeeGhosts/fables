@@ -1,3 +1,4 @@
+import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 import {
   serializeAssistantCitation,
   expandAssistantCitationsForProvider,
@@ -1296,7 +1297,7 @@ function makeLocalCommandHarness(input: {
   const resolveRuntimePolicy = vi.fn(
     ({ thread }: Parameters<RuntimePolicy.RuntimePolicyV2Shape["resolve"]>[0]) =>
       Effect.succeed({
-        cwd: thread.worktreePath ?? "/tmp/native-account-command",
+        cwd: thread.worktreePath ?? input.workspaceRoot ?? "/tmp/native-account-command",
         runtimeMode: thread.runtimeMode,
       } as never),
   );
@@ -3137,6 +3138,89 @@ effectIt.effect.each([
       yield* Fiber.join(startup);
       expect(order).toEqual(["checkpoint files restored", "provider session opened"]);
     }).pipe(Effect.provide(Path.layer)),
+);
+
+effectIt.effect.skipIf(!symlinksSupported)(
+  "refuses startup when its workspace alias changes while waiting",
+  () =>
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      const fs = yield* FileSystem.FileSystem;
+      const parent = yield* fs.makeTempDirectoryScoped({ prefix: "t3-start-retarget-" });
+      const original = path.join(parent, "original");
+      const replacement = path.join(parent, "replacement");
+      const alias = path.join(parent, "alias");
+      yield* fs.makeDirectory(original);
+      yield* fs.makeDirectory(replacement);
+      yield* fs.symlink(original, alias);
+      const readAlias = yield* Deferred.make<void>();
+      const restoreEntered = yield* Deferred.make<void>();
+      const releaseRestore = yield* Deferred.make<void>();
+      const fileSystem = FileSystem.FileSystem.of({
+        ...fs,
+        realPath: (target) =>
+          fs
+            .realPath(target)
+            .pipe(
+              Effect.tap(() =>
+                target === alias ? Deferred.succeed(readAlias, undefined) : Effect.void,
+              ),
+            ),
+      });
+      const harness = makeLocalCommandHarness({
+        text: "Continue",
+        workspaceRoot: alias,
+        fileSystem,
+        failReadsAfterRunning: true,
+      });
+      const restore = yield* withCheckpointRestoreReservation(
+        fileSystem,
+        path,
+        original,
+        Deferred.succeed(restoreEntered, undefined).pipe(
+          Effect.andThen(Deferred.await(releaseRestore)),
+        ),
+      ).pipe(Effect.forkChild({ startImmediately: true }));
+      yield* Deferred.await(restoreEntered);
+      const startup = yield* harness.start.pipe(
+        Effect.result,
+        Effect.forkChild({ startImmediately: true }),
+      );
+      yield* Deferred.await(readAlias);
+      yield* fs.remove(alias);
+      yield* fs.symlink(replacement, alias);
+      yield* Deferred.succeed(releaseRestore, undefined);
+      yield* Fiber.join(restore);
+      const result = yield* Fiber.join(startup);
+      expect(result._tag).toBe("Failure");
+      expect(harness.open).not.toHaveBeenCalled();
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+effectIt.effect.skipIf(!symlinksSupported)(
+  "starts a provider with the reserved directory behind an alias",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const parent = yield* fs.makeTempDirectoryScoped({ prefix: "t3-start-alias-" });
+      const workspace = path.join(parent, "workspace");
+      const alias = path.join(parent, "alias");
+      yield* fs.makeDirectory(workspace);
+      yield* fs.symlink(workspace, alias);
+      const harness = makeLocalCommandHarness({
+        text: "Continue",
+        workspaceRoot: alias,
+        fileSystem: fs,
+        failReadsAfterRunning: true,
+      });
+      yield* harness.start;
+      expect(harness.open).toHaveBeenCalledWith(
+        expect.objectContaining({
+          runtimePolicy: expect.objectContaining({ cwd: yield* fs.realPath(workspace) }),
+        }),
+      );
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
 effectIt.effect("reads current startup state after waiting for the workspace lease", () =>
