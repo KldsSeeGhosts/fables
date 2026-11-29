@@ -66,6 +66,7 @@ import {
   unavailable,
 } from "../../threadAccess.ts";
 import { assertSameLink } from "../../linkOrigin.ts";
+import * as DuetSoloJournal from "../../../peer/DuetSoloJournal.ts";
 import { DuetSoloToolkit, ProjectToolkit } from "./tools.ts";
 
 const isAboveCeilingError = Schema.is(OrchestratorRuntimeModeAboveCeilingError);
@@ -649,96 +650,100 @@ const launchThread = (requiresChorus: boolean) =>
   );
 
 const launchDuetSolo = Effect.fn("ProjectMcp.launchDuetSolo")(function* (
-  input: typeof DuetSoloToolkit.tools.duet_solo_launch.parametersSchema.Type,
+  input: typeof DuetSoloToolkit.tools.duet_solo_launch.parametersSchema.Type & {
+    readonly receiptId?: string;
+  },
   modes: McpToolAccess.StartedModes,
 ) {
+  const journal = yield* DuetSoloJournal.DuetSoloJournal;
   const context = yield* readCaller();
-  const client = context.scope.client;
-  const sender = client?.senderThread;
-  if (client?.linked !== true || client.senderCaptainKind !== "duet" || sender === undefined) {
-    return yield* new OrchestratorMcpFailure({
-      code: "capability_denied",
-      message: "This tool belongs to the active primary thread of a linked Duet.",
-    });
-  }
-  const { repositoryKey, isolation, repositories, clientRequestId, ...args } = input;
-  const commandId = yield* launchCommandId(
-    `duet-solo:${encodeURIComponent(sender.environmentId)}:${encodeURIComponent(sender.threadId)}`,
+  const { clientRequestId, receiptId, ...launchArgs } = input;
+  return yield* journal.receive(
+    context.scope,
     clientRequestId,
-  );
-  const previous = yield* context.threads
-    .getThreadShell(ThreadId.make(commandId))
-    .pipe(Effect.mapError(unavailable));
-  if (previous !== null) {
-    yield* assertSameLink(context, previous);
-    yield* assertTargetWithinLimits(context.limits, previous);
-    if (previous.deletedAt !== null) {
-      return yield* new OrchestratorMcpFailure({
-        code: "thread_not_found",
-        message: "The Solo accepted for this request was deleted.",
-      });
-    }
-  }
-  const projectId =
-    previous?.projectId ??
-    (yield* Effect.gen(function* () {
-      const resolver = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
-      const path = yield* Path.Path;
-      const projects = yield* Project.ProjectService;
-      const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
-      const listed = yield* projects.listShells().pipe(Effect.mapError(unavailable));
-      const matches = yield* Effect.filter(
-        listed,
-        (project) =>
-          soloRepositoryKey(project.workspaceRoot, resolver, path).pipe(
-            Effect.map((key) => key === repositoryKey),
-          ),
-        { concurrency: 4 },
-      );
-      if (matches.length !== 1 || (yield* folders.isScratchProject(matches[0]!.id))) {
-        return yield* new OrchestratorMcpFailure({
-          code: "invalid_request",
-          message:
-            matches.length > 1
-              ? `Several projects on the linked machine match ${repositoryKey}. Register only one counterpart for this repository.`
-              : `No registered Git project on the linked machine matches ${repositoryKey}. Register its checkout and verify both Git remotes.`,
-        });
-      }
-      return matches[0]!.id;
-    }));
-  if (repositories !== undefined && isolation !== "worktree") {
-    return yield* new OrchestratorMcpFailure({
-      code: "invalid_request",
-      message: 'Repositories apply only with isolation "worktree". No Solo was created.',
-    });
-  }
-  const duetAdapters =
-    previous === null
-      ? yield* ProviderAdapterRegistry.ProviderAdapterRegistryV2.pipe(
-          Effect.flatMap((registry) => registry.list()),
-        )
-      : [];
-  return yield* performLaunch(
-    { duetAdapters },
-    {
-      ...args,
-      clientRequestId,
-      projectId,
-      delegatedFrom: sender,
-      workspaceStrategy:
-        isolation === "worktree"
-          ? {
-              type: "worktree",
-              baseRef: "HEAD",
-              startFromOrigin: false,
-              ...(repositories === undefined
-                ? {}
-                : { repositories: repositories.map((path) => ({ path })) }),
-            }
-          : { type: "root" },
-    },
-    modes,
-    commandId,
+    receiptId,
+    launchArgs,
+    (commandId, sender, accepted) =>
+      Effect.gen(function* () {
+        const previous = yield* context.threads
+          .getThreadShell(ThreadId.make(commandId))
+          .pipe(Effect.mapError(unavailable));
+        if (previous !== null) {
+          yield* assertSameLink(context, previous);
+          yield* assertTargetWithinLimits(context.limits, previous);
+        }
+        if (accepted !== null) {
+          if (previous === null || previous.deletedAt !== null) {
+            return yield* new OrchestratorMcpFailure({
+              code: "thread_not_found",
+              message: "The Solo accepted for this request was deleted.",
+            });
+          }
+          return {
+            ...accepted,
+            link: McpInvocationContext.threadLinkFor(context.scope, previous.id, previous.title),
+          };
+        }
+        if (previous !== null) {
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message: "This Solo predates argument verification. Open its existing thread.",
+          });
+        }
+        const { repositoryKey, isolation, repositories, ...args } = launchArgs;
+        if (repositories !== undefined && isolation !== "worktree") {
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message: 'Repositories apply only with isolation "worktree". No Solo was created.',
+          });
+        }
+        const resolver = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
+        const path = yield* Path.Path;
+        const projects = yield* Project.ProjectService;
+        const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
+        const listed = yield* projects.listShells().pipe(Effect.mapError(unavailable));
+        const matches = yield* Effect.filter(
+          listed,
+          (project) =>
+            soloRepositoryKey(project.workspaceRoot, resolver, path).pipe(
+              Effect.map((key) => key === repositoryKey),
+            ),
+          { concurrency: 4 },
+        );
+        const project = matches.length === 1 ? matches[0] : undefined;
+        if (project === undefined || (yield* folders.isScratchProject(project.id))) {
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message:
+              matches.length > 1
+                ? `Several projects on the linked machine match ${repositoryKey}. Register only one counterpart for this repository.`
+                : `No registered Git project on the linked machine matches ${repositoryKey}. Register its checkout and verify both Git remotes.`,
+          });
+        }
+        const adapters = yield* ProviderAdapterRegistry.ProviderAdapterRegistryV2;
+        return yield* performLaunch(
+          { duetAdapters: yield* adapters.list() },
+          {
+            ...args,
+            clientRequestId,
+            projectId: project.id,
+            delegatedFrom: sender,
+            workspaceStrategy:
+              isolation === "worktree"
+                ? {
+                    type: "worktree",
+                    baseRef: "HEAD",
+                    startFromOrigin: false,
+                    ...(repositories === undefined
+                      ? {}
+                      : { repositories: repositories.map((path) => ({ path })) }),
+                  }
+                : { type: "root" },
+          },
+          modes,
+          commandId,
+        );
+      }),
   );
 });
 
@@ -747,6 +752,19 @@ export const layerDuetSolo = McpToolAccess.toLayer(DuetSoloToolkit, {
     (input: typeof DuetSoloToolkit.tools.duet_solo_launch.parametersSchema.Type) => input,
     launchDuetSolo,
     "stamped",
+  ),
+  duet_solo_launch_durable: McpToolAccess.startsThreads(
+    (input: typeof DuetSoloToolkit.tools.duet_solo_launch_durable.parametersSchema.Type) => input,
+    launchDuetSolo,
+    "stamped",
+  ),
+  duet_solo_receipt: McpToolAccess.reads(
+    (input: typeof DuetSoloToolkit.tools.duet_solo_receipt.parametersSchema.Type) =>
+      Effect.gen(function* () {
+        const scope = yield* McpInvocationContext.McpInvocationContext;
+        const journal = yield* DuetSoloJournal.DuetSoloJournal;
+        return yield* journal.readReceipt(scope, input);
+      }),
   ),
 });
 

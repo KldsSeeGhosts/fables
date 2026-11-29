@@ -34,6 +34,7 @@ import { projectStoredEventForWire } from "@t3tools/shared/wireProjection";
 import { makeRunOutcomeRecorder, type RunOutcome } from "./RunMetrics.ts";
 
 import { ScratchLaunchDispatch, commitScratchLaunch } from "../captains/scratchLineageProtocol.ts";
+import { DuetSoloAcceptance, commitDuetSolo } from "../peer/duetSoloProtocol.ts";
 import { ChorusRouteDispatch, commitChorusRoute } from "../captains/CaptainStore.ts";
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
@@ -876,6 +877,12 @@ const layerBase: Layer.Layer<
           const scratch = yield* Effect.serviceOption(ScratchLaunchDispatch);
           if (Option.isSome(scratch) && scratch.value.commandId === input.commandId) {
             yield* commitScratchLaunch(scratch.value, normalized, input.acceptedAt).pipe(
+              Effect.provideService(SqlClient.SqlClient, sql),
+            );
+          }
+          const solo = yield* Effect.serviceOption(DuetSoloAcceptance);
+          if (Option.isSome(solo) && solo.value.commandId === input.commandId) {
+            yield* commitDuetSolo(input.commandId, normalized).pipe(
               Effect.provideService(SqlClient.SqlClient, sql),
             );
           }

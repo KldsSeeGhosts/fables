@@ -101,6 +101,7 @@ import * as PeerForwarding from "./peer/PeerForwarding.ts";
 import * as RemoteDelegation from "./peer/RemoteDelegation.ts";
 import * as RemoteChorusRoutes from "./captains/remoteChorusRoutes.ts";
 import * as ScratchLineage from "./captains/ScratchLineage.ts";
+import * as DuetSoloJournal from "./peer/DuetSoloJournal.ts";
 import * as PeerClientPairing from "./peer/PeerClientPairing.ts";
 import * as PeerClientPairingHttp from "./peer/http.ts";
 import * as PeerLinkRequests from "./peer/PeerLinkRequests.ts";
@@ -964,6 +965,7 @@ const layerMakeRoutes = Layer.mergeAll(
   Layer.provide(
     Layer.mergeAll(PeerForwarding.layer, PeerThreadRelay.layer, PeerClientPairing.layer).pipe(
       Layer.provideMerge(ScratchLineage.layer),
+      Layer.provideMerge(DuetSoloJournal.layer),
       Layer.provideMerge(PeerMcpClient.layer),
       Layer.provideMerge(PeerLinks.layer),
     ),

@@ -49,6 +49,16 @@ import {
   ThreadLaunchResult,
 } from "../../../captains/scratchLineageProtocol.ts";
 
+import * as DuetSoloJournal from "../../../peer/DuetSoloJournal.ts";
+import {
+  DuetSoloReceiptId,
+  DuetSoloReceiptInput,
+  DuetSoloReceiptResult,
+  duetSoloReceiptTool,
+  durableDuetSoloTool,
+  legacyDuetSoloTool,
+} from "../../../peer/duetSoloProtocol.ts";
+
 const shared = {
   success: Project,
   failure: OrchestratorMcpFailure,
@@ -205,18 +215,21 @@ const ChorusSoloLaunchTool = Tool.make("chorus_solo_launch", {
   .annotate(McpInvocationContext.ListedWhen, () => false);
 
 const scratchFields = threadLaunchOptions.parameters.fields;
-const DuetSoloLaunchTool = Tool.make("duet_solo_launch", {
+export const DuetSoloLaunchArguments = Schema.Struct({
+  repositoryKey: TrimmedNonEmptyString,
+  title: scratchFields.title,
+  modelSelection: ModelSelection,
+  runtimeMode: scratchFields.runtimeMode,
+  interactionMode: scratchFields.interactionMode,
+  message: Schema.String.check(Schema.isMaxLength(120000)),
+  isolation: OrchestratorMcpDelegateTaskInput.fields.isolation,
+  repositories: OrchestratorMcpDelegateTaskInput.fields.repositories,
+});
+const duetSoloLaunchOptions = {
   ...threadLaunchOptions,
   description: "Launch a scoped Duet's Solo in its verified linked project.",
   parameters: Schema.Struct({
-    repositoryKey: TrimmedNonEmptyString,
-    title: scratchFields.title,
-    modelSelection: ModelSelection,
-    runtimeMode: scratchFields.runtimeMode,
-    interactionMode: scratchFields.interactionMode,
-    message: Schema.String.check(Schema.isMaxLength(120000)),
-    isolation: OrchestratorMcpDelegateTaskInput.fields.isolation,
-    repositories: OrchestratorMcpDelegateTaskInput.fields.repositories,
+    ...DuetSoloLaunchArguments.fields,
     clientRequestId: OrchestratorMcpClientRequestId,
   }),
   dependencies: [
@@ -224,10 +237,32 @@ const DuetSoloLaunchTool = Tool.make("duet_solo_launch", {
     RepositoryIdentityResolver.RepositoryIdentityResolver,
     ProviderAdapterRegistry.ProviderAdapterRegistryV2,
     Path.Path,
+    DuetSoloJournal.DuetSoloJournal,
   ],
+};
+const DuetSoloLaunchTool = Tool.make(legacyDuetSoloTool, duetSoloLaunchOptions)
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpInvocationContext.ListedWhen, () => false);
+const DurableDuetSoloLaunchTool = Tool.make(durableDuetSoloTool, {
+  ...duetSoloLaunchOptions,
+  parameters: Schema.Struct({
+    ...duetSoloLaunchOptions.parameters.fields,
+    receiptId: DuetSoloReceiptId,
+  }),
 })
   .annotate(Tool.Destructive, true)
   .annotate(Tool.OpenWorld, true)
+  .annotate(McpInvocationContext.ListedWhen, () => false);
+const DuetSoloReceiptTool = Tool.make(duetSoloReceiptTool, {
+  ...shared,
+  description: "Read acceptance for a linked Duet's Solo launch.",
+  parameters: DuetSoloReceiptInput,
+  success: DuetSoloReceiptResult,
+  dependencies: [McpInvocationContext.McpInvocationContext, DuetSoloJournal.DuetSoloJournal],
+})
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
   .annotate(McpInvocationContext.ListedWhen, () => false);
 
 const ScratchLaunchTool = Tool.make(launchTool, {
@@ -273,4 +308,8 @@ export const ProjectToolkit = Toolkit.make(
   ProjectCloneTool,
 );
 
-export const DuetSoloToolkit = Toolkit.make(DuetSoloLaunchTool);
+export const DuetSoloToolkit = Toolkit.make(
+  DuetSoloLaunchTool,
+  DurableDuetSoloLaunchTool,
+  DuetSoloReceiptTool,
+);

@@ -1,3 +1,4 @@
+import { durableDuetSoloTool, legacyDuetSoloTool } from "./duetSoloProtocol.ts";
 import {
   type EnvironmentId,
   isCaptainThreadId,
@@ -95,6 +96,17 @@ const isRuntimeMode = Schema.is(RuntimeMode);
 const linkStorageFailure = (error: PeerLinkError) =>
   new OrchestratorMcpFailure({ code: "orchestration_error", message: error.message });
 
+// All callers on a peer link share its session. Hash each caller's namespace into its key.
+export const scopedRequestId = (
+  crypto: Digest.Digest["Service"],
+  namespace: string,
+  clientRequestId: string,
+) =>
+  crypto.digest(Digest.sha256, new TextEncoder().encode(`${namespace}\n${clientRequestId}`)).pipe(
+    Effect.map((digest) => `fwd:${Hex.encode(digest)}`),
+    Effect.orDie,
+  );
+
 /** The linked environment a call names, or nothing when it names this one. */
 export const remoteTarget = (scope: Scope, environmentId: EnvironmentId | undefined) =>
   environmentId === scope.environmentId ? undefined : environmentId;
@@ -138,17 +150,6 @@ const make = Effect.gen(function* () {
     );
 
   /**
-   * Every caller here reaches the peer as the one link session, so a retry
-   * key is scoped to its caller before it leaves: two agents here reusing a
-   * key never collide there, and one agent retrying gets its first result.
-   */
-  const scopedRequestId = (namespace: string, clientRequestId: string) =>
-    crypto.digest(Digest.sha256, new TextEncoder().encode(`${namespace}\n${clientRequestId}`)).pipe(
-      Effect.map((digest) => `fwd:${Hex.encode(digest)}`),
-      Effect.orDie,
-    );
-
-  /**
    * The linked environment refuses a mode above the link's access too, but as
    * "broader than parent mode", which misleads when the parent here is broader.
    * A read-only link refuses the launch there with its own capability error,
@@ -182,7 +183,7 @@ const make = Effect.gen(function* () {
     const prepared = yield* Effect.gen(function* () {
       const { caller, limits: callerLimits } = yield* forwardingCaller(scope);
       const chorus = McpInvocationContext.chorusOnly(scope);
-      const duetSolo = toolName === "duet_solo_launch";
+      const duetSolo = toolName === durableDuetSoloTool || toolName === legacyDuetSoloTool;
       const limits = duetSolo
         ? {
             ...callerLimits,
@@ -257,8 +258,10 @@ const make = Effect.gen(function* () {
           activeRunId: caller?.activeRunId ?? null,
         };
       }
-      if (typeof args.clientRequestId === "string") {
+      // The durable Solo journal already scopes this key so its receipt can use the same key.
+      if (toolName !== durableDuetSoloTool && typeof args.clientRequestId === "string") {
         args.clientRequestId = yield* scopedRequestId(
+          crypto,
           duetSolo && captainThread !== undefined ? captainThread : scope.requestNamespace,
           args.clientRequestId,
         );

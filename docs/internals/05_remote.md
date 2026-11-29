@@ -68,10 +68,14 @@ side lists and revokes it in Sharing & access like any other session, and owns i
   identities from registered Git roots and match by the fork's origin when it differs from upstream.
   Only a linked Duet attestation can use the scoped Solo launch tool. The receiver picks the unique
   matching project and keeps its usual mode, provider and worktree checks. The sender stores the
-  accepted thread as a remote delegated task. Conversation rollover keeps that record under the
-  original conversation. Retry an unconfirmed launch with the same `clientRequestId` from that
-  conversation. A relink that fences the new session away from the accepted thread refuses the
-  replay. Older receivers require an upgrade before they can accept this launch.
+  accepted thread as a remote delegated task. The source saves the launch intent and the receiver
+  commits an argument-bound receipt with the thread and initial run. After an uncertain reply,
+  the source can read this receipt through a replacement link, including a read-only grant.
+  Recovery records the task under the original conversation and run, even after rollover.
+  Keep the same `clientRequestId` and launch arguments when checking an uncertain launch.
+  Upgrade the receiver before using this durable launch path. Older senders can still use the
+  original launch request on upgraded receivers. Launches accepted before receipt verification
+  cannot be replayed with verified arguments.
 - **Linked Scratch acceptance records the exact initiating Duet or Chorus conversation.**
   The source saves the launch intent before forwarding. The destination verifies the linked
   Captain attestation and commits its receipt with the thread and initial run. The source

@@ -47,6 +47,12 @@ import { McpSchema, McpServer } from "effect/ai";
 import { layer as layerIds } from "@t3tools/provider-core/server/IdAllocator";
 
 import * as CaptainStore from "../captains/CaptainStore.ts";
+import * as DuetSoloJournal from "./DuetSoloJournal.ts";
+import {
+  DuetSoloReceiptResult,
+  duetSoloReceiptTool,
+  durableDuetSoloTool,
+} from "./duetSoloProtocol.ts";
 import { DuetSoloToolkit, ProjectToolkit } from "../mcp/toolkits/project/tools.ts";
 import * as PeerMcpClient from "./PeerMcpClient.ts";
 import * as ServerConfig from "../config.ts";
@@ -834,6 +840,7 @@ const makeLaptop = (
             ),
           ),
           Layer.provideMerge(PeerForwarding.layer),
+          Layer.provide(DuetSoloJournal.layer.pipe(Layer.provide(layerDatabase))),
           Layer.provide(
             Layer.mock(ProjectService.ProjectService)({
               // A cold enrichment cache: the project itself reports no identity yet.
@@ -1178,7 +1185,9 @@ const serveSoloBox = Effect.gen(function* () {
     threads,
     database,
   );
-  const services = yield* Layer.build(ThreadLaunch.layer.pipe(Layer.provideMerge(layerServices)));
+  const services = yield* Layer.build(
+    Layer.merge(ThreadLaunch.layer, DuetSoloJournal.layer).pipe(Layer.provideMerge(layerServices)),
+  );
   const peer = yield* servePeer(
     box,
     Layer.merge(
@@ -1216,6 +1225,18 @@ const serveSoloBox = Effect.gen(function* () {
         .pipe(Effect.map((result) => result.stdout.trim())),
   };
 }).pipe(Effect.provide(layerSoloGit));
+
+const awaitSoloWorktree = (destination: Effect.Success<typeof serveSoloBox>, threadId: ThreadId) =>
+  destination.threads.streamStoredEventsFrom({ threadId }).pipe(
+    Stream.filter(
+      (stored) =>
+        stored.event.type === "run.updated" &&
+        (stored.commandId?.endsWith(":release") === true ||
+          stored.event.payload.status === "failed"),
+    ),
+    Stream.runHead,
+    Effect.andThen(destination.threads.getThreadProjection(threadId)),
+  );
 
 type TestLaptop = Effect.Success<ReturnType<typeof makeLaptop>>;
 const makeSoloLaptop = Effect.fnUntraced(function* (
@@ -1267,51 +1288,180 @@ const soloFailure = (result: McpSchema.CallToolResult) => {
 };
 
 it.live(
-  "records one scoped Duet Solo from the linked project's HEAD after accepted replies are lost",
+  "reconciles both lost scoped Solo replies after restart and rollover over a read-only relink",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
         const destination = yield* serveSoloBox;
-        const replies = yield* Ref.make(0);
-        const { source, profile } = yield* makeSoloLaptop((peer) => ({
+        const database = yield* Layer.build(SqlitePersistence.layerMemory);
+        const offers = yield* SubscriptionRef.make<
+          ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        >([]);
+        const linking = yield* Layer.build(layerLinkingEnvironment(laptop));
+        const peer = Context.get(linking, PeerMcpClient.PeerMcpClient);
+        const launches = yield* Ref.make<ReadonlyArray<Record<string, unknown>>>([]);
+        const attempted = yield* Ref.make<ReadonlyArray<string>>([]);
+        const sql = Context.get(database, SqlClient.SqlClient);
+        const tracked = Context.add(linking, PeerMcpClient.PeerMcpClient, {
           call: (input) =>
-            input.tool !== "duet_solo_launch"
-              ? peer.call(input)
-              : peer.call(input).pipe(
-                  Effect.tap(() =>
-                    Effect.gen(function* () {
-                      if ((yield* Ref.updateAndGet(replies, (count) => count + 1)) > 2) return;
-                      return yield* new OrchestratorMcpFailure({
-                        code: "orchestration_error",
-                        message: "Lost the reply after the linked machine accepted the launch.",
-                      });
-                    }),
-                  ),
-                ),
-        }));
-        yield* linkTo(source.links, destination.peer, "auto");
-        const limitedScope = { ...duetScope, runtimeModeCeiling: "auto-accept-edits" as const };
-        const lost = yield* scopedSolo(source, {}, limitedScope);
-        expect(soloFailure(lost)).toMatchObject({
-          message: expect.stringContaining("linked-solo"),
+            Ref.update(attempted, (seen) => [...seen, input.tool]).pipe(
+              Effect.andThen(
+                input.tool === durableDuetSoloTool
+                  ? sql`SELECT status FROM duet_solo_launch_intents`.pipe(
+                      Effect.orDie,
+                      Effect.tap((rows) =>
+                        Effect.sync(() => expect(rows).toEqual([{ status: "pending" }])),
+                      ),
+                    )
+                  : Effect.void,
+              ),
+              Effect.andThen(peer.call(input)),
+              Effect.tap(() =>
+                input.tool === durableDuetSoloTool
+                  ? Ref.update(launches, (seen) => [...seen, input.arguments]).pipe(
+                      Effect.andThen(
+                        Effect.fail(
+                          new OrchestratorMcpFailure({
+                            code: "orchestration_error",
+                            message: "Lost the reply after the linked machine accepted the launch.",
+                          }),
+                        ),
+                      ),
+                    )
+                  : Effect.void,
+              ),
+            ),
         });
-        expect(yield* Ref.get(replies), JSON.stringify(lost.content)).toBe(2);
-        expect(
-          (yield* source.threads.getThreadRecords(duetThread, ["subagents"])).subagents,
-        ).toEqual([]);
-
-        const accepted = yield* scopedSolo(
-          source,
-          {},
-          {
-            ...limitedScope,
-            requestNamespace: "provider-session:resumed-duet",
-          },
+        const limited = { ...duetScope, runtimeModeCeiling: "auto-accept-edits" as const };
+        const { profile, lookup } = yield* Effect.scoped(
+          Effect.gen(function* () {
+            const before = yield* makeLaptop(database, offers, tracked);
+            const profile = yield* seedScopedDuet(before);
+            yield* linkTo(before.links, destination.peer, "auto");
+            const lost = yield* scopedSolo(before, {}, limited);
+            expect(soloFailure(lost)).toMatchObject({
+              message: expect.stringContaining("linked-solo"),
+            });
+            const sent = yield* Ref.get(launches);
+            expect(sent).toHaveLength(2);
+            expect(sent[1]).toEqual(sent[0]);
+            expect(
+              (yield* before.threads.getThreadRecords(duetThread, ["subagents"])).subagents,
+            ).toEqual([]);
+            const [row] = yield* sql<{ intentJson: string; receiptJson: string | null }>`
+              SELECT intent_json AS intentJson, receipt_json AS receiptJson
+              FROM duet_solo_launch_intents
+            `;
+            expect(row?.receiptJson).toBeNull();
+            const { lookup } = JSON.parse(row!.intentJson);
+            const run = (yield* before.threads.getThreadRecords(duetThread, ["runs"])).runs[0]!;
+            const now = yield* DateTime.now;
+            yield* before.sink.write({
+              events: [
+                {
+                  id: EventId.make("event:ended-duet-solo-parent"),
+                  type: "run.updated",
+                  threadId: duetThread,
+                  runId: parentRunId,
+                  occurredAt: now,
+                  payload: { ...run, status: "completed", completedAt: now },
+                },
+              ],
+            });
+            return { profile, lookup };
+          }),
         );
-        expect(accepted.isError, JSON.stringify(accepted.content)).toBe(false);
-        const { subagents } = yield* source.threads.getThreadRecords(duetThread, ["subagents"]);
+
+        const after = yield* makeLaptop(database, offers, tracked);
+        const newConversation = ThreadId.make("captain:source-duet:1");
+        yield* after.orchestrator.dispatch({
+          type: "thread.create",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make("command:rolled-solo-duet"),
+          threadId: newConversation,
+          projectId: laptopProject,
+          title: "New Duet conversation",
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+        });
+        const rolled = yield* after.captains.save({
+          ...profile,
+          primaryThreadId: newConversation,
+          earlierThreadIds: [duetThread],
+          earlierThreadEndReasons: ["manual"],
+        });
+        yield* linkTo(after.links, destination.peer, "read-only");
+        const check = {
+          environmentId: box.environmentId,
+          tool: duetSoloReceiptTool,
+          arguments: lookup,
+          limits: { runtimeMode: "approval-required", interactionMode: "default" } as const,
+          success: DuetSoloReceiptResult,
+        };
+        const sender = {
+          environmentId: laptop.environmentId,
+          threadId: duetThread,
+          title: "Laptop parent",
+        };
+        expect((yield* peer.call(check).pipe(Effect.flip)).code).toBe("capability_denied");
+        expect(
+          (yield* peer
+            .call({
+              ...check,
+              sender,
+              senderCaptainKind: "chorus",
+            })
+            .pipe(Effect.flip)).code,
+        ).toBe("capability_denied");
+        for (const claimant of [
+          { ...sender, threadId: newConversation },
+          { ...sender, environmentId: box.environmentId },
+        ]) {
+          const attempt = yield* peer
+            .call({
+              ...check,
+              sender: claimant,
+              senderCaptainKind: "duet",
+            })
+            .pipe(Effect.result);
+          expect(attempt._tag === "Failure" ? attempt.failure.code : attempt.success.receipt).toBe(
+            claimant.environmentId === box.environmentId ? "capability_denied" : null,
+          );
+        }
+        expect(
+          yield* peer.call({
+            ...check,
+            sender,
+            senderCaptainKind: "duet",
+            arguments: { ...lookup, fingerprint: "0".repeat(64) },
+          }),
+        ).toEqual({ receipt: null });
+        expect(
+          yield* peer.call({
+            ...check,
+            sender,
+            senderCaptainKind: "duet",
+            arguments: { ...lookup, receiptId: "00000000-0000-4000-a000-000000000000" },
+          }),
+        ).toEqual({ receipt: null });
+
+        yield* after.remote.start();
+        const recovered = yield* after.threads
+          .streamStoredEventsFrom({ threadId: duetThread })
+          .pipe(
+            Stream.filter((stored) => stored.event.type === "subagent.updated"),
+            Stream.runHead,
+          );
+        expect(Option.isSome(recovered)).toBe(true);
+        expect(yield* after.captains.findByConversation(duetThread)).toEqual(rolled);
+        const { subagents } = yield* after.threads.getThreadRecords(duetThread, ["subagents"]);
         expect(subagents).toHaveLength(1);
         const solo = subagents[0]!;
+        const child = solo.remoteChild!;
         expect(solo).toMatchObject({
           threadId: duetThread,
           runId: parentRunId,
@@ -1319,33 +1469,22 @@ it.live(
           childThreadId: null,
           remoteChild: { environmentId: box.environmentId, projectId: boxProject, label: "Box" },
         });
-        const child = solo.remoteChild!;
-        const retry = yield* scopedSolo(source);
-        expect(retry.structuredContent).toMatchObject({
-          taskId: solo.id,
-          remoteChild: { threadId: child.threadId },
-        });
-        expect(yield* Ref.get(replies)).toBe(3);
+        expect(
+          (yield* after.threads.getThreadRecords(newConversation, ["subagents"])).subagents,
+        ).toEqual([]);
+        expect(yield* Ref.get(attempted)).toContain(duetSoloReceiptTool);
+        expect(
+          (yield* Ref.get(attempted)).filter((tool) => tool === durableDuetSoloTool),
+        ).toHaveLength(2);
+        const stale = yield* scopedSolo(after, { clientRequestId: "stale-conversation" });
+        expect(soloFailure(stale)).toMatchObject({ code: "parent_not_active" });
 
-        yield* destination.threads.streamStoredEventsFrom({ threadId: child.threadId }).pipe(
-          Stream.filter(
-            (stored) =>
-              stored.event.type === "run.updated" &&
-              (stored.commandId?.endsWith(":release") === true ||
-                stored.event.payload.status === "failed"),
-          ),
-          Stream.runHead,
-        );
-        const remote = yield* destination.threads.getThreadProjection(child.threadId);
+        const remote = yield* awaitSoloWorktree(destination, child.threadId);
         expect(remote.thread).toMatchObject({
           projectId: boxProject,
           runtimeMode: "auto-accept-edits",
           linkOrigin: { access: "auto" },
-          delegatedFrom: {
-            environmentId: laptop.environmentId,
-            threadId: duetThread,
-            title: "Laptop parent",
-          },
+          delegatedFrom: sender,
         });
         expect(solo.prompt).toContain("Rules for Solos from Duet Source Duet");
         expect(remote.thread.worktreePath).not.toBeNull();
@@ -1357,45 +1496,223 @@ it.live(
         expect(
           yield* destination.sql`SELECT thread_id AS id FROM orchestration_v2_projection_threads`,
         ).toEqual([{ id: child.threadId }]);
-
-        const rolled = yield* source.captains.save({
-          ...profile,
-          primaryThreadId: ThreadId.make("captain:source-duet:1"),
-          earlierThreadIds: [duetThread],
-          earlierThreadEndReasons: ["manual"],
-        });
-        expect(yield* source.captains.findByConversation(duetThread)).toEqual(rolled);
-        const lineage = (yield* Effect.forEach(rolled.earlierThreadIds, (threadId) =>
-          source.threads.getThreadRecords(threadId, ["subagents"]),
-        )).flatMap(({ subagents }) => subagents);
-        expect(lineage.map(({ id, remoteChild }) => ({ id, remoteChild }))).toEqual([
-          { id: solo.id, remoteChild: child },
-        ]);
-        const stale = yield* scopedSolo(source, { clientRequestId: "stale-conversation" });
-        expect(soloFailure(stale)).toMatchObject({ code: "parent_not_active" });
-
-        const childRun = remote.runs.find((run) => run.id === child.runId);
-        expect(childRun).toBeDefined();
-        const now = yield* DateTime.now;
-        yield* destination.sink.write({
-          events: [
-            {
-              id: EventId.make("event:complete-scoped-solo"),
-              type: "run.updated",
-              threadId: child.threadId,
-              runId: childRun!.id,
-              occurredAt: now,
-              payload: { ...childRun!, status: "completed", completedAt: now },
-            },
-          ],
-        });
-        expect(yield* taskResult(source, solo.id, duetThread)).toMatchObject({
-          threadId: duetThread,
-          status: "completed",
-          remoteChild: child,
-        });
       }),
     ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.live("binds the scoped Solo key to its original source and receiver payload", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const destination = yield* serveSoloBox;
+      const calls = yield* Ref.make<ReadonlyArray<Record<string, unknown>>>([]);
+      const { source, peer, profile } = yield* makeSoloLaptop((peer) => ({
+        call: (input) =>
+          (input.tool === durableDuetSoloTool
+            ? Ref.update(calls, (seen) => [...seen, input.arguments])
+            : Effect.void
+          ).pipe(Effect.andThen(peer.call(input))),
+      }));
+      const alternateProject = ProjectId.make("project:alternate-scope");
+      yield* source.captains.save({
+        ...profile,
+        scopedProjectIds: [duetProject, alternateProject],
+      });
+      yield* linkTo(source.links, destination.peer, "auto");
+      const accepted = yield* scopedSolo(source);
+      expect(accepted.isError, JSON.stringify(accepted.content)).toBe(false);
+      for (const changed of [
+        { task: "Different task" },
+        { title: "Different title" },
+        { isolation: "shared" },
+        { repositories: ["/different-repository"] },
+        { runtimeMode: "approval-required" },
+        {
+          target: {
+            environmentId: box.environmentId,
+            projectId: alternateProject,
+            providerInstanceId: boxClaude.instanceId,
+            model: "claude-sonnet-4-6",
+          },
+        },
+        { target: { environmentId: laptop.environmentId + "-other", projectId: duetProject } },
+      ]) {
+        const retry = yield* scopedSolo(source, changed);
+        expect(soloFailure(retry)).toMatchObject({ code: "invalid_request" });
+      }
+      const retry = yield* scopedSolo(
+        source,
+        {},
+        {
+          ...duetScope,
+          requestNamespace: "provider-session:resumed-duet",
+        },
+      );
+      expect(retry.structuredContent).toMatchObject({
+        taskId: (accepted.structuredContent as { taskId: string }).taskId,
+      });
+      const sent = yield* Ref.get(calls);
+      expect(sent).toHaveLength(1);
+      const launch = {
+        environmentId: box.environmentId,
+        tool: durableDuetSoloTool,
+        sender: {
+          environmentId: laptop.environmentId,
+          threadId: duetThread,
+          title: "Laptop parent",
+        },
+        senderCaptainKind: "duet" as const,
+        limits: { runtimeMode: "auto", interactionMode: "default" } as const,
+        success: DuetSoloToolkit.tools.duet_solo_launch_durable.successSchema,
+      };
+      for (const changed of [
+        { message: "Different prompt" },
+        { title: "Different title" },
+        { repositoryKey: "github.com/acme/other-fork" },
+        { isolation: "shared" },
+        { modelSelection: { instanceId: boxClaude.instanceId, model: "different-model" } },
+      ]) {
+        const refused = yield* peer
+          .call({
+            ...launch,
+            arguments: { ...sent[0], ...changed },
+          })
+          .pipe(Effect.flip);
+        expect(refused).toMatchObject({
+          code: "invalid_request",
+          message: expect.stringContaining("original"),
+        });
+      }
+      const reordered = Object.fromEntries(Object.entries(sent[0]!).reverse());
+      expect((yield* peer.call({ ...launch, arguments: reordered })).threadId).toBe(
+        (accepted.structuredContent as { remoteChild: { threadId: string } }).remoteChild.threadId,
+      );
+      const { taskId, remoteChild } = accepted.structuredContent as {
+        taskId: NodeId;
+        remoteChild: { threadId: ThreadId };
+      };
+      const remote = yield* awaitSoloWorktree(destination, remoteChild.threadId);
+      const childRun = remote.runs[0]!;
+      const now = yield* DateTime.now;
+      yield* destination.sink.write({
+        events: [
+          {
+            id: EventId.make("event:complete-scoped-solo"),
+            type: "run.updated",
+            threadId: remoteChild.threadId,
+            runId: childRun.id,
+            occurredAt: now,
+            payload: { ...childRun, status: "completed", completedAt: now },
+          },
+        ],
+      });
+      expect(yield* taskResult(source, taskId, duetThread)).toMatchObject({
+        threadId: duetThread,
+        status: "completed",
+        remoteChild: { threadId: remoteChild.threadId },
+      });
+      yield* linkTo(source.links, destination.peer, "read-only");
+      expect((yield* peer.call({ ...launch, arguments: reordered }).pipe(Effect.flip)).code).toBe(
+        "capability_denied",
+      );
+      expect(yield* Ref.get(destination.launchCount)).toBe(1);
+      expect(
+        (yield* source.threads.getThreadRecords(duetThread, ["subagents"])).subagents,
+      ).toHaveLength(1);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.live("a missing Solo receipt only triggers reads on a later retry", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const destination = yield* serveSoloBox;
+      const calls = yield* Ref.make<ReadonlyArray<string>>([]);
+      const { source } = yield* makeSoloLaptop((peer) => ({
+        call: (input) =>
+          Ref.update(calls, (seen) => [...seen, input.tool]).pipe(
+            Effect.andThen(
+              input.tool === durableDuetSoloTool
+                ? Effect.fail(
+                    new OrchestratorMcpFailure({
+                      code: "orchestration_error",
+                      message: "Transport failed before the launch arrived.",
+                    }),
+                  )
+                : peer.call(input),
+            ),
+          ),
+      }));
+      yield* linkTo(source.links, destination.peer, "auto");
+      expect(soloFailure(yield* scopedSolo(source))).toMatchObject({
+        code: "orchestration_error",
+        message: expect.stringContaining("unconfirmed"),
+      });
+      const changed = yield* scopedSolo(source, { task: "Different while pending" });
+      expect(soloFailure(changed)).toMatchObject({ code: "invalid_request" });
+      yield* linkTo(source.links, destination.peer, "read-only");
+      expect(soloFailure(yield* scopedSolo(source))).toMatchObject({
+        code: "orchestration_error",
+        message: expect.stringContaining("unconfirmed"),
+      });
+      expect(yield* Ref.get(calls)).toEqual([
+        durableDuetSoloTool,
+        durableDuetSoloTool,
+        duetSoloReceiptTool,
+      ]);
+      expect(yield* Ref.get(destination.launchCount)).toBe(0);
+      expect(
+        yield* destination.sql`SELECT thread_id FROM orchestration_v2_projection_threads`,
+      ).toEqual([]);
+      expect((yield* source.threads.getThreadRecords(duetThread, ["subagents"])).subagents).toEqual(
+        [],
+      );
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.live("accepts an older source's Solo request on an upgraded receiver", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const destination = yield* serveSoloBox;
+      const { source, peer } = yield* makeSoloLaptop();
+      yield* linkTo(source.links, destination.peer, "auto");
+      const launch = {
+        environmentId: box.environmentId,
+        tool: "duet_solo_launch",
+        arguments: {
+          repositoryKey: "github.com/acme/fables",
+          title: "Legacy Solo",
+          message: "A scoped Solo from an older source.",
+          modelSelection: { instanceId: boxClaude.instanceId, model: "claude-sonnet-4-6" },
+          clientRequestId: "legacy-solo",
+        },
+        sender: {
+          environmentId: laptop.environmentId,
+          threadId: duetThread,
+          title: "Laptop parent",
+        },
+        senderCaptainKind: "duet" as const,
+        limits: { runtimeMode: "auto", interactionMode: "default" } as const,
+        success: DuetSoloToolkit.tools.duet_solo_launch.successSchema,
+      };
+      const accepted = yield* peer.call(launch);
+      expect(accepted.projectId).toBe(boxProject);
+      expect((yield* peer.call(launch)).threadId).toBe(accepted.threadId);
+      const changed = yield* peer
+        .call({
+          ...launch,
+          arguments: { ...launch.arguments, message: "Change the original prompt" },
+        })
+        .pipe(Effect.flip);
+      expect(changed).toMatchObject({
+        code: "invalid_request",
+        message: expect.stringContaining("original"),
+      });
+      expect(
+        yield* destination.sql`SELECT thread_id AS id FROM orchestration_v2_projection_threads`,
+      ).toEqual([{ id: accepted.threadId }]);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
 it.live(
@@ -1406,7 +1723,7 @@ it.live(
         const destination = yield* serveSoloBox;
         const { source, peer } = yield* makeSoloLaptop();
         yield* linkTo(source.links, destination.peer, "read-only");
-        const readOnly = yield* scopedSolo(source);
+        const readOnly = yield* scopedSolo(source, { clientRequestId: "read-only" });
         expect(soloFailure(readOnly)).toMatchObject({
           code: "capability_denied",
           message: expect.stringContaining("read-only"),
@@ -1424,22 +1741,29 @@ it.live(
             message: expect.stringContaining("local project"),
           });
         }
-        const escalation = yield* scopedSolo(source, { runtimeMode: "full-access" });
+        const escalation = yield* scopedSolo(source, {
+          runtimeMode: "full-access",
+          clientRequestId: "escalated",
+        });
         expect(soloFailure(escalation)).toMatchObject({
           code: "runtime_mode_escalation_denied",
         });
         const provider = yield* scopedSolo(source, {
           target: { ...valid, providerInstanceId: ProviderInstanceId.make("missing") },
+          clientRequestId: "unavailable-provider",
         });
         expect(soloFailure(provider)).toMatchObject({ code: "provider_unavailable" });
         yield* Ref.set(destination.registrations, [destination.unrelated]);
-        const missing = yield* scopedSolo(source, { target: valid });
+        const missing = yield* scopedSolo(source, { target: valid, clientRequestId: "missing" });
         expect(soloFailure(missing)).toMatchObject({
           code: "invalid_request",
           message: expect.stringContaining("No registered Git project"),
         });
         yield* Ref.set(destination.registrations, [destination.match, destination.secondMatch]);
-        const ambiguous = yield* scopedSolo(source, { target: valid });
+        const ambiguous = yield* scopedSolo(source, {
+          target: valid,
+          clientRequestId: "ambiguous",
+        });
         expect(soloFailure(ambiguous)).toMatchObject({
           code: "invalid_request",
           message: expect.stringContaining("Several projects"),
@@ -1495,7 +1819,7 @@ it.live(
           code: "invalid_request",
           message: expect.stringContaining("Upgrade the linked machine"),
         });
-        expect(yield* Ref.get(attempted)).toEqual(["duet_solo_launch"]);
+        expect(yield* Ref.get(attempted)).toEqual([durableDuetSoloTool]);
         expect(
           (yield* source.threads.getThreadRecords(duetThread, ["subagents"])).subagents,
         ).toEqual([]);

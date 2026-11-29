@@ -91,17 +91,22 @@ describe("runMigrations", () => {
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
-  it.effect("adds empty Scratch journals after shipped Chorus delivery", () =>
+  it.effect("adds empty Scratch and Solo journals after shipped Chorus delivery", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       yield* runMigrations({ toMigrationInclusive: 130 });
       assert.deepEqual(
-        yield* runMigrations(),
-        migrationManifest.filter(([id]) => id > 130),
+        yield* runMigrations({ toMigrationInclusive: 132 }),
+        migrationManifest.filter(([id]) => id > 130 && id <= 132),
       );
       assert.deepEqual(yield* sql`SELECT * FROM captain_scratch_launches`, []);
       assert.deepEqual(yield* sql`SELECT * FROM captain_scratch_launch_receipts`, []);
-      assert.deepEqual(yield* runMigrations(), []);
+      assert.deepEqual(yield* runMigrations({ toMigrationInclusive: 133 }), [
+        [133, "DuetSoloAcceptance"],
+      ]);
+      assert.deepEqual(yield* sql`SELECT * FROM duet_solo_launch_intents`, []);
+      assert.deepEqual(yield* sql`SELECT * FROM duet_solo_launch_receipts`, []);
+      assert.deepEqual(yield* runMigrations({ toMigrationInclusive: 133 }), []);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 

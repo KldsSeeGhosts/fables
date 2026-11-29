@@ -18,10 +18,11 @@ import {
   type ProviderInstanceId,
   ProviderDriverKind,
   type RunId,
-  type ThreadId,
+  ThreadId,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
+import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -30,6 +31,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as Tool from "effect/ai/Tool";
@@ -38,7 +40,11 @@ import { derive } from "@t3tools/provider-core/server/IdAllocator";
 
 import { captainDelegationProject, soloRepositoryKey } from "../captains/captainDelegation.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
-import { DuetSoloToolkit, ProjectToolkit } from "../mcp/toolkits/project/tools.ts";
+import {
+  DuetSoloLaunchArguments,
+  DuetSoloToolkit,
+  ProjectToolkit,
+} from "../mcp/toolkits/project/tools.ts";
 import {
   providerOptionDescriptors,
   resolveInteractionMode,
@@ -56,7 +62,18 @@ import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolv
 import { forkParked } from "../serverActivation.ts";
 import * as PeerForwarding from "./PeerForwarding.ts";
 import * as PeerLinks from "./PeerLinks.ts";
-import { PeerCallRefusal } from "./PeerMcpClient.ts";
+import * as PeerMcpClient from "./PeerMcpClient.ts";
+import * as DuetSoloJournal from "./DuetSoloJournal.ts";
+import { ThreadLaunchResult } from "../captains/scratchLineageProtocol.ts";
+import {
+  DuetSoloReceiptResult,
+  duetSoloReceiptTool,
+  RecordAcceptedDuetSolo,
+  soloCommandId,
+  soloFingerprint,
+  soloPayloadChanged,
+  soloUnavailable,
+} from "./duetSoloProtocol.ts";
 
 /** How long one follow of a remote task waits on its thread there before checking again. */
 const FOLLOW_WAIT_MS = 10 * 60 * 1_000;
@@ -78,6 +95,7 @@ export const FollowRetrySchedule = Context.Reference<Schedule.Schedule<unknown>>
 );
 
 type ThreadScope = McpInvocationContext.McpThreadInvocationScope;
+const decodeDuetSoloLaunchArguments = Schema.decodeEffect(DuetSoloLaunchArguments);
 
 /** `orchestrator_capabilities` there. Its toolkit imports this module, so it is described here. */
 const RemoteCapabilitiesTool = Tool.make("orchestrator_capabilities", {
@@ -164,6 +182,9 @@ const isFinal = (error: OrchestratorMcpFailure) =>
 const make = Effect.gen(function* () {
   const followRetry = yield* FollowRetrySchedule;
   const forwarding = yield* PeerForwarding.PeerForwarding;
+  const soloJournal = yield* DuetSoloJournal.DuetSoloJournal;
+  const peer = yield* PeerMcpClient.PeerMcpClient;
+  const crypto = yield* Digest.Digest;
   const links = yield* PeerLinks.PeerLinks;
   const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
   const threads = yield* ThreadManagement.ThreadManagementService;
@@ -273,6 +294,107 @@ const make = Effect.gen(function* () {
     return chosen.providerInstanceId;
   });
 
+  const recordSolo = Effect.fn("RemoteDelegation.recordSolo")(function* (
+    commandId: CommandId,
+    intent: DuetSoloJournal.SoloIntent,
+    launched: typeof ThreadLaunchResult.Type,
+  ) {
+    const expected = yield* soloCommandId(crypto, intent.sender, intent.lookup.clientRequestId);
+    if (launched.threadId !== ThreadId.make(expected)) return yield* soloUnavailable;
+    yield* soloJournal.updateIntent(commandId, { receipt: launched });
+    const link = yield* links.get(intent.environmentId).pipe(Effect.orElseSucceed(Option.none));
+    const parentThreadId = intent.sender.threadId;
+    yield* threads
+      .dispatch({
+        type: "delegated_task.remote.request",
+        commandId,
+        parentThreadId,
+        parentRunId: intent.parentRunId,
+        parentNodeId: intent.parentNodeId,
+        task: intent.task,
+        ...(intent.title === undefined ? {} : { title: intent.title }),
+        driver: ProviderDriverKind.make("remote"),
+        modelSelection: launched.modelSelection,
+        remoteChild: {
+          environmentId: intent.environmentId,
+          threadId: launched.threadId,
+          projectId: launched.projectId,
+          label: Option.getOrUndefined(link)?.label ?? intent.environmentId,
+          title: intent.launchTitle,
+          ...(launched.runId === null ? {} : { runId: launched.runId }),
+        },
+        completionWake: intent.completionWake,
+      })
+      .pipe(
+        Effect.provideService(RecordAcceptedDuetSolo, {
+          commandId,
+          environmentId: intent.environmentId,
+        }),
+        Effect.tapError((cause) =>
+          Effect.logWarning("remote-delegation.record-solo-failed", { parentThreadId, cause }),
+        ),
+        Effect.mapError(() => soloUnavailable),
+      );
+    const taskId = derive.delegatedTaskNode({ commandId });
+    yield* followOne(parentThreadId, taskId).pipe(Effect.forkIn(followers));
+    yield* soloJournal.updateIntent(commandId, { status: "recorded" });
+    return { taskId };
+  });
+
+  const reconcileSolo = Effect.fn("RemoteDelegation.reconcileSolo")(function* (
+    commandId: CommandId,
+  ) {
+    const { intent, status, receipt } = yield* soloJournal.getIntent(commandId);
+    if (status === "recorded") return { taskId: derive.delegatedTaskNode({ commandId }) };
+    if (status === "refused") return null;
+    yield* soloJournal.updateIntent(commandId);
+    const accepted =
+      receipt ??
+      ((yield* links.enabled)
+        ? yield* peer
+            .call({
+              environmentId: intent.environmentId,
+              sender: intent.sender,
+              senderCaptainKind: "duet",
+              tool: duetSoloReceiptTool,
+              arguments: intent.lookup,
+              limits: { runtimeMode: "approval-required", interactionMode: "default" },
+              success: DuetSoloReceiptResult,
+            })
+            .pipe(
+              Effect.map(({ receipt }) => receipt),
+              Effect.timeout("5 seconds"),
+              Effect.orElseSucceed(() => null),
+            )
+        : null);
+    return accepted === null ? null : yield* recordSolo(commandId, intent, accepted);
+  });
+
+  const refreshSolos = Effect.fn("RemoteDelegation.refreshSolos")(
+    function* () {
+      const pending = yield* soloJournal.pending;
+      yield* Effect.forEach(
+        pending,
+        ({ commandId }) =>
+          soloJournal
+            .withLock(commandId, reconcileSolo(commandId))
+            .pipe(
+              Effect.catch(() =>
+                Effect.logWarning("Could not reconcile linked Solo.", { commandId }),
+              ),
+            ),
+        { concurrency: 8, discard: true },
+      );
+    },
+    Effect.catch(() => Effect.logWarning("Could not scan for unconfirmed linked Solos.")),
+  );
+
+  const unconfirmedSolo = (key: string) =>
+    new OrchestratorMcpFailure({
+      code: "orchestration_error",
+      message: `The linked Solo's launch is unconfirmed. Retry with the original arguments and clientRequestId ${JSON.stringify(key)} to check its receipt.`,
+    });
+
   const delegate: RemoteDelegation["Service"]["delegate"] = Effect.fn("RemoteDelegation.delegate")(
     function* (scope, input, scopedDuet) {
       const parent = yield* threads.getThreadRecords(scope.thread.threadId, ["runs"]).pipe(
@@ -327,19 +449,37 @@ const make = Effect.gen(function* () {
           ? `command:mcp:${encodeURIComponent(scope.requestNamespace)}:remote-delegate:${encodeURIComponent(key)}`
           : `command:mcp:${encodeURIComponent(scope.thread.threadId)}:duet-solo:${encodeURIComponent(target.environmentId)}:${encodeURIComponent(key)}`,
       );
-      if (duetProjectId !== undefined && input.clientRequestId !== undefined) {
-        const taskId = derive.delegatedTaskNode({ commandId });
-        const { task } = yield* readTask(scope.thread.threadId, taskId).pipe(
-          Effect.mapError(
-            () =>
-              new OrchestratorMcpFailure({
-                code: "orchestration_error",
-                message: "Unable to check for an existing linked Solo.",
-              }),
-          ),
+      const { clientRequestId: _key, timeoutMs: _timeout, ...requested } = input;
+      const fingerprint =
+        duetProjectId === undefined
+          ? undefined
+          : yield* soloFingerprint(crypto, { ...requested, sourceProjectId: duetProjectId });
+      const checkExistingSolo = Effect.fnUntraced(function* () {
+        if (scopedDuet === undefined || fingerprint === undefined) return null;
+        const existing = yield* soloJournal.findIntent(scopedDuet.id, key);
+        if (existing === undefined) return null;
+        if (existing.fingerprint !== fingerprint) return yield* soloPayloadChanged;
+        const { intent } = yield* soloJournal.getIntent(existing.commandId);
+        if (intent.sender.threadId !== scope.thread.threadId) {
+          return yield* new OrchestratorMcpFailure({
+            code: "parent_not_active",
+            message: "This linked Solo belongs to an earlier Duet conversation.",
+          });
+        }
+        if (existing.status === "refused") {
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message: "The linked Solo launch was refused. Use a new clientRequestId to launch it.",
+          });
+        }
+        const recovered = yield* soloJournal.withLock(
+          existing.commandId,
+          reconcileSolo(existing.commandId),
         );
-        if (task !== undefined) return { taskId };
-      }
+        return recovered ?? (yield* unconfirmedSolo(key));
+      });
+      const retry = yield* checkExistingSolo();
+      if (retry !== null) return retry;
       const repositoryKey =
         duetProjectId === undefined
           ? undefined
@@ -431,86 +571,161 @@ const make = Effect.gen(function* () {
         message: task,
         clientRequestId: `delegate:${scope.thread.threadId}:${key}`,
       };
-      const launch =
-        repositoryKey !== undefined && duetProjectId !== undefined
-          ? forwarding.call(
-              { ...scope, duetSoloProjectId: duetProjectId },
-              DuetSoloToolkit.tools.duet_solo_launch,
-              target.environmentId,
-              {
-                ...launchArgs,
-                repositoryKey,
-                ...(input.isolation === undefined ? {} : { isolation: input.isolation }),
-                ...(input.repositories === undefined ? {} : { repositories: input.repositories }),
-              },
-            )
-          : resolveRemoteProject(
-              scope,
-              target.environmentId,
-              parent.thread.projectId,
-              target.projectId,
-            ).pipe(
-              Effect.flatMap((projectId) =>
-                forwarding.call(
-                  scope,
-                  chorusSolo
-                    ? ProjectToolkit.tools.chorus_solo_launch
-                    : ProjectToolkit.tools.t3_thread_launch,
-                  target.environmentId,
-                  {
-                    ...launchArgs,
-                    projectId,
-                    ...(chorusSolo
-                      ? {
-                          workspaceStrategy: {
-                            type: "worktree" as const,
-                            baseRef: "HEAD",
-                            startFromOrigin: false,
-                            ...(input.repositories === undefined
-                              ? {}
-                              : { repositories: input.repositories.map((path) => ({ path })) }),
-                          },
-                        }
-                      : {}),
-                    // The thread there shows it is this thread's subagent, with a way back.
-                    delegatedFrom: {
-                      environmentId: hereId,
-                      threadId: parent.thread.id,
-                      title: parent.thread.title,
-                    },
-                  },
-                ),
-              ),
-            );
-      const launched = yield* duetProjectId === undefined
-        ? launch
-        : launch.pipe(
-            // A lost reply can follow acceptance. Replay once with the exact same request key.
-            Effect.catchIf(
-              (error) => !PeerCallRefusal.is(error) && error.code === "orchestration_error",
-              () =>
-                launch.pipe(
-                  Effect.mapError(
-                    (error) =>
-                      new OrchestratorMcpFailure({
-                        code: error.code,
-                        message: `The linked Solo's launch is unconfirmed. Retry the same delegate_task request with clientRequestId ${JSON.stringify(key)}. ${error.message}`,
-                      }),
-                  ),
-                ),
-            ),
-            Effect.catchIf(
-              (error) => PeerCallRefusal.is(error) && error.reason === "unsupported_tool",
-              () =>
-                Effect.fail(
+      if (
+        scopedDuet !== undefined &&
+        repositoryKey !== undefined &&
+        duetProjectId !== undefined &&
+        fingerprint !== undefined
+      ) {
+        return yield* soloJournal.withLock(
+          `request:${scopedDuet.id}:${key}`,
+          Effect.gen(function* () {
+            const retry = yield* checkExistingSolo();
+            if (retry !== null) return retry;
+            const { task: legacy } = yield* readTask(
+              scope.thread.threadId,
+              derive.delegatedTaskNode({ commandId }),
+            ).pipe(Effect.mapError(() => soloUnavailable));
+            if (legacy !== undefined) {
+              return yield* new OrchestratorMcpFailure({
+                code: "invalid_request",
+                message: "This Solo predates argument verification. Open its existing task.",
+              });
+            }
+            const { clientRequestId, ...resolved } = launchArgs;
+            const args = yield* decodeDuetSoloLaunchArguments({
+              ...resolved,
+              repositoryKey,
+              isolation: input.isolation,
+              repositories: input.repositories,
+            }).pipe(
+              Effect.mapError(
+                () =>
                   new OrchestratorMcpFailure({
                     code: "invalid_request",
-                    message:
-                      "Upgrade the linked machine before delegating a scoped Duet Solo there.",
+                    message: "The linked Solo launch arguments exceed the supported limits.",
                   }),
+              ),
+            );
+            const intent: DuetSoloJournal.SoloIntent = {
+              sender: {
+                environmentId: hereId,
+                threadId: scope.thread.threadId,
+                title: parent.thread.title,
+              },
+              environmentId: target.environmentId,
+              sourceProjectId: duetProjectId,
+              parentRunId: parentRun.id,
+              parentNodeId,
+              task,
+              ...(input.title === undefined ? {} : { title: input.title }),
+              launchTitle: args.title,
+              completionWake: input.mode === "wait" ? "settled_only" : "always",
+              lookup: {
+                clientRequestId: yield* PeerForwarding.scopedRequestId(
+                  crypto,
+                  scope.thread.threadId,
+                  clientRequestId,
                 ),
-            ),
-          );
+                fingerprint: yield* soloFingerprint(crypto, args),
+                receiptId: yield* random.uuidV4(),
+              },
+            };
+            return yield* soloJournal.withLock(
+              commandId,
+              Effect.gen(function* () {
+                yield* soloJournal.saveIntent(scopedDuet.id, key, commandId, fingerprint, intent);
+                const link = yield* links
+                  .get(intent.environmentId)
+                  .pipe(Effect.mapError(() => soloUnavailable));
+                const launch = forwarding
+                  .call(
+                    { ...scope, duetSoloProjectId: duetProjectId },
+                    DuetSoloToolkit.tools.duet_solo_launch_durable,
+                    intent.environmentId,
+                    {
+                      ...args,
+                      clientRequestId: intent.lookup.clientRequestId,
+                      receiptId: intent.lookup.receiptId,
+                    },
+                  )
+                  .pipe(
+                    Effect.timeoutOrElse({
+                      duration: "30 seconds",
+                      orElse: () => Effect.fail(unconfirmedSolo(key)),
+                    }),
+                  );
+                const first = yield* Effect.result(launch);
+                if (first._tag === "Success")
+                  return yield* recordSolo(commandId, intent, first.success);
+                const failure = first.failure;
+                const refusal = PeerMcpClient.PeerCallRefusal.is(failure) ? failure : undefined;
+                if (
+                  refusal?.reason === "before_tool" ||
+                  refusal?.reason === "unsupported_tool" ||
+                  (refusal?.reason === "tool_error" && failure.code !== "orchestration_error")
+                ) {
+                  yield* soloJournal.updateIntent(commandId, { status: "refused" });
+                  if (refusal?.reason === "unsupported_tool")
+                    return yield* new OrchestratorMcpFailure({
+                      code: "invalid_request",
+                      message:
+                        "Upgrade the linked machine before delegating a scoped Duet Solo there.",
+                    });
+                  return yield* failure;
+                }
+                const currentLink = yield* links
+                  .get(intent.environmentId)
+                  .pipe(Effect.orElseSucceed(Option.none));
+                if (
+                  Option.isSome(link) &&
+                  Option.isSome(currentLink) &&
+                  DateTime.Equivalence(link.value.linkedAt, currentLink.value.linkedAt)
+                ) {
+                  const replay = yield* Effect.result(launch);
+                  if (replay._tag === "Success")
+                    return yield* recordSolo(commandId, intent, replay.success);
+                }
+                return yield* unconfirmedSolo(key);
+              }),
+            );
+          }),
+        );
+      }
+      const projectId = yield* resolveRemoteProject(
+        scope,
+        target.environmentId,
+        parent.thread.projectId,
+        target.projectId,
+      );
+      const launched = yield* forwarding.call(
+        scope,
+        chorusSolo
+          ? ProjectToolkit.tools.chorus_solo_launch
+          : ProjectToolkit.tools.t3_thread_launch,
+        target.environmentId,
+        {
+          ...launchArgs,
+          projectId,
+          ...(chorusSolo
+            ? {
+                workspaceStrategy: {
+                  type: "worktree" as const,
+                  baseRef: "HEAD",
+                  startFromOrigin: false,
+                  ...(input.repositories === undefined
+                    ? {}
+                    : { repositories: input.repositories.map((path) => ({ path })) }),
+                },
+              }
+            : {}),
+          delegatedFrom: {
+            environmentId: hereId,
+            threadId: parent.thread.id,
+            title: parent.thread.title,
+          },
+        },
+      );
       const link = yield* links.get(target.environmentId).pipe(
         Effect.map(Option.getOrUndefined),
         Effect.orElseSucceed(() => undefined),
@@ -518,7 +733,7 @@ const make = Effect.gen(function* () {
       const remoteChild: OrchestrationV2RemoteTaskChild = {
         environmentId: target.environmentId,
         threadId: launched.threadId,
-        ...(chorusSolo || duetProjectId !== undefined ? { projectId: launched.projectId } : {}),
+        ...(chorusSolo ? { projectId: launched.projectId } : {}),
         label: link?.label ?? target.environmentId,
         title,
         ...(launched.runId === null ? {} : { runId: launched.runId }),
@@ -1191,6 +1406,10 @@ const make = Effect.gen(function* () {
   const start: RemoteDelegation["Service"]["start"] = () =>
     forkParked(
       Effect.gen(function* () {
+        yield* refreshSolos().pipe(
+          Effect.repeat(Schedule.spaced("5 seconds")),
+          Effect.forkIn(followers),
+        );
         // A finished task's follower has ended, so a Stop here that owes its
         // thread there a stop starts it again. Started before the scan below;
         // a Stop that slips between the two stays owed for the next start.
