@@ -47,6 +47,22 @@ side lists and revokes it in Sharing & access like any other session, and owns i
   predates coverage checks rejects it.
 - **Namespace idempotency keys.** All callers on the linking side share one session on the receiving
   side, so idempotency keys must be hashed with the caller's namespace before forwarding.
+- **Remote Chorus delivery survives conversation and link changes.** The sender saves a random ID
+  under its Chorus profile. An identical unkeyed send reuses an open route and starts a new route
+  after the original finishes. An explicit `clientRequestId` gets the original receipt and rejects
+  changed arguments. The sender retains settled receipts and their keys for 30 days. The receiver
+  commits its receipt with the command and execution intent and retains it with its database receipts.
+- **Confirmation has a time limit.** Background checks only read receipts. The sender checks for
+  acceptance for 15 minutes and tracks confirmed routes for up to 24 hours after sending. After the
+  confirmation window, an unresolved ID continues to prevent duplicate dispatch. `duet_route_status`
+  can list unconfirmed routes or check a receipt by ID, including after rollover or relinking. A
+  send retry still in the confirmation window uses the same ID and checks the active conversation,
+  link and modes. A refusal proves no dispatch only when the receiver has no acceptance receipt and
+  the sender has no earlier uncertain attempt.
+- **Upgrade receivers before senders.** Old senders keep their existing `duet_send` and
+  session-scoped `chorus_route_status` on upgraded receivers. Legacy command IDs are scoped to the
+  link session, so a legacy retry after relinking can dispatch again. A new sender requires the
+  durable peer tool. An older receiver explicitly blocks the send and prompts for an upgrade.
 - **Clients read linked threads as standard thread streams.**
   [`PeerThreadRelay`](../../apps/server/src/peer/PeerThreadRelay.ts) proxies the same stream format
   read-only so there is no second transcript schema to maintain.

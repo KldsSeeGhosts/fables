@@ -139,7 +139,8 @@ import Migration0125 from "./Migrations/125_CaptainKind.ts";
 import Migration0126 from "./Migrations/126_ChorusRoutes.ts";
 import Migration0127 from "./Migrations/127_RemoteChorusRoutes.ts";
 import Migration0128 from "./Migrations/128_PeerLinkChorusHome.ts";
-import Migration0129 from "./Migrations/129_ActiveWorkspaceRunIndex.ts";
+import Migration0130 from "./Migrations/130_ChorusDeliveryIntents.ts";
+import Migration0131 from "./Migrations/131_ActiveWorkspaceRunIndex.ts";
 
 const migrationEntries = [
   [1, "OrchestrationEvents", Migration0001],
@@ -272,7 +273,9 @@ const migrationEntries = [
   [126, "ChorusRoutes", Migration0126],
   [127, "RemoteChorusRoutes", Migration0127],
   [128, "PeerLinkChorusHome", Migration0128],
-  [129, "ActiveWorkspaceRunIndex", Migration0129],
+  // 129 was used for local experiments. Shipped upgrades go from 128 to 130.
+  [130, "ChorusDeliveryIntents", Migration0130],
+  [131, "ActiveWorkspaceRunIndex", Migration0131],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
