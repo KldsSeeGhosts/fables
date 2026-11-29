@@ -3831,6 +3831,7 @@
   "2a546119bf3879ee": "Archivieren",
   "da49b8271b9dffa0": "Delete",
   "90585f4150afc7b3": "Archived",
+  "a237c2f8596768d9": "Activity unknown",
   "c68fa95eb2c37ce4": "Arbeitet",
   "a553be36e93303cd": "Ready",
   "a23f6a80bc8334c5": "Actions for {name}",
@@ -5139,7 +5140,6 @@
     },
     " fehlgeschlagen"
   ],
-  "ce575e16bf9a673a": "Solo-Verlauf anzeigen",
   "894c5dd152e17602": "Failed",
   "0bc72950072ee1aa": [
     "auf ",
@@ -5150,6 +5150,7 @@
     }
   ],
   "3237699bd13dd4bb": "Subagent stoppen",
+  "ce575e16bf9a673a": "Solo-Verlauf anzeigen",
   "075398ac562d74b0": "Agentensitzung trennen",
   "f169e59fe234e9f1": "{name} konnte nicht hinzugefügt werden",
   "1de933b25248e5aa": "Repository {name}",

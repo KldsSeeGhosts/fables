@@ -116,9 +116,12 @@ export interface PendingServiceUpdate {
   readonly targetVersion: string;
   readonly dbPath: string;
   readonly status: "pending";
+  readonly phase?: "backup" | "trial";
 }
 
-export type ServiceUpdateRecord = PendingServiceUpdate | ServerSelfUpdateOutcome;
+export type ServiceUpdateRecord =
+  | PendingServiceUpdate
+  | (ServerSelfUpdateOutcome & { readonly cancelledDbPath?: string });
 
 export interface ServiceState {
   readonly protocol: typeof SERVICE_LAUNCHER_PROTOCOL;
@@ -157,6 +160,10 @@ export type ServiceLauncherParentMessage =
       readonly updateId: string;
     }
   | {
+      readonly type: "update-cancelled";
+      readonly outcome: ServerSelfUpdateOutcome;
+    }
+  | {
       /** Shut down as on SIGTERM, which Windows cannot deliver. */
       readonly type: "stop";
     };
@@ -173,7 +180,10 @@ export const isExactServiceVersion = (version: string): boolean =>
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-function decodeServiceUpdate(value: unknown): ServiceUpdateRecord | undefined {
+function decodeServiceUpdate(
+  value: unknown,
+  readLauncherState = false,
+): ServiceUpdateRecord | undefined {
   if (!isRecord(value)) return undefined;
   const { id, fromVersion, targetVersion, status } = value;
   if (
@@ -187,8 +197,17 @@ function decodeServiceUpdate(value: unknown): ServiceUpdateRecord | undefined {
     return undefined;
   }
   if (status === "pending") {
-    return typeof value.dbPath === "string" && value.dbPath.trim() !== ""
-      ? { id, fromVersion, targetVersion, dbPath: value.dbPath, status }
+    return typeof value.dbPath === "string" &&
+      value.dbPath.trim() !== "" &&
+      (value.phase === undefined || value.phase === "backup" || value.phase === "trial")
+      ? {
+          id,
+          fromVersion,
+          targetVersion,
+          dbPath: value.dbPath,
+          status,
+          ...(value.phase === undefined ? {} : { phase: value.phase }),
+        }
       : undefined;
   }
   if (
@@ -201,6 +220,12 @@ function decodeServiceUpdate(value: unknown): ServiceUpdateRecord | undefined {
       targetVersion,
       status,
       ...(typeof value.reason === "string" ? { reason: value.reason } : {}),
+      ...(readLauncherState &&
+      status === "failed" &&
+      typeof value.cancelledDbPath === "string" &&
+      value.cancelledDbPath.trim() !== ""
+        ? { cancelledDbPath: value.cancelledDbPath }
+        : {}),
     };
   }
   return undefined;
@@ -245,7 +270,7 @@ export function compareExactServiceVersions(left: string, right: string): number
 
 export function decodeServiceState(value: unknown): ServiceState | undefined {
   if (!isRecord(value)) return undefined;
-  const update = value.update === undefined ? undefined : decodeServiceUpdate(value.update);
+  const update = value.update === undefined ? undefined : decodeServiceUpdate(value.update, true);
   if (
     // A protocol-3 installer can select a protocol-4 runtime.
     !isSupportedLauncherProtocol(value.protocol) ||
@@ -374,6 +399,10 @@ export function decodeServiceLauncherParentMessage(
   }
   if (value.type === "update-accepted" && typeof value.updateId === "string") {
     return { type: value.type, updateId: value.updateId };
+  }
+  if (value.type === "update-cancelled") {
+    const outcome = decodeServiceUpdate(value.outcome);
+    return outcome?.status === "failed" ? { type: value.type, outcome } : undefined;
   }
   if (value.type === "stop") return { type: value.type };
   return value.type === "committed" && typeof value.updateId === "string"

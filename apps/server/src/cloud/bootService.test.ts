@@ -1,6 +1,8 @@
 import { DESKTOP_UPDATE_RESTART_MARKER_FILE } from "@t3tools/contracts";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Cross-process launcher contention uses real filesystem leases and IPC barriers.
 import * as NodeChildProcess from "node:child_process";
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- The cancelled layout fixture needs a hard link.
+import * as NodeFSP from "node:fs/promises";
 import * as NodeSqlite from "node:sqlite";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
@@ -1237,6 +1239,77 @@ process.disconnect();
         "BootServiceUpdatePendingError",
       );
       expect(yield* fs.readFileString(statePath)).toBe(pendingState);
+    }),
+  );
+
+  it.effect.each([true, false])(
+    "validates the cancelled layout before installing or repairing with start=%s",
+    (start) =>
+      Effect.gen(function* () {
+        const { service, makeService, fs, baseDir, statePath } = yield* makeHarness();
+        const path = yield* Path.Path;
+        const { unitPath } = yield* service.install();
+        const originalUnit = yield* fs.readFileString(unitPath);
+        const dbPath = path.join(baseDir, "userdata", "statev2.sqlite");
+        yield* fs.makeDirectory(path.dirname(dbPath), { recursive: true });
+        yield* fs.writeFileString(dbPath, "previous database");
+        yield* Effect.promise(() => NodeFSP.link(dbPath, `${dbPath}-shm`));
+        const cancelled = JSON.stringify({
+          protocol: SERVICE_LAUNCHER_PROTOCOL,
+          activeVersion: "1.2.3",
+          update: {
+            id: "cancelled",
+            fromVersion: "1.2.3",
+            targetVersion: "1.2.4",
+            status: "failed",
+            reason: "db-backup-conflict",
+            cancelledDbPath: dbPath,
+          },
+        });
+        yield* fs.writeFileString(statePath, cancelled);
+        const newer = yield* makeService(undefined, "1.2.4");
+        const refused = yield* newer.install({ start }).pipe(Effect.result);
+        expect(refused._tag === "Failure" && refused.failure._tag).toBe(
+          "BootServiceDatabaseLayoutError",
+        );
+        expect(yield* fs.readFileString(statePath)).toBe(cancelled);
+        expect(yield* fs.readFileString(unitPath)).toBe(originalUnit);
+        expect(yield* fs.readFileString(dbPath)).toBe("previous database");
+
+        yield* fs.remove(`${dbPath}-shm`);
+        yield* newer.install({ start });
+        expect(parseServiceState(yield* fs.readFileString(statePath))).toEqual({
+          protocol: SERVICE_LAUNCHER_PROTOCOL,
+          activeVersion: "1.2.4",
+        });
+        expect(yield* fs.readFileString(unitPath)).not.toBe(originalUnit);
+      }),
+  );
+
+  it.effect("does not replace a legacy update that still requires rollback recovery", () =>
+    Effect.gen(function* () {
+      const { service, makeService, fs, statePath } = yield* makeHarness("darwin");
+      const { unitPath } = yield* service.install();
+      const unit = yield* fs.readFileString(unitPath);
+      const selection = JSON.stringify({
+        protocol: SERVICE_LAUNCHER_PROTOCOL,
+        activeVersion: "1.2.3",
+        update: {
+          id: "ambiguous",
+          fromVersion: "1.2.3",
+          targetVersion: "1.2.4",
+          status: "failed",
+          reason: "db-backup-ambiguous",
+        },
+      });
+      yield* fs.writeFileString(statePath, selection);
+      const newer = yield* makeService(undefined, "1.2.4");
+      const result = yield* newer.install({ start: false }).pipe(Effect.result);
+      expect(result._tag === "Failure" && result.failure._tag).toBe(
+        "BootServiceDatabaseRecoveryRequiredError",
+      );
+      expect(yield* fs.readFileString(statePath)).toBe(selection);
+      expect(yield* fs.readFileString(unitPath)).toBe(unit);
     }),
   );
 

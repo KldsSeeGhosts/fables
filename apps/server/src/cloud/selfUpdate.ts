@@ -43,7 +43,12 @@ import {
 import { bootServiceProgramOf, bootServiceUnitPath } from "./bootService.ts";
 import { runStagedServicePreflight } from "./servicePreflight.ts";
 import * as ServiceLauncherClient from "./serviceLauncherClient.ts";
-import { decodeServiceUnit, isExactServiceVersion } from "./serviceProtocol.ts";
+import {
+  decodeServiceUnit,
+  isExactServiceVersion,
+  parseServiceState,
+  SERVICE_STATE_FILE,
+} from "./serviceProtocol.ts";
 
 export function resolveServerSelfUpdateCapability(input: {
   readonly desktopManaged: boolean;
@@ -151,7 +156,9 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* (
   const releaseBaseUrl =
     mirror?.feedUrl ??
     Option.getOrUndefined(yield* Config.String(CLI_RELEASE_BASE_URL_ENV).pipe(Config.option));
-  const inFlight = yield* Ref.make(false);
+  const inFlight = yield* Ref.make<
+    { readonly token: symbol; readonly updateId?: string } | undefined
+  >(undefined);
 
   yield* pruneRuntimesOnStart(
     { baseDir: serverConfig.baseDir, managed: launcher.managed },
@@ -212,9 +219,30 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* (
     if (!isExactServiceVersion(targetVersion)) {
       return yield* failWith(`'${targetVersion}' is not an exact t3 version.`);
     }
-    if (yield* Ref.getAndSet(inFlight, true)) {
-      return yield* failWith("A server update is already in progress.");
+    const previous = yield* Ref.get(inFlight);
+    if (previous?.updateId !== undefined) {
+      const state = yield* fs
+        .readFileString(path.join(serverConfig.baseDir, "runtime", SERVICE_STATE_FILE))
+        .pipe(
+          Effect.map(parseServiceState),
+          Effect.orElseSucceed(() => undefined),
+        );
+      if (
+        state?.update?.id === previous.updateId &&
+        state.update.status === "failed" &&
+        state.activeVersion === currentVersion
+      ) {
+        yield* Ref.update(inFlight, (value) => (value === previous ? undefined : value));
+      }
     }
+    const token = Symbol();
+    const clearPreparing = Ref.update(inFlight, (value) =>
+      value?.token === token && value.updateId === undefined ? undefined : value,
+    );
+    const acquired = yield* Ref.modify(inFlight, (value) =>
+      value === undefined ? [true, { token }] : [false, value],
+    );
+    if (!acquired) return yield* failWith("A server update is already in progress.");
 
     return yield* Effect.gen(function* () {
       yield* reportProgress("downloading");
@@ -262,7 +290,7 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* (
       );
 
       if (input.stageOnly === true) {
-        yield* Ref.set(inFlight, false);
+        yield* clearPreparing;
         return { targetVersion, method: "boot-service" as const };
       }
       yield* reportProgress("installing");
@@ -276,6 +304,7 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* (
               error,
             ),
           ),
+          Effect.tap((updateId) => Ref.set(inFlight, { token, updateId })),
           // The launcher stops this server next; one from before its serving lock holds nothing
           // until the new server starts, so this marker is what an SSH launch waits on.
           Effect.tap(() =>
@@ -293,7 +322,7 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* (
         runtimePath: paths.entryPath,
       });
       return { targetVersion, method: "boot-service" as const, updateId };
-    }).pipe(Effect.onError(() => Ref.set(inFlight, false)));
+    }).pipe(Effect.onError(() => clearPreparing));
   });
 
   return ServerSelfUpdate.of({
