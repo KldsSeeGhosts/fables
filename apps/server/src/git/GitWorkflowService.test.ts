@@ -1,17 +1,24 @@
+import { ProjectId, ThreadId } from "@t3tools/contracts";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 
 import * as ServerConfig from "../config.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as GitManager from "./GitManager.ts";
 import * as GitWorkflowService from "./GitWorkflowService.ts";
+import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import * as ProjectService from "../project/ProjectService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+import { withCheckoutMutationGuard } from "./sharedCheckoutGuard.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
+import * as VcsProjectConfig from "../vcs/VcsProjectConfig.ts";
 
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowService", (it) => {
   it.effect("finds a name among the refs of every namespace", () =>
@@ -75,6 +82,91 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
               execute: (input) => Effect.die(`spawned Git in ${input.cwd}`),
             }),
           ),
+        ),
+      ),
+    ),
+  );
+
+  it.effect("blocks a native checkout switch when Git and project path spellings differ", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const cwd = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-native-guard-" });
+      const workflow = yield* GitWorkflowService.GitWorkflowService;
+      const driver = yield* GitVcsDriver.GitVcsDriver;
+      for (const args of [
+        ["init", "-b", "main"],
+        ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "--allow-empty", "-m", "init"],
+        ["branch", "other"],
+      ]) {
+        yield* driver.execute({ operation: "test.setupRepo", cwd, args });
+      }
+      const root = yield* workflow.repositoryRoot(cwd);
+      assert.isNotNull(root);
+      if (root === null) return;
+      const projectId = ProjectId.make("project-native-root");
+      const nestedProjectId = ProjectId.make("project-native-nested");
+      // Native Windows Git reports forward slashes while a project commonly
+      // stores the host's backslash spelling. Keep that exact mismatch here.
+      const nestedRoot =
+        path.sep === "\\" ? `${root.replaceAll("/", "\\")}\\packages\\app` : `${root}/packages/app`;
+      yield* fileSystem.makeDirectory(nestedRoot, { recursive: true });
+      const busyThread = {
+        id: ThreadId.make("thread-native-nested"),
+        title: "native nested running",
+        projectId: nestedProjectId,
+        worktreePath: null,
+        activityRunStatus: "running",
+      };
+      const guardServices = Layer.mergeAll(
+        Layer.succeed(GitWorkflowService.GitWorkflowService, workflow),
+        Layer.mock(ProjectService.ProjectService)({
+          snapshot: Effect.succeed({
+            projects: [
+              { id: projectId, workspaceRoot: root },
+              { id: nestedProjectId, workspaceRoot: nestedRoot },
+            ],
+          } as never),
+        }),
+        Layer.mock(ThreadManagementService.ThreadManagementService)({
+          getShellSnapshot: (options) =>
+            Effect.succeed({
+              threads: options?.projectId === nestedProjectId ? [busyThread] : [],
+              archivedThreads: [],
+            } as never),
+        }),
+      );
+      const exit = yield* withCheckoutMutationGuard(
+        "GitWorkflowService.switchRef",
+        cwd,
+        workflow.switchRef({ cwd, refName: "other" }),
+      ).pipe(Effect.exit, Effect.provide(guardServices));
+      assert.isTrue(Exit.isFailure(exit));
+      const current = yield* driver.execute({
+        operation: "test.currentBranch",
+        cwd,
+        args: ["branch", "--show-current"],
+      });
+      assert.equal(current.stdout.trim(), "main");
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        GitWorkflowService.layer.pipe(
+          Layer.provide(
+            VcsDriverRegistry.layer.pipe(
+              Layer.provide(VcsProjectConfig.layer),
+              Layer.provide(VcsProcess.layer),
+            ),
+          ),
+          Layer.provide(Layer.mock(GitManager.GitManager)({})),
+          Layer.provideMerge(GitVcsDriver.layer),
+          Layer.provideMerge(VcsProcess.layer),
+          Layer.provideMerge(
+            ServerConfig.layerTest(process.cwd(), { prefix: "t3-native-guard-config-" }).pipe(
+              Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+            ),
+          ),
+          Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
         ),
       ),
     ),
