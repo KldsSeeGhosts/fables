@@ -1109,6 +1109,18 @@ async function restoreDatabaseBackup(
       validated === undefined ? "the snapshot is missing" : "the snapshot has no provenance",
     );
   }
+  const reservation = await readServiceUpdateReservation(NodePath.join(baseDir, "userdata"));
+  const statePath = await NodeFSP.realpath(NodePath.join(baseDir, "runtime", SERVICE_STATE_FILE));
+  if (
+    reservation?.statePath !== statePath ||
+    reservation.update.phase !== "trial" ||
+    reservation.update.id !== pending.id ||
+    reservation.update.dbPath !== pending.dbPath
+  ) {
+    throw new Error(
+      "the trial has no matching ownership reservation; preserve the database and snapshot for manual recovery",
+    );
+  }
 
   const verifyRestorePlan = async () => {
     const live = await databaseFilePlan(pending.dbPath);
@@ -1205,6 +1217,57 @@ function adoptLegacyServiceState(contents: string): ServiceState | undefined {
 export async function writeServiceState(filePath: string, state: ServiceState): Promise<void> {
   await NodeFSP.mkdir(NodePath.dirname(filePath), { recursive: true, mode: 0o700 });
   await replaceFileDurably(filePath, `${JSON.stringify(state, null, 2)}\n`);
+}
+
+const updateReservationPath = (stateDir: string) =>
+  NodePath.join(stateDir, "service-update-owner.json");
+
+// Read while holding server-owner.sqlite. Keeping the reservation beside the owner lock
+// also covers startups that reach the same userdata directory through another path.
+export async function readServiceUpdateReservation(stateDir: string) {
+  const file = updateReservationPath(stateDir);
+  const contents = await NodeFSP.readFile(file, "utf8").catch(optionalEntry<string>);
+  if (contents === undefined) return undefined;
+  const record: unknown = JSON.parse(contents);
+  if (
+    typeof record !== "object" ||
+    record === null ||
+    !("updateId" in record) ||
+    typeof record.updateId !== "string" ||
+    !("selection" in record) ||
+    typeof record.selection !== "string"
+  ) {
+    throw new Error(`Invalid service update ownership reservation at ${file}`);
+  }
+  const statePath = NodePath.resolve(await NodeFSP.realpath(stateDir), record.selection);
+  const { update } = await readServiceState(statePath);
+  if (update?.status === "pending" && update.id === record.updateId) return { statePath, update };
+  // The terminal selection must survive a restart before the reservation can be retired.
+  await syncDirectory(NodePath.dirname(statePath));
+  await NodeFSP.rm(file, { force: true });
+  return undefined;
+}
+
+async function reserveServiceUpdateOwnership(
+  stateDir: string,
+  statePath: string,
+  updateId: string,
+) {
+  const selection = await NodeFSP.realpath(statePath);
+  const existing = await readServiceUpdateReservation(stateDir);
+  if (existing !== undefined) {
+    if (existing.statePath !== selection || existing.update.id !== updateId) {
+      throw new Error(`This T3 home is reserved for service update ${existing.update.id}`);
+    }
+    return;
+  }
+  await replaceFileDurably(
+    updateReservationPath(stateDir),
+    JSON.stringify({
+      updateId,
+      selection: NodePath.relative(await NodeFSP.realpath(stateDir), selection),
+    }),
+  );
 }
 
 async function replaceFileDurably(filePath: string, contents: string | Uint8Array): Promise<void> {
@@ -1350,6 +1413,24 @@ export async function stateDirOwned(baseDir: string): Promise<boolean> {
   if (lock === null) return false;
   if (lock === undefined) return true;
   lock.close();
+  return legacyStateDirOwned(stateDir);
+}
+
+async function tryAcquireStateDirOwnership(stateDir: string) {
+  await NodeFSP.mkdir(stateDir, { recursive: true, mode: 0o700 });
+  const lock = await tryAcquireSqliteLock(NodePath.join(stateDir, "server-owner.sqlite"));
+  if (lock === undefined) return undefined;
+  try {
+    if (!(await legacyStateDirOwned(stateDir))) return lock;
+  } catch (cause) {
+    lock.close();
+    throw cause;
+  }
+  lock.close();
+  return undefined;
+}
+
+async function legacyStateDirOwned(stateDir: string): Promise<boolean> {
   let record: unknown;
   try {
     record = JSON.parse(
@@ -1693,26 +1774,50 @@ export class Launcher {
     await this.#startTrial(update);
   }
 
-  async #startTrial(pending: PendingServiceUpdate, reuseOnlineBackup = false): Promise<void> {
+  async #startTrial(
+    pending: PendingServiceUpdate,
+    finishOnlineBackup?: (discard?: boolean) => Promise<void>,
+  ): Promise<void> {
     if (pending.phase !== "backup" || (await databaseRestorePending(this.#baseDir, pending.id))) {
       await this.#returnToPrevious(pending, "rolled-back", "rollback-interrupted");
       return;
     }
-    if (await this.#deferForDiskSpace(() => this.#startTrial(pending, reuseOnlineBackup))) return;
+    if (await this.#deferForDiskSpace(() => this.#startTrial(pending))) return;
+    const stateDir = NodePath.join(this.#baseDir, "userdata");
+    const ownership = await tryAcquireStateDirOwnership(stateDir);
+    if (ownership === undefined) {
+      await this.#idleWhileStateDirOwned();
+      return;
+    }
+    const trial = { ...pending, phase: "trial" } as const;
+    let backupFailure: { cause: unknown } | undefined;
     try {
-      await backupDatabaseOnce(this.#baseDir, pending, this.#stopSignal.signal, reuseOnlineBackup);
-    } catch (cause) {
+      await reserveServiceUpdateOwnership(stateDir, this.#statePath, pending.id);
+      try {
+        await finishOnlineBackup?.();
+        await backupDatabaseOnce(
+          this.#baseDir,
+          pending,
+          this.#stopSignal.signal,
+          finishOnlineBackup !== undefined,
+        );
+      } catch (cause) {
+        backupFailure = { cause };
+      }
       // A stop aborts the copy and leaves the update pending for the next start.
       if (this.#stopRequested) return;
+      if (backupFailure === undefined) await this.#selectState({ ...this.#state, update: trial });
+    } finally {
+      ownership.close();
+    }
+    if (backupFailure !== undefined) {
+      const { cause } = backupFailure;
       this.#log(
         `[service-launcher] Database backup failed: ${cause instanceof Error ? cause.message : String(cause)}\n`,
       );
       await this.#failWithoutRestore(pending, backupFailureReason(cause));
       return;
     }
-    if (this.#stopRequested) return;
-    const trial = { ...pending, phase: "trial" } as const;
-    await this.#selectState({ ...this.#state, update: trial });
     await this.#spawnTrial(trial);
   }
 
@@ -1937,15 +2042,13 @@ export class Launcher {
       await finishOnlineBackup?.(true);
       return;
     }
-    this.#child = null;
-    await this.#terminate(child.process);
     try {
-      await finishOnlineBackup?.();
-    } catch (cause) {
-      await this.#failWithoutRestore(pending, backupFailureReason(cause));
-      return;
+      this.#child = null;
+      await this.#terminate(child.process);
+      await this.#startTrial(pending, finishOnlineBackup);
+    } finally {
+      await finishOnlineBackup?.(true);
     }
-    await this.#startTrial(pending, finishOnlineBackup !== undefined);
   }
 
   async #handlePrepared(child: ManagedChild, updateId: string): Promise<void> {
@@ -2157,9 +2260,7 @@ export class Launcher {
     };
     try {
       const stateDir = NodePath.join(this.#baseDir, "userdata");
-      await NodeFSP.mkdir(stateDir, { recursive: true, mode: 0o700 });
-      if (await stateDirOwned(this.#baseDir)) throw new Error("another server owns this T3 home");
-      const ownership = await tryAcquireSqliteLock(NodePath.join(stateDir, "server-owner.sqlite"));
+      const ownership = await tryAcquireStateDirOwnership(stateDir);
       if (ownership === undefined) throw new Error("another server owns this T3 home");
       try {
         await restoreDatabaseBackup(this.#baseDir, pending);

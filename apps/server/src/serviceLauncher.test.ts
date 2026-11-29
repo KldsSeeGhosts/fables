@@ -9,12 +9,14 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
 
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, expect, it } from "@effect/vitest";
 import { SERVER_EXIT_CODE_STATE_DIR_OWNED } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import { afterAll, beforeAll, vi } from "vite-plus/test";
 
@@ -23,6 +25,9 @@ import {
   renderBootServiceTask,
   renderBootServiceUnit,
 } from "./cloud/bootService.ts";
+import { ServiceLauncherHostProcess } from "./cloud/serviceLauncherClient.ts";
+import * as ProcessRunner from "./processRunner.ts";
+import * as ServerOwnership from "./serverOwnership.ts";
 import {
   databaseBackupBlocker,
   Launcher,
@@ -44,6 +49,7 @@ import {
   decodeServiceUnit,
   disabledServiceTask,
   SERVICE_ENV_FILE,
+  SERVICE_LAUNCHER_CONTEXT_ENV,
   SERVICE_LAUNCHER_PROTOCOL,
   SERVICE_RESTART_PENDING_FILE,
   SERVICE_STOP_MARKER_FILE,
@@ -1228,11 +1234,13 @@ process.exit(0);
           yield* Effect.promise(() => readServiceState(statePath)),
           { stateDirOwnerPollMs: 10 },
         );
+        const spawnCount = spawnedChildren.length;
         const running = launcher.run();
         yield* Effect.promise(() => refused.promise);
         const idle = yield* Effect.promise(() => readServiceState(statePath));
         assert.strictEqual(idle.activeVersion, "1.0.0");
         assert.strictEqual(idle.update?.status, "pending");
+        assert.equal(spawnedChildren.length, spawnCount);
         assert.isFalse(yield* fs.exists(path.join(root, "runtime", "db-backup", "update-1")));
 
         yield* fs.writeFileString(databasePath, "written by the other owner");
@@ -1764,7 +1772,7 @@ if (context.update?.status === "pending") {
   );
 
   it.effect.each(["wal", "delete"] as const)(
-    "backs up a %s-mode database (online when WAL) and restores its final state",
+    "protects a %s-mode snapshot until its authorized trial, then restores its final state",
     (journalMode) =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -1772,6 +1780,8 @@ if (context.update?.status === "pending") {
         const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-launcher-online-" });
         const statePath = path.join(root, "runtime", "service-state.json");
         const databasePath = path.join(root, "userdata", "state.sqlite");
+        const ownerStatePath = path.join(path.dirname(databasePath), "server-runtime.json");
+        const ownerPath = path.join(path.dirname(databasePath), "server-owner.sqlite");
         const observationsPath = path.join(root, "observations.json");
         yield* fs.makeDirectory(path.dirname(databasePath), { recursive: true });
         // SQLite keeps -wal beside the symlink's target, so the backup must restore it there.
@@ -1785,7 +1795,13 @@ if (context.update?.status === "pending") {
       `);
         seed.close();
 
-        const encoded = JSON.stringify({ root, databasePath, observationsPath, journalMode });
+        const encoded = JSON.stringify({
+          root,
+          databasePath,
+          ownerPath,
+          observationsPath,
+          journalMode,
+        });
         const childSource = `
 import { readdirSync, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
@@ -1795,17 +1811,25 @@ if (context.update?.status === "pending") {
   writeFileSync(paths.observationsPath + ".trial", JSON.stringify(
     readdirSync(paths.root + "/runtime/db-backup/" + context.update.id).sort(),
   ));
-  const trial = new DatabaseSync(context.update.dbPath);
-  trial.exec("PRAGMA journal_mode = " + paths.journalMode + "; INSERT INTO events (payload) VALUES ('trial');");
-  trial.close();
-  process.exit(1);
+  process.once("message", () => {
+    const owner = new DatabaseSync(paths.ownerPath);
+    owner.exec("BEGIN EXCLUSIVE;");
+    const trial = new DatabaseSync(context.update.dbPath);
+    trial.exec("PRAGMA journal_mode = " + paths.journalMode + "; INSERT INTO events (payload) VALUES ('trial');");
+    trial.close();
+    owner.close();
+    process.exit(1);
+  });
+  process.send({ type: "trial-fixture-ready", context });
 } else if (context.update === undefined) {
+  const owner = new DatabaseSync(paths.ownerPath);
+  owner.exec("BEGIN EXCLUSIVE;");
   const db = new DatabaseSync(paths.databasePath);
   db.exec("PRAGMA busy_timeout = 5000;");
   db.exec("PRAGMA journal_mode = " + paths.journalMode + ";");
   const insert = db.prepare("INSERT INTO events (payload) VALUES (?)");
   const writer = setInterval(() => insert.run("written while serving"), 1);
-  process.once("SIGTERM", () => {
+  const stop = () => {
     clearInterval(writer);
     insert.run("last write before stopping");
     const backupRoot = paths.root + "/runtime/db-backup";
@@ -1814,8 +1838,11 @@ if (context.update?.status === "pending") {
       rows: db.prepare("SELECT count(*) AS n FROM events").get().n,
     }));
     db.close();
+    owner.close();
     process.exit(0);
-  });
+  };
+  process.once("SIGTERM", stop);
+  process.on("message", (message) => { if (message.type === "stop") stop(); });
   process.send({ type: "request-update", targetVersion: "1.1.0", dbPath: paths.databasePath });
 } else {
   process.exit(0);
@@ -1843,12 +1870,68 @@ if (context.update?.status === "pending") {
             backupSpaceProbe: { canClone: async () => false },
           },
         );
-        yield* Effect.promise(() =>
-          launcher.run().then(
-            () => Promise.reject(new Error("launcher unexpectedly completed")),
-            () => Promise.resolve(),
-          ),
+        const trialReady = Promise.withResolvers<{
+          child: NodeChildProcess.ChildProcess;
+          context: string;
+        }>();
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            spawnHook.current = (child) =>
+              child.on("message", (message) => {
+                const ready = message as { type?: unknown; context?: unknown };
+                if (ready.type === "trial-fixture-ready") {
+                  trialReady.resolve({ child, context: JSON.stringify(ready.context) });
+                }
+              });
+          }),
+          () =>
+            Effect.sync(() => {
+              spawnHook.current = undefined;
+            }),
         );
+        const running = launcher.run().then(
+          () => new Error("launcher unexpectedly completed"),
+          (cause: unknown) => cause,
+        );
+        yield* Effect.addFinalizer(() => Effect.promise(() => launcher.stop("SIGTERM")));
+        const { child, context } = yield* Effect.promise(() => trialReady.promise);
+        const own = (environment: NodeJS.ProcessEnv, connected: boolean) =>
+          Effect.scoped(
+            Effect.gen(function* () {
+              yield* ServerOwnership.acquireServerOwnership(ownerStatePath);
+              assert.isTrue(ServerOwnership.isServerOwnershipHeld(ownerStatePath));
+            }),
+          ).pipe(
+            Effect.provideService(HostProcess.HomeDirectory, root),
+            Effect.provideService(HostProcess.Environment, environment),
+            Effect.provideService(ServiceLauncherHostProcess, {
+              connected,
+              send: () => false,
+              on: () => undefined,
+              off: () => undefined,
+            }),
+            Effect.provide(Layer.mergeAll(NodeCrypto.layer, ProcessRunner.layer)),
+          );
+        const inheritedEnvironment = { [SERVICE_LAUNCHER_CONTEXT_ENV]: context };
+        const wrongUpdate = JSON.parse(context);
+        wrongUpdate.update.id = "different-update";
+        for (const [environment, connected] of [
+          [{}, false],
+          [inheritedEnvironment, false],
+          [{ [SERVICE_LAUNCHER_CONTEXT_ENV]: JSON.stringify(wrongUpdate) }, true],
+        ] as const) {
+          const refused = yield* own(environment, connected).pipe(Effect.result);
+          assert.equal(refused._tag, "Failure");
+          if (refused._tag === "Failure")
+            assert.equal(refused.failure._tag, "ServerAlreadyRunningError");
+        }
+        yield* own(inheritedEnvironment, true);
+        child.send("start trial writes");
+        assert.match(
+          String(yield* Effect.promise(() => running)),
+          /Active child exited unexpectedly/,
+        );
+        yield* own({}, false);
 
         const state = yield* Effect.promise(() => readServiceState(statePath));
         assert.equal(state.update?.status, "rolled-back");
@@ -2075,6 +2158,7 @@ if (context.update?.status === "pending") {
   it.effect.each([
     "valid after journal unlink",
     "valid between file copies",
+    "legacy trial without reservation",
     "invalid metadata",
     "null metadata member",
     "missing member",
@@ -2178,6 +2262,30 @@ if (context.update?.status === "pending") {
       );
 
       const run = async () => new Launcher(root, await readServiceState(statePath)).run();
+      if (scenario === "legacy trial without reservation") {
+        const before = yield* fs.readFile(databasePath);
+        const journalBefore = yield* fs.readFile(`${databasePath}-journal`);
+        const spawnCount = spawnedChildren.length;
+        yield* Effect.promise(() =>
+          expect(run()).rejects.toThrow("no matching ownership reservation"),
+        );
+        assert.equal(
+          (yield* Effect.promise(() => readServiceState(statePath))).update?.status,
+          "pending",
+        );
+        assert.deepEqual(yield* fs.readFile(databasePath), before);
+        assert.deepEqual(yield* fs.readFile(`${databasePath}-journal`), journalBefore);
+        assert.isTrue(yield* fs.exists(path.join(backupDir, "snapshot.json")));
+        assert.equal(spawnedChildren.length, spawnCount);
+        return;
+      }
+      yield* fs.writeFileString(
+        path.join(path.dirname(databasePath), "service-update-owner.json"),
+        JSON.stringify({
+          updateId: "update-1",
+          selection: path.join("..", "runtime", "service-state.json"),
+        }),
+      );
       const snapshot = path.join(backupDir, "snapshot.json");
       const interruptedPath =
         canonicalDatabasePath + (scenario === "valid between file copies" ? "-wal" : "-journal");

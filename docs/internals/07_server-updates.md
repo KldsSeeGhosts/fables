@@ -19,30 +19,39 @@ restarts never depend on npm cache eviction or a moving tag.
 1. The launcher records the backup phase durably before stopping the old child. This phase permits a
    fresh snapshot from the previous database. A refused handoff can leave that child running and
    report the failed update ID over IPC.
-2. The launcher publishes the SQLite snapshot with its paths and members, then records the trial
-   phase durably before spawning the new runtime. The trial must finish migrations, acquire fallible
-   dependencies, bind HTTP, and hold long-running roots at the activation gate before reporting
-   `prepared`. Files outside SQLite, such as attachments, are outside this rollback boundary.
+2. After the old child exits, the launcher acquires the server's SQLite ownership lock before
+   finishing the online snapshot or taking an offline snapshot. A durable reservation beside the
+   lock protects the selection after the launcher releases it. The trial acquires the same lock
+   through normal startup, using its inherited IPC context to match the reserved trial. It must
+   finish migrations, acquire fallible dependencies, bind HTTP, and hold long-running roots at the
+   activation gate before reporting `prepared`. Files outside SQLite, such as attachments, are
+   outside this rollback boundary.
 3. The launcher commits the new selection durably before replying `committed`. An uncommitted trial
-   requires a proven restore before any child starts. The launcher validates live targets and
-   snapshot members before removing the failed trial's journal or copying files. Recovery repeats
-   the restore after an interruption and retains the pending state and available files if it
-   cannot complete. The previous runtime starts after the restored files and terminal state are
-   durable.
+   requires a proven restore before any child starts. Under the ownership lock, the launcher checks
+   the reservation, live targets and snapshot members before removing the failed trial's journal or
+   copying files. Recovery repeats the restore after an interruption and retains the pending state
+   and available files if it cannot complete. The previous runtime starts after the restored files
+   and terminal state are durable.
 
 Install a launcher with these safeguards locally before relying on them for remote updates. A
 remote update runs under the launcher already installed on the host, including on the first update
-to a runtime containing this change. Upgrade the launcher with no update pending. The server IPC
-protocol is unchanged, and older children can still complete the usual prepare and commit
-exchange. A child with the new updater can retry after discovering its own terminal outcome in the
-durable state, including under an older launcher. Older children need a restart to clear an
-accepted update that a newer launcher cancelled.
+to a runtime containing this change. Upgrade the launcher with no update pending. A local install
+or repair checks a cancelled update's recorded database layout before replacing the selection.
+Resolve any layout error on the host before retrying the install.
 
-An older pending record without a phase is treated as a possibly started trial. Recovery can use a
-format 1 snapshot when its recorded paths and members match and its sidecars are regular entries.
-A pending update with a missing or metadata-free snapshot, or an older ambiguous terminal record,
-requires manual recovery. Current path spelling cannot establish which files the old launcher
-captured. Keep the launcher at this version or newer while an update or recovery is pending.
+The server IPC protocol is unchanged. An older child that uses the SQLite owner lock can still
+run under the upgraded launcher and complete the usual prepare and commit exchange. Independent
+servers and maintenance commands for that home must honor the reservation. Keep older independent
+starts and other database writers stopped throughout an update or recovery. A child with the new
+updater can retry after discovering its own terminal outcome in the durable state, including under
+an older launcher. Older children need a restart to clear an accepted update that a newer launcher
+cancelled.
+
+An older pending record without a phase is treated as a possibly started trial. A trial without a
+matching reservation, a pending trial with a missing or metadata-free snapshot, or an older
+ambiguous terminal record requires manual recovery. A valid snapshot identifies which files were
+captured but cannot establish who wrote to the database afterward. Keep the launcher at this
+version or newer while an update or recovery is pending.
 
 ## Client acknowledgement
 
