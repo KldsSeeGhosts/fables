@@ -4281,6 +4281,8 @@
   "22bf66da85844cc2": "Joindre la sortie sélectionnée",
   "90de47fa94f44b62": "Touchez la première et la dernière ligne pour sélectionner une plage.",
   "59d1d5892fa0fffc": "Sélectionnez moins de lignes pour respecter la limite de contexte.",
+  "fc2c289f4e8ff1f9": "Skipped {size} of output to keep up",
+  "bc1e8acb5bc1da95": "Some output may be missing because the terminal fell behind",
   "40cf84b0dfd5c39e": "Aucune sortie du terminal",
   "2b0026cf52513911": "Aucune sortie visible à joindre.",
   "44f2d3f1fa6061b8": "Terminal",

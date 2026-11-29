@@ -22,6 +22,7 @@ import { Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText as Text } from "../../components/ui/AppText";
 import { TerminalContextSheet } from "./TerminalContextSheet";
+import { TerminalOutputIncompleteNotice } from "./TerminalOutputIncompleteNotice";
 import { hasNativeTerminalSurface, supportsNativeTerminalOutput } from "./nativeTerminalModule";
 import * as Clipboard from "expo-clipboard";
 import * as Schema from "effect/Schema";
@@ -522,9 +523,10 @@ function ThreadTerminal(props: {
         }
       : null,
   });
+  // The subscription resumes itself and keeps its scrollback notice across socket reconnects.
   const terminalAttachInput = useMemo(
     () =>
-      launchLocation !== null && hasResolvedFontPreference && isEnvironmentReady
+      launchLocation !== null && hasResolvedFontPreference
         ? {
             threadId: selectedThread.id,
             terminalId,
@@ -540,7 +542,6 @@ function ThreadTerminal(props: {
     [
       hasResolvedFontPreference,
       initialAttachGridSize,
-      isEnvironmentReady,
       launchLocation,
       pendingLaunch,
       selectedThread.id,
@@ -921,6 +922,11 @@ function ThreadTerminal(props: {
             paddingBottom: Platform.OS === "android" && !isKeyboardVisible ? insets.bottom : 0,
           }}
         >
+          <TerminalOutputIncompleteNotice
+            notice={
+              isEnvironmentReady && terminal.error === null ? terminal.outputIncomplete : null
+            }
+          />
           {!isEnvironmentReady ? (
             <EnvironmentConnectionNotice
               environmentLabel={

@@ -13504,6 +13504,8 @@
   "b9b15712aeaa3872": "Fables is still on {current}. Install {version} again from the update button.",
   "c71800d2ac63d3a7": "KSG {targetVersion} is not published or could not be verified yet",
   "49214c047fbb1606": "提供方更新已中断",
+  "fc2c289f4e8ff1f9": "Skipped {size} of output to keep up",
+  "bc1e8acb5bc1da95": "Some output may be missing because the terminal fell behind",
   "52adbc863aeb5e59": "复制失败",
   "0944728904d886d2": "{label} 饱和度与亮度",
   "dded2cb4e4d26338": "{label} 饱和度",

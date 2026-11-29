@@ -109,6 +109,7 @@ import { terminalEnvironment } from "../state/terminal";
 import { useEnvironmentScope } from "../state/session";
 import { openTerminalLinkInPreview } from "./preview/openTerminalLinkInPreview";
 import { terminalInputWriter } from "./terminal/terminalInputWriter";
+import { TerminalOutputIncompleteNotice } from "./terminal/TerminalOutputIncompleteNotice";
 import { useAtomCommand } from "../state/use-atom-command";
 import { preventTerminalCloseShortcut } from "../lib/terminalCloseShortcut";
 import { observeResize } from "../lib/observeResize";
@@ -694,23 +695,28 @@ function TerminalSessionViewport({
   const outputCursorRef = useRef<TerminalOutputCursor>(INITIAL_TERMINAL_OUTPUT_CURSOR);
   const synchronizedStatusRef = useRef<TerminalSessionState["status"]>("closed");
   const synchronizeTerminalStatus = useEffectEvent(
-    (terminal: GhosttyTerminalSurface, status: TerminalSessionState["status"], version: number) => {
+    (
+      terminal: GhosttyTerminalSurface,
+      { status, version, outputIncomplete }: TerminalSessionState,
+    ) => {
       const synchronized = synchronizedStatusRef.current;
       if (version > 0 && status === "running") {
         hasHandledExitRef.current = false;
       } else if (
         shouldHandleTerminalExit(status, synchronized, hasHandledExitRef.current, version)
       ) {
-        hasHandledExitRef.current = true;
         writeSystemMessage(
           terminal,
           status === "closed" ? m(msg("Terminal closed")) : m(msg("Process exited")),
         );
-        window.setTimeout(() => {
-          if (hasHandledExitRef.current) {
-            handleSessionExited();
-          }
-        }, 0);
+        if (status === "closed" || outputIncomplete === null) {
+          hasHandledExitRef.current = true;
+          window.setTimeout(() => {
+            if (hasHandledExitRef.current) {
+              handleSessionExited();
+            }
+          }, 0);
+        }
       }
       if (version > 0) synchronizedStatusRef.current = status;
     },
@@ -820,7 +826,7 @@ function TerminalSessionViewport({
       outputCursorRef.current = initialOutput.cursor;
       if (latestSession.error !== null) writeSystemMessage(terminal, latestSession.error);
       synchronizedStatusRef.current = "closed";
-      synchronizeTerminalStatus(terminal, latestSession.status, latestSession.version);
+      synchronizeTerminalStatus(terminal, latestSession);
       // Read and subscribe in one synchronous step so no output lands between them.
       let previousSession = latestSession;
       let resizeGeneration = writableSessionGeneration(latestSession, hasTerminalWriteAccess());
@@ -836,7 +842,7 @@ function TerminalSessionViewport({
           const previous = previousSession;
           previousSession = session;
           terminal.setSharedGrid(session.grid);
-          synchronizeTerminalStatus(terminal, session.status, session.version);
+          synchronizeTerminalStatus(terminal, session);
           outputCursorRef.current = synchronizeTerminalSession(
             terminal,
             previous,
@@ -1322,11 +1328,14 @@ function TerminalSessionViewport({
   };
 
   return (
-    <div
-      ref={attachContainer}
-      tabIndex={-1}
-      className="relative h-full w-full overflow-hidden bg-(--terminal-background)"
-    />
+    <div className="flex h-full w-full flex-col overflow-hidden">
+      <TerminalOutputIncompleteNotice sessionAtom={terminalSessionAtom} />
+      <div
+        ref={attachContainer}
+        tabIndex={-1}
+        className="relative min-h-0 w-full flex-1 overflow-hidden bg-(--terminal-background)"
+      />
+    </div>
   );
 }
 

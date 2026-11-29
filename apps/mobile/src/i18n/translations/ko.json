@@ -4281,6 +4281,8 @@
   "22bf66da85844cc2": "선택한 출력 첨부",
   "90de47fa94f44b62": "범위를 선택하려면 첫 줄과 마지막 줄을 탭하세요.",
   "59d1d5892fa0fffc": "컨텍스트 한도에 맞게 줄을 더 적게 선택하세요.",
+  "fc2c289f4e8ff1f9": "Skipped {size} of output to keep up",
+  "bc1e8acb5bc1da95": "Some output may be missing because the terminal fell behind",
   "40cf84b0dfd5c39e": "터미널 출력 없음",
   "2b0026cf52513911": "첨부할 표시된 출력이 없습니다.",
   "44f2d3f1fa6061b8": "터미널",
