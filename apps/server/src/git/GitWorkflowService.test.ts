@@ -1,4 +1,5 @@
 import { ProjectId, ThreadId } from "@t3tools/contracts";
+import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -170,5 +171,117 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
         ),
       ),
     ),
+  );
+
+  it.effect.skipIf(!symlinksSupported)(
+    "blocks a real checkout switch through either spelling of a symlink alias",
+    () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const parent = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-alias-guard-" });
+        const physical = path.join(parent, "physical");
+        const alias = path.join(parent, "alias");
+        yield* fileSystem.makeDirectory(physical);
+        const workflow = yield* GitWorkflowService.GitWorkflowService;
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+        const git = (args: ReadonlyArray<string>) =>
+          driver.execute({ operation: "test.setupRepo", cwd: physical, args });
+        yield* git(["init", "-b", "main"]);
+        yield* fileSystem.writeFileString(path.join(physical, "tracked.txt"), "main\n");
+        yield* git(["add", "tracked.txt"]);
+        yield* git(["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-m", "main"]);
+        yield* git(["branch", "other"]);
+        yield* git(["checkout", "other"]);
+        yield* fileSystem.writeFileString(path.join(physical, "tracked.txt"), "other\n");
+        yield* git(["add", "tracked.txt"]);
+        yield* git(["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-m", "other"]);
+        yield* git(["checkout", "main"]);
+        yield* fileSystem.symlink(physical, alias);
+
+        for (const fixture of [
+          {
+            name: "stored alias, mutation physical",
+            storedWorktreePath: alias,
+            mutationCwd: physical,
+          },
+          {
+            name: "stored physical, mutation alias",
+            storedWorktreePath: physical,
+            mutationCwd: alias,
+          },
+        ]) {
+          const busyThread = {
+            archived: true,
+            id: ThreadId.make(`thread-native-alias-${fixture.name}`),
+            title: `archived aliased worktree running: ${fixture.name}`,
+            projectId: ProjectId.make("project-native-alias"),
+            worktreePath: fixture.storedWorktreePath,
+            activityRunStatus: "running",
+          };
+          const guardServices = Layer.mergeAll(
+            Layer.succeed(GitWorkflowService.GitWorkflowService, workflow),
+            Layer.mock(ProjectService.ProjectService)({
+              snapshot: Effect.succeed({ projects: [] } as never),
+            }),
+            Layer.mock(ThreadManagementService.ThreadManagementService)({
+              getShellSnapshot: (options) =>
+                Effect.succeed(
+                  (() => {
+                    const matches =
+                      options?.worktreePath === busyThread.worktreePath ? [busyThread] : [];
+                    return {
+                      threads: [],
+                      archivedThreads: matches,
+                    } as never;
+                  })(),
+                ),
+            }),
+          );
+          const exit = yield* withCheckoutMutationGuard(
+            "GitWorkflowService.switchRef",
+            fixture.mutationCwd,
+            workflow.switchRef({ cwd: fixture.mutationCwd, refName: "other" }),
+          ).pipe(Effect.exit, Effect.provide(guardServices));
+          assert.isTrue(Exit.isFailure(exit), fixture.name);
+          const current = yield* driver.execute({
+            operation: "test.currentBranch",
+            cwd: physical,
+            args: ["branch", "--show-current"],
+          });
+          assert.equal(current.stdout.trim(), "main", fixture.name);
+          assert.equal(
+            yield* fileSystem.readFileString(path.join(physical, "tracked.txt")),
+            "main\n",
+            fixture.name,
+          );
+          assert.equal(
+            yield* fileSystem.readFileString(path.join(alias, "tracked.txt")),
+            "main\n",
+            fixture.name,
+          );
+        }
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          GitWorkflowService.layer.pipe(
+            Layer.provide(
+              VcsDriverRegistry.layer.pipe(
+                Layer.provide(VcsProjectConfig.layer),
+                Layer.provide(VcsProcess.layer),
+              ),
+            ),
+            Layer.provide(Layer.mock(GitManager.GitManager)({})),
+            Layer.provideMerge(GitVcsDriver.layer),
+            Layer.provideMerge(VcsProcess.layer),
+            Layer.provideMerge(
+              ServerConfig.layerTest(process.cwd(), { prefix: "t3-alias-guard-config-" }).pipe(
+                Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+              ),
+            ),
+            Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+          ),
+        ),
+      ),
   );
 });

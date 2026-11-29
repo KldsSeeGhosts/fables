@@ -341,6 +341,43 @@ describe("assertCheckoutIdle", () => {
       expect(result._tag).toBe("Failure");
     }),
   );
+
+  it.effect.each([
+    {
+      name: "stored alias, mutation physical",
+      storedWorktreePath: "/alias/worktree",
+      mutationCwd: "/worktree",
+    },
+    {
+      name: "stored physical, mutation alias",
+      storedWorktreePath: "/worktree",
+      mutationCwd: "/alias/worktree",
+    },
+  ])(
+    "finds an archived running worktree thread across symlink spellings: $name",
+    ({ storedWorktreePath, mutationCwd }) =>
+      Effect.gen(function* () {
+        const result = yield* assertCheckoutIdle("test", mutationCwd).pipe(
+          Effect.result,
+          Effect.provide(
+            guardLayer({
+              repositoryRoot: "/worktree",
+              threads: [
+                thread("archived aliased worktree running", {
+                  worktreePath: storedWorktreePath,
+                  archived: true,
+                }),
+              ],
+              projects: [],
+              realPaths: {
+                "/alias/worktree": "/worktree",
+              },
+            }),
+          ),
+        );
+        expect(result._tag).toBe("Failure");
+      }),
+  );
 });
 
 describe("withCheckoutMutationGuard", () => {
