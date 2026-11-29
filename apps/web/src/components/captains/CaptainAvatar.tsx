@@ -1,6 +1,7 @@
 import type { CaptainAvatar as Avatar } from "@t3tools/contracts";
 
 import { cn } from "../../lib/utils";
+import { observeVisibleAnimation } from "../../lib/visibleAnimation";
 import type { DuetActivity } from "../chat/duetStatus.logic";
 import { captainCreatures } from "@t3tools/client-runtime/state/captain-creatures";
 import { captainAvatarSizes, type CaptainAvatarSize } from "./captainAvatarData";
@@ -121,6 +122,7 @@ export function CaptainAvatar({
 
   return (
     <span
+      ref={state === "working" ? observeVisibleAnimation : undefined}
       aria-hidden
       data-captain-avatar=""
       data-captain-state={state}
