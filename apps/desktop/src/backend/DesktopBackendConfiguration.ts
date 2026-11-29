@@ -80,14 +80,18 @@ const emptyBackendObservabilitySettings: BackendObservabilitySettings = {
 export const TEST_BACKEND_CONFIGURATION_FAILURES_ENV =
   "T3CODE_DESKTOP_TEST_BACKEND_CONFIG_FAILURES";
 
-const PREVIEW_DESKTOP_VERSION_PATTERN = /^[^-+]+-preview\.\d{8}\.\d+$/;
+const PREVIEW_DESKTOP_VERSION_PATTERN = /^\d+\.\d+\.\d+-preview\.\d{8}\.\d+$/;
 
 function testBackendConfigurationFailureCount(input: {
   readonly isDevelopment: boolean;
+  readonly isPackaged: boolean;
   readonly appVersion: string;
   readonly env: Readonly<Record<string, string | undefined>>;
 }): number {
-  if (!input.isDevelopment && !PREVIEW_DESKTOP_VERSION_PATTERN.test(input.appVersion)) {
+  const allowsTestFault = input.isPackaged
+    ? PREVIEW_DESKTOP_VERSION_PATTERN.test(input.appVersion)
+    : input.isDevelopment;
+  if (!allowsTestFault) {
     return 0;
   }
   const raw = input.env[TEST_BACKEND_CONFIGURATION_FAILURES_ENV]?.trim();
@@ -817,6 +821,7 @@ export const make = Effect.gen(function* () {
   const testConfigurationFailuresRemaining = yield* Ref.make(
     testBackendConfigurationFailureCount({
       isDevelopment: environment.isDevelopment,
+      isPackaged: environment.isPackaged,
       appVersion: environment.appVersion,
       env: hostEnvironment,
     }),

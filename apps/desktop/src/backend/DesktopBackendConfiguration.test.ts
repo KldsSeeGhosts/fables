@@ -300,7 +300,7 @@ describe("DesktopBackendConfiguration", () => {
     ).pipe(Effect.ensuring(Effect.sync(() => vi.unstubAllEnvs())));
   });
 
-  it.effect("production builds ignore the test configuration fault", () => {
+  it.effect("stable builds ignore the test configuration fault even with a dev URL", () => {
     vi.stubEnv(DesktopBackendConfiguration.TEST_BACKEND_CONFIGURATION_FAILURES_ENV, "1");
     return withHarness(
       Effect.gen(function* () {
@@ -309,7 +309,7 @@ describe("DesktopBackendConfiguration", () => {
         assert.equal(config.captureOutput, true);
       }),
       true,
-      { appVersion: "1.2.3" },
+      { appVersion: "1.2.3", devServerUrl: "http://localhost:5173" },
     ).pipe(Effect.ensuring(Effect.sync(() => vi.unstubAllEnvs())));
   });
 
