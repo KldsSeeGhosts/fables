@@ -79,9 +79,21 @@ export interface LayoutTab {
    * replaces it. A lineage child names the thread it was opened from; a plain open has null.
    */
   ghostOf?: ScopedThreadRef | null;
+  /**
+   * Set when a regular detour, rather than the user, kept this passive Duet as
+   * the pane's source.
+   */
+  autoKeptDuetSource?: true;
 }
 
 function keepLayoutTabObject({ ghostOf: _ghostOf, ...tab }: LayoutTab): LayoutTab {
+  return tab;
+}
+
+function withoutAutoKeptDuetSource({
+  autoKeptDuetSource: _autoKeptDuetSource,
+  ...tab
+}: LayoutTab): LayoutTab {
   return tab;
 }
 
@@ -1422,7 +1434,7 @@ export function replaceLayoutTabContent(
             isLayoutPageContent(content) &&
             tab.content.href !== content.href))
           ? {
-              ...keepLayoutTabObject(tab),
+              ...withoutAutoKeptDuetSource(keepLayoutTabObject(tab)),
               content,
               ...(ghostOf !== undefined
                 ? { ghostOf }
@@ -1534,7 +1546,7 @@ function isDuetChat(content: LayoutTabContent): boolean {
   );
 }
 
-/** A Duet closes abandoned sidebar previews when it comes back into view. */
+/** A Duet closes abandoned sidebar previews, including other passive Duets, when it comes back into view. */
 export function pruneInactiveDuetPreviews(state: LayoutState): LayoutState {
   return mapPanes(state, (pane) => {
     if (pane.tabs.length < 2) return pane;
@@ -1545,14 +1557,38 @@ export function pruneInactiveDuetPreviews(state: LayoutState): LayoutState {
         tab === active ||
         tab.ghostOf !== null ||
         tab.content.kind !== "chat" ||
-        tab.content.target.kind !== "server" ||
-        isDuetChat(tab.content),
+        tab.content.target.kind !== "server",
     );
     return tabs.length === pane.tabs.length ? pane : { ...pane, tabs };
   });
 }
 
-/** Duet navigation reuses the active tab, with a temporary tab for browsing away from a Duet. */
+function isAutoKeptDuetSource(tab: LayoutTab): boolean {
+  return tab.autoKeptDuetSource === true && !isLayoutGhostTab(tab) && isDuetChat(tab.content);
+}
+
+/** Keep a passive Duet through a regular detour as its pane's one automatic source. */
+function autoKeepLayoutDuetSource(state: LayoutState, tabId: string): LayoutState {
+  const location = findLayoutTab(state, (tab) => tab.id === tabId);
+  if (!location || location.tab.ghostOf === undefined || !isDuetChat(location.tab.content)) {
+    return state;
+  }
+  return mapPanes(state, (pane) =>
+    pane.id === location.pane.id
+      ? {
+          ...pane,
+          tabs: pane.tabs.map((tab) =>
+            tab.id === tabId ? { ...keepLayoutTabObject(tab), autoKeptDuetSource: true } : tab,
+          ),
+        }
+      : pane,
+  );
+}
+
+/** Duet chat navigation uses the pane's ordinary passive position. A regular
+ * detour keeps the passive Duet it left as that pane's one automatically
+ * retained source context; user-kept Duets do not fill that slot. Other route
+ * content reuses the active tab. */
 export function replaceFocusedLayoutContent(
   state: LayoutState,
   content: LayoutTabContent,
@@ -1560,6 +1596,18 @@ export function replaceFocusedLayoutContent(
   const existing = findLayoutTabByContent(state, content);
   if (existing) return focusLayoutTab(state, existing.tab.id);
   const anchor = selectLayoutOpenAnchor(state);
+  if (content.kind === "chat") {
+    const keepsSourceDuet =
+      !isDuetChat(content) &&
+      anchor !== null &&
+      isLayoutGhostTab(anchor.tab) &&
+      isDuetChat(anchor.tab.content) &&
+      !anchor.pane.tabs.some((tab) => tab.id !== anchor.tab.id && isAutoKeptDuetSource(tab));
+    return showLayoutContent(
+      keepsSourceDuet ? autoKeepLayoutDuetSource(state, anchor.tab.id) : state,
+      content,
+    );
+  }
   if (!anchor) {
     const workspace = selectFocusedWorkspace(state);
     return insertColumn(
@@ -1568,14 +1616,6 @@ export function replaceFocusedLayoutContent(
       workspace.columns.length,
       createColumn(createPane(createLayoutTab(content))),
     );
-  }
-  if (content.kind === "chat" && !isDuetChat(content)) {
-    if (isDuetChat(anchor.tab.content)) {
-      return showLayoutContent(keepLayoutTab(state, anchor.tab.id), content);
-    }
-    if (isLayoutGhostTab(anchor.tab) && anchor.pane.tabs.some((tab) => isDuetChat(tab.content))) {
-      return showLayoutContent(state, content);
-    }
   }
   const replaced = replaceLayoutTabContent(state, anchor.tab.id, content);
   const unghosted = mapPanes(replaced, (pane) => ({
@@ -1672,15 +1712,22 @@ export function openLayoutGhostChat(
   );
 }
 
-/** Make a ghost tab an ordinary one. */
+/** Make a ghost tab an ordinary one. A deliberate keep is never automatic source retention. */
 export function keepLayoutTab(state: LayoutState, tabId: string): LayoutState {
   const location = findLayoutTab(state, (tab) => tab.id === tabId);
-  if (location?.tab.ghostOf === undefined) return state;
+  if (
+    !location ||
+    (location.tab.ghostOf === undefined && location.tab.autoKeptDuetSource === undefined)
+  ) {
+    return state;
+  }
   return mapPanes(state, (pane) =>
     pane.id === location.pane.id
       ? {
           ...pane,
-          tabs: pane.tabs.map((tab) => (tab.id === tabId ? keepLayoutTabObject(tab) : tab)),
+          tabs: pane.tabs.map((tab) =>
+            tab.id === tabId ? withoutAutoKeptDuetSource(keepLayoutTabObject(tab)) : tab,
+          ),
         }
       : pane,
   );
@@ -1843,7 +1890,7 @@ export function moveLayoutTab(
         : pane.activeTabId;
     return { ...pane, tabs, activeTabId };
   });
-  const tab = keepLayoutTabObject(location.tab);
+  const tab = withoutAutoKeptDuetSource(keepLayoutTabObject(location.tab));
   if (destination.kind === "pane") {
     return normalizeLayout(
       insertTabIntoPane(detached, destination.paneId, tab, destination.index ?? "end"),
@@ -2296,6 +2343,17 @@ export function ghostLoneLayoutChats(state: LayoutState): LayoutState {
   });
 }
 
+/**
+ * Restore automatic source provenance only on the kept Duet it belongs to,
+ * preserving other tab data.
+ */
+function decodeAutoKeptDuetSource(tab: LayoutTab): LayoutTab {
+  const { autoKeptDuetSource: _autoKeptDuetSource, ...opaque } = tab;
+  return tab.autoKeptDuetSource === true && tab.ghostOf === undefined && isDuetChat(tab.content)
+    ? { ...opaque, autoKeptDuetSource: true }
+    : opaque;
+}
+
 /** Decode a persisted layout, falling back to the default when any part is malformed. */
 export function decodePersistedLayoutState(value: unknown): LayoutState {
   if (!isRecord(value) || !Array.isArray(value.workspaces)) return createLayoutState();
@@ -2339,9 +2397,11 @@ export function decodePersistedLayoutState(value: unknown): LayoutState {
           ...pane,
           tabs: pane.tabs.map((tab) => {
             const decoded = { ...tab, content: migrateLegacyTabContent(tab.content) };
-            return isThreadRef(tab.ghostOf) || tab.ghostOf === null
-              ? decoded
-              : keepLayoutTabObject(decoded);
+            const withGhost =
+              isThreadRef(tab.ghostOf) || tab.ghostOf === null
+                ? decoded
+                : keepLayoutTabObject(decoded);
+            return decodeAutoKeptDuetSource(withGhost);
           }),
         })),
       })),

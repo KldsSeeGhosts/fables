@@ -5,7 +5,7 @@ import {
   type CaptainInboxItem,
 } from "@t3tools/client-runtime/state/captains";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { Captain, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import type { Captain, EnvironmentId, FleetChorusHome, ScopedThreadRef } from "@t3tools/contracts";
 import { T, useGT, useLocale } from "gt-react";
 import { GitForkIcon, MessageCircleQuestionIcon, PlusIcon, ShieldAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -165,9 +165,11 @@ function DuetOverviewCard({
           </span>
           <span className="grid min-w-0 flex-1 gap-1.5">
             <span className="grid min-w-0">
-              <Text variant="label" truncate>
-                {captain.name}
-              </Text>
+              <span className="flex min-w-0 items-center gap-2">
+                <Text variant="label" truncate>
+                  {captain.name}
+                </Text>
+              </span>
               {captain.role ? (
                 <Text variant="meta" tone="muted" truncate>
                   {captain.role}
@@ -201,12 +203,14 @@ function DuetOverviewCard({
 /** What every Captain has waiting, running and recently done, in one editorial column. */
 export function CaptainsInbox({
   environments,
+  chorusHome,
   shells,
   onOpenThread,
   onOpenCaptain,
   onCreate,
 }: {
   environments: ReadonlyArray<CaptainChannelEnvironment>;
+  chorusHome: FleetChorusHome | null;
   shells: ReadonlyArray<EnvironmentThreadShell>;
   onOpenThread: (threadRef: ScopedThreadRef) => void;
   /** Opens a Captain's conversation. */
@@ -224,19 +228,31 @@ export function CaptainsInbox({
       .find((environment) => environment.environmentId === environmentId)
       ?.captains.find((captain) => captain.id === captainId);
   const active = environments
-    .flatMap(({ environmentId, captains }) =>
+    .flatMap(({ environmentId, label, captains }) =>
       captains.flatMap((captain) =>
-        captain.archivedAt === null
-          ? [{ environmentId, captain, ...captainThreadActivity(environmentId, captain, shells) }]
+        captain.archivedAt === null &&
+        (captain.kind !== "chorus" ||
+          (chorusHome?.environmentId === environmentId &&
+            chorusHome.threadId === captain.primaryThreadId))
+          ? [
+              {
+                environmentId,
+                label,
+                captain,
+                ...captainThreadActivity(environmentId, captain, shells),
+              },
+            ]
           : [],
       ),
     )
     .toSorted(
       (a, b) =>
+        Number(b.captain.kind === "chorus") - Number(a.captain.kind === "chorus") ||
         Number(b.attention > 0) - Number(a.attention > 0) ||
         Number(b.working) - Number(a.working) ||
         b.captain.updatedAt.localeCompare(a.captain.updatedAt),
     );
+  const duets = active.filter(({ captain }) => captain.kind === "duet");
   const detailed = active.slice(0, DETAILED_CAPTAINS);
   const open = (environmentId: EnvironmentId) => (threadId: ScopedThreadRef["threadId"]) =>
     onOpenThread(scopeThreadRef(environmentId, threadId));
@@ -258,7 +274,7 @@ export function CaptainsInbox({
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1 text-meta text-muted-foreground">
             <span className="tabular-nums">
               {gt("{count, plural, one {{count} Duet} other {{count} Duets}}", {
-                count: active.length,
+                count: duets.length,
               })}
             </span>
             <span className="tabular-nums">
@@ -276,9 +292,9 @@ export function CaptainsInbox({
         ) : null}
       </header>
 
-      {active.length > 0 ? (
+      {duets.length > 0 ? (
         <ul className="grid grid-cols-1 gap-3 @lg:grid-cols-2 @3xl:grid-cols-3">
-          {active.map(({ environmentId, captain, children, attention, working }, index) => (
+          {duets.map(({ environmentId, captain, children, attention, working }, index) => (
             <DuetOverviewCard
               key={`${environmentId}:${captain.id}`}
               environmentId={environmentId}
@@ -293,7 +309,7 @@ export function CaptainsInbox({
         </ul>
       ) : (
         <Text variant="body" tone="muted" render={<p />}>
-          <T>No Duets yet. Create one to delegate work and get a daily brief.</T>
+          <T>No Duets yet. Create one to delegate work and get recaps.</T>
         </Text>
       )}
 
@@ -353,12 +369,12 @@ export function CaptainsInbox({
         </OverviewTaskList>
       </DuetSection>
 
-      <DuetSection title=<T>Morning briefs</T>>
+      <DuetSection title=<T>Recaps</T>>
         {active.length > 0 ? (
           <MorningBriefs duets={active} now={now} onOpenCaptain={onOpenCaptain} />
         ) : (
           <Text variant="body" tone="muted" render={<p />}>
-            <T>Create a Duet to delegate work and get a daily brief.</T>
+            <T>Create a Duet to delegate work and get recaps.</T>
           </Text>
         )}
       </DuetSection>

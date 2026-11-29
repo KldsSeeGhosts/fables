@@ -35,6 +35,7 @@ import {
   assertBroadestAccess,
   assertFullAccess,
   assertLiveCaller,
+  assertDuetThreadWriteAllowed,
   assertTargetWithinLimits,
   type Caller,
   loadCaller,
@@ -223,17 +224,34 @@ export const writesWithCapability = <P, A, E, R>(handle: (params: P) => Effect.E
 export const writesThreads = <P, A, E, R>(
   threads: (params: P) => ReadonlyArray<ThreadId | undefined>,
   handle: (params: P) => Effect.Effect<A, E, R>,
-) =>
-  declare(
+  options?: {
+    readonly wake?: boolean;
+    readonly checkCaller?: (
+      scope: McpInvocationContext.McpInvocationScope,
+      params: P,
+    ) => Effect.Effect<void, OrchestratorMcpFailure>;
+  },
+) => {
+  const checkedCaller = writingCaller;
+  return declare(
     (params: P) =>
       Effect.gen(function* () {
-        const caller = yield* writingCaller;
+        const caller = yield* checkedCaller;
+        if (options?.checkCaller !== undefined) yield* options.checkCaller(caller.scope, params);
         for (const threadId of threads(params)) {
-          if (threadId === undefined || threadId === caller.scope.thread?.threadId) continue;
-          const target = yield* caller.threads
-            .getThreadShell(threadId)
-            .pipe(Effect.mapError(unavailable));
+          const isSelf = threadId === undefined || threadId === caller.caller?.id;
+          if (isSelf && !options?.wake && caller.scope.thread?.subagent !== true) continue;
+          const target = isSelf
+            ? (caller.caller ?? null)
+            : yield* caller.threads.getThreadShell(threadId).pipe(Effect.mapError(unavailable));
           if (target !== null && target.deletedAt === null) {
+            yield* assertDuetThreadWriteAllowed({
+              scope: caller.scope,
+              caller: caller.caller,
+              target,
+              wake: options?.wake ?? false,
+            });
+            if (isSelf) continue;
             yield* assertTargetWithinLimits(caller.limits, target);
             yield* assertSameLink(caller, target);
           }
@@ -251,8 +269,14 @@ export const writesThreads = <P, A, E, R>(
           ),
         );
       }),
-    () => writingCaller,
+    (params: P) =>
+      checkedCaller.pipe(
+        Effect.tap(({ scope }) =>
+          options?.checkCaller === undefined ? Effect.void : options.checkCaller(scope, params),
+        ),
+      ),
   );
+};
 
 const escalationDenied = (refusal: DispatchModeRefusal) =>
   new OrchestratorMcpFailure({
@@ -282,8 +306,13 @@ export const startsThreads = <P, A, E, R>(
   },
   handle: (params: P, modes: StartedModes) => Effect.Effect<A, E, R>,
   linked: "stamped" | { readonly refused: string },
+  checkCaller?: (
+    scope: McpInvocationContext.McpInvocationScope,
+    params: P,
+  ) => Effect.Effect<void, OrchestratorMcpFailure>,
 ) => {
   const started = Effect.fn("McpToolAccess.started")(function* (caller: Caller, params: P) {
+    if (checkCaller !== undefined) yield* checkCaller(caller.scope, params);
     const requested = modes(params);
     return {
       runtimeMode: yield* resolveRuntimeMode(caller.limits.runtimeMode, requested.runtimeMode),
@@ -475,13 +504,14 @@ const routed = Effect.fn("McpToolAccess.routed")(function* <Tools extends Record
     const here = handlers[name] as (
       params: object,
     ) => Effect.Effect<unknown, Tool.Failure<Tools[keyof Tools]>>;
-    handlers[name] = ({ environmentId, ...params }: { readonly environmentId?: EnvironmentId }) =>
+    handlers[name] = (request: { readonly environmentId?: EnvironmentId }) =>
       Effect.gen(function* () {
+        const { environmentId, ...params } = request;
         const scope = yield* McpInvocationContext.McpInvocationContext;
         const target = PeerForwarding.remoteTarget(scope, environmentId);
         if (target === undefined) return yield* here(params);
         if (scope.linkedEnvironments === false) return yield* PeerForwarding.linkedEnvironmentsOff;
-        yield* (remote as RemoteCheck<typeof params>)(params);
+        yield* (remote as RemoteCheck<typeof request>)(request);
         if (Option.isNone(forwarding)) return yield* linksUnavailable;
         const result = yield* forwarding.value.call(scope, tool, target, {
           ...params,

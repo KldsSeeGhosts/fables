@@ -18,9 +18,9 @@ Use the check commands from the repository root after resolving a merge. They ar
 
 ## Duets server model, delegation, and rollover
 
-Owners: `apps/server/src/captains/`, `apps/server/src/orchestration-v2/CaptainRolloverWorker.ts`, `apps/server/src/mcp/toolkits/captain/`, `packages/contracts/src/captain.ts`, `packages/client-runtime/src/state/captain*.ts`, `packages/client-runtime/src/state/duetOrder.ts`, Captain migrations `112` through `115`, and `evals/mcp-tool-use/cases/captain.ndjson`.
+Owners: `apps/server/src/captains/`, `apps/server/src/orchestration-v2/CaptainRolloverWorker.ts`, `apps/server/src/mcp/toolkits/captain/`, `packages/contracts/src/captain.ts`, `packages/client-runtime/src/state/captain*.ts`, `packages/client-runtime/src/state/duetOrder.ts`, Captain migrations `112` through `115`, Chorus migrations `125` through `127`, and fleet Chorus migration `128`, and `evals/mcp-tool-use/cases/captain.ndjson`.
 
-Must survive: Captain profiles, scoped projects, documents, local and optional [Honcho memory](../user/captain-honcho-memory.md), archive and reset behavior, delegation to crew threads, earlier conversation identity, rollover end reasons, durable resends, coordinator-only Captains, Captain MCP tools, and the client projection that tracks attention across current and earlier conversations.
+Must survive: Captain profiles and kinds, including automatic provisioning by the designated Chorus home and peer-learned home metadata, scoped projects, documents, local and optional [Honcho memory](../user/captain-honcho-memory.md), archive and reset behavior, fleet read and routing tools, coverage-limited Chorus Solos, route ledgers, delegation to crew threads, earlier conversation identity, rollover end reasons, durable resends, coordinator-only Captains, Captain MCP tools, and the client projection that tracks attention across current and earlier conversations.
 
 Checks:
 
@@ -30,18 +30,20 @@ git grep -n 'class CaptainHonchoMemory' -- apps/server/src/captains/CaptainHonch
 git grep -n 'CaptainRolloverWorker' -- apps/server/src/orchestration-v2 apps/server/src
 git grep -n 'captainEarlierConversations' -- packages/contracts/src/captain.ts
 git grep -n '\[112, "Captains"' -- apps/server/src/persistence/Migrations.ts
+git grep -n -E '"CaptainKind"|"ChorusRoutes"|"RemoteChorusRoutes"' -- apps/server/src/persistence/Migrations.ts
 ```
 
 ## Duet web experience
 
 Owners: `apps/web/src/components/captains/`, `apps/web/src/components/chat/Captain*`, `apps/web/src/components/chat/Duet*`, `apps/web/src/components/chat/duet*`, `apps/web/src/hooks/useDuetShell.ts`, `apps/web/src/routes/_chat.captains.tsx`, and the Captain entries in `apps/web/src/components/Sidebar.tsx` and the command palette.
 
-Must survive: the Captains shelf and inbox, Captain editor, tasks drawer, Morning briefs, details cards, Duet header chrome and status, earlier conversation stitching in the timeline, approval redirects from ended conversations, Duet-specific tool-call visibility, and the right-panel launcher in Captain tasks.
+Must survive: the pinned fleet Chorus row, Chorus editing without creation or archive controls, home conflict warnings, the Captains shelf and inbox, Captain editor, tasks drawer, Recaps with machine and Duet grouping, details cards, Duet header chrome and status, earlier conversation stitching in the timeline, approval redirects from ended conversations, Duet-specific tool-call visibility, and the right-panel launcher in Captain tasks.
 
 Checks:
 
 ```sh
 git grep -n 'export function CaptainsWorkspace' -- apps/web/src/components/captains/CaptainsWorkspace.tsx
+git grep -n 'fleetChorus' -- packages/contracts/src/rpc.ts apps/web/src/components/captains/CaptainsShelf.tsx
 git grep -n 'export function CaptainEarlierConversations' -- apps/web/src/components/captains/CaptainEarlierConversations.tsx
 git grep -n 'export function DuetHeaderTitle' -- apps/web/src/components/chat/DuetHeaderTitle.tsx
 git grep -n 'resolveThreadToolCallVisibility' -- apps/web/src/components/chat/MessagesTimeline.tsx packages/client-runtime/src/toolCallVisibility.ts
@@ -51,12 +53,13 @@ git grep -n 'resolveThreadToolCallVisibility' -- apps/web/src/components/chat/Me
 
 Owners: `apps/mobile/src/features/captains/`, `apps/mobile/src/features/home/DuetThreadsHeader.tsx`, Duet integration in `apps/mobile/src/features/home/HomeScreen.tsx` and `apps/mobile/src/features/threads/ThreadRouteScreen.tsx`, `apps/mobile/src/features/layout/`, `apps/mobile/src/lib/mobileTheme*.ts`, and `apps/mobile/src/persistence/mobile-preferences.ts`.
 
-Must survive: the mobile Duet home section, inbox and tasks sheets, conversation orb and creature, adaptive folded and unfolded layouts, one-surface pane treatment in `ksg-salon`, earlier conversation loading above the empty state, approval redirects in earlier conversations, mobile Duet tool-call visibility, and the orb staying clear of the composer.
+Must survive: the pinned mobile fleet Chorus row, mobile home-state presentation, the mobile Duet home section, inbox and tasks sheets, conversation orb and creature, adaptive folded and unfolded layouts, one-surface pane treatment in `ksg-salon`, earlier conversation loading above the empty state, approval redirects in earlier conversations, mobile Duet tool-call visibility, and the orb staying clear of the composer.
 
 Checks:
 
 ```sh
 git grep -n 'CaptainsHomeSection' -- apps/mobile/src/features/home/HomeScreen.tsx
+git grep -n 'useFleetChorus' -- apps/mobile/src/features/captains/useCaptainsDirectory.ts
 git grep -n 'DuetConversationOrb' -- apps/mobile/src/features/threads/ThreadRouteScreen.tsx
 git grep -n 'ksg-salon' -- apps/mobile/src/features/captains/duetShell.ts apps/mobile/src/lib/mobileTheme.ts
 git grep -n 'duetToolCallVisibility' -- apps/mobile/src/persistence/mobile-preferences.ts packages/contracts/src/settings.ts
@@ -170,13 +173,13 @@ git grep -n 'mcpToolListJsonBytes' -- apps/server/src/provider/agentContextBudge
 
 Owners: `packages/shared/src/forkUpstream.ts`, `apps/web/src/state/upstreamNightly.ts`, `apps/web/src/components/settings/UpstreamNightlySettings.tsx`, `apps/web/src/components/sidebar/SidebarUpstreamUpdatePill.tsx`, `packages/shared/src/cliRelease.ts`, `apps/web/src/state/npmRelease.ts`, `apps/web/src/components/sidebar/useUpdateEverything.ts`, `apps/web/src/components/settings/UpdateTrackSwitchDialog.tsx`, `apps/web/src/components/desktopUpdate.logic.ts`, `scripts/build-desktop-artifact.ts`, and KSG text and screenshots in `README.md` and `.github/readme/`.
 
-Must survive: KSG product naming, the exact included upstream baseline embedded as `VITE_KSG_UPSTREAM_TAG`, comparison against upstream rather than the encoded fork run number, the review link and copyable merge prompt, CLI release lookups in `KldsSeeGhosts/ksgcode` rather than npm, verification that a server update target is published before updating, provider updates before server updates and desktop last, and update feeds from the fork repository.
+Must survive: KSG product naming, the exact included upstream baseline embedded as `VITE_KSG_UPSTREAM_TAG`, comparison against the exact included upstream nightly, the review link and copyable merge prompt, CLI release lookups in `KldsSeeGhosts/fables` rather than npm, verification that a server update target is published before updating, provider updates before server updates and desktop last, and update feeds from the fork repository.
 
 Checks:
 
 ```sh
 git grep -n 'T3_UPSTREAM_REPOSITORY = "pingdotgg/t3code"' -- packages/shared/src/forkUpstream.ts
-git grep -n 'KldsSeeGhosts/ksgcode' -- packages/shared/src/cliRelease.ts apps/web/src/state/npmRelease.test.ts
+git grep -n 'KldsSeeGhosts/fables' -- packages/shared/src/cliRelease.ts apps/web/src/state/npmRelease.test.ts
 git grep -n 'upstreamMergePrompt' -- packages/shared/src/forkUpstream.ts apps/web/src/components/settings/UpstreamNightlySettings.tsx apps/web/src/components/sidebar/SidebarUpstreamUpdatePill.tsx
 git grep -n 'useCliReleasePublished' -- apps/web/src/components/sidebar/useUpdateEverything.ts apps/web/src/state/npmRelease.ts
 ```
@@ -185,25 +188,26 @@ git grep -n 'useCliReleasePublished' -- apps/web/src/components/sidebar/useUpdat
 
 Owners: `.github/workflows/ksg-release.yml`, `.github/workflows/release-desktop.yml`, `.github/scripts/ksg-release-notes.cjs`, `scripts/build-desktop-artifact.ts`, `scripts/sign-macos.ts`, `apps/mobile/app.config.ts`, `apps/mobile/eas.json`, and the release sections of `docs/operations/ksg-fork.md`.
 
-Must survive: publication from pushes to `ksg/dev`, the encoded version `upstream run * 100 + fork counter`, embedded upstream provenance, staging of the web asset manifest before artifact upload, macOS artifact reuse and signing on the KSG runner, unsigned Windows NSIS with the Linux CLI archive for WSL, renaming the Windows updater manifest to `nightly.yml`, descriptive release notes that separate KSG and upstream changes, KSG macOS signing fallbacks failing closed, and mobile updates owned by the `kidsseeghosts/ksg-code` EAS project with preview channel routing.
+Must survive: publication from pushes to `ksg/dev`, plain semver with the series in `.github/fables-release-series` and the patch derived from fork tags, embedded upstream provenance, staging of the web asset manifest before artifact upload, macOS artifact reuse and signing on the KSG runner, unsigned Windows NSIS with the Linux CLI archive for WSL, renaming the Windows updater manifest to `nightly.yml`, descriptive release notes that separate KSG and upstream changes, KSG macOS signing fallbacks failing closed, and mobile updates owned by the `kidsseeghosts/ksg-code` EAS project with preview channel routing.
 
 Checks:
 
 ```sh
 git grep -n 'name: KSG Release' -- .github/workflows/ksg-release.yml
 git grep -n 'Stage web asset manifest' -- .github/workflows/ksg-release.yml
-git grep -n 'upstream run \* 100 + fork counter\|run \* 100 + counter' -- docs/operations/ksg-fork.md .github/workflows/ksg-release.yml
+node --test .github/scripts/ksg-release-version.test.cjs
 git grep -n 'kidsseeghosts\|0db5bfe2-75db-4fa0-a957-e2ef19fac1d8' -- apps/mobile/app.config.ts apps/mobile/app.config.test.ts
 ```
 
 ## Migration renumbering
 
-KSG databases already recorded Captain migrations `112` through `115`. Newly integrated upstream migrations with IDs `112` or higher must move forward by four in the filename, manifest ID, and manifest import. In the 5258 baseline this means upstream `112` through `119` are KSG `116` through `123`. Keep all previously shipped migration IDs and files intact.
+KSG databases already recorded Captain migrations `112` through `115` and Chorus migrations `125` through `127`. Newly integrated upstream migrations with IDs `112` or higher must move forward by four in the filename, manifest ID, and manifest import. In the 5258 baseline this means upstream `112` through `119` are KSG `116` through `123`. Keep all previously shipped migration IDs and files intact.
 
 Checks:
 
 ```sh
 git grep -n '\[112, "Captains"' -- apps/server/src/persistence/Migrations.ts
+git grep -n -E '"CaptainKind"|"ChorusRoutes"|"RemoteChorusRoutes"' -- apps/server/src/persistence/Migrations.ts
 git grep -n '\[116, "LayoutCommandApprovals"' -- apps/server/src/persistence/Migrations.ts
 test -f apps/server/src/persistence/Migrations/116_LayoutCommandApprovals.ts
 test -f apps/server/src/persistence/Migrations/123_WorkflowRunSubject.ts

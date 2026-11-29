@@ -66,6 +66,7 @@ import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
 import * as CaptainBriefService from "../captains/CaptainBriefService.ts";
 import * as CaptainHonchoMemory from "../captains/CaptainHonchoMemory.ts";
 import * as CaptainService from "../captains/CaptainService.ts";
+import * as FleetChorusService from "../captains/FleetChorusService.ts";
 import * as CaptainRolloverWorker from "./CaptainRolloverWorker.ts";
 import * as CaptainStore from "../captains/CaptainStore.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
@@ -215,6 +216,7 @@ const layerProviderTurnStartServiceProvided = ProviderTurnStartService.layer.pip
 const layerProviderTurnControlServiceProvided = ProviderTurnControlService.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
+      CaptainStore.layer,
       layerEventSink,
       McpAppModelContext.layer,
       ProjectionStore.layer,
@@ -352,8 +354,9 @@ const layerFeedbackStoreProvided = FeedbackStore.layer.pipe(
 const layerTextGenerationProvided = TextGeneration.layer.pipe(
   Layer.provide(ProviderInstallationGate.layer),
 );
+const layerChorusPeers = PeerMcpClient.layer.pipe(Layer.provideMerge(PeerLinks.layer));
 const layerCaptainBriefProvided = CaptainBriefService.layer.pipe(
-  Layer.provide(Layer.mergeAll(CaptainStore.layer, layerTextGenerationProvided)),
+  Layer.provide(Layer.mergeAll(CaptainStore.layer, layerTextGenerationProvided, layerChorusPeers)),
 );
 const layerScheduledTaskProvided = ScheduledTaskService.layer.pipe(
   Layer.provide(
@@ -371,6 +374,7 @@ const layerCaptainProvided = CaptainService.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
       CaptainStore.layer,
+      layerChorusPeers,
       layerEventSink,
       layerThreadManagementProvided,
       layerThreadLaunchProvided,
@@ -380,11 +384,22 @@ const layerCaptainProvided = CaptainService.layer.pipe(
     ).pipe(Layer.provideMerge(layerProjectService)),
   ),
 );
+const layerFleetChorusService = FleetChorusService.layer.pipe(
+  Layer.provide(Layer.mergeAll(CaptainStore.layer, layerCaptainProvided, layerChorusPeers)),
+);
+const layerFleetChorusProvided = Layer.mergeAll(
+  layerFleetChorusService,
+  FleetChorusService.worker.pipe(
+    Layer.provide(Layer.mergeAll(layerFleetChorusService, CaptainStore.layer, layerChorusPeers)),
+  ),
+);
+
 const layerCaptainRolloverWorkerProvided = CaptainRolloverWorker.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
       ThreadCommandExecutor.layer,
       layerCaptainProvided,
+      layerCaptainBriefProvided,
       CaptainStore.layer,
       layerThreadManagementProvided,
     ),
@@ -484,6 +499,7 @@ export const layerProduction = Layer.mergeAll(
   layerScheduledTaskProvided,
   layerWorkflowsProvided,
   layerCaptainProvided,
+  layerFleetChorusProvided,
   layerCaptainRolloverWorkerProvided,
   CaptainStore.layer,
   layerCaptainHonchoMemoryProvided,

@@ -676,6 +676,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("beta link another machine vps peer agents work there delegate")],
   },
   {
+    id: "chorus-home",
+    title: msg("Chorus home"),
+    to: "/settings/labs",
+    scope: "environment",
+    searchTerms: [msg("chorus home machine fleet duets automatic always on")],
+  },
+  {
     id: "workflows-beta",
     title: msg("Workflows"),
     to: "/settings/labs",
@@ -1088,10 +1095,10 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "brief-model",
-    title: msg("Brief model"),
+    title: msg("Recap model"),
     to: "/settings/threads",
     scope: "environment",
-    searchTerms: [msg("duet morning brief digest generated text cheap fast provider model")],
+    searchTerms: [msg("duet recap digest generated text cheap fast provider model")],
   },
   {
     id: "thread-title-instructions",

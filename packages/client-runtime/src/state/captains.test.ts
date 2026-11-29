@@ -13,6 +13,9 @@ import * as DateTime from "effect/DateTime";
 import { expect, it } from "vite-plus/test";
 
 import {
+  fleetChorusCaptain,
+  selectFleetChorus,
+  withoutStoredChoruses,
   captainAttentionTotal,
   captainConversationKeys,
   captainDelegatedLocalTasks,
@@ -76,6 +79,66 @@ const maria = {
   earlierThreadIds: [ThreadId.make("captain:maria:0")],
   archivedAt: null,
 } satisfies Pick<Captain, "id" | "primaryThreadId" | "earlierThreadIds" | "archivedAt">;
+
+it("chooses the useful fleet Chorus projection and hides stored Chorus rows", () => {
+  const homeThreadId = ThreadId.make("captain:chorus:0");
+  const status = {
+    home: { environmentId: remoteId, label: "Studio", threadId: homeThreadId },
+    localHome: false,
+    conflictingHomes: [],
+    updatedAt: laterAt,
+  };
+  const unconfigured = {
+    ...status,
+    state: "unconfigured" as const,
+    home: null,
+  };
+  const offline = { ...status, state: "offline" as const };
+  const ready = { ...status, state: "ready" as const };
+
+  expect(
+    selectFleetChorus([
+      { environmentId, status: unconfigured },
+      { environmentId: remoteId, status: offline },
+    ])?.status.state,
+  ).toBe("offline");
+  expect(
+    selectFleetChorus([
+      { environmentId, status: unconfigured },
+      { environmentId: remoteId, status: ready },
+    ]),
+  ).toEqual({ viaEnvironmentId: remoteId, status: ready });
+  expect(selectFleetChorus([{ environmentId, status: ready }])?.viaEnvironmentId).toBe(
+    environmentId,
+  );
+  expect(
+    selectFleetChorus([
+      { environmentId, status: unconfigured },
+      { environmentId: remoteId, status: { ...ready, localHome: true }, connected: false },
+    ])?.status.state,
+  ).toBe("offline");
+  expect(
+    selectFleetChorus([
+      {
+        environmentId,
+        status: {
+          ...ready,
+          home: { ...status.home, environmentId, label: "Local" },
+          localHome: true,
+        },
+      },
+      { environmentId: remoteId, status: { ...ready, localHome: true } },
+    ])?.status,
+  ).toMatchObject({ state: "conflict", conflictingHomes: ["Local", "Studio"] });
+  expect(fleetChorusCaptain(ready)).toMatchObject({
+    id: "chorus",
+    kind: "chorus",
+    primaryThreadId: homeThreadId,
+  });
+  expect(withoutStoredChoruses([{ kind: "chorus" as const }, { kind: "duet" as const }])).toEqual([
+    { kind: "duet" },
+  ]);
+});
 
 it("collects pending attention from current Captain conversations and active children", () => {
   const archived = {

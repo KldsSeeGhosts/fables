@@ -1,10 +1,12 @@
 import {
   type AgentFeedbackMode,
   type AuthMcpClientAccess,
+  type CaptainKind,
   type EnvironmentId,
   McpCapabilityUnavailableError,
   OrchestratorMcpFailure,
   PreviewAutomationUnavailableError,
+  type ProjectId,
   type ProviderInstanceId,
   type ProviderInteractionMode,
   type OrchestrationV2LinkedSender,
@@ -54,6 +56,8 @@ export interface McpClientCaller {
   readonly narrowedTo?: ClientModes | undefined;
   /** A linked environment's thread this request is made for (`T3-Sender-Thread`). */
   readonly senderThread?: OrchestrationV2LinkedSender | undefined;
+  /** The linked environment's verified captain kind for `senderThread`. */
+  readonly senderCaptainKind?: CaptainKind | undefined;
   /** An outside client's thread links go through this hosted app, as Copy thread's do. */
   readonly hostedAppUrl?: string | undefined;
 }
@@ -79,6 +83,13 @@ export const LINK_EXPIRES_AT_HEADER = "t3-link-expires-at";
  */
 export const SENDER_THREAD_HEADER = "t3-sender-thread";
 
+/**
+ * `T3-Sender-Captain-Kind: chorus | duet` attests that the sender thread named by a
+ * linked environment is its Duet or Chorus. Read only from a linked client; Chorus grants
+ * scoped fleet operations there, never local Chorus ownership.
+ */
+export const SENDER_CAPTAIN_KIND_HEADER = "t3-sender-captain-kind";
+
 export interface ClientModes {
   readonly runtimeMode: RuntimeMode;
   readonly interactionMode: ProviderInteractionMode;
@@ -91,6 +102,9 @@ const runtimeModeRank: Record<RuntimeMode, number> = {
   "full-access": 3,
 };
 const interactionModeRank: Record<ProviderInteractionMode, number> = { plan: 0, default: 1 };
+
+export const runtimeModeWithinCeiling = (mode: RuntimeMode, ceiling: RuntimeMode | undefined) =>
+  ceiling !== undefined && runtimeModeRank[ceiling] < runtimeModeRank[mode] ? ceiling : mode;
 
 /**
  * The modes a client caller's writes are capped at: what it was approved
@@ -162,6 +176,9 @@ export interface McpInvocationScope {
   /** True while Labs → Workflows is on here; `/mcp` reads it per request. Unset is off. */
   readonly workflows?: boolean;
   readonly captain?: boolean;
+  readonly chorus?: boolean;
+  /** The local project selected for this scoped Duet's peer Solo launch. */
+  readonly duetSoloProjectId?: ProjectId;
   /**
    * The origin this `/mcp` request reached, e.g. a T3 Connect tunnel. Hosted clients cannot
    * see the URL they were configured with, so links they must fetch carry it. Unset in-process.
@@ -193,6 +210,12 @@ export class McpInvocationContext extends Context.Service<
   McpInvocationScope
 >()("t3/mcp/McpInvocationContext") {}
 
+/** Discovery only. The handler still authorizes explicit calls to a hidden tool. */
+export class ListedWhen extends Context.Service<
+  ListedWhen,
+  (scope: McpInvocationScope | undefined) => boolean
+>()("t3/mcp/McpInvocationContext/ListedWhen") {}
+
 /**
  * `McpSchema.EnabledWhen` for tools a delegated child must not see or call.
  * EnabledWhen only receives the MCP client profile, so read the T3 caller from the request fiber.
@@ -216,8 +239,17 @@ export const hiddenFromOutsideClients = (): boolean => {
 
 export const captainOnly = (): boolean => {
   const fiber = Fiber.getCurrent();
-  return Boolean(fiber && Context.getOrUndefined(fiber.context, McpInvocationContext)?.captain);
+  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
+  return Boolean(scope?.captain);
 };
+
+export const forwardedChorus = (scope: McpInvocationScope | undefined) =>
+  scope?.client?.linked === true && scope.client.senderCaptainKind === "chorus"
+    ? scope.client.senderThread
+    : undefined;
+
+export const chorusOnly = (scope: McpInvocationScope | undefined): boolean =>
+  scope?.thread !== undefined && scope.thread.subagent !== true && scope.chorus === true;
 
 /** `hiddenFromOutsideClients`, and hidden from a thread whose provider cannot hold for background work. */
 export const hiddenWithoutBackgroundWait = (): boolean => {

@@ -6,6 +6,7 @@ import {
   DEFAULT_SERVER_SETTINGS,
   type Captain,
   type CaptainAvatar as Avatar,
+  type CaptainKind,
   type CaptainReportPolicy,
   type EnvironmentId,
   type ProjectId,
@@ -36,12 +37,16 @@ import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { useCaptainAvatarLabels } from "./captainAvatarLabels";
-import { CaptainAvatar, normalizeCaptainAvatar, randomCaptainAvatar } from "./CaptainAvatar";
+import { CaptainAvatar, randomCaptainAvatar } from "./CaptainAvatar";
 import {
+  captainEmblemOf,
+  captainPaletteOf,
   DUET_EMBLEM_ORDER,
   DUET_PALETTE_ORDER,
   DUET_PALETTE_SWATCH,
   DUET_PICKER,
+  duetAvatar,
+  normalizeCaptainAvatar,
 } from "@t3tools/client-runtime/state/captain-palette";
 import { CaptainReportPolicyPicker } from "./CaptainReportPolicyPicker";
 import { CaptainScope } from "./CaptainScope";
@@ -75,12 +80,17 @@ export function CaptainEditorDialog({
   const fieldId = useId();
   const [environmentId, setEnvironmentId] = useState(destination.id);
   const [captainId] = useState(() => CaptainId.make(randomUUID()));
-  const [name, setName] = useState(captain?.name ?? "");
+  const kind: CaptainKind = captain?.kind ?? "duet";
+  const isChorus = kind === "chorus";
+  const [nameDraft, setName] = useState(captain?.name);
+  const name = nameDraft ?? (isChorus ? "Chorus" : "");
   const [role, setRole] = useState(captain?.role ?? "");
   const [instructions, setInstructions] = useState(captain?.instructions ?? "");
-  const [avatar, setAvatar] = useState<Avatar>(() =>
-    normalizeCaptainAvatar(captain?.avatar ?? randomCaptainAvatar()),
+  const [initialDuetAvatar] = useState(randomCaptainAvatar);
+  const [avatarDraft, setAvatar] = useState<Avatar | undefined>(() =>
+    captain ? normalizeCaptainAvatar(captain.avatar) : undefined,
   );
+  const avatar: Avatar = avatarDraft ?? (isChorus ? duetAvatar("orb", "ochre") : initialDuetAvatar);
   const [reportPolicy, setReportPolicy] = useState<CaptainReportPolicy>(
     captain?.reportPolicy ?? "react",
   );
@@ -99,6 +109,8 @@ export function CaptainEditorDialog({
   const projects = useProjects().filter((project) => project.environmentId === environmentId);
   const canSave = captain === undefined ? canCreate : canUpdate;
   const { emblems: emblemLabels, palettes: paletteLabels } = useCaptainAvatarLabels();
+  const avatarEmblem = captainEmblemOf(avatar);
+  const avatarPalette = captainPaletteOf(avatar);
 
   const save = async () => {
     if (!canSave || saving || !name.trim()) return;
@@ -107,9 +119,9 @@ export function CaptainEditorDialog({
       role: role.trim(),
       instructions,
       avatar,
-      scopedProjectIds,
-      coordinatorOnly,
-      reportPolicy,
+      scopedProjectIds: isChorus ? [] : scopedProjectIds,
+      coordinatorOnly: isChorus ? true : coordinatorOnly,
+      reportPolicy: isChorus ? ("react" as const) : reportPolicy,
     };
     setError(null);
     setSaving(true);
@@ -117,7 +129,7 @@ export function CaptainEditorDialog({
       if (captain !== undefined) {
         return update({ environmentId, input: { captainId: captain.id, ...profile } });
       }
-      const project = projects.find(({ id }) => id === scopedProjectIds[0]) ?? null;
+      const project = projects.find(({ id }) => id === profile.scopedProjectIds[0]) ?? null;
       const settings = config?.settings ?? DEFAULT_SERVER_SETTINGS;
       const defaults = resolveProjectSettings(settings, project?.id ?? null, project).settings;
       const modelSelection =
@@ -132,6 +144,7 @@ export function CaptainEditorDialog({
         environmentId,
         input: {
           ...profile,
+          kind,
           captainId,
           modelSelection,
           runtimeMode:
@@ -144,9 +157,20 @@ export function CaptainEditorDialog({
     })();
     setSaving(false);
     if (result === null) {
-      setError(gt("Configure a model on this environment before creating a Duet."));
+      setError(
+        kind === "chorus"
+          ? gt("Configure a model on this environment before creating a Chorus.")
+          : gt("Configure a model on this environment before creating a Duet."),
+      );
     } else if (result._tag === "Failure") {
-      setError(captainCommandError(result, gt("Could not save Duet.")));
+      setError(
+        captainCommandError(
+          result,
+          kind === "chorus" ? gt("Could not save Chorus.") : gt("Could not save Duet."),
+        ),
+      );
+    } else if (captain === undefined && isChorus && result.value.kind !== "chorus") {
+      setError(gt("This machine created a Duet. Update it before creating a Chorus."));
     } else {
       onSave(environmentId, result.value);
     }
@@ -165,9 +189,24 @@ export function CaptainEditorDialog({
       <DialogPopup className="sm:max-w-lg">
         <div className="flex min-h-0 flex-col">
           <DialogHeader>
-            <DialogTitle>{captain === undefined ? <T>New Duet</T> : <T>Edit Duet</T>}</DialogTitle>
+            <DialogTitle>
+              {captain === undefined ? (
+                <T>New Duet</T>
+              ) : isChorus ? (
+                <T>Edit Chorus</T>
+              ) : (
+                <T>Edit Duet</T>
+              )}
+            </DialogTitle>
             <DialogDescription>
-              <T>A Duet keeps its own conversation, memories, and documents across sessions.</T>
+              {kind === "chorus" ? (
+                <T>
+                  A Chorus reads every Duet in the fleet, routes work to the Duet that owns it, and
+                  keeps no project state of its own.
+                </T>
+              ) : (
+                <T>A Duet keeps its own conversation, memories, and documents across sessions.</T>
+              )}
             </DialogDescription>
           </DialogHeader>
           <DialogPanel>
@@ -219,7 +258,7 @@ export function CaptainEditorDialog({
               <div className="flex items-start gap-3">
                 <div className="flex size-16 shrink-0 items-center justify-center">
                   <CaptainAvatar
-                    key={`${avatar.preset}:${avatar.color}`}
+                    key={`${avatarEmblem}:${avatarPalette}`}
                     avatar={avatar}
                     size="profile"
                     animateOnMount
@@ -274,12 +313,7 @@ export function CaptainEditorDialog({
                       const emblem = DUET_EMBLEM_ORDER.find(
                         (entry) => DUET_PICKER.emblems[entry] === value[0],
                       );
-                      if (emblem) {
-                        setAvatar((current) => ({
-                          ...current,
-                          preset: DUET_PICKER.emblems[emblem],
-                        }));
-                      }
+                      if (emblem) setAvatar({ ...avatar, preset: DUET_PICKER.emblems[emblem] });
                     }}
                   >
                     {DUET_EMBLEM_ORDER.map((emblem) => (
@@ -290,7 +324,7 @@ export function CaptainEditorDialog({
                         title={emblemLabels[emblem]}
                       >
                         <CaptainAvatar
-                          avatar={{ preset: DUET_PICKER.emblems[emblem], color: avatar.color }}
+                          avatar={{ ...avatar, preset: DUET_PICKER.emblems[emblem] }}
                           size="picker"
                         />
                       </Toggle>
@@ -307,24 +341,17 @@ export function CaptainEditorDialog({
                     size="compact"
                     detached
                     className="flex w-full flex-wrap"
-                    value={[avatar.color]}
+                    value={[avatarPalette]}
                     disabled={saving}
                     onValueChange={(value) => {
-                      const palette = DUET_PALETTE_ORDER.find(
-                        (entry) => DUET_PICKER.palettes[entry] === value[0],
-                      );
-                      if (palette) {
-                        setAvatar((current) => ({
-                          ...current,
-                          color: DUET_PICKER.palettes[palette],
-                        }));
-                      }
+                      const palette = DUET_PALETTE_ORDER.find((entry) => entry === value[0]);
+                      if (palette) setAvatar(duetAvatar(avatarEmblem, palette));
                     }}
                   >
                     {DUET_PALETTE_ORDER.map((palette) => (
                       <Toggle
                         key={palette}
-                        value={DUET_PICKER.palettes[palette]}
+                        value={palette}
                         aria-label={paletteLabels[palette]}
                         title={paletteLabels[palette]}
                       >
@@ -354,42 +381,46 @@ export function CaptainEditorDialog({
                   onChange={(event) => setInstructions(event.target.value)}
                 />
               </div>
-              <div className="flex items-start justify-between gap-4">
-                <div className="grid gap-1">
-                  <span className="text-label">
-                    <T>Delegate the work</T>
-                  </span>
-                  <p className="text-meta text-muted-foreground">
-                    <T>
-                      Answers quick questions itself and hands anything that edits code to Solos in
-                      their own worktrees.
-                    </T>
-                  </p>
-                </div>
-                <Switch
-                  aria-label={gt("Delegate the work")}
-                  checked={coordinatorOnly}
-                  disabled={saving}
-                  onCheckedChange={setCoordinatorOnly}
-                />
-              </div>
-              <CaptainScope
-                projects={projects}
-                selected={scopedProjectIds}
-                disabled={saving}
-                onChange={setScope}
-              />
-              <div className="grid gap-2">
-                <span id={`${fieldId}-report-policy`} className="text-label">
-                  <T>When a delegated task finishes</T>
-                </span>
-                <CaptainReportPolicyPicker
-                  labelledBy={`${fieldId}-report-policy`}
-                  value={reportPolicy}
-                  disabled={saving}
-                  onChange={setReportPolicy}
-                />
-              </div>
+              {kind === "chorus" ? null : (
+                <>
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="grid gap-1">
+                      <span className="text-label">
+                        <T>Delegate the work</T>
+                      </span>
+                      <p className="text-meta text-muted-foreground">
+                        <T>
+                          Answers quick questions itself and hands anything that edits code to Solos
+                          in their own worktrees.
+                        </T>
+                      </p>
+                    </div>
+                    <Switch
+                      aria-label={gt("Delegate the work")}
+                      checked={coordinatorOnly}
+                      disabled={saving}
+                      onCheckedChange={setCoordinatorOnly}
+                    />
+                  </div>
+                  <CaptainScope
+                    projects={projects}
+                    selected={scopedProjectIds}
+                    disabled={saving}
+                    onChange={setScope}
+                  />
+                  <div className="grid gap-2">
+                    <span id={`${fieldId}-report-policy`} className="text-label">
+                      <T>When a delegated task finishes</T>
+                    </span>
+                    <CaptainReportPolicyPicker
+                      labelledBy={`${fieldId}-report-policy`}
+                      value={reportPolicy}
+                      disabled={saving}
+                      onChange={setReportPolicy}
+                    />
+                  </div>
+                </>
+              )}
               {error !== null ? (
                 <p role="alert" className="text-body text-destructive-foreground">
                   {error}

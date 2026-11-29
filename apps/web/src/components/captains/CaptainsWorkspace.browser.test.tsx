@@ -8,6 +8,7 @@ import {
   type Captain,
   type CaptainDocument,
   type CaptainSnapshot,
+  type FleetChorusStatus,
   type ScheduledTask,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -30,6 +31,7 @@ const captain = {
   scopedProjectIds: [],
   reportPolicy: "context",
   coordinatorOnly: false,
+  kind: "duet",
   createdAt: at,
   updatedAt: at,
   archivedAt: null,
@@ -109,11 +111,16 @@ const scheduledTask = {
 const openThread = vi.hoisted(() => vi.fn());
 const fixture = vi.hoisted(() => ({
   captains: [] as Captain[],
+  fleetStatus: null as FleetChorusStatus | null,
   snapshots: new Map<string, CaptainSnapshot>(),
 }));
 vi.mock(import("./captainNavigation"), () => ({ useOpenCaptainThread: () => openThread }));
 vi.mock(import("./captainsDirectory"), () => ({
   useCaptainEnvironments: () => ({ supporting: [], key: "", results: [] }),
+  useFleetChorus: () =>
+    fixture.fleetStatus === null
+      ? null
+      : { viaEnvironmentId: environmentId, status: fixture.fleetStatus },
   useCaptainDestinations: () => ({ destinations: [], destination: undefined }),
   useCaptainsDirectory: () => ({
     environments: [{ environmentId, label: "Local", loading: false, captains: fixture.captains }],
@@ -163,6 +170,7 @@ function useFixture(captains: Captain[], snapshots: Map<string, CaptainSnapshot>
   return {
     [Symbol.dispose]() {
       fixture.captains = [];
+      fixture.fleetStatus = null;
       fixture.snapshots = new Map();
     },
   };
@@ -246,8 +254,8 @@ it("shows long briefs three items at a time and collects Duets without a brief",
   await expect.element(screen.getByText("Item 4")).not.toBeInTheDocument();
 
   await expect.element(screen.getByRole("article", { name: "Iris" })).not.toBeInTheDocument();
-  await expect.element(screen.getByText("No brief yet")).toBeVisible();
-  await activate(screen.getByRole("button", { name: "Set up the morning brief for Iris" }));
+  await expect.element(screen.getByText("No recap yet")).toBeVisible();
+  await activate(screen.getByRole("button", { name: "Set up the recap for Iris" }));
   expect(openThread).toHaveBeenLastCalledWith(irisRef);
   expect(appAtomRegistry.get(captainDrawerTabAtom(irisRef))).toBe("scheduled");
 });
@@ -283,4 +291,41 @@ it("shows a brief with four items in full and keeps 3+ references under the text
   const textBox = item.firstElementChild!.getBoundingClientRect();
   for (const link of links)
     expect(link.getBoundingClientRect().top).toBeGreaterThanOrEqual(textBox.bottom - 1);
+});
+
+it("labels machine and Duet groups in a Chorus recap", async () => {
+  const chorus = {
+    ...captain,
+    id: CaptainId.make("chorus"),
+    primaryThreadId: ThreadId.make("captain:chorus:0"),
+    name: "Chorus",
+    kind: "chorus" as const,
+  } satisfies Captain;
+  const chorusSnapshot = {
+    ...snapshot,
+    captains: [chorus],
+    documents: [
+      {
+        ...document(
+          "DIGEST.md",
+          "## New\n\n**Mac Studio**\n\n**Maria**\n- Review the release.\n\n**Build box**\n- Machine unreachable: offline",
+        ),
+        captainId: chorus.id,
+      },
+    ],
+  } satisfies CaptainSnapshot;
+  using _fixture = useFixture([chorus], new Map([[chorus.id, chorusSnapshot]]));
+  fixture.fleetStatus = {
+    state: "ready",
+    home: { environmentId, threadId: chorus.primaryThreadId, label: "Local" },
+    localHome: true,
+    conflictingHomes: [],
+    updatedAt: at,
+  };
+  await using screen = await render(<CaptainsWorkspace />, { router: "/captains" });
+
+  await expect.element(screen.getByText("Mac Studio")).toBeVisible();
+  await expect.element(screen.getByText("Maria")).toBeVisible();
+  await expect.element(screen.getByText(/Review the release/)).toBeVisible();
+  await expect.element(screen.getByText(/Machine unreachable: offline/)).toBeVisible();
 });

@@ -1,6 +1,7 @@
 import {
   CommandId,
   NonNegativeInt,
+  OrchestratorMcpFailure,
   type ProviderApprovalPushHooks,
   type PullRequestActivity,
   PullRequestListCursors,
@@ -114,6 +115,13 @@ const listCursors = {
       Effect.mapError(() => new PullRequestCursorInvalidError({})),
     ),
 };
+
+const chorusWatchDenied = () =>
+  new OrchestratorMcpFailure({
+    code: "capability_denied",
+    message:
+      "A Chorus cannot watch pull requests. Report the PR to the user; a Duet or the user can watch it.",
+  });
 
 /** Keeps one conversation page near the size of a capped CI log. */
 const CONVERSATION_PAGE_CHARS = 32_000;
@@ -965,7 +973,17 @@ const make = Effect.gen(function* () {
         Effect.map((thread) => listThreadPullRequests(thread, input.cursor, input.states)),
       ),
     ),
-    watch_pull_request: writesThread((input) => setWatching(input, true)),
+    watch_pull_request: McpToolAccess.writesThreads(
+      (input: PullRequestTargetInput & { readonly until?: PullRequestWatchUntil | undefined }) => [
+        input.threadId,
+      ],
+      (input) => setWatching(input, true),
+      {
+        wake: true,
+        checkCaller: (scope) =>
+          McpInvocationContext.chorusOnly(scope) ? chorusWatchDenied() : Effect.void,
+      },
+    ),
     unwatch_pull_request: writesThread((input) => setWatching(input, false)),
     write_pull_request_guides: McpToolAccess.writesWithCapability((input) =>
       Effect.gen(function* () {

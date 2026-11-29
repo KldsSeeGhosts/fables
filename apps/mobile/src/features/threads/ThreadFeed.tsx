@@ -415,6 +415,7 @@ export interface ThreadFeedProps {
   readonly contentSideInsets?: { readonly left: number; readonly right: number };
   readonly layoutVariant?: LayoutVariant;
   readonly usesAutomaticContentInsets?: boolean;
+  readonly expandedHeaderOverlap?: number;
   readonly onHeaderMaterialVisibilityChange?: (visible: boolean) => void;
   readonly onIsAtEndChange?: (isAtEnd: boolean) => void;
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill>;
@@ -1199,6 +1200,21 @@ function ThreadFeedScrollView(props: ComponentPropsWithRef<typeof Animated.Scrol
   );
 }
 
+const THREAD_SCROLL_EDGE_EFFECTS = {
+  top: "soft",
+  bottom: "hidden",
+  left: "hidden",
+  right: "hidden",
+} as const;
+
+function ThreadFeedGlassScrollView(props: ComponentPropsWithRef<typeof Animated.ScrollView>) {
+  return (
+    <NativeScrollViewMarker style={{ flex: 1 }} scrollEdgeEffects={THREAD_SCROLL_EDGE_EFFECTS}>
+      <Animated.ScrollView {...props} />
+    </NativeScrollViewMarker>
+  );
+}
+
 function ThreadMediaVisibility(props: {
   readonly rowId: string;
   readonly setRetainedRowId: Dispatch<SetStateAction<string | null>>;
@@ -1310,7 +1326,8 @@ function ArtifactTemplateCard(props: {
 const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   readonly markdown: string;
   readonly environmentId: EnvironmentId;
-  readonly citationSource?: Pick<AssistantCitation, "threadId" | "messageId">;
+  readonly citationThreadId?: AssistantCitation["threadId"];
+  readonly citationMessageId?: AssistantCitation["messageId"];
   readonly onCiteAssistantText?: (citation: AssistantCitation) => void;
   readonly markdownStyles: MarkdownStyleSet;
   readonly linkHandlers: MarkdownLinkHandlers;
@@ -1320,6 +1337,7 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill> | undefined;
 }) {
   const gt = useGT();
+  const { citationThreadId, citationMessageId } = props;
   const liveMarkdown = useLiveThreadLinkLabels(
     props.markdown,
     props.environmentId,
@@ -1335,12 +1353,18 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   if (quoteSelection !== null && quoteSelection.markdown !== liveMarkdown) setQuoteSelection(null);
   const quoteChoices = quoteSelection?.selectors ?? [];
   const cite = ({ selector }: (typeof quoteChoices)[number]) => {
-    if (!props.citationSource || !props.onCiteAssistantText) return;
+    if (
+      citationThreadId === undefined ||
+      citationMessageId === undefined ||
+      !props.onCiteAssistantText
+    )
+      return;
     setQuoteSelection(null);
     props.onCiteAssistantText({
       version: 1,
       environmentId: props.environmentId,
-      ...props.citationSource,
+      threadId: citationThreadId,
+      messageId: citationMessageId,
       ...selector,
     });
   };
@@ -1363,7 +1387,9 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
       <AssistantMarkdownBlocks
         markdown={liveMarkdown}
         onCiteText={
-          props.onCiteAssistantText && props.citationSource
+          props.onCiteAssistantText &&
+          citationThreadId !== undefined &&
+          citationMessageId !== undefined
             ? (text, path) => {
                 if (!text.trim()) return;
                 if (text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH) {
@@ -2694,7 +2720,8 @@ function renderFeedEntry(
             <AssistantMarkdownContent
               markdown={renderedText}
               environmentId={props.environmentId}
-              citationSource={{ threadId: props.threadId, messageId: message.id }}
+              citationThreadId={props.threadId}
+              citationMessageId={message.id}
               onCiteAssistantText={props.onCiteAssistantText}
               markdownStyles={styles}
               linkHandlers={props.markdownLinkHandlers}
@@ -3210,10 +3237,12 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const bottomContentInset = props.contentBottomInset ?? 18;
   const usesNativeAutomaticInsets =
     props.usesAutomaticContentInsets === true && Platform.OS === "ios";
-  // Without the native contentInset, a list-header spacer clears the bar the column lays content under.
   const topOverlayInset = props.topOverlayInset ?? 0;
-  const topContentInset = (usesNativeAutomaticInsets ? 0 : columnTopInset) + topOverlayInset;
-  const anchorTopInset = (usesNativeAutomaticInsets ? barInset : columnTopInset) + topOverlayInset;
+  // Only the spacer moves with the feed. UIKit can restore the bar without changing the scroll view.
+  const topContentInset =
+    (usesNativeAutomaticInsets ? 0 : (props.expandedHeaderOverlap ?? columnTopInset)) +
+    topOverlayInset;
+  const anchorTopInset = usesNativeAutomaticInsets ? barInset + topOverlayInset : topContentInset;
 
   const theme = useUniwindTheme();
   const iconSubtleColor = theme["--color-icon-subtle"];
@@ -3591,6 +3620,11 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       }
     },
   };
+  const markdownStyles = useMarkdownStyles();
+  const onPressPreview = (source: FilePreviewSource) => {
+    markdownLinkRequest.current?.abort();
+    openPreview(markdownLinkScope, { file: source });
+  };
   const renderMarkdownImage: MarkdownImageRenderer = (image) => {
     const media = resolveMarkdownMediaPreview(image.href, {
       environmentId: props.environmentId,
@@ -3705,7 +3739,6 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       />
     ) : null;
   };
-  const markdownStyles = useMarkdownStyles();
   const renderReasoning = (text: string) => (
     <AssistantMarkdownContent
       markdown={text}
@@ -4107,11 +4140,6 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     });
   };
 
-  const onPressPreview = (source: FilePreviewSource) => {
-    markdownLinkRequest.current?.abort();
-    openPreview(markdownLinkScope, { file: source });
-  };
-
   // Without this, every row above the viewport is assumed to be
   // estimatedItemSize tall, and scrolling up through unmeasured content
   // corrects each row's height as it mounts — the feed visibly jumps.
@@ -4309,14 +4337,21 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
           {perfProbe && !settling && props.feed.length > 0 ? (
             <PerfContentMark key={feedThreadKey} probe={perfProbe} thread={feedThreadKey} />
           ) : null}
-          {/* oxlint-disable-next-line t3code/require-registered-list-scroll -- ThreadFeedScrollView is passed through the iOS-only spread below; the prop rejects undefined. */}
+          {/* oxlint-disable-next-line t3code/require-registered-list-scroll -- The iOS-only spread supplies the registered scroll view. */}
           <KeyboardAwareLegendList
             ref={attachList}
             dataKey={feedThreadKey}
             style={settling ? { flex: 1, opacity: 0 } : { flex: 1 }}
             // RN 0.81+ drops inset-area touches (facebook/react-native#54123), making blank post-send space unscrollable.
             applyWorkaroundForContentInsetHitTestBug
-            {...(Platform.OS === "ios" ? { ScrollViewComponent: ThreadFeedScrollView } : {})}
+            {...(Platform.OS === "ios"
+              ? {
+                  ScrollViewComponent:
+                    props.expandedHeaderOverlap === undefined
+                      ? ThreadFeedScrollView
+                      : ThreadFeedGlassScrollView,
+                }
+              : {})}
             contentInsetAdjustmentBehavior="never"
             automaticallyAdjustsScrollIndicatorInsets={usesNativeAutomaticInsets}
             scrollIndicatorInsets={{ top: anchorTopInset, bottom: 0 }}

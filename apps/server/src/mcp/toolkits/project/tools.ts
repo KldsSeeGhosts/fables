@@ -4,11 +4,8 @@ import {
   NonNegativeInt,
   ModelSelection,
   TrimmedNonEmptyString,
-  ThreadId,
-  RunId,
   OrchestrationV2DelegatedFrom,
   OrchestrationV2WorkflowOrigin,
-  OrchestrationV2RunStatus,
   OrchestrationV2ThreadLaunchWorkspaceStrategy,
   RuntimeMode,
   ProviderInteractionMode,
@@ -17,15 +14,18 @@ import {
   ProjectUpdatePayload,
   ProjectId,
   OrchestratorMcpClientRequestId,
+  OrchestratorMcpDelegateTaskInput,
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
   SourceControlCloneRepositoryInput,
   SourceControlCloneRepositoryResult,
 } from "@t3tools/contracts";
 import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import * as DocumentText from "../../../provider/DocumentText.ts";
 import * as ServerConfig from "../../../config.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
+import * as ProviderAdapterRegistry from "../../../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as ThreadLaunchService from "../../../orchestration-v2/ThreadLaunchService.ts";
 import * as Digest from "effect/crypto/Digest";
@@ -33,12 +33,31 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Schema from "effect/Schema";
 import { Tool, Toolkit } from "effect/ai";
 import * as ProjectService from "../../../project/ProjectService.ts";
+import * as RepositoryIdentityResolver from "../../../project/RepositoryIdentityResolver.ts";
 import * as ProjectCloneTracker from "../../../project/ProjectCloneTracker.ts";
 import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as SourceControlRepositoryService from "../../../sourceControl/SourceControlRepositoryService.ts";
 import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
+import {
+  launchTool,
+  receiptTool,
+  ScratchDeliveryResult,
+  ScratchReceiptResult,
+  ScratchRequestId,
+  ThreadLaunchResult,
+} from "../../../captains/scratchLineageProtocol.ts";
+
+import * as DuetSoloJournal from "../../../peer/DuetSoloJournal.ts";
+import {
+  DuetSoloReceiptId,
+  DuetSoloReceiptInput,
+  DuetSoloReceiptResult,
+  duetSoloReceiptTool,
+  durableDuetSoloTool,
+  legacyDuetSoloTool,
+} from "../../../peer/duetSoloProtocol.ts";
 
 const shared = {
   success: Project,
@@ -128,10 +147,10 @@ const ProjectCloneTool = Tool.make("t3_project_clone", {
 })
   .annotate(Tool.Destructive, true)
   .annotate(Tool.OpenWorld, true);
-const ThreadLaunchTool = Tool.make("t3_thread_launch", {
+const threadLaunchOptions = {
   ...shared,
   description:
-    "Create a top-level thread in its workspace before starting. Task in `message`. Omit `projectId`, model and modes to inherit yours (outside a thread, pass `projectId` or `scratch`); modes cannot exceed yours. On error or lost reply, reuse `clientRequestId`. Follow it with `t3_thread_read` or `t3_thread_wait`. Mention it with its `link`.",
+    "Create a top-level thread when the user explicitly asks for one. Chorus may use this for a standalone Scratch thread on a linked machine with `environmentId` and `scratch: true`. Task in `message`. Omit `projectId`, model and modes to inherit yours (outside a thread, pass `projectId` or `scratch`); modes cannot exceed yours. On error or lost reply, reuse `clientRequestId`. For follow-up, use `t3_thread_read` or `t3_thread_wait`. Mention it with its `link`.",
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     projectId: Schema.optional(ProjectId),
@@ -169,14 +188,7 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
     /** Set by a linked environment whose workflow run this thread is a step of; ignored otherwise. */
     workflowRun: Schema.optional(OrchestrationV2WorkflowOrigin),
   }),
-  success: Schema.Struct({
-    threadId: ThreadId,
-    link: Schema.optional(Schema.String),
-    projectId: ProjectId,
-    modelSelection: ModelSelection,
-    runId: Schema.NullOr(RunId),
-    status: Schema.NullOr(OrchestrationV2RunStatus),
-  }),
+  success: ThreadLaunchResult,
   dependencies: [
     ...shared.dependencies,
     ThreadLaunchService.ThreadLaunchService,
@@ -189,16 +201,115 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
     DocumentText.DocumentText,
     Digest.Digest,
   ],
-})
+};
+
+const ThreadLaunchTool = Tool.make("t3_thread_launch", threadLaunchOptions)
   .annotate(Tool.Destructive, true)
   .annotate(Tool.OpenWorld, true);
+const ChorusSoloLaunchTool = Tool.make("chorus_solo_launch", {
+  ...threadLaunchOptions,
+  description: "Launch a linked Chorus Solo after checking local Duet coverage.",
+})
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpInvocationContext.ListedWhen, () => false);
+
+const scratchFields = threadLaunchOptions.parameters.fields;
+export const DuetSoloLaunchArguments = Schema.Struct({
+  repositoryKey: TrimmedNonEmptyString,
+  title: scratchFields.title,
+  modelSelection: ModelSelection,
+  runtimeMode: scratchFields.runtimeMode,
+  interactionMode: scratchFields.interactionMode,
+  message: Schema.String.check(Schema.isMaxLength(120000)),
+  isolation: OrchestratorMcpDelegateTaskInput.fields.isolation,
+  repositories: OrchestratorMcpDelegateTaskInput.fields.repositories,
+});
+const duetSoloLaunchOptions = {
+  ...threadLaunchOptions,
+  description: "Launch a scoped Duet's Solo in its verified linked project.",
+  parameters: Schema.Struct({
+    ...DuetSoloLaunchArguments.fields,
+    clientRequestId: OrchestratorMcpClientRequestId,
+  }),
+  dependencies: [
+    ...threadLaunchOptions.dependencies,
+    RepositoryIdentityResolver.RepositoryIdentityResolver,
+    ProviderAdapterRegistry.ProviderAdapterRegistryV2,
+    Path.Path,
+    DuetSoloJournal.DuetSoloJournal,
+  ],
+};
+const DuetSoloLaunchTool = Tool.make(legacyDuetSoloTool, duetSoloLaunchOptions)
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpInvocationContext.ListedWhen, () => false);
+const DurableDuetSoloLaunchTool = Tool.make(durableDuetSoloTool, {
+  ...duetSoloLaunchOptions,
+  parameters: Schema.Struct({
+    ...duetSoloLaunchOptions.parameters.fields,
+    receiptId: DuetSoloReceiptId,
+  }),
+})
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpInvocationContext.ListedWhen, () => false);
+const DuetSoloReceiptTool = Tool.make(duetSoloReceiptTool, {
+  ...shared,
+  description: "Read acceptance for a linked Duet's Solo launch.",
+  parameters: DuetSoloReceiptInput,
+  success: DuetSoloReceiptResult,
+  dependencies: [McpInvocationContext.McpInvocationContext, DuetSoloJournal.DuetSoloJournal],
+})
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(McpInvocationContext.ListedWhen, () => false);
+
+const ScratchLaunchTool = Tool.make(launchTool, {
+  ...threadLaunchOptions,
+  description: "Accept a linked Captain's standalone Scratch launch.",
+  parameters: Schema.Struct({
+    requestId: ScratchRequestId,
+    title: scratchFields.title,
+    generateTitle: scratchFields.generateTitle,
+    modelSelection: scratchFields.modelSelection,
+    runtimeMode: scratchFields.runtimeMode,
+    interactionMode: scratchFields.interactionMode,
+    message: scratchFields.message,
+    outputSchema: scratchFields.outputSchema,
+  }),
+  success: ScratchDeliveryResult,
+})
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpInvocationContext.ListedWhen, () => false);
+
+const ScratchReceiptTool = Tool.make(receiptTool, {
+  ...shared,
+  description: "Read the receipt for a linked Captain's accepted Scratch launch.",
+  parameters: Schema.Struct({ requestId: ScratchRequestId }),
+  success: ScratchReceiptResult,
+  dependencies: [...shared.dependencies, Digest.Digest],
+})
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(McpInvocationContext.ListedWhen, () => false);
 
 export const ProjectToolkit = Toolkit.make(
   ThreadLaunchTool,
+  ChorusSoloLaunchTool,
+  ScratchLaunchTool,
+  ScratchReceiptTool,
   ProjectListTool,
   ProjectReadTool,
   ProjectCreateTool,
   ProjectUpdateTool,
   ProjectDeleteTool,
   ProjectCloneTool,
+);
+
+export const DuetSoloToolkit = Toolkit.make(
+  DuetSoloLaunchTool,
+  DurableDuetSoloLaunchTool,
+  DuetSoloReceiptTool,
 );

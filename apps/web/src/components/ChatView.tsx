@@ -154,6 +154,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { BackgroundThreadContext } from "./chat/backgroundThread";
 import { WorkspaceMutationIdContext } from "./chat/ChatMarkdownMedia";
 import { useLocation, useNavigate } from "@tanstack/react-router";
@@ -358,6 +359,8 @@ import { useOpenFavoriteEditorShortcut } from "./chat/OpenInPickerShortcut";
 import { PanelLayoutControls, type PanelLayoutControlsProps } from "./chat/PanelLayoutControls";
 import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 import { ThreadDetailsPanel, type ThreadDetailsPanelHandle } from "./chat/ThreadDetailsPanel";
+import { ThreadContextPopover } from "./chat/ThreadDetailsUsage";
+import { PanelTabActions } from "./PanelTabBreadcrumb";
 import {
   resolveThreadDetailsVisibility,
   shouldShowComposerWorkspace,
@@ -495,6 +498,8 @@ type ChatViewProps =
       forceExpandedMobileComposer?: boolean;
       /** A side chat in its parent's right panel; the parent keeps the keyboard and workspace UI. */
       embedded?: SideChatParentPanel;
+      /** When the surface has its own header, this is its actions slot. */
+      embeddedHeaderActionsHost?: HTMLElement | null | undefined;
       routeKind: "server";
       earlierConversationJustEnded?: ThreadId | undefined;
       draftId?: never;
@@ -506,6 +511,7 @@ type ChatViewProps =
       reserveTitleBarControlInset?: boolean;
       forceExpandedMobileComposer?: boolean;
       embedded?: never;
+      embeddedHeaderActionsHost?: never;
       routeKind: "draft";
       draftId: DraftId;
     };
@@ -3817,6 +3823,19 @@ export default function ChatView(props: ChatViewProps) {
       {panelToggleControls}
     </ChatPaneHeaderControls>
   );
+  const embeddedContextControl =
+    embedded &&
+    layoutPane.visible &&
+    isSubagentThread &&
+    !isProviderSubagent &&
+    detailsVisibility.context ? (
+      <ThreadContextPopover
+        usage={activeContextWindow}
+        onCompact={canOperateThread ? onComposerCompactContextStable : undefined}
+        compactUnavailableReason={compactUnavailableReason}
+      />
+    ) : null;
+  const embeddedHeaderActionsHost = props.embeddedHeaderActionsHost;
   const workspaceFileDropHandlers = makeWorkspaceFileDropHandlers({
     setDragActive: setIsWorkspaceFileDragActive,
     addFiles: addDroppedFilesToComposer,
@@ -3828,6 +3847,13 @@ export default function ChatView(props: ChatViewProps) {
       ref={setWorkspaceLayoutElement}
       className="@container/header-actions relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background"
     >
+      {embeddedContextControl &&
+        (embeddedHeaderActionsHost === undefined ? (
+          <PanelTabActions>{embeddedContextControl}</PanelTabActions>
+        ) : (
+          embeddedHeaderActionsHost &&
+          createPortal(embeddedContextControl, embeddedHeaderActionsHost)
+        ))}
       {embedded ? null : (
         <DeviceSetupDialogHost
           threadKey={activeThreadKey}

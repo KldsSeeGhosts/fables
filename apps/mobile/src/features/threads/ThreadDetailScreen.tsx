@@ -11,7 +11,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { AsyncResult, Atom } from "effect/reactivity";
 import * as Dialog from "../../components/ui/Dialog";
-import { useAtomMount, useAtomValue } from "@effect/atom-react";
+import { useAtomMount, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { environmentPresentations } from "../../state/presentation";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
@@ -122,7 +122,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import { useBarOverlap } from "../../components/ui/useBarInset";
+import { useBarOverlap, useExpandedBarOverlap } from "../../components/ui/useBarInset";
 import {
   useWorkspaceContentWidth,
   WorkspaceSettledContentWidthContext,
@@ -160,6 +160,7 @@ import { ThreadBrowserFloat } from "../browser/ThreadBrowserFloat";
 import { useThreadServerBrowserTabCount } from "../../state/preview";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
 import { scopedThreadKey } from "../../lib/scopedEntities";
+import { useStableCallback } from "../../lib/useStableCallback";
 import {
   finishThreadMessageJump,
   pendingThreadMessageJump,
@@ -304,6 +305,7 @@ export interface ThreadDetailScreenProps {
   readonly serverConfig: T3ServerConfig | null;
   readonly layoutVariant?: LayoutVariant;
   readonly usesAutomaticContentInsets?: boolean;
+  readonly scrollUnderHeader?: boolean;
   readonly topOverlayInset?: number;
   readonly onHeaderMaterialVisibilityChange?: (visible: boolean) => void;
   readonly onOpenConnectionEditor: () => void;
@@ -512,6 +514,10 @@ function ThreadDetailBody(
   };
   const windowHeight = useWindowDimensions().height;
   const navigationHeaderHeight = useBarOverlap();
+  const expandedHeaderOverlap = useExpandedBarOverlap(navigationHeaderHeight);
+  const promptTopInset =
+    (props.scrollUnderHeader ? expandedHeaderOverlap : navigationHeaderHeight) +
+    (props.topOverlayInset ?? 0);
   const [screenMetrics, setScreenMetrics] = useState<NativeLayoutMetrics | null>(null);
   const columnMetrics = useNativeColumnLayoutMetrics();
   const nativeMetrics = usesNativeWorkspaceColumns ? columnMetrics : screenMetrics;
@@ -563,7 +569,9 @@ function ThreadDetailBody(
     }, COMPOSER_HEIGHT_SETTLE_MS);
   };
   const [anchorMessageId, setAnchorMessageId] = useState<MessageId | null>(null);
-  const [isAtEnd, setIsAtEnd] = useState(true);
+  const [isAtEndAtom] = useState(() => Atom.make(true));
+  useAtomMount(isAtEndAtom);
+  const setIsAtEnd = useAtomSet(isAtEndAtom);
   const [sendingWithKeyboard, setSendingWithKeyboard] = useState(false);
   if (sendingWithKeyboard && !isKeyboardVisible) setSendingWithKeyboard(false);
   const hasSidebarTabBar = useSidebarWorkspaceTabs() === "picker";
@@ -1122,7 +1130,7 @@ function ThreadDetailBody(
     derivePendingUserInputMaxHeight({
       windowHeight: screenAreaHeight,
       keyboardHeight: keyboardStickyEnabled ? -keyboardTranslation.value : 0,
-      navigationHeaderHeight,
+      topInset: promptTopInset,
       // An in-flow question shares the room above it with the floating control.
       composerOverlapHeight:
         composerBottomInset +
@@ -1140,7 +1148,7 @@ function ThreadDetailBody(
     maxHeight: derivePendingUserInputMaxHeight({
       windowHeight: screenAreaHeight,
       keyboardHeight: keyboardStickyEnabled ? -keyboardTranslation.value : 0,
-      navigationHeaderHeight,
+      topInset: navigationHeaderHeight,
       composerOverlapHeight,
     }),
     flexGrow: 0,
@@ -1467,7 +1475,7 @@ function ThreadDetailBody(
       voiceInputSession.ownerKey === props.composerDraftKey &&
       voiceInputBlocksSubmission(voiceInputSession.controller.currentState)
     );
-  const handleCiteAssistantText = (citation: AssistantCitation) => {
+  const handleCiteAssistantText = useStableCallback((citation: AssistantCitation) => {
     if (!canCiteAssistantText || props.composerDraftKey === null) return;
     const target = captureComposerDraftInsertion(props.composerDraftKey);
     const prefix = target.start > 0 && !/\s/.test(target.text[target.start - 1]!) ? " " : "";
@@ -1484,9 +1492,9 @@ function ThreadDetailBody(
     }
     insertComposerDraftText(props.composerDraftKey, value, target);
     composerEditorRef.current?.focus();
-  };
+  });
 
-  const handleUseArtifactTemplate = (template: CodexArtifactTemplate) => {
+  const handleUseArtifactTemplate = useStableCallback((template: CodexArtifactTemplate) => {
     const draftMessage =
       props.composerDraftKey === null ? "" : getComposerDraftSnapshot(props.composerDraftKey).text;
     const nextDraft = appendCodexArtifactTemplateUsePrompt(draftMessage, template);
@@ -1495,7 +1503,7 @@ function ThreadDetailBody(
       composerEditorRef.current?.focus();
       composerEditorRef.current?.setSelection({ start: nextDraft.length, end: nextDraft.length });
     });
-  };
+  });
 
   const handleScrollToEnd = () => {
     void Haptics.selectionAsync();
@@ -1504,7 +1512,6 @@ function ThreadDetailBody(
     });
   };
 
-  const showScrollToEndButton = !props.draftMode && contentPresentationKind === "ready" && !isAtEnd;
   const { themeAppearance } = useAppearancePreferences();
   const isDarkMode = themeAppearance === "dark";
 
@@ -1626,6 +1633,9 @@ function ThreadDetailBody(
                   contentSideInsets={deriveContentSideInsets(nativeMetrics)}
                   layoutVariant={layoutVariant}
                   usesAutomaticContentInsets={props.usesAutomaticContentInsets}
+                  expandedHeaderOverlap={
+                    props.scrollUnderHeader ? expandedHeaderOverlap : undefined
+                  }
                   onHeaderMaterialVisibilityChange={props.onHeaderMaterialVisibilityChange}
                   onIsAtEndChange={setIsAtEnd}
                   skills={selectedProviderSkills}
@@ -1639,6 +1649,17 @@ function ThreadDetailBody(
       ) : (
         <View className="flex-1" />
       )}
+
+      {props.scrollUnderHeader && (props.topOverlayInset ?? 0) > 0 ? (
+        // UIKit removes its material when the bar minimizes. Keep the area above the orb's fade covered.
+        <View
+          pointerEvents="none"
+          className="absolute inset-x-0 top-0 bg-screen"
+          style={{
+            height: navigationHeaderHeight < expandedHeaderOverlap ? navigationHeaderHeight : 0,
+          }}
+        />
+      ) : null}
 
       {showContent ? (
         <ThreadBrowserFloat
@@ -1730,7 +1751,8 @@ function ThreadDetailBody(
                         ? { count: browserTabCount, onPress: () => openBrowserPreview() }
                         : null
                     }
-                    showScrollToEnd={showScrollToEndButton}
+                    canScrollToEnd={!props.draftMode && contentPresentationKind === "ready"}
+                    isAtEndAtom={isAtEndAtom}
                     onScrollToEnd={handleScrollToEnd}
                     agents={agentsSegment}
                     onOpenAgents={() => {

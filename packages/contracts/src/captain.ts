@@ -1,9 +1,19 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { IsoDateTime, ProjectId, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  EnvironmentId,
+  IsoDateTime,
+  ProjectId,
+  ThreadId,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
 import { ModelSelection } from "./modelSelection.ts";
-import { OrchestrationV2CreationSource } from "./orchestrationV2.ts";
+import {
+  OrchestrationV2CreationSource,
+  OrchestrationV2PendingRuntimeRequestSummary,
+  OrchestrationV2ShellThreadStatus,
+} from "./orchestrationV2.ts";
 import { ProviderInteractionMode, RuntimeMode } from "./providerPolicy.ts";
 
 export const CaptainId = TrimmedNonEmptyString.check(Schema.isMaxLength(128)).pipe(
@@ -74,11 +84,16 @@ export const CaptainAvatarColor = Schema.Literals([
 export const CaptainAvatar = Schema.Struct({
   preset: CaptainAvatarPreset,
   color: CaptainAvatarColor,
+  // Older clients decode color as a closed set and drop this optional palette id.
+  palette: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(32))),
 });
 export type CaptainAvatar = typeof CaptainAvatar.Type;
 
 export const CaptainReportPolicy = Schema.Literals(["react", "context", "ignore"]);
 export type CaptainReportPolicy = typeof CaptainReportPolicy.Type;
+
+export const CaptainKind = Schema.Literals(["duet", "chorus"]);
+export type CaptainKind = typeof CaptainKind.Type;
 
 export const CaptainConversationEndReason = Schema.Literals([
   "manual",
@@ -110,6 +125,8 @@ export const Captain = Schema.Struct({
   ...CaptainProfile.fields,
   // Absent from servers older than the coordinator setting.
   coordinatorOnly: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+  // Absent from servers older than Chorus.
+  kind: CaptainKind.pipe(Schema.withDecodingDefaultKey(Effect.succeed("duet"))),
   id: CaptainId,
   primaryThreadId: ThreadId,
   earlierThreadIds: Schema.Array(ThreadId),
@@ -158,6 +175,35 @@ export const CaptainSnapshot = Schema.Struct({
 });
 export type CaptainSnapshot = typeof CaptainSnapshot.Type;
 
+export const FleetChorusHome = Schema.Struct({
+  environmentId: EnvironmentId,
+  label: Schema.String,
+  threadId: Schema.NullOr(ThreadId),
+});
+export type FleetChorusHome = typeof FleetChorusHome.Type;
+
+export const FleetChorusState = Schema.Literals([
+  "ready",
+  "offline",
+  "too_old",
+  "unconfigured",
+  "setting_up",
+  "conflict",
+]);
+export type FleetChorusState = typeof FleetChorusState.Type;
+
+/** The fleet's one Chorus as the environment the client connected to knows it. */
+export const FleetChorusStatus = Schema.Struct({
+  state: FleetChorusState,
+  home: Schema.NullOr(FleetChorusHome),
+  /** This environment's own Chorus home switch. */
+  localHome: Schema.Boolean,
+  /** Other machines currently claiming the home, when a conflict is visible. */
+  conflictingHomes: Schema.Array(Schema.String),
+  updatedAt: IsoDateTime,
+});
+export type FleetChorusStatus = typeof FleetChorusStatus.Type;
+
 export const CaptainSubscribeInput = Schema.Struct({
   captainId: Schema.optionalKey(CaptainId),
 });
@@ -168,6 +214,7 @@ export const CaptainKey = Schema.Struct({ captainId: CaptainId });
 export const CaptainCreateInput = Schema.Struct({
   ...CaptainProfile.fields,
   coordinatorOnly: Schema.optional(Schema.Boolean),
+  kind: Schema.optional(CaptainKind),
   captainId: CaptainId,
   modelSelection: ModelSelection,
   runtimeMode: RuntimeMode,
@@ -221,3 +268,44 @@ export class CaptainError extends Schema.TaggedError<CaptainError>()("CaptainErr
   code: Schema.Literals(["not_found", "invalid_request", "conflict", "locked", "unavailable"]),
   message: Schema.String,
 }) {}
+
+export const CaptainScratchLineageInput = Schema.Struct({
+  captainId: CaptainId,
+  conversationThreadId: ThreadId,
+});
+export type CaptainScratchLineageInput = typeof CaptainScratchLineageInput.Type;
+
+export const CaptainScratchThreadState = Schema.Struct({
+  title: Schema.String,
+  status: Schema.Union([OrchestrationV2ShellThreadStatus, Schema.Literal("deleted")]),
+  archived: Schema.Boolean,
+  pendingRequestKind: Schema.NullOr(OrchestrationV2PendingRuntimeRequestSummary.fields.kind),
+});
+export type CaptainScratchThreadState = typeof CaptainScratchThreadState.Type;
+
+export const CaptainScratchLineageEntry = Schema.Struct({
+  origin: Schema.Struct({
+    environmentId: EnvironmentId,
+    captainId: CaptainId,
+    kind: CaptainKind,
+    threadId: ThreadId,
+  }),
+  destination: Schema.Struct({
+    environmentId: EnvironmentId,
+    label: Schema.String,
+    threadId: ThreadId,
+    projectId: ProjectId,
+    link: Schema.String,
+  }),
+  state: CaptainScratchThreadState,
+  acceptedAt: IsoDateTime,
+  lastConfirmedAt: IsoDateTime,
+  /** True when the most recent status check confirmed the destination and remains fresh. */
+  statusAvailable: Schema.Boolean,
+});
+export type CaptainScratchLineageEntry = typeof CaptainScratchLineageEntry.Type;
+
+export const CaptainScratchLineageSnapshot = Schema.Struct({
+  entries: Schema.Array(CaptainScratchLineageEntry),
+});
+export type CaptainScratchLineageSnapshot = typeof CaptainScratchLineageSnapshot.Type;

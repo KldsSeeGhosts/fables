@@ -3,6 +3,7 @@ import {
   OrchestratorMcpFailure,
   type PeerLinkError,
   type ProviderInteractionMode,
+  type CaptainKind,
   type OrchestrationV2LinkedSender,
   type RuntimeMode,
 } from "@t3tools/contracts";
@@ -49,10 +50,36 @@ export class PeerMcpClient extends Context.Service<
       readonly limits: PeerCallLimits;
       /** The thread here the call is made for, sent as `T3-Sender-Thread`. */
       readonly sender?: OrchestrationV2LinkedSender;
+      /** This server's verified captain kind for that sender, when it has one. */
+      readonly senderCaptainKind?: CaptainKind | undefined;
       readonly success: S;
     }) => Effect.Effect<S["Type"], OrchestratorMcpFailure>;
   }
 >()("t3/peer/PeerMcpClient") {}
+
+export class PeerCallRefusal extends OrchestratorMcpFailure {
+  #reason: "before_tool" | "unsupported_tool" | "tool_error" = "tool_error";
+
+  static fromFailure(
+    failure: Pick<OrchestratorMcpFailure, "code" | "message">,
+    reason: PeerCallRefusal["reason"],
+  ) {
+    const error = new PeerCallRefusal({ code: failure.code, message: failure.message });
+    error.#reason = reason;
+    return error;
+  }
+
+  get reason() {
+    return this.#reason;
+  }
+
+  static is(failure: unknown): failure is PeerCallRefusal {
+    return typeof failure === "object" && failure !== null && #reason in failure;
+  }
+}
+
+export const beforeTool = (failure: OrchestratorMcpFailure) =>
+  PeerCallRefusal.fromFailure(failure, "before_tool");
 
 const ToolCallResponse = Schema.Struct({
   result: Schema.optional(
@@ -193,7 +220,7 @@ const make = Effect.gen(function* () {
     function* (input) {
       const resolved = yield* links
         .resolve(input.environmentId)
-        .pipe(Effect.mapError(fromLinkError));
+        .pipe(Effect.mapError((error) => beforeTool(fromLinkError(error))));
       const limitHeader = {
         [McpInvocationContext.MODE_LIMIT_HEADER]: `${input.limits.runtimeMode}/${input.limits.interactionMode}`,
       };
@@ -211,6 +238,10 @@ const make = Effect.gen(function* () {
                 .map((part) => encodeURIComponent(part.toWellFormed()))
                 .join("/"),
             };
+      const captainKindHeader =
+        input.senderCaptainKind === undefined
+          ? {}
+          : { [McpInvocationContext.SENDER_CAPTAIN_KIND_HEADER]: input.senderCaptainKind };
       const sessionKey = `${input.environmentId} ${resolved.url}`;
       const callOnce = (sessionId: string) =>
         post(
@@ -225,12 +256,19 @@ const make = Effect.gen(function* () {
           {
             ...limitHeader,
             ...senderHeader,
+            ...captainKindHeader,
             "mcp-session-id": sessionId,
             "mcp-protocol-version": PROTOCOL_VERSION,
           },
         );
       const existing = (yield* Ref.get(sessions)).get(sessionKey);
-      const sessionId = existing ?? (yield* openSession(resolved, limitHeader));
+      const sessionId =
+        existing ??
+        (yield* openSession(resolved, limitHeader).pipe(
+          Effect.mapError((error) =>
+            beforeTool(error._tag === "OrchestratorMcpFailure" ? error : stoppedAnswering),
+          ),
+        ));
       // The initialized session outlives a tool request, including a long wait or cancellation.
       if (existing === undefined) {
         yield* Ref.update(sessions, (current) => new Map(current).set(sessionKey, sessionId));
@@ -268,8 +306,11 @@ const make = Effect.gen(function* () {
         ),
       );
       if (body.error !== undefined) {
+        const failure = { code: "invalid_request", message: body.error.message } as const;
         return Result.fail(
-          new OrchestratorMcpFailure({ code: "invalid_request", message: body.error.message }),
+          body.error.code === -32602 && body.error.message === `Tool '${input.tool}' not found`
+            ? PeerCallRefusal.fromFailure(failure, "unsupported_tool")
+            : new OrchestratorMcpFailure(failure),
         );
       }
       if (body.result === undefined) {
@@ -284,10 +325,7 @@ const make = Effect.gen(function* () {
         const refused = decodeFailure(text);
         return Result.fail(
           refused._tag === "Some"
-            ? new OrchestratorMcpFailure({
-                code: refused.value.code,
-                message: refused.value.message,
-              })
+            ? PeerCallRefusal.fromFailure(refused.value, "tool_error")
             : new OrchestratorMcpFailure({
                 code: "orchestration_error",
                 message: text || "The linked environment refused the call.",

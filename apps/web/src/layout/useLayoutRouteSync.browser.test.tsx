@@ -83,6 +83,25 @@ it("drops the temporary tab when an unrelated sidebar thread opened from a Duet 
   expect(tab(duet)).not.toBeNull();
 });
 
+it("keeps the current passive Duet beside a deliberately kept Duet through a regular route detour", async () => {
+  using _store = setup();
+  const alpha = chat("captain:alpha:0");
+  const beta = chat("captain:beta:0");
+  const regular = chat("storage");
+  useLayoutStore.getState().openTab(alpha);
+  await using screen = await render(<RoutedPane thread={alpha.target} />);
+  await expect.element(screen.getByText("captain:alpha:0")).toBeVisible();
+
+  await screen.rerender(<RoutedPane thread={beta.target} />);
+  await expect.element(screen.getByText("captain:beta:0")).toBeVisible();
+  await screen.rerender(<RoutedPane thread={regular.target} />);
+  await expect.element(screen.getByText("storage")).toBeVisible();
+
+  expect(tab(alpha)?.tab.autoKeptDuetSource).toBeUndefined();
+  expect(tab(beta)?.tab.autoKeptDuetSource).toBe(true);
+  expect(tab(beta)?.pane.id).toBe(tab(regular)?.pane.id);
+});
+
 it("repairs a saved Duet pane on load and keeps intentional tabs and visible previews", async () => {
   using _store = setup();
   const store = useLayoutStore.getState();
@@ -105,4 +124,47 @@ it("repairs a saved Duet pane on load and keeps intentional tabs and visible pre
   expect(tab(visible)?.pane.activeTabId).toBe(tab(visible)?.tab.id);
   saveLayoutNow();
   expect(localStorage.getItem(storageKey)).not.toContain("publisher");
+});
+
+it.each(["sidebar", "back"] as const)(
+  "leaves no abandoned passive Duet when the %s returns to the source Duet",
+  async (way) => {
+    using _store = setup();
+    const zina = chat("captain:zina:0");
+    const regular = chat("storage");
+    useLayoutStore.setState({ layout: showLayoutContent(layout(), duet) });
+    expect(tab(duet)?.tab.ghostOf).toBeNull();
+    await using screen = await render(<RoutedPane thread={duet.target} />);
+    await expect.element(screen.getByText("captain:ye:0")).toBeVisible();
+
+    await screen.rerender(<RoutedPane thread={regular.target} />);
+    await expect.element(screen.getByText("storage")).toBeVisible();
+    await screen.rerender(<RoutedPane thread={zina.target} />);
+    await expect.element(screen.getByText("captain:zina:0")).toBeVisible();
+
+    if (way === "sidebar") await act(() => useLayoutStore.getState().focusChat(duet.target));
+    await screen.rerender(<RoutedPane thread={duet.target} />);
+    await expect.element(screen.getByText("captain:ye:0")).toBeVisible();
+
+    expect(tab(zina)).toBeNull();
+    expect(tab(duet)?.tab.autoKeptDuetSource).toBe(true);
+    expect(tab(duet)?.pane.tabs).toHaveLength(1);
+  },
+);
+
+it("drops a passive Duet when the route returns to a deliberately kept Duet", async () => {
+  using _store = setup();
+  const alpha = chat("captain:alpha:0");
+  const beta = chat("captain:beta:0");
+  useLayoutStore.getState().openKeptTab(alpha);
+  await using screen = await render(<RoutedPane thread={alpha.target} />);
+  await expect.element(screen.getByText("captain:alpha:0")).toBeVisible();
+
+  await screen.rerender(<RoutedPane thread={beta.target} />);
+  await expect.element(screen.getByText("captain:beta:0")).toBeVisible();
+  await screen.rerender(<RoutedPane thread={alpha.target} />);
+  await expect.element(screen.getByText("captain:alpha:0")).toBeVisible();
+
+  expect(tab(beta)).toBeNull();
+  expect(tab(alpha)?.tab.ghostOf).toBeUndefined();
 });

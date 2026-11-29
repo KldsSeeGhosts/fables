@@ -3,6 +3,7 @@ import {
   CaptainId,
   CaptainError,
   CaptainMemoryId,
+  EnvironmentId,
   captainPrimaryThreadId,
   ProjectId,
   ProviderInstanceId,
@@ -27,6 +28,7 @@ import {
 } from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
+import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ScheduledTasks from "../scheduledTasks/ScheduledTaskService.ts";
@@ -210,7 +212,133 @@ it.effect("round-trips coordinatorOnly and decodes rows that omit it as false", 
   }),
 );
 
-it.effect("asks for a scoped project when the environment has no Scratch", () =>
+it.effect("preserves a palette on legacy saves until the color changes or a palette is explicit", () =>
+  Effect.gen(function* () {
+    const { layer } = fixture();
+    yield* Effect.gen(function* () {
+      const service = yield* CaptainService.CaptainService;
+      const captain = yield* service.create({
+        ...input,
+        avatar: { preset: "circle", color: "green", palette: "teal" },
+      });
+      const legacySave = yield* service.update({
+        captainId: captain.id,
+        name: "Renamed",
+        avatar: { preset: "flower", color: "green" },
+      });
+      assert.deepStrictEqual(legacySave.avatar, { preset: "flower", color: "green", palette: "teal" });
+
+      const explicit = yield* service.update({
+        captainId: captain.id,
+        avatar: { preset: "flower", color: "green", palette: "sage" },
+      });
+      assert.deepStrictEqual(explicit.avatar, { preset: "flower", color: "green", palette: "sage" });
+
+      const legacyRecolor = yield* service.update({
+        captainId: captain.id,
+        avatar: { preset: "flower", color: "blue" },
+      });
+      assert.deepStrictEqual(legacyRecolor.avatar, { preset: "flower", color: "blue" });
+    }).pipe(Effect.provide(layer));
+  }),
+);
+
+it.effect("forces Chorus fields for automatic creation and rejects client creation", () =>
+  Effect.gen(function* () {
+    const { layer, launches } = fixture();
+    yield* Effect.gen(function* () {
+      const service = yield* CaptainService.CaptainService;
+      const store = yield* CaptainStore.CaptainStore;
+      const chorus = yield* service.create(
+        {
+          ...input,
+          captainId: CaptainId.make("chorus"),
+          kind: "chorus",
+          creationSource: "server" as const,
+          scopedProjectIds: [ProjectId.make("missing")],
+          coordinatorOnly: false,
+          reportPolicy: "context",
+        },
+        true,
+      );
+      assert.equal(chorus.kind, "chorus");
+      assert.deepStrictEqual(chorus.scopedProjectIds, []);
+      assert.isTrue(chorus.coordinatorOnly);
+      assert.equal(chorus.reportPolicy, "react");
+      assert.equal(launches.get(chorus.primaryThreadId)?.projectId, scratch);
+
+      const manual = yield* Effect.flip(
+        service.create({
+          ...input,
+          captainId: CaptainId.make("manual-chorus"),
+          kind: "chorus",
+          creationSource: "server",
+        }),
+      );
+      assert.equal(manual.code, "invalid_request");
+      assert.include(manual.message, "created automatically");
+      assert.equal(launches.size, 1);
+      const oldId = CaptainId.make("older-chorus");
+      yield* store.save({
+        ...chorus,
+        id: oldId,
+        primaryThreadId: ThreadId.make("captain:older-chorus:0"),
+        createdAt: "2026-11-20T12:00:00.000Z",
+        archivedAt: "2026-11-21T12:00:00.000Z",
+      });
+      assert.equal((yield* store.findChorus())?.id, chorus.id);
+      assert.equal(
+        (yield* Effect.flip(service.archive({ captainId: chorus.id }))).code,
+        "invalid_request",
+      );
+    }).pipe(Effect.provide(layer));
+  }),
+);
+
+it.effect("keeps a Chorus unscoped, coordinator-only, and on the react report policy", () =>
+  Effect.gen(function* () {
+    const { layer } = fixture();
+    yield* Effect.gen(function* () {
+      const service = yield* CaptainService.CaptainService;
+      const chorus = yield* service.create(
+        {
+          ...input,
+          captainId: CaptainId.make("chorus"),
+          kind: "chorus",
+          creationSource: "server" as const,
+        },
+        true,
+      );
+
+      const unchanged = yield* service.update({
+        captainId: chorus.id,
+        name: "Fleet",
+        scopedProjectIds: [],
+        coordinatorOnly: true,
+        reportPolicy: "react",
+      });
+      assert.equal(unchanged.name, "Fleet");
+      assert.deepStrictEqual(unchanged.scopedProjectIds, []);
+      assert.isTrue(unchanged.coordinatorOnly);
+      assert.equal(unchanged.reportPolicy, "react");
+
+      const scoped = yield* Effect.flip(
+        service.update({ captainId: chorus.id, scopedProjectIds: [project] }),
+      );
+      assert.equal(scoped.code, "invalid_request");
+      for (const reportPolicy of ["context", "ignore"] as const) {
+        const failure = yield* Effect.flip(service.update({ captainId: chorus.id, reportPolicy }));
+        assert.equal(failure.code, "invalid_request");
+      }
+      const coordination = yield* Effect.flip(
+        service.update({ captainId: chorus.id, coordinatorOnly: false }),
+      );
+      assert.equal(coordination.code, "invalid_request");
+    }).pipe(Effect.provide(layer));
+  }),
+);
+
+it.effect("explains the project requirements for each kind when Scratch is unavailable", () =>
   Effect.gen(function* () {
     const { layer, launches } = fixture({ scratchUnavailable: true });
     yield* Effect.gen(function* () {
@@ -218,6 +346,19 @@ it.effect("asks for a scoped project when the environment has no Scratch", () =>
       const error = yield* Effect.flip(service.create(input));
       assert.equal(error.code, "invalid_request");
       assert.include(error.message, "workspace scope");
+      const chorusError = yield* Effect.flip(
+        service.create(
+          {
+            ...input,
+            kind: "chorus",
+            creationSource: "server" as const,
+            scopedProjectIds: [project],
+          },
+          true,
+        ),
+      );
+      assert.equal(chorusError.code, "invalid_request");
+      assert.include(chorusError.message, "Chorus requires a scratch folder");
       assert.equal(launches.size, 0);
     }).pipe(Effect.provide(layer));
   }),
@@ -549,6 +690,7 @@ it.effect("retries one stale NOTES.md revision when writing a handoff", () =>
       avatar: input.avatar,
       reportPolicy: input.reportPolicy,
       coordinatorOnly: false,
+      kind: "duet" as const,
       scopedProjectIds: input.scopedProjectIds,
       primaryThreadId: captainPrimaryThreadId(input.captainId, 0),
       earlierThreadIds: [],
@@ -894,6 +1036,99 @@ it.effect("streams only the changes a subscription shows", () =>
   }),
 );
 
+it.effect("builds a bounded Chorus roster from local state and sends it only when needed", () =>
+  Effect.gen(function* () {
+    const { layer } = fixture();
+    yield* Effect.gen(function* () {
+      const service = yield* CaptainService.CaptainService;
+      const store = yield* CaptainStore.CaptainStore;
+      const chorus = yield* service.create(
+        {
+          ...input,
+          name: "Chorus",
+          kind: "chorus",
+          creationSource: "server" as const,
+        },
+        true,
+      );
+      const duets = yield* Effect.forEach(
+        Array.from({ length: 14 }, (_, index) => index),
+        (index) => {
+          const id = `duet-${String(index).padStart(2, "0")}`;
+          return service.create({
+            ...input,
+            captainId: CaptainId.make(id),
+            name: id,
+            role: "Release",
+            scopedProjectIds: [project],
+          });
+        },
+      );
+      const archived = {
+        ...duets[0]!,
+        id: CaptainId.make("archived"),
+        name: "Archived Duet",
+        primaryThreadId: ThreadId.make("captain:archived:0"),
+        archivedAt: chorus.createdAt,
+      };
+      yield* store.save(archived);
+      const writeDigest = (captainId: CaptainId, summary: string, expectedRevision = 0) =>
+        store.updateDocument({
+          captainId,
+          name: "DIGEST.md",
+          expectedRevision,
+          content: `# Digest\n\n## New\n\n- ${summary}\n- Details\n\n## History\n- Old history`,
+        });
+      yield* writeDigest(duets[0]!.id, "Shipped the API");
+      const readContext = yield* makeReadCaptainTurnContext;
+      const thread = {
+        id: chorus.primaryThreadId,
+        lineage: { parentThreadId: null, relationshipToParent: null },
+      };
+      const delivery = { providerThreadId: "chorus-session", usedTokens: 100 };
+      const read = () => readContext(thread, delivery);
+      const roster = (text: string) =>
+        text.split("\n\n").find((block) => block.startsWith("Duets on this machine:")) ?? "";
+      const first = yield* read();
+      const initialRoster = roster(first.text);
+      assert.include(initialRoster, "duet-00 (Release). Scope: Workspace. Digest: Shipped the API");
+      assert.include(initialRoster, "Linked machines: Build Mac. Use `duet_list`");
+      assert.include(initialRoster, "2 more active Duets");
+      assert.lengthOf(initialRoster.match(/^- duet-/gm) ?? [], 12);
+      assert.notInclude(initialRoster, "Archived Duet");
+      assert.notInclude(initialRoster, "Chorus");
+      assert.notInclude(initialRoster, "Old history");
+      assert.notInclude(first.text, "Scoped local projects:");
+
+      assert.equal(roster((yield* read()).text), initialRoster);
+      yield* first.delivered;
+      assert.equal(roster((yield* read()).text), "");
+
+      for (const [index, duet] of duets.entries()) {
+        yield* writeDigest(duet.id, `New summary ${index} ${"x".repeat(200)}`, index === 0 ? 1 : 0);
+      }
+      const updatedRoster = roster((yield* read()).text);
+      assert.include(updatedRoster, "New summary 0");
+      assert.include(updatedRoster, "Linked machines: Build Mac. Use `duet_list`");
+      assert.isBelow(updatedRoster.match(/^- duet-/gm)?.length ?? 12, 12);
+      assert.isAtMost(updatedRoster.length, 2_000);
+    }).pipe(
+      Effect.provide(
+        Layer.merge(
+          layer,
+          Layer.mock(PeerLinks.PeerLinks)({
+            names: () =>
+              Effect.succeed([
+                { environmentId: EnvironmentId.make("build-mac"), label: "Build Mac" },
+              ]),
+            list: Effect.die("The briefing must not probe linked machines."),
+          }),
+        ),
+      ),
+    );
+  }),
+);
+
 it.effect("surfaces reports from conversations before a reset on the current conversation", () =>
   Effect.gen(function* () {
     const { layer } = fixture();
@@ -949,4 +1184,106 @@ it.effect("surfaces reports from conversations before a reset on the current con
       assert.include(included, "current result");
     }).pipe(Effect.provide(layer));
   }),
+);
+
+it.effect(
+  "hints only recent uncovered Chorus Solo projects and keeps Chorus CREW out of Solos",
+  () =>
+    Effect.gen(function* () {
+      const { layer } = fixture();
+      yield* Effect.gen(function* () {
+        const service = yield* CaptainService.CaptainService;
+        const sql = yield* SqlClient.SqlClient;
+        const store = yield* CaptainStore.CaptainStore;
+        const chorus = yield* service.create(
+          {
+            ...input,
+            name: "Chorus",
+            kind: "chorus",
+            creationSource: "server" as const,
+          },
+          true,
+        );
+        const now = yield* DateTime.now;
+        const recent = DateTime.formatIso(DateTime.toUtc(DateTime.subtract(now, { days: 2 })));
+        const old = DateTime.formatIso(DateTime.toUtc(DateTime.subtract(now, { days: 31 })));
+        const childThread = (id: string, projectId: ProjectId) => sql`
+        INSERT INTO orchestration_v2_projection_threads (
+          thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+          created_at, updated_at, payload_json
+        ) VALUES (${id}, ${projectId}, ${id}, 'codex', 'approval-required',
+          'default', ${recent}, ${recent}, '{}')
+      `;
+        const solo = (
+          id: string,
+          childThreadId: string,
+          completedAt: string,
+          status = "completed",
+        ) => sql`
+        INSERT INTO orchestration_v2_projection_subagents (
+          subagent_id, thread_id, parent_node_id, provider, origin, status,
+          child_thread_id, completed_at, updated_at, payload_json
+        ) VALUES (${id}, ${chorus.primaryThreadId}, 'node', 'codex', 'app_owned', ${status},
+          ${childThreadId}, ${completedAt}, ${completedAt}, ${JSON.stringify({ title: id })})
+      `;
+        yield* childThread("thread:recent-a", project);
+        yield* childThread("thread:recent-b", project);
+        yield* childThread("thread:old", secondProject);
+        yield* solo("recent-a", "thread:recent-a", recent);
+        yield* solo("recent-b", "thread:recent-b", recent, "failed");
+        yield* solo("old", "thread:old", old);
+
+        const readContext = yield* makeReadCaptainTurnContext;
+        const read = () =>
+          readContext({
+            id: chorus.primaryThreadId,
+            lineage: { parentThreadId: null, relationshipToParent: null },
+          }).pipe(Effect.map(({ text }) => text));
+        const text = yield* read();
+        assert.include(text, "Repeat Solo projects:");
+        assert.include(text, "Workspace [project]: 2 finished Solos");
+        assert.notInclude(text, "[project-2]");
+
+        const covering = yield* service.create({
+          ...input,
+          captainId: CaptainId.make("covering"),
+          scopedProjectIds: [project],
+        });
+        assert.notInclude(yield* read(), "Repeat Solo projects:");
+
+        const coveredProjects = [project];
+        for (let index = 0; index < 4; index++) {
+          const id = `covered-${index}`;
+          const projectId = ProjectId.make(id);
+          coveredProjects.push(projectId);
+          yield* childThread(id, projectId);
+          yield* solo(id, id, recent);
+        }
+        yield* store.save({ ...covering, scopedProjectIds: coveredProjects });
+        yield* solo(
+          "second-project",
+          "thread:old",
+          DateTime.formatIso(DateTime.toUtc(DateTime.subtract(now, { days: 3 }))),
+        );
+        const afterCoverage = yield* read();
+        assert.include(afterCoverage, "[project-2]: 1 finished Solo");
+        assert.notInclude(afterCoverage, "[covered-0]");
+
+        yield* service.updateDocument({
+          captainId: chorus.id,
+          name: "CREW.md",
+          content: "Chorus-only crew rule",
+          expectedRevision: 0,
+        });
+        const crew = yield* readContext({
+          id: ThreadId.make("thread:chorus-solo"),
+          lineage: {
+            parentThreadId: chorus.primaryThreadId,
+            relationshipToParent: "subagent",
+          },
+        }).pipe(Effect.map(({ text }) => text));
+        assert.include(crew, "done-check from your brief passes");
+        assert.notInclude(crew, "Chorus-only crew rule");
+      }).pipe(Effect.provide(layer));
+    }),
 );

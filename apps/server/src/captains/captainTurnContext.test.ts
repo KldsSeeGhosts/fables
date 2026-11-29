@@ -1,4 +1,4 @@
-import { CaptainId, ThreadId, type Captain } from "@t3tools/contracts";
+import { CaptainId, ProjectId, ThreadId, type Captain } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { CAPTAIN_HANDOFF_MAX_LENGTH } from "./captainHandoff.ts";
@@ -20,6 +20,7 @@ const captain = {
   scopedProjectIds: [],
   reportPolicy: "context",
   coordinatorOnly: false,
+  kind: "duet",
   createdAt: "2026-11-24T12:00:00.000Z",
   updatedAt: "2026-11-24T12:00:00.000Z",
   archivedAt: null,
@@ -94,6 +95,38 @@ describe("formatCaptainBriefing", () => {
     expect(rule("context")).not.toContain("let completion wake you");
     expect(rule("ignore")).toContain("You are not told when a Solo finishes");
     expect(rule("ignore")).not.toContain("let completion wake you");
+  });
+
+  it("gives Chorus the repeat-project rule and formats recent Solo hints", () => {
+    const text = formatCaptainBriefing({
+      captain: { ...captain, kind: "chorus", reportPolicy: "react" },
+      projects: [],
+      memories: [],
+      agents: "",
+      notes: "",
+      repeatSoloProjects: [
+        {
+          id: ProjectId.make("project"),
+          title: "Workspace",
+          count: 2,
+          latestCompletedAt: "2026-11-24T12:00:00.000Z",
+        },
+      ],
+    });
+
+    expect(text).toContain('use `delegate_task` with `isolation: "worktree"`');
+    expect(text).toContain("never use `t3_thread_launch` or `create_threads`");
+    expect(text).toContain("pass the project's exact id as `target.projectId`");
+    expect(text).toContain("finished a Solo in the last 30 days");
+    expect(text).toContain(
+      "offer the user the choice of widening an existing Duet's scope or creating a dedicated Duet",
+    );
+    expect(text).toContain("Wait for that approval before inspecting or editing the project");
+    expect(text).toContain("you can still start a one-off Solo if they say to go ahead");
+    expect(text).toContain("Repeat Solo projects:");
+    expect(text).toContain("Workspace [project]: 2 finished Solos");
+    expect(text).toContain("creating a dedicated Duet before starting another Solo");
+    expect(text).toContain("pass this exact project id as target.projectId");
   });
 });
 

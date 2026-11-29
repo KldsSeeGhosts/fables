@@ -4,7 +4,21 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import { expect, it } from "vite-plus/test";
-import { cacheKey, seedPreparedCache } from "./server-compile-cache.ts";
+import {
+  cacheKey,
+  seedPreparedCache,
+  serverCompileCacheRootsFile,
+} from "./server-compile-cache.ts";
+
+const fixtureRoots = {
+  cli: "binCli-fixture.mjs",
+  desktop: "server-desktop.mjs",
+  server: "server-fixture.mjs",
+};
+
+function writeCacheRoots(dist: string, roots: Partial<typeof fixtureRoots> = fixtureRoots) {
+  NodeFS.writeFileSync(NodePath.join(dist, serverCompileCacheRootsFile), JSON.stringify(roots));
+}
 
 it.each([
   { platform: "freebsd", hostArch: "x64", arch: 1, reason: "unsupported target freebsd" },
@@ -59,8 +73,18 @@ it.each([
     const helper = NodePath.join(archive, "apps/desktop/dist-electron/serverCompileCache.cjs");
     NodeFS.mkdirSync(dist, { recursive: true });
     NodeFS.mkdirSync(NodePath.dirname(helper), { recursive: true });
-    NodeFS.writeFileSync(NodePath.join(dist, "binCli-fixture.mjs"), "export const answer = 42;");
-    NodeFS.writeFileSync(NodePath.join(dist, "server-fixture.mjs"), "export const answer = 43;");
+    writeCacheRoots(dist);
+    NodeFS.writeFileSync(NodePath.join(dist, fixtureRoots.cli), "export const answer = 42;");
+    NodeFS.writeFileSync(
+      NodePath.join(dist, fixtureRoots.desktop),
+      "export { answer } from './server-shared.mjs';",
+    );
+    NodeFS.writeFileSync(NodePath.join(dist, "server-shared.mjs"), "export const answer = 43;");
+    NodeFS.writeFileSync(NodePath.join(dist, fixtureRoots.server), "export const answer = 44;");
+    NodeFS.writeFileSync(
+      NodePath.join(dist, "server-unrelated.mjs"),
+      "throw Error('Unexpected import');",
+    );
     NodeFS.writeFileSync(
       helper,
       `module.exports = require(${JSON.stringify(NodeURL.fileURLToPath(new URL("./server-compile-cache.ts", import.meta.url)))});`,
@@ -104,7 +128,15 @@ it.each([
         file: expect.stringMatching(/^[a-f0-9]{8}$/),
       },
       {
+        module: "app.asar/apps/server/dist/server-desktop.mjs",
+        file: expect.stringMatching(/^[a-f0-9]{8}$/),
+      },
+      {
         module: "app.asar/apps/server/dist/server-fixture.mjs",
+        file: expect.stringMatching(/^[a-f0-9]{8}$/),
+      },
+      {
+        module: "app.asar/apps/server/dist/server-shared.mjs",
         file: expect.stringMatching(/^[a-f0-9]{8}$/),
       },
     ]);
@@ -117,13 +149,22 @@ it.each([
   }
 });
 
-it("rejects ambiguous bundled server entries before importing them", async () => {
+it.each([
+  { desktop: undefined, error: "Invalid bundled server compile cache root: desktop" },
+  { desktop: "../server-desktop.mjs", error: "Invalid bundled server compile cache root: desktop" },
+  {
+    desktop: "missing.mjs",
+    error: "Missing bundled server compile cache root: desktop (missing.mjs)",
+  },
+])("rejects bundled cache root $desktop before importing chunks", async ({ desktop, error }) => {
   const { spawnSync } = await import("node:child_process");
-  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-cache-ambiguous-"));
+  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-cache-invalid-root-"));
   try {
     const dist = NodePath.join(root, "app.asar/apps/server/dist");
     NodeFS.mkdirSync(dist, { recursive: true });
-    for (const file of ["binCli-fixture.mjs", "server-fixture.mjs", "server-unrelated.mjs"]) {
+    const { cli, server } = fixtureRoots;
+    writeCacheRoots(dist, { cli, server, ...(desktop === undefined ? {} : { desktop }) });
+    for (const file of Object.values(fixtureRoots)) {
       NodeFS.writeFileSync(NodePath.join(dist, file), "throw Error('Unexpected import');");
     }
     const result = spawnSync(
@@ -143,7 +184,7 @@ it("rejects ambiguous bundled server entries before importing them", async () =>
       },
     );
     expect(result.status).not.toBe(0);
-    expect(result.stderr).toContain("Ambiguous bundled server entry");
+    expect(result.stderr).toContain(error);
     expect(NodeFS.existsSync(NodePath.join(root, "server-compile-cache/manifest.json"))).toBe(
       false,
     );
@@ -288,16 +329,17 @@ it.each(["app", "server"])(
     try {
       const producer = NodePath.join(root, "producer", "resources");
       const consumer = NodePath.join(root, "relocated", "resources");
-      const relative = `${archive}.asar/apps/server/dist/binCli-fixture.mjs`;
-      NodeFS.mkdirSync(NodePath.dirname(NodePath.join(producer, relative)), { recursive: true });
+      const relativeDist = `${archive}.asar/apps/server/dist`;
+      const relative = `${relativeDist}/${fixtureRoots.cli}`;
+      const dist = NodePath.join(producer, relativeDist);
+      NodeFS.mkdirSync(dist, { recursive: true });
+      writeCacheRoots(dist);
       NodeFS.writeFileSync(
         NodePath.join(producer, relative),
         "export const answer = 42; export const loadServer = () => import('./server-fixture.mjs');",
       );
-      NodeFS.writeFileSync(
-        NodePath.join(producer, `${archive}.asar/apps/server/dist/server-fixture.mjs`),
-        "export const answer = 43;",
-      );
+      NodeFS.writeFileSync(NodePath.join(dist, fixtureRoots.desktop), "export const answer = 44;");
+      NodeFS.writeFileSync(NodePath.join(dist, fixtureRoots.server), "export const answer = 43;");
       run(
         `import {generatePreparedServerCache} from ${JSON.stringify(helper)}; await generatePreparedServerCache(${JSON.stringify(producer)});`,
       );

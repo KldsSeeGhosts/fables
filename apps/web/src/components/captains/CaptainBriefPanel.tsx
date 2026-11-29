@@ -336,7 +336,7 @@ export function useCaptainProfile({
   };
 
   const changeArchive = async () => {
-    if (pending || !(archived ? canRestore : canArchive)) return;
+    if (pending || current.kind === "chorus" || !(archived ? canRestore : canArchive)) return;
     setPending(true);
     setError(null);
     const result = await (archived ? restore : archive)({
@@ -350,7 +350,7 @@ export function useCaptainProfile({
   };
 
   const remove = async () => {
-    if (!canDelete || pending) return;
+    if (!canDelete || pending || current.kind === "chorus") return;
     setPending(true);
     setError(null);
     const result = await deleteCaptain({ environmentId, input: { captainId: captain.id } });
@@ -370,8 +370,8 @@ export function useCaptainProfile({
     editing,
     confirmDelete,
     canUpdate,
-    canArchive: archived ? canRestore : canArchive,
-    canDelete,
+    canArchive: current.kind !== "chorus" && (archived ? canRestore : canArchive),
+    canDelete: current.kind !== "chorus" && canDelete,
     save,
     changeArchive,
     remove,
@@ -389,6 +389,7 @@ export function useCaptainProfile({
       setError(null);
       setConfirmDelete(false);
     },
+    dismissError: () => setError(null),
   };
 }
 
@@ -411,6 +412,32 @@ export function CaptainProfileDialogs({ profile }: { profile: CaptainProfile }) 
           onClose={profile.stopEditing}
           onSave={(_environmentId, saved) => profile.apply(saved)}
         />
+      ) : null}
+      {error !== null && !profile.confirmDelete && profile.editing === null ? (
+        <AlertDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) profile.dismissError();
+          }}
+        >
+          <AlertDialogPopup>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                {profile.current.kind === "chorus" ? (
+                  <T>Could not update Chorus</T>
+                ) : (
+                  <T>Could not update Duet</T>
+                )}
+              </AlertDialogTitle>
+              <AlertDialogDescription>{error}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <Button variant="secondary" onClick={profile.dismissError}>
+                <T>Close</T>
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogPopup>
+        </AlertDialog>
       ) : null}
       {profile.confirmDelete ? (
         <AlertDialog

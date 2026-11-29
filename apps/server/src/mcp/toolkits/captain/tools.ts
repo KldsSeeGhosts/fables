@@ -1,18 +1,45 @@
 import {
   Captain,
   CaptainDocument,
+  CaptainId,
+  CaptainKind,
   CaptainDocumentContent,
   CaptainDocumentName,
   CaptainDocumentRevision,
   CaptainMemory,
   CaptainMemoryId,
   CaptainMemoryText,
+  EnvironmentId,
   OrchestratorMcpFailure,
+  ThreadId,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 
+import {
+  ActiveChorusResult,
+  activeChorusTool,
+  ChorusHomeResult,
+  chorusHomeTool,
+  ChorusMachineActivity,
+  chorusActivityTool,
+} from "../../../captains/chorusFleet.ts";
+import {
+  ChorusRouteRequestId,
+  DuetRouteStatusResult,
+  DuetSendFields,
+  DuetSendResult,
+  RouteReceiptInput,
+  RouteDeliveryInput,
+  RouteDeliveryResult,
+  RouteStatusInput,
+  RouteStatusResult,
+  routeDeliveryTool,
+  routeReceiptTool,
+  routeStatusTool,
+} from "../../../captains/chorusRouteProtocol.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
+import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
 const options = {
@@ -26,7 +53,165 @@ const writeOptions = {
   dependencies: [...options.dependencies, ThreadManagement.ThreadManagementService],
 };
 
+const DuetEnvironment = Schema.Struct({
+  environmentId: EnvironmentId,
+  environmentLabel: Schema.String,
+});
+
+const DuetListEntry = Schema.Struct({
+  ...DuetEnvironment.fields,
+  id: CaptainId,
+  name: Schema.String,
+  role: Schema.String,
+  kind: CaptainKind,
+  scopedProjectTitles: Schema.Array(Schema.String),
+  archived: Schema.Boolean,
+  primaryThreadId: ThreadId,
+  digestNew: Schema.Array(Schema.String),
+});
+
+const DuetReadPayload = Schema.Union([
+  Schema.Struct({ profile: Captain }),
+  Schema.Struct({ document: CaptainDocument, truncated: Schema.Boolean }),
+]);
+
+const DuetEnvironmentTarget = Schema.optional(
+  EnvironmentId.annotate({
+    description: "Linked machine to read or act in. Omit to fan out across the fleet.",
+  }),
+);
+
+const UnreachableMachine = Schema.Struct({
+  environmentId: EnvironmentId,
+  environmentLabel: Schema.String,
+  reason: Schema.String.check(Schema.isMaxLength(300)),
+});
+
+const DuetReadResult = Schema.Union([
+  DuetReadPayload,
+  Schema.Struct({
+    results: Schema.Array(
+      Schema.Struct({
+        ...DuetEnvironment.fields,
+        result: DuetReadPayload,
+      }),
+    ),
+    unreachableMachines: Schema.optional(Schema.Array(UnreachableMachine)),
+  }),
+]);
+
+const DuetMemorySearchResult = Schema.Struct({
+  matches: Schema.Array(
+    Schema.Struct({
+      ...DuetEnvironment.fields,
+      source: Schema.Literals(["local", "honcho"]),
+      duet: Schema.Struct({ id: CaptainId, name: Schema.String }),
+      memory: CaptainMemory,
+    }),
+  ),
+  unreachableMachines: Schema.optional(Schema.Array(UnreachableMachine)),
+  note: Schema.optional(Schema.String.check(Schema.isMaxLength(160))),
+});
+
 export const CaptainToolkit = Toolkit.make(
+  Tool.make("duet_list", {
+    ...options,
+    description:
+      "List Duets across the fleet, including archived ones, with machine, role, kind, workspace scope titles, current primary thread, and the first lines of DIGEST.md's ## New section. Omit environmentId for every linked machine; unreachable machines are reported without failing the call. Use this first for cross-Duet questions. Read-only: it changes nothing and sends nothing.",
+    parameters: Schema.Struct({ environmentId: DuetEnvironmentTarget }),
+    success: Schema.Struct({
+      duets: Schema.Array(DuetListEntry),
+      unreachableMachines: Schema.optional(Schema.Array(UnreachableMachine)),
+    }),
+  })
+    .annotate(Tool.Readonly, true)
+    .annotate(McpInvocationContext.ListedWhen, McpInvocationContext.chorusOnly),
+  Tool.make("duet_read", {
+    ...options,
+    description:
+      "Read one Duet's profile, or one of its NOTES.md, AGENTS.md, CREW.md, or DIGEST.md documents with its revision, across the fleet when environmentId is omitted. Document content is capped at 16,000 characters and marked when truncated. Read-only: it changes nothing and sends nothing.",
+    parameters: Schema.Struct({
+      duetId: CaptainId,
+      environmentId: DuetEnvironmentTarget,
+      document: Schema.optional(CaptainDocumentName),
+    }),
+    success: DuetReadResult,
+  })
+    .annotate(Tool.Readonly, true)
+    .annotate(McpInvocationContext.ListedWhen, McpInvocationContext.chorusOnly),
+  Tool.make("duet_memory_search", {
+    ...options,
+    description:
+      "Search local memories and long-term recall across every Duet on each machine, or omit query for recent memories. Narrow with duetId or environmentId. Results are labelled by machine, Duet, and source; each machine contributes at most 20 matches. Read-only: it changes nothing and sends nothing.",
+    parameters: Schema.Struct({
+      query: Schema.optional(Schema.String.check(Schema.isMaxLength(500))),
+      duetId: Schema.optional(CaptainId),
+      environmentId: DuetEnvironmentTarget,
+    }),
+    success: DuetMemorySearchResult,
+  })
+    .annotate(Tool.Readonly, true)
+    .annotate(McpInvocationContext.ListedWhen, McpInvocationContext.chorusOnly),
+  Tool.make("duet_send", {
+    ...options,
+    description:
+      "Route the user's work request to a Duet's current conversation on its machine. Pass environmentId for a linked Duet. For questions, use duet_list or duet_read. Confirm acceptance only when the tool returns a thread link. For confirmation_pending or unconfirmed, give the user the requestId. If the user asks to retry, pass that requestId in place of any clientRequestId, with the original destination, message and mode. For an intentional repeat after a terminal route, omit requestId and use a fresh clientRequestId or omit it. Route updates arrive on the next user turn.",
+    parameters: Schema.Struct({
+      ...DuetSendFields,
+      environmentId: DuetEnvironmentTarget,
+      clientRequestId: Schema.optional(Schema.String),
+      requestId: Schema.optional(ChorusRouteRequestId),
+    }),
+    success: DuetSendResult,
+    failure: OrchestratorMcpFailure,
+    failureMode: "return" as const,
+    dependencies: [...writeOptions.dependencies, OrchestratorMcpService.OrchestratorMcpService],
+  })
+    .annotate(Tool.Destructive, true)
+    .annotate(Tool.OpenWorld, true)
+    .annotate(McpInvocationContext.ListedWhen, McpInvocationContext.chorusOnly),
+  Tool.make("duet_route_status", {
+    ...options,
+    description:
+      "Check a remote Chorus route by the requestId returned by duet_send. Omit requestId to list recent unconfirmed routes. Use when the user asks about delivery. It only reads receipts and never sends work. Do not poll.",
+    parameters: Schema.Struct({ requestId: Schema.optional(ChorusRouteRequestId) }),
+    success: DuetRouteStatusResult,
+  })
+    .annotate(McpSchema.EnabledWhen, McpInvocationContext.captainOnly)
+    .annotate(Tool.Readonly, true)
+    .annotate(McpInvocationContext.ListedWhen, McpInvocationContext.chorusOnly),
+  Tool.make(activeChorusTool, { ...options, success: ActiveChorusResult })
+    .annotate(Tool.Readonly, true)
+    .annotate(McpInvocationContext.ListedWhen, () => false),
+  Tool.make(chorusHomeTool, { ...options, success: ChorusHomeResult })
+    .annotate(Tool.Readonly, true)
+    .annotate(McpInvocationContext.ListedWhen, () => false),
+  Tool.make(chorusActivityTool, { ...options, success: ChorusMachineActivity })
+    .annotate(Tool.Readonly, true)
+    .annotate(McpInvocationContext.ListedWhen, () => false),
+  Tool.make(routeDeliveryTool, {
+    ...writeOptions,
+    parameters: RouteDeliveryInput,
+    success: RouteDeliveryResult,
+    dependencies: [...writeOptions.dependencies, OrchestratorMcpService.OrchestratorMcpService],
+  })
+    .annotate(Tool.Destructive, true)
+    .annotate(Tool.OpenWorld, true)
+    .annotate(McpInvocationContext.ListedWhen, () => false),
+  Tool.make(routeReceiptTool, {
+    ...options,
+    parameters: RouteReceiptInput,
+    success: RouteStatusResult,
+  })
+    .annotate(Tool.Readonly, true)
+    .annotate(McpInvocationContext.ListedWhen, () => false),
+  Tool.make(routeStatusTool, {
+    ...options,
+    parameters: RouteStatusInput,
+    success: RouteStatusResult,
+  })
+    .annotate(Tool.Readonly, true)
+    .annotate(McpInvocationContext.ListedWhen, () => false),
   Tool.make("captain_read", {
     ...options,
     description: "Read your Duet profile, workspace scope and report policy.",

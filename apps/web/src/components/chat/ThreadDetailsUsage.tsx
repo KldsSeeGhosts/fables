@@ -30,6 +30,8 @@ import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { Button } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
+import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { ContextWindowSegments } from "./ContextWindowMeter";
 import { contextWindowSegments } from "./compaction.logic";
@@ -118,17 +120,47 @@ function InstanceRows({
   return limits.windows.map((window) => <LimitRow key={window.id} window={window} now={now} />);
 }
 
+interface ThreadDetailsContextProps {
+  readonly usage: ContextWindowSnapshot | null;
+  readonly onCompact?: (() => void) | undefined;
+  /** Why compacting cannot start now; the button stays hoverable to say so. */
+  readonly compactUnavailableReason?: string | null | undefined;
+}
+
+export function ThreadContextPopover(props: ThreadDetailsContextProps) {
+  const gt = useGT();
+  const label = gt("Context window");
+  return (
+    <Popover>
+      <SharedTooltipTrigger render={<span className="flex shrink-0" />} label={label} side="bottom">
+        <PopoverTrigger
+          render={
+            <Button
+              className="[-webkit-app-region:no-drag]"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={label}
+            />
+          }
+        >
+          <GaugeIcon />
+        </PopoverTrigger>
+      </SharedTooltipTrigger>
+      <PopoverPopup align="end" width="sm" padding="compact" aria-label={label}>
+        <div className="grid grid-cols-[1rem_minmax(0,max-content)_minmax(min-content,1fr)] gap-x-1.5">
+          <ThreadDetailsContext {...props} />
+        </div>
+      </PopoverPopup>
+    </Popover>
+  );
+}
+
 /** Context fills as tokens are used. Compact follows the composer's real provider command. */
 export function ThreadDetailsContext({
   usage,
   onCompact,
   compactUnavailableReason,
-}: {
-  readonly usage: ContextWindowSnapshot | null;
-  readonly onCompact?: (() => void) | undefined;
-  /** Why compacting cannot start now; the button stays hoverable to say so. */
-  readonly compactUnavailableReason?: string | null | undefined;
-}) {
+}: ThreadDetailsContextProps) {
   const gt = useGT();
   const m = useMessages();
   const locale = useLocale();

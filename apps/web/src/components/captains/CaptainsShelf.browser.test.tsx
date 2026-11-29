@@ -44,6 +44,7 @@ const captain = {
   scopedProjectIds: [],
   reportPolicy: "context",
   coordinatorOnly: false,
+  kind: "duet",
   createdAt: DateTime.formatIso(now),
   updatedAt: DateTime.formatIso(now),
   archivedAt: null,
@@ -515,4 +516,27 @@ it("opens the Duet row menu from the keyboard without a three-dot button", async
 
   await vi.waitFor(() => expect(show).toHaveBeenCalledOnce());
   expect(show.mock.lastCall?.[2]).toBe("keyboard");
+});
+
+it("pins the fleet Chorus above Duets without a machine label or a context menu", async () => {
+  const show = stubContextMenu();
+  const chorus = {
+    ...captainNamed("chorus", "Chorus"),
+    kind: "chorus" as const,
+    avatar: { preset: "circle" as const, color: "orange" as const },
+  };
+  const rows = [
+    { captain: captainNamed("alpha", "Alpha"), label: "Studio" },
+    { captain: chorus, fleetState: "ready" as const },
+  ].map((row) => ({ ...row, environmentId, attention: 0, working: false }));
+  await using screen = await renderList({}, { rows });
+  const ordered = rowOrder(screen.container);
+  expect(ordered[0]).toContain("Fleet coordinator");
+  expect(ordered[0]).not.toContain("Studio");
+  expect(ordered[1]).toContain("Alpha");
+
+  await userEvent.click(screen.getByRole("button", { name: /^Chorus, Ready/ }), {
+    button: "right",
+  });
+  expect(show).not.toHaveBeenCalled();
 });

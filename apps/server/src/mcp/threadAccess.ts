@@ -5,6 +5,7 @@ import type {
 import {
   CommandId,
   type EnvironmentId,
+  isCaptainThreadId,
   isRuntimeModeAbove,
   OrchestratorMcpFailure,
   type ProjectId,
@@ -23,7 +24,9 @@ import {
 import { hasPendingBackgroundSubagent } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 
+import * as CaptainStore from "../captains/CaptainStore.ts";
 import type { OrchestratorV2Error } from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import { resolveInteractionMode, resolveRuntimeMode } from "./delegatedTaskModes.ts";
@@ -250,6 +253,154 @@ export const resolveProjectId = (context: Caller, projectId: ProjectId | undefin
           }),
         );
 
+const chorusOwnerThreadId = (scope: McpInvocationContext.McpInvocationScope) =>
+  scope.thread?.subagent === true ? undefined : scope.thread?.threadId;
+
+export const privateChorusConversationIds = Effect.fn("mcp.privateChorusConversationIds")(
+  function* (scope: McpInvocationContext.McpInvocationScope) {
+    const store = yield* Effect.serviceOption(CaptainStore.CaptainStore);
+    return Option.isSome(store)
+      ? yield* store.value
+          .privateChorusConversationIds(chorusOwnerThreadId(scope))
+          .pipe(Effect.mapError(unavailable))
+      : undefined;
+  },
+);
+
+type CaptainThreadShape = Pick<OrchestrationV2ThreadShell, "id" | "lineage">;
+
+const captainConversationKey = (thread: CaptainThreadShape): ThreadId | undefined => {
+  if (isCaptainThreadId(thread.id)) return thread.id;
+  const { parentThreadId, relationshipToParent, rootThreadId } = thread.lineage;
+  if (relationshipToParent !== "subagent") return undefined;
+  if (parentThreadId !== null && isCaptainThreadId(parentThreadId)) return parentThreadId;
+  return isCaptainThreadId(rootThreadId) ? rootThreadId : undefined;
+};
+
+const duetWriteDenied = (message: string) =>
+  Effect.fail(
+    new OrchestratorMcpFailure({
+      code: "capability_denied",
+      message,
+    }),
+  );
+
+/** Duet ownership applies to a conversation and the Solos it started. */
+export const assertDuetThreadWriteAllowed = Effect.fn("mcp.assertDuetThreadWriteAllowed")(
+  function* (input: {
+    readonly scope: McpInvocationContext.McpInvocationScope;
+    readonly caller: CaptainThreadShape | undefined;
+    readonly target: CaptainThreadShape;
+    readonly wake?: boolean;
+  }) {
+    const targetKey = captainConversationKey(input.target);
+    if (targetKey === undefined) return;
+    const store = yield* Effect.serviceOption(CaptainStore.CaptainStore);
+    const targetCaptain = Option.isSome(store)
+      ? yield* store.value.findByConversation(targetKey).pipe(Effect.mapError(unavailable))
+      : undefined;
+    if (
+      targetCaptain?.kind === "chorus" &&
+      targetKey === input.target.id &&
+      (input.wake ||
+        input.scope.thread?.threadId !== input.target.id ||
+        input.scope.thread.subagent === true)
+    ) {
+      return yield* duetWriteDenied(
+        "Agents cannot message or change the Chorus. The user can act in the Chorus thread directly.",
+      );
+    }
+    const callerKey = input.caller === undefined ? undefined : captainConversationKey(input.caller);
+    if (callerKey === targetKey) return;
+    const callerCaptain =
+      callerKey !== undefined && Option.isSome(store)
+        ? yield* store.value.findByConversation(callerKey).pipe(Effect.mapError(unavailable))
+        : undefined;
+    if (callerCaptain !== undefined && callerCaptain.id === targetCaptain?.id) return;
+    if (targetCaptain?.kind === "chorus") {
+      return yield* duetWriteDenied(
+        "Agents cannot change the Chorus or its Solos. The user can act in the Chorus thread directly.",
+      );
+    }
+    if (callerCaptain?.kind === "chorus" || input.scope.chorus === true) {
+      return yield* duetWriteDenied(
+        "A Chorus cannot wake or change another Duet's thread. Use duet_send for a routed request.",
+      );
+    }
+    if (callerKey !== undefined || input.scope.client?.linked === true) {
+      return yield* duetWriteDenied(
+        "A Duet, its Solo, or a linked agent cannot use generic tools to change another Duet's thread.",
+      );
+    }
+  },
+);
+
+export const assertChorusUsesDelegateTask = Effect.fn("mcp.assertChorusUsesDelegateTask")(
+  function* (scope: McpInvocationContext.McpInvocationScope) {
+    if (McpInvocationContext.forwardedChorus(scope) !== undefined) {
+      return yield* duetWriteDenied("A linked Chorus must start its Solos with delegate_task.");
+    }
+    const threadId = scope.thread?.threadId;
+    if (threadId === undefined || !isCaptainThreadId(threadId)) return;
+    const store = yield* Effect.serviceOption(CaptainStore.CaptainStore);
+    const captain = Option.isSome(store)
+      ? yield* store.value.findByConversation(threadId).pipe(Effect.mapError(unavailable))
+      : undefined;
+    if (captain?.kind === "chorus" || scope.chorus === true) {
+      return yield* duetWriteDenied(
+        "Chorus starts Solos with delegate_task and routes covered project work with duet_send.",
+      );
+    }
+  },
+);
+
+export const assertScheduledThreadWriteAllowed = Effect.fn("mcp.assertScheduledThreadWriteAllowed")(
+  function* (
+    context: {
+      readonly scope: McpInvocationContext.McpInvocationScope;
+      readonly caller: CaptainThreadShape | undefined;
+      readonly threads: Pick<Caller["threads"], "getThreadShell">;
+    },
+    threadId: ThreadId | null,
+    wake = false,
+  ) {
+    if (threadId == null) return;
+    const callerKey =
+      context.caller === undefined ? undefined : captainConversationKey(context.caller);
+    const checkRequired =
+      isCaptainThreadId(threadId) ||
+      callerKey !== undefined ||
+      context.scope.client?.linked === true;
+    const shell = context.threads.getThreadShell(threadId);
+    const target = yield* checkRequired
+      ? shell.pipe(Effect.mapError(unavailable))
+      : shell.pipe(Effect.orElseSucceed(() => null));
+    if (target === null || target.deletedAt !== null) return;
+    yield* assertDuetThreadWriteAllowed({ ...context, target, wake });
+  },
+);
+
+export const assertReadableConversation = Effect.fn("mcp.assertReadableConversation")(function* (
+  scope: McpInvocationContext.McpInvocationScope,
+  threadId: ThreadId,
+) {
+  if (!isCaptainThreadId(threadId)) return;
+  const store = yield* Effect.serviceOption(CaptainStore.CaptainStore);
+  if (Option.isNone(store)) return;
+  const captain = yield* store.value
+    .findByConversation(threadId)
+    .pipe(Effect.mapError(unavailable));
+  if (
+    captain?.kind === "chorus" &&
+    (captain.archivedAt !== null || captain.primaryThreadId !== chorusOwnerThreadId(scope))
+  ) {
+    return yield* new OrchestratorMcpFailure({
+      code: "thread_not_found",
+      message: "The thread was not found.",
+    });
+  }
+});
+
 const resolveThreadId = (context: Caller, threadId: ThreadId | undefined) =>
   threadId !== undefined
     ? Effect.succeed(threadId)
@@ -267,6 +418,7 @@ export const readThread = Effect.fn("mcp.readThread")(function* <
 >(threadId?: ThreadId, fields: ReadonlyArray<K> = [], filter?: ProjectionRecordFilter) {
   const context = yield* readCaller();
   const targetId = yield* resolveThreadId(context, threadId);
+  yield* assertReadableConversation(context.scope, targetId);
   const shell = yield* context.threads.getThreadShell(targetId).pipe(Effect.mapError(unavailable));
   if (shell === null || shell.deletedAt !== null) {
     return yield* threadNotFound(

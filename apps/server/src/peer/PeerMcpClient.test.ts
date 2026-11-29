@@ -227,17 +227,27 @@ it.effect("keeps a link healthy when the peer refuses a call", () =>
       const client = Context.get(context, PeerMcpClient.PeerMcpClient);
       yield* linkTo(links, b);
       yield* links.recordOutcome(box.environmentId, { error: "earlier outage" });
-      const refused = yield* client
-        .call({
-          environmentId: box.environmentId,
-          tool: "refuse",
-          arguments: {},
-          limits: { runtimeMode: "full-access", interactionMode: "default" },
-          success: Result,
-        })
-        .pipe(Effect.flip);
-      // The agent hears the peer's own refusal; the link answered, so it is not failing.
-      expect(refused).toMatchObject({ code: refusal.code, message: refusal.message });
+      const call = (tool: string) =>
+        client
+          .call({
+            environmentId: box.environmentId,
+            tool,
+            arguments: {},
+            limits: { runtimeMode: "full-access", interactionMode: "default" },
+            success: Result,
+          })
+          .pipe(Effect.flip);
+      // The agent hears the peer's own refusal and the link remains healthy.
+      expect(yield* call("refuse")).toMatchObject({
+        code: refusal.code,
+        message: refusal.message,
+        reason: "tool_error",
+      });
+      expect(yield* call("chorus_route_deliver")).toMatchObject({
+        code: "invalid_request",
+        message: "Tool 'chorus_route_deliver' not found",
+        reason: "unsupported_tool",
+      });
       const link = yield* links.get(box.environmentId);
       expect(link._tag === "Some" ? link.value.lastError : "missing").toBeNull();
     }),

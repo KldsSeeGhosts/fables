@@ -17,7 +17,6 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Semaphore from "effect/Semaphore";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as EventSink from "../orchestration-v2/EventSink.ts";
@@ -60,7 +59,6 @@ const make = Effect.gen(function* () {
   const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
   const projects = yield* ProjectService.ProjectService;
   const schedules = yield* ScheduledTaskService.ScheduledTaskService;
-  const mutations = yield* Semaphore.make(1);
 
   const validateScope = Effect.fn("CaptainService.validateScope")(function* (
     ids: ReadonlyArray<ProjectId>,
@@ -101,23 +99,32 @@ const make = Effect.gen(function* () {
   });
 
   const create = Effect.fn("CaptainService.create")(
-    function* (input: CaptainCreateInput) {
+    function* (input: CaptainCreateInput, fleet = false) {
+      const kind = input.kind ?? "duet";
+      if (kind === "chorus" && !fleet) {
+        return yield* invalid("Chorus is created automatically on its home machine.");
+      }
       const existing = yield* store.find(input.captainId);
       if (existing !== undefined) return existing;
-      const scopedProjectIds = yield* validateScope(input.scopedProjectIds);
+      const scopedProjectIds =
+        kind === "chorus" ? [] : yield* validateScope(input.scopedProjectIds);
       const projectId =
         scopedProjectIds[0] ??
         (yield* folders.ensureScratchProject.pipe(
-          Effect.catch((cause) =>
-            cause._tag === "ScratchUnavailableError"
-              ? invalid(
-                  "This environment has no scratch folder. Add a project to the Duet's workspace scope.",
-                )
-              : CaptainStore.captainUnavailable(cause),
-          ),
+          Effect.catchTags({
+            ScratchUnavailableError: () =>
+              invalid(
+                kind === "chorus"
+                  ? "A Chorus requires a scratch folder, which is unavailable in this environment."
+                  : "This environment has no scratch folder. Add a project to the Duet's workspace scope.",
+              ),
+            ScratchFolderError: CaptainStore.captainUnavailable,
+            ScratchProjectError: CaptainStore.captainUnavailable,
+          }),
         )).projectId;
-      const { name, role, instructions, avatar, reportPolicy } = input;
-      const coordinatorOnly = input.coordinatorOnly ?? false;
+      const { name, role, instructions, avatar } = input;
+      const reportPolicy = kind === "chorus" ? "react" : input.reportPolicy;
+      const coordinatorOnly = kind === "chorus" ? true : (input.coordinatorOnly ?? false);
       const now = yield* timestamp;
       const primaryThreadId = captainPrimaryThreadId(input.captainId, 0);
       yield* createPrimaryThread(primaryThreadId, projectId, name, {
@@ -132,6 +139,7 @@ const make = Effect.gen(function* () {
         avatar,
         reportPolicy,
         coordinatorOnly,
+        kind,
         scopedProjectIds,
         primaryThreadId,
         earlierThreadIds: [],
@@ -144,19 +152,39 @@ const make = Effect.gen(function* () {
       return captain;
     },
     Effect.uninterruptible,
-    mutations.withPermits(1),
+    store.withProfileLock,
   );
 
   const update = Effect.fn("CaptainService.update")(
     function* (input: CaptainUpdateInput) {
       const { captainId, scopedProjectIds } = input;
       const current = yield* store.requireCaptain(captainId);
+      if (current.kind === "chorus") {
+        if (scopedProjectIds !== undefined && scopedProjectIds.length > 0) {
+          return yield* invalid("A Chorus cannot have a workspace scope.");
+        }
+        if (input.reportPolicy !== undefined && input.reportPolicy !== "react") {
+          return yield* invalid("A Chorus must use the react report policy.");
+        }
+        if (input.coordinatorOnly === false) {
+          return yield* invalid("A Chorus must be coordinator-only.");
+        }
+      }
+      let avatar = input.avatar ?? current.avatar;
+      // Older clients omit palette. A different fallback color means they picked a new color.
+      if (
+        avatar.palette === undefined &&
+        avatar.color === current.avatar.color &&
+        current.avatar.palette !== undefined
+      ) {
+        avatar = { ...avatar, palette: current.avatar.palette };
+      }
       const captain = yield* store.save({
         ...current,
         name: input.name ?? current.name,
         role: input.role ?? current.role,
         instructions: input.instructions ?? current.instructions,
-        avatar: input.avatar ?? current.avatar,
+        avatar,
         reportPolicy: input.reportPolicy ?? current.reportPolicy,
         coordinatorOnly: input.coordinatorOnly ?? current.coordinatorOnly,
         scopedProjectIds:
@@ -169,12 +197,15 @@ const make = Effect.gen(function* () {
       return captain;
     },
     Effect.uninterruptible,
-    mutations.withPermits(1),
+    store.withProfileLock,
   );
 
   const setArchived = Effect.fn("CaptainService.setArchived")(
-    function* ({ captainId }: { readonly captainId: CaptainId }, archived: boolean) {
+    function* ({ captainId }: { readonly captainId: CaptainId }, archived: boolean, fleet = false) {
       const current = yield* store.requireCaptain(captainId);
+      if (current.kind === "chorus" && !fleet) {
+        return yield* invalid("Change the Chorus home in Settings.");
+      }
       if ((current.archivedAt !== null) === archived) return current;
       const now = yield* timestamp;
       const captain = yield* store.save({
@@ -186,7 +217,7 @@ const make = Effect.gen(function* () {
       return captain;
     },
     Effect.uninterruptible,
-    mutations.withPermits(1),
+    store.withProfileLock,
   );
 
   const requireQuietConversation = Effect.fn("CaptainService.requireQuietConversation")(function* (
@@ -297,6 +328,7 @@ const make = Effect.gen(function* () {
             if (immediate?.failedMessage !== undefined) {
               yield* store.saveRolloverResend(
                 immediate.run.id,
+                immediate.failedMessage.id,
                 rolloverSendInput(
                   primaryThreadId,
                   previous.projectId,
@@ -310,6 +342,7 @@ const make = Effect.gen(function* () {
               if (isRolloverCompactionMessage(message)) continue;
               yield* store.saveRolloverResend(
                 run.id,
+                message.id,
                 rolloverSendInput(primaryThreadId, previous.projectId, message, run, false),
               );
             }
@@ -364,22 +397,28 @@ const make = Effect.gen(function* () {
       return captain;
     },
     Effect.uninterruptible,
-    mutations.withPermits(1),
+    store.withProfileLock,
   );
 
   const deleteCaptain = Effect.fn("CaptainService.delete")(
     function* ({ captainId }: { readonly captainId: CaptainId }) {
+      const current = yield* store.find(captainId);
+      if (current?.kind === "chorus") {
+        return yield* invalid("Change the Chorus home in Settings.");
+      }
       yield* store.remove(captainId);
     },
     Effect.uninterruptible,
-    mutations.withPermits(1),
+    store.withProfileLock,
   );
 
   return {
     create,
     update,
-    archive: (input: { readonly captainId: CaptainId }) => setArchived(input, true),
-    unarchive: (input: { readonly captainId: CaptainId }) => setArchived(input, false),
+    archive: (input: { readonly captainId: CaptainId }, fleet = false) =>
+      setArchived(input, true, fleet),
+    unarchive: (input: { readonly captainId: CaptainId }, fleet = false) =>
+      setArchived(input, false, fleet),
     delete: deleteCaptain,
     resetConversation,
     subscribe: store.subscribe,

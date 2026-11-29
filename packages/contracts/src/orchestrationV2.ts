@@ -159,6 +159,7 @@ export const OrchestrationV2LinkedSender = Schema.Struct({
   environmentId: EnvironmentId,
   threadId: ThreadId,
   title: Schema.String,
+  captainKind: Schema.optionalKey(Schema.Literal("chorus")),
 });
 export type OrchestrationV2LinkedSender = typeof OrchestrationV2LinkedSender.Type;
 
@@ -1016,6 +1017,7 @@ const DedupedBodyMarker = Schema.optionalKey(Schema.Literal(true));
 export const OrchestrationV2RemoteTaskChild = Schema.Struct({
   environmentId: EnvironmentId,
   threadId: ThreadId,
+  projectId: Schema.optionalKey(ProjectId),
   label: Schema.String,
   /** The title it launched with there; absent on tasks recorded before it was kept. */
   title: Schema.optional(Schema.String),
@@ -2638,6 +2640,14 @@ export const OrchestrationV2ShellStreamItem = Schema.Union([
     thread: OrchestrationV2ThreadShell,
   }),
   Schema.Struct({
+    kind: Schema.Literal("thread.progress"),
+    sequence: NonNegativeInt,
+    threadId: ThreadId,
+    itemCount: OrchestrationV2ThreadShell.fields.itemCount,
+    visibleItemCount: OrchestrationV2ThreadShell.fields.visibleItemCount,
+    updatedAt: OrchestrationV2ThreadShell.fields.updatedAt,
+  }),
+  Schema.Struct({
     kind: Schema.Literal("thread.removed"),
     sequence: NonNegativeInt,
     location: Schema.Literals(["active", "archive"]),
@@ -4256,6 +4266,8 @@ export const OrchestrationV2SubscribeShellInput = Schema.Struct({
    */
   knownProjectIdentities: Schema.optionalKey(Schema.String),
   requestCompletionMarker: Schema.optionalKey(Schema.Boolean),
+  /** After a full row on this subscription, accept its count and timestamp changes separately. */
+  acceptThreadProgress: Schema.optionalKey(Schema.Boolean),
   /**
    * Snapshots leave out idle subagent children; read them with `getThreadFamily`. Send only to
    * servers that advertise `shellThreadFamilies`.

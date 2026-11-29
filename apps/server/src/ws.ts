@@ -29,6 +29,7 @@ import * as Stream from "effect/Stream";
 import { rpcInitialItems } from "./rpcInitialItems.ts";
 import { subscribeChatGptHandoff } from "./provider/CodexChatGptHandoff.ts";
 import {
+  CaptainError,
   AcpRegistryOperationError,
   CommandId,
   authScopeResponse,
@@ -138,6 +139,9 @@ import * as ThreadLaunchService from "./orchestration-v2/ThreadLaunchService.ts"
 import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts";
 import * as DocumentText from "./provider/DocumentText.ts";
 import * as Captains from "./captains/CaptainService.ts";
+import * as CaptainStore from "./captains/CaptainStore.ts";
+import { ScratchLineage } from "./captains/ScratchLineage.ts";
+import * as FleetChorus from "./captains/FleetChorusService.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as Workflows from "./workflows/Workflows.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
@@ -147,6 +151,7 @@ import * as GuestShareService from "./guest/GuestShareService.ts";
 import {
   bufferShellLiveStream,
   coalesceShellApplicationEvents,
+  compactShellThreadProgress,
   composeShellStreamWithEnrichment,
   dedupeShellEnrichment,
   loadOlderSettledThreadsPage,
@@ -1174,6 +1179,7 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
     readonly httpSnapshotFallback?: true;
     readonly knownProjectIdentities?: string;
     readonly requestCompletionMarker?: boolean;
+    readonly acceptThreadProgress?: boolean;
     readonly omitIdleSubagents?: boolean;
     readonly omitOlderSettled?: boolean;
   }) {
@@ -1446,8 +1452,10 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
       ),
     );
 
-    return stream.pipe(
-      dedupeShellEnrichment,
+    const enriched = stream.pipe(dedupeShellEnrichment);
+    return (
+      input.acceptThreadProgress === true ? compactShellThreadProgress(enriched) : enriched
+    ).pipe(
       Stream.mapError(
         (cause) =>
           new OrchestrationV2GetShellSnapshotError({
@@ -1465,6 +1473,7 @@ export const layerWsRpc = (
   serverBrowser: ServerBrowser.ServerBrowser["Service"],
   reportProfiles: ServerBrowser.ProfileReporter,
   settingsClient: ServerSettings.SettingsClient,
+  usesWebSocketDeflate = false,
 ) =>
   Layer.effectContext(
     Effect.gen(function* () {
@@ -1524,6 +1533,9 @@ export const layerWsRpc = (
       const threadViewers = yield* ThreadViewers.ThreadViewers;
       const providerSessionManager = yield* ProviderSessionManager.ProviderSessionManagerV2;
       const captains = yield* Captains.CaptainService;
+      const captainStore = yield* Effect.serviceOption(CaptainStore.CaptainStore);
+      const scratchLineage = yield* Effect.serviceOption(ScratchLineage);
+      const fleetChorus = yield* FleetChorus.FleetChorusService;
       const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
       const workflows = yield* Workflows.Workflows;
       const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
@@ -2407,7 +2419,14 @@ export const layerWsRpc = (
             ),
           ),
         [ORCHESTRATION_V2_WS_METHODS.subscribeShell]: (input) =>
-          Stream.unwrap(subscribeOrchestrationV2Shell(input)),
+          // Repeated full rows share the deflate dictionary and cost fewer bytes than progress frames.
+          Stream.unwrap(
+            subscribeOrchestrationV2Shell(
+              usesWebSocketDeflate && input.acceptThreadProgress === true
+                ? { ...input, acceptThreadProgress: false }
+                : input,
+            ),
+          ),
         [ORCHESTRATION_V2_WS_METHODS.subscribeThread]: (input) =>
           Stream.unwrap(
             Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
@@ -2462,6 +2481,16 @@ export const layerWsRpc = (
           workflowDefinitions.save(input.name, input.source),
         [WS_METHODS.workflowsDeleteDefinition]: (input) => workflowDefinitions.remove(input.name),
         [WS_METHODS.captainsSubscribe]: (input) => captains.subscribe(input),
+        [WS_METHODS.captainsFleetChorus]: (_input) => fleetChorus.subscribe,
+        [WS_METHODS.captainsScratchLineage]: (input) =>
+          Option.isSome(scratchLineage) && Option.isSome(captainStore)
+            ? scratchLineage.value.subscribe(input, captainStore.value)
+            : Stream.fail(
+                new CaptainError({
+                  code: "unavailable",
+                  message: "Scratch Lineage is unavailable.",
+                }),
+              ),
         [WS_METHODS.captainsCreate]: (input) => captains.create(input),
         [WS_METHODS.captainsUpdate]: (input) => captains.update(input),
         [WS_METHODS.captainsArchive]: (input) => captains.archive(input),
@@ -2862,7 +2891,7 @@ export const layerWsRpc = (
         [WS_METHODS.peerLinksList]: (_input) =>
           peerLinks.list.pipe(Effect.map((links) => ({ links }))),
         [WS_METHODS.peerLinksNames]: (_input) =>
-          peerLinks.names.pipe(Effect.map((links) => ({ links }))),
+          peerLinks.names().pipe(Effect.map((links) => ({ links }))),
         [WS_METHODS.peerLinksLink]: (input) => peerLinks.link(input),
         [WS_METHODS.peerLinksUnlink]: ({ environmentId }) => peerLinks.unlink(environmentId),
         [WS_METHODS.peerLinksSubscribeThread]: (input) => peerThreadRelay.subscribe(input),
@@ -3941,6 +3970,7 @@ export const layer = Layer.unwrap(
               serverBrowser,
               reportProfiles,
               readSettingsClient(url.value),
+              request.headers["sec-websocket-extensions"]?.includes("permessage-deflate") ?? false,
             ).pipe(
               Layer.provideMerge(RpcSerialization.layerJson),
               // Handler-context reporters see only request defects, not server-wide defects.

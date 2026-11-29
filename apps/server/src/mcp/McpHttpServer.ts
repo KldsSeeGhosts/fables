@@ -6,6 +6,7 @@ import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -73,7 +74,7 @@ import { EnvironmentToolkit } from "./toolkits/environment/tools.ts";
 import * as EnvironmentHandlers from "./toolkits/environment/handlers.ts";
 import { ThemeToolkit } from "./toolkits/theme/tools.ts";
 import * as ThemeHandlers from "./toolkits/theme/handlers.ts";
-import { ProjectToolkit } from "./toolkits/project/tools.ts";
+import { DuetSoloToolkit, ProjectToolkit } from "./toolkits/project/tools.ts";
 import * as ProjectHandlers from "./toolkits/project/handlers.ts";
 import { AttachmentToolkit } from "./toolkits/attachment/tools.ts";
 import * as AttachmentHandlers from "./toolkits/attachment/handlers.ts";
@@ -278,9 +279,24 @@ const withSenderThread = (
   } catch {
     return invocation;
   }
-  return Option.isNone(decoded)
-    ? invocation
-    : { ...invocation, client: { ...invocation.client, senderThread: decoded.value } };
+  if (Option.isNone(decoded)) return invocation;
+  // Only an authenticated linked environment may carry this attestation. The
+  // forwarding server adds it after its own captain lookup; it never makes the
+  // forwarded caller a local Chorus here.
+  const requestedKind = request.headers[McpInvocationContext.SENDER_CAPTAIN_KIND_HEADER];
+  const senderCaptainKind =
+    /^captain:.+:(?:0|[1-9][0-9]*)$/su.test(decoded.value.threadId) &&
+    (requestedKind === "chorus" || requestedKind === "duet")
+      ? requestedKind
+      : undefined;
+  return {
+    ...invocation,
+    client: {
+      ...invocation.client,
+      senderThread: decoded.value,
+      ...(senderCaptainKind === undefined ? {} : { senderCaptainKind }),
+    },
+  };
 };
 
 // The Linked environments beta is off here: links wait until it is on again.
@@ -390,16 +406,14 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
         ? undefined
         : yield* Cache.get(forgeOfThread, limited.thread.threadId);
     const threadId = limited.thread?.threadId;
-    const captain =
+    const captainProfile =
       threadId !== undefined && isCaptainThreadId(threadId) && Option.isSome(captainStore)
-        ? yield* captainStore.value.byThread(threadId).pipe(
-            Effect.map((profile) => profile !== undefined),
-            Effect.orElseSucceed(() => false),
-          )
-        : false;
+        ? yield* captainStore.value.byThread(threadId).pipe(Effect.orElseSucceed(() => undefined))
+        : undefined;
     return {
       ...limited,
-      captain,
+      captain: captainProfile !== undefined,
+      chorus: captainProfile?.kind === "chorus",
       linkedEnvironments,
       agentFeedback,
       workflows,
@@ -1402,6 +1416,29 @@ const provideRegistrationServices = <Services>() =>
     ),
   );
 
+const layerCallerToolListing = <Tools extends Record<string, Tool.Any>>(
+  toolkit: Toolkit.Toolkit<Tools>,
+) => {
+  if (
+    !Object.values(toolkit.tools).some(
+      (tool) =>
+        Context.getOrUndefined(tool.annotations, McpInvocationContext.ListedWhen) !== undefined,
+    )
+  ) {
+    return Layer.empty;
+  }
+  return McpServer.visibility(({ method, target }) => {
+    if (method !== "tools/list") return Effect.succeed(true);
+    const tool = toolkit.tools[target];
+    const predicate =
+      tool && Context.getOrUndefined(tool.annotations, McpInvocationContext.ListedWhen);
+    if (predicate === undefined) return Effect.succeed(true);
+    return Effect.serviceOption(McpInvocationContext.McpInvocationContext).pipe(
+      Effect.map((scope) => predicate(Option.getOrUndefined(scope))),
+    );
+  }).layer;
+};
+
 /**
  * Tools declare their handler services as request-level dependencies. Those
  * built with the server are provided here; `McpInvocationContext` is left to
@@ -1422,6 +1459,7 @@ export const toolkitRegistration = <Tools extends Record<string, Tool.Any>, EX, 
       ),
     ),
   ).pipe(
+    Layer.provide(layerCallerToolListing(toolkit)),
     Layer.provide(
       provideRegistrationServices<
         Exclude<Tool.Requirements<Tools[keyof Tools]>, McpInvocationContext.McpInvocationContext>
@@ -1464,6 +1502,11 @@ export const layerOrchestratorToolkit = toolkitRegistration(
   OrchestratorHandlers.layer,
 ).pipe(Layer.provide(OrchestratorMcpService.layer), Layer.provide(ThreadMetadataMcpService.layer));
 
+const layerCaptainToolkit = toolkitRegistration(CaptainToolkit, CaptainHandlers.layer).pipe(
+  Layer.provide(OrchestratorMcpService.layer),
+  Layer.provide(ThreadMetadataMcpService.layer),
+);
+
 export const layerThreadToolkit = toolkitRegistration(ThreadToolkit, ThreadHandlers.layer);
 const layerWorkflowToolkit = toolkitRegistration(WorkflowToolkit, WorkflowHandlers.layer);
 
@@ -1489,6 +1532,10 @@ const layerThemeToolkit = toolkitRegistration(ThemeToolkit, ThemeHandlers.layer)
 );
 
 export const layerProjectRegistration = toolkitRegistration(ProjectToolkit, ProjectHandlers.layer);
+export const layerDuetSoloRegistration = toolkitRegistration(
+  DuetSoloToolkit,
+  ProjectHandlers.layerDuetSolo,
+);
 
 // Reports may name any tool this server advertises, read when a report arrives.
 const layerFeedbackToolkit = toolkitRegistration(FeedbackToolkit, FeedbackHandlers.layer).pipe(
@@ -1563,9 +1610,10 @@ export const layerTools = Layer.mergeAll(
   layerOrchestratorToolkit,
   layerThreadToolkit,
   layerWorkflowToolkit,
-  toolkitRegistration(CaptainToolkit, CaptainHandlers.layer),
+  layerCaptainToolkit,
   layerAttachmentToolkit,
   layerProjectRegistration,
+  layerDuetSoloRegistration,
   layerFeedbackToolkit,
   layerEnvironmentToolkit,
   layerThemeToolkit,
@@ -1583,16 +1631,28 @@ const layerToolExposure = Layer.effect(
   Effect.gen(function* () {
     const server = yield* McpServer.McpServer;
     return McpToolExposure.make(
-      () =>
-        server.tools
-          // Search finds only what this caller could list; these predicates read the request's scope.
-          .filter(({ annotations }) => {
-            const enabledWhen = Context.getOrUndefined(annotations, McpSchema.EnabledWhen);
-            return (
-              enabledWhen === undefined || enabledWhen({ protocolVersion: "", capabilities: {} })
-            );
-          })
-          .map(({ tool }) => ({ name: tool.name, description: tool.description ?? "" })),
+      () => {
+        const fiber = Fiber.getCurrent();
+        const scope =
+          fiber && Context.getOrUndefined(fiber.context, McpInvocationContext.McpInvocationContext);
+        return (
+          server.tools
+            // Search finds only what this caller could list; these predicates read the request's scope.
+            .filter(({ annotations }) => {
+              const enabledWhen = Context.getOrUndefined(annotations, McpSchema.EnabledWhen);
+              const listedWhen = Context.getOrUndefined(
+                annotations,
+                McpInvocationContext.ListedWhen,
+              );
+              return (
+                (enabledWhen === undefined ||
+                  enabledWhen({ protocolVersion: "", capabilities: {} })) &&
+                (listedWhen === undefined || listedWhen(scope))
+              );
+            })
+            .map(({ tool }) => ({ name: tool.name, description: tool.description ?? "" }))
+        );
+      },
       () => server.notifications["notifications/tools/list_changed"]({}),
     );
   }),

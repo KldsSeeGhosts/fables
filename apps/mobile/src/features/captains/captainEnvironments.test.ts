@@ -25,6 +25,7 @@ const captain = (id: string, archivedAt: string | null = null): Captain => ({
   scopedProjectIds: [],
   reportPolicy: "react",
   coordinatorOnly: false,
+  kind: "duet",
   primaryThreadId: ThreadId.make(`captain:${id}:1`),
   earlierThreadIds: [],
   createdAt: "2026-11-01T00:00:00.000Z",
@@ -84,6 +85,17 @@ describe("resolveCaptainEnvironments", () => {
     });
     expect(environment?.status).toBe("ready");
     expect(environment?.captains.map(({ id }) => id)).toEqual(["comfy"]);
+  });
+
+  it("keeps archived profiles in the snapshot and out of the Home list", () => {
+    const archivedAt = "2026-11-02T00:00:00.000Z";
+    const chorus = { ...captain("chorus", archivedAt), kind: "chorus" as const };
+    const [environment] = resolve({
+      readable: true,
+      live: AsyncResult.success(snapshot([captain("old", archivedAt), chorus])),
+    });
+    expect(environment?.captains).toEqual([]);
+    expect(environment?.snapshot?.captains).toContain(chorus);
   });
 
   it("drops cached Captains when the host denies reading them or does not run Captains", () => {

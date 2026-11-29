@@ -1,5 +1,8 @@
 import { createMemoryHistory } from "@tanstack/react-router";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
+  CaptainId,
+  captainPrimaryThreadId,
   ProviderDriverKind,
   ProviderInstanceId,
   ProviderThreadId,
@@ -15,7 +18,15 @@ import { AppRoot } from "~/AppRoot";
 // The route loads ChatView lazily, and its first transform (React Compiler over ~4k lines)
 // takes 6-11s; importing it here keeps that out of the test's timeout.
 import "~/components/ChatView";
-import { __setClientSettingsForTests } from "~/hooks/useSettings";
+import { __setClientSettingsForTests, persistClientSettingsPatch } from "~/hooks/useSettings";
+import { setTheme } from "~/hooks/useTheme";
+import stylesheet from "~/index.css?inline";
+import { commitLayoutDrop } from "~/layout/layoutDrag";
+import { findLayoutChatForThread, findLayoutSurfaceTabs } from "~/layout/layoutModel";
+import { useLayoutStore } from "~/layout/layoutStore";
+import { requestLayoutSurfacePlacement } from "~/layout/surfaceSync";
+import { openSideThread } from "~/lib/sideChatPane";
+import { useRightPanelStore } from "~/rightPanelStore";
 import { getRouter } from "~/router";
 import {
   CLAUDE_PROVIDER,
@@ -47,21 +58,23 @@ vi.mock(import("~/rpc/requestLatencyState"), async (original) => ({
 const CLAUDE = ProviderInstanceId.make("claudeAgent");
 const CLAUDE_DRIVER = ProviderDriverKind.make("claudeAgent");
 
-/** A Claude thread whose 250k-token context went cold long ago, with its native thread kept for handoff. */
-function coldClaudeThread(threadId = "thread-claude") {
+function claudeThreadWithContext(
+  threadId = "thread-claude",
+  contextUsage = { usedTokens: 250_000, maxTokens: 1_000_000 },
+) {
   const thread = threadWithHistory(threadId, 3, {
     instanceId: CLAUDE,
     model: "claude-opus-4-6",
   });
   const at = DateTime.makeUnsafe("2026-03-17T19:12:28.000Z");
   const providerThread: OrchestrationV2ProviderThread = {
-    id: ProviderThreadId.make("provider-thread-claude"),
+    id: ProviderThreadId.make(`provider-${threadId}`),
     driver: CLAUDE_DRIVER,
     providerInstanceId: CLAUDE,
     providerSessionId: null,
     appThreadId: thread.id,
     ownerNodeId: null,
-    nativeThreadRef: { driver: CLAUDE_DRIVER, nativeId: "native-claude", strength: "strong" },
+    nativeThreadRef: { driver: CLAUDE_DRIVER, nativeId: `native-${threadId}`, strength: "strong" },
     nativeConversationHeadRef: null,
     status: "idle",
     firstRunOrdinal: 1,
@@ -69,7 +82,7 @@ function coldClaudeThread(threadId = "thread-claude") {
     handoffIds: [],
     forkedFrom: null,
     pendingBackgroundTasks: [],
-    contextUsage: { usedTokens: 250_000, maxTokens: 1_000_000 },
+    contextUsage,
     nativeMetadata: null,
     goal: null,
     createdAt: at,
@@ -79,7 +92,7 @@ function coldClaudeThread(threadId = "thread-claude") {
 }
 
 it("sends a Codex follow-up on a cold Claude thread without compacting first", async () => {
-  const thread = coldClaudeThread();
+  const thread = claudeThreadWithContext();
   using _environment = installFakeEnvironment([thread], {
     acceptCommands: true,
     providers: [CLAUDE_PROVIDER, CODEX_PROVIDER],
@@ -133,7 +146,7 @@ it("drops the compact offer on a cold Claude thread while /clear is armed", asyn
     [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
   };
   // The first test's model pick stays on thread-claude's draft, so this one uses its own thread.
-  const thread = coldClaudeThread("thread-claude-cleared");
+  const thread = claudeThreadWithContext("thread-claude-cleared");
   using _environment = installFakeEnvironment([thread], { providers: [CLAUDE_PROVIDER] });
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
@@ -192,4 +205,100 @@ it("/compact stays in the slash menu while a turn runs, since a typed command qu
   await act(() => emitThreadEvent(history.id, { type: "run.updated", payload: running }));
   await expect.element(page.getByRole("button", { name: "Steer message" })).toBeVisible();
   await expect.element(compact).toBeVisible();
+});
+
+it("shows the delegated Solo's context in its docked tab and after a split", async () => {
+  const style = document.createElement("style");
+  style.textContent = stylesheet;
+  document.head.append(style);
+  using _style = { [Symbol.dispose]: () => style.remove() };
+  const resetStores = () => {
+    useLayoutStore.getState().reset();
+    useRightPanelStore.setState({ byThreadKey: {}, threadPanelVisibilityByThreadKey: {} });
+  };
+  resetStores();
+  using _stores = { [Symbol.dispose]: resetStores };
+  const { innerWidth, innerHeight } = window;
+  await page.viewport(1400, 900);
+  await using _viewport = { [Symbol.asyncDispose]: () => page.viewport(innerWidth, innerHeight) };
+  setTheme("ksg-salon");
+  using _theme = { [Symbol.dispose]: () => setTheme("system") };
+  const parentId = captainPrimaryThreadId(CaptainId.make("solo-context-duet"), 1);
+  const parent = claudeThreadWithContext(parentId, { usedTokens: 25_000, maxTokens: 100_000 });
+  const solo = claudeThreadWithContext("solo-context-child", {
+    usedTokens: 75_000,
+    maxTokens: 100_000,
+  });
+  const parentRef = scopeThreadRef(ENVIRONMENT_ID, parentId);
+  const soloRef = scopeThreadRef(ENVIRONMENT_ID, solo.id);
+  using _environment = installFakeEnvironment(
+    [parent, { ...solo, delegatedSoloOf: parentId, olderSettled: true }],
+    { acceptCommands: true, providers: [CLAUDE_PROVIDER] },
+  );
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${parentId}`] }),
+  );
+  await router.load();
+  const container = document.createElement("div");
+  container.style.height = "100dvh";
+  await using screen = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    container,
+    router: false,
+  });
+  const parentDetails = screen.getByRole("button", { name: "Toggle thread details panel" });
+  await expect.element(parentDetails).toBeVisible();
+  const chat = findLayoutChatForThread(useLayoutStore.getState().layout, parentRef)!;
+  await act(() => {
+    requestLayoutSurfacePlacement(parentRef, { kind: "pane", paneId: chat.pane.id });
+    openSideThread({ threadRef: soloRef, panelRef: parentRef, intent: "panel", navigate: vi.fn() });
+  });
+  const sideTab = () =>
+    findLayoutSurfaceTabs(useLayoutStore.getState().layout, parentRef).find(
+      ({ tab }) => tab.content.kind === "surface" && tab.content.surfaceId === `thread:${solo.id}`,
+    )!;
+  const contextButton = screen.getByRole("button", { name: "Context window", exact: true });
+  const context = page.getByRole("dialog", { name: "Context window" });
+  const meter = context.getByRole("progressbar", { name: "Context window usage" });
+  const soloEditor = screen.getByRole("textbox", { name: `Message ${solo.title}`, exact: true });
+  await expect.element(soloEditor).toBeVisible();
+  expect(sideTab().pane.id).toBe(chat.pane.id);
+  await contextButton.click();
+  await expect.element(meter).toHaveAttribute("aria-valuenow", "75");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(contextButton).toHaveAttribute("aria-expanded", "false");
+
+  const tabId = sideTab().tab.id;
+  await act(() => {
+    expect(
+      commitLayoutDrop(
+        { kind: "tab", tabId },
+        { kind: "side", paneId: chat.pane.id, side: "right" },
+      ),
+    ).toBe(true);
+  });
+  expect(sideTab().tab.id).toBe(tabId);
+  expect(sideTab().pane.id).not.toBe(chat.pane.id);
+  await expect.element(soloEditor).toBeVisible();
+
+  await contextButton.click();
+  await expect.element(meter).toHaveAttribute("aria-valuenow", "75");
+  await context.getByRole("button", { name: "Compact context" }).click();
+  await vi.waitFor(() =>
+    expect(dispatchedCommands().filter((command) => command.type === "message.dispatch")).toEqual([
+      expect.objectContaining({
+        threadId: solo.id,
+        text: "/compact",
+      }),
+    ]),
+  );
+
+  await act(() =>
+    persistClientSettingsPatch({ threadDetailsItems: { context: false } }, async () => {}),
+  );
+  await expect.element(contextButton).not.toBeInTheDocument();
 });

@@ -75,15 +75,14 @@ export function resolveCaptainEnvironments(input: {
     const { status, snapshot } = supported
       ? environmentStatus(input.live.find((entry) => entry.environmentId === id)?.result)
       : { status: "loading" as const, snapshot: null };
+    const captains = snapshot?.captains ?? cached ?? [];
     return [
       {
         environmentId: id,
         label: candidate.label,
         status,
         snapshot,
-        captains: (snapshot?.captains ?? cached ?? []).filter(
-          (captain) => captain.archivedAt === null,
-        ),
+        captains: captains.filter((captain) => captain.archivedAt === null),
       },
     ];
   });

@@ -39,8 +39,58 @@ side lists and revokes it in Sharing & access like any other session, and owns i
   layout command still runs only with a person's approval of its text, and for an agent only from
   a thread in Full access, both checked in
   [`TaskFolders`](../../apps/server/src/workspace/TaskFolders.ts) at every run.
+- **Chorus identity comes from the sending host.** An authenticated linked operator attests
+  which of its threads is its active primary Chorus. The receiver checks the header format and
+  trusts the sending server to verify the current profile. Fleet reads, routing to a Duet and
+  launching an uncovered-project Solo use that attestation. The receiver keeps its link and mode
+  checks and checks coverage itself. The Solo launch has its own peer tool so a server that
+  predates coverage checks rejects it.
 - **Namespace idempotency keys.** All callers on the linking side share one session on the receiving
   side, so idempotency keys must be hashed with the caller's namespace before forwarding.
+- **Remote Chorus delivery survives conversation and link changes.** The sender saves a random ID
+  under its Chorus profile. An identical unkeyed send reuses an open route and starts a new route
+  after the original finishes. An explicit `clientRequestId` gets the original receipt and rejects
+  changed arguments. The sender retains settled receipts and their keys for 30 days. The receiver
+  commits its receipt with the command and execution intent and retains it with its database receipts.
+- **Confirmation has a time limit.** Background checks only read receipts. The sender checks for
+  acceptance for 15 minutes and tracks confirmed routes for up to 24 hours after sending. After the
+  confirmation window, an unresolved ID continues to prevent duplicate dispatch. `duet_route_status`
+  can list unconfirmed routes or check a receipt by ID, including after rollover or relinking. A
+  send retry still in the confirmation window uses the same ID and checks the active conversation,
+  link and modes. A refusal proves no dispatch only when the receiver has no acceptance receipt and
+  the sender has no earlier uncertain attempt.
+- **Upgrade receivers before senders.** Old senders keep their existing `duet_send` and
+  session-scoped `chorus_route_status` on upgraded receivers. Legacy command IDs are scoped to the
+  link session, so a legacy retry after relinking can dispatch again. A new sender requires the
+  durable peer tool. An older receiver explicitly blocks the send and prompts for an upgrade.
+- **A scoped Duet's linked Solo stays in the initiating conversation.** The sending server checks
+  the active primary profile and selects a project in its scope. Both servers resolve repository
+  identities from registered Git roots and match by the fork's origin when it differs from upstream.
+  Only a linked Duet attestation can use the scoped Solo launch tool. The receiver picks the unique
+  matching project and keeps its usual mode, provider and worktree checks. The sender stores the
+  accepted thread as a remote delegated task. The source saves the launch intent and the receiver
+  commits an argument-bound receipt with the thread and initial run. After an uncertain reply,
+  the source can read this receipt through a replacement link, including a read-only grant.
+  Recovery records the task under the original conversation and run, even after rollover.
+  Keep the same `clientRequestId` and launch arguments when checking an uncertain launch.
+  Upgrade the receiver before using this durable launch path. Older senders can still use the
+  original launch request on upgraded receivers. Launches accepted before receipt verification
+  cannot be replayed with verified arguments.
+- **Linked Scratch acceptance records the exact initiating Duet or Chorus conversation.**
+  The source saves the launch intent before forwarding. The destination verifies the linked
+  Captain attestation and commits its receipt with the thread and initial run. The source
+  can recover that receipt through the same linked read policy, including after a conversation
+  reset or relink. Automatic recovery of unconfirmed launches runs for 15 minutes or while
+  a client is watching the original conversation. A retry with the original `clientRequestId` keeps the original owner across
+  turns and conversation resets. Identical calls without a key share a receipt during the
+  initiating turn. Distinct launches of identical work can use different keys.
+  The destination keeps control of the Scratch workspace and execution. The source keeps
+  the last confirmed metadata and refreshes it while a client has that conversation open.
+- **Upgrade linked destinations before launching Scratch with Lineage.** The sender requires
+  the receipt-capable tool. Existing peers can still make legacy launches on an upgraded
+  destination. The legacy launch receipt identifies the destination thread and link session,
+  which alone do not establish the exact originating conversation. Backfill requires
+  persisted authenticated evidence tying that conversation to the accepted destination launch.
 - **Clients read linked threads as standard thread streams.**
   [`PeerThreadRelay`](../../apps/server/src/peer/PeerThreadRelay.ts) proxies the same stream format
   read-only so there is no second transcript schema to maintain.

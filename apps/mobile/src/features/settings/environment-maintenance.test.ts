@@ -93,7 +93,7 @@ describe("environment release checks", () => {
   const signal = new AbortController().signal;
   const feed = (...tags: ReadonlyArray<string>) =>
     new Response(
-      `<feed><id>tag:github.com,2008:https://github.com/KldsSeeGhosts/ksgcode/releases</id>${tags
+      `<feed><id>tag:github.com,2008:https://github.com/KldsSeeGhosts/fables/releases</id>${tags
         .map((tag) => `<entry><id>tag:github.com,2008:Repository/1/${tag}</id></entry>`)
         .join("")}</feed>`,
     );
@@ -102,7 +102,7 @@ describe("environment release checks", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) =>
-        url === "https://github.com/KldsSeeGhosts/ksgcode/releases.atom"
+        url === "https://github.com/KldsSeeGhosts/fables/releases.atom"
           ? feed(
               "desktop-preview",
               "v1.0.0-preview.20260924.3",
@@ -123,20 +123,47 @@ describe("environment release checks", () => {
     expect(await findEnvironmentUpdate("1.0.0-preview.20260925.1", signal)).toBeNull();
   });
 
+  it("offers the bridge to legacy hosts and plain updates to hosts past the bridge", async () => {
+    const legacy = "0.1.13-nightly.20261126.530501";
+    const bridge = "0.1.13-nightly.20261126.530505";
+    const fetchRelease = vi.fn(async () => feed(`v${bridge}`, `v${legacy}`, "v0.2.0"));
+    vi.stubGlobal("fetch", fetchRelease);
+    expect(await findEnvironmentUpdate(legacy, signal)).toBe(bridge);
+    expect(await findEnvironmentUpdate(bridge, signal)).toBe("0.2.0");
+    fetchRelease.mockImplementation(async () => feed("v0.2.0", "v0.2.1", `v${bridge}`));
+    expect(await findEnvironmentUpdate("0.2.0", signal)).toBe("0.2.1");
+    expect(fetchRelease).toHaveBeenCalledWith(
+      "https://github.com/KldsSeeGhosts/fables/releases.atom",
+      {
+        signal,
+        headers: { Accept: "application/atom+xml" },
+      },
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.endsWith("/download/update-feed/nightly.json")
+          ? Response.json({ tag_name: `v${bridge}` })
+          : feed(`v${legacy}`, "v0.2.0"),
+      ),
+    );
+    expect(await findEnvironmentUpdate(legacy, signal)).toBe(bridge);
+  });
+
   it("finds a published preview beyond the ten-entry feed and first API page", async () => {
     const nightlies = Array.from({ length: 10 }, (_, i) => `v1.0.0-nightly.20260930.${i}`);
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) => {
-        if (url === "https://github.com/KldsSeeGhosts/ksgcode/releases.atom")
+        if (url === "https://github.com/KldsSeeGhosts/fables/releases.atom")
           return feed(...nightlies);
         if (
-          url === "https://api.github.com/repos/KldsSeeGhosts/ksgcode/releases?per_page=100&page=1"
+          url === "https://api.github.com/repos/KldsSeeGhosts/fables/releases?per_page=100&page=1"
         ) {
           return Response.json(Array.from({ length: 100 }, () => ({ tag_name: "v2.0.0" })));
         }
         if (
-          url === "https://api.github.com/repos/KldsSeeGhosts/ksgcode/releases?per_page=100&page=2"
+          url === "https://api.github.com/repos/KldsSeeGhosts/fables/releases?per_page=100&page=2"
         ) {
           return Response.json([
             { tag_name: "v1.0.0-preview.20260925.1", draft: true },

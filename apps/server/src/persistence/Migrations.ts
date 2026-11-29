@@ -135,6 +135,13 @@ import Migration0121 from "./Migrations/121_WorkflowMailSender.ts";
 import Migration0122 from "./Migrations/122_WorkflowPools.ts";
 import Migration0123 from "./Migrations/123_WorkflowRunSubject.ts";
 import Migration0124 from "./Migrations/124_ScheduledTaskKind.ts";
+import Migration0125 from "./Migrations/125_CaptainKind.ts";
+import Migration0126 from "./Migrations/126_ChorusRoutes.ts";
+import Migration0127 from "./Migrations/127_RemoteChorusRoutes.ts";
+import Migration0128 from "./Migrations/128_PeerLinkChorusHome.ts";
+import Migration0130 from "./Migrations/130_ChorusDeliveryIntents.ts";
+import Migration0132 from "./Migrations/132_CaptainScratchLineage.ts";
+import Migration0133 from "./Migrations/133_DuetSoloAcceptance.ts";
 
 const migrationEntries = [
   [1, "OrchestrationEvents", Migration0001],
@@ -263,6 +270,14 @@ const migrationEntries = [
   [122, "WorkflowPools", Migration0122],
   [123, "WorkflowRunSubject", Migration0123],
   [124, "ScheduledTaskKind", Migration0124],
+  [125, "CaptainKind", Migration0125],
+  [126, "ChorusRoutes", Migration0126],
+  [127, "RemoteChorusRoutes", Migration0127],
+  [128, "PeerLinkChorusHome", Migration0128],
+  // 129 was used for local experiments. Shipped upgrades go from 128 to 130.
+  [130, "ChorusDeliveryIntents", Migration0130],
+  [132, "CaptainScratchLineage", Migration0132],
+  [133, "DuetSoloAcceptance", Migration0133],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);

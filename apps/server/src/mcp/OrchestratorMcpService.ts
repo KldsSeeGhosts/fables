@@ -1,6 +1,8 @@
 import {
   isCaptainThreadId,
+  type CaptainId,
   CommandId,
+  type EnvironmentId,
   type RunId,
   idleCompactionOf,
   isProviderAvailable,
@@ -9,6 +11,7 @@ import {
   NodeId,
   ORCHESTRATOR_MCP_RUNNING_TASK_NEXT,
   TurnItemId,
+  type OrchestrationV2LinkedSender,
   type OrchestrationV2Run,
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadProjection,
@@ -81,6 +84,7 @@ import {
 } from "../sourceControl/threadPullRequests.ts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -114,8 +118,13 @@ import {
   delegatedTaskRuns,
   runOutcome,
 } from "../orchestration-v2/RestartBackgroundNote.ts";
+import { incomingRouteKey } from "../captains/chorusRouteProtocol.ts";
 import * as CaptainStore from "../captains/CaptainStore.ts";
-import { captainDelegationProject } from "../captains/captainDelegation.ts";
+import { formatCaptainCrewRules } from "../captains/captainTurnContext.ts";
+import {
+  assertChorusProjectUncovered,
+  captainDelegationProject,
+} from "../captains/captainDelegation.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import { placeholderThreadTitle } from "../orchestration-v2/placeholderThreadTitle.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
@@ -128,12 +137,14 @@ import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import {
+  forwardedChorus,
   clientModeCeiling,
   type McpInvocationScope,
   type McpThreadInvocationScope,
   requireThreadScope,
   threadLinkFor,
 } from "./McpInvocationContext.ts";
+import { assertSameLink } from "./linkOrigin.ts";
 import * as Metrics from "../observability/Metrics.ts";
 import {
   interactionModeRank,
@@ -143,7 +154,16 @@ import {
   runtimeModeRank,
   taskPrompt,
 } from "./delegatedTaskModes.ts";
-import { assertTargetWithinLimits, isLiveCallerShell, threadNotFound } from "./threadAccess.ts";
+import {
+  assertChorusUsesDelegateTask,
+  assertDuetThreadWriteAllowed,
+  assertScheduledThreadWriteAllowed,
+  assertReadableConversation,
+  assertTargetWithinLimits,
+  isLiveCallerShell,
+  privateChorusConversationIds,
+  threadNotFound,
+} from "./threadAccess.ts";
 import { WITHHELD, withoutWebhookUrlToken } from "../scheduledTasks/webhookUrlToken.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
@@ -186,6 +206,23 @@ type TerminalTaskStatus = Extract<
   OrchestratorMcpDelegateTaskResult["status"],
   "completed" | "failed" | "cancelled" | "interrupted"
 >;
+
+export interface OrchestratorMcpDuetSendInput {
+  readonly duetId: CaptainId;
+  readonly environmentId?: EnvironmentId | undefined;
+  readonly message: string;
+  readonly mode?: OrchestratorMcpThreadSendInput["mode"];
+  readonly clientRequestId?: string | undefined;
+  readonly remoteRequestId?: string;
+}
+
+export interface OrchestratorMcpDuetSendResult extends OrchestratorMcpThreadSendResult {
+  readonly link: string;
+  readonly duetId: CaptainId;
+  readonly environmentId: EnvironmentId;
+  readonly linkedSender?: OrchestrationV2LinkedSender;
+  readonly duetName?: string;
+}
 
 export interface OrchestratorMcpServiceShape {
   readonly capabilities: (
@@ -241,6 +278,10 @@ export interface OrchestratorMcpServiceShape {
     scope: McpInvocationScope,
     input: OrchestratorMcpThreadSendInput,
   ) => Effect.Effect<OrchestratorMcpThreadSendResult, OrchestratorMcpFailure>;
+  readonly sendToDuet: (
+    scope: McpInvocationScope,
+    input: OrchestratorMcpDuetSendInput,
+  ) => Effect.Effect<OrchestratorMcpDuetSendResult, OrchestratorMcpFailure>;
   readonly waitForThread: (
     scope: McpInvocationScope,
     input: OrchestratorMcpThreadWaitInput,
@@ -467,7 +508,7 @@ export const requireAdvertisedModel = (provider: ServerProvider, model: string) 
   );
 };
 
-function providerConstraints(
+export function providerConstraints(
   provider: ServerProvider | undefined,
   supportsOrchestrationV2: boolean,
 ): ReadonlyArray<string> {
@@ -1369,6 +1410,7 @@ function timelineItemsWithinBudget(
 
 const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
+  const crypto = yield* Digest.Digest;
   const captainStore = yield* Effect.serviceOption(CaptainStore.CaptainStore);
   const threadManagement = yield* ThreadManagementService.ThreadManagementService;
   const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
@@ -1682,6 +1724,7 @@ const make = Effect.gen(function* () {
     runLimit: number,
   ) {
     const { parent } = yield* loadCaller(scope, []);
+    yield* assertReadableConversation(scope, threadId);
     const shell = yield* threadManagement
       .getThreadShell(threadId)
       .pipe(Effect.mapError(threadManagementFailure));
@@ -2548,6 +2591,82 @@ const make = Effect.gen(function* () {
     return task;
   });
 
+  const sendToThreadCore = Effect.fn("OrchestratorMcpService.sendToThreadCore")(function* (
+    scope: McpInvocationScope,
+    input: OrchestratorMcpThreadSendInput,
+    parent: Pick<OrchestrationV2ThreadProjection, "thread" | "runs"> | undefined,
+    target: Pick<OrchestrationV2ThreadProjection, "thread">,
+    route?: CaptainStore.ChorusRouteSource & {
+      readonly commandId: CommandId;
+      readonly duetId: CaptainId;
+      readonly requestKey: string;
+    },
+  ) {
+    const mode = input.mode ?? "auto";
+    const key = route?.requestKey ?? (yield* requestKey(input.clientRequestId));
+    const operation = route === undefined ? "thread-send" : "duet-send";
+    const commandId = route?.commandId ?? stableCommandId({ scope, requestKey: key, operation });
+    const messageId = stableOperationMessageId({
+      scope,
+      requestKey: key,
+      operation,
+    });
+    const send = threadManagement
+      .sendToThread({
+        projectId: target.thread.projectId,
+        commandId,
+        threadId: input.threadId,
+        ...(parent === undefined ? {} : { senderThreadId: parent.thread.id }),
+        // A linked environment's agent has no thread here; the link names it.
+        ...(parent === undefined && scope.client?.senderThread !== undefined
+          ? { linkedSender: route?.source === "linked" ? route.sender : scope.client.senderThread }
+          : {}),
+        messageId,
+        text: input.message,
+        attachments: [],
+        mode,
+        ...(input.freshContext ? { freshContext: true } : {}),
+        ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
+        createdBy: "agent",
+        creationSource: "mcp",
+      })
+      .pipe(
+        Effect.mapError((error) =>
+          isThreadManagementError(error)
+            ? threadManagementFailure(error)
+            : error._tag === "OrchestratorThreadAboveModeLimitError"
+              ? failure(
+                  error.mode === "runtime"
+                    ? "runtime_mode_escalation_denied"
+                    : "interaction_mode_escalation_denied",
+                  error.message,
+                )
+              : failure(
+                  "orchestration_error",
+                  `Unable to send to thread ${input.threadId}: ${userFacingDispatchErrorMessage(error) ?? errorMessage(error)}`,
+                ),
+        ),
+      );
+    const result = yield* route === undefined
+      ? send
+      : send.pipe(
+          Effect.provideService(CaptainStore.ChorusRouteDispatch, {
+            ...route,
+            commandId,
+            messageId,
+          }),
+        );
+    return {
+      threadId: input.threadId,
+      link: threadLinkFor(scope, input.threadId, target.thread.title),
+      messageId,
+      runId: result.run.id,
+      ...(result.run.delegatedTaskId === undefined ? {} : { taskId: result.run.delegatedTaskId }),
+      status: result.run.status,
+      delivery: result.delivery,
+    } satisfies OrchestratorMcpThreadSendResult;
+  });
+
   return OrchestratorMcpService.of({
     scheduleTask: Effect.fn("OrchestratorMcpService.scheduleTask")(function* (scope, input) {
       const { parent, limits } = yield* loadCaller(scope, ["runs"]);
@@ -2564,6 +2683,13 @@ const make = Effect.gen(function* () {
             ? "bindToCurrentThread needs an agent running inside a T3 thread."
             : "bindToCurrentThread binds to this thread, which belongs to a different project.",
         );
+      }
+      if (bindToCurrentThread && parent !== undefined) {
+        yield* assertDuetThreadWriteAllowed({
+          scope,
+          caller: parent.thread,
+          target: parent.thread,
+        });
       }
       const modelSelection =
         parent?.thread.modelSelection ?? (yield* projectDefaultModelSelection(project));
@@ -2614,7 +2740,13 @@ const make = Effect.gen(function* () {
             ),
           );
         const replayed = tasks.find((candidate) => candidate.id === replayedId);
-        if (replayed !== undefined) yield* requireScheduledTaskWithinLimits(replayed, limits);
+        if (replayed !== undefined) {
+          yield* assertScheduledThreadWriteAllowed(
+            { scope, caller: parent?.thread, threads: threadManagement },
+            replayed.threadId,
+          );
+          yield* requireScheduledTaskWithinLimits(replayed, limits);
+        }
       }
       const { task } = yield* scheduledTasks
         .upsert(upsertInput)
@@ -2651,6 +2783,10 @@ const make = Effect.gen(function* () {
       function* (scope, input) {
         const { parent, limits } = yield* loadCaller(scope, ["runs"]);
         const existing = yield* loadScheduledTask(input.scheduledTaskId, limits);
+        yield* assertScheduledThreadWriteAllowed(
+          { scope, caller: parent?.thread, threads: threadManagement },
+          existing.threadId,
+        );
         yield* assertLiveCallerForOtherProject(scope, parent, existing.projectId);
         if (
           input.bindToCurrentThread === true &&
@@ -2728,6 +2864,10 @@ const make = Effect.gen(function* () {
       function* (scope, input) {
         const { parent, limits } = yield* loadCaller(scope, ["runs"]);
         const existing = yield* loadScheduledTask(input.scheduledTaskId, limits);
+        yield* assertScheduledThreadWriteAllowed(
+          { scope, caller: parent?.thread, threads: threadManagement },
+          existing.threadId,
+        );
         yield* assertLiveCallerForOtherProject(scope, parent, existing.projectId);
         yield* scheduledTasks
           .delete({ id: existing.id })
@@ -3029,38 +3169,58 @@ const make = Effect.gen(function* () {
           ? undefined
           : PeerForwarding.remoteTarget(callerScope, input.target.environmentId);
       const callerThreadId = callerScope.thread?.threadId;
-      const captain =
-        callerThreadId !== undefined &&
-        isCaptainThreadId(callerThreadId) &&
-        Option.isSome(captainStore)
-          ? yield* captainStore.value
-              .findPrimary(callerThreadId)
-              .pipe(Effect.mapError((error) => failure("orchestration_error", error.message)))
+      const callerCaptainStore =
+        callerThreadId !== undefined && isCaptainThreadId(callerThreadId)
+          ? Option.getOrUndefined(captainStore)
           : undefined;
-      if (captain?.archivedAt != null) {
+      const captain =
+        callerCaptainStore !== undefined && callerThreadId !== undefined
+          ? yield* Effect.gen(function* () {
+              const primary = yield* callerCaptainStore.findPrimary(callerThreadId);
+              return primary ?? (yield* callerCaptainStore.findByConversation(callerThreadId));
+            }).pipe(Effect.mapError((error) => failure("orchestration_error", error.message)))
+          : undefined;
+      const scopedDuet = captain?.kind === "duet" && captain.scopedProjectIds.length > 0;
+      if (
+        (captain?.kind === "chorus" || (scopedDuet && environmentId !== undefined)) &&
+        captain.primaryThreadId !== callerThreadId
+      ) {
+        return yield* failure(
+          "parent_not_active",
+          "The Duet's primary conversation has already changed.",
+        );
+      }
+      const currentCaptain = captain?.primaryThreadId === callerThreadId ? captain : undefined;
+      if (currentCaptain?.archivedAt != null) {
         return yield* failure("invalid_request", "Restore this Duet before delegating work.");
       }
+      const chorusStore = currentCaptain?.kind === "chorus" ? callerCaptainStore : undefined;
       if (input.target !== undefined && environmentId !== undefined) {
-        if (captain?.scopedProjectIds.length) {
-          return yield* failure(
-            "invalid_request",
-            "A scoped Duet can delegate only to its local workspace projects.",
-          );
-        }
         yield* requireCapability(callerScope);
         const scope = yield* requireThreadScope(callerScope, "delegate_task");
         // The task's child runs as an ordinary thread there; this thread keeps the task.
-        const { taskId } = yield* remoteDelegation.delegate(scope, {
-          ...input,
-          target: { ...input.target, environmentId },
-        });
+        const isChorus = currentCaptain?.kind === "chorus";
+        const crewCaptain = isChorus || scopedDuet ? currentCaptain : undefined;
+        const { taskId } = yield* remoteDelegation.delegate(
+          isChorus ? { ...scope, chorus: true } : scope,
+          {
+            ...input,
+            ...(crewCaptain === undefined
+              ? {}
+              : { task: `${formatCaptainCrewRules(crewCaptain, "")}\n\n${input.task}` }),
+            target: { ...input.target, environmentId },
+          },
+          scopedDuet ? currentCaptain : undefined,
+        );
         return yield* input.mode === "wait"
           ? awaitTask(scope, taskId, taskId, input.timeoutMs)
           : readTask(scope, taskId, false, true);
       }
       const { scope, parent } = yield* loadThreadCaller(callerScope, "delegate_task");
+      const canChooseLocalProject =
+        chorusStore !== undefined || (currentCaptain?.scopedProjectIds.length ?? 0) > 0;
       if (
-        !captain?.scopedProjectIds.length &&
+        !canChooseLocalProject &&
         input.target?.projectId !== undefined &&
         input.target.projectId !== parent.thread.projectId
       ) {
@@ -3070,7 +3230,7 @@ const make = Effect.gen(function* () {
         );
       }
       const delegatedProjectId = yield* captainDelegationProject({
-        captain,
+        captain: currentCaptain,
         currentProjectId: parent.thread.projectId,
         requestedProjectId: input.target?.projectId,
       });
@@ -3102,7 +3262,6 @@ const make = Effect.gen(function* () {
           "Delegated tasks require an active run owned by this MCP provider session.",
         );
       }
-      const providers = yield* loadProviders;
       const key = yield* requestKey(input.clientRequestId);
       const commandId = stableCommandId({
         scope,
@@ -3110,6 +3269,12 @@ const make = Effect.gen(function* () {
         operation: "delegate-task",
       });
       const isRetryOfAcceptedDelegation = yield* threadManagement.hasReceipt(commandId);
+      const checkCoverage =
+        chorusStore === undefined || isRetryOfAcceptedDelegation
+          ? undefined
+          : assertChorusProjectUncovered(chorusStore, delegatedProjectId);
+      if (checkCoverage !== undefined) yield* checkCoverage;
+      const providers = yield* loadProviders;
       const target = yield* resolveTargetRechecking({
         parent: targetParent,
         target: input.target,
@@ -3144,7 +3309,7 @@ const make = Effect.gen(function* () {
           // ThreadManagementService.dispatch is the chokepoint for this command
           // type's own enablement check, using the same command id and its
           // receipt-replay exemption, so no separate assert runs here.
-          const result = yield* threadManagement
+          const dispatch = threadManagement
             .dispatch({
               type: "delegated_task.request",
               createdBy: "agent",
@@ -3175,6 +3340,32 @@ const make = Effect.gen(function* () {
                     ),
               ),
             );
+          // Profile mutations and this commit share a lock so coverage cannot change between them.
+          const result = yield* chorusStore === undefined || checkCoverage === undefined
+            ? dispatch
+            : chorusStore.withProfileLock(
+                Effect.gen(function* () {
+                  const current = yield* chorusStore
+                    .findPrimary(scope.thread.threadId)
+                    .pipe(
+                      Effect.mapError((error) => failure("orchestration_error", error.message)),
+                    );
+                  if (current === undefined) {
+                    return yield* failure(
+                      "parent_not_active",
+                      "The Duet's primary conversation has already changed.",
+                    );
+                  }
+                  if (current.archivedAt !== null) {
+                    return yield* failure(
+                      "invalid_request",
+                      "Restore this Duet before delegating work.",
+                    );
+                  }
+                  yield* checkCoverage;
+                  return yield* dispatch;
+                }),
+              );
           const taskEvent = result.storedEvents.find(
             (stored) =>
               stored.event.type === "subagent.updated" &&
@@ -3429,6 +3620,7 @@ const make = Effect.gen(function* () {
     createThreads: Effect.fn("OrchestratorMcpService.createThreads")(
       function* (callerScope, input) {
         const { scope, parent } = yield* loadThreadCaller(callerScope, "create_threads");
+        yield* assertChorusUsesDelegateTask(scope);
         const parentRun = ThreadManagementService.latestActiveRun(parent);
         if (
           parentRun === undefined ||
@@ -3678,7 +3870,9 @@ const make = Effect.gen(function* () {
               ),
             )
           : null;
+      const privateConversations = yield* privateChorusConversationIds(scope);
       const candidates = projectThreads
+        .filter((thread) => privateConversations?.has(thread.id) !== true)
         .filter((thread) => mayBeLiveIds === null || mayBeLiveIds.has(thread.id))
         .filter(
           (thread) =>
@@ -3859,60 +4053,148 @@ const make = Effect.gen(function* () {
     }),
     sendToThread: Effect.fn("OrchestratorMcpService.sendToThread")(function* (scope, input) {
       const { parent, limits, target } = yield* loadScopedThread(scope, input.threadId, ["runs"]);
+      yield* assertDuetThreadWriteAllowed({
+        scope,
+        caller: parent?.thread,
+        target: target.thread,
+        wake: true,
+      });
       yield* assertLiveCallerForOtherThread(scope, parent, target);
       yield* assertTargetWithinLimits(limits, target.thread);
-
-      const mode = input.mode ?? "auto";
-      const key = yield* requestKey(input.clientRequestId);
-      const messageId = stableOperationMessageId({
-        scope,
-        requestKey: key,
-        operation: "thread-send",
-      });
-      const result = yield* threadManagement
-        .sendToThread({
-          projectId: target.thread.projectId,
-          commandId: stableCommandId({
-            scope,
-            requestKey: key,
-            operation: "thread-send",
-          }),
-          threadId: input.threadId,
-          ...(parent === undefined ? {} : { senderThreadId: parent.thread.id }),
-          // A linked environment's agent has no thread here; the link names it.
-          ...(parent === undefined && scope.client?.senderThread !== undefined
-            ? { linkedSender: scope.client.senderThread }
-            : {}),
-          messageId,
-          text: input.message,
-          attachments: [],
-          mode,
-          ...(input.freshContext ? { freshContext: true } : {}),
-          ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
-          createdBy: "agent",
-          creationSource: "mcp",
-        })
+      return yield* sendToThreadCore(scope, input, parent, target);
+    }),
+    sendToDuet: Effect.fn("OrchestratorMcpService.sendToDuet")(function* (scope, input) {
+      const { remoteRequestId } = input;
+      if (input.environmentId !== undefined && input.environmentId !== scope.environmentId) {
+        return yield* failure(
+          "invalid_request",
+          "Routing to a linked environment is not available yet. Omit environmentId for a local Duet.",
+        );
+      }
+      if (Option.isNone(captainStore)) {
+        return yield* failure("orchestration_error", "Duet state is unavailable.");
+      }
+      const store = captainStore.value;
+      const sender = forwardedChorus(scope);
+      if (remoteRequestId !== undefined && sender === undefined) {
+        return yield* failure("capability_denied", "This route requires a linked Chorus.");
+      }
+      const deliveryKey =
+        sender === undefined || remoteRequestId === undefined
+          ? undefined
+          : yield* incomingRouteKey(crypto, sender, remoteRequestId);
+      let source: CaptainStore.ChorusRouteSource;
+      if (sender !== undefined && scope.client !== undefined) {
+        if (scope.client.access === "read-only") {
+          return yield* failure("capability_denied", "This link is read-only.");
+        }
+        source = {
+          source: "linked",
+          sender: { ...sender, captainKind: "chorus" },
+          senderSessionId: scope.client.sessionId,
+          ...(deliveryKey === undefined ? {} : { deliveryKey }),
+        };
+      } else {
+        const threadScope = yield* requireThreadScope(scope, "duet_send");
+        const chorus = yield* store
+          .byThread(threadScope.thread.threadId)
+          .pipe(Effect.mapError((error) => failure("orchestration_error", error.message)));
+        if (chorus?.kind !== "chorus" || threadScope.thread.subagent === true) {
+          return yield* failure(
+            "capability_denied",
+            "This tool belongs to the active primary thread of the Chorus.",
+          );
+        }
+        source = {
+          source: "local",
+          environmentId: scope.environmentId,
+          sourceCaptainId: chorus.id,
+          sourceThreadId: threadScope.thread.threadId,
+        };
+      }
+      const duet = yield* store
+        .requireCaptain(input.duetId)
         .pipe(
           Effect.mapError((error) =>
-            isThreadManagementError(error)
-              ? threadManagementFailure(error)
-              : failure(
-                  "orchestration_error",
-                  `Unable to send to thread ${input.threadId}: ${userFacingDispatchErrorMessage(error) ?? errorMessage(error)}`,
-                ),
+            failure(
+              error.code === "not_found" ? "invalid_request" : "orchestration_error",
+              error.message,
+            ),
           ),
         );
+      if (duet.archivedAt !== null) {
+        return yield* failure("invalid_request", `Duet ${duet.name} is archived.`);
+      }
+      if (duet.kind !== "duet") {
+        return yield* failure(
+          "invalid_request",
+          "duet_send routes to another Duet, not the Chorus.",
+        );
+      }
+      const key = deliveryKey ?? (yield* requestKey(input.clientRequestId));
+      if (source.source === "linked") {
+        scope = {
+          ...scope,
+          requestNamespace:
+            deliveryKey === undefined
+              ? `${scope.requestNamespace}:${source.sender.environmentId}`
+              : "chorus-delivery",
+        };
+      }
+      const commandId = stableCommandId({ scope, requestKey: key, operation: "duet-send" });
+      const acceptedThread = store
+        .acceptedChorusRouteThread(commandId)
+        .pipe(Effect.mapError((error) => failure("orchestration_error", error.message)));
+      const send = Effect.fnUntraced(function* (threadId: ThreadId) {
+        const { parent, limits, target } = yield* loadScopedThread(scope, threadId, ["runs"]);
+        yield* assertLiveCallerForOtherThread(scope, parent, target);
+        yield* assertTargetWithinLimits(limits, target.thread);
+        if (source.source === "linked") {
+          yield* assertSameLink({ scope, caller: undefined }, target.thread);
+        }
+        return yield* sendToThreadCore(scope, { ...input, threadId }, parent, target, {
+          ...source,
+          requestKey: key,
+          commandId,
+          duetId: duet.id,
+        }).pipe(Effect.provideService(DispatchModeLimit, limits));
+      });
+      const replay = Effect.fnUntraced(function* (threadId: ThreadId) {
+        const original = yield* store
+          .findByConversation(threadId)
+          .pipe(Effect.mapError((error) => failure("orchestration_error", error.message)));
+        if (original?.id !== duet.id) {
+          return yield* failure(
+            "invalid_request",
+            "This request ID was used to route to a different Duet.",
+          );
+        }
+        return yield* send(threadId);
+      });
+      const originalThreadId = yield* acceptedThread;
+      const sent =
+        originalThreadId !== undefined
+          ? yield* replay(originalThreadId)
+          : yield* send(duet.primaryThreadId).pipe(
+              Effect.catch((error) =>
+                acceptedThread.pipe(
+                  Effect.flatMap((threadId) =>
+                    threadId !== undefined && threadId !== duet.primaryThreadId
+                      ? replay(threadId)
+                      : Effect.fail(error),
+                  ),
+                ),
+              ),
+            );
       return {
-        threadId: input.threadId,
-        link: threadLinkFor(scope, input.threadId, target.thread.title),
-        messageId,
-        runId: result.run.id,
-        ...(result.run.delegatedTaskId === undefined ? {} : { taskId: result.run.delegatedTaskId }),
-        status: result.run.status,
-        delivery: result.delivery,
-      } satisfies OrchestratorMcpThreadSendResult;
+        ...sent,
+        duetId: duet.id,
+        environmentId: scope.environmentId,
+        ...(source.source === "linked" ? { linkedSender: source.sender, duetName: duet.name } : {}),
+      };
     }),
     waitForThread: Effect.fn("OrchestratorMcpService.waitForThread")(function* (scope, input) {
+      yield* assertReadableConversation(scope, input.threadId);
       const { parent, target } = yield* loadScopedThread(scope, input.threadId, []);
       const result = yield* threadManagement
         .waitForThread({
@@ -3974,6 +4256,13 @@ const make = Effect.gen(function* () {
     }),
     interruptThread: Effect.fn("OrchestratorMcpService.interruptThread")(function* (scope, input) {
       const { parent, limits, target } = yield* loadScopedThread(scope, input.threadId, ["runs"]);
+      if (parent?.thread.id !== input.threadId || scope.thread?.subagent === true) {
+        yield* assertDuetThreadWriteAllowed({
+          scope,
+          caller: parent?.thread,
+          target: target.thread,
+        });
+      }
       yield* assertLiveCallerForOtherThread(scope, parent, target);
       yield* assertTargetWithinLimits(limits, target.thread);
       const key = yield* requestKey(input.clientRequestId);
@@ -4065,6 +4354,7 @@ export const layer: Layer.Layer<
   OrchestratorMcpService,
   never,
   | SecureRandom.SecureRandom
+  | Digest.Digest
   | ThreadManagementService.ThreadManagementService
   | ThreadLaunchService.ThreadLaunchService
   | GitVcsDriver.GitVcsDriver
