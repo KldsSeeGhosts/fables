@@ -130,17 +130,13 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
           } as never),
         }),
         Layer.mock(ThreadManagementService.ThreadManagementService)({
-          getShellSnapshot: (options) =>
-            Effect.succeed({
-              threads: options?.projectId === nestedProjectId ? [busyThread] : [],
-              archivedThreads: [],
-            } as never),
+          listWorkspaceOccupants: () => Effect.succeed([busyThread] as never),
         }),
       );
       const exit = yield* withCheckoutMutationGuard(
         "GitWorkflowService.switchRef",
         cwd,
-        workflow.switchRef({ cwd, refName: "other" }),
+        (checkoutCwd) => workflow.switchRef({ cwd: checkoutCwd, refName: "other" }),
       ).pipe(Effect.exit, Effect.provide(guardServices));
       assert.isTrue(Exit.isFailure(exit));
       const current = yield* driver.execute({
@@ -225,23 +221,13 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
               snapshot: Effect.succeed({ projects: [] } as never),
             }),
             Layer.mock(ThreadManagementService.ThreadManagementService)({
-              getShellSnapshot: (options) =>
-                Effect.succeed(
-                  (() => {
-                    const matches =
-                      options?.worktreePath === busyThread.worktreePath ? [busyThread] : [];
-                    return {
-                      threads: [],
-                      archivedThreads: matches,
-                    } as never;
-                  })(),
-                ),
+              listWorkspaceOccupants: () => Effect.succeed([busyThread] as never),
             }),
           );
           const exit = yield* withCheckoutMutationGuard(
             "GitWorkflowService.switchRef",
             fixture.mutationCwd,
-            workflow.switchRef({ cwd: fixture.mutationCwd, refName: "other" }),
+            (checkoutCwd) => workflow.switchRef({ cwd: checkoutCwd, refName: "other" }),
           ).pipe(Effect.exit, Effect.provide(guardServices));
           assert.isTrue(Exit.isFailure(exit), fixture.name);
           const current = yield* driver.execute({

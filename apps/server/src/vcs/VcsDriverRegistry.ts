@@ -34,8 +34,12 @@ export class VcsDriverRegistry extends Context.Service<
     readonly get: (kind: VcsDriverKind) => Effect.Effect<VcsDriver.VcsDriver["Service"], VcsError>;
     readonly detect: (
       input: VcsDriverResolveInput,
+      options?: { readonly bypassCache?: boolean },
     ) => Effect.Effect<VcsDriverHandle | null, VcsError>;
-    readonly resolve: (input: VcsDriverResolveInput) => Effect.Effect<VcsDriverHandle, VcsError>;
+    readonly resolve: (
+      input: VcsDriverResolveInput,
+      options?: { readonly bypassCache?: boolean },
+    ) => Effect.Effect<VcsDriverHandle, VcsError>;
   }
 >()("t3/vcs/VcsDriverRegistry") {}
 
@@ -165,8 +169,18 @@ export const make = Effect.gen(function* () {
     },
   );
 
+  const detectUncached = Effect.fn("VcsDriverRegistry.detectUncached")(function* (
+    input: VcsDriverResolveInput,
+  ) {
+    const requestedKind = yield* projectConfig.resolveKind(input);
+    return yield* detectResolvedKind({ cwd: input.cwd, requestedKind });
+  });
+
   const detect: VcsDriverRegistry["Service"]["detect"] = Effect.fn("VcsDriverRegistry.detect")(
-    function* (input) {
+    function* (input, options) {
+      if (options?.bypassCache === true) {
+        return yield* detectUncached(input);
+      }
       const requestedKind = yield* projectConfig.resolveKind(input);
       const key = detectionCacheKey({ cwd: input.cwd, requestedKind });
       const cached = yield* Cache.get(detectionCache, key);
@@ -185,8 +199,8 @@ export const make = Effect.gen(function* () {
   );
 
   const resolve: VcsDriverRegistry["Service"]["resolve"] = Effect.fn("VcsDriverRegistry.resolve")(
-    function* (input) {
-      const detected = yield* detect(input);
+    function* (input, options) {
+      const detected = yield* detect(input, options);
       if (detected) {
         return detected;
       }

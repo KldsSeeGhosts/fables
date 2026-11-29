@@ -505,6 +505,14 @@ export interface ShellSnapshotOptions {
   readonly threadIds?: ReadonlyArray<ThreadId>;
 }
 
+export interface WorkspaceOccupant {
+  readonly id: ThreadId;
+  readonly title: string;
+  readonly projectId: ProjectId;
+  readonly worktreePath: string | null;
+  readonly activityRunStatus: "preparing" | "starting" | "running" | "waiting";
+}
+
 /** What a shell subscriber's trims read from an active thread, without building its shell. */
 export interface ActiveShellIndexEntry extends Pick<
   OrchestrationV2ThreadShell,
@@ -637,6 +645,11 @@ export interface ProjectionStoreV2Shape {
   readonly getShellSnapshot: (
     options?: ShellSnapshotOptions,
   ) => Effect.Effect<OrchestrationV2ThreadShellSnapshot, ProjectionStoreV2Error>;
+  /** Active runs across every project, archived threads included, with only the fields a workspace guard compares. */
+  readonly listWorkspaceOccupants: () => Effect.Effect<
+    ReadonlyArray<WorkspaceOccupant>,
+    ProjectionStoreV2Error
+  >;
   readonly listActiveSubagentThreadIds: () => Effect.Effect<
     ReadonlyArray<ThreadId>,
     ProjectionStoreV2Error
@@ -9193,6 +9206,59 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
         Effect.mapError((cause) => new ProjectionStoreSetupError({ cause })),
       );
 
+    const shellSnapshotReadError = (cause: unknown) =>
+      new ProjectionStoreReadError({ threadId: ThreadId.make("thread:shell"), cause });
+
+    const listWorkspaceOccupants = Effect.fn("ProjectionStore.listWorkspaceOccupants")(
+      function* () {
+        const rows = yield* sql<{
+          readonly thread_id: string;
+          readonly project_id: string;
+          readonly title: string;
+          readonly worktree_path: string | null;
+          readonly status: string;
+          readonly ordinal: number;
+          readonly run_id: string;
+        }>`
+        SELECT
+          t.thread_id,
+          t.project_id,
+          t.title,
+          json_extract(t.payload_json, '$.worktreePath') AS worktree_path,
+          r.status,
+          r.ordinal,
+          r.run_id
+        FROM orchestration_v2_projection_runs r
+        INNER JOIN orchestration_v2_projection_threads t ON t.thread_id = r.thread_id
+        WHERE r.status IN ('preparing', 'starting', 'running', 'waiting')
+          AND t.deleted_at IS NULL
+        ORDER BY r.ordinal DESC, r.run_id DESC
+      `;
+        const occupants = new Map<ThreadId, WorkspaceOccupant>();
+        for (const row of rows) {
+          if (
+            row.status !== "preparing" &&
+            row.status !== "starting" &&
+            row.status !== "running" &&
+            row.status !== "waiting"
+          ) {
+            continue;
+          }
+          const threadId = ThreadId.make(row.thread_id);
+          if (occupants.has(threadId)) continue;
+          occupants.set(threadId, {
+            id: threadId,
+            title: row.title,
+            projectId: ProjectId.make(row.project_id),
+            worktreePath: row.worktree_path,
+            activityRunStatus: row.status,
+          });
+        }
+        return [...occupants.values()];
+      },
+      Effect.mapError(shellSnapshotReadError),
+    );
+
     const getThreadWorktreePaths: ProjectionStoreV2Shape["getThreadWorktreePaths"] = (options) =>
       sql<{ readonly thread_id: string; readonly worktree_path: string }>`
         SELECT thread_id, json_extract(payload_json, '$.worktreePath') AS worktree_path
@@ -9405,9 +9471,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
           itemCountByRunId: itemCountsByThreadId.get(ThreadId.make(row.thread_id)) ?? new Map(),
         } satisfies ShellThreadState;
       });
-
-    const shellSnapshotReadError = (cause: unknown) =>
-      new ProjectionStoreReadError({ threadId: ThreadId.make("thread:shell"), cause });
 
     const readShellSnapshotRows = Effect.fn("ProjectionStore.readShellSnapshotRows")(function* (
       options: ShellSnapshotOptions | undefined,
@@ -10058,6 +10121,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
       carryProviderTurnContextUsage,
       getAgentAwarenessSnapshot: readOnReader(getAgentAwarenessSnapshot),
       getShellSnapshot: readOnReader(getShellSnapshot),
+      listWorkspaceOccupants: readOnReader(listWorkspaceOccupants),
       getPullRequestSnapshot: readOnReader(getPullRequestSnapshot),
       listActiveSubagentThreadIds: readOnReader(listActiveSubagentThreadIds),
       countThreads: readOnReader(countThreads),

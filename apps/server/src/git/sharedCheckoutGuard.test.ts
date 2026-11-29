@@ -111,11 +111,11 @@ describe("busyThreadsInCheckout", () => {
 });
 
 const guardLayer = (input: {
-  readonly repositoryRoot: string;
+  readonly repositoryRoot: string | null | ((cwd: string) => Effect.Effect<string | null, never>);
   readonly threads:
     | ReadonlyArray<ReturnType<typeof thread>>
     | (() => ReadonlyArray<ReturnType<typeof thread>>);
-  readonly failWorktreeLookup?: boolean;
+  readonly failOccupantLookup?: boolean;
   readonly projects?: ReadonlyArray<{ readonly id: ProjectId; readonly workspaceRoot: string }>;
   readonly windows?: boolean;
   readonly realPaths?: Readonly<Record<string, string>>;
@@ -130,7 +130,9 @@ const guardLayer = (input: {
   return Layer.mergeAll(
     Layer.mock(GitWorkflowService.GitWorkflowService)({
       repositoryRoot: (cwd) =>
-        Effect.succeed(cwd.startsWith("/repo/child") ? "/repo/child" : input.repositoryRoot),
+        typeof input.repositoryRoot === "function"
+          ? input.repositoryRoot(cwd)
+          : Effect.succeed(cwd.startsWith("/repo/child") ? "/repo/child" : input.repositoryRoot),
     }),
     Layer.mock(ProjectService.ProjectService)({
       snapshot: Effect.succeed({
@@ -138,25 +140,15 @@ const guardLayer = (input: {
       } as never),
     }),
     Layer.mock(ThreadManagementService.ThreadManagementService)({
-      getShellSnapshot: (options) => {
+      listWorkspaceOccupants: () => {
         input.onShellLookup?.();
         const threads = typeof input.threads === "function" ? input.threads() : input.threads;
-        return options?.worktreePath !== undefined && input.failWorktreeLookup
-          ? Effect.fail("worktree lookup failed" as never)
+        return input.failOccupantLookup
+          ? Effect.fail("workspace occupant lookup failed" as never)
           : Effect.succeed(
-              (() => {
-                const matching = threads.filter(
-                  (candidate) =>
-                    (options?.projectId === undefined ||
-                      candidate.projectId === options.projectId) &&
-                    (options?.worktreePath === undefined ||
-                      candidate.worktreePath === options.worktreePath),
-                );
-                return {
-                  threads: matching.filter((candidate) => !candidate.archived),
-                  archivedThreads: matching.filter((candidate) => candidate.archived),
-                } as never;
-              })(),
+              threads.filter(
+                (candidate) => (candidate.activityRunStatus ?? null) !== null,
+              ) as never,
             );
       },
     }),
@@ -176,7 +168,7 @@ describe("assertCheckoutIdle", () => {
     }),
   );
 
-  it.effect("keeps a busy thread when another lookup fails", () =>
+  it.effect("refuses a switch when active thread inspection fails", () =>
     Effect.gen(function* () {
       const error = yield* assertCheckoutIdle("test", "/repo").pipe(
         Effect.flip,
@@ -184,11 +176,11 @@ describe("assertCheckoutIdle", () => {
           guardLayer({
             repositoryRoot: "/repo",
             threads: [thread("local running")],
-            failWorktreeLookup: true,
+            failOccupantLookup: true,
           }),
         ),
       );
-      expect(error.detail).toContain("'local running'");
+      expect(error.detail).toContain("Failed to inspect active threads");
     }),
   );
 
@@ -396,9 +388,7 @@ describe("withCheckoutMutationGuard", () => {
         const mutationEntered = yield* Deferred.make<void>();
         const releaseMutation = yield* Deferred.make<void>();
         const events: string[] = [];
-        const mutation = yield* withCheckoutMutationGuard(
-          "test",
-          "/repo",
+        const mutation = yield* withCheckoutMutationGuard("test", "/repo", () =>
           Deferred.succeed(mutationEntered, undefined).pipe(
             Effect.andThen(Deferred.await(releaseMutation)),
             Effect.andThen(Effect.sync(() => events.push("mutation finished"))),
@@ -456,9 +446,7 @@ describe("withCheckoutMutationGuard", () => {
         ).pipe(Effect.forkChild({ startImmediately: true }));
         yield* Deferred.await(turnStarted);
 
-        const mutation = yield* withCheckoutMutationGuard(
-          "test",
-          "/repo",
+        const mutation = yield* withCheckoutMutationGuard("test", "/repo", () =>
           Effect.sync(() => events.push("mutation ran")),
         ).pipe(Effect.forkChild({ startImmediately: true }));
         // A synchronous realPath lets the forked mutation reach the reservation
@@ -471,6 +459,103 @@ describe("withCheckoutMutationGuard", () => {
         expect(Exit.isFailure(mutationExit)).toBe(true);
         expect(shellLookups).toBeGreaterThan(0);
         expect(events).toEqual(["turn started"]);
+      }),
+    ).pipe(Effect.provide(layer));
+  });
+  it.effect("refuses the mutation when the checkout is retargeted under its reservation", () =>
+    Effect.gen(function* () {
+      let probes = 0;
+      const events: string[] = [];
+      const result = yield* withCheckoutMutationGuard("test", "/repo", () =>
+        Effect.sync(() => events.push("mutation ran")),
+      ).pipe(
+        Effect.result,
+        Effect.provide(
+          guardLayer({
+            repositoryRoot: () => {
+              probes += 1;
+              return Effect.succeed(probes === 1 ? "/repo" : "/retargeted");
+            },
+            threads: [],
+            projects: [],
+          }),
+        ),
+      );
+      expect(result._tag).toBe("Failure");
+      if (result._tag === "Failure") {
+        expect(result.failure.detail).toContain("retargeted");
+      }
+      expect(events).toEqual([]);
+    }),
+  );
+
+  it.effect("refuses the mutation when the verification repository probe fails", () =>
+    Effect.gen(function* () {
+      let probes = 0;
+      const events: string[] = [];
+      const result = yield* withCheckoutMutationGuard("test", "/repo", () =>
+        Effect.sync(() => events.push("mutation ran")),
+      ).pipe(
+        Effect.result,
+        Effect.provide(
+          guardLayer({
+            repositoryRoot: () => {
+              probes += 1;
+              return probes === 1
+                ? Effect.succeed("/repo")
+                : Effect.fail("verification probe failed" as never);
+            },
+            threads: [],
+            projects: [],
+          }),
+        ),
+      );
+      expect(result._tag).toBe("Failure");
+      if (result._tag === "Failure") {
+        expect(result.failure.detail).toContain("Failed to verify the checkout");
+      }
+      expect(events).toEqual([]);
+    }),
+  );
+
+  it.effect("releases the checkout reservation when the guard fails", () =>
+    Effect.gen(function* () {
+      const occupants = [thread("still running", { worktreePath: "/repo" })];
+      const events: string[] = [];
+      const layer = guardLayer({
+        repositoryRoot: "/repo",
+        threads: () => occupants,
+        projects: [],
+      });
+      const first = yield* withCheckoutMutationGuard("test", "/repo", () =>
+        Effect.sync(() => events.push("first mutation ran")),
+      ).pipe(Effect.result, Effect.provide(layer));
+      expect(first._tag).toBe("Failure");
+      occupants.length = 0;
+      const second = yield* withCheckoutMutationGuard("test", "/repo", () =>
+        Effect.sync(() => events.push("second mutation ran")),
+      ).pipe(Effect.result, Effect.provide(layer));
+      expect(second._tag).toBe("Success");
+      expect(events).toEqual(["second mutation ran"]);
+    }),
+  );
+
+  it.effect("releases the checkout reservation when the mutation is cancelled", () => {
+    const layer = guardLayer({ repositoryRoot: "/repo", threads: [], projects: [] });
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const mutationStarted = yield* Deferred.make<void>();
+        const events: string[] = [];
+        const interrupted = yield* withCheckoutMutationGuard("test", "/repo", () =>
+          Deferred.succeed(mutationStarted, undefined).pipe(Effect.andThen(Effect.never)),
+        ).pipe(Effect.forkChild({ startImmediately: true }));
+        yield* Deferred.await(mutationStarted);
+        yield* Fiber.interrupt(interrupted);
+        const second = yield* withCheckoutMutationGuard("test", "/repo", () =>
+          Effect.sync(() => events.push("second mutation ran")),
+        ).pipe(Effect.result);
+        expect(second._tag).toBe("Success");
+        expect(events).toEqual(["second mutation ran"]);
       }),
     ).pipe(Effect.provide(layer));
   });

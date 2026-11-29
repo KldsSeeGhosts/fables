@@ -22,6 +22,8 @@ type CheckoutThread = Pick<
   "id" | "title" | "projectId" | "worktreePath" | "activityRunStatus"
 >;
 
+const CHECKOUT_INSPECTION_CONCURRENCY = 4;
+
 /**
  * Threads with an active run whose working directory is one of `checkoutPaths`.
  * Paths are canonicalized by the caller; equality still goes through the host's
@@ -33,15 +35,14 @@ export function busyThreadsInCheckout<T extends CheckoutThread>(input: {
   readonly projectIds: ReadonlySet<ProjectId>;
   readonly threads: ReadonlyArray<T>;
 }): ReadonlyArray<T> {
-  return input.threads.filter(
-    (thread) =>
-      (thread.activityRunStatus ?? null) !== null &&
-      (thread.worktreePath === null
-        ? input.projectIds.has(thread.projectId)
-        : input.checkoutPaths.some((checkoutPath) =>
-            hostPathsEqual(input.path, checkoutPath, thread.worktreePath),
-          )),
-  );
+  return input.threads.filter((thread) => {
+    if ((thread.activityRunStatus ?? null) === null) return false;
+    if (thread.worktreePath === null) return input.projectIds.has(thread.projectId);
+    const worktreePath = thread.worktreePath;
+    return input.checkoutPaths.some((checkoutPath) =>
+      hostPathsEqual(input.path, checkoutPath, worktreePath),
+    );
+  });
 }
 
 function describeBusyCheckout(titles: ReadonlyArray<string>): string {
@@ -74,8 +75,22 @@ const canonicalizeAll = (
       canonicalizeHostPath(fileSystem, path, target).pipe(
         Effect.map((canonical) => [target, canonical] as const),
       ),
-    { concurrency: "unbounded" },
+    { concurrency: CHECKOUT_INSPECTION_CONCURRENCY },
   ).pipe(Effect.map((entries) => new Map(entries)));
+
+const checkoutInspectionError = (input: {
+  readonly operation: string;
+  readonly cwd: string;
+  readonly detail: string;
+  readonly cause?: unknown;
+}) =>
+  new GitCommandError({
+    operation: input.operation,
+    command: "git checkout",
+    cwd: input.cwd,
+    detail: input.detail,
+    ...(input.cause === undefined ? {} : { cause: input.cause }),
+  });
 
 const assertCheckoutIdleWithRoot = Effect.fn("sharedCheckoutGuard.assertCheckoutIdleWithRoot")(
   function* (operation: string, cwd: string, root: string | null) {
@@ -96,101 +111,131 @@ const assertCheckoutIdleWithRoot = Effect.fn("sharedCheckoutGuard.assertCheckout
       ...(canonicalRoot === null ? [] : [canonicalRoot]),
     ]);
 
-    const projects = yield* projectService.snapshot.pipe(
-      Effect.map((snapshot) => snapshot.projects),
-      Effect.orElseSucceed(() => []),
-    );
-    const projectEntries = yield* Effect.forEach(
-      projects,
-      (project) =>
-        canonicalizeHostPath(fileSystem, path, project.workspaceRoot).pipe(
-          Effect.map((canonicalWorkspaceRoot) => ({ project, canonicalWorkspaceRoot })),
-        ),
-      { concurrency: "unbounded" },
-    );
-
-    const direct = projectEntries.filter(({ canonicalWorkspaceRoot }) =>
-      checkoutPaths.some((checkoutPath) =>
-        hostPathsEqual(path, checkoutPath, canonicalWorkspaceRoot),
+    // Active execution rows are the only threads that can occupy the checkout. Reading them
+    // across projects avoids making occupancy depend on the spelling stored in the thread.
+    const occupants = yield* threadManagement.listWorkspaceOccupants().pipe(
+      Effect.mapError((cause) =>
+        checkoutInspectionError({
+          operation,
+          cwd,
+          detail:
+            "Failed to inspect active threads before changing the checkout; the checkout was not changed.",
+          cause,
+        }),
       ),
     );
-    const directProjectIds = new Set(direct.map(({ project }) => project.id));
+    if (occupants.length === 0) return;
 
-    // A project rooted inside the checkout shares it, as in a monorepo package,
-    // unless it is its own repository nested there. path.relative supplies the
-    // host's separator and case rules, so POSIX backslashes stay ordinary text.
-    const nested = yield* Effect.forEach(
-      projectEntries.filter(
-        ({ project, canonicalWorkspaceRoot }) =>
-          canonicalRoot !== null &&
-          !directProjectIds.has(project.id) &&
-          hostPathContains(path, canonicalRoot, canonicalWorkspaceRoot),
-      ),
-      ({ project }) =>
-        gitWorkflow.repositoryRoot(project.workspaceRoot).pipe(
-          Effect.flatMap((projectRoot) =>
-            projectRoot === null
-              ? Effect.succeed([])
-              : canonicalizeHostPath(fileSystem, path, projectRoot).pipe(
-                  Effect.map((canonicalProjectRoot) =>
-                    canonicalRoot !== null &&
-                    hostPathsEqual(path, canonicalProjectRoot, canonicalRoot)
-                      ? [project]
-                      : [],
-                  ),
-                ),
-          ),
-          Effect.orElseSucceed(() => []),
-        ),
-      { concurrency: "unbounded" },
-    );
-
-    const projectIds = new Set(
-      [...direct.map(({ project }) => project), ...nested.flat()].map(({ id }) => id),
-    );
-
-    // Keep the raw spellings as lookup candidates as well as their canonical
-    // targets. A thread created through the same alias can carry that spelling;
-    // final membership still uses canonical host-aware equality below.
-    const lookupPaths = uniqueHostPaths(path, [
-      ...checkoutPaths,
-      cwd,
-      ...(root === null ? [] : [root]),
-    ]);
-    // Archiving does not stop a run, so archived threads can still be working. Each lookup fails
-    // open on its own, so one failure keeps what the others found.
-    const snapshots = yield* Effect.forEach(
-      [
-        ...lookupPaths.map((worktreePath) => threadManagement.getShellSnapshot({ worktreePath })),
-        ...[...projectIds].map((projectId) => threadManagement.getShellSnapshot({ projectId })),
-      ],
-      (snapshot) =>
-        snapshot.pipe(Effect.orElseSucceed(() => ({ threads: [], archivedThreads: [] }))),
-      { concurrency: "unbounded" },
-    );
-
-    const threads = snapshots.flatMap((snapshot) => [
-      ...snapshot.threads,
-      ...snapshot.archivedThreads,
-    ]);
-    const canonicalThreadPaths = yield* canonicalizeAll(
+    const canonicalOccupantPaths = yield* canonicalizeAll(
       fileSystem,
       path,
-      threads.flatMap((thread) => (thread.worktreePath === null ? [] : [thread.worktreePath])),
+      occupants.flatMap((thread) => (thread.worktreePath === null ? [] : [thread.worktreePath])),
     );
-    const canonicalThreads = threads.map((thread) => {
+    const canonicalOccupants = occupants.map((thread) => {
       if (thread.worktreePath === null) return thread;
-      const canonicalWorktreePath = canonicalThreadPaths.get(thread.worktreePath);
+      const canonicalWorktreePath = canonicalOccupantPaths.get(thread.worktreePath);
       return canonicalWorktreePath === undefined
         ? thread
         : { ...thread, worktreePath: canonicalWorktreePath };
     });
 
+    // Only local-thread projects need classification. Probing every nested project would make
+    // the cost of a checkout mutation depend on unrelated projects in the environment.
+    const localOccupantProjectIds = new Set(
+      occupants.flatMap((thread) => (thread.worktreePath === null ? [thread.projectId] : [])),
+    );
+    const projectIds = new Set<ProjectId>();
+    if (localOccupantProjectIds.size > 0) {
+      const projects = yield* projectService.snapshot.pipe(
+        Effect.map((snapshot) =>
+          snapshot.projects.filter((project) => localOccupantProjectIds.has(project.id)),
+        ),
+        Effect.mapError((cause) =>
+          checkoutInspectionError({
+            operation,
+            cwd,
+            detail:
+              "Failed to inspect project workspaces before changing the checkout; the checkout was not changed.",
+            cause,
+          }),
+        ),
+      );
+      const projectEntries = yield* Effect.forEach(
+        projects,
+        (project) =>
+          canonicalizeHostPath(fileSystem, path, project.workspaceRoot).pipe(
+            Effect.map((canonicalWorkspaceRoot) => ({ project, canonicalWorkspaceRoot })),
+          ),
+        { concurrency: CHECKOUT_INSPECTION_CONCURRENCY },
+      );
+
+      for (const { project, canonicalWorkspaceRoot } of projectEntries) {
+        if (
+          checkoutPaths.some((checkoutPath) =>
+            hostPathsEqual(path, checkoutPath, canonicalWorkspaceRoot),
+          )
+        ) {
+          projectIds.add(project.id);
+        }
+      }
+
+      // A project rooted inside the checkout shares it, as in a monorepo package,
+      // unless it is its own repository nested there. path.relative supplies the
+      // host's separator and case rules, so POSIX backslashes stay ordinary text.
+      const nestedCandidates = projectEntries.filter(
+        ({ project, canonicalWorkspaceRoot }) =>
+          canonicalRoot !== null &&
+          !projectIds.has(project.id) &&
+          hostPathContains(path, canonicalRoot, canonicalWorkspaceRoot),
+      );
+      const nestedWorkspaceRoots = uniqueHostPaths(
+        path,
+        nestedCandidates.map(({ canonicalWorkspaceRoot }) => canonicalWorkspaceRoot),
+      );
+      const nestedRoots = yield* Effect.forEach(
+        nestedWorkspaceRoots,
+        (workspaceRoot) =>
+          gitWorkflow.repositoryRoot(workspaceRoot).pipe(
+            Effect.mapError((cause) =>
+              checkoutInspectionError({
+                operation,
+                cwd,
+                detail:
+                  "Failed to inspect a nested project repository before changing the checkout; the checkout was not changed.",
+                cause,
+              }),
+            ),
+            Effect.flatMap((projectRoot) =>
+              projectRoot === null
+                ? Effect.succeed([workspaceRoot, false] as const)
+                : canonicalizeHostPath(fileSystem, path, projectRoot).pipe(
+                    Effect.map(
+                      (canonicalProjectRoot) =>
+                        [
+                          workspaceRoot,
+                          canonicalRoot !== null &&
+                            hostPathsEqual(path, canonicalProjectRoot, canonicalRoot),
+                        ] as const,
+                    ),
+                  ),
+            ),
+          ),
+        { concurrency: CHECKOUT_INSPECTION_CONCURRENCY },
+      );
+      for (const { project, canonicalWorkspaceRoot } of nestedCandidates) {
+        const sharesCheckout = nestedRoots.some(
+          ([workspaceRoot, shares]) =>
+            shares && hostPathsEqual(path, workspaceRoot, canonicalWorkspaceRoot),
+        );
+        if (sharesCheckout) projectIds.add(project.id);
+      }
+    }
+
     const busy = busyThreadsInCheckout({
       path,
       checkoutPaths,
       projectIds,
-      threads: canonicalThreads,
+      threads: canonicalOccupants,
     });
     const titles = [...new Map(busy.map((thread) => [thread.id, thread.title])).values()];
     if (titles.length === 0) return;
@@ -220,16 +265,67 @@ export const assertCheckoutIdle = Effect.fn("sharedCheckoutGuard.assertCheckoutI
  * nested project root contend with the enclosing checkout.
  */
 export const withCheckoutMutationGuard = Effect.fn("sharedCheckoutGuard.withCheckoutMutationGuard")(
-  function* <A, E, R>(operation: string, cwd: string, effect: Effect.Effect<A, E, R>) {
+  function* <A, E, R>(
+    operation: string,
+    cwd: string,
+    useCheckout: (checkoutCwd: string) => Effect.Effect<A, E, R>,
+  ) {
     const gitWorkflow = yield* GitWorkflowService.GitWorkflowService;
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const root = yield* gitWorkflow.repositoryRoot(cwd).pipe(Effect.orElseSucceed(() => null));
+
+    const probeCheckout = (verification: boolean) =>
+      gitWorkflow.repositoryRoot(cwd, { bypassCache: true }).pipe(
+        Effect.mapError(
+          (cause) =>
+            new GitCommandError({
+              operation,
+              command: "git rev-parse",
+              cwd,
+              detail: verification
+                ? "Failed to verify the checkout before changing it; the checkout was not changed."
+                : "Failed to resolve the checkout before changing it; the checkout was not changed.",
+              cause,
+            }),
+        ),
+        Effect.flatMap((root) =>
+          root === null
+            ? Effect.fail(
+                new GitCommandError({
+                  operation,
+                  command: "git rev-parse",
+                  cwd,
+                  reason: "not_a_repository",
+                  detail:
+                    "The path is not inside a Git work tree, so the checkout was not changed.",
+                }),
+              )
+            : canonicalizeHostPath(fileSystem, path, root),
+        ),
+      );
+
+    const canonicalRoot = yield* probeCheckout(false);
     return yield* withCheckoutMutationReservation(
       fileSystem,
       path,
-      root ?? cwd,
-      assertCheckoutIdleWithRoot(operation, cwd, root).pipe(Effect.andThen(effect)),
+      canonicalRoot,
+      probeCheckout(true).pipe(
+        Effect.flatMap((verifiedRoot) =>
+          hostPathsEqual(path, canonicalRoot, verifiedRoot)
+            ? Effect.void
+            : Effect.fail(
+                new GitCommandError({
+                  operation,
+                  command: "git rev-parse",
+                  cwd,
+                  detail:
+                    "The checkout path was retargeted while it was being reserved, so the checkout was not changed.",
+                }),
+              ),
+        ),
+        Effect.andThen(assertCheckoutIdleWithRoot(operation, cwd, canonicalRoot)),
+        Effect.andThen(Effect.suspend(() => useCheckout(canonicalRoot))),
+      ),
     );
   },
 );

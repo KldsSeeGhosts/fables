@@ -3440,7 +3440,8 @@ export const layerWsRpc = (
             ? withCheckoutMutationGuard(
                 "GitWorkflowService.preparePullRequestThread",
                 input.cwd,
-                gitWorkflow.preparePullRequestThread(input),
+                (checkoutCwd) =>
+                  gitWorkflow.preparePullRequestThread({ ...input, cwd: checkoutCwd }),
               )
             : gitWorkflow.preparePullRequestThread(input)
           ).pipe(Effect.tap(() => refreshGitStatus(input.cwd))),
@@ -3491,10 +3492,8 @@ export const layerWsRpc = (
             ),
         [WS_METHODS.vcsCreateRef]: (input) =>
           (input.switchRef
-            ? withCheckoutMutationGuard(
-                "GitWorkflowService.createRef",
-                input.cwd,
-                gitWorkflow.createRef(input),
+            ? withCheckoutMutationGuard("GitWorkflowService.createRef", input.cwd, (checkoutCwd) =>
+                gitWorkflow.createRef({ ...input, cwd: checkoutCwd }),
               )
             : gitWorkflow.createRef(input)
           ).pipe(
@@ -3505,10 +3504,8 @@ export const layerWsRpc = (
             ),
           ),
         [WS_METHODS.vcsSwitchRef]: (input) =>
-          withCheckoutMutationGuard(
-            "GitWorkflowService.switchRef",
-            input.cwd,
-            gitWorkflow.switchRef(input),
+          withCheckoutMutationGuard("GitWorkflowService.switchRef", input.cwd, (checkoutCwd) =>
+            gitWorkflow.switchRef({ ...input, cwd: checkoutCwd }),
           ).pipe(Effect.tap(() => vcsStatusBroadcaster.refreshAfterCheckout(input.cwd))),
         [WS_METHODS.vcsInit]: (input) =>
           vcsProvisioning.initRepository(input).pipe(Effect.tap(() => refreshGitStatus(input.cwd))),

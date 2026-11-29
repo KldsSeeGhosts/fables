@@ -2082,11 +2082,7 @@ it.effect("checkout mutation entry points reject a busy nested Windows project",
           } as never),
         }),
         Layer.mock(ThreadManagement.ThreadManagementService)({
-          getShellSnapshot: (options) =>
-            Effect.succeed({
-              threads: options?.projectId === nestedProjectId ? [busyThread] : [],
-              archivedThreads: [],
-            } as never),
+          listWorkspaceOccupants: () => Effect.succeed([busyThread] as never),
         }),
         Layer.succeed(
           FileSystem.FileSystem,
@@ -2095,7 +2091,7 @@ it.effect("checkout mutation entry points reject a busy nested Windows project",
         NodePath.layerWin32,
         Layer.mock(VcsStatusBroadcaster.VcsStatusBroadcaster)({
           refreshAfterCheckout: () => Effect.void,
-          refreshStatus: () => Effect.void,
+          refreshStatus: () => Effect.succeed({} as never),
         }),
         Layer.mock(ExternalLauncher.ExternalLauncher)({}),
         Layer.mock(ProviderRegistry.ProviderRegistry)({}),
@@ -2134,7 +2130,7 @@ it.effect("checkout mutation entry points reject a busy nested Windows project",
         server.write(0, {
           _tag: "Request",
           id: RpcMessage.RequestId(id),
-          tag,
+          tag: tag as never,
           payload,
           headers: Headers.empty,
         });
