@@ -2,12 +2,16 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   captainHandoffAbandonCopy,
   captainHandoffRecoveryCopy,
-  captainUnresolvedHandoff,
 } from "@t3tools/client-runtime/state/captains";
-import type { Captain, CaptainHandoffRecovery, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type {
+  CaptainHandoffRecovery,
+  EnvironmentId,
+  ScopedThreadRef,
+  ThreadId,
+} from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
 import { AlertTriangleIcon, HourglassIcon } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -22,15 +26,13 @@ import {
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import type { ComposerBannerStackItem } from "../chat/ComposerBannerStack";
-import { captainCommandError, useCaptains } from "./useCaptain";
+import { captainCommandError, useCaptainHandoffOfThread } from "./useCaptain";
 
 function HandoffRecoveryActions({
-  captain,
   recovery,
   environmentId,
   onOpenThread,
 }: {
-  captain: Captain;
   recovery: CaptainHandoffRecovery;
   environmentId: EnvironmentId;
   onOpenThread: (threadId: ThreadId) => void;
@@ -44,16 +46,19 @@ function HandoffRecoveryActions({
     reportFailure: false,
   });
   const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
   const [confirming, setConfirming] = useState(false);
   const abandonCopy = captainHandoffAbandonCopy(messages);
 
   const run = async (action: "retry" | "abandon") => {
-    if (!allowed || busy) return;
+    if (!allowed || inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     const result = await resolve({
       environmentId,
-      input: { captainId: captain.id, primaryThreadId: recovery.primaryThreadId, action },
+      input: { captainId: recovery.captainId, primaryThreadId: recovery.primaryThreadId, action },
     });
+    inFlight.current = false;
     setBusy(false);
     setConfirming(false);
     if (result._tag === "Failure") {
@@ -130,20 +135,17 @@ function HandoffRecoveryActions({
  * Servers without durable handoffs send no recoveries, so nothing renders for them.
  */
 export function useCaptainHandoffRecoveryBannerItem(input: {
-  captain: Captain | undefined;
-  environmentId: EnvironmentId;
+  threadRef: ScopedThreadRef | null;
   onOpenThread: (threadId: ThreadId) => void;
 }): ComposerBannerStackItem | null {
   const messages = useMessages();
-  const { captain, environmentId } = input;
-  const query = useCaptains(captain === undefined ? null : environmentId);
-  const recovery =
-    captain === undefined ? undefined : captainUnresolvedHandoff(query.data, captain);
-  if (captain === undefined || recovery === undefined || captain.archivedAt !== null) return null;
+  const { threadRef } = input;
+  const recovery = useCaptainHandoffOfThread(threadRef);
+  if (threadRef === null || recovery === undefined) return null;
   const copy = captainHandoffRecoveryCopy(recovery, messages);
   const failed = recovery.state === "failed";
   return {
-    id: `captain-handoff:${recovery.primaryThreadId}`,
+    id: `captain-handoff:${threadRef.environmentId}:${recovery.primaryThreadId}`,
     variant: failed ? "warning" : "info",
     icon: failed ? <AlertTriangleIcon aria-hidden /> : <HourglassIcon aria-hidden />,
     title: <span role="status">{copy.title}</span>,
@@ -151,9 +153,8 @@ export function useCaptainHandoffRecoveryBannerItem(input: {
     ...(failed && recovery.failureMessage ? { descriptionDetails: recovery.failureMessage } : {}),
     actions: (
       <HandoffRecoveryActions
-        captain={captain}
         recovery={recovery}
-        environmentId={environmentId}
+        environmentId={threadRef.environmentId}
         onOpenThread={input.onOpenThread}
       />
     ),

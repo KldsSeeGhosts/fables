@@ -20,6 +20,7 @@ import {
   captainConversationKeys,
   captainDelegatedLocalTasks,
   captainDocument,
+  captainHandoffForThread,
   captainHandoffRecovery,
   captainHandoffRecoveryCopy,
   captainUnresolvedHandoff,
@@ -81,10 +82,20 @@ const earlierAt = "2026-11-24T08:00:00.000Z";
 const laterAt = "2026-11-24T09:00:00.000Z";
 const maria = {
   id: CaptainId.make("maria"),
+  name: "Maria",
+  role: "",
+  instructions: "",
+  avatar: { preset: "circle", color: "blue" },
+  scopedProjectIds: [],
+  reportPolicy: "react",
+  coordinatorOnly: false,
+  kind: "duet",
   primaryThreadId: ThreadId.make("captain:maria:1"),
   earlierThreadIds: [ThreadId.make("captain:maria:0")],
+  createdAt: earlierAt,
+  updatedAt: laterAt,
   archivedAt: null,
-} satisfies Pick<Captain, "id" | "primaryThreadId" | "earlierThreadIds" | "archivedAt">;
+} satisfies Captain;
 
 it("chooses the useful fleet Chorus projection and hides stored Chorus rows", () => {
   const homeThreadId = ThreadId.make("captain:chorus:0");
@@ -463,9 +474,20 @@ it("shows only the unresolved handoff of a Captain's current conversation", () =
   } as const;
   const snapshotWith = (
     ...handoffRecoveries: NonNullable<CaptainSnapshot["handoffRecoveries"]>
-  ): CaptainSnapshot => ({ captains: [], documents: [], memories: [], handoffRecoveries });
+  ): CaptainSnapshot => ({ captains: [maria], documents: [], memories: [], handoffRecoveries });
   const pending = { ...base, state: "pending" } as const;
   expect(captainUnresolvedHandoff(snapshotWith(pending), maria)).toBe(pending);
+  const failed = { ...base, state: "failed" } as const;
+  const snapshot = snapshotWith({ ...failed, captainId: CaptainId.make("other") }, failed);
+  expect(captainHandoffForThread(snapshot, maria.primaryThreadId)).toBe(failed);
+  expect(captainHandoffForThread(snapshot, maria.earlierThreadIds[0]!)).toBeUndefined();
+  expect(captainHandoffForThread(snapshot, ThreadId.make("solo"))).toBeUndefined();
+  expect(
+    captainHandoffForThread(
+      { ...snapshot, captains: [{ ...maria, archivedAt: laterAt }] },
+      maria.primaryThreadId,
+    ),
+  ).toBeUndefined();
   for (const state of ["recovered", "abandoned"] as const) {
     expect(captainUnresolvedHandoff(snapshotWith({ ...base, state }), maria)).toBeUndefined();
   }

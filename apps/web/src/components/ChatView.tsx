@@ -3054,8 +3054,7 @@ export default function ChatView(props: ChatViewProps) {
   const focusComposerAtEnd = () => composerRef.current?.focusAtEnd();
   const focusComposerAtEndStable = useStableCallback(focusComposerAtEnd);
   const captainHandoffBanner = useCaptainHandoffRecoveryBannerItem({
-    captain,
-    environmentId,
+    threadRef: routeThreadDetailRef,
     onOpenThread: (threadId) => void onOpenRelatedThreadStable(threadId),
   });
   const composerBannerItems = (() => {

@@ -43,6 +43,11 @@ export const captainUnresolvedHandoff = (
       (recovery.state === "pending" || recovery.state === "failed"),
   );
 
+export function captainHandoffForThread(snapshot: CaptainSnapshot | null, threadId: ThreadId) {
+  const captain = captainForThread(snapshot, threadId);
+  return captain?.archivedAt === null ? captainUnresolvedHandoff(snapshot, captain) : undefined;
+}
+
 export function captainHandoffRecoveryCopy(
   recovery: Pick<CaptainHandoffRecovery, "state" | "failureCode">,
   resolve: MFunctionType = mFallback,
