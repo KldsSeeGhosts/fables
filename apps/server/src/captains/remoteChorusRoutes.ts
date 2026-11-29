@@ -185,7 +185,10 @@ export const send = Effect.fn("RemoteChorusRoutes.send")(function* (
 
   const latest = yield* Effect.uninterruptibleMask((restore) =>
     Effect.gen(function* () {
-      const attempts = yield* store.claimChorusDeliveryAttempt(intent.requestId);
+      const attempts = yield* store.claimChorusDeliveryAttempt(
+        intent.requestId,
+        input.requestId !== undefined || input.clientRequestId !== undefined,
+      );
       if (attempts !== undefined) {
         const delivery = yield* restore(
           peer
@@ -237,7 +240,7 @@ export const status = Effect.fn("RemoteChorusRoutes.status")(function* (
   const store = yield* CaptainStore.CaptainStore;
   yield* store.maintainChorusDeliveries().pipe(Effect.mapError(storeFailure));
   const intents = yield* store
-    .findChorusDeliveryIntents(captainId, scope.environmentId, requestId)
+    .findChorusDeliveryIntents(captainId, requestId)
     .pipe(Effect.mapError(storeFailure));
   if (requestId === undefined)
     return { routes: intents.map((intent) => deliveryResult(scope, intent)) };
@@ -250,6 +253,8 @@ export const status = Effect.fn("RemoteChorusRoutes.status")(function* (
   }
   if (
     peer === undefined ||
+    // The background receipt reader retains the original sender identity after a restore.
+    intent.sourceEnvironmentId !== scope.environmentId ||
     intent.terminal === 1 ||
     intent.failureState !== null ||
     intent.attempts === 0

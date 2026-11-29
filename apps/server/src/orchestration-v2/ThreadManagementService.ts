@@ -472,6 +472,7 @@ export interface ThreadManagementServiceShape {
       "location" | "projectId" | "unsettledOnly" | "worktreePath" | "threadIds"
     >,
   ) => Effect.Effect<OrchestrationV2ThreadShellSnapshot, Orchestrator.OrchestratorV2Error>;
+  readonly listWorkspaceOccupants: Orchestrator.OrchestratorV2["Service"]["listWorkspaceOccupants"];
   readonly listActiveSubagentThreadIds: Orchestrator.OrchestratorV2["Service"]["listActiveSubagentThreadIds"];
   readonly countThreads: Orchestrator.OrchestratorV2["Service"]["countThreads"];
   readonly countArchivedThreadMessages: Orchestrator.OrchestratorV2["Service"]["countArchivedThreadMessages"];
@@ -1990,6 +1991,7 @@ const make = Effect.gen(function* () {
     getProjectThreadRecords,
     getAgentAwarenessSnapshot: orchestrator.getAgentAwarenessSnapshot,
     getShellSnapshot: orchestrator.getShellSnapshot,
+    listWorkspaceOccupants: orchestrator.listWorkspaceOccupants,
     listActiveSubagentThreadIds: orchestrator.listActiveSubagentThreadIds,
     countThreads: orchestrator.countThreads,
     countArchivedThreadMessages: orchestrator.countArchivedThreadMessages,

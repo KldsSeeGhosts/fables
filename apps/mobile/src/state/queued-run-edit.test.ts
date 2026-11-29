@@ -50,8 +50,11 @@ vi.mock("expo-file-system", () => ({
   },
   File: class {
     exists = false;
+    name = "drafts.json";
+    parentDirectory = { list: () => [] };
     create() {}
     write() {}
+    copySync() {}
     moveSync() {}
   },
   Paths: { document: { uri: "file:///documents" } },

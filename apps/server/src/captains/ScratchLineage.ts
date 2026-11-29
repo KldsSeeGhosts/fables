@@ -530,11 +530,14 @@ const make = Effect.gen(function* () {
 
   const refresh = Effect.fn("ScratchLineage.refresh")(
     function* () {
-      const since = DateTime.formatIso(DateTime.subtract(yield* DateTime.now, { minutes: 15 }));
+      const now = yield* DateTime.now;
+      const since = DateTime.formatIso(DateTime.subtract(now, { minutes: 15 }));
+      const slowCheckBefore = DateTime.formatIso(DateTime.subtract(now, { minutes: 1 }));
       const threads = Array.from(watching.keys());
       const rows = yield* sql<Outgoing>`${outgoing}
       WHERE attempts > 0 AND refused = 0
-        AND ((receipt_json IS NULL AND first_attempt_at >= ${since})
+        AND ((receipt_json IS NULL AND (first_attempt_at >= ${since}
+            OR checked_at IS NULL OR checked_at <= ${slowCheckBefore}))
           OR ${threads.length === 0 ? sql`0` : sql.in("source_thread_id", threads)})
       ORDER BY checked_at LIMIT 16
     `;

@@ -2,6 +2,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 
 import {
   GitManagerError,
@@ -33,12 +34,15 @@ import { trimAsciiWhitespace } from "@t3tools/contracts";
 import * as GitManager from "./GitManager.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
-import { withWorkspaceLease } from "../workspace/workspaceLease.ts";
+import { canonicalizeHostPath, withWorkspaceLease } from "../workspace/workspaceLease.ts";
 
 export class GitWorkflowService extends Context.Service<
   GitWorkflowService,
   {
-    readonly repositoryRoot: (cwd: string) => Effect.Effect<string | null, GitManagerServiceError>;
+    readonly repositoryRoot: (
+      cwd: string,
+      options?: { readonly bypassCache?: boolean; readonly strictWorkTreeProbe?: boolean },
+    ) => Effect.Effect<string | null, GitManagerServiceError>;
     readonly hasCommit: (input: {
       readonly cwd: string;
       readonly refName: string;
@@ -197,19 +201,20 @@ export const make = Effect.gen(function* () {
   const git = yield* GitVcsDriver.GitVcsDriver;
   const gitManager = yield* GitManager.GitManager;
   const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
 
   // Nested projects and path aliases must share the checkout's branch-mutation lease.
   const withCheckoutLease = <A, E, R>(rootPath: string, effect: Effect.Effect<A, E, R>) =>
-    fileSystem.realPath(rootPath).pipe(
-      Effect.orElseSucceed(() => rootPath),
+    canonicalizeHostPath(fileSystem, path, rootPath).pipe(
       Effect.flatMap((cwd) => withWorkspaceLease(cwd, effect)),
     );
 
   const ensureGit = Effect.fn("GitWorkflowService.ensureGit")(function* (
     operation: string,
     cwd: string,
+    options?: { readonly bypassCache?: boolean },
   ) {
-    const handle = yield* registry.resolve({ cwd }).pipe(
+    const handle = yield* registry.resolve({ cwd }, options).pipe(
       Effect.mapError(
         (cause) =>
           new GitManagerError({
@@ -226,8 +231,9 @@ export const make = Effect.gen(function* () {
   const ensureGitCommand = Effect.fn("GitWorkflowService.ensureGitCommand")(function* (
     operation: string,
     cwd: string,
+    options?: { readonly bypassCache?: boolean },
   ) {
-    const handle = yield* registry.resolve({ cwd }).pipe(
+    const handle = yield* registry.resolve({ cwd }, options).pipe(
       Effect.mapError(
         (cause) =>
           new GitCommandError({
@@ -292,8 +298,8 @@ export const make = Effect.gen(function* () {
       ensureGit(operation, input.cwd).pipe(Effect.andThen(run(input)));
 
   return GitWorkflowService.of({
-    repositoryRoot: Effect.fn("GitWorkflowService.repositoryRoot")(function (cwd) {
-      return registry.detect({ cwd }).pipe(
+    repositoryRoot: Effect.fn("GitWorkflowService.repositoryRoot")(function (cwd, options) {
+      return registry.detect({ cwd }, options).pipe(
         Effect.map((handle) => (handle?.kind === "git" ? handle.repository.rootPath : null)),
         Effect.mapError(
           (cause) =>
@@ -441,7 +447,9 @@ export const make = Effect.gen(function* () {
     ),
     preparePullRequestThread: Effect.fn("GitWorkflowService.preparePullRequestThread")(
       function (input) {
-        return ensureGit("GitWorkflowService.preparePullRequestThread", input.cwd).pipe(
+        return ensureGit("GitWorkflowService.preparePullRequestThread", input.cwd, {
+          bypassCache: input.mode === "local",
+        }).pipe(
           Effect.flatMap((handle) =>
             input.mode === "local"
               ? withCheckoutLease(
@@ -536,7 +544,9 @@ export const make = Effect.gen(function* () {
       );
     }),
     createRef: Effect.fn("GitWorkflowService.createRef")(function (input) {
-      return ensureGitCommand("GitWorkflowService.createRef", input.cwd).pipe(
+      return ensureGitCommand("GitWorkflowService.createRef", input.cwd, {
+        bypassCache: input.switchRef === true,
+      }).pipe(
         Effect.flatMap((handle) =>
           input.switchRef
             ? withCheckoutLease(handle.repository.rootPath, git.createRef(input))
@@ -545,7 +555,9 @@ export const make = Effect.gen(function* () {
       );
     }),
     switchRef: Effect.fn("GitWorkflowService.switchRef")(function (input) {
-      return ensureGitCommand("GitWorkflowService.switchRef", input.cwd).pipe(
+      return ensureGitCommand("GitWorkflowService.switchRef", input.cwd, {
+        bypassCache: true,
+      }).pipe(
         Effect.flatMap((handle) =>
           withCheckoutLease(handle.repository.rootPath, Effect.scoped(git.switchRef(input))),
         ),

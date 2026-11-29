@@ -1,4 +1,10 @@
 import {
+  forgetActiveWorkspaces,
+  recordActiveWorkspace,
+} from "../workspace/activeWorkspaceBindings.ts";
+import type { WorkspaceIdentity } from "../workspace/workspaceIdentity.ts";
+import { isActiveRun } from "./CommandPolicy.ts";
+import {
   CommandId,
   type OrchestrationV2Run,
   OrchestrationV2DomainEvent,
@@ -149,6 +155,8 @@ export interface EventSinkV2Shape {
       readonly requestId: OrchestrationV2TurnItem["id"];
       readonly resultId: OrchestrationV2TurnItem["id"];
     };
+    /** The provider's cwd, published with the committed transition to running. */
+    readonly workspace?: WorkspaceIdentity;
     readonly events: ReadonlyArray<OrchestrationV2DomainEvent>;
     readonly effects?: ReadonlyArray<EffectOutbox.PendingOrchestrationEffectV2>;
   }) => Effect.Effect<
@@ -302,6 +310,11 @@ const layerBase: Layer.Layer<
     const publishLiveEvents =
       /* This helper runs for individual orchestration events; the enclosing operation owns the span. */
       Effect.fnUntraced(function* (events: ReadonlyArray<OrchestrationV2StoredEvent>) {
+        for (const { event } of events) {
+          if (event.type === "run.updated" && !isActiveRun(event.payload)) {
+            forgetActiveWorkspaces(projectionStore, event.payload.id);
+          }
+        }
         yield* PubSub.publishAll(liveEvents, events);
         for (const [type, pubsub] of liveEventsByType) {
           yield* PubSub.publishAll(
@@ -619,6 +632,9 @@ const layerBase: Layer.Layer<
           (result) =>
             Effect.gen(function* () {
               if (!result.committed) return;
+              if (input.workspace !== undefined) {
+                recordActiveWorkspace(projectionStore, input.runId, input.workspace);
+              }
               if (input.effects !== undefined && input.effects.length > 0) {
                 yield* effectOutbox.notifyAvailable(input.effects.length);
               }

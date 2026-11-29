@@ -11,7 +11,7 @@ import {
 } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 const SCRATCH_ROOT = "/home/user/.t3/scratch";
 
@@ -195,12 +195,21 @@ function setup(input: {
   };
 }
 
-const machines = (["This Mac", "Server"] as const).map((label, index) => ({
+const longHostName = "persistent-builder-with-a-very-long-hostname.internal.example.com";
+const machines = (["This Mac", longHostName] as const).map((label, index) => ({
   environmentId: EnvironmentId.make(index === 0 ? "environment" : "other"),
   projectId: ProjectId.make("project"),
   label,
   isPrimary: index === 0,
   machine: "server" as const,
+  ...(index === 0
+    ? {}
+    : {
+        lifetimeDescriptor: {
+          executionLifetime: "boot-service" as const,
+          platform: { os: "linux" as const, arch: "arm64" as const },
+        },
+      }),
 }));
 
 function Panel({
@@ -357,8 +366,16 @@ it("offers only machines where no worktree can come from and several machines ex
   await using _screen = await render(
     <Panel fixture={fixture} draftEnvMode="worktree" onMachines />,
   );
-  await page.getByRole("button", { name: /^Run on:/ }).click();
+  const trigger = page.getByRole("button", { name: /^Run on:/ });
+  (trigger.element() as HTMLElement).focus();
+  await userEvent.keyboard("{ArrowDown}{ArrowDown}");
   await expect.element(page.getByText("Run on")).toBeVisible();
+  const host = page.getByRole("menuitemradio", {
+    name: /persistent-builder.*Runs as a service on Linux arm64/,
+  });
+  await expect.element(host).toHaveFocus();
+  const label = host.getByText(longHostName, { exact: true }).element();
+  expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
   await expect.element(page.getByText("New worktree")).not.toBeInTheDocument();
 });
 

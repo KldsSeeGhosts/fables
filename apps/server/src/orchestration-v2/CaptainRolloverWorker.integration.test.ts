@@ -1336,6 +1336,21 @@ it.effect(
         return accepted;
       }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(sender, forwarding)));
 
+      const restoredScope = { ...scope, environmentId: EnvironmentId.make("restored-chorus") };
+      yield* Effect.gen(function* () {
+        for (const retry of [
+          { ...request, requestId },
+          { ...request, clientRequestId: "new-key-after-restore" },
+          request,
+        ]) {
+          const failure = yield* Effect.flip(
+            RemoteChorusRoutes.send(restoredScope, source, environmentId, retry),
+          );
+          assert.equal(failure.code, "invalid_request");
+        }
+        assert.equal(deliveryCalls, 1);
+      }).pipe(Effect.provide(Layer.mergeAll(sender, forwarding), { local: true }));
+
       const peer = Layer.mock(PeerMcpClient.PeerMcpClient)({
         call: (input) =>
           Effect.gen(function* () {
@@ -1399,13 +1414,36 @@ it.effect(
       }).pipe(Effect.provide(reopened, { local: true }));
 
       linkSession = "replacement-link";
+      yield* TestClock.adjust("16 minutes");
       yield* Effect.gen(function* () {
         const store = yield* CaptainStore.CaptainStore;
-        yield* RemoteChorusRoutes.refresh();
+        const retry = yield* RemoteChorusRoutes.send(
+          {
+            ...scope,
+            thread: { ...scope.thread, threadId: rolledSource.primaryThreadId },
+          },
+          rolledSource,
+          environmentId,
+          { ...request, requestId },
+        );
+        assert.include(retry, { requestId, messageId: receipt.messageId, runId: receipt.runId });
+        assert.equal(deliveryCalls, 2);
         const recovered = yield* store.readChorusDeliveryIntent(requestId);
         assert.equal(recovered.messageId, receipt.messageId);
         assert.equal(recovered.status, receipt.status);
         assert.isNotNull(recovered.lastConfirmedAt);
+        const { routes } = yield* RemoteChorusRoutes.status(
+          restoredScope,
+          rolledSource.id,
+          requestId,
+          yield* PeerForwarding.PeerForwarding,
+        );
+        assert.include(routes[0], {
+          requestId,
+          messageId: receipt.messageId,
+          runId: receipt.runId,
+        });
+        assert.equal(deliveryCalls, 2);
       }).pipe(Effect.provide(reopened, { local: true }));
 
       yield* Effect.gen(function* () {
@@ -1523,7 +1561,7 @@ it.effect(
           environmentId,
           request,
         );
-        assert.equal(deliveryCalls, 2);
+        assert.equal(deliveryCalls, 3);
         assert.equal(fresh.deliveryState, "accepted");
         assert.notEqual(fresh.requestId, requestId);
         if (!("messageId" in fresh)) return yield* Effect.die("Expected a fresh delivery receipt");
@@ -1556,6 +1594,15 @@ it.effect(
           (yield* store.listChorusDeliveriesToCheck(32)).map((route) => route.requestId),
           [fresh.requestId],
         );
+        const callsBeforeRestore = deliveryCalls;
+        const deliberate = yield* RemoteChorusRoutes.send(
+          { ...restoredScope, thread: rolledScope.thread },
+          rolledSource,
+          environmentId,
+          { ...request, clientRequestId: "deliberate-after-restore" },
+        );
+        assert.equal(deliveryCalls, callsBeforeRestore + 1);
+        assert.notEqual(deliberate.requestId, fresh.requestId);
       }).pipe(Effect.provide(reopened, { local: true }));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

@@ -58,6 +58,7 @@ import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProjectConfig from "../vcs/VcsProjectConfig.ts";
 import * as GitWorkflowService from "./GitWorkflowService.ts";
+import { withCheckoutMutationGuard } from "./sharedCheckoutGuard.ts";
 import type {
   SourceControlProvider,
   SourceControlRefSelector,
@@ -65,6 +66,7 @@ import type {
 import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
 import * as ServerConfig from "../config.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
+import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
@@ -6636,6 +6638,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
     reportedHead: (pullHead: string) => string | undefined = (pullHead) => pullHead,
     syncCheckoutWithPullHead = true,
     gitSpawnGate?: NonNullable<Parameters<typeof makeManager>[0]>["gitSpawnGate"],
+    prPath = "pr.txt",
   ) {
     const repoDir = yield* makeTempDir("t3code-git-manager-");
     yield* initRepo(repoDir);
@@ -6643,11 +6646,13 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
     yield* runGit(repoDir, ["remote", "add", "origin", remoteDir]);
     yield* runGit(repoDir, ["push", "-u", "origin", "main"]);
     yield* runGit(repoDir, ["checkout", "-b", "feature/pr-safe"]);
-    NodeFS.writeFileSync(NodePath.join(repoDir, "pr.txt"), "first\n");
-    yield* runGit(repoDir, ["add", "pr.txt"]);
+    const prFile = NodePath.join(repoDir, prPath);
+    yield* makeDirectory(NodePath.dirname(prFile));
+    NodeFS.writeFileSync(prFile, "first\n");
+    yield* runGit(repoDir, ["add", prPath]);
     yield* runGit(repoDir, ["commit", "-m", "PR first"]);
     const firstCommit = (yield* runGit(repoDir, ["rev-parse", "HEAD"])).stdout.trim();
-    NodeFS.writeFileSync(NodePath.join(repoDir, "pr.txt"), "second\n");
+    NodeFS.writeFileSync(prFile, "second\n");
     yield* runGit(repoDir, ["commit", "-am", "PR second"]);
     const pullHead = (yield* runGit(repoDir, ["rev-parse", "HEAD"])).stdout.trim();
     yield* runGit(repoDir, ["push", "origin", "HEAD:refs/pull/91/head"]);
@@ -6670,6 +6675,89 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
     });
     return { repoDir, manager, providerCalls, firstCommit, pullHead };
   });
+
+  it.effect.each(["create-and-switch", "prepare-local-pr"] as const)(
+    "preserves refs, HEAD and worktree files when an explicit nested worktree blocks %s",
+    (operation) =>
+      Effect.gen(function* () {
+        const newPath = "packages/app/from-pr.txt";
+        const { repoDir, manager, providerCalls, pullHead } = yield* setUpLocalCheckoutPullRequest(
+          undefined,
+          true,
+          undefined,
+          newPath,
+        );
+        yield* runGit(repoDir, ["checkout", "main"]);
+        const nestedDir = NodePath.join(repoDir, "packages", "app");
+        yield* makeDirectory(nestedDir);
+        yield* initRepo(nestedDir);
+        const fileSystem = yield* FileSystem.FileSystem;
+        const prFile = NodePath.join(repoDir, newPath);
+        const readState = Effect.gen(function* () {
+          return {
+            head: (yield* runGit(repoDir, ["rev-parse", "HEAD"])).stdout,
+            branch: (yield* runGit(repoDir, ["branch", "--show-current"])).stdout,
+            refs: (yield* runGit(repoDir, ["show-ref"])).stdout,
+            outerTracked: yield* fileSystem.readFileString(NodePath.join(repoDir, "README.md")),
+            innerTracked: yield* fileSystem.readFileString(NodePath.join(nestedDir, "README.md")),
+            introducedPathExists: yield* fileSystem.exists(prFile),
+          };
+        });
+        const before = yield* readState;
+        expect(before.introducedPathExists).toBe(false);
+
+        const workflow = yield* GitWorkflowService.make.pipe(
+          Effect.provideService(GitManager.GitManager, manager),
+          Effect.provide(
+            VcsDriverRegistry.layer.pipe(
+              Layer.provide(VcsProjectConfig.layer),
+              Layer.provide(VcsProcess.layer),
+            ),
+          ),
+        );
+        const occupant = {
+          id: ThreadId.make("thread:busy-worktree"),
+          projectId: ProjectId.make("project:busy-worktree"),
+          title: "busy nested worktree",
+          workspacePath: nestedDir,
+          activityRunStatus: "running",
+        } as const;
+        let workspacePath = nestedDir;
+        const guardServices = Layer.mergeAll(
+          Layer.succeed(GitWorkflowService.GitWorkflowService, workflow),
+          Layer.mock(ThreadManagementService.ThreadManagementService)({
+            listWorkspaceOccupants: () => Effect.sync(() => [{ ...occupant, workspacePath }]),
+          }),
+        );
+        const mutate = (checkoutCwd: string) =>
+          operation === "create-and-switch"
+            ? workflow
+                .createRef({ cwd: checkoutCwd, refName: "same-tree", switchRef: true })
+                .pipe(Effect.asVoid)
+            : workflow
+                .preparePullRequestThread({ cwd: checkoutCwd, reference: "91", mode: "local" })
+                .pipe(Effect.asVoid);
+        const guarded = withCheckoutMutationGuard(operation, repoDir, mutate).pipe(
+          Effect.provide(guardServices),
+        );
+        const blocked = yield* guarded.pipe(Effect.flip);
+        expect(blocked.message).toContain("busy nested worktree");
+        expect(yield* readState).toEqual(before);
+        expect(providerCalls).toEqual([]);
+
+        workspacePath = yield* makeTempDir("t3-disjoint-active-workspace-");
+        yield* initRepo(workspacePath);
+        yield* guarded;
+        if (operation === "create-and-switch") {
+          expect((yield* runGit(repoDir, ["branch", "--show-current"])).stdout.trim()).toBe(
+            "same-tree",
+          );
+        } else {
+          expect((yield* runGit(repoDir, ["rev-parse", "HEAD"])).stdout.trim()).toBe(pullHead);
+          expect(yield* fileSystem.readFileString(prFile)).toBe("second\n");
+        }
+      }),
+  );
 
   it.effect.each(["switch", "create-and-switch", "feature-branch", "commit"] as const)(
     "local PR checkout excludes a concurrent %s from a nested project with an alternate root",

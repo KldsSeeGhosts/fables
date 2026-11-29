@@ -1,4 +1,5 @@
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
+import { environmentLifetimeCopy } from "@t3tools/client-runtime/environment-lifetime";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
@@ -74,12 +75,20 @@ function EnvironmentPickerRow(props: {
   const status =
     diagnosis?.headline ??
     (connection ? environmentStatusText({ ...connection, error: null }, messages) : gt("Offline"));
+  const lifetime = environmentLifetimeCopy(
+    presentation?.serverConfig?.environment ?? null,
+    messages,
+  );
   return (
     <View className={cn("bg-grouped-card", !props.isLast && "border-b border-border-subtle")}>
       <View className="flex-row items-center">
         <Pressable
           accessibilityRole="radio"
-          accessibilityLabel={`${props.title}, ${status}`}
+          accessibilityLabel={
+            lifetime === null
+              ? `${props.title}, ${status}`
+              : `${props.title}, ${status}, ${lifetime.description}`
+          }
           accessibilityState={{ checked: props.selected }}
           disabled={props.disabled}
           onPress={props.onPress}
@@ -97,7 +106,9 @@ function EnvironmentPickerRow(props: {
             <View className="flex-row items-center gap-1.5">
               <ConnectionStatusDot state={connection?.phase ?? "offline"} pulse={false} size={6} />
               <Text className="shrink text-xs text-foreground-muted" numberOfLines={2}>
-                {status}
+                {lifetime === null
+                  ? status
+                  : gt("{status} · {lifetime}", { status, lifetime: lifetime.label })}
               </Text>
             </View>
           </View>
@@ -125,6 +136,9 @@ function EnvironmentPickerRow(props: {
       </View>
       {expanded ? (
         <View className="gap-3 px-4 pb-4">
+          {lifetime !== null ? (
+            <Text className="text-sm text-foreground-muted">{lifetime.description}</Text>
+          ) : null}
           {diagnosis ? (
             <ConnectionDiagnosisDetails hostLabel={props.title} diagnosis={diagnosis} />
           ) : (

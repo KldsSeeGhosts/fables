@@ -184,12 +184,14 @@ export interface RemoteChorusRouteUpdate {
 
 const chorusConfirmationWindow = { minutes: 15 } as const;
 const chorusTrackingWindow = { hours: 24 } as const;
+const chorusSlowCheckInterval = { minutes: 1 } as const;
 const chorusReceiptRetention = { days: 30 } as const;
 
 type ChorusDeliveryFailureState = "blocked" | "rejected";
 
 export interface ChorusDeliveryIntent {
   readonly requestId: string;
+  readonly sourceEnvironmentId: EnvironmentId;
   readonly environmentId: EnvironmentId;
   readonly duetId: CaptainId;
   readonly fingerprint: string;
@@ -233,6 +235,7 @@ const make = Effect.gen(function* () {
   const transact = sql.withTransaction;
   const chorusDeliveryFields = sql`
     intent.request_id AS requestId, intent.environment_id AS environmentId, intent.duet_id AS duetId,
+    intent.source_environment_id AS sourceEnvironmentId,
     intent.fingerprint, intent.sent_at AS sentAt, intent.attempts,
     intent.tracking_expired AS trackingExpired, intent.failure_state AS failureState,
     intent.failure_code AS failureCode, intent.failure_message AS failureMessage,
@@ -525,13 +528,10 @@ const make = Effect.gen(function* () {
   const maintainChorusDeliveries = Effect.fn("CaptainStore.maintainChorusDeliveries")(
     function* () {
       const now = yield* DateTime.now;
-      const pendingBefore = DateTime.formatIso(DateTime.subtract(now, chorusConfirmationWindow));
-      const acceptedBefore = DateTime.formatIso(DateTime.subtract(now, chorusTrackingWindow));
       const settledBefore = DateTime.formatIso(DateTime.subtract(now, chorusReceiptRetention));
       yield* sql`
-        UPDATE chorus_delivery_intents SET tracking_expired = 1, revision = revision + 1
-        WHERE settled_at IS NULL AND tracking_expired = 0
-          AND (sent_at <= ${acceptedBefore} OR (message_id IS NULL AND sent_at <= ${pendingBefore}))
+        UPDATE chorus_delivery_intents SET tracking_expired = 0, revision = revision + 1
+        WHERE settled_at IS NULL AND tracking_expired = 1
       `;
       yield* sql`DELETE FROM chorus_delivery_intents WHERE settled_at <= ${settledBefore}`;
     },
@@ -558,8 +558,8 @@ const make = Effect.gen(function* () {
           message: "The Chorus conversation changed before the route could be saved.",
         });
       }
-      const [existing] = yield* sql<ChorusDeliveryIntent & { sourceEnvironmentId: EnvironmentId }>`
-        SELECT ${chorusDeliveryFields}, intent.source_environment_id AS sourceEnvironmentId
+      const [existing] = yield* sql<ChorusDeliveryIntent>`
+        SELECT ${chorusDeliveryFields}
         FROM chorus_delivery_intents AS intent
         WHERE intent.source_captain_id = ${input.sourceCaptainId}
           AND (intent.request_id = ${input.retryRequestId ?? input.clientRequestId ?? null}
@@ -571,7 +571,8 @@ const make = Effect.gen(function* () {
         if (existing.sourceEnvironmentId !== input.sourceEnvironmentId) {
           return yield* new CaptainError({
             code: "conflict",
-            message: "This route belongs to a different sending environment.",
+            message:
+              "This route belongs to a different sending environment. Check its receipt with duet_route_status.",
           });
         }
         if (existing.fingerprint !== input.fingerprint) {
@@ -591,13 +592,20 @@ const make = Effect.gen(function* () {
       const [matching] = yield* sql<ChorusDeliveryIntent>`
         SELECT ${chorusDeliveryFields} FROM chorus_delivery_intents AS intent
         WHERE intent.source_captain_id = ${input.sourceCaptainId}
-          AND intent.source_environment_id = ${input.sourceEnvironmentId}
           AND intent.fingerprint = ${input.fingerprint} AND intent.settled_at IS NULL
           AND (${input.retryKey} IS NULL OR intent.message_id IS NULL)
-        ORDER BY intent.message_id IS NULL DESC, intent.sent_at DESC, intent.request_id
+        ORDER BY intent.source_environment_id <> ${input.sourceEnvironmentId} DESC,
+          intent.message_id IS NULL DESC, intent.sent_at DESC, intent.request_id
         LIMIT 1
       `;
       if (matching !== undefined) {
+        // A restore gets a new receipt namespace. Resending here could dispatch the same work twice.
+        if (matching.sourceEnvironmentId !== input.sourceEnvironmentId) {
+          return yield* new CaptainError({
+            code: "conflict",
+            message: `An identical route from the previous environment is still open. Check requestId ${matching.requestId} with duet_route_status.`,
+          });
+        }
         if (input.retryKey !== null) {
           return yield* new CaptainError({
             code: "conflict",
@@ -621,15 +629,16 @@ const make = Effect.gen(function* () {
   );
 
   const claimChorusDeliveryAttempt = Effect.fn("CaptainStore.claimChorusDeliveryAttempt")(
-    function* (requestId: string) {
+    function* (requestId: string, explicitRetry: boolean) {
       const now = yield* DateTime.now;
+      const recent = DateTime.formatIso(DateTime.subtract(now, chorusConfirmationWindow));
       const [claim] = yield* sql<{ readonly attempts: number }>`
         UPDATE chorus_delivery_intents SET attempts = attempts + 1,
           attempt_lease_until = ${DateTime.formatIso(DateTime.add(now, { seconds: 10 }))},
           revision = revision + (attempts = 0)
         WHERE request_id = ${requestId} AND settled_at IS NULL AND message_id IS NULL
           AND tracking_expired = 0 AND attempt_lease_until <= ${DateTime.formatIso(now)}
-          AND sent_at > ${DateTime.formatIso(DateTime.subtract(now, chorusConfirmationWindow))}
+          AND (attempts = 0 OR ${explicitRetry ? 1 : 0} = 1 OR sent_at > ${recent})
         RETURNING attempts
       `;
       return claim?.attempts;
@@ -660,11 +669,10 @@ const make = Effect.gen(function* () {
   );
 
   const findChorusDeliveryIntents = Effect.fn("CaptainStore.findChorusDeliveryIntents")(
-    function* (sourceCaptainId: CaptainId, sourceEnvironmentId: EnvironmentId, requestId?: string) {
+    function* (sourceCaptainId: CaptainId, requestId?: string) {
       return yield* sql<ChorusDeliveryIntent>`
         SELECT ${chorusDeliveryFields} FROM chorus_delivery_intents AS intent
         WHERE intent.source_captain_id = ${sourceCaptainId}
-          AND intent.source_environment_id = ${sourceEnvironmentId}
           AND ${
             requestId === undefined
               ? sql`intent.settled_at IS NULL AND intent.message_id IS NULL`
@@ -678,6 +686,15 @@ const make = Effect.gen(function* () {
 
   const listChorusDeliveriesToCheck = Effect.fn("CaptainStore.listChorusDeliveriesToCheck")(
     function* (limit: number) {
+      const now = yield* DateTime.now;
+      const confirmationFrequentBefore = DateTime.formatIso(
+        DateTime.subtract(now, chorusConfirmationWindow),
+      );
+      const trackingFrequentBefore = DateTime.formatIso(
+        DateTime.subtract(now, chorusTrackingWindow),
+      );
+      const slowCheckBefore = DateTime.formatIso(DateTime.subtract(now, chorusSlowCheckInterval));
+      // A restored standby archives its Chorus but still needs to read receipts.
       return yield* sql<{
         readonly requestId: string;
         readonly environmentId: EnvironmentId;
@@ -689,8 +706,11 @@ const make = Effect.gen(function* () {
           intent.source_environment_id AS sourceEnvironmentId,
           source.primary_thread_id AS sourceThreadId, source.name AS sourceName
         FROM chorus_delivery_intents AS intent
-        JOIN captains AS source ON source.id = intent.source_captain_id AND source.archived_at IS NULL
+        JOIN captains AS source ON source.id = intent.source_captain_id
         WHERE intent.settled_at IS NULL AND intent.tracking_expired = 0 AND intent.attempts > 0
+          AND ((intent.message_id IS NULL AND intent.sent_at > ${confirmationFrequentBefore})
+            OR (intent.message_id IS NOT NULL AND intent.sent_at > ${trackingFrequentBefore})
+            OR intent.checked_at <= ${slowCheckBefore})
         ORDER BY intent.checked_at, intent.sent_at LIMIT ${limit}
       `;
     },
@@ -707,15 +727,8 @@ const make = Effect.gen(function* () {
   ) {
     const now = yield* DateTime.now;
     const checkedAt = DateTime.formatIso(now);
-    if (update === null) {
-      yield* sql`
-        UPDATE chorus_delivery_intents SET checked_at = ${checkedAt}, status_unavailable = 1,
-          revision = revision + (status_unavailable = 0 AND message_id IS NOT NULL)
-        WHERE request_id = ${requestId} AND settled_at IS NULL
-      `;
-      return;
-    }
-    yield* sql`
+    if (update !== null) {
+      const [checked] = yield* sql`
       UPDATE chorus_delivery_intents SET
         checked_at = ${checkedAt}, last_confirmed_at = ${checkedAt}, status_unavailable = 0,
         revision = revision + (message_id IS NULL OR status IS NOT ${update.status}
@@ -725,19 +738,28 @@ const make = Effect.gen(function* () {
         run_id = ${update.runId}, status = ${update.status},
         terminal = ${update.terminal ? 1 : 0}, result = ${update.result},
         settled_at = ${update.terminal ? checkedAt : null},
-        tracking_expired = (sent_at <= ${DateTime.formatIso(DateTime.subtract(now, chorusTrackingWindow))}),
         delivery = COALESCE(${acceptance?.delivery ?? null}, delivery),
         duet_name = COALESCE(${acceptance?.duetName ?? null}, duet_name)
       WHERE request_id = ${requestId} AND settled_at IS NULL
         AND (message_id IS NULL OR message_id = ${update.messageId})
         AND (${acceptance === undefined ? 1 : 0} = 1 OR message_id IS NULL)
+      RETURNING request_id
+    `;
+      if (checked !== undefined || acceptance !== undefined) return;
+    }
+    yield* sql`
+      UPDATE chorus_delivery_intents SET checked_at = ${checkedAt}, status_unavailable = 1,
+        revision = revision + (status_unavailable = 0 AND message_id IS NOT NULL)
+      WHERE request_id = ${requestId} AND settled_at IS NULL
     `;
   }, Effect.catch(captainUnavailable));
 
   const pendingRemoteChorusRoutes = Effect.fn("CaptainStore.pendingRemoteChorusRoutes")(function* (
     limit: number,
   ) {
-    const before = DateTime.formatIso(DateTime.subtract(yield* DateTime.now, chorusTrackingWindow));
+    const now = yield* DateTime.now;
+    const before = DateTime.formatIso(DateTime.subtract(now, chorusTrackingWindow));
+    const slowCheckBefore = DateTime.formatIso(DateTime.subtract(now, chorusSlowCheckInterval));
     return yield* sql<{
       readonly environmentId: EnvironmentId;
       readonly messageId: MessageId;
@@ -745,7 +767,9 @@ const make = Effect.gen(function* () {
       SELECT route.environment_id AS environmentId, route.message_id AS messageId
       FROM chorus_remote_routes AS route
       JOIN captains ON captains.id = route.source_captain_id AND captains.archived_at IS NULL
-      WHERE route.terminal = 0 AND route.sent_at > ${before}
+      WHERE route.terminal = 0
+        AND (route.sent_at > ${before}
+          OR route.checked_at <= ${slowCheckBefore})
       ORDER BY route.checked_at, route.sent_at LIMIT ${limit}
     `;
   }, Effect.catch(captainUnavailable));

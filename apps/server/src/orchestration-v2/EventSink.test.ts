@@ -2,6 +2,9 @@ import { assert, it } from "@effect/vitest";
 import {
   CommandId,
   EventId,
+  MessageId,
+  RunAttemptId,
+  type OrchestrationV2Run,
   ProjectId,
   ProviderInstanceId,
   RunId,
@@ -12,6 +15,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
+import { getActiveWorkspaces } from "../workspace/activeWorkspaceBindings.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as EventSink from "./EventSink.ts";
 import * as EventStore from "./EventStore.ts";
@@ -22,6 +26,35 @@ const layer = EventSink.layer.pipe(
   Layer.provide(Sqlite.layerMemory),
 );
 
+function makeThread(threadId: ThreadId, now: DateTime.Utc): OrchestrationV2AppThread {
+  const providerInstanceId = ProviderInstanceId.make("codex");
+  return {
+    id: threadId,
+    projectId: ProjectId.make("project"),
+    title: String(threadId),
+    createdBy: "user",
+    creationSource: "web",
+    providerInstanceId,
+    modelSelection: { instanceId: providerInstanceId, model: "gpt-5" },
+    runtimeMode: "full-access",
+    interactionMode: "default",
+    branch: null,
+    worktreePath: null,
+    activeProviderThreadId: null,
+    lineage: { rootThreadId: threadId, parentThreadId: null, relationshipToParent: null },
+    forkedFrom: null,
+    createdAt: now,
+    updatedAt: now,
+    archivedAt: null,
+    deletedAt: null,
+    settledOverride: null,
+    settledAt: null,
+    snoozedUntil: null,
+    snoozedAt: null,
+    lastVisitedAt: null,
+  };
+}
+
 it.effect("rejects a planned fork whose source was deleted before it committed", () =>
   Effect.gen(function* () {
     const sink = yield* EventSink.EventSinkV2;
@@ -29,32 +62,7 @@ it.effect("rejects a planned fork whose source was deleted before it committed",
     const now = yield* DateTime.now;
     const sourceId = ThreadId.make("fork-source");
     const targetId = ThreadId.make("fork-target");
-    const providerInstanceId = ProviderInstanceId.make("codex");
-    const source: OrchestrationV2AppThread = {
-      id: sourceId,
-      projectId: ProjectId.make("project"),
-      title: "Source",
-      createdBy: "user",
-      creationSource: "web",
-      providerInstanceId,
-      modelSelection: { instanceId: providerInstanceId, model: "gpt-5" },
-      runtimeMode: "full-access",
-      interactionMode: "default",
-      branch: null,
-      worktreePath: null,
-      activeProviderThreadId: null,
-      lineage: { rootThreadId: sourceId, parentThreadId: null, relationshipToParent: null },
-      forkedFrom: null,
-      createdAt: now,
-      updatedAt: now,
-      archivedAt: null,
-      deletedAt: null,
-      settledOverride: null,
-      settledAt: null,
-      snoozedUntil: null,
-      snoozedAt: null,
-      lastVisitedAt: null,
-    };
+    const source = makeThread(sourceId, now);
     yield* sink.write({
       events: [
         {
@@ -106,4 +114,94 @@ it.effect("rejects a planned fork whose source was deleted before it committed",
     const missing = yield* projections.getThread(targetId).pipe(Effect.flip);
     assert.instanceOf(missing, ProjectionStore.ProjectionStoreThreadNotFoundError);
   }).pipe(Effect.provide(layer)),
+);
+
+it.effect(
+  "publishes a workspace binding only for a committed run and drops it after terminal commit",
+  () =>
+    Effect.gen(function* () {
+      const sink = yield* EventSink.EventSinkV2;
+      const store = yield* ProjectionStore.ProjectionStoreV2;
+      const now = yield* DateTime.now;
+      const threadId = ThreadId.make("workspace-binding");
+      const thread = makeThread(threadId, now);
+      const runId = RunId.make("workspace-binding-run");
+      const attemptId = RunAttemptId.make("workspace-binding-attempt");
+      const run: OrchestrationV2Run = {
+        id: runId,
+        threadId,
+        ordinal: 1,
+        providerInstanceId: thread.providerInstanceId,
+        providerThreadId: null,
+        modelSelection: thread.modelSelection,
+        userMessageId: MessageId.make("workspace-binding-message"),
+        rootNodeId: null,
+        activeAttemptId: attemptId,
+        status: "starting",
+        requestedAt: now,
+        startedAt: null,
+        completedAt: null,
+        checkpointId: null,
+        contextHandoffId: null,
+      };
+      yield* sink.write({
+        events: [
+          {
+            id: EventId.make("workspace-thread-created"),
+            type: "thread.created",
+            threadId,
+            occurredAt: now,
+            payload: thread,
+          },
+          {
+            id: EventId.make("workspace-run-created"),
+            type: "run.created",
+            threadId,
+            runId,
+            occurredAt: now,
+            payload: run,
+          },
+        ],
+      });
+      const update = (status: "running" | "completed") => ({
+        id: EventId.make(`workspace-run-${status}`),
+        type: "run.updated" as const,
+        threadId,
+        runId,
+        occurredAt: now,
+        payload: {
+          ...run,
+          status,
+          startedAt: now,
+          completedAt: status === "completed" ? now : null,
+        },
+      });
+      const workspace = {
+        cwd: "/physical/workspace",
+        requestedPath: "/workspace/alias",
+        id: "1:2",
+        ancestors: ["1:1"],
+        linkParents: [],
+      };
+      const start = {
+        threadId,
+        runId,
+        activeAttemptId: attemptId,
+        expectedStatus: "starting" as const,
+        workspace,
+        events: [update("running")],
+      };
+      const stale = yield* sink.writeIfRunCurrent({
+        ...start,
+        activeAttemptId: RunAttemptId.make("stale"),
+      });
+      assert.isFalse(stale.committed);
+      assert.isUndefined(getActiveWorkspaces(store, runId));
+      assert.isTrue((yield* sink.writeIfRunCurrent(start)).committed);
+      assert.deepEqual((yield* store.listWorkspaceOccupants())[0]?.boundWorkspaces, [workspace]);
+
+      yield* sink.write({ events: [update("completed")] });
+      assert.isUndefined(getActiveWorkspaces(store, runId));
+      assert.deepEqual(yield* store.listWorkspaceOccupants(), []);
+    }).pipe(Effect.provide(layer)),
 );
