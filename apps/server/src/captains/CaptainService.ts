@@ -5,7 +5,7 @@ import {
   EventId,
   type ThreadId,
   type CaptainCreateInput,
-  type CaptainId,
+  CaptainId,
   type CaptainResetInput,
   type CaptainResolveHandoffInput,
   type CaptainUpdateInput,
@@ -16,12 +16,19 @@ import {
   type CaptainHandoffFacts,
   OrchestrationV2SubagentJson,
   type ProjectId,
+  type FleetProjectOwnershipInput,
+  fleetProjectIdForProject,
+  type FleetProjectRecord,
+  type FleetExecutionCapabilities,
+  type CaptainSnapshot,
+  repositoryGroupingKeyOf,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as Option from "effect/Option";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
@@ -36,9 +43,13 @@ import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ProjectService from "../project/ProjectService.ts";
+import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as CaptainHandoff from "./captainHandoff.ts";
 import * as CaptainStore from "./CaptainStore.ts";
+import { readPeerFleetProject } from "./fleetProjectProbe.ts";
 import {
   hasUnsettledCaptainCrew,
   isRolloverCompactionMessage,
@@ -74,6 +85,9 @@ const make = Effect.gen(function* () {
   const projects = yield* ProjectService.ProjectService;
   const schedules = yield* ScheduledTaskService.ScheduledTaskService;
   const handoffLocks = yield* KeyedLock.make<ThreadId>();
+  const serverEnvironmentOption = yield* Effect.serviceOption(ServerEnvironment.ServerEnvironment);
+  const providersOption = yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry);
+  const peer = yield* Effect.serviceOption(PeerMcpClient.PeerMcpClient);
 
   const validateScope = Effect.fn("CaptainService.validateScope")(function* (
     ids: ReadonlyArray<ProjectId>,
@@ -87,6 +101,159 @@ const make = Effect.gen(function* () {
     }
     return distinctIds;
   });
+
+  const posix = (value: string) => value.replaceAll("\\", "/");
+  const repositoryEvidence = (project: {
+    readonly workspaceRoot: string;
+    readonly repositoryIdentity?: Parameters<typeof repositoryGroupingKeyOf>[0] | null | undefined;
+  }) => {
+    const identity = project.repositoryIdentity;
+    if (identity == null) return { repositoryKey: null, scopePath: null };
+    const repositoryKey = repositoryGroupingKeyOf(identity);
+    if (identity.rootPath === undefined) return { repositoryKey, scopePath: null };
+    const root = posix(identity.rootPath).replace(/\/+$/, "");
+    const workspace = posix(project.workspaceRoot).replace(/\/+$/, "");
+    const scopePath =
+      workspace === root
+        ? null
+        : workspace.startsWith(`${root}/`)
+          ? workspace.slice(root.length + 1)
+          : null;
+    return { repositoryKey, scopePath };
+  };
+
+  const localFleetCapabilities = Effect.fn("CaptainService.localFleetCapabilities")(
+    function* (): Effect.fn.Return<FleetExecutionCapabilities | null> {
+      if (Option.isNone(serverEnvironmentOption)) return null;
+      const [descriptor, installed] = yield* Effect.all(
+        [
+          serverEnvironmentOption.value.getDescriptor,
+          Option.isSome(providersOption) ? providersOption.value.getProviders : Effect.succeed([]),
+        ],
+        { concurrency: 2 },
+      );
+      return {
+        platform: descriptor.platform,
+        access: "local",
+        providers: installed
+          .filter((provider) => provider.enabled && provider.installed)
+          .map((provider) => ({
+            providerInstanceId: provider.instanceId,
+            driverKind: provider.driver,
+            models: provider.models.map((model) => ({ id: model.slug, label: model.name })),
+            canRunChildTask:
+              provider.status !== "disabled" &&
+              provider.status !== "error" &&
+              provider.auth.status !== "unauthenticated" &&
+              (provider.availability ?? "available") === "available" &&
+              provider.unavailableReason === undefined,
+            constraints: [
+              ...(provider.supportedRuntimeModes === undefined
+                ? []
+                : [`runtimeModes:${provider.supportedRuntimeModes.join(",")}`]),
+              ...(provider.showInteractionModeToggle === false
+                ? ["interactionMode:default-only"]
+                : []),
+            ],
+          })),
+        concurrencyBudget: null,
+        observedAt: DateTime.formatIso(yield* DateTime.now),
+      };
+    },
+  );
+
+  const fleetSnapshot = Effect.fn("CaptainService.fleetSnapshot")(function* (
+    snapshot: CaptainSnapshot,
+  ): Effect.fn.Return<CaptainSnapshot, CaptainError> {
+    if (Option.isNone(serverEnvironmentOption))
+      return { ...snapshot, fleetProjects: [], fleetEnvironments: [] };
+    const descriptor = yield* serverEnvironmentOption.value.getDescriptor;
+    yield* store.reconcileFleetProjects(descriptor.environmentId);
+    const [owned, shells, capabilities] = yield* Effect.all(
+      [
+        store.listFleetProjects(descriptor.environmentId),
+        projects.listShells({}).pipe(Effect.catch(CaptainStore.captainUnavailable)),
+        localFleetCapabilities(),
+      ],
+      { concurrency: 3 },
+    );
+    const evidence = new Map(shells.map((project) => [project.id, repositoryEvidence(project)]));
+    const fleetProjects = owned.map((project): FleetProjectRecord => ({
+      ...project,
+      ...evidence.get(project.projectId),
+    }));
+    const local =
+      capabilities === null
+        ? []
+        : [
+            {
+              environmentId: descriptor.environmentId,
+              label: descriptor.label,
+              capabilities,
+            },
+          ];
+    const remote = yield* store.listFleetEnvironmentCapabilities();
+    return {
+      ...snapshot,
+      fleetProjects,
+      fleetEnvironments: [
+        ...local,
+        ...remote.filter((report) => report.environmentId !== descriptor.environmentId),
+      ],
+    };
+  });
+
+  const changeFleetProjectOwnership = Effect.fn("CaptainService.changeFleetProjectOwnership")(
+    function* (input: FleetProjectOwnershipInput) {
+      if (Option.isNone(serverEnvironmentOption)) {
+        return yield* invalid("Fleet project ownership requires an environment descriptor.");
+      }
+      const environmentId = yield* serverEnvironmentOption.value.getEnvironmentId;
+      if (
+        input._tag === "replica" &&
+        input.replicaOf !== null &&
+        input.replicaOf.environmentId !== environmentId
+      ) {
+        if (Option.isNone(peer))
+          return yield* invalid("Link the fleet project's authority environment first.");
+        const { project } = yield* readPeerFleetProject(peer.value, input.replicaOf.environmentId, {
+          projectId: input.replicaOf.projectId,
+        }).pipe(Effect.mapError((error) => invalid(error.message)));
+        if (project === null || project.replicaOf !== null) {
+          return yield* invalid(
+            "Select the fleet project's authority project, not another replica.",
+          );
+        }
+      }
+      if (
+        input._tag === "assign" &&
+        input.owner !== null &&
+        input.owner.environmentId !== environmentId
+      ) {
+        if (Option.isNone(peer))
+          return yield* invalid("Link the proposed owner's environment first.");
+        const { activeDuet, project } = yield* readPeerFleetProject(
+          peer.value,
+          input.owner.environmentId,
+          {
+            captainId: CaptainId.make(input.owner.captainId),
+            fleetProjectId: fleetProjectIdForProject(environmentId, input.projectId),
+          },
+        ).pipe(Effect.mapError((error) => invalid(error.message)));
+        if (!activeDuet || project === null || project.replicaOf === null) {
+          return yield* invalid(
+            "Select an active Duet on an environment with exactly one registered replica of this project.",
+          );
+        }
+      }
+      return yield* store.withProfileLock(
+        Effect.gen(function* () {
+          yield* store.reconcileFleetProjects(environmentId);
+          return yield* store.changeFleetProjectOwnership(environmentId, input);
+        }),
+      );
+    },
+  );
 
   const createPrimaryThread = Effect.fn("CaptainService.createPrimaryThread")(function* (
     threadId: ThreadId,
@@ -590,7 +757,11 @@ const make = Effect.gen(function* () {
     resolveHandoff,
     recoverCaptainHandoff,
     delegatedTasksPage,
-    subscribe: store.subscribe,
+    changeFleetProjectOwnership,
+    subscribe: (input: Parameters<typeof store.subscribe>[0]) =>
+      input.captainId === undefined
+        ? store.subscribe(input).pipe(Stream.mapEffect(fleetSnapshot))
+        : store.subscribe(input),
     updateDocument: (input: CaptainUpdateDocumentInput, ownerThreadId?: ThreadId) =>
       input.name === "NOTES.md" && ownerThreadId === undefined
         ? updateNotesWithRecovery(input)

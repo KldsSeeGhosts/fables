@@ -1,6 +1,8 @@
 import {
   CaptainId,
   EnvironmentId,
+  FleetProjectId,
+  NonNegativeInt,
   IsoDateTime,
   MessageId,
   OrchestrationV2LinkedSender,
@@ -17,6 +19,7 @@ import * as Hex from "effect/encoding/Hex";
 
 export const routeStatusTool = "chorus_route_status";
 export const routeDeliveryTool = "chorus_route_deliver";
+export const fleetRouteDeliveryTool = "chorus_fleet_route_deliver";
 export const ChorusRouteRequestId = Schema.String.check(Schema.isUUID(4));
 
 export const routeReceiptTool = "chorus_route_receipt";
@@ -45,6 +48,15 @@ export const DuetSendFields = {
 export const RouteDeliveryInput = Schema.Struct({
   ...DuetSendFields,
   requestId: ChorusRouteRequestId,
+});
+export const FleetRouteBinding = Schema.Struct({
+  fleetProjectId: FleetProjectId,
+  revision: NonNegativeInt,
+});
+export type FleetRouteBinding = typeof FleetRouteBinding.Type;
+export const FleetRouteDeliveryInput = Schema.Struct({
+  ...RouteDeliveryInput.fields,
+  fleetProject: FleetRouteBinding,
 });
 
 export const DuetSendReceipt = Schema.Struct({

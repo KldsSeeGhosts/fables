@@ -4,6 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { ExecutionEnvironmentDescriptor } from "./environment.ts";
 
 const decodeDescriptor = Schema.decodeUnknownSync(ExecutionEnvironmentDescriptor);
+const encodeDescriptor = Schema.encodeSync(ExecutionEnvironmentDescriptor);
 
 const descriptor = {
   environmentId: "environment-1",
@@ -14,6 +15,33 @@ const descriptor = {
 } as const;
 
 describe("ExecutionEnvironmentDescriptor", () => {
+  it("negotiates fleet verification additively with a 0.2.17 descriptor", () => {
+    const legacy = {
+      ...descriptor,
+      serverVersion: "0.2.17",
+      platform: { os: "linux", arch: "x64" },
+    };
+    expect(decodeDescriptor(legacy).platform.wsl).toBeUndefined();
+    expect(decodeDescriptor(legacy).capabilities.fleetProjectOwnership).toBeUndefined();
+    const upgraded = decodeDescriptor({
+      ...legacy,
+      platform: { ...legacy.platform, wsl: true },
+      capabilities: { ...legacy.capabilities, fleetProjectOwnership: true },
+    });
+    expect(upgraded.platform.wsl).toBe(true);
+    expect(upgraded.capabilities.fleetProjectOwnership).toBe(true);
+    const legacyDecoder = Schema.decodeUnknownSync(
+      ExecutionEnvironmentDescriptor.mapFields(({ platform, capabilities, ...fields }) => ({
+        ...fields,
+        platform: platform.mapFields(({ wsl: _wsl, ...platform }) => platform),
+        capabilities: capabilities.mapFields(
+          ({ fleetProjectOwnership: _fleet, ...capabilities }) => capabilities,
+        ),
+      })),
+    );
+    expect(legacyDecoder(encodeDescriptor(upgraded))).toEqual(legacy);
+  });
+
   it("decodes old, recognized and future manual installation descriptors", () => {
     expect(decodeDescriptor(descriptor).capabilities.serverInstallation).toBeUndefined();
     for (const installation of [

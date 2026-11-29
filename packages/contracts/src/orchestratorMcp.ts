@@ -21,6 +21,7 @@ import {
   TrimmedNonEmptyString,
   TurnItemId,
 } from "./baseSchemas.ts";
+import { FleetProjectCapabilityRequirement } from "./fleet.ts";
 import {
   ScheduledTaskRunStatus,
   ScheduledTaskSchedule,
@@ -124,6 +125,12 @@ export const OrchestratorMcpTarget = Schema.Struct({
     ProjectId.annotate({
       description:
         "Linked project ID, or a local scoped project ID for a Duet. Defaults to a repository match.",
+    }),
+  ),
+  requiredCapabilities: Schema.optional(
+    FleetProjectCapabilityRequirement.annotate({
+      description:
+        "Checks the chosen linked target before launch. Specify OS, architecture, WSL status, iOS Simulator SDK, base commit, access, provider, model, or fleet project as needed. No substitute is selected.",
     }),
   ),
 });

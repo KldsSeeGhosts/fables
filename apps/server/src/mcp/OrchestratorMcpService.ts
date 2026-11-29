@@ -3168,6 +3168,12 @@ const make = Effect.gen(function* () {
         input.target === undefined
           ? undefined
           : PeerForwarding.remoteTarget(callerScope, input.target.environmentId);
+      if (input.target?.requiredCapabilities !== undefined && environmentId === undefined) {
+        return yield* failure(
+          "invalid_request",
+          "Verified execution requirements need an explicit linked environmentId. No child was created.",
+        );
+      }
       const callerThreadId = callerScope.thread?.threadId;
       const callerCaptainStore =
         callerThreadId !== undefined && isCaptainThreadId(callerThreadId)
@@ -3272,7 +3278,7 @@ const make = Effect.gen(function* () {
       const checkCoverage =
         chorusStore === undefined || isRetryOfAcceptedDelegation
           ? undefined
-          : assertChorusProjectUncovered(chorusStore, delegatedProjectId);
+          : assertChorusProjectUncovered(chorusStore, delegatedProjectId, scope.environmentId);
       if (checkCoverage !== undefined) yield* checkCoverage;
       const providers = yield* loadProviders;
       const target = yield* resolveTargetRechecking({

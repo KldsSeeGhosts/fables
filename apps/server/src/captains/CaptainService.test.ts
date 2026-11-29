@@ -1019,6 +1019,8 @@ it.effect(
           documents: [],
           memories: [],
           handoffRecoveries: [],
+          fleetProjects: [],
+          fleetEnvironments: [],
         });
       }).pipe(Effect.provide(layer));
     }),

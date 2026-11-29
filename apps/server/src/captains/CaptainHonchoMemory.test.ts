@@ -305,6 +305,8 @@ const fixture = <R = never, E = never>(
         documents: [],
         memories: [],
         handoffRecoveries: [],
+        fleetProjects: [],
+        fleetEnvironments: [],
       }),
     findByConversation: () => Effect.succeed(captain),
     document: (captain, name) =>

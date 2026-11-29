@@ -20,6 +20,15 @@ const decodeLegacySnapshot = Schema.decodeUnknownSync(
   }),
 );
 
+it("decodes Captain snapshots both with and without the fleet additions", () => {
+  const legacy = { captains: [], documents: [], memories: [] };
+  expect(decodeCurrentSnapshot(legacy)).toEqual(legacy);
+  const current = decodeCurrentSnapshot({ ...legacy, fleetProjects: [], fleetEnvironments: [] });
+  expect(current.fleetProjects).toEqual([]);
+  expect(current.fleetEnvironments).toEqual([]);
+  expect(decodeLegacySnapshot(encodeCurrentSnapshot(current))).toEqual(legacy);
+});
+
 const olderServerCaptain = {
   id: "maria",
   name: "Maria",

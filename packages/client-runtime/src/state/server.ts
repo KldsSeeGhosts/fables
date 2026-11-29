@@ -2015,6 +2015,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:captains:update",
       tag: WS_METHODS.captainsUpdate,
     }),
+    changeFleetProjectOwnership: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:captains:fleet-project-ownership",
+      tag: WS_METHODS.captainsChangeFleetProjectOwnership,
+    }),
     archiveCaptain: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:captains:archive",
       tag: WS_METHODS.captainsArchive,

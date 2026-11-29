@@ -41,6 +41,11 @@ import * as SourceControlRepositoryService from "../../../sourceControl/SourceCo
 import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import {
+  FleetProjectProbeInput,
+  FleetProjectProbeResult,
+  fleetProjectProbeTool,
+} from "../../../captains/fleetProjectProbe.ts";
+import {
   launchTool,
   receiptTool,
   ScratchDeliveryResult,
@@ -185,6 +190,7 @@ const threadLaunchOptions = {
     clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
     /** Set by a linked environment launching its agent's delegated task here; ignored otherwise. */
     delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
+    verifiedBaseRevision: Schema.optionalKey(TrimmedNonEmptyString),
     /** Set by a linked environment whose workflow run this thread is a step of; ignored otherwise. */
     workflowRun: Schema.optional(OrchestrationV2WorkflowOrigin),
   }),
@@ -216,7 +222,10 @@ const ChorusSoloLaunchTool = Tool.make("chorus_solo_launch", {
 
 const scratchFields = threadLaunchOptions.parameters.fields;
 export const DuetSoloLaunchArguments = Schema.Struct({
-  repositoryKey: TrimmedNonEmptyString,
+  repositoryKey: Schema.optionalKey(TrimmedNonEmptyString),
+  repositoryScope: Schema.optionalKey(TrimmedNonEmptyString),
+  verifiedProjectId: Schema.optionalKey(ProjectId),
+  verifiedBaseRevision: Schema.optionalKey(TrimmedNonEmptyString),
   title: scratchFields.title,
   modelSelection: ModelSelection,
   runtimeMode: scratchFields.runtimeMode,
@@ -302,6 +311,14 @@ export const ProjectToolkit = Toolkit.make(
   ScratchReceiptTool,
   ProjectListTool,
   ProjectReadTool,
+  Tool.make(fleetProjectProbeTool, {
+    ...shared,
+    parameters: FleetProjectProbeInput,
+    success: FleetProjectProbeResult,
+    dependencies: [...shared.dependencies, FileSystem.FileSystem],
+  })
+    .annotate(Tool.Readonly, true)
+    .annotate(McpInvocationContext.ListedWhen, () => false),
   ProjectCreateTool,
   ProjectUpdateTool,
   ProjectDeleteTool,
