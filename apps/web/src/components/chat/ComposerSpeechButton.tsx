@@ -165,7 +165,7 @@ export function ComposerSpeechButton(props: {
   shortcutLabel?: string | null;
   disabled?: boolean;
   /** Compact matches the `xs` buttons beside text-field editors. */
-  size?: "default" | "compact";
+  size?: "default" | "compact" | "round";
   /** Set when voice input cannot start here yet: the mic shows dimmed and the tooltip says why. */
   unavailableReason?: string | null | undefined;
   dictation: {
@@ -291,8 +291,14 @@ export function ComposerSpeechButton(props: {
           ) : (
             <Button
               type="button"
-              size={props.size === "compact" ? "icon-xs" : "icon-sm"}
-              variant={isActive ? "secondary" : "ghost"}
+              size={
+                props.size === "round"
+                  ? "icon-pill"
+                  : props.size === "compact"
+                    ? "icon-xs"
+                    : "icon-sm"
+              }
+              variant={isActive ? "secondary" : props.size === "round" ? "pill" : "ghost"}
               {...accessibilityProps}
               aria-pressed={isActive}
               data-voice-phase={phase}

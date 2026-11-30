@@ -17,7 +17,6 @@ import {
   PlayIcon,
   PlusIcon,
   RotateCcwIcon,
-  SlidersHorizontalIcon,
   XIcon,
 } from "lucide-react";
 import { type ComponentProps, type Ref, useLayoutEffect, useRef } from "react";
@@ -795,8 +794,6 @@ interface ComposerConversationActions {
   readonly sideChat?: { readonly disabledReason: string | null; readonly onSelect: () => void };
   /** Arms a fresh session for the next message. */
   readonly startFresh?: { readonly onSelect: () => void };
-  /** Opens where the model, effort and access controls live when the composer leaves them out. */
-  readonly controls?: { readonly onSelect: () => void };
   /** Opens the conversation's workspace when the composer leaves it out. */
   readonly workspace?: { readonly onSelect: () => void };
 }
@@ -805,25 +802,23 @@ export function ComposerAttachButton({
   onOpenPicker,
   onPickFolder,
   conversationActions,
+  round = false,
 }: {
   /** Absent when this composer cannot take attachments. */
   readonly onOpenPicker?: (() => void) | undefined;
   /** Present when a folder can be attached; the button then opens a Files / Folder menu. */
   readonly onPickFolder?: (() => void) | undefined;
   readonly conversationActions?: ComposerConversationActions | undefined;
+  readonly round?: boolean;
 }) {
   const gt = useGT();
   // The clip's weight sits in its upper loop; 1px down reads as centered on the row.
   const icon = <PlusIcon className="size-4 text-composer-icon" />;
   const sideChat = conversationActions?.sideChat;
   const startFresh = conversationActions?.startFresh;
-  const controls = conversationActions?.controls;
   const workspace = conversationActions?.workspace;
   const hasConversationActions =
-    sideChat !== undefined ||
-    startFresh !== undefined ||
-    controls !== undefined ||
-    workspace !== undefined;
+    sideChat !== undefined || startFresh !== undefined || workspace !== undefined;
   const hasSessionActions = sideChat !== undefined || startFresh !== undefined;
   if (onPickFolder === undefined && !hasConversationActions) {
     if (onOpenPicker === undefined) return null;
@@ -832,8 +827,8 @@ export function ComposerAttachButton({
         render={
           <Button
             type="button"
-            variant="ghost"
-            size="icon-sm"
+            variant={round ? "pill" : "ghost"}
+            size={round ? "icon-pill" : "icon-sm"}
             onPointerDown={(event) => event.preventDefault()}
             onClick={onOpenPicker}
             aria-label={gt("Attach files")}
@@ -860,8 +855,8 @@ export function ComposerAttachButton({
             render={
               <Button
                 type="button"
-                variant="ghost"
-                size="icon-sm"
+                variant={round ? "pill" : "ghost"}
+                size={round ? "icon-pill" : "icon-sm"}
                 aria-label={label}
                 data-composer-plus-menu={hasConversationActions ? "" : undefined}
               />
@@ -915,15 +910,9 @@ export function ComposerAttachButton({
             </MenuItemLabel>
           </MenuItem>
         ) : null}
-        {(controls !== undefined || workspace !== undefined) &&
+        {workspace !== undefined &&
         (hasSessionActions || onOpenPicker !== undefined || onPickFolder !== undefined) ? (
           <MenuSeparator />
-        ) : null}
-        {controls !== undefined ? (
-          <MenuItem onClick={controls.onSelect}>
-            <SlidersHorizontalIcon />
-            <T>Model and access</T>
-          </MenuItem>
         ) : null}
         {workspace !== undefined ? (
           <MenuItem onClick={workspace.onSelect}>

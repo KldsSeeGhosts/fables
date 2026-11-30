@@ -94,7 +94,7 @@ vi.mock(import("./CaptainTasksDrawer"), async () => {
 
 import { render } from "../../../test/render";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { duetSidebarModelHostAtom, duetSidebarViewAtom } from "./captainBriefTab";
+import { duetSidebarViewAtom } from "./captainBriefTab";
 import { DuetSidebar } from "./DuetSidebar";
 
 const environmentId = EnvironmentId.make("environment");
@@ -160,13 +160,6 @@ it("opens on the current Duet's profile with documents, schedules and its lineag
     .toBeVisible();
   await expect.element(profile.getByRole("region", { name: "Lineage" })).toBeVisible();
   expect(new Set(state.lineageThreadIds)).toEqual(new Set([duet.primaryThreadId]));
-  // The composer's controls portal into the profile only for the current conversation.
-  await vi.waitFor(() =>
-    expect(appAtomRegistry.get(duetSidebarModelHostAtom(fixture.threadRef))).toBeInstanceOf(
-      HTMLDivElement,
-    ),
-  );
-
   await profile.getByRole("button", { name: /^Notes/ }).click();
   await expect.element(page.getByRole("dialog", { name: "Edit Duet" })).toBeVisible();
 });
@@ -197,7 +190,7 @@ it("names a Chorus as a Chorus", async () => {
   await expect.element(page.getByRole("region", { name: "Duet profile" })).not.toBeInTheDocument();
 });
 
-it("shows an earlier conversation's Duet, its own lineage and no live composer controls", async () => {
+it("scopes the earlier conversation Profile to its own lineage", async () => {
   const earlier = duet.earlierThreadIds[0]!;
   using fixture = setup(earlier);
   await using _screen = await render(
@@ -207,8 +200,6 @@ it("shows an earlier conversation's Duet, its own lineage and no live composer c
   await expect.element(profile.getByRole("heading", { name: "Maria" })).toBeVisible();
   await expect.element(profile.getByText("Earlier conversation", { exact: true })).toBeVisible();
   expect(new Set(state.lineageThreadIds)).toEqual(new Set([earlier]));
-  expect(document.querySelector("[data-duet-model-host]")).toBeNull();
-  expect(appAtomRegistry.get(duetSidebarModelHostAtom(fixture.threadRef))).toBeNull();
 });
 
 it("keeps the last known profile offline without writes or live counts", async () => {

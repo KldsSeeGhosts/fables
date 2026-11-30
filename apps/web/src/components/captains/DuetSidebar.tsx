@@ -18,12 +18,11 @@ import {
   XIcon,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { isElectron } from "../../env";
 import { useLayoutPane } from "../../layout/layoutPaneContext";
 import { cn } from "../../lib/utils";
-import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useLiveCaptainConversationShells } from "../../state/captainActivity";
 import { useEnvironment } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
@@ -45,7 +44,7 @@ import {
   type CaptainProfileFocus,
 } from "./CaptainBriefPanel";
 import { CaptainTasksDrawer } from "./CaptainTasksDrawer";
-import { duetSidebarModelHostAtom, duetSidebarViewAtom } from "./captainBriefTab";
+import { duetSidebarViewAtom } from "./captainBriefTab";
 import { useCaptains } from "./useCaptain";
 
 const STATUS_TONE: Record<
@@ -156,15 +155,8 @@ function DuetProfilePanel({
   );
 }
 
-function ProfileGroup({ label, children }: { label?: string; children: ReactNode }) {
-  return (
-    <div className="border-t border-border/60 pt-2">
-      {label ? (
-        <h3 className="px-2 pt-1 pb-0.5 text-caption text-muted-foreground">{label}</h3>
-      ) : null}
-      {children}
-    </div>
-  );
+function ProfileGroup({ children }: { children: ReactNode }) {
+  return <div className="border-t border-border/60 pt-2">{children}</div>;
 }
 
 function ProfileDestination({
@@ -197,34 +189,6 @@ function ProfileDestination({
   );
 }
 
-/** Where the open conversation's composer shows its model, effort and access controls. */
-function ModelHost({ threadRef }: { threadRef: ScopedThreadRef }) {
-  const gt = useGT();
-  const [host, setHost] = useState<HTMLDivElement | null>(null);
-  const { environmentId, threadId } = threadRef;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes this DOM node so the conversation's composer, a separate tree, can portal its controls here
-  useEffect(() => {
-    if (host === null) return;
-    const atom = duetSidebarModelHostAtom({ environmentId, threadId });
-    appAtomRegistry.set(atom, host);
-    return () => {
-      if (appAtomRegistry.get(atom) === host) appAtomRegistry.set(atom, null);
-    };
-  }, [host, environmentId, threadId]);
-  return (
-    // Hidden until a composer fills it, such as while the conversation is not on screen.
-    <div className="has-[[data-duet-model-host]:empty]:hidden">
-      <ProfileGroup label={gt("Model", { $context: "Duet profile section" })}>
-        <div
-          ref={setHost}
-          data-duet-model-host
-          className="flex min-h-9 w-full min-w-0 items-center px-1"
-        />
-      </ProfileGroup>
-    </div>
-  );
-}
-
 function DuetProfile({
   captain,
   threadRef,
@@ -235,7 +199,7 @@ function DuetProfile({
 }: {
   captain: Captain;
   threadRef: ScopedThreadRef;
-  /** False for an earlier conversation, which shows its Duet but not the live composer. */
+  /** False for an earlier conversation. */
   isCurrent: boolean;
   onOpenTasks: () => void;
   controls: ReactNode;
@@ -355,7 +319,6 @@ function DuetProfile({
           <T>This host is unavailable. The profile shows the last known information.</T>
         </p>
       ) : null}
-      {isCurrent ? <ModelHost threadRef={threadRef} /> : null}
       <ProfileGroup>
         <ProfileDestination
           icon={ListChecksIcon}

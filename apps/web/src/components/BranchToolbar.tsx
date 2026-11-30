@@ -153,6 +153,8 @@ interface BranchToolbarProps {
   onEnvironmentChange?: (environmentId: EnvironmentId) => void;
   /** The thread's machine is offline or reconnecting. */
   environmentUnavailable?: boolean;
+  /** A Duet's composer identifies its machine even for a single local checkout. */
+  showCurrentEnvironment?: boolean;
   /** Panel only: where the branch picker renders the thread's PR rows. */
   panelPrRowsContainer?: HTMLElement | null;
   /** Panel-only actions that belong to the environment, such as opening its editor. */
@@ -1296,6 +1298,7 @@ export const BranchToolbar = memo(function BranchToolbar({
   trailing,
   afterBranch,
   environmentUnavailable = false,
+  showCurrentEnvironment = false,
   panelPrRowsContainer,
   panelEnvironmentActions,
 }: BranchToolbarProps) {
@@ -1450,6 +1453,7 @@ export const BranchToolbar = memo(function BranchToolbar({
 
   // As on main: shown when there is another machine to pick or add, or the thread runs remotely.
   const showMachineChip =
+    showCurrentEnvironment ||
     activeEnvironmentOption?.isPrimary !== true ||
     environmentUnavailable ||
     hasMultipleEnvironments;

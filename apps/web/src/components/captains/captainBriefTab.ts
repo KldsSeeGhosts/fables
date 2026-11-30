@@ -1,4 +1,3 @@
-import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { type ScopedThreadRef } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
@@ -38,17 +37,6 @@ const sidebarView = Atom.family((key: string) =>
 export const duetSidebarViewAtom = (threadRef: ScopedThreadRef) =>
   sidebarView(scopedThreadKey(threadRef));
 
-const modelHost = Atom.family((key: string) =>
-  Atom.make<HTMLDivElement | null>(null).pipe(
-    Atom.keepAlive,
-    Atom.withLabel(`duet-sidebar-model-host:${key}`),
-  ),
-);
-
-/** Where the Duet profile shows the conversation's composer controls while it is open. */
-export const duetSidebarModelHostAtom = (threadRef: ScopedThreadRef) =>
-  modelHost(scopedThreadKey(threadRef));
-
 /** Opens the Duet sidebar on its profile. */
 export function openDuetProfile(threadRef: ScopedThreadRef): void {
   appAtomRegistry.set(duetSidebarViewAtom(threadRef), "profile");
@@ -60,11 +48,4 @@ export function openCaptainTasks(threadRef: ScopedThreadRef, tab?: CaptainDrawer
   if (tab !== undefined) appAtomRegistry.set(captainDrawerTabAtom(threadRef), tab);
   appAtomRegistry.set(duetSidebarViewAtom(threadRef), "tasks");
   useRightPanelStore.getState().open(threadRef, "captain-brief");
-}
-
-const noModelHost = Atom.make<HTMLDivElement | null>(null);
-
-/** The open Duet profile's host for this conversation's composer controls, if it is showing. */
-export function useDuetSidebarModelHost(threadRef: ScopedThreadRef | null) {
-  return useAtomValue(threadRef === null ? noModelHost : duetSidebarModelHostAtom(threadRef));
 }

@@ -42,6 +42,7 @@ interface ComposerPrimaryActionsProps {
   /** Footer controls (dictation) that always sit right before the primary button. */
   children?: ReactNode;
   compact: boolean;
+  separated?: boolean;
   canOperateThread: boolean;
   pendingAction: PendingActionState | null;
   isRunning: boolean;
@@ -173,6 +174,7 @@ interface StopGenerationSlotProps {
   preserveComposerFocusOnPointerDown: boolean;
   onStopRequested: () => void;
   onInterrupt: () => void;
+  separated?: boolean;
 }
 
 /** The stop square; it sits in its own pill or at the end of the send pill. */
@@ -183,25 +185,33 @@ function StopGenerationSlot({
   preserveComposerFocusOnPointerDown,
   onStopRequested,
   onInterrupt,
+  separated = false,
 }: StopGenerationSlotProps) {
   const gt = useGT();
   const isStopDisabled = stopPhase === "pending";
   const stopLabel = stopPhase === "pending" ? gt("Stopping") : gt("Stop generation");
+  const buttonProps = {
+    onPointerDown: preserveComposerFocusOnPointerDown ? preventPointerFocus : undefined,
+    disabled: !canOperateThread || isStopDisabled,
+    onClick: () => {
+      if (!canOperateThread || isStopDisabled) return;
+      onStopRequested();
+      onInterrupt();
+    },
+    "aria-label": stopLabel,
+  };
   return (
     <SharedTooltipTrigger
       render={
-        <button
-          type="button"
-          className={cn(COMPOSER_PILL_SLOT_CLASS_NAME, "w-8", insidePendingAction && "sm:w-6.5")}
-          onPointerDown={preserveComposerFocusOnPointerDown ? preventPointerFocus : undefined}
-          disabled={!canOperateThread || isStopDisabled}
-          onClick={() => {
-            if (!canOperateThread || isStopDisabled) return;
-            onStopRequested();
-            onInterrupt();
-          }}
-          aria-label={stopLabel}
-        />
+        separated ? (
+          <Button size="icon-pill" variant="destructive-outline" {...buttonProps} />
+        ) : (
+          <button
+            type="button"
+            className={cn(COMPOSER_PILL_SLOT_CLASS_NAME, "w-8", insidePendingAction && "sm:w-6.5")}
+            {...buttonProps}
+          />
+        )
       }
       label={
         stopPhase === "pending"
@@ -222,7 +232,10 @@ function StopGenerationButton({
   leading?: ReactNode;
 }) {
   return (
-    <ComposerSendPill className={cn(props.insidePendingAction && "sm:h-7")}>
+    <ComposerSendPill
+      separated={props.separated}
+      className={cn(props.insidePendingAction && !props.separated && "sm:h-7")}
+    >
       {leading}
       <StopGenerationSlot {...props} />
     </ComposerSendPill>
@@ -276,6 +289,7 @@ export function CollapsedComposerStopAction({
 export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   children,
   compact,
+  separated = false,
   canOperateThread,
   pendingAction,
   isRunning,
@@ -332,7 +346,8 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
       preserveComposerFocusOnPointerDown={preserveComposerFocusOnPointerDown}
       onStopRequested={() => setStopPhase("pending")}
       onInterrupt={onInterrupt}
-      leading={insidePendingAction ? null : renderSpeechAction?.(true)}
+      separated={separated}
+      leading={insidePendingAction ? null : renderSpeechAction?.(!separated)}
     />
   );
 
@@ -469,51 +484,64 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
         : submitLabel);
 
   const isBusyOrHeld = isSendBusy || isSendHeld;
-  const sendButton = (
-    <ComposerPillButton
-      type={showResume ? "button" : "submit"}
-      className="w-8"
-      {...pointerFocusProps}
-      onClick={(event) => {
-        if (stopPhase === "landed") {
-          event.preventDefault();
-          return;
-        }
-        if (showResume) onResume?.();
-        else onSubmitMessage?.(event);
-      }}
-      disabled={
-        isBusyOrHeld ||
-        isSendDisabled ||
-        isEnvironmentUnavailable ||
-        (!hasSendableContent && !showResume)
+  const sendProps: ComponentProps<"button"> = {
+    type: showResume ? "button" : "submit",
+    ...pointerFocusProps,
+    onClick: (event) => {
+      if (stopPhase === "landed") {
+        event.preventDefault();
+        return;
       }
-      aria-label={submitStatus ?? submitLabel}
-      aria-busy={isBusyOrHeld || undefined}
+      if (showResume) onResume?.();
+      else onSubmitMessage?.(event);
+    },
+    disabled:
+      isBusyOrHeld ||
+      isSendDisabled ||
+      isEnvironmentUnavailable ||
+      (!hasSendableContent && !showResume),
+    "aria-label": submitStatus ?? submitLabel,
+    "aria-busy": isBusyOrHeld || undefined,
+  };
+  const sendIcon = isBusyOrHeld ? (
+    <Spinner size="sm" aria-hidden="true" />
+  ) : showResume ? (
+    <PlayIcon className="size-4 fill-current" aria-hidden="true" />
+  ) : isEditingQueuedMessage ? (
+    <CheckIcon className="size-3.5" aria-hidden="true" />
+  ) : isQueuing ? (
+    <ListPlusIcon className="size-3.5" aria-hidden="true" />
+  ) : isRunning ? (
+    <CornerUpRightIcon className="size-3.5" aria-hidden="true" />
+  ) : (
+    <ArrowUpIcon className="size-3.5" aria-hidden="true" />
+  );
+  const sendButton = separated ? (
+    <Button
+      size="icon-pill"
+      variant={sendProps.disabled && !isBusyOrHeld ? "pill" : "default"}
+      {...sendProps}
     >
-      {isBusyOrHeld ? (
-        <Spinner size="sm" aria-hidden="true" />
-      ) : showResume ? (
-        <PlayIcon className="size-4 fill-current" aria-hidden="true" />
-      ) : isEditingQueuedMessage ? (
-        <CheckIcon className="size-3.5" aria-hidden="true" />
-      ) : isQueuing ? (
-        <ListPlusIcon className="size-3.5" aria-hidden="true" />
-      ) : isRunning ? (
-        <CornerUpRightIcon className="size-3.5" aria-hidden="true" />
-      ) : (
-        <ArrowUpIcon className="size-3.5" aria-hidden="true" />
-      )}
+      {sendIcon}
+    </Button>
+  ) : (
+    <ComposerPillButton className="w-8" {...sendProps}>
+      {sendIcon}
     </ComposerPillButton>
   );
 
   const submit = (
-    <ComposerSendPill>
+    <ComposerSendPill separated={separated}>
       {compactTokens !== null ? (
         <SharedTooltipTrigger
           render={
             <ComposerPillButton
-              className="gap-1.5 px-2.5 text-label tabular-nums after:pointer-events-none after:absolute after:inset-y-2 after:right-0 after:w-px after:bg-current after:opacity-16"
+              className={cn(
+                "gap-1.5 px-2.5 text-label tabular-nums",
+                separated
+                  ? "rounded-full surface-pill"
+                  : "after:pointer-events-none after:absolute after:inset-y-2 after:right-0 after:w-px after:bg-current after:opacity-16",
+              )}
               {...pointerFocusProps}
               aria-pressed={!keepFullHistory}
               aria-label={gt("Compact {tokens} tokens of history before sending", {
@@ -541,14 +569,14 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
           <span className={cn(keepFullHistory && "line-through")}>{compactTokens}</span>
         </SharedTooltipTrigger>
       ) : null}
-      {renderSpeechAction?.(true)}
+      {renderSpeechAction?.(!separated)}
       <Tooltip>
         {/* A span trigger keeps the tooltip reachable while send is disabled. */}
         <TooltipTrigger render={<span className="flex h-full" />}>{sendButton}</TooltipTrigger>
         <TooltipPopup>{submitTooltip}</TooltipPopup>
       </Tooltip>
       {/* Keep the clicked stop at the right edge of the same pill when typing changes the action. */}
-      {stopPhase === "pending" || stopPhase === "timedOut" ? (
+      {(separated && canInterrupt) || stopPhase === "pending" || stopPhase === "timedOut" ? (
         <StopGenerationSlot
           stopPhase={stopPhase}
           canOperateThread={canOperateThread}
@@ -556,6 +584,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
           preserveComposerFocusOnPointerDown={preserveComposerFocusOnPointerDown}
           onStopRequested={() => setStopPhase("pending")}
           onInterrupt={onInterrupt}
+          separated={separated}
         />
       ) : null}
     </ComposerSendPill>
@@ -575,12 +604,20 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
 export function ComposerSendPill({
   className,
   children,
+  separated,
 }: {
   className?: string;
   children: ReactNode;
+  separated?: boolean | undefined;
 }) {
   return (
-    <span data-composer-send-pill="true" className={cn(COMPOSER_PILL_CLASS_NAME, className)}>
+    <span
+      data-composer-send-pill={separated ? undefined : "true"}
+      className={cn(
+        separated ? "inline-flex h-8 shrink-0 items-center gap-1.5" : COMPOSER_PILL_CLASS_NAME,
+        className,
+      )}
+    >
       {children}
     </span>
   );

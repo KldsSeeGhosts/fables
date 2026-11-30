@@ -176,6 +176,56 @@ it("dictates in a text field in place of its mic without moving the buttons besi
   expect(onCancel).toHaveBeenCalledOnce();
 });
 
+it("keeps Duet dictation and Stop available when a running turn has a draft", async () => {
+  const props = setup();
+  const onStart = vi.fn();
+  const controls = (hasSendableContent: boolean) => (
+    <ComposerPrimaryActions
+      {...props}
+      separated
+      compactBeforeSendTokens={null}
+      hasSendableContent={hasSendableContent}
+      renderSpeechAction={(inPill) => (
+        <ComposerSpeechButton
+          inPill={inPill}
+          size="round"
+          state={{ phase: "idle", error: null, errorAction: null }}
+          onStart={onStart}
+          dictation={{
+            level: 0,
+            onStop: vi.fn(),
+            onCancel: vi.fn(),
+            onSkipPostProcessing: vi.fn(),
+          }}
+        />
+      )}
+    />
+  );
+  await using screen = await render(controls(false));
+  const mic = screen.getByRole("button", { name: "Start voice input" });
+  const stop = screen.getByRole("button", { name: "Stop generation" });
+  await expect.element(stop).toBeEnabled();
+  await screen.rerender(controls(true));
+  const send = screen.getByRole("button", { name: "Steer message" });
+  await expect.element(send).toBeEnabled();
+  const [micBox, sendBox, stopBox] = [mic, send, stop].map((button) => {
+    const element = button.element();
+    const box = element.getBoundingClientRect();
+    expect(box.height).toBe(box.width);
+    expect(Number.parseFloat(getComputedStyle(element).borderTopLeftRadius)).toBeGreaterThanOrEqual(
+      box.width / 2,
+    );
+    return box;
+  });
+  expect(micBox!.right).toBeLessThan(sendBox!.left);
+  expect(sendBox!.right).toBeLessThan(stopBox!.left);
+  await mic.click();
+  expect(onStart).toHaveBeenCalledOnce();
+  await stop.click();
+  expect(props.onInterrupt).toHaveBeenCalledOnce();
+  expect(props.onSubmitMessage).not.toHaveBeenCalled();
+});
+
 it.each(["resume", "draft", "question"] as const)(
   "keeps repeat Stop clicks from reaching the action that replaces it (%s)",
   async (mode) => {

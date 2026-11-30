@@ -12,7 +12,13 @@ To go back to the full Duets and Threads layout, turn off **Duet navigation** in
 
 ## A Duet's profile and composer
 
-In a Duet or Chorus conversation on web and desktop, the right panel button opens its profile: status, model, tasks, lineage, scheduled tasks, and its instructions, notes, memories, and digest. The composer only holds your message, **+**, voice, and send. The model, effort, and access controls are in the profile, and **+ → Model and access** opens it. **+ → Workspace** opens the folder and branch in Thread details. On a phone, the profile stays in the Brief sheet, and **+ → Model and access** opens the conversation settings. Solos and ordinary threads keep the full composer.
+In a Duet or Chorus conversation on web and desktop, the right panel button opens the Profile. Drag its divider to resize it. Recent Solos and their statuses appear under Lineage. Open Tasks for the full history or scheduled work.
+
+Below the message input, the composer shows the conversation's machine and workspace and lets you choose its model, reasoning effort, and permissions where supported. Once a conversation starts, its machine is fixed. Use the mic to dictate and Stop to interrupt active work.
+
+In the Duet shell, **New tab** in the conversation header opens the standard launcher beside your conversation. Its tools belong to the conversation you opened it from. Choosing Terminal opens it below the composer. Press ⌘J on macOS or Ctrl+J on Windows and Linux to hide the terminal and bring back its running sessions.
+
+On a phone, the profile stays in the Brief sheet, and **+ → Model and access** opens the conversation settings. Solos and ordinary threads keep the full composer.
 
 ## Choose the Chorus home
 

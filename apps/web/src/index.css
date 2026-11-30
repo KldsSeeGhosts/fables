@@ -6650,7 +6650,11 @@ body {
   grid-template-areas: "attachments attachments" "lead prompt";
 }
 
-.composer-prompt-body .composer-text::before {
+.composer-prompt-body[data-composer-duet="desktop"] {
+  grid-template-areas: "attachments attachments attachments" "lead prompt actions";
+}
+
+.composer-prompt-body:not([data-composer-duet="desktop"]) .composer-text::before {
   content: "";
   float: inline-end;
   width: calc(var(--composer-actions-width, 100px) + var(--composer-actions-gap));
@@ -6659,9 +6663,9 @@ body {
 
 /* Past one line the actions drop to the bottom corner, so the text keeps their column clear
    (the first line's width is unchanged); a float can't follow the last line there. */
-.composer-prompt-body[data-composer-multiline]
+.composer-prompt-body[data-composer-multiline]:not([data-composer-duet="desktop"])
   :is([data-composer-empty="false"] [data-testid="composer-editor"]),
-.composer-prompt-body[data-composer-multiline]
+.composer-prompt-body[data-composer-multiline]:not([data-composer-duet="desktop"])
   [data-composer-placeholder][data-composer-placeholder] {
   padding-inline-end: calc(
     var(--composer-actions-width, 100px) + var(--composer-actions-gap) + var(--spacing)
@@ -6677,7 +6681,7 @@ body {
   display: none;
 }
 
-.composer-prompt-body[data-composer-overflow]
+.composer-prompt-body[data-composer-overflow]:not([data-composer-duet="desktop"])
   [data-testid="composer-editor"]::-webkit-scrollbar-track {
   margin-bottom: calc(var(--composer-actions-height, 2rem) + var(--composer-actions-gap));
 }
@@ -6814,9 +6818,13 @@ body {
   @media (min-width: 640px) {
     .chat-composer-lane {
       padding-inline-start: calc(
-        env(safe-area-inset-left) + 3rem + var(--chat-lane-inset-start, 0px)
+        env(safe-area-inset-left) + var(--chat-composer-lane-padding, 3rem) +
+          var(--chat-lane-inset-start, 0px)
       );
-      padding-inline-end: calc(env(safe-area-inset-right) + 3rem + var(--chat-lane-inset-end, 0px));
+      padding-inline-end: calc(
+        env(safe-area-inset-right) + var(--chat-composer-lane-padding, 3rem) +
+          var(--chat-lane-inset-end, 0px)
+      );
     }
     [data-chat-canvas] .messages-timeline-scroll {
       padding-inline-start: calc(

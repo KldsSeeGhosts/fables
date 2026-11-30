@@ -201,6 +201,7 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
   children?: React.ReactNode;
   renderSpeechAction?: ((inPill: boolean) => React.ReactNode) | undefined;
   compact: boolean;
+  separated?: boolean;
   canOperateThread: boolean;
   isPreparingWorktree: boolean;
   pendingAction: {
@@ -237,6 +238,7 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
     <>
       <ComposerPrimaryActions
         compact={props.compact}
+        separated={props.separated ?? false}
         canOperateThread={props.canOperateThread}
         pendingAction={props.pendingAction}
         isRunning={props.isRunning}
