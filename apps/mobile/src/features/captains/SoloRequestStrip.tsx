@@ -159,7 +159,7 @@ function SoloRequest({
             {card.model ? ` · ${formatModelSlugName(card.model)}` : null}
           </AppText>
         </View>
-        <Button size="compact" tone="text" label={gt("Open Solo")} onPress={() => open?.()} />
+        <Button tone="text" label={gt("Open Solo")} onPress={() => open?.()} />
       </View>
       {card.state === "approval" ? (
         <>
@@ -177,7 +177,6 @@ function SoloRequest({
                 <Button
                   key={decision}
                   label={label}
-                  size="compact"
                   tone={
                     decision === "accept"
                       ? "primary"
@@ -290,7 +289,6 @@ function RequestText({
       ) : null}
       {overflows || hiddenLength > 0 ? (
         <Button
-          size="compact"
           tone="text"
           label={expanded ? gt("Show less") : gt("Show more")}
           onPress={() => setExpanded(!expanded)}
@@ -331,7 +329,6 @@ function QuestionFields({
                     <Button
                       key={value}
                       label={option.label}
-                      size="compact"
                       tone={selected ? "primary" : "secondary"}
                       disabled={disabled}
                       accessibilityHint={option.description}
@@ -372,7 +369,6 @@ function QuestionFields({
       ))}
       {canAnswer ? (
         <Button
-          size="compact"
           tone="primary"
           label={gt("Send answer")}
           disabled={disabled || answers === null}
