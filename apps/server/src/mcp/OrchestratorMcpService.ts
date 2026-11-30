@@ -4455,11 +4455,14 @@ const make = Effect.gen(function* () {
                       branch: latest?.branch ?? null,
                     })
                     .pipe(
-                      Effect.mapError(() =>
-                        failure(
-                          "orchestration_error",
-                          "Could not read the linked Solo's result receipt.",
-                        ),
+                      // The receipt is optional: an unreadable one must not keep the
+                      // Duet's follower from settling the task with its text.
+                      Effect.catch((error) =>
+                        Effect.logWarning("Could not read a linked Solo's result receipt", {
+                          threadId: input.threadId,
+                          runId,
+                          error,
+                        }).pipe(Effect.as(undefined)),
                       ),
                     ),
               );
