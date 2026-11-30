@@ -39,6 +39,7 @@ import {
 
 const timeout = "5 seconds";
 const refreshInterval = "3 seconds";
+const maintenanceIntervalMs = 60_000;
 const fallbackIntervalMs = 5_000;
 const batchRetryMs = 15 * 60_000;
 const maxBackoffMs = 30_000;
@@ -61,6 +62,7 @@ const makePollState = () => ({
   environments: new Map<EnvironmentId, EnvironmentPollState>(),
   inFlight: new Set<EnvironmentId>(),
   fallbackPermits: Semaphore.makeUnsafe(8),
+  nextMaintenanceAt: 0,
 });
 
 function jitterFor(environmentId: EnvironmentId, failure: number) {
@@ -434,16 +436,20 @@ export const refresh = Effect.fn("RemoteChorusRoutes.refresh")(function* (
   polls?: ReturnType<typeof makePollState>,
   scope?: Scope.Scope,
 ) {
-  const { environments, inFlight, fallbackPermits } = polls ?? makePollState();
+  const poller = polls ?? makePollState();
+  const { environments, inFlight, fallbackPermits } = poller;
   const peers = yield* PeerMcpClient.PeerMcpClient;
   const links = yield* PeerLinks.PeerLinks;
   const store = yield* CaptainStore.CaptainStore;
   const crypto = yield* Digest.Digest;
-  yield* store.maintainChorusDeliveries();
+  const now = yield* Clock.currentTimeMillis;
+  if (now >= poller.nextMaintenanceAt) {
+    yield* store.maintainChorusDeliveries();
+    poller.nextMaintenanceAt = now + maintenanceIntervalMs;
+  }
   if (!(yield* links.enabled)) return;
   const slots = peerConcurrency - inFlight.size;
   if (slots === 0) return;
-  const now = yield* Clock.currentTimeMillis;
   const skipped = [...inFlight];
   for (const [id, state] of environments) {
     if (inFlight.has(id)) continue;
