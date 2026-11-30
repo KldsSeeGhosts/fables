@@ -2404,7 +2404,7 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
     expect(chatPane().getBoundingClientRect().width).toBeGreaterThanOrEqual(420);
     assertAligned();
     assertTitleAtStart();
-    expect(screen.container.querySelector("[data-captain-header-hero]")).not.toBeVisible();
+    expect(screen.container.querySelector("[data-captain-header-hero]")).toBeVisible();
   });
   const model = toolbar.getByRole("button", { name: /^GPT-5\.[45]$/ });
   for (const control of [machine, workspace, model, effort, access]) {
