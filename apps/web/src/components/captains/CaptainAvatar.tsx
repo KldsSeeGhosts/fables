@@ -41,6 +41,7 @@ import "./CaptainAvatar.css";
  * latest turn ended in error until a new turn starts.
  */
 export type CaptainAvatarState = "archived" | "idle" | "offline" | "waiting" | "working" | "failed";
+type CaptainAvatarPose = CaptainAvatarState | "done";
 
 export function randomCaptainAvatar(): Avatar {
   const pick = <T,>(values: ReadonlyArray<T>) => values[Math.floor(Math.random() * values.length)]!;
@@ -180,10 +181,12 @@ function DuetCreature({
   emblem,
   palette,
   tier,
+  pose,
 }: {
   emblem: DuetEmblem;
   palette: DuetPalette;
   tier: CreatureTier;
+  pose: CaptainAvatarPose;
 }) {
   const id = useId();
   const design = captainCreatures[emblem];
@@ -201,7 +204,9 @@ function DuetCreature({
   const orbit = pet.orbit;
   const petSize = metrics.pet;
   const glyph = petGlyph(pet.path, "var(--creature-pet)", tier);
-  const orbitArcs = ellipseArcs(orbit);
+  const showOrbit = pose === "working" || pose === "done";
+  const orbitArcs = pose === "working" && ring === null ? ellipseArcs(orbit) : null;
+  const ringArcs = ring === null ? null : ellipseArcs(ring);
   const fade = lg ? 7 : 4;
   const zoom = metrics.zoom;
   const bodyFill = `url(#${id}-body)`;
@@ -220,12 +225,12 @@ function DuetCreature({
     </Layer>
   );
   const ringLayer = (arc: "back" | "front") =>
-    ring ? (
+    ringArcs ? (
       <Layer part="ring">
         {arc === "front" ? (
           <path
-            d={ellipseArcs(ring).front}
-            transform={ellipseArcs(ring).transform}
+            d={ringArcs.front}
+            transform={ringArcs.transform}
             fill="none"
             stroke="var(--duet-creature-cutout)"
             strokeWidth={metrics.ring + 3}
@@ -233,8 +238,8 @@ function DuetCreature({
           />
         ) : null}
         <path
-          d={ellipseArcs(ring)[arc]}
-          transform={ellipseArcs(ring).transform}
+          d={ringArcs[arc]}
+          transform={ringArcs.transform}
           fill="none"
           stroke="var(--creature-ring)"
           strokeWidth={metrics.ring}
@@ -243,7 +248,7 @@ function DuetCreature({
       </Layer>
     ) : null;
   const guide = (arc: "back" | "front") =>
-    ring ? null : (
+    orbitArcs ? (
       <Layer part="guide">
         <path
           d={orbitArcs[arc]}
@@ -256,10 +261,10 @@ function DuetCreature({
           strokeLinecap="round"
         />
       </Layer>
-    );
+    ) : null;
   const [fx, fy] = pet.fallen;
   const [px, py] = pet.perch;
-  const axes = orbitAxes(orbit);
+  const axes = showOrbit ? orbitAxes(orbit) : null;
 
   return (
     <span
@@ -272,10 +277,12 @@ function DuetCreature({
           "--creature-pet-light": colors.pet.light,
           "--creature-ring-dark": colors.ring.dark,
           "--creature-ring-light": colors.ring.light,
-          "--orbit-ax": pct(axes.ax),
-          "--orbit-ay": pct(axes.ay),
-          "--orbit-bx": pct(axes.bx),
-          "--orbit-by": pct(axes.by),
+          ...(axes && {
+            "--orbit-ax": pct(axes.ax),
+            "--orbit-ay": pct(axes.ay),
+            "--orbit-bx": pct(axes.bx),
+            "--orbit-by": pct(axes.by),
+          }),
         } as CSSProperties
       }
     >
@@ -307,7 +314,7 @@ function DuetCreature({
             />
           </Layer>
         ) : null}
-        {orbitPet("back")}
+        {showOrbit ? orbitPet("back") : null}
         {guide("back")}
         <span
           data-part="body"
@@ -421,42 +428,52 @@ function DuetCreature({
           </Layer>
         ) : null}
         {ringLayer("front")}
-        {orbitPet("front")}
+        {showOrbit ? orbitPet("front") : null}
         {guide("front")}
         <Still part="perch" at={pet.perch} size={petSize}>
           {glyph}
         </Still>
-        <Still part="perch-needs" at={pet.perch} size={petSize * (lg ? 1.2 : 1.3)}>
-          {petGlyph(pet.path, "var(--creature-needs)", tier)}
-        </Still>
-        <Still part="perch-done" at={pet.perch} size={petSize * 1.2}>
-          {petGlyph(pet.path, "var(--creature-done)", tier)}
-        </Still>
-        <Still part="perch-offline" at={pet.perch} size={petSize}>
-          <path
-            d={pet.path}
-            fill="none"
-            stroke="var(--creature-offline)"
-            strokeWidth={lg ? 2.4 : 3.2}
-            strokeLinejoin="round"
-          />
-        </Still>
-        <Still
-          part="fallen"
-          at={pet.fallen}
-          size={petSize}
-          style={
-            {
-              "--fall-x": pct(round(((px - fx) / petSize) * 100)),
-              "--fall-y": pct(round(((py - fy) / petSize) * 100)),
-            } as CSSProperties
-          }
-        >
-          {petGlyph(pet.path, "var(--creature-failed)", tier)}
-        </Still>
-        <Still part="perch-working" at={pointOnEllipse(orbit, 70)} size={petSize}>
-          {petGlyph(pet.path, "var(--creature-working)", tier)}
-        </Still>
+        {pose === "waiting" ? (
+          <Still part="perch-needs" at={pet.perch} size={petSize * (lg ? 1.2 : 1.3)}>
+            {petGlyph(pet.path, "var(--creature-needs)", tier)}
+          </Still>
+        ) : null}
+        {pose === "done" ? (
+          <Still part="perch-done" at={pet.perch} size={petSize * 1.2}>
+            {petGlyph(pet.path, "var(--creature-done)", tier)}
+          </Still>
+        ) : null}
+        {pose === "offline" ? (
+          <Still part="perch-offline" at={pet.perch} size={petSize}>
+            <path
+              d={pet.path}
+              fill="none"
+              stroke="var(--creature-offline)"
+              strokeWidth={lg ? 2.4 : 3.2}
+              strokeLinejoin="round"
+            />
+          </Still>
+        ) : null}
+        {pose === "failed" ? (
+          <Still
+            part="fallen"
+            at={pet.fallen}
+            size={petSize}
+            style={
+              {
+                "--fall-x": pct(round(((px - fx) / petSize) * 100)),
+                "--fall-y": pct(round(((py - fy) / petSize) * 100)),
+              } as CSSProperties
+            }
+          >
+            {petGlyph(pet.path, "var(--creature-failed)", tier)}
+          </Still>
+        ) : null}
+        {pose === "working" ? (
+          <Still part="perch-working" at={pointOnEllipse(orbit, 70)} size={petSize}>
+            {petGlyph(pet.path, "var(--creature-working)", tier)}
+          </Still>
+        ) : null}
       </span>
     </span>
   );
@@ -468,7 +485,15 @@ function DuetCreature({
  * amber beacon when it needs the user, a sparkle shower when done, a coral rim arc on failure and a
  * rising moon while offline.
  */
-function ChorusCreature({ palette, tier }: { palette: DuetPalette; tier: CreatureTier }) {
+function ChorusCreature({
+  palette,
+  tier,
+  pose,
+}: {
+  palette: DuetPalette;
+  tier: CreatureTier;
+  pose: CaptainAvatarPose;
+}) {
   const id = useId();
   const ink = DUET_PALETTE_SWATCH[palette].ink;
   const colors = chorusColors(ink);
@@ -517,28 +542,32 @@ function ChorusCreature({ palette, tier }: { palette: DuetPalette; tier: Creatur
                 ))
               : null}
           </Layer>
-          <Layer part="comet" origin={[50, 110]}>
-            {lg ? (
-              <path d="M35 22.6Q44 22 50 22Q44 22 35 21.4Z" fill={colors.spark} opacity={0.45} />
-            ) : null}
-            <svg
-              x={50 - petSize / 2}
-              y={22 - petSize / 2}
-              width={petSize}
-              height={petSize}
-              viewBox="0 0 20 20"
-              overflow="visible"
-            >
-              {star(colors.spark)}
-            </svg>
-          </Layer>
-          <Layer part="moon">
-            <path
-              transform="translate(66 14) scale(.95)"
-              d={chorusDesign.moon}
-              fill={colors.moon}
-            />
-          </Layer>
+          {pose === "working" ? (
+            <Layer part="comet" origin={[50, 110]}>
+              {lg ? (
+                <path d="M35 22.6Q44 22 50 22Q44 22 35 21.4Z" fill={colors.spark} opacity={0.45} />
+              ) : null}
+              <svg
+                x={50 - petSize / 2}
+                y={22 - petSize / 2}
+                width={petSize}
+                height={petSize}
+                viewBox="0 0 20 20"
+                overflow="visible"
+              >
+                {star(colors.spark)}
+              </svg>
+            </Layer>
+          ) : null}
+          {pose === "offline" ? (
+            <Layer part="moon">
+              <path
+                transform="translate(66 14) scale(.95)"
+                d={chorusDesign.moon}
+                fill={colors.moon}
+              />
+            </Layer>
+          ) : null}
           <Wave
             wave={chorusDesign.wave}
             stroke="var(--creature-white)"
@@ -568,29 +597,39 @@ function ChorusCreature({ palette, tier }: { palette: DuetPalette; tier: Creatur
               </Layer>
             );
           })}
-          <Layer part="shade">
-            <rect width={100} height={100} fill={chorusDesign.night} />
-          </Layer>
+          {pose === "failed" || pose === "offline" ? (
+            <Layer part="shade">
+              <rect width={100} height={100} fill={chorusDesign.night} />
+            </Layer>
+          ) : null}
           <Still part="perch" at={perch} size={petSize}>
             {star(colors.spark)}
           </Still>
-          <Still part="perch-needs" at={perch} size={petSize * 1.35}>
-            {star("var(--creature-needs)")}
-          </Still>
-          <Still part="perch-done" at={perch} size={petSize * 1.25}>
-            {star("var(--creature-done)")}
-          </Still>
-          <Still part="perch-offline" at={perch} size={petSize}>
-            <path
-              d={chorusDesign.pet.path}
-              fill="none"
-              stroke="var(--creature-chorus-offline)"
-              strokeWidth={2}
-            />
-          </Still>
-          <Still part="perch-working" at={perch} size={petSize * 1.1}>
-            {star("var(--creature-working)")}
-          </Still>
+          {pose === "waiting" ? (
+            <Still part="perch-needs" at={perch} size={petSize * 1.35}>
+              {star("var(--creature-needs)")}
+            </Still>
+          ) : null}
+          {pose === "done" ? (
+            <Still part="perch-done" at={perch} size={petSize * 1.25}>
+              {star("var(--creature-done)")}
+            </Still>
+          ) : null}
+          {pose === "offline" ? (
+            <Still part="perch-offline" at={perch} size={petSize}>
+              <path
+                d={chorusDesign.pet.path}
+                fill="none"
+                stroke="var(--creature-chorus-offline)"
+                strokeWidth={2}
+              />
+            </Still>
+          ) : null}
+          {pose === "working" ? (
+            <Still part="perch-working" at={perch} size={petSize * 1.1}>
+              {star("var(--creature-working)")}
+            </Still>
+          ) : null}
         </span>
         <Layer part="rim">
           <circle
@@ -603,17 +642,19 @@ function ChorusCreature({ palette, tier }: { palette: DuetPalette; tier: Creatur
             strokeWidth={lg ? 1.4 : 2.2}
           />
         </Layer>
-        <Layer part="fail-arc">
-          <path
-            d={chorusDesign.failArc}
-            fill="none"
-            stroke="var(--creature-failed)"
-            strokeWidth={lg ? 4 : 6}
-            strokeLinecap="round"
-          />
-        </Layer>
+        {pose === "failed" ? (
+          <Layer part="fail-arc">
+            <path
+              d={chorusDesign.failArc}
+              fill="none"
+              stroke="var(--creature-failed)"
+              strokeWidth={lg ? 4 : 6}
+              strokeLinecap="round"
+            />
+          </Layer>
+        ) : null}
       </span>
-      {lg
+      {lg && pose === "done"
         ? chorusDesign.shower.map(([dx, dy], index) => (
             <Layer
               key={`${dx}:${dy}`}
@@ -686,9 +727,9 @@ export function CaptainAvatar({
       )}
     >
       {kind === "chorus" ? (
-        <ChorusCreature palette={palette} tier={tier} />
+        <ChorusCreature palette={palette} tier={tier} pose={pose} />
       ) : (
-        <DuetCreature emblem={emblem} palette={palette} tier={tier} />
+        <DuetCreature emblem={emblem} palette={palette} tier={tier} pose={pose} />
       )}
     </span>
   );

@@ -634,9 +634,7 @@ it("labels a Chorus approval and a Chorus question like the thread sidebar", asy
     expect(
       row.element().querySelector("[data-captain-avatar]")?.getAttribute("data-captain-state"),
     ).toBe("waiting");
-    // Only a working row loops; a waiting one calls once and holds still.
-    const comet = row.element().querySelector('[data-part="comet"]');
-    expect(comet && getComputedStyle(comet).animationName).toBe("none");
+    expect(row.element().querySelector('[data-part="comet"]')).toBeNull();
   }
 });
 
