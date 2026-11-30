@@ -8,6 +8,7 @@ import assetLinks from "../web/public/.well-known/assetlinks.json";
 vi.mock("../../scripts/lib/public-config.ts", () => ({
   loadRepoEnv: () => ({
     APP_VARIANT: process.env.APP_VARIANT,
+    T3CODE_MOBILE_VERSION: process.env.T3CODE_MOBILE_VERSION,
     T3CODE_MOBILE_UPDATES_ENABLED: process.env.T3CODE_MOBILE_UPDATES_ENABLED,
   }),
 }));
@@ -16,10 +17,11 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-async function loadConfig(variant: string | undefined, updatesEnabled?: string) {
+async function loadConfig(variant: string | undefined, updatesEnabled?: string, version?: string) {
   vi.resetModules();
   vi.stubEnv("APP_VARIANT", variant);
   vi.stubEnv("T3CODE_MOBILE_UPDATES_ENABLED", updatesEnabled);
+  vi.stubEnv("T3CODE_MOBILE_VERSION", version);
   vi.stubEnv("MOBILE_VERSION_POLICY", undefined);
   return (await import("./app.config.ts")).default;
 }
@@ -76,4 +78,9 @@ it.each([
 it("disables updates when T3CODE_MOBILE_UPDATES_ENABLED is 0", async () => {
   const config = await loadConfig("preview", "0");
   expect(config.updates?.enabled).toBe(false);
+});
+
+it("uses an explicit mobile version for store builds", async () => {
+  const config = await loadConfig("production", undefined, "3.0.0");
+  expect(config.version).toBe("3.0.0");
 });
