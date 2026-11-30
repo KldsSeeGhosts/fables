@@ -28,6 +28,12 @@ const state = vi.hoisted(() => ({
   hasServerThread: true,
   statusAtom: null as unknown,
   refsAtom: null as unknown,
+  captain: undefined as unknown,
+}));
+
+vi.mock(import("../captains/useCaptain"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useCaptain: (() => state.captain) as never,
 }));
 
 // The read of t3.json is a cache: a re-read is the only way to see what is on disk now.
@@ -579,4 +585,38 @@ it("updates the draft base branch instead of checking out a previous worktree wh
     worktreePath: null,
     envMode: "worktree",
   });
+});
+
+it("puts the Duet profile above the conversation cards with its documents and automations", async () => {
+  using fixture = setup({ workspaceRoot: "/work/plain", folder: "/work/plain" });
+  state.captain = captain;
+  try {
+    await using _screen = await render(<Panel fixture={fixture} />);
+    const profile = page.getByRole("region", { name: "Duet profile" });
+    await expect.element(profile).toBeVisible();
+    await expect.element(profile.getByRole("heading", { name: "Maria" })).toBeVisible();
+    await expect.element(profile.getByText("Coordinator")).toBeVisible();
+    for (const name of ["Instructions", "Notes", "Memories", "Digest"]) {
+      await expect
+        .element(profile.getByRole("button", { name: new RegExp(`^${name}`) }))
+        .toBeVisible();
+    }
+    await expect
+      .element(profile.getByText("Nothing scheduled for this conversation.", { exact: false }))
+      .toBeVisible();
+    // The profile lists the automations, so no separate Automations card repeats them.
+    await expect.element(page.getByRole("region", { name: "Automations" })).not.toBeInTheDocument();
+
+    await profile.getByRole("button", { name: /^Notes/ }).click();
+    await expect.element(page.getByRole("dialog", { name: "Edit Duet" })).toBeVisible();
+  } finally {
+    state.captain = undefined;
+  }
+});
+
+it("shows no Duet profile in a regular thread", async () => {
+  using fixture = setup({ workspaceRoot: "/work/plain", folder: "/work/plain" });
+  await using _screen = await render(<Panel fixture={fixture} />);
+  await expect.element(page.getByRole("region", { name: "Thread details" })).toBeVisible();
+  await expect.element(page.getByRole("region", { name: "Duet profile" })).not.toBeInTheDocument();
 });
