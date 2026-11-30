@@ -251,7 +251,7 @@ function parseStandaloneDocumentParagraph(
       if (scheme && scheme !== "file:" && !/^[a-z]:[\\/]/i.test(href)) return null;
     }
     return (
-      documentReference(label, href, key, { includeMedia: options.includeMedia }) ??
+      documentReference(label, href, key, { includeMedia: options.includeMedia === true }) ??
       documentReference(href ?? "", href, key, options)
     );
   }
