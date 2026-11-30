@@ -3459,10 +3459,11 @@ const make = Effect.gen(function* () {
             )
           : undefined;
       if (!isRetryOfAcceptedDelegation && input.target?.requiredCapabilities !== undefined) {
+        const project = targetProject ?? (yield* requireProject(delegatedProjectId));
         yield* verifyLocalExecution(
           scope,
-          targetProject ?? (yield* requireProject(delegatedProjectId)),
-          targetProject?.workspaceRoot ?? (yield* parentWorkspaceCwd(parent)),
+          project,
+          targetParent.thread.worktreePath ?? project.workspaceRoot,
           workspaceStrategy,
           target,
           runtimeMode,
