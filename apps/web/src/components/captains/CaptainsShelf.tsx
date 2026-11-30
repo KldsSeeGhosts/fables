@@ -1,5 +1,4 @@
 /* oxlint-disable t3code/no-styled-raw-controls -- The Captains section label doubles as the overview link and matches the Threads label beside it. */
-/* oxlint-disable t3code/no-dot-separated-text -- The approved Duet row separates the name and task with a middle dot. */
 import {
   closestCenter,
   DndContext,
@@ -338,26 +337,20 @@ function DuetChannelRow({
     requestKind === undefined ? undefined : message(SIDEBAR_STATUSES[requestKind].label);
   const rowStatus =
     waiting && !isChorus ? gt("Needs you", { $context: "Duet status" }) : (requestStatus ?? status);
+  const projectCount = captain.scopedProjectIds.length;
   const scope =
     fleetState !== undefined
       ? fleetChorusStateLabel(fleetState, message)
-      : captain.scopedProjectIds.length === 0
+      : projectCount === 0
         ? gt("All workspace")
-        : captain.scopedProjectIds.length === 1
+        : projectCount === 1
           ? (scoped[0]?.title ?? gt("1 project"))
-          : gt("{count} projects", { count: captain.scopedProjectIds.length });
-  // A conversation titled after its Duet adds nothing to the row.
+          : gt("{count} projects", { count: projectCount });
   const liveTitle = [oldestRequest?.title, leadTitle, isChorus ? undefined : primaryTask].find(
     (title) => title && title !== name,
   );
   const lead = busy && childCount > 0 ? gt("{count} running", { count: childCount }) : null;
   const role = captain.role.trim();
-  const projectCount = captain.scopedProjectIds.length;
-  const preview = offline
-    ? label
-    : (lead ??
-      (statusKind === "failed" ? failurePreview : undefined) ??
-      (liveTitle && role !== "" && role !== liveTitle ? role : undefined));
   const details = (
     archived
       ? []
@@ -379,7 +372,8 @@ function DuetChannelRow({
     : busy
       ? "text-(--duet-working-text)"
       : (statusStyle?.className ?? "text-muted-foreground");
-  const showStatus = archived || offline || activityUnknown || statusKind !== "quiet";
+  const showStatus =
+    archived || activityUnknown || (statusKind !== "quiet" && (isChorus || statusKind !== "done"));
   // The label is a sibling button over the row, so the row itself stays one button.
   const requestButton = requestKind !== undefined && oldestRequest !== undefined;
 
@@ -447,41 +441,29 @@ function DuetChannelRow({
                 )}
               >
                 {name}
-                {!archived && liveTitle ? (
-                  <span className="text-body text-muted-foreground">
-                    {" · "}
-                    {liveTitle}
-                  </span>
-                ) : null}
               </span>
-              {!archived && lastActiveAt !== undefined ? (
-                <span className="shrink-0 text-meta text-muted-foreground tabular-nums">
-                  <SidebarRelativeTimeLabel timestamp={lastActiveAt} />
-                </span>
-              ) : null}
-            </span>
-            <span className="flex h-4 min-w-0 items-center gap-1.5 text-meta leading-4 text-muted-foreground">
               {showStatus ? (
                 <span
                   data-duet-live={statusKind === "quiet" ? undefined : statusKind}
                   data-duet-offline={offline ? "" : undefined}
-                  className={cn("shrink-0", statusColor, requestButton && "invisible")}
+                  className={cn("shrink-0 text-meta", statusColor, requestButton && "invisible")}
                 >
                   {rowStatus}
                 </span>
+              ) : lastActiveAt !== undefined ? (
+                <span className={cn("shrink-0 text-meta tabular-nums", statusColor)}>
+                  <SidebarRelativeTimeLabel timestamp={lastActiveAt} />
+                </span>
               ) : null}
+            </span>
+            <span className="flex h-4 min-w-0 items-center gap-1.5">
               {archived ? null : fleetState !== undefined ? (
                 <>
                   <FoldersIcon aria-hidden className="size-3 shrink-0 text-icon-muted" />
-                  <span className="min-w-0 flex-1 truncate">{scope}</span>
+                  <span className="min-w-0 truncate text-meta text-muted-foreground">{scope}</span>
                 </>
               ) : (
-                <>
-                  <span className="min-w-0 flex-1 truncate">
-                    {preview ?? (projectCount <= SCOPE_ICON_LIMIT ? scope : null)}
-                  </span>
-                  <DuetScopeIcons scoped={scoped} total={projectCount} />
-                </>
+                <DuetScopeIcons scoped={scoped} total={projectCount} />
               )}
             </span>
           </span>
@@ -512,22 +494,26 @@ function DuetChannelRow({
             {liveTitle ? (
               <div className="min-w-0 truncate text-foreground/75">{liveTitle}</div>
             ) : null}
+            {statusKind === "failed" && failurePreview ? (
+              <div className="min-w-0 line-clamp-2">{failurePreview}</div>
+            ) : null}
             {role !== "" ? <div className="min-w-0 line-clamp-2">{role}</div> : null}
-            {fleetState === undefined && captain.scopedProjectIds.length > 0 ? (
+            {fleetState === undefined && projectCount > 0 ? (
               <div data-duet-hover-projects="" className="grid min-w-0 gap-1">
+                {projectCount > 1 ? <div>{scope}</div> : null}
                 {scoped.map((project) => (
                   <div key={project.id} className="flex min-w-0 items-center gap-2">
                     <ProjectFavicon project={project} className="size-3 shrink-0" />
                     <span className="min-w-0 truncate">{project.title}</span>
                   </div>
                 ))}
-                {captain.scopedProjectIds.length > scoped.length ? (
+                {projectCount > scoped.length ? (
                   <div className="flex min-w-0 items-center gap-2">
                     <FoldersIcon aria-hidden className="size-3 shrink-0" />
                     <span className="min-w-0 truncate">
                       {gt(
                         "{count, plural, one {{count} more project} other {{count} more projects}}",
-                        { count: captain.scopedProjectIds.length - scoped.length },
+                        { count: projectCount - scoped.length },
                       )}
                     </span>
                   </div>
@@ -594,7 +580,7 @@ function DuetChannelRow({
           captain={captain}
           onOpen={onOpenThread}
           className={cn(
-            "absolute start-11.5 bottom-1 h-4 rounded-row text-meta leading-4 hover:underline",
+            "absolute end-2 top-1 h-[18px] rounded-row text-meta hover:underline",
             statusColor,
           )}
         >
