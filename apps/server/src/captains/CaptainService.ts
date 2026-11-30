@@ -95,7 +95,7 @@ const make = Effect.gen(function* () {
   const assignmentStreams = yield* RcMap.make({
     lookup: (environmentId: EnvironmentId) =>
       Stream.tick("5 seconds").pipe(
-        Stream.mapEffect(() => assignments.page(environmentId, {})),
+        Stream.mapEffect(() => assignments.livePage(environmentId)),
         Stream.changesWith((before, after) => JSON.stringify(before) === JSON.stringify(after)),
         Stream.share({ capacity: 1, strategy: "sliding", replay: 1 }),
       ),

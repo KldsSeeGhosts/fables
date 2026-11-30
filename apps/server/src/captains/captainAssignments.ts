@@ -103,26 +103,26 @@ export const makeCaptainAssignments = Effect.gen(function* () {
     });
   });
 
-  const page = Effect.fn("CaptainService.assignmentsPage")(
-    function* (
-      environmentId: EnvironmentId,
-      { cursor }: CaptainAssignmentsInput,
-      captainId?: CaptainId,
-    ) {
-      const now = yield* DateTime.now;
-      const freshSince = DateTime.formatIso(DateTime.subtract(now, { minutes: 2 }));
-      const rows = yield* sql<{
-        readonly open: 0 | 1;
-        readonly id: string;
-        readonly updatedAt: string;
-        readonly kind: string;
-        readonly status: string | null;
-        readonly available: 0 | 1;
-        readonly destinationProjection: 0 | 1;
-        readonly requestId: string | null;
-        readonly requestKind: string | null;
-        readonly requestBlocking: 0 | 1 | null;
-      }>`
+  const query = Effect.fnUntraced(function* (
+    environmentId: EnvironmentId,
+    { cursor }: CaptainAssignmentsInput,
+    captainId: CaptainId | undefined,
+    attentionOnly: boolean,
+  ) {
+    const now = yield* DateTime.now;
+    const freshSince = DateTime.formatIso(DateTime.subtract(now, { minutes: 2 }));
+    const rows = yield* sql<{
+      readonly open: 0 | 1;
+      readonly id: string;
+      readonly updatedAt: string;
+      readonly kind: string;
+      readonly status: string | null;
+      readonly available: 0 | 1;
+      readonly destinationProjection: 0 | 1;
+      readonly requestId: string | null;
+      readonly requestKind: string | null;
+      readonly requestBlocking: 0 | 1 | null;
+    }>`
       WITH conversations AS (
         SELECT id AS captain_id, primary_thread_id AS thread_id FROM captains
         UNION ALL
@@ -284,7 +284,8 @@ export const makeCaptainAssignments = Effect.gen(function* () {
         ) AS open FROM facts
       )
       SELECT * FROM ranked
-      WHERE ${
+      WHERE ${attentionOnly ? sql`(requestId IS NOT NULL OR settlement = 'result_produced')` : sql`1 = 1`}
+      AND ${
         captainId === undefined
           ? sql`1 = 1`
           : sql`captainId = ${captainId} AND ownerEnvironmentId = ${environmentId}`
@@ -300,27 +301,50 @@ export const makeCaptainAssignments = Effect.gen(function* () {
       })
       ORDER BY open DESC, updatedAt DESC, id LIMIT ${pageSize + 1}
     `;
-      const assignments = yield* Effect.forEach(rows.slice(0, pageSize), (row) =>
-        decodeAssignment({
-          ...row,
-          delivery: row.kind,
-          execution:
-            row.requestId !== null && row.requestBlocking === 1
-              ? "blocked"
-              : executionState(row.status),
-          statusAvailable: row.available === 1,
-          destinationProjection: row.destinationProjection === 1,
-          pendingRequest:
-            row.requestId === null ? null : { id: row.requestId, kind: row.requestKind },
-        }),
-      );
-      const last = rows[pageSize - 1];
+    const assignments = yield* Effect.forEach(rows.slice(0, pageSize), (row) =>
+      decodeAssignment({
+        ...row,
+        delivery: row.kind,
+        execution:
+          row.requestId !== null && row.requestBlocking === 1
+            ? "blocked"
+            : executionState(row.status),
+        statusAvailable: row.available === 1,
+        destinationProjection: row.destinationProjection === 1,
+        pendingRequest:
+          row.requestId === null ? null : { id: row.requestId, kind: row.requestKind },
+      }),
+    );
+    const last = rows[pageSize - 1];
+    return {
+      assignments,
+      nextCursor:
+        rows.length <= pageSize || last === undefined
+          ? null
+          : { open: last.open === 1, updatedAt: last.updatedAt, id: last.id },
+    } satisfies CaptainAssignmentsPage;
+  });
+
+  const page = Effect.fn("CaptainService.assignmentsPage")(
+    (environmentId: EnvironmentId, input: CaptainAssignmentsInput, captainId?: CaptainId) =>
+      query(environmentId, input, captainId, false),
+    Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
+  );
+
+  // Open work can fill the first page, so pending requests and results awaiting review on later
+  // pages ride along with it, each bounded by the page size.
+  const livePage = Effect.fn("CaptainService.liveAssignments")(
+    function* (environmentId: EnvironmentId) {
+      const first = yield* query(environmentId, {}, undefined, false);
+      if (first.nextCursor === null) return first;
+      const listed = new Set(first.assignments.map(({ id }) => id));
+      const attention = yield* query(environmentId, {}, undefined, true);
       return {
-        assignments,
-        nextCursor:
-          rows.length <= pageSize || last === undefined
-            ? null
-            : { open: last.open === 1, updatedAt: last.updatedAt, id: last.id },
+        assignments: [
+          ...first.assignments,
+          ...attention.assignments.filter(({ id }) => !listed.has(id)),
+        ],
+        nextCursor: first.nextCursor,
       } satisfies CaptainAssignmentsPage;
     },
     Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
@@ -450,5 +474,5 @@ export const makeCaptainAssignments = Effect.gen(function* () {
     Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
   );
 
-  return { page, execution, record, ownsLocalAssignment };
+  return { page, livePage, execution, record, ownsLocalAssignment };
 });

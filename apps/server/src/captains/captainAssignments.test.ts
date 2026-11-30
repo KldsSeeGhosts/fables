@@ -290,6 +290,37 @@ it.effect("admits one result and one concurrent review without duplicate summary
   }).pipe(Effect.provide(Sqlite.layerMemory)),
 );
 
+it.effect("keeps a result awaiting review in the live page behind newer open work", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* seedCaptain("duet", "captain:duet:1");
+    yield* seedExecution("/checkout");
+    yield* seedTask("captain:duet:1");
+    const assignments = yield* makeCaptainAssignments;
+    yield* assignments.record(produce);
+    yield* sql`
+      WITH RECURSIVE counter(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM counter WHERE i < 60)
+      INSERT INTO orchestration_v2_projection_subagents (subagent_id, thread_id, parent_node_id,
+        provider, origin, status, started_at, updated_at, payload_json)
+      SELECT 'remote-' || i, 'captain:duet:1', 'root', 'remote', 'app_owned', 'running', ${at},
+        '2099-01-01T00:00:00.000Z', json_object('remoteChild', json_object('environmentId', ${worker},
+          'threadId', 'child-' || i, 'runId', 'run-' || i)) FROM counter
+    `;
+    const first = yield* assignments.page(home, {});
+    assert.notInclude(
+      first.assignments.map(({ id }) => id),
+      "task:task-1",
+    );
+    const live = yield* assignments.livePage(home);
+    assert.lengthOf(live.assignments, 51);
+    assert.deepInclude(live.assignments.at(-1), {
+      id: "task:task-1",
+      settlement: "result_produced",
+    });
+    assert.deepStrictEqual(live.nextCursor, first.nextCursor);
+  }).pipe(Effect.provide(Sqlite.layerMemory)),
+);
+
 it.effect("pages active remote-only work under the fourth Duet's earlier conversation", () =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
