@@ -73,6 +73,7 @@ import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/men
 import { SidebarHeaderIconButton } from "../sidebar/SidebarThreadHeader";
 import {
   RelativeTimeLabel as SidebarRelativeTimeLabel,
+  SIDEBAR_STATUSES,
   SidebarStatusLabel,
 } from "../sidebar/SidebarThreadRow";
 import { Tooltip, TooltipTrigger } from "../ui/tooltip";
@@ -193,6 +194,11 @@ function DuetChannelRow({
   const { backgroundTasks, childCount, leadTitle, lastActiveAt } = activity;
   const waiting = !archived && attention > 0;
   const busy = !archived && !waiting && working;
+  const statusKind = archived ? "quiet" : activity.status;
+  const pill =
+    statusKind === "approval" || statusKind === "input" || statusKind === "done"
+      ? SIDEBAR_STATUSES[statusKind]
+      : null;
   const rowKey = duetRowKey(environmentId, captain);
   const isChorus = captain.kind === "chorus";
   const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -246,14 +252,16 @@ function DuetChannelRow({
       label={status}
       workingStartedAt={null}
     />
-  ) : waiting ? (
-    <DuetLiveCount
-      tone="needs-input"
-      count={attention}
-      label={gt("{count, plural, one {{count} request} other {{count} requests}}", {
-        count: attention,
-      })}
-    />
+  ) : statusKind === "approval" || statusKind === "input" || statusKind === "done" ? (
+    <span data-duet-live={statusKind} className="flex">
+      <SidebarStatusLabel
+        environmentId={environmentId}
+        compact
+        kind={statusKind}
+        label={status}
+        workingStartedAt={null}
+      />
+    </span>
   ) : !archived && activityUnknown && fleetState === "ready" ? (
     <span className="text-meta text-placeholder">{status}</span>
   ) : !archived && lastActiveAt !== undefined ? (
@@ -342,13 +350,17 @@ function DuetChannelRow({
                   ? "text-(--duet-needs-input-text)"
                   : busy
                     ? "text-(--duet-working-text)"
-                    : "text-foreground/75",
+                    : pill !== null
+                      ? pill.className
+                      : "text-foreground/75",
               )}
             >
               {waiting ? (
                 <CaptainTaskRing status="needs-input" className="size-3" />
               ) : busy ? (
                 <CaptainTaskRing status="working" className="size-3" />
+              ) : pill !== null ? (
+                <pill.Icon aria-hidden className="size-3 shrink-0" />
               ) : null}
               <span className="min-w-0 truncate">{lead ?? status}</span>
             </div>
@@ -528,9 +540,9 @@ function CaptainShelfRow({
     ? gt("Archived")
     : activityUnknown
       ? gt("Activity unknown")
-      : attention > 0
-        ? gt("Needs input")
-        : working
+      : activity.status === "approval" || activity.status === "input" || activity.status === "done"
+        ? message(SIDEBAR_STATUSES[activity.status].label)
+        : activity.status === "working"
           ? gt("Working", { $context: "Duet status" })
           : gt("Ready");
   const reachability = fleetState === undefined ? null : fleetChorusStateLabel(fleetState, message);

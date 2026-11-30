@@ -4,7 +4,9 @@ import {
   captainShells,
   captainShellsByConversation,
   captainThreadActivity,
+  duetRowStatus,
   isCaptainRelatedThread,
+  type DuetRowStatus,
 } from "@t3tools/client-runtime/state/captains";
 import {
   threadRuntimeIsActive,
@@ -70,6 +72,9 @@ function sameActivityShell(a: EnvironmentThreadShell, b: EnvironmentThreadShell)
   return (
     !isCaptainThreadId(a.id) ||
     (a.pendingBackgroundTasks.length === b.pendingBackgroundTasks.length &&
+      a.latestRun?.status === b.latestRun?.status &&
+      a.latestRun?.completedAt === b.latestRun?.completedAt &&
+      a.lastVisitedAt === b.lastVisitedAt &&
       (a.updatedAt === b.updatedAt || threadRuntimeIsActive(b.runtime)))
   );
 }
@@ -109,6 +114,7 @@ const captainConversationShellsAtom = Atom.family((key: string) => {
 });
 
 export interface CaptainShelfActivity {
+  readonly status: DuetRowStatus;
   readonly attention: number;
   readonly working: boolean;
   readonly childCount: number;
@@ -142,6 +148,7 @@ export function captainShelfActivity({
         ? children?.[0]
         : undefined;
   return {
+    status: duetRowStatus({ primary, children, attention, working }),
     attention,
     working,
     childCount: working && attention === 0 ? (children?.length ?? 0) : 0,
@@ -179,6 +186,7 @@ const captainActivityAtom = Atom.family((key: string) => {
         a === b ||
         (a !== null &&
           b !== null &&
+          a.status === b.status &&
           a.attention === b.attention &&
           a.working === b.working &&
           a.childCount === b.childCount &&

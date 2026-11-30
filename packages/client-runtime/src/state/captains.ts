@@ -23,6 +23,7 @@ import type { MFunctionType } from "gt-i18n/types";
 import { scopeThreadRef } from "../environment/scoped.ts";
 import { parseThreadKey, threadKey } from "./entities.ts";
 import { threadRuntimeIsActive, type EnvironmentThreadShell } from "./models.ts";
+import { hasUnseenCompletion } from "./threadSettled.ts";
 
 export const captainForThread = (snapshot: CaptainSnapshot | null, threadId: ThreadId) =>
   snapshot?.captains.find((captain) => captain.primaryThreadId === threadId);
@@ -382,6 +383,42 @@ export const sameCaptainActivity = (a: CaptainActivity, b: CaptainActivity) =>
   a.working === b.working &&
   a.children.length === b.children.length &&
   a.children.every((thread, index) => thread === b.children[index]);
+
+type DuetStatusThread = Pick<
+  EnvironmentThreadShell,
+  "hasPendingApprovals" | "hasPendingUserInput" | "pendingSubagentRequest"
+>;
+
+/**
+ * A Duet row's status, in the regular sidebar's words: an approval outranks a question, both
+ * outrank work, and `done` is a completed reply the user has not opened yet. `quiet` rows show
+ * their time instead.
+ */
+export type DuetRowStatus = "approval" | "input" | "working" | "done" | "quiet";
+
+export function duetRowStatus(activity: {
+  readonly primary:
+    | (DuetStatusThread & Pick<EnvironmentThreadShell, "latestRun" | "lastVisitedAt">)
+    | undefined;
+  readonly children?: ReadonlyArray<DuetStatusThread> | undefined;
+  readonly attention: number;
+  readonly working: boolean;
+}): DuetRowStatus {
+  const { primary } = activity;
+  if (activity.attention > 0) {
+    const threads =
+      primary === undefined ? activity.children : [primary, ...(activity.children ?? [])];
+    const needsApproval = threads?.some(
+      (thread) => thread.hasPendingApprovals || thread.pendingSubagentRequest === "approval",
+    );
+    return needsApproval ? "approval" : "input";
+  }
+  if (activity.working) return "working";
+  // A failed run is not Done; the conversation says what went wrong.
+  return primary?.latestRun?.status === "completed" && hasUnseenCompletion(primary)
+    ? "done"
+    : "quiet";
+}
 
 type CaptainEnvironment = {
   readonly environmentId: EnvironmentId;

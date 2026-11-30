@@ -20,11 +20,7 @@ import { relativeTime } from "../../lib/time";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { useOpenLinkedThreadRead } from "../threads/useOpenLinkedThread";
 import { useCaptainCreateDestinations } from "./CaptainCreateSheet";
-import {
-  CAPTAIN_INBOX_KIND_LABELS,
-  DUET_WAITING_ICONS,
-  DUET_WAITING_LABELS,
-} from "./captainLabels";
+import { CAPTAIN_INBOX_KIND_LABELS, DUET_WAITING_ICONS } from "./captainLabels";
 import { captainOverviewRows, type CaptainOverviewRow } from "./captainOverview";
 import { CaptainOverviewRecap } from "./CaptainOverviewRecap";
 import {
@@ -37,6 +33,7 @@ import { CaptainEnvironmentNotices } from "./captainSheetSupport";
 import { DuetCreature } from "./DuetCreature";
 import { duetRowTrail } from "./duetHomeRow";
 import { useCaptainsDirectory, useFleetChorus } from "./useCaptainsDirectory";
+import { ThreadStatusPill, threadStatusPillLabel } from "../threads/thread-list-v2-items";
 
 type OverviewEntry = (
   | { readonly kind: "heading"; readonly title: string; readonly empty?: string | undefined }
@@ -59,11 +56,11 @@ function DuetRow(props: {
   const status =
     fleetState !== undefined
       ? fleetChorusStateLabel(fleetState, m)
-      : trail.kind === "waiting"
-        ? m(DUET_WAITING_LABELS[trail.on])
-        : trail.kind === "working"
-          ? gt("Working", { $context: "Duet state" })
-          : relativeTime(trail.at, nowMs, m);
+      : trail.kind === "working"
+        ? gt("Working", { $context: "Duet state" })
+        : trail.kind === "quiet"
+          ? relativeTime(trail.at, nowMs, m)
+          : m(threadStatusPillLabel(trail.kind));
   const detail = [captain.role, props.showEnvironment ? environment.label : ""]
     .filter(Boolean)
     .join(" · ");
@@ -89,17 +86,13 @@ function DuetRow(props: {
           >
             {captain.name}
           </Text>
-          {fleetState === undefined ? (
-            <Text
-              className={
-                trail.kind === "waiting"
-                  ? "text-xs text-warning-foreground"
-                  : "text-xs text-foreground-muted"
-              }
-            >
-              {status}
-            </Text>
-          ) : null}
+          {fleetState !== undefined ? null : trail.kind === "approval" ||
+            trail.kind === "input" ||
+            trail.kind === "done" ? (
+            <ThreadStatusPill kind={trail.kind} />
+          ) : (
+            <Text className="text-xs text-foreground-muted">{status}</Text>
+          )}
         </View>
         {fleetState !== undefined || detail !== "" ? (
           <Text className="text-sm text-foreground-muted" numberOfLines={2}>
