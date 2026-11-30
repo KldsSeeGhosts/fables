@@ -1917,7 +1917,9 @@ it("opens, swaps and closes Duet Solos beside the chat, or opens one in a full t
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
   setTheme("ksg-salon");
-  onTestFinished(() => setTheme("system"));
+  onTestFinished(() => {
+    setTheme("system");
+  });
   const threadRef = scopeThreadRef(ENVIRONMENT_ID, duet.id);
   using _surfaces = {
     [Symbol.dispose]: () => useRightPanelStore.getState().close(threadRef),
@@ -1934,7 +1936,7 @@ it("opens, swaps and closes Duet Solos beside the chat, or opens one in a full t
   const locator = (selector: string) => screen.container.querySelector<HTMLElement>(selector);
   const openPane = screen.getByTestId("side-thread-pane");
   const profile = screen.getByRole("region", { name: "Duet profile" });
-  const primaryChat = screen.getByRole("textbox", { name: "Message Ye" });
+  const primaryChat = screen.getByRole("button", { name: "Duet menu for Ye" });
   await screen.getByRole("button", { name: "Toggle right panel" }).click();
   const firstRow = profile.getByRole("button", { name: /Review the layout/ });
   await firstRow.click();
@@ -1942,14 +1944,21 @@ it("opens, swaps and closes Duet Solos beside the chat, or opens one in a full t
   await expect.element(primaryChat).toBeVisible();
   await expect.element(profile).toBeVisible();
   const profilePane = profile.element().closest("[data-layout-pane-id]")!;
-  expect(openPane.element().getBoundingClientRect().left).toBeCloseTo(
-    profilePane.getBoundingClientRect().right,
-    0,
-  );
+  const sidePane = openPane.element().closest("[data-layout-pane-id]");
+  await vi.waitFor(() => {
+    const gap =
+      openPane.element().getBoundingClientRect().left - profilePane.getBoundingClientRect().right;
+    expect(Math.abs(gap)).toBeLessThanOrEqual(1);
+  });
 
   await profile.getByRole("button", { name: /^All tasks/ }).click();
-  await screen.getByRole("button", { name: /Check keyboard navigation/ }).click();
+  const drawer = page.elementLocator(profilePane);
+  await drawer.getByRole("tab", { name: "All", exact: true }).click();
+  await drawer.getByRole("button", { name: /^Mar \d+/, expanded: false }).click();
+  const secondRow = drawer.getByRole("button", { name: /Check keyboard navigation/ });
+  await secondRow.click();
   await expect.element(openPane).toHaveAttribute("data-side-chat-pane", second.id);
+  expect(openPane.element().closest("[data-layout-pane-id]")).toBe(sidePane);
   expect(locator(`[data-side-chat-pane="${first.id}"]`)).toBeNull();
   expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${duet.id}`);
   const close = screen.getByRole("button", { name: `Close ${second.title}`, exact: true });
@@ -1958,14 +1967,17 @@ it("opens, swaps and closes Duet Solos beside the chat, or opens one in a full t
   await expect.element(openPane).not.toBeInTheDocument();
   await expect.element(primaryChat).toBeVisible();
 
-  await screen
-    .getByRole("button", { name: /Check keyboard navigation/ })
-    .click({ button: "middle" });
+  await secondRow.click({ button: "middle" });
   await vi.waitFor(() =>
     expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${second.id}`),
   );
   await expect.element(openPane).not.toBeInTheDocument();
-  expect(findLayoutChatForThread(useLayoutStore.getState().layout, threadRef)).not.toBeNull();
+  expect(
+    findLayoutChatForThread(
+      useLayoutStore.getState().layout,
+      scopeThreadRef(ENVIRONMENT_ID, second.id),
+    ),
+  ).not.toBeNull();
 });
 
 it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or keyboard", async () => {

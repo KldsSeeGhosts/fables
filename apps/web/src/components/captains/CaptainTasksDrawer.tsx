@@ -47,10 +47,10 @@ import { useEffect, useState, type ReactNode } from "react";
 import { isElectron } from "../../env";
 import { requestConfirmDialog } from "../../confirmDialog";
 import { useNowMinute } from "../../hooks/useNowMinute";
+import type { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { useLayoutPane } from "../../layout/layoutPaneContext";
 import { cn } from "../../lib/utils";
 import { newMessageId } from "../../lib/utils";
-import { useRightPanelStore } from "../../rightPanelStore";
 import { useLinkedThreadOpener } from "../../state/linkedThreadView";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import {
@@ -89,6 +89,7 @@ import { CaptainAssignmentDetails } from "./CaptainAssignmentDetails";
 import { captainDrawerTabAtom } from "./captainBriefTab";
 import { useCaptainAssignments } from "./captainsDirectory";
 import { useCaptains } from "./useCaptain";
+import { useDuetThreadTrigger } from "./useDuetThreadTrigger";
 import { useClientSettings } from "../../hooks/useSettings";
 import { DEFAULT_INTERACTION_MODE } from "../../types";
 
@@ -318,7 +319,7 @@ function TaskCardLayout({
   detail,
   preview,
   meta,
-  onOpen,
+  openProps,
 }: {
   readonly status: CaptainTaskStatus;
   readonly assignment?: CaptainAssignmentCard | undefined;
@@ -327,7 +328,7 @@ function TaskCardLayout({
   readonly detail: string | null;
   readonly preview?: CaptainTaskPreviewProps | undefined;
   readonly meta?: ReactNode;
-  readonly onOpen: () => void;
+  readonly openProps: ReturnType<ReturnType<typeof useSideThreadTrigger>>;
 }) {
   const messages = useMessages();
   const taskStatusLabel = useCaptainTaskStatusLabel(status);
@@ -340,7 +341,7 @@ function TaskCardLayout({
       <button
         type="button"
         className="flex w-full cursor-pointer flex-col rounded-lg px-1 py-1 text-left outline-none hover:bg-black/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-white/[0.045] duet:rounded-md"
-        onClick={onOpen}
+        {...openProps}
       >
         <span className="flex min-w-0 items-center gap-2 duet:gap-2.5">
           <CaptainTaskRing status={status} />
@@ -396,6 +397,7 @@ function LocalTaskCard({
   const messages = useMessages();
   const { thread } = row;
   const childThreadId = thread?.id ?? row.subagent?.childThreadId ?? null;
+  const openProps = useDuetThreadTrigger(parent, childThreadId);
   const pullRequest =
     thread?.pullRequests[0] ?? thread?.linkedPullRequest ?? thread?.branchPullRequest ?? null;
   const snapshot = pullRequest && "snapshot" in pullRequest ? pullRequest.snapshot : null;
@@ -428,7 +430,7 @@ function LocalTaskCard({
             }
           : undefined
       }
-      onOpen={() => useRightPanelStore.getState().openThread(parent, childThreadId)}
+      openProps={openProps}
       meta={
         project || thread?.branch || pullRequest || diff ? (
           <>
@@ -465,17 +467,8 @@ function RemoteTaskCard({
   const messages = useMessages();
   const child = row.task.remoteChild;
   const title = row.title ?? gt("Subagent");
-  const opener = useLinkedThreadOpener(
-    parent,
-    child === undefined
-      ? undefined
-      : {
-          environmentId: child.environmentId,
-          threadId: child.threadId,
-          label: child.label,
-        },
-    title,
-  );
+  const linked = useLinkedThreadOpener(parent, child, title, { offerLinkedPanel: true });
+  const openProps = useDuetThreadTrigger(parent, null, linked);
   if (!child) return null;
   return (
     <TaskCardLayout
@@ -484,7 +477,7 @@ function RemoteTaskCard({
       title={title}
       elapsed={compactElapsed(row.activityAtMs, nowMs, messages)}
       detail={row.detail}
-      onOpen={() => opener?.open("primary")}
+      openProps={openProps}
     />
   );
 }
@@ -503,12 +496,18 @@ function AssignmentTaskCard({
   const { assignment } = row;
   const title = row.title ?? gt("Subagent");
   const local = assignment.environmentId === parent.environmentId;
-  const opener = useLinkedThreadOpener(
+  const linked = useLinkedThreadOpener(
     parent,
     local || assignment.threadId === null
       ? undefined
       : { environmentId: assignment.environmentId, threadId: assignment.threadId, label: title },
     title,
+    { offerLinkedPanel: true },
+  );
+  const openProps = useDuetThreadTrigger(
+    parent,
+    local ? assignment.threadId : null,
+    local ? undefined : linked,
   );
   return (
     <TaskCardLayout
@@ -517,11 +516,7 @@ function AssignmentTaskCard({
       title={title}
       elapsed={compactElapsed(row.activityAtMs, nowMs, messages)}
       detail={null}
-      onOpen={() => {
-        if (assignment.threadId === null) return;
-        if (local) useRightPanelStore.getState().openThread(parent, assignment.threadId);
-        else opener?.open("primary");
-      }}
+      openProps={openProps}
     />
   );
 }

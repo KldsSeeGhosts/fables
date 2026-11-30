@@ -165,6 +165,7 @@ export interface ThreadRightPanelState {
   isOpen: boolean;
   activeSurfaceId: string | null;
   surfaces: RightPanelSurface[];
+  lineageThreadSurfaceId?: string;
   dismissedDeviceSurfaceIds?: string[];
   maximized?: true;
   proactiveDiffTurnId?: RunId;
@@ -208,6 +209,7 @@ interface RightPanelStoreState {
   /** Opens a side chat or subagent of `ref`'s environment as a tab; `ref` itself has no tab. */
   openThread: (ref: ScopedThreadRef, threadId: ThreadId) => void;
   openLinkedThread: (ref: ScopedThreadRef, target: LinkedThreadTarget) => void;
+  openLineageThread: (ref: ScopedThreadRef, target: ThreadId | LinkedThreadTarget) => void;
   /** Records the title the linked environment gave, so the tab and a reopened one show it. */
   setLinkedThreadTitle: (ref: ScopedThreadRef, surfaceId: string, title: string) => void;
   openDevice: (ref: ScopedThreadRef, target: DeviceTabTarget, automatic?: boolean) => void;
@@ -496,6 +498,13 @@ const updateThreadStateMap = (
     return rest;
   }
   if (next === current) return byThreadKey;
+  if (
+    next.lineageThreadSurfaceId !== undefined &&
+    !next.surfaces.some((surface) => surface.id === next.lineageThreadSurfaceId)
+  ) {
+    const { lineageThreadSurfaceId: _closed, ...rest } = next;
+    return { ...byThreadKey, [threadKey]: rest };
+  }
   return { ...byThreadKey, [threadKey]: next };
 };
 
@@ -952,6 +961,42 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             };
           }),
         ),
+      openLineageThread: (ref, target) =>
+        set((state) => {
+          const hostRef = rightPanelHostRef(ref);
+          if (target === hostRef.threadId) return state;
+          const key = scopedThreadKey(hostRef);
+          const current = state.byThreadKey[key] ?? EMPTY_THREAD_STATE;
+          const surface =
+            typeof target === "string" ? threadSurface(target) : linkedThreadSurface(target);
+          const previous = current.lineageThreadSurfaceId;
+          const replace =
+            previous !== undefined &&
+            previous !== surface.id &&
+            current.surfaces.some((entry) => entry.id === previous);
+          const existing = current.surfaces.some((entry) => entry.id === surface.id);
+          const next = userAction(state, key, () => ({
+            ...current,
+            isOpen: true,
+            activeSurfaceId: surface.id,
+            lineageThreadSurfaceId: surface.id,
+            surfaces: replace
+              ? current.surfaces.flatMap((entry) =>
+                  entry.id === previous ? (existing ? [] : [surface]) : [entry],
+                )
+              : existing
+                ? current.surfaces
+                : [...current.surfaces, surface],
+          }));
+          if (!replace || existing) return next;
+          return {
+            ...next,
+            surfaceReplacementByThreadKey: {
+              ...state.surfaceReplacementByThreadKey,
+              [key]: { from: previous, to: surface.id },
+            },
+          };
+        }),
       setLinkedThreadTitle: (ref, surfaceId, title) =>
         set((state) => {
           const threadKey = scopedThreadKey(rightPanelHostRef(ref));
