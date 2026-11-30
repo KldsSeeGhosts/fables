@@ -1,7 +1,7 @@
 import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, useGT, useMessages } from "gt-react";
-import { ComposerTaskStatus } from "./chat/ComposerTaskStatus";
+import { ComposerTaskStatus, DuetComposerTaskStatus } from "./chat/ComposerTaskStatus";
 import { isReturnedSurfaceFocus, workspaceAreaProps } from "../lib/workspaceFocus";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import {
@@ -95,6 +95,7 @@ import {
   type ScopedThreadRef,
   type ThreadId,
   isCaptainThreadId,
+  isOrchestrationV2WorkActive,
   ProviderInteractionMode,
   resolveIdleCompaction,
   RuntimeMode,
@@ -3743,8 +3744,16 @@ export default function ChatView(props: ChatViewProps) {
   ]);
 
   const shownThreadSyncPhase = activeEnvironmentUnavailable ? null : delayedThreadSyncPhase;
+  const duetActiveSolos = duetComposerDesktop
+    ? (serverProjection?.subagents ?? []).filter((task) => isOrchestrationV2WorkActive(task.status))
+        .length
+    : 0;
+  const showDuetTaskStatus = duetComposerDesktop && (isWorking || duetActiveSolos > 0);
   const hasThreadNow =
-    attentionNow !== null || workNow !== null || goalNow !== null || shownThreadSyncPhase !== null;
+    attentionNow !== null ||
+    (!showDuetTaskStatus && workNow !== null) ||
+    goalNow !== null ||
+    shownThreadSyncPhase !== null;
   const queuedRunCount = serverProjection ? getUserQueuedThreadRuns(serverProjection).length : 0;
   // The queue control is mounted for every server thread but joins the footer only while it shows
   // something, by its own rule: an optimistic message stops counting once the server has it.
@@ -4012,6 +4021,7 @@ export default function ChatView(props: ChatViewProps) {
                   {...(activeProject && !runsOutsideHostCheckout
                     ? { onRunShellCommand: parentPanel?.runShellCommand ?? runShellCommandStable }
                     : {})}
+                  duetConversation={duetComposerDesktop}
                   isWorking={isWorking}
                   runlessWorkActive={runlessWorkStartedAt !== null}
                   isCompacting={isCompacting}
@@ -4115,7 +4125,8 @@ export default function ChatView(props: ChatViewProps) {
 
               <ScrollToEndButton
                 visible={showScrollToBottom && !isThreadFindActive}
-                bottom={scrollToEndClearance + 4}
+                bottom={scrollToEndClearance + (duetComposerDesktop ? 0 : 4)}
+                duet={duetComposerDesktop}
                 summary={scrollToEndSummary}
                 pendingApprovalCount={visiblePendingApprovalCount}
                 pendingSubagentApprovalCount={childThreadApprovals.length}
@@ -4198,17 +4209,21 @@ export default function ChatView(props: ChatViewProps) {
                       <div
                         ref={setComposerRequestCardHost}
                         data-chat-composer-request-host="true"
-                        className="empty:hidden"
+                        className="empty:hidden in-data-duet-conversation:mb-2"
                       />
                       {duetComposer && routeThreadDetailRef !== null ? (
-                        <SoloRequestStrip parent={routeThreadDetailRef} captainId={captain.id} />
+                        <SoloRequestStrip
+                          parent={routeThreadDetailRef}
+                          captainId={captain.id}
+                          duet={duetComposerDesktop}
+                        />
                       ) : null}
                       {hasThreadNow ? (
                         <div className="surface-composer-banner ps-2.5 pe-3.25 pt-2">
                           <ThreadNow
                             key={routeThreadKey}
                             attention={attentionNow}
-                            work={workNow}
+                            work={showDuetTaskStatus ? null : workNow}
                             syncPhase={shownThreadSyncPhase}
                             goal={goalNow}
                           />
@@ -4227,6 +4242,13 @@ export default function ChatView(props: ChatViewProps) {
                         <ComposerTaskStatus
                           key={composerTasks.planId}
                           steps={composerTasks.steps}
+                        />
+                      ) : null}
+                      {showDuetTaskStatus && routeThreadDetailRef ? (
+                        <DuetComposerTaskStatus
+                          threadRef={routeThreadDetailRef}
+                          activeSolos={duetActiveSolos}
+                          onStop={canInterruptRunningThread ? onInterruptStable : undefined}
                         />
                       ) : null}
                       <ComposerSurface.Host
@@ -4331,6 +4353,7 @@ export default function ChatView(props: ChatViewProps) {
                                 freshSessionCommandAvailable ? armFreshSessionStable : undefined
                               }
                               duetName={duetComposer ? captain.name : undefined}
+                              duetQuestionCaptain={duetComposerDesktop ? captain : undefined}
                               onUsageLimitsCommand={
                                 usageLimitsOffered &&
                                 usageLimitsKey !== null &&

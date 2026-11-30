@@ -1,6 +1,7 @@
 import { type TimelineRow, TimelineRowCtx } from "./timelineRowContext";
 import { WorkLogBlock } from "./WorkLog";
 import { memo, use } from "react";
+import { DuetStreamContext } from "./DuetTaskContextHeader";
 import { V2LifecycleRow } from "./V2LifecycleRow";
 import { FeedbackRequestCard } from "./FeedbackRequestCard";
 import { LinkRequestCard } from "./LinkRequestCard";
@@ -8,15 +9,23 @@ import { SecretRequestCard } from "./SecretRequestCard";
 
 export function V2EventTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "event" }> }) {
   const ctx = use(TimelineRowCtx);
+  const duet = use(DuetStreamContext).desktopConversation;
   const { item, visibility } = row.projectedItem;
   if (item.type === "subagent") {
+    if (duet) {
+      return (
+        <div className="flex flex-col gap-1 pt-1 pb-1.5">
+          <V2SubagentGroup key={row.id} row={row} />
+        </div>
+      );
+    }
     return (
       <WorkLogBlock continues={row.continuesWorkLog} precedesPrompt={row.precedesPrompt}>
         <V2SubagentGroup key={row.id} row={row} />
       </WorkLogBlock>
     );
   }
-  if (item.type === "run_interrupt_result") {
+  if (item.type === "run_interrupt_result" && !duet) {
     return (
       <WorkLogBlock continues={row.continuesWorkLog} precedesPrompt={row.precedesPrompt}>
         <V2LifecycleRow

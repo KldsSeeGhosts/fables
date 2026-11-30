@@ -38,9 +38,15 @@ import { useRightPanelStore } from "../../rightPanelStore";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const DUET_ASSISTANT_BUBBLE =
-  "in-data-duet-conversation:w-fit in-data-duet-conversation:max-w-[min(86%,42rem)] in-data-duet-conversation:rounded-3xl in-data-duet-conversation:rounded-es-lg in-data-duet-conversation:bg-(--duet-assistant-bubble,var(--muted)) in-data-duet-conversation:px-3.5 in-data-duet-conversation:py-2.5 in-data-duet-conversation:[&_.chat-markdown]:text-body";
+  "duet-assistant-bubble in-data-duet-conversation:w-fit in-data-duet-conversation:max-w-[min(86%,38rem)] in-data-duet-conversation:rounded-3xl in-data-duet-conversation:rounded-es-lg in-data-duet-conversation:bg-(--duet-assistant-bubble,var(--muted)) in-data-duet-conversation:px-3.75 in-data-duet-conversation:py-2.5";
 
-export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
+export function AssistantTimelineRow({
+  row,
+  joinsPrevious,
+}: {
+  row: Extract<TimelineRow, { kind: "message" }>;
+  joinsPrevious: boolean;
+}) {
   const ctx = use(TimelineRowCtx);
   const gt = useGT();
   // The timeline holds a streaming message's row while only its text grows.
@@ -97,7 +103,14 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
         <div
           ref={textRef}
           data-thread-find-text="true"
-          className={messageText ? DUET_ASSISTANT_BUBBLE : undefined}
+          className={
+            messageText
+              ? cn(
+                  DUET_ASSISTANT_BUBBLE,
+                  joinsPrevious && "in-data-duet-conversation:rounded-ss-lg",
+                )
+              : undefined
+          }
         >
           <AssistantCitationSource
             messageId={row.message.id}
@@ -140,6 +153,11 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
                 captainRef={duetStream.captainRef}
                 threadRef={ctx.threadRef}
                 workspaceRoot={ctx.workspaceRoot}
+                soloTitle={
+                  taskHeaderId === undefined
+                    ? undefined
+                    : duetStream.childThreads.get(taskHeaderId)?.title
+                }
               />
             ))}
           </div>

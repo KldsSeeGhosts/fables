@@ -27,6 +27,9 @@ function composerControlClassName(
       ? "surface-well text-foreground"
       : "hover:surface-ghost-hover data-pressed:surface-ghost-hover",
     variant === "settings" && "h-7 font-normal sm:h-7",
+    size === "xs" &&
+      variant === "toolbar" &&
+      "in-data-duet-conversation:in-data-composer-context-control:h-6 in-data-duet-conversation:in-data-composer-context-control:rounded-item in-data-duet-conversation:in-data-composer-context-control:px-1.5 in-data-duet-conversation:in-data-composer-context-control:hover:bg-(--duet-card)",
     className,
   );
 }

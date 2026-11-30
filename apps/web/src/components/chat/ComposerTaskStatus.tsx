@@ -1,9 +1,11 @@
-import type { OrchestrationV2PlanStep } from "@t3tools/contracts";
+/* oxlint-disable t3code/no-dot-separated-text -- the Duet dock uses the approved status and option description separators. */
+import type { OrchestrationV2PlanStep, ScopedThreadRef } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { CheckCircle2Icon, CircleIcon, ListTodoIcon } from "lucide-react";
 import { useState } from "react";
 import { cn } from "~/lib/utils";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
+import { openCaptainTasks } from "../captains/captainBriefTab";
 import { ComposerBanner } from "./ComposerBanner";
 import { ComposerRequestCard } from "./ComposerRequestCard";
 
@@ -84,5 +86,48 @@ export function ComposerTaskStatus({ steps }: { steps: ReadonlyArray<Orchestrati
         </ol>
       </CollapsiblePanel>
     </Collapsible>
+  );
+}
+
+export function DuetComposerTaskStatus({
+  threadRef,
+  activeSolos,
+  onStop,
+}: {
+  readonly threadRef: ScopedThreadRef;
+  readonly activeSolos: number;
+  readonly onStop?: (() => void) | undefined;
+}) {
+  const gt = useGT();
+  const actionClass = "min-h-5.5 bg-background px-2.25 text-meta";
+  return (
+    <div
+      data-duet-task-status
+      className="mb-2 flex min-h-7.5 max-w-full items-center gap-2 self-start rounded-full bg-(--duet-card) ps-3 pe-1.5 text-meta"
+    >
+      <span
+        aria-hidden
+        className="size-1.5 shrink-0 rounded-full bg-(--duet-working,var(--info))"
+      />
+      <span className="shrink-0 text-label text-foreground">
+        {gt("Working", { $context: "Duet task status" })}
+      </span>
+      {activeSolos > 0 ? (
+        <span className="min-w-0 truncate text-muted-foreground">
+          <span aria-hidden>· </span>
+          {gt("waiting on {count, plural, one {{count} Solo} other {{count} Solos}}", {
+            count: activeSolos,
+          })}
+        </span>
+      ) : null}
+      <ComposerRequestCard.Pill className={actionClass} onClick={() => openCaptainTasks(threadRef)}>
+        {gt("Details")}
+      </ComposerRequestCard.Pill>
+      {onStop ? (
+        <ComposerRequestCard.Pill className={actionClass} onClick={onStop}>
+          {gt("Stop", { $context: "button to stop a running Duet turn" })}
+        </ComposerRequestCard.Pill>
+      ) : null}
+    </div>
   );
 }

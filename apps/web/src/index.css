@@ -96,12 +96,24 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   }
 }
 
-.duet-bubble-text {
+@utility duet-question-text {
+  font-size: 0.9375rem;
+  line-height: 1.3125rem;
+}
+
+@utility duet-bubble-text {
   font-size: 0.9375rem;
   line-height: 1.375rem;
 }
 
 :root {
+  --duet-conversation-muted: var(--muted-foreground);
+  --duet-composer-radius: 26px;
+  --duet-composer-focus: color-mix(
+    in srgb,
+    var(--ring) 60%,
+    var(--duet-panel-border, var(--border))
+  );
   --duet-card: color-mix(in srgb, var(--foreground) 4%, var(--background));
   --duet-card-hover: color-mix(in srgb, var(--foreground) 7%, var(--background));
   --duet-user-bubble: var(--primary);
@@ -6904,6 +6916,37 @@ body {
   @variant light {
     --timeline-working-rule: var(--border);
   }
+}
+
+[data-duet-conversation] :is(.duet-user-bubble, .duet-assistant-bubble) .chat-markdown {
+  @apply duet-bubble-text;
+  overflow-wrap: anywhere;
+}
+
+[data-duet-conversation] .duet-user-bubble .chat-markdown,
+[data-duet-conversation] .duet-user-bubble .chat-markdown a {
+  color: var(--duet-user-bubble-foreground);
+}
+
+[data-duet-conversation] :is(.duet-user-bubble, .duet-assistant-bubble) .chat-markdown a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+[data-duet-conversation] .duet-assistant-bubble .chat-markdown a {
+  color: var(--duet-link, var(--color-link));
+}
+
+[data-duet-conversation]
+  :is(.duet-user-bubble, .duet-assistant-bubble)
+  .chat-markdown
+  :not(pre)
+  > code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  color: inherit;
+  font-size: 0.8125rem;
 }
 
 /* Rich answers (board FC7yK): a 15px h3 and 12.5px inline code. */

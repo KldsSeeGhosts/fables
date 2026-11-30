@@ -1,3 +1,4 @@
+import { ComposerSurface } from "./ComposerSurface";
 import type { VoiceInputState } from "@t3tools/client-runtime/voice-input";
 import { useNavigate } from "@tanstack/react-router";
 import { speechModelDownloadPercent } from "@t3tools/shared/speech";
@@ -219,7 +220,13 @@ export function ComposerSpeechButton(props: {
       className={cn("text-destructive-foreground", inPill ? "size-3.5" : "size-4")}
     />
   ) : phase === "idle" ? (
-    <MicIcon aria-hidden className={cn("text-composer-icon", inPill && "size-3.5")} />
+    <MicIcon
+      aria-hidden
+      className={cn(
+        "text-composer-icon",
+        inPill ? "size-3.5" : props.size === "round" && "size-4.25",
+      )}
+    />
   ) : (
     // The spinner draws in currentColor, so the wrapper gives it the mic glyph's colour.
     <span aria-hidden className="flex text-composer-icon">
@@ -288,17 +295,23 @@ export function ComposerSpeechButton(props: {
                     : COMPOSER_PILL_SLOT_BUTTON_CLASS_NAME
               }
             />
+          ) : props.size === "round" ? (
+            <ComposerSurface.RoundButton
+              tone={isActive ? "soft" : "quiet"}
+              {...accessibilityProps}
+              aria-pressed={isActive}
+              data-voice-phase={phase}
+              disabled={disabled}
+              onPointerDown={keepFocus}
+              onClick={onClick}
+              onContextMenu={(event) => void onContextMenu(event)}
+              onKeyDown={onKeyDown}
+            />
           ) : (
             <Button
               type="button"
-              size={
-                props.size === "round"
-                  ? "icon-pill"
-                  : props.size === "compact"
-                    ? "icon-xs"
-                    : "icon-sm"
-              }
-              variant={isActive ? "secondary" : props.size === "round" ? "pill" : "ghost"}
+              size={props.size === "compact" ? "icon-xs" : "icon-sm"}
+              variant={isActive ? "secondary" : "ghost"}
               {...accessibilityProps}
               aria-pressed={isActive}
               data-voice-phase={phase}

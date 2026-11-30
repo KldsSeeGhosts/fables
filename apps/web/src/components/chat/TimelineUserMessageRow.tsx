@@ -1028,10 +1028,14 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
             : !mediaOnly &&
                 !fileCardsOnly &&
                 !audioOnly &&
-                "surface-bubble in-data-duet-conversation:max-w-[min(80%,42rem)] in-data-duet-conversation:rounded-3xl in-data-duet-conversation:rounded-ee-lg in-data-duet-conversation:[--bubble-fill:var(--duet-bubble,var(--accent))] in-data-duet-conversation:[&_.user-message-markdown]:text-body",
+                "surface-bubble duet-user-bubble in-data-duet-conversation:max-w-[min(80%,34rem)] in-data-duet-conversation:rounded-3xl in-data-duet-conversation:rounded-ee-lg in-data-duet-conversation:[--bubble-fill:var(--duet-user-bubble)] in-data-duet-conversation:text-(--duet-user-bubble-foreground)",
           (mediaAboveText || row.groupedWithPrevious || steerLabelAbove) &&
             "in-data-duet-conversation:rounded-se-lg",
-          !folded && !mediaOnly && !fileCardsOnly && !audioOnly && "px-3.5 py-2.5",
+          !folded &&
+            !mediaOnly &&
+            !fileCardsOnly &&
+            !audioOnly &&
+            "px-3.5 py-2.5 in-data-duet-conversation:px-3.75",
           folded && expanded && "w-full",
         )}
         data-user-message-bubble=""

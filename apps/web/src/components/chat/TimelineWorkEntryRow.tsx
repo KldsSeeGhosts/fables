@@ -1,3 +1,5 @@
+import { DuetStreamContext } from "./DuetTaskContextHeader";
+import { TimelineSystemDivider } from "./TimelineSystemDivider";
 import { thoughtPreviewMarkdown, sliceThoughtPreviewSource } from "./TimelineWorkEntryRow.logic";
 import {
   TimelineAnsweredApprovalRow,
@@ -59,7 +61,13 @@ import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import { workGroupImageGallery } from "./markdownImageGallery";
 import { McpSignInAction } from "./McpSignInAction";
 import * as DateTime from "effect/DateTime";
-import { ChevronRightIcon, CircleAlertIcon, XIcon, RotateCcwIcon } from "lucide-react";
+import {
+  ChevronRightIcon,
+  CircleAlertIcon,
+  XIcon,
+  RotateCcwIcon,
+  RefreshCwIcon,
+} from "lucide-react";
 import { Button, InlineButton } from "../ui/button";
 import { useAssetUrls } from "../../assets/assetUrls";
 import { observeResize } from "../../lib/observeResize";
@@ -290,6 +298,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
   const [expanded, setExpanded] = useState(
     () => groupView?.state.expandedEntries.has(workEntry.id) ?? false,
   );
+  const duet = use(DuetStreamContext).desktopConversation;
   const noticeMessage =
     workEntry.structuredPayload?.type === "system_notice"
       ? workEntry.structuredPayload.message
@@ -441,6 +450,16 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
         noticeAt={DateTime.toEpochMillis(payload.updatedAt)}
       />
     ) : null;
+  if (duet && payload?.type === "system_notice") {
+    return (
+      <TimelineSystemDivider
+        label={payload.message}
+        detail={mcpSignIn}
+        icon={RefreshCwIcon}
+        tone={payload.level === "error" || workEntry.tone === "error" ? "danger" : "neutral"}
+      />
+    );
+  }
   const skill =
     payload?.type === "dynamic_tool"
       ? claudeSkillInvocation(payload.toolName, payload.input)

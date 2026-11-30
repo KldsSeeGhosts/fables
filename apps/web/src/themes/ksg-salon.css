@@ -409,9 +409,6 @@ html:root[data-theme-id="ksg-salon"] {
   [data-chat-composer-overlay][data-chat-composer-layout="docked"]
     [data-duet-composer]
     [data-chat-composer-main-surface] {
-    background: var(--duet-assistant-bubble);
-    box-shadow: none;
-
     &:focus-within {
       border-color: color-mix(in srgb, var(--ring) 60%, var(--duet-panel-border));
     }
