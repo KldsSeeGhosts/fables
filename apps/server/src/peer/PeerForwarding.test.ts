@@ -713,7 +713,10 @@ const serveScratchBox = Effect.gen(function* () {
   const layerDatabase = Sqlite.layerMemory;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const workspace = yield* fs.makeTempDirectoryScoped({ prefix: "t3-scratch-lineage-box-" });
+  // The server reports canonical paths; macOS temp folders sit behind the /var symlink.
+  const workspace = yield* fs.realPath(
+    yield* fs.makeTempDirectoryScoped({ prefix: "t3-scratch-lineage-box-" }),
+  );
   const turns = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2TurnInput>();
   const instanceId = scratchModel.instanceId;
   const driver = ProviderDriverKind.make("codex");
