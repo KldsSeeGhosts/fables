@@ -14,7 +14,7 @@ type PrimaryThread = ActivityThread &
 
 /**
  * What a Duet row shows where desktop puts the time, in the thread list's words: Approval, Input,
- * Working, or Done until the user opens the reply. A quiet row shows its last activity time.
+ * Working, Done, or Failed. A quiet row shows its last activity time.
  */
 export type DuetRowTrail =
   | { readonly kind: Exclude<DuetRowStatus, "quiet"> }
@@ -24,14 +24,17 @@ export function duetRowTrail(input: {
   readonly captain: Pick<Captain, "updatedAt" | "archivedAt">;
   readonly activity: {
     readonly primary: PrimaryThread | undefined;
-    readonly children: ReadonlyArray<ActivityThread>;
+    readonly children: ReadonlyArray<ActivityThread & Pick<EnvironmentThreadShell, "runtime">>;
     readonly attention: number;
     readonly working: boolean;
   };
 }): DuetRowTrail {
   const status = duetRowStatus(input.activity);
   // An archived Duet keeps its requests and work visible but never claims an unseen reply.
-  if (status === "quiet" || (status === "done" && input.captain.archivedAt !== null)) {
+  if (
+    status === "quiet" ||
+    (input.captain.archivedAt !== null && (status === "done" || status === "failed"))
+  ) {
     return { kind: "quiet", at: input.activity.primary?.updatedAt ?? input.captain.updatedAt };
   }
   return { kind: status };

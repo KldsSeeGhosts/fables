@@ -17,9 +17,8 @@ import { GitForkIcon, MessageCircleQuestionIcon, PlusIcon, ShieldAlertIcon } fro
 import { Fragment, type ReactNode } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
-import { cn } from "../../lib/utils";
 import { useTimeOfDayGreeting } from "../chat/ChatHero";
-import { SIDEBAR_STATUSES } from "../sidebar/SidebarThreadRow";
+import { SIDEBAR_STATUSES, SidebarStatusLabel } from "../sidebar/SidebarThreadRow";
 import { Button, ContentButton } from "../ui/button";
 import { Text } from "../ui/text";
 import { ApprovalBoundaryCard } from "./ApprovalBoundaryCard";
@@ -167,18 +166,24 @@ function DuetOverviewCard({
     assignments === null
       ? activeThreads.toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
       : assignments[0];
-  const done = duetRowStatus({ primary, attention, working }) === "done";
+  const rowStatus = duetRowStatus({
+    primary,
+    attention: attention + waitingCount,
+    working: working || runningCount > 0,
+  });
+  const replyKind = rowStatus === "done" || rowStatus === "failed" ? rowStatus : null;
+  const replyLabel = replyKind === null ? null : message(SIDEBAR_STATUSES[replyKind].label);
   const status =
     latestTask?.title ??
     (attention > 0
       ? gt("A request is waiting in conversation")
       : working
         ? gt("Working in conversation")
-        : done
+        : rowStatus === "done"
           ? gt("Finished a reply you haven't seen")
-          : gt("No active work"));
-  const doneStatus = SIDEBAR_STATUSES.done;
-  const doneLabel = message(doneStatus.label);
+          : rowStatus === "failed"
+            ? null
+            : gt("No active work"));
   const state =
     attention > 0 || waitingCount > 0
       ? "waiting"
@@ -191,8 +196,8 @@ function DuetOverviewCard({
         variant="selection-card"
         data-duet-overview-card=""
         aria-label={
-          done
-            ? gt("Open {name}, {status}", { name: captain.name, status: doneLabel })
+          replyLabel !== null
+            ? gt("Open {name}, {status}", { name: captain.name, status: replyLabel })
             : gt("Open {name}", { name: captain.name })
         }
         onClick={onOpen}
@@ -215,19 +220,21 @@ function DuetOverviewCard({
                 </Text>
               ) : null}
             </span>
-            <Text variant="body" tone="muted" truncate>
-              {status}
-            </Text>
-            {runningCount > 0 || waitingCount > 0 || done ? (
+            {status === null ? null : (
+              <Text variant="body" tone="muted" truncate>
+                {status}
+              </Text>
+            )}
+            {runningCount > 0 || waitingCount > 0 || replyKind !== null ? (
               <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-meta">
-                {done ? (
-                  <span
-                    data-duet-overview-done=""
-                    className={cn("flex items-center gap-1", doneStatus.className)}
-                  >
-                    <doneStatus.Icon aria-hidden className="size-3" />
-                    {doneLabel}
-                  </span>
+                {replyKind !== null ? (
+                  <SidebarStatusLabel
+                    environmentId={environmentId}
+                    compact
+                    kind={replyKind}
+                    label={replyLabel}
+                    workingStartedAt={null}
+                  />
                 ) : null}
                 {runningCount > 0 ? (
                   <span className="text-(--duet-working-text) tabular-nums">

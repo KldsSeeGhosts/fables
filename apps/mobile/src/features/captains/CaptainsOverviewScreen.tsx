@@ -58,14 +58,16 @@ function DuetRow(props: {
   const { row, nowMs } = props;
   const { captain, activity, fleetState, environment } = row;
   const trail = duetRowTrail(row);
-  const status =
-    fleetState !== undefined
-      ? fleetChorusStateLabel(fleetState, m)
-      : trail.kind === "working"
-        ? gt("Working", { $context: "Duet state" })
-        : trail.kind === "quiet"
-          ? relativeTime(trail.at, nowMs, m)
-          : m(threadStatusPillLabel(trail.kind));
+  const reachability = fleetState === undefined ? null : fleetChorusStateLabel(fleetState, m);
+  const showsActivity =
+    fleetState === undefined || (fleetState === "ready" && activity.primary !== undefined);
+  const status = !showsActivity
+    ? reachability
+    : trail.kind === "working"
+      ? gt("Working", { $context: "Duet state" })
+      : trail.kind === "quiet"
+        ? relativeTime(trail.at, nowMs, m)
+        : m(threadStatusPillLabel(trail.kind));
   const detail = [captain.role, props.showEnvironment ? environment.label : ""]
     .filter(Boolean)
     .join(" · ");
@@ -74,7 +76,14 @@ function DuetRow(props: {
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ disabled }}
-      accessibilityLabel={[captain.name, status, detail].filter(Boolean).join(", ")}
+      accessibilityLabel={[
+        captain.name,
+        status,
+        reachability === status ? null : reachability,
+        detail,
+      ]
+        .filter(Boolean)
+        .join(", ")}
       disabled={disabled}
       onPress={props.onOpen}
       className="my-1 min-h-[68px] flex-row items-center gap-3 rounded-2xl border border-border-subtle bg-grouped-card px-3.5 py-2.5 active:bg-subtle"
@@ -91,17 +100,17 @@ function DuetRow(props: {
           >
             {captain.name}
           </Text>
-          {fleetState !== undefined ? null : trail.kind === "approval" ||
-            trail.kind === "input" ||
-            trail.kind === "done" ? (
-            <ThreadStatusPill kind={trail.kind} />
-          ) : (
-            <Text className="text-xs text-foreground-muted">{status}</Text>
-          )}
+          {showsActivity ? (
+            trail.kind === "quiet" || trail.kind === "working" ? (
+              <Text className="text-xs text-foreground-muted">{status}</Text>
+            ) : (
+              <ThreadStatusPill kind={trail.kind} />
+            )
+          ) : null}
         </View>
         {fleetState !== undefined || detail !== "" ? (
           <Text className="text-sm text-foreground-muted" numberOfLines={2}>
-            {fleetState === undefined ? detail : status}
+            {reachability ?? detail}
           </Text>
         ) : null}
         {activity.children[0] === undefined ? null : (

@@ -234,7 +234,9 @@ function ThreadStatusPillFrame(props: {
 }
 
 /** The thread list's status pill without its live timer, for rows outside the list. */
-export function ThreadStatusPill(props: { readonly kind: "approval" | "input" | "done" }) {
+export function ThreadStatusPill(props: {
+  readonly kind: "approval" | "input" | "done" | "failed";
+}) {
   const m = useMessages();
   const pill = STATUS_PILL_BY_KIND[props.kind];
   return (

@@ -74,6 +74,9 @@ function sameActivityShell(a: EnvironmentThreadShell, b: EnvironmentThreadShell)
     (a.pendingBackgroundTasks.length === b.pendingBackgroundTasks.length &&
       a.latestRun?.status === b.latestRun?.status &&
       a.latestRun?.completedAt === b.latestRun?.completedAt &&
+      (b.latestRun?.status !== "failed" ||
+        (a.latestRun?.startedAt === b.latestRun.startedAt &&
+          a.latestRun?.requestedAt === b.latestRun.requestedAt)) &&
       a.lastVisitedAt === b.lastVisitedAt &&
       (a.updatedAt === b.updatedAt || threadRuntimeIsActive(b.runtime)))
   );

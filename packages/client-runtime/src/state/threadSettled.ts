@@ -469,11 +469,6 @@ export function isThreadWokeUnseen(input: {
   return seenAt.every((ms) => ms < wokeAtMs);
 }
 
-/**
- * Whether the latest run failed after the user last saw the thread. Only the run dates the
- * failure, since the shell's updatedAt also moves on renames. A failed run without a
- * completion time, from older data, is dated by its start.
- */
 /** The latest run finished after the user last viewed the thread; stopped runs never count. */
 export function hasUnseenCompletion(
   thread: Pick<EnvironmentThreadShell, "latestRun"> & {
@@ -491,6 +486,11 @@ export function hasUnseenCompletion(
   return completedAtMs > lastVisitedAtMs;
 }
 
+/**
+ * Whether the latest run failed after the user last saw the thread. Only the run dates the
+ * failure, since the shell's updatedAt also moves on renames. A failed run without a
+ * completion time, from older data, is dated by its start.
+ */
 export function hasUnseenRunFailure(
   thread: Pick<EnvironmentThreadShell, "latestRun"> & {
     readonly lastVisitedAt?: string | null | undefined;

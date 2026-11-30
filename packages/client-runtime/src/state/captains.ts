@@ -23,7 +23,7 @@ import { scopeThreadRef } from "../environment/scoped.ts";
 import { captainOverviewTaskIsInFlight, type CaptainTaskStatus } from "./captainTasks.ts";
 import { parseThreadKey, threadKey } from "./entities.ts";
 import { threadRuntimeIsActive, type EnvironmentThreadShell } from "./models.ts";
-import { hasUnseenCompletion } from "./threadSettled.ts";
+import { hasUnseenCompletion, hasUnseenRunFailure } from "./threadSettled.ts";
 
 export const captainForThread = (snapshot: CaptainSnapshot | null, threadId: ThreadId) =>
   snapshot?.captains.find((captain) => captain.primaryThreadId === threadId);
@@ -517,7 +517,7 @@ export function captainShells(
 const asksUser = (thread: EnvironmentThreadShell) =>
   thread.hasPendingApprovals || thread.hasPendingUserInput;
 
-const childOwnRequestIsLive = (thread: EnvironmentThreadShell) =>
+const childOwnRequestIsLive = (thread: Pick<EnvironmentThreadShell, "runtime">) =>
   threadRuntimeIsActive(thread.runtime) && thread.runtime?.status !== "queued";
 
 export function captainThreadActivity(
@@ -586,27 +586,32 @@ type DuetStatusThread = Pick<
  * outrank work, and `done` is a completed reply the user has not opened yet. `quiet` rows show
  * their time instead.
  */
-export type DuetRowStatus = "approval" | "input" | "working" | "done" | "quiet";
+export type DuetRowStatus = "approval" | "input" | "working" | "done" | "failed" | "quiet";
 
 export function duetRowStatus(activity: {
   readonly primary:
     | (DuetStatusThread & Pick<EnvironmentThreadShell, "latestRun" | "lastVisitedAt">)
     | undefined;
-  readonly children?: ReadonlyArray<DuetStatusThread> | undefined;
+  readonly children?:
+    | ReadonlyArray<DuetStatusThread & Pick<EnvironmentThreadShell, "runtime">>
+    | undefined;
   readonly attention: number;
   readonly working: boolean;
 }): DuetRowStatus {
   const { primary } = activity;
   if (activity.attention > 0) {
-    const threads =
-      primary === undefined ? activity.children : [primary, ...(activity.children ?? [])];
-    const needsApproval = threads?.some(
-      (thread) => thread.hasPendingApprovals || thread.pendingSubagentRequest === "approval",
-    );
+    const needsApproval =
+      primary?.hasPendingApprovals ||
+      primary?.pendingSubagentRequest === "approval" ||
+      activity.children?.some(
+        (child) =>
+          child.pendingSubagentRequest === "approval" ||
+          (child.hasPendingApprovals && childOwnRequestIsLive(child)),
+      );
     return needsApproval ? "approval" : "input";
   }
   if (activity.working) return "working";
-  // A failed run is not Done; the conversation says what went wrong.
+  if (primary !== undefined && hasUnseenRunFailure(primary)) return "failed";
   return primary?.latestRun?.status === "completed" && hasUnseenCompletion(primary)
     ? "done"
     : "quiet";

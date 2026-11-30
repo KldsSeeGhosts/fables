@@ -198,10 +198,7 @@ function DuetChannelRow({
   const waiting = !archived && attention > 0;
   const busy = !archived && !waiting && working;
   const statusKind = archived ? "quiet" : activity.status;
-  const pill =
-    statusKind === "approval" || statusKind === "input" || statusKind === "done"
-      ? SIDEBAR_STATUSES[statusKind]
-      : null;
+  const pill = statusKind === "quiet" ? null : SIDEBAR_STATUSES[statusKind];
   const rowKey = duetRowKey(environmentId, captain);
   const isChorus = captain.kind === "chorus";
   const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -255,7 +252,7 @@ function DuetChannelRow({
       label={status}
       workingStartedAt={null}
     />
-  ) : statusKind === "approval" || statusKind === "input" || statusKind === "done" ? (
+  ) : statusKind !== "quiet" ? (
     <span data-duet-live={statusKind} className="flex">
       <SidebarStatusLabel
         environmentId={environmentId}
@@ -543,11 +540,11 @@ function CaptainShelfRow({
     ? gt("Archived")
     : activityUnknown
       ? gt("Activity unknown")
-      : activity.status === "approval" || activity.status === "input" || activity.status === "done"
-        ? message(SIDEBAR_STATUSES[activity.status].label)
-        : activity.status === "working"
-          ? gt("Working", { $context: "Duet status" })
-          : gt("Ready");
+      : activity.status === "working"
+        ? gt("Working", { $context: "Duet status" })
+        : activity.status === "quiet"
+          ? gt("Ready")
+          : message(SIDEBAR_STATUSES[activity.status].label);
   const reachability = fleetState === undefined ? null : fleetChorusStateLabel(fleetState, message);
   const rowStatus = fleetState === "ready" ? status : (reachability ?? status);
   const avatarState = archived
@@ -715,12 +712,17 @@ function LiveCaptainShelfRow({
   remoteAttention: number;
 }) {
   const live = useCaptainActivity(activityKey);
+  const activity = live ?? EMPTY_ACTIVITY;
   return (
     <CaptainShelfRow
       {...props}
       attention={(live?.attention ?? 0) + remoteAttention}
       working={live?.working ?? false}
-      activity={live ?? EMPTY_ACTIVITY}
+      activity={
+        remoteAttention > 0 && activity.status !== "approval"
+          ? { ...activity, status: "input" }
+          : activity
+      }
       activityUnknown={live === null}
     />
   );
@@ -1033,6 +1035,7 @@ export const CaptainsShelf = memo(function CaptainsShelf({
   const chorusLive =
     homeCaptain !== undefined &&
     fleet?.status.state === "ready" &&
+    fleet.viaEnvironmentId === home?.environmentId &&
     supporting[homeIndex]!.connection.phase === "connected";
   const chorusKey =
     chorusLive && home !== null

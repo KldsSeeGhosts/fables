@@ -762,6 +762,50 @@ it("waits for fresh Chorus and linked Solo shells after reconnecting", async () 
   await expect.element(unknown).toBeVisible();
   await act(() => registry.set(shellStatuses(environmentId), "live"));
   await expect.element(ready).toBeVisible();
+
+  const chorusShell = {
+    ...baseThread,
+    id: chorus.primaryThreadId,
+    status: "running" as const,
+    activityRunStatus: "running" as const,
+    latestRunId: RunId.make("chorus-run"),
+    activeRunId: RunId.make("chorus-run"),
+    lastVisitedAt: DateTime.makeUnsafe(visitedBeforeReply),
+    latestRunCompletedAt: null,
+  };
+  const updateChorus = (thread: OrchestrationV2ThreadShell, snapshotSequence: number) =>
+    act(() =>
+      registry.set(snapshots(environmentId), {
+        ...emptySnapshot,
+        snapshotSequence,
+        threads: [thread],
+      }),
+    );
+  await updateChorus(chorusShell, 1);
+  await expect.element(screen.getByRole("button", { name: "Chorus, Working" })).toBeVisible();
+  const rendersBeforeTick = vi.mocked(useCaptainActivity).mock.calls.length;
+  await updateChorus(
+    {
+      ...chorusShell,
+      updatedAt: DateTime.makeUnsafe("2026-11-24T10:00:01.000Z"),
+      itemCount: 1,
+      visibleItemCount: 1,
+    },
+    2,
+  );
+  expect(vi.mocked(useCaptainActivity)).toHaveBeenCalledTimes(rendersBeforeTick);
+
+  const finishedChorus = {
+    ...chorusShell,
+    status: "idle" as const,
+    activityRunStatus: null,
+    activeRunId: null,
+    latestRunCompletedAt: now,
+  };
+  await updateChorus(finishedChorus, 3);
+  await expect.element(screen.getByRole("button", { name: /^Chorus, Done/ })).toBeVisible();
+  await updateChorus({ ...finishedChorus, lastVisitedAt: now }, 4);
+  await expect.element(ready).toBeVisible();
 });
 
 it("keeps an offline Chorus home's reachability apart from its work", async () => {
@@ -817,13 +861,15 @@ it("marks an unseen finished reply Done until the conversation is opened", async
   expect(screen.container.querySelector('[data-duet-live="done"]')).toBeNull();
 });
 
-it("ranks Approval over Input over Done, and never calls a failed run Done", async () => {
+it("ranks Approval over Input over Done, and labels an unseen failure Failed", async () => {
   const finished = { ...primary, lastVisitedAt: visitedBeforeReply, latestRun: completedRun };
   {
     await using screen = await renderList({
       attention: 2,
       primary: { ...finished, hasPendingUserInput: true },
-      children: [{ ...child, hasPendingApprovals: true }],
+      children: [
+        { ...child, hasPendingApprovals: true, runtime: { ...child.runtime!, status: "waiting" } },
+      ],
     });
     const row = screen.getByRole("button", { name: /^Maria, Approval/ });
     await expect.element(row).toBeVisible();
@@ -846,9 +892,20 @@ it("ranks Approval over Input over Done, and never calls a failed run Done", asy
     await using screen = await renderList({
       primary: { ...finished, latestRun: { ...completedRun, status: "failed" } },
     });
-    await expect
-      .element(screen.getByRole("button", { name: "Maria, Ready, All workspace, Coordinator" }))
-      .toBeVisible();
-    expect(screen.container.querySelector('[data-duet-live="done"]')).toBeNull();
+    const row = screen.getByRole("button", { name: "Maria, Failed, All workspace, Coordinator" });
+    await expect.element(row.getByText("Failed", { exact: true })).toBeVisible();
   }
+});
+
+it("shows Input for a remote assignment request on a Duet with an unseen reply", async () => {
+  const finished = { ...primary, lastVisitedAt: visitedBeforeReply, latestRun: completedRun };
+  vi.mocked(useCaptainActivity).mockReturnValue(
+    captainShelfActivity({ primary: finished, attention: 0, working: false }),
+  );
+  await using screen = await renderList({
+    activityKey: captainActivityKey({ environmentId, captain }),
+    remoteAttention: 1,
+  });
+  const row = screen.getByRole("button", { name: /^Maria, Input/ });
+  await expect.element(row.getByText("Input", { exact: true })).toBeVisible();
 });

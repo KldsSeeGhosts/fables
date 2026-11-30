@@ -9,6 +9,7 @@ const thread = (overrides: Record<string, unknown> = {}) => ({
   pendingSubagentRequest: null,
   updatedAt: "2026-11-25T11:58:00.000Z",
   latestRun: null,
+  runtime: null,
   lastVisitedAt: "2026-11-25T11:00:00.000Z",
   ...overrides,
 });
@@ -64,13 +65,13 @@ describe("duetRowTrail", () => {
       trail: { kind: "quiet", at: "2026-11-25T11:58:00.000Z" },
     },
     {
-      name: "never calls a failed run Done",
+      name: "shows Failed for a run that failed after the last visit",
       activity: {
         primary: thread({ latestRun: run("failed", "2026-11-25T11:58:00.000Z") }),
         children: [],
         ...quiet,
       },
-      trail: { kind: "quiet", at: "2026-11-25T11:58:00.000Z" },
+      trail: { kind: "failed" },
     },
     {
       name: "keeps Working ahead of an unseen reply",
@@ -106,7 +107,7 @@ describe("duetRowTrail", () => {
       name: "leads with an approval when several requests wait",
       activity: {
         primary: thread({ hasPendingUserInput: true }),
-        children: [thread({ hasPendingApprovals: true })],
+        children: [thread({ pendingSubagentRequest: "approval" })],
         attention: 2,
         working: true,
       },

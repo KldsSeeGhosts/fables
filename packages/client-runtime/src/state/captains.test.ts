@@ -919,6 +919,16 @@ it("moves a Duet from Working to Done until the user opens it", () => {
   // Opening the Duet advances the same server watermark the thread sidebar reads.
   expect(status({ ...finished, lastVisitedAt: doneAt })).toBe("quiet");
   expect(captainAttentionTotal(environments, [finished])).toBe(0);
+  const rolledOver = {
+    ...maria,
+    primaryThreadId: ThreadId.make("captain:maria:2"),
+    earlierThreadIds: [maria.primaryThreadId, ...maria.earlierThreadIds],
+  };
+  expect(duetRowStatus(captainThreadActivity(environmentId, rolledOver, [finished]))).toBe("quiet");
+  const newPrimary = { ...primary, id: rolledOver.primaryThreadId, latestRun: null, runtime: null };
+  expect(
+    duetRowStatus(captainThreadActivity(environmentId, rolledOver, [finished, newPrimary])),
+  ).toBe("quiet");
 });
 
 it("ranks Approval over Input over Working over Done over quiet", () => {
@@ -937,13 +947,25 @@ it("ranks Approval over Input over Working over Done over quiet", () => {
     lastVisitedAt: earlierAt,
   };
   const question = { ...unseen, hasPendingUserInput: true };
-  const approval = { ...unseen, hasPendingApprovals: true };
+  const base = scopeThreadShell(environmentId, v2ThreadShell);
+  const approval = {
+    ...unseen,
+    hasPendingApprovals: true,
+    runtime: { ...base.runtime!, status: "waiting" as const },
+  };
   const all = { attention: 2, working: true };
   expect(duetRowStatus({ primary: question, children: [approval], ...all })).toBe("approval");
   expect(
     duetRowStatus({
+      primary: question,
+      children: [{ ...approval, runtime: { ...approval.runtime, status: "queued" } }],
+      ...all,
+    }),
+  ).toBe("input");
+  expect(
+    duetRowStatus({
       primary: unseen,
-      children: [{ ...unseen, pendingSubagentRequest: "approval" }],
+      children: [{ ...unseen, pendingSubagentRequest: "approval", runtime: null }],
       ...all,
     }),
   ).toBe("approval");
@@ -955,7 +977,7 @@ it("ranks Approval over Input over Working over Done over quiet", () => {
   ).toBe("quiet");
 });
 
-it("never reports failed, stopped, unvisited or missing conversations as Done", () => {
+it("shows unseen failures separately and keeps stopped or unvisited completions quiet", () => {
   const ended = (status: "failed" | "cancelled" | "interrupted" | "rolled_back") => ({
     hasPendingApprovals: false,
     hasPendingUserInput: false,
@@ -970,10 +992,12 @@ it("never reports failed, stopped, unvisited or missing conversations as Done", 
     lastVisitedAt: earlierAt,
   });
   const quiet = { attention: 0, working: false };
-  for (const status of ["failed", "cancelled", "interrupted", "rolled_back"] as const) {
+  for (const status of ["cancelled", "interrupted", "rolled_back"] as const) {
     expect(duetRowStatus({ primary: ended(status), ...quiet })).toBe("quiet");
   }
   const failed = ended("failed");
+  expect(duetRowStatus({ primary: failed, ...quiet })).toBe("failed");
+  expect(duetRowStatus({ primary: { ...failed, lastVisitedAt: laterAt }, ...quiet })).toBe("quiet");
   const unvisited = { ...failed, latestRun: { ...failed.latestRun, status: "completed" as const } };
   // Servers without visit tracking, and threads never opened, carry no watermark to compare.
   const { lastVisitedAt: _, ...neverVisited } = unvisited;

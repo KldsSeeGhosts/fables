@@ -33,7 +33,9 @@ import {
   useCaptainsDirectory,
   useFleetChorus,
 } from "./useCaptainsDirectory";
+import { threadStatusPillLabel } from "../threads/thread-list-v2-items";
 import { useOpenLinkedThreadRead } from "../threads/useOpenLinkedThread";
+import { duetRowTrail } from "./duetHomeRow";
 import { useDuetShell } from "./useDuetShell";
 
 type CaptainHomeRow = {
@@ -117,7 +119,9 @@ export function CaptainsHomeSection(props: {
           captain: homeCaptain?.captain ?? fleetChorusCaptain(fleet.status),
           own: homeCaptain?.own ?? [],
           activity:
-            homeCaptain === undefined
+            homeCaptain === undefined ||
+            fleet.status.state !== "ready" ||
+            fleet.viaEnvironmentId !== homeEnvironmentId
               ? { primary: undefined, children: [], attention: 0, working: false }
               : captainThreadActivity(
                   homeCaptain.environment.environmentId,
@@ -249,26 +253,29 @@ export function CaptainsHomeSection(props: {
         </Pressable>
       </View>
       {rows.map(({ environment, captain, activity, fleetState }) => {
+        const trail = duetRowTrail({ captain, activity });
         const state =
-          fleetState !== undefined
-            ? fleetChorusStateLabel(fleetState, message)
-            : captain.archivedAt !== null
-              ? gt("Archived")
-              : activity.attention > 0
-                ? gt(
-                    "{count, plural, one {{count} request waits on you} other {{count} requests wait on you}}",
-                    { count: activity.attention },
-                  )
-                : activity.children.length > 0
+          trail.kind === "done" || trail.kind === "failed"
+            ? message(threadStatusPillLabel(trail.kind))
+            : fleetState !== undefined
+              ? fleetChorusStateLabel(fleetState, message)
+              : captain.archivedAt !== null
+                ? gt("Archived")
+                : activity.attention > 0
                   ? gt(
-                      "{count, plural, one {Solos on {count} task} other {Solos on {count} tasks}}",
-                      {
-                        count: activity.children.length,
-                      },
+                      "{count, plural, one {{count} request waits on you} other {{count} requests wait on you}}",
+                      { count: activity.attention },
                     )
-                  : activity.working
-                    ? gt("Working", { $context: "Duet state" })
-                    : captain.role.trim() || null;
+                  : activity.children.length > 0
+                    ? gt(
+                        "{count, plural, one {Solos on {count} task} other {Solos on {count} tasks}}",
+                        {
+                          count: activity.children.length,
+                        },
+                      )
+                    : activity.working
+                      ? gt("Working", { $context: "Duet state" })
+                      : captain.role.trim() || null;
         const detail =
           showsEnvironment && fleetState === undefined
             ? [state, environment.label].filter((part) => part !== null).join(" · ")

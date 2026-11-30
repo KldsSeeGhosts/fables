@@ -353,6 +353,6 @@ it("marks a Duet card Done while its latest reply is unseen", async () => {
   await using screen = await render(<CaptainsWorkspace />, { router: "/captains" });
   const card = screen.getByRole("button", { name: "Open Maria, Done" });
   await expect.element(card).toBeVisible();
-  expect(card.element().querySelector("[data-duet-overview-done]")?.textContent).toBe("Done");
+  await expect.element(card.getByText("Done", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("Finished a reply you haven't seen")).toBeVisible();
 });
