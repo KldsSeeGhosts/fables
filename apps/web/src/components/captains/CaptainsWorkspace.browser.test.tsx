@@ -122,6 +122,7 @@ vi.mock(import("./captainsDirectory"), () => ({
       ? null
       : { viaEnvironmentId: environmentId, status: fixture.fleetStatus },
   useCaptainDestinations: () => ({ destinations: [], destination: undefined }),
+  useCaptainAssignments: () => null,
   useCaptainsDirectory: () => ({
     environments: [{ environmentId, label: "Local", loading: false, captains: fixture.captains }],
     shells,
