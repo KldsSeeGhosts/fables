@@ -785,7 +785,6 @@ describe("Solo worktree cleanup", () => {
           yield* service.runNow;
           return yield* fs.exists(worktree);
         });
-        expect(yield* sweep).toBe(true);
         const evidence = '{"evidence":[{"kind":"diff","id":"patch","content":"captured patch"}]}';
         yield* sql`
           INSERT INTO captain_assignment_results
@@ -809,6 +808,31 @@ describe("Solo worktree cleanup", () => {
         expect(yield* sql`SELECT result_json FROM captain_assignment_results`).toEqual([
           { result_json: evidence },
         ]);
+      }).pipe(Effect.provide(Sqlite.layerMemory)),
+    ),
+  );
+  it.live("removes a clean Solo worktree without a produced result but keeps its local files", () =>
+    runCleanupTest(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const { service, fs, worktree } = yield* cleanupFixture(undefined, sql);
+        const timestamp = DateTime.formatIso(at(-10 * DAY_MS));
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, provider,
+            status, requested_at, completed_at, payload_json)
+          VALUES ('solo-run', 'thread-1', 1, 'codex', 'completed',
+            ${timestamp}, ${timestamp}, '{"delegatedTaskId":"solo-task"}')
+        `;
+        const sweep = Effect.gen(function* () {
+          yield* service.runNow;
+          return yield* fs.exists(worktree);
+        });
+        yield* fs.writeFileString(`${worktree}/.env`, "work in progress");
+        expect(yield* sweep).toBe(true);
+        yield* fs.remove(`${worktree}/.env`);
+        yield* fs.makeDirectory(`${worktree}/node_modules`);
+        yield* fs.writeFileString(`${worktree}/node_modules/index.js`, "installed\n");
+        expect(yield* sweep).toBe(false);
       }).pipe(Effect.provide(Sqlite.layerMemory)),
     ),
   );
@@ -3367,6 +3391,7 @@ describe("storage cleanup reports and local file policies", () => {
         );
         setPolicy("tracked-changes");
         yield* fs.makeDirectory(`${worktree}/node_modules`);
+        yield* fs.writeFileString(`${worktree}/node_modules/index.js`, "installed\n");
         yield* fs.writeFileString(
           `${worktree}/node_modules/.modules.yaml`,
           JSON.stringify(manifest),

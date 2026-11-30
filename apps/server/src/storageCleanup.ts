@@ -971,7 +971,7 @@ const make = Effect.gen(function* () {
     if (ignored.stdoutTruncated) return "ignored files exceed the inspection limit";
     const file = ignored.stdout
       .split("\0")
-      .find((entry) => entry !== "" && (solo || !/(^|\/)node_modules\/$/.test(entry)));
+      .find((entry) => entry !== "" && !/(^|\/)node_modules\/$/.test(entry));
     return file === undefined ? null : `has ignored files (${file})`;
   });
 
@@ -1524,14 +1524,15 @@ const make = Effect.gen(function* () {
           );
         // Only Git-based rules can make a not-yet-due worktree eligible, so skip Git otherwise.
         if (!eligible && !unchangedApplies && !settings.worktreeOnMerge) return keep(notDueReason);
-        // Every Solo run sharing the checkout needs a discarded result or an
-        // approved landing. Keep its saved evidence and never force-remove local files.
+        // Every produced Solo result sharing the checkout needs a discard or an approved
+        // landing. A run without a result has nothing to review; its commits stay on the
+        // branch. Solo checkouts keep saved evidence and never force-remove local files.
         const memberIds = yield* encodeCleanupThreadIds(members.map((member) => member.id));
         const linkedMemberIds = yield* encodeCleanupThreadIds(
           members.filter((member) => member.delegatedFrom != null).map((member) => member.id),
         );
         const soloRuns = sql<{ safe: number }>`
-          SELECT (result.review = 'discarded' OR (result.review = 'approved'
+          SELECT (result.run_id IS NULL OR result.review = 'discarded' OR (result.review = 'approved'
             AND json_extract(result.integration_json, '$.commit') IS NOT NULL
             AND COALESCE(json_extract(result.integration_json, '$.outcome'), 'landed') = 'landed')) AS safe
           FROM orchestration_v2_projection_runs run
