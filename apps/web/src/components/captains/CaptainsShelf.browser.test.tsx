@@ -967,6 +967,26 @@ it("leads with Chorus, then Needs you counting requests and reviews, then the Du
   expect(onOpenOverview).toHaveBeenCalledOnce();
 });
 
+it("marks the Needs you count partial when a server left open work unloaded", async () => {
+  vi.mocked(useCaptainShelfRequests).mockReturnValueOnce(1);
+  const { screen } = await renderNavigation({
+    assignments: {
+      byEnvironment: new Map(),
+      needsYou: new Map(),
+      partial: new Map([
+        [environmentId, { open: true, updatedAt: DateTime.formatIso(now), id: "task" }],
+      ]),
+    },
+    reviews: 2,
+    fleet: { online: 1, total: 1 },
+  });
+  await using _ = screen;
+  const needsYou = screen.getByRole("button", {
+    name: "Needs you: 1 request, 2+ results to review",
+  });
+  await expect.element(needsYou).toHaveTextContent("Needs you3+");
+});
+
 it("keeps today's Duets section when Duet navigation is off", async () => {
   const { screen } = await renderNavigation(undefined);
   await using _ = screen;

@@ -135,10 +135,13 @@ const duetRowKey = (environmentId: EnvironmentId, captain: Pick<Captain, "id">) 
 function DuetLiveCount({
   tone,
   count,
+  partial = false,
   label,
 }: {
   tone: "working" | "needs-input";
   count?: number | undefined;
+  /** The count is a lower bound: a server left some of it unloaded. */
+  partial?: boolean;
   label: string;
 }) {
   return (
@@ -157,7 +160,7 @@ function DuetLiveCount({
           tone === "working" ? "bg-(--duet-working)" : "bg-(--duet-needs-input-ring)",
         )}
       />
-      {count !== undefined ? <span aria-hidden>{count}</span> : null}
+      {count !== undefined ? <span aria-hidden>{partial ? `${count}+` : count}</span> : null}
     </span>
   );
 }
@@ -797,23 +800,33 @@ function DuetNeedsYouRow({
   const gt = useGT();
   const requests = useCaptainShelfRequests(environments, assignments);
   const count = requests + reviews;
+  const partial = (assignments?.partial.size ?? 0) > 0;
   return (
     <div data-sidebar-row="shelf:needs-you" className="mt-1">
       <ContentButton
         variant="inset-row"
         data-duet-needs-you={count}
         aria-current={active ? "page" : undefined}
-        aria-label={gt(
-          "Needs you: {requests, plural, one {{requests} request} other {{requests} requests}}, {reviews, plural, one {{reviews} result to review} other {{reviews} results to review}}",
-          { requests, reviews },
-        )}
+        aria-label={
+          partial
+            ? gt(
+                "Needs you: {requests, plural, one {{requests} request} other {{requests} requests}}, {reviews}+ results to review",
+                { requests, reviews },
+              )
+            : gt(
+                "Needs you: {requests, plural, one {{requests} request} other {{requests} requests}}, {reviews, plural, one {{reviews} result to review} other {{reviews} results to review}}",
+                { requests, reviews },
+              )
+        }
         onClick={onOpen}
       >
         <InboxIcon aria-hidden className="size-3.5 shrink-0 text-icon-muted" />
         <span className="min-w-0 flex-1 truncate text-label">
           <T>Needs you</T>
         </span>
-        {count > 0 ? <DuetLiveCount tone="needs-input" count={count} label="" /> : null}
+        {count > 0 ? (
+          <DuetLiveCount tone="needs-input" count={count} partial={partial} label="" />
+        ) : null}
       </ContentButton>
     </div>
   );

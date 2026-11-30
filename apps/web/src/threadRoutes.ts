@@ -84,6 +84,16 @@ export function isThreadRoutePathname(pathname: string, ref: ScopedThreadRef): b
   }
 }
 
+/** The pending request a link asked `ref`'s route to show first, if the URL is that route's. */
+export function threadRouteFocusRequest(
+  location: { readonly pathname: string; readonly search: object },
+  ref: ScopedThreadRef,
+): string | null {
+  if (!isThreadRoutePathname(location.pathname, ref)) return null;
+  const request = (location.search as { readonly request?: unknown }).request;
+  return typeof request === "string" && request.length > 0 ? request : null;
+}
+
 export function buildDraftThreadRouteParams(draftId: DraftId): {
   draftId: DraftId;
 } {

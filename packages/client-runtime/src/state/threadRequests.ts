@@ -432,6 +432,14 @@ export interface PendingThreadRequests {
  * unknown or answered id leaves the order alone.
  */
 export function focusPendingRequest<T extends { readonly requestId: RuntimeRequestId }>(
+  requests: T[],
+  requestId: string | null | undefined,
+): T[];
+export function focusPendingRequest<T extends { readonly requestId: RuntimeRequestId }>(
+  requests: ReadonlyArray<T>,
+  requestId: string | null | undefined,
+): ReadonlyArray<T>;
+export function focusPendingRequest<T extends { readonly requestId: RuntimeRequestId }>(
   requests: ReadonlyArray<T>,
   requestId: string | null | undefined,
 ): ReadonlyArray<T> {

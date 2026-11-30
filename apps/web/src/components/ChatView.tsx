@@ -190,7 +190,7 @@ import {
 import { type LegendListRef } from "@legendapp/list/react";
 import { useWorkspaceRevision } from "../hooks/useWorkspaceRevision";
 import { DEFAULT_INTERACTION_MODE, type ChatMessage } from "../types";
-import { buildThreadRouteParams } from "../threadRoutes";
+import { buildThreadRouteParams, threadRouteFocusRequest } from "../threadRoutes";
 import { useTheme } from "../hooks/useTheme";
 import { useDuetShell } from "../hooks/useDuetShell";
 import { copyThreadReference } from "../lib/copyThreadReference";
@@ -542,6 +542,9 @@ export default function ChatView(props: ChatViewProps) {
   const draftId = routeKind === "draft" ? props.draftId : null;
   const handleNewThread = useNewThreadHandler();
   const routeThreadRef = scopeThreadRef(environmentId, threadId);
+  const focusRequestId = useLocation({
+    select: (location) => (embedded ? null : threadRouteFocusRequest(location, routeThreadRef)),
+  });
   const isEarlierConversation = useCaptainPrimaryReplacement(routeThreadRef) !== undefined;
   const canOperateThread = canOperateEnvironment;
   const routeThreadKey = scopedThreadKey(routeThreadRef);
@@ -1619,6 +1622,7 @@ export default function ChatView(props: ChatViewProps) {
     promptRef,
     composerRef,
     setThreadError,
+    focusRequestId,
   });
   const [heldApprovalRequestIds, setHeldApprovalRequestIds] = useState<ReadonlySet<string>>(
     () => new Set(),

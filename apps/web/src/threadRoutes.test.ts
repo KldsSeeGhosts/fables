@@ -15,6 +15,7 @@ import { makeThreadProjectionFixture } from "./test-fixtures";
 
 import {
   isThreadRoutePathname,
+  threadRouteFocusRequest,
   isThreadRouteSnapshotAuthoritative,
   resolveActiveThreadRouteRef,
   resolveThreadRouteRenderState,
@@ -266,4 +267,15 @@ describe("threadRoutes", () => {
       }),
     ).toBe("loading");
   });
+});
+
+it("reads the focused request only from the thread's own route", () => {
+  const ref = scopeThreadRef("env-1" as never, ThreadId.make("thread-1"));
+  expect(
+    threadRouteFocusRequest({ pathname: "/env-1/thread-1", search: { request: "approval" } }, ref),
+  ).toBe("approval");
+  expect(
+    threadRouteFocusRequest({ pathname: "/env-1/other", search: { request: "approval" } }, ref),
+  ).toBeNull();
+  expect(threadRouteFocusRequest({ pathname: "/env-1/thread-1", search: {} }, ref)).toBeNull();
 });
