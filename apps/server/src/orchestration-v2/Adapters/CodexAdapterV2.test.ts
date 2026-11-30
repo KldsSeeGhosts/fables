@@ -6554,7 +6554,9 @@ describe("CodexAdapterV2 post-settle continuation", () => {
 
       if (outcome === "recover") {
         const fs = yield* FileSystem.FileSystem;
-        const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-capacity-retry-" });
+        const cwd = yield* fs
+          .makeTempDirectoryScoped({ prefix: "t3-capacity-retry-" })
+          .pipe(Effect.flatMap(fs.realPath));
         const localTranscript = yield* decodeReplayTranscriptJson(
           (yield* encodeReplayTranscriptJson(
             makeCodexReplayTranscript({ scenario, entries }),
@@ -8862,7 +8864,9 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     const transcript = makeBackgroundStopTranscript(true);
     return Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-bg-stop-workspace-" });
+      const cwd = yield* fs
+        .makeTempDirectoryScoped({ prefix: "t3-bg-stop-workspace-" })
+        .pipe(Effect.flatMap(fs.realPath));
       const localTranscript = yield* decodeReplayTranscriptJson(
         (yield* encodeReplayTranscriptJson(transcript)).replaceAll(
           yield* encodeStringJson("/workspace"),
@@ -8989,7 +8993,9 @@ describe("CodexAdapterV2 post-settle continuation", () => {
   it.effect("ends a background command when its Codex process is gone", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-bg-stale-workspace-" });
+      const cwd = yield* fs
+        .makeTempDirectoryScoped({ prefix: "t3-bg-stale-workspace-" })
+        .pipe(Effect.flatMap(fs.realPath));
       const staleTranscript = makeCodexReplayTranscript({
         scenario: "codex-bg-stop-untracked",
         entries: [
@@ -9089,7 +9095,9 @@ describe("CodexAdapterV2 post-settle continuation", () => {
   it.effect("records a command's late result after its run stopped listening", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-bg-late-result-workspace-" });
+      const cwd = yield* fs
+        .makeTempDirectoryScoped({ prefix: "t3-bg-late-result-workspace-" })
+        .pipe(Effect.flatMap(fs.realPath));
       const transcript = makeCodexReplayTranscript({
         scenario: "codex-bg-late-result",
         entries: [

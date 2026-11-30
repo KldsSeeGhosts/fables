@@ -101,8 +101,10 @@ function CommandDialogPopup({
           className={cn(
             COMMAND_DIALOG_POPUP_CLASS,
             surface === "dialog" && "[--surface-shadow:var(--dialog-shadow)]!",
-            "pointer-events-auto max-h-[min(36rem,calc(100dvh-8rem))] text-foreground data-ending-style:pointer-events-none",
-            size === "content" ? "max-w-150" : "max-w-140",
+            "pointer-events-auto text-foreground data-ending-style:pointer-events-none",
+            size === "content"
+              ? "max-h-[min(36rem,calc(100dvh-8rem))] max-w-150"
+              : "max-h-105 max-w-140",
             className,
           )}
           data-slot="command-dialog-popup"

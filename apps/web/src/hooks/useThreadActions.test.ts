@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { navigateAfterThreadDeletion } from "./useThreadActions";
 import { toastManager } from "../components/ui/toast";
 
+vi.mock("@pierre/diffs/worker/worker.js?worker", () => ({ default: vi.fn() }));
+
 describe("navigateAfterThreadDeletion", () => {
   afterEach(() => vi.restoreAllMocks());
 

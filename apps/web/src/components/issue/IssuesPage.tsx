@@ -528,7 +528,8 @@ export function IssuesPage() {
     if (activeSurface === null) return;
     event.preventDefault();
     event.stopPropagation();
-    if (!event.repeat && !rightPanelTabsRef.current?.closeSelectedTabs()) closeSurfaces([activeSurface]);
+    if (!event.repeat && !rightPanelTabsRef.current?.closeSelectedTabs())
+      closeSurfaces([activeSurface]);
   });
   const toggleRightPanelFromShortcut = useEffectEvent((event: KeyboardEvent) => {
     if (panelSurface === null) return;

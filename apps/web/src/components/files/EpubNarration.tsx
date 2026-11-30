@@ -134,7 +134,7 @@ export function EpubNarration(props: {
         {playing ? gt("Pause narration") : gt("Read aloud")}
       </Button>
       {failed ? (
-        <span role="status" className="text-xs">
+        <span role="status" className="text-meta">
           {gt("Could not play narration.")}
         </span>
       ) : null}

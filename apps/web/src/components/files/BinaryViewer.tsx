@@ -386,44 +386,42 @@ export default function BinaryViewer(props: {
               </tr>
             </thead>
             <tbody>
-              {[...children.values()]
-                .sort(compareArchiveRows)
-                .map((item) => (
-                  <tr
-                    key={item.directory ? `d:${item.path}` : `f:${item.entryPath}`}
-                    className="hover:bg-muted/40"
-                  >
-                    <td className="max-w-0 border-b border-border/60">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="w-full justify-start"
-                        onClick={() => {
-                          if (item.directory) setFolder(`${item.path}/`);
-                          else {
-                            setSelectedPath(item.path);
-                            setEntry(null);
-                            send({ type: "entry", path: item.entryPath });
-                          }
-                        }}
-                      >
-                        {item.directory ? (
-                          <FolderIcon className="size-4 shrink-0 text-muted-foreground" />
-                        ) : (
-                          <FileIcon className="size-4 shrink-0 text-muted-foreground" />
-                        )}
-                        <span className="truncate">{item.path.slice(folder.length)}</span>
-                      </Button>
-                    </td>
-                    <td className="w-20 border-b border-border/60 px-3 py-2 text-right whitespace-nowrap text-muted-foreground tabular-nums">
-                      {formatAttachmentSize(item.size, messages)}
-                    </td>
-                    <td className="w-28 border-b border-border/60 px-3 py-2 text-right whitespace-nowrap text-muted-foreground">
-                      {formatArchiveModifiedDate(item.modified, locale)}
-                    </td>
-                  </tr>
-                ))}
+              {[...children.values()].sort(compareArchiveRows).map((item) => (
+                <tr
+                  key={item.directory ? `d:${item.path}` : `f:${item.entryPath}`}
+                  className="hover:bg-muted/40"
+                >
+                  <td className="max-w-0 border-b border-border/60">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="w-full justify-start"
+                      onClick={() => {
+                        if (item.directory) setFolder(`${item.path}/`);
+                        else {
+                          setSelectedPath(item.path);
+                          setEntry(null);
+                          send({ type: "entry", path: item.entryPath });
+                        }
+                      }}
+                    >
+                      {item.directory ? (
+                        <FolderIcon className="size-4 shrink-0 text-muted-foreground" />
+                      ) : (
+                        <FileIcon className="size-4 shrink-0 text-muted-foreground" />
+                      )}
+                      <span className="truncate">{item.path.slice(folder.length)}</span>
+                    </Button>
+                  </td>
+                  <td className="w-20 border-b border-border/60 px-3 py-2 text-right whitespace-nowrap text-muted-foreground tabular-nums">
+                    {formatAttachmentSize(item.size, messages)}
+                  </td>
+                  <td className="w-28 border-b border-border/60 px-3 py-2 text-right whitespace-nowrap text-muted-foreground">
+                    {formatArchiveModifiedDate(item.modified, locale)}
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
           {children.size === 0 ? (

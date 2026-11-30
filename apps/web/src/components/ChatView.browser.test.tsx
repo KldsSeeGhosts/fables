@@ -1,4 +1,7 @@
-import { compileResolvedKeybindingsConfig, mergeWithDefaultKeybindings } from "@t3tools/shared/keybindings";
+import {
+  compileResolvedKeybindingsConfig,
+  mergeWithDefaultKeybindings,
+} from "@t3tools/shared/keybindings";
 import "~/index.css";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -288,6 +291,7 @@ it("opens a linked Linear issue from an inactive thread's sidebar badge", async 
   await router.load();
   await using _app = await render(<AppRoot router={router} />, {
     // AppRoot brings its own router.
+    container: appContainer(),
     router: false,
   });
   const badge = page.getByRole("button", {
@@ -321,6 +325,7 @@ it("opens a linked Linear issue from an inactive thread's sidebar badge", async 
   const linkedPr = page.getByRole("button", { name: /Fix keyboard shortcuts/ });
   const issueScroller = () =>
     linkedPr.element().closest<HTMLElement>("[data-pull-request-summary-scroll]")!;
+  await page.getByRole("button", { name: "Read more" }).click();
   const prRow = await linkedPr.findElement();
   await expect.element(page.getByText("Reproduction step 40", { exact: true })).toBeVisible();
   prRow.scrollIntoView({ block: "center" });
@@ -523,6 +528,7 @@ it("imports Pi conversations through the environment RPC and can retry a changed
     container: appContainer(),
     router: false,
   });
+  await page.getByRole("button", { name: "Find my projects" }).click();
   await expect
     .element(page.getByRole("button", { name: "Review all 1", exact: true }))
     .toBeVisible();
@@ -545,6 +551,8 @@ it("imports Pi conversations through the environment RPC and can retry a changed
   changed = false;
   await router.navigate({ to: "/welcome" });
   await expect.element(page.getByRole("heading", { name: "Welcome to Fables" })).toBeVisible();
+  const findProjects = page.getByRole("button", { name: "Find my projects" });
+  if (findProjects.query()) await findProjects.click();
   await page.getByText("Import projects and their threads", { exact: true }).click();
   await page.getByRole("button", { name: "Import threads and start", exact: true }).click();
   await expect
@@ -1283,10 +1291,9 @@ it("the layout close shortcut closes only the focused surface tab", async () => 
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
   const threadRef = scopeThreadRef(ENVIRONMENT_ID, thread.id);
-  const panels = useRightPanelStore.getState();
-  panels.open(threadRef, "diff");
-  panels.openFile(threadRef, "notes.md");
-  panels.openFile(threadRef, "routes.ts");
+  using _surfaces = {
+    [Symbol.dispose]: () => useRightPanelStore.getState().close(threadRef),
+  };
   const router = getRouter(
     createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
   );
@@ -1297,6 +1304,13 @@ it("the layout close shortcut closes only the focused surface tab", async () => 
   });
 
   const tab = (name: string) => page.getByRole("button", { name, exact: true });
+  await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
+  await act(() => {
+    const panels = useRightPanelStore.getState();
+    panels.open(threadRef, "diff");
+    panels.openFile(threadRef, "notes.md");
+    panels.openFile(threadRef, "routes.ts");
+  });
   await userEvent.click(tab("notes.md"));
   await userEvent.keyboard("{Meta>}{Alt>}w{/Alt}{/Meta}");
   await expect.element(tab("notes.md")).not.toBeInTheDocument();
@@ -1475,6 +1489,7 @@ it("/feedback with a pending reply runs as feedback and keeps the reply when the
   await expect
     .element(page.getByText("Could not send feedback to OpenAI", { exact: false }).first())
     .toBeVisible();
+  await page.getByRole("button", { name: "1 other notice" }).click();
   await expect.element(replyBar).toBeVisible();
   expect(editor.element().textContent).toBe("");
 });
@@ -1818,14 +1833,19 @@ async function renderRunningThread(name: string) {
   await router.load();
   const app = await render(<AppRoot router={router} />, {
     // AppRoot brings its own router.
+    container: appContainer(),
     router: false,
   });
   await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
   const running = { ...thread.runs[0]!, status: "running" as const, completedAt: null };
   await act(() => emitThreadEvent(thread.id, { type: "run.updated", payload: running }));
-  await expect.element(page.getByRole("button", { name: "Stop generation" })).toBeVisible();
+  const editor = page.getByRole("textbox", { name: `Message ${thread.title}`, exact: true });
+  await expect.element(editor).toBeVisible();
+  const composer = page.elementLocator(editor.element().closest("[data-chat-composer-stack]")!);
+  await expect.element(composer.getByRole("button", { name: "Stop generation" })).toBeVisible();
   return {
-    editor: page.getByTestId("composer-editor"),
+    composer,
+    editor,
     [Symbol.asyncDispose]: async () => {
       await app[Symbol.asyncDispose]();
       environment[Symbol.dispose]();
@@ -1834,6 +1854,7 @@ async function renderRunningThread(name: string) {
 }
 
 it("/clear after an unresolved context reference shows plain send during a running turn", async () => {
+  await using _viewport = await appViewport();
   await using view = await renderRunningThread("clear-dangling-reference");
   await userEvent.click(view.editor);
   const clipboardData = new DataTransfer();
@@ -1844,12 +1865,13 @@ it("/clear after an unresolved context reference shows plain send during a runni
   await insertText("/clear ");
 
   // Enter strips the reference and runs `/clear` locally, so it must not offer to steer.
-  await expect.element(page.getByRole("button", { name: "Submit message" })).toBeVisible();
+  await expect.element(view.composer.getByRole("button", { name: "Submit message" })).toBeVisible();
   await userEvent.keyboard("{Enter}");
   await expect.element(page.getByText("Your next message starts a fresh session")).toBeVisible();
 });
 
 it("/clear with a still-compressing image offers to steer or queue during a running turn", async () => {
+  await using _viewport = await appViewport();
   await using view = await renderRunningThread("clear-compressing-image");
   const compressed = Promise.withResolvers<void>();
   compression.gate = compressed.promise;
@@ -1864,7 +1886,9 @@ it("/clear with a still-compressing image offers to steer or queue during a runn
     .dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
 
   // Enter waits for the image and sends `/clear` with it to the agent, not as a local command.
-  await expect.element(page.getByRole("button", { name: /^(Steer|Queue) message$/ })).toBeVisible();
+  await expect
+    .element(view.composer.getByRole("button", { name: /^(Steer|Queue) message$/ }))
+    .toBeVisible();
   compressed.resolve();
 });
 
@@ -1898,8 +1922,10 @@ it("the alternate steer shortcut sends the first queued message from an empty co
     // AppRoot brings its own router.
     router: false,
   });
-  await expect.element(page.getByRole("button", { name: "Send now" }).first()).toBeEnabled();
-  await page.getByTestId("composer-editor").click();
+  await expect
+    .element(page.getByRole("button", { name: "Steer", exact: true }).first())
+    .toBeEnabled();
+  await page.getByRole("textbox", { name: `Message ${thread.title}`, exact: true }).click();
   await userEvent.keyboard("{ControlOrMeta>}{Enter}{/ControlOrMeta}");
 
   await vi.waitFor(() => {
@@ -1916,6 +1942,7 @@ it("the alternate steer shortcut sends the first queued message from an empty co
 });
 
 it("picking /clear while editing a queued message does not arm a fresh session", async () => {
+  await using _viewport = await appViewport();
   const name = "clear-queued-edit";
   const history = threadWithHistory(name, 2);
   const thread = {
@@ -1937,11 +1964,12 @@ it("picking /clear while editing a queued message does not arm a fresh session",
   await router.load();
   await using _app = await render(<AppRoot router={router} />, {
     // AppRoot brings its own router.
+    container: appContainer(),
     router: false,
   });
   await page.getByRole("button", { name: "Edit queued message" }).click();
   await expect.element(page.getByText("Editing in the composer")).toBeVisible();
-  const editor = page.getByTestId("composer-editor");
+  const editor = page.getByRole("textbox", { name: `Message ${thread.title}`, exact: true });
   await userEvent.click(editor);
   await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}");
   await insertText("/");

@@ -47,9 +47,10 @@ layer("137_PeerLinkReachabilityErrors", (it) => {
       const history = yield* sql<{ migration_id: number; name: string }>`
         SELECT migration_id, name FROM effect_sql_migrations ORDER BY migration_id
       `;
-      assert.deepStrictEqual(history.map(({ migration_id, name }) => [migration_id, name]), [
-        ...shipped, [137, "PeerLinkReachabilityErrors"],
-      ]);
+      assert.deepStrictEqual(
+        history.map(({ migration_id, name }) => [migration_id, name]),
+        [...shipped, [137, "PeerLinkReachabilityErrors"]],
+      );
 
       const rows = yield* sql<{ environment_id: string; last_error: string | null }>`
         SELECT environment_id, last_error FROM peer_environment_links ORDER BY environment_id

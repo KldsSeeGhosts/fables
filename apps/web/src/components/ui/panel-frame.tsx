@@ -42,6 +42,9 @@ const panelFrameToolbarVariants = cva(
         none: "",
         top: "rounded-t-row",
       },
+      nativeTitlebar: {
+        true: "drag-region wco:pr-(--workspace-native-controls-inset)",
+      },
     },
   },
 );
@@ -107,6 +110,7 @@ function Toolbar({
   density,
   flush,
   rounded,
+  nativeTitlebar,
   className,
   render,
   ...props
@@ -116,7 +120,7 @@ function Toolbar({
   const defaultProps = {
     "data-slot": "panel-frame-toolbar",
     className: cn(
-      panelFrameToolbarVariants({ density: resolvedDensity, flush, rounded }),
+      panelFrameToolbarVariants({ density: resolvedDensity, flush, rounded, nativeTitlebar }),
       className,
     ),
   };

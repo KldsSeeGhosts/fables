@@ -27,7 +27,10 @@ import {
   resolveThreadActivityTimestamp,
 } from "@t3tools/client-runtime/state/thread-sort";
 import { type EnvironmentThreadSearchMatch } from "@t3tools/client-runtime/state/thread-search";
-import { formatWorkingDurationLabel, resolveThreadProviderStack } from "@t3tools/client-runtime/state/models";
+import {
+  formatWorkingDurationLabel,
+  resolveThreadProviderStack,
+} from "@t3tools/client-runtime/state/models";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import {
@@ -477,131 +480,128 @@ function SidebarThreadTooltip({
   const gt = useGT();
   const m = useMessages();
   return (
-      <ThreadHoverCard
-        title={thread.title}
-        footer={
-          supportsMultiplePullRequests && thread.pullRequests.length > 0 ? (
-            <div className="border-t border-border/60 pt-2 pl-0.5 text-meta text-muted-foreground">
-              <ThreadPullRequestsMiniList pullRequests={thread.pullRequests} />
-            </div>
-          ) : !supportsMultiplePullRequests && pullRequest !== null ? (
-            <div className="border-t border-border/60 pt-2 pl-0.5 text-meta text-muted-foreground">
-              <ul className="flex flex-col gap-1.5">
-                <ThreadPullRequestMiniListItem
-                  number={pullRequest.number}
-                  url={pullRequest.url}
-                  title={pullRequest.status?.tooltipTitle ?? `#${pullRequest.number}`}
-                  presentation={
-                    pullRequest.status === null
-                      ? null
-                      : {
-                          Icon: pullRequest.status.Icon,
-                          toneClassName: pullRequest.status.colorClass,
-                        }
-                  }
-                />
-              </ul>
-            </div>
-          ) : null
-        }
-      >
-        {/* Where the thread lives (project, machine) reads a tier above its details. */}
-        {projectDisplayName ? (
-          <div className="flex min-w-0 items-center gap-2">
-            {project ? <ProjectFavicon project={project} className="size-3 shrink-0" /> : null}
-            <div className="min-w-0 truncate text-foreground/75">{projectDisplayName}</div>
+    <ThreadHoverCard
+      title={thread.title}
+      footer={
+        supportsMultiplePullRequests && thread.pullRequests.length > 0 ? (
+          <div className="border-t border-border/60 pt-2 pl-0.5 text-meta text-muted-foreground">
+            <ThreadPullRequestsMiniList pullRequests={thread.pullRequests} />
           </div>
-        ) : null}
-        {environmentLabel ? (
-          <div className="flex min-w-0 items-center gap-2">
-            <EnvironmentMachineIcon
-              kind={environmentMachine}
-              className="size-3 shrink-0 stroke-muted-foreground"
-            />
-            <div className="min-w-0 truncate text-foreground/75">{environmentLabel}</div>
+        ) : !supportsMultiplePullRequests && pullRequest !== null ? (
+          <div className="border-t border-border/60 pt-2 pl-0.5 text-meta text-muted-foreground">
+            <ul className="flex flex-col gap-1.5">
+              <ThreadPullRequestMiniListItem
+                number={pullRequest.number}
+                url={pullRequest.url}
+                title={pullRequest.status?.tooltipTitle ?? `#${pullRequest.number}`}
+                presentation={
+                  pullRequest.status === null
+                    ? null
+                    : {
+                        Icon: pullRequest.status.Icon,
+                        toneClassName: pullRequest.status.colorClass,
+                      }
+                }
+              />
+            </ul>
           </div>
-        ) : null}
-        {thread.branch ? (
-          <div className="flex min-w-0 items-center gap-2">
-            <GitBranchIcon className="size-3 shrink-0 stroke-muted-foreground" />
-            <MiddleTruncate value={thread.branch} className="flex" />
+        ) : null
+      }
+    >
+      {/* Where the thread lives (project, machine) reads a tier above its details. */}
+      {projectDisplayName ? (
+        <div className="flex min-w-0 items-center gap-2">
+          {project ? <ProjectFavicon project={project} className="size-3 shrink-0" /> : null}
+          <div className="min-w-0 truncate text-foreground/75">{projectDisplayName}</div>
+        </div>
+      ) : null}
+      {environmentLabel ? (
+        <div className="flex min-w-0 items-center gap-2">
+          <EnvironmentMachineIcon
+            kind={environmentMachine}
+            className="size-3 shrink-0 stroke-muted-foreground"
+          />
+          <div className="min-w-0 truncate text-foreground/75">{environmentLabel}</div>
+        </div>
+      ) : null}
+      {thread.branch ? (
+        <div className="flex min-w-0 items-center gap-2">
+          <GitBranchIcon className="size-3 shrink-0 stroke-muted-foreground" />
+          <MiddleTruncate value={thread.branch} className="flex" />
+        </div>
+      ) : null}
+      {worktreePath ? (
+        <div className="flex min-w-0 items-center gap-2">
+          <FolderGit2Icon className="size-3 shrink-0 stroke-muted-foreground" />
+          <MiddleTruncate value={formatWorktreePathForDisplay(worktreePath)} className="flex" />
+        </div>
+      ) : null}
+      <SidebarThreadHostPressureLine environmentId={thread.environmentId} threadId={thread.id} />
+      {branchMismatch ? (
+        <div className="flex min-w-0 items-start gap-2 text-warning">
+          <CircleAlertIcon aria-hidden className="mt-0.5 size-3 shrink-0 stroke-current" />
+          <div className="min-w-0 flex-1 wrap-break-word">
+            <T>You're currently checked out on another branch.</T>
           </div>
-        ) : null}
-        {worktreePath ? (
-          <div className="flex min-w-0 items-center gap-2">
-            <FolderGit2Icon className="size-3 shrink-0 stroke-muted-foreground" />
-            <MiddleTruncate value={formatWorktreePathForDisplay(worktreePath)} className="flex" />
+        </div>
+      ) : null}
+      {driverKind ? (
+        <div className="flex min-w-0 items-center gap-2">
+          <ProviderInstanceIcon
+            driverKind={driverKind}
+            displayName={
+              providerEntry?.displayName ?? thread.runtime?.providerName ?? modelInstanceId
+            }
+            accentColor={providerEntry?.accentColor}
+            acpRegistryAgentId={providerEntry?.acpRegistryAgentId}
+            acpRegistryIconUrl={providerEntry?.acpRegistryIconUrl}
+            showBadge={showInstanceBadge && providerEntry?.accentColor !== undefined}
+            badgeContent="none"
+            badgeClassName="h-2 min-w-2 px-0"
+            iconClassName="size-3 shrink-0"
+          />
+          <div className="min-w-0 text-muted-foreground">
+            <div className="truncate">{modelLabel}</div>
+            {showInstanceBadge && providerEntry ? (
+              <div className="truncate">{providerEntry.displayName}</div>
+            ) : null}
           </div>
-        ) : null}
-        <SidebarThreadHostPressureLine environmentId={thread.environmentId} threadId={thread.id} />
-        {branchMismatch ? (
-          <div className="flex min-w-0 items-start gap-2 text-warning">
-            <CircleAlertIcon aria-hidden className="mt-0.5 size-3 shrink-0 stroke-current" />
-            <div className="min-w-0 flex-1 wrap-break-word">
-              <T>You're currently checked out on another branch.</T>
-            </div>
+        </div>
+      ) : null}
+      {previousProviderNames.length > 0 ? (
+        <div className="flex min-w-0 items-center gap-2">
+          <ArrowRightLeftIcon className="size-3 shrink-0 stroke-muted-foreground" />
+          <div className="min-w-0 truncate text-muted-foreground">
+            <T>
+              Handed off from <Var>{previousProviderNames.join(", ")}</Var>
+            </T>
           </div>
-        ) : null}
-        {driverKind ? (
-          <div className="flex min-w-0 items-center gap-2">
-            <ProviderInstanceIcon
-              driverKind={driverKind}
-              displayName={
-                providerEntry?.displayName ?? thread.runtime?.providerName ?? modelInstanceId
-              }
-              accentColor={providerEntry?.accentColor}
-              acpRegistryAgentId={providerEntry?.acpRegistryAgentId}
-              acpRegistryIconUrl={providerEntry?.acpRegistryIconUrl}
-              showBadge={showInstanceBadge && providerEntry?.accentColor !== undefined}
-              badgeContent="none"
-              badgeClassName="h-2 min-w-2 px-0"
-              iconClassName="size-3 shrink-0"
-            />
-            <div className="min-w-0 text-muted-foreground">
-              <div className="truncate">{modelLabel}</div>
-              {showInstanceBadge && providerEntry ? (
-                <div className="truncate">{providerEntry.displayName}</div>
-              ) : null}
-            </div>
+        </div>
+      ) : null}
+      {terminalStatus ? (
+        <div className="flex min-w-0 items-center gap-2">
+          <TerminalIcon aria-hidden className={cn("size-3 shrink-0", terminalStatus.colorClass)} />
+          <div className="min-w-0 truncate text-muted-foreground">
+            {terminalProcessLabel(terminalProcessCount, m)}
           </div>
-        ) : null}
-        {previousProviderNames.length > 0 ? (
-          <div className="flex min-w-0 items-center gap-2">
-            <ArrowRightLeftIcon className="size-3 shrink-0 stroke-muted-foreground" />
-            <div className="min-w-0 truncate text-muted-foreground">
-              <T>
-                Handed off from <Var>{previousProviderNames.join(", ")}</Var>
-              </T>
-            </div>
+        </div>
+      ) : null}
+      {thread.runtime?.lastError ? (
+        <div
+          className={cn(
+            "flex min-w-0 items-center gap-2",
+            thread.runtime.lastErrorClass === "usage_limit" ? "text-warning" : "text-error",
+          )}
+        >
+          <CircleAlertIcon className="size-3 shrink-0 stroke-current" />
+          <div className="min-w-0 truncate">
+            {thread.runtime.lastErrorClass === "usage_limit"
+              ? gt("Usage limit reached")
+              : gt("Error occurred")}
           </div>
-        ) : null}
-        {terminalStatus ? (
-          <div className="flex min-w-0 items-center gap-2">
-            <TerminalIcon
-              aria-hidden
-              className={cn("size-3 shrink-0", terminalStatus.colorClass)}
-            />
-            <div className="min-w-0 truncate text-muted-foreground">
-              {terminalProcessLabel(terminalProcessCount, m)}
-            </div>
-          </div>
-        ) : null}
-        {thread.runtime?.lastError ? (
-          <div
-            className={cn(
-              "flex min-w-0 items-center gap-2",
-              thread.runtime.lastErrorClass === "usage_limit" ? "text-warning" : "text-error",
-            )}
-          >
-            <CircleAlertIcon className="size-3 shrink-0 stroke-current" />
-            <div className="min-w-0 truncate">
-              {thread.runtime.lastErrorClass === "usage_limit"
-                ? gt("Usage limit reached")
-                : gt("Error occurred")}
-            </div>
-          </div>
-        ) : null}
-      </ThreadHoverCard>
+        </div>
+      ) : null}
+    </ThreadHoverCard>
   );
 }
 
@@ -1039,9 +1039,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           ? messages(SIDEBAR_STATUSES[topStatus].label)
           : null;
   const connectionLabel =
-    status === "connecting" ? gt("Connecting") :
-    status === "reconnecting" ? gt("Reconnecting") :
-    status === "offline" ? gt("Offline") : null;
+    status === "connecting"
+      ? gt("Connecting")
+      : status === "reconnecting"
+        ? gt("Reconnecting")
+        : status === "offline"
+          ? gt("Offline")
+          : null;
   const isWokeStatus = connectionLabel === null && topStatus === "woke";
 
   const branchMismatch = resolveLocalCheckoutBranchMismatch({
@@ -1289,7 +1293,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     );
   // Cards can let a long title wrap onto a second line; slim and folder rows stay one line.
   const titleWraps =
-    !fixedDuetRow && variant === "card" &&
+    !fixedDuetRow &&
+    variant === "card" &&
     (["top", "middle", "bottom"] as const).some((line) =>
       props.layout[line].some((token) => token.id === "title" && token.form === "wrap"),
     );
@@ -1316,7 +1321,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             : isDuet && variant === "slim"
               ? "min-w-0 flex-1 text-start text-control transition-opacity motion-reduce:transition-none"
               : "min-w-0 text-start text-body leading-5 transition-opacity motion-reduce:transition-none",
-          fixedDuetRow ? "flex-1" : sidebarRowItemFlexClassName({ id: "title", form: null, key: "title" }, titleStretches),
+          fixedDuetRow
+            ? "flex-1"
+            : sidebarRowItemFlexClassName(
+                { id: "title", form: null, key: "title" },
+                titleStretches,
+              ),
           isDuet && variant === "card" ? null : shouldRecede ? "font-normal" : "font-medium",
           isRegeneratingTitle
             ? "relative truncate text-muted-foreground"
@@ -1798,9 +1808,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     if (!builtNodes.has(token.key)) builtNodes.set(token.key, itemNode(token));
     return builtNodes.get(token.key) ?? null;
   };
-  const renderLine = (
-    tokens: ReadonlyArray<SidebarRowToken>,
-  ) => {
+  const renderLine = (tokens: ReadonlyArray<SidebarRowToken>) => {
     return tokens
       .map((token) => ({ token, node: nodeFor(token) }))
       .filter((item) => item.node !== null)
@@ -1883,8 +1891,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     (middleFolds ? 0 : 24) +
     (bottomFolds ? 0 : titleLine === "bottom" ? 22 : 18) +
     (titleWraps && !titleGrows ? 20 : 0);
-  const shows = (id: SidebarRowItemId) => fixedDuetRow || !props.layout.hidden.some((token) => token.id === id);
-
+  const shows = (id: SidebarRowItemId) =>
+    fixedDuetRow || !props.layout.hidden.some((token) => token.id === id);
 
   const metaLine = fixedDuetRow ? duetMetaLine : configuredMetaLine;
   if (variant !== "card") {
@@ -1904,182 +1912,157 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           card={detailsTooltip}
           disabled={isRenaming || sortable?.isDragging || props.preview}
           render={
-              <div
-                ref={rowRef}
-                role="button"
-                tabIndex={0}
-                data-sidebar-row={threadKey}
-                data-sidebar-parent={props.navigationParent}
-                aria-label={accessibility.label}
-                aria-current={accessibility.current}
-                data-testid={inFolder ? "sidebar-row-folder" : "sidebar-row-slim"}
-                aria-busy={isRegeneratingTitle || undefined}
-                className={cn(
-                  rowSurfaceClassName,
-                  multiline
-                    ? "flex flex-col justify-center px-2.5 py-1.5"
-                    : isDuet
-                      ? "flex h-7.5 items-center gap-2 rounded-lg px-2"
-                      : "flex h-9 items-center gap-2.5 px-2.5",
-                  // Lines titles up with the folder name, past its chevron and icon.
-                  inFolder && "ps-9",
-                )}
-                onClick={handleClick}
-                onAuxClick={handleAuxClick}
-                onMouseDown={handleMouseDown}
-                onPointerEnter={intentPrefetch.onPointerEnter}
-                onPointerLeave={intentPrefetch.onPointerLeave}
-                onPointerDown={intentPrefetch.onPointerDown}
-                onDoubleClick={handleDoubleClick}
-                onKeyDown={handleKeyDown}
-                onContextMenu={handleContextMenu}
-              />
-            }
-          >
-            <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
-              {inFolder ? null : (
-                <span
-                  className={cn(
-                    "flex shrink-0 items-center transition-opacity",
-                    (!props.isActive || variantAction === "unsettle") &&
-                      "opacity-55 grayscale dark:opacity-40 dark:grayscale-0 group-focus-within/sidebar-row:opacity-100 group-focus-within/sidebar-row:grayscale-0 group-hover/sidebar-row:opacity-100 group-hover/sidebar-row:grayscale-0",
-                  )}
-                >
-                  {props.project ? (
-                    <ProjectFavicon project={props.project} className="size-4" />
-                  ) : null}
-                </span>
+            <div
+              ref={rowRef}
+              role="button"
+              tabIndex={0}
+              data-sidebar-row={threadKey}
+              data-sidebar-parent={props.navigationParent}
+              aria-label={accessibility.label}
+              aria-current={accessibility.current}
+              data-testid={inFolder ? "sidebar-row-folder" : "sidebar-row-slim"}
+              aria-busy={isRegeneratingTitle || undefined}
+              className={cn(
+                rowSurfaceClassName,
+                multiline
+                  ? "flex flex-col justify-center px-2.5 py-1.5"
+                  : isDuet
+                    ? "flex h-7.5 items-center gap-2 rounded-lg px-2"
+                    : "flex h-9 items-center gap-2.5 px-2.5",
+                // Lines titles up with the folder name, past its chevron and icon.
+                inFolder && "ps-9",
               )}
-              {draftIndicator}
-              {title}
-              {multiline ? (fixedDuetRow ? duetTitleLineIcons : configuredTitleLineItems) : null}
-              {pinIndicator}
-              {hostPressureIcon}
-              {multiline || !shows("terminals") ? null : terminalStatusIcon}
-              {multiline || !shows("issues") ? null : issueBadge}
-              {isRegeneratingTitle ? (
-                <span role="status" className="sr-only">
-                  <T>Regenerating title</T>
-                </span>
-              ) : null}
-              {multiline || !shows("pullRequest") ? null : prBadge}
-              {sortable?.isDragging ? (
-                dragDestination
-              ) : (
+              onClick={handleClick}
+              onAuxClick={handleAuxClick}
+              onMouseDown={handleMouseDown}
+              onPointerEnter={intentPrefetch.onPointerEnter}
+              onPointerLeave={intentPrefetch.onPointerLeave}
+              onPointerDown={intentPrefetch.onPointerDown}
+              onDoubleClick={handleDoubleClick}
+              onKeyDown={handleKeyDown}
+              onContextMenu={handleContextMenu}
+            />
+          }
+        >
+          <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
+            {inFolder ? null : (
+              <span
+                className={cn(
+                  "flex shrink-0 items-center transition-opacity",
+                  (!props.isActive || variantAction === "unsettle") &&
+                    "opacity-55 grayscale dark:opacity-40 dark:grayscale-0 group-focus-within/sidebar-row:opacity-100 group-focus-within/sidebar-row:grayscale-0 group-hover/sidebar-row:opacity-100 group-hover/sidebar-row:grayscale-0",
+                )}
+              >
+                {props.project ? (
+                  <ProjectFavicon project={props.project} className="size-4" />
+                ) : null}
+              </span>
+            )}
+            {draftIndicator}
+            {title}
+            {multiline ? (fixedDuetRow ? duetTitleLineIcons : configuredTitleLineItems) : null}
+            {pinIndicator}
+            {hostPressureIcon}
+            {multiline || !shows("terminals") ? null : terminalStatusIcon}
+            {multiline || !shows("issues") ? null : issueBadge}
+            {isRegeneratingTitle ? (
+              <span role="status" className="sr-only">
+                <T>Regenerating title</T>
+              </span>
+            ) : null}
+            {multiline || !shows("pullRequest") ? null : prBadge}
+            {sortable?.isDragging ? (
+              dragDestination
+            ) : (
+              <span
+                className={cn(
+                  "group/sidebar-status-slot relative ml-auto flex h-6 min-w-8 shrink-0 items-center justify-end",
+                  props.sweepAction !== null && "hidden",
+                  jumpHintLabel && JUMP_HINT_SLOT_CLASS_NAME,
+                )}
+              >
+                {isDuet &&
+                (topStatus === "working" ||
+                  topStatus === "preparing" ||
+                  topStatus === "input" ||
+                  topStatus === "request" ||
+                  topStatus === "waiting" ||
+                  isUnread) ? (
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "size-1.5 shrink-0 rounded-full",
+                      topStatus === "working" || topStatus === "preparing"
+                        ? "bg-(--duet-working)"
+                        : topStatus === "input" ||
+                            topStatus === "request" ||
+                            topStatus === "waiting"
+                          ? "bg-(--duet-needs-input-ring)"
+                          : "bg-(--duet-link)",
+                    )}
+                  />
+                ) : null}
                 <span
                   className={cn(
-                    "group/sidebar-status-slot relative ml-auto flex h-6 min-w-8 shrink-0 items-center justify-end",
-                    props.sweepAction !== null && "hidden",
-                    jumpHintLabel && JUMP_HINT_SLOT_CLASS_NAME,
+                    "inline-flex justify-end tabular-nums text-secondary-label",
+                    variantAction === "unsettle" && "text-(--sidebar-settled-meta)",
+                    !isWoke &&
+                      (props.settlementSupported && variantAction === "settle"
+                        ? "group-has-[:focus-visible]/sidebar-status-slot:hidden group-any-hover/sidebar-row:hidden"
+                        : "group-any-hover/sidebar-row:opacity-0"),
                   )}
                 >
-                  {isDuet &&
-                  (topStatus === "working" ||
-                    topStatus === "preparing" ||
-                    topStatus === "input" ||
-                    topStatus === "request" ||
-                    topStatus === "waiting" ||
-                    isUnread) ? (
-                    <span
-                      aria-hidden
-                      className={cn(
-                        "size-1.5 shrink-0 rounded-full",
+                  {pendingSync ? (
+                    <span className="text-xs">
+                      <PendingSyncLabel />
+                    </span>
+                  ) : variantAction === "unsnooze" && props.snoozeWakeLabelText !== null ? (
+                    <span className="inline-flex items-center gap-1 text-xs text-info-foreground tabular-nums">
+                      {/* The clock tells a wake time from an age at a glance. */}
+                      <AlarmClockIcon aria-hidden className="size-3" />
+                      <T>
+                        <span className="sr-only">Snoozed until </span>
+                        <Var>{props.snoozeWakeLabelText}</Var>
+                      </T>
+                    </span>
+                  ) : connectionLabel !== null ? (
+                    statusNode
+                  ) : (inFolder ? isWokeStatus : isWoke) ? (
+                    <SidebarWokeLabel onDismiss={handleAcknowledgeWokeClick} />
+                  ) : inFolder && topStatus ? (
+                    <SidebarStatusLabel
+                      environmentId={thread.environmentId}
+                      compact
+                      kind={topStatus}
+                      label={topStatusLabel}
+                      workingStartedAt={
                         topStatus === "working" || topStatus === "preparing"
-                          ? "bg-(--duet-working)"
-                          : topStatus === "input" ||
-                              topStatus === "request" ||
-                              topStatus === "waiting"
-                            ? "bg-(--duet-needs-input-ring)"
-                            : "bg-(--duet-link)",
-                      )}
+                          ? resolveWorkingStartedAt(thread)
+                          : topStatus === "waiting"
+                            ? (thread.latestRun?.completedAt ?? null)
+                            : null
+                      }
                     />
-                  ) : null}
-                  <span
-                    className={cn(
-                      "inline-flex justify-end tabular-nums text-secondary-label",
-                      variantAction === "unsettle" && "text-(--sidebar-settled-meta)",
-                      !isWoke &&
-                        (props.settlementSupported && variantAction === "settle"
-                          ? "group-has-[:focus-visible]/sidebar-status-slot:hidden group-any-hover/sidebar-row:hidden"
-                          : "group-any-hover/sidebar-row:opacity-0"),
-                    )}
-                  >
-                    {pendingSync ? (
-                      <span className="text-xs">
-                        <PendingSyncLabel />
-                      </span>
-                    ) : variantAction === "unsnooze" && props.snoozeWakeLabelText !== null ? (
-                      <span className="inline-flex items-center gap-1 text-xs text-info-foreground tabular-nums">
-                        {/* The clock tells a wake time from an age at a glance. */}
-                        <AlarmClockIcon aria-hidden className="size-3" />
-                        <T>
-                          <span className="sr-only">Snoozed until </span>
-                          <Var>{props.snoozeWakeLabelText}</Var>
-                        </T>
-                      </span>
-                    ) : connectionLabel !== null ? (
-                      statusNode
-                    ) : (inFolder ? isWokeStatus : isWoke) ? (
-                      <SidebarWokeLabel onDismiss={handleAcknowledgeWokeClick} />
-                    ) : inFolder && topStatus ? (
-                      <SidebarStatusLabel
-                        environmentId={thread.environmentId}
-                        compact
-                        kind={topStatus}
-                        label={topStatusLabel}
-                        workingStartedAt={
-                          topStatus === "working" || topStatus === "preparing"
-                            ? resolveWorkingStartedAt(thread)
-                            : topStatus === "waiting"
-                              ? (thread.latestRun?.completedAt ?? null)
-                              : null
+                  ) : (
+                    <span className="text-meta">
+                      <RelativeTimeLabel
+                        timestamp={
+                          variantAction === "unsettle"
+                            ? resolveSettledThreadTimestamp(thread)
+                            : resolveThreadActivityTimestamp(thread)
                         }
                       />
-                    ) : (
-                      <span className="text-meta">
-                        <RelativeTimeLabel
-                          timestamp={
-                            variantAction === "unsettle"
-                              ? resolveSettledThreadTimestamp(thread)
-                              : resolveThreadActivityTimestamp(thread)
-                          }
-                        />
-                      </span>
-                    )}
-                  </span>
-                  {variantAction === "unsnooze" ? (
-                    !props.snoozeSupported ? null : (
-                      <SharedTooltipTrigger
-                        render={
-                          <button
-                            type="button"
-                            aria-label={gt("Wake thread now")}
-                            onClick={handleUnsnoozeClick}
-                            onPointerDown={handleActionPointerDown}
-                            className={cn(
-                              "pointer-events-none absolute inset-y-0 right-0 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-badge bg-transparent text-muted-foreground opacity-0 outline-none transition-[opacity,color] hover:surface-ghost-hover hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
-                              isWoke && "group-any-hover/sidebar-row:static",
-                            )}
-                          />
-                        }
-                        label={
-                          <>
-                            <T>Wake thread now</T>
-                          </>
-                        }
-                        side="top"
-                      >
-                        <AlarmClockOffIcon className="size-3.5" />
-                      </SharedTooltipTrigger>
-                    )
-                  ) : !props.settlementSupported ? null : variantAction === "unsettle" ? (
+                    </span>
+                  )}
+                </span>
+                {variantAction === "unsnooze" ? (
+                  !props.snoozeSupported ? null : (
                     <SharedTooltipTrigger
-                      holdPositionOnExit
                       render={
                         <button
                           type="button"
-                          aria-label={gt("Un-settle thread")}
-                          onClick={handleUnsettleClick}
+                          aria-label={gt("Wake thread now")}
+                          onClick={handleUnsnoozeClick}
                           onPointerDown={handleActionPointerDown}
                           className={cn(
                             "pointer-events-none absolute inset-y-0 right-0 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-badge bg-transparent text-muted-foreground opacity-0 outline-none transition-[opacity,color] hover:surface-ghost-hover hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
@@ -2089,45 +2072,70 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       }
                       label={
                         <>
-                          <T>Un-settle thread</T>
+                          <T>Wake thread now</T>
                         </>
                       }
-                      side="right"
+                      side="top"
                     >
-                      <Undo2Icon className="size-3.5" />
+                      <AlarmClockOffIcon className="size-3.5" />
                     </SharedTooltipTrigger>
-                  ) : (
-                    <SharedTooltipTrigger
-                      render={
-                        <button
-                          type="button"
-                          aria-label={gt("Settle thread")}
-                          onClick={handleSettleClick}
-                          onPointerDown={handleActionPointerDown}
-                          className={cn(
-                            "pointer-events-none absolute inset-y-0 right-0 -mr-2 inline-flex cursor-pointer items-center gap-1 self-stretch rounded-md bg-transparent px-2 text-meta text-muted-foreground opacity-0 outline-none transition-opacity hover:surface-ghost-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
-                            !jumpHintLabel &&
-                              "focus-visible:static group-any-hover/sidebar-row:static",
-                          )}
-                        />
-                      }
-                      label={
-                        <>
-                          <T>Settle thread</T>
-                        </>
-                      }
-                      side="right"
-                    >
-                      <CheckIcon className="size-3" />
-                      <T>Settle</T>
-                    </SharedTooltipTrigger>
-                  )}
-                  {jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null}
-                </span>
-              )}
-              {props.sweepAction !== null ? dragDestination : null}
-            </div>
-            {multiline ? metaLine : null}
+                  )
+                ) : !props.settlementSupported ? null : variantAction === "unsettle" ? (
+                  <SharedTooltipTrigger
+                    holdPositionOnExit
+                    render={
+                      <button
+                        type="button"
+                        aria-label={gt("Un-settle thread")}
+                        onClick={handleUnsettleClick}
+                        onPointerDown={handleActionPointerDown}
+                        className={cn(
+                          "pointer-events-none absolute inset-y-0 right-0 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-badge bg-transparent text-muted-foreground opacity-0 outline-none transition-[opacity,color] hover:surface-ghost-hover hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
+                          isWoke && "group-any-hover/sidebar-row:static",
+                        )}
+                      />
+                    }
+                    label={
+                      <>
+                        <T>Un-settle thread</T>
+                      </>
+                    }
+                    side="right"
+                  >
+                    <Undo2Icon className="size-3.5" />
+                  </SharedTooltipTrigger>
+                ) : (
+                  <SharedTooltipTrigger
+                    render={
+                      <button
+                        type="button"
+                        aria-label={gt("Settle thread")}
+                        onClick={handleSettleClick}
+                        onPointerDown={handleActionPointerDown}
+                        className={cn(
+                          "pointer-events-none absolute inset-y-0 right-0 -mr-2 inline-flex cursor-pointer items-center gap-1 self-stretch rounded-md bg-transparent px-2 text-meta text-muted-foreground opacity-0 outline-none transition-opacity hover:surface-ghost-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
+                          !jumpHintLabel &&
+                            "focus-visible:static group-any-hover/sidebar-row:static",
+                        )}
+                      />
+                    }
+                    label={
+                      <>
+                        <T>Settle thread</T>
+                      </>
+                    }
+                    side="right"
+                  >
+                    <CheckIcon className="size-3" />
+                    <T>Settle</T>
+                  </SharedTooltipTrigger>
+                )}
+                {jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null}
+              </span>
+            )}
+            {props.sweepAction !== null ? dragDestination : null}
+          </div>
+          {multiline ? metaLine : null}
         </ThreadHoverCardTrigger>
       </li>
     );
@@ -2144,176 +2152,206 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         "list-none py-0.5 [content-visibility:auto]",
         sortable?.isDragging && "relative z-20",
       )}
-      style={{ ...sortableRootProps.style, containIntrinsicSize: `auto ${fixedDuetRow ? (metaLineEmpty ? 56 : 74) : cardHeight}px` }}
+      style={{
+        ...sortableRootProps.style,
+        containIntrinsicSize: `auto ${fixedDuetRow ? (metaLineEmpty ? 56 : 74) : cardHeight}px`,
+      }}
     >
       <ThreadHoverCardTrigger
         card={detailsTooltip}
         disabled={isRenaming || snoozeMenuOpen || sortable?.isDragging || props.preview}
         render={
-            <div
-              ref={rowRef}
-              role="button"
-              tabIndex={0}
-              data-sidebar-row={threadKey}
-              data-sidebar-parent={props.navigationParent}
-              aria-label={accessibility.label}
-              aria-current={accessibility.current}
-              data-testid="sidebar-row-card"
-              aria-busy={isRegeneratingTitle || undefined}
-              className={rowSurfaceClassName}
-              onClick={handleClick}
-              onAuxClick={handleAuxClick}
-              onMouseDown={handleMouseDown}
-              onPointerEnter={intentPrefetch.onPointerEnter}
-              onPointerLeave={intentPrefetch.onPointerLeave}
-              onPointerDown={intentPrefetch.onPointerDown}
-              onDoubleClick={handleDoubleClick}
-              onKeyDown={handleKeyDown}
-              onContextMenu={handleContextMenu}
-            />
+          <div
+            ref={rowRef}
+            role="button"
+            tabIndex={0}
+            data-sidebar-row={threadKey}
+            data-sidebar-parent={props.navigationParent}
+            aria-label={accessibility.label}
+            aria-current={accessibility.current}
+            data-testid="sidebar-row-card"
+            aria-busy={isRegeneratingTitle || undefined}
+            className={rowSurfaceClassName}
+            onClick={handleClick}
+            onAuxClick={handleAuxClick}
+            onMouseDown={handleMouseDown}
+            onPointerEnter={intentPrefetch.onPointerEnter}
+            onPointerLeave={intentPrefetch.onPointerLeave}
+            onPointerDown={intentPrefetch.onPointerDown}
+            onDoubleClick={handleDoubleClick}
+            onKeyDown={handleKeyDown}
+            onContextMenu={handleContextMenu}
+          />
+        }
+      >
+        <div
+          className={cn(
+            "relative z-10",
+            fixedDuetRow
+              ? cn("flex flex-col gap-0.5 px-2 py-2", metaLineEmpty ? "h-[52px]" : "h-[70px]")
+              : cn(
+                  "px-(--sidebar-row-content-inset) py-(--sidebar-content-inset)",
+                  titleGrows ? "min-h-(--sidebar-card-height)" : "h-(--sidebar-card-height)",
+                ),
+          )}
+          style={
+            fixedDuetRow
+              ? undefined
+              : ({ "--sidebar-card-height": `${cardHeight}px` } as CSSProperties)
           }
         >
           <div
             className={cn(
-              "relative z-10",
+              "flex min-w-0 gap-1.5",
               fixedDuetRow
-                ? cn("flex flex-col gap-0.5 px-2 py-2", metaLineEmpty ? "h-[52px]" : "h-[70px]")
-                : cn("px-(--sidebar-row-content-inset) py-(--sidebar-content-inset)", titleGrows ? "min-h-(--sidebar-card-height)" : "h-(--sidebar-card-height)"),
+                ? "h-4 items-center"
+                : titleWraps && titleLine === "top"
+                  ? "h-10 items-start"
+                  : "h-5 items-center",
             )}
-            style={fixedDuetRow ? undefined : { "--sidebar-card-height": `${cardHeight}px` } as CSSProperties}
           >
-            <div className={cn("flex min-w-0 gap-1.5", fixedDuetRow ? "h-4 items-center" : titleWraps && titleLine === "top" ? "h-10 items-start" : "h-5 items-center")}>
-              {fixedDuetRow ? <>
-              {draftIndicator}
-              {props.project ? (
-                <ProjectFavicon
-                  project={props.project}
-                  className={cn(
-                    isDuet ? "size-3.5" : "size-4",
-                    "shrink-0 transition-opacity",
-                    isDuet &&
-                      !isSelected &&
-                      "opacity-70 group-focus-within/sidebar-row:opacity-100 group-hover/sidebar-row:opacity-100",
-                  )}
-                />
-              ) : null}
-              {pinIndicator}
-              {pinButton}
-              {hostPressureIcon}
-              {props.projectDisplayName ? (
-                <span
-                  className={cn(
-                    "min-w-0 flex-1 truncate font-normal text-secondary-label text-meta",
-                    isDuet && "text-sidebar-muted-foreground",
-                  )}
-                >
-                  {props.projectDisplayName}
-                </span>
-              ) : (
-                <span className="flex-1" />
-              )}
-              </> : <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+            {fixedDuetRow ? (
+              <>
+                {draftIndicator}
+                {props.project ? (
+                  <ProjectFavicon
+                    project={props.project}
+                    className={cn(
+                      isDuet ? "size-3.5" : "size-4",
+                      "shrink-0 transition-opacity",
+                      isDuet &&
+                        !isSelected &&
+                        "opacity-70 group-focus-within/sidebar-row:opacity-100 group-hover/sidebar-row:opacity-100",
+                    )}
+                  />
+                ) : null}
+                {pinIndicator}
+                {pinButton}
+                {hostPressureIcon}
+                {props.projectDisplayName ? (
+                  <span
+                    className={cn(
+                      "min-w-0 flex-1 truncate font-normal text-secondary-label text-meta",
+                      isDuet && "text-sidebar-muted-foreground",
+                    )}
+                  >
+                    {props.projectDisplayName}
+                  </span>
+                ) : (
+                  <span className="flex-1" />
+                )}
+              </>
+            ) : (
+              <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
                 {draftIndicator}
                 {renderLine(topTokens.slice(0, leadingTopTokens))}
                 {pinIndicator}
                 {pinButton}
                 {hostPressureIcon}
                 {renderLine(topTokens.slice(leadingTopTokens))}
-              </div>}
-              {sortable?.isDragging ? (
-                dragDestination
-              ) : (
+              </div>
+            )}
+            {sortable?.isDragging ? (
+              dragDestination
+            ) : (
+              <span
+                className={cn(
+                  "group/sidebar-status-slot relative ml-auto grid h-5 min-w-8 shrink-0 grid-flow-col auto-cols-max items-stretch justify-end text-meta font-normal",
+                  props.sweepAction !== null && "hidden",
+                  jumpHintLabel && JUMP_HINT_SLOT_CLASS_NAME,
+                )}
+              >
                 <span
                   className={cn(
-                    "group/sidebar-status-slot relative ml-auto grid h-5 min-w-8 shrink-0 grid-flow-col auto-cols-max items-stretch justify-end text-meta font-normal",
-                    props.sweepAction !== null && "hidden",
-                    jumpHintLabel && JUMP_HINT_SLOT_CLASS_NAME,
+                    isWokeStatus
+                      ? "pointer-events-auto"
+                      : "pointer-events-none group-has-[:focus-visible]/sidebar-status-slot:opacity-0 group-any-hover/sidebar-row:opacity-0",
+                    "col-start-1 row-start-1 flex items-center self-center justify-self-end tabular-nums text-dim-foreground",
+                    isDuet && "text-placeholder",
+                    snoozeMenuOpen && "pointer-events-none opacity-0",
                   )}
                 >
+                  {fixedDuetRow
+                    ? (statusNode ?? activityTime)
+                    : statusInSlot && statusNode !== null
+                      ? statusNode
+                      : timeInStatusSlot
+                        ? activityTime
+                        : null}
+                </span>
+                {props.settlementSupported || showSnoozeButton || hasUnsentDraft ? (
                   <span
                     className={cn(
-                      isWokeStatus
-                        ? "pointer-events-auto"
-                        : "pointer-events-none group-has-[:focus-visible]/sidebar-status-slot:opacity-0 group-any-hover/sidebar-row:opacity-0",
-                      "col-start-1 row-start-1 flex items-center self-center justify-self-end tabular-nums text-dim-foreground",
-                      isDuet && "text-placeholder",
-                      snoozeMenuOpen && "pointer-events-none opacity-0",
+                      // Mouse clicks leave Settle focused; focus-within would pin controls over
+                      // the status label after the pointer leaves. Use focus-visible instead.
+                      "pointer-events-none absolute inset-y-0 right-0 row-start-1 flex items-stretch justify-self-end opacity-0 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:static has-[:focus-visible]:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:static group-any-hover/sidebar-row:opacity-100",
+                      isWokeStatus ? "col-start-2" : "col-start-1",
+                      snoozeMenuOpen && "pointer-events-auto static opacity-100",
                     )}
                   >
-                    {fixedDuetRow ? (statusNode ?? activityTime) : statusInSlot && statusNode !== null ? statusNode : timeInStatusSlot ? activityTime : null}
+                    {hasUnsentDraft ? (
+                      <SharedTooltipTrigger
+                        render={
+                          <button
+                            type="button"
+                            aria-label={gt("Discard draft")}
+                            onClick={handleDiscardDraftClick}
+                            className={cn(
+                              "inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-badge bg-transparent text-muted-foreground outline-none transition-colors hover:surface-ghost-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                              isDuet && "rounded-md",
+                            )}
+                          />
+                        }
+                        label={
+                          <>
+                            <T>Discard draft</T>
+                          </>
+                        }
+                        side="top"
+                      >
+                        <XIcon className="size-3.5" />
+                      </SharedTooltipTrigger>
+                    ) : null}
+                    {showSnoozeButton ? (
+                      <SnoozeMenuButton
+                        open={snoozeMenuOpen}
+                        onOpenChange={setSnoozeMenuOpen}
+                        onSnooze={handleSnoozePreset}
+                        timestampFormat={props.timestampFormat}
+                        environmentId={thread.environmentId}
+                      />
+                    ) : null}
+                    {props.settlementSupported ? (
+                      <SharedTooltipTrigger
+                        render={
+                          <button
+                            type="button"
+                            aria-label={gt("Settle thread")}
+                            onClick={handleSettleClick}
+                            onPointerDown={handleActionPointerDown}
+                            className="-me-1.5 inline-flex h-5 shrink-0 cursor-pointer items-center gap-1 rounded-badge bg-transparent px-1.5 text-muted-foreground outline-none transition-colors hover:surface-ghost-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                          />
+                        }
+                        label={
+                          <>
+                            <T>Settle thread</T>
+                          </>
+                        }
+                        side="right"
+                      >
+                        <CheckIcon className="size-3.5" />
+                        {isDuet ? null : <T>Settle</T>}
+                      </SharedTooltipTrigger>
+                    ) : null}
                   </span>
-                  {props.settlementSupported || showSnoozeButton || hasUnsentDraft ? (
-                    <span
-                      className={cn(
-                        // Mouse clicks leave Settle focused; focus-within would pin controls over
-                        // the status label after the pointer leaves. Use focus-visible instead.
-                        "pointer-events-none absolute inset-y-0 right-0 row-start-1 flex items-stretch justify-self-end opacity-0 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:static has-[:focus-visible]:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:static group-any-hover/sidebar-row:opacity-100",
-                        isWokeStatus ? "col-start-2" : "col-start-1",
-                        snoozeMenuOpen && "pointer-events-auto static opacity-100",
-                      )}
-                    >
-                      {hasUnsentDraft ? (
-                        <SharedTooltipTrigger
-                          render={
-                            <button
-                              type="button"
-                              aria-label={gt("Discard draft")}
-                              onClick={handleDiscardDraftClick}
-                              className={cn(
-                                "inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-badge bg-transparent text-muted-foreground outline-none transition-colors hover:surface-ghost-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                                isDuet && "rounded-md",
-                              )}
-                            />
-                          }
-                          label={
-                            <>
-                              <T>Discard draft</T>
-                            </>
-                          }
-                          side="top"
-                        >
-                          <XIcon className="size-3.5" />
-                        </SharedTooltipTrigger>
-                      ) : null}
-                      {showSnoozeButton ? (
-                        <SnoozeMenuButton
-                          open={snoozeMenuOpen}
-                          onOpenChange={setSnoozeMenuOpen}
-                          onSnooze={handleSnoozePreset}
-                          timestampFormat={props.timestampFormat}
-                          environmentId={thread.environmentId}
-                        />
-                      ) : null}
-                      {props.settlementSupported ? (
-                        <SharedTooltipTrigger
-                          render={
-                            <button
-                              type="button"
-                              aria-label={gt("Settle thread")}
-                              onClick={handleSettleClick}
-                              onPointerDown={handleActionPointerDown}
-                              className="-me-1.5 inline-flex h-5 shrink-0 cursor-pointer items-center gap-1 rounded-badge bg-transparent px-1.5 text-muted-foreground outline-none transition-colors hover:surface-ghost-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                            />
-                          }
-                          label={
-                            <>
-                              <T>Settle thread</T>
-                            </>
-                          }
-                          side="right"
-                        >
-                          <CheckIcon className="size-3.5" />
-                          {isDuet ? null : <T>Settle</T>}
-                        </SharedTooltipTrigger>
-                      ) : null}
-                    </span>
-                  ) : null}
-                  {jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null}
-                </span>
-              )}
-              {props.sweepAction !== null ? dragDestination : null}
-            </div>
-            {fixedDuetRow ? <div className="flex h-[18px] min-w-0 items-center gap-1.5">
+                ) : null}
+                {jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null}
+              </span>
+            )}
+            {props.sweepAction !== null ? dragDestination : null}
+          </div>
+          {fixedDuetRow ? (
+            <div className="flex h-[18px] min-w-0 items-center gap-1.5">
               {title}
               {isRegeneratingTitle ? (
                 <span role="status" className="sr-only">
@@ -2321,8 +2359,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 </span>
               ) : null}
               {duetTitleLineIcons}
-            </div> : (
-              middleFolds ? null : (
+            </div>
+          ) : middleFolds ? null : (
             <div
               className={cn(
                 "mt-1 flex min-w-0 gap-1.5 overflow-hidden",
@@ -2335,10 +2373,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             >
               {configuredTitleLineItems}
             </div>
-          )
-            )}
-            {metaLine}
-          </div>
+          )}
+          {metaLine}
+        </div>
       </ThreadHoverCardTrigger>
     </li>
   );
@@ -2455,117 +2492,117 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
       {...fileDropHandlers}
     >
       <ThreadHoverCardTrigger
-        card={<SidebarThreadTooltip
-          thread={checkoutThread}
-          project={props.project}
-          projectDisplayName={props.projectDisplayName}
-          environmentLabel={props.environmentLabel}
-          environmentMachine={props.environmentMachine}
-          providerEntry={providerEntry}
-          providerEntryByInstanceId={props.providerEntryByInstanceId}
-          showInstanceBadge={showInstanceBadge}
-          modelInstanceId={modelInstanceId}
-          modelLabel={modelLabel}
-          branchMismatch={branchMismatch}
-          terminalStatus={terminalStatus}
-          terminalProcessCount={runningTerminalIds.length}
-          pullRequest={null}
-        />}
+        card={
+          <SidebarThreadTooltip
+            thread={checkoutThread}
+            project={props.project}
+            projectDisplayName={props.projectDisplayName}
+            environmentLabel={props.environmentLabel}
+            environmentMachine={props.environmentMachine}
+            providerEntry={providerEntry}
+            providerEntryByInstanceId={props.providerEntryByInstanceId}
+            showInstanceBadge={showInstanceBadge}
+            modelInstanceId={modelInstanceId}
+            modelLabel={modelLabel}
+            branchMismatch={branchMismatch}
+            terminalStatus={terminalStatus}
+            terminalProcessCount={runningTerminalIds.length}
+            pullRequest={null}
+          />
+        }
         render={
-            <button
-              ref={rowRef}
-              id={props.resultId}
-              type="button"
-              role="option"
-              tabIndex={-1}
-              aria-selected={props.isHighlighted}
-              aria-current={accessibility.current}
-              aria-describedby={`${props.resultId}-pr`}
-              aria-label={accessibility.label}
-              {...dragListeners}
-              onMouseMove={props.onHighlight}
-              // Focus stays in the search box, as for Enter. A focused result would lose focus as
-              // the results close, and its recovery scrolls the list away from the opened thread.
-              // dnd-kit ignores a prevented press, so the drag listener runs first.
-              onPointerDown={(event) => {
-                dragListeners?.onPointerDown?.(event);
-                event.preventDefault();
-              }}
-              onClick={props.onSelect}
-              onContextMenu={(event) => {
-                event.preventDefault();
-                props.onContextMenu(
-                  threadRef,
-                  { x: event.clientX, y: event.clientY },
-                  contextMenuSourceOf(event),
-                );
-              }}
+          <button
+            ref={rowRef}
+            id={props.resultId}
+            type="button"
+            role="option"
+            tabIndex={-1}
+            aria-selected={props.isHighlighted}
+            aria-current={accessibility.current}
+            aria-describedby={`${props.resultId}-pr`}
+            aria-label={accessibility.label}
+            {...dragListeners}
+            onMouseMove={props.onHighlight}
+            // Focus stays in the search box, as for Enter. A focused result would lose focus as
+            // the results close, and its recovery scrolls the list away from the opened thread.
+            // dnd-kit ignores a prevented press, so the drag listener runs first.
+            onPointerDown={(event) => {
+              dragListeners?.onPointerDown?.(event);
+              event.preventDefault();
+            }}
+            onClick={props.onSelect}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              props.onContextMenu(
+                threadRef,
+                { x: event.clientX, y: event.clientY },
+                contextMenuSourceOf(event),
+              );
+            }}
+            className={cn(
+              "group/sidebar-row group/v2-row flex min-h-9 w-full cursor-pointer items-center gap-1.5 rounded-control px-2.5 py-1 text-left text-body outline-none",
+              props.isHighlighted || props.isRouteActive
+                ? "surface-sidebar-row-selected text-strong-foreground"
+                : "text-dim-foreground hover:surface-sidebar-row-hover hover:text-sidebar-foreground",
+              isFileDragOver && "ring-1 ring-inset ring-primary/70",
+              isFileDragOver && !props.isRouteActive && "bg-sidebar-row-hover",
+            )}
+          />
+        }
+      >
+        {props.project ? (
+          <ProjectFavicon
+            project={props.project}
+            className={cn(
+              "size-4 shrink-0 transition-opacity",
+              props.isSettled &&
+                !props.isRouteActive &&
+                !props.isHighlighted &&
+                "opacity-40 grayscale group-hover/sidebar-row:opacity-100 group-hover/sidebar-row:grayscale-0",
+            )}
+          />
+        ) : null}
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex min-w-0 items-center gap-2.5">
+            <span
+              ref={isRegeneratingTitle ? observeVisibleAnimation : undefined}
               className={cn(
-                "group/sidebar-row group/v2-row flex min-h-9 w-full cursor-pointer items-center gap-1.5 rounded-control px-2.5 py-1 text-left text-body outline-none",
-                props.isHighlighted || props.isRouteActive
-                  ? "surface-sidebar-row-selected text-strong-foreground"
-                  : "text-dim-foreground hover:surface-sidebar-row-hover hover:text-sidebar-foreground",
-                isFileDragOver && "ring-1 ring-inset ring-primary/70",
-                isFileDragOver && !props.isRouteActive && "bg-sidebar-row-hover",
+                "min-w-0 flex-1 truncate",
+                props.isSettled ? "font-normal" : "font-medium",
+                isRegeneratingTitle
+                  ? "relative text-muted-foreground"
+                  : props.isSettled && !props.isHighlighted && !props.isRouteActive
+                    ? "text-secondary-label/70 group-hover/sidebar-row:text-foreground"
+                    : "text-foreground",
               )}
-            />
-          }
-        >
-          {props.project ? (
-            <ProjectFavicon
-              project={props.project}
-              className={cn(
-                "size-4 shrink-0 transition-opacity",
-                props.isSettled &&
-                  !props.isRouteActive &&
-                  !props.isHighlighted &&
-                  "opacity-40 grayscale group-hover/sidebar-row:opacity-100 group-hover/sidebar-row:grayscale-0",
-              )}
+            >
+              {thread.title}
+              {isRegeneratingTitle ? (
+                <ActivityShimmerOverlay className="truncate">{thread.title}</ActivityShimmerOverlay>
+              ) : null}
+            </span>
+            <span id={`${props.resultId}-pr`} className="contents">
+              <ThreadSearchPullRequestNumber
+                thread={thread}
+                query={props.searchQuery}
+                enabled={leaseLiveStatus}
+                settled={props.isSettled}
+              />
+            </span>
+            <span className="w-8 shrink-0 text-right text-meta text-dim-foreground tabular-nums">
+              <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />
+            </span>
+          </span>
+          {props.searchMatch ? (
+            <ThreadSearchMatchExcerpt
+              match={{
+                source: props.searchMatch.source,
+                snippet: props.searchMatch.snippet,
+                query: props.searchMatchQuery ?? props.searchQuery,
+              }}
             />
           ) : null}
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="flex min-w-0 items-center gap-2.5">
-              <span
-                ref={isRegeneratingTitle ? observeVisibleAnimation : undefined}
-                className={cn(
-                  "min-w-0 flex-1 truncate",
-                  props.isSettled ? "font-normal" : "font-medium",
-                  isRegeneratingTitle
-                    ? "relative text-muted-foreground"
-                    : props.isSettled && !props.isHighlighted && !props.isRouteActive
-                      ? "text-secondary-label/70 group-hover/sidebar-row:text-foreground"
-                      : "text-foreground",
-                )}
-              >
-                {thread.title}
-                {isRegeneratingTitle ? (
-                  <ActivityShimmerOverlay className="truncate">
-                    {thread.title}
-                  </ActivityShimmerOverlay>
-                ) : null}
-              </span>
-              <span id={`${props.resultId}-pr`} className="contents">
-                <ThreadSearchPullRequestNumber
-                  thread={thread}
-                  query={props.searchQuery}
-                  enabled={leaseLiveStatus}
-                  settled={props.isSettled}
-                />
-              </span>
-              <span className="w-8 shrink-0 text-right text-meta text-dim-foreground tabular-nums">
-                <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />
-              </span>
-            </span>
-            {props.searchMatch ? (
-              <ThreadSearchMatchExcerpt
-                match={{
-                  source: props.searchMatch.source,
-                  snippet: props.searchMatch.snippet,
-                  query: props.searchMatchQuery ?? props.searchQuery,
-                }}
-              />
-            ) : null}
-          </span>
+        </span>
       </ThreadHoverCardTrigger>
     </li>
   );

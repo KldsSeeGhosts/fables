@@ -58,7 +58,11 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { ProjectFavicon } from "../../components/ProjectFavicon";
-import { ProviderIcon, ProviderInstanceIcon, providerInstanceNameLabel } from "../../components/ProviderIcon";
+import {
+  ProviderIcon,
+  ProviderInstanceIcon,
+  providerInstanceNameLabel,
+} from "../../components/ProviderIcon";
 import { useNowAfter } from "../../lib/clock";
 import { cn } from "../../lib/cn";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
@@ -315,7 +319,10 @@ function threadPrMoreCount(pr: ThreadPrPresentation): number {
   return pr.others;
 }
 
-type ThreadListV2PillKind = Exclude<ThreadListV2Status, "ready" | "connecting" | "reconnecting" | "offline"> | "merged" | "done";
+type ThreadListV2PillKind =
+  | Exclude<ThreadListV2Status, "ready" | "connecting" | "reconnecting" | "offline">
+  | "merged"
+  | "done";
 
 // Status hues follow the system-wide convention set by the web sidebar and the
 // thread reads the same color everywhere it surfaces. Each pill is the hue on
@@ -415,7 +422,7 @@ function WorkingPillTimer(props: {
   return (
     <Text
       className={cn("font-mono text-xs opacity-75 tabular-nums", props.className)}
-            accessibilityElementsHidden
+      accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
       {formatWorkingDurationLabel(toServerClock(props.environmentId, nowMs) - startedMs, messages)}
@@ -1151,12 +1158,15 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       (thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId),
   )?.iconUrl;
 
-  const providerDrivers = isDuet && props.providers !== undefined
-    ? resolveThreadProviderStack(thread).flatMap((instanceId) => {
-        const driver = props.providers?.find((provider) => provider.instanceId === instanceId)?.driver;
-        return driver === undefined ? [] : [driver];
-      })
-    : [];
+  const providerDrivers =
+    isDuet && props.providers !== undefined
+      ? resolveThreadProviderStack(thread).flatMap((instanceId) => {
+          const driver = props.providers?.find(
+            (provider) => provider.instanceId === instanceId,
+          )?.driver;
+          return driver === undefined ? [] : [driver];
+        })
+      : [];
   const providerInstance = props.providerInstance;
   const providerNameLabel = providerInstance
     ? providerInstanceNameLabel({
@@ -1185,7 +1195,11 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   // less useful fact. It only shows while the thread stays in the active list.
   const pillKind: ThreadListV2PillKind | null =
     status === "ready"
-      ? pr?.state === "merged" ? "merged" : isUnread ? "done" : null
+      ? pr?.state === "merged"
+        ? "merged"
+        : isUnread
+          ? "done"
+          : null
       : status === "connecting" || status === "reconnecting" || status === "offline"
         ? null
         : status;
@@ -1228,7 +1242,9 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       variant,
       woke: showsWoke,
       statusLabel:
-        isDuet && pillKind !== null ? (pillLabel ?? m(STATUS_PILL_BY_KIND[pillKind].label)) : (statusLabel?.label ?? undefined),
+        isDuet && pillKind !== null
+          ? (pillLabel ?? m(STATUS_PILL_BY_KIND[pillKind].label))
+          : (statusLabel?.label ?? undefined),
       timeLabel,
       snoozeWakeLabel: snoozedRow && !pendingSync ? snoozeWakeLabelText : undefined,
       providerNameLabel,
@@ -1751,14 +1767,14 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     (rawStatus === "failed" || rawStatus === "limited") && Boolean(thread.runtime?.lastError);
   const hostPressureIcon = (
     <>
-          {hostPressure ? (
-            <ThreadHostPressureIcon
-              note={hostPressure}
-              tintColorClassName={
-                selected ? selectedThreadRowColors.iconTintClassName : "accent-warning-foreground"
-              }
-            />
-          ) : null}
+      {hostPressure ? (
+        <ThreadHostPressureIcon
+          note={hostPressure}
+          tintColorClassName={
+            selected ? selectedThreadRowColors.iconTintClassName : "accent-warning-foreground"
+          }
+        />
+      ) : null}
     </>
   );
   const titleTextInset = props.project ? metrics.projectIconSize + 8 : 0;
@@ -1791,7 +1807,10 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         >
           {thread.title}
         </Text>
-        <View className="flex-row items-center gap-1.5" style={{ minHeight: metrics.titleLineHeight }}>
+        <View
+          className="flex-row items-center gap-1.5"
+          style={{ minHeight: metrics.titleLineHeight }}
+        >
           {props.hasQueuedMessages ? <QueuedMessageIcon selected={selected} /> : null}
           {pinnedRow ? (
             <SymbolView
@@ -1919,15 +1938,11 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
             onLongPress={() => undefined}
             style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
           >
-            <Text
-              className={cn("font-mono text-xs tabular-nums", pr.textClassName)}
-                          >
+            <Text className={cn("font-mono text-xs tabular-nums", pr.textClassName)}>
               #{pr.number}
             </Text>
             {threadPrMoreCount(pr) > 0 ? (
-              <Text
-                className={cn("font-mono text-xs tabular-nums opacity-60", pr.textClassName)}
-                              >
+              <Text className={cn("font-mono text-xs tabular-nums opacity-60", pr.textClassName)}>
                 +{threadPrMoreCount(pr)}
               </Text>
             ) : null}
@@ -2094,7 +2109,9 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         accessibilityLabel={rowAccessibilityLabel}
         accessibilityRole="button"
         accessibilityState={{ selected }}
-        accessibilityActions={hostPressure ? [{ name: "hostPressure", label: hostPressure.title }] : []}
+        accessibilityActions={
+          hostPressure ? [{ name: "hostPressure", label: hostPressure.title }] : []
+        }
         onAccessibilityAction={(event) => {
           if (event.nativeEvent.actionName === "hostPressure" && hostPressure) {
             showThreadHostPressureNote(hostPressure);

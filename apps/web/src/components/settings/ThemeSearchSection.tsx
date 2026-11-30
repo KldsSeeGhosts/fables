@@ -537,10 +537,13 @@ export function ThemeSearchSection({
                     <TooltipPopup side="top">
                       <span className="grid gap-1">
                         <span>
-                          {gt("{count, plural, one {{formatted} download} other {{formatted} downloads}}", {
-        count: extension.downloadCount,
-        formatted: downloadFormat.format(extension.downloadCount),
-      })}
+                          {gt(
+                            "{count, plural, one {{formatted} download} other {{formatted} downloads}}",
+                            {
+                              count: extension.downloadCount,
+                              formatted: downloadFormat.format(extension.downloadCount),
+                            },
+                          )}
                         </span>
                         {extension.description ? <span>{extension.description}</span> : null}
                       </span>

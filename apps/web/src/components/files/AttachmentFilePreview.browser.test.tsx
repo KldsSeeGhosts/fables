@@ -750,8 +750,9 @@ describe("bounded binary previews", () => {
         await vi.waitFor(() => {
           expect(screen.container.textContent).toContain("items (1.050 Zeilen)");
           expect(screen.container.textContent).toContain("1–50 von 1.050");
-          expect(screen.container.textContent).toContain("1.050 Zeilen · 1 Spalte");
         }, 10_000);
+        await userEvent.hover(screen.getByText("1.050 Zeilen", { exact: true }));
+        await expect.element(page.getByText("1 Spalte", { exact: true })).toBeVisible();
       }
     } finally {
       URL.revokeObjectURL(archiveSrc);

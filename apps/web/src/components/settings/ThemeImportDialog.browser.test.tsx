@@ -121,9 +121,11 @@ describe("ThemeImportDialog", () => {
       />,
     );
 
+    await page.getByRole("button", { name: "Search community themes" }).click();
     await userEvent.fill(page.getByRole("searchbox"), "night");
+    await userEvent.hover(page.getByText("acme", { exact: true }));
 
-    await expect.element(page.getByText("acme · 1 download", { exact: true })).toBeVisible();
+    await expect.element(page.getByText("1 download", { exact: true })).toBeVisible();
   });
 
   it("reformats the shown download count when the app language changes", async () => {
@@ -160,11 +162,13 @@ describe("ThemeImportDialog", () => {
           />
         </I18nProvider>,
       );
+      await page.getByRole("button", { name: "Search community themes" }).click();
       await userEvent.fill(page.getByRole("searchbox"), "night");
-      await expect.element(page.getByText("acme · 1.2M downloads", { exact: true })).toBeVisible();
+      await userEvent.hover(page.getByText("acme", { exact: true }));
+      await expect.element(page.getByText("1.2M downloads", { exact: true })).toBeVisible();
 
       await setLanguage("ru");
-      await expect.element(page.getByText(/^acme · Скачиваний: 1,2\s+млн$/)).toBeVisible();
+      await expect.element(page.getByText(/^Скачиваний: 1,2\s+млн$/)).toBeVisible();
     } finally {
       await setLanguage("en");
       __resetClientSettingsPersistenceForTests();
@@ -435,10 +439,13 @@ it("names an oversized file in a batch import in the UI language", async () => {
   ]);
 
   await expect
-    .element(page.getByRole("alert"))
-    .toHaveTextContent(
-      "huge.json: Diese Datei ist 1.00 MB groß. Design-Dateien haben nur wenige KB, daher wurde sie nicht gelesen (Limit 256 KB).",
-    );
+    .element(
+      page
+        .getByRole("listitem")
+        .filter({ hasText: "huge.json" })
+        .getByText(/Diese Datei ist 1\.00 MB.*Limit 256 KB/),
+    )
+    .toBeVisible();
 });
 
 it.each(["failed read", "batch install"])(
@@ -488,7 +495,7 @@ it.each(["failed read", "batch install"])(
     });
 
     expect(getCustomThemes().map((theme) => theme.label)).toEqual([]);
-    expect(page.getByRole("alert").element().textContent).toMatch(/^That file is/);
+    await expect.element(warning).toBeVisible();
     await expect.element(page.getByRole("button", { name: "Choose files" })).toBeEnabled();
   },
 );

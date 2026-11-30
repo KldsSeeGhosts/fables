@@ -74,10 +74,7 @@ import { PullRequestCandidatePicker } from "../pullRequest/PullRequestCandidateP
 import { PullRequestCommentBody } from "../pullRequest/PullRequestCommentBody";
 import { WorkItemDetailCrumbs } from "../pullRequest/PullRequestDetailCrumbs";
 import { PullRequestEditButton } from "../pullRequest/PullRequestEditButton";
-import {
-  PullRequestMarkdown,
-  PullRequestMarkdownPanelContext,
-} from "../pullRequest/PullRequestMarkdown";
+import { PullRequestMarkdownPanelContext } from "../pullRequest/PullRequestMarkdown";
 import { PullRequestMarkdownEditor } from "../pullRequest/PullRequestMarkdownEditor";
 import { PullRequestReviewEntry } from "../pullRequest/PullRequestQuietEntries";
 import { WorkItemTitleEditor } from "../pullRequest/PullRequestTitleEditor";
@@ -556,8 +553,9 @@ export function IssueDetailPanel({
   const tracker = issueTrackerPresentation(detail.tracker);
   const currentState = issueStatePresentation(detail.state);
   const sourceControl = sourceControlClients.find(detail.tracker);
-  const profileUrl = (actor: { readonly login: string; readonly isBot?: boolean | undefined } | null) =>
-    actor && sourceControl ? sourceControl.authorProfileUrl(actor, detail.url) : null;
+  const profileUrl = (
+    actor: { readonly login: string; readonly isBot?: boolean | undefined } | null,
+  ) => (actor && sourceControl ? sourceControl.authorProfileUrl(actor, detail.url) : null);
   const openOnHostText = gt("Open {issue} on {provider}", {
     issue: detail.displayKey,
     provider: tracker.providerName,
@@ -792,7 +790,11 @@ export function IssueDetailPanel({
         ref={scrollRef}
         onScroll={(event) => {
           if (scrollKey !== null && !restoringScroll.current) {
-            issueScrollPositions.set(scrollKey, event.currentTarget.scrollTop, 8 + scrollKey.length * 2);
+            issueScrollPositions.set(
+              scrollKey,
+              event.currentTarget.scrollTop,
+              8 + scrollKey.length * 2,
+            );
           }
         }}
         className={cn(
@@ -994,16 +996,24 @@ export function IssueDetailPanel({
               item.kind === "comment" ? (
                 <WorkItemCommentCard
                   key={`c:${item.comment.id}`}
-                  className={item.comment.internal ? "border border-warning/32 bg-warning-surface" : undefined}
+                  className={
+                    item.comment.internal
+                      ? "border border-warning/32 bg-warning-surface"
+                      : undefined
+                  }
                   header={
                     <>
-                    <WorkItemCommentIdentity
-                      actor={item.comment.author}
-                      profileUrl={profileUrl(item.comment.author)}
-                      createdAt={item.comment.createdAt}
-                      url={item.comment.url}
-                    />
-                    {item.comment.internal ? <Badge size="sm" variant="warning">{gt("Internal note")}</Badge> : null}
+                      <WorkItemCommentIdentity
+                        actor={item.comment.author}
+                        profileUrl={profileUrl(item.comment.author)}
+                        createdAt={item.comment.createdAt}
+                        url={item.comment.url}
+                      />
+                      {item.comment.internal ? (
+                        <Badge size="sm" variant="warning">
+                          {gt("Internal note")}
+                        </Badge>
+                      ) : null}
                     </>
                   }
                   reactions={

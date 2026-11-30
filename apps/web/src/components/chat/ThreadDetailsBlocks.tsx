@@ -187,10 +187,7 @@ export function ThreadDetailsBlocks(props: {
                 {group === null ? (
                   rows
                 ) : (
-                  <ThreadDetailsSection
-                    title={groupTitles[group]}
-                    variant="usage"
-                  >
+                  <ThreadDetailsSection title={groupTitles[group]} variant="usage">
                     <div className="flex flex-col">{rows}</div>
                   </ThreadDetailsSection>
                 )}
@@ -267,6 +264,7 @@ const BlockGrip = memo(function BlockGrip(props: {
         {...attributes}
         {...listeners}
         aria-label={gt("Move {name}", { name: m(props.block.label) })}
+        // oxlint-disable-next-line t3code/no-styled-raw-controls -- This sortable grip has its own hit area.
         className={cn(
           "z-10 flex h-8 w-2.5 cursor-grab touch-none items-center justify-center rounded-sm text-muted-foreground/70 opacity-0 outline-none hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring group-hover/block:opacity-100 active:cursor-grabbing pointer-coarse:hidden",
           props.inset === "section" ? "start-0 top-2" : "-start-2 top-0",

@@ -185,11 +185,11 @@ const withSavedAge = (days: number) => {
 };
 
 it.each([
-  { locale: "en", one: "day", other: "days" },
-  { locale: "de", one: "Tag", other: "Tage" },
+  { locale: "en", custom: "Custom", one: "day", other: "days" },
+  { locale: "de", custom: "Benutzerdefiniert", one: "Tag", other: "Tage" },
 ])(
   "labels retention ages of 1 and 8 as $one and $other in $locale",
-  async ({ locale, one, other }) => {
+  async ({ locale, custom, one, other }) => {
     setup();
     setRetentionValues([1], [8]);
     const translations = await getTranslationsSnapshot(locale);
@@ -199,11 +199,13 @@ it.each([
       </GTProvider>,
     );
 
-    const unitBesideAge = (age: string) =>
-      Array.from(screen.container.querySelectorAll("input")).find((input) => input.value === age)
-        ?.nextElementSibling?.textContent;
-    await expect.poll(() => unitBesideAge("1")).toBe(one);
-    expect(unitBesideAge("8")).toBe(other);
+    await screen
+      .getByRole("combobox")
+      .filter({ hasText: /1 day|1 Tag/ })
+      .click();
+    await page.getByRole("option", { name: custom }).click();
+    await expect.element(screen.getByText(one, { exact: true })).toBeVisible();
+    await expect.element(screen.getByText(other, { exact: true })).toBeVisible();
   },
 );
 

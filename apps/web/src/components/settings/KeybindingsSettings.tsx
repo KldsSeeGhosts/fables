@@ -1634,7 +1634,9 @@ function KeybindingsList(props: KeybindingsListProps) {
             )}
           >
             <KeybindingTableHead />
-            {isAddingBinding ? <NewKeybindingSettingsRow {...newProps} onSave={props.onSaveNew} /> : null}
+            {isAddingBinding ? (
+              <NewKeybindingSettingsRow {...newProps} onSave={props.onSaveNew} />
+            ) : null}
             {rows.map((row, index) => (
               <KeybindingSettingsRow
                 key={row.id}

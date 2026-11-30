@@ -1718,10 +1718,13 @@ const layerToolExposure = Layer.effect(
           isEnabled: () => {
             const fiber = Fiber.getCurrent();
             const scope =
-              fiber && Context.getOrUndefined(fiber.context, McpInvocationContext.McpInvocationContext);
+              fiber &&
+              Context.getOrUndefined(fiber.context, McpInvocationContext.McpInvocationContext);
             const listedWhen = Context.getOrUndefined(annotations, McpInvocationContext.ListedWhen);
-            return isToolRegistrationEnabled(annotations) &&
-              (listedWhen === undefined || listedWhen(scope));
+            return (
+              isToolRegistrationEnabled(annotations) &&
+              (listedWhen === undefined || listedWhen(scope))
+            );
           },
         })),
       () => server.notifications["notifications/tools/list_changed"]({}),

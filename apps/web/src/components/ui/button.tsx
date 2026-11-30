@@ -22,7 +22,7 @@ const buttonVariants = cva(
         standard: "h-7 [--button-gap:--spacing(1.5)] px-[calc(--spacing(3)-1px)] text-[0.8125rem]",
         notice: "h-6.5 [--button-gap:--spacing(1.5)] px-[calc(--spacing(3)-1px)] text-meta",
         icon: "size-9 sm:size-8",
-        "icon-inline":
+        "icon-2xs":
           "size-4 rounded-sm p-0 before:rounded-[calc(var(--radius-sm)-1px)] [&_svg:not([class*='size-'])]:size-3",
         "icon-micro":
           "size-5 rounded-sm p-0 before:rounded-[calc(var(--radius-sm)-1px)] [&_svg:not([class*='size-'])]:size-3",

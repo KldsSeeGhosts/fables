@@ -417,7 +417,11 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
                   variant="secondary"
                   onClick={editing ? cancelEdit : close}
                   aria-label={
-                    editing ? gt("Cancel drawing") : isVideo ? gt("Back, close video preview") : gt("Back, close image preview")
+                    editing
+                      ? gt("Cancel drawing")
+                      : isVideo
+                        ? gt("Back, close video preview")
+                        : gt("Back, close image preview")
                   }
                 />
               }
@@ -492,7 +496,18 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
             {item.edit && !isVideo ? (
               <SharedTooltipTrigger
                 label={gt("Draw on image")}
-                render={<Button type="button" size="icon-sm" variant={editing ? "secondary" : "ghost"} ref={editButtonRef} aria-label={gt("Draw on image")} aria-pressed={editing} disabled={showingAccessibilityDetails || editStatus.saving} onClick={() => editing ? cancelEdit() : setEditing(true)} />}
+                render={
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant={editing ? "secondary" : "ghost"}
+                    ref={editButtonRef}
+                    aria-label={gt("Draw on image")}
+                    aria-pressed={editing}
+                    disabled={showingAccessibilityDetails || editStatus.saving}
+                    onClick={() => (editing ? cancelEdit() : setEditing(true))}
+                  />
+                }
               >
                 <PencilIcon aria-hidden />
               </SharedTooltipTrigger>
@@ -586,19 +601,19 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
                     if (item.src !== null) setNaturalSize({ src: item.src, ...size });
                   }}
                   onViewChange={setView}
-                overlay={
-                  editTarget ? (
-                    <ImageAnnotationOverlay
-                      target={editTarget}
-                      onStatusChange={setEditStatus}
-                      onSaved={(edited) => {
-                        setEditedImages((current) => ({ ...current, [index]: edited }));
-                        exitEdit();
-                      }}
-                      onExit={exitEdit}
-                    />
-                  ) : undefined
-                }
+                  overlay={
+                    editTarget ? (
+                      <ImageAnnotationOverlay
+                        target={editTarget}
+                        onStatusChange={setEditStatus}
+                        onSaved={(edited) => {
+                          setEditedImages((current) => ({ ...current, [index]: edited }));
+                          exitEdit();
+                        }}
+                        onExit={exitEdit}
+                      />
+                    ) : undefined
+                  }
                 />
               )}
             </div>

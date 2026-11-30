@@ -357,6 +357,7 @@ export function ImageAnnotationOverlay({
                   setColor(swatch);
                   setTool("draw");
                 }}
+                // oxlint-disable-next-line t3code/no-styled-raw-controls -- Each radio is a color swatch.
                 className={cn(
                   "flex size-7 items-center justify-center rounded-md outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                   color === swatch && "bg-accent",
@@ -384,7 +385,7 @@ export function ImageAnnotationOverlay({
           </Button>
         </div>
         {failed ? (
-          <p role="alert" className="px-2 pb-1 text-xs text-destructive">
+          <p role="alert" className="px-2 pb-1 text-meta text-destructive">
             {gt("The drawing could not be saved. Try again or cancel.")}
           </p>
         ) : null}

@@ -1072,7 +1072,8 @@ describe("MessagesTimeline work rows", () => {
     await vi.waitFor(() => {
       const text = openPopup()?.textContent ?? "";
       expect(text).toContain("Verified remote checkout");
-      expect(text).toContain("GPT-5.4 · Work Codex");
+      expect(text).toContain("GPT-5.4");
+      expect(text).toContain("Work Codex");
       expect(text).toContain("Remote Repo");
       expect(text).toContain("feat/remote-branch");
       expect(text).not.toContain("Wrong Model");
@@ -1084,6 +1085,7 @@ describe("MessagesTimeline work rows", () => {
       const text = popup?.textContent ?? "";
       expect(text).toContain("Offline prompt title");
       expect(text).not.toContain("Wrong Model");
+      expect(text).not.toContain("Work Codex");
       const iconSlot = popup?.querySelector(".grid > div")?.firstElementChild;
       expect(iconSlot?.matches("svg.lucide-bot")).toBe(true);
       expect(iconSlot?.textContent).toBe("");
@@ -3915,6 +3917,7 @@ it("uses the Duet visibility for Captain threads and the main setting for ordina
 });
 
 it("opens adjacent subagent previews without repeating the hover delay", async () => {
+  using _turnWorkFold = withTurnWorkFold();
   const entries = ["Review implementation", "Check edge cases"].map((title, index) => ({
     kind: "event" as const,
     id: `hover-agent-${index}`,
@@ -3932,7 +3935,6 @@ it("opens adjacent subagent previews without repeating the hover delay", async (
   }));
   await using screen = await renderTimeline(entries);
   await screen.getByRole("button", { name: /Worked for/ }).click();
-  await screen.getByRole("button", { name: "2 subagents", exact: true }).click();
   using _timers = fakeTimers();
   const first = screen.getByRole("button", { name: "Open Review implementation" });
   const second = screen.getByRole("button", { name: "Open Check edge cases" });

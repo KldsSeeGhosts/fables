@@ -233,14 +233,26 @@ it("drags a Shift-clicked range and closes it from a selected tab's menu", async
   const linkedItemsTab = screen.getByRole("button", { name: "Linked items", exact: true });
 
   await userEvent.click(linkedItemsTab, { modifiers: ["Shift"] });
-  await expect.element(filesTab).toHaveAttribute("aria-pressed", "true");
+  await expect
+    .poll(() => filesTab.element().closest("[data-tab-key]")?.hasAttribute("data-selected-tab"))
+    .toBe(true);
   await userEvent.keyboard("{Escape}");
-  await expect.element(filesTab).toHaveAttribute("aria-pressed", "false");
+  await expect
+    .poll(() => filesTab.element().closest("[data-tab-key]")?.hasAttribute("data-selected-tab"))
+    .toBe(false);
 
   await userEvent.click(filesTab, { modifiers: ["Shift"] });
-  await expect.element(diffTab).toHaveAttribute("aria-pressed", "true");
-  await expect.element(filesTab).toHaveAttribute("aria-pressed", "true");
-  await expect.element(linkedItemsTab).toHaveAttribute("aria-pressed", "false");
+  await expect
+    .poll(() => diffTab.element().closest("[data-tab-key]")?.hasAttribute("data-selected-tab"))
+    .toBe(true);
+  await expect
+    .poll(() => filesTab.element().closest("[data-tab-key]")?.hasAttribute("data-selected-tab"))
+    .toBe(true);
+  await expect
+    .poll(() =>
+      linkedItemsTab.element().closest("[data-tab-key]")?.hasAttribute("data-selected-tab"),
+    )
+    .toBe(false);
 
   await userEvent.hover(filesTab);
   await commands.pointerDown();

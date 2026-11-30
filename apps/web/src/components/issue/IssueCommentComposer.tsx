@@ -104,14 +104,23 @@ export function IssueCommentComposer({
       >
         {audiences ? (
           <Menu>
-            <MenuTrigger render={<Button type="button" size="xs" variant="ghost" disabled={form.locked} />}>
+            <MenuTrigger
+              render={<Button type="button" size="xs" variant="ghost" disabled={form.locked} />}
+            >
               {audience === "internal" ? gt("Internal note") : gt("Reply to customer")}
               <ChevronDownIcon aria-hidden />
             </MenuTrigger>
             <MenuPopup align="start">
-              <MenuRadioGroup value={audience} onValueChange={(value: IssueCommentAudience) => changeAudience(value)}>
-                <MenuRadioItem value="internal" closeOnClick>{gt("Internal note")}</MenuRadioItem>
-                <MenuRadioItem value="public" closeOnClick>{gt("Reply to customer")}</MenuRadioItem>
+              <MenuRadioGroup
+                value={audience}
+                onValueChange={(value: IssueCommentAudience) => changeAudience(value)}
+              >
+                <MenuRadioItem value="internal" closeOnClick>
+                  {gt("Internal note")}
+                </MenuRadioItem>
+                <MenuRadioItem value="public" closeOnClick>
+                  {gt("Reply to customer")}
+                </MenuRadioItem>
               </MenuRadioGroup>
             </MenuPopup>
           </Menu>

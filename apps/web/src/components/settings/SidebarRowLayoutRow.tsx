@@ -136,7 +136,9 @@ export function SidebarRowLayoutRow() {
       control={
         <Dialog>
           <DialogTrigger
-            render={<Button type="button" variant="secondary" size="sm" className="w-full sm:w-40" />}
+            render={
+              <Button type="button" variant="secondary" size="sm" className="w-full sm:w-40" />
+            }
           >
             <T>Customize</T>
           </DialogTrigger>
@@ -349,8 +351,8 @@ function SidebarRowLayoutEditor() {
         </section>
         <section className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs text-muted-foreground">
-              <T>Layout · drag items to move them</T>
+            <span className="text-meta text-muted-foreground">
+              <T>Drag items to move them</T>
             </span>
             <Button
               type="button"
@@ -382,7 +384,7 @@ function SidebarRowLayoutEditor() {
             ))}
           </div>
         </section>
-        <p className="-mt-3 text-muted-foreground text-xs">
+        <p className="-mt-3 text-muted-foreground text-meta">
           <T>
             A thread's status, such as Working or Done, shows in place of its time. With the time
             hidden, the status stays at the end of the top line.
@@ -446,11 +448,11 @@ function Lane(props: {
         props.refusesDrag && "opacity-50",
       )}
     >
-      <span className="w-14 shrink-0 text-xs text-muted-foreground">{props.label}</span>
+      <span className="w-14 shrink-0 text-meta text-muted-foreground">{props.label}</span>
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
         {nodes}
         {hidden && props.tokens.length === 0 && props.insertAt === null ? (
-          <span className="text-xs text-muted-foreground/70">
+          <span className="text-meta text-muted-foreground/70">
             <T>Drop an item here to hide it.</T>
           </span>
         ) : null}
@@ -570,7 +572,7 @@ function ItemFormMenu(props: { layout: SidebarRowLayout; token: SidebarRowToken;
 function ItemChip(props: { token: SidebarRowToken; lifted?: boolean; joined?: boolean }) {
   if (props.token.id === "spacer") {
     return (
-      <span className="flex h-7 w-full items-center justify-center rounded-md border border-dashed border-muted-foreground/35 text-xs text-muted-foreground/60">
+      <span className="flex h-7 w-full items-center justify-center rounded-md border border-dashed border-muted-foreground/35 text-meta text-muted-foreground/60">
         <T context="flexible empty space in a layout">space</T>
       </span>
     );
@@ -578,7 +580,7 @@ function ItemChip(props: { token: SidebarRowToken; lifted?: boolean; joined?: bo
   return (
     <span
       className={cn(
-        "inline-flex h-7 max-w-56 items-center gap-1.5 rounded-md border border-border bg-background ps-1 pe-2 text-xs",
+        "inline-flex h-7 max-w-56 items-center gap-1.5 rounded-md border border-border bg-background ps-1 pe-2 text-meta",
         props.lifted && "shadow-md",
         props.joined && "h-6 border-0 bg-transparent pe-0.5",
       )}
@@ -697,7 +699,7 @@ function PreviewSidebar(props: { layout: SidebarRowLayout }) {
     environments.find((environment) => environment.environmentId === environmentId)?.label ?? null;
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-meta text-muted-foreground">
         <span>
           <T>Preview</T>
         </span>
@@ -861,7 +863,7 @@ function RowHeightChoice(props: { layout: SidebarRowLayout }) {
     );
   return (
     <section className="flex flex-col gap-2">
-      <span id="sidebar-row-height-label" className="text-xs text-muted-foreground">
+      <span id="sidebar-row-height-label" className="text-meta text-muted-foreground">
         <T>Row height</T>
       </span>
       <RadioGroup
@@ -874,7 +876,7 @@ function RowHeightChoice(props: { layout: SidebarRowLayout }) {
           <label
             key={choice}
             className={cn(
-              "flex cursor-pointer items-center gap-3 rounded-lg border p-2.5 text-sm",
+              "flex cursor-pointer items-center gap-3 rounded-lg border p-2.5 text-body",
               (choice === "same") === fixed ? "border-ring/60 bg-accent/40" : "border-border",
             )}
           >

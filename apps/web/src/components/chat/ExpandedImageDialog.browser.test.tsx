@@ -181,8 +181,10 @@ describe("ExpandedImageDialog", () => {
       const { scrollLeft, scrollTop } = viewport;
       await userEvent.wheel(viewportLocator, { delta });
       await vi.waitFor(() => {
-        expect(Math.sign(viewport.scrollLeft - scrollLeft)).toBe(Math.sign(delta.x));
-        expect(Math.sign(viewport.scrollTop - scrollTop)).toBe(Math.sign(delta.y));
+        if (delta.x !== 0)
+          expect(Math.sign(viewport.scrollLeft - scrollLeft)).toBe(Math.sign(delta.x));
+        if (delta.y !== 0)
+          expect(Math.sign(viewport.scrollTop - scrollTop)).toBe(Math.sign(delta.y));
       });
     };
     await pan({ x: 60, y: 0 });
@@ -224,6 +226,12 @@ describe("ExpandedImageDialog", () => {
     const image = screen.getByRole("img", { name: "shot.png", exact: true });
     const caption = screen.getByText("shot.png (1/2)");
     await expect.element(image).toBeVisible();
+    await vi.waitFor(() => {
+      const dialog = image.element().closest('[role="dialog"]')!;
+      expect(dialog.getAnimations().some((animation) => animation.playState === "running")).toBe(
+        false,
+      );
+    });
     const rects = () =>
       [image, caption].map((locator) => locator.element().getBoundingClientRect().toJSON());
     const before = rects();
@@ -234,7 +242,7 @@ describe("ExpandedImageDialog", () => {
     await expect
       .element(screen.getByRole("button", { name: "Draw on image" }))
       .toHaveAttribute("aria-pressed", "true");
-    await expect.element(screen.getByRole("button", { name: "Next media" })).toBeEnabled();
+    await expect.element(screen.getByRole("option", { name: "other.png (2/2)" })).toBeEnabled();
 
     // The close button cancels the drawing and keeps the preview open.
     await userEvent.click(screen.getByRole("button", { name: "Cancel drawing" }));

@@ -789,7 +789,9 @@ const command = Command.make(
 
 if (import.meta.main) {
   Command.run(command, { version: "1" }).pipe(
-    Effect.provide(Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer, NodeCrypto.layerDigest)),
+    Effect.provide(
+      Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer, NodeCrypto.layerDigest),
+    ),
     NodeRuntime.runMain,
   );
 }

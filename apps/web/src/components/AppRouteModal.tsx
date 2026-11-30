@@ -113,7 +113,8 @@ export function AppRouteModal({
         ref={popupRef}
         initialFocus={popupRef}
         finalFocus={(closeType) => {
-          const keyboardClose = closeType === "keyboard" || closeReasonRef.current === "imperative-action";
+          const keyboardClose =
+            closeType === "keyboard" || closeReasonRef.current === "imperative-action";
           if (!keyboardClose || !opener?.isConnected) return false;
           if (!opener.closest("[inert]")) return opener;
           // The thread behind the modal stays inert until the route closes, so its area

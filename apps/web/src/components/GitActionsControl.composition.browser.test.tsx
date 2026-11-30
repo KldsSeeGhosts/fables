@@ -56,7 +56,7 @@ vi.mock("~/state/query", () => ({
 vi.mock("~/state/sourceControlActions", () => ({
   useGitStackedAction: () => ({ run: commit.run }),
   useSourceControlActionRunning: vi.fn(),
-  useVcsInitAction: vi.fn(),
+  useVcsInitAction: () => ({ isPending: false }),
   useVcsPullAction: vi.fn(),
   useSourceControlPublishRepositoryAction: () => ({
     isAllowed: true,
@@ -149,10 +149,11 @@ it("keeps edits to a retry selection when branch status arrives after the failur
   await using screen = await render(ui());
   const openCommit = async () => {
     await page.getByRole("button", { name: "Git action options" }).click();
-    await page.getByRole("menuitem", { name: "Commit", exact: true }).click();
-    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByRole("menuitem", { name: /^Commit\s*3 files$/ }).click();
   };
   await openCommit();
+  await page.getByRole("combobox", { name: "Branch" }).click();
+  await page.getByRole("option", { name: /^New branch/ }).click();
   await page.getByRole("checkbox", { name: "Include later.txt", exact: true }).click();
   await act(() => {
     page

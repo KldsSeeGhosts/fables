@@ -105,7 +105,6 @@ export function ThreadDetailsUsage({
       {quotas.map(({ key, accountLabel, window }) => (
         <LimitRow key={key} window={window} now={now} accountLabel={accountLabel} />
       ))}
-
     </ThreadDetailsSection>
   );
 }
