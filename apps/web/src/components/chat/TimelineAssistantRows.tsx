@@ -61,7 +61,7 @@ export function AssistantTimelineRow({
     ? inlineDuetThreadLinks(text, ctx.activeThreadEnvironmentId, duetStream.threadTitles)
     : text;
   const extracted = duetChannel
-    ? extractDuetDocumentCards(linkedText)
+    ? extractDuetDocumentCards(linkedText, duetStream.desktopConversation)
     : { text: linkedText, documents: [] };
   const messageText =
     extracted.text ||

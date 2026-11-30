@@ -3748,6 +3748,23 @@ export default function ChatView(props: ChatViewProps) {
     ? (serverProjection?.subagents ?? []).filter((task) => isOrchestrationV2WorkActive(task.status))
         .length
     : 0;
+  const soloRequests =
+    duetComposer && routeThreadDetailRef !== null ? (
+      <SoloRequestStrip
+        parent={routeThreadDetailRef}
+        captainId={captain.id}
+        duet={duetComposerDesktop}
+      />
+    ) : null;
+  const visibleComposerTasks =
+    composerTasks?.type === "todo_list" &&
+    shouldShowComposerTasks({
+      steps: composerTasks.steps,
+      planRunSettled: isLatestRunSettled(activeActivityRun ?? activeLatestRun, activeRuntime),
+      isSendBusy,
+    })
+      ? composerTasks
+      : null;
   const showDuetTaskStatus = duetComposerDesktop && (isWorking || duetActiveSolos > 0);
   const hasThreadNow =
     attentionNow !== null ||
@@ -4206,18 +4223,13 @@ export default function ChatView(props: ChatViewProps) {
                       contextRow={showComposerContextStrip}
                       duet={duetComposerDesktop}
                     >
+                      {duetComposerDesktop ? soloRequests : null}
                       <div
                         ref={setComposerRequestCardHost}
                         data-chat-composer-request-host="true"
                         className="empty:hidden in-data-duet-conversation:mb-2"
                       />
-                      {duetComposer && routeThreadDetailRef !== null ? (
-                        <SoloRequestStrip
-                          parent={routeThreadDetailRef}
-                          captainId={captain.id}
-                          duet={duetComposerDesktop}
-                        />
-                      ) : null}
+                      {duetComposerDesktop ? null : soloRequests}
                       {hasThreadNow ? (
                         <div className="surface-composer-banner ps-2.5 pe-3.25 pt-2">
                           <ThreadNow
@@ -4230,24 +4242,17 @@ export default function ChatView(props: ChatViewProps) {
                         </div>
                       ) : null}
                       {hasQueuedTurns ? queuedRunsControl : null}
-                      {composerTasks?.type === "todo_list" &&
-                      shouldShowComposerTasks({
-                        steps: composerTasks.steps,
-                        planRunSettled: isLatestRunSettled(
-                          activeActivityRun ?? activeLatestRun,
-                          activeRuntime,
-                        ),
-                        isSendBusy,
-                      }) ? (
+                      {!showDuetTaskStatus && visibleComposerTasks ? (
                         <ComposerTaskStatus
-                          key={composerTasks.planId}
-                          steps={composerTasks.steps}
+                          key={visibleComposerTasks.planId}
+                          steps={visibleComposerTasks.steps}
                         />
                       ) : null}
                       {showDuetTaskStatus && routeThreadDetailRef ? (
                         <DuetComposerTaskStatus
                           threadRef={routeThreadDetailRef}
                           activeSolos={duetActiveSolos}
+                          steps={visibleComposerTasks?.steps}
                           onStop={canInterruptRunningThread ? onInterruptStable : undefined}
                         />
                       ) : null}

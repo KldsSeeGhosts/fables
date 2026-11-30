@@ -176,6 +176,8 @@ const captainDocumentName = (name: string): DuetCaptainDocumentName | null =>
     ? (name as DuetCaptainDocumentName)
     : null;
 
+const DUET_FILE_EXTENSION = /^(?:md|html|pdf|png|jpe?g|gif|webp|avif|svg)$/i;
+
 const fileNameOf = (value: string) => {
   const withoutQuery = value.split(/[?#]/, 1)[0] ?? value;
   const decoded = (() => {
@@ -193,11 +195,18 @@ function documentReference(
   source: string,
   href: string | null,
   key: string,
+  includeMedia: boolean,
 ): DuetDocumentReference | null {
   const title = fileNameOf(source).trim();
   const captainName = captainDocumentName(title);
   const extension = title.includes(".") ? (title.split(".").pop()?.toLowerCase() ?? "") : "";
-  if (captainName === null && extension !== "md" && extension !== "html") return null;
+  if (
+    captainName === null &&
+    (includeMedia
+      ? !DUET_FILE_EXTENSION.test(extension)
+      : extension !== "md" && extension !== "html")
+  )
+    return null;
   return {
     key,
     title,
@@ -215,6 +224,7 @@ const FENCE_LINE = /^[ \t]{0,3}(?:```|~~~)/gm;
 function parseStandaloneDocumentParagraph(
   paragraph: string,
   key: string,
+  includeMedia: boolean,
 ): DuetDocumentReference | null {
   const trimmed = paragraph.trim();
   const link = /^\[([^\]\n]+)\]\((?:<([^<>\n]+)>|([^\s)\n]+))(?:\s+["'][^"'\n]*["'])?\)$/.exec(
@@ -224,20 +234,26 @@ function parseStandaloneDocumentParagraph(
     const label = link[1]!;
     const href = link[2] ?? link[3] ?? null;
     if (href !== null && hasUrlScheme(href)) return null;
-    return documentReference(label, href, key) ?? documentReference(href ?? "", href, key);
+    return (
+      documentReference(label, href, key, includeMedia) ??
+      documentReference(href ?? "", href, key, includeMedia)
+    );
   }
-  if (!hasUrlScheme(trimmed) && /^[^\s[\]()]+\.(?:md|html)$/i.test(trimmed)) {
-    return documentReference(trimmed, trimmed, key);
+  if (!hasUrlScheme(trimmed) && /^[^\s[\]()]+\.[a-z0-9]+$/i.test(trimmed)) {
+    return documentReference(trimmed, trimmed, key, includeMedia);
   }
   const bareCaptain = captainDocumentName(trimmed);
-  return bareCaptain === null ? null : documentReference(trimmed, null, key);
+  return bareCaptain === null ? null : documentReference(trimmed, null, key, includeMedia);
 }
 
 /**
  * Standalone document paragraphs become cards in the channel stream. The paragraphs are removed
  * from the markdown so a card does not repeat its own one-line link.
  */
-export function extractDuetDocumentCards(markdown: string): {
+export function extractDuetDocumentCards(
+  markdown: string,
+  includeMedia = false,
+): {
   readonly text: string;
   readonly documents: ReadonlyArray<DuetDocumentReference>;
 } {
@@ -258,7 +274,11 @@ export function extractDuetDocumentCards(markdown: string): {
       kept.push(piece);
       continue;
     }
-    const reference = parseStandaloneDocumentParagraph(piece, `document-${documents.length}`);
+    const reference = parseStandaloneDocumentParagraph(
+      piece,
+      `document-${documents.length}`,
+      includeMedia,
+    );
     if (reference === null) {
       kept.push(piece);
     } else {

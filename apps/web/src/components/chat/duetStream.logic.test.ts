@@ -102,13 +102,16 @@ describe("extractDuetDocumentCards", () => {
     expect(extracted.documents[1]?.captainDocumentName).toBe("DIGEST.md");
   });
 
-  it("ignores inline document links and unsupported files", () => {
+  it("only turns standalone PDF and image links into cards in the desktop conversation", () => {
     const extracted = extractDuetDocumentCards(
-      "Read [the notes](notes.md) here.\n\n[image](image.png)",
+      "Read [the notes](notes.md) here.\n\n[image](image.png)\n\n[report](docs/report.pdf)",
     );
     expect(extracted.text).toContain("Read [the notes](notes.md) here.");
     expect(extracted.text).toContain("[image](image.png)");
     expect(extracted.documents).toEqual([]);
+    const desktop = extractDuetDocumentCards(extracted.text, true);
+    expect(desktop.text).toBe("Read [the notes](notes.md) here.");
+    expect(desktop.documents.map(({ title }) => title)).toEqual(["image.png", "report.pdf"]);
   });
 
   it("keeps public links as links, whether bare or labelled", () => {
