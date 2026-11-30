@@ -4,6 +4,7 @@ import {
   CommandId,
   type EnvironmentId,
   type FleetExecutionCapabilities,
+  type LinkedAssignmentResult,
   NodeId,
   OrchestratorMcpCapabilitiesInput,
   OrchestratorMcpCapabilitiesResult,
@@ -601,13 +602,14 @@ const make = Effect.gen(function* () {
               currentProjectId: parent.thread.projectId,
               requestedProjectId: target.projectId,
             });
-      if (chorusSolo && (input.isolation !== "worktree" || target.projectId === undefined)) {
+      const isolation = input.isolation ?? (duetProjectId === undefined ? "shared" : "worktree");
+      if (chorusSolo && (isolation !== "worktree" || target.projectId === undefined)) {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
           message: 'A linked Chorus Solo requires isolation "worktree" and target.projectId.',
         });
       }
-      if (!chorusSolo && duetProjectId === undefined && input.isolation === "worktree") {
+      if (!chorusSolo && duetProjectId === undefined && isolation === "worktree") {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
           message:
@@ -651,6 +653,43 @@ const make = Effect.gen(function* () {
       });
       const retry = yield* checkExistingSolo();
       if (retry !== null) return retry;
+      const lineage =
+        input.restartFromClientRequestId === undefined
+          ? undefined
+          : yield* Effect.gen(function* () {
+              const invalidRestart = new OrchestratorMcpFailure({
+                code: "invalid_request",
+                message:
+                  "Use a new key and a different host with worktree isolation to restart an accepted Solo for the same Duet project.",
+              });
+              if (
+                scopedDuet === undefined ||
+                isolation !== "worktree" ||
+                key === input.restartFromClientRequestId
+              )
+                return yield* invalidRestart;
+              const previous = yield* soloJournal.findIntent(
+                scopedDuet.id,
+                input.restartFromClientRequestId!,
+              );
+              if (previous === undefined || previous.status === "refused")
+                return yield* invalidRestart;
+              const { intent, receipt } = yield* soloJournal.getIntent(previous.commandId);
+              if (
+                receipt === null ||
+                intent.sourceProjectId !== duetProjectId ||
+                intent.environmentId === target.environmentId
+              )
+                return yield* invalidRestart;
+              return {
+                assignmentId: intent.lineage?.assignmentId ?? receipt.threadId,
+                previous: {
+                  environmentId: intent.environmentId,
+                  threadId: receipt.threadId,
+                  runId: receipt.runId,
+                },
+              };
+            });
       const repositoryMatch =
         duetProjectId === undefined
           ? undefined
@@ -666,7 +705,7 @@ const make = Effect.gen(function* () {
               if (
                 identity === undefined &&
                 (target.requiredCapabilities?.fleetProjectId === undefined ||
-                  input.isolation === "worktree")
+                  isolation === "worktree")
               ) {
                 return yield* new OrchestratorMcpFailure({
                   code: "invalid_request",
@@ -676,7 +715,7 @@ const make = Effect.gen(function* () {
               }
               return identity;
             });
-      if (repositoryMatch?.repositoryScope !== undefined && input.isolation === "worktree") {
+      if (repositoryMatch?.repositoryScope !== undefined && isolation === "worktree") {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
           message:
@@ -817,7 +856,7 @@ const make = Effect.gen(function* () {
               ...(target.requiredCapabilities?.baseRevision === undefined
                 ? {}
                 : { verifiedBaseRevision: target.requiredCapabilities.baseRevision }),
-              isolation: input.isolation,
+              isolation,
               repositories: input.repositories,
             }).pipe(
               Effect.mapError(
@@ -842,13 +881,17 @@ const make = Effect.gen(function* () {
               ...(input.title === undefined ? {} : { title: input.title }),
               launchTitle: args.title,
               completionWake: input.mode === "wait" ? "settled_only" : "always",
+              ...(lineage === undefined ? {} : { lineage }),
               lookup: {
                 clientRequestId: yield* PeerForwarding.scopedRequestId(
                   crypto,
                   scope.thread.threadId,
                   clientRequestId,
                 ),
-                fingerprint: yield* soloFingerprint(crypto, args),
+                fingerprint: yield* soloFingerprint(
+                  crypto,
+                  lineage === undefined ? args : { ...args, lineage },
+                ),
                 receiptId: yield* random.uuidV4(),
               },
             };
@@ -856,24 +899,33 @@ const make = Effect.gen(function* () {
               commandId,
               Effect.gen(function* () {
                 yield* soloJournal.saveIntent(scopedDuet.id, key, commandId, fingerprint, intent);
-                const launched = yield* forwarding
-                  .call(
-                    { ...scope, duetSoloProjectId: duetProjectId },
-                    DuetSoloToolkit.tools.duet_solo_launch_durable,
-                    intent.environmentId,
-                    {
-                      ...args,
-                      clientRequestId: intent.lookup.clientRequestId,
-                      receiptId: intent.lookup.receiptId,
-                    },
-                  )
-                  .pipe(
-                    Effect.timeoutOrElse({
-                      duration: "30 seconds",
-                      orElse: () => Effect.fail(unconfirmedSolo(key)),
-                    }),
-                    Effect.result,
-                  );
+                const forwardedScope = { ...scope, duetSoloProjectId: duetProjectId };
+                const launch = {
+                  ...args,
+                  clientRequestId: intent.lookup.clientRequestId,
+                  receiptId: intent.lookup.receiptId,
+                };
+                const launched = yield* (
+                  lineage === undefined
+                    ? forwarding.call(
+                        forwardedScope,
+                        DuetSoloToolkit.tools.duet_solo_launch_durable,
+                        intent.environmentId,
+                        launch,
+                      )
+                    : forwarding.call(
+                        forwardedScope,
+                        DuetSoloToolkit.tools.duet_solo_restart,
+                        intent.environmentId,
+                        { ...launch, lineage },
+                      )
+                ).pipe(
+                  Effect.timeoutOrElse({
+                    duration: "30 seconds",
+                    orElse: () => Effect.fail(unconfirmedSolo(key)),
+                  }),
+                  Effect.result,
+                );
                 if (launched._tag === "Success")
                   return yield* recordSolo(commandId, intent, launched.success);
                 const failure = launched.failure;
@@ -1106,6 +1158,7 @@ const make = Effect.gen(function* () {
     stoppedThere: "ran-out" | "stopped" | undefined,
     stopCount?: number,
     executedModel?: string,
+    assignmentResult?: LinkedAssignmentResult,
   ) {
     const attempt = yield* random.uuidV4();
     yield* threads
@@ -1119,6 +1172,7 @@ const make = Effect.gen(function* () {
         ...(stoppedThere === undefined ? {} : { stoppedThere }),
         ...(stopCount === undefined ? {} : { stopCount }),
         ...(executedModel === undefined ? {} : { executedModel }),
+        ...(assignmentResult === undefined ? {} : { assignmentResult }),
       })
       .pipe(
         Effect.catch((error) =>
@@ -1509,6 +1563,12 @@ const make = Effect.gen(function* () {
       "ran-out",
       undefined,
       result.executedModel,
+      waited.assignmentResults?.find(
+        (receipt) =>
+          receipt.runId === resultRun.runId &&
+          receipt.environmentId === remote.environmentId &&
+          (remote.projectId === undefined || receipt.projectId === remote.projectId),
+      ),
     );
     return yield* settled(parentThreadId, taskId);
   });

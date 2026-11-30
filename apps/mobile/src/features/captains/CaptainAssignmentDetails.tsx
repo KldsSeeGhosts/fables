@@ -1,8 +1,8 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   assignmentEvidenceAvailability,
-  isAssignmentCommit,
   isStaleAssignmentRevision,
+  parseAssignmentLanding,
   type CaptainAssignmentCard,
 } from "@t3tools/client-runtime/state/captains";
 import {
@@ -41,18 +41,33 @@ function ReviewControls(props: {
   readonly submit: (expectedRevision: number, change: Change) => Promise<boolean>;
 }) {
   const gt = useGT();
+  const [targetBranch, setTargetBranch] = useState("");
+  const [baseCommit, setBaseCommit] = useState("");
   const [commit, setCommit] = useState("");
   const [integrating, setIntegrating] = useState(false);
   const { record, busy, submit } = props;
-  if (record.integration !== null) return null;
+  if (record.integration?.commit != null || record.review === "discarded") return null;
   const review = (decision: "approved" | "changes_requested" | "reopened") =>
     void submit(record.revision, { kind: "review", decision });
-  const trimmed = commit.trim().toLowerCase();
+  const landing = parseAssignmentLanding(targetBranch, baseCommit, commit);
   const integrate = async () => {
-    if (!isAssignmentCommit(trimmed)) return;
-    if (await submit(record.revision, { kind: "integrate", integration: { commit: trimmed } })) {
+    if (landing === null) return;
+    const saved = await submit(record.revision, {
+      kind: "integrate",
+      integration: {
+        ...landing,
+        outcome: "landed",
+        receipt: {
+          id: `manual:${landing.commit}`,
+          outcome: "landed",
+          detail: null,
+          actor: null,
+          createdAt: new Date().toISOString(),
+        },
+      },
+    });
+    if (saved) {
       setIntegrating(false);
-      setCommit("");
     }
   };
   return (
@@ -96,7 +111,28 @@ function ReviewControls(props: {
         )}
       </View>
       {integrating ? (
-        <View className="flex-row items-center gap-2">
+        <View className="items-start gap-2">
+          <TextInput
+            accessibilityLabel={gt("Target branch")}
+            placeholder={gt("Target branch")}
+            value={targetBranch}
+            onChangeText={setTargetBranch}
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoFocus
+            editable={!busy}
+            className="min-h-10 w-full rounded-lg border border-border bg-grouped-card px-3 py-2 font-mono text-sm text-foreground"
+          />
+          <TextInput
+            accessibilityLabel={gt("Base commit")}
+            placeholder={gt("Base commit")}
+            value={baseCommit}
+            onChangeText={setBaseCommit}
+            autoCapitalize="none"
+            autoCorrect={false}
+            editable={!busy}
+            className="min-h-10 w-full rounded-lg border border-border bg-grouped-card px-3 py-2 font-mono text-sm text-foreground"
+          />
           <TextInput
             accessibilityLabel={gt("Integration commit")}
             placeholder={gt("Full commit hash that landed")}
@@ -104,15 +140,14 @@ function ReviewControls(props: {
             onChangeText={setCommit}
             autoCapitalize="none"
             autoCorrect={false}
-            autoFocus
             editable={!busy}
             onSubmitEditing={() => void integrate()}
-            className="min-h-10 min-w-0 flex-1 rounded-lg border border-border bg-grouped-card px-3 py-2 font-mono text-sm text-foreground"
+            className="min-h-10 w-full rounded-lg border border-border bg-grouped-card px-3 py-2 font-mono text-sm text-foreground"
           />
           <Button
             size="compact"
             tone="primary"
-            disabled={busy || !isAssignmentCommit(trimmed)}
+            disabled={busy || landing === null}
             label={gt("Save")}
             onPress={() => void integrate()}
           />
@@ -139,10 +174,16 @@ function Evidence(props: { readonly record: ExecutionRecord }) {
         ? gt("Changes requested")
         : review === "reopened"
           ? gt("Review reopened")
-          : null,
-    integration === null
-      ? null
-      : gt("Integrated in {commit}", { commit: shortCommit(integration.commit) }),
+          : review === "discarded"
+            ? gt("Discarded", { $context: "review decision" })
+            : null,
+    integration?.commit != null
+      ? gt("Integrated in {commit}", { commit: shortCommit(integration.commit) })
+      : integration === null
+        ? null
+        : integration.outcome === "conflicted"
+          ? gt("Integration conflicted")
+          : gt("Integration failed"),
   ].filter((fact): fact is string => fact !== null);
   return (
     <>

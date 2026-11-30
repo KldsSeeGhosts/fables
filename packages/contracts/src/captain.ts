@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import {
   EnvironmentId,
   ForwardCompatibleOptional,
+  GitRefName,
   IsoDateTime,
   NonNegativeInt,
   ProjectId,
@@ -13,6 +14,16 @@ import {
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
+import {
+  AssignmentAttemptLocation,
+  AssignmentCommit,
+  AssignmentRestartLineage,
+  AssignmentResult,
+  AssignmentReview,
+  AssignmentReviewer,
+  AssignmentText,
+  LinkedAssignmentResult,
+} from "./assignmentResult.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import {
   OrchestrationV2CreationSource,
@@ -301,34 +312,48 @@ export const CaptainDelegatedTasksPage = Schema.Struct({
 });
 export type CaptainDelegatedTasksPage = typeof CaptainDelegatedTasksPage.Type;
 
-const AssignmentText = TrimmedNonEmptyString.check(Schema.isMaxLength(512));
-const AssignmentCommit = Schema.String.check(Schema.isPattern(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u));
-const AssignmentEvidence = Schema.Struct({
-  kind: Schema.Literals(["commit", "diff", "artifact"]),
+export const AssignmentIntegrationOutcome = Schema.Literals(["landed", "conflicted", "failed"]);
+export const AssignmentIntegrationReceipt = Schema.Struct({
   id: AssignmentText,
-  // Uncaptured references are display-only. Their locator is never read from disk or fetched.
-  content: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(131_072))),
+  outcome: AssignmentIntegrationOutcome,
+  targetBranch: Schema.optionalKey(Schema.NullOr(GitRefName)),
+  baseCommit: Schema.optionalKey(Schema.NullOr(AssignmentCommit)),
+  detail: Schema.NullOr(AssignmentText),
+  actor: Schema.NullOr(AssignmentReviewer),
+  createdAt: IsoDateTime,
 });
-const AssignmentResult = Schema.Struct({
-  evidence: Schema.Array(AssignmentEvidence).check(Schema.isMinLength(1), Schema.isMaxLength(4)),
-  tests: Schema.Array(
-    Schema.Struct({
-      command: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(4096)),
-      outcome: Schema.Literals(["passed", "failed", "not_run"]),
-    }),
-  ).check(Schema.isMaxLength(20)),
-  limitations: Schema.Array(AssignmentText).check(Schema.isMaxLength(12)),
-  push: Schema.Literals(["not_attempted", "succeeded", "failed", "unknown"]),
-});
-const AssignmentIntegration = Schema.Struct({
-  commit: AssignmentCommit,
+export const AssignmentIntegration = Schema.Struct({
+  outcome: Schema.optionalKey(AssignmentIntegrationOutcome),
+  commit: Schema.NullOr(AssignmentCommit),
+  targetBranch: Schema.optionalKey(Schema.NullOr(GitRefName)),
+  baseCommit: Schema.optionalKey(Schema.NullOr(AssignmentCommit)),
+  receipt: Schema.optionalKey(AssignmentIntegrationReceipt),
   deploymentReceipt: Schema.optionalKey(AssignmentText),
-});
-const AssignmentReview = Schema.Literals(["approved", "changes_requested", "reopened"]);
+}).check(
+  Schema.makeFilter(
+    (integration) => {
+      const outcome = integration.outcome ?? "landed";
+      const landed = outcome === "landed";
+      return (
+        landed === (integration.commit !== null) &&
+        (landed || integration.deploymentReceipt === undefined) &&
+        (integration.receipt === undefined || integration.receipt.outcome === outcome)
+      );
+    },
+    {
+      expected:
+        "Only a landed integration can have a commit or deployment receipt, and the receipt must agree with the outcome.",
+    },
+  ),
+);
 export const CaptainAssignmentResultRecord = Schema.Struct({
   result: AssignmentResult,
   review: Schema.NullOr(AssignmentReview),
+  reviewer: Schema.NullOr(AssignmentReviewer).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(null)),
+  ),
   integration: Schema.NullOr(AssignmentIntegration),
+  integrationAttempts: Schema.optionalKey(Schema.Array(AssignmentIntegration)),
   revision: NonNegativeInt,
   updatedAt: IsoDateTime,
 });
@@ -346,7 +371,11 @@ export const CaptainAssignmentRecordInput = Schema.Struct({
   expectedRevision: NonNegativeInt,
   change: Schema.Union([
     Schema.Struct({ kind: Schema.Literal("produce"), result: AssignmentResult }),
-    Schema.Struct({ kind: Schema.Literal("review"), decision: AssignmentReview }),
+    Schema.Struct({
+      kind: Schema.Literal("review"),
+      decision: AssignmentReview,
+      reviewer: Schema.optionalKey(AssignmentReviewer),
+    }),
     Schema.Struct({ kind: Schema.Literal("integrate"), integration: AssignmentIntegration }),
   ]),
 });
@@ -361,7 +390,14 @@ const AssignmentExecutionState = Schema.Literals([
   "cancelled",
   "unknown",
 ]);
-const AssignmentSettlement = Schema.Literals(["none", "result_produced", "reviewed", "integrated"]);
+const AssignmentSettlement = Schema.Literals([
+  "none",
+  "result_produced",
+  "reviewed",
+  "integrated",
+  "integration_conflicted",
+  "integration_failed",
+]);
 
 const AssignmentAttempt = Schema.Struct({
   id: RunAttemptId,
@@ -392,6 +428,20 @@ export const CaptainAssignmentExecution = Schema.Struct({
 });
 export type CaptainAssignmentExecution = typeof CaptainAssignmentExecution.Type;
 
+const CaptainAssignmentDelivery = Schema.Literals([
+  "source_queued",
+  "destination_accepted",
+  "rejected",
+]);
+const CaptainAssignmentAttempt = Schema.Struct({
+  ...AssignmentAttemptLocation.fields,
+  id: Schema.String,
+  previous: Schema.NullOr(AssignmentRestartLineage.fields.previous),
+  delivery: CaptainAssignmentDelivery,
+  execution: AssignmentExecutionState,
+  linkedResult: Schema.optionalKey(LinkedAssignmentResult),
+});
+
 export const CaptainAssignmentSummary = Schema.Struct({
   id: Schema.String,
   captainId: CaptainId,
@@ -403,11 +453,14 @@ export const CaptainAssignmentSummary = Schema.Struct({
   threadId: Schema.NullOr(ThreadId),
   runId: Schema.NullOr(RunId),
   title: Schema.String,
-  delivery: Schema.Literals(["source_queued", "destination_accepted", "rejected"]),
+  delivery: CaptainAssignmentDelivery,
+  assignmentId: Schema.optionalKey(ThreadId),
+  attempts: Schema.optionalKey(Schema.Array(CaptainAssignmentAttempt)),
   execution: AssignmentExecutionState,
   settlement: AssignmentSettlement,
   // Keep the base settlement readable by clients using the original closed enum.
   changesRequested: Schema.optionalKey(Schema.Literal(true)),
+  linkedResult: Schema.optionalKey(LinkedAssignmentResult),
   statusAvailable: Schema.Boolean,
   pendingRequest: Schema.NullOr(
     Schema.Struct({

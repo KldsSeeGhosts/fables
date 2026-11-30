@@ -94,6 +94,11 @@ it("keeps delivery and settlement distinct and marks offline approvals unknown",
       statusAvailable: false,
     }),
   ).toBe("unknown");
+  for (const settlement of ["integration_conflicted", "integration_failed"] as const) {
+    expect(captainAssignmentState({ ...accepted, execution: "completed", settlement })).toBe(
+      "failed",
+    );
+  }
   expect(captainAssignmentTaskStatus("unknown")).toBe("unknown");
   expect(captainAssignmentTaskStatus("source_queued")).toBe("scheduled");
   expect(captainAssignmentTaskStatus("result_produced")).toBe("ready");
@@ -378,6 +383,82 @@ it("joins the worker's exact request to the original receipt once across pages a
     byEnvironment.get(home)?.get(fourth)?.[0]?.cardKey,
   );
 });
+it("keeps a Solo restart under the owner and only uses the latest attempt's destination", () => {
+  const home = EnvironmentId.make("home");
+  const first = EnvironmentId.make("first");
+  const second = EnvironmentId.make("second");
+  const captainId = CaptainId.make("duet");
+  const originalThread = ThreadId.make("initial-solo");
+  const restartedThread = ThreadId.make("restart-solo");
+  const source = {
+    id: "source",
+    captainId,
+    ownerEnvironmentId: home,
+    sourceThreadId: ThreadId.make("captain:duet:0"),
+    environmentId: second,
+    assignmentId: originalThread,
+    receiptKey: "solo:restart-solo",
+    destinationProjection: false,
+    threadId: restartedThread,
+    runId: null,
+    title: "Solo",
+    delivery: "destination_accepted",
+    execution: "queued",
+    settlement: "none",
+    statusAvailable: true,
+    pendingRequest: null,
+    updatedAt: "2026-10-02T00:00:00.000Z",
+  } satisfies CaptainAssignmentSummary;
+  const original = {
+    ...source,
+    id: "first-destination",
+    assignmentId: undefined,
+    receiptKey: "solo:initial-solo",
+    destinationProjection: true,
+    environmentId: first,
+    threadId: originalThread,
+    execution: "running",
+    updatedAt: "2026-10-03T00:00:00.000Z",
+  } as const;
+  const restarted = {
+    ...source,
+    id: "second-destination",
+    destinationProjection: true,
+    execution: "completed",
+  } as const;
+  const page = (environmentId: EnvironmentId, row: CaptainAssignmentSummary) => ({
+    environmentId,
+    connected: true,
+    page: { assignments: [row], nextCursor: null },
+  });
+  const { assignmentId: _legacy, ...oldPeer } = original;
+  const pages = [page(first, oldPeer), page(home, source)];
+  expect(indexCaptainAssignments(pages).byEnvironment.get(home)?.get(captainId)).toMatchObject([
+    { threadId: restartedThread, execution: "queued" },
+  ]);
+  expect(
+    indexCaptainAssignments([...pages, page(second, restarted)])
+      .byEnvironment.get(home)
+      ?.get(captainId),
+  ).toMatchObject([{ threadId: restartedThread, execution: "completed" }]);
+  const sourceReceipt = {
+    ...source,
+    execution: "completed",
+    settlement: "result_produced",
+    changesRequested: true,
+  } as const;
+  const receiptPages = [page(first, oldPeer), page(home, sourceReceipt), page(second, restarted)];
+  expect(
+    indexCaptainAssignments(receiptPages).byEnvironment.get(home)?.get(captainId),
+  ).toMatchObject([
+    { threadId: restartedThread, settlement: "result_produced", changesRequested: true },
+  ]);
+  receiptPages[2] = page(second, { ...restarted, settlement: "integrated" });
+  const landed = indexCaptainAssignments(receiptPages).byEnvironment.get(home)?.get(captainId)?.[0];
+  expect(landed?.settlement).toBe("integrated");
+  expect(landed?.changesRequested).toBeUndefined();
+});
+
 import { threadKey } from "./entities.ts";
 import { scopeThreadShell, type EnvironmentThreadShell } from "./models.ts";
 import { v2ThreadShell } from "./orchestrationV2TestFixtures.ts";

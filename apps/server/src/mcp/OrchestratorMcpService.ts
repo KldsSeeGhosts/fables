@@ -1,4 +1,5 @@
 import {
+  AuthMcpClientAccess,
   isCaptainThreadId,
   type CaptainId,
   CommandId,
@@ -73,6 +74,7 @@ import {
   SECRET_REQUEST_UNSAVED_NOTE,
 } from "@t3tools/contracts";
 import { getProviderOptionCurrentValue, withLegacyUltracodeEffort } from "@t3tools/shared/model";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
@@ -120,6 +122,8 @@ import {
   runOutcome,
 } from "../orchestration-v2/RestartBackgroundNote.ts";
 import { durableRouteMessageId, incomingRouteKey } from "../captains/chorusRouteProtocol.ts";
+import * as SqlClient from "effect/sql/SqlClient";
+import { makeCaptainAssignments } from "../captains/captainAssignments.ts";
 import * as CaptainStore from "../captains/CaptainStore.ts";
 import { formatCaptainCrewRules } from "../captains/captainTurnContext.ts";
 import {
@@ -138,6 +142,8 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as ProcessRunner from "../processRunner.ts";
 import {
   forwardedChorus,
   clientModeCeiling,
@@ -1447,6 +1453,10 @@ const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
   const crypto = yield* Digest.Digest;
   const captainStore = yield* Effect.serviceOption(CaptainStore.CaptainStore);
+  const sql = yield* Effect.serviceOption(SqlClient.SqlClient);
+  const assignments = Option.isSome(sql)
+    ? yield* makeCaptainAssignments.pipe(Effect.provideService(SqlClient.SqlClient, sql.value))
+    : undefined;
   const threadManagement = yield* ThreadManagementService.ThreadManagementService;
   const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
   const providerAdapters = yield* ProviderAdapterRegistry.ProviderAdapterRegistryV2;
@@ -1457,6 +1467,8 @@ const make = Effect.gen(function* () {
   const taskFolders = yield* TaskFolders.TaskFolders;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const remoteDelegation = yield* RemoteDelegation.RemoteDelegation;
+  const serverEnvironment = yield* Effect.serviceOption(ServerEnvironment.ServerEnvironment);
+  const processRunner = yield* Effect.serviceOption(ProcessRunner.ProcessRunner);
 
   const requireProject = (projectId: ProjectId) =>
     projects.getById(projectId).pipe(
@@ -1549,9 +1561,158 @@ const make = Effect.gen(function* () {
             Effect.map((resolved) => resolved.commitSha === base.commitSha),
             Effect.orElseSucceed(() => false),
           ));
-      return { ...strategy, baseRef: branchAtBase ? parentBranch : base.commitSha };
+      return {
+        ...strategy,
+        baseRef: base.commitSha,
+        ...(branchAtBase ? { baseBranch: parentBranch } : {}),
+      };
     },
   );
+
+  const localPlatformOs = (platform: NodeJS.Platform) => {
+    switch (platform) {
+      case "darwin":
+        return "darwin" as const;
+      case "linux":
+        return "linux" as const;
+      case "win32":
+        return "windows" as const;
+      default:
+        return "unknown" as const;
+    }
+  };
+  const localPlatformArch = (architecture: NodeJS.Architecture) => {
+    switch (architecture) {
+      case "arm64":
+        return "arm64" as const;
+      case "x64":
+        return "x64" as const;
+      default:
+        return "other" as const;
+    }
+  };
+
+  /** Verifies a concrete local target before dispatch; an unverifiable requirement blocks the launch. */
+  const verifyLocalExecution = Effect.fn("OrchestratorMcpService.verifyLocalExecution")(function* (
+    scope: McpInvocationScope,
+    project: Project,
+    cwd: string,
+    workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy | undefined,
+    target: ResolvedTarget,
+    runtimeMode: RuntimeMode,
+    required: NonNullable<OrchestratorMcpDelegateTaskInput["target"]>["requiredCapabilities"],
+  ): Effect.fn.Return<void, OrchestratorMcpFailure> {
+    if (required === undefined) return;
+    const descriptor = Option.isSome(serverEnvironment)
+      ? yield* serverEnvironment.value.getDescriptor.pipe(Effect.orElseSucceed(() => undefined))
+      : undefined;
+    const platform = descriptor?.platform ?? {
+      os: localPlatformOs(yield* HostProcess.Platform),
+      arch: localPlatformArch(yield* HostProcess.Architecture),
+    };
+    const mismatches: string[] = [];
+    if (required.os !== undefined && platform.os !== required.os)
+      mismatches.push(`os ${platform.os}, not ${required.os}`);
+    if (required.arch !== undefined && platform.arch !== required.arch)
+      mismatches.push(`architecture ${platform.arch}, not ${required.arch}`);
+    if (required.machine !== undefined && platform.machine !== required.machine)
+      mismatches.push(
+        platform.machine === undefined
+          ? `machine unverified, not ${required.machine}`
+          : `machine ${platform.machine}, not ${required.machine}`,
+      );
+    if (required.wsl !== undefined && platform.wsl !== required.wsl)
+      mismatches.push(
+        platform.wsl === undefined
+          ? "WSL status unverified"
+          : platform.wsl
+            ? "WSL, not a native Linux environment"
+            : "not WSL",
+      );
+    if (
+      required.providerInstanceId !== undefined &&
+      target.modelSelection.instanceId !== required.providerInstanceId
+    )
+      mismatches.push(
+        `provider instance ${target.modelSelection.instanceId}, not ${required.providerInstanceId}`,
+      );
+    if (required.model !== undefined && target.modelSelection.model !== required.model)
+      mismatches.push(`model ${target.modelSelection.model}, not ${required.model}`);
+    const access = scope.client?.access ?? runtimeMode;
+    if (
+      required.minimumAccess !== undefined &&
+      Math.min(
+        AuthMcpClientAccess.literals.indexOf(access),
+        AuthMcpClientAccess.literals.indexOf(runtimeMode),
+      ) < AuthMcpClientAccess.literals.indexOf(required.minimumAccess)
+    ) {
+      mismatches.push(
+        `access ${access} with runtime mode ${runtimeMode}, requires ${required.minimumAccess} or higher`,
+      );
+    }
+    if (required.baseRevision !== undefined) {
+      const baseCommit =
+        workspaceStrategy?.type === "worktree"
+          ? workspaceStrategy.baseRef
+          : yield* gitDriver.resolveCommit({ cwd, revision: "HEAD" }).pipe(
+              Effect.map((base) => base.commitSha),
+              Effect.orElseSucceed(() => undefined),
+            );
+      if (baseCommit !== required.baseRevision) {
+        mismatches.push(
+          `execution workspace base ${baseCommit ?? "unverified"} does not match required commit ${required.baseRevision}`,
+        );
+      }
+    }
+    if (required.fleetProjectId !== undefined) {
+      const fleetProject = Option.isSome(captainStore)
+        ? yield* captainStore.value.reconcileFleetProjects(scope.environmentId).pipe(
+            Effect.andThen(captainStore.value.listFleetProjects(scope.environmentId, project.id)),
+            Effect.map((projects) => projects[0]),
+            Effect.orElseSucceed(() => undefined),
+          )
+        : undefined;
+      if (fleetProject?.fleetProjectId !== required.fleetProjectId) {
+        mismatches.push(
+          fleetProject === undefined
+            ? `fleet project ${required.fleetProjectId} is not verified for project "${project.title}"`
+            : `fleet project ${fleetProject.fleetProjectId}, not ${required.fleetProjectId}`,
+        );
+      }
+    }
+    if (required.iosSimulatorSdk === true) {
+      const sdk =
+        platform.os === "darwin" && Option.isSome(processRunner)
+          ? yield* processRunner.value
+              .run({
+                command: "xcrun",
+                args: ["--sdk", "iphonesimulator", "--show-sdk-version"],
+                timeout: "3 seconds",
+                maxOutputBytes: 1024,
+              })
+              .pipe(
+                Effect.map((result) => {
+                  const version = result.stdout.trim();
+                  return result.code === 0 && /^\d+(?:\.\d+)*$/u.test(version) ? version : null;
+                }),
+                Effect.orElseSucceed(() => null),
+              )
+          : null;
+      if (sdk === null) {
+        mismatches.push(
+          platform.os === "darwin"
+            ? "iOS Simulator SDK not verified"
+            : `iOS Simulator SDK requires macOS, not ${platform.os}`,
+        );
+      }
+    }
+    if (mismatches.length > 0) {
+      return yield* failure(
+        "provider_unavailable",
+        `This environment cannot run this task: ${mismatches.join("; ")}. Choose a matching host, provider instance, model, or base revision explicitly; no substitute was used.`,
+      );
+    }
+  });
 
   const projectDefaultModelSelection = Effect.fn(
     "OrchestratorMcpService.projectDefaultModelSelection",
@@ -2421,6 +2582,11 @@ const make = Effect.gen(function* () {
       model: task.model,
       executedModel: task.executedModel ?? null,
       summary: task.result,
+      ...(task.remoteChild?.assignmentResult === undefined
+        ? {}
+        : {
+            assignmentResult: task.remoteChild.assignmentResult,
+          }),
       resultContextTransferId: null,
       latestTerminalRunId: null,
       latestTerminalStatus: terminal
@@ -3198,23 +3364,11 @@ const make = Effect.gen(function* () {
       };
     }),
     delegateTask: Effect.fn("OrchestratorMcpService.delegateTask")(function* (callerScope, input) {
-      if (input.repositories !== undefined && input.isolation !== "worktree") {
-        return yield* failure(
-          "invalid_request",
-          'Repositories apply only with isolation "worktree". A shared child works in the parent\'s checkout. No child was created.',
-        );
-      }
       const title = firstLineTitle(input.title);
       const environmentId =
         input.target === undefined
           ? undefined
           : PeerForwarding.remoteTarget(callerScope, input.target.environmentId);
-      if (input.target?.requiredCapabilities !== undefined && environmentId === undefined) {
-        return yield* failure(
-          "invalid_request",
-          "Verified execution requirements need an explicit linked environmentId. No child was created.",
-        );
-      }
       const callerThreadId = callerScope.thread?.threadId;
       const callerCaptainStore =
         callerThreadId !== undefined && isCaptainThreadId(callerThreadId)
@@ -3237,9 +3391,26 @@ const make = Effect.gen(function* () {
           "The Duet's primary conversation has already changed.",
         );
       }
+      if (
+        input.restartFromClientRequestId !== undefined &&
+        (!scopedDuet || environmentId === undefined)
+      ) {
+        return yield* failure(
+          "invalid_request",
+          "A linked Solo restart requires a scoped Duet and a different linked environment.",
+        );
+      }
       const currentCaptain = captain?.primaryThreadId === callerThreadId ? captain : undefined;
       if (currentCaptain?.archivedAt != null) {
         return yield* failure("invalid_request", "Restore this Duet before delegating work.");
+      }
+      const isolation =
+        input.isolation ?? (currentCaptain?.kind === "duet" ? "worktree" : "shared");
+      if (input.repositories !== undefined && isolation !== "worktree") {
+        return yield* failure(
+          "invalid_request",
+          'Repositories apply only with isolation "worktree". A shared child works in the parent\'s checkout. No child was created.',
+        );
       }
       const chorusStore = currentCaptain?.kind === "chorus" ? callerCaptainStore : undefined;
       if (input.target !== undefined && environmentId !== undefined) {
@@ -3253,6 +3424,7 @@ const make = Effect.gen(function* () {
           {
             ...input,
             ...(title === undefined ? {} : { title }),
+            ...(!scopedDuet && currentCaptain?.kind === "duet" ? { isolation } : {}),
             ...(crewCaptain === undefined
               ? {}
               : { task: `${formatCaptainCrewRules(crewCaptain, "")}\n\n${input.task}` }),
@@ -3341,7 +3513,7 @@ const make = Effect.gen(function* () {
         input.interactionMode,
       );
       const workspaceStrategy =
-        input.isolation === "worktree" && !isRetryOfAcceptedDelegation
+        isolation === "worktree" && !isRetryOfAcceptedDelegation
           ? yield* delegatedWorktreeStrategy(
               targetProject ?? (yield* requireProject(delegatedProjectId)),
               targetParent.thread.worktreePath,
@@ -3349,6 +3521,18 @@ const make = Effect.gen(function* () {
               input.repositories,
             )
           : undefined;
+      if (!isRetryOfAcceptedDelegation && input.target?.requiredCapabilities !== undefined) {
+        const project = targetProject ?? (yield* requireProject(delegatedProjectId));
+        yield* verifyLocalExecution(
+          scope,
+          project,
+          targetParent.thread.worktreePath ?? project.workspaceRoot,
+          workspaceStrategy,
+          target,
+          runtimeMode,
+          input.target.requiredCapabilities,
+        );
+      }
       const parentNodeId = parentRun.rootNodeId;
       // The command commits the child's preparing run, which only this call
       // prepares, so a caller that goes away must not stop it in between.
@@ -4298,11 +4482,52 @@ const make = Effect.gen(function* () {
         !childRequests.some(
           (request) => request.status === "pending" && request.responseCapability.type === "live",
         );
+      const sender = scope.client?.senderThread;
+      const owner = target.thread.delegatedFrom;
+      const assignmentResults =
+        assignments !== undefined &&
+        scope.client?.linked === true &&
+        sender !== undefined &&
+        owner?.threadId === sender.threadId &&
+        owner.environmentId === sender.environmentId &&
+        !result.timedOut &&
+        result.run !== null
+          ? yield* Effect.gen(function* () {
+              const latest = yield* threadManagement
+                .getThreadShell(input.threadId)
+                .pipe(Effect.mapError(threadManagementFailure));
+              const receipts = yield* Effect.forEach(
+                new Set([result.run!.id, result.resultRun?.id ?? result.run!.id]),
+                (runId) =>
+                  assignments
+                    .linkedResult({
+                      threadId: input.threadId,
+                      runId,
+                      environmentId: scope.environmentId,
+                      projectId: target.thread.projectId,
+                      branch: latest?.branch ?? null,
+                    })
+                    .pipe(
+                      // The receipt is optional: an unreadable one must not keep the
+                      // Duet's follower from settling the task with its text.
+                      Effect.catch((error) =>
+                        Effect.logWarning("Could not read a linked Solo's result receipt", {
+                          threadId: input.threadId,
+                          runId,
+                          error,
+                        }).pipe(Effect.as(undefined)),
+                      ),
+                    ),
+              );
+              return receipts.filter((receipt) => receipt !== undefined);
+            })
+          : [];
       return {
         threadId: input.threadId,
         runId: result.run?.id ?? null,
         status,
         timedOut: result.timedOut,
+        ...(assignmentResults.length === 0 ? {} : { assignmentResults }),
         ...(wakesCaller ? { next: ORCHESTRATOR_MCP_RUNNING_TASK_NEXT } : {}),
         ...(result.resultRun === undefined
           ? {}

@@ -11017,10 +11017,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       (command.stopCount ?? 0) !== (task.remoteChild?.stopCount ?? 0)
     )
       return;
-    const remoteChild =
-      command.stoppedThere === undefined
-        ? task.remoteChild
-        : { ...task.remoteChild!, stoppedThere: true };
+    const { assignmentResult } = command;
+    const child = task.remoteChild!;
+    const hasNewReceipt = assignmentResult !== undefined && child.assignmentResult === undefined;
+    const remoteChild = {
+      ...child,
+      ...(hasNewReceipt ? { assignmentResult } : {}),
+      ...(command.stoppedThere === undefined ? {} : { stoppedThere: true }),
+    };
     // The first result stands; a repeated follower report records nothing, which
     // the dispatcher refuses. A stop there after the result is still recorded, but
     // a run that ended by itself does not settle a stop the task here still owes.
@@ -11033,11 +11037,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         task.status === "cancelled" ||
         task.status === "interrupted" ||
         task.remoteChild?.stoppedThere === false;
-      if (
-        task.remoteChild?.stoppedThere === true ||
-        (owesStop && command.stoppedThere !== "stopped")
-      )
-        return;
+      const stopped =
+        child.stoppedThere === true || (owesStop && command.stoppedThere !== "stopped");
+      if (stopped && !hasNewReceipt) return;
       const now = yield* DateTime.now;
       yield* emit(
         events,
@@ -11049,7 +11051,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         nodeId: task.id,
         driver: task.driver,
         occurredAt: now,
-        payload: { ...task, remoteChild, updatedAt: now },
+        payload: {
+          ...task,
+          remoteChild: stopped ? { ...child, assignmentResult: assignmentResult! } : remoteChild,
+          updatedAt: now,
+        },
       });
       return;
     }

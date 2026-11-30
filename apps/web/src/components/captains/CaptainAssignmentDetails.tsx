@@ -1,8 +1,8 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   assignmentEvidenceAvailability,
-  isAssignmentCommit,
   isStaleAssignmentRevision,
+  parseAssignmentLanding,
   type CaptainAssignmentCard,
 } from "@t3tools/client-runtime/state/captains";
 import {
@@ -114,21 +114,32 @@ function ReviewControls({
   readonly submit: (expectedRevision: number, change: Change) => Promise<boolean>;
 }) {
   const gt = useGT();
+  const [targetBranch, setTargetBranch] = useState("");
+  const [baseCommit, setBaseCommit] = useState("");
   const [commit, setCommit] = useState("");
   const [integrating, setIntegrating] = useState(false);
-  if (record.integration !== null) return null;
+  if (record.integration?.commit != null || record.review === "discarded") return null;
   const review = (decision: "approved" | "changes_requested" | "reopened") =>
     void submit(record.revision, { kind: "review", decision });
-  const trimmed = commit.trim().toLowerCase();
+  const landing = parseAssignmentLanding(targetBranch, baseCommit, commit);
   const integrate = async () => {
-    if (!isAssignmentCommit(trimmed)) return;
+    if (landing === null) return;
     const saved = await submit(record.revision, {
       kind: "integrate",
-      integration: { commit: trimmed },
+      integration: {
+        ...landing,
+        outcome: "landed",
+        receipt: {
+          id: `manual:${landing.commit}`,
+          outcome: "landed",
+          detail: null,
+          actor: null,
+          createdAt: new Date().toISOString(),
+        },
+      },
     });
     if (saved) {
       setIntegrating(false);
-      setCommit("");
     }
   };
   return (
@@ -163,24 +174,40 @@ function ReviewControls({
       </div>
       {integrating ? (
         <form
-          className="flex min-w-0 items-center gap-1.5"
+          className="flex min-w-0 flex-col items-start gap-1.5"
           onSubmit={(event) => {
             event.preventDefault();
             void integrate();
           }}
         >
-          <div className="min-w-0 flex-1">
+          <div className="flex w-full flex-col gap-1.5">
+            <Input
+              size="sm"
+              autoFocus
+              spellCheck={false}
+              aria-label={gt("Target branch")}
+              placeholder={gt("Target branch")}
+              value={targetBranch}
+              onChange={(event) => setTargetBranch(event.target.value)}
+            />
+            <Input
+              size="sm"
+              spellCheck={false}
+              aria-label={gt("Base commit")}
+              placeholder={gt("Base commit")}
+              value={baseCommit}
+              onChange={(event) => setBaseCommit(event.target.value)}
+            />
             <Input
               size="sm"
               value={commit}
-              autoFocus
               spellCheck={false}
               aria-label={gt("Integration commit")}
               placeholder={gt("Full commit hash that landed")}
               onChange={(event) => setCommit(event.target.value)}
             />
           </div>
-          <Button size="xs" type="submit" disabled={busy || !isAssignmentCommit(trimmed)}>
+          <Button size="xs" type="submit" disabled={busy || landing === null}>
             <T>Save</T>
           </Button>
         </form>
@@ -268,12 +295,20 @@ function Evidence({ record }: { readonly record: ExecutionRecord }) {
               ? gt("Approved", { $context: "review decision" })
               : record.review === "changes_requested"
                 ? gt("Changes requested")
-                : gt("Review reopened")}
+                : record.review === "discarded"
+                  ? gt("Discarded", { $context: "review decision" })
+                  : gt("Review reopened")}
           </Badge>
         )}
-        {record.integration === null ? null : (
+        {record.integration?.commit != null ? (
           <Badge size="sm" variant="merged">
             {gt("Integrated in {commit}", { commit: shortCommit(record.integration.commit) })}
+          </Badge>
+        ) : record.integration === null ? null : (
+          <Badge size="sm" variant="error">
+            {record.integration.outcome === "conflicted"
+              ? gt("Integration conflicted")
+              : gt("Integration failed")}
           </Badge>
         )}
       </span>

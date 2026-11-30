@@ -9,6 +9,7 @@ import {
   type CaptainAssignmentExecution,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
+import * as Effect from "effect/Effect";
 import { Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
@@ -17,6 +18,7 @@ import { render } from "../../../test/render";
 
 const state = vi.hoisted(() => ({
   relay: false,
+  conflicted: false,
   record: vi.fn(),
 }));
 
@@ -48,6 +50,7 @@ const execution: CaptainAssignmentExecution = {
       push: "failed",
     },
     review: null,
+    reviewer: null,
     integration: null,
     revision: 1,
     updatedAt: "2100-01-01T00:10:00.000Z",
@@ -57,7 +60,16 @@ const execution: CaptainAssignmentExecution = {
 vi.mock(import("../../state/query"), async (importOriginal) => ({
   ...(await importOriginal()),
   useEnvironmentQuery: (() => ({
-    data: execution,
+    data: state.conflicted
+      ? {
+          ...execution,
+          record: {
+            ...execution.record!,
+            review: "approved",
+            integration: { outcome: "conflicted", commit: null },
+          },
+        }
+      : execution,
     error: null,
     failure: null,
     isPending: false,
@@ -107,6 +119,7 @@ const assignment: CaptainAssignmentCard = {
 
 it("shows evidence on a relay connection without review controls", async () => {
   state.relay = true;
+  state.conflicted = false;
   await using screen = await render(<CaptainAssignmentDetails assignment={assignment} />);
   await userEvent.click(screen.getByRole("button", { name: "Result for Fix checkout totals" }));
   await expect.element(screen.getByText("Push failed")).toBeVisible();
@@ -117,8 +130,51 @@ it("shows evidence on a relay connection without review controls", async () => {
 
 it("offers review controls on a direct connection that may record", async () => {
   state.relay = false;
+  state.conflicted = false;
   await using screen = await render(<CaptainAssignmentDetails assignment={assignment} />);
   await userEvent.click(screen.getByRole("button", { name: "Result for Fix checkout totals" }));
   await expect.element(screen.getByRole("button", { name: "Mark reviewed" })).toBeVisible();
   await expect.element(screen.getByRole("button", { name: "Request changes" })).toBeVisible();
+});
+
+it("records a complete landing receipt after a conflicting attempt", async () => {
+  state.relay = false;
+  state.conflicted = true;
+  state.record.mockReset().mockReturnValue(Effect.succeed(execution.record));
+  await using screen = await render(<CaptainAssignmentDetails assignment={assignment} />);
+  await userEvent.click(screen.getByRole("button", { name: "Result for Fix checkout totals" }));
+  await expect.element(screen.getByText("Integration conflicted")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "Mark integrated" }));
+  const save = screen.getByRole("button", { name: "Save" });
+  const baseCommit = "a".repeat(40);
+  const commit = "b".repeat(40);
+  await userEvent.fill(screen.getByRole("textbox", { name: "Target branch" }), "refs/heads/main");
+  await userEvent.fill(screen.getByRole("textbox", { name: "Integration commit" }), commit);
+  await expect.element(save).toBeDisabled();
+  await userEvent.fill(screen.getByRole("textbox", { name: "Base commit" }), baseCommit);
+  await userEvent.click(save);
+  expect(state.record).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+    environmentId,
+    input: {
+      threadId: assignment.threadId,
+      runId: assignment.runId,
+      expectedRevision: 1,
+      change: {
+        kind: "integrate",
+        integration: {
+          outcome: "landed",
+          targetBranch: "main",
+          baseCommit,
+          commit,
+          receipt: {
+            id: `manual:${commit}`,
+            outcome: "landed",
+            detail: null,
+            actor: null,
+            createdAt: expect.any(String),
+          },
+        },
+      },
+    },
+  });
 });

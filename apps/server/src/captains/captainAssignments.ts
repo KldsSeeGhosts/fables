@@ -1,4 +1,6 @@
 import {
+  AssignmentIntegration,
+  AssignmentReviewer,
   CaptainAssignmentExecution,
   CaptainAssignmentResultRecord,
   CaptainAssignmentSummary,
@@ -9,9 +11,13 @@ import {
   type CaptainAssignmentsPage,
   type CaptainId,
   type EnvironmentId,
+  type LinkedAssignmentResult,
+  type ProjectId,
+  type ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { captainUnavailable } from "./CaptainStore.ts";
@@ -19,19 +25,43 @@ import { captainUnavailable } from "./CaptainStore.ts";
 const decodeAssignment = Schema.decodeUnknownEffect(CaptainAssignmentSummary);
 const decodeExecution = Schema.decodeUnknownEffect(CaptainAssignmentExecution);
 const decodeRecord = Schema.decodeUnknownEffect(CaptainAssignmentResultRecord);
+const decodeAttemptRows = Schema.decodeEffect(
+  Schema.fromJsonString(
+    Schema.Array(
+      Schema.Struct({
+        id: Schema.String,
+        environmentId: Schema.String,
+        threadId: Schema.NullOr(Schema.String),
+        runId: Schema.NullOr(Schema.String),
+        previous: Schema.NullOr(Schema.Unknown),
+        delivery: Schema.String,
+        status: Schema.NullOr(Schema.String),
+        blocked: Schema.Number,
+        linkedResult: Schema.NullOr(Schema.Unknown),
+      }),
+    ),
+  ),
+);
 const decodeJson = Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown));
 const resultSchema = Schema.fromJsonString(CaptainAssignmentResultRecord.fields.result);
 const integrationSchema = Schema.fromJsonString(CaptainAssignmentResultRecord.fields.integration);
+const reviewerJsonSchema = Schema.fromJsonString(AssignmentReviewer);
 const encodeResult = Schema.encodeEffect(resultSchema);
 const decodeResult = Schema.decodeUnknownEffect(resultSchema);
 const encodeIntegration = Schema.encodeEffect(integrationSchema);
+const decodeIntegrationAttempt = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(AssignmentIntegration),
+);
 const decodeIntegration = Schema.decodeUnknownEffect(integrationSchema);
+const encodeReviewer = Schema.encodeEffect(reviewerJsonSchema);
+const decodeReviewer = Schema.decodeUnknownEffect(reviewerJsonSchema);
 const pageSize = 50;
 
 interface ResultRow {
   readonly resultJson: string;
   readonly integrationJson: string | null;
   readonly review: string | null;
+  readonly reviewerJson: string | null;
   readonly revision: number;
   readonly updatedAt: string;
 }
@@ -50,10 +80,26 @@ function alreadyApplied(
     case "produce":
       return JSON.stringify(current.result) === JSON.stringify(change.result);
     case "review":
-      return current.review === change.decision;
+      return (
+        current.review === change.decision &&
+        JSON.stringify(current.reviewer) === JSON.stringify(change.reviewer ?? null)
+      );
     case "integrate":
       return JSON.stringify(current.integration) === JSON.stringify(change.integration);
   }
+}
+
+function sameIntegration(
+  left: typeof AssignmentIntegration.Type,
+  right: typeof AssignmentIntegration.Type,
+) {
+  return (
+    left.outcome === right.outcome &&
+    left.commit === right.commit &&
+    left.targetBranch === right.targetBranch &&
+    left.baseCommit === right.baseCommit &&
+    Equal.equals(left.receipt ?? null, right.receipt ?? null)
+  );
 }
 
 function executionState(status: string | null): CaptainAssignmentSummary["execution"] {
@@ -87,21 +133,68 @@ export const makeCaptainAssignments = Effect.gen(function* () {
 
   const getRecord = Effect.fnUntraced(function* (input: CaptainAssignmentExecutionInput) {
     const [row] = yield* sql<ResultRow>`
-      SELECT result_json AS resultJson, integration_json AS integrationJson, review, revision,
-        updated_at AS updatedAt
+      SELECT result_json AS resultJson, integration_json AS integrationJson, review,
+        reviewer_json AS reviewerJson, revision, updated_at AS updatedAt
       FROM captain_assignment_results
       WHERE thread_id = ${input.threadId} AND run_id = ${input.runId}
     `;
     if (row === undefined) return null;
+    const history = yield* sql<{ integrationJson: string }>`
+      SELECT integration_json AS integrationJson FROM captain_assignment_integrations
+      WHERE run_id = ${input.runId} ORDER BY revision
+    `;
     return yield* decodeRecord({
+      ...(history.length === 0
+        ? {}
+        : {
+            integrationAttempts: yield* Effect.forEach(history, ({ integrationJson }) =>
+              decodeIntegrationAttempt(integrationJson),
+            ),
+          }),
       result: yield* decodeResult(row.resultJson),
       review: row.review,
+      reviewer: row.reviewerJson === null ? null : yield* decodeReviewer(row.reviewerJson),
       integration:
         row.integrationJson === null ? null : yield* decodeIntegration(row.integrationJson),
       revision: row.revision,
       updatedAt: row.updatedAt,
     });
   });
+
+  const linkedResult = Effect.fn("CaptainService.linkedAssignmentResult")(
+    function* (
+      input: CaptainAssignmentExecutionInput & {
+        readonly environmentId: EnvironmentId;
+        readonly projectId: ProjectId;
+        readonly branch: string | null;
+      },
+    ) {
+      const record = yield* getRecord(input);
+      if (record === null) return undefined;
+      const tests: LinkedAssignmentResult["tests"][number][] = [];
+      let remaining = 8192;
+      for (const test of record.result.tests) {
+        if (test.command.length > remaining) continue;
+        tests.push(test);
+        remaining -= test.command.length;
+      }
+      const branch = input.branch ?? record.result.source?.branch;
+      return {
+        runId: input.runId,
+        environmentId: input.environmentId,
+        projectId: input.projectId,
+        repositoryKey: record.result.source?.repositoryKey ?? null,
+        branch: branch != null && branch.length <= 512 ? branch : null,
+        evidence: record.result.evidence.map(({ kind, id }) => ({ kind, id })),
+        tests,
+        testsOmitted: record.result.tests.length - tests.length,
+        push: record.result.push,
+        review: record.review,
+        reviewer: record.reviewer,
+      } satisfies LinkedAssignmentResult;
+    },
+    Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
+  );
 
   const query = Effect.fnUntraced(function* (
     environmentId: EnvironmentId,
@@ -115,6 +208,9 @@ export const makeCaptainAssignments = Effect.gen(function* () {
       readonly open: 0 | 1;
       readonly actionable: 0 | 1;
       readonly extra: 0 | 1;
+      readonly linkedResultJson: string | null;
+      readonly assignmentId: ThreadId | null;
+      readonly attemptsJson: string;
       readonly id: string;
       readonly updatedAt: string;
       readonly kind: string;
@@ -132,7 +228,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
         SELECT captain.id, earlier.value FROM captains captain, json_each(captain.earlier_thread_ids) earlier
       ), assignments (
         id, captain_id, source_thread_id, environment_id, thread_id, run_id, title, kind, status,
-        available, updated_at, owner_environment_id, receipt_key, destination_projection
+        available, updated_at, owner_environment_id, receipt_key, destination_projection, linked_result_json, solo_lineage_json, solo_ordinal
       ) AS (
         SELECT CASE WHEN solo.command_id IS NOT NULL THEN 'solo:' || solo.command_id
           ELSE 'task:' || task.subagent_id END,
@@ -156,11 +252,11 @@ export const makeCaptainAssignments = Effect.gen(function* () {
             OR json_extract(task.payload_json, '$.remoteChild.stoppedThere') = 1 THEN 1
             ELSE task.status <> 'failed' AND task.updated_at >= ${freshSince} END, task.updated_at,
           COALESCE(json_extract(solo.intent_json, '$.sender.environmentId'), ${environmentId}),
-          CASE WHEN solo.command_id IS NOT NULL THEN 'solo:' || solo.command_id END, 0
+          CASE WHEN solo.command_id IS NOT NULL THEN 'solo:' || json_extract(solo.receipt_json, '$.threadId') END, 0, json_extract(task.payload_json, '$.remoteChild.assignmentResult'), json_extract(solo.intent_json, '$.lineage'), solo.rowid
         FROM conversations conversation
         JOIN orchestration_v2_projection_subagents task ON task.thread_id = conversation.thread_id
         LEFT JOIN duet_solo_launch_intents solo
-          ON solo.command_id = json_extract(task.payload_json, '$.remoteChild.threadId')
+          ON json_extract(solo.receipt_json, '$.threadId') = json_extract(task.payload_json, '$.remoteChild.threadId')
           AND solo.captain_id = conversation.captain_id
           AND json_extract(solo.intent_json, '$.environmentId') = json_extract(task.payload_json, '$.remoteChild.environmentId')
           AND json_extract(solo.receipt_json, '$.runId') IS json_extract(task.payload_json, '$.remoteChild.runId')
@@ -174,12 +270,12 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           CASE WHEN solo.status = 'refused' THEN 'failed' ELSE json_extract(solo.receipt_json, '$.status') END,
           solo.status = 'refused' OR solo.receipt_json IS NOT NULL, solo.checked_at,
           json_extract(solo.intent_json, '$.sender.environmentId'),
-          'solo:' || solo.command_id, 0
+          'solo:' || COALESCE(json_extract(solo.receipt_json, '$.threadId'), solo.command_id), 0, NULL, json_extract(solo.intent_json, '$.lineage'), solo.rowid
         FROM duet_solo_launch_intents solo
         WHERE solo.status <> 'recorded' AND NOT EXISTS (
           SELECT 1 FROM orchestration_v2_projection_subagents task
           WHERE task.thread_id = json_extract(solo.intent_json, '$.sender.threadId')
-            AND json_extract(task.payload_json, '$.remoteChild.threadId') = solo.command_id
+            AND json_extract(task.payload_json, '$.remoteChild.threadId') = json_extract(solo.receipt_json, '$.threadId')
             AND json_extract(task.payload_json, '$.remoteChild.environmentId') = json_extract(solo.intent_json, '$.environmentId')
             AND json_extract(task.payload_json, '$.remoteChild.runId') IS json_extract(solo.receipt_json, '$.runId')
         )
@@ -196,7 +292,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           scratch.refused = 1 OR (scratch.status_available = 1 AND scratch.confirmed_at >= ${freshSince}),
           COALESCE(scratch.confirmed_at, scratch.first_attempt_at, captain.created_at),
           scratch.source_environment_id,
-          'scratch:' || COALESCE(json_extract(scratch.receipt_json, '$.launch.threadId'), scratch.expected_thread_id), 0
+          'scratch:' || COALESCE(json_extract(scratch.receipt_json, '$.launch.threadId'), scratch.expected_thread_id), 0, NULL, NULL, NULL
         FROM captain_scratch_launches scratch
         JOIN captains captain ON captain.id = scratch.source_captain_id
         UNION ALL
@@ -208,13 +304,13 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           route.failure_state IS NOT NULL OR route.attempts = 0 OR (
             route.status_unavailable = 0 AND route.message_id IS NOT NULL
           ), COALESCE(route.settled_at, route.last_confirmed_at, route.sent_at),
-          route.source_environment_id, 'route:' || COALESCE(route.message_id, route.expected_message_id), 0
+          route.source_environment_id, 'route:' || COALESCE(route.message_id, route.expected_message_id), 0, NULL, NULL, NULL
         FROM chorus_delivery_intents route
         UNION ALL
         SELECT 'local-route:' || route.message_id, route.source_captain_id, route.source_thread_id,
           route.environment_id, route.thread_id, COALESCE(prompt.run_id, route.run_id),
           COALESCE(duet.name, route.duet_id), 'destination_accepted', NULL, 1, route.sent_at,
-          ${environmentId}, NULL, 0
+          ${environmentId}, NULL, 0, NULL, NULL, NULL
         FROM chorus_routes route
         LEFT JOIN orchestration_v2_projection_messages prompt ON prompt.message_id = route.message_id
         LEFT JOIN captains duet ON duet.id = route.duet_id
@@ -222,14 +318,14 @@ export const makeCaptainAssignments = Effect.gen(function* () {
         SELECT 'legacy-route:' || route.environment_id || ':' || route.message_id, route.source_captain_id, NULL,
           route.environment_id, route.thread_id, route.run_id, route.duet_name, 'destination_accepted',
           route.status, route.terminal = 1 OR route.checked_at >= ${freshSince}, route.sent_at,
-          ${environmentId}, 'route:' || route.message_id, 0
+          ${environmentId}, 'route:' || route.message_id, 0, NULL, NULL, NULL
         FROM chorus_remote_routes route
         UNION ALL
         SELECT 'incoming-route:' || route.message_id,
           substr(route.source_thread_id, 9, length(rtrim(route.source_thread_id, '0123456789')) - 9),
           route.source_thread_id, ${environmentId}, route.thread_id,
           COALESCE(route.settled_run_id, route.run_id), duet.name, 'destination_accepted', NULL, 1, run.requested_at,
-          route.source_environment_id, 'route:' || route.message_id, 1
+          route.source_environment_id, 'route:' || route.message_id, 1, NULL, NULL, NULL
         FROM chorus_incoming_routes route
         JOIN orchestration_v2_projection_runs run ON run.run_id = COALESCE(route.settled_run_id, route.run_id)
         JOIN conversations conversation ON conversation.thread_id = route.thread_id
@@ -240,7 +336,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           substr(solo.source_thread_id, 9, length(rtrim(solo.source_thread_id, '0123456789')) - 9),
           solo.source_thread_id, ${environmentId}, execution.thread_id,
           json_extract(solo.launch_json, '$.runId'), execution.title, 'destination_accepted',
-          NULL, 1, execution.created_at, solo.source_environment_id, 'solo:' || solo.command_id, 1
+          NULL, 1, execution.created_at, solo.source_environment_id, 'solo:' || execution.thread_id, 1, NULL, solo.lineage_json, solo.rowid
         FROM duet_solo_launch_receipts solo
         JOIN orchestration_v2_projection_threads execution ON execution.thread_id = json_extract(solo.launch_json, '$.threadId')
         WHERE solo.source_thread_id GLOB 'captain:*:[0-9]*'
@@ -250,7 +346,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           scratch.source_thread_id, ${environmentId}, json_extract(scratch.launch_json, '$.threadId'),
           json_extract(scratch.launch_json, '$.runId'), scratch.title, 'destination_accepted',
           NULL, 1, scratch.accepted_at, scratch.source_environment_id,
-          'scratch:' || json_extract(scratch.launch_json, '$.threadId'), 1
+          'scratch:' || json_extract(scratch.launch_json, '$.threadId'), 1, NULL, NULL, NULL
         FROM captain_scratch_launch_receipts scratch
         WHERE scratch.source_thread_id GLOB 'captain:*:[0-9]*'
       ), facts AS (
@@ -261,11 +357,22 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           assignments.run_id AS runId, substr(assignments.title, 1, 256) AS title, assignments.kind,
           CASE WHEN run.status = 'queued' AND json_extract(run.payload_json, '$.queueHeld') = 1
             THEN 'blocked' ELSE COALESCE(run.status, assignments.status) END AS status, available,
+          linked_result_json AS linkedResultJson,
+          CASE WHEN solo_ordinal IS NOT NULL
+            THEN COALESCE(json_extract(solo_lineage_json, '$.assignmentId'), substr(receipt_key, 6))
+          END AS assignmentId,
+          json_extract(solo_lineage_json, '$.previous') AS previousAttempt,
+          solo_ordinal AS attemptOrdinal,
           max(assignments.updated_at, COALESCE(run.completed_at, ''), COALESCE(record.updated_at, '')) AS updatedAt,
-          CASE WHEN record.integration_json IS NOT NULL THEN 'integrated'
-            WHEN record.review = 'approved' THEN 'reviewed'
-            WHEN record.run_id IS NOT NULL THEN 'result_produced' ELSE 'none' END AS settlement,
-          (record.integration_json IS NULL AND record.review IS 'changes_requested') AS changesRequested,
+          CASE WHEN json_extract(record.integration_json, '$.outcome') = 'conflicted' THEN 'integration_conflicted'
+            WHEN json_extract(record.integration_json, '$.outcome') = 'failed' THEN 'integration_failed'
+            WHEN record.integration_json IS NOT NULL THEN 'integrated'
+            WHEN COALESCE(record.review, json_extract(linked_result_json, '$.review'))
+              IN ('approved', 'discarded') THEN 'reviewed'
+            WHEN record.run_id IS NOT NULL OR linked_result_json IS NOT NULL THEN 'result_produced' ELSE 'none' END AS settlement,
+          (record.integration_json IS NULL AND
+            COALESCE(record.review, json_extract(linked_result_json, '$.review')) IS 'changes_requested'
+          ) AS changesRequested,
           request.runtime_request_id AS requestId, request.kind AS requestKind,
           json_extract(request.payload_json, '$.responseCapability.type') IS NOT 'message' AS requestBlocking
         FROM assignments
@@ -287,9 +394,22 @@ export const makeCaptainAssignments = Effect.gen(function* () {
         ) AS open,
           (requestId IS NOT NULL OR (settlement = 'result_produced' AND changesRequested = 0))
             AS actionable FROM facts
+      ), grouped AS (
+        SELECT *,
+          row_number() OVER (assignment ORDER BY attemptOrdinal DESC) AS attemptRank,
+          json_group_array(json_object(
+            'id', id, 'environmentId', environmentId, 'threadId', threadId, 'runId', runId,
+            'delivery', kind, 'status', status, 'blocked', requestId IS NOT NULL AND requestBlocking = 1,
+            'previous', json(previousAttempt), 'linkedResult', json(linkedResultJson)
+          )) OVER (assignment ORDER BY attemptOrdinal ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)
+            AS attemptsJson
+        FROM ranked
+        WINDOW assignment AS (
+          PARTITION BY ownerEnvironmentId, captainId, destinationProjection, COALESCE(assignmentId, id)
+        )
       ), first_page AS (
-        SELECT * FROM ranked
-        WHERE ${
+        SELECT * FROM grouped
+        WHERE attemptRank = 1 AND ${
           captainId === undefined
             ? sql`1 = 1`
             : sql`captainId = ${captainId} AND ownerEnvironmentId = ${environmentId}`
@@ -306,8 +426,8 @@ export const makeCaptainAssignments = Effect.gen(function* () {
       ${
         includeAttention
           ? sql`, attention_page AS (
-              SELECT * FROM ranked
-              WHERE EXISTS (SELECT 1 FROM first_page LIMIT 1 OFFSET ${pageSize})
+              SELECT * FROM grouped
+              WHERE attemptRank = 1 AND EXISTS (SELECT 1 FROM first_page LIMIT 1 OFFSET ${pageSize})
                 AND open = 1
                 AND id NOT IN (
                   SELECT id FROM first_page ORDER BY open DESC, updatedAt DESC, id LIMIT ${pageSize}
@@ -323,19 +443,43 @@ export const makeCaptainAssignments = Effect.gen(function* () {
     const first = rows.filter(({ extra }) => extra === 0);
     const extra = rows.filter(({ extra }) => extra === 1);
     const visibleRows = [...first.slice(0, pageSize), ...extra.slice(0, pageSize)];
-    const assignments = yield* Effect.forEach(visibleRows, ({ changesRequested, ...row }) =>
-      decodeAssignment({
-        ...row,
-        ...(changesRequested === 1 ? { changesRequested: true } : {}),
-        delivery: row.kind,
-        execution:
-          row.requestId !== null && row.requestBlocking === 1
-            ? "blocked"
-            : executionState(row.status),
-        statusAvailable: row.available === 1,
-        destinationProjection: row.destinationProjection === 1,
-        pendingRequest:
-          row.requestId === null ? null : { id: row.requestId, kind: row.requestKind },
+    const assignments = yield* Effect.forEach(
+      visibleRows,
+      Effect.fnUntraced(function* ({
+        assignmentId,
+        attemptsJson,
+        changesRequested,
+        linkedResultJson,
+        ...row
+      }) {
+        return yield* decodeAssignment({
+          ...row,
+          ...(changesRequested === 1 ? { changesRequested: true } : {}),
+          ...(assignmentId === null
+            ? {}
+            : {
+                assignmentId,
+                attempts: (yield* decodeAttemptRows(attemptsJson)).map(
+                  ({ status, blocked, linkedResult, ...attempt }) => ({
+                    ...attempt,
+                    execution: blocked === 1 ? "blocked" : executionState(status),
+                    ...(linkedResult === null ? {} : { linkedResult }),
+                  }),
+                ),
+              }),
+          ...(linkedResultJson === null
+            ? {}
+            : { linkedResult: yield* decodeJson(linkedResultJson) }),
+          delivery: row.kind,
+          execution:
+            row.requestId !== null && row.requestBlocking === 1
+              ? "blocked"
+              : executionState(row.status),
+          statusAvailable: row.available === 1,
+          destinationProjection: row.destinationProjection === 1,
+          pendingRequest:
+            row.requestId === null ? null : { id: row.requestId, kind: row.requestKind },
+        });
       }),
     );
     const last = first[pageSize - 1];
@@ -456,22 +600,94 @@ export const makeCaptainAssignments = Effect.gen(function* () {
         `;
             if (inserted === undefined) return yield* runNotFound();
           } else {
-            if (current === null || current.revision !== expectedRevision) return yield* conflict();
-            if (current.integration !== null) {
+            if (current === null) return yield* conflict();
+            let integration =
+              current.integration === null ? null : yield* encodeIntegration(current.integration);
+            if (change.kind === "integrate") {
+              const next = change.integration;
+              const receipt = next.receipt;
+              const prior =
+                receipt === undefined
+                  ? undefined
+                  : current.integrationAttempts?.find(
+                      (attempt) => attempt.receipt?.id === receipt.id,
+                    );
               if (
-                change.kind !== "integrate" ||
-                change.integration.commit !== current.integration.commit ||
-                current.integration.deploymentReceipt !== undefined ||
-                change.integration.deploymentReceipt === undefined
+                prior !== undefined &&
+                sameIntegration(prior, next) &&
+                (next.deploymentReceipt === undefined ||
+                  prior.deploymentReceipt === next.deploymentReceipt)
               )
-                return yield* conflict();
-            }
-            const integration =
-              change.kind === "integrate" ? yield* encodeIntegration(change.integration) : null;
+                return current;
+              if (current.revision !== expectedRevision) return yield* conflict();
+              integration = yield* encodeIntegration(next);
+              if (current.integration?.commit != null) {
+                if (
+                  !sameIntegration(current.integration, next) ||
+                  current.integration.deploymentReceipt !== undefined ||
+                  next.deploymentReceipt === undefined
+                )
+                  return yield* conflict();
+                yield* sql`
+                  UPDATE captain_assignment_integrations SET integration_json = ${integration}
+                  WHERE run_id = ${runId} AND revision = (
+                    SELECT max(revision) FROM captain_assignment_integrations WHERE run_id = ${runId}
+                  )
+                `;
+              } else {
+                if (prior !== undefined || current.review === "discarded") return yield* conflict();
+                if (receipt === undefined)
+                  return yield* new CaptainError({
+                    code: "invalid_request",
+                    message: "An integration attempt requires a receipt.",
+                  });
+                const branch = next.targetBranch?.replace(/^refs\/heads\//u, "");
+                const claimedBase = next.commit === null ? null : next.baseCommit;
+                if (
+                  next.commit !== null &&
+                  (branch == null ||
+                    branch === "" ||
+                    branch.startsWith("refs/") ||
+                    claimedBase == null)
+                )
+                  return yield* new CaptainError({
+                    code: "invalid_request",
+                    message: "A landing requires its target branch and base commit.",
+                  });
+                const [execution] = yield* sql<{ projectId: string }>`
+                  SELECT project_id AS projectId FROM orchestration_v2_projection_threads
+                  WHERE thread_id = ${threadId}
+                `;
+                if (execution === undefined) return yield* runNotFound();
+                const repository = current.result.source?.repositoryKey ?? null;
+                // SQLite claims a branch base for the whole repository in the same transaction as the receipt.
+                const [attempt] = yield* sql`
+                  INSERT INTO captain_assignment_integrations
+                    (run_id, revision, receipt_id, integration_json, project_id, repository_key, target_branch, claimed_base)
+                  VALUES (${runId}, ${expectedRevision + 1}, ${receipt.id}, ${integration},
+                    ${execution.projectId}, ${repository}, ${branch ?? null}, ${claimedBase ?? null})
+                  ON CONFLICT DO NOTHING RETURNING run_id
+                `;
+                if (attempt === undefined)
+                  return yield* new CaptainError({
+                    code: "conflict",
+                    message:
+                      "This target branch base already has a landing. Check the current branch and retry.",
+                  });
+              }
+            } else if (
+              current.revision !== expectedRevision ||
+              current.review === "discarded" ||
+              (current.integration?.commit != null && current.review === "approved")
+            )
+              return yield* conflict();
             const review = change.kind === "review" ? change.decision : current.review;
+            const reviewer =
+              change.kind === "review" ? (change.reviewer ?? null) : current.reviewer;
+            const reviewerJson = reviewer === null ? null : yield* encodeReviewer(reviewer);
             const [updated] = yield* sql`
-          UPDATE captain_assignment_results SET review = ${review}, integration_json = ${integration},
-            revision = revision + 1, updated_at = ${now}
+          UPDATE captain_assignment_results SET review = ${review}, reviewer_json = ${reviewerJson},
+            integration_json = ${integration}, revision = revision + 1, updated_at = ${now}
           WHERE thread_id = ${threadId} AND run_id = ${runId} AND revision = ${expectedRevision}
           RETURNING run_id
         `;
@@ -486,5 +702,5 @@ export const makeCaptainAssignments = Effect.gen(function* () {
     Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
   );
 
-  return { page, livePage, execution, record, ownsLocalAssignment };
+  return { page, livePage, execution, record, ownsLocalAssignment, linkedResult };
 });

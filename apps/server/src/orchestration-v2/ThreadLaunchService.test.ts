@@ -1498,6 +1498,60 @@ it.effect.each([
     assert.equal(projection.thread.branch, testCase.expected);
   }).pipe(Effect.provide(harness.layer));
 });
+it.effect("two concurrent worktree launches provision separate checkouts", () =>
+  withRealGitRepo(({ cwd, command, harness }) =>
+    Effect.gen(function* () {
+      const git = yield* GitVcsDriver.GitVcsDriver;
+      yield* command(cwd, ["commit", "--allow-empty", "-m", "initial"]);
+      const base = (yield* command(cwd, ["rev-parse", "HEAD"])).stdout.trim();
+      const realGit = harness({
+        createWorktree: (input, progress) =>
+          git.createWorktree({ ...input, cwd, path: null }, progress),
+        generateBranchName: ({ message }) =>
+          Effect.succeed({ branch: message === "First" ? "solo/first" : "solo/second" }),
+      });
+      yield* Effect.gen(function* () {
+        const launches = yield* ThreadLaunch.ThreadLaunchService;
+        const launched = yield* Effect.all(
+          [
+            launches.launch(
+              launchInput({
+                command: "command:launch:solo-first",
+                thread: "thread:launch:solo-first",
+                message: "First",
+                workspace: { type: "worktree", baseRef: base, startFromOrigin: false },
+              }),
+            ),
+            launches.launch(
+              launchInput({
+                command: "command:launch:solo-second",
+                thread: "thread:launch:solo-second",
+                message: "Second",
+                workspace: { type: "worktree", baseRef: base, startFromOrigin: false },
+              }),
+            ),
+          ],
+          { concurrency: "unbounded" },
+        );
+        const projections = yield* Effect.all(
+          launched.map((launch) => preparationSettled(launch.threadId)),
+          { concurrency: "unbounded" },
+        );
+        const paths = projections.map((projection) => projection.thread.worktreePath);
+        assert.notEqual(paths[0], paths[1]);
+        assert.isNotNull(paths[0]);
+        assert.isNotNull(paths[1]);
+        for (const worktreePath of paths) {
+          assert.equal((yield* command(worktreePath!, ["rev-parse", "HEAD"])).stdout.trim(), base);
+        }
+        assert.deepEqual(projections.map((projection) => projection.thread.branch).sort(), [
+          "solo/first",
+          "solo/second",
+        ]);
+      }).pipe(Effect.provide(realGit.layer));
+    }),
+  ),
+);
 
 it.effect.each(["stable", "upstream/release"])(
   "launches from %s with the fetched commit and remote PR base",
