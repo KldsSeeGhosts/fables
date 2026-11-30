@@ -460,7 +460,7 @@ function QuestionFields({
           ) : null}
         </div>
       ))}
-      {canAnswer && duet && (!inlineSend || !customDraft) ? (
+      {canAnswer && duet && (!inlineSend || (answers !== null && !customDraft)) ? (
         <ComposerRequestCard.Pill
           tone="primary"
           className="self-start"
