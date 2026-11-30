@@ -1,21 +1,31 @@
 import { useAtomValue } from "@effect/atom-react";
+import { useNavigation } from "@react-navigation/native";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import {
+  captainAssignmentsOf,
+  captainAssignmentState,
+  captainAssignmentStateLabel,
+  captainAssignmentTaskStatus,
+} from "@t3tools/client-runtime/state/captains";
 import type { Captain, CaptainMemory, EnvironmentId } from "@t3tools/contracts";
-import { useGT } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
+import { ListActionRow } from "../../components/ui/ListActionRow";
 import { useEnvironments } from "../../state/environments";
 import { useProjects } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useOpenThreadFromSheet } from "./captainSheetSupport";
+import { CaptainTaskRing } from "./CaptainTaskRing";
 import { DuetBriefAutomations } from "./DuetBriefAutomations";
 import { DuetCreature } from "./DuetCreature";
 import { duetRowScope } from "./duetHomeRow";
+import { useCaptainAssignments } from "./useCaptainsDirectory";
 import { useDuetTokens } from "./useDuetTokens";
 
 function Section(props: {
@@ -41,6 +51,57 @@ function Section(props: {
       ) : null}
       {props.children}
     </View>
+  );
+}
+
+function DuetBriefLineage(props: { environmentId: EnvironmentId; captain: Captain }) {
+  const gt = useGT();
+  const m = useMessages();
+  const tokens = useDuetTokens();
+  const navigation = useNavigation();
+  const { captain, environmentId } = props;
+  const assignments = captainAssignmentsOf(useCaptainAssignments(), environmentId, captain.id);
+  const recent = (assignments ?? [])
+    .filter((assignment) => assignment.sourceThreadId === captain.primaryThreadId)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .slice(0, 3);
+  return (
+    <Section icon="point.3.connected.trianglepath.dotted" title={gt("Lineage")}>
+      {recent.map((assignment) => {
+        const state = captainAssignmentState(assignment);
+        return (
+          <View
+            className="min-h-11 flex-row items-center gap-2.5 px-2 py-1"
+            key={assignment.cardKey}
+          >
+            <CaptainTaskRing status={captainAssignmentTaskStatus(state)} />
+            <View className="min-w-0 flex-1">
+              <Text
+                className="font-t3-medium text-sm"
+                style={{ color: tokens.foreground }}
+                numberOfLines={2}
+              >
+                {assignment.title}
+              </Text>
+              <Text className="text-xs" style={{ color: tokens.muted }}>
+                {captainAssignmentStateLabel(state, m)}
+              </Text>
+            </View>
+          </View>
+        );
+      })}
+      <ListActionRow
+        label={gt("Tasks")}
+        icon="list.number"
+        onPress={() =>
+          navigation.navigate("CaptainTasks", {
+            environmentId: String(environmentId),
+            captainId: String(captain.id),
+            conversationThreadId: String(captain.primaryThreadId),
+          })
+        }
+      />
+    </Section>
   );
 }
 
@@ -143,6 +204,7 @@ export function DuetBriefBody(props: {
           {gt("New conversation")}
         </Text>
       </Pressable>
+      <DuetBriefLineage environmentId={environmentId} captain={captain} />
       <Section
         icon="list.number"
         title={gt("Instructions", { $context: "Duet document" })}

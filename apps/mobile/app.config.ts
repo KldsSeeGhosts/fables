@@ -1,7 +1,17 @@
+// @effect-diagnostics nodeBuiltinImport:off - Expo resolves its config before an Effect runtime exists.
 import type { ExpoConfig } from "expo/config";
+import * as NodeChildProcess from "node:child_process";
+import * as NodeFS from "node:fs";
+import * as NodeURL from "node:url";
 
+import {
+  fablesBridgeVersion,
+  nextReleaseVersion,
+} from "../../.github/scripts/ksg-release-version.cjs";
 import { BRAND_ASSET_PATHS } from "../../scripts/lib/brand-assets.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
+import { resolveTaggedSourceVersion } from "../../scripts/lib/tagged-source-version.ts";
+import desktopPackage from "../desktop/package.json" with { type: "json" };
 
 type AppVariant = "development" | "preview" | "production";
 
@@ -11,6 +21,55 @@ Object.assign(process.env, repoEnv);
 process.env.EXPO_NO_TYPESCRIPT_SETUP = "1";
 
 const APP_VARIANT = resolveAppVariant(repoEnv.APP_VARIANT);
+// The mobile store workflow rewrites this fallback when a manual version is requested.
+const mobileVersionOverride = {
+  version: repoEnv.T3CODE_MOBILE_VERSION ?? "auto",
+};
+
+function resolveMobileVersion() {
+  if (mobileVersionOverride.version !== "auto") return mobileVersionOverride.version;
+
+  const repoRoot = NodeURL.fileURLToPath(new URL("../../", import.meta.url));
+  const gitTags = (...args: string[]) =>
+    NodeChildProcess.execFileSync("git", ["tag", ...args], {
+      cwd: repoRoot,
+      encoding: "utf8",
+      stdio: "pipe",
+    })
+      .trim()
+      .split("\n");
+  let tags: string[];
+  let sourceTags: string[];
+  try {
+    tags = gitTags("--list", "v*");
+    sourceTags = gitTags("--points-at", "HEAD");
+  } catch {
+    return desktopPackage.version;
+  }
+  if (!tags.includes(`v${fablesBridgeVersion}`)) {
+    return resolveTaggedSourceVersion(repoRoot, desktopPackage.version);
+  }
+
+  const series = NodeFS.readFileSync(
+    new URL("../../.github/fables-release-series", import.meta.url),
+    "utf8",
+  ).trim();
+  const upstreamTag =
+    series === "bridge"
+      ? NodeChildProcess.execFileSync(
+          "git",
+          ["describe", "--tags", "--abbrev=0", "--match", "upstream/v*-nightly.*"],
+          {
+            cwd: repoRoot,
+            encoding: "utf8",
+          },
+        )
+          .trim()
+          .replace(/^upstream\//, "")
+      : undefined;
+  return nextReleaseVersion(series, tags, upstreamTag, sourceTags);
+}
+
 const isIosPersonalTeamBuild = repoEnv.T3CODE_IOS_PERSONAL_TEAM === "1";
 const runtimeVersionPolicy =
   process.env.MOBILE_VERSION_POLICY ??
@@ -254,7 +313,7 @@ const config: ExpoConfig = {
   slug: "ksg-code",
   platforms: ["ios", "android"],
   scheme: variant.scheme,
-  version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.4.0",
+  version: resolveMobileVersion(),
   runtimeVersion: {
     // Skip costly fingerprinting on dev launches; preview and production OTAs require matching native projects.
     policy: runtimeVersionPolicy,

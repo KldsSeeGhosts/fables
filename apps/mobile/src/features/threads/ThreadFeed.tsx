@@ -7,6 +7,10 @@ import { CollapsibleUserMessageBody } from "./CollapsibleUserMessageBody";
 import { msg, T, useGT, useLocale, useMessages } from "gt-react-native";
 import { m } from "../../i18n/messages";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import {
+  captainPaletteFor,
+  DUET_PALETTE_SWATCH,
+} from "@t3tools/client-runtime/state/captain-palette";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import { Sheet } from "../../components/ui/Sheet";
@@ -15,7 +19,11 @@ import { ListSection } from "../../components/ui/ListSection";
 import { collectMobileAssistantTextSelectors } from "../../lib/assistantCitationSelection";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
-import { ASSISTANT_CITATION_MAX_TEXT_LENGTH, type AssistantCitation } from "@t3tools/contracts";
+import {
+  ASSISTANT_CITATION_MAX_TEXT_LENGTH,
+  type AssistantCitation,
+  type Captain,
+} from "@t3tools/contracts";
 import { useOpenPullRequest } from "../../native/useOpenPullRequest";
 import { useWorkspaceSettledContentWidth } from "../layout/workspace-content-width";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
@@ -189,7 +197,12 @@ import { MARKDOWN_IMAGE_MAX_WIDTH, resolveMarkdownImageDisplaySize } from "./mar
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
 import { inlineFilePreviewKind, isPdfFile } from "../../lib/filePreview";
 import { ThreadInlineFilePreview } from "./ThreadInlineFilePreview";
-import { flattenThemeColor, themeColorWithContrast } from "../../lib/mobileTheme";
+import {
+  flattenThemeColor,
+  themeColorWithAlpha,
+  themeColorWithContrast,
+} from "../../lib/mobileTheme";
+import { isDuetShellTheme } from "../captains/duetShell";
 import { PresentationSource } from "../../components/ui/NativePresentation";
 import { NativeScrollViewMarker } from "../../native/NativeScrollViewMarker";
 import Animated, { FadeIn, FadeInDown, type SharedValue } from "react-native-reanimated";
@@ -380,6 +393,7 @@ function isFreshTimestamp(input: string): boolean {
 export type { ThreadFeedHistoryControls } from "./ThreadFeedPlaceholder";
 
 export interface ThreadFeedProps {
+  readonly duet?: Pick<Captain, "avatar" | "kind"> | null;
   readonly toolCallVisibility?: ToolCallVisibility;
   readonly worktreeSetup?: WorktreeSetupCardProps | null;
   readonly preparingWorktree?: boolean;
@@ -1607,7 +1621,7 @@ function MarkdownDetailsFold(props: {
   );
 }
 
-function useMarkdownStyles(): MarkdownStyleSets {
+function useMarkdownStyles(userBubbleColor: string): MarkdownStyleSets {
   const { appearance, fontFamilies, monoFontFamily } = useAppearancePreferences();
   const nativeMarkdownTypography = resolveNativeMarkdownTypography(appearance.baseFontSize);
   const theme = useUniwindTheme();
@@ -1620,10 +1634,7 @@ function useMarkdownStyles(): MarkdownStyleSets {
   const markdownInlineCodeText = theme["--color-foreground-secondary"];
   const markdownHrColor = theme["--color-md-hr"];
   // Native chip drawing parses opaque hex only, and this role is translucent.
-  const contextChipBorderColor = flattenThemeColor(
-    theme["--color-border"],
-    theme["--color-user-bubble"],
-  );
+  const contextChipBorderColor = flattenThemeColor(theme["--color-border"], userBubbleColor);
   const markdownUserBodyColor = theme["--color-user-bubble-foreground"];
   const markdownUserCodeBg = theme["--color-md-user-code-bg"];
   const markdownUserCodeText = theme["--color-md-user-code-text"];
@@ -1638,7 +1649,7 @@ function useMarkdownStyles(): MarkdownStyleSets {
         color: markdownUserBodyColor,
         strongColor: markdownUserBodyColor,
         mutedColor: markdownUserBodyColor,
-        linkColor: themeColorWithContrast(markdownLinkColor, theme["--color-user-bubble"]),
+        linkColor: themeColorWithContrast(markdownLinkColor, userBubbleColor),
         inlineCodeColor: markdownUserInlineCodeText,
         codeColor: markdownUserCodeText,
         codeBackgroundColor: markdownUserCodeBg,
@@ -2076,6 +2087,8 @@ function renderFeedEntry(
     readonly reviewCommentBubbleWidth: number;
     readonly themeAppearance: "light" | "dark";
     readonly duoColumns: boolean;
+    readonly duetLayout: boolean;
+    readonly assistantBubbleMaxWidth: number;
     readonly userBubbleMaxWidth: number;
     readonly markdownContentWidth: number;
     readonly contentWidth: number;
@@ -2174,6 +2187,7 @@ function renderFeedEntry(
   if (entry.type === "conversation-divider") {
     return (
       <ThreadContextDivider
+        compact={props.duetLayout}
         label={entry.detail === undefined ? entry.label : `${entry.label} · ${entry.detail}`}
         icon="arrow.clockwise"
         iconColor={iconSubtleColor}
@@ -2325,6 +2339,7 @@ function renderFeedEntry(
       item.type === "compaction" && item.status === "failed" ? item.summary?.trim() : undefined;
     return (
       <ThreadContextDivider
+        compact={props.duetLayout}
         label={
           failure
             ? `${label} · ${failure}`
@@ -2378,6 +2393,7 @@ function renderFeedEntry(
       const reason = idleCompactionOf(message);
       return (
         <ThreadContextDivider
+          compact={props.duetLayout}
           label={
             !active
               ? m(msg("Context compaction"))
@@ -2530,10 +2546,18 @@ function renderFeedEntry(
           ) : null}
           {hasBubble ? (
             <View
-              className="min-w-0 rounded-[20px]"
+              className={cn("min-w-0 rounded-[20px]", props.duetLayout && "rounded-[22px]")}
               style={{
                 backgroundColor: userBubbleColor,
                 maxWidth: props.duoColumns ? "85%" : props.userBubbleMaxWidth,
+                ...(props.duetLayout && presentation.attribution === null
+                  ? {
+                      borderBottomEndRadius: 8,
+                      ...(props.userMessageGrouping.groupedWithPrevious
+                        ? { borderTopEndRadius: 8 }
+                        : null),
+                    }
+                  : null),
                 ...(!bubbleBodyVisible
                   ? null
                   : hasReviewCommentContext
@@ -2749,29 +2773,52 @@ function renderFeedEntry(
     return (
       <Animated.View
         className={cn(
-          showAssistantMeta && !(message.runId && props.failedRunIds.has(message.runId))
-            ? "mb-5 px-1"
-            : "mb-1 px-1",
+          props.duetLayout
+            ? "mb-2.5"
+            : showAssistantMeta && !(message.runId && props.failedRunIds.has(message.runId))
+              ? "mb-5 px-1"
+              : "mb-1 px-1",
           hasWideBlock && "w-full",
         )}
         {...(enterAnimated ? { entering: FadeIn.duration(220) } : {})}
       >
         {renderedText.trim().length > 0 ? (
-          <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
-            <AssistantMarkdownContent
-              markdown={renderedText}
-              environmentId={props.environmentId}
-              citationThreadId={props.threadId}
-              citationMessageId={message.id}
-              onCiteAssistantText={props.onCiteAssistantText}
-              markdownStyles={styles}
-              linkHandlers={props.markdownLinkHandlers}
-              reply={message.projectedItem}
-              onUseArtifactTemplate={props.onUseArtifactTemplate}
-              renderImage={props.renderMarkdownImage}
-              skills={props.skills}
-            />
-          </MarkdownImageAvailableWidthContext>
+          <View
+            className={
+              props.duetLayout ? "self-start rounded-[22px] bg-subtle px-3.5 py-2.5" : undefined
+            }
+            style={
+              props.duetLayout
+                ? {
+                    borderBottomStartRadius: 8,
+                    maxWidth: props.assistantBubbleMaxWidth,
+                    width: hasWideBlock ? props.assistantBubbleMaxWidth : undefined,
+                  }
+                : undefined
+            }
+          >
+            <MarkdownImageAvailableWidthContext
+              value={
+                props.duetLayout
+                  ? Math.max(0, props.assistantBubbleMaxWidth - USER_BUBBLE_HORIZONTAL_PADDING * 2)
+                  : props.markdownContentWidth
+              }
+            >
+              <AssistantMarkdownContent
+                markdown={renderedText}
+                environmentId={props.environmentId}
+                citationThreadId={props.threadId}
+                citationMessageId={message.id}
+                onCiteAssistantText={props.onCiteAssistantText}
+                markdownStyles={styles}
+                linkHandlers={props.markdownLinkHandlers}
+                reply={message.projectedItem}
+                onUseArtifactTemplate={props.onUseArtifactTemplate}
+                renderImage={props.renderMarkdownImage}
+                skills={props.skills}
+              />
+            </MarkdownImageAvailableWidthContext>
+          </View>
         ) : null}
         <MessageAttachmentList
           attachments={attachments}
@@ -2780,7 +2827,7 @@ function renderFeedEntry(
           onPlaybackStart={props.onPlaybackStart}
         />
         {showAssistantMeta ? (
-          <View className="mt-1 flex-row items-center gap-1">
+          <View className={cn("flex-row items-center gap-1", props.duetLayout ? "mt-0.5" : "mt-1")}>
             <CopyTextButton
               accessibilityLabel={m(msg("Copy message"))}
               text={renderedText}
@@ -3194,7 +3241,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const copyFeedbackTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const headerMaterialVisibleRef = useRef(false);
   const { width: windowWidth, fontScale } = useWindowDimensions();
-  const { appearance } = useAppearancePreferences();
+  const { appearance, themeId } = useAppearancePreferences();
   const workRowSizing = deriveThreadWorkLogSizing({
     baseFontSize: appearance.baseFontSize,
     fontScale,
@@ -3285,7 +3332,9 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     minimumPadding: horizontalPadding,
   });
   const contentWidth = Math.max(0, usableViewportWidth - contentHorizontalPadding * 2);
-  const userBubbleMaxWidth = contentWidth * 0.85;
+  const duetLayout = props.duet != null;
+  const userBubbleMaxWidth = contentWidth * (duetLayout ? 0.8 : 0.85);
+  const assistantBubbleMaxWidth = contentWidth * 0.86;
   const markdownContentWidth = Math.max(0, contentWidth - ASSISTANT_ROW_HORIZONTAL_PADDING * 2);
   const reviewCommentBubbleWidth = Math.min(Math.max(280, contentWidth * 0.85), contentWidth);
   const barInset = useBarInset();
@@ -3312,7 +3361,15 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     [androidButtonSize, androidIconSize],
   );
   const screenColor = theme["--color-screen"];
-  const userBubbleColor = theme["--color-user-bubble"];
+  const duetSwatch =
+    props.duet && isDuetShellTheme(themeId)
+      ? DUET_PALETTE_SWATCH[captainPaletteFor(props.duet)]
+      : null;
+  const userBubbleColor = duetSwatch
+    ? themeAppearance === "dark"
+      ? flattenThemeColor(themeColorWithAlpha(duetSwatch.ink, 0.26), theme["--color-user-bubble"])
+      : duetSwatch.bubble
+    : theme["--color-user-bubble"];
   const openSkillInstructions = (path: string) => {
     void Haptics.selectionAsync();
     navigation.navigate("ThreadFile", {
@@ -3676,7 +3733,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       }
     },
   };
-  const markdownStyles = useMarkdownStyles();
+  const markdownStyles = useMarkdownStyles(userBubbleColor);
   const onPressPreview = (source: FilePreviewSource) => {
     markdownLinkRequest.current?.abort();
     openPreview(markdownLinkScope, { file: source });
@@ -3838,6 +3895,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     reviewCommentColors,
     themeAppearance,
     userBubbleColor,
+    duetLayout,
     viewportWidth,
     contentWidth,
     skills: props.skills,
@@ -4276,6 +4334,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
           info.item.message.projectedItem?.item.type === "user_message" &&
           info.item.message.projectedItem.item.freshContext ? (
             <ThreadContextDivider
+              compact={duetLayout}
               label={gt("New session")}
               icon="arrow.clockwise"
               iconColor={iconSubtleColor}
@@ -4286,6 +4345,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
           info.item.message.projectedItem?.item.type === "user_message" &&
           info.item.message.projectedItem.item.modelSwitch ? (
             <ThreadModelSwitchDivider
+              compact={duetLayout}
               environmentId={props.environmentId}
               modelSwitch={info.item.message.projectedItem.item.modelSwitch}
               iconColor={iconSubtleColor}
@@ -4334,6 +4394,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             reviewCommentBubbleWidth,
             themeAppearance,
             duoColumns,
+            duetLayout,
+            assistantBubbleMaxWidth,
             userBubbleMaxWidth,
             markdownContentWidth,
             contentWidth,

@@ -91,7 +91,7 @@ function setup(isDuet: boolean) {
 
 describe.each([
   { shell: "classic", isDuet: false, current: ["Duet brief", "Duet tasks"] },
-  { shell: "Duet", isDuet: true, current: ["Duet tasks", "Duet brief"] },
+  { shell: "Duet", isDuet: true, current: ["Duet profile", "Duet tasks"] },
 ])("in the $shell shell", ({ isDuet, current }) => {
   it("keeps Brief, Tasks and the attention count on the current conversation", async () => {
     setup(isDuet);
@@ -103,6 +103,11 @@ describe.each([
     );
     // The current conversation never subscribes for an earlier-conversation lookup.
     expect(state.lookups).not.toContainEqual({ kind: "earlier", threadId: "captain:duet:1" });
+    view.result.actions[0]!.onPress();
+    expect(state.navigate).toHaveBeenCalledWith("CaptainBrief", {
+      environmentId: "environment",
+      captainId: "duet",
+    });
     view.result.actions.find(({ icon }) => icon === "bell.badge")!.onPress();
     expect(state.navigate).toHaveBeenCalledWith("CaptainTasks", {
       environmentId: "environment",
