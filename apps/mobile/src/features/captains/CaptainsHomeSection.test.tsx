@@ -198,7 +198,7 @@ it("renders every active Duet directly on Home in roster order", async () => {
     );
     const buttons = [...container.querySelectorAll("button")].map((button) => button.ariaLabel);
     expect(buttons.filter((label) => label?.startsWith("Duet ") && label.includes(","))).toEqual(
-      captains.map(({ name }) => `${name}, Offline, All projects`),
+      captains.map(({ name }) => `${name}, Offline`),
     );
     expect(buttons.some((label) => label?.startsWith("All Duets"))).toBe(false);
   } finally {
