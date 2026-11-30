@@ -1727,6 +1727,152 @@ it("follows a live Duet rollover in a tab and opens a past conversation explicit
   );
 });
 
+it("uses Fables chat widths for existing Duet and Chorus conversations", async () => {
+  await using _viewport = await appViewport(2000, 900);
+  useLayoutStore.getState().reset();
+  using _layout = { [Symbol.dispose]: () => useLayoutStore.getState().reset() };
+  const duet = threadWithHistory("captain:chat-width-duet:0", 1);
+  const chorus = threadWithHistory("captain:chat-width-chorus:0", 1);
+  const solo = { ...threadWithHistory("chat-width-solo", 1), delegatedSoloOf: duet.id };
+  const regular = threadWithHistory("chat-width-regular", 1);
+  const captains = (["duet", "chorus"] as const).map(
+    (kind) =>
+      ({
+        id: CaptainId.make(`chat-width-${kind}`),
+        primaryThreadId: kind === "duet" ? duet.id : chorus.id,
+        earlierThreadIds: [],
+        name: kind === "duet" ? "Maria" : "Fleet",
+        role: "Coordinator",
+        instructions: "",
+        avatar: { preset: "compass", color: "violet" },
+        scopedProjectIds: [],
+        reportPolicy: "context",
+        coordinatorOnly: kind === "chorus",
+        kind,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+        archivedAt: null,
+      }) satisfies Captain,
+  );
+  using _environment = installFakeEnvironment([duet, chorus, solo, regular], {
+    supportsCaptains: true,
+  });
+  using _captains = answerRpc(WS_METHODS.captainsSubscribe, () =>
+    Stream.concat(Stream.succeed({ captains, documents: [], memories: [] }), Stream.never),
+  );
+  appAtomRegistry.reset();
+  using _registry = { [Symbol.dispose]: () => appAtomRegistry.reset() };
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  setTheme("ksg-salon");
+  const root = document.documentElement;
+  const previousChatWidth = root.getAttribute("data-chat-width");
+  const previousPreviewWidth = root.getAttribute("data-html-preview-width");
+  onTestFinished(() => {
+    setTheme("system");
+    if (previousChatWidth === null) root.removeAttribute("data-chat-width");
+    else root.setAttribute("data-chat-width", previousChatWidth);
+    if (previousPreviewWidth === null) root.removeAttribute("data-html-preview-width");
+    else root.setAttribute("data-html-preview-width", previousPreviewWidth);
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${duet.id}`] }),
+  );
+  await router.load();
+  await using screen = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    container: appContainer(),
+    router: false,
+  });
+  const rem = parseFloat(getComputedStyle(root).fontSize);
+  const openConversation = async (threadId: ThreadId, duetLayout: boolean) => {
+    await act(() => {
+      useRightPanelStore
+        .getState()
+        .setThreadPanelOpen(scopeThreadRef(ENVIRONMENT_ID, threadId), "inline", false);
+      return router.navigate({
+        to: "/$environmentId/$threadId",
+        params: { environmentId: ENVIRONMENT_ID, threadId },
+      });
+    });
+    const answer = screen.getByText(`Answer 0 for ${threadId}.`, { exact: true });
+    await expect.element(answer).toBeVisible();
+    expect(screen.getByRole("region", { name: "Duet profile" }).query()).toBeNull();
+    const lane = answer.element().closest<HTMLElement>(".chat-content-lane")!;
+    const canvas = lane.closest<HTMLElement>("[data-chat-canvas]")!;
+    await vi.waitFor(() =>
+      expect(canvas.closest("[data-chat-column]")?.hasAttribute("data-duet-conversation")).toBe(
+        duetLayout,
+      ),
+    );
+    const composer = canvas.querySelector<HTMLElement>("[data-chat-composer-main-surface]")!;
+    const composerLaneStyle = getComputedStyle(composer.closest(".chat-composer-lane")!);
+    const availableWidth = () =>
+      canvas.clientWidth -
+      parseFloat(composerLaneStyle.paddingLeft) -
+      parseFloat(composerLaneStyle.paddingRight);
+    const assertWidth = (width: number) => {
+      const bounds = composer.getBoundingClientRect();
+      const row = lane.getBoundingClientRect();
+      const laneStyle = getComputedStyle(lane);
+      expect(bounds.width).toBeCloseTo(width, 0);
+      expect(row.left + parseFloat(laneStyle.paddingLeft)).toBeCloseTo(bounds.left, 0);
+      expect(row.right - parseFloat(laneStyle.paddingRight)).toBeCloseTo(bounds.right, 0);
+      if (duetLayout) {
+        const controls = canvas
+          .querySelector('[data-slot="composer-tray-row"]')!
+          .getBoundingClientRect();
+        expect(controls.left).toBeCloseTo(bounds.left, 0);
+        expect(controls.right).toBeCloseTo(bounds.right, 0);
+      }
+    };
+    return { canvas, availableWidth, assertWidth };
+  };
+
+  root.dataset.chatWidth = "comfortable";
+  root.dataset.htmlPreviewWidth = "chat";
+  const duetLayout = await openConversation(duet.id, true);
+  duetLayout.assertWidth(45 * rem);
+  const previewWidth = () => duetLayout.canvas.style.getPropertyValue("--html-preview-lane-width");
+  expect(previewWidth()).toBe("");
+  // The canvas refreshes its drawn layout when its dimensions change.
+  root.dataset.htmlPreviewWidth = "wide";
+  await page.viewport(2000, 901);
+  await vi.waitFor(() => expect(previewWidth()).toBe(`${72 * rem}px`));
+  duetLayout.assertWidth(45 * rem);
+  root.dataset.htmlPreviewWidth = "full";
+  await page.viewport(2000, 902);
+  await vi.waitFor(() =>
+    expect(parseFloat(previewWidth())).toBeCloseTo(duetLayout.availableWidth(), 0),
+  );
+  duetLayout.assertWidth(45 * rem);
+
+  root.dataset.htmlPreviewWidth = "chat";
+  root.dataset.chatWidth = "wide";
+  await page.viewport(2000, 900);
+  await vi.waitFor(() => {
+    duetLayout.assertWidth(72 * rem);
+    expect(previewWidth()).toBe("");
+  });
+  root.dataset.chatWidth = "full";
+  await vi.waitFor(() => {
+    expect(duetLayout.availableWidth()).toBeGreaterThan(72 * rem);
+    duetLayout.assertWidth(duetLayout.availableWidth());
+  });
+
+  root.dataset.chatWidth = "comfortable";
+  for (const [thread, duetLayout] of [
+    [chorus, true],
+    [solo, false],
+    [regular, false],
+  ] as const) {
+    const conversation = await openConversation(thread.id, duetLayout);
+    conversation.assertWidth(45 * rem);
+  }
+});
+
 it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or keyboard", async () => {
   await using _viewport = await appViewport(1600, 900);
   const widthKey = "t3code:duet-profile-width";

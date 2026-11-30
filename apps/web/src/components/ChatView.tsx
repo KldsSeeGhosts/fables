@@ -3903,8 +3903,7 @@ export default function ChatView(props: ChatViewProps) {
         className={cn(
           "flex min-h-0 min-w-0 flex-1 flex-col overflow-x-clip",
           !embedded && "pane-mobile-chrome",
-          duetComposerDesktop &&
-            "[--chat-content-max-width:var(--duet-chat-content-max-width)] [--chat-lane-padding:1.25rem]",
+          duetComposerDesktop && "[--chat-lane-padding:1.25rem]",
         )}
         data-chat-column
         data-duet-conversation={duetComposerDesktop || undefined}

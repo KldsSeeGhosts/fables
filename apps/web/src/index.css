@@ -154,7 +154,6 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --workspace-titlebar-control-gap: 0.75rem;
   --workspace-titlebar-scroll-fade-height: 1.5rem;
   --chat-content-max-width: 45rem;
-  --duet-chat-content-max-width: max(60rem, var(--chat-content-max-width));
   --chat-lane-padding: 3rem;
   --html-preview-max-width: var(--chat-content-max-width);
   /* How far a timeline control's hover fill may reach past the text column:
