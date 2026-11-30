@@ -6,7 +6,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { safeErrorLogAttributes } from "@t3tools/client-runtime/errors";
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   CHECKPOINT_DIFF_TRUNCATED_MARKER,
   type ReviewBranchCommitsResult,
@@ -33,8 +33,8 @@ import { useCodeViewScrollRestore } from "./diffs/useCodeViewScrollRestore";
 import { useFilesystemReadAccess } from "~/state/filesystem";
 import { useOpenInPreferredEditor } from "../editorPreferences";
 import { useFileContextMenuHandler } from "../fileContextMenu";
-import { type DraftId } from "../composerDraftStore";
-import { openDiffFilePrimaryAction } from "../diffFileActions";
+import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
+import { openDiffFilePrimaryAction, resolveDiffPathForWorkspace } from "../diffFileActions";
 import { toolCallDiff } from "../lib/toolCallDiff";
 import { useCheckpointDiff, useTurnItemDetail } from "~/state/queries";
 import { revisionedQuery } from "~/state/revisionedQuery";
@@ -49,6 +49,10 @@ import {
 } from "../diffPanelStore";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { isTestChangedFile } from "@t3tools/shared/changedFileKind";
+import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
+import { isWorkspaceImagePreviewPath } from "@t3tools/shared/mediaPreview";
+import { ChatMarkdownAssetImage } from "./chat/ChatMarkdownMedia";
+import { workspaceAssetResource } from "./files/filePreviewMode";
 import { useHideTestFiles } from "./diffs/useHideTestFiles";
 import { useRenderedAppearance } from "../hooks/useTheme";
 import { useStableCallback } from "../hooks/useStableCallback";
@@ -321,7 +325,16 @@ export default function DiffPanel({
       : folder && folderEnvironmentId !== null
         ? { environmentId: folderEnvironmentId, projectId: null, worktreePath: folder }
         : null;
-  const activeThread = threadShell ?? projectCheckout;
+  // A new thread has no server thread yet; its draft names the checkout to diff.
+  const draftThread = useComposerDraftStore((store) =>
+    routeThreadRef === null && typeof composerDraftTarget === "string"
+      ? store.getDraftSession(composerDraftTarget)
+      : null,
+  );
+  const activeThread = threadShell ?? draftThread ?? projectCheckout;
+  const panelThreadRef =
+    routeThreadRef ??
+    (draftThread ? scopeThreadRef(draftThread.environmentId, draftThread.threadId) : null);
   const fileAccess = useFilesystemReadAccess(activeThread?.environmentId ?? null, messages);
   const { canReadFiles } = fileAccess;
   const activeProjectId = activeThread?.projectId ?? null;
@@ -355,7 +368,7 @@ export default function DiffPanel({
     gitStatusQuery.data?.workingTree.rootPath ??
     (activeThread?.worktreePath ? undefined : activeProject?.repositoryIdentity?.rootPath);
   const storedDiffSelection = useDiffPanelStore((state) =>
-    selectThreadDiffPanelSelection(state.byThreadKey, routeThreadRef),
+    selectThreadDiffPanelSelection(state.byThreadKey, panelThreadRef),
   );
   const threadFolderIsRepo = gitStatusQuery.data?.isRepo ?? true;
   // The checkout the Git scopes read: the thread's folder, or a repository the thread changed.
@@ -417,7 +430,7 @@ export default function DiffPanel({
       ? { kind: "turn", turnId: latestTurn.runId, filePath: null, revealRequestId: 0 }
       : storedDiffSelection;
   const rememberedBaseRef = useDiffPanelStore((state) =>
-    selectThreadBranchBaseRef(state, routeThreadRef),
+    selectThreadBranchBaseRef(state, panelThreadRef),
   );
   const toolCallSelection = diffSelection.kind === "tool-call" ? diffSelection : null;
   // Turn and git diffs name files from the repository root; a tool call's diff names them as
@@ -473,8 +486,8 @@ export default function DiffPanel({
       : selectedCommitSha !== null
         ? `commit:${selectedCommitSha}`
         : selectedGitScope;
-  const collapseScopeKey = routeThreadRef
-    ? `${routeThreadRef.environmentId}:${routeThreadRef.threadId}:${reviewSectionId}`
+  const collapseScopeKey = panelThreadRef
+    ? `${panelThreadRef.environmentId}:${panelThreadRef.threadId}:${reviewSectionId}`
     : null;
   const codeViewMountKey = collapseScopeKey ?? reviewSectionId;
   const selectedCheckpointRange =
@@ -541,8 +554,8 @@ export default function DiffPanel({
     messages,
   );
   const branchCommits = openCommitMenu ?? branchCommitsQuery.data;
-  const activeThreadRefreshKey = routeThreadRef
-    ? `${routeThreadRef.environmentId}:${routeThreadRef.threadId}`
+  const activeThreadRefreshKey = panelThreadRef
+    ? `${panelThreadRef.environmentId}:${panelThreadRef.threadId}`
     : null;
 
   const selectedGitSource = branchDiffPreview.data?.sources.find(
@@ -741,7 +754,10 @@ export default function DiffPanel({
     selectedBaseRef && selectedBaseRef === choice.remote?.name
       ? selectedBaseRef
       : (choice.local?.name ?? choice.remote?.name ?? choice.id);
-  const baseRefItems = [AUTOMATIC_BASE_REF, ...baseRefChoices.map(valueForBaseRefChoice)];
+  const baseRefChoiceByItem = new Map(
+    baseRefChoices.map((choice) => [valueForBaseRefChoice(choice), choice]),
+  );
+  const baseRefItems = [AUTOMATIC_BASE_REF, ...baseRefChoiceByItem.keys()];
   const filteredBaseRefItems = [
     ...(baseRefQuery.trim().length === 0 ? [AUTOMATIC_BASE_REF] : []),
     ...matchingBaseRefChoices.map(valueForBaseRefChoice),
@@ -908,11 +924,59 @@ export default function DiffPanel({
       )?.cwd,
     };
   };
+  // Only uncommitted and branch changes end at the working tree, the one version that can be shown.
+  const workingTreeImagePath = (filePath: string) => {
+    if (
+      !isGitSelection ||
+      selectedCommitSha !== null ||
+      !activeCwd ||
+      !isWorkspaceImagePreviewPath(filePath)
+    ) {
+      return null;
+    }
+    if (gitRepository !== null) return resolvePathLinkTarget(filePath, gitRepository.cwd);
+    const workspacePath = resolveDiffPathForWorkspace({
+      filePath,
+      workspaceRoot: activeCwd,
+      repositoryRoot: activeRepositoryRoot,
+    });
+    return workspacePath === null ? null : resolvePathLinkTarget(workspacePath, activeCwd);
+  };
+  const imagePreviewPath = (fileDiff: FileDiffMetadata) => {
+    const filePath = resolveFileDiffPath(fileDiff);
+    return fileDiff.hunks.length === 0 &&
+      fileDiff.type !== "deleted" &&
+      workingTreeImagePath(filePath) !== null
+      ? filePath
+      : null;
+  };
+  const renderImagePreview = (filePath: string) => {
+    const absolutePath = workingTreeImagePath(filePath);
+    if (!routeThreadRef || !activeCwd || absolutePath === null) return null;
+    const resource = workspaceAssetResource({
+      kind: "workspace-file",
+      threadRef: routeThreadRef,
+      draft: false,
+      workspaceRoot: activeCwd,
+      absolutePath,
+    });
+    return resource._tag === "workspace-file" || resource._tag === "media-file" ? (
+      <div className="flex justify-center p-3">
+        <ChatMarkdownAssetImage
+          environmentId={routeThreadRef.environmentId}
+          resource={resource}
+          alt={filePath}
+          workspaceRoot={activeCwd}
+          workspaceMutationId={workspaceMutationId}
+        />
+      </div>
+    ) : null;
+  };
   const openDiffFile = (filePath: string) => {
     const repositoryFile = repositoryFileTarget(filePath);
     openDiffFilePrimaryAction({
       // The file viewer reads below the thread's folder; a repository outside it opens in the editor.
-      threadRef: repositoryFile?.insideThreadFolder === false ? null : routeThreadRef,
+      threadRef: repositoryFile?.insideThreadFolder === false ? null : panelThreadRef,
       filePath: repositoryFile?.insideThreadFolder === false ? repositoryFile.path : filePath,
       activeCwd: repositoryFile?.insideThreadFolder === false ? repositoryFile.cwd : activeCwd,
       repositoryRoot: repositoryFile ? undefined : diffPathRepositoryRoot,
@@ -969,12 +1033,12 @@ export default function DiffPanel({
     useDiffPanelStore.getState().selectTurn(routeThreadRef, runId);
   };
   const selectGitScope = (scope: "branch" | "unstaged") => {
-    if (!routeThreadRef) return;
-    useDiffPanelStore.getState().selectGitScope(routeThreadRef, scope);
+    if (!panelThreadRef) return;
+    useDiffPanelStore.getState().selectGitScope(panelThreadRef, scope);
   };
   const selectBranchBaseRef = (baseRef: string | null) => {
-    if (!routeThreadRef) return;
-    useDiffPanelStore.getState().selectBranchBaseRef(routeThreadRef, baseRef);
+    if (!panelThreadRef) return;
+    useDiffPanelStore.getState().selectBranchBaseRef(panelThreadRef, baseRef);
   };
   const selectGitRepository = (value: string) => {
     const nextPath = value === THREAD_FOLDER ? null : value;
@@ -1010,8 +1074,8 @@ export default function DiffPanel({
     } else if (value === selectedCommitValue) {
       selectGitScope("branch");
     } else if (value.startsWith("commit:")) {
-      if (routeThreadRef) {
-        useDiffPanelStore.getState().selectCommit(routeThreadRef, value.slice("commit:".length));
+      if (panelThreadRef) {
+        useDiffPanelStore.getState().selectCommit(panelThreadRef, value.slice("commit:".length));
       }
     } else if (value === "latest") {
       if (latestTurn) selectTurn(latestTurn.runId);
@@ -1347,16 +1411,16 @@ export default function DiffPanel({
                 <T>No matching refs.</T>
               </ComboboxEmpty>
               <ComboboxList className="min-w-0 overflow-x-hidden" scrollAreaClassName="max-h-64">
-                <ComboboxItem
-                  className="w-full min-w-0 grid-cols-[1rem_minmax(0,1fr)]"
-                  value={AUTOMATIC_BASE_REF}
-                >
-                  <span className="block min-w-0 truncate">
-                    <T context="compare against the default base ref">Automatic</T>
-                  </span>
-                </ComboboxItem>
-                {baseRefChoices.map((choice) => {
-                  const item = valueForBaseRefChoice(choice);
+                {(item: string) => {
+                  if (item === AUTOMATIC_BASE_REF) return (
+                    <ComboboxItem key={item} className="w-full min-w-0 grid-cols-[1rem_minmax(0,1fr)]" value={item}>
+                      <span className="block min-w-0 truncate">
+                        <T context="compare against the default base ref">Automatic</T>
+                      </span>
+                    </ComboboxItem>
+                  );
+                  const choice = baseRefChoiceByItem.get(item);
+                  if (!choice) return null;
                   const hasBoth = choice.local !== null && choice.remote !== null;
                   const useRemote = choice.remote?.name === item;
                   return (
@@ -1405,7 +1469,7 @@ export default function DiffPanel({
                       </div>
                     </ComboboxItem>
                   );
-                })}
+                }}
               </ComboboxList>
             </ComboboxPopup>
           </Combobox>
@@ -1683,6 +1747,8 @@ export default function DiffPanel({
                       ) : null;
                     }}
                     onFileCollapsedChange={setDiffFileCollapsed}
+                    imagePreviewPath={imagePreviewPath}
+                    renderImagePreview={renderImagePreview}
                     renderHeaderPrefix={(fileDiff, fileKey, collapsed) => {
                       const filePath = resolveFileDiffPath(fileDiff);
                       // One flex row: the slot wraps it in a block div, and bare svgs would stack.

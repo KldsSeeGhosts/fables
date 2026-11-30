@@ -6,6 +6,8 @@ const environmentId = EnvironmentId.make("local");
 const parentRef = scopeThreadRef(environmentId, ThreadId.make("parent"));
 const subagentRef = scopeThreadRef(environmentId, ThreadId.make("subagent"));
 
+vi.mock(import("../components/ThreadSurfaceTab"), () => ({ closeThreadSurface: vi.fn() }));
+
 vi.mock(import("../state/entities"), async (original) => ({
   ...(await original()),
   readThreadLineage: ((ref: typeof subagentRef) =>

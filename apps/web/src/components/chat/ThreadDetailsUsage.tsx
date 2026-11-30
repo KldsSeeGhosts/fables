@@ -1,9 +1,11 @@
-import type {
-  ProviderInstanceId,
-  ServerProvider,
-  ServerProviderUsageLimits,
-  ServerProviderUsageWindow,
-  UsageLimitSourceSnapshots,
+import {
+  AuthProvidersManageScope,
+  type EnvironmentId,
+  type ProviderInstanceId,
+  type ServerProvider,
+  type ServerProviderUsageLimits,
+  type ServerProviderUsageWindow,
+  type UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
 import {
   type LimitPace,
@@ -22,13 +24,15 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { usePrimarySettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
+import { useEnvironmentScope } from "../../state/session";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { cn } from "../../lib/utils";
 import { observeResize } from "../../lib/observeResize";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { Button } from "../ui/button";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { UsageAccessDialog } from "../usage/UsageAccessDialog";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -58,7 +62,8 @@ export interface ThreadDetailsUsageInput {
   readonly sources: UsageLimitSourceSnapshots;
   readonly contextWindow: ContextWindowSnapshot | null;
 }
-type UsageTone = "error" | "warning" | null;
+
+export type UsageTone = "error" | "warning" | null;
 
 function limitTone(left: number): UsageTone {
   if (left <= 10) return "error";
@@ -68,11 +73,12 @@ function limitTone(left: number): UsageTone {
 
 /** Provider limits share the canvas's icon and label columns; each row opens the usage page. */
 export function ThreadDetailsUsage({
+  environmentId,
   providerInstanceId,
   model,
   providers,
   sources,
-}: Omit<ThreadDetailsUsageInput, "contextWindow">) {
+}: Omit<ThreadDetailsUsageInput, "contextWindow"> & { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
   const nowMinute = useNowMinute();
   const now = Date.parse(`${nowMinute}:00Z`);
@@ -82,14 +88,24 @@ export function ThreadDetailsUsage({
 
   return (
     <ThreadDetailsSection title={gt("Usage limits")} variant="usage">
-      {resolved === null ? null : resolved.kind === "pool" ? (
+      {resolved?.kind === "pool" ? (
         resolved.windows.map((window) => <PoolRow key={window.id} window={window} now={now} />)
+      ) : resolved?.limits.needsUsageAccess && providerInstanceId !== null ? (
+        <UsageAccessRow
+          environmentId={environmentId}
+          instanceId={providerInstanceId}
+          providers={providers}
+        />
       ) : (
-        <InstanceRows limits={resolved.limits} now={now} />
+        resolved &&
+        (quotas.length === 0 || limitsNotice(resolved.limits) === null) && (
+          <InstanceRows limits={resolved.limits} now={now} />
+        )
       )}
-      {quotas.map(({ key, window, accountLabel }) => (
+      {quotas.map(({ key, accountLabel, window }) => (
         <LimitRow key={key} window={window} now={now} accountLabel={accountLabel} />
       ))}
+
     </ThreadDetailsSection>
   );
 }
@@ -118,6 +134,54 @@ function InstanceRows({
     );
   }
   return limits.windows.map((window) => <LimitRow key={window.id} window={window} now={now} />);
+}
+
+/** Limits that need T3 to read the agent's sign-in, which the user has not allowed yet. */
+function UsageAccessRow({
+  environmentId,
+  instanceId,
+  providers,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly instanceId: ProviderInstanceId;
+  readonly providers: readonly ServerProvider[];
+}) {
+  const gt = useGT();
+  const [open, setOpen] = useState(false);
+  const canAnswer = useEnvironmentScope(environmentId, AuthProvidersManageScope);
+  const provider = providers.find((entry) => entry.instanceId === instanceId);
+  if (provider === undefined) return null;
+  return (
+    <>
+      <div className="col-span-3 grid h-6 grid-cols-subgrid items-center px-2.5">
+        <span className="text-muted-foreground">
+          {gt("Limits", { $context: "usage limits row label" })}
+        </span>
+        <span className="col-span-2 text-end">
+          {canAnswer ? (
+            <Button size="micro" variant="secondary" onClick={() => setOpen(true)}>
+              {gt("Set up", { $context: "allow reading an agent's usage limits" })}
+            </Button>
+          ) : (
+            <span className="text-muted-foreground">{gt("Unavailable")}</span>
+          )}
+        </span>
+      </div>
+      {open ? (
+        <UsageAccessDialog
+          prompts={[
+            {
+              environmentId,
+              environmentLabel: "",
+              instanceId,
+              driver: provider.driver,
+            },
+          ]}
+          onOpenChange={setOpen}
+        />
+      ) : null}
+    </>
+  );
 }
 
 interface ThreadDetailsContextProps {
@@ -410,6 +474,7 @@ function PoolRow({ window, now }: { readonly window: LimitPoolWindow; readonly n
       icon={<TimerIcon />}
       fill={left}
       tone={limitTone(left)}
+      tick={window.paceRemainingPercent}
       value={`${left}%`}
       ariaValue={gt("{left}% left", { left })}
       trailing={
@@ -459,7 +524,7 @@ function PoolRow({ window, now }: { readonly window: LimitPoolWindow; readonly n
 }
 
 /** One label, hairline, and value row; the whole row opens the details tooltip. With `opensUsage` it links to the usage page. */
-function UsageRow({
+export function UsageRow({
   label,
   shortLabel,
   icon,

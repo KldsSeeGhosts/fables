@@ -109,6 +109,7 @@ or the focused tab. It never closes the window. In a browser,
 
 ## Reserved and platform shortcuts
 
+- In the Pull Requests and Issues pages, the close shortcut closes the selected range in that page’s own panel. Chat surfaces are layout tabs and close one at a time.
 - `mod+shift+t`: Reopens the last closed panel tab (files, diffs, PRs, browsers, devices) in order. Browser tabs reopen as fresh sessions. Rebind on web if your browser intercepts it.
 - Keep `!terminalFocus` when remapping shortcuts that shouldn't intercept terminal input. `sidebar.toggle` ignores `Ctrl+B` inside terminals so `tmux` keeps its prefix (`Cmd+B` still works on macOS).
 

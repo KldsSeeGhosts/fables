@@ -231,7 +231,7 @@ export function PullRequestChecksPopover({
           </>
         ) : null}
       </PopoverTrigger>
-      <PopoverPopup align="start" width="md" side="bottom">
+      <PopoverPopup align="start" width="md" side="bottom" onClick={(event) => event.stopPropagation()}>
         <p className="mb-2 text-label">{presentation.label}</p>
         {summary === null ? null : (
           <p className="mb-2 text-muted-foreground text-meta">{summary}</p>

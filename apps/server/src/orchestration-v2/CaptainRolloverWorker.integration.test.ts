@@ -104,7 +104,7 @@ const newCaptain = (id: string) => ({
 
 const layerPersistence = EventSink.layer.pipe(
   Layer.provideMerge(EventStore.layerFromOrchestrationEventStore),
-  Layer.provideMerge(ProjectionStore.layer),
+  Layer.provideMerge(ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layerDigest))),
   Layer.provideMerge(OrchestrationEventStore.layer),
 );
 
@@ -221,7 +221,7 @@ const makeFixture = Effect.fn("CaptainRolloverWorkerTest.makeFixture")(function*
     Error,
     SqlClient.SqlClient
   > = observeRunUpdates
-    ? Layer.merge(ProjectionStore.layer, replay)
+    ? Layer.merge(ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layerDigest)), replay)
     : Layer.mergeAll(
         layerPersistence,
         ThreadCommandExecutor.layer,

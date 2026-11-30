@@ -29,7 +29,7 @@ const toggleVariants = cva(
         default:
           "border-transparent [&_svg:not([class*='text-'])]:text-muted-foreground hover:surface-ghost-hover hover:[&_svg:not([class*='text-'])]:text-foreground data-pressed:surface-selected data-pressed:text-strong-foreground data-pressed:[&_svg:not([class*='text-'])]:text-foreground",
         ghost:
-          "border-transparent rounded-[var(--control-radius)] text-foreground [&_svg:not([class*='text-'])]:text-muted-foreground hover:surface-ghost-hover hover:[&_svg:not([class*='text-'])]:text-foreground data-pressed:surface-selected data-pressed:text-foreground data-pressed:[&_svg:not([class*='text-'])]:text-foreground disabled:opacity-100 disabled:text-muted-foreground",
+          "border-transparent shadow-none [:disabled,:active,[data-pressed]]:shadow-none before:shadow-none rounded-[var(--control-radius)] text-foreground [&_svg:not([class*='text-'])]:text-muted-foreground hover:surface-ghost-hover hover:[&_svg:not([class*='text-'])]:text-foreground data-pressed:surface-selected data-pressed:text-foreground data-pressed:[&_svg:not([class*='text-'])]:text-foreground disabled:opacity-100 disabled:[&_svg]:opacity-100 disabled:text-muted-foreground",
         outline:
           "surface-well rounded-item text-dim-foreground hover:text-foreground data-pressed:surface-raised data-pressed:text-foreground",
         // An item of the segmented control: muted until pressed, then raised.

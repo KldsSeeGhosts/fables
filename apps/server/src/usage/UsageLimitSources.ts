@@ -199,13 +199,18 @@ export const make = Effect.gen(function* () {
     if (managementKey.length === 0) {
       return { ...base, accounts: [], error: missingManagementKey(config) };
     }
-    const result = yield* (
-      config.kind === "cpa-manager"
+    const read: Effect.Effect<
+      Pick<UsageLimitSourceSnapshot, "accounts" | "unreadProviders" | "stale" | "error">,
+      UsageLimitSourceError
+    > = config.kind === "cpa-manager"
         ? api.readManager({ url: config.url, managementKey })
         : api
             .readAccounts({ url: config.url, managementKey })
-            .pipe(Effect.map((accounts) => ({ accounts })))
-    ).pipe(Effect.result);
+            .pipe(Effect.map(({ accounts, unreadProviders }) => ({
+              accounts,
+              ...(unreadProviders.length > 0 ? { unreadProviders } : {}),
+            })));
+    const result = yield* Effect.result(read);
     if (result._tag === "Failure") {
       yield* Effect.logDebug("usage limit source read failed", { id, cause: result.failure });
       return { ...base, accounts: [], error: result.failure.detail };
@@ -234,7 +239,7 @@ export const make = Effect.gen(function* () {
     const snapshots = yield* Effect.forEach(
       entries,
       ([id, config]) => readSource(id as UsageLimitSourceId, config),
-      { concurrency: 4 },
+      { concurrency: "unbounded" },
     );
     yield* publish(keepLastGoodReadings(yield* Ref.get(stateRef), snapshots));
   }).pipe(refreshLock.withPermits(1), Effect.ignoreCause({ log: true }));

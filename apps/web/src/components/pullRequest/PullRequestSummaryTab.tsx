@@ -150,7 +150,7 @@ function CommentIdentity({
 }) {
   const actor = comment.author;
   const profileUrl = actor
-    ? sourceControlClients.get(detail.provider).authorProfileUrl(actor.login, detail.url)
+    ? sourceControlClients.get(detail.provider).authorProfileUrl(actor, detail.url)
     : null;
   return (
     <WorkItemCommentIdentity
@@ -169,6 +169,7 @@ function CommentIdentity({
  */
 export function WorkItemCommentCard({
   linkTarget = false,
+  className,
   header,
   actions,
   reactions,
@@ -177,6 +178,7 @@ export function WorkItemCommentCard({
 }: {
   /** The comment a followed link points at, outlined until the reader moves on. */
   linkTarget?: boolean;
+  className?: string | undefined;
   header: ReactNode;
   actions?: ReactNode;
   reactions: ReactNode;
@@ -187,7 +189,7 @@ export function WorkItemCommentCard({
     <article
       data-pr-link-target={linkTarget || undefined}
       tabIndex={linkTarget ? -1 : undefined}
-      className="group data-[pr-link-target=true]:ring-1 data-[pr-link-target=true]:ring-inset data-[pr-link-target=true]:ring-primary/40 rounded-xl surface-panel py-2.5 [contain-intrinsic-block-size:160px] [content-visibility:auto]"
+      className={cn("group data-[pr-link-target=true]:ring-1 data-[pr-link-target=true]:ring-inset data-[pr-link-target=true]:ring-primary/40 rounded-xl surface-panel py-2.5 [contain-intrinsic-block-size:160px] [content-visibility:auto]", className)}
     >
       <div className="flex flex-wrap items-center gap-1.5 px-3">
         <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-2 text-meta text-muted-foreground">
@@ -862,7 +864,7 @@ export function PullRequestSummaryTab({
           actor={actor}
           profileUrl={
             actor
-              ? sourceControlClients.get(detail.provider).authorProfileUrl(actor.login, detail.url)
+              ? sourceControlClients.get(detail.provider).authorProfileUrl(actor, detail.url)
               : null
           }
           createdAt={comment.createdAt}

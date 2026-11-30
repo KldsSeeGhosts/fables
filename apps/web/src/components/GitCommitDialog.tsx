@@ -121,6 +121,7 @@ export function GitCommitDialog({
   onSubmit,
   onOpenFile,
   retainedMessage = "",
+  featureCommitSelection = null,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -134,6 +135,7 @@ export function GitCommitDialog({
   onOpenFile: (path: string) => void;
   /** A message a failed commit left behind, offered again when the dialog reopens. */
   retainedMessage?: string;
+  featureCommitSelection?: { readonly createdBranch: string | null } | null;
 }) {
   const gt = useGT();
   const branchFieldId = useId();
@@ -144,9 +146,14 @@ export function GitCommitDialog({
 
   const refName = gitStatus?.refName ?? null;
   const [selectionBranch, setSelectionBranch] = useState(refName);
-  if (gitStatus && selectionBranch !== refName) {
+  const [preservedSelection, setPreservedSelection] = useState<typeof featureCommitSelection>(null);
+  if (gitStatus && selectionBranch !== refName && featureCommitSelection?.createdBranch !== null) {
     setSelectionBranch(refName);
-    setExcludedFiles(new Set());
+    if (featureCommitSelection !== preservedSelection && featureCommitSelection?.createdBranch === refName) {
+      setPreservedSelection(featureCommitSelection);
+    } else {
+      setExcludedFiles(new Set());
+    }
   }
 
   // Retry exclusions on the same branch, even after the dialog closes.
