@@ -1,0 +1,204 @@
+import { ChevronRightIcon } from "lucide-react";
+import type { ComponentProps, ReactNode } from "react";
+
+import { cn } from "../../lib/utils";
+
+export function DuetProfileSection({
+  title,
+  detail,
+  children,
+}: {
+  title: string;
+  detail?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section aria-label={title} className="min-w-0">
+      <div className="mb-1.5 flex min-h-4 items-center justify-between gap-2 px-1 text-meta text-muted-foreground">
+        <h3>{title}</h3>
+        {detail}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export function DuetProfileCard({ className, ...props }: ComponentProps<"div">) {
+  return (
+    <div
+      className={cn(
+        "overflow-hidden rounded-2xl bg-(--duet-card) [--duet-card-line:color-mix(in_srgb,var(--foreground)_6%,transparent)]",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+export function DuetProfileNote({ children, ...props }: ComponentProps<"p">) {
+  return (
+    <p className="px-3.5 py-3 text-meta leading-4.5 text-muted-foreground" {...props}>
+      {children}
+    </p>
+  );
+}
+
+export function DuetProfileTile({
+  children,
+  size = "normal",
+}: {
+  children: ReactNode;
+  size?: "small" | "normal" | "machine";
+}) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "grid shrink-0 place-items-center bg-background text-muted-foreground ring-1 ring-(--duet-card-line) ring-inset",
+        size === "small"
+          ? "size-[22px] rounded-item"
+          : size === "machine"
+            ? "size-9 rounded-lg"
+            : "size-8 rounded-composer-pill",
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+type ProfileRowProps = Omit<ComponentProps<"button">, "title" | "onClick" | "children"> & {
+  icon?: ReactNode;
+  title: ReactNode;
+  subtitle?: ReactNode;
+  detail?: ReactNode;
+  className?: string;
+  disabled?: boolean;
+  current?: boolean;
+  chevron?: boolean;
+  separator?: boolean;
+  ariaLabel?: string;
+  onClick?: (() => void) | undefined;
+};
+
+export function DuetProfileRow({
+  icon,
+  title,
+  subtitle,
+  detail,
+  className,
+  disabled = false,
+  current = false,
+  onClick,
+  chevron,
+  separator = true,
+  ariaLabel,
+  ...buttonProps
+}: ProfileRowProps) {
+  const showChevron = chevron ?? onClick !== undefined;
+  const rowClass = cn(
+    "relative flex min-h-11 w-full items-center gap-2.5 px-3 py-2 text-start text-foreground",
+    subtitle != null && "min-h-14",
+    separator &&
+      "not-first:before:pointer-events-none not-first:before:absolute not-first:before:inset-x-3 not-first:before:top-0 not-first:before:h-px not-first:before:bg-(--duet-card-line)",
+    className,
+  );
+  const content = (
+    <>
+      {icon != null ? (
+        <span className="flex shrink-0 items-center text-muted-foreground">{icon}</span>
+      ) : null}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-label">{title}</span>
+        {subtitle != null ? (
+          <span className="mt-px block text-meta leading-4 text-muted-foreground">{subtitle}</span>
+        ) : null}
+      </span>
+      {detail != null ? (
+        <span className="shrink-0 text-meta text-muted-foreground">{detail}</span>
+      ) : null}
+      {showChevron ? (
+        <ChevronRightIcon
+          aria-hidden
+          className="size-3.5 shrink-0 text-dim-foreground rtl:rotate-180"
+        />
+      ) : null}
+    </>
+  );
+  if (onClick === undefined) return <div className={rowClass}>{content}</div>;
+  return (
+    <button
+      type="button"
+      // oxlint-disable-next-line t3code/no-styled-raw-controls -- Profile rows fill the card and have inset focus and separators.
+      className={cn(
+        rowClass,
+        "outline-none enabled:hover:bg-(--duet-card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-45",
+      )}
+      disabled={disabled}
+      aria-disabled={disabled || undefined}
+      aria-current={current ? "page" : undefined}
+      aria-label={ariaLabel}
+      onClick={onClick}
+      {...buttonProps}
+    >
+      {content}
+    </button>
+  );
+}
+
+export type DuetProfileStatus =
+  | "archived"
+  | "unavailable"
+  | "offline"
+  | "quiet"
+  | "working"
+  | "approval"
+  | "input"
+  | "done"
+  | "failed"
+  | "stopped";
+
+const STATUS_COLORS = {
+  archived: ["bg-dim-foreground", "text-muted-foreground"],
+  unavailable: ["bg-dim-foreground", "text-muted-foreground"],
+  offline: ["bg-dim-foreground", "text-muted-foreground"],
+  quiet: ["bg-dim-foreground", "text-muted-foreground"],
+  stopped: ["bg-dim-foreground", "text-muted-foreground"],
+  working: ["bg-(--duet-working,var(--primary))", "text-(--duet-working-text,var(--primary))"],
+  approval: [
+    "bg-(--duet-needs-input,var(--warning-foreground))",
+    "text-(--duet-needs-input-text,var(--warning-foreground))",
+  ],
+  input: [
+    "bg-(--duet-needs-input,var(--warning-foreground))",
+    "text-(--duet-needs-input-text,var(--warning-foreground))",
+  ],
+  done: [
+    "bg-(--duet-ready,var(--success-foreground))",
+    "text-(--duet-ready,var(--success-foreground))",
+  ],
+  failed: ["bg-error-foreground", "text-error-foreground"],
+} satisfies Record<DuetProfileStatus, [string, string]>;
+
+export function DuetProfileStatusLine({
+  status,
+  children,
+  muted = false,
+}: {
+  status: DuetProfileStatus;
+  children: ReactNode;
+  muted?: boolean;
+}) {
+  const [dot, label] = STATUS_COLORS[status];
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 text-meta",
+        muted ? "text-muted-foreground" : label,
+      )}
+    >
+      <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", dot)} />
+      {children}
+    </span>
+  );
+}

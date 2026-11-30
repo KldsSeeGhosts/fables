@@ -132,7 +132,7 @@ export type CaptainProfile = ReturnType<typeof useCaptainProfile>;
 export type CaptainProfileSection = "profile" | "memory";
 
 /** Where the Memory section opens: one document's editor, or the memories list. */
-export type CaptainProfileFocus = CaptainDocumentName | "memories";
+export type CaptainProfileFocus = CaptainDocumentName | "memories" | "role";
 
 /** The edit and delete dialogs that `useCaptainProfile` opens. */
 export function CaptainProfileDialogs({ profile }: { profile: CaptainProfile }) {

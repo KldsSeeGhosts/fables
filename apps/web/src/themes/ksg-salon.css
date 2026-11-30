@@ -80,6 +80,15 @@ html:root[data-theme-id="ksg-salon"] {
 
   [data-duet-profile] {
     --muted-foreground: #6b6b6b;
+    --contrast-muted-foreground: color-mix(
+      in oklab,
+      color-mix(
+        in oklab,
+        var(--muted-foreground) var(--appearance-contrast-base),
+        var(--background)
+      ),
+      var(--appearance-contrast-target) var(--appearance-contrast-boost)
+    );
 
     @variant dark {
       --muted-foreground: var(--duet-details-popover-muted);

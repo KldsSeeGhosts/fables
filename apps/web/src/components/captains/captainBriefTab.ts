@@ -25,7 +25,8 @@ export const captainDrawerTabAtom = (threadRef: ScopedThreadRef) =>
   drawerTab(scopedThreadKey(threadRef));
 
 /** The Duet sidebar opens on the profile; Tasks is a detail view inside it. */
-export type DuetSidebarView = "profile" | "tasks";
+export type DuetProfileTab = "profile" | "library" | "computer";
+export type DuetSidebarView = DuetProfileTab | "tasks";
 
 const sidebarView = Atom.family((key: string) =>
   Atom.make<DuetSidebarView>("profile").pipe(
@@ -39,7 +40,8 @@ export const duetSidebarViewAtom = (threadRef: ScopedThreadRef) =>
 
 /** Opens the Duet sidebar on its profile. */
 export function openDuetProfile(threadRef: ScopedThreadRef): void {
-  appAtomRegistry.set(duetSidebarViewAtom(threadRef), "profile");
+  const view = duetSidebarViewAtom(threadRef);
+  if (appAtomRegistry.get(view) === "tasks") appAtomRegistry.set(view, "profile");
   useRightPanelStore.getState().open(threadRef, "captain-brief");
 }
 

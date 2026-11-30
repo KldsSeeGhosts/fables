@@ -167,7 +167,7 @@ export const LAYOUT_MIN_COLUMN_WIDTH = 0.2;
 /** A column dragged narrower than this stops being readable (pen uQRYP). */
 export const LAYOUT_READABLE_COLUMN_PX = 420;
 export const LAYOUT_MIN_PANE_SIZE = 0.1;
-export const DUET_PROFILE_DEFAULT_WIDTH = 320;
+export const DUET_PROFILE_DEFAULT_WIDTH = 340;
 
 export function duetProfileWidthBounds(pairWidth: number) {
   const min = Math.min(240, pairWidth * 0.38);
