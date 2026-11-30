@@ -1878,7 +1878,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
         >
           <div
             ref={observeLaneWidth}
-            className="chat-content-lane overflow-x-clip in-data-duet-conversation:@container/duet-timeline"
+            className={cn(
+              "chat-content-lane in-data-duet-conversation:@container/duet-timeline",
+              item.kind !== "html-render" && "overflow-x-clip",
+            )}
             data-sidebar-slide-track="center"
             data-timeline-root="true"
           >
@@ -2039,7 +2042,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
                     // Keyboard scrolling only moves the focused element; F6 and clicks land here.
                     tabIndex={-1}
                     data-workspace-focus-default
-                    className="messages-timeline-scroll scrollbar-gutter-both h-full min-h-0 scroll-pt-[var(--timeline-top-inset,0px)] overflow-x-hidden overscroll-y-contain [overflow-anchor:none]"
+                    className="messages-timeline-scroll scrollbar-gutter-both h-full min-h-0 scroll-pt-[var(--timeline-top-inset,0px)] scroll-pb-[var(--chat-composer-inset,0px)] overflow-x-hidden overscroll-y-contain [overflow-anchor:none]"
                     ListHeaderComponent={listHeader}
                     ListFooterComponent={timelineListFooter}
                   />

@@ -1,6 +1,7 @@
 import { EnvironmentId } from "@t3tools/contracts";
+import { injectHtmlRenderBootstrap } from "@t3tools/shared/htmlRender";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
+import { cdp, page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { render, type Screen } from "../../../test/render";
@@ -32,6 +33,72 @@ const sizeChanged = (height: number) => ({
 });
 
 describe("HtmlRenderFrame", () => {
+  it("scrolls a wide page inside a narrow render and opens and closes the full-screen view", async () => {
+    const viewport = { width: window.innerWidth, height: window.innerHeight };
+    await page.viewport(1280, 800);
+    await using _viewport = {
+      [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
+    };
+    const html = injectHtmlRenderBootstrap(`
+      <div style="width:1100px;height:260px">Wide content</div>
+      <script>
+        parent.postMessage({ wideRenderReady: true }, "*");
+        window.addEventListener("scroll", () =>
+          parent.postMessage({ wideRenderScrollX: window.scrollX }, "*"));
+      </script>
+    `);
+    const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+    using _url = { [Symbol.dispose]: () => URL.revokeObjectURL(url) };
+    assetUrl.current = url;
+    const listener = new AbortController();
+    using _listener = { [Symbol.dispose]: () => listener.abort() };
+    let loaded = false;
+    let scrollX = 0;
+    window.addEventListener(
+      "message",
+      (event: MessageEvent<{ wideRenderReady?: boolean; wideRenderScrollX?: number }>) => {
+        if (event.data?.wideRenderReady) loaded = true;
+        if (event.data?.wideRenderScrollX !== undefined) scrollX = event.data.wideRenderScrollX;
+      },
+      { signal: listener.signal },
+    );
+    await using screen = await render(
+      <div className="w-[480px]">
+        <HtmlRenderFrame
+          environmentId={EnvironmentId.make("environment")}
+          htmlRender={{ attachmentId: "wide", title: "Wide page", height: 300 }}
+          threadRef={undefined}
+        />
+      </div>,
+    );
+
+    const frame = screen.getByTitle("Wide page").element();
+    await vi.waitFor(() => expect(loaded).toBe(true));
+    const bounds = frame.getBoundingClientRect();
+    expect(bounds.width).toBe(480);
+    await cdp().send("Input.dispatchMouseEvent", {
+      type: "mouseWheel",
+      x: bounds.left + 50,
+      y: bounds.top + 50,
+      deltaX: 250,
+      deltaY: 0,
+    });
+    await vi.waitFor(() => expect(scrollX).toBeGreaterThan(0));
+
+    const expand = screen.getByRole("button", { name: "Open full screen" });
+    expect(expand.element().parentElement).toHaveStyle({ opacity: "1" });
+    await userEvent.click(expand);
+    const dialog = screen.getByRole("dialog", { name: "Expanded Wide page preview" });
+    await expect.element(dialog).toBeVisible();
+    await vi.waitFor(() =>
+      expect(
+        dialog.getByTitle("Wide page").element().getBoundingClientRect().width,
+      ).toBeGreaterThan(bounds.width),
+    );
+    await userEvent.click(dialog.getByRole("button", { name: "Close" }));
+    await expect.element(dialog).not.toBeInTheDocument();
+  });
+
   it("reports leaving full screen when it unmounts while expanded", async () => {
     setup();
     const onFullscreenChange = vi.fn();

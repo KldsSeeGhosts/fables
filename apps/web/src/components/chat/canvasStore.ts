@@ -214,11 +214,12 @@ export function chatCanvasDrawnKey({
   preferredDetailsCard,
   detailsCardPlacement,
 }: ChatCanvasModel): string {
-  const { frame, chat } = layout;
+  const { frame, chat, htmlPreview } = layout;
   return [
     measurements.timelineGutter,
     chat.insetStart,
     chat.insetEnd,
+    htmlPreview.width > chat.width ? `${htmlPreview.left},${htmlPreview.width}` : "-",
     layout.overlapsChat,
     layout.overlapsDetailsCard,
     frame ? `${frame.x},${frame.y},${frame.width},${frame.height},${container.width}` : "-",
