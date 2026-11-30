@@ -1977,10 +1977,12 @@ it("opens, swaps and closes Duet Solos beside the chat, or opens one in a full t
     .element(profile.getByRole("button", { name: /Verify contrast/ }))
     .not.toBeInTheDocument();
   await profile.getByRole("button", { name: /^All tasks/ }).click();
-  const drawer = page.elementLocator(profilePane);
-  await drawer.getByRole("tab", { name: "All", exact: true }).click();
-  await drawer.getByRole("button", { name: /^Mar \d+/, expanded: false }).click();
-  const finishedRow = drawer.getByRole("button", { name: /Verify contrast/ });
+  await page
+    .getByRole("tablist", { name: "Duet task views" })
+    .getByRole("tab", { name: "All", exact: true })
+    .click();
+  await page.getByRole("button", { name: /^Mar \d+/, expanded: false }).click();
+  const finishedRow = page.getByRole("button", { name: /^Verify contrast.*Ready for you/ });
   await finishedRow.click();
   await expect.element(openPane).toHaveAttribute("data-side-chat-pane", finished.id);
   expect(openPane.element().closest("[data-layout-pane-id]")).toBe(sidePane);
