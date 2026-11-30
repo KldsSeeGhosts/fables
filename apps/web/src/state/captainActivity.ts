@@ -10,6 +10,7 @@ import {
   isCaptainRelatedThread,
   withCaptainAssignmentInboxItems,
   type CaptainAssignmentIndex,
+  type CaptainInboxItem,
   type DuetRowStatus,
 } from "@t3tools/client-runtime/state/captains";
 import {
@@ -236,13 +237,14 @@ const requestShellsAtom = Atom.map(captainShellsAtom, (shells) =>
   shells.filter((shell) => shell.hasPendingApprovals || shell.hasPendingUserInput),
 ).pipe(Atom.withEquality(sameActivityShells));
 
-export function useCaptainShelfRequests(
+/** Requests waiting on the user across the given Captains, newest first. */
+export function useCaptainShelfRequestItems(
   environments: Parameters<typeof captainInboxItems>[0],
   assignments: CaptainAssignmentIndex | null,
-): number {
+): CaptainInboxItem[] {
   const shells = useAtomValue(requestShellsAtom);
   const items = captainInboxItems(environments, shells).filter(
     ({ kind }) => kind !== "subagent-request",
   );
-  return withCaptainAssignmentInboxItems(items, assignments).length;
+  return withCaptainAssignmentInboxItems(items, assignments);
 }

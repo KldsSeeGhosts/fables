@@ -17,7 +17,8 @@ import {
 } from "@t3tools/client-runtime/state/captain-palette";
 import "./CaptainAvatar.css";
 
-export type CaptainAvatarState = "archived" | "idle" | "waiting" | "working";
+/** `offline` keeps the creature's colors but recedes it, for a Duet whose machine is unreachable. */
+export type CaptainAvatarState = "archived" | "idle" | "offline" | "waiting" | "working";
 
 export function randomCaptainAvatar(): Avatar {
   const pick = <T,>(values: ReadonlyArray<T>) => values[Math.floor(Math.random() * values.length)]!;
@@ -135,6 +136,7 @@ export function CaptainAvatar({
         "relative inline-flex shrink-0 overflow-visible rounded-full",
         frame,
         state === "archived" && "opacity-50 grayscale",
+        state === "offline" && "opacity-40",
       )}
     >
       {disc ? (

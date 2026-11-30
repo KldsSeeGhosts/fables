@@ -1691,7 +1691,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     return mapping;
   })();
 
-  const navigateToThread = (threadRef: ScopedThreadRef) => {
+  /** `request` is a pending request the thread shows first. */
+  const navigateToThread = (threadRef: ScopedThreadRef, request?: string | null) => {
     if (useThreadSelectionStore.getState().selectedThreadKeys.size > 0) {
       clearSelection();
     }
@@ -1705,6 +1706,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     return router.navigate({
       to: "/$environmentId/$threadId",
       params: buildThreadRouteParams(threadRef),
+      ...(request ? { search: { request } } : {}),
     });
   };
 
@@ -4029,9 +4031,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 className="group/threads-label mt-1 flex h-7 list-none items-center justify-between ps-2 pe-1"
                               >
                                 <span className="text-meta text-sidebar-muted-foreground">
-                                  {duetNavigation
-                                    ? gt("History and scratch", { $context: "sidebar section" })
-                                    : gt("Threads", { $context: "sidebar section" })}
+                                  {gt("Threads", { $context: "sidebar section" })}
                                 </span>
                                 <span className="flex items-center gap-0.5 opacity-60 focus-within:opacity-100 group-hover/threads-label:opacity-100">
                                   {projectGroups.length > 0 ? projectScopeCombobox : null}
