@@ -394,6 +394,7 @@ import type { ComposerBannerStackItem } from "./chat/ComposerBannerStack";
 import { modelFallbackBannerItem } from "./chat/ComposerUsageLimits";
 import { useCaptain, useCaptainPrimaryReplacement } from "./captains/useCaptain";
 import { useCaptainEarlierConversations } from "./captains/useCaptainEarlierConversations";
+import { openDuetProfile, useDuetSidebarModelHost } from "./captains/captainBriefTab";
 import { ComposerSurface } from "./chat/ComposerSurface";
 import { resolveThreadSyncPhase } from "../threadSync";
 import { hasAvailableCompactionProvider } from "./chat/compaction.logic";
@@ -656,6 +657,12 @@ export default function ChatView(props: ChatViewProps) {
   const serverVisibleTurnItems = useQuietThreadVisibleTurnItems(routeThreadDetailRef);
   const serverThreadHistory = useThreadHistory(routeThreadDetailRef);
   const captain = useCaptain(routeThreadDetailRef);
+  // A current Duet or Chorus conversation keeps a compact composer; its controls live in the profile.
+  const duetComposer = captain !== undefined && !embedded;
+  const duetModelHost = useDuetSidebarModelHost(duetComposer ? routeThreadDetailRef : null);
+  const openDuetProfileStable = useStableCallback(() => {
+    if (routeThreadDetailRef !== null) openDuetProfile(routeThreadDetailRef);
+  });
   const captainEarlier = useCaptainEarlierConversations({
     threadRef: routeThreadDetailRef,
     captain,
@@ -4316,6 +4323,7 @@ export default function ChatView(props: ChatViewProps) {
                                 freshSessionCommandAvailable ? armFreshSessionStable : undefined
                               }
                               duetName={captain?.name}
+                              onOpenDuetProfile={duetComposer ? openDuetProfileStable : undefined}
                               onUsageLimitsCommand={
                                 usageLimitsOffered &&
                                 usageLimitsKey !== null &&
@@ -4359,7 +4367,9 @@ export default function ChatView(props: ChatViewProps) {
                               threadPullRequests={(activeThreadShell ?? activeThread)?.pullRequests}
                               requestCardHost={composerRequestCardHost}
                               stashHost={composerStashHost}
-                              trayControlsHost={composerTrayControlsHost}
+                              trayControlsHost={
+                                duetComposer ? duetModelHost : composerTrayControlsHost
+                              }
                               onComposerOverlayHeightChange={publishComposerOverlayHeightStable}
                               promptRef={promptRef}
                               composerImagesRef={composerImagesRef}
@@ -4417,7 +4427,17 @@ export default function ChatView(props: ChatViewProps) {
                           data-terminal-open={terminalUiState.terminalOpen ? "true" : undefined}
                           className="relative z-0"
                         >
-                          {composerMounted && (
+                          {composerMounted && duetComposer ? (
+                            // Workspace sits in Thread Details and the controls in the profile;
+                            // only a stash badge, when there is one, stays under the composer.
+                            <div className="pointer-events-auto flex">
+                              <div
+                                ref={setComposerStashHost}
+                                className="flex shrink-0 px-2 pt-1.5 empty:hidden"
+                              />
+                            </div>
+                          ) : null}
+                          {composerMounted && !duetComposer && (
                             <div className="pointer-events-auto">
                               <BranchToolbar
                                 onOpenWorkspaceDetails={

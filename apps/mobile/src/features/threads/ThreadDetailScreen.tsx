@@ -2026,7 +2026,7 @@ function ThreadDetailBody(
                               ? gt("Send feedback to decline this request")
                               : gt("Send a message to decline and redirect the agent")
                             : duetName !== undefined
-                              ? gt("Ask {name}…", { name: duetName })
+                              ? gt("Ask {name}", { name: duetName })
                               : gt("Ask anything")
                         }
                         contentMaxWidth={contentMaxWidth}
@@ -2046,6 +2046,7 @@ function ThreadDetailBody(
                         showDuetConversationActions={
                           duetName !== undefined && props.connectionStateLabel === "connected"
                         }
+                        duetLayout={duetName !== undefined}
                         offersSideChat={
                           props.offersSideChat &&
                           !props.draftMode &&

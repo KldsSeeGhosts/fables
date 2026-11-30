@@ -53,6 +53,8 @@ import { openDeviceSetupDialog } from "./ChatOverlayHosts";
 import { previewEnvironment } from "../../state/preview";
 import { useAtomCommand } from "../../state/use-atom-command";
 import type { ChatShortcutCommands } from "./useChatShortcuts";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { duetSidebarViewAtom, openDuetProfile } from "../captains/captainBriefTab";
 interface RightPanelActionsInput {
   readonly startTerminal: ReturnType<typeof useChatTerminalActions>["startTerminal"];
   readonly activeThreadRef: ScopedThreadRef | null;
@@ -304,9 +306,9 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
   // opens Diff, or Files for a draft that cannot show a diff yet.
   const openSidePaneDefault = (): boolean => {
     if (!activeThreadRef) return false;
-    // A Captain channel's side pane is its Tasks drawer.
+    // A Duet or Chorus conversation's side pane is its profile.
     if (isCaptainThreadId(activeThreadRef.threadId)) {
-      useRightPanelStore.getState().open(activeThreadRef, "captain-brief");
+      openDuetProfile(activeThreadRef);
       return true;
     }
     const opensOn = getLayoutBehavior().sidePaneOpensOn;
@@ -387,7 +389,11 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
   );
 
   const toggleSidePane = () => {
-    if (activeThreadRef !== null) toggleThreadSidePane(activeThreadRef, openSidePaneDefaultStable);
+    if (activeThreadRef === null) return;
+    // Reopening lands on the profile, not on whichever detail view was last left open.
+    if (isCaptainThreadId(activeThreadRef.threadId))
+      appAtomRegistry.set(duetSidebarViewAtom(activeThreadRef), "profile");
+    toggleThreadSidePane(activeThreadRef, openSidePaneDefaultStable);
   };
   const toggleSidePaneStable = useStableCallback(toggleSidePane);
   const shortcuts = {

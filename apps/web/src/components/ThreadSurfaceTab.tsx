@@ -136,8 +136,8 @@ import SideThreadPane from "./chat/SideThreadPane";
 import { m } from "../i18n/messages";
 import { confirmTerminalClose } from "../lib/terminalCloseConfirm";
 
-const CaptainBriefPanel = lazy(async () => ({
-  default: (await import("./captains/CaptainBriefPanel")).CaptainBriefPanel,
+const DuetSidebar = lazy(async () => ({
+  default: (await import("./captains/DuetSidebar")).DuetSidebar,
 }));
 const PreviewPanel = lazy(() =>
   import("./preview/PreviewPanel").then((module) => ({ default: module.PreviewPanel })),
@@ -737,9 +737,9 @@ function ThreadSurfaceContent({
     case "captain-brief":
       return (
         <Suspense fallback={null}>
-          <CaptainBriefPanel
+          <DuetSidebar
             threadRef={threadRef}
-            onDelete={() => void closeThreadSurface(threadRef, surface.id)}
+            onClose={() => void closeThreadSurface(threadRef, surface.id)}
           />
         </Suspense>
       );

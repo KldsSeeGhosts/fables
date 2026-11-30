@@ -486,8 +486,14 @@ export interface ChatComposerProps {
   sideChatDisabledReason?: string | null;
   /** Arms a fresh session for the next message; absent where `/clear` is unavailable. */
   onFreshSession?: (() => void) | undefined;
-  /** A Duet or Chorus conversation's name: the idle prompt addresses it and `+` offers its actions. */
+  /**
+   * A Duet or Chorus conversation's name. The composer then lays out compactly: `+` leads and
+   * offers the conversation's actions, the prompt addresses it, and its controls live in the
+   * profile (`trayControlsHost`).
+   */
   duetName?: string | undefined;
+  /** Opens the Duet profile, which holds the model, effort and access controls. */
+  onOpenDuetProfile?: (() => void) | undefined;
   environmentUnavailable: {
     readonly label: string;
     readonly connection: EnvironmentConnectionPresentation;
@@ -610,6 +616,7 @@ const NO_PROVIDER_SLASH_COMMANDS: ServerProvider["slashCommands"] = [];
 export function ChatComposer(props: ChatComposerProps) {
   const gt = useGT();
   const m = useMessages();
+  const duetLayout = props.duetName !== undefined;
   const {
     composerDraftTarget,
     environmentId,
@@ -3661,6 +3668,12 @@ export function ChatComposer(props: ChatComposerProps) {
         }
       },
       toggleModelPicker: () => {
+        // A Duet's picker lives in its profile; opening it there mounts the picker open.
+        if (duetLayout && !props.trayControlsHost) {
+          props.onOpenDuetProfile?.();
+          openModelPickerStable();
+          return;
+        }
         if (isComposerModelPickerOpen) {
           setIsComposerModelPickerOpen(false);
         } else {
@@ -3676,8 +3689,14 @@ export function ChatComposer(props: ChatComposerProps) {
           window.cancelAnimationFrame(composerBlurFrameRef.current);
           composerBlurFrameRef.current = null;
         }
+        if (duetLayout && !props.trayControlsHost) {
+          props.onOpenDuetProfile?.();
+          return;
+        }
         flushSync(() => setIsComposerFocused(true));
-        const shell = composerFormRef.current?.closest('[data-slot="composer-host"]');
+        const shell = duetLayout
+          ? props.trayControlsHost
+          : composerFormRef.current?.closest('[data-slot="composer-host"]');
         const trigger = Array.from(
           shell?.querySelectorAll<HTMLButtonElement>(
             `button[data-composer-shortcut~="${command}"]:not(:disabled)`,
@@ -3919,22 +3938,27 @@ export function ChatComposer(props: ChatComposerProps) {
   });
   const sideChatOffered =
     props.sideChatAvailable === true || (props.sideChatDisabledReason ?? null) !== null;
-  const duetConversationActions =
-    props.duetName !== undefined && (sideChatOffered || props.onFreshSession !== undefined)
-      ? {
-          ...(sideChatOffered
-            ? {
-                sideChat: {
-                  disabledReason: props.sideChatDisabledReason ?? null,
-                  onSelect: startSideChatStable,
-                },
-              }
-            : {}),
-          ...(props.onFreshSession !== undefined
-            ? { startFresh: { onSelect: props.onFreshSession } }
-            : {}),
-        }
-      : undefined;
+  const duetConversationActions = duetLayout
+    ? {
+        ...(sideChatOffered
+          ? {
+              sideChat: {
+                disabledReason: props.sideChatDisabledReason ?? null,
+                onSelect: startSideChatStable,
+              },
+            }
+          : {}),
+        ...(props.onFreshSession !== undefined
+          ? { startFresh: { onSelect: props.onFreshSession } }
+          : {}),
+        ...(props.onOpenDuetProfile !== undefined
+          ? { controls: { onSelect: props.onOpenDuetProfile } }
+          : {}),
+        ...(props.onWorkspaceRequest !== undefined
+          ? { workspace: { onSelect: props.onWorkspaceRequest } }
+          : {}),
+      }
+    : undefined;
   const composerAttachButton =
     showComposerAttachAction || duetConversationActions !== undefined ? (
       <ComposerAttachButton
@@ -4214,8 +4238,10 @@ export function ChatComposer(props: ChatComposerProps) {
             <div
               ref={attachComposerBody}
               data-chat-composer-body="true"
+              data-composer-duet={duetLayout ? "" : undefined}
               className={cn(
-                "composer-prompt-body relative grid min-h-12 grid-cols-1 items-center py-2 ps-3.5 pe-2",
+                "composer-prompt-body relative grid min-h-12 items-center py-2 pe-2",
+                duetLayout ? "grid-cols-[auto_minmax(0,1fr)] gap-x-1 ps-1.5" : "grid-cols-1 ps-3.5",
                 isComposerCollapsedMobile && "hidden",
               )}
             >
@@ -4355,7 +4381,7 @@ export function ChatComposer(props: ChatComposerProps) {
                                 ? m(DISCONNECTED_COMPOSER_PLACEHOLDER)
                                 : (offeredPromptSuggestion ??
                                   (props.duetName !== undefined
-                                    ? gt("Ask {name}…", { name: props.duetName })
+                                    ? gt("Ask {name}", { name: props.duetName })
                                     : m(COMPOSER_PROMPT_PLACEHOLDER)))
                     }
                     placeholderSuffix={
@@ -4388,7 +4414,7 @@ export function ChatComposer(props: ChatComposerProps) {
                       !showProviderUnavailable &&
                       !environmentDisconnected
                         ? props.duetName !== undefined
-                          ? gt("Ask {name}…", { name: props.duetName })
+                          ? gt("Ask {name}", { name: props.duetName })
                           : gt("Ask anything…")
                         : undefined
                     }
@@ -4401,12 +4427,20 @@ export function ChatComposer(props: ChatComposerProps) {
                   />
                 </ComposerContextActionsContext>
               </div>
+              {duetLayout && composerAttachButton ? (
+                <div
+                  data-chat-composer-actions="left"
+                  className="z-1 flex self-start [grid-area:lead] in-data-composer-multiline:self-end"
+                >
+                  {composerAttachButton}
+                </div>
+              ) : null}
               <div
                 data-chat-composer-actions="right"
                 data-chat-composer-transition-actions="true"
                 className="z-1 flex w-max max-w-full items-center justify-end gap-1.5 self-start justify-self-end [grid-area:prompt] in-data-composer-multiline:self-end"
               >
-                {composerAttachButton}
+                {duetLayout ? null : composerAttachButton}
                 <ComposerFooterPrimaryActions
                   // Stop state belongs to one thread; the composer stays mounted across threads.
                   key={`${environmentId}:${activeThreadId ?? "new"}`}

@@ -10,12 +10,14 @@ import { T, useGT, useMessages } from "gt-react";
 import {
   CircleAlertIcon,
   FileIcon,
+  FolderGitIcon,
   FolderIcon,
   ImageIcon,
   MessagesSquareIcon,
   PlayIcon,
   PlusIcon,
   RotateCcwIcon,
+  SlidersHorizontalIcon,
   XIcon,
 } from "lucide-react";
 import { type ComponentProps, type Ref, useLayoutEffect, useRef } from "react";
@@ -793,6 +795,10 @@ interface ComposerConversationActions {
   readonly sideChat?: { readonly disabledReason: string | null; readonly onSelect: () => void };
   /** Arms a fresh session for the next message. */
   readonly startFresh?: { readonly onSelect: () => void };
+  /** Opens where the model, effort and access controls live when the composer leaves them out. */
+  readonly controls?: { readonly onSelect: () => void };
+  /** Opens the conversation's workspace when the composer leaves it out. */
+  readonly workspace?: { readonly onSelect: () => void };
 }
 
 export function ComposerAttachButton({
@@ -811,7 +817,14 @@ export function ComposerAttachButton({
   const icon = <PlusIcon className="size-4 text-composer-icon" />;
   const sideChat = conversationActions?.sideChat;
   const startFresh = conversationActions?.startFresh;
-  const hasConversationActions = sideChat !== undefined || startFresh !== undefined;
+  const controls = conversationActions?.controls;
+  const workspace = conversationActions?.workspace;
+  const hasConversationActions =
+    sideChat !== undefined ||
+    startFresh !== undefined ||
+    controls !== undefined ||
+    workspace !== undefined;
+  const hasSessionActions = sideChat !== undefined || startFresh !== undefined;
   if (onPickFolder === undefined && !hasConversationActions) {
     if (onOpenPicker === undefined) return null;
     return (
@@ -872,7 +885,7 @@ export function ComposerAttachButton({
             <T context="attach menu item, opens a folder picker">Folder…</T>
           </MenuItem>
         ) : null}
-        {hasConversationActions && (onOpenPicker !== undefined || onPickFolder !== undefined) ? (
+        {hasSessionActions && (onOpenPicker !== undefined || onPickFolder !== undefined) ? (
           <MenuSeparator />
         ) : null}
         {sideChat !== undefined ? (
@@ -900,6 +913,22 @@ export function ComposerAttachButton({
                 <T>Your next message starts a new session; earlier messages stay visible</T>
               </span>
             </MenuItemLabel>
+          </MenuItem>
+        ) : null}
+        {(controls !== undefined || workspace !== undefined) &&
+        (hasSessionActions || onOpenPicker !== undefined || onPickFolder !== undefined) ? (
+          <MenuSeparator />
+        ) : null}
+        {controls !== undefined ? (
+          <MenuItem onClick={controls.onSelect}>
+            <SlidersHorizontalIcon />
+            <T>Model and access</T>
+          </MenuItem>
+        ) : null}
+        {workspace !== undefined ? (
+          <MenuItem onClick={workspace.onSelect}>
+            <FolderGitIcon />
+            <T context="composer menu item, opens the thread's folder and branch">Workspace</T>
           </MenuItem>
         ) : null}
       </MenuPopup>

@@ -6645,6 +6645,11 @@ body {
   --composer-actions-gap: calc(var(--spacing) * 1.5);
 }
 
+/* A Duet's `+` leads the prompt; attachments still span the whole row above it. */
+.composer-prompt-body[data-composer-duet] {
+  grid-template-areas: "attachments attachments" "lead prompt";
+}
+
 .composer-prompt-body .composer-text::before {
   content: "";
   float: inline-end;

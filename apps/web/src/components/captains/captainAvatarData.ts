@@ -8,6 +8,7 @@ export const captainAvatarSizes = {
   orb: { frame: "size-7", px: 28 },
   hero: { frame: "size-11", px: 44 },
   profile: { frame: "size-14", px: 56 },
+  portrait: { frame: "size-20", px: 80 },
 } as const satisfies Record<string, { frame: string; px: number }>;
 
 export type CaptainAvatarSize = keyof typeof captainAvatarSizes;

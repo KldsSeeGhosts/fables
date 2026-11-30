@@ -38,6 +38,7 @@ import {
   PencilIcon,
   PlayIcon,
   PlusIcon,
+  ChevronLeftIcon,
   Trash2Icon,
   XIcon,
 } from "lucide-react";
@@ -677,9 +678,12 @@ function TaskRowCard({
 export function CaptainTasksDrawer({
   threadRef,
   onClose,
+  onBack,
 }: {
   readonly threadRef: ScopedThreadRef;
   readonly onClose: () => void;
+  /** Returns to the Duet profile this drawer opened from. */
+  readonly onBack?: (() => void) | undefined;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -758,7 +762,12 @@ export function CaptainTasksDrawer({
     return (
       <div className="flex h-full flex-col bg-background dark:bg-[#1f1f1f]">
         {hideDrawerHeader ? null : (
-          <DrawerHeader title={gt("Tasks")} onClose={onClose} addSurfaceButton={addSurfaceButton} />
+          <DrawerHeader
+            title={gt("Tasks")}
+            onClose={onClose}
+            onBack={onBack}
+            addSurfaceButton={addSurfaceButton}
+          />
         )}
         <DrawerEmpty>
           {captains.data == null && captains.error === null ? (
@@ -869,7 +878,7 @@ export function CaptainTasksDrawer({
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.stopPropagation();
-          onClose();
+          (onBack ?? onClose)();
         }
       }}
     >
@@ -877,6 +886,7 @@ export function CaptainTasksDrawer({
         <DrawerHeader
           title={gt("Tasks in #{channel}", { channel: captain.name })}
           onClose={onClose}
+          onBack={onBack}
           addSurfaceButton={addSurfaceButton}
         />
       )}
@@ -888,6 +898,8 @@ export function CaptainTasksDrawer({
           hideDrawerHeader ? "mt-3" : "mt-1",
         )}
       >
+        {/* With the panel's tab bar shown there is no drawer header to hold the way back. */}
+        {hideDrawerHeader && onBack ? <BackToProfileButton onBack={onBack} /> : null}
         {(["today", "all", "scheduled"] as const).map((entry) => (
           <button
             key={entry}
@@ -1098,13 +1110,30 @@ function rowTime(date: Date): number {
   return date.getTime();
 }
 
+function BackToProfileButton({ onBack }: { readonly onBack: () => void }) {
+  const gt = useGT();
+  return (
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      className="-ms-1.5 size-7 [-webkit-app-region:no-drag]"
+      aria-label={gt("Back to profile")}
+      onClick={onBack}
+    >
+      <ChevronLeftIcon />
+    </Button>
+  );
+}
+
 function DrawerHeader({
   title,
   onClose,
+  onBack,
   addSurfaceButton,
 }: {
   readonly title: string;
   readonly onClose: () => void;
+  readonly onBack?: (() => void) | undefined;
   readonly addSurfaceButton?: ReactNode;
 }) {
   const gt = useGT();
@@ -1117,7 +1146,10 @@ function DrawerHeader({
         isElectron && trailingEdge && "wco:pr-(--workspace-native-controls-inset)",
       )}
     >
-      <h2 className="min-w-0 truncate text-[13px] font-medium text-foreground">{title}</h2>
+      <div className="flex min-w-0 items-center gap-1">
+        {onBack ? <BackToProfileButton onBack={onBack} /> : null}
+        <h2 className="min-w-0 truncate text-[13px] font-medium text-foreground">{title}</h2>
+      </div>
       <div className="flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag]">
         {addSurfaceButton}
         <Button

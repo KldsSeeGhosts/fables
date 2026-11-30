@@ -514,7 +514,7 @@ export function trackCaptainRouteRollover(
   return { ...previous, following: scopeThreadRef(thread.environmentId, replacement) };
 }
 
-export const captainChildIsActive = (thread: EnvironmentThreadShell) =>
+const captainChildIsActive = (thread: EnvironmentThreadShell) =>
   threadRuntimeIsActive(thread.runtime) || thread.pendingSubagentRequest != null;
 
 type CaptainConversations = Pick<Captain, "primaryThreadId" | "earlierThreadIds">;

@@ -42,7 +42,7 @@ export function surfaceTabTitle(
 ): string {
   switch (surface.kind) {
     case "captain-brief":
-      return resolve(msg("Tasks"));
+      return resolve(msg("Profile", { $context: "Duet or Chorus side panel" }));
     case "diff":
       return resolve(msg("Diff"));
     case "files":

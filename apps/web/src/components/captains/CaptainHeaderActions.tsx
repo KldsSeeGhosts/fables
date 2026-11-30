@@ -1,5 +1,4 @@
 /* oxlint-disable t3code/no-styled-raw-controls -- Captain menu rows use compact Duet row geometry inside a popover rather than standalone button chrome. */
-import { useAtom } from "@effect/atom-react";
 import type { Captain, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
 import { useNavigate } from "@tanstack/react-router";
@@ -22,7 +21,8 @@ import { selectActiveRightPanel, useRightPanelStore } from "../../rightPanelStor
 import { useProjects } from "../../state/entities";
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
-import { captainBriefTabAtom } from "./captainBriefTab";
+import { duetSidebarViewAtom, openDuetProfile } from "./captainBriefTab";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { CaptainProfileDialogs, useCaptainProfile } from "./CaptainBriefPanel";
 import { CaptainEarlierConversations } from "./CaptainEarlierConversations";
 import { CaptainReportPolicyPicker } from "./CaptainReportPolicyPicker";
@@ -101,7 +101,6 @@ export function CaptainHeaderActions({
   const briefOpen = useRightPanelStore(
     (state) => selectActiveRightPanel(state.byThreadKey, threadRef) === "captain-brief",
   );
-  const [, setBriefTab] = useAtom(captainBriefTabAtom(threadRef));
 
   const defaultTrigger = <Button variant="ghost" size="xs" />;
 
@@ -148,6 +147,7 @@ export function CaptainHeaderActions({
                 pressed={briefOpen}
                 onClick={() => {
                   setOpen(false);
+                  appAtomRegistry.set(duetSidebarViewAtom(threadRef), "tasks");
                   toggleThreadSurfaceTab(threadRef, "captain-brief", () =>
                     useRightPanelStore.getState().toggle(threadRef, "captain-brief"),
                   );
@@ -159,8 +159,7 @@ export function CaptainHeaderActions({
             <CaptainMenuRow
               icon={<FileTextIcon className="size-4" />}
               onClick={() => {
-                setBriefTab("docs");
-                useRightPanelStore.getState().open(threadRef, "captain-brief");
+                openDuetProfile(threadRef);
                 setOpen(false);
               }}
             >

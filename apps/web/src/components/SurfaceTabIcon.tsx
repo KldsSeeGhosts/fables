@@ -20,13 +20,13 @@ import type {
 import { faviconUrlForOrigin } from "@t3tools/shared/favicon";
 import { surfaceTabTitle } from "../layout/surfaceTabLabels";
 import {
-  ListChecksIcon,
   FileDiff,
   Files,
   Globe2,
   MessagesSquare,
   Smartphone,
   TerminalSquare,
+  UserRoundIcon,
 } from "lucide-react";
 
 import { AndroidIcon, AppleIcon } from "~/components/Icons";
@@ -167,7 +167,7 @@ export function SurfaceIcon({
     case "thread":
       return <SideChatTabIcon environmentId={environmentId} threadId={surface.threadId} />;
     case "captain-brief":
-      return <ListChecksIcon className="size-3.5 shrink-0" />;
+      return <UserRoundIcon className="size-3.5 shrink-0" />;
     case "linked-thread":
       return <MessagesSquare className="size-3.5 shrink-0" />;
     case "device":

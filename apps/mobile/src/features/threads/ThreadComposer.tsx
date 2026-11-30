@@ -163,6 +163,8 @@ export interface ThreadComposerProps {
   readonly onFreshSession?: () => void;
   readonly offersSideChat?: boolean;
   readonly showDuetConversationActions?: boolean;
+  /** A Duet or Chorus conversation: `+`, prompt, voice and send only; model and access move into `+`. */
+  readonly duetLayout?: boolean;
   readonly serverConfig: T3ServerConfig | null;
   readonly usageLimitSources: UsageLimitSourceSnapshots;
   readonly queueCount: number;
@@ -888,6 +890,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     : undefined
                 }
                 onStartFresh={props.showDuetConversationActions ? props.onFreshSession : undefined}
+                onOpenControls={props.duetLayout ? openSettings : undefined}
               />
               <Animated.View
                 className="min-w-0 flex-1"
@@ -1086,7 +1089,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   entering={compactEditor.toolbarControlsEntering}
                 >
                   {compactControl}
-                  {modelControl}
+                  {props.duetLayout ? null : modelControl}
                 </Animated.View>
                 <ComposerDictationStartAction
                   size={usesLargeControls ? "large" : "regular"}

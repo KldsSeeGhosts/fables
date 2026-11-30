@@ -19,12 +19,15 @@ export function ComposerAttachmentButton(props: {
   readonly onPickFiles: () => Promise<void>;
   readonly onSideChat?: (() => void) | undefined;
   readonly onStartFresh?: (() => void) | undefined;
+  /** Opens the model and access settings a Duet's compact composer leaves out of its row. */
+  readonly onOpenControls?: (() => void) | undefined;
 }) {
   const gt = useGT();
   const m = useMessages();
   const { scale } = useAndroidControlSizing();
-  const { onSideChat, onStartFresh } = props;
-  const hasConversationActions = onSideChat !== undefined || onStartFresh !== undefined;
+  const { onSideChat, onStartFresh, onOpenControls } = props;
+  const hasConversationActions =
+    onSideChat !== undefined || onStartFresh !== undefined || onOpenControls !== undefined;
   const hasMenu = props.supportsFiles || hasConversationActions;
   const label = hasConversationActions
     ? gt("Attachments and conversation actions")
@@ -37,6 +40,9 @@ export function ComposerAttachmentButton(props: {
   }
   if (onStartFresh !== undefined) {
     items.push({ id: "start-fresh", title: gt("Start fresh"), image: "arrow.counterclockwise" });
+  }
+  if (onOpenControls !== undefined) {
+    items.push({ id: "controls", title: gt("Model and access"), image: "slider.horizontal.3" });
   }
   const button = (
     <Pressable
@@ -76,6 +82,8 @@ export function ComposerAttachmentButton(props: {
           onSideChat?.();
         } else if (nativeEvent.event === "start-fresh") {
           onStartFresh?.();
+        } else if (nativeEvent.event === "controls") {
+          onOpenControls?.();
         }
       }}
     >
