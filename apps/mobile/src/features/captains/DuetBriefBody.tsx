@@ -144,7 +144,7 @@ export function DuetBriefBody(props: {
       <Section
         icon="list.number"
         title={gt("Instructions", { $context: "Duet document" })}
-        description={gt("How it works, read at the start of every conversation.")}
+        description={gt("Guides every conversation")}
       >
         {props.instructions === null ? (
           empty(gt("No instructions yet."))
@@ -155,14 +155,14 @@ export function DuetBriefBody(props: {
       <Section
         icon="text.alignleft"
         title={gt("Notes", { $context: "Duet document" })}
-        description={gt("Open loops and context it carries into the next conversation.")}
+        description={gt("Open loops it carries forward")}
       >
         {props.notes ?? empty(gt("No notes yet."))}
       </Section>
       <Section
         icon="brain"
         title={gt("Memories", { $context: "Duet document" })}
-        description={gt("Facts it recalls when they are relevant. Essential ones are shown here.")}
+        description={gt("Facts it recalls when relevant. Essential ones are shown here.")}
       >
         {props.memories.length === 0
           ? empty(gt("No essential memories yet."))
@@ -183,7 +183,7 @@ export function DuetBriefBody(props: {
       <Section
         icon="doc.text"
         title={gt("Digest", { $context: "Duet document" })}
-        description={gt("Recaps of what it has done and what is new.")}
+        description={gt("What it did and what is new")}
       >
         {props.digest === null ? (
           empty(gt("Nothing new yet."))

@@ -47,9 +47,7 @@ function ProfileDestination({
       <Icon aria-hidden className="size-4 shrink-0 self-start text-muted-foreground" />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate text-label leading-4">{label}</span>
-        <span className="line-clamp-2 text-caption leading-4 text-muted-foreground">
-          {description}
-        </span>
+        <span className="truncate text-caption leading-4 text-muted-foreground">{description}</span>
       </span>
     </ThreadDetailsControl>
   );
@@ -144,25 +142,25 @@ export function DuetProfileCard({
         <ProfileDestination
           icon={ScrollTextIcon}
           label={gt("Instructions", { $context: "Duet document" })}
-          description={gt("How it works, read at the start of every conversation.")}
+          description={gt("Guides every conversation")}
           onOpen={() => open("AGENTS.md")}
         />
         <ProfileDestination
           icon={NotebookPenIcon}
           label={gt("Notes", { $context: "Duet document" })}
-          description={gt("Open loops and context it carries into the next conversation.")}
+          description={gt("Open loops it carries forward")}
           onOpen={() => open("NOTES.md")}
         />
         <ProfileDestination
           icon={BrainIcon}
           label={gt("Memories", { $context: "Duet document" })}
-          description={gt("Facts it recalls when they are relevant.")}
+          description={gt("Facts it recalls when relevant")}
           onOpen={() => open("memories")}
         />
         <ProfileDestination
           icon={BookOpenTextIcon}
           label={gt("Digest", { $context: "Duet document" })}
-          description={gt("Recaps of what it has done and what is new.")}
+          description={gt("What it did and what is new")}
           onOpen={() => open("DIGEST.md")}
         />
         {showAutomations ? (
