@@ -19,7 +19,7 @@ import {
   useLayoutTabLabel,
   useLayoutTabRenameRequested,
 } from "../layout/PaneTabs";
-import { findLayoutTab, type LayoutTab } from "../layout/layoutModel";
+import { DUET_PROFILE_DEFAULT_WIDTH, findLayoutTab, type LayoutTab } from "../layout/layoutModel";
 import type {
   ContextMenuItem,
   EnvironmentId,
@@ -1329,7 +1329,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         ? { widthStorageKey: props.widthStorageKey ?? "duet-tasks-drawer" }
         : {})}
       {...(props.defaultWidth !== undefined || duetTasksDrawer
-        ? { defaultWidth: props.defaultWidth ?? 360 }
+        ? { defaultWidth: props.defaultWidth ?? DUET_PROFILE_DEFAULT_WIDTH }
         : {})}
       {...(props.pane ? { pane: true } : {})}
       {...(props.inlineSize ? { inlineSize: props.inlineSize } : {})}

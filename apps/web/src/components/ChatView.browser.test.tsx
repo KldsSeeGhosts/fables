@@ -2154,19 +2154,19 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   await screen.getByRole("button", { name: "Toggle right panel" }).click();
   const profile = page.getByRole("region", { name: "Duet profile" });
   await expect.element(profile.getByRole("heading", { name: "Maria" })).toBeVisible();
-  await expect.element(profile.getByText("Nothing scheduled for this conversation.")).toBeVisible();
+  await expect.element(profile.getByText(/^Nothing scheduled\. Ask Maria/)).toBeVisible();
   expect(activeSurface()).toBe("captain-brief");
   const lineageRow = profile.getByRole("button", { name: /Review the layout/ });
   await expect.element(lineageRow).toBeVisible();
   await expect.element(lineageRow.getByText("Done", { exact: true })).toBeVisible();
-  await expect.element(profile.getByRole("region", { name: "Side chats" })).toBeVisible();
+  await expect.element(profile.getByRole("region", { name: "Side chats" })).not.toBeInTheDocument();
   const chatPane = () => body()!.closest<HTMLElement>("[data-layout-pane-id]")!;
   const profilePane = () => profile.element().closest<HTMLElement>("[data-layout-pane-id]")!;
   await vi.waitFor(() => {
     const chatBox = chatPane().getBoundingClientRect();
     const profileBox = profilePane().getBoundingClientRect();
     expect(chatBox.width).toBeGreaterThan(600);
-    expect(profileBox.width).toBeCloseTo(320, 0);
+    expect(profileBox.width).toBeCloseTo(340, 0);
     expect(profileBox.left).toBeCloseTo(chatBox.right, 0);
     expect(profileBox.right).toBeLessThanOrEqual(window.innerWidth);
     assertHeroCentered();
@@ -2175,8 +2175,8 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   const resize = screen.getByRole("separator", { name: "Resize panel" });
   await act(() => (resize.element() as HTMLElement).focus());
   await userEvent.keyboard("{ArrowLeft}");
-  await expect.element(resize).toHaveAttribute("aria-valuenow", "336");
-  expect(JSON.parse(localStorage.getItem(widthKey)!)).toBe(336);
+  await expect.element(resize).toHaveAttribute("aria-valuenow", "356");
+  expect(JSON.parse(localStorage.getItem(widthKey)!)).toBe(356);
   const avatar = profile
     .element()
     .querySelector<HTMLElement>("[data-duet-profile-header] [data-captain-avatar]")!;
@@ -2186,9 +2186,9 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   // Drag at a constant window width, and check reflow before pointer release.
   await vi.waitFor(() => {
     expect(profilePane().getBoundingClientRect().right).toBeLessThanOrEqual(1280);
-    expect(resize.element()).toHaveAttribute("aria-valuenow", "336");
+    expect(resize.element()).toHaveAttribute("aria-valuenow", "356");
   });
-  const composerAt336 = composerWidth();
+  const composerAt356 = composerWidth();
   const bounds = resize.element().getBoundingClientRect();
   const x = bounds.left + bounds.width / 2;
   const y = bounds.top + bounds.height / 2;
@@ -2203,24 +2203,24 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
     });
   await mouse("mousePressed", 0);
   try {
-    await mouse("mouseMoved", 96);
+    await mouse("mouseMoved", 116);
     await expect.element(resize).toHaveAttribute("aria-valuenow", "240");
-    expect(avatar.getBoundingClientRect().width).toBe(28);
+    expect(avatar.getBoundingClientRect().width).toBe(80);
     expect(profile.element().scrollWidth).toBeLessThanOrEqual(profile.element().clientWidth + 1);
-    expect(composerWidth()).toBeGreaterThan(composerAt336);
+    expect(composerWidth()).toBeGreaterThan(composerAt356);
     await expect.element(lineageRow).toBeVisible();
     await expect.element(effort).toBeEnabled();
 
     await mouse("mouseMoved", 0);
-    await expect.element(resize).toHaveAttribute("aria-valuenow", "336");
-    expect(avatar.getBoundingClientRect().width).toBe(44);
-    await vi.waitFor(() => expect(composerWidth()).toBeCloseTo(composerAt336, 0));
+    await expect.element(resize).toHaveAttribute("aria-valuenow", "356");
+    expect(avatar.getBoundingClientRect().width).toBe(80);
+    await vi.waitFor(() => expect(composerWidth()).toBeCloseTo(composerAt356, 0));
   } finally {
     await mouse("mouseReleased", 0);
   }
   await page.viewport(1050, 900);
   await vi.waitFor(() => {
-    expect(profilePane().getBoundingClientRect().width).toBeLessThan(336);
+    expect(profilePane().getBoundingClientRect().width).toBeLessThan(356);
     expect(chatPane().getBoundingClientRect().width).toBeGreaterThanOrEqual(420);
     assertAligned();
     assertTitleAtStart();
@@ -2237,7 +2237,7 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   await expect.element(effort.getByText("High", { exact: true })).toBeVisible();
   await expect.element(access.getByText("Full access", { exact: true })).toBeVisible();
   await page.viewport(1600, 900);
-  await expect.element(resize).toHaveAttribute("aria-valuenow", "336");
+  await expect.element(resize).toHaveAttribute("aria-valuenow", "356");
   await effort.click();
   await page.getByRole("menuitemradio", { name: /Low/ }).click();
   await expect.element(effort).toHaveAttribute("aria-label", "Reasoning: Low");

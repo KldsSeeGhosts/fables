@@ -10,12 +10,13 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 const state = vi.hoisted(() => ({
   captains: null as unknown,
   connection: "connected" as "connected" | "offline",
-  lineageThreadIds: [] as string[],
+  readOnly: false,
+  transcript: [] as Array<{ item: { id: string; type: string; text: string; streaming: boolean } }>,
 }));
 
 vi.mock(import("./useCaptain"), async (importOriginal) => ({
@@ -32,6 +33,10 @@ vi.mock(import("./useCaptain"), async (importOriginal) => ({
 vi.mock(import("../../state/environments"), async (importOriginal) => ({
   ...(await importOriginal()),
   useEnvironment: (() => ({ connection: { phase: state.connection } })) as never,
+}));
+vi.mock(import("../../state/entities"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useTimelineVisibleTurnItems: (ref) => (ref === null ? [] : state.transcript) as never,
 }));
 vi.mock(import("../../state/session"), async (importOriginal) => {
   const actual = await importOriginal();
@@ -69,17 +74,25 @@ vi.mock(import("../../state/query"), async (importOriginal) => {
     }) as never,
   };
 });
-// Lineage has its own suite; here it only has to be scoped to the viewed conversation.
-vi.mock(import("../chat/ThreadRelationshipsControl"), async (importOriginal) => {
-  const { createElement } = await import("react");
+// Product data is mocked at the environment boundary. The Profile renders its real rows.
+vi.mock(import("./CaptainBriefPanel"), async (importOriginal) => {
+  const actual = await importOriginal();
   return {
-    ...(await importOriginal()),
-    ThreadRelationshipsPanel: (({ threadId }: { threadId: string }) => {
-      state.lineageThreadIds.push(threadId);
-      return createElement("section", { "aria-label": "Lineage" }, threadId);
-    }) as never,
+    ...actual,
+    useCaptainProfile: (input) => {
+      const profile = actual.useCaptainProfile(input);
+      return { ...profile, canUpdate: !state.readOnly };
+    },
   };
 });
+vi.mock(import("../chat/ThreadDetailsMachineLoad"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useMachineLoad: () => ({
+    connected: state.connection === "connected",
+    pressure: undefined,
+    snapshot: null,
+  }),
+}));
 vi.mock(import("./CaptainTasksDrawer"), async () => {
   const { createElement } = await import("react");
   return {
@@ -93,7 +106,10 @@ vi.mock(import("./CaptainTasksDrawer"), async () => {
 });
 
 import { render } from "../../../test/render";
-import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { appAtomRegistry, AppAtomRegistryProvider } from "../../rpc/atomRegistry";
+import { publishThreadChatBridge } from "../../layout/threadSurfaceBridge";
+import { useRightPanelStore } from "../../rightPanelStore";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { duetSidebarViewAtom } from "./captainBriefTab";
 import { DuetSidebar } from "./DuetSidebar";
 
@@ -130,48 +146,104 @@ function snapshot(...captains: Captain[]) {
 function setup(threadId: ThreadId, captains: Captain[] = [duet, chorus]) {
   const threadRef: ScopedThreadRef = { environmentId, threadId };
   state.captains = snapshot(...captains);
-  state.lineageThreadIds = [];
   appAtomRegistry.set(duetSidebarViewAtom(threadRef), "profile");
   return {
     threadRef,
     [Symbol.dispose]: () => {
       state.captains = null;
       state.connection = "connected";
+      state.readOnly = false;
+      state.transcript = [];
     },
   };
 }
 
-it("opens on the current Duet's profile with documents, schedules and its lineage", async () => {
+it("changes tabs with the keyboard, mounts only the active cards, and opens a document", async () => {
   using fixture = setup(duet.primaryThreadId);
   await using _screen = await render(
-    <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />,
+    <AppAtomRegistryProvider>
+      <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
+    </AppAtomRegistryProvider>,
   );
   const profile = page.getByRole("region", { name: "Duet profile" });
   await expect.element(profile.getByRole("heading", { name: "Maria" })).toBeVisible();
   await expect.element(profile.getByText("Coordinator")).toBeVisible();
-  await expect.element(profile.getByText("2 memories")).toBeVisible();
-  for (const name of ["Tasks", "Instructions", "Notes", "Memories", "Digest"]) {
-    await expect
-      .element(profile.getByRole("button", { name: new RegExp(`^${name}`) }))
-      .toBeVisible();
-  }
-  await expect
-    .element(profile.getByText("Nothing scheduled for this conversation.", { exact: false }))
-    .toBeVisible();
   await expect.element(profile.getByRole("region", { name: "Lineage" })).toBeVisible();
-  expect(new Set(state.lineageThreadIds)).toEqual(new Set([duet.primaryThreadId]));
+  await expect
+    .element(profile.getByText("Nothing scheduled. Ask Maria", { exact: false }))
+    .toBeVisible();
+  await expect.element(profile.getByRole("region", { name: "Documents" })).not.toBeInTheDocument();
+
+  const details = profile.getByRole("tab", { name: "Details" });
+  await details.click();
+  await userEvent.keyboard("{ArrowRight}");
+  const library = profile.getByRole("tab", { name: "Library" });
+  await expect.element(library).toHaveAttribute("aria-selected", "true");
+  await expect.element(library).toHaveFocus();
+  await expect.element(profile.getByText("2 memories")).toBeVisible();
+  await expect.element(profile.getByText("Files Maria shares appear here.")).toBeVisible();
+  await expect.element(profile.getByRole("region", { name: "Lineage" })).not.toBeInTheDocument();
+
+  await userEvent.keyboard("{End}");
+  const computer = profile.getByRole("tab", { name: "Computer" });
+  await expect.element(computer).toHaveAttribute("aria-selected", "true");
+  await expect.element(profile.getByRole("region", { name: "Machine" })).toBeVisible();
+  await expect.element(profile.getByRole("region", { name: "Documents" })).not.toBeInTheDocument();
+  await userEvent.keyboard("{Home}");
+  await expect.element(details).toHaveAttribute("aria-selected", "true");
+  await library.click();
   await profile.getByRole("button", { name: /^Notes/ }).click();
   await expect.element(page.getByRole("dialog", { name: "Edit Duet" })).toBeVisible();
+});
+
+it("opens a shared workspace image from the Library", async () => {
+  using fixture = setup(duet.primaryThreadId);
+  const key = scopedThreadKey(fixture.threadRef);
+  const detach = publishThreadChatBridge(fixture.threadRef, {
+    workspaceMutationId: null,
+    sendReady: false,
+    sendAnnotation: () => {},
+    addTerminalContext: () => {},
+    terminalLaunchContext: null,
+  });
+  using _panel = {
+    [Symbol.dispose]: () => {
+      detach();
+      useRightPanelStore.getState().closeSurface(fixture.threadRef, "file:artifacts/chart.png");
+    },
+  };
+  state.transcript = [
+    {
+      item: {
+        id: "shared-artifact",
+        type: "assistant_message",
+        text: "![Chart](artifacts/chart.png)",
+        streaming: false,
+      },
+    },
+  ];
+  await using _screen = await render(
+    <AppAtomRegistryProvider>
+      <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
+    </AppAtomRegistryProvider>,
+  );
+  await page.getByRole("tab", { name: "Library" }).click();
+  await page.getByRole("button", { name: "Open chart.png" }).click();
+  expect(useRightPanelStore.getState().byThreadKey[key]?.activeSurfaceId).toBe(
+    "file:artifacts/chart.png",
+  );
 });
 
 it("navigates to Tasks inside the sidebar and back to the profile", async () => {
   using fixture = setup(duet.primaryThreadId);
   await using _screen = await render(
-    <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />,
+    <AppAtomRegistryProvider>
+      <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
+    </AppAtomRegistryProvider>,
   );
   await page
     .getByRole("region", { name: "Duet profile" })
-    .getByRole("button", { name: /^Tasks/ })
+    .getByRole("button", { name: /^All tasks/ })
     .click();
   await expect.element(page.getByRole("region", { name: "Tasks drawer" })).toBeVisible();
   await expect.element(page.getByRole("region", { name: "Duet profile" })).not.toBeInTheDocument();
@@ -182,45 +254,95 @@ it("navigates to Tasks inside the sidebar and back to the profile", async () => 
 it("names a Chorus as a Chorus", async () => {
   using fixture = setup(chorus.primaryThreadId);
   await using _screen = await render(
-    <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />,
+    <AppAtomRegistryProvider>
+      <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
+    </AppAtomRegistryProvider>,
   );
   const profile = page.getByRole("region", { name: "Chorus profile" });
-  await expect.element(profile.getByRole("heading", { name: "Fleet" })).toBeVisible();
-  await expect.element(profile.getByRole("button", { name: "Customize Chorus" })).toBeVisible();
+  await expect.element(profile.getByRole("heading", { name: "Fleet", level: 2 })).toBeVisible();
+  await expect.element(profile.getByRole("region", { name: "Fleet" })).toBeVisible();
+  await expect.element(profile.getByRole("region", { name: "Lineage" })).toBeVisible();
   await expect.element(page.getByRole("region", { name: "Duet profile" })).not.toBeInTheDocument();
 });
 
-it("scopes the earlier conversation Profile to its own lineage", async () => {
+it("shows the current Duet link in an earlier conversation", async () => {
   const earlier = duet.earlierThreadIds[0]!;
   using fixture = setup(earlier);
   await using _screen = await render(
-    <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />,
+    <AppAtomRegistryProvider>
+      <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
+    </AppAtomRegistryProvider>,
   );
   const profile = page.getByRole("region", { name: "Duet profile" });
   await expect.element(profile.getByRole("heading", { name: "Maria" })).toBeVisible();
   await expect.element(profile.getByText("Earlier conversation", { exact: true })).toBeVisible();
-  expect(new Set(state.lineageThreadIds)).toEqual(new Set([earlier]));
+  await expect
+    .element(profile.getByRole("button", { name: /^Maria/ }))
+    .not.toHaveAttribute("aria-current");
 });
 
 it("keeps the last known profile offline without writes or live counts", async () => {
   using fixture = setup(duet.primaryThreadId);
   state.connection = "offline";
   await using _screen = await render(
-    <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />,
+    <AppAtomRegistryProvider>
+      <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
+    </AppAtomRegistryProvider>,
   );
   const profile = page.getByRole("region", { name: "Duet profile" });
   await expect.element(profile.getByRole("heading", { name: "Maria" })).toBeVisible();
-  await expect.element(profile.getByText("Offline", { exact: true })).toBeVisible();
+  await expect
+    .element(profile.getByText("Offline · last known information", { exact: true }))
+    .toBeVisible();
   await expect.element(profile.getByRole("button", { name: "Customize Duet" })).toBeDisabled();
-  await expect.element(profile.getByRole("button", { name: /^Notes/ })).toBeDisabled();
   await expect.element(profile.getByText("Scheduled tasks are unavailable.")).toBeVisible();
+  await profile.getByRole("tab", { name: "Library" }).click();
+  await expect.element(profile.getByRole("button", { name: /^Notes/ })).toBeDisabled();
   await expect.element(profile.getByText("2 memories")).not.toBeInTheDocument();
+  await profile.getByRole("tab", { name: "Computer" }).click();
+  await expect.element(profile.getByText(/Live load is unavailable/)).toBeVisible();
+});
+
+it("focuses the role when opened from the portrait", async () => {
+  using fixture = setup(duet.primaryThreadId);
+  await using _screen = await render(
+    <AppAtomRegistryProvider>
+      <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
+    </AppAtomRegistryProvider>,
+  );
+  await page.getByRole("button", { name: "Coordinator" }).click();
+  await expect
+    .element(
+      page.getByRole("dialog", { name: "Edit Duet" }).getByRole("textbox", { name: /^Role/ }),
+    )
+    .toHaveFocus();
+});
+
+it("shows the role as text and hides Customize with read-only access", async () => {
+  using fixture = setup(duet.primaryThreadId);
+  state.readOnly = true;
+  await using _screen = await render(
+    <AppAtomRegistryProvider>
+      <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
+    </AppAtomRegistryProvider>,
+  );
+  const profile = page.getByRole("region", { name: "Duet profile" });
+  await expect.element(profile.getByText("Coordinator")).toBeVisible();
+  await expect
+    .element(profile.getByRole("button", { name: "Coordinator" }))
+    .not.toBeInTheDocument();
+  await expect
+    .element(profile.getByRole("button", { name: "Customize Duet" }))
+    .not.toBeInTheDocument();
 });
 
 it("explains a conversation that has no Duet", async () => {
   using fixture = setup(ThreadId.make("captain:gone:0"));
   await using _screen = await render(
-    <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />,
+    <AppAtomRegistryProvider>
+      <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
+    </AppAtomRegistryProvider>,
   );
   await expect.element(page.getByText("This conversation has no Duet profile.")).toBeVisible();
+  expect(document.querySelector("[data-duet-profile]")).toBeNull();
 });

@@ -13,7 +13,7 @@ import {
 } from "@t3tools/contracts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { useGT, useMessages, T } from "gt-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import { useDuetShell } from "../../hooks/useDuetShell";
 import { resolveProjectDefaultProviderModelSelection } from "../../providerInstances";
@@ -91,6 +91,7 @@ export function CaptainEditorDialog({
   const templates = duetStarterTemplates(useMessages());
   const isDuet = useDuetShell();
   const fieldId = useId();
+  const roleInputRef = useRef<HTMLInputElement>(null);
   const [environmentId, setEnvironmentId] = useState(destination.id);
   const [captainId] = useState(() => CaptainId.make(randomUUID()));
   const kind: CaptainKind = captain?.kind ?? "duet";
@@ -210,7 +211,10 @@ export function CaptainEditorDialog({
         if (!open && !saving) onClose();
       }}
     >
-      <DialogPopup className="sm:max-w-lg">
+      <DialogPopup
+        className="sm:max-w-lg"
+        initialFocus={initialFocus === "role" ? roleInputRef : undefined}
+      >
         <div className="flex min-h-0 flex-col">
           <DialogHeader>
             <DialogTitle>
@@ -379,6 +383,7 @@ export function CaptainEditorDialog({
                       </span>
                     </label>
                     <Input
+                      ref={roleInputRef}
                       id={`${fieldId}-role`}
                       maxLength={120}
                       placeholder={gt("e.g. Release manager")}
@@ -551,7 +556,7 @@ export function CaptainEditorDialog({
                         <Input
                           id={`${fieldId}-name`}
                           required
-                          autoFocus
+                          autoFocus={initialFocus !== "role"}
                           maxLength={80}
                           placeholder={gt("e.g. Atlas")}
                           value={name}
@@ -567,6 +572,7 @@ export function CaptainEditorDialog({
                           </span>
                         </label>
                         <Input
+                          ref={roleInputRef}
                           id={`${fieldId}-role`}
                           maxLength={120}
                           placeholder={gt("e.g. Release manager")}
@@ -791,7 +797,9 @@ function CaptainMemorySection({
         <CaptainDocuments
           details={{ captain, documents: details.data.documents }}
           environmentId={environmentId}
-          initialEditing={initialFocus === "memories" ? undefined : initialFocus}
+          initialEditing={
+            initialFocus === "memories" || initialFocus === "role" ? undefined : initialFocus
+          }
         />
       </section>
       <section

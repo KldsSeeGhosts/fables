@@ -2,6 +2,11 @@
    tinted channel accents. Values here belong only to this theme; shared shell
    geometry stays in index.css. */
 html:root[data-theme-id="ksg-salon"] {
+  --duet-card: #f6f6f6;
+  --duet-card-hover: #efefef;
+  --duet-user-bubble: var(--primary);
+  --duet-user-bubble-foreground: #ffffff;
+  --duet-track: #ececec;
   --duet-hairline: #ebebeb;
   --duet-row-active: #ededed;
   --duet-sidebar-border: #f1f1f1;
@@ -16,8 +21,8 @@ html:root[data-theme-id="ksg-salon"] {
   --duet-quiet-pill-foreground: #555555;
   --duet-quiet-pill-hover-fill: #f5f5f5;
   --duet-quiet-pill-hover-foreground: #242424;
-  --duet-working-text: #b85a3c;
-  --duet-needs-input-text: #8f6a26;
+  --duet-working-text: #a9502f;
+  --duet-needs-input-text: #86621f;
   --radius: 0.625rem;
   --radius-pane: 0px;
   --surface-grain: none;
@@ -42,6 +47,11 @@ html:root[data-theme-id="ksg-salon"] {
   --duet-overview-fill: #fafafa;
 
   @variant dark {
+    --duet-card: #222222;
+    --duet-card-hover: #282828;
+    --duet-user-bubble: var(--primary);
+    --duet-user-bubble-foreground: #141413;
+    --duet-track: #2e2e2e;
     --duet-hairline: #262626;
     --duet-row-active: #2b2b2b;
     --duet-assistant-bubble: #252525;
@@ -61,6 +71,28 @@ html:root[data-theme-id="ksg-salon"] {
     --duet-details-popover-muted: #959595;
     --duet-composer-fill: #282828;
     --duet-overview-fill: #242424;
+  }
+
+  .duet-bubble-text {
+    font-size: 0.9375rem;
+    line-height: 1.375rem;
+  }
+
+  [data-duet-profile] {
+    --muted-foreground: #6b6b6b;
+    --contrast-muted-foreground: color-mix(
+      in oklab,
+      color-mix(
+        in oklab,
+        var(--muted-foreground) var(--appearance-contrast-base),
+        var(--background)
+      ),
+      var(--appearance-contrast-target) var(--appearance-contrast-boost)
+    );
+
+    @variant dark {
+      --muted-foreground: var(--duet-details-popover-muted);
+    }
   }
 
   [data-pane-cut],

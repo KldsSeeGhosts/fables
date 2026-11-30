@@ -20,13 +20,7 @@ const toneOf = (level: HostPressureLevel | undefined): UsageTone =>
 
 const percent = (fraction: number) => Math.round(Math.max(0, Math.min(1, fraction)) * 100);
 
-/** CPU, memory and disk on the machine the thread runs on, colored by whether work there stalls. */
-export function ThreadDetailsMachineLoad({
-  environmentId,
-}: {
-  readonly environmentId: EnvironmentId;
-}) {
-  const gt = useGT();
+export function useMachineLoad(environmentId: EnvironmentId) {
   const result = useAtomValue(serverEnvironment.liveHostResources({ environmentId, input: {} }));
   const pressure = useServerConfigs().get(environmentId)?.hostPressure;
   const connected = useAtomValue(
@@ -38,8 +32,18 @@ export function ThreadDetailsMachineLoad({
   const sample = result._tag === "Success" ? result.value : null;
   const [staleSample, setStaleSample] = useState<typeof sample>(null);
   if (!connected && sample !== null && sample !== staleSample) setStaleSample(sample);
-  if (!connected || sample === null || sample === staleSample) return null;
-  const snapshot = sample;
+  return { snapshot: connected && sample !== staleSample ? sample : null, pressure, connected };
+}
+
+/** CPU, memory and disk on the machine the thread runs on, colored by whether work there stalls. */
+export function ThreadDetailsMachineLoad({
+  environmentId,
+}: {
+  readonly environmentId: EnvironmentId;
+}) {
+  const gt = useGT();
+  const { snapshot, pressure } = useMachineLoad(environmentId);
+  if (snapshot === null) return null;
   const usedMemory = snapshot.totalMemoryBytes - snapshot.availableMemoryBytes;
   const diskFree = snapshot.diskFreeBytes ?? null;
   const diskTotal = snapshot.diskTotalBytes ?? null;

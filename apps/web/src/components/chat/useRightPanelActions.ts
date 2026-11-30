@@ -404,9 +404,10 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
 
   const toggleSidePane = () => {
     if (activeThreadRef === null) return;
-    // Reopening lands on the profile, not on whichever detail view was last left open.
-    if (isCaptainThreadId(activeThreadRef.threadId))
-      appAtomRegistry.set(duetSidebarViewAtom(activeThreadRef), "profile");
+    if (isCaptainThreadId(activeThreadRef.threadId)) {
+      const view = duetSidebarViewAtom(activeThreadRef);
+      if (appAtomRegistry.get(view) === "tasks") appAtomRegistry.set(view, "profile");
+    }
     toggleThreadSidePane(activeThreadRef, openSidePaneDefaultStable);
   };
   const toggleSidePaneStable = useStableCallback(toggleSidePane);

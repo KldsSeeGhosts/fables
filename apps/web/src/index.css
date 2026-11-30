@@ -96,7 +96,18 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   }
 }
 
+.duet-bubble-text {
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+}
+
 :root {
+  --duet-card: color-mix(in srgb, var(--foreground) 4%, var(--background));
+  --duet-card-hover: color-mix(in srgb, var(--foreground) 7%, var(--background));
+  --duet-user-bubble: var(--primary);
+  --duet-user-bubble-foreground: var(--primary-foreground);
+  --duet-track: color-mix(in srgb, var(--foreground) 8%, var(--background));
+
   --app-scrollbar-width: 6px;
   --appearance-contrast-base: 100%;
   --appearance-contrast-boost: 0%;

@@ -119,6 +119,20 @@ describe("extractDuetDocumentCards", () => {
     expect(extracted.documents).toEqual([]);
   });
 
+  it("finds workspace file and image links for the Library without changing timeline cards", () => {
+    const markdown =
+      "[Report](artifacts/report.pdf)\n\n![Chart](artifacts/chart.png)\n\n[Site](https://example.org/report.pdf)";
+    expect(extractDuetDocumentCards(markdown).documents).toEqual([]);
+    expect(
+      extractDuetDocumentCards(markdown, { includeWorkspaceFiles: true }).documents.map(
+        ({ title, href }) => [title, href],
+      ),
+    ).toEqual([
+      ["report.pdf", "artifacts/report.pdf"],
+      ["chart.png", "artifacts/chart.png"],
+    ]);
+  });
+
   it("leaves fenced code byte for byte, even with blank lines inside", () => {
     const markdown =
       "Example:\n\n```text\n\nnotes.md\n\nDIGEST.md\n\n```\n\n[Report](docs/report.md)";

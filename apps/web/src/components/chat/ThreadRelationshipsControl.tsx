@@ -5,6 +5,15 @@ import { useAtomValue } from "@effect/atom-react";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { ThreadHoverCardPopup } from "../ThreadHoverCard";
+import { CaptainAvatar } from "../captains/CaptainAvatar";
+import {
+  DuetProfileCard,
+  DuetProfileRow,
+  DuetProfileSection,
+  DuetProfileStatusLine,
+  DuetProfileTile,
+  type DuetProfileStatus,
+} from "../captains/DuetProfileCards";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { SubagentTooltipContent } from "./SubagentTooltipContent";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
@@ -57,6 +66,7 @@ import {
   isProviderNativeSubagentThread,
   NodeId,
   type EnvironmentId,
+  type Captain,
   type OrchestrationV2DelegatedFrom,
   type OrchestrationV2RemoteTaskChild,
   type OrchestrationV2Subagent,
@@ -75,6 +85,7 @@ import {
   CornerLeftUpIcon,
   GitForkIcon,
   HistoryIcon,
+  ListChecksIcon,
   MessageSquareDashedIcon,
   MessagesSquareIcon,
   PlusIcon,
@@ -854,11 +865,13 @@ function useThreadLineage(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly presentation?: "profile";
+  readonly profileCaptain?: Captain;
 }) {
   const gt = useGT();
   const m = useMessages();
   const ref = scopeThreadRef(props.environmentId, props.threadId);
-  const captain = useCaptain(ref);
+  const currentCaptain = useCaptain(ref);
+  const captain = props.profileCaptain ?? currentCaptain;
   const scratchRows = useCaptainScratchLineage(ref);
   const nowMs = Date.parse(`${useNowMinute(captain !== undefined)}Z`);
   const projection = useQuietThreadProjection(ref)?.projection ?? null;
@@ -1292,6 +1305,7 @@ function useThreadLineage(props: {
     currentProject,
     groups,
     duetSoloSections,
+    profileSolos: [...duetNeedsYouRows, ...duetWorkingRows, ...duetFinishedRows],
     soloMetaByRowKey,
     scratchRows,
     duetId: captain?.id,
@@ -1915,5 +1929,191 @@ export function ThreadRelationshipsPanel(props: {
         </ThreadDetailsSection>
       ) : null}
     </TooltipProvider>
+  );
+}
+
+export function DuetProfileLineage(props: {
+  environmentId: EnvironmentId;
+  threadId: ThreadId;
+  captain: Captain;
+  isCurrent: boolean;
+  status: DuetProfileStatus;
+  statusLabel: string;
+  unavailable: boolean;
+  onOpenTasks: () => void;
+}) {
+  const gt = useGT();
+  const navigate = useNavigate();
+  const lineage = useThreadLineage({
+    environmentId: props.environmentId,
+    threadId: props.threadId,
+    presentation: "profile",
+    profileCaptain: props.captain,
+  });
+  const { profileSolos, soloMetaByRowKey } = lineage;
+  const running = profileSolos.filter(
+    (row) => soloMetaByRowKey.get(lineageRowKey(row))?.status === "working",
+  ).length;
+  return (
+    <DuetProfileSection
+      title={gt("Lineage")}
+      detail={
+        running > 0 ? gt("{count} running", { count: running, $context: "running Solos" }) : null
+      }
+    >
+      <DuetProfileCard>
+        <DuetProfileRow
+          icon={
+            <CaptainAvatar
+              avatar={props.captain.avatar}
+              kind={props.captain.kind}
+              size="picker"
+              className="size-[22px]"
+            />
+          }
+          title={props.captain.name}
+          detail={
+            <DuetProfileStatusLine status={props.status}>{props.statusLabel}</DuetProfileStatusLine>
+          }
+          className="m-1 w-[calc(100%-0.5rem)] rounded-xl bg-(--duet-row-active,var(--duet-card-hover))"
+          current={props.isCurrent}
+          disabled={props.unavailable}
+          onClick={() => {
+            if (props.isCurrent) return;
+            void navigate({
+              to: "/$environmentId/$threadId",
+              params: buildThreadRouteParams(
+                scopeThreadRef(props.environmentId, props.captain.primaryThreadId),
+              ),
+            });
+          }}
+        />
+        <p className="px-4 pt-1.5 pb-0.5 text-meta text-muted-foreground">
+          {profileSolos.length > 0 ? gt("Solos") : gt("No Solos yet")}
+        </p>
+        {profileSolos.slice(0, 5).map((row) => {
+          const key = lineageRowKey(row);
+          const status = soloMetaByRowKey.get(key)?.status;
+          const remote = "remote" in row ? row.remote : undefined;
+          const thread =
+            "threadId" in row ? lineage.graph.nodes.get(row.threadId)?.thread : undefined;
+          const agent = "threadId" in row ? lineage.subagentsByThreadId.get(row.threadId) : remote;
+          const title =
+            "threadId" in row
+              ? (lineage.resolvedThreadTitles[row.threadId] ??
+                thread?.title ??
+                agent?.title ??
+                row.threadId)
+              : (row.remote.remoteChild.title ??
+                row.remote.title ??
+                row.remote.remoteChild.threadId);
+          const selection = thread?.modelSelection ?? agent?.modelSelection;
+          const providers =
+            remote === undefined
+              ? lineage.providers
+              : lineage.providersByEnvironment.get(remote.remoteChild.environmentId);
+          const provider = providers?.find(
+            ({ instanceId }) =>
+              instanceId ===
+              (selection?.instanceId ?? agent?.providerInstanceId ?? thread?.providerInstanceId),
+          );
+          return (
+            <DuetProfileSolo
+              key={key}
+              panelRef={lineage.ref}
+              remote={remote}
+              title={title}
+              driver={provider?.driver ?? agent?.driver}
+              provider={provider}
+              status={status}
+              unavailable={props.unavailable}
+              onOpen={() => {
+                if ("threadId" in row) lineage.openThread(row.threadId);
+              }}
+            />
+          );
+        })}
+        <DuetProfileRow
+          title={<span className="text-meta text-muted-foreground">{gt("All tasks")}</span>}
+          icon={<ListChecksIcon aria-hidden className="size-3.5" />}
+          detail={profileSolos.length}
+          className="min-h-10"
+          disabled={props.unavailable}
+          onClick={props.onOpenTasks}
+        />
+      </DuetProfileCard>
+    </DuetProfileSection>
+  );
+}
+
+function DuetProfileSolo({
+  panelRef,
+  remote,
+  title,
+  driver,
+  provider,
+  status,
+  unavailable,
+  onOpen,
+}: {
+  panelRef: ScopedThreadRef;
+  remote: RemoteSubagent | undefined;
+  title: string;
+  driver: OrchestrationV2Subagent["driver"] | undefined;
+  provider: ServerProvider | undefined;
+  status: CaptainTaskStatus | undefined;
+  unavailable: boolean;
+  onOpen: () => void;
+}) {
+  const gt = useGT();
+  const machine = useEnvironment(remote?.remoteChild.environmentId ?? null);
+  const linked = useLinkedThreadOpener(
+    panelRef,
+    remote && {
+      environmentId: remote.remoteChild.environmentId,
+      threadId: remote.remoteChild.threadId,
+      label: machine?.label ?? remote.remoteChild.environmentId,
+    },
+    title,
+  );
+  const variant =
+    remote && machine?.connection.phase !== "connected"
+      ? "offline"
+      : status === "needs-input"
+        ? "input"
+        : status === "working" || status === "failed" || status === "stopped"
+          ? status
+          : "done";
+  const label = {
+    offline: gt("Offline", { $context: "Solo row status" }),
+    input: gt("Needs you", { $context: "Solo row status" }),
+    working: gt("Working", { $context: "Solo row status" }),
+    failed: gt("Failed", { $context: "Solo row status" }),
+    stopped: gt("Stopped", { $context: "Solo row status" }),
+    done: gt("Done", { $context: "Solo row status" }),
+  }[variant];
+  return (
+    <DuetProfileRow
+      separator={false}
+      ariaLabel={gt("{title}, {status}. Open Solo", { title, status: label })}
+      title={title}
+      icon={
+        <DuetProfileTile size="small">
+          {driver ? (
+            <ProviderInstanceIcon
+              driverKind={driver}
+              displayName={provider?.displayName ?? driver}
+              size="compact"
+              acpRegistryIconUrl={provider?.iconUrl}
+            />
+          ) : (
+            <BotIcon className="size-3.5" />
+          )}
+        </DuetProfileTile>
+      }
+      detail={<DuetProfileStatusLine status={variant}>{label}</DuetProfileStatusLine>}
+      disabled={unavailable || (remote !== undefined && linked === null)}
+      onClick={remote === undefined ? onOpen : () => linked?.open("alternate")}
+    />
   );
 }

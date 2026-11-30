@@ -9,6 +9,8 @@ import type { ComposerImageAttachment } from "../composerDraftStore";
 import type { TerminalContextSelection } from "../lib/terminalContext";
 
 export interface ThreadChatBridge {
+  readonly openWorkspaceBranch?: () => void;
+  readonly openMachinePicker?: () => void;
   readonly workspaceMutationId: string | null;
   /** The chat can send now (not loading, connecting or mid-send). */
   readonly sendReady: boolean;

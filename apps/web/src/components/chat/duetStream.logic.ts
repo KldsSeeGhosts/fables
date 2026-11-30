@@ -193,11 +193,15 @@ function documentReference(
   source: string,
   href: string | null,
   key: string,
+  includeWorkspaceFiles = false,
 ): DuetDocumentReference | null {
   const title = fileNameOf(source).trim();
   const captainName = captainDocumentName(title);
   const extension = title.includes(".") ? (title.split(".").pop()?.toLowerCase() ?? "") : "";
-  if (captainName === null && extension !== "md" && extension !== "html") return null;
+  const workspaceFile = includeWorkspaceFiles && /^[a-z0-9]{1,12}$/.test(extension);
+  if (captainName === null && extension !== "md" && extension !== "html" && !workspaceFile) {
+    return null;
+  }
   return {
     key,
     title,
@@ -215,16 +219,25 @@ const FENCE_LINE = /^[ \t]{0,3}(?:```|~~~)/gm;
 function parseStandaloneDocumentParagraph(
   paragraph: string,
   key: string,
+  includeWorkspaceFiles: boolean,
 ): DuetDocumentReference | null {
   const trimmed = paragraph.trim();
+  const linkText = includeWorkspaceFiles && trimmed.startsWith("![") ? trimmed.slice(1) : trimmed;
   const link = /^\[([^\]\n]+)\]\((?:<([^<>\n]+)>|([^\s)\n]+))(?:\s+["'][^"'\n]*["'])?\)$/.exec(
-    trimmed,
+    linkText,
   );
   if (link) {
     const label = link[1]!;
     const href = link[2] ?? link[3] ?? null;
     if (href !== null && hasUrlScheme(href)) return null;
-    return documentReference(label, href, key) ?? documentReference(href ?? "", href, key);
+    if (includeWorkspaceFiles && href !== null) {
+      const scheme = /^[a-z][a-z0-9+.-]*:/i.exec(href)?.[0].toLowerCase();
+      if (scheme && scheme !== "file:" && !/^[a-z]:[\\/]/i.test(href)) return null;
+    }
+    return (
+      documentReference(label, href, key) ??
+      documentReference(href ?? "", href, key, includeWorkspaceFiles)
+    );
   }
   if (!hasUrlScheme(trimmed) && /^[^\s[\]()]+\.(?:md|html)$/i.test(trimmed)) {
     return documentReference(trimmed, trimmed, key);
@@ -237,7 +250,10 @@ function parseStandaloneDocumentParagraph(
  * Standalone document paragraphs become cards in the channel stream. The paragraphs are removed
  * from the markdown so a card does not repeat its own one-line link.
  */
-export function extractDuetDocumentCards(markdown: string): {
+export function extractDuetDocumentCards(
+  markdown: string,
+  { includeWorkspaceFiles = false }: { includeWorkspaceFiles?: boolean } = {},
+): {
   readonly text: string;
   readonly documents: ReadonlyArray<DuetDocumentReference>;
 } {
@@ -258,7 +274,11 @@ export function extractDuetDocumentCards(markdown: string): {
       kept.push(piece);
       continue;
     }
-    const reference = parseStandaloneDocumentParagraph(piece, `document-${documents.length}`);
+    const reference = parseStandaloneDocumentParagraph(
+      piece,
+      `document-${documents.length}`,
+      includeWorkspaceFiles,
+    );
     if (reference === null) {
       kept.push(piece);
     } else {

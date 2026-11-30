@@ -2320,6 +2320,12 @@ export default function ChatView(props: ChatViewProps) {
       embedded,
       visibility: detailsVisibility,
     });
+  const openProfileWorkspaceBranch = useStableCallback(() => {
+    threadDetailsPanelRef.current?.openBranch("popover");
+  });
+  const openProfileMachinePicker = useStableCallback(() => {
+    composerRef.current?.openControl("composer.host");
+  });
   const openWorkspaceDetailsStable = useStableCallback(() => {
     threadDetailsPanelRef.current?.openBranch(threadPanelPresentation);
   });
@@ -3669,6 +3675,8 @@ export default function ChatView(props: ChatViewProps) {
   useEffect(() => {
     if (!activeThreadRef) return;
     return publishThreadChatBridge(activeThreadRef, {
+      openWorkspaceBranch: openProfileWorkspaceBranch,
+      openMachinePicker: openProfileMachinePicker,
       workspaceMutationId: workspaceRevision.revision,
       sendReady: chatSendReady,
       sendAnnotation: (annotation, image) => {
@@ -3682,6 +3690,8 @@ export default function ChatView(props: ChatViewProps) {
     activeThreadRef,
     addTerminalContextToDraftStable,
     chatSendReady,
+    openProfileWorkspaceBranch,
+    openProfileMachinePicker,
     workspaceRevision.revision,
     sendPreviewAnnotationStable,
   ]);
