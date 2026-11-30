@@ -73,7 +73,7 @@ describe("shortDuetRoster", () => {
 
   it("keeps the selected Duet in the roster whatever the layout", () => {
     const roster = shortDuetRoster(rows, 2, `${home}:captain:c:1`);
-    expect(roster.rows.map(({ captain }) => captain.id)).toEqual(["chorus", "a", "b", "c"]);
-    expect(roster.hidden).toBe(1);
+    expect(roster.rows.map(({ captain }) => captain.id)).toEqual(["chorus", "a", "c"]);
+    expect(roster.hidden).toBe(2);
   });
 });

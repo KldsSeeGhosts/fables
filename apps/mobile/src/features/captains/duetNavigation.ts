@@ -66,8 +66,7 @@ export function duetNeedsYouQueue(
 }
 
 /**
- * A short roster: active rows in their order up to `limit`, plus the selected Duet when it is
- * further down, so a fold or rotation never drops the open conversation from the list.
+ * Keep the selected Duet in the short roster when its normal position is past the limit.
  */
 export function shortDuetRoster<
   T extends {
@@ -82,11 +81,14 @@ export function shortDuetRoster<
   const active = rows.filter(({ captain }) => captain.archivedAt === null);
   const chorus = active.filter(({ captain }) => captain.kind === "chorus");
   const duets = active.filter(({ captain }) => captain.kind !== "chorus");
-  const shown = [...chorus, ...duets.slice(0, limit)];
-  const selected = active.find(
+  const shown = duets.slice(0, limit);
+  const selected = duets.find(
     ({ environment, captain }) =>
       scopedThreadKey(environment.environmentId, captain.primaryThreadId) === selectedThreadKey,
   );
-  if (selected !== undefined && !shown.includes(selected)) shown.push(selected);
-  return { rows: shown, hidden: rows.length - shown.length };
+  if (shown.length > 0 && selected !== undefined && !shown.includes(selected)) {
+    shown[shown.length - 1] = selected;
+  }
+  const visible = [...chorus, ...shown];
+  return { rows: visible, hidden: rows.length - visible.length };
 }
