@@ -49,7 +49,7 @@ export function DuetThreadsHeader(props: {
     }
   };
   return (
-    <View className="mt-2 min-h-11 flex-row items-center px-4">
+    <View className="mt-2 min-h-[44px] flex-row items-center px-4">
       {filter === null ? (
         <Text className="font-t3-medium text-sm" style={{ color: tokens.cardMuted }}>
           {gt("Threads", { $context: "screen title, list of chat threads" })}
@@ -98,7 +98,7 @@ export function DuetThreadsHeader(props: {
             accessibilityRole="button"
             accessibilityLabel={gt("Filter threads")}
             accessibilityState={{ selected: filtered }}
-            className="min-h-11 flex-row items-center gap-1.5"
+            className="min-h-[44px] flex-row items-center gap-1.5"
           >
             <Text
               className="shrink font-t3-medium text-sm"

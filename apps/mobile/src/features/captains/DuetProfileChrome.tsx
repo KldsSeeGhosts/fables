@@ -138,8 +138,7 @@ export function DuetProfileRoundButton(props: {
       accessibilityRole="button"
       accessibilityLabel={props.label}
       onPress={props.onPress}
-      hitSlop={2}
-      className="size-[40px] items-center justify-center rounded-full"
+      className="size-[44px] items-center justify-center rounded-full"
       style={({ pressed }) => ({ backgroundColor: pressed ? tokens.cardHover : tokens.card })}
     >
       {props.content ?? <SymbolView name={props.icon} size={19} tintColor={tokens.foreground} />}

@@ -130,9 +130,24 @@ export function SubagentRow(props: {
   );
 }
 
-export function DuetSoloStatus(props: { readonly status: CaptainTaskStatus | "offline" }) {
+export function DuetSoloStatus(props: {
+  readonly status: CaptainTaskStatus | "offline";
+  readonly variant?: "text";
+  readonly workingLabel?: string | undefined;
+}) {
   const tokens = useDuetTokens();
   const { label, dot, text } = useDuetSoloStatus(props.status);
+  if (props.variant === "text") {
+    return (
+      <Text
+        className="shrink font-t3-medium"
+        numberOfLines={1}
+        style={{ fontSize: 12, color: text }}
+      >
+        {props.status === "working" ? (props.workingLabel ?? label) : label}
+      </Text>
+    );
+  }
   return (
     <View className="shrink-0 flex-row items-center gap-1.5">
       {props.status === "offline" ? (

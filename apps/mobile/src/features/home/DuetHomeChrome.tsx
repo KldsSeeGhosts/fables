@@ -181,7 +181,7 @@ export function DuetHomeChrome(props: {
             onBlur={() => workspace?.dispatch({ type: "expand", tab: "threads" })}
             value={props.query}
             onChangeText={props.onQueryChange}
-            className="min-h-11 flex-1 py-1"
+            className="min-h-[44px] flex-1 py-1"
           />
           <HomeRoundButton icon="xmark" label={gt("Close search")} onPress={closeSearch} />
         </View>
@@ -217,7 +217,7 @@ export function DuetHomeChrome(props: {
             accessibilityRole="button"
             accessibilityLabel={machineLabel}
             onPress={openMachines}
-            className="min-h-11 shrink-0 flex-row items-center gap-1.5 rounded-full px-2"
+            className="min-h-[44px] shrink-0 flex-row items-center gap-1.5 rounded-full px-2"
             style={({ pressed }) => ({ backgroundColor: pressed ? tokens.cardHover : tokens.card })}
           >
             <View
@@ -243,7 +243,7 @@ function HomeRoundButton(props: {
 }) {
   const tokens = useDuetTokens();
   const content = <SymbolView name={props.icon} size={20} tintColor={tokens.foreground} />;
-  const className = "size-11 items-center justify-center rounded-full";
+  const className = "size-[44px] items-center justify-center rounded-full";
   if (props.onPress === undefined) {
     return (
       <View className={className} style={{ backgroundColor: tokens.card }}>
@@ -280,9 +280,9 @@ function HomeAccount(props: { readonly expanded: boolean; readonly name?: string
     .join("")
     .toUpperCase();
   return (
-    <View className="min-h-11 min-w-11 flex-row items-center justify-center gap-1.5">
+    <View className="min-h-[44px] min-w-[44px] flex-row items-center justify-center gap-1.5">
       <View
-        className="size-11 items-center justify-center rounded-full"
+        className="size-[44px] items-center justify-center rounded-full"
         style={{ backgroundColor: tokens.card }}
       >
         {initials ? (
