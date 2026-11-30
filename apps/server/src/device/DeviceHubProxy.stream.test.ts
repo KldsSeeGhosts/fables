@@ -65,13 +65,24 @@ it.effect("preserves binary input and admission frames through the real socket p
           } as unknown as EnvironmentAuth.EnvironmentAuth["Service"]),
         ),
         Layer.provide(
-          Layer.succeed(DeviceService.DeviceService, {
+          Layer.mock(DeviceService.DeviceService, {
+            view: () => Effect.void,
             currentReadiness: () =>
               Effect.succeed({
                 hostId: LOCAL_DEVICE_HOST_ID,
                 hub: { origin: `http://127.0.0.1:${address.port}` },
+                nodePath: process.execPath,
+                devices: {
+                  list: Effect.die("Unexpected list"),
+                  boot: () => Effect.die("Unexpected boot"),
+                  attach: () => Effect.die("Unexpected attach"),
+                  shutdown: () => Effect.die("Unexpected shutdown"),
+                  screenshot: () => Effect.die("Unexpected screenshot"),
+                },
+                run: () => Effect.die("Unexpected command"),
+                helpers: { serveSimAxSettings: null, serveSimCli: null },
               }),
-          } as DeviceService.DeviceService["Service"]),
+          }),
         ),
       ),
     );

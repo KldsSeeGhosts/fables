@@ -29,6 +29,7 @@ import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as Clock from "effect/Clock";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
@@ -195,6 +196,8 @@ const fixture = Effect.fn("fixture")(function* (
     readonly routesStreams?: boolean;
     readonly onClose?: Effect.Effect<"ok" | "missing" | "reject" | "http_error" | "malformed">;
     readonly onPlatformAvailability?: Effect.Effect<void>;
+    readonly launchers?: DeviceService.AgentDeviceLaunchers;
+    readonly onAgentReady?: Effect.Effect<void>;
   } = {},
 ) {
   const settings = yield* Ref.make(DEFAULT_SERVER_SETTINGS);
@@ -383,6 +386,7 @@ const fixture = Effect.fn("fixture")(function* (
     ensureAgentReady: (onPhase) =>
       Effect.gen(function* () {
         if (runtimeFailure) return yield* runtimeFailure;
+        if (options.onAgentReady) yield* options.onAgentReady;
         agentStarts.push("start");
         yield* onPhase("starting");
         return {
@@ -417,6 +421,7 @@ const fixture = Effect.fn("fixture")(function* (
     undefined,
     () => Effect.succeed("/host.json"),
     installTool,
+    options.launchers,
   ).pipe(
     Effect.provide(NodeCrypto.layer),
     Effect.provideService(DeviceHost.DeviceHost, host),
@@ -2094,6 +2099,198 @@ describe("agent session release on close", () => {
       expect(state.sessions.map((entry) => entry.threadId)).toEqual([other]);
       expect(state.devices.find((entry) => entry.id === session.deviceId)?.booted).toBe(true);
       expect(requests.some((url) => url.endsWith("/shutdown"))).toBe(false);
+    }),
+  );
+
+  it.effect("expires idle leases while device commands and open streams keep claims active", () =>
+    Effect.gen(function* () {
+      let commandAt: number | undefined;
+      const { service, closedSessions, requests, devices } = yield* fixture(
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        {
+          launchers: {
+            bind: ({ session }) => Effect.succeed(session),
+            prune: () => Effect.void,
+            lastActivity: () => Effect.sync(() => commandAt),
+          },
+        },
+      );
+      const iosDeviceId = DeviceId.make("ios-simulator");
+      devices.push({
+        id: iosDeviceId,
+        name: "iPhone",
+        platform: "ios",
+        version: "26",
+        booted: true,
+        physical: false,
+      });
+      yield* service.configure({ enabled: true, agentAccessEnabled: true });
+      const idle = yield* openClaim(service, ThreadId.make("idle lease"));
+      const command = yield* openClaim(service, ThreadId.make("active command"), idle.deviceId);
+      const viewed = yield* service.open({
+        threadId: ThreadId.make("active viewer"),
+        platform: "ios",
+        deviceId: iosDeviceId,
+      });
+      yield* service.agentLauncher({ ...command, targetArgs: [] });
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          yield* service.view(viewed.hostId, viewed.deviceId);
+          yield* TestClock.adjust("9 minutes");
+          commandAt = yield* Clock.currentTimeMillis;
+          yield* TestClock.adjust("1 minute");
+          const state = yield* service.state;
+          expect(state.sessions).toEqual([command, viewed]);
+          expect(state.releasedSessions).toMatchObject([{ ...idle, reason: "idle" }]);
+          expect(closedSessions).toHaveLength(1);
+          expect(requests.some((url) => url.endsWith("/shutdown"))).toBe(false);
+        }),
+      );
+      yield* TestClock.adjust("9 minutes");
+      expect((yield* service.state).sessions).toEqual([viewed]);
+      yield* TestClock.adjust("1 minute");
+      expect((yield* service.state).sessions).toEqual([]);
+    }),
+  );
+
+  it.effect(
+    "recovers orphaned and finished launcher claims without touching reopened or active ones",
+    () =>
+      Effect.gen(function* () {
+        const makeSaved = Effect.fn("makeSaved")(function* (threadName: string) {
+          const owner = {
+            threadId: ThreadId.make(threadName),
+            hostId: LOCAL_DEVICE_HOST_ID,
+            deviceId: DeviceId.make("emulator-5554"),
+            platform: "android" as const,
+            openedAt: "1970-01-01T00:00:00.000Z",
+          };
+          const name = yield* agentDeviceSession(owner.threadId, owner.hostId, owner.deviceId).pipe(
+            Effect.provide(NodeCrypto.layer),
+          );
+          return { owner, name, launcher: name };
+        });
+        const missing = yield* makeSaved("missing owner");
+        const finished = yield* makeSaved("finished owner");
+        const active = yield* makeSaved("active owner");
+        const reopened = yield* makeSaved("reopened owner");
+        const closed: string[] = [];
+        const forgotten: string[] = [];
+        const { service, requests } = yield* fixture(
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          {
+            launchers: {
+              bind: ({ session }) => Effect.succeed(session),
+              prune: () => Effect.void,
+              saved: Effect.succeed([missing, finished, active, reopened]),
+              release: (launcher) =>
+                Effect.sync(() => {
+                  closed.push(launcher);
+                }),
+              forget: (name) =>
+                Effect.sync(() => {
+                  forgotten.push(name);
+                }),
+            },
+          },
+        );
+        yield* service.configure({ enabled: true, agentAccessEnabled: true });
+        const replacement = yield* openClaim(service, reopened.owner.threadId);
+        expect(replacement.deviceId).toBe(reopened.owner.deviceId);
+        const swept = yield* Deferred.make<void>();
+        const recovery = yield* service
+          .recoverSessions(({ threadId }) => {
+            if (threadId === active.owner.threadId)
+              return Deferred.succeed(swept, undefined).pipe(Effect.as(false));
+            return Effect.succeed(true);
+          })
+          .pipe(Effect.forkScoped);
+        yield* Deferred.await(swept);
+        expect(closed).toEqual([missing.name, finished.name]);
+        expect(forgotten).toEqual(closed);
+        expect(
+          (yield* service.state).releasedSessions?.map(({ threadId, reason }) => [
+            threadId,
+            reason,
+          ]),
+        ).toEqual([
+          [missing.owner.threadId, "server_recovered"],
+          [finished.owner.threadId, "server_recovered"],
+        ]);
+        expect(yield* service.sessionsForThread(reopened.owner.threadId)).toEqual([replacement]);
+        expect(requests.some((url) => url.endsWith("/shutdown"))).toBe(false);
+        yield* Fiber.interrupt(recovery);
+      }),
+  );
+
+  it.effect("reconnects an SSH host for a saved claim without holding device_open", () =>
+    Effect.gen(function* () {
+      const owner = {
+        threadId: ThreadId.make("crashed owner"),
+        hostId: LOCAL_DEVICE_HOST_ID,
+        deviceId: DeviceId.make("emulator-5554"),
+        platform: "android" as const,
+        openedAt: "1970-01-01T00:00:00.000Z",
+      };
+      const name = yield* agentDeviceSession(owner.threadId, owner.hostId, owner.deviceId).pipe(
+        Effect.provide(NodeCrypto.layer),
+      );
+      const forgotten: string[] = [];
+      const connecting = yield* Deferred.make<void>();
+      const connected = yield* Deferred.make<void>();
+      let reconnecting = false;
+      const { service, connection, closedSessions } = yield* fixture(
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        {
+          onAgentReady: Effect.suspend(() =>
+            reconnecting
+              ? Deferred.succeed(connecting, undefined).pipe(
+                  Effect.andThen(Deferred.await(connected)),
+                )
+              : Effect.void,
+          ),
+          launchers: {
+            bind: ({ session }) => Effect.succeed(session),
+            prune: () => Effect.void,
+            saved: Effect.succeed([{ name, owner, launcher: name }]),
+            release: () => Effect.succeed(false),
+            forget: (forgottenName) =>
+              Effect.sync(() => {
+                forgotten.push(forgottenName);
+              }),
+          },
+        },
+      );
+      yield* service.configure({ enabled: true, agentAccessEnabled: true });
+      connection.kind = "ssh";
+      connection.online = false;
+      reconnecting = true;
+      const recovery = yield* service
+        .recoverSessions(() => Effect.succeed(true))
+        .pipe(Effect.forkScoped);
+      yield* Deferred.await(connecting);
+      connection.online = true;
+      yield* openClaim(service, ThreadId.make("other"));
+      yield* Deferred.succeed(connected, undefined);
+      yield* TestClock.adjust("30 seconds");
+      yield* Fiber.join(recovery);
+      expect(forgotten).toEqual([name]);
+      expect(closedSessions).toHaveLength(1);
     }),
   );
 

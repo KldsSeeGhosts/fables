@@ -1,4 +1,5 @@
 import { DeviceHostUpdates, hasDeviceHostUpdates } from "./DeviceHostUpdates";
+import { deviceReleaseMessage } from "@t3tools/client-runtime/state/device";
 import type {
   DeviceHostSummary,
   DevicePlatform,
@@ -162,6 +163,15 @@ export function DevicePanel(props: {
           session.hostId === props.surface.target.hostId,
       )
     : undefined;
+  const target = props.surface.target;
+  const releasedSession =
+    activeSession === undefined
+      ? state.releasedSessions?.findLast(
+          (session) =>
+            session.threadId === threadId &&
+            (!target || (session.hostId === target.hostId && session.deviceId === target.deviceId)),
+        )
+      : undefined;
   const activeDevice = activeSession
     ? state.devices.find(
         (device) => device.hostId === activeSession.hostId && device.id === activeSession.deviceId,
@@ -332,6 +342,7 @@ export function DevicePanel(props: {
     hasDeviceHostUpdates(state) ||
     bootingDevices.length > 0 ||
     operationError !== null ||
+    releasedSession !== undefined ||
     stopError !== undefined;
   // The device list scrolls up under a pane's tab row (--surface-top-inset). The live screen,
   // the loading view and any notice above them keep below it.
@@ -358,6 +369,11 @@ export function DevicePanel(props: {
             ))}
           </div>
           <DeviceHostUpdates state={state} environmentId={environmentId} />
+          {releasedSession && (
+            <div role="status" className="border-b px-3 py-2 text-caption text-muted-foreground">
+              {deviceReleaseMessage(releasedSession.reason, m)}
+            </div>
+          )}
           {bootingDevices.length > 0 ? (
             <div role="status" className="border-b px-3 py-2 text-xs text-muted-foreground">
               <T>

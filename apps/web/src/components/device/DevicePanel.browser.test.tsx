@@ -162,6 +162,26 @@ function setup() {
 }
 
 describe("DevicePanel thread switches", () => {
+  it("shows an automatic release on the owning thread's device panel", async () => {
+    setup();
+    currentState = {
+      ...deviceState,
+      sessions: [],
+      releasedSessions: [
+        {
+          ...deviceState.sessions[0]!,
+          reason: "task_finished",
+          releasedAt: "2026-01-01T00:01:00.000Z",
+        },
+      ],
+    };
+    const message = "Device released after the delegated task finished.";
+    await using screen = await render(devicePanel(threadA), { container });
+    await expect.element(screen.getByText(message)).toBeVisible();
+    await screen.rerender(devicePanel(threadB));
+    await expect.element(screen.getByText(message)).not.toBeInTheDocument();
+  });
+
   it("keeps the latest pick pending across switches away and back", async () => {
     setup();
     const first = deferred();

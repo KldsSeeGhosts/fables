@@ -1,4 +1,4 @@
-import { type DeviceToolVersions, WS_METHODS } from "@t3tools/contracts";
+import { type DeviceReleaseReason, type DeviceToolVersions, WS_METHODS } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
@@ -93,6 +93,20 @@ export function createDeviceEnvironmentAtoms<R, E>(
       concurrency,
     }),
   };
+}
+
+export function deviceReleaseMessage(
+  reason: DeviceReleaseReason,
+  resolve: MFunctionType = mFallback,
+) {
+  switch (reason) {
+    case "task_finished":
+      return resolve(msg("Device released after the delegated task finished."));
+    case "idle":
+      return resolve(msg("Device released after 10 minutes of inactivity."));
+    case "server_recovered":
+      return resolve(msg("Device released during server recovery."));
+  }
 }
 
 export function deviceToolVersionLabels(

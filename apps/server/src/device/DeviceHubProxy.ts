@@ -1,10 +1,15 @@
 import { requestUrl } from "../requestUrl.ts";
 // Loopback-only hubs expose shell execution or unauthenticated actions.
 // Proxy with environment read scope for streams and operate scope for input and tuning.
-import { AuthOrchestrationReadScope, AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import {
+  AuthOrchestrationReadScope,
+  AuthOrchestrationOperateScope,
+  DeviceId,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import {
   HttpClient,
@@ -141,6 +146,7 @@ const proxyHttp = Effect.fn("DeviceHubProxy.proxyHttp")(function* (
   upstreamUrl: string,
   invalidated: Effect.Effect<void>,
   extraHeaders: Readonly<Record<string, string>> = {},
+  view?: Effect.Effect<void, never, Scope.Scope>,
 ) {
   const httpClient = HttpClient.withScope(yield* HttpClient.HttpClient);
   const method = request.method;
@@ -184,7 +190,9 @@ const proxyHttp = Effect.fn("DeviceHubProxy.proxyHttp")(function* (
   const body = headers["content-type"]?.startsWith("multipart/x-mixed-replace")
     ? repeatStillFrame(response.stream)
     : response.stream;
-  return HttpServerResponse.stream(body.pipe(Stream.interruptWhen(invalidated)), {
+  const watchedBody =
+    view && response.status < 300 ? Stream.unwrap(view.pipe(Effect.as(body))) : body;
+  return HttpServerResponse.stream(watchedBody.pipe(Stream.interruptWhen(invalidated)), {
     status: response.status,
     headers,
     ...(headers["content-type"] ? { contentType: headers["content-type"] } : {}),
@@ -234,6 +242,18 @@ const handler = Effect.gen(function* () {
   upstreamSearch.delete("hostId");
   const search = upstreamSearch.size > 0 ? `?${upstreamSearch.toString()}` : "";
   const screenshotDevice = upstreamSearch.get("device");
+  const streamDevice =
+    /^\/vendor\/serve-sim\/helper\/([^/]+)\/(?:panel\/[13]\/)?stream\.(?:avcc|mjpeg)$/.exec(
+      hubPath,
+    )?.[1];
+  // WebRTC media bypasses the proxy, but the panel input socket still passes through it.
+  const watchedDevice =
+    upgrade && hubPath !== "/api/devices/ws"
+      ? screenshotDevice
+      : streamDevice === undefined
+        ? null
+        : Option.getOrNull(Option.liftThrowable(decodeURIComponent)(streamDevice));
+  const view = watchedDevice ? devices.view(ready.hostId, DeviceId.make(watchedDevice)) : undefined;
   if (
     screenshotDevice &&
     ["/vendor/serve-sim/api/screenshot", "/vendor/serve-emu/api/screenshot"].includes(hubPath)
@@ -255,16 +275,22 @@ const handler = Effect.gen(function* () {
     (ready.hub.token === undefined ? undefined : { authorization: `Bearer ${ready.hub.token}` });
   if (upgrade) {
     return yield* Effect.raceFirst(
-      proxyWebSocket(
-        request,
-        upstreamUrl.replace(/^http/, "ws"),
-        routed?.protocols,
-        upstreamHeaders,
+      Effect.scoped(
+        (view ?? Effect.void).pipe(
+          Effect.andThen(
+            proxyWebSocket(
+              request,
+              upstreamUrl.replace(/^http/, "ws"),
+              routed?.protocols,
+              upstreamHeaders,
+            ),
+          ),
+        ),
       ),
       invalidated.pipe(Effect.as(HttpServerResponse.empty())),
     );
   }
-  return yield* proxyHttp(request, upstreamUrl, invalidated, upstreamHeaders);
+  return yield* proxyHttp(request, upstreamUrl, invalidated, upstreamHeaders, view);
 });
 
 export const layer = HttpRouter.add("*", `${DeviceService.DEVICE_HUB_ROUTE_PREFIX}/*`, handler);

@@ -700,6 +700,113 @@ it.layer(layerProjectDeletionTest)("project deletion during thread commands", (i
       }),
   );
 
+  it.effect.each(["completed", "failed", "cancelled", "interrupted"] as const)(
+    "releases a %s delegate's device, keeping the parent's claim and simulator booted",
+    (status) =>
+      Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const sink = yield* EventSink.EventSinkV2;
+        const threadId = ThreadId.make(`device-delegated-parent:${status}`);
+        const projectId = ProjectId.make(`device-delegated-project:${status}`);
+        yield* (yield* ProjectService.ProjectService).create({
+          commandId: CommandId.make(`${threadId}:project`),
+          projectId,
+          title: "Delegated device cleanup",
+          workspaceRoot: `/work/device-delegated/${status}`,
+        });
+        yield* orchestrator.dispatch({
+          type: "thread.create",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make(`${threadId}:create`),
+          threadId,
+          projectId,
+          title: "Delegated device cleanup",
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+        });
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make(`${threadId}:message`),
+          threadId,
+          messageId: MessageId.make(`${threadId}:message`),
+          text: "Delegate the work, then finish your turn.",
+          attachments: [],
+          modelSelection,
+          dispatchMode: { type: "start_immediately" },
+        });
+        const parentRun = (yield* orchestrator.getThreadProjection(threadId)).runs[0]!;
+        yield* orchestrator.dispatch({
+          type: "delegated_task.request",
+          createdBy: "agent",
+          creationSource: "mcp",
+          commandId: CommandId.make(`${threadId}:delegate`),
+          parentThreadId: threadId,
+          parentRunId: parentRun.id,
+          parentNodeId: parentRun.rootNodeId!,
+          task: "Keep working after the parent finishes.",
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          completionWake: "settled_only",
+        });
+        const devices = yield* DeviceService.DeviceService;
+        yield* devices.configure({ enabled: true, agentAccessEnabled: true });
+        const task = (yield* orchestrator.getThreadProjection(threadId)).subagents[0]!;
+        const childThreadId = task.childThreadId!;
+        const childRun = (yield* orchestrator.getThreadProjection(childThreadId)).runs[0]!;
+        const parentSession = yield* devices.open({ threadId, deviceId: "phone", platform: "ios" });
+        const childSession = yield* devices.open({
+          threadId: childThreadId,
+          deviceId: "phone",
+          platform: "ios",
+        });
+        const now = yield* DateTime.now;
+        yield* sink.write({
+          events: [
+            {
+              id: EventId.make(`${childThreadId}:terminal`),
+              type: "run.updated",
+              threadId: childThreadId,
+              runId: childRun.id,
+              occurredAt: now,
+              payload: { ...childRun, status, completedAt: now },
+            },
+          ],
+        });
+        yield* orchestrator.recoverDelegatedTask(childThreadId);
+        assert.equal(
+          (yield* orchestrator.getThreadProjection(threadId)).subagents[0]?.status,
+          status,
+        );
+        yield* (yield* EffectWorker.OrchestrationEffectWorkerV2).drain();
+        assert.deepEqual(yield* devices.sessionsForThread(childThreadId), []);
+        assert.deepEqual(yield* devices.sessionsForThread(threadId), [parentSession]);
+        const state = yield* devices.state;
+        assert.deepEqual(
+          state.releasedSessions?.filter((session) => session.threadId === childThreadId),
+          [{ ...childSession, reason: "task_finished", releasedAt: DateTime.formatIso(now) }],
+        );
+        assert.isTrue(state.devices[0]?.booted);
+        assert.isTrue(yield* orchestrator.deviceSessionOwnerFinished(childSession));
+        assert.isFalse(yield* orchestrator.deviceSessionOwnerFinished(parentSession));
+        assert.isTrue(
+          yield* orchestrator.deviceSessionOwnerFinished({
+            ...childSession,
+            threadId: ThreadId.make("missing-device-owner"),
+          }),
+        );
+        yield* TestClock.adjust(1);
+        const reopened = yield* devices.open(childSession);
+        assert.isFalse(yield* orchestrator.deviceSessionOwnerFinished(reopened));
+      }),
+  );
+
   it.effect.each(["no fork", "a live fork"] as const)(
     "a queued edit's cleanup keeps a file earlier history still shows, with %s",
     (fork) =>

@@ -1,3 +1,4 @@
+import { ThreadId } from "@t3tools/contracts";
 // @effect-diagnostics nodeBuiltinImport:off - exercises concurrent real CLI subprocesses.
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { describe, expect, it } from "@effect/vitest";
@@ -15,6 +16,8 @@ import {
   bindAgentDeviceLauncher,
   ensureAgentDeviceShim,
   pruneAgentDeviceLaunchers,
+  forgetAgentDeviceLauncher,
+  listSavedAgentDeviceLaunchers,
 } from "./AgentDeviceShim.ts";
 import {
   agentDeviceConfigPath,
@@ -356,11 +359,37 @@ exec '${process.execPath.replaceAll("'", "'\"'\"'")}' "$@"
         bindAgentDeviceLauncher({ entryPath, stateDir, session, targetArgs: [] });
       const kept = yield* bind("t3-open");
       const ended = yield* bind("t3-closed");
-      yield* pruneAgentDeviceLaunchers({ stateDir, live: new Set(["t3-open"]) });
+      const owner = {
+        threadId: ThreadId.make("recovery-owner"),
+        hostId: "mac",
+        deviceId: "iphone",
+        platform: "ios" as const,
+        openedAt: "1970-01-01T00:00:00.000Z",
+      };
+      const recovery = yield* bindAgentDeviceLauncher({
+        entryPath,
+        stateDir,
+        session: "t3-recover",
+        targetArgs: [],
+        owner,
+      });
+      yield* pruneAgentDeviceLaunchers({
+        stateDir,
+        live: new Set(["t3-open"]),
+        preserveRecorded: true,
+      });
       expect(yield* fs.exists(kept)).toBe(true);
       expect(yield* fs.exists(path.dirname(ended))).toBe(false);
       expect(yield* fs.exists(shared)).toBe(true);
-      yield* pruneAgentDeviceLaunchers({ stateDir, live: new Set() });
+      expect(yield* listSavedAgentDeviceLaunchers(stateDir)).toEqual([
+        {
+          owner,
+          name: "t3-recover",
+          launcher: path.join(path.dirname(recovery), "agent-device-launcher.mjs"),
+        },
+      ]);
+      yield* forgetAgentDeviceLauncher(stateDir, "t3-recover");
+      yield* pruneAgentDeviceLaunchers({ stateDir, live: new Set(), preserveRecorded: true });
       expect(yield* fs.readDirectory(path.join(stateDir, "device", "targets"))).toEqual([]);
     }).pipe(
       Effect.scoped,

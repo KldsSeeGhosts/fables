@@ -1,12 +1,19 @@
 // @effect-diagnostics globalJsonInEffect:off - JSON string literals embed paths safely into generated JavaScript.
+import { DeviceSession } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveNodeExecutable } from "@t3tools/shared/nodeRuntime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 const SHIM_DIR = "device/bin";
 const TARGETS_DIR = "device/targets";
+const OWNER_FILE = "owner.json";
+const LauncherOwner = Schema.fromJsonString(DeviceSession);
+const encodeLauncherOwner = Schema.encodeEffect(LauncherOwner);
+const decodeLauncherOwner = Schema.decodeUnknownOption(LauncherOwner);
 const STALE_RUNTIME =
   "This agent-device command is out of date because T3 Code moved or updated its runtime. Call device_open again for a fresh one.";
 
@@ -163,7 +170,7 @@ const VALUE_FLAGS: ReadonlyArray<string> = [
 // dropped tunnel alike, so check first, at --daemon-base-url if given, as agent-device prefers it.
 const launcherSource = (node: string, entryPath: string, boundArgs: ReadonlyArray<string>) =>
   `import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 const entry = ${JSON.stringify(entryPath)};
 const bound = ${JSON.stringify(boundArgs)};
@@ -224,9 +231,24 @@ const env = { ...process.env, ELECTRON_RUN_AS_NODE: "1" };
 delete env.AGENT_DEVICE_DAEMON_BASE_URL;
 delete env.AGENT_DEVICE_DAEMON_AUTH_TOKEN;
 delete env.AGENT_DEVICE_CONFIG;
+// A command can outlast the idle lease, so keep its activity current until it exits.
+const ownsSession = bound.length > 0 && !informational && name !== "close";
+const activity = new URL("activity", import.meta.url);
+const touch = () => { try { writeFileSync(activity, ""); } catch {} };
+let heartbeat;
+if (ownsSession) {
+  touch();
+  heartbeat = setInterval(touch, 30_000);
+  heartbeat.unref();
+}
+const finish = () => {
+  if (!heartbeat) return;
+  clearInterval(heartbeat);
+  touch();
+};
 const child = spawn(${JSON.stringify(node)}, [entry, ...command], { stdio: "inherit", env });
-child.on("error", error => { console.error(error.message); process.exitCode = 1; });
-child.on("exit", code => { process.exitCode = code ?? 1; });
+child.on("error", error => { finish(); console.error(error.message); process.exitCode = 1; });
+child.on("exit", code => { finish(); process.exitCode = code ?? 1; });
 `;
 
 /** Writes a launcher into `dir` and returns the executable agents run. */
@@ -275,19 +297,68 @@ export const bindAgentDeviceLauncher = Effect.fn("AgentDeviceShim.bind")(functio
   readonly stateDir: string;
   readonly session: string;
   readonly targetArgs: ReadonlyArray<string>;
+  readonly owner?: DeviceSession;
 }) {
   const path = yield* Path.Path;
-  return yield* writeLauncher({
-    dir: path.join(input.stateDir, TARGETS_DIR, input.session),
+  const fs = yield* FileSystem.FileSystem;
+  const dir = path.join(input.stateDir, TARGETS_DIR, input.session);
+  const launcher = yield* writeLauncher({
+    dir,
     entryPath: input.entryPath,
     boundArgs: input.targetArgs,
   });
+  if (input.owner !== undefined) {
+    const content = yield* encodeLauncherOwner(input.owner).pipe(Effect.orDie);
+    const temporary = yield* fs.makeTempFile({ directory: dir, prefix: ".owner-" });
+    yield* fs
+      .writeFileString(temporary, content)
+      .pipe(
+        Effect.andThen(fs.rename(temporary, path.join(dir, OWNER_FILE))),
+        Effect.ensuring(fs.remove(temporary, { force: true }).pipe(Effect.ignore)),
+      );
+  }
+  return launcher;
+});
+
+export const listSavedAgentDeviceLaunchers = Effect.fn("AgentDeviceShim.listSavedLaunchers")(
+  function* (stateDir: string) {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const root = path.join(stateDir, TARGETS_DIR);
+    const entries = yield* fs.readDirectory(root).pipe(Effect.orElseSucceed(() => []));
+    const owners = yield* Effect.forEach(entries, (name) =>
+      fs.readFileString(path.join(root, name, OWNER_FILE)).pipe(
+        Effect.map(decodeLauncherOwner),
+        Effect.map(
+          Option.map((owner) => ({
+            name,
+            owner,
+            launcher: path.join(root, name, "agent-device-launcher.mjs"),
+          })),
+        ),
+        Effect.orElseSucceed(() => Option.none()),
+      ),
+    );
+    return owners.flatMap((owner) => (Option.isSome(owner) ? [owner.value] : []));
+  },
+);
+
+export const forgetAgentDeviceLauncher = Effect.fn("AgentDeviceShim.forgetLauncher")(function* (
+  stateDir: string,
+  name: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  yield* fs
+    .remove(path.join(stateDir, TARGETS_DIR, name), { recursive: true, force: true })
+    .pipe(Effect.ignore);
 });
 
 /** Removes the bound launchers of agent-device sessions not in `live`. */
 export const pruneAgentDeviceLaunchers = Effect.fn("AgentDeviceShim.prune")(function* (input: {
   readonly stateDir: string;
   readonly live: ReadonlySet<string>;
+  readonly preserveRecorded?: boolean;
 }) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -295,7 +366,12 @@ export const pruneAgentDeviceLaunchers = Effect.fn("AgentDeviceShim.prune")(func
   const sessions = yield* fs.readDirectory(dir).pipe(Effect.orElseSucceed(() => []));
   yield* Effect.forEach(
     sessions.filter((session) => !input.live.has(session)),
-    (session) => fs.remove(path.join(dir, session), { recursive: true, force: true }),
+    (session) =>
+      Effect.gen(function* () {
+        if (input.preserveRecorded && (yield* fs.exists(path.join(dir, session, OWNER_FILE))))
+          return;
+        yield* fs.remove(path.join(dir, session), { recursive: true, force: true });
+      }),
     { discard: true },
   ).pipe(Effect.ignore);
 });

@@ -3,6 +3,7 @@ import {
   scopedThreadKey,
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
+import { deviceReleaseMessage } from "@t3tools/client-runtime/state/device";
 import type {
   DeviceServiceState,
   EnvironmentId,
@@ -12,6 +13,8 @@ import type {
 } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 
+import { toastManager } from "../ui/toast";
+import { m } from "../../i18n/messages";
 import { getClientSettings } from "../../hooks/useSettings";
 import {
   browserMiniPlayerSource,
@@ -174,8 +177,18 @@ export function applyDeviceSnapshot(
   for (const [threadKey, entry] of Object.entries(miniPlayer.byThreadKey)) {
     if (entry.source.kind !== "device") continue;
     const ref = parseScopedThreadKey(threadKey);
-    if (ref?.environmentId === environmentId && !hasLiveSession(state, ref.threadId, entry.source))
-      miniPlayer.close(ref);
+    if (ref?.environmentId !== environmentId || hasLiveSession(state, ref.threadId, entry.source))
+      continue;
+    const { hostId, deviceId } = entry.source;
+    const released = state.releasedSessions?.findLast(
+      (session) =>
+        session.threadId === ref.threadId &&
+        session.hostId === hostId &&
+        session.deviceId === deviceId,
+    );
+    miniPlayer.close(ref);
+    if (released)
+      toastManager.add({ type: "info", title: deviceReleaseMessage(released.reason, m) });
   }
 
   const previous = deviceSessionBaselines.get(environmentId);

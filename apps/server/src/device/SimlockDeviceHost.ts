@@ -650,6 +650,13 @@ export const make = Effect.fn("SimlockDeviceHost.make")(function* (
     Effect.mapError(operationError("screenshot")),
   );
 
+  const returnLease = (deviceId: string) =>
+    Option.match(leaseFor(deviceId), {
+      onNone: () => Effect.void,
+      onSome: (lease) =>
+        FiberMap.remove(keepAlive, lease.leaseId).pipe(Effect.andThen(release(lease))),
+    });
+
   const devices: DeviceHost.DeviceOperations = {
     list: loadCatalog.pipe(
       Effect.mapError(operationError("list")),
@@ -677,12 +684,8 @@ export const make = Effect.fn("SimlockDeviceHost.make")(function* (
             () => Effect.sync(() => void starting--),
           ),
     attach: () => Effect.void,
-    shutdown: (device) =>
-      Option.match(leaseFor(device.id), {
-        onNone: () => Effect.void,
-        onSome: (lease) =>
-          FiberMap.remove(keepAlive, lease.leaseId).pipe(Effect.andThen(release(lease))),
-      }),
+    shutdown: (device) => returnLease(device.id),
+    returnLease,
     screenshot: (device) =>
       Option.match(leaseFor(device.id), {
         onNone: () =>
