@@ -19,6 +19,7 @@ import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope, useEnvironmentScopeDenied } from "../../state/session";
 import { useMarkdownPreviewStyles } from "../files/FileMarkdownPreview";
 import { CaptainOrb } from "./CaptainOrb";
+import { DuetBriefAutomations } from "./DuetBriefAutomations";
 import { DuetBriefBody } from "./DuetBriefBody";
 import { useDuetShell } from "./useDuetShell";
 
@@ -51,6 +52,7 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
   );
   const captain = live.data?.captains.find((candidate) => candidate.id === captainId);
   const notes = captainDocument(live.data, captainId, "NOTES.md")?.content.trim() ?? "";
+  const instructions = captainDocument(live.data, captainId, "AGENTS.md")?.content.trim() ?? "";
   const digest = captainDocument(live.data, captainId, "DIGEST.md")?.content ?? "";
   // Only a digest with no `## New` section falls back to its excerpt; an empty one is empty.
   const digestNew =
@@ -96,6 +98,7 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
             <DuetBriefBody
               environmentId={environmentId}
               captain={captain}
+              instructions={instructions === "" ? null : markdown(instructions)}
               digest={digestNew === "" ? null : markdown(digestNew)}
               notes={notes === "" ? null : markdown(notes)}
               memories={memories}
@@ -115,6 +118,15 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
                   ) : null}
                 </View>
               </View>
+              <BriefSection title={gt("Instructions", { $context: "Duet document" })}>
+                {instructions === "" ? (
+                  <Text className="text-sm text-foreground-muted">
+                    {gt("No instructions yet.")}
+                  </Text>
+                ) : (
+                  markdown(instructions)
+                )}
+              </BriefSection>
               <BriefSection title={gt("New in the digest")}>
                 {digestNew === "" ? (
                   <Text className="text-sm text-foreground-muted">{gt("Nothing new yet.")}</Text>
@@ -141,6 +153,12 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
                     </Text>
                   ))
                 )}
+              </BriefSection>
+              <BriefSection title={gt("Scheduled tasks")}>
+                <DuetBriefAutomations
+                  environmentId={environmentId}
+                  threadId={captain.primaryThreadId}
+                />
               </BriefSection>
             </>
           )}
