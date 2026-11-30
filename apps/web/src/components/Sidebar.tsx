@@ -89,7 +89,14 @@ import {
 } from "@t3tools/contracts";
 import { type OlderSettledScope } from "@t3tools/client-runtime/state/threads";
 
-import { CheckIcon, ChevronDownIcon, FolderIcon, FolderPlusIcon, SettingsIcon, SquarePenIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  FolderIcon,
+  FolderPlusIcon,
+  SettingsIcon,
+  SquarePenIcon,
+} from "lucide-react";
 import {
   useEffect,
   useLayoutEffect,
@@ -263,7 +270,7 @@ import { stackedThreadToast, toastManager } from "./ui/toast";
 import { titleRegenerationToast } from "./threadTitleRegenerationToast";
 import { copyThreadReference } from "../lib/copyThreadReference";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
-import { Button } from "./ui/button";
+import { Button, ContentButton } from "./ui/button";
 import { isProjectPinShortcut, ProjectPinButton } from "./ProjectPinButton";
 import {
   Combobox,
@@ -3478,13 +3485,24 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   index === 0 ? "flex" : "-ml-1 flex rounded-[25%] bg-sidebar ring-2 ring-sidebar"
                 }
               >
-                <ProjectFavicon project={project} fallbackProjects={groupIconFallbacks(project.memberProjects, project)} className="size-3.5" />
+                <ProjectFavicon
+                  project={project}
+                  fallbackProjects={groupIconFallbacks(project.memberProjects, project)}
+                  className="size-3.5"
+                />
               </span>
             ))}
           </span>
         ) : scopedProjectGroups[0] ? (
           <span className="flex shrink-0">
-            <ProjectFavicon project={scopedProjectGroups[0]} fallbackProjects={groupIconFallbacks(scopedProjectGroups[0].memberProjects, scopedProjectGroups[0])} className="size-4" />
+            <ProjectFavicon
+              project={scopedProjectGroups[0]}
+              fallbackProjects={groupIconFallbacks(
+                scopedProjectGroups[0].memberProjects,
+                scopedProjectGroups[0],
+              )}
+              className="size-4"
+            />
           </span>
         ) : (
           <FolderIcon className="size-3.5" />
@@ -3566,7 +3584,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               >
                 <ProjectScopeRowIcon isSelected={isSelected}>
                   {project ? (
-                    <ProjectFavicon project={project} fallbackProjects={groupIconFallbacks(project.memberProjects, project)} className="size-4 shrink-0" />
+                    <ProjectFavicon
+                      project={project}
+                      fallbackProjects={groupIconFallbacks(project.memberProjects, project)}
+                      className="size-4 shrink-0"
+                    />
                   ) : (
                     <FolderIcon className="size-4 shrink-0" />
                   )}
@@ -3776,12 +3798,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             snoozedThreads.length ===
             0 &&
           (settledCount === 0 || scopedProjectGroups.length > 0) ? (
-            <div
-              className={cn(
-                "flex flex-col items-start gap-1 p-2",
-                projects.length === 0 ? "text-meta" : "text-xs",
-              )}
-            >
+            <div className={cn("flex flex-col items-start gap-1 p-2", "text-meta")}>
               <span className="text-muted-foreground">
                 {projects.length === 0
                   ? gt("No projects yet")
@@ -4250,8 +4267,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     })()}
                     {settledShelfExpanded && hiddenSettledCount > 0 ? (
                       <li className="list-none">
-                        <button
-                          type="button"
+                        <ContentButton
+                          variant="inset-row"
                           data-sidebar-row="settled:more"
                           data-sidebar-parent="shelf:settled"
                           aria-disabled={olderSettledShelf.loading}
@@ -4260,19 +4277,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             olderSettledShelf.retry();
                             showMoreSettled();
                           }}
-                          className="mx-0.5 flex h-5.5 w-[calc(100%-0.25rem)] cursor-pointer items-center rounded-row px-2 text-left text-meta text-dim-foreground outline-none not-aria-disabled:hover:surface-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-disabled:cursor-default"
+                          className="mx-0.5 h-5.5 w-[calc(100%-0.25rem)] aria-disabled:cursor-default"
                         >
-                          {olderSettledShelf.loading
-                            ? gt("Loading")
-                            : olderSettledShelf.failed
-                              ? gt("Could not load older threads. Retry")
-                              : gt(
-                                  "{count, plural, one {Show {count} more} other {Show {count} more}}",
-                                  {
-                                    count: Math.min(hiddenSettledCount, SETTLED_TAIL_PAGE_COUNT),
-                                  },
-                                )}
-                        </button>
+                          <span className="text-meta text-dim-foreground">
+                            {olderSettledShelf.loading
+                              ? gt("Loading")
+                              : olderSettledShelf.failed
+                                ? gt("Could not load older threads. Retry")
+                                : gt(
+                                    "{count, plural, one {Show {count} more} other {Show {count} more}}",
+                                    {
+                                      count: Math.min(hiddenSettledCount, SETTLED_TAIL_PAGE_COUNT),
+                                    },
+                                  )}
+                          </span>
+                        </ContentButton>
                       </li>
                     ) : null}
                   </ul>

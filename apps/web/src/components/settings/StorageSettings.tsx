@@ -275,7 +275,9 @@ function RetentionControl({
               }
             }}
           />
-          <InputGroupUnit>days</InputGroupUnit>
+          <InputGroupUnit>
+            {gt("{count, plural, one {day} other {days}}", { count: Number(draft) })}
+          </InputGroupUnit>
         </InputGroup>
       ) : null}
     </div>

@@ -138,7 +138,12 @@ export function ConnectDeviceApprovalSettings({
                   <span>
                     <T>
                       Trusted since{" "}
-                      <Var>{formatAccessTimestamp(DateTime.formatIso(device.approvedAt), timestampFormat)}</Var>
+                      <Var>
+                        {formatAccessTimestamp(
+                          DateTime.formatIso(device.approvedAt),
+                          timestampFormat,
+                        )}
+                      </Var>
                     </T>
                   </span>
                 </p>

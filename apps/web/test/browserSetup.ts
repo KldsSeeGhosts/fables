@@ -23,9 +23,10 @@ beforeEach(async () => {
 });
 
 // Layout tests measure the stock look; without a stored theme this fork boots into KSG Salon.
-if (window.localStorage.getItem("t3code:theme") === null) {
-  window.localStorage.setItem("t3code:theme", "system");
-}
+// Module isolation does not clear storage shared by the test browser's iframes.
+window.localStorage.clear();
+window.sessionStorage.clear();
+window.localStorage.setItem("t3code:theme", "system");
 
 // The app initializes GT at startup; components using its hooks need the same here.
 initializeI18n(() => {});

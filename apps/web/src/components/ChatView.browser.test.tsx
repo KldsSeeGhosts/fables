@@ -1,4 +1,7 @@
-import { compileResolvedKeybindingsConfig, mergeWithDefaultKeybindings } from "@t3tools/shared/keybindings";
+import {
+  compileResolvedKeybindingsConfig,
+  mergeWithDefaultKeybindings,
+} from "@t3tools/shared/keybindings";
 import "~/index.css";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -288,6 +291,7 @@ it("opens a linked Linear issue from an inactive thread's sidebar badge", async 
   await router.load();
   await using _app = await render(<AppRoot router={router} />, {
     // AppRoot brings its own router.
+    container: appContainer(),
     router: false,
   });
   const badge = page.getByRole("button", {
@@ -321,6 +325,7 @@ it("opens a linked Linear issue from an inactive thread's sidebar badge", async 
   const linkedPr = page.getByRole("button", { name: /Fix keyboard shortcuts/ });
   const issueScroller = () =>
     linkedPr.element().closest<HTMLElement>("[data-pull-request-summary-scroll]")!;
+  await page.getByRole("button", { name: "Read more" }).click();
   const prRow = await linkedPr.findElement();
   await expect.element(page.getByText("Reproduction step 40", { exact: true })).toBeVisible();
   prRow.scrollIntoView({ block: "center" });
@@ -523,6 +528,7 @@ it("imports Pi conversations through the environment RPC and can retry a changed
     container: appContainer(),
     router: false,
   });
+  await page.getByRole("button", { name: "Find my projects" }).click();
   await expect
     .element(page.getByRole("button", { name: "Review all 1", exact: true }))
     .toBeVisible();
@@ -545,6 +551,8 @@ it("imports Pi conversations through the environment RPC and can retry a changed
   changed = false;
   await router.navigate({ to: "/welcome" });
   await expect.element(page.getByRole("heading", { name: "Welcome to Fables" })).toBeVisible();
+  const findProjects = page.getByRole("button", { name: "Find my projects" });
+  if (findProjects.query()) await findProjects.click();
   await page.getByText("Import projects and their threads", { exact: true }).click();
   await page.getByRole("button", { name: "Import threads and start", exact: true }).click();
   await expect
@@ -1283,10 +1291,6 @@ it("the layout close shortcut closes only the focused surface tab", async () => 
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
   const threadRef = scopeThreadRef(ENVIRONMENT_ID, thread.id);
-  const panels = useRightPanelStore.getState();
-  panels.open(threadRef, "diff");
-  panels.openFile(threadRef, "notes.md");
-  panels.openFile(threadRef, "routes.ts");
   const router = getRouter(
     createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
   );
@@ -1296,7 +1300,14 @@ it("the layout close shortcut closes only the focused surface tab", async () => 
     router: false,
   });
 
-  const tab = (name: string) => page.getByRole("button", { name, exact: true });
+  const tab = (name: string) => page.getByText(name, { exact: true });
+  await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
+  await act(() => {
+    const panels = useRightPanelStore.getState();
+    panels.open(threadRef, "diff");
+    panels.openFile(threadRef, "notes.md");
+    panels.openFile(threadRef, "routes.ts");
+  });
   await userEvent.click(tab("notes.md"));
   await userEvent.keyboard("{Meta>}{Alt>}w{/Alt}{/Meta}");
   await expect.element(tab("notes.md")).not.toBeInTheDocument();
@@ -1475,6 +1486,7 @@ it("/feedback with a pending reply runs as feedback and keeps the reply when the
   await expect
     .element(page.getByText("Could not send feedback to OpenAI", { exact: false }).first())
     .toBeVisible();
+  await page.getByRole("button", { name: "1 other notice" }).click();
   await expect.element(replyBar).toBeVisible();
   expect(editor.element().textContent).toBe("");
 });
@@ -1898,8 +1910,10 @@ it("the alternate steer shortcut sends the first queued message from an empty co
     // AppRoot brings its own router.
     router: false,
   });
-  await expect.element(page.getByRole("button", { name: "Send now" }).first()).toBeEnabled();
-  await page.getByTestId("composer-editor").click();
+  await expect
+    .element(page.getByRole("button", { name: "Steer", exact: true }).first())
+    .toBeEnabled();
+  await page.getByRole("textbox", { name: `Message ${thread.title}`, exact: true }).click();
   await userEvent.keyboard("{ControlOrMeta>}{Enter}{/ControlOrMeta}");
 
   await vi.waitFor(() => {

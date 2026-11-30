@@ -410,7 +410,9 @@ it("Escape in Find in PDF clears it without closing the panel sheet", async () =
     await expect.element(page.getByRole("dialog", { name: "Workspace panel" })).toBeVisible();
 
     await userEvent.keyboard("{Escape}");
-    await expect.element(page.getByRole("dialog", { name: "Workspace panel" })).not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole("dialog", { name: "Workspace panel" }))
+      .not.toBeInTheDocument();
   } finally {
     URL.revokeObjectURL(url);
   }

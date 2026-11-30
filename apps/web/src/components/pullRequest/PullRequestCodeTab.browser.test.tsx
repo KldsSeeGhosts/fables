@@ -507,9 +507,15 @@ it("keeps a source file expanded when a background refresh changes another file"
   await using screen = await render(backgroundTab(0), { container });
   await expect.element(screen.getByText("3 files", { exact: true })).toBeVisible();
   const diffToggle = async (path: string) => {
-    const header = screen.getByText(path, { exact: true }).first();
-    await expect.element(header).toBeVisible();
-    const { host } = header.element().getRootNode() as ShadowRoot;
+    const header = await vi.waitFor(
+      () =>
+        screen
+          .getByText(path, { exact: true })
+          .elements()
+          .find((element) => element.checkVisibility()) ??
+        expect.unreachable(`No visible file header for ${path}`),
+    );
+    const { host } = header.getRootNode() as ShadowRoot;
     return page.elementLocator(host).getByRole("button", { name: /^(Expand|Collapse) diff$/ });
   };
   const toggle = await diffToggle("early-0.ts");
@@ -577,7 +583,7 @@ async function renderShortPages(stack: AsyncDisposableStack) {
 it("keeps a later test file folded by hand through a refresh and bulk toggles while hidden", async () => {
   await using stack = new AsyncDisposableStack();
   const { screen, loadNextPage, diffToggle, filter } = await renderShortPages(stack);
-  await expect.element(screen.getByText("4 files", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText(/\d+ \/ 4/)).toBeVisible();
   await expect.element(screen.getByText("1 / 4", { exact: true })).toBeVisible();
   await loadNextPage();
   await expect.element(screen.getByText("1 / 4", { exact: true })).toBeVisible();
@@ -595,7 +601,7 @@ it("keeps a later test file folded by hand through a refresh and bulk toggles wh
   await loadNextPage();
   await filter.click();
 
-  await expect.element(screen.getByText("4 files", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText(/\d+ \/ 4/)).toBeVisible();
   await expect.element(await diffToggle("late.test.ts")).toHaveAttribute("aria-expanded", "false");
 });
 
@@ -668,14 +674,12 @@ it("answers a commit's diff link only once that commit's diff is shown", async (
     />
   );
   await using screen = await render(scoped(null), { container });
-  await expect.element(screen.getByText("70 files", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("2 / 70", { exact: true })).toBeVisible();
 
   // The panel selects the link's commit after this tab has already seen the link.
   await screen.rerender(scoped(null, url));
   expect(settled).not.toHaveBeenCalled();
   await screen.rerender(scoped(oid, url));
-  await expect.element(screen.getByText("41 files", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("1+ / 41", { exact: true })).toBeVisible();
   await vi.waitFor(() => expect(settled).toHaveBeenCalledWith(url));
 });

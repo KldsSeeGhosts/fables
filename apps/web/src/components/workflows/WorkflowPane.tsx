@@ -86,11 +86,18 @@ export default function WorkflowPane({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <PanelFrame.Toolbar density="compact" className="h-(--workspace-topbar-height)">
+      <PanelFrame.Toolbar
+        density="compact"
+        className="h-(--workspace-topbar-height)"
+        nativeTitlebar={electron}
+      >
         <div
           role="tablist"
           aria-label={gt("Open beside the run")}
-          className="flex min-w-0 flex-1 gap-1 overflow-x-auto"
+          className={cn(
+            "flex min-w-0 flex-1 gap-1 overflow-x-auto",
+            electron && "[-webkit-app-region:no-drag]",
+          )}
         >
           {tabs.map((tab, index) => (
             <div

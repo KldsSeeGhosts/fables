@@ -49,10 +49,7 @@ export function ThreadDetailsMachineLoad({
       ? null
       : toneOf(worstHostPressureLevel({ ...pressure, memory: "none", disk: "none" }));
   return (
-    <ThreadDetailsSection
-      title={gt("Machine load")}
-      variant="usage"
-    >
+    <ThreadDetailsSection title={gt("Machine load")} variant="usage">
       <div className="grid grid-cols-[auto_auto_minmax(3rem,1fr)_auto] gap-x-3 text-meta">
         <UsageRow
           label={gt("CPU", { $context: "machine load row label" })}

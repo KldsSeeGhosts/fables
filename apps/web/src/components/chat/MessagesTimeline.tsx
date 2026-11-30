@@ -2024,9 +2024,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
                     contentInsetEndAdjustment={anchoredEndSpace ? contentInsetEndAdjustment : 0}
                     maintainScrollAtEnd={maintainScrollAtEnd}
                     maintainVisibleContentPosition={
-                      findActive ||
-                      citationPositioning ||
-                      restoringThreadPosition
+                      findActive || citationPositioning || restoringThreadPosition
                         ? false
                         : maintainVisibleContentPosition
                     }

@@ -538,8 +538,12 @@ export function DevicePanel(props: {
                         key={group.platform}
                         label={
                           group.devices.some((device) => device.physical)
-                            ? group.platform === "ios" ? gt("iOS Devices") : gt("Android Devices")
-                            : group.platform === "ios" ? gt("iOS Simulators") : gt("Android Emulators")
+                            ? group.platform === "ios"
+                              ? gt("iOS Devices")
+                              : gt("Android Devices")
+                            : group.platform === "ios"
+                              ? gt("iOS Simulators")
+                              : gt("Android Emulators")
                         }
                       >
                         <DiscoveryList>
@@ -547,7 +551,9 @@ export function DevicePanel(props: {
                             <DeviceRow
                               key={deviceKey(device)}
                               device={device}
-                              hostLabel={state.hosts.find((host) => host.id === device.hostId)?.label}
+                              hostLabel={
+                                state.hosts.find((host) => host.id === device.hostId)?.label
+                              }
                               simlock={selectedHost?.kind === "simlock"}
                               pending={pendingDeviceKey === deviceKey(device) || isStopping(device)}
                               disabled={pendingDeviceKey !== null || isStopping(device)}
@@ -660,7 +666,10 @@ function DeviceRow(props: {
           </span>
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="truncate text-label text-foreground">{device.name}</span>
-            <span className="truncate text-caption text-dim-foreground">{[props.hostLabel, device.version].filter(Boolean).join(" · ")}</span>
+            <span className="flex min-w-0 items-center gap-2 text-caption text-dim-foreground">
+              <span className="truncate">{props.hostLabel}</span>
+              {device.version ? <span className="shrink-0">{device.version}</span> : null}
+            </span>
           </span>
         </span>
       </Button>

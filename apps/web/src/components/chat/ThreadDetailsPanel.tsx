@@ -16,12 +16,16 @@ import { type EnvMode, type EnvironmentOption } from "../BranchToolbar.logic";
 import { BranchToolbar, type BranchToolbarHandle } from "../BranchToolbar";
 import GitActionsControl from "../GitActionsControl";
 import { useDuetShell } from "../../hooks/useDuetShell";
-import ProjectScriptsControl, {
-  type NewProjectScriptInput,
-  type ProjectScriptActionResult,
-} from "../ProjectScriptsControl";
+import ProjectScriptsControl, { type ProjectScriptActionResult } from "../ProjectScriptsControl";
 import { T, useGT } from "gt-react";
-import { useImperativeHandle, useRef, useState, type ComponentProps, type ReactNode, type Ref } from "react";
+import {
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { flushSync } from "react-dom";
 import { selectThreadPanelOpen, useRightPanelStore } from "../../rightPanelStore";
 import { requestWorkspaceFocus } from "../../lib/workspaceFocus";
@@ -43,7 +47,6 @@ import { ThreadDetailsItemsMenuItems } from "./ThreadDetailsItemsMenu";
 import {
   resolveThreadDetailsOrder,
   resolveThreadDetailsVisibility,
-  THREAD_DETAILS_ITEMS,
   type ThreadDetailsBlockId,
 } from "./threadDetailsItems";
 import { ThreadDetailsBlocks } from "./ThreadDetailsBlocks";
@@ -293,7 +296,12 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
             show.branch || show.pullRequests ? (
               <>
                 {show.branch ? (
-                  <BranchToolbar ref={branchToolbarRef} layout="panel" panelSection="branch" {...branchToolbarProps} />
+                  <BranchToolbar
+                    ref={branchToolbarRef}
+                    layout="panel"
+                    panelSection="branch"
+                    {...branchToolbarProps}
+                  />
                 ) : null}
                 {show.pullRequests ? (
                   <ThreadDetailsThreadPrRows
@@ -361,7 +369,11 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
           ) : null,
           context:
             visible.context && props.usage.contextWindow ? (
-              <ThreadDetailsContext usage={props.usage.contextWindow} onCompact={props.onCompactContext} compactUnavailableReason={props.compactUnavailableReason} />
+              <ThreadDetailsContext
+                usage={props.usage.contextWindow}
+                onCompact={props.onCompactContext}
+                compactUnavailableReason={props.compactUnavailableReason}
+              />
             ) : null,
           machineLoad: visible.machineLoad ? (
             <ThreadDetailsMachineLoad environmentId={props.environmentId} />
@@ -372,161 +384,173 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
             <div className="group/details-items thread-details-stack flex flex-col gap-1">
               {duet ? (
                 <>
-              {Object.values(show).some(Boolean) || visible.usage || visible.context ? (
-                <section
-                  aria-label={gt("Workspace")}
-                  data-thread-details-card
-                  className="surface-tray rounded-pane p-1"
-                >
-                  <div className="surface-composer rounded-lg p-0.5">
-                    {show.environment ? (
-                      <div className="flex min-w-0 items-center">
-                        <div className="min-w-0 flex-1">
-                          <BranchToolbar
-                            layout="panel"
-                            panelSection="workspace"
-                            availableEnvironments={props.availableEnvironments}
-                            {...(props.onEnvironmentChange
-                              ? { onEnvironmentChange: props.onEnvironmentChange }
-                              : {})}
-                            autoEnvironmentLabel={props.autoEnvironmentLabel}
-                            onAutoEnvironment={props.onAutoEnvironment}
-                            panelEnvironmentActions={
-                              show.openIn ? (
-                                <OpenInPicker
-                                  keybindings={props.keybindings}
-                                  environmentId={props.environmentId}
-                                  availableEditors={props.availableEditors}
-                                  openInCwd={props.gitCwd}
-                                  enableShortcut={props.openInShortcutEnabled}
-                                  presentation="menu"
-                                />
-                              ) : undefined
-                            }
-                            {...branchToolbarProps}
-                            // Workspace modes follow the composer's rule, not this folder's own status.
-                            showGitControls={props.offersWorkspaceModes}
+                  {Object.values(show).some(Boolean) || visible.usage || visible.context ? (
+                    <section
+                      aria-label={gt("Workspace")}
+                      data-thread-details-card
+                      className="surface-tray rounded-pane p-1"
+                    >
+                      <div className="surface-composer rounded-lg p-0.5">
+                        {show.environment ? (
+                          <div className="flex min-w-0 items-center">
+                            <div className="min-w-0 flex-1">
+                              <BranchToolbar
+                                layout="panel"
+                                panelSection="workspace"
+                                availableEnvironments={props.availableEnvironments}
+                                {...(props.onEnvironmentChange
+                                  ? { onEnvironmentChange: props.onEnvironmentChange }
+                                  : {})}
+                                autoEnvironmentLabel={props.autoEnvironmentLabel}
+                                onAutoEnvironment={props.onAutoEnvironment}
+                                panelEnvironmentActions={
+                                  show.openIn ? (
+                                    <OpenInPicker
+                                      keybindings={props.keybindings}
+                                      environmentId={props.environmentId}
+                                      availableEditors={props.availableEditors}
+                                      openInCwd={props.gitCwd}
+                                      enableShortcut={props.openInShortcutEnabled}
+                                      presentation="menu"
+                                    />
+                                  ) : undefined
+                                }
+                                {...branchToolbarProps}
+                                // Workspace modes follow the composer's rule, not this folder's own status.
+                                showGitControls={props.offersWorkspaceModes}
+                              />
+                            </div>
+                          </div>
+                        ) : show.openIn ? (
+                          <OpenInPicker
+                            keybindings={props.keybindings}
+                            environmentId={props.environmentId}
+                            availableEditors={props.availableEditors}
+                            openInCwd={props.gitCwd}
+                            enableShortcut={props.openInShortcutEnabled}
+                            displayMode="panel"
                           />
-                        </div>
-                      </div>
-                    ) : show.openIn ? (
-                      <OpenInPicker
-                        keybindings={props.keybindings}
-                        environmentId={props.environmentId}
-                        availableEditors={props.availableEditors}
-                        openInCwd={props.gitCwd}
-                        enableShortcut={props.openInShortcutEnabled}
-                        displayMode="panel"
-                      />
-                    ) : null}
-                    {show.branch || show.git ? (
-                      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center">
-                        {show.branch ? (
-                          <div className="min-w-0 flex-1">
-                            <BranchToolbar
-                              layout="panel"
-                              panelSection="branch"
-                              ref={branchToolbarRef}
-                              panelPrRowsContainer={prRowsContainer}
-                              {...branchToolbarProps}
-                            />
+                        ) : null}
+                        {show.branch || show.git ? (
+                          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center">
+                            {show.branch ? (
+                              <div className="min-w-0 flex-1">
+                                <BranchToolbar
+                                  layout="panel"
+                                  panelSection="branch"
+                                  ref={branchToolbarRef}
+                                  panelPrRowsContainer={prRowsContainer}
+                                  {...branchToolbarProps}
+                                />
+                              </div>
+                            ) : null}
+                            {show.git && props.gitCwd ? (
+                              <GitActionsControl
+                                keybindings={props.keybindings}
+                                displayMode="panel"
+                                showActions={visible.gitActions}
+                                showChanges={visible.changes}
+                                gitCwd={props.gitCwd}
+                                name={props.activeProjectName ?? ""}
+                                compact={density !== "full"}
+                                workspaceMutationId={props.workspaceMutationId}
+                                listenForShortcuts={props.gitShortcutListening ?? false}
+                                {...(props.onGitShortcutHostChange
+                                  ? { onShortcutHostChange: props.onGitShortcutHostChange }
+                                  : {})}
+                                activeThreadRef={activeThreadRef}
+                                {...(props.draftId ? { draftId: props.draftId } : {})}
+                                {...(props.onOpenChanges
+                                  ? { onOpenChanges: props.onOpenChanges }
+                                  : {})}
+                              />
+                            ) : null}
                           </div>
                         ) : null}
-                        {show.git && props.gitCwd ? (
-                          <GitActionsControl
-                            keybindings={props.keybindings}
+                        <div ref={setPrRowsContainer} />
+                        {show.pullRequests ? (
+                          <ThreadDetailsThreadPrRows
+                            threadRef={activeThreadRef}
+                            project={project}
+                            composerTarget={props.composerDraftTarget}
+                          />
+                        ) : null}
+                        {show.scripts && props.activeProjectScripts ? (
+                          <ProjectScriptsControl
+                            environmentId={props.environmentId}
                             displayMode="panel"
+                            scripts={props.activeProjectScripts}
+                            fileScripts={t3File.scripts}
+                            onActionsMenuOpen={t3File.refresh}
+                            preferredScriptId={props.preferredScriptId}
+                            threadId={props.threadId}
+                            onRunScript={props.onRunProjectScript}
+                            onAddScript={props.onAddProjectScript}
+                            onUpdateScript={props.onUpdateProjectScript}
+                            onDeleteScript={props.onDeleteProjectScript}
+                          />
+                        ) : null}
+                        {show.repositories ? (
+                          <ThreadRepositorySections
+                            environmentId={props.environmentId}
+                            threadId={props.threadId}
+                            projectId={props.projectId}
+                            isServerThread={props.isServerThread}
+                            threadCwd={props.gitCwd}
+                            taskFolder={taskFolder}
+                            reachesTracked={
+                              props.worktreePath === null ? tracksFolders : taskFolder !== null
+                            }
+                            onTaskFolderChange={taskFolderQuery.refresh}
+                            explainsEmpty={!folderIsRepo}
                             showActions={visible.gitActions}
-                            showChanges={visible.changes}
-                            gitCwd={props.gitCwd}
-                            name={props.activeProjectName ?? ""}
-                            compact={density !== "full"}
-                            workspaceMutationId={props.workspaceMutationId}
-                            listenForShortcuts={props.gitShortcutListening ?? false}
-                            {...(props.onGitShortcutHostChange
-                              ? { onShortcutHostChange: props.onGitShortcutHostChange }
-                              : {})}
-                            activeThreadRef={activeThreadRef}
-                            {...(props.draftId ? { draftId: props.draftId } : {})}
-                            {...(props.onOpenChanges ? { onOpenChanges: props.onOpenChanges } : {})}
                           />
                         ) : null}
                       </div>
-                    ) : null}
-                    <div ref={setPrRowsContainer} />
-                    {show.pullRequests ? (
-                      <ThreadDetailsThreadPrRows
-                        threadRef={activeThreadRef}
-                        project={project}
-                        composerTarget={props.composerDraftTarget}
-                      />
-                    ) : null}
-                    {show.scripts && props.activeProjectScripts ? (
-                      <ProjectScriptsControl
-                        environmentId={props.environmentId}
-                        displayMode="panel"
-                        scripts={props.activeProjectScripts}
-                        fileScripts={t3File.scripts}
-                        onActionsMenuOpen={t3File.refresh}
-                        preferredScriptId={props.preferredScriptId}
-                        threadId={props.threadId}
-                        onRunScript={props.onRunProjectScript}
-                        onAddScript={props.onAddProjectScript}
-                        onUpdateScript={props.onUpdateProjectScript}
-                        onDeleteScript={props.onDeleteProjectScript}
-                      />
-                    ) : null}
-                    {show.repositories ? (
-                      <ThreadRepositorySections
-                        environmentId={props.environmentId}
-                        threadId={props.threadId}
-                        projectId={props.projectId}
-                        isServerThread={props.isServerThread}
-                        threadCwd={props.gitCwd}
-                        taskFolder={taskFolder}
-                        reachesTracked={
-                          props.worktreePath === null ? tracksFolders : taskFolder !== null
-                        }
-                        onTaskFolderChange={taskFolderQuery.refresh}
-                        explainsEmpty={!folderIsRepo}
-                        showActions={visible.gitActions}
-                      />
-                    ) : null}
-                  </div>
-                  <div className="grid grid-cols-[1rem_minmax(0,max-content)_minmax(min-content,1fr)] gap-x-1.5 ps-3 pe-2">
-                    {visible.usage ? <ThreadDetailsUsage {...props.usage} environmentId={props.environmentId} /> : null}
-                    {visible.context ? (
-                      <ThreadDetailsContext
-                        usage={props.usage.contextWindow}
-                        onCompact={props.onCompactContext}
-                        compactUnavailableReason={props.compactUnavailableReason}
-                      />
-                    ) : null}
-                  </div>
-                </section>
-              ) : null}
+                      <div className="grid grid-cols-[1rem_minmax(0,max-content)_minmax(min-content,1fr)] gap-x-1.5 ps-3 pe-2">
+                        {visible.usage ? (
+                          <ThreadDetailsUsage
+                            {...props.usage}
+                            environmentId={props.environmentId}
+                          />
+                        ) : null}
+                        {visible.context ? (
+                          <ThreadDetailsContext
+                            usage={props.usage.contextWindow}
+                            onCompact={props.onCompactContext}
+                            compactUnavailableReason={props.compactUnavailableReason}
+                          />
+                        ) : null}
+                      </div>
+                    </section>
+                  ) : null}
 
-              {density === "full" && !props.draftId && visible.servers ? (
-                <ThreadServersPanel environmentId={props.environmentId} threadId={props.threadId} />
-              ) : null}
-              {density === "full" && !props.draftId && visible.automations ? (
-                <ThreadAutomationsPanel
-                  environmentId={props.environmentId}
-                  threadId={props.threadId}
-                />
-              ) : null}
+                  {density === "full" && !props.draftId && visible.servers ? (
+                    <ThreadServersPanel
+                      environmentId={props.environmentId}
+                      threadId={props.threadId}
+                    />
+                  ) : null}
+                  {density === "full" && !props.draftId && visible.automations ? (
+                    <ThreadAutomationsPanel
+                      environmentId={props.environmentId}
+                      threadId={props.threadId}
+                    />
+                  ) : null}
 
-              {density === "full" && !props.draftId && (visible.lineage || visible.sideChats) ? (
-                <ThreadRelationshipsPanel
-                  environmentId={props.environmentId}
-                  threadId={props.threadId}
-                  showLineage={visible.lineage}
-                  showSideChats={visible.sideChats}
-                />
-              ) : null}
+                  {density === "full" &&
+                  !props.draftId &&
+                  (visible.lineage || visible.sideChats) ? (
+                    <ThreadRelationshipsPanel
+                      environmentId={props.environmentId}
+                      threadId={props.threadId}
+                      showLineage={visible.lineage}
+                      showSideChats={visible.sideChats}
+                    />
+                  ) : null}
 
-              {blocks.tasks}
-              {blocks.machineLoad}
+                  {blocks.tasks}
+                  {blocks.machineLoad}
                 </>
               ) : (
                 <ThreadDetailsBlocks order={order} blocks={blocks} density={density} />

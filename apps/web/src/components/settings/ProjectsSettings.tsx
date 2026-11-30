@@ -93,7 +93,10 @@ export function ProjectsSettings() {
       ) : unavailable ? (
         unavailable
       ) : (
-        <><ProjectActionsSettings /><ProjectChooser /></>
+        <>
+          <ProjectActionsSettings />
+          <ProjectChooser />
+        </>
       )}
     </div>
   );

@@ -1522,20 +1522,20 @@ export function ProviderInstanceCard({
               </div>
             }
           />
-        {readsUsage ? (
-          <SettingsRow
-            title={gt("Usage access")}
-            description={<UsageAccessReads driver={instance.driver} />}
-            control={
-              <Switch
-                checked={instance.usageAccess === "allowed"}
-                disabled={readOnly}
-                onCheckedChange={(checked) => updateUsageAccess(Boolean(checked))}
-                aria-label={gt("Usage access for {provider}", { provider: displayName })}
-              />
-            }
-          />
-        ) : null}
+          {readsUsage ? (
+            <SettingsRow
+              title={gt("Usage access")}
+              description={<UsageAccessReads driver={instance.driver} />}
+              control={
+                <Switch
+                  checked={instance.usageAccess === "allowed"}
+                  disabled={readOnly}
+                  onCheckedChange={(checked) => updateUsageAccess(Boolean(checked))}
+                  aria-label={gt("Usage access for {provider}", { provider: displayName })}
+                />
+              }
+            />
+          ) : null}
         </SettingsGroup>
       </div>
 

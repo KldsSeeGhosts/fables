@@ -1220,13 +1220,21 @@ function ResourceTelemetryDiagnosticsBody({
               icon={<HardDriveIcon className="size-3.5" />}
               label={gt("Read throughput")}
               value={measured ? formatRate(measured.ioReadBytesPerSecond) : pendingValue}
-              detail={measured ? gt("{bytes} observed", { bytes: formatBytes(measured.ioReadBytes) }) : undefined}
+              detail={
+                measured
+                  ? gt("{bytes} observed", { bytes: formatBytes(measured.ioReadBytes) })
+                  : undefined
+              }
             />
             <IconStat
               icon={<DatabaseIcon className="size-3.5" />}
               label={gt("Write throughput")}
               value={measured ? formatRate(measured.ioWriteBytesPerSecond) : pendingValue}
-              detail={measured ? gt("{bytes} observed", { bytes: formatBytes(measured.ioWriteBytes) }) : undefined}
+              detail={
+                measured
+                  ? gt("{bytes} observed", { bytes: formatBytes(measured.ioWriteBytes) })
+                  : undefined
+              }
               tone={
                 measured && measured.ioWriteBytesPerSecond >= 10 * 1_024 * 1_024
                   ? "danger"
@@ -1416,7 +1424,10 @@ function ResourceTelemetryDiagnosticsBody({
                   value={
                     nativeUnavailableReason
                       ? "-"
-                      : gt("{retained}/{scanned} retained", { retained: snapshot.health.retainedProcessCount, scanned: snapshot.health.scannedProcessCount })
+                      : gt("{retained}/{scanned} retained", {
+                          retained: snapshot.health.retainedProcessCount,
+                          scanned: snapshot.health.scannedProcessCount,
+                        })
                   }
                 />
                 <DetailRow

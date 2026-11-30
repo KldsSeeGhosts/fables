@@ -1412,13 +1412,18 @@ export default function DiffPanel({
               </ComboboxEmpty>
               <ComboboxList className="min-w-0 overflow-x-hidden" scrollAreaClassName="max-h-64">
                 {(item: string) => {
-                  if (item === AUTOMATIC_BASE_REF) return (
-                    <ComboboxItem key={item} className="w-full min-w-0 grid-cols-[1rem_minmax(0,1fr)]" value={item}>
-                      <span className="block min-w-0 truncate">
-                        <T context="compare against the default base ref">Automatic</T>
-                      </span>
-                    </ComboboxItem>
-                  );
+                  if (item === AUTOMATIC_BASE_REF)
+                    return (
+                      <ComboboxItem
+                        key={item}
+                        className="w-full min-w-0 grid-cols-[1rem_minmax(0,1fr)]"
+                        value={item}
+                      >
+                        <span className="block min-w-0 truncate">
+                          <T context="compare against the default base ref">Automatic</T>
+                        </span>
+                      </ComboboxItem>
+                    );
                   const choice = baseRefChoiceByItem.get(item);
                   if (!choice) return null;
                   const hasBoth = choice.local !== null && choice.remote !== null;

@@ -414,7 +414,9 @@ it("Escape cancels a column resize without closing the panel sheet", async () =>
   await expect.element(page.getByRole("dialog", { name: "Workspace panel" })).toBeVisible();
 
   await userEvent.keyboard("{Escape}");
-  await expect.element(page.getByRole("dialog", { name: "Workspace panel" })).not.toBeInTheDocument();
+  await expect
+    .element(page.getByRole("dialog", { name: "Workspace panel" }))
+    .not.toBeInTheDocument();
 });
 
 it("Shift+Click on a hyperlinked cell does not follow the link", async () => {

@@ -40,7 +40,11 @@ import {
   useServerConfigs,
   useQuietThreadShells,
 } from "../state/entities";
-import { useConnectedEnvironmentIds, useEnvironmentIdentities, usePrimaryEnvironmentId } from "../state/environments";
+import {
+  useConnectedEnvironmentIds,
+  useEnvironmentIdentities,
+  usePrimaryEnvironmentId,
+} from "../state/environments";
 import { readEnvironmentScope, useEnvironmentScope } from "../state/session";
 import { threadTriagePermitted, useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";

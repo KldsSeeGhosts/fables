@@ -149,7 +149,10 @@ export function GitCommitDialog({
   const [preservedSelection, setPreservedSelection] = useState<typeof featureCommitSelection>(null);
   if (gitStatus && selectionBranch !== refName && featureCommitSelection?.createdBranch !== null) {
     setSelectionBranch(refName);
-    if (featureCommitSelection !== preservedSelection && featureCommitSelection?.createdBranch === refName) {
+    if (
+      featureCommitSelection !== preservedSelection &&
+      featureCommitSelection?.createdBranch === refName
+    ) {
       setPreservedSelection(featureCommitSelection);
     } else {
       setExcludedFiles(new Set());

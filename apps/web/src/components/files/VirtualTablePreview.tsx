@@ -404,6 +404,7 @@ function ScaledRows(
         ? old
         : { top: nextTop, remainder: nextRemainder };
     });
+  const restoreTop = useEffectEvent(setTop);
   const pendingReveal = useRef<PendingReveal | null>(null);
   const pendingEnd = useRef<number | null>(null);
   const positionKey = useContext(PreviewPositionKey);
@@ -478,7 +479,7 @@ function ScaledRows(
     pendingRestore.current = undefined;
     node.scrollTop =
       saved === "end" ? node.scrollHeight : Math.max(0, (saved - headerRows) * 29) * scale;
-    setTop(node.scrollTop);
+    restoreTop(node.scrollTop);
     if (saved === "end") pendingEnd.current = node.scrollTop;
     else
       pendingReveal.current = {

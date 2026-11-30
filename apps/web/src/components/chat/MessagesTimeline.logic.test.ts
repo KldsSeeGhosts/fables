@@ -4113,7 +4113,8 @@ describe("v2 run and attempt history", () => {
     const stoppedRow = stoppedRows[1];
     expect(
       stoppedRow?.kind === "work" &&
-        (stoppedRow.displayLabel ?? workEntryDisplayLabel(stoppedRow.groupedEntries[0]!, undefined)),
+        (stoppedRow.displayLabel ??
+          workEntryDisplayLabel(stoppedRow.groupedEntries[0]!, undefined)),
     ).toBe("sleep 90 && echo slept");
     const steeredInput = {
       ...input,
@@ -7216,5 +7217,8 @@ it("updates cached rows when worktree setup or spacing changes", () => {
     [{ ...setup, snapshot: { ...snapshot, phase: "done" } }, settledWorking],
     cached,
   );
-  expect(next.result).toEqual([{ ...setup, snapshot: { ...snapshot, phase: "done" } }, settledWorking]);
+  expect(next.result).toEqual([
+    { ...setup, snapshot: { ...snapshot, phase: "done" } },
+    settledWorking,
+  ]);
 });

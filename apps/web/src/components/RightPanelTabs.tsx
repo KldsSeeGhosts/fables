@@ -1393,7 +1393,12 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                 noDrag={ownsDesktopTitleBar && tabScrollState.hasOverflow}
                 ref={attachTabList}
               >
-                <SortableTabList surfaces={props.surfaces} selectedIds={selectedIds} onClearSelection={clearSelection} onMove={props.onMoveSurfaces}>
+                <SortableTabList
+                  surfaces={props.surfaces}
+                  selectedIds={selectedIds}
+                  onClearSelection={clearSelection}
+                  onMove={props.onMoveSurfaces}
+                >
                   {props.surfaces.map((surface) => {
                     const previewTabId = previewTabIdOf(surface, props.previewSessions);
                     const favicon = previewFaviconOf(

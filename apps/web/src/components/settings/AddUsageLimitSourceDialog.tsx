@@ -104,10 +104,10 @@ export function AddUsageLimitSourceDialog({
                 Read quotas from an endpoint on <Var>{environmentLabel}</Var>.
               </T>
             ) : (
-            <T>
-              Show pooled account limits on <Var>{environmentLabel}</Var>. CPA Manager also lists
-              every auth file, including disabled accounts. The key stays on that server.
-            </T>
+              <T>
+                Show pooled account limits on <Var>{environmentLabel}</Var>. CPA Manager also lists
+                every auth file, including disabled accounts. The key stays on that server.
+              </T>
             )}
           </DialogDescription>
         </DialogHeader>

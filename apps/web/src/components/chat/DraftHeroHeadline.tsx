@@ -190,7 +190,13 @@ export function ProjectPickerRows({
       <DraftProjectRow
         key={group.projectKey}
         selected={group.projectKey === selectedProjectKey}
-        icon={<ProjectFavicon project={targetProject} fallbackProjects={groupIconFallbacks(group.memberProjects, targetProject)} className="size-4 shrink-0" />}
+        icon={
+          <ProjectFavicon
+            project={targetProject}
+            fallbackProjects={groupIconFallbacks(group.memberProjects, targetProject)}
+            className="size-4 shrink-0"
+          />
+        }
         label={targetProject.title}
         badge={
           model.showProjectEnvironments ? (

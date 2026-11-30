@@ -6196,15 +6196,11 @@ body {
    switch, virtualized scroll) never replays the fade. Opacity only, one shot,
    no layout change. */
 @media (prefers-reduced-motion: no-preference) {
-  .chat-markdown > *,
-  .chat-markdown .chat-markdown-shiki,
-  .chat-markdown .chat-markdown-mermaid {
-    transition: opacity 200ms ease-out;
-  }
-
   .chat-markdown[data-streaming] > *,
   .chat-markdown[data-streaming] .chat-markdown-shiki,
   .chat-markdown[data-streaming] .chat-markdown-mermaid {
+    transition: opacity 200ms ease-out;
+
     @starting-style {
       opacity: 0;
     }

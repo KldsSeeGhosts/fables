@@ -1553,12 +1553,7 @@ function PullRequestCodeTab({
               className="min-w-0"
               onClick={() => setHideTestFiles(false)}
             >
-              <span className="truncate">
-                {gt(
-                  "{count, plural, one {{count} test file hidden} other {{count} test files hidden}}",
-                  { count: hiddenTestFileCount },
-                )}
-              </span>
+              <span className="truncate">{hiddenTestFilesLabel}</span>
             </Button>
           ) : null}
           {filesViewed.enabled && files.length > 0 ? (
@@ -1680,11 +1675,7 @@ function PullRequestCodeTab({
           wordWrap={wordWrap}
           onWordWrapChange={setWordWrapOverride}
           ignoreWhitespace={ignoreWhitespace}
-          onIgnoreWhitespaceChange={(next) => {
-            setIgnoreWhitespaceOverride(next);
-            setDraft(null);
-            setSelectedLines(null);
-          }}
+          onIgnoreWhitespaceChange={changeIgnoreWhitespace}
           hasFiles={fileKeys.length > 0}
           testFileCount={testFileCount}
           hideTestFiles={hideTestFiles}

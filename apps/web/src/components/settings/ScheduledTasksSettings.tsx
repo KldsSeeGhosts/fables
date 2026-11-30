@@ -2587,7 +2587,11 @@ function ScheduledTaskEditorForm({
                       setDraft((current) => ({ ...current, intervalMinutes: event.target.value }))
                     }
                   />
-                  <span className="text-meta text-muted-foreground">{gt("{count, plural, one {minute} other {minutes}}", { count: Number(draft.intervalMinutes) })}</span>
+                  <span className="text-meta text-muted-foreground">
+                    {gt("{count, plural, one {minute} other {minutes}}", {
+                      count: Number(draft.intervalMinutes),
+                    })}
+                  </span>
                 </div>
               </Field>
             )}

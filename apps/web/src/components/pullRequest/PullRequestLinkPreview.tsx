@@ -175,7 +175,9 @@ export function PullRequestLinkPreview({
                     opened={
                       createdAt !== null ? (
                         <span className="block">
-                          <T>opened <Var>{createdAt}</Var></T>
+                          <T>
+                            opened <Var>{createdAt}</Var>
+                          </T>
                         </span>
                       ) : previewQuery.error === null ? (
                         <SkeletonLine>
