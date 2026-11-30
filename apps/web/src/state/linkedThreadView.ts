@@ -4,6 +4,7 @@ import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import {
   connectLinkedEnvironment,
   type LinkedThreadOpen,
+  type LinkedThreadTarget,
   resolveLinkedThreadOpen,
 } from "@t3tools/client-runtime/linked-thread";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
@@ -36,8 +37,10 @@ export function useLinkedThreadOpener(
       }
     | undefined,
   title: string | null,
+  options?: { readonly offerLinkedPanel?: boolean },
 ): {
   readonly mode: Exclude<LinkedThreadOpen, "unavailable">;
+  readonly panelTarget?: LinkedThreadTarget;
   readonly open: (intent: SideThreadOpenIntent) => void;
 } | null {
   const navigate = useNavigate();
@@ -45,7 +48,7 @@ export function useLinkedThreadOpener(
   const own = useEnvironment(thread?.environmentId ?? null);
   const connected = own?.connection.phase === "connected";
   const links = useLinkedEnvironments(
-    thread === undefined || connected ? null : viaEnvironmentId,
+    thread === undefined || (connected && !options?.offerLinkedPanel) ? null : viaEnvironmentId,
     thread?.environmentId,
   );
   if (thread === undefined) return null;
@@ -56,19 +59,23 @@ export function useLinkedThreadOpener(
     linked: links.has(thread.environmentId),
   });
   const mode = resolved === "direct" ? "direct" : "linked";
+  const target = {
+    viaEnvironmentId,
+    environmentId: thread.environmentId,
+    threadId: thread.threadId,
+    label: own?.label ?? thread.label,
+    title,
+  };
   return {
     mode,
+    ...(options?.offerLinkedPanel && (mode === "linked" || links.has(thread.environmentId))
+      ? { panelTarget: target }
+      : {}),
     open: (intent) => {
       if (mode === "linked") {
         openLinkedThreadRead({
           panelRef,
-          target: {
-            viaEnvironmentId,
-            environmentId: thread.environmentId,
-            threadId: thread.threadId,
-            label: own?.label ?? thread.label,
-            title,
-          },
+          target,
           intent,
           navigate,
         });

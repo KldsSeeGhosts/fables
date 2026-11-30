@@ -67,7 +67,7 @@ export function DuetProfileTile({
   );
 }
 
-type ProfileRowProps = Omit<ComponentProps<"button">, "title" | "onClick" | "children"> & {
+type ProfileRowProps = Omit<ComponentProps<"button">, "title" | "children"> & {
   icon?: ReactNode;
   title: ReactNode;
   subtitle?: ReactNode;
@@ -78,7 +78,6 @@ type ProfileRowProps = Omit<ComponentProps<"button">, "title" | "onClick" | "chi
   chevron?: boolean;
   separator?: boolean;
   ariaLabel?: string;
-  onClick?: (() => void) | undefined;
 };
 
 export function DuetProfileRow({
