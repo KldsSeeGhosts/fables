@@ -958,10 +958,18 @@ function renderNavigation(navigation: Parameters<typeof CaptainShelfList>[0]["na
 }
 
 it("leads with the Chorus medallion, and counts what waits on the Duets in their label", async () => {
+  const older = {
+    ...request(alpha, "older", "2026-11-24T09:59:00.000Z"),
+    createdAt: "2026-11-24T09:00:00.000Z",
+  };
+  const newer = {
+    ...request(alpha, "newer", "2026-11-24T09:30:00.000Z", "input"),
+    createdAt: "2026-11-24T09:15:00.000Z",
+  };
   vi.mocked(useCaptainShelfRequestItems).mockReturnValue([
-    request(alpha, "newer", "2026-11-24T09:59:00.000Z"),
+    older,
     request(chorus, "chorus", "2026-11-24T09:58:00.000Z", "input"),
-    request(alpha, "older", "2026-11-24T09:30:00.000Z"),
+    newer,
     request(captainNamed("unlisted", "Unlisted"), "unlisted", "2026-11-24T09:20:00.000Z"),
   ]);
   const { screen, onOpen, onOpenOverview } = await renderNavigation({
