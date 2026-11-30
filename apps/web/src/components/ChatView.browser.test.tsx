@@ -1840,7 +1840,8 @@ async function renderRunningThread(name: string) {
   const running = { ...thread.runs[0]!, status: "running" as const, completedAt: null };
   await act(() => emitThreadEvent(thread.id, { type: "run.updated", payload: running }));
   const editor = page.getByRole("textbox", { name: `Message ${thread.title}`, exact: true });
-  const composer = page.locator("[data-chat-composer-stack]").filter({ has: editor });
+  await expect.element(editor).toBeVisible();
+  const composer = page.elementLocator(editor.element().closest("[data-chat-composer-stack]")!);
   await expect.element(composer.getByRole("button", { name: "Stop generation" })).toBeVisible();
   return {
     composer,
