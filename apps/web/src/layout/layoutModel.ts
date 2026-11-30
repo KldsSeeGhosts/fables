@@ -167,6 +167,29 @@ export const LAYOUT_MIN_COLUMN_WIDTH = 0.2;
 /** A column dragged narrower than this stops being readable (pen uQRYP). */
 export const LAYOUT_READABLE_COLUMN_PX = 420;
 export const LAYOUT_MIN_PANE_SIZE = 0.1;
+export const DUET_PROFILE_DEFAULT_WIDTH = 320;
+
+export function duetProfileWidthBounds(pairWidth: number) {
+  const min = Math.min(240, pairWidth * 0.38);
+  const max = Math.max(min, Math.min(440, pairWidth * 0.38, pairWidth - LAYOUT_READABLE_COLUMN_PX));
+  return { min, max };
+}
+
+/** An inspector borrows width from the chat it belongs to, immediately to its left. */
+export function isDuetProfileBesideChat(chat: LayoutColumn, profile: LayoutColumn | undefined) {
+  if (profile?.panes.length !== 1) return false;
+  const pane = profile.panes[0]!;
+  const panel = pane.tabs.find((tab) => tab.id === pane.activeTabId)?.content;
+  if (panel?.kind !== "surface" || panel.surfaceId !== "captain-brief") return false;
+  return chat.panes.some(({ tabs, activeTabId }) => {
+    const content = tabs.find((tab) => tab.id === activeTabId)?.content;
+    return (
+      content?.kind === "chat" &&
+      content.target.kind === "server" &&
+      scopedThreadKey(content.target.threadRef) === scopedThreadKey(panel.threadRef)
+    );
+  });
+}
 
 let idCounter = 0;
 function createLayoutId(prefix: string): string {
@@ -340,6 +363,7 @@ export interface LayoutPaneSlot {
 }
 
 export interface LayoutViewport {
+  duetProfileWidth?: number;
   /** The strip's visible width in px: the camera. */
   width: number;
   /** Settings › Layout › When there's no room: only always-shrink squashes columns. */
@@ -356,6 +380,7 @@ export function selectLayoutPaneSlots(
   stripWidth: number;
   fits: boolean;
   unitWidth: number;
+  hasDuetProfile: boolean;
 } {
   const lone = workspace.columns.length === 1;
   const weights = lone ? [1] : workspace.columns.map((column) => column.width);
@@ -376,7 +401,21 @@ export function selectLayoutPaneSlots(
   } else {
     unitWidth = Math.max(arranged, viewport.width / total);
   }
-  const totalPx = total * unitWidth;
+  const widths = weights.map((weight) => weight * unitWidth);
+  let hasDuetProfile = false;
+  if (viewport.duetProfileWidth !== undefined && viewport.width > 0) {
+    for (let index = 1; index < workspace.columns.length; index++) {
+      if (!isDuetProfileBesideChat(workspace.columns[index - 1]!, workspace.columns[index]))
+        continue;
+      hasDuetProfile = true;
+      const pairWidth = Math.min(viewport.width, widths[index - 1]! + widths[index]!);
+      const { min, max } = duetProfileWidthBounds(pairWidth);
+      const profileWidth = Math.max(min, Math.min(max, viewport.duetProfileWidth));
+      widths[index - 1] = pairWidth - profileWidth;
+      widths[index] = profileWidth;
+    }
+  }
+  const totalPx = widths.reduce((sum, width) => sum + width, 0);
   const fits = totalPx <= viewport.width + 0.5;
   const stripPx = Math.max(viewport.width, totalPx) || 1;
   const stripWidth = viewport.width > 0 ? stripPx / viewport.width : 1;
@@ -384,7 +423,7 @@ export function selectLayoutPaneSlots(
   let left = 0;
   workspace.columns.forEach((column, columnIndex) => {
     let top = 0;
-    const width = ((weights[columnIndex] ?? 0) * unitWidth) / stripPx;
+    const width = (widths[columnIndex] ?? 0) / stripPx;
     column.panes.forEach((pane, paneIndex) => {
       slots.push({
         paneId: pane.id,
@@ -399,7 +438,7 @@ export function selectLayoutPaneSlots(
     });
     left += width;
   });
-  return { slots, stripWidth, fits, unitWidth };
+  return { slots, stripWidth, fits, unitWidth, hasDuetProfile };
 }
 
 export interface LayoutSpan {

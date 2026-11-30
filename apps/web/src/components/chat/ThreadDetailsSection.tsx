@@ -21,7 +21,7 @@ export function ThreadDetailsSection({
   contentRef?: Ref<HTMLDivElement>;
   summary?: ReactNode;
   action?: ReactNode;
-  variant?: "card" | "workspace" | "usage";
+  variant?: "card" | "workspace" | "usage" | "profile";
 }) {
   const contentId = useId();
   const [isCollapsed, setCollapsed] = useLocalStorage(
@@ -35,12 +35,17 @@ export function ThreadDetailsSection({
     cardOrderSchema,
   );
   const card = variant === "card";
+  const profile = variant === "profile";
   return (
     <section
       {...props}
       aria-label={title}
       data-thread-details-card={card || undefined}
-      className={cn(card && "surface-tray rounded-pane p-1", variant === "usage" && "contents")}
+      className={cn(
+        card && "surface-tray rounded-pane p-1",
+        profile && "border-t border-border/60 pt-2",
+        variant === "usage" && "contents",
+      )}
       style={card ? { order: Math.max(0, order.indexOf(title)) + 1 } : undefined}
       onDragOver={
         card
@@ -85,6 +90,12 @@ export function ThreadDetailsSection({
               <span className="ms-auto truncate text-caption text-muted-foreground">{summary}</span>
             ) : null}
           </ThreadDetailsControl>
+          {action}
+        </div>
+      ) : profile ? (
+        <div className="flex min-h-7 items-center gap-2 px-2 text-caption text-muted-foreground">
+          <h3 className="shrink-0">{title}</h3>
+          <span className="ms-auto truncate">{summary}</span>
           {action}
         </div>
       ) : null}

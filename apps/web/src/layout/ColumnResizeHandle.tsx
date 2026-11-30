@@ -16,7 +16,10 @@ import {
   LAYOUT_MIN_COLUMN_WIDTH,
   LAYOUT_MIN_PANE_SIZE,
   LAYOUT_READABLE_COLUMN_PX,
+  DUET_PROFILE_DEFAULT_WIDTH,
+  duetProfileWidthBounds,
   findLayoutPane,
+  isDuetProfileBesideChat,
   resizeLayoutColumnEdge,
   resizeLayoutPane,
   type LayoutColumn,
@@ -27,6 +30,7 @@ import {
 import { getLayoutBehavior } from "./layoutBehavior";
 import { saveLayoutNow, useLayoutStore } from "./layoutStore";
 import { useDuetShell } from "../hooks/useDuetShell";
+import { useResizeDrag } from "../hooks/useResizeDrag";
 
 /** Handles fill the gap between panes (the chrome gutter), centered on the boundary. */
 const HANDLE_SIZE = "8px";
@@ -144,6 +148,73 @@ function presetAt(value: number): number | null {
   return LAYOUT_COLUMN_WIDTH_PRESETS.find((preset) => Math.abs(preset - value) < 1e-3) ?? null;
 }
 
+function DuetProfileResizeHandle({
+  left,
+  width,
+  pairWidth,
+  onPreview,
+  onResize,
+}: {
+  left: number;
+  width: number;
+  pairWidth: number;
+  onPreview: (width: number | null) => void;
+  onResize: (width: number) => void;
+}) {
+  const gt = useGT();
+  const bounds = duetProfileWidthBounds(pairWidth);
+  const { ref, onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onLostPointerCapture } =
+    useResizeDrag<HTMLDivElement>(() => {
+      settleStripCamera();
+      return {
+        width,
+        edge: "left",
+        bounds,
+        cancelOnInterrupt: true,
+        resize(next) {
+          onPreview(next);
+          return next;
+        },
+        finish(next, moved) {
+          if (moved) onResize(next);
+        },
+        cleanup: () => onPreview(null),
+      };
+    });
+  return (
+    <div
+      ref={ref}
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={gt("Resize panel")}
+      aria-valuenow={Math.round(width)}
+      aria-valuemin={Math.round(bounds.min)}
+      aria-valuemax={Math.round(bounds.max)}
+      tabIndex={0}
+      className="group/resize-column absolute inset-y-0 z-30 w-1.5 cursor-col-resize touch-none select-none outline-none [-webkit-app-region:no-drag]"
+      style={{ left: `calc(${left}% - 3px)` }}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerCancel}
+      onLostPointerCapture={onLostPointerCapture}
+      onDoubleClick={() => onResize(DUET_PROFILE_DEFAULT_WIDTH)}
+      onKeyDown={(event) => {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        const next = clampToBounds(width + (event.key === "ArrowLeft" ? 16 : -16), bounds);
+        if (next !== width) onResize(next);
+      }}
+    >
+      <span
+        aria-hidden
+        className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 group-focus-visible/resize-column:bg-ring"
+        data-duet-resize-line
+      />
+    </div>
+  );
+}
+
 /**
  * Resize columns independently and stacked panes within their column.
  * Preview during the drag, then persist once on release; keyboard resizing uses presets.
@@ -157,6 +228,8 @@ export function LayoutResizeHandles({
   unitWidth,
   scrollerRef,
   onPreview,
+  onProfilePreview,
+  onProfileResize,
 }: {
   layout: LayoutState;
   workspace: LayoutWorkspace;
@@ -166,6 +239,8 @@ export function LayoutResizeHandles({
   unitWidth: number;
   scrollerRef: RefObject<HTMLDivElement | null>;
   onPreview: (preview: { layout: LayoutState; heldStripPx: number } | null) => void;
+  onProfilePreview: (width: number | null) => void;
+  onProfileResize: (width: number) => void;
 }) {
   const gt = useGT();
   const duet = useDuetShell();
@@ -433,6 +508,22 @@ export function LayoutResizeHandles({
 
     // A lone column fills the window: no width to drag.
     if (columns.length === 1) return;
+    if (duet && isDuetProfileBesideChat(column, columns[columnIndex + 1])) {
+      const profileWidth = drawn[columnIndex + 1]!.width;
+      handles.push(
+        <DuetProfileResizeHandle
+          key={`profile:${columns[columnIndex + 1]!.id}`}
+          left={leftPct + widthPct}
+          width={profileWidth * unitWidth}
+          pairWidth={(width + profileWidth) * unitWidth}
+          onPreview={onProfilePreview}
+          onResize={onProfileResize}
+        />,
+      );
+      return;
+    }
+    const previous = columns[columnIndex - 1];
+    if (duet && previous && isDuetProfileBesideChat(previous, column)) return;
     if (keyboardHandle === `column:${column.id}`) {
       keyboardGuides.push({
         kind: "column",

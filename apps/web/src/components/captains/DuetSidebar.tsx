@@ -36,6 +36,7 @@ import { ThreadRelationshipsPanel } from "../chat/ThreadRelationshipsControl";
 import { usePanelTabSlots } from "../PanelTabBreadcrumb";
 import { Button } from "../ui/button";
 import { ScrollArea } from "../ui/scroll-area";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { StatusDot, type StatusDotTone } from "../ui/status-dot";
 import { CaptainAvatar } from "./CaptainAvatar";
 import {
@@ -110,40 +111,35 @@ function DuetProfilePanel({
   const current = captainForThread(captains.data, threadRef.threadId);
   const captain = current ?? captainForEarlierConversation(captains.data, threadRef.threadId);
 
+  const controls = hideHeader ? null : (
+    <div className="flex shrink-0 items-center gap-0.5 [-webkit-app-region:no-drag]">
+      {addSurfaceButton}
+      <Button variant="ghost" size="icon-xs" aria-label={gt("Close")} onClick={onClose}>
+        <XIcon />
+      </Button>
+    </div>
+  );
+  const headerClassName = cn(
+    isElectron && "drag-region",
+    isElectron && trailingEdge && "wco:pe-(--workspace-native-controls-inset)",
+  );
+
   return (
-    // oxlint-disable-next-line shadcn/no-arbitrary-values -- the Tasks drawer that shares this pane paints the same background
-    <div className="flex h-full min-h-0 flex-col bg-background dark:bg-[#1f1f1f]">
-      {hideHeader ? null : (
-        <div
-          className={cn(
-            "flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center justify-end gap-1 px-3",
-            isElectron && "drag-region",
-            isElectron && trailingEdge && "wco:pr-(--workspace-native-controls-inset)",
-          )}
-        >
-          <div className="flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag]">
-            {addSurfaceButton}
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className="size-7"
-              aria-label={gt("Close")}
-              onClick={onClose}
-            >
-              <XIcon />
-            </Button>
-          </div>
-        </div>
-      )}
+    <div className="flex h-full min-h-0 flex-col bg-background">
       <ScrollArea scrollFade orientation="vertical" className="min-h-0 flex-1">
         {captain === undefined ? (
-          <div className="px-4 py-6 text-center text-caption text-muted-foreground">
-            {captains.data == null && captains.error === null ? (
-              <T>Loading Duet…</T>
-            ) : (
-              <T>This conversation has no Duet profile.</T>
-            )}
-          </div>
+          <>
+            {controls ? (
+              <div className={cn("flex h-9 justify-end px-3", headerClassName)}>{controls}</div>
+            ) : null}
+            <div className="px-4 py-4 text-caption text-muted-foreground">
+              {captains.data == null && captains.error === null ? (
+                <T>Loading Duet…</T>
+              ) : (
+                <T>This conversation has no Duet profile.</T>
+              )}
+            </div>
+          </>
         ) : (
           <DuetProfile
             key={`${threadRef.environmentId}:${captain.id}`}
@@ -151,6 +147,8 @@ function DuetProfilePanel({
             threadRef={threadRef}
             isCurrent={current !== undefined}
             onOpenTasks={onOpenTasks}
+            controls={controls}
+            headerClassName={headerClassName}
           />
         )}
       </ScrollArea>
@@ -160,13 +158,11 @@ function DuetProfilePanel({
 
 function ProfileGroup({ label, children }: { label?: string; children: ReactNode }) {
   return (
-    <div className="surface-tray rounded-pane p-1">
+    <div className="border-t border-border/60 pt-2">
       {label ? (
-        <div className="flex h-7 items-center ps-2.5 text-caption text-muted-foreground">
-          {label}
-        </div>
+        <h3 className="px-2 pt-1 pb-0.5 text-caption text-muted-foreground">{label}</h3>
       ) : null}
-      <div className="surface-composer flex flex-col rounded-lg p-0.5">{children}</div>
+      {children}
     </div>
   );
 }
@@ -174,29 +170,29 @@ function ProfileGroup({ label, children }: { label?: string; children: ReactNode
 function ProfileDestination({
   icon: Icon,
   label,
-  description,
+  detail,
   disabled,
   onOpen,
 }: {
   icon: LucideIcon;
   label: string;
-  description: string;
+  detail?: string | undefined;
   disabled: boolean;
   onOpen: () => void;
 }) {
   return (
     <ThreadDetailsControl
       part="choice"
-      multiline
+      className="h-9 min-h-9 sm:h-9 sm:min-h-9"
       chevronAlign="icon"
       disabled={disabled}
       onClick={onOpen}
     >
-      <Icon aria-hidden className="size-4 shrink-0 self-start text-muted-foreground" />
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate text-label leading-4">{label}</span>
-        <span className="truncate text-caption leading-4 text-muted-foreground">{description}</span>
-      </span>
+      <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 flex-1 truncate text-label">{label}</span>
+      {detail ? (
+        <span className="shrink-0 text-caption text-muted-foreground">{detail}</span>
+      ) : null}
     </ThreadDetailsControl>
   );
 }
@@ -219,7 +215,11 @@ function ModelHost({ threadRef }: { threadRef: ScopedThreadRef }) {
     // Hidden until a composer fills it, such as while the conversation is not on screen.
     <div className="has-[[data-duet-model-host]:empty]:hidden">
       <ProfileGroup label={gt("Model", { $context: "Duet profile section" })}>
-        <div ref={setHost} data-duet-model-host className="flex min-w-0 items-center px-1 py-0.5" />
+        <div
+          ref={setHost}
+          data-duet-model-host
+          className="flex min-h-9 w-full min-w-0 items-center px-1"
+        />
       </ProfileGroup>
     </div>
   );
@@ -230,12 +230,16 @@ function DuetProfile({
   threadRef,
   isCurrent,
   onOpenTasks,
+  controls,
+  headerClassName,
 }: {
   captain: Captain;
   threadRef: ScopedThreadRef;
   /** False for an earlier conversation, which shows its Duet but not the live composer. */
   isCurrent: boolean;
   onOpenTasks: () => void;
+  controls: ReactNode;
+  headerClassName: string;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -284,55 +288,70 @@ function DuetProfile({
           failed: gt("Failed", { $context: "Duet status" }),
         }[status];
   const memoryCount = selection?.continuity?.memoryCount;
+  const customize = isChorus ? gt("Customize Chorus") : gt("Customize Duet");
   const open = (focus: CaptainProfileFocus) => profile.edit("memory", focus);
 
   return (
     <section
       aria-label={isChorus ? gt("Chorus profile") : gt("Duet profile")}
       data-duet-profile
-      className="flex flex-col gap-2 px-3 pb-4"
+      className="@container/duet-profile flex min-w-0 flex-col gap-2 px-3 pb-4"
     >
-      <div className="flex flex-col items-center gap-1 px-2 pt-3 pb-2 text-center">
-        {/* Still: the header orb is the one that moves. */}
+      <div
+        data-duet-profile-header
+        className={cn(
+          "flex min-h-16 items-center gap-2 pt-2 pb-1 @min-[17rem]/duet-profile:gap-2.5",
+          headerClassName,
+        )}
+      >
         <CaptainAvatar
           avatar={current.avatar}
           kind={current.kind}
-          size="portrait"
+          size="hero"
+          className="@max-[17rem]/duet-profile:size-7"
           state={archived ? "archived" : unavailable ? "offline" : "idle"}
         />
-        <h2
-          className="mt-2 max-w-full truncate text-title text-foreground"
-          dir={textDirection(current.name)}
-        >
-          {current.name}
-        </h2>
-        <p className="flex max-w-full items-center gap-1.5 text-caption text-muted-foreground">
-          <StatusDot tone={STATUS_TONE[status]} />
-          <span className="truncate" data-duet-profile-status>
-            {statusLabel}
-          </span>
-        </p>
-        {current.role.trim() !== "" ? (
-          <p className="max-w-full truncate text-caption text-muted-foreground" dir="auto">
-            {current.role}
+        <div className="min-w-0 flex-1">
+          <h2
+            className="truncate text-label text-foreground @min-[17rem]/duet-profile:text-title"
+            dir={textDirection(current.name)}
+          >
+            {current.name}
+          </h2>
+          <p className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
+            <StatusDot tone={STATUS_TONE[status]} />
+            <span className="shrink-0" data-duet-profile-status>
+              {statusLabel}
+            </span>
           </p>
-        ) : null}
-        {isCurrent ? null : (
-          <p className="text-caption text-muted-foreground">{gt("Earlier conversation")}</p>
-        )}
-        <Button
-          variant="ghost"
-          size="xs"
-          className="mt-1"
-          disabled={unavailable || !profile.canUpdate}
-          onClick={() => profile.edit()}
-        >
-          <Settings2Icon />
-          {isChorus ? gt("Customize Chorus") : gt("Customize Duet")}
-        </Button>
+          {current.role.trim() !== "" ? (
+            <p className="truncate text-caption text-muted-foreground" dir="auto">
+              {current.role}
+            </p>
+          ) : null}
+          {isCurrent ? null : (
+            <p className="truncate text-caption text-muted-foreground">
+              {gt("Earlier conversation")}
+            </p>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-0.5 [-webkit-app-region:no-drag]">
+          <SharedTooltipTrigger render={<span className="flex" />} label={customize} side="bottom">
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={customize}
+              disabled={unavailable || !profile.canUpdate}
+              onClick={() => profile.edit()}
+            >
+              <Settings2Icon />
+            </Button>
+          </SharedTooltipTrigger>
+          {controls}
+        </div>
       </div>
       {unavailable ? (
-        <p role="status" className="px-2.5 text-center text-caption text-muted-foreground">
+        <p role="status" className="px-2 text-caption text-muted-foreground">
           <T>This host is unavailable. The profile shows the last known information.</T>
         </p>
       ) : null}
@@ -341,15 +360,15 @@ function DuetProfile({
         <ProfileDestination
           icon={ListChecksIcon}
           label={gt("Tasks")}
-          description={gt("Work it delegated, today and earlier")}
           disabled={false}
           onOpen={onOpenTasks}
         />
       </ProfileGroup>
-      {/* Its own column: Thread Details cards order themselves among their siblings. */}
-      <div className="flex flex-col gap-2 empty:hidden">
-        <ThreadRelationshipsPanel environmentId={environmentId} threadId={threadRef.threadId} />
-      </div>
+      <ThreadRelationshipsPanel
+        environmentId={environmentId}
+        threadId={threadRef.threadId}
+        presentation="profile"
+      />
       <ProfileGroup>
         <ThreadAutomationsPanel
           environmentId={environmentId}
@@ -363,23 +382,21 @@ function DuetProfile({
         <ProfileDestination
           icon={ScrollTextIcon}
           label={gt("Instructions", { $context: "Duet document" })}
-          description={gt("Guides every conversation")}
           disabled={unavailable || !canRead}
           onOpen={() => open("AGENTS.md")}
         />
         <ProfileDestination
           icon={NotebookPenIcon}
           label={gt("Notes", { $context: "Duet document" })}
-          description={gt("Open loops it carries forward")}
           disabled={unavailable || !canRead}
           onOpen={() => open("NOTES.md")}
         />
         <ProfileDestination
           icon={BrainIcon}
           label={gt("Memories", { $context: "Duet document" })}
-          description={
+          detail={
             memoryCount === undefined
-              ? gt("Facts it recalls when relevant")
+              ? undefined
               : gt("{count, plural, one {# memory} other {# memories}}", { count: memoryCount })
           }
           disabled={unavailable || !canRead}
@@ -388,7 +405,6 @@ function DuetProfile({
         <ProfileDestination
           icon={BookOpenTextIcon}
           label={gt("Digest", { $context: "Duet document" })}
-          description={gt("What it did and what is new")}
           disabled={unavailable || !canRead}
           onOpen={() => open("DIGEST.md")}
         />

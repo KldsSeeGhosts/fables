@@ -80,7 +80,7 @@ const STATUS_DOT_TONE: Record<ScheduledTask["lastRunStatus"], StatusDotTone> = {
 export function ThreadAutomationsPanel(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
-  /** "profile" nests the list in the Duet profile and explains an empty list instead of hiding. */
+  /** The profile keeps the schedule entry visible when there are no scheduled tasks. */
   readonly presentation?: "card" | "profile";
   readonly unavailable?: boolean;
   readonly archived?: boolean;
@@ -271,14 +271,7 @@ export function ThreadAutomationsPanel(props: {
           </p>
         ) : boundTasks.length === 0 && tasksQuery.error === null ? (
           <p className="px-2.5 pb-1.5 text-caption text-muted-foreground">
-            {canOperate ? (
-              <T>
-                Nothing scheduled for this conversation. Ask the Duet to do something on a schedule,
-                or add a task in Settings.
-              </T>
-            ) : (
-              <T>Nothing scheduled for this conversation.</T>
-            )}
+            <T>Nothing scheduled for this conversation.</T>
           </p>
         ) : (
           rows

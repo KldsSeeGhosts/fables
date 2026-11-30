@@ -645,6 +645,7 @@ export function CaptainAvatar({
   activity,
   celebrate = false,
   animateOnMount = false,
+  className,
 }: {
   avatar: Avatar;
   /** A Chorus draws as threebot's cousin rather than a Duet creature. */
@@ -656,6 +657,7 @@ export function CaptainAvatar({
   /** Plays the Done one-shot while settling back to idle. */
   celebrate?: boolean;
   animateOnMount?: boolean;
+  className?: string;
 }) {
   const palette = captainPaletteFor({ avatar, kind });
   const emblem = captainEmblemOf(avatar);
@@ -680,6 +682,7 @@ export function CaptainAvatar({
         "relative inline-flex shrink-0 overflow-visible",
         frame,
         state === "archived" && "opacity-50 grayscale",
+        className,
       )}
     >
       {kind === "chorus" ? (

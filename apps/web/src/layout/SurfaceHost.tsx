@@ -1,4 +1,5 @@
 import { useGT } from "gt-react";
+import * as Schema from "effect/Schema";
 import { Button } from "~/components/ui/button";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
@@ -20,6 +21,7 @@ import { SidebarInset } from "../components/ui/sidebar";
 import { StatusDot } from "../components/ui/status-dot";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useDuetShell } from "../hooks/useDuetShell";
+import { useLocalStorage } from "../hooks/useLocalStorage";
 import { useScrollingWorkspacesEnabled } from "../hooks/useSettings";
 import { cn } from "../lib/utils";
 import {
@@ -83,6 +85,7 @@ import { useThreeFingerSwipe } from "./useThreeFingerSwipe";
 import { ThreadSurfaceServices, ThreadSurfaceTab } from "../components/ThreadSurfaceTab";
 import { findThreadChat, useLayoutSurfaceSync } from "./surfaceSync";
 import {
+  DUET_PROFILE_DEFAULT_WIDTH,
   isLayoutPageContent,
   sameLayoutSpan,
   selectFocusedPane,
@@ -388,7 +391,13 @@ function selectShownSlots(
       ? null
       : (all.slots.find((slot) => slot.activeTabId === maximizedTabId) ?? null);
   if (paneCount < 2 || (!narrow && !maximizedSlot)) {
-    return { ...all, paneCount, stripSize: selectLayoutStripSize(workspace, viewport.whenNoRoom) };
+    return {
+      ...all,
+      paneCount,
+      stripSize: all.hasDuetProfile
+        ? { share: 1, minPx: all.stripWidth * viewport.width }
+        : selectLayoutStripSize(workspace, viewport.whenNoRoom),
+    };
   }
   const onlySlot =
     (narrow ? null : maximizedSlot) ??
@@ -581,13 +590,14 @@ function useSurfacePlacement(
   maximizedTabId: string | null,
   windowWidth: number,
   dragging: boolean,
+  duetProfileWidth: number,
 ) {
   const overviewPhase = useOverviewPhase();
   const workspaceStack = useWorkspaceStack();
   const duet = useDuetShell();
   const halfPaneGap = duet ? "0px" : HALF_PANE_GAP;
   const halfPaneGapPx = duet ? 0 : HALF_PANE_GAP_PX;
-  const viewport = { width: viewportWidth, whenNoRoom };
+  const viewport = { width: viewportWidth, whenNoRoom, ...(duet ? { duetProfileWidth } : {}) };
   const { slots, stripWidth, stripSize, unitWidth, paneCount } = selectShownSlots(
     workspace,
     viewport,
@@ -718,6 +728,13 @@ export function LayoutSurfaceHost({
 }) {
   // A resize drag previews here and commits to the store once on release.
   const [preview, setPreview] = useState<{ layout: LayoutState; heldStripPx: number } | null>(null);
+  const [profileWidth, setProfileWidth] = useLocalStorage(
+    "t3code:duet-profile-width",
+    DUET_PROFILE_DEFAULT_WIDTH,
+    Schema.Finite,
+  );
+  const [profilePreview, setProfilePreview] = useState<number | null>(null);
+  const dragging = preview !== null || profilePreview !== null;
   const shown = preview?.layout ?? layout;
   const workspace = selectFocusedWorkspace(shown);
   const narrow = useMediaQuery("max-md");
@@ -769,7 +786,8 @@ export function LayoutSurfaceHost({
     narrow,
     maximizedTabId,
     window.innerWidth,
-    preview !== null,
+    dragging,
+    profilePreview ?? profileWidth,
   );
   // One pane is focused. A focused surface tab's chat is only related: it
   // answers its thread's pane toggles (cmd+J, alt+cmd+B) and holds the
@@ -828,7 +846,6 @@ export function LayoutSurfaceHost({
   const focusedWidth = focusedSlot ? Math.round(focusedSlot.rect.width * stripPx) : null;
   const focusedStart = focusedSlot?.rect.left ?? null;
   const focusedShare = focusedSlot?.rect.width ?? null;
-  const dragging = preview !== null;
 
   // Where the strip's camera is, in half windows: it changes a couple of
   // times per window of scroll, not per frame, so scrolling re-renders the
@@ -1782,6 +1799,8 @@ export function LayoutSurfaceHost({
               unitWidth={unitWidth}
               scrollerRef={scrollerRef}
               onPreview={setPreview}
+              onProfilePreview={setProfilePreview}
+              onProfileResize={setProfileWidth}
             />
           ) : null}
         </div>

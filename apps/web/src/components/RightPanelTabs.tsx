@@ -831,7 +831,7 @@ const PANE_BODY_SURFACE_CLASS: Partial<Record<RightPanelSurface["kind"], string>
 };
 
 export function shouldShowDuetRightPanelTabs(surfaces: readonly RightPanelSurface[]): boolean {
-  return surfaces.length > 0;
+  return surfaces.some((surface) => surface.kind !== "captain-brief");
 }
 
 export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
@@ -1260,7 +1260,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   };
 
   const addSurfaceMenu =
-    paneTabsId !== null ? (
+    paneTabsId !== null && !duetTasksDrawer ? (
       <LayoutNewTabButton tabId={paneTabsId} />
     ) : canAddPanelSurface && (props.open !== false || props.surfaces.length > 0 || notched) ? (
       <Menu open={addSurfaceMenuOpen} onOpenChange={setAddSurfaceMenuOpen}>

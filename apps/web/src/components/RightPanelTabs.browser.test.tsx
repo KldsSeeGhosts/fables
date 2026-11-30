@@ -302,9 +302,9 @@ describe("Duet right panel tab visibility", () => {
     threadId: ThreadId.make(id),
   });
 
-  it("hides only an empty tab strip and shows tabs whenever a surface is open", () => {
+  it("leaves the Profile in its own view and shows tabs for tools", () => {
     expect(shouldShowDuetRightPanelTabs([])).toBe(false);
-    expect(shouldShowDuetRightPanelTabs([captainBrief])).toBe(true);
+    expect(shouldShowDuetRightPanelTabs([captainBrief])).toBe(false);
     expect(shouldShowDuetRightPanelTabs([captainBrief, threadSurface("task-1")])).toBe(true);
   });
 

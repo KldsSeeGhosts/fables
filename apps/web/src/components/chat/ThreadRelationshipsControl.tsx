@@ -853,6 +853,7 @@ function DelegatedFromRow(props: {
 function useThreadLineage(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
+  readonly presentation?: "profile";
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -1098,6 +1099,7 @@ function useThreadLineage(props: {
       meta.status === "stopped"
     ) {
       if (
+        props.presentation === "profile" ||
         meta.status === "failed" ||
         (meta.finishedAtMs !== null &&
           meta.finishedAtMs >= nowMs - DUET_RECENTLY_FINISHED_WINDOW_MS)
@@ -1327,6 +1329,7 @@ export function ThreadRelationshipsPanel(props: {
   readonly threadId: ThreadId;
   readonly showLineage?: boolean;
   readonly showSideChats?: boolean;
+  readonly presentation?: "profile";
 }) {
   const {
     ref,
@@ -1370,6 +1373,7 @@ export function ThreadRelationshipsPanel(props: {
   const m = useMessages();
 
   const duetParent = duetId !== undefined;
+  const profile = props.presentation === "profile";
   const delegatedFrom = currentThread?.delegatedFrom;
 
   // The card lists this thread's relatives, never the thread itself, and stays hidden with none.
@@ -1752,12 +1756,14 @@ export function ThreadRelationshipsPanel(props: {
     ) : (
       renderRelationshipRow(row)
     );
+  const previewSolos = profile ? duetSoloSections.flatMap(({ rows }) => rows).slice(0, 3) : [];
 
   return (
     <TooltipProvider>
       {lineageVisible ? (
         <ThreadDetailsSection
           title={gt("Lineage", { $context: "thread details section: parent and child agents" })}
+          variant={profile ? "profile" : "card"}
           summary={
             unlinkedRunningCount +
               (groups.find((group) => group.id === "active")?.rows.length ?? 0) +
@@ -1820,28 +1826,36 @@ export function ThreadRelationshipsPanel(props: {
                 {(visibleRows) => visibleRows.map((row) => renderLineageRow(row))}
               </ThreadLineageGroup>
             ))}
-          {duetSoloSections.map((section) =>
-            section.id === "recently-finished" && duetId !== undefined ? (
-              <DuetFinishedSection
-                key={`${scopedThreadKey(ref)}:${section.id}`}
-                duetKey={duetFinishedExpansionKey(ref.environmentId, duetId)}
-                rows={section.rows}
-                soloMetaByRowKey={soloMetaByRowKey}
-                latestFinishedMs={
-                  soloMetaByRowKey.get(lineageRowKey(section.rows[0]!))?.finishedAtMs ?? null
-                }
-                nowMs={nowMs}
-                renderRow={renderLineageRow}
-              />
-            ) : (
-              <DuetSoloSection
-                key={`${scopedThreadKey(ref)}:${section.id}`}
-                label={section.label}
-                rows={section.rows}
-                capped={section.id === "working"}
-                renderRow={renderLineageRow}
-              />
-            ),
+          {profile ? (
+            previewSolos.length > 0 ? (
+              <ThreadLineageRowList hiddenCount={0} onShowMore={() => {}}>
+                {previewSolos.map(renderLineageRow)}
+              </ThreadLineageRowList>
+            ) : null
+          ) : (
+            duetSoloSections.map((section) =>
+              section.id === "recently-finished" && duetId !== undefined ? (
+                <DuetFinishedSection
+                  key={`${scopedThreadKey(ref)}:${section.id}`}
+                  duetKey={duetFinishedExpansionKey(ref.environmentId, duetId)}
+                  rows={section.rows}
+                  soloMetaByRowKey={soloMetaByRowKey}
+                  latestFinishedMs={
+                    soloMetaByRowKey.get(lineageRowKey(section.rows[0]!))?.finishedAtMs ?? null
+                  }
+                  nowMs={nowMs}
+                  renderRow={renderLineageRow}
+                />
+              ) : (
+                <DuetSoloSection
+                  key={`${scopedThreadKey(ref)}:${section.id}`}
+                  label={section.label}
+                  rows={section.rows}
+                  capped={section.id === "working"}
+                  renderRow={renderLineageRow}
+                />
+              ),
+            )
           )}
           {scratchRows.length > 0 ? (
             <div className="not-first:mt-1.5">
@@ -1883,6 +1897,7 @@ export function ThreadRelationshipsPanel(props: {
       {sideChatsVisible ? (
         <ThreadDetailsSection
           title={gt("Side chats")}
+          variant={profile ? "profile" : "card"}
           summary={
             runningSideChats > 0
               ? gt("{count} running", { count: runningSideChats, $context: "running side chats" })
