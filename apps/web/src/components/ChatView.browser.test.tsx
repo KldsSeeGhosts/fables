@@ -1291,6 +1291,9 @@ it("the layout close shortcut closes only the focused surface tab", async () => 
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
   const threadRef = scopeThreadRef(ENVIRONMENT_ID, thread.id);
+  using _surfaces = {
+    [Symbol.dispose]: () => useRightPanelStore.getState().close(threadRef),
+  };
   const router = getRouter(
     createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
   );
@@ -1300,7 +1303,7 @@ it("the layout close shortcut closes only the focused surface tab", async () => 
     router: false,
   });
 
-  const tab = (name: string) => page.getByText(name, { exact: true });
+  const tab = (name: string) => page.getByRole("button", { name, exact: true });
   await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
   await act(() => {
     const panels = useRightPanelStore.getState();
@@ -1830,6 +1833,7 @@ async function renderRunningThread(name: string) {
   await router.load();
   const app = await render(<AppRoot router={router} />, {
     // AppRoot brings its own router.
+    container: appContainer(),
     router: false,
   });
   await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
@@ -1837,7 +1841,7 @@ async function renderRunningThread(name: string) {
   await act(() => emitThreadEvent(thread.id, { type: "run.updated", payload: running }));
   await expect.element(page.getByRole("button", { name: "Stop generation" })).toBeVisible();
   return {
-    editor: page.getByTestId("composer-editor"),
+    editor: page.getByRole("textbox", { name: `Message ${thread.title}`, exact: true }),
     [Symbol.asyncDispose]: async () => {
       await app[Symbol.asyncDispose]();
       environment[Symbol.dispose]();
@@ -1846,6 +1850,7 @@ async function renderRunningThread(name: string) {
 }
 
 it("/clear after an unresolved context reference shows plain send during a running turn", async () => {
+  await using _viewport = await appViewport();
   await using view = await renderRunningThread("clear-dangling-reference");
   await userEvent.click(view.editor);
   const clipboardData = new DataTransfer();
@@ -1862,6 +1867,7 @@ it("/clear after an unresolved context reference shows plain send during a runni
 });
 
 it("/clear with a still-compressing image offers to steer or queue during a running turn", async () => {
+  await using _viewport = await appViewport();
   await using view = await renderRunningThread("clear-compressing-image");
   const compressed = Promise.withResolvers<void>();
   compression.gate = compressed.promise;
@@ -1930,6 +1936,7 @@ it("the alternate steer shortcut sends the first queued message from an empty co
 });
 
 it("picking /clear while editing a queued message does not arm a fresh session", async () => {
+  await using _viewport = await appViewport();
   const name = "clear-queued-edit";
   const history = threadWithHistory(name, 2);
   const thread = {
@@ -1951,11 +1958,12 @@ it("picking /clear while editing a queued message does not arm a fresh session",
   await router.load();
   await using _app = await render(<AppRoot router={router} />, {
     // AppRoot brings its own router.
+    container: appContainer(),
     router: false,
   });
   await page.getByRole("button", { name: "Edit queued message" }).click();
   await expect.element(page.getByText("Editing in the composer")).toBeVisible();
-  const editor = page.getByTestId("composer-editor");
+  const editor = page.getByRole("textbox", { name: `Message ${thread.title}`, exact: true });
   await userEvent.click(editor);
   await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}");
   await insertText("/");

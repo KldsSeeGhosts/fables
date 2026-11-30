@@ -266,7 +266,8 @@ it("shows the delegated Solo's context in its docked tab and after a split", asy
   const meter = context.getByRole("progressbar", { name: "Context window usage" });
   const soloEditor = screen.getByRole("textbox", { name: `Message ${solo.title}`, exact: true });
   await expect.element(soloEditor).toBeVisible();
-  expect(sideTab().pane.id).toBe(chat.pane.id);
+  const dockedPaneId = sideTab().pane.id;
+  expect(dockedPaneId).not.toBe(chat.pane.id);
   await contextButton.click();
   await expect.element(meter).toHaveAttribute("aria-valuenow", "75");
   await userEvent.keyboard("{Escape}");
@@ -277,12 +278,12 @@ it("shows the delegated Solo's context in its docked tab and after a split", asy
     expect(
       commitLayoutDrop(
         { kind: "tab", tabId },
-        { kind: "side", paneId: chat.pane.id, side: "right" },
+        { kind: "side", paneId: chat.pane.id, side: "left" },
       ),
     ).toBe(true);
   });
   expect(sideTab().tab.id).toBe(tabId);
-  expect(sideTab().pane.id).not.toBe(chat.pane.id);
+  expect(sideTab().pane.id).not.toBe(dockedPaneId);
   await expect.element(soloEditor).toBeVisible();
 
   await contextButton.click();

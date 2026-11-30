@@ -205,11 +205,11 @@ function MachinesDetails(props: { readonly strained: ReadonlyArray<Strained> }) 
         <section key={entry.environmentId} className="mt-3 border-t border-border/60 pt-2">
           <p className="truncate text-label">{entry.label}</p>
           {kinds.length > 1 ? (
-            <ul className="mt-0.5 flex flex-wrap gap-x-2 text-caption text-muted-foreground">
+            <p className="mt-0.5 flex flex-wrap gap-x-2 text-caption text-muted-foreground">
               {[...new Set(entry.kinds.map((kind) => kindTitle(gt, kind, null)))].map((label) => (
-                <li key={label}>{label}</li>
+                <span key={label}>{label}</span>
               ))}
-            </ul>
+            </p>
           ) : null}
           <AgentList environmentId={entry.environmentId} pressure={entry.pressure} />
         </section>
