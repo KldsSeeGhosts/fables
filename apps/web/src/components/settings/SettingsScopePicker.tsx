@@ -229,7 +229,7 @@ function ScopePopover({
       >
         {trigger}
         {projectLabel || environmentLabel ? (
-          <span className="min-w-0 truncate text-meta text-muted-foreground">
+          <span className="min-w-0 max-w-[min(100%,18rem)] truncate text-meta text-muted-foreground">
             {checkoutLabel
               ? gt("{scope} in {checkout}", { scope: triggerLabel, checkout: checkoutLabel })
               : triggerLabel}

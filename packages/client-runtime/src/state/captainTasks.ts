@@ -92,9 +92,7 @@ export function captainSubagentTaskStatus(
     case "completed":
       return "ready";
     case "failed":
-      return task.remoteChild !== undefined && task.remoteChild.stoppedThere !== true
-        ? "unknown"
-        : "failed";
+      return "failed";
     case "cancelled":
     case "interrupted":
       return "stopped";

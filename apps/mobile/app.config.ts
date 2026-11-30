@@ -140,6 +140,10 @@ const dmSansFonts = {
 
 // The Duet shell's serif wordmark. OFL-licensed; the licence sits beside the file.
 const sourceSerifSemiBold = "./assets/fonts/SourceSerif4/SourceSerif4-SemiBold.ttf";
+const mesloFonts = {
+  regular: "./assets/fonts/MesloLGS-NF-Regular.ttf",
+  bold: "./assets/fonts/MesloLGS-NF-Bold.ttf",
+} as const;
 
 const widgetsPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
   "expo-widgets",
@@ -346,7 +350,14 @@ const config: ExpoConfig = {
       "expo-font",
       {
         ios: {
-          fonts: [dmSansFonts.regular, dmSansFonts.medium, dmSansFonts.bold, sourceSerifSemiBold],
+          fonts: [
+            dmSansFonts.regular,
+            dmSansFonts.medium,
+            dmSansFonts.bold,
+            mesloFonts.regular,
+            mesloFonts.bold,
+            sourceSerifSemiBold,
+          ],
         },
         android: {
           fonts: [
@@ -365,6 +376,14 @@ const config: ExpoConfig = {
               fontDefinitions: [
                 { path: dmSansFonts.bold, weight: 400 },
                 { path: dmSansFonts.bold, weight: 700 },
+              ],
+            },
+            {
+              // One family for both weights, as on iOS, so fontWeight picks the bold file.
+              fontFamily: "MesloLGS-NF-Regular",
+              fontDefinitions: [
+                { path: mesloFonts.regular, weight: 400 },
+                { path: mesloFonts.bold, weight: 700 },
               ],
             },
             {

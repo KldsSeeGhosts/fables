@@ -227,6 +227,7 @@ export function NoProjectsComposer({
           editingQueuedAttachments={null}
           onRemoveEditingQueuedAttachment={noop}
           onCompactContext={noop}
+          onSteerNextQueuedMessage={() => false}
           onSend={onStartWithoutProject ?? noop}
           onResume={noop}
           onInterrupt={noop}

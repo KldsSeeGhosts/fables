@@ -37,6 +37,7 @@ const buttonVariants = cva(
         multiline:
           "min-h-9 px-[calc(--spacing(3)-1px)] py-[calc(--spacing(1.5)-1px)] whitespace-normal sm:min-h-8",
         sm: "h-8 [--button-gap:--spacing(1.5)] px-[calc(--spacing(2.5)-1px)] sm:h-7 [&_svg:not([class*='size-'])]:[scale:calc(14/18)] sm:[&_svg:not([class*='size-'])]:[scale:calc(14/16)]",
+        "sm-touch": "h-11 [--button-gap:--spacing(1.5)] px-[calc(--spacing(2.5)-1px)] sm:h-7",
         "sm-pill": "h-8 [--button-gap:--spacing(1.5)] rounded-full px-2.5 sm:h-7",
         "sm-multiline":
           "min-h-8 [--button-gap:--spacing(1.5)] px-[calc(--spacing(2.5)-1px)] py-[calc(--spacing(1)-1px)] whitespace-normal sm:min-h-7",

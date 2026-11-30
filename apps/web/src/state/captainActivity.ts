@@ -1,3 +1,4 @@
+import { environmentPresentations } from "./presentation";
 import { useAtomValue } from "@effect/atom-react";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import {
@@ -32,6 +33,7 @@ const NO_HIDDEN_TAGS_ATOM = Atom.make(null).pipe(Atom.withLabel("web-captain-no-
 
 // Exclude cached shells before rolling up requests, or a disconnected Solo can leave Chorus blocked.
 const liveThreadShells = createEnvironmentThreadShellAtoms({
+  connectionPhaseAtom: environmentPresentations.connectionPhaseAtom,
   catalogValueAtom: environmentCatalog.catalogValueAtom,
   snapshotAtom: liveSnapshotAtom,
   hiddenThreadTagsAtom: () => NO_HIDDEN_TAGS_ATOM,

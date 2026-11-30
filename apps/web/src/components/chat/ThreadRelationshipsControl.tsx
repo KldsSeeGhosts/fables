@@ -82,7 +82,7 @@ import {
   UnplugIcon,
 } from "lucide-react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import type { MessageResolver } from "~/i18n/messages";
 import { flushSync } from "react-dom";
 
@@ -124,20 +124,12 @@ import { ThreadLineageWorkflowRow } from "./ThreadLineageWorkflowRow";
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { openCaptainTasks } from "../captains/captainBriefTab";
-import {
-  captainAssignmentsOf,
-  captainAssignmentState,
-  captainAssignmentStateLabel,
-  captainAssignmentTaskStatus,
-  type CaptainAssignmentCard,
-} from "@t3tools/client-runtime/state/captains";
 import { useCaptain } from "../captains/useCaptain";
-import { useCaptainAssignments } from "../captains/captainsDirectory";
 import { useCaptainScratchLineage } from "../captains/useCaptainScratchLineage";
 import { formatRelativeElapsed } from "../../timestampFormat";
 
 import { Menu, MenuItem, MenuItemLabel, MenuPopup, MenuTrigger } from "../ui/menu";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { Tooltip, TooltipPopup, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { toastManager } from "../ui/toast";
 import { Spinner } from "../ui/spinner";
@@ -216,8 +208,6 @@ interface DuetSoloTaskMeta {
   readonly activityAtMs: number;
   readonly finishedAtMs: number | null;
   readonly needsApproval: boolean;
-  /** The durable assignment state's label, from servers that track assignments. */
-  readonly assignmentLabel?: string | undefined;
 }
 
 const lineageRowKey = (row: LineageRow) =>
@@ -418,6 +408,37 @@ function LineageTooltipContent(props: { readonly title: string; readonly hint: R
   );
 }
 
+function LineageSubagentTooltip({
+  childRef,
+  ...props
+}: Omit<ComponentProps<typeof SubagentTooltipContent>, "provider"> & {
+  readonly childRef: ScopedThreadRef;
+}) {
+  // Idle children may be omitted from the shell. Read their family only while the card is open.
+  const family = useEnvironmentQuery(
+    props.origin === "app_owned" && props.childThread === undefined
+      ? orchestrationEnvironment.threadFamily({
+          environmentId: childRef.environmentId,
+          input: { threadId: childRef.threadId },
+        })
+      : null,
+  );
+  const child =
+    props.childThread ?? family.data?.threads.find((thread) => thread.id === childRef.threadId);
+  const selection = props.origin === "app_owned" ? child?.modelSelection : undefined;
+  const providerInstanceId = selection?.instanceId ?? props.providerInstanceId;
+  return (
+    <SubagentTooltipContent
+      {...props}
+      model={selection?.model ?? props.model}
+      providerInstanceId={providerInstanceId}
+      modelSelection={selection ?? props.modelSelection}
+      provider={props.providers?.find((provider) => provider.instanceId === providerInstanceId)}
+      childThread={child}
+    />
+  );
+}
+
 function currentSubagent<Agent extends RuntimeSubagent>(
   agent: Agent | undefined,
   childThread: OrchestrationV2ThreadShell | null | undefined,
@@ -465,34 +486,42 @@ function RemoteSubagentRow(props: {
   const gt = useGT();
   const m = useMessages();
   const { remoteChild } = props.agent;
+  const childRef = scopeThreadRef(remoteChild.environmentId, remoteChild.threadId);
+  const child = useQuietThreadShell(childRef);
+  const connected = useEnvironment(remoteChild.environmentId)?.connection.phase === "connected";
+  const titles = useEnvironmentQuery(
+    connected && child === null
+      ? orchestrationEnvironment.threadTitles({
+          environmentId: childRef.environmentId,
+          input: { threadIds: [childRef.threadId] },
+        })
+      : null,
+  );
   const status = props.agent.status;
   const failed = status === "failed";
   const title = relationshipThreadTitle({
-    title: props.agent.title ?? gt("Subagent"),
+    title: child?.title ?? titles.data?.[childRef.threadId] ?? props.agent.title ?? gt("Subagent"),
     isSubagent: true,
   });
   const soloNeedsInput = props.soloMeta?.status === "needs-input";
   const soloWorking = props.soloMeta?.status === "working";
   const soloOutcome =
-    props.soloMeta?.assignmentLabel !== undefined ||
     props.soloMeta?.status === "ready" ||
     props.soloMeta?.status === "done" ||
     props.soloMeta?.status === "failed" ||
     props.soloMeta?.status === "stopped";
   const soloFinishMs = props.soloMeta?.finishedAtMs ?? null;
-  const soloStatusLabel = props.soloMeta?.assignmentLabel
-    ? props.soloMeta.assignmentLabel
-    : soloNeedsInput
-      ? props.soloMeta?.needsApproval === true
-        ? gt("Needs approval")
-        : gt("Needs input")
-      : props.soloMeta?.status === "failed"
-        ? gt("Failed", { $context: "agent status" })
-        : props.soloMeta?.status === "stopped"
-          ? gt("Stopped", { $context: "agent status" })
-          : props.soloMeta?.status === "working"
-            ? gt("Working")
-            : gt("Done", { $context: "agent status" });
+  const soloStatusLabel = soloNeedsInput
+    ? props.soloMeta?.needsApproval === true
+      ? gt("Needs approval")
+      : gt("Needs input")
+    : props.soloMeta?.status === "failed"
+      ? gt("Failed", { $context: "agent status" })
+      : props.soloMeta?.status === "stopped"
+        ? gt("Stopped", { $context: "agent status" })
+        : props.soloMeta?.status === "working"
+          ? gt("Working")
+          : gt("Done", { $context: "agent status" });
   const running =
     !soloNeedsInput &&
     !soloWorking &&
@@ -830,7 +859,6 @@ function useThreadLineage(props: {
   const ref = scopeThreadRef(props.environmentId, props.threadId);
   const captain = useCaptain(ref);
   const scratchRows = useCaptainScratchLineage(ref);
-  const assignmentIndex = useCaptainAssignments();
   const nowMs = Date.parse(`${useNowMinute(captain !== undefined)}Z`);
   const projection = useQuietThreadProjection(ref)?.projection ?? null;
   const providersByEnvironment = useEnvironmentProviders();
@@ -1005,38 +1033,7 @@ function useThreadLineage(props: {
       .map((remote) => ({ remote })),
     ({ remote }) => (isFinishedAgentStatus(remote.status) ? "remotePrevious" : "remoteActive"),
   );
-  const assignmentsByThread = new Map<string, CaptainAssignmentCard>();
-  for (const assignment of captain === undefined
-    ? []
-    : (captainAssignmentsOf(assignmentIndex, props.environmentId, captain.id) ?? [])) {
-    if (assignment.threadId !== null) {
-      assignmentsByThread.set(
-        threadKey({ environmentId: assignment.environmentId, threadId: assignment.threadId }),
-        assignment,
-      );
-    }
-  }
-  // Durable assignment states replace shell guesses, so offline work never reads as done.
-  const withAssignment = (meta: DuetSoloTaskMeta | null, key: string): DuetSoloTaskMeta | null => {
-    const assignment = assignmentsByThread.get(key);
-    if (meta === null || assignment === undefined) return meta;
-    const state = captainAssignmentState(assignment);
-    return {
-      ...meta,
-      status: captainAssignmentTaskStatus(state),
-      assignmentLabel: captainAssignmentStateLabel(state, m),
-    };
-  };
-  const soloMetaForRow = (row: LineageRow): DuetSoloTaskMeta | null =>
-    withAssignment(
-      shellSoloMetaForRow(row),
-      threadKey(
-        "remote" in row
-          ? row.remote.remoteChild
-          : { environmentId: props.environmentId, threadId: row.threadId },
-      ),
-    );
-  const shellSoloMetaForRow = (row: LineageRow): DuetSoloTaskMeta | null => {
+  const soloMetaForRow = (row: LineageRow): DuetSoloTaskMeta | null => {
     if ("remote" in row) {
       if (row.remote.origin !== "app_owned") return null;
       const childRef = scopeThreadRef(
@@ -1106,9 +1103,6 @@ function useThreadLineage(props: {
           meta.finishedAtMs >= nowMs - DUET_RECENTLY_FINISHED_WINDOW_MS)
       )
         duetFinishedRows.push(row);
-    } else {
-      // Queued, accepted and offline assignments are open work, not finished.
-      duetWorkingRows.push(row);
     }
   };
   if (captain === undefined) {
@@ -1416,25 +1410,22 @@ export function ThreadRelationshipsPanel(props: {
     const soloNeedsInput = soloMeta?.status === "needs-input";
     const soloWorking = soloMeta?.status === "working";
     const soloOutcome =
-      soloMeta?.assignmentLabel !== undefined ||
       soloMeta?.status === "ready" ||
       soloMeta?.status === "done" ||
       soloMeta?.status === "failed" ||
       soloMeta?.status === "stopped";
     const soloFinishMs = soloMeta?.finishedAtMs ?? null;
-    const soloStatusLabel = soloMeta?.assignmentLabel
-      ? soloMeta.assignmentLabel
-      : soloNeedsInput
-        ? soloMeta.needsApproval
-          ? gt("Needs approval")
-          : gt("Needs input")
-        : soloMeta?.status === "failed"
-          ? gt("Failed", { $context: "agent status" })
-          : soloMeta?.status === "stopped"
-            ? gt("Stopped", { $context: "agent status" })
-            : soloMeta?.status === "working"
-              ? gt("Working")
-              : gt("Done", { $context: "agent status" });
+    const soloStatusLabel = soloNeedsInput
+      ? soloMeta.needsApproval
+        ? gt("Needs approval")
+        : gt("Needs input")
+      : soloMeta?.status === "failed"
+        ? gt("Failed", { $context: "agent status" })
+        : soloMeta?.status === "stopped"
+          ? gt("Stopped", { $context: "agent status" })
+          : soloMeta?.status === "working"
+            ? gt("Working")
+            : gt("Done", { $context: "agent status" });
     const workflowGroup =
       projectedAgent === undefined ? undefined : workflowGroupsById.get(projectedAgent.id);
     const agent = workflowGroup ? projectedAgent : currentSubagent(projectedAgent, node?.thread);
@@ -1471,15 +1462,12 @@ export function ThreadRelationshipsPanel(props: {
         threadId,
       isSubagent,
     });
-    const provider = providers?.find(
-      (entry) =>
-        entry.instanceId === (agent?.providerInstanceId ?? node?.thread?.providerInstanceId),
-    );
-    const providerDriver = agent?.driver ?? provider?.driver;
-    const providerEntry = providerEntries.find(
-      (entry) =>
-        entry.instanceId === (agent?.providerInstanceId ?? node?.thread?.providerInstanceId),
-    );
+    const childSelection = agent?.origin === "app_owned" ? node?.thread?.modelSelection : undefined;
+    const providerInstanceId =
+      childSelection?.instanceId ?? agent?.providerInstanceId ?? node?.thread?.providerInstanceId;
+    const provider = providers?.find((entry) => entry.instanceId === providerInstanceId);
+    const providerDriver = provider?.driver ?? agent?.driver;
+    const providerEntry = providerEntries.find((entry) => entry.instanceId === providerInstanceId);
     const canStopWorkflow =
       canOperateWorkflow &&
       workflowGroup?.workflow.status === "running" &&
@@ -1506,13 +1494,13 @@ export function ThreadRelationshipsPanel(props: {
         : { onClick: () => openThread(threadId) };
     const RelationshipPopup = agent ? ThreadHoverCardPopup : TooltipPopup;
     const relationshipTooltip = agent ? (
-      <SubagentTooltipContent
+      <LineageSubagentTooltip
+        childRef={scopeThreadRef(props.environmentId, threadId)}
         title={threadTitle}
         model={agent.model}
         providerInstanceId={agent.providerInstanceId}
         origin={agent.origin}
         modelSelection={agent.modelSelection}
-        provider={provider}
         providers={providers}
         driver={providerDriver}
         elapsed={<AgentElapsed agent={agent} />}
@@ -1766,7 +1754,7 @@ export function ThreadRelationshipsPanel(props: {
     );
 
   return (
-    <>
+    <TooltipProvider>
       {lineageVisible ? (
         <ThreadDetailsSection
           title={gt("Lineage", { $context: "thread details section: parent and child agents" })}
@@ -1911,6 +1899,6 @@ export function ThreadRelationshipsPanel(props: {
           </ThreadLineageGroup>
         </ThreadDetailsSection>
       ) : null}
-    </>
+    </TooltipProvider>
   );
 }

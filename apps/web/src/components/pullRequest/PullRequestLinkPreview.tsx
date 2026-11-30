@@ -129,6 +129,7 @@ export function PullRequestLinkPreview({
     card === null
       ? null
       : resolvePullRequestState({ state: card.state, isDraft: card.isDraft ?? false }, messages);
+  const createdAt = preview === null ? null : <RelativeTime timestamp={preview.createdAt} />;
 
   return (
     <PreviewCard open={open} onOpenChange={setOpen} actionsRef={previewActionsRef}>
@@ -172,9 +173,9 @@ export function PullRequestLinkPreview({
                   <WorkItemPreviewCardAuthor
                     actor={card.author}
                     opened={
-                      preview !== null ? (
+                      createdAt !== null ? (
                         <span className="block">
-                          opened <RelativeTime timestamp={preview.createdAt} />
+                          <T>opened <Var>{createdAt}</Var></T>
                         </span>
                       ) : previewQuery.error === null ? (
                         <SkeletonLine>

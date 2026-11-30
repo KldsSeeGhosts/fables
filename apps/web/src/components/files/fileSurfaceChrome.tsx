@@ -1,5 +1,5 @@
 import { FileWarning, RotateCw } from "lucide-react";
-import type { ReactNode } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 
 import { T, useGT } from "gt-react";
 import {
@@ -17,7 +17,7 @@ import { Toggle } from "~/components/ui/toggle";
 import { Toggle as ToggleGroupItem, ToggleGroup } from "~/components/ui/toggle-group";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { DIFF_SURFACE_THEME_UNSAFE_CSS } from "~/lib/diffRendering";
-import { cn } from "~/lib/utils";
+import { cn, isMacPlatform } from "~/lib/utils";
 
 export const FILE_SURFACE_SUBHEADER_CLASS =
   "flex h-10 min-h-10 shrink-0 items-center gap-2 border-b border-divider bg-background ps-4 pe-3 in-data-[preview-panel-mode=inline]:mb-3 in-data-[preview-panel-mode=inline]:h-7 in-data-[preview-panel-mode=inline]:min-h-7 in-data-[preview-panel-mode=inline]:border-b-divider";
@@ -248,4 +248,33 @@ export function FileSurfaceFailure(props: {
       }
     />
   );
+}
+
+export function isScopedSelectAllEvent(event: ReactKeyboardEvent<HTMLElement>) {
+  if (event.defaultPrevented || event.nativeEvent.isComposing) return false;
+  const mac = isMacPlatform(navigator.platform);
+  // React bubbles keys from portaled children (the image dialog) through this surface.
+  return (
+    event.key.toLowerCase() === "a" &&
+    (mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) &&
+    !event.shiftKey &&
+    !event.altKey &&
+    event.target instanceof Node &&
+    event.currentTarget.contains(event.target)
+  );
+}
+
+/** Cmd/Ctrl+A inside a preview selects only that preview, not the whole app. */
+export function selectRenderedContentOnSelectAll(event: ReactKeyboardEvent<HTMLElement>) {
+  // composedPath()[0] sees inputs inside shadow roots, such as a code cell's Find bar.
+  const origin = event.nativeEvent.composedPath()[0];
+  if (
+    !isScopedSelectAllEvent(event) ||
+    origin instanceof HTMLInputElement ||
+    origin instanceof HTMLTextAreaElement
+  ) {
+    return;
+  }
+  event.preventDefault();
+  window.getSelection()?.selectAllChildren(event.currentTarget);
 }

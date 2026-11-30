@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeUtil from "node:util";
 
 import { assert, it } from "@effect/vitest";
@@ -368,6 +369,7 @@ const eventFixture = Effect.gen(function* () {
       EventSink.layer.pipe(Layer.provide(Layer.merge(EventStore.layer, ProjectionStore.layer))),
     ),
     Layer.provideMerge(Sqlite.layerMemory),
+    Layer.provide(NodeCrypto.layerDigest),
   );
 
   const publish = Effect.fn("HonchoTest.publish")(function* (

@@ -108,15 +108,15 @@ describe("captainThreadTaskStatus", () => {
 });
 
 describe("captainSubagentTaskStatus", () => {
-  it("keeps unconfirmed remote failures in flight", () => {
+  it("treats a recorded remote failure as finished", () => {
     const remoteChild = {
       environmentId: EnvironmentId.make("worker"),
       threadId: ThreadId.make("solo"),
       label: "Worker",
     } satisfies NonNullable<OrchestrationV2Subagent["remoteChild"]>;
     const task = { status: "failed", remoteChild } as OrchestrationV2Subagent;
-    expect(captainSubagentTaskStatus(task)).toBe("unknown");
-    expect(captainOverviewTaskIsInFlight(task)).toBe(true);
+    expect(captainSubagentTaskStatus(task)).toBe("failed");
+    expect(captainOverviewTaskIsInFlight(task)).toBe(false);
     const confirmed = { ...task, remoteChild: { ...remoteChild, stoppedThere: true } };
     expect(captainSubagentTaskStatus(confirmed)).toBe("failed");
     expect(captainOverviewTaskIsInFlight(confirmed)).toBe(false);
