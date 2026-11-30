@@ -128,6 +128,7 @@ interface HomeScreenProps {
   readonly searchQuery: string;
   readonly selectedEnvironmentId: EnvironmentId | null;
   readonly selectedProjectKey: string | null;
+  readonly selectedThreadKey: string | null;
   readonly projectSortOrder: HomeProjectSortOrder;
   readonly projectGroupingMode: SidebarProjectGroupingMode;
   readonly onSearchQueryChange: (query: string) => void;
@@ -220,14 +221,17 @@ export function HomeScreen(props: HomeScreenProps) {
   );
   const columnMetrics = useNativeColumnLayoutMetrics();
   const activeNewTask = useActiveNewTask();
-  const sidebarRowThreadKey = useSidebarRowThreadKey(primaryColumn?.selectedThreadKey ?? null);
+  const sidebarRowThreadKey = useSidebarRowThreadKey(
+    primaryColumn?.selectedThreadKey ?? props.selectedThreadKey,
+  );
   const selectedThreadKey = activeNewTask ? null : sidebarRowThreadKey;
   const fullSwipeWidth = primaryColumn && columnMetrics ? columnMetrics.width - 20 : undefined;
   const queuedThreadKeys = useQueuedThreadKeys();
   const openSwipeableRef = useRef<SwipeableMethods | null>(null);
   const homeScrollGesture = useNativeGesture();
   const insets = useSafeAreaInsets();
-  const contentTopInset = useContentTopInset();
+  const barTopInset = useContentTopInset();
+  const contentTopInset = isDuet ? 0 : barTopInset;
   const emptyTopInset = useWorkspaceListEmptyTopInset();
   const { fabClearance } = useAndroidControlSizing();
   const screenMetrics = useNativeLayoutMetrics();
@@ -502,8 +506,8 @@ export function HomeScreen(props: HomeScreenProps) {
               : null
           }
           environmentMachine={machineByEnvironmentId.get(item.pendingTask.environmentId)}
-          showPendingDivider={item.showPendingDivider}
-          showTrailingDivider={item.showTrailingDivider}
+          showPendingDivider={!isDuet && item.showPendingDivider}
+          showTrailingDivider={!isDuet && item.showTrailingDivider}
           onSelectPendingTask={props.onSelectPendingTask}
           onDeletePendingTask={props.onDeletePendingTask}
           fullSwipeWidth={fullSwipeWidth}
@@ -562,7 +566,7 @@ export function HomeScreen(props: HomeScreenProps) {
         snoozePresetMinute={item.snoozePresetMinute ?? ""}
         snoozeWakeLabelText={item.snoozeWakeLabelText}
         timeLabel={item.timeLabel}
-        showTrailingDivider={item.showTrailingDivider}
+        showTrailingDivider={!isDuet && item.showTrailingDivider}
         project={projectByKey.get(scopedProjectKey(thread.environmentId, thread.projectId)) ?? null}
         providerInstance={resolveProviderInstance(thread)}
         providers={providersByEnvironmentId.get(thread.environmentId)}
@@ -651,7 +655,7 @@ export function HomeScreen(props: HomeScreenProps) {
         "this environment");
   const emptyState = deriveHomeEmptyState(props.catalogState, props.projects.length, m);
 
-  if (!hasAnyThreads) {
+  if (!hasAnyThreads && (!isDuet || !props.catalogState.hasConnections)) {
     return (
       <View className={containerClassName}>
         <ScreenContent surface={sidebarSurface ? "drawer" : "screen"}>
@@ -699,7 +703,7 @@ export function HomeScreen(props: HomeScreenProps) {
     );
   }
 
-  const listHeader = Platform.OS === "ios" ? undefined : <HomeTopContentSpacer />;
+  const listHeader = isDuet || Platform.OS === "ios" ? undefined : <HomeTopContentSpacer />;
   const projectFilterOptions = pickableProjectGroups(
     sortHomeProjectScopes({
       scopes: projectScopes,
@@ -725,25 +729,21 @@ export function HomeScreen(props: HomeScreenProps) {
       ) : null}
       <CaptainsHomeSection
         viewport={captainViewport}
-        hidden={hasSearchQuery || v2ScopedProjectGroup !== null}
-        environmentId={props.selectedEnvironmentId}
+        hidden={hasSearchQuery || (!isDuet && v2ScopedProjectGroup !== null)}
+        environmentId={isDuet ? null : props.selectedEnvironmentId}
         projects={props.projects}
         selectedThreadKey={selectedThreadKey}
       />
       {isDuet ? (
         <DuetThreadsHeader
-          filter={
-            Platform.OS === "ios" && workspace
-              ? {
-                  environments: props.environments,
-                  projects: projectFilterOptions,
-                  selectedEnvironmentId: props.selectedEnvironmentId,
-                  selectedProjectKey: props.selectedProjectKey,
-                  onEnvironmentChange: props.onEnvironmentChange,
-                  onProjectChange: props.onProjectChange,
-                }
-              : null
-          }
+          filter={{
+            environments: props.environments,
+            projects: projectFilterOptions,
+            selectedEnvironmentId: props.selectedEnvironmentId,
+            selectedProjectKey: props.selectedProjectKey,
+            onEnvironmentChange: props.onEnvironmentChange,
+            onProjectChange: props.onProjectChange,
+          }}
         />
       ) : null}
     </>
@@ -790,7 +790,7 @@ export function HomeScreen(props: HomeScreenProps) {
       />
     );
 
-  if (Platform.OS === "android" && threadListV2Items.length === 0) {
+  if (Platform.OS === "android" && !isDuet && threadListV2Items.length === 0) {
     return (
       <ScreenContent surface="screen">
         <View
@@ -871,9 +871,13 @@ export function HomeScreen(props: HomeScreenProps) {
                 scrollEventThrottle={16}
                 contentContainerStyle={{
                   paddingLeft:
-                    (contentSideInsets?.left ?? 0) + (sidebarSurface ? 8 : 0) + androidListGutter,
+                    (isDuet ? 0 : (contentSideInsets?.left ?? 0)) +
+                    (sidebarSurface ? (isDuet ? 4 : 8) : 0) +
+                    androidListGutter,
                   paddingRight:
-                    (contentSideInsets?.right ?? 0) + (sidebarSurface ? 8 : 0) + androidListGutter,
+                    (isDuet ? 0 : (contentSideInsets?.right ?? 0)) +
+                    (sidebarSurface ? (isDuet ? 4 : 8) : 0) +
+                    androidListGutter,
                   paddingBottom:
                     Platform.OS === "ios"
                       ? iosBottomClearance

@@ -18,7 +18,10 @@ import { useSelectWorkspaceDetail } from "./useSelectWorkspaceDetail";
 
 type Route = { readonly name: string; readonly params?: object };
 
-function selectedThreadKey(state: { readonly index: number; readonly routes: readonly Route[] }) {
+export function selectedThreadKey(state: {
+  readonly index: number;
+  readonly routes: readonly Route[];
+}) {
   const params = state.routes
     .slice(0, state.index + 1)
     .findLast((route) => route.name.startsWith("Thread"))?.params;

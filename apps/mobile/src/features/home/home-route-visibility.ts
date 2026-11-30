@@ -1,4 +1,5 @@
 import { RegistryContext } from "@effect/atom-react";
+import { usePaneRole } from "../../components/ui/Pane";
 import { useNavigation } from "@react-navigation/native";
 import { useContext, useRef, useSyncExternalStore } from "react";
 import type { Atom } from "effect/reactivity";
@@ -65,6 +66,7 @@ export function recordHomeFocus(): void {
 
 export function useHomeRouteVisible(): boolean {
   const navigation = useNavigation();
+  const sidebar = usePaneRole() === "sidebar";
   const primaryColumn = useContext(NativePrimaryColumnContext);
   const tabActive = useContext(NativeWorkspaceTabActivityContext)?.active ?? true;
   const visible = useSyncExternalStore(subscribeHomeVisibility, () => homeVisible);
@@ -73,6 +75,7 @@ export function useHomeRouteVisible(): boolean {
   if (primaryColumn) return primaryColumn.presented;
   // The store is true for the Home route of every tab; this list shows in one of them.
   if (!tabActive) return false;
+  if (sidebar) return true;
   // Before Home's first navigation event: a cold deep link mounts Home under
   // its Thread without ever showing it.
   return visible ?? navigation.isFocused();

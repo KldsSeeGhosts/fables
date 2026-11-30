@@ -106,3 +106,22 @@ export function projectBadge(title: string): string {
     words.length > 1 ? `${words[0]![0]}${words[1]![0]}` : (words[0] ?? title).slice(0, 2);
   return letters.toUpperCase();
 }
+
+export const DUET_HOME_STATUS_RANK = {
+  attention: 0,
+  working: 1,
+  failed: 2,
+  done: 3,
+  quiet: 4,
+  offline: 5,
+} as const;
+
+export function duetHomeStatus(
+  trail: DuetRowStatus,
+  offline: boolean,
+  waiting: number,
+): keyof typeof DUET_HOME_STATUS_RANK {
+  if (offline) return "offline";
+  if (waiting > 0 || trail === "approval" || trail === "input") return "attention";
+  return trail;
+}

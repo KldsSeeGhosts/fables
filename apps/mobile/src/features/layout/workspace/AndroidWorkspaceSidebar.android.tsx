@@ -14,6 +14,8 @@ import { ListSearchToolbar } from "./ListSearchToolbar.android";
 import { IssuesScreen } from "../../issues/IssuesScreen";
 import { selectedIssueKey } from "../../issues/issueParams";
 import { selectedPullRequestKey } from "../../pull-requests/pullRequestSelection";
+import { useDuetShell } from "../../captains/useDuetShell";
+import { HomeRouteScreen } from "../../home/HomeRouteScreen";
 import { AndroidHomeFabLayout } from "../../home/AndroidHomeFab";
 import { useAdaptiveWorkspaceLayout } from "../adaptive-workspace-context";
 import { useAndroidWorkspaceRoot } from "./AndroidWorkspaceTabsProvider";
@@ -23,12 +25,13 @@ import {
   useWorkspaceTabsSelector,
 } from "./WorkspaceTabsContext";
 import { WorkspaceTabPanes } from "./WorkspaceTabPanes";
-import { WorkspaceThreadSidebar } from "./WorkspaceThreadSidebar";
+import { selectedThreadKey, WorkspaceThreadSidebar } from "./WorkspaceThreadSidebar";
 import { WorkspaceAppBarScope } from "../../../components/ui/WorkspaceAppBar.android";
 
 /** The Home route in the sidebar column: the selected tab's list. */
 export function AndroidWorkspaceSidebar() {
   const floatingTabsEnabled = useAndroidFloatingTabs();
+  const isDuet = useDuetShell();
   const controls = useWorkspaceTabControls()!;
   const selectedTab = useWorkspaceTabsSelector((state) => state.selectedTab)!;
   const enabled = useEnabledNavigationTabs();
@@ -37,6 +40,7 @@ export function AndroidWorkspaceSidebar() {
   const { revealPrimarySidebar, startNewTask } = useAdaptiveWorkspaceLayout();
   const selectedPullRequest = useNavigationState(selectedPullRequestKey);
   const selectedIssue = useNavigationState(selectedIssueKey);
+  const threadKey = useNavigationState(selectedThreadKey);
   // Settings and the one-page tabs cover the sidebar.
   const coveredByPage =
     (useAndroidWorkspaceRoot()?.settingsOpen ?? false) || !workspaceUsesColumns(selectedTab);
@@ -52,9 +56,13 @@ export function AndroidWorkspaceSidebar() {
         selected={selectedTab}
         renderTab={(tab) =>
           tab === "threads" ? (
-            <AndroidHomeFabLayout sidebar disabled={coveredByPage} onStartNewTask={startNewTask}>
-              <WorkspaceThreadSidebar />
-            </AndroidHomeFabLayout>
+            isDuet ? (
+              <HomeRouteScreen selectedThreadKey={threadKey} />
+            ) : (
+              <AndroidHomeFabLayout sidebar disabled={coveredByPage} onStartNewTask={startNewTask}>
+                <WorkspaceThreadSidebar />
+              </AndroidHomeFabLayout>
+            )
           ) : tab === "usage" || tab === "workflows" ? (
             <View className="flex-1 bg-screen" />
           ) : tab === "issues" ? (
