@@ -460,8 +460,11 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
       ? workEntry.projectedItem
       : undefined;
   // Check the body before offering a disclosure, including for non-projected entries.
+  // The inspector owns projected file searches. Their work-log detail repeats the pattern.
   const expandedBody =
-    (expanded || !inspectedItem) && !isReasoning
+    (expanded || !inspectedItem) &&
+    !isReasoning &&
+    workEntry.projectedItem?.item.type !== "file_search"
       ? plainOutput !== undefined
         ? plainOutput
         : buildToolCallExpandedBody(workEntry, workspaceRoot, previewText, m)
