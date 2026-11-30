@@ -1,5 +1,6 @@
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
+import { markStartup } from "../../lib/startupTiming";
 import type { ComposerTextPaste } from "../../native/T3ComposerEditor.types";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
@@ -474,6 +475,12 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const isExpanded = isFocused || settingsSheetPresentation.keepsComposerExpanded;
   const { usesLargeControls, paddingVertical: surfacePaddingVertical } = useComposerChrome();
   const [compactRowWidth, setCompactRowWidth] = useState(0);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records when the visible composer has laid out and accepts text input
+  useEffect(() => {
+    if (compactRowWidth > 0 && !props.hidden && !isSubmissionLocked && !isVoiceInputPresented) {
+      markStartup("first-usable-composer");
+    }
+  }, [compactRowWidth, props.hidden, isSubmissionLocked, isVoiceInputPresented]);
   const compactAttachmentLimit = compactRowWidth >= 500 ? 3 : 1;
   // Animate only while typing; a thread switch or restored draft lands in place.
   const compactEditor = useCompactComposerEditor(

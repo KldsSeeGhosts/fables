@@ -295,6 +295,7 @@ const startLocalBackend = Effect.gen(function* () {
   }
   yield* primaryBackend.start;
   yield* logBootstrapInfo("bootstrap backend start requested");
+  yield* Effect.sync(() => performance.mark("t3.startup.desktop-backend-start-requested"));
   yield* Effect.forkScoped(restartOnFeatureFlagChange(primaryBackend));
   // The renderer asks for this token first; minting it at readiness saves a round trip.
   yield* Effect.forkScoped(
@@ -374,6 +375,7 @@ const startup = Effect.gen(function* () {
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
   const previewPasskeys = yield* PreviewPasskeys.PreviewPasskeys;
 
+  yield* Effect.sync(() => performance.mark("t3.startup.desktop-initialized"));
   yield* shellEnvironment.installIntoProcess;
   const hasCommandLinePasswordStore =
     preReadyElectronOptions.linuxPasswordStoreCommandLine !== null;
@@ -401,6 +403,7 @@ const startup = Effect.gen(function* () {
   yield* electronApp.setPath("userData", userDataPath);
   yield* logStartupInfo("runtime logging configured", { logDir: environment.logDir });
   yield* desktopSettings.load;
+  yield* Effect.sync(() => performance.mark("t3.startup.desktop-settings-loaded"));
 
   if (linuxElectronOptions !== null) {
     const xdgDesktop = yield* LinuxDesktopSessionConfig;
@@ -422,6 +425,7 @@ const startup = Effect.gen(function* () {
     Effect.catchCause((cause) => fatalStartupCause("whenReady", cause)),
   );
   yield* logStartupInfo("app ready");
+  yield* Effect.sync(() => performance.mark("t3.startup.electron-ready"));
   if (environment.platform === "linux") {
     const selectedBackend = yield* safeStorage.selectedStorageBackend;
     yield* logStartupInfo("safe storage ready", {
@@ -431,13 +435,16 @@ const startup = Effect.gen(function* () {
   yield* appIdentity.configure;
   // Sets canInstallUpdates, which the backend bootstrap payload reads.
   yield* updates.configure;
+  yield* Effect.sync(() => performance.mark("t3.startup.desktop-updates-configured"));
   yield* DesktopRemoteUpdates.listen;
   yield* DesktopStartupRecovery.listen;
   const backendStarted = yield* startLocalBackend.pipe(
     Effect.catchCause((cause) => fatalStartupCause("bootstrap", cause)),
   );
   yield* previewPasskeys.configure;
+  yield* Effect.sync(() => performance.mark("t3.startup.desktop-passkeys-configured"));
   yield* applicationMenu.configure;
+  yield* Effect.sync(() => performance.mark("t3.startup.desktop-menu-configured"));
   // Portal identity is prepared pre-ready; MIME helpers must not gate the backend or window.
   yield* linuxUrlHandler.register.pipe(Effect.forkScoped);
   yield* bootstrap(backendStarted).pipe(
