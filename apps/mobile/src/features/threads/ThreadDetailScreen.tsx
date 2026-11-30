@@ -397,17 +397,24 @@ function DuetScrollToEnd(props: {
       accessibilityRole="button"
       accessibilityLabel={gt("Scroll to end")}
       onPress={props.onPress}
-      hitSlop={6}
-      className="absolute z-10 size-8 items-center justify-center self-center rounded-full border"
-      style={({ pressed }) => ({
+      className="absolute z-10 size-[44px] items-center justify-center self-center"
+      style={{
         bottom: "100%",
-        marginBottom: props.aboveStatus ? FLOATING_WORKING_CONTROL_COVERAGE + 6 : 6,
-        borderColor: tokens.panelBorder,
-        backgroundColor: pressed ? tokens.cardHover : tokens.composer,
-        boxShadow: tokens.panelShadow,
-      })}
+        marginBottom: props.aboveStatus ? FLOATING_WORKING_CONTROL_COVERAGE : 0,
+      }}
     >
-      <SymbolView name="arrow.down" size={16} tintColor={tokens.foreground} />
+      {({ pressed }) => (
+        <View
+          className="size-[32px] items-center justify-center rounded-full border"
+          style={{
+            borderColor: tokens.panelBorder,
+            backgroundColor: pressed ? tokens.cardHover : tokens.composer,
+            boxShadow: tokens.panelShadow,
+          }}
+        >
+          <SymbolView name="arrow.down" size={16} tintColor={tokens.foreground} />
+        </View>
+      )}
     </Pressable>
   );
 }

@@ -143,7 +143,7 @@ export function DuetSoloStatus(props: { readonly status: CaptainTaskStatus | "of
           tintColor={tokens.icon}
         />
       ) : (
-        <View className="size-1.5 rounded-full" style={{ backgroundColor: dot }} />
+        <View className="size-[6px] rounded-full" style={{ backgroundColor: dot }} />
       )}
       <Text style={{ fontSize: 12.5, color: text }}>{label}</Text>
     </View>
@@ -242,7 +242,7 @@ function DuetSoloRow(props: {
   const content = (
     <>
       <View
-        className="size-7 shrink-0 items-center justify-center rounded-lg border"
+        className="size-[28px] shrink-0 items-center justify-center rounded-lg border"
         style={{ backgroundColor: tokens.background, borderColor: tokens.hairline }}
       >
         {driver === undefined ? (
@@ -267,7 +267,8 @@ function DuetSoloRow(props: {
       {props.onOpen ? <SymbolView name="chevron.right" size={15} tintColor={tokens.icon} /> : null}
     </>
   );
-  const rowClass = "min-h-12 w-full flex-row items-center gap-2.5 rounded-[14px] pl-2 pr-3";
+  const rowClass =
+    "min-h-[48px] w-full flex-row items-center gap-[10px] rounded-[14px] pl-[8px] pr-[12px]";
   const style = {
     backgroundColor: tokens.card,
     ...(status === "needs-input" ? { borderWidth: 1, borderColor: tokens.needsInputRing } : {}),

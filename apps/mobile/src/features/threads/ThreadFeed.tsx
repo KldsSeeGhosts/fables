@@ -929,7 +929,7 @@ function MessageAttachmentFile(props: {
           disabled={disabled}
           className={cn(
             "min-w-0 flex-1 flex-row items-center gap-3 p-3",
-            props.duetLayout ? "min-h-16" : "active:bg-subtle",
+            props.duetLayout ? "min-h-[64px]" : "active:bg-subtle",
           )}
           style={({ pressed }) =>
             props.duetLayout
@@ -942,7 +942,7 @@ function MessageAttachmentFile(props: {
           <View
             className={cn(
               "w-10 shrink-0 items-center justify-center",
-              props.duetLayout ? "h-10 rounded-xl" : "h-12 rounded-lg bg-subtle",
+              props.duetLayout ? "size-[40px] rounded-xl" : "h-12 rounded-lg bg-subtle",
             )}
             style={props.duetLayout ? { backgroundColor: tokens.background } : undefined}
           >
@@ -2691,9 +2691,9 @@ function renderFeedEntry(
               {bubbleBodyVisible ? (
                 <View
                   className={cn(
-                    "gap-2 pb-2.5",
-                    props.duetLayout ? "px-[15px]" : "px-3.5",
-                    foldRowId === null && "pt-2.5",
+                    "gap-2",
+                    props.duetLayout ? "px-[15px] pb-[10px]" : "px-3.5 pb-2.5",
+                    foldRowId === null && (props.duetLayout ? "pt-[10px]" : "pt-2.5"),
                   )}
                 >
                   {pendingBubbleAttachments.map((attachment) =>
@@ -2900,7 +2900,9 @@ function renderFeedEntry(
       >
         {prose.trim().length > 0 ? (
           <View
-            className={props.duetLayout ? "self-start rounded-[22px] px-[15px] py-2.5" : undefined}
+            className={
+              props.duetLayout ? "self-start rounded-[22px] px-[15px] py-[10px]" : undefined
+            }
             style={
               props.duetLayout
                 ? {

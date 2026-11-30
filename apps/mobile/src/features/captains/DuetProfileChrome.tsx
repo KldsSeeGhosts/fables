@@ -124,8 +124,8 @@ export function DuetProfileStatusLine(props: {
 }) {
   const tokens = useDuetTokens();
   return (
-    <View className="shrink flex-row items-center gap-1.5">
-      <View className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: props.dot }} />
+    <View className="shrink flex-row items-center gap-[6px]">
+      <View className="size-[6px] shrink-0 rounded-full" style={{ backgroundColor: props.dot }} />
       <Text
         className="shrink"
         numberOfLines={1}
@@ -149,7 +149,7 @@ export function DuetProfileRoundButton(props: {
       accessibilityLabel={props.label}
       onPress={props.onPress}
       hitSlop={2}
-      className="size-10 items-center justify-center rounded-full"
+      className="size-[40px] items-center justify-center rounded-full"
       style={({ pressed }) => ({ backgroundColor: pressed ? tokens.cardHover : tokens.card })}
     >
       <SymbolView name={props.icon} size={19} tintColor={tokens.foreground} />

@@ -171,7 +171,7 @@ export function QuestionAttachments(props: {
       <View
         className={
           props.duetLayout
-            ? "min-h-11 flex-row items-center gap-1 rounded-xl px-1"
+            ? "min-h-[44px] flex-row items-center gap-1 rounded-xl px-1"
             : "flex-row items-center gap-1"
         }
         style={props.duetLayout ? { backgroundColor: tokens.card } : undefined}
@@ -199,7 +199,7 @@ export function QuestionAttachments(props: {
             placeholder={props.duetLayout ? gt("Something else…") : gt("Or type a custom answer")}
             className={
               props.duetLayout
-                ? "min-h-11 rounded-xl border-0 bg-transparent px-2 py-2"
+                ? "min-h-[44px] rounded-xl border-0 bg-transparent px-2 py-2"
                 : "min-h-[44px] rounded-xl border border-input-border bg-input px-3 py-2 font-sans text-sm text-foreground"
             }
             style={props.duetLayout ? { fontSize: 15.5 } : undefined}

@@ -60,8 +60,8 @@ export function DuetPendingUserInputCard(
           accessibilityState={{ expanded: !props.collapsed }}
           accessibilityLabel={gt("{name} asks", { name: props.captain.name })}
           accessibilityHint={props.collapsed ? gt("Expand user input") : gt("Collapse user input")}
-          className="min-h-5 min-w-0 flex-1 flex-row items-center gap-2"
-          hitSlop={{ top: 10, bottom: 10 }}
+          className="min-h-[20px] min-w-0 flex-1 flex-row items-center gap-2"
+          hitSlop={{ top: 12, bottom: 12 }}
           onPress={props.onToggleCollapsed}
         >
           <DuetCreature captain={props.captain} size={18} state="waiting" visible={false} />
@@ -83,7 +83,7 @@ export function DuetPendingUserInputCard(
             accessibilityRole="button"
             accessibilityLabel={gt("Dismiss without answering")}
             accessibilityState={{ disabled: sending }}
-            className="size-6 items-center justify-center rounded-full active:opacity-60"
+            className="size-[24px] items-center justify-center rounded-full active:opacity-60"
             hitSlop={10}
             disabled={sending}
             onPress={() => void props.onDismiss()}

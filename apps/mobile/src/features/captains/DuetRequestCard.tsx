@@ -12,7 +12,7 @@ export function DuetRequestCard(props: {
   const tokens = useDuetTokens();
   return (
     <View
-      className="gap-2 rounded-[18px] border px-3.5 py-3"
+      className="gap-[8px] rounded-[18px] border px-[14px] py-[12px]"
       style={{
         backgroundColor: tokens.composer,
         borderColor: props.approval ? tokens.needsInputRing : tokens.panelBorder,
@@ -46,8 +46,8 @@ export function DuetRequestPill(props: {
       onPress={props.onPress}
       hitSlop={{ top: props.compact ? 7 : 4, bottom: props.compact ? 7 : 4 }}
       className={cn(
-        "justify-center rounded-full",
-        props.compact ? "min-h-[30px] px-3.5" : "min-h-9 px-3.5",
+        "min-w-[44px] items-center justify-center rounded-full",
+        props.compact ? "min-h-[30px] px-[14px]" : "min-h-[36px] px-[14px]",
         props.end && "ml-auto",
         tone === "primary" && "bg-primary",
       )}

@@ -17,11 +17,11 @@ export function DuetConversationFileCard(props: {
       accessibilityLabel={gt("Open {name}", { name: props.name })}
       accessibilityHint={props.detail}
       onPress={props.onOpen}
-      className="min-h-16 w-full flex-row items-center gap-3 rounded-2xl px-3 py-2"
+      className="min-h-[64px] w-full flex-row items-center gap-[12px] rounded-2xl px-[12px] py-2"
       style={({ pressed }) => ({ backgroundColor: pressed ? tokens.cardHover : tokens.card })}
     >
       <View
-        className="size-10 items-center justify-center rounded-xl border"
+        className="size-[40px] items-center justify-center rounded-xl border"
         style={{ backgroundColor: tokens.background, borderColor: tokens.hairline }}
       >
         <SymbolView

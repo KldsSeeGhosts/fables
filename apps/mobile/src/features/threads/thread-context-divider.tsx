@@ -19,7 +19,7 @@ export function ThreadContextDivider(props: {
     <View
       className={cn(
         "flex-row items-center gap-3 px-1",
-        props.compact ? "justify-center pb-4 pt-1.5" : "mb-3 py-1",
+        props.compact ? "justify-center pb-[16px] pt-[6px]" : "mb-3 py-1",
       )}
     >
       {rule}

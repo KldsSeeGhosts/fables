@@ -416,7 +416,7 @@ export function DuetBriefBody(props: {
         {props.editable ? (
           <Pressable
             accessibilityRole="button"
-            className="mt-3 min-h-9 justify-center rounded-full px-[18px]"
+            className="mt-3 min-h-[36px] justify-center rounded-full px-[18px]"
             hitSlop={4}
             style={({ pressed }) => ({ backgroundColor: pressed ? tokens.cardHover : tokens.card })}
             onPress={() => props.onOpenPage("edit")}

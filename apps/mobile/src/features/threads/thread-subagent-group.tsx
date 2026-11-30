@@ -231,7 +231,7 @@ export function ThreadSubagentGroup(props: {
       );
     });
   if (props.duetLayout) {
-    return <View className="mb-2.5 gap-1">{renderRows()}</View>;
+    return <View className="mb-[10px] gap-[4px]">{renderRows()}</View>;
   }
   return (
     <WorkLogBlock>

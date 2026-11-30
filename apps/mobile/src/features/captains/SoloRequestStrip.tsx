@@ -425,7 +425,7 @@ function QuestionFields({
                       {gt("Your answer")}
                     </AppText>
                     <View
-                      className="min-h-11 flex-row items-center rounded-xl px-1"
+                      className="min-h-[44px] flex-row items-center rounded-xl px-1"
                       style={{ backgroundColor: tokens.card }}
                     >
                       <TextInput
@@ -434,7 +434,7 @@ function QuestionFields({
                         })}
                         placeholder={gt("Something else…")}
                         placeholderTextColor={tokens.placeholder}
-                        className="min-h-11 min-w-0 flex-1 px-2 font-sans text-foreground"
+                        className="min-h-[44px] min-w-0 flex-1 px-2 font-sans text-foreground"
                         style={{ fontSize: 15.5 }}
                         editable={!disabled}
                         value={draft?.customAnswer ?? ""}
