@@ -97,6 +97,8 @@ export interface AppBarProps {
    * beside the page; shown even when the page opened with nothing beneath it.
    */
   readonly onBackToList?: () => void;
+  /** iOS: use a labelled toolbar button where UIKit omits the Back label. */
+  readonly labelBackButton?: boolean;
   /**
    * iOS: a labelled compose button beside the sidebar button in split view. The Duo's column bar
    * and Android's sidebar compose on their own, so they ignore it.

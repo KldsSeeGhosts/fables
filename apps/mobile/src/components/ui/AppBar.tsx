@@ -79,12 +79,16 @@ export function AppBar(props: AppBarProps) {
     },
   );
   const listBeside = layout.usesSplitView && props.onBackToList !== undefined && !threadBelow;
+  const labeledBack =
+    props.labelBackButton && !listBeside && !splitBack && navigation?.canGoBack()
+      ? props.onBackToList
+      : undefined;
   const rootBack =
     !layout.usesSplitView && props.onBackToList && navigation?.canGoBack() === false
       ? props.onBackToList
       : props.guardBack && props.onBack
         ? props.onBack
-        : null;
+        : labeledBack;
   const compose =
     layout.usesSplitView && !(usesNativeWorkspaceColumns && isDuoDevice(deviceType))
       ? props.onCompose
@@ -168,6 +172,7 @@ export function AppBar(props: AppBarProps) {
             props.onClose === undefined &&
             splitBack === null &&
             !listBeside &&
+            !labeledBack &&
             !(props.guardBack && props.onBack),
           ...(props.guardBack ? { gestureEnabled: false } : undefined),
           title: props.title,
@@ -235,6 +240,7 @@ export function AppBar(props: AppBarProps) {
               accessibilityLabel={gt("Back")}
               icon="chevron.left"
               onPress={rootBack}
+              axisBehavior={labeledBack ? "verticalPreferred" : undefined}
               separateBackground
             />
           ) : null}
