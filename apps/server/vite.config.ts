@@ -102,6 +102,10 @@ export default mergeConfig(
           command: "node integration/chorusDeliveryFaults.integration.ts",
           cache: false,
         },
+        "integration:chorus-route-status": {
+          command: "node integration/chorus-route-status/chorusRouteStatus.integration.ts",
+          cache: false,
+        },
       },
     },
     pack: {

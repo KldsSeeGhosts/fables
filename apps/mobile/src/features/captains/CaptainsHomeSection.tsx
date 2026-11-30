@@ -1,4 +1,7 @@
 import {
+  captainAssignmentAttention,
+  captainAssignmentAttentionKey,
+  withCaptainAssignmentInboxItems,
   captainInboxItems,
   captainThreadActivity,
   fleetChorusCaptain,
@@ -25,8 +28,14 @@ import { orderCaptainHomeRows } from "./captainHomeOrder";
 import { captainShells, captainShellsByConversation } from "./captainShellIndex";
 import { duetInboxGroups } from "./captainInbox";
 import { DuetHomeSection } from "./DuetHomeSection";
-import { useCaptainsDirectory, useFleetChorus } from "./useCaptainsDirectory";
+import {
+  useCaptainAssignments,
+  useCaptainsDirectory,
+  useFleetChorus,
+} from "./useCaptainsDirectory";
+import { threadStatusPillLabel } from "../threads/thread-list-v2-items";
 import { useOpenLinkedThreadRead } from "../threads/useOpenLinkedThread";
+import { duetRowTrail } from "./duetHomeRow";
 import { useDuetShell } from "./useDuetShell";
 
 type CaptainHomeRow = {
@@ -57,7 +66,9 @@ export function CaptainsHomeSection(props: {
   });
   const fleet = useFleetChorus();
   const openLinkedThreadRead = useOpenLinkedThreadRead();
+  const assignments = useCaptainAssignments();
   if (props.hidden) return null;
+  const remoteAttention = captainAssignmentAttention(assignments);
   const byConversation = captainShellsByConversation(shells);
   const storedRows: CaptainHomeRow[] = environments.flatMap((environment) =>
     withoutStoredChoruses(environment.captains)
@@ -66,11 +77,17 @@ export function CaptainsHomeSection(props: {
       )
       .map((captain) => {
         const own = captainShells(byConversation, environment.environmentId, captain);
+        const activity = captainThreadActivity(environment.environmentId, captain, own);
+        // Requests on this Duet's work on other machines, which no local shell shows.
+        const remote =
+          remoteAttention.get(
+            captainAssignmentAttentionKey(environment.environmentId, captain.id),
+          ) ?? 0;
         return {
           environment,
           captain,
           own,
-          activity: captainThreadActivity(environment.environmentId, captain, own),
+          activity: { ...activity, attention: activity.attention + remote },
         };
       }),
   );
@@ -102,7 +119,9 @@ export function CaptainsHomeSection(props: {
           captain: homeCaptain?.captain ?? fleetChorusCaptain(fleet.status),
           own: homeCaptain?.own ?? [],
           activity:
-            homeCaptain === undefined
+            homeCaptain === undefined ||
+            fleet.status.state !== "ready" ||
+            fleet.viaEnvironmentId !== homeEnvironmentId
               ? { primary: undefined, children: [], attention: 0, working: false }
               : captainThreadActivity(
                   homeCaptain.environment.environmentId,
@@ -150,10 +169,11 @@ export function CaptainsHomeSection(props: {
     </Pressable>
   );
   if (rows.length === 0) return overview;
-  const inbox = captainInboxItems(
+  const shellInbox = captainInboxItems(
     environments,
     rows.flatMap(({ own }) => own),
   );
+  const inbox = withCaptainAssignmentInboxItems(shellInbox, assignments);
   if (isDuet) {
     return (
       <>
@@ -233,26 +253,29 @@ export function CaptainsHomeSection(props: {
         </Pressable>
       </View>
       {rows.map(({ environment, captain, activity, fleetState }) => {
+        const trail = duetRowTrail({ captain, activity });
         const state =
-          fleetState !== undefined
-            ? fleetChorusStateLabel(fleetState, message)
-            : captain.archivedAt !== null
-              ? gt("Archived")
-              : activity.attention > 0
-                ? gt(
-                    "{count, plural, one {{count} request waits on you} other {{count} requests wait on you}}",
-                    { count: activity.attention },
-                  )
-                : activity.children.length > 0
+          trail.kind === "done" || trail.kind === "failed"
+            ? message(threadStatusPillLabel(trail.kind))
+            : fleetState !== undefined
+              ? fleetChorusStateLabel(fleetState, message)
+              : captain.archivedAt !== null
+                ? gt("Archived")
+                : activity.attention > 0
                   ? gt(
-                      "{count, plural, one {Solos on {count} task} other {Solos on {count} tasks}}",
-                      {
-                        count: activity.children.length,
-                      },
+                      "{count, plural, one {{count} request waits on you} other {{count} requests wait on you}}",
+                      { count: activity.attention },
                     )
-                  : activity.working
-                    ? gt("Working", { $context: "Duet state" })
-                    : captain.role.trim() || null;
+                  : activity.children.length > 0
+                    ? gt(
+                        "{count, plural, one {Solos on {count} task} other {Solos on {count} tasks}}",
+                        {
+                          count: activity.children.length,
+                        },
+                      )
+                    : activity.working
+                      ? gt("Working", { $context: "Duet state" })
+                      : captain.role.trim() || null;
         const detail =
           showsEnvironment && fleetState === undefined
             ? [state, environment.label].filter((part) => part !== null).join(" · ")

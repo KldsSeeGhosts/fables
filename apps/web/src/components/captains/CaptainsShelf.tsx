@@ -19,6 +19,8 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { parseScopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
+  captainAssignmentAttention,
+  captainAssignmentAttentionKey,
   captainConversationKeys,
   fleetChorusCaptain,
   fleetChorusStateLabel,
@@ -73,6 +75,7 @@ import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/men
 import { SidebarHeaderIconButton } from "../sidebar/SidebarThreadHeader";
 import {
   RelativeTimeLabel as SidebarRelativeTimeLabel,
+  SIDEBAR_STATUSES,
   SidebarStatusLabel,
 } from "../sidebar/SidebarThreadRow";
 import { Tooltip, TooltipTrigger } from "../ui/tooltip";
@@ -83,6 +86,7 @@ import { captainBriefTabAtom, openCaptainTasks, type CaptainDrawerTab } from "./
 import { CaptainProfileDialogs, useCaptainProfile } from "./CaptainBriefPanel";
 import { CaptainEditorDialog } from "./CaptainEditorDialog";
 import {
+  useCaptainAssignments,
   useCaptainDestinations,
   useCaptainEnvironments,
   useFleetChorus,
@@ -193,6 +197,8 @@ function DuetChannelRow({
   const { backgroundTasks, childCount, leadTitle, lastActiveAt } = activity;
   const waiting = !archived && attention > 0;
   const busy = !archived && !waiting && working;
+  const statusKind = archived ? "quiet" : activity.status;
+  const pill = statusKind === "quiet" ? null : SIDEBAR_STATUSES[statusKind];
   const rowKey = duetRowKey(environmentId, captain);
   const isChorus = captain.kind === "chorus";
   const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -246,14 +252,16 @@ function DuetChannelRow({
       label={status}
       workingStartedAt={null}
     />
-  ) : waiting ? (
-    <DuetLiveCount
-      tone="needs-input"
-      count={attention}
-      label={gt("{count, plural, one {{count} request} other {{count} requests}}", {
-        count: attention,
-      })}
-    />
+  ) : statusKind !== "quiet" ? (
+    <span data-duet-live={statusKind} className="flex">
+      <SidebarStatusLabel
+        environmentId={environmentId}
+        compact
+        kind={statusKind}
+        label={status}
+        workingStartedAt={null}
+      />
+    </span>
   ) : !archived && activityUnknown && fleetState === "ready" ? (
     <span className="text-meta text-placeholder">{status}</span>
   ) : !archived && lastActiveAt !== undefined ? (
@@ -342,13 +350,17 @@ function DuetChannelRow({
                   ? "text-(--duet-needs-input-text)"
                   : busy
                     ? "text-(--duet-working-text)"
-                    : "text-foreground/75",
+                    : pill !== null
+                      ? pill.className
+                      : "text-foreground/75",
               )}
             >
               {waiting ? (
                 <CaptainTaskRing status="needs-input" className="size-3" />
               ) : busy ? (
                 <CaptainTaskRing status="working" className="size-3" />
+              ) : pill !== null ? (
+                <pill.Icon aria-hidden className="size-3 shrink-0" />
               ) : null}
               <span className="min-w-0 truncate">{lead ?? status}</span>
             </div>
@@ -528,11 +540,11 @@ function CaptainShelfRow({
     ? gt("Archived")
     : activityUnknown
       ? gt("Activity unknown")
-      : attention > 0
-        ? gt("Needs input")
-        : working
-          ? gt("Working", { $context: "Duet status" })
-          : gt("Ready");
+      : activity.status === "working"
+        ? gt("Working", { $context: "Duet status" })
+        : activity.status === "quiet"
+          ? gt("Ready")
+          : message(SIDEBAR_STATUSES[activity.status].label);
   const reachability = fleetState === undefined ? null : fleetChorusStateLabel(fleetState, message);
   const rowStatus = fleetState === "ready" ? status : (reachability ?? status);
   const avatarState = archived
@@ -693,23 +705,40 @@ type CaptainShelfRowProps = Parameters<typeof CaptainShelfRow>[0];
 /** A row that reads its Captain's activity itself, so that activity re-renders only this row. */
 function LiveCaptainShelfRow({
   activityKey,
+  remoteAttention,
   ...props
-}: Omit<CaptainShelfRowProps, "attention" | "working" | "activity"> & { activityKey: string }) {
+}: Omit<CaptainShelfRowProps, "attention" | "working" | "activity"> & {
+  activityKey: string;
+  remoteAttention: number;
+}) {
   const live = useCaptainActivity(activityKey);
+  const activity = live ?? EMPTY_ACTIVITY;
   return (
     <CaptainShelfRow
       {...props}
-      attention={live?.attention ?? 0}
+      attention={(live?.attention ?? 0) + remoteAttention}
       working={live?.working ?? false}
-      activity={live ?? EMPTY_ACTIVITY}
+      activity={
+        remoteAttention > 0 && activity.status !== "approval"
+          ? { ...activity, status: "input" }
+          : activity
+      }
       activityUnknown={live === null}
     />
   );
 }
 
-function CaptainShelfAttention({ keys, count }: { keys: string; count: number }) {
+function CaptainShelfAttention({
+  keys,
+  waitingKeys,
+  count,
+}: {
+  keys: string;
+  waitingKeys: string;
+  count: number;
+}) {
   const gt = useGT();
-  const attention = count + useCaptainShelfAttention(keys);
+  const attention = count + useCaptainShelfAttention(keys, waitingKeys);
   return attention > 0 ? (
     <DuetLiveCount
       tone="needs-input"
@@ -749,6 +778,8 @@ export function CaptainShelfList({
       activityUnknown?: boolean | undefined;
       /** Set to read this row's activity live instead of from the props above. */
       activityKey?: string | undefined;
+      /** Requests on this Captain's assignments on other machines, which no local shell shows. */
+      remoteAttention?: number | undefined;
     } & CaptainActivity
   >;
   activeThread: ScopedThreadRef | null;
@@ -767,13 +798,25 @@ export function CaptainShelfList({
       (count, row) =>
         count +
         Number(
-          row.activityKey === undefined && row.captain.archivedAt === null && row.attention > 0,
+          row.activityKey === undefined &&
+            row.captain.archivedAt === null &&
+            row.attention + (row.remoteAttention ?? 0) > 0,
         ),
       0,
     );
   const attentionKeys = rows
     .flatMap((row) =>
       row.captain.archivedAt === null && row.activityKey !== undefined && !row.activityUnknown
+        ? [row.activityKey]
+        : [],
+    )
+    .join("\n");
+  const waitingKeys = rows
+    .flatMap((row) =>
+      row.captain.archivedAt === null &&
+      row.activityKey !== undefined &&
+      !row.activityUnknown &&
+      (row.remoteAttention ?? 0) > 0
         ? [row.activityKey]
         : [],
     )
@@ -849,7 +892,7 @@ export function CaptainShelfList({
       <span className="truncate">
         <T>Duets</T>
       </span>
-      <CaptainShelfAttention keys={attentionKeys} count={attention} />
+      <CaptainShelfAttention keys={attentionKeys} waitingKeys={waitingKeys} count={attention} />
     </>
   );
 
@@ -867,6 +910,7 @@ export function CaptainShelfList({
             fleetState,
             activityUnknown,
             activityKey,
+            remoteAttention = 0,
             ...activity
           }) => {
             const key = duetRowKey(environmentId, captain);
@@ -887,14 +931,23 @@ export function CaptainShelfList({
               onOpen,
             };
             return activityKey !== undefined && !activityUnknown ? (
-              <LiveCaptainShelfRow key={key} {...shared} activityKey={activityKey} />
+              <LiveCaptainShelfRow
+                key={key}
+                {...shared}
+                activityKey={activityKey}
+                remoteAttention={remoteAttention}
+              />
             ) : (
               <CaptainShelfRow
                 key={key}
                 {...shared}
-                attention={attention}
+                attention={attention + remoteAttention}
                 working={working}
-                activity={captainShelfActivity({ ...activity, attention, working })}
+                activity={captainShelfActivity({
+                  ...activity,
+                  attention: attention + remoteAttention,
+                  working,
+                })}
               />
             );
           },
@@ -982,6 +1035,7 @@ export const CaptainsShelf = memo(function CaptainsShelf({
   const chorusLive =
     homeCaptain !== undefined &&
     fleet?.status.state === "ready" &&
+    fleet.viaEnvironmentId === home?.environmentId &&
     supporting[homeIndex]!.connection.phase === "connected";
   const chorusKey =
     chorusLive && home !== null
@@ -992,6 +1046,7 @@ export const CaptainsShelf = memo(function CaptainsShelf({
         })
       : null;
   const [creating, setCreating] = useState(false);
+  const remoteAttention = captainAssignmentAttention(useCaptainAssignments());
   if (supporting.length === 0) return null;
 
   const environments = supporting.map(({ environmentId }, index) => ({
@@ -1010,6 +1065,8 @@ export const CaptainsShelf = memo(function CaptainsShelf({
         attention: 0,
         working: false,
         activityKey: captainActivityKey({ environmentId, captain }),
+        remoteAttention:
+          remoteAttention.get(captainAssignmentAttentionKey(environmentId, captain.id)) ?? 0,
       })),
     )
     .toSorted(

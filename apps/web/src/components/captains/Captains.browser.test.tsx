@@ -55,9 +55,9 @@ it("shows Captain attention on the section and opens the primary thread on selec
       </ul>
     </SidebarProvider>,
   );
-  await expect.element(screen.getByRole("button", { name: /Maria, Needs input/ })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: /Maria, Input/ })).toBeVisible();
   await expect.element(screen.getByLabelText("1 Duet needs input")).toBeVisible();
-  await activate(screen.getByRole("button", { name: /Maria, Needs input/ }));
+  await activate(screen.getByRole("button", { name: /Maria, Input/ }));
   expect(open).toHaveBeenCalledWith(threadRef);
 });
 

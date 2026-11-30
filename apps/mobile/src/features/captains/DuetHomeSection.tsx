@@ -17,7 +17,7 @@ import { useScrollRowVisibility, type ScrollVisibility } from "../../lib/scroll-
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { markStartup } from "../../lib/startupTiming";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
-import { DUET_WAITING_LABELS, DUET_WAITING_ICONS } from "./captainLabels";
+import { ThreadStatusPill, threadStatusPillLabel } from "../threads/thread-list-v2-items";
 import { CaptainTaskRing } from "./CaptainTaskRing";
 import { DuetCreature } from "./DuetCreature";
 import { duetRowScope, duetRowTrail, type DuetRowTrail } from "./duetHomeRow";
@@ -31,15 +31,26 @@ export interface DuetHomeRow {
   readonly fleetState?: FleetChorusState | undefined;
 }
 
+/** The row's state in words, so it reads without its colour. */
+function useTrailLabel() {
+  const gt = useGT();
+  const m = useMessages();
+  return (trail: DuetRowTrail) =>
+    trail.kind === "working"
+      ? gt("Working", { $context: "Duet state" })
+      : trail.kind === "quiet"
+        ? null
+        : m(threadStatusPillLabel(trail.kind));
+}
+
 function Trail(props: {
   readonly trail: DuetRowTrail;
+  readonly label: string | null;
   readonly tokens: DuetTokens;
   readonly visible: boolean;
 }) {
-  const gt = useGT();
-  const m = useMessages();
   const { trail, tokens } = props;
-  if (trail.kind === "idle") {
+  if (trail.kind === "quiet") {
     return (
       <Text style={{ fontSize: 12, lineHeight: 16, color: tokens.placeholder }}>
         <RelativeTime timestamp={trail.at} />
@@ -55,26 +66,12 @@ function Trail(props: {
           className="font-t3-medium"
           style={{ fontSize: 13, lineHeight: 18, color: tokens.workingText }}
         >
-          {gt("Working", { $context: "Duet state" })}
+          {props.label ?? ""}
         </WorkingStatusShine>
       </View>
     );
   }
-  return (
-    <View className="flex-row items-center gap-1">
-      <SymbolView name={DUET_WAITING_ICONS[trail.on]} size={13} tintColor={tokens.needsInput} />
-      <Text
-        className="font-t3-medium"
-        style={{
-          fontSize: 13,
-          lineHeight: 18,
-          color: tokens.needsInputText,
-        }}
-      >
-        {m(DUET_WAITING_LABELS[trail.on])}
-      </Text>
-    </View>
-  );
+  return <ThreadStatusPill kind={trail.kind} />;
 }
 
 /** Duets above the threads, as desktop's sidebar draws them: creature, name, status or time. */
@@ -91,6 +88,7 @@ export function DuetHomeSection(props: {
 }) {
   const gt = useGT();
   const message = useMessages();
+  const trailLabel = useTrailLabel();
   const tokens = useDuetTokens();
   const navigation = useNavigation();
   const selectDetail = useSelectWorkspaceDetail();
@@ -163,6 +161,7 @@ export function DuetHomeSection(props: {
       </View>
       {props.rows.map(({ environment, captain, activity, fleetState }) => {
         const trail = duetRowTrail({ captain, activity });
+        const status = trailLabel(trail);
         const scope = duetRowScope(environment.environmentId, captain, props.projects);
         const scopeText =
           fleetState !== undefined
@@ -194,6 +193,7 @@ export function DuetHomeSection(props: {
             selected={selected}
             disabled={disabled}
             trail={trail}
+            trailLabel={status}
             tokens={tokens}
             fleet={fleetState !== undefined}
             scope={scope}
@@ -202,7 +202,10 @@ export function DuetHomeSection(props: {
                 ? `${scopeText} · ${environment.label}`
                 : scopeText
             }
-            accessibilityLabel={[captain.name, scopeText].join(", ")}
+            accessibilityLabel={
+              // The fleet row already names its state; a remote Chorus has no shell to read.
+              [captain.name, status, scopeText].filter(Boolean).join(", ")
+            }
             onPress={() => {
               if (fleetState !== undefined) {
                 props.onOpenFleet();
@@ -232,6 +235,7 @@ function DuetChannelRow(props: {
   readonly selected: boolean;
   readonly disabled: boolean;
   readonly trail: DuetRowTrail;
+  readonly trailLabel: string | null;
   readonly tokens: DuetTokens;
   readonly fleet: boolean;
   readonly scope: ReturnType<typeof duetRowScope>;
@@ -243,7 +247,7 @@ function DuetChannelRow(props: {
   const visibility = useScrollRowVisibility(props.viewport, props.sectionTop, props.visible);
   const visible = visibility.visible && !disabled && captain.archivedAt === null;
   const [glance, setGlance] = useState(0);
-  const canGlance = visible && trail.kind === "idle";
+  const canGlance = visible && trail.kind === "quiet";
   if (!canGlance && glance !== 0) setGlance(0);
   const glanceOnce = () => {
     if (canGlance) setGlance((previous) => previous + 1);
@@ -273,7 +277,13 @@ function DuetChannelRow(props: {
       <DuetCreature
         captain={captain}
         size={32}
-        state={trail.kind}
+        state={
+          trail.kind === "approval" || trail.kind === "input"
+            ? "waiting"
+            : trail.kind === "working"
+              ? "working"
+              : "idle"
+        }
         archived={captain.archivedAt !== null}
         visible={visible}
         glance={glance}
@@ -288,7 +298,7 @@ function DuetChannelRow(props: {
           >
             {captain.name}
           </Text>
-          <Trail trail={trail} tokens={tokens} visible={visible} />
+          <Trail trail={trail} label={props.trailLabel} tokens={tokens} visible={visible} />
         </View>
         <View className="mt-px flex-row items-center gap-1.5">
           {scope.kind === "project" ? (

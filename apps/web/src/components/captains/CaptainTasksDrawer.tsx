@@ -1,9 +1,15 @@
 /* oxlint-disable t3code/no-styled-raw-controls, shadcn/no-arbitrary-values, t3code/no-raw-type-classes, t3code/no-dot-separated-text, t3code/no-outset-state-indicators -- Duet drawer tabs and task rows are semantic custom rows with exact channel geometry, not shared button controls. */
 import { useAtom, useAtomValue } from "@effect/atom-react";
+import { threadKey } from "@t3tools/client-runtime/state/entities";
 import {
+  captainAssignmentsOf,
+  captainAssignmentState,
+  captainAssignmentStateLabel,
+  captainAssignmentTaskStatus,
   captainDelegatedLocalTasks,
   captainForThread,
   captainScheduledTasks,
+  type CaptainAssignmentCard,
   type CaptainDelegatedLocalTask,
 } from "@t3tools/client-runtime/state/captains";
 import {
@@ -78,7 +84,9 @@ import {
   compareCaptainTasks,
   type CaptainTaskStatus,
 } from "@t3tools/client-runtime/state/captain-tasks";
+import { CaptainAssignmentDetails } from "./CaptainAssignmentDetails";
 import { captainDrawerTabAtom } from "./captainBriefTab";
+import { useCaptainAssignments } from "./captainsDirectory";
 import { useCaptains } from "./useCaptain";
 import { useClientSettings } from "../../hooks/useSettings";
 import { DEFAULT_INTERACTION_MODE } from "../../types";
@@ -154,6 +162,8 @@ function useCaptainDelegatedTasksHistory(
 interface BaseTaskRow {
   readonly key: string;
   readonly status: CaptainTaskStatus;
+  /** The durable assignment for this row, from servers that track them. */
+  readonly assignment?: CaptainAssignmentCard | undefined;
   readonly updatedAtMs: number;
   readonly activityAtMs: number;
   readonly title: string | null;
@@ -171,7 +181,70 @@ interface RemoteTaskRow extends BaseTaskRow {
   readonly task: OrchestrationV2Subagent;
 }
 
-type TaskRow = LocalTaskRow | RemoteTaskRow;
+interface AssignmentTaskRow extends BaseTaskRow {
+  readonly kind: "assignment";
+  readonly assignment: CaptainAssignmentCard;
+}
+
+type TaskRow = LocalTaskRow | RemoteTaskRow | AssignmentTaskRow;
+
+/**
+ * Overlay durable assignment states onto the shell rows they match, and add assignments no shell
+ * covers, such as remote work and earlier conversations' children.
+ */
+function withAssignments(
+  rows: ReadonlyArray<TaskRow>,
+  assignments: ReadonlyArray<CaptainAssignmentCard> | null,
+  environmentId: EnvironmentId,
+): TaskRow[] {
+  if (assignments === null) return [...rows];
+  const byThread = new Map<string, CaptainAssignmentCard>();
+  for (const assignment of assignments) {
+    if (assignment.threadId !== null) {
+      byThread.set(
+        threadKey({ environmentId: assignment.environmentId, threadId: assignment.threadId }),
+        assignment,
+      );
+    }
+  }
+  const matched = new Set<string>();
+  const enriched = rows.map((row): TaskRow => {
+    const target =
+      row.kind === "local"
+        ? { environmentId, threadId: row.thread?.id ?? row.subagent?.childThreadId }
+        : row.kind === "remote"
+          ? row.task.remoteChild
+          : row.assignment;
+    const assignment =
+      target?.threadId == null
+        ? undefined
+        : byThread.get(
+            threadKey({ environmentId: target.environmentId, threadId: target.threadId }),
+          );
+    if (assignment === undefined) return row;
+    matched.add(assignment.cardKey);
+    return {
+      ...row,
+      assignment,
+      status: captainAssignmentTaskStatus(captainAssignmentState(assignment)),
+    };
+  });
+  for (const assignment of assignments) {
+    if (matched.has(assignment.cardKey)) continue;
+    const activityAtMs = Date.parse(assignment.updatedAt) || 0;
+    enriched.push({
+      kind: "assignment",
+      key: assignment.cardKey,
+      assignment,
+      status: captainAssignmentTaskStatus(captainAssignmentState(assignment)),
+      updatedAtMs: activityAtMs,
+      activityAtMs,
+      title: assignment.title,
+      detail: null,
+    });
+  }
+  return enriched;
+}
 
 function localTaskRow(entry: CaptainDelegatedLocalTask): LocalTaskRow | null {
   const { thread, subagent } = entry;
@@ -238,6 +311,7 @@ function ProjectMeta({
 
 function TaskCardLayout({
   status,
+  assignment,
   title,
   elapsed,
   detail,
@@ -246,6 +320,7 @@ function TaskCardLayout({
   onOpen,
 }: {
   readonly status: CaptainTaskStatus;
+  readonly assignment?: CaptainAssignmentCard | undefined;
   readonly title: string;
   readonly elapsed: string;
   readonly detail: string | null;
@@ -253,7 +328,12 @@ function TaskCardLayout({
   readonly meta?: ReactNode;
   readonly onOpen: () => void;
 }) {
-  const statusLabel = useCaptainTaskStatusLabel(status);
+  const messages = useMessages();
+  const taskStatusLabel = useCaptainTaskStatusLabel(status);
+  const statusLabel =
+    assignment === undefined
+      ? taskStatusLabel
+      : captainAssignmentStateLabel(captainAssignmentState(assignment), messages);
   return (
     <li className="relative">
       <button
@@ -295,6 +375,7 @@ function TaskCardLayout({
           </span>
         ) : null}
       </button>
+      {assignment ? <CaptainAssignmentDetails assignment={assignment} /> : null}
     </li>
   );
 }
@@ -332,6 +413,7 @@ function LocalTaskCard({
   return (
     <TaskCardLayout
       status={row.status}
+      assignment={row.assignment}
       title={row.title ?? gt("Subagent")}
       elapsed={compactElapsed(row.activityAtMs, nowMs, messages)}
       detail={row.detail}
@@ -397,10 +479,48 @@ function RemoteTaskCard({
   return (
     <TaskCardLayout
       status={row.status}
+      assignment={row.assignment}
       title={title}
       elapsed={compactElapsed(row.activityAtMs, nowMs, messages)}
       detail={row.detail}
       onOpen={() => opener?.open("primary")}
+    />
+  );
+}
+
+function AssignmentTaskCard({
+  parent,
+  row,
+  nowMs,
+}: {
+  readonly parent: ScopedThreadRef;
+  readonly row: AssignmentTaskRow;
+  readonly nowMs: number;
+}) {
+  const gt = useGT();
+  const messages = useMessages();
+  const { assignment } = row;
+  const title = row.title ?? gt("Subagent");
+  const local = assignment.environmentId === parent.environmentId;
+  const opener = useLinkedThreadOpener(
+    parent,
+    local || assignment.threadId === null
+      ? undefined
+      : { environmentId: assignment.environmentId, threadId: assignment.threadId, label: title },
+    title,
+  );
+  return (
+    <TaskCardLayout
+      status={row.status}
+      assignment={assignment}
+      title={title}
+      elapsed={compactElapsed(row.activityAtMs, nowMs, messages)}
+      detail={null}
+      onOpen={() => {
+        if (assignment.threadId === null) return;
+        if (local) useRightPanelStore.getState().openThread(parent, assignment.threadId);
+        else opener?.open("primary");
+      }}
     />
   );
 }
@@ -546,8 +666,10 @@ function TaskRowCard({
 }) {
   return row.kind === "local" ? (
     <LocalTaskCard parent={parent} row={row} project={project} nowMs={nowMs} />
-  ) : (
+  ) : row.kind === "remote" ? (
     <RemoteTaskCard parent={parent} row={row} nowMs={nowMs} />
+  ) : (
+    <AssignmentTaskCard parent={parent} row={row} nowMs={nowMs} />
   );
 }
 
@@ -572,6 +694,7 @@ export function CaptainTasksDrawer({
   const [tab, setTab] = useAtom(captainDrawerTabAtom(threadRef));
   const captains = useCaptains(threadRef.environmentId);
   const captain = captainForThread(captains.data, threadRef.threadId);
+  const assignmentIndex = useCaptainAssignments();
 
   // Joined so a Captain snapshot refresh with the same conversations keeps the mounts.
   const conversationIdsKey =
@@ -654,7 +777,7 @@ export function CaptainTasksDrawer({
   for (const task of currentDelegated) delegatedById.set(task.id, task);
   const delegated = [...delegatedById.values()];
   const historyIncomplete = !historySupported || history.incomplete;
-  const rows: TaskRow[] = [
+  const shellRows: TaskRow[] = [
     ...captainDelegatedLocalTasks({
       environmentId: threadRef.environmentId,
       captain,
@@ -678,6 +801,11 @@ export function CaptainTasksDrawer({
         ),
       ),
   ];
+  const rows = withAssignments(
+    shellRows,
+    captainAssignmentsOf(assignmentIndex, threadRef.environmentId, captain.id),
+    threadRef.environmentId,
+  );
   const recent = tab === "today";
   const visibleRows = visibleTaskRows(rows, recent ? cutoff : null);
   const morningBrief = captainMorningBriefTask(tasksQuery.data?.tasks ?? [], captain);

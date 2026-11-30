@@ -254,7 +254,7 @@ function terminalProcessLabel(count: number, resolve: MessageResolver): string {
 }
 
 // Main's status glyphs and plain labels also serve the redesign's extra shelves.
-const SIDEBAR_STATUSES: Record<
+export const SIDEBAR_STATUSES: Record<
   SidebarV2TopStatusKind,
   { readonly label: string; readonly Icon: typeof CircleDashedIcon; readonly className: string }
 > = {

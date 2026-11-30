@@ -1,6 +1,5 @@
 import {
   isCaptainThreadId,
-  isOrchestrationV2WorkActive,
   type Captain,
   type CaptainAssignmentsPage,
   type CaptainAssignmentSummary,
@@ -21,8 +20,10 @@ import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 
 import { scopeThreadRef } from "../environment/scoped.ts";
+import { captainOverviewTaskIsInFlight, type CaptainTaskStatus } from "./captainTasks.ts";
 import { parseThreadKey, threadKey } from "./entities.ts";
 import { threadRuntimeIsActive, type EnvironmentThreadShell } from "./models.ts";
+import { hasUnseenCompletion, hasUnseenRunFailure } from "./threadSettled.ts";
 
 export const captainForThread = (snapshot: CaptainSnapshot | null, threadId: ThreadId) =>
   snapshot?.captains.find((captain) => captain.primaryThreadId === threadId);
@@ -30,16 +31,22 @@ export const captainForThread = (snapshot: CaptainSnapshot | null, threadId: Thr
 export function captainAssignmentState(
   assignment: Pick<
     CaptainAssignmentSummary,
-    "delivery" | "execution" | "settlement" | "statusAvailable"
+    "delivery" | "execution" | "settlement" | "changesRequested" | "statusAvailable"
   >,
 ) {
-  if (assignment.settlement !== "none") return assignment.settlement;
+  if (assignment.settlement === "reviewed" || assignment.settlement === "integrated") {
+    return assignment.statusAvailable ? assignment.settlement : ("unknown" as const);
+  }
+  if (assignment.settlement === "result_produced") {
+    return assignment.changesRequested ? ("changes_requested" as const) : assignment.settlement;
+  }
   if (assignment.delivery === "rejected" || assignment.execution === "failed") return "failed";
   if (assignment.execution === "cancelled") return "cancelled";
-  if (!assignment.statusAvailable) return "unknown";
+  // Nothing has reached its machine yet, so there is no remote status to be stale.
   if (assignment.delivery === "source_queued" && assignment.execution !== "blocked") {
     return "source_queued";
   }
+  if (!assignment.statusAvailable) return "unknown";
   if (assignment.execution === "queued") return "destination_accepted";
   return assignment.execution;
 }
@@ -73,15 +80,23 @@ export function indexCaptainAssignments(
     if (identity === undefined) continue;
     const execution = destination?.connected ? destination : identity;
     const item = identity.item;
+    const settlement = destination ?? identity;
+    const { changesRequested: _changesRequested, ...summary } = item;
     const assignment = {
-      ...item,
+      ...summary,
+      ...(settlement.item.changesRequested === true ? { changesRequested: true as const } : {}),
       cardKey,
       delivery: destination?.item.delivery ?? item.delivery,
       threadId: execution.item.threadId ?? destination?.item.threadId ?? item.threadId,
       runId: execution.item.runId ?? destination?.item.runId ?? item.runId,
       execution: execution.item.execution,
-      statusAvailable: execution.connected && execution.item.statusAvailable,
-      settlement: destination?.item.settlement ?? item.settlement,
+      statusAvailable:
+        execution.connected &&
+        execution.item.statusAvailable &&
+        (settlement.item.settlement === "none" || settlement.connected),
+      settlement: settlement.item.settlement,
+      updatedAt:
+        item.updatedAt > settlement.item.updatedAt ? item.updatedAt : settlement.item.updatedAt,
       pendingRequest: execution.item.pendingRequest,
     };
     let captains = byEnvironment.get(item.ownerEnvironmentId);
@@ -104,6 +119,184 @@ export function indexCaptainAssignments(
 
 export const assignmentEvidenceAvailability = (evidence: { readonly content?: string }) =>
   evidence.content === undefined ? "unavailable" : "captured";
+
+export type CaptainAssignmentIndex = ReturnType<typeof indexCaptainAssignments>;
+export type CaptainAssignmentCard = CaptainAssignmentSummary & { readonly cardKey: string };
+export type CaptainAssignmentState = ReturnType<typeof captainAssignmentState>;
+
+/** Index the live pages of servers that track assignments; null when none of them does. */
+export function selectCaptainAssignments(
+  sources: ReadonlyArray<{
+    readonly environmentId: EnvironmentId;
+    readonly page: CaptainAssignmentsPage | null;
+    readonly connected: boolean;
+  }>,
+): CaptainAssignmentIndex | null {
+  const pages = sources.flatMap(({ environmentId, page, connected }) =>
+    page === null ? [] : [{ environmentId, page, connected }],
+  );
+  return pages.length === 0 ? null : indexCaptainAssignments(pages);
+}
+
+export const captainAssignmentsOf = (
+  index: CaptainAssignmentIndex | null,
+  environmentId: EnvironmentId,
+  captainId: CaptainId,
+): ReadonlyArray<CaptainAssignmentCard> | null =>
+  index === null ? null : (index.byEnvironment.get(environmentId)?.get(captainId) ?? []);
+
+/** The task-ring status for an assignment state. Offline work stays unknown, never done. */
+export function captainAssignmentTaskStatus(state: CaptainAssignmentState) {
+  switch (state) {
+    case "running":
+      return "working" as const;
+    case "blocked":
+      return "needs-input" as const;
+    case "source_queued":
+    case "destination_accepted":
+      return "scheduled" as const;
+    case "completed":
+    case "result_produced":
+      return "ready" as const;
+    // The result needs another pass, so it stays open work rather than done.
+    case "changes_requested":
+      return "scheduled" as const;
+    case "reviewed":
+    case "integrated":
+      return "done" as const;
+    case "failed":
+      return "failed" as const;
+    case "cancelled":
+      return "stopped" as const;
+    case "unknown":
+      return "unknown" as const;
+  }
+}
+
+export function captainAssignmentStateLabel(
+  state: CaptainAssignmentState,
+  resolve: MFunctionType = mFallback,
+) {
+  switch (state) {
+    case "source_queued":
+      return resolve(msg("Queued", { $context: "delegated work not yet accepted by its machine" }));
+    case "destination_accepted":
+      return resolve(msg("Accepted", { $context: "delegated work accepted, not started" }));
+    case "running":
+      return resolve(msg("Running", { $context: "delegated work state" }));
+    case "blocked":
+      return resolve(msg("Needs input", { $context: "delegated work state" }));
+    case "completed":
+      return resolve(msg("Finished, no result recorded"));
+    case "failed":
+      return resolve(msg("Failed", { $context: "delegated work state" }));
+    case "cancelled":
+      return resolve(msg("Cancelled", { $context: "delegated work state" }));
+    case "unknown":
+      return resolve(msg("Offline, status unknown"));
+    case "result_produced":
+      return resolve(msg("Result ready for review"));
+    case "changes_requested":
+      return resolve(msg("Changes requested", { $context: "delegated work state" }));
+    case "reviewed":
+      return resolve(msg("Approved", { $context: "delegated work state" }));
+    case "integrated":
+      return resolve(msg("Integrated", { $context: "delegated work state" }));
+  }
+}
+
+const OPEN_TASK_STATUSES: ReadonlySet<CaptainTaskStatus> = new Set([
+  "needs-input",
+  "working",
+  "scheduled",
+  "unknown",
+]);
+
+/**
+ * One Captain's assignments for the overview: open work, and its latest finished results newest
+ * first. Null when the live pages have no rows for this Captain, so the caller keeps the shell view.
+ */
+export function captainOverviewAssignments(
+  index: CaptainAssignmentIndex | null,
+  environmentId: EnvironmentId,
+  captainId: CaptainId,
+  finishedLimit: number,
+) {
+  const cards = index?.byEnvironment.get(environmentId)?.get(captainId);
+  if (cards === undefined) return null;
+  const inFlight: CaptainAssignmentCard[] = [];
+  const finished: CaptainAssignmentCard[] = [];
+  for (const card of [...cards].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) {
+    if (OPEN_TASK_STATUSES.has(captainAssignmentTaskStatus(captainAssignmentState(card)))) {
+      inFlight.push(card);
+    } else if (finished.length < finishedLimit) {
+      finished.push(card);
+    }
+  }
+  return { inFlight, finished };
+}
+
+/** Requests on another machine's assignment, which no local shell rolls up. */
+const remoteNeedsYou = (index: CaptainAssignmentIndex) =>
+  [...index.needsYou.values()].flatMap((assignment) =>
+    assignment.environmentId !== assignment.ownerEnvironmentId &&
+    assignment.threadId !== null &&
+    assignment.pendingRequest !== null
+      ? [{ assignment, threadId: assignment.threadId, request: assignment.pendingRequest }]
+      : [],
+  );
+
+export const captainAssignmentAttentionKey = (environmentId: EnvironmentId, captainId: CaptainId) =>
+  JSON.stringify([environmentId, captainId]);
+
+/** Remote assignment requests per owning Captain, for counts the local shells cannot see. */
+export function captainAssignmentAttention(index: CaptainAssignmentIndex | null) {
+  const counts = new Map<string, number>();
+  if (index === null) return counts;
+  for (const { assignment } of remoteNeedsYou(index)) {
+    const key = captainAssignmentAttentionKey(assignment.ownerEnvironmentId, assignment.captainId);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/** The shell inbox plus remote assignment requests it did not already list, newest first. */
+export function withCaptainAssignmentInboxItems(
+  existing: ReadonlyArray<CaptainInboxItem>,
+  index: CaptainAssignmentIndex | null,
+): CaptainInboxItem[] {
+  if (index === null) return [...existing];
+  const seen = new Set(existing.map((item) => threadKey(item.threadRef)));
+  const items: CaptainInboxItem[] = [...existing];
+  for (const { assignment, threadId, request } of remoteNeedsYou(index)) {
+    const threadRef = scopeThreadRef(assignment.environmentId, threadId);
+    const key = threadKey(threadRef);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    items.push({
+      kind: request.kind === "user_input" ? "input" : "approval",
+      environmentId: assignment.ownerEnvironmentId,
+      captainId: assignment.captainId,
+      threadRef,
+      title: assignment.title,
+      isChild: true,
+      updatedAt: assignment.updatedAt,
+    });
+  }
+  return items.sort(
+    (a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.title.localeCompare(b.title),
+  );
+}
+
+/** A review or integration lost a race with another client; the caller should read it again. */
+export function isStaleAssignmentRevision(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const { _tag, code } = error as Record<string, unknown>;
+  return _tag === "CaptainError" && code === "conflict";
+}
+
+/** Review and integration need a recorded result; integration also needs a full commit hash. */
+export const isAssignmentCommit = (value: string) => /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(value);
 
 export const captainHandoffRecovery = (snapshot: CaptainSnapshot | null, captainId: CaptainId) =>
   snapshot?.handoffRecoveries?.find((recovery) => recovery.captainId === captainId);
@@ -324,7 +517,7 @@ export function captainShells(
 const asksUser = (thread: EnvironmentThreadShell) =>
   thread.hasPendingApprovals || thread.hasPendingUserInput;
 
-const childOwnRequestIsLive = (thread: EnvironmentThreadShell) =>
+const childOwnRequestIsLive = (thread: Pick<EnvironmentThreadShell, "runtime">) =>
   threadRuntimeIsActive(thread.runtime) && thread.runtime?.status !== "queued";
 
 export function captainThreadActivity(
@@ -382,6 +575,47 @@ export const sameCaptainActivity = (a: CaptainActivity, b: CaptainActivity) =>
   a.working === b.working &&
   a.children.length === b.children.length &&
   a.children.every((thread, index) => thread === b.children[index]);
+
+type DuetStatusThread = Pick<
+  EnvironmentThreadShell,
+  "hasPendingApprovals" | "hasPendingUserInput" | "pendingSubagentRequest"
+>;
+
+/**
+ * A Duet row's status, in the regular sidebar's words: an approval outranks a question, both
+ * outrank work, and `done` is a completed reply the user has not opened yet. `quiet` rows show
+ * their time instead.
+ */
+export type DuetRowStatus = "approval" | "input" | "working" | "done" | "failed" | "quiet";
+
+export function duetRowStatus(activity: {
+  readonly primary:
+    | (DuetStatusThread & Pick<EnvironmentThreadShell, "latestRun" | "lastVisitedAt">)
+    | undefined;
+  readonly children?:
+    | ReadonlyArray<DuetStatusThread & Pick<EnvironmentThreadShell, "runtime">>
+    | undefined;
+  readonly attention: number;
+  readonly working: boolean;
+}): DuetRowStatus {
+  const { primary } = activity;
+  if (activity.attention > 0) {
+    const needsApproval =
+      primary?.hasPendingApprovals ||
+      primary?.pendingSubagentRequest === "approval" ||
+      activity.children?.some(
+        (child) =>
+          child.pendingSubagentRequest === "approval" ||
+          (child.hasPendingApprovals && childOwnRequestIsLive(child)),
+      );
+    return needsApproval ? "approval" : "input";
+  }
+  if (activity.working) return "working";
+  if (primary?.lastVisitedAt !== undefined && hasUnseenRunFailure(primary)) return "failed";
+  return primary?.latestRun?.status === "completed" && hasUnseenCompletion(primary)
+    ? "done"
+    : "quiet";
+}
 
 type CaptainEnvironment = {
   readonly environmentId: EnvironmentId;
@@ -691,7 +925,7 @@ export const captainRecentlyFinishedTasks = (
       task.origin === "app_owned" &&
       task.completedAt !== null &&
       task.status !== "idle" &&
-      !isOrchestrationV2WorkActive(task.status)
+      !captainOverviewTaskIsInFlight(task)
         ? [{ task, completedAt: DateTime.toEpochMillis(task.completedAt) }]
         : [],
     )

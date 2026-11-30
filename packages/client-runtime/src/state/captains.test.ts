@@ -21,8 +21,15 @@ import {
   withoutStoredChoruses,
   captainAttentionTotal,
   assignmentEvidenceAvailability,
+  captainAssignmentAttention,
   captainAssignmentState,
+  captainAssignmentStateLabel,
+  captainOverviewAssignments,
+  captainAssignmentTaskStatus,
   indexCaptainAssignments,
+  isStaleAssignmentRevision,
+  selectCaptainAssignments,
+  withCaptainAssignmentInboxItems,
   captainConversationKeys,
   captainDelegatedLocalTasks,
   captainDocument,
@@ -36,12 +43,13 @@ import {
   captainShells,
   captainShellsByConversation,
   captainThreadActivity,
+  duetRowStatus,
   isCaptainActivityThread,
   isCaptainRelatedThread,
   sameCaptainActivity,
 } from "./captains.ts";
 
-it("keeps delivery and settlement distinct even when the execution host is offline", () => {
+it("keeps delivery and settlement distinct and marks offline approvals unknown", () => {
   const accepted = {
     delivery: "destination_accepted",
     statusAvailable: true,
@@ -50,6 +58,14 @@ it("keeps delivery and settlement distinct even when the execution host is offli
   expect(captainAssignmentState({ ...accepted, execution: "queued" })).toBe("destination_accepted");
   expect(
     captainAssignmentState({ ...accepted, delivery: "source_queued", execution: "queued" }),
+  ).toBe("source_queued");
+  expect(
+    captainAssignmentState({
+      ...accepted,
+      delivery: "source_queued",
+      execution: "unknown",
+      statusAvailable: false,
+    }),
   ).toBe("source_queued");
   expect(
     captainAssignmentState({ ...accepted, execution: "running", statusAvailable: false }),
@@ -73,9 +89,83 @@ it("keeps delivery and settlement distinct even when the execution host is offli
       settlement: "integrated",
       statusAvailable: false,
     }),
-  ).toBe("integrated");
+  ).toBe("unknown");
+  expect(captainAssignmentTaskStatus("unknown")).toBe("unknown");
+  expect(captainAssignmentTaskStatus("source_queued")).toBe("scheduled");
+  expect(captainAssignmentTaskStatus("result_produced")).toBe("ready");
+  expect(
+    captainAssignmentState({
+      ...accepted,
+      execution: "completed",
+      settlement: "result_produced",
+      changesRequested: true,
+    }),
+  ).toBe("changes_requested");
+  expect(captainAssignmentTaskStatus("changes_requested")).not.toBe("done");
+  expect(captainAssignmentStateLabel("changes_requested")).toBe("Changes requested");
+  expect(isStaleAssignmentRevision({ _tag: "CaptainError", code: "conflict", message: "" })).toBe(
+    true,
+  );
+  expect(isStaleAssignmentRevision({ _tag: "CaptainError", code: "not_found" })).toBe(false);
   expect(assignmentEvidenceAvailability({})).toBe("unavailable");
   expect(assignmentEvidenceAvailability({ content: "patch\n" })).toBe("captured");
+});
+
+it("splits the overview by assignment state and falls back for servers without the summary", () => {
+  const home = EnvironmentId.make("owner");
+  const legacy = EnvironmentId.make("legacy");
+  const duet = CaptainId.make("duet");
+  const base = {
+    id: "task:integrated",
+    captainId: duet,
+    ownerEnvironmentId: home,
+    sourceThreadId: ThreadId.make("captain:duet:1"),
+    receiptKey: null,
+    destinationProjection: false,
+    environmentId: home,
+    threadId: ThreadId.make("integrated"),
+    runId: RunId.make("run"),
+    title: "Integrated",
+    delivery: "destination_accepted",
+    execution: "completed",
+    settlement: "integrated",
+    statusAvailable: true,
+    pendingRequest: null,
+    updatedAt: "2026-10-01T09:00:00.000Z",
+  } satisfies CaptainAssignmentSummary;
+  const remote = {
+    ...base,
+    id: "route:remote",
+    receiptKey: "route:remote",
+    environmentId: EnvironmentId.make("worker"),
+    threadId: ThreadId.make("remote"),
+    title: "Remote",
+    execution: "running",
+    settlement: "none",
+    updatedAt: "2026-10-01T08:00:00.000Z",
+  } satisfies CaptainAssignmentSummary;
+  const index = selectCaptainAssignments([
+    {
+      environmentId: home,
+      page: { assignments: [base, remote], nextCursor: null },
+      connected: true,
+    },
+    { environmentId: legacy, page: null, connected: true },
+  ]);
+  const overview = captainOverviewAssignments(index, home, duet, 3);
+  expect(overview?.inFlight.map(({ title }) => title)).toEqual(["Remote"]);
+  expect(overview?.finished.map(({ title }) => title)).toEqual(["Integrated"]);
+  expect(captainAssignmentTaskStatus(captainAssignmentState(overview!.finished[0]!))).toBe("done");
+  expect(captainOverviewAssignments(index, home, duet, 0)?.finished).toEqual([]);
+  expect(captainOverviewAssignments(index, legacy, duet, 3)).toBeNull();
+  expect(captainOverviewAssignments(index, home, CaptainId.make("missing"), 3)).toBeNull();
+  const offline = selectCaptainAssignments([
+    { environmentId: home, page: { assignments: [base], nextCursor: null }, connected: false },
+  ]);
+  const stale = captainOverviewAssignments(offline, home, duet, 3);
+  expect(stale?.finished).toEqual([]);
+  expect(stale?.inFlight.map(captainAssignmentState)).toEqual(["unknown"]);
+  expect(captainOverviewAssignments(null, home, duet, 3)).toBeNull();
 });
 
 it("joins the worker's exact request to the original receipt once across pages and environments", () => {
@@ -133,13 +223,36 @@ it("joins the worker's exact request to the original receipt once across pages a
     { ...item, execution: "blocked", statusAvailable: true, pendingRequest },
   ]);
   expect([...lostAcknowledgment.needsYou.keys()]).toEqual([...needsYou.keys()]);
+  const remoteRequest = selectCaptainAssignments([
+    { environmentId: home, page: { assignments: [item], nextCursor: null }, connected: true },
+    { environmentId: remote, page: null, connected: true },
+    {
+      environmentId: remote,
+      page: { assignments: [destination], nextCursor: null },
+      connected: true,
+    },
+  ]);
+  expect(selectCaptainAssignments([{ environmentId: home, page: null, connected: true }])).toBe(
+    null,
+  );
+  expect([...captainAssignmentAttention(remoteRequest)]).toEqual([
+    [JSON.stringify([home, fourth]), 1],
+  ]);
+  const inbox = withCaptainAssignmentInboxItems([], remoteRequest);
+  expect(inbox).toMatchObject([
+    { kind: "approval", environmentId: home, captainId: fourth, isChild: true, title: "Patch" },
+  ]);
+  expect(inbox[0]?.threadRef).toEqual({ environmentId: remote, threadId: item.threadId });
+  expect(withCaptainAssignmentInboxItems(inbox, remoteRequest)).toEqual(inbox);
+  expect(withCaptainAssignmentInboxItems(inbox, null)).toEqual(inbox);
   const destinationOnly = indexCaptainAssignments([page(remote, destination)]);
+  expect(captainOverviewAssignments(destinationOnly, home, fourth, 3)?.inFlight).toHaveLength(1);
   expect(destinationOnly.byEnvironment.get(home)?.get(fourth)?.[0]?.cardKey).toBe(
     byEnvironment.get(home)?.get(fourth)?.[0]?.cardKey,
   );
 });
 import { threadKey } from "./entities.ts";
-import { scopeThreadShell } from "./models.ts";
+import { scopeThreadShell, type EnvironmentThreadShell } from "./models.ts";
 import { v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
 
 const task = (
@@ -774,4 +887,125 @@ it("keeps activity that renders the same as the previous value", () => {
       captainThreadActivity(environmentId, maria, [{ ...shells[0]!, hasPendingUserInput: true }]),
     ),
   ).toBe(false);
+});
+
+it("moves a Duet from Working to Done until the user opens it", () => {
+  const environments = [{ environmentId, captains: [maria] }];
+  const base = scopeThreadShell(environmentId, v2ThreadShell);
+  const doneAt = "2026-11-24T10:00:00.000Z";
+  const run = {
+    runId: "run:maria" as never,
+    requestedAt: earlierAt,
+    startedAt: earlierAt,
+    assistantMessageId: null,
+  };
+  const primary = {
+    ...base,
+    id: maria.primaryThreadId,
+    lastVisitedAt: laterAt,
+    latestRun: { ...run, status: "running" as const, completedAt: null },
+    runtime: { ...base.runtime!, status: "running" as const },
+  };
+  const status = (shell: EnvironmentThreadShell) =>
+    duetRowStatus(captainThreadActivity(environmentId, maria, [shell]));
+
+  expect(status(primary)).toBe("working");
+  const finished = {
+    ...primary,
+    latestRun: { ...run, status: "completed" as const, completedAt: doneAt },
+    runtime: null,
+  };
+  expect(status(finished)).toBe("done");
+  // Opening the Duet advances the same server watermark the thread sidebar reads.
+  expect(status({ ...finished, lastVisitedAt: doneAt })).toBe("quiet");
+  expect(captainAttentionTotal(environments, [finished])).toBe(0);
+  const rolledOver = {
+    ...maria,
+    primaryThreadId: ThreadId.make("captain:maria:2"),
+    earlierThreadIds: [maria.primaryThreadId, ...maria.earlierThreadIds],
+  };
+  expect(duetRowStatus(captainThreadActivity(environmentId, rolledOver, [finished]))).toBe("quiet");
+  const newPrimary = { ...primary, id: rolledOver.primaryThreadId, latestRun: null, runtime: null };
+  expect(
+    duetRowStatus(captainThreadActivity(environmentId, rolledOver, [finished, newPrimary])),
+  ).toBe("quiet");
+});
+
+it("ranks Approval over Input over Working over Done over quiet", () => {
+  const unseen = {
+    hasPendingApprovals: false,
+    hasPendingUserInput: false,
+    pendingSubagentRequest: null,
+    latestRun: {
+      runId: "run:maria" as never,
+      status: "completed" as const,
+      requestedAt: null,
+      startedAt: null,
+      completedAt: laterAt,
+      assistantMessageId: null,
+    },
+    lastVisitedAt: earlierAt,
+  };
+  const question = { ...unseen, hasPendingUserInput: true };
+  const base = scopeThreadShell(environmentId, v2ThreadShell);
+  const approval = {
+    ...unseen,
+    hasPendingApprovals: true,
+    runtime: { ...base.runtime!, status: "waiting" as const },
+  };
+  const all = { attention: 2, working: true };
+  expect(duetRowStatus({ primary: question, children: [approval], ...all })).toBe("approval");
+  expect(
+    duetRowStatus({
+      primary: question,
+      children: [{ ...approval, runtime: { ...approval.runtime, status: "queued" } }],
+      ...all,
+    }),
+  ).toBe("input");
+  expect(
+    duetRowStatus({
+      primary: unseen,
+      children: [{ ...unseen, pendingSubagentRequest: "approval", runtime: null }],
+      ...all,
+    }),
+  ).toBe("approval");
+  expect(duetRowStatus({ primary: question, ...all })).toBe("input");
+  expect(duetRowStatus({ primary: unseen, attention: 0, working: true })).toBe("working");
+  expect(duetRowStatus({ primary: unseen, attention: 0, working: false })).toBe("done");
+  expect(
+    duetRowStatus({ primary: { ...unseen, lastVisitedAt: laterAt }, attention: 0, working: false }),
+  ).toBe("quiet");
+});
+
+it("shows unseen failures separately and keeps stopped or unvisited completions quiet", () => {
+  const ended = (status: "failed" | "cancelled" | "interrupted" | "rolled_back") => ({
+    hasPendingApprovals: false,
+    hasPendingUserInput: false,
+    latestRun: {
+      runId: "run:maria" as never,
+      status,
+      requestedAt: null,
+      startedAt: null,
+      completedAt: laterAt,
+      assistantMessageId: null,
+    },
+    lastVisitedAt: earlierAt,
+  });
+  const quiet = { attention: 0, working: false };
+  for (const status of ["cancelled", "interrupted", "rolled_back"] as const) {
+    expect(duetRowStatus({ primary: ended(status), ...quiet })).toBe("quiet");
+  }
+  const failed = ended("failed");
+  expect(duetRowStatus({ primary: failed, ...quiet })).toBe("failed");
+  expect(duetRowStatus({ primary: { ...failed, lastVisitedAt: null }, ...quiet })).toBe("failed");
+  const { lastVisitedAt: _failedVisit, ...failedWithoutVisitTracking } = failed;
+  expect(duetRowStatus({ primary: failedWithoutVisitTracking, ...quiet })).toBe("quiet");
+  expect(duetRowStatus({ primary: { ...failed, lastVisitedAt: laterAt }, ...quiet })).toBe("quiet");
+  const unvisited = { ...failed, latestRun: { ...failed.latestRun, status: "completed" as const } };
+  // Servers without visit tracking, and threads never opened, carry no watermark to compare.
+  const { lastVisitedAt: _, ...neverVisited } = unvisited;
+  expect(duetRowStatus({ primary: neverVisited, ...quiet })).toBe("quiet");
+  expect(duetRowStatus({ primary: { ...unvisited, lastVisitedAt: null }, ...quiet })).toBe("quiet");
+  expect(duetRowStatus({ primary: { ...unvisited, latestRun: null }, ...quiet })).toBe("quiet");
+  expect(duetRowStatus({ primary: undefined, ...quiet })).toBe("quiet");
 });

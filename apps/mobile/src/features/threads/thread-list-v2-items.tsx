@@ -423,18 +423,10 @@ function WorkingPillTimer(props: {
   );
 }
 
-function ThreadListV2StatusPill(props: {
-  readonly environmentId: EnvironmentId;
+function ThreadStatusPillFrame(props: {
   readonly kind: ThreadListV2PillKind;
-  readonly label?: string | null;
-  readonly workingStartedAt: string | null;
-  readonly listVisible: boolean;
+  readonly children: ReactNode;
 }) {
-  const m = useMessages();
-  const isDuet = useDuetShell();
-  const [rowVisible, setRowVisible] = useState(false);
-  useViewabilityAmount((token) => setRowVisible(token.sizeVisible > 0));
-  const visible = rowVisible && props.listVisible;
   const pill = STATUS_PILL_BY_KIND[props.kind];
   return (
     <View
@@ -449,6 +441,43 @@ function ThreadListV2StatusPill(props: {
         tintColorClassName={pill.tintClassName}
         type="monochrome"
       />
+      {props.children}
+    </View>
+  );
+}
+
+/** The thread list's status pill without its live timer, for rows outside the list. */
+export function ThreadStatusPill(props: {
+  readonly kind: "approval" | "input" | "done" | "failed";
+}) {
+  const m = useMessages();
+  const pill = STATUS_PILL_BY_KIND[props.kind];
+  return (
+    <ThreadStatusPillFrame kind={props.kind}>
+      <Text className={cn("text-xs font-t3-medium", pill.textClassName)}>{m(pill.label)}</Text>
+    </ThreadStatusPillFrame>
+  );
+}
+
+/** A thread list status label as a `msg()` string; render it through `useMessages()`. */
+export const threadStatusPillLabel = (kind: ThreadListV2PillKind) =>
+  STATUS_PILL_BY_KIND[kind].label;
+
+function ThreadListV2StatusPill(props: {
+  readonly environmentId: EnvironmentId;
+  readonly kind: ThreadListV2PillKind;
+  readonly label?: string | null;
+  readonly workingStartedAt: string | null;
+  readonly listVisible: boolean;
+}) {
+  const m = useMessages();
+  const isDuet = useDuetShell();
+  const [rowVisible, setRowVisible] = useState(false);
+  useViewabilityAmount((token) => setRowVisible(token.sizeVisible > 0));
+  const visible = rowVisible && props.listVisible;
+  const pill = STATUS_PILL_BY_KIND[props.kind];
+  return (
+    <ThreadStatusPillFrame kind={props.kind}>
       {props.kind === "working" && isDuet ? (
         <WorkingStatusShine
           visible={visible}
@@ -469,7 +498,7 @@ function ThreadListV2StatusPill(props: {
           className={pill.textClassName}
         />
       ) : null}
-    </View>
+    </ThreadStatusPillFrame>
   );
 }
 

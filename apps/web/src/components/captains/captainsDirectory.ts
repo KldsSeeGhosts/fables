@@ -1,6 +1,11 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { AuthOrchestrationReadScope, type Captain, type EnvironmentId } from "@t3tools/contracts";
-import { selectFleetChorus, type FleetChorusView } from "@t3tools/client-runtime/state/captains";
+import {
+  selectCaptainAssignments,
+  selectFleetChorus,
+  type CaptainAssignmentIndex,
+  type FleetChorusView,
+} from "@t3tools/client-runtime/state/captains";
 import type { FleetEnvironmentSnapshot } from "@t3tools/client-runtime/state/fleet-ownership";
 import * as Equal from "effect/Equal";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -65,6 +70,20 @@ export function useFleetSnapshots(): ReadonlyArray<FleetEnvironmentSnapshot> {
     label,
     snapshot: results[index],
   }));
+}
+
+/**
+ * Assignment summaries from every readable server that tracks them, joined by receipt.
+ * Null when none does, so callers keep their shell-based views on older servers.
+ */
+export function useCaptainAssignments(): CaptainAssignmentIndex | null {
+  const { supporting } = useReadableCaptainEnvironments();
+  const live = useAtomValue(
+    serverEnvironment.captainAssignmentsLiveAcross(
+      JSON.stringify(supporting.map(({ environmentId }) => environmentId)),
+    ),
+  );
+  return selectCaptainAssignments(live);
 }
 
 /** The one fleet Chorus projection, chosen from the connected servers that understand it. */

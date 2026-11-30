@@ -8,47 +8,132 @@ const thread = (overrides: Record<string, unknown> = {}) => ({
   hasPendingUserInput: false,
   pendingSubagentRequest: null,
   updatedAt: "2026-11-25T11:58:00.000Z",
+  latestRun: null,
+  runtime: null,
+  lastVisitedAt: "2026-11-25T11:00:00.000Z",
   ...overrides,
 });
-const captain = { updatedAt: "2026-11-20T00:00:00.000Z" };
+const run = (
+  status: "running" | "completed" | "failed" | "cancelled",
+  completedAt: string | null,
+) => ({
+  runId: "run:duet" as never,
+  status,
+  requestedAt: null,
+  startedAt: null,
+  completedAt,
+  assistantMessageId: null,
+});
+const replied = run("completed", "2026-11-25T11:58:00.000Z");
+const captain = { updatedAt: "2026-11-20T00:00:00.000Z", archivedAt: null };
 
 describe("duetRowTrail", () => {
+  const quiet = { attention: 0, working: false };
   it.each([
     {
-      name: "shows the time of the conversation's last activity when idle",
-      activity: { primary: thread(), children: [], working: false },
-      trail: { kind: "idle", at: "2026-11-25T11:58:00.000Z" },
+      name: "shows the time of the conversation's last activity when quiet",
+      activity: { primary: thread(), children: [], ...quiet },
+      trail: { kind: "quiet", at: "2026-11-25T11:58:00.000Z" },
     },
     {
       name: "falls back to the Duet's own time without a conversation shell",
-      activity: { primary: undefined, children: [], working: false },
-      trail: { kind: "idle", at: "2026-11-20T00:00:00.000Z" },
+      activity: { primary: undefined, children: [], ...quiet },
+      trail: { kind: "quiet", at: "2026-11-20T00:00:00.000Z" },
     },
     {
-      name: "replaces the time with Working",
-      activity: { primary: thread(), children: [], working: true },
+      name: "shows Working while the reply streams",
+      activity: {
+        primary: thread({ latestRun: run("running", null) }),
+        children: [],
+        attention: 0,
+        working: true,
+      },
       trail: { kind: "working" },
     },
     {
-      name: "says what a crew task waits on, ahead of Working",
+      name: "shows Done for a reply that finished after the last visit",
+      activity: { primary: thread({ latestRun: replied }), children: [], ...quiet },
+      trail: { kind: "done" },
+    },
+    {
+      name: "returns to the time once the user has opened the reply",
+      activity: {
+        primary: thread({ latestRun: replied, lastVisitedAt: "2026-11-25T12:00:00.000Z" }),
+        children: [],
+        ...quiet,
+      },
+      trail: { kind: "quiet", at: "2026-11-25T11:58:00.000Z" },
+    },
+    {
+      name: "shows Failed for a run that failed after the last visit",
+      activity: {
+        primary: thread({ latestRun: run("failed", "2026-11-25T11:58:00.000Z") }),
+        children: [],
+        ...quiet,
+      },
+      trail: { kind: "failed" },
+    },
+    {
+      name: "keeps Working ahead of an unseen reply",
+      activity: {
+        primary: thread({ latestRun: replied }),
+        children: [],
+        attention: 0,
+        working: true,
+      },
+      trail: { kind: "working" },
+    },
+    {
+      name: "keeps an approval ahead of an unseen reply",
+      activity: {
+        primary: thread({ latestRun: replied, hasPendingApprovals: true }),
+        children: [],
+        attention: 1,
+        working: false,
+      },
+      trail: { kind: "approval" },
+    },
+    {
+      name: "says a Solo's question waits, ahead of Working",
       activity: {
         primary: thread(),
         children: [thread({ hasPendingUserInput: true })],
+        attention: 1,
         working: true,
       },
-      trail: { kind: "waiting", on: "input" },
+      trail: { kind: "input" },
     },
     {
       name: "leads with an approval when several requests wait",
       activity: {
         primary: thread({ hasPendingUserInput: true }),
-        children: [thread({ hasPendingApprovals: true })],
+        children: [thread({ pendingSubagentRequest: "approval" })],
+        attention: 2,
         working: true,
       },
-      trail: { kind: "waiting", on: "approval" },
+      trail: { kind: "approval" },
+    },
+    {
+      name: "reads a delegated approval request as Approval",
+      activity: {
+        primary: thread({ pendingSubagentRequest: "approval" }),
+        children: [],
+        attention: 1,
+        working: false,
+      },
+      trail: { kind: "approval" },
     },
   ])("$name", ({ activity, trail }) => {
     expect(duetRowTrail({ captain, activity })).toEqual(trail);
+  });
+
+  it("keeps an archived Duet's unseen reply quiet", () => {
+    expect(
+      duetRowTrail({
+        captain: { ...captain, archivedAt: "2026-11-25T12:00:00.000Z" },
+        activity: { primary: thread({ latestRun: replied }), children: [], ...quiet },
+      }),
+    ).toEqual({ kind: "quiet", at: "2026-11-25T11:58:00.000Z" });
   });
 });
 

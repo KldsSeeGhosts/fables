@@ -8,8 +8,10 @@ import * as Schema from "effect/Schema";
 
 import {
   RouteDeliveryInput,
+  RouteReceiptBatchInput,
   RouteReceiptInput,
   routeDeliveryTool,
+  routeReceiptBatchTool,
   routeReceiptTool,
 } from "../../src/captains/chorusRouteProtocol.ts";
 
@@ -18,6 +20,10 @@ const RouteCall = Schema.Struct({
   params: Schema.Union([
     Schema.Struct({ name: Schema.Literal(routeDeliveryTool), arguments: RouteDeliveryInput }),
     Schema.Struct({ name: Schema.Literal(routeReceiptTool), arguments: RouteReceiptInput }),
+    Schema.Struct({
+      name: Schema.Literal(routeReceiptBatchTool),
+      arguments: RouteReceiptBatchInput,
+    }),
   ]),
 });
 const decodeRouteCall = Schema.decodeOption(Schema.fromJsonString(RouteCall));

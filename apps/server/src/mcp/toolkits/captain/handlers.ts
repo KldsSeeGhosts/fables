@@ -4,6 +4,7 @@ import {
   type CaptainError,
   type EnvironmentId,
   type ProjectId,
+  type CaptainAssignmentExecutionInput,
 } from "@t3tools/contracts";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -123,6 +124,17 @@ export const layer = McpToolAccess.toLayer(
       Effect.map(({ environmentId, label }) => ({ environmentId, environmentLabel: label })),
     );
 
+    const ownAssignment = Effect.fnUntraced(function* (input: CaptainAssignmentExecutionInput) {
+      const { captain } = yield* owner;
+      const captains = yield* CaptainService.CaptainService;
+      if (!(yield* captains.ownsLocalAssignment(captain.id, input).pipe(Effect.mapError(failed)))) {
+        return yield* new OrchestratorMcpFailure({
+          code: "thread_not_found",
+          message: "No assignment your Duet delegated on this machine uses that execution.",
+        });
+      }
+      return captains;
+    });
     const chorusStore = Effect.gen(function* () {
       yield* requireChorusReadAccess;
       if (Option.isNone(store)) return yield* duetStateUnavailable();
@@ -707,6 +719,19 @@ export const layer = McpToolAccess.toLayer(
           return { route };
         }),
       ),
+      chorus_route_receipt_batch: McpToolAccess.reads((input) =>
+        Effect.gen(function* () {
+          const scope = yield* McpInvocationContext.McpInvocationContext;
+          const sender = McpInvocationContext.forwardedChorus(scope);
+          if (sender === undefined) return yield* chorusDenied();
+          if (Option.isNone(store)) return yield* duetStateUnavailable();
+          return yield* RemoteChorusRoutes.readReceipts(sender, input).pipe(
+            Effect.provideService(CaptainStore.CaptainStore, store.value),
+            Effect.provideService(Digest.Digest, crypto),
+            Effect.mapError(failed),
+          );
+        }),
+      ),
       chorus_route_status: McpToolAccess.reads(({ messageId }) =>
         Effect.gen(function* () {
           const { client } = yield* McpInvocationContext.McpInvocationContext;
@@ -728,6 +753,30 @@ export const layer = McpToolAccess.toLayer(
             .resolveHandoff({ captainId: captain.id, primaryThreadId: threadId, action })
             .pipe(Effect.mapError(failed));
         }),
+      ),
+      captain_assignment_list: McpToolAccess.readsAsCaller((input) =>
+        Effect.gen(function* () {
+          const { captain } = yield* owner;
+          const { environmentId } = yield* localEnvironment;
+          const captains = yield* CaptainService.CaptainService;
+          return yield* captains
+            .assignmentsPage(environmentId, input, captain.id)
+            .pipe(Effect.mapError(failed));
+        }),
+      ),
+      captain_assignment_read: McpToolAccess.readsAsCaller((input) =>
+        ownAssignment(input).pipe(
+          Effect.flatMap((captains) =>
+            captains.assignmentExecution(input).pipe(Effect.mapError(failed)),
+          ),
+        ),
+      ),
+      captain_assignment_record: McpToolAccess.actsAsCaller((input) =>
+        ownAssignment(input).pipe(
+          Effect.flatMap((captains) =>
+            captains.recordAssignmentResult(input).pipe(Effect.mapError(failed)),
+          ),
+        ),
       ),
       captain_read: McpToolAccess.readsAsCaller(() =>
         owner.pipe(Effect.map(({ captain }) => captain)),
