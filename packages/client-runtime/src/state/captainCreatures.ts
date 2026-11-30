@@ -329,6 +329,16 @@ export function mixInk(from: string, toward: string, amount: number): string {
     .join("")}`;
 }
 
+/** Pulls an ink toward its own grey; mobile uses it where web applies a CSS saturate filter. */
+export function desaturateInk(ink: string, saturation: number): string {
+  const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(ink.slice(i, i + 2), 16));
+  const luma = Math.round(0.299 * r! + 0.587 * g! + 0.114 * b!);
+  return mixInk(ink, `#${luma.toString(16).padStart(2, "0").repeat(3)}`, 1 - saturation);
+}
+
+/** A failed Duet's body: web's `saturate(.55) brightness(.9)` as a colour. */
+export const failedInk = (ink: string) => mixInk(desaturateInk(ink, 0.55), "#000000", 0.1);
+
 /** A creature's matte finish and pet colours, from its palette ink. */
 export function creatureColors(ink: string, emblem: DuetEmblem) {
   const moon = emblem === "orbit";

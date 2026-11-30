@@ -1,10 +1,19 @@
-import { duetAvatar, DUET_EMBLEM_ORDER } from "@t3tools/client-runtime/state/captain-palette";
+import { chorusColors } from "@t3tools/client-runtime/state/captain-creatures";
+import {
+  duetAvatar,
+  DUET_EMBLEM_ORDER,
+  DUET_PALETTE_SWATCH,
+} from "@t3tools/client-runtime/state/captain-palette";
 import { CaptainId } from "@t3tools/contracts";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vite-plus/test";
 
 import { DuetCreature, type DuetCreatureState } from "./DuetCreature";
+import { DUET_TOKENS } from "./duetTokens";
+
+const dark = DUET_TOKENS.dark;
+const slate = DUET_PALETTE_SWATCH.slate.ink;
 
 const { dom } = vi.hoisted(() => ({
   dom:
@@ -90,21 +99,21 @@ it("draws every emblem's still pose for every state without a face", () => {
 
 it("shows each status through the pet's colour", () => {
   const colors = (state: DuetCreatureState) => draw({ captain: captain("orb"), size: 48, state });
-  expect(colors("waiting")).toContain('fill="#d6a34a"');
-  expect(colors("failed")).toContain('fill="#e0695e"');
-  expect(colors("working")).toContain('fill="#d97757"');
+  expect(colors("waiting")).toContain(`fill="${dark.needsInputRing}"`);
+  expect(colors("failed")).toContain(`fill="${dark.failed}"`);
+  expect(colors("working")).toContain(`fill="${dark.working}"`);
   expect(colors("working")).toContain('stroke-dasharray="1 4"');
-  expect(colors("offline")).toContain('stroke="#7d7d7d"');
+  expect(colors("offline")).toContain(`stroke="${dark.placeholder}"`);
   // Offline swaps the palette for slate instead of filtering it.
-  expect(colors("offline")).toContain('stop-color="#5b6472"');
-  expect(colors("idle")).not.toContain("#5b6472");
+  expect(colors("offline")).toContain(`stop-color="${slate}"`);
+  expect(colors("idle")).not.toContain(slate);
 });
 
 it("draws Chorus as a Plum night sky with its weather", () => {
   const idle = draw({ captain: chorus, size: 48, state: "idle" });
   // Plum mixed toward night, not the stored ochre.
-  expect(idle).toContain('stop-color="#1b1c44"');
-  expect(draw({ captain: chorus, size: 48, state: "failed" })).toContain('stroke="#e0695e"');
+  expect(idle).toContain(`stop-color="${chorusColors(DUET_PALETTE_SWATCH.plum.ink).sky[0]}"`);
+  expect(draw({ captain: chorus, size: 48, state: "failed" })).toContain(`stroke="${dark.failed}"`);
   expect(draw({ captain: chorus, size: 48, state: "offline" })).toContain(
     'transform="translate(66 14) scale(.95)"',
   );

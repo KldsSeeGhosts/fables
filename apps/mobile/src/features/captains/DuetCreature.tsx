@@ -8,8 +8,9 @@ import {
   creatureColors,
   creatureLight,
   creatureTier,
+  desaturateInk,
   ellipseArcs,
-  mixInk,
+  failedInk,
   orbitStops,
   pointOnEllipse,
   rollingWave,
@@ -64,18 +65,10 @@ export type DuetCreatureState = "idle" | "working" | "waiting" | "failed" | "off
 
 type CreatureCaptain = Pick<Captain, "id" | "avatar"> & Partial<Pick<Captain, "kind">>;
 
-/** A Duet whose latest turn failed desaturates; an offline one becomes slate. */
-const FAILED_SATURATION = 0.55;
+/** An offline Duet becomes slate at 60%; an offline Chorus keeps a third of its colour. */
 const OFFLINE_CHORUS_SATURATION = 0.35;
 const OFFLINE_OPACITY = 0.6;
 const FLATTENED = 0.14;
-
-function desaturate(ink: string, saturation: number) {
-  const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(ink.slice(i, i + 2), 16));
-  const luma = Math.round(0.299 * r! + 0.587 * g! + 0.114 * b!);
-  const grey = `#${luma.toString(16).padStart(2, "0").repeat(3)}`;
-  return mixInk(ink, grey, 1 - saturation);
-}
 
 type Creature =
   | { readonly kind: "chorus"; readonly ink: string }
@@ -90,14 +83,13 @@ function creatureOf(captain: CreatureCaptain, state: DuetCreatureState): Creatur
   if (captain.kind === "chorus") {
     return {
       kind: "chorus",
-      ink: state === "offline" ? desaturate(swatch, OFFLINE_CHORUS_SATURATION) : swatch,
+      ink: state === "offline" ? desaturateInk(swatch, OFFLINE_CHORUS_SATURATION) : swatch,
     };
   }
   return {
     kind: "duet",
     emblem: captainEmblemOf(captain.avatar),
-    ink:
-      state === "failed" ? mixInk(desaturate(swatch, FAILED_SATURATION), "#000000", 0.1) : swatch,
+    ink: state === "failed" ? failedInk(swatch) : swatch,
   };
 }
 
@@ -113,6 +105,8 @@ function useStatusColors() {
     done: tokens.ready,
     working: tokens.working,
     offline: tokens.placeholder,
+    white: tokens.creatureWhite,
+    black: tokens.creatureBlack,
   };
 }
 type StatusColors = ReturnType<typeof useStatusColors>;
@@ -284,8 +278,8 @@ function useDuetArt(input: {
       </RadialGradient>
       {ground ? (
         <RadialGradient id={`${id}-ground`}>
-          <Stop offset={0} stopColor="#000" stopOpacity={0.26} />
-          <Stop offset={1} stopColor="#000" stopOpacity={0} />
+          <Stop offset={0} stopColor={colors.black} stopOpacity={0.26} />
+          <Stop offset={1} stopColor={colors.black} stopOpacity={0} />
         </RadialGradient>
       ) : null}
       {emblem === "orbit" && lg ? (
@@ -345,7 +339,7 @@ function useDuetArt(input: {
               height={screen.h}
               rx={screen.r}
               fill="none"
-              stroke="#000"
+              stroke={colors.black}
               strokeOpacity={0.22}
               strokeWidth={1}
             />
@@ -354,8 +348,8 @@ function useDuetArt(input: {
       ) : null}
       {emblem === "orbit" && ring && lg ? (
         <G clipPath={`url(#${id}-planet)`} transform={`rotate(${ring.tilt} 50 50)`}>
-          <Rect x={20} y={40.5} width={60} height={4} fill="#fff" opacity={0.13} />
-          <Rect x={20} y={55} width={60} height={3} fill="#000" opacity={0.12} />
+          <Rect x={20} y={40.5} width={60} height={4} fill={colors.white} opacity={0.13} />
+          <Rect x={20} y={55} width={60} height={3} fill={colors.black} opacity={0.12} />
         </G>
       ) : null}
     </>
@@ -368,7 +362,7 @@ function useDuetArt(input: {
           key={`${wave.x}:${wave.y}`}
           id={`${id}-w${index}`}
           wave={wave}
-          stroke="#fff"
+          stroke={colors.white}
           width={metrics.wave}
           fade={fade}
           flat={flat}
@@ -376,7 +370,9 @@ function useDuetArt(input: {
       ))}
     </>
   );
-  const cursor = screen ? <Rect x={59} y={54} width={9} height={3.6} rx={1.4} fill="#fff" /> : null;
+  const cursor = screen ? (
+    <Rect x={59} y={54} width={9} height={3.6} rx={1.4} fill={colors.white} />
+  ) : null;
   const stillSea = sea ? (
     <StillWave
       id={`${id}-sea`}
@@ -428,10 +424,10 @@ function useDuetArt(input: {
             x2={wave.x + wave.w}
             y2={0}
           >
-            <Stop offset={0} stopColor="#fff" />
-            <Stop offset={fade / wave.w} stopColor="#000" />
-            <Stop offset={1 - fade / wave.w} stopColor="#000" />
-            <Stop offset={1} stopColor="#fff" />
+            <Stop offset={0} stopColor={colors.white} />
+            <Stop offset={fade / wave.w} stopColor={colors.black} />
+            <Stop offset={1 - fade / wave.w} stopColor={colors.black} />
+            <Stop offset={1} stopColor={colors.white} />
           </LinearGradient>
         ))}
       </Defs>
@@ -690,7 +686,7 @@ function useChorusArt(input: {
     <StillWave
       id={`${id}-wave`}
       wave={chorusDesign.wave}
-      stroke="#fff"
+      stroke={colors.white}
       width={waveWidth}
       fade={lg ? 7 : 4}
       flat={flat}
@@ -1199,7 +1195,7 @@ function MovingDuet(props: {
             wave={entry}
             unit={unit}
             progress={wave}
-            stroke="#fff"
+            stroke={colors.white}
             width={metrics.wave}
           />
         ))}
@@ -1340,7 +1336,7 @@ function MovingChorus(props: { readonly ink: string; readonly size: number }) {
           wave={chorusDesign.wave}
           unit={unit}
           progress={wave}
-          stroke="#fff"
+          stroke={colors.white}
           width={art.waveWidth}
         />
         {cloud("far")}
