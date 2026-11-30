@@ -2,9 +2,7 @@ import type {
   CaptainAssignmentCard,
   CaptainInboxItem,
 } from "@t3tools/client-runtime/state/captains";
-import type { Captain, CaptainId, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
-
-import { scopedThreadKey } from "../../lib/scopedEntities";
+import type { CaptainId, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 
 export type DuetNeedsYouEntry =
   | {
@@ -68,36 +66,4 @@ export function duetNeedsYouQueue(
     b.updatedAt.localeCompare(a.updatedAt);
   const entries = [...requests, ...results].sort(byNewest);
   return { entries: entries.slice(0, limit), total: entries.length };
-}
-
-/**
- * Keep the selected Duet in the short roster when its normal position is past the limit, and
- * every Duet that waits on the user.
- */
-export function shortDuetRoster<
-  T extends {
-    readonly environment: { readonly environmentId: EnvironmentId };
-    readonly captain: Pick<Captain, "id" | "kind" | "primaryThreadId" | "archivedAt">;
-  },
->(
-  rows: ReadonlyArray<T>,
-  limit: number,
-  selectedThreadKey: string | null,
-  /** Duets with something waiting on the user stay listed past the limit. */
-  isWaiting: (row: T) => boolean = () => false,
-): { readonly rows: ReadonlyArray<T>; readonly hidden: number } {
-  const active = rows.filter(({ captain }) => captain.archivedAt === null);
-  const chorus = active.filter(({ captain }) => captain.kind === "chorus");
-  const duets = active.filter(({ captain }) => captain.kind !== "chorus");
-  const shown = duets.slice(0, limit);
-  const selected = duets.find(
-    ({ environment, captain }) =>
-      scopedThreadKey(environment.environmentId, captain.primaryThreadId) === selectedThreadKey,
-  );
-  if (shown.length > 0 && selected !== undefined && !shown.includes(selected)) {
-    shown[shown.length - 1] = selected;
-  }
-  const waiting = duets.filter((row) => !shown.includes(row) && isWaiting(row));
-  const visible = [...chorus, ...shown, ...waiting];
-  return { rows: visible, hidden: rows.length - visible.length };
 }
