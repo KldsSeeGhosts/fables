@@ -4,6 +4,7 @@ import {
   type CaptainError,
   type EnvironmentId,
   type ProjectId,
+  type CaptainAssignmentExecutionInput,
 } from "@t3tools/contracts";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -123,6 +124,17 @@ export const layer = McpToolAccess.toLayer(
       Effect.map(({ environmentId, label }) => ({ environmentId, environmentLabel: label })),
     );
 
+    const ownAssignment = Effect.fnUntraced(function* (input: CaptainAssignmentExecutionInput) {
+      const { captain } = yield* owner;
+      const captains = yield* CaptainService.CaptainService;
+      if (!(yield* captains.ownsLocalAssignment(captain.id, input).pipe(Effect.mapError(failed)))) {
+        return yield* new OrchestratorMcpFailure({
+          code: "thread_not_found",
+          message: "No assignment your Duet delegated on this machine uses that execution.",
+        });
+      }
+      return captains;
+    });
     const chorusStore = Effect.gen(function* () {
       yield* requireChorusReadAccess;
       if (Option.isNone(store)) return yield* duetStateUnavailable();
@@ -741,6 +753,30 @@ export const layer = McpToolAccess.toLayer(
             .resolveHandoff({ captainId: captain.id, primaryThreadId: threadId, action })
             .pipe(Effect.mapError(failed));
         }),
+      ),
+      captain_assignment_list: McpToolAccess.readsAsCaller((input) =>
+        Effect.gen(function* () {
+          const { captain } = yield* owner;
+          const { environmentId } = yield* localEnvironment;
+          const captains = yield* CaptainService.CaptainService;
+          return yield* captains
+            .assignmentsPage(environmentId, input, captain.id)
+            .pipe(Effect.mapError(failed));
+        }),
+      ),
+      captain_assignment_read: McpToolAccess.readsAsCaller((input) =>
+        ownAssignment(input).pipe(
+          Effect.flatMap((captains) =>
+            captains.assignmentExecution(input).pipe(Effect.mapError(failed)),
+          ),
+        ),
+      ),
+      captain_assignment_record: McpToolAccess.actsAsCaller((input) =>
+        ownAssignment(input).pipe(
+          Effect.flatMap((captains) =>
+            captains.recordAssignmentResult(input).pipe(Effect.mapError(failed)),
+          ),
+        ),
       ),
       captain_read: McpToolAccess.readsAsCaller(() =>
         owner.pipe(Effect.map(({ captain }) => captain)),

@@ -1,3 +1,7 @@
+import {
+  indexCaptainAssignments,
+  type CaptainAssignmentIndex,
+} from "@t3tools/client-runtime/state/captains";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   CaptainId,
@@ -10,6 +14,7 @@ import {
   ThreadId,
   type AssetResource,
   type Captain,
+  type CaptainAssignmentSummary,
   type CaptainSnapshot,
   type OrchestrationV2Subagent,
   type ScheduledTask,
@@ -57,6 +62,12 @@ const state = vi.hoisted(() => ({
   historyError: null as string | null,
   environments: {} as Record<string, { label: string; connection: { phase: string } }>,
   linkedEnvironments: new Map<string, string>(),
+  assignments: null as CaptainAssignmentIndex | null,
+}));
+
+vi.mock(import("./captainsDirectory"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useCaptainAssignments: (() => state.assignments) as never,
 }));
 
 vi.mock(import("../../hooks/useDuetShell"), () => ({ useDuetShell: () => state.duetShell }));
@@ -325,6 +336,7 @@ function resetState() {
   state.historyError = null;
   state.environments = {};
   state.linkedEnvironments = new Map();
+  state.assignments = null;
   useRightPanelStore.setState(useRightPanelStore.getInitialState());
   state.captains = { captains: [captain], documents: [], memories: [] };
   state.parent = makeThreadFixture({
@@ -799,4 +811,55 @@ it("marks delegated history incomplete when the server cannot page it", async ()
   await expect
     .element(screen.getByText("No delegated tasks yet.", { exact: true }))
     .not.toBeInTheDocument();
+});
+
+it("shows durable assignment states, including remote work the shells cannot see", async () => {
+  resetState();
+  state.children = [fixCheckoutThread({ needsInput: false })];
+  const summary = {
+    id: "task:fix-checkout",
+    captainId: captain.id,
+    ownerEnvironmentId: environmentId,
+    sourceThreadId: captain.primaryThreadId,
+    receiptKey: null,
+    destinationProjection: false,
+    environmentId,
+    threadId: childThreadId,
+    runId: null,
+    title: "Fix checkout",
+    delivery: "destination_accepted",
+    execution: "completed",
+    settlement: "result_produced",
+    statusAvailable: true,
+    pendingRequest: null,
+    updatedAt: "2100-01-01T00:00:00.000Z",
+  } satisfies CaptainAssignmentSummary;
+  const remote = {
+    ...summary,
+    id: "route:deploy-docs",
+    receiptKey: "route:deploy-docs",
+    environmentId: EnvironmentId.make("remote-env"),
+    threadId: ThreadId.make("remote-deploy"),
+    title: "Deploy docs",
+    execution: "running",
+    settlement: "none",
+    statusAvailable: false,
+  } satisfies CaptainAssignmentSummary;
+  state.assignments = indexCaptainAssignments([
+    {
+      environmentId,
+      page: { assignments: [summary, remote], nextCursor: null },
+      connected: true,
+    },
+  ]);
+  await using screen = await render(
+    <CaptainTasksDrawer threadRef={threadRef} onClose={() => {}} />,
+  );
+  await userEvent.click(screen.getByRole("tab", { name: "Today" }));
+  await expect.element(screen.getByText("Result ready for review")).toBeVisible();
+  await expect.element(screen.getByText("Deploy docs")).toBeVisible();
+  // Its machine reports no live status here, so it reads as unknown, not done or idle.
+  await expect.element(screen.getByText("Offline, status unknown")).toBeVisible();
+  expect(screen.container.textContent).not.toContain("Ready for you");
+  expect(screen.container.textContent).not.toContain("Resolved");
 });

@@ -11,7 +11,9 @@ import {
   ThreadId,
   type Captain,
   type CaptainHandoffRecovery,
+  type CaptainAssignmentRecordInput,
   type CaptainResolveHandoffInput,
+  RunId,
   OrchestratorMcpFailure,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -92,6 +94,8 @@ const resolvedHandoff = {
   updatedAt: captain.createdAt,
 } satisfies CaptainHandoffRecovery;
 const resolveHandoffInputs: Array<CaptainResolveHandoffInput> = [];
+const assignmentRecordInputs: Array<CaptainAssignmentRecordInput> = [];
+const ownedChildThreadId = ThreadId.make("solo:maria-child");
 
 const chorus = {
   ...captain,
@@ -169,16 +173,48 @@ const layers = (
     Layer.provide(Layer.mock(OrchestratorMcp.OrchestratorMcpService)({})),
     Layer.provideMerge(
       Layer.mock(ThreadManagement.ThreadManagementService)({
-        getThreadShell: (threadId) => Effect.succeed(liveThreadShell(threadId)),
+        getThreadShell: (threadId) =>
+          Effect.succeed(
+            threadId === ownedChildThreadId
+              ? {
+                  ...liveThreadShell(threadId),
+                  lineage: {
+                    rootThreadId: captain.primaryThreadId,
+                    parentThreadId: captain.primaryThreadId,
+                    relationshipToParent: "subagent" as const,
+                  },
+                }
+              : liveThreadShell(threadId),
+          ),
       }),
     ),
     Layer.provideMerge(CaptainStore.layer),
     Layer.provideMerge(
       Layer.mock(CaptainService.CaptainService)({
+        ownsLocalAssignment: (captainId, { threadId, runId }) =>
+          Effect.succeed(
+            captainId === captain.id && threadId === ownedChildThreadId && runId === "run:child",
+          ),
         resolveHandoff: (input) =>
           Effect.sync(() => {
             resolveHandoffInputs.push(input);
             return resolvedHandoff;
+          }),
+        recordAssignmentResult: (input) =>
+          Effect.sync(() => {
+            assignmentRecordInputs.push(input);
+            return {
+              result: {
+                evidence: [{ kind: "commit" as const, id: "a".repeat(40) }],
+                tests: [],
+                limitations: [],
+                push: "succeeded" as const,
+              },
+              review: "approved" as const,
+              integration: null,
+              revision: input.expectedRevision + 1,
+              updatedAt: captain.updatedAt,
+            };
           }),
       }),
     ),
@@ -1496,4 +1532,40 @@ it.effect(
       { discard: true },
     );
   },
+);
+
+it.effect("records a review only for work the calling Duet delegated", () =>
+  Effect.gen(function* () {
+    const store = yield* CaptainStore.CaptainStore;
+    const mcp = yield* McpServer.McpServer;
+    yield* store.save(captain);
+    const call = callAs(mcp, createCaller(captain.primaryThreadId));
+    const review = {
+      runId: RunId.make("run:child"),
+      expectedRevision: 1,
+      change: { kind: "review", decision: "approved" },
+    };
+    const recorded = yield* call("captain_assignment_record", {
+      ...review,
+      threadId: ownedChildThreadId,
+    });
+    assert.isFalse(recorded.isError);
+    const foreign = yield* call("captain_assignment_record", {
+      ...review,
+      threadId: ThreadId.make("solo:someone-else"),
+    });
+    assert.isTrue(foreign.isError);
+    const followUp = { threadId: ownedChildThreadId, runId: RunId.make("run:follow-up") };
+    assert.isTrue((yield* call("captain_assignment_read", followUp)).isError);
+    assert.isTrue((yield* call("captain_assignment_record", { ...review, ...followUp })).isError);
+    const notDuet = yield* callAs(mcp, createCaller(ThreadId.make("other-thread")))(
+      "captain_assignment_record",
+      { ...review, threadId: ownedChildThreadId },
+    ).pipe(Effect.result);
+    assert.isTrue(notDuet._tag === "Failure" || notDuet.success.isError === true);
+    assert.deepStrictEqual(
+      assignmentRecordInputs.map((input) => input.threadId),
+      [ownedChildThreadId],
+    );
+  }).pipe(Effect.provide(layers())),
 );

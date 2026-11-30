@@ -1,5 +1,11 @@
 import {
   Captain,
+  CaptainAssignmentExecution,
+  CaptainAssignmentExecutionInput,
+  CaptainAssignmentRecordInput,
+  CaptainAssignmentResultRecord,
+  CaptainAssignmentsInput,
+  CaptainAssignmentsPage,
   CaptainDocument,
   CaptainId,
   CaptainKind,
@@ -247,6 +253,34 @@ export const CaptainToolkit = Toolkit.make(
   })
     .annotate(McpSchema.EnabledWhen, McpInvocationContext.captainOnly)
     .annotate(Tool.Destructive, true),
+  Tool.make("captain_assignment_list", {
+    ...options,
+    description:
+      "List the work your Duet delegated, newest open work first, with delivery, execution and settlement states. Pass nextCursor back as cursor for more.",
+    parameters: CaptainAssignmentsInput,
+    success: CaptainAssignmentsPage,
+    dependencies: [...options.dependencies, CaptainService.CaptainService],
+  })
+    .annotate(Tool.Readonly, true)
+    .annotate(McpSchema.EnabledWhen, McpInvocationContext.captainOnly),
+  Tool.make("captain_assignment_read", {
+    ...options,
+    description:
+      "Read one delegated assignment on this machine by its threadId and runId: attempt, workspace, base commit and recorded result. The result's revision is the expectedRevision for captain_assignment_record.",
+    parameters: CaptainAssignmentExecutionInput,
+    success: CaptainAssignmentExecution,
+    dependencies: [...options.dependencies, CaptainService.CaptainService],
+  })
+    .annotate(Tool.Readonly, true)
+    .annotate(McpSchema.EnabledWhen, McpInvocationContext.captainOnly),
+  Tool.make("captain_assignment_record", {
+    ...writeOptions,
+    description:
+      "Record a delegated assignment's outcome without starting a turn. produce: once, with the commit, diff or artifact, the exact test commands and outcomes, and whether the push succeeded (expectedRevision 0). review: approved, changes_requested or reopened. integrate: only with the commit that landed. On conflict, call captain_assignment_read and retry with its revision.",
+    parameters: CaptainAssignmentRecordInput,
+    success: CaptainAssignmentResultRecord,
+    dependencies: [...writeOptions.dependencies, CaptainService.CaptainService],
+  }).annotate(McpSchema.EnabledWhen, McpInvocationContext.captainOnly),
   Tool.make("captain_read", {
     ...options,
     description: "Read your Duet profile, workspace scope and report policy.",

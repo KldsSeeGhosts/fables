@@ -406,6 +406,8 @@ export const CaptainAssignmentSummary = Schema.Struct({
   delivery: Schema.Literals(["source_queued", "destination_accepted", "rejected"]),
   execution: AssignmentExecutionState,
   settlement: AssignmentSettlement,
+  // Keep the base settlement readable by clients using the original closed enum.
+  changesRequested: Schema.optionalKey(Schema.Literal(true)),
   statusAvailable: Schema.Boolean,
   pendingRequest: Schema.NullOr(
     Schema.Struct({

@@ -84,7 +84,7 @@ export function captainThreadTaskStatus(thread: TaskThread | null | undefined): 
 
 /** Status of a linked task whose child thread lives on another environment. */
 export function captainSubagentTaskStatus(
-  task: Pick<OrchestrationV2Subagent, "status">,
+  task: Pick<OrchestrationV2Subagent, "status" | "remoteChild">,
 ): CaptainTaskStatus {
   if (task.status === "waiting") return "needs-input";
   if (isOrchestrationV2WorkActive(task.status)) return "working";
@@ -92,13 +92,19 @@ export function captainSubagentTaskStatus(
     case "completed":
       return "ready";
     case "failed":
-      return "failed";
+      return task.remoteChild !== undefined && task.remoteChild.stoppedThere !== true
+        ? "unknown"
+        : "failed";
     case "cancelled":
     case "interrupted":
       return "stopped";
     default:
       return "done";
   }
+}
+
+export function captainOverviewTaskIsInFlight(task: OrchestrationV2Subagent): boolean {
+  return isOrchestrationV2WorkActive(task.status) || captainSubagentTaskStatus(task) === "unknown";
 }
 
 /**
