@@ -5,6 +5,7 @@ import {
   act,
   createContext,
   use,
+  useMemo,
   type ComponentProps,
   type ContextType,
   type ReactNode,
@@ -87,7 +88,7 @@ vi.mock("../features/layout/workspace/WorkspaceTabsContext", () => {
     useWorkspaceTabs: () => {
       const controls = use(context);
       const state = useAtomValue(controls?.stateAtom ?? empty);
-      return controls && state ? { ...controls, state } : null;
+      return useMemo(() => (controls && state ? { ...controls, state } : null), [controls, state]);
     },
   };
 });
