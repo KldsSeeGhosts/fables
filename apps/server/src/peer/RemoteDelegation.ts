@@ -4,6 +4,7 @@ import {
   CommandId,
   type EnvironmentId,
   type FleetExecutionCapabilities,
+  type LinkedAssignmentResult,
   NodeId,
   OrchestratorMcpCapabilitiesInput,
   OrchestratorMcpCapabilitiesResult,
@@ -1107,6 +1108,7 @@ const make = Effect.gen(function* () {
     stoppedThere: "ran-out" | "stopped" | undefined,
     stopCount?: number,
     executedModel?: string,
+    assignmentResult?: LinkedAssignmentResult,
   ) {
     const attempt = yield* random.uuidV4();
     yield* threads
@@ -1120,6 +1122,7 @@ const make = Effect.gen(function* () {
         ...(stoppedThere === undefined ? {} : { stoppedThere }),
         ...(stopCount === undefined ? {} : { stopCount }),
         ...(executedModel === undefined ? {} : { executedModel }),
+        ...(assignmentResult === undefined ? {} : { assignmentResult }),
       })
       .pipe(
         Effect.catch((error) =>
@@ -1472,6 +1475,12 @@ const make = Effect.gen(function* () {
       "ran-out",
       undefined,
       result.executedModel,
+      waited.assignmentResults?.find(
+        (receipt) =>
+          receipt.runId === resultRun.runId &&
+          receipt.environmentId === remote.environmentId &&
+          (remote.projectId === undefined || receipt.projectId === remote.projectId),
+      ),
     );
     return yield* settled(parentThreadId, taskId);
   });

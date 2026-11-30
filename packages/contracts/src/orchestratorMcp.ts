@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
+import { LinkedAssignmentResult } from "./assignmentResult.ts";
 import { AuthMcpClientAccess } from "./auth.ts";
 import { PROJECT_TRACKED_FOLDERS_MAX } from "./project.ts";
 import {
@@ -256,6 +257,7 @@ export const OrchestratorMcpDelegateTaskResult = Schema.Struct({
   executedModel: Schema.optional(OrchestratorMcpExecutedModel),
   options: Schema.optional(Schema.Array(ProviderOptionSelection)),
   summary: Schema.NullOr(Schema.String),
+  assignmentResult: Schema.optionalKey(LinkedAssignmentResult),
   resultContextTransferId: Schema.NullOr(ContextTransferId),
   hasPendingQuestion: Schema.Boolean.annotate({
     description:
@@ -623,6 +625,9 @@ export const OrchestratorMcpThreadWaitResult = Schema.Struct({
   runId: Schema.NullOr(RunId),
   status: OrchestratorMcpThreadStatus,
   timedOut: Schema.Boolean,
+  assignmentResults: Schema.optionalKey(
+    Schema.Array(LinkedAssignmentResult).check(Schema.isMaxLength(2)),
+  ),
   next: Schema.optional(OrchestratorMcpRunningTaskNext),
   /** With untilDelegatedWorkSettled, once settled: the run whose reply is the thread's result. */
   resultRun: Schema.optional(Schema.Struct({ runId: RunId, status: OrchestrationV2RunStatus })),

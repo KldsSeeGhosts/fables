@@ -14,6 +14,14 @@ import {
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
+import {
+  AssignmentCommit,
+  AssignmentResult,
+  AssignmentReview,
+  AssignmentReviewer,
+  AssignmentText,
+  LinkedAssignmentResult,
+} from "./assignmentResult.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import {
   OrchestrationV2CreationSource,
@@ -302,32 +310,6 @@ export const CaptainDelegatedTasksPage = Schema.Struct({
 });
 export type CaptainDelegatedTasksPage = typeof CaptainDelegatedTasksPage.Type;
 
-const AssignmentText = TrimmedNonEmptyString.check(Schema.isMaxLength(512));
-const AssignmentCommit = Schema.String.check(Schema.isPattern(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u));
-const AssignmentEvidence = Schema.Struct({
-  kind: Schema.Literals(["commit", "diff", "artifact"]),
-  id: AssignmentText,
-  // Uncaptured references are display-only. Their locator is never read from disk or fetched.
-  content: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(131_072))),
-});
-export const AssignmentSource = Schema.Struct({
-  environmentId: EnvironmentId,
-  projectId: Schema.optionalKey(ProjectId),
-  repositoryKey: Schema.optionalKey(Schema.NullOr(AssignmentText)),
-  workspacePath: Schema.optionalKey(Schema.String),
-  branch: Schema.optionalKey(Schema.NullOr(GitRefName)),
-  baseCommit: Schema.optionalKey(Schema.NullOr(AssignmentCommit)),
-});
-export const AssignmentVerification = Schema.Struct({
-  requirement: AssignmentText,
-  outcome: Schema.Literals(["verified", "failed", "unverified"]),
-  detail: Schema.optionalKey(AssignmentText),
-});
-export const AssignmentReviewer = Schema.Struct({
-  kind: Schema.Literals(["user", "captain", "agent"]),
-  id: AssignmentText,
-  environmentId: Schema.optionalKey(EnvironmentId),
-});
 export const AssignmentIntegrationOutcome = Schema.Literals(["landed", "conflicted", "failed"]);
 export const AssignmentIntegrationReceipt = Schema.Struct({
   id: AssignmentText,
@@ -337,21 +319,6 @@ export const AssignmentIntegrationReceipt = Schema.Struct({
   detail: Schema.NullOr(AssignmentText),
   actor: Schema.NullOr(AssignmentReviewer),
   createdAt: IsoDateTime,
-});
-export const AssignmentResult = Schema.Struct({
-  source: Schema.optionalKey(AssignmentSource),
-  verification: Schema.optionalKey(
-    Schema.Array(AssignmentVerification).check(Schema.isMaxLength(20)),
-  ),
-  evidence: Schema.Array(AssignmentEvidence).check(Schema.isMinLength(1), Schema.isMaxLength(4)),
-  tests: Schema.Array(
-    Schema.Struct({
-      command: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(4096)),
-      outcome: Schema.Literals(["passed", "failed", "not_run"]),
-    }),
-  ).check(Schema.isMaxLength(20)),
-  limitations: Schema.Array(AssignmentText).check(Schema.isMaxLength(12)),
-  push: Schema.Literals(["not_attempted", "succeeded", "failed", "unknown"]),
 });
 export const AssignmentIntegration = Schema.Struct({
   outcome: Schema.optionalKey(AssignmentIntegrationOutcome),
@@ -377,12 +344,6 @@ export const AssignmentIntegration = Schema.Struct({
     },
   ),
 );
-export const AssignmentReview = Schema.Literals([
-  "approved",
-  "changes_requested",
-  "reopened",
-  "discarded",
-]);
 export const CaptainAssignmentResultRecord = Schema.Struct({
   result: AssignmentResult,
   review: Schema.NullOr(AssignmentReview),
@@ -479,6 +440,7 @@ export const CaptainAssignmentSummary = Schema.Struct({
   delivery: Schema.Literals(["source_queued", "destination_accepted", "rejected"]),
   execution: AssignmentExecutionState,
   settlement: AssignmentSettlement,
+  linkedResult: Schema.optionalKey(LinkedAssignmentResult),
   statusAvailable: Schema.Boolean,
   pendingRequest: Schema.NullOr(
     Schema.Struct({

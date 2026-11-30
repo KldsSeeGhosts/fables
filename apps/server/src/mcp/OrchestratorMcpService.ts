@@ -121,6 +121,8 @@ import {
   runOutcome,
 } from "../orchestration-v2/RestartBackgroundNote.ts";
 import { durableRouteMessageId, incomingRouteKey } from "../captains/chorusRouteProtocol.ts";
+import * as SqlClient from "effect/sql/SqlClient";
+import { makeCaptainAssignments } from "../captains/captainAssignments.ts";
 import * as CaptainStore from "../captains/CaptainStore.ts";
 import { formatCaptainCrewRules } from "../captains/captainTurnContext.ts";
 import {
@@ -1416,6 +1418,10 @@ const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
   const crypto = yield* Digest.Digest;
   const captainStore = yield* Effect.serviceOption(CaptainStore.CaptainStore);
+  const sql = yield* Effect.serviceOption(SqlClient.SqlClient);
+  const assignments = Option.isSome(sql)
+    ? yield* makeCaptainAssignments.pipe(Effect.provideService(SqlClient.SqlClient, sql.value))
+    : undefined;
   const threadManagement = yield* ThreadManagementService.ThreadManagementService;
   const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
   const providerAdapters = yield* ProviderAdapterRegistry.ProviderAdapterRegistryV2;
@@ -2539,6 +2545,11 @@ const make = Effect.gen(function* () {
       model: task.model,
       executedModel: task.executedModel ?? null,
       summary: task.result,
+      ...(task.remoteChild?.assignmentResult === undefined
+        ? {}
+        : {
+            assignmentResult: task.remoteChild.assignmentResult,
+          }),
       resultContextTransferId: null,
       latestTerminalRunId: null,
       latestTerminalStatus: terminal
@@ -4409,11 +4420,49 @@ const make = Effect.gen(function* () {
         !childRequests.some(
           (request) => request.status === "pending" && request.responseCapability.type === "live",
         );
+      const sender = scope.client?.senderThread;
+      const owner = target.thread.delegatedFrom;
+      const assignmentResults =
+        assignments !== undefined &&
+        scope.client?.linked === true &&
+        sender !== undefined &&
+        owner?.threadId === sender.threadId &&
+        owner.environmentId === sender.environmentId &&
+        !result.timedOut &&
+        result.run !== null
+          ? yield* Effect.gen(function* () {
+              const latest = yield* threadManagement
+                .getThreadShell(input.threadId)
+                .pipe(Effect.mapError(threadManagementFailure));
+              const receipts = yield* Effect.forEach(
+                new Set([result.run!.id, result.resultRun?.id ?? result.run!.id]),
+                (runId) =>
+                  assignments
+                    .linkedResult({
+                      threadId: input.threadId,
+                      runId,
+                      environmentId: scope.environmentId,
+                      projectId: target.thread.projectId,
+                      branch: latest?.branch ?? null,
+                    })
+                    .pipe(
+                      Effect.mapError(() =>
+                        failure(
+                          "orchestration_error",
+                          "Could not read the linked Solo's result receipt.",
+                        ),
+                      ),
+                    ),
+              );
+              return receipts.filter((receipt) => receipt !== undefined);
+            })
+          : [];
       return {
         threadId: input.threadId,
         runId: result.run?.id ?? null,
         status,
         timedOut: result.timedOut,
+        ...(assignmentResults.length === 0 ? {} : { assignmentResults }),
         ...(wakesCaller ? { next: ORCHESTRATOR_MCP_RUNNING_TASK_NEXT } : {}),
         ...(result.resultRun === undefined
           ? {}

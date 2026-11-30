@@ -94,6 +94,7 @@ import * as TerminalManager from "../terminal/Manager.ts";
 import * as SourceControlRepositoryService from "../sourceControl/SourceControlRepositoryService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import { layerNoTaskFolders } from "../orchestration-v2/ProviderTurnStartService.testkit.ts";
+import { makeCaptainAssignments } from "../captains/captainAssignments.ts";
 import * as PeerForwarding from "./PeerForwarding.ts";
 import * as PeerLinks from "./PeerLinks.ts";
 import { descriptorOf, layerLinkingEnvironment, linkTo, servePeer } from "./PeerLinks.testkit.ts";
@@ -913,6 +914,7 @@ const makeLaptop = (
     const here = yield* Layer.build(layerHere);
     const server = Context.get(here, McpServer.McpServer);
     return {
+      sql: Context.get(database, SqlClient.SqlClient),
       links: Context.get(linking, PeerLinks.PeerLinks),
       settings: Context.get(linking, ServerSettings.ServerSettingsService),
       orchestrator: Context.get(here, Orchestrator.OrchestratorV2),
@@ -1311,6 +1313,100 @@ const soloFailure = (result: McpSchema.CallToolResult) => {
   const text = result.content[0];
   return result.isError === true && text?.type === "text" ? JSON.parse(text.text) : undefined;
 };
+
+it.live(
+  "persists a linked Solo's typed result on the Duet host after the worker goes offline",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { source } = yield* makeSoloLaptop();
+        const { workerThreadId, expected } = yield* Effect.scoped(
+          Effect.gen(function* () {
+            const destination = yield* serveSoloBox;
+            yield* linkTo(source.links, destination.peer, "auto");
+            const launched = yield* scopedSolo(source);
+            expect(launched.isError, JSON.stringify(launched.content)).toBe(false);
+            const taskId = (launched.structuredContent as { taskId: NodeId }).taskId;
+            const [task] = (yield* source.threads.getThreadRecords(duetThread, ["subagents"]))
+              .subagents;
+            const threadId = task?.remoteChild?.threadId;
+            expect(threadId).toBeDefined();
+            const { thread, runs } = yield* awaitSoloWorktree(destination, threadId!);
+            const run = runs[0]!;
+            const assignments = yield* makeCaptainAssignments.pipe(
+              Effect.provideService(SqlClient.SqlClient, destination.sql),
+            );
+            const expected = {
+              runId: run.id,
+              environmentId: box.environmentId,
+              projectId: boxProject,
+              repositoryKey: "github.com/acme/fables",
+              branch: thread.branch,
+              evidence: [{ kind: "diff", id: "patch-reference" }],
+              tests: [{ command: "vp test run src/solo.test.ts", outcome: "passed" }],
+              testsOmitted: 0,
+              push: "failed",
+              review: "approved",
+              reviewer: { kind: "captain", id: "source-duet", environmentId: laptop.environmentId },
+            } as const;
+            yield* assignments.record({
+              threadId: thread.id,
+              runId: run.id,
+              expectedRevision: 0,
+              change: {
+                kind: "produce",
+                result: {
+                  source: {
+                    environmentId: box.environmentId,
+                    repositoryKey: expected.repositoryKey,
+                  },
+                  evidence: [
+                    { ...expected.evidence[0], content: "full captured patch stays on the worker" },
+                  ],
+                  tests: expected.tests,
+                  limitations: [],
+                  push: expected.push,
+                },
+              },
+            });
+            yield* assignments.record({
+              threadId: thread.id,
+              runId: run.id,
+              expectedRevision: 1,
+              change: { kind: "review", decision: "approved", reviewer: expected.reviewer },
+            });
+            const now = yield* DateTime.now;
+            yield* destination.sink.write({
+              events: [
+                {
+                  id: EventId.make("event:linked-solo-done"),
+                  type: "run.updated",
+                  threadId: thread.id,
+                  runId: run.id,
+                  occurredAt: now,
+                  payload: { ...run, status: "completed", completedAt: now },
+                },
+              ],
+            });
+            expect(
+              (yield* taskResult(source, taskId, duetThread))?.remoteChild?.assignmentResult,
+            ).toEqual(expected);
+            return { workerThreadId: thread.id, expected };
+          }),
+        );
+        const assignments = yield* makeCaptainAssignments.pipe(
+          Effect.provideService(SqlClient.SqlClient, source.sql),
+        );
+        const page = yield* assignments.page(laptop.environmentId, {});
+        expect(
+          page.assignments.find((assignment) => assignment.threadId === workerThreadId),
+        ).toMatchObject({
+          linkedResult: expected,
+          settlement: "reviewed",
+        });
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
 
 it.live("confirms a lost scoped Solo launch reply with a read-only receipt", () =>
   Effect.scoped(

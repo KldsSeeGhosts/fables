@@ -81,7 +81,10 @@ export function indexCaptainAssignments(
       runId: execution.item.runId ?? destination?.item.runId ?? item.runId,
       execution: execution.item.execution,
       statusAvailable: execution.connected && execution.item.statusAvailable,
-      settlement: destination?.item.settlement ?? item.settlement,
+      settlement:
+        destination?.connected && destination.item.settlement !== "none"
+          ? destination.item.settlement
+          : item.settlement,
       pendingRequest: execution.item.pendingRequest,
     };
     let captains = byEnvironment.get(item.ownerEnvironmentId);
