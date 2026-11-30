@@ -140,12 +140,13 @@ const WINDOW: UsageSummaryInput = {
 };
 
 const setup = Effect.gen(function* () {
-  const home = yield* Effect.promise(() =>
+  const tempHome = yield* Effect.promise(() =>
     NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "usage-service-test-")),
   );
   yield* Effect.addFinalizer(() =>
-    Effect.promise(() => NodeFSP.rm(home, { recursive: true, force: true })),
+    Effect.promise(() => NodeFSP.rm(tempHome, { recursive: true, force: true })),
   );
+  const home = yield* Effect.promise(() => NodeFSP.realpath(tempHome));
   const transcriptDir = NodePath.join(home, "claude", "projects", "proj");
   yield* Effect.promise(() => NodeFSP.mkdir(transcriptDir, { recursive: true }));
   return {

@@ -97,9 +97,15 @@ vi.mock("expo-paste-input", () => ({
     return children;
   },
 }));
-vi.mock("../features/settings/appearance/AppearancePreferencesProvider", () => ({
-  useAppearancePreferences: () => ({ systemColorsActive: false }),
-}));
+vi.mock(import("../features/settings/appearance/AppearancePreferencesProvider"), async () => {
+  const { DEFAULT_MOBILE_FONT_ID, MOBILE_FONT_FAMILIES } = await import("../lib/fontFamilies");
+  return {
+    useAppearancePreferences: () => ({
+      systemColorsActive: false,
+      fontFamilies: MOBILE_FONT_FAMILIES[DEFAULT_MOBILE_FONT_ID],
+    }),
+  };
+});
 vi.mock("../lib/useUniwindTheme", () => ({ useUniwindTheme: () => ({}) }));
 vi.mock("../lib/nativeComposerTheme", () => ({ createNativeComposerTheme: () => ({}) }));
 vi.mock("../lib/contextChipIconSource", () => ({
