@@ -1,9 +1,16 @@
 import type { DuetCreatureState } from "./DuetCreature";
 
-/** One there-and-back of the pulse and breath (web: 2.4s alternate). */
-export const ORB_SWAY_MS = 4_800;
-export const ORB_TURN_MS = 6_000;
-export const ORB_DRIFT_MS = 1_800;
+/** The working loops, matching web's CaptainAvatar.css. Alternating loops count there and back. */
+export const CREATURE_MOTION_MS = {
+  wave: 3_200,
+  sea: 3_600,
+  orbit: 4_800,
+  rays: 4_800,
+  cursor: 1_100,
+  comet: 3_600,
+  billowNear: 6_800,
+  billowMiddle: 8_400,
+} as const;
 
 /** CSS `ease-in-out`, as desktop's keyframes use. */
 function cssEaseInOut(x: number): number {
@@ -34,5 +41,11 @@ export function orbMoves(input: {
   readonly appActive: boolean;
   readonly reduceMotion: boolean;
 }): boolean {
-  return input.state !== "idle" && input.focused && input.appActive && !input.reduceMotion;
+  return (
+    input.state !== "idle" &&
+    input.state !== "offline" &&
+    input.focused &&
+    input.appActive &&
+    !input.reduceMotion
+  );
 }

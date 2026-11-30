@@ -24,6 +24,7 @@ import { ThreadStatusPill, threadStatusPillLabel } from "../threads/thread-list-
 import { CaptainTaskRing } from "./CaptainTaskRing";
 import { DuetCreature } from "./DuetCreature";
 import {
+  duetCreatureState,
   duetRowProjects,
   duetRowTrail,
   type DuetRowProjects,
@@ -172,6 +173,7 @@ export function DuetHomeSection(props: {
             ? activity.primary.latestRun.runId
             : undefined
         }
+        latestRun={activity.primary?.latestRun}
         selected={selected}
         disabled={disabled}
         activityUnknown={activityUnknown === true}
@@ -504,15 +506,16 @@ function ChorusMedallion(props: {
         })}
       >
         <View>
-          <View style={ready ? undefined : { opacity: 0.42 }}>
-            <DuetCreature
-              captain={row.captain}
-              size={48}
-              disc
-              state={waiting ? "waiting" : kind === "working" ? "working" : "idle"}
-              visible={visibility.visible}
-            />
-          </View>
+          <DuetCreature
+            captain={row.captain}
+            size={48}
+            state={duetCreatureState({
+              offline: !ready,
+              kind,
+              latestRun: row.activity.primary?.latestRun,
+            })}
+            visible={visibility.visible}
+          />
           {!ready || kind !== "quiet" ? (
             <Pressable
               accessible={false}
@@ -621,6 +624,7 @@ function DuetChannelRow(props: {
   readonly environmentId: EnvironmentId;
   readonly captain: Captain;
   readonly completedRunId: string | undefined;
+  readonly latestRun: { readonly status: string } | null | undefined;
   readonly selected: boolean;
   readonly disabled: boolean;
   readonly activityUnknown: boolean;
@@ -708,17 +712,11 @@ function DuetChannelRow(props: {
               style={{ backgroundColor: tokens.needsInput }}
             />
           )}
-          <View style={offline ? { opacity: 0.42 } : undefined}>
+          <View>
             <DuetCreature
               captain={captain}
               size={32}
-              state={
-                trail.kind === "approval" || trail.kind === "input"
-                  ? "waiting"
-                  : trail.kind === "working"
-                    ? "working"
-                    : "idle"
-              }
+              state={duetCreatureState({ offline, kind: trail.kind, latestRun: props.latestRun })}
               archived={captain.archivedAt !== null}
               visible={visible}
               glance={glance}

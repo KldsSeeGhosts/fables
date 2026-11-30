@@ -46,7 +46,13 @@ export function DuetConversationOrb(props: {
       if (captain === null) return "idle:0";
       const activity = captainThreadActivity(props.environmentId, captain, shells);
       const state: DuetCreatureState =
-        activity.attention > 0 ? "waiting" : activity.working ? "working" : "idle";
+        activity.attention > 0
+          ? "waiting"
+          : activity.working
+            ? "working"
+            : activity.primary?.latestRun?.status === "failed"
+              ? "failed"
+              : "idle";
       return `${state}:${activity.children.length}`;
     },
   );
