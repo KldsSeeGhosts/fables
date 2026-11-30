@@ -1,5 +1,14 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { ParamListBase, StackNavigationState } from "@react-navigation/native";
-import { act, createContext, use, type ComponentProps, type ReactNode } from "react";
+import { Atom } from "effect/reactivity";
+import {
+  act,
+  createContext,
+  use,
+  type ComponentProps,
+  type ContextType,
+  type ReactNode,
+} from "react";
 import { createRoot } from "react-dom/client";
 import type { Stack as NativeStack } from "react-native-screens";
 import { expect, it, vi } from "vite-plus/test";
@@ -71,8 +80,16 @@ vi.mock("../features/layout/workspace/useSelectWorkspaceTab", () => ({
   useSelectWorkspaceTab: () => () => undefined,
 }));
 vi.mock("../features/layout/workspace/WorkspaceTabsContext", () => {
-  const context = createContext(null);
-  return { WorkspaceTabsContext: context, useWorkspaceTabs: () => use(context) };
+  const context = createContext<ContextType<typeof WorkspaceTabsContext>>(null);
+  const empty = Atom.make(null);
+  return {
+    WorkspaceTabsContext: context,
+    useWorkspaceTabs: () => {
+      const controls = use(context);
+      const state = useAtomValue(controls?.stateAtom ?? empty);
+      return controls && state ? { ...controls, state } : null;
+    },
+  };
 });
 
 import { V5CardStackView, type V5StackViewProps } from "./createV5StackNavigator.ios";
@@ -237,7 +254,7 @@ it("releases thread route options after popped routes leave a retained tab", () 
   }
 
   const workspace = {
-    state: initialWorkspaceTabsState("threads"),
+    stateAtom: Atom.make(initialWorkspaceTabsState("threads")),
     dispatch: vi.fn(),
     isTabActive: () => true,
     bottomClearance: 0,

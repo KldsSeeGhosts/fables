@@ -163,7 +163,8 @@ export const resolveNewestVersion = Effect.fn("cli.update.resolve_newest")(funct
     if (releases.length === 0) break;
   }
   if (channel === "preview") {
-    const command = options?.retryCommand ?? buildAuthenticatedUpdateCommand({ channel: "preview" });
+    const command =
+      options?.retryCommand ?? buildAuthenticatedUpdateCommand({ channel: "preview" });
     return yield* new CliUpdateError({
       reason:
         githubToken === undefined

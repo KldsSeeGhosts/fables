@@ -94,7 +94,9 @@ it.effect(
         return Effect.succeed(HttpClientResponse.fromWeb(request, Response.json(releases)));
       });
 
-      const previewVersion = yield* resolveNewestVersion("preview", { githubToken: "cli-token" }).pipe(
+      const previewVersion = yield* resolveNewestVersion("preview", {
+        githubToken: "cli-token",
+      }).pipe(
         Effect.provideService(HostProcess.Environment, { GH_TOKEN: "env-token" }),
         Effect.provideService(HttpClient.HttpClient, httpClient),
       );
@@ -102,7 +104,9 @@ it.effect(
       assert.deepStrictEqual(authHeaders, ["Bearer cli-token"]);
 
       // Stable still ignores draft releases even when authenticated.
-      const stableVersion = yield* resolveNewestVersion("stable", { githubToken: "cli-token" }).pipe(
+      const stableVersion = yield* resolveNewestVersion("stable", {
+        githubToken: "cli-token",
+      }).pipe(
         Effect.provideService(HostProcess.Environment, {}),
         Effect.provideService(HttpClient.HttpClient, httpClient),
       );

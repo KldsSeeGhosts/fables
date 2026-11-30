@@ -646,10 +646,14 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
             ),
           );
         }
-        if (request.url === "https://api.github.com/repos/KldsSeeGhosts/fables/releases/assets/101") {
+        if (
+          request.url === "https://api.github.com/repos/KldsSeeGhosts/fables/releases/assets/101"
+        ) {
           return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(checksums)));
         }
-        if (request.url === "https://api.github.com/repos/KldsSeeGhosts/fables/releases/assets/102") {
+        if (
+          request.url === "https://api.github.com/repos/KldsSeeGhosts/fables/releases/assets/102"
+        ) {
           return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(archiveBytes)));
         }
         return Effect.die(`unexpected url ${request.url}`);

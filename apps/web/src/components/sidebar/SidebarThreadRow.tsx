@@ -427,7 +427,7 @@ function SidebarProviderStack(props: {
             // out of it, in rem so the cut follows the interface font size.
             className={
               isDuet
-                ? undefined
+                ? ""
                 : "-mr-1.5 [mask-image:radial-gradient(circle_at_0.78125rem_50%,transparent_0.5625rem,black_0.59375rem)]"
             }
             driverKind={entry.driverKind}
