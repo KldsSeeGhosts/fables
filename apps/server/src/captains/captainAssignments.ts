@@ -314,9 +314,9 @@ export const makeCaptainAssignments = Effect.gen(function* () {
                 )
               ORDER BY actionable DESC, updatedAt DESC, id LIMIT ${pageSize + 1}
             )
-            SELECT *, 0 AS extra FROM first_page
-            UNION ALL SELECT *, 1 AS extra FROM attention_page
-            ORDER BY extra, open DESC, updatedAt DESC, id`
+            SELECT *, 0 AS extra, 0 AS attentionOrder FROM first_page
+            UNION ALL SELECT *, 1 AS extra, actionable AS attentionOrder FROM attention_page
+            ORDER BY extra, attentionOrder DESC, open DESC, updatedAt DESC, id`
           : sql`SELECT *, 0 AS extra FROM first_page ORDER BY open DESC, updatedAt DESC, id`
       }
     `;
