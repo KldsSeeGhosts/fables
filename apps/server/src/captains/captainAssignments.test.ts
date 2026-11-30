@@ -340,6 +340,51 @@ it.effect("keeps a result awaiting review in the live page behind newer open wor
   }).pipe(Effect.provide(Sqlite.layerMemory)),
 );
 
+it.effect("appends up to 50 displaced pending requests without spending slots on duplicates", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* seedCaptain("duet", "captain:duet:1");
+    yield* sql`
+      WITH RECURSIVE counter(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM counter WHERE i < 102)
+      INSERT INTO orchestration_v2_projection_subagents (subagent_id, thread_id, parent_node_id,
+        provider, child_thread_id, origin, status, started_at, updated_at, payload_json)
+      SELECT printf('task-%03d', i), 'captain:duet:1', 'root', 'codex', 'worker-' || i,
+        'app_owned', 'running', ${at}, ${at}, '{"title":"Review the patch"}' FROM counter
+    `;
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_runs (
+        run_id, thread_id, ordinal, provider, status, requested_at, payload_json
+      ) SELECT 'run:' || child_thread_id, child_thread_id, 1, 'codex', 'running', ${at},
+        json_object('delegatedTaskId', subagent_id) FROM orchestration_v2_projection_subagents
+    `;
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_nodes (
+        node_id, thread_id, run_id, root_node_id, kind, status, payload_json
+      ) SELECT 'node:' || thread_id, thread_id, run_id, 'node:' || thread_id, 'run', 'running', '{}'
+        FROM orchestration_v2_projection_runs
+    `;
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_runtime_requests (
+        runtime_request_id, thread_id, node_id, kind, status, created_at, payload_json
+      ) SELECT replace(thread_id, 'worker-', 'request-'), thread_id, node_id,
+        'command', 'pending', ${at}, '{}' FROM orchestration_v2_projection_nodes
+        WHERE thread_id = 'worker-1' OR CAST(substr(thread_id, 8) AS INTEGER) > 50
+    `;
+    const assignments = yield* makeCaptainAssignments;
+    const first = yield* assignments.page(home, {});
+    const live = yield* assignments.livePage(home);
+    assert.lengthOf(live.assignments, 100);
+    assert.deepStrictEqual(live.assignments.slice(0, 50), first.assignments);
+    assert.deepStrictEqual(live.nextCursor, first.nextCursor);
+    assert.deepStrictEqual(
+      live.assignments.slice(50).map(({ pendingRequest }) => pendingRequest?.id),
+      Array.from({ length: 50 }, (_, index) => `request-${index + 51}`),
+    );
+    assert.lengthOf(new Set(live.assignments.map(({ id }) => id)), 100);
+    assert.deepStrictEqual(yield* assignments.livePage(home), live);
+  }).pipe(Effect.provide(Sqlite.layerMemory)),
+);
+
 it.effect("pages active remote-only work under the fourth Duet's earlier conversation", () =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
