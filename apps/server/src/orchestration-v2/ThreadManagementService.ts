@@ -72,7 +72,7 @@ import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import { DispatchModeLimit, exceededDispatchModeLimit } from "./DispatchModeLimit.ts";
-import { projectTurnItemForDetail } from "@t3tools/shared/wireProjection";
+import { projectTurnItemForDetail, projectTurnItemForWire } from "@t3tools/shared/wireProjection";
 import { cancelledBeforeStart } from "./RestartBackgroundNote.ts";
 import { contextBoundaryOrdinal } from "./contextBoundary.ts";
 import * as LegacyV1ThreadImporter from "./legacy/LegacyV1ThreadImporter.ts";
@@ -2009,7 +2009,7 @@ const make = Effect.gen(function* () {
                   { runtimeRequestStatuses: ["pending"] },
                 );
                 const runtimeRequests =
-                  thread.deletedAt !== null
+                  thread.deletedAt !== null || thread.archivedAt !== null
                     ? []
                     : pending.filter(
                         (request) =>
@@ -2025,10 +2025,32 @@ const make = Effect.gen(function* () {
                     turnItemTypes: ["approval_request", "user_input_request"],
                   },
                 );
+                const fileApprovals = turnItems.filter(
+                  (item) => item.type === "approval_request" && item.requestKind === "file-change",
+                );
+                const files =
+                  fileApprovals.length === 0
+                    ? []
+                    : (yield* orchestrator.getThreadRecords(threadId, ["turnItems"], {
+                        turnItemRunIds: [...new Set(fileApprovals.map((item) => item.runId))],
+                        turnItemTypes: ["file_change"],
+                      })).turnItems.filter((file) =>
+                        fileApprovals.some(
+                          (approval) =>
+                            approval.providerTurnId === file.providerTurnId &&
+                            approval.providerThreadId === file.providerThreadId &&
+                            file.nativeItemRef?.nativeId != null &&
+                            file.nativeItemRef.nativeId === approval.nativeItemRef?.nativeId &&
+                            file.nativeItemRef.driver === approval.nativeItemRef.driver,
+                        ),
+                      );
                 return {
                   model,
                   runtimeRequests,
-                  turnItems: turnItems.map(projectTurnItemForDetail),
+                  turnItems: [
+                    ...turnItems.map(projectTurnItemForDetail),
+                    ...files.map(projectTurnItemForWire),
+                  ],
                 };
               }),
             ),

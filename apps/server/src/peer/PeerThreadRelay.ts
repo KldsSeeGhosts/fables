@@ -1,5 +1,7 @@
 import {
   OrchestrationV2GetTurnItemResult,
+  OrchestrationV2RpcSchemas,
+  PEER_LINK_THREAD_PENDING_REQUESTS_ROUTE,
   OrchestrationV2ThreadHistoryPage,
   OrchestrationV2ThreadStreamItem,
   PEER_LINK_THREAD_HISTORY_ROUTE,
@@ -47,6 +49,12 @@ export class PeerThreadRelay extends Context.Service<
     readonly subscribe: (
       input: PeerLinkThreadInput,
     ) => Stream.Stream<OrchestrationV2ThreadStreamItem, PeerLinkThreadReadError>;
+    readonly pendingRequests: (
+      input: PeerLinkThreadInput,
+    ) => Stream.Stream<
+      typeof OrchestrationV2RpcSchemas.subscribePendingRequests.output.Type,
+      PeerLinkThreadReadError
+    >;
     /** The turns before a snapshot's window, as the owner's client pages them. */
     readonly historyPage: (
       input: PeerLinkThreadHistoryInput,
@@ -60,6 +68,11 @@ export class PeerThreadRelay extends Context.Service<
 
 const decodeStreamItem = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.toCodecJson(OrchestrationV2ThreadStreamItem)),
+);
+const decodePendingRequests = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.toCodecJson(OrchestrationV2RpcSchemas.subscribePendingRequests.output),
+  ),
 );
 const decodeHistoryPage = Schema.decodeUnknownEffect(
   Schema.toCodecJson(OrchestrationV2ThreadHistoryPage),
@@ -227,9 +240,13 @@ const make = Effect.gen(function* () {
       Effect.scoped,
     );
 
-  const subscribe: PeerThreadRelay["Service"]["subscribe"] = (input) =>
+  const readStream = <A>(
+    input: PeerLinkThreadInput,
+    route: string,
+    decode: (data: string) => Option.Option<A>,
+  ) =>
     Stream.unwrap(
-      open(input, PEER_LINK_THREAD_STREAM_ROUTE, {}).pipe(
+      open(input, route, {}).pipe(
         Effect.map(({ label, response }) =>
           response.stream.pipe(
             Stream.timeoutOrElse({
@@ -241,10 +258,8 @@ const make = Effect.gen(function* () {
             // An item this version cannot read is skipped, as the owner's own client skips it.
             // That includes an event type from a newer peer, which cannot be encoded again.
             Stream.filterMap((event) => {
-              const item = decodeStreamItem(event.data);
-              return Option.isSome(item) && item.value.kind !== "unknown-event"
-                ? Result.succeed(item.value)
-                : Result.failVoid;
+              const item = decode(event.data);
+              return Option.isSome(item) ? Result.succeed(item.value) : Result.failVoid;
             }),
             Stream.mapError((error) =>
               error._tag === "PeerLinkThreadReadError" ? error : unreachable(label, error),
@@ -254,10 +269,17 @@ const make = Effect.gen(function* () {
           ),
         ),
       ),
-    ).pipe(Stream.withSpan("PeerThreadRelay.subscribe"));
+    );
 
   return PeerThreadRelay.of({
-    subscribe,
+    subscribe: (input) =>
+      readStream(input, PEER_LINK_THREAD_STREAM_ROUTE, (data) =>
+        Option.filter(decodeStreamItem(data), (item) => item.kind !== "unknown-event"),
+      ).pipe(Stream.withSpan("PeerThreadRelay.subscribe")),
+    pendingRequests: (input) =>
+      readStream(input, PEER_LINK_THREAD_PENDING_REQUESTS_ROUTE, decodePendingRequests).pipe(
+        Stream.withSpan("PeerThreadRelay.pendingRequests"),
+      ),
     historyPage: Effect.fn("PeerThreadRelay.historyPage")((input) =>
       readJson(
         open(input, PEER_LINK_THREAD_HISTORY_ROUTE, { cursor: input.cursor }),

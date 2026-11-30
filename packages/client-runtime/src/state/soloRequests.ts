@@ -31,15 +31,19 @@ interface SoloRequestTarget {
   readonly thread: ScopedThreadRef;
   readonly title: string;
   readonly model: string | null;
-  readonly request: RequestSummary;
+  readonly request: RequestSummary | null;
 }
 
 type SoloRequestCardContent =
   | { readonly state: "approval"; readonly approval: ThreadPendingApproval }
   | { readonly state: "question"; readonly question: ThreadPendingUserInput }
-  | { readonly state: "linked" | "loading" | "unavailable" };
+  | { readonly state: "loading" | "unavailable" };
 
-export type SoloRequestCard = SoloRequestTarget & SoloRequestCardContent;
+export type SoloRequestCard = Omit<SoloRequestTarget, "request"> &
+  SoloRequestCardContent & {
+    readonly request: RequestSummary;
+    readonly linked: boolean;
+  };
 
 const isAnswerableKind = (kind: OrchestrationV2RuntimeRequest["kind"]): kind is SoloRequestKind =>
   kind !== "auth_refresh" && kind !== "dynamic_tool_call";
@@ -89,8 +93,14 @@ export function selectSoloRequestTargets(input: {
       assignment.sourceThreadId !== parent.threadId ||
       assignment.environmentId === parent.environmentId ||
       threadId === null ||
-      request === null ||
-      !isAnswerableKind(request.kind)
+      assignment.delivery !== "destination_accepted" ||
+      assignment.id.includes("scratch:") ||
+      assignment.id.includes("route:") ||
+      (request === null &&
+        (assignment.settlement !== "none" ||
+          assignment.execution === "completed" ||
+          assignment.execution === "failed" ||
+          assignment.execution === "cancelled"))
     )
       continue;
     const ref = { environmentId: assignment.environmentId, threadId };
@@ -100,11 +110,14 @@ export function selectSoloRequestTargets(input: {
       thread: ref,
       title: assignment.title,
       model: null,
-      request: {
-        id: request.id,
-        kind: request.kind,
-        createdAt: request.createdAt ?? assignment.updatedAt,
-      },
+      request:
+        request !== null && isAnswerableKind(request.kind)
+          ? {
+              id: request.id,
+              kind: request.kind,
+              createdAt: request.createdAt ?? assignment.updatedAt,
+            }
+          : null,
     });
   }
   return [...targets.values()];
@@ -112,7 +125,7 @@ export function selectSoloRequestTargets(input: {
 
 type RequestSnapshot = typeof OrchestrationV2RpcSchemas.subscribePendingRequests.output.Type;
 
-export function createSoloRequestCardsAtom<E>(input: {
+export function createSoloRequestCardsAtom<E, F>(input: {
   readonly targets: Atom.Atom<ReadonlyArray<SoloRequestTarget>>;
   readonly viaEnvironmentId: EnvironmentId;
   readonly connectionPhase: (
@@ -122,21 +135,36 @@ export function createSoloRequestCardsAtom<E>(input: {
     readonly environmentId: EnvironmentId;
     readonly input: Pick<ScopedThreadRef, "threadId">;
   }) => Atom.Atom<AsyncResult.AsyncResult<RequestSnapshot, E>>;
+  readonly linkedPendingRequests: (target: {
+    readonly environmentId: EnvironmentId;
+    readonly input: ScopedThreadRef;
+  }) => Atom.Atom<AsyncResult.AsyncResult<RequestSnapshot, F>>;
 }) {
   return Atom.make((get) => {
     const cards: SoloRequestCard[] = [];
     for (const target of get(input.targets)) {
       const { environmentId, threadId } = target.thread;
-      if (get(input.connectionPhase(environmentId)) !== "connected") {
-        cards.push({
-          ...target,
-          state: environmentId === input.viaEnvironmentId ? "unavailable" : "linked",
-        });
-        continue;
-      }
-      const snapshot = get(input.pendingRequests({ environmentId, input: { threadId } }));
-      if (snapshot._tag !== "Success") {
-        cards.push({ ...target, state: snapshot._tag === "Initial" ? "loading" : "unavailable" });
+      const connected = get(input.connectionPhase(environmentId)) === "connected";
+      const linked = !connected && environmentId !== input.viaEnvironmentId;
+      const snapshot = linked
+        ? get(
+            input.linkedPendingRequests({
+              environmentId: input.viaEnvironmentId,
+              input: target.thread,
+            }),
+          )
+        : connected && target.request !== null
+          ? get(input.pendingRequests({ environmentId, input: { threadId } }))
+          : null;
+      if (snapshot?._tag !== "Success") {
+        if (target.request !== null) {
+          cards.push({
+            ...target,
+            request: target.request,
+            linked,
+            state: snapshot?._tag === "Initial" ? "loading" : "unavailable",
+          });
+        }
         continue;
       }
       const { approvals, userInputs } = derivePendingThreadRequests(snapshot.value);
@@ -145,6 +173,7 @@ export function createSoloRequestCardsAtom<E>(input: {
         cards.push({
           ...target,
           model,
+          linked,
           state: "approval",
           approval,
           request: {
@@ -158,6 +187,7 @@ export function createSoloRequestCardsAtom<E>(input: {
         cards.push({
           ...target,
           model,
+          linked,
           state: "question",
           question,
           request: { id: question.requestId, kind: "user_input", createdAt: question.createdAt },
