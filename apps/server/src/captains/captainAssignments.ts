@@ -1,4 +1,5 @@
 import {
+  AssignmentReviewer,
   CaptainAssignmentExecution,
   CaptainAssignmentResultRecord,
   CaptainAssignmentSummary,
@@ -11,6 +12,7 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { captainUnavailable } from "./CaptainStore.ts";
@@ -21,16 +23,20 @@ const decodeRecord = Schema.decodeUnknownEffect(CaptainAssignmentResultRecord);
 const decodeJson = Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown));
 const resultSchema = Schema.fromJsonString(CaptainAssignmentResultRecord.fields.result);
 const integrationSchema = Schema.fromJsonString(CaptainAssignmentResultRecord.fields.integration);
+const reviewerJsonSchema = Schema.fromJsonString(AssignmentReviewer);
 const encodeResult = Schema.encodeEffect(resultSchema);
 const decodeResult = Schema.decodeUnknownEffect(resultSchema);
 const encodeIntegration = Schema.encodeEffect(integrationSchema);
 const decodeIntegration = Schema.decodeUnknownEffect(integrationSchema);
+const encodeReviewer = Schema.encodeEffect(reviewerJsonSchema);
+const decodeReviewer = Schema.decodeUnknownEffect(reviewerJsonSchema);
 const pageSize = 50;
 
 interface ResultRow {
   readonly resultJson: string;
   readonly integrationJson: string | null;
   readonly review: string | null;
+  readonly reviewerJson: string | null;
   readonly revision: number;
   readonly updatedAt: string;
 }
@@ -49,7 +55,10 @@ function alreadyApplied(
     case "produce":
       return JSON.stringify(current.result) === JSON.stringify(change.result);
     case "review":
-      return current.review === change.decision;
+      return (
+        current.review === change.decision &&
+        JSON.stringify(current.reviewer) === JSON.stringify(change.reviewer ?? null)
+      );
     case "integrate":
       return JSON.stringify(current.integration) === JSON.stringify(change.integration);
   }
@@ -86,8 +95,8 @@ export const makeCaptainAssignments = Effect.gen(function* () {
 
   const getRecord = Effect.fnUntraced(function* (input: CaptainAssignmentExecutionInput) {
     const [row] = yield* sql<ResultRow>`
-      SELECT result_json AS resultJson, integration_json AS integrationJson, review, revision,
-        updated_at AS updatedAt
+      SELECT result_json AS resultJson, integration_json AS integrationJson, review,
+        reviewer_json AS reviewerJson, revision, updated_at AS updatedAt
       FROM captain_assignment_results
       WHERE thread_id = ${input.threadId} AND run_id = ${input.runId}
     `;
@@ -95,6 +104,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
     return yield* decodeRecord({
       result: yield* decodeResult(row.resultJson),
       review: row.review,
+      reviewer: row.reviewerJson === null ? null : yield* decodeReviewer(row.reviewerJson),
       integration:
         row.integrationJson === null ? null : yield* decodeIntegration(row.integrationJson),
       revision: row.revision,
@@ -254,7 +264,9 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           CASE WHEN run.status = 'queued' AND json_extract(run.payload_json, '$.queueHeld') = 1
             THEN 'blocked' ELSE COALESCE(run.status, assignments.status) END AS status, available,
           max(assignments.updated_at, COALESCE(run.completed_at, ''), COALESCE(record.updated_at, '')) AS updatedAt,
-          CASE WHEN record.integration_json IS NOT NULL THEN 'integrated'
+          CASE WHEN json_extract(record.integration_json, '$.outcome') = 'conflicted' THEN 'integration_conflicted'
+            WHEN json_extract(record.integration_json, '$.outcome') = 'failed' THEN 'integration_failed'
+            WHEN record.integration_json IS NOT NULL THEN 'integrated'
             WHEN record.review IN ('approved', 'changes_requested') THEN 'reviewed'
             WHEN record.run_id IS NOT NULL THEN 'result_produced' ELSE 'none' END AS settlement,
           request.runtime_request_id AS requestId, request.kind AS requestKind,
@@ -390,10 +402,20 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           } else {
             if (current === null || current.revision !== expectedRevision) return yield* conflict();
             if (current.integration !== null) {
+              const sameIntegration =
+                change.kind === "integrate" &&
+                change.integration.outcome === current.integration.outcome &&
+                change.integration.commit === current.integration.commit &&
+                change.integration.targetBranch === current.integration.targetBranch &&
+                change.integration.baseCommit === current.integration.baseCommit &&
+                Equal.equals(
+                  change.integration.receipt ?? null,
+                  current.integration.receipt ?? null,
+                );
               if (
-                change.kind !== "integrate" ||
-                change.integration.commit !== current.integration.commit ||
+                !sameIntegration ||
                 current.integration.deploymentReceipt !== undefined ||
+                change.kind !== "integrate" ||
                 change.integration.deploymentReceipt === undefined
               )
                 return yield* conflict();
@@ -401,9 +423,12 @@ export const makeCaptainAssignments = Effect.gen(function* () {
             const integration =
               change.kind === "integrate" ? yield* encodeIntegration(change.integration) : null;
             const review = change.kind === "review" ? change.decision : current.review;
+            const reviewer =
+              change.kind === "review" ? (change.reviewer ?? null) : current.reviewer;
+            const reviewerJson = reviewer === null ? null : yield* encodeReviewer(reviewer);
             const [updated] = yield* sql`
-          UPDATE captain_assignment_results SET review = ${review}, integration_json = ${integration},
-            revision = revision + 1, updated_at = ${now}
+          UPDATE captain_assignment_results SET review = ${review}, reviewer_json = ${reviewerJson},
+            integration_json = ${integration}, revision = revision + 1, updated_at = ${now}
           WHERE thread_id = ${threadId} AND run_id = ${runId} AND revision = ${expectedRevision}
           RETURNING run_id
         `;

@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import {
   EnvironmentId,
   ForwardCompatibleOptional,
+  GitRefName,
   IsoDateTime,
   NonNegativeInt,
   ProjectId,
@@ -309,7 +310,39 @@ const AssignmentEvidence = Schema.Struct({
   // Uncaptured references are display-only. Their locator is never read from disk or fetched.
   content: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(131_072))),
 });
-const AssignmentResult = Schema.Struct({
+export const AssignmentSource = Schema.Struct({
+  environmentId: EnvironmentId,
+  projectId: Schema.optionalKey(ProjectId),
+  repositoryKey: Schema.optionalKey(Schema.NullOr(AssignmentText)),
+  workspacePath: Schema.optionalKey(Schema.String),
+  branch: Schema.optionalKey(Schema.NullOr(GitRefName)),
+  baseCommit: Schema.optionalKey(Schema.NullOr(AssignmentCommit)),
+});
+export const AssignmentVerification = Schema.Struct({
+  requirement: AssignmentText,
+  outcome: Schema.Literals(["verified", "failed", "unverified"]),
+  detail: Schema.optionalKey(AssignmentText),
+});
+export const AssignmentReviewer = Schema.Struct({
+  kind: Schema.Literals(["user", "captain", "agent"]),
+  id: AssignmentText,
+  environmentId: Schema.optionalKey(EnvironmentId),
+});
+export const AssignmentIntegrationOutcome = Schema.Literals(["landed", "conflicted", "failed"]);
+export const AssignmentIntegrationReceipt = Schema.Struct({
+  id: AssignmentText,
+  outcome: AssignmentIntegrationOutcome,
+  targetBranch: Schema.optionalKey(Schema.NullOr(GitRefName)),
+  baseCommit: Schema.optionalKey(Schema.NullOr(AssignmentCommit)),
+  detail: Schema.NullOr(AssignmentText),
+  actor: Schema.NullOr(AssignmentReviewer),
+  createdAt: IsoDateTime,
+});
+export const AssignmentResult = Schema.Struct({
+  source: Schema.optionalKey(AssignmentSource),
+  verification: Schema.optionalKey(
+    Schema.Array(AssignmentVerification).check(Schema.isMaxLength(20)),
+  ),
   evidence: Schema.Array(AssignmentEvidence).check(Schema.isMinLength(1), Schema.isMaxLength(4)),
   tests: Schema.Array(
     Schema.Struct({
@@ -320,14 +353,31 @@ const AssignmentResult = Schema.Struct({
   limitations: Schema.Array(AssignmentText).check(Schema.isMaxLength(12)),
   push: Schema.Literals(["not_attempted", "succeeded", "failed", "unknown"]),
 });
-const AssignmentIntegration = Schema.Struct({
-  commit: AssignmentCommit,
+export const AssignmentIntegration = Schema.Struct({
+  outcome: Schema.optionalKey(AssignmentIntegrationOutcome),
+  commit: Schema.NullOr(AssignmentCommit),
+  targetBranch: Schema.optionalKey(Schema.NullOr(GitRefName)),
+  baseCommit: Schema.optionalKey(Schema.NullOr(AssignmentCommit)),
+  receipt: Schema.optionalKey(AssignmentIntegrationReceipt),
   deploymentReceipt: Schema.optionalKey(AssignmentText),
-});
-const AssignmentReview = Schema.Literals(["approved", "changes_requested", "reopened"]);
+}).check(
+  Schema.makeFilter(
+    (integration) =>
+      (integration.outcome === undefined || integration.outcome === "landed") ===
+      (integration.commit !== null),
+    {
+      expected:
+        "A landed integration needs its commit, and a failed integration must not keep one.",
+    },
+  ),
+);
+export const AssignmentReview = Schema.Literals(["approved", "changes_requested", "reopened"]);
 export const CaptainAssignmentResultRecord = Schema.Struct({
   result: AssignmentResult,
   review: Schema.NullOr(AssignmentReview),
+  reviewer: Schema.NullOr(AssignmentReviewer).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(null)),
+  ),
   integration: Schema.NullOr(AssignmentIntegration),
   revision: NonNegativeInt,
   updatedAt: IsoDateTime,
@@ -346,7 +396,11 @@ export const CaptainAssignmentRecordInput = Schema.Struct({
   expectedRevision: NonNegativeInt,
   change: Schema.Union([
     Schema.Struct({ kind: Schema.Literal("produce"), result: AssignmentResult }),
-    Schema.Struct({ kind: Schema.Literal("review"), decision: AssignmentReview }),
+    Schema.Struct({
+      kind: Schema.Literal("review"),
+      decision: AssignmentReview,
+      reviewer: Schema.optionalKey(AssignmentReviewer),
+    }),
     Schema.Struct({ kind: Schema.Literal("integrate"), integration: AssignmentIntegration }),
   ]),
 });
@@ -361,7 +415,14 @@ const AssignmentExecutionState = Schema.Literals([
   "cancelled",
   "unknown",
 ]);
-const AssignmentSettlement = Schema.Literals(["none", "result_produced", "reviewed", "integrated"]);
+const AssignmentSettlement = Schema.Literals([
+  "none",
+  "result_produced",
+  "reviewed",
+  "integrated",
+  "integration_conflicted",
+  "integration_failed",
+]);
 
 const AssignmentAttempt = Schema.Struct({
   id: RunAttemptId,

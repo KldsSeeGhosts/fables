@@ -108,7 +108,10 @@ describe("runMigrations", () => {
           ('orphan', 'link', 'orphan', 'run', 'thread')
       `;
 
-      assert.deepEqual(yield* runMigrations(), [[136, "CaptainAssignmentResults"]]);
+      assert.deepEqual(yield* runMigrations(), [
+        [136, "CaptainAssignmentResults"],
+        [137, "CaptainAssignmentReviewers"],
+      ]);
       assert.deepEqual(
         yield* sql`
           SELECT message_id, source_environment_id, source_thread_id
@@ -121,6 +124,40 @@ describe("runMigrations", () => {
             source_thread_id: "captain:chorus:1",
           },
           { message_id: "orphan", source_environment_id: null, source_thread_id: null },
+        ],
+      );
+      assert.deepEqual(yield* runMigrations(), []);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
+  it.effect("upgrades schema 136 assignment rows to reviewer receipts", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations({ toMigrationInclusive: 136 });
+      yield* sql`
+        INSERT INTO captain_assignment_results
+          (run_id, thread_id, result_json, review, integration_json, revision, updated_at)
+        VALUES (
+          'legacy-run', 'legacy-thread',
+          '{"evidence":[{"kind":"diff","id":"checkpoint","content":"diff"}],"tests":[],"limitations":[],"push":"unknown"}',
+          'approved', '{"commit":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}', 2, '2026-11-23'
+        )
+      `;
+
+      assert.deepEqual(yield* runMigrations(), [[137, "CaptainAssignmentReviewers"]]);
+      assert.deepEqual(
+        yield* sql`
+          SELECT run_id, review, integration_json, reviewer_json, revision
+          FROM captain_assignment_results
+        `,
+        [
+          {
+            run_id: "legacy-run",
+            review: "approved",
+            integration_json: '{"commit":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}',
+            reviewer_json: null,
+            revision: 2,
+          },
         ],
       );
       assert.deepEqual(yield* runMigrations(), []);
@@ -156,6 +193,7 @@ describe("runMigrations", () => {
             [134, "CaptainHandoffs"],
             [135, "FleetProjectOwnership"],
             [136, "CaptainAssignmentResults"],
+            [137, "CaptainAssignmentReviewers"],
           ],
         );
         const sql = yield* SqlClient.SqlClient;
@@ -171,6 +209,7 @@ describe("runMigrations", () => {
             [134, "CaptainHandoffs"],
             [135, "FleetProjectOwnership"],
             [136, "CaptainAssignmentResults"],
+            [137, "CaptainAssignmentReviewers"],
           ],
         );
 

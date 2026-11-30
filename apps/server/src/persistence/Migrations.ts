@@ -146,6 +146,7 @@ import Migration0133 from "./Migrations/133_DuetSoloAcceptance.ts";
 import Migration0134 from "./Migrations/134_CaptainHandoffs.ts";
 import Migration0135 from "./Migrations/135_FleetProjectOwnership.ts";
 import Migration0136 from "./Migrations/136_CaptainAssignmentResults.ts";
+import Migration0137 from "./Migrations/137_CaptainAssignmentReviewers.ts";
 
 const migrationEntries = [
   [1, "OrchestrationEvents", Migration0001],
@@ -286,6 +287,7 @@ const migrationEntries = [
   [134, "CaptainHandoffs", Migration0134],
   [135, "FleetProjectOwnership", Migration0135],
   [136, "CaptainAssignmentResults", Migration0136],
+  [137, "CaptainAssignmentReviewers", Migration0137],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);

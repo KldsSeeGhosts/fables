@@ -3,6 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   CaptainId,
   EnvironmentId,
+  ProjectId,
   RunAttemptId,
   RunId,
   ThreadId,
@@ -32,6 +33,17 @@ const produce = {
   change: {
     kind: "produce",
     result: {
+      source: {
+        environmentId: worker,
+        projectId: ProjectId.make("project"),
+        repositoryKey: null,
+        branch: "solo/task-1",
+        baseCommit,
+      },
+      verification: [
+        { requirement: "base revision", outcome: "verified", detail: baseCommit },
+        { requirement: "provider instance", outcome: "verified", detail: "codex" },
+      ],
       evidence: [
         { kind: "diff", id: "checkpoint-1", content: patch },
         { kind: "artifact", id: "removed.html" },
@@ -187,7 +199,11 @@ it.effect(
         threadId,
         runId,
         expectedRevision: 1,
-        change: { kind: "review", decision: "approved" },
+        change: {
+          kind: "review",
+          decision: "approved",
+          reviewer: { kind: "captain", id: "duet", environmentId: home },
+        },
       });
       assert.strictEqual((yield* summary)?.settlement, "reviewed");
       yield* assignments.record({
@@ -196,11 +212,75 @@ it.effect(
         expectedRevision: 2,
         change: {
           kind: "integrate",
-          integration: { commit: "b".repeat(40), deploymentReceipt: "deploy-12" },
+          integration: {
+            outcome: "landed",
+            commit: "b".repeat(40),
+            targetBranch: "main",
+            baseCommit,
+            receipt: {
+              id: "integrate-12",
+              outcome: "landed",
+              targetBranch: "main",
+              baseCommit,
+              detail: null,
+              actor: { kind: "captain", id: "duet", environmentId: home },
+              createdAt: at,
+            },
+            deploymentReceipt: "deploy-12",
+          },
         },
       });
       assert.strictEqual((yield* summary)?.settlement, "integrated");
+      const settled = yield* assignments.execution({ threadId, runId });
+      assert.deepInclude(settled.record, {
+        reviewer: { kind: "captain", id: "duet", environmentId: home },
+      });
+      assert.strictEqual(settled.record?.integration?.receipt?.id, "integrate-12");
+      assert.strictEqual(settled.record?.integration?.targetBranch, "main");
+      assert.strictEqual(settled.record?.result.source?.branch, "solo/task-1");
+      assert.strictEqual(settled.record?.result.tests[0]?.outcome, "passed");
     }).pipe(Effect.provide(Layer.merge(Sqlite.layerMemory, NodeServices.layer))),
+);
+
+it.effect("records a conflicted integration without calling it integrated", () =>
+  Effect.gen(function* () {
+    yield* seedCaptain("duet", "captain:duet:1");
+    yield* seedExecution("/checkout");
+    yield* seedTask("captain:duet:1");
+    const assignments = yield* makeCaptainAssignments;
+    yield* assignments.record(produce);
+    yield* assignments.record({
+      threadId,
+      runId,
+      expectedRevision: 1,
+      change: {
+        kind: "integrate",
+        integration: {
+          outcome: "conflicted",
+          commit: null,
+          targetBranch: "main",
+          baseCommit,
+          receipt: {
+            id: "integrate-conflict-1",
+            outcome: "conflicted",
+            targetBranch: "main",
+            baseCommit,
+            detail: "main advanced; rebase required",
+            actor: null,
+            createdAt: at,
+          },
+        },
+      },
+    });
+    const details = yield* assignments.execution({ threadId, runId });
+    assert.strictEqual(details.record?.integration?.outcome, "conflicted");
+    assert.strictEqual(
+      details.record?.integration?.receipt?.detail,
+      "main advanced; rebase required",
+    );
+    const page = yield* assignments.page(home, {});
+    assert.strictEqual(page.assignments[0]?.settlement, "integration_conflicted");
+  }).pipe(Effect.provide(Sqlite.layerMemory)),
 );
 
 it.effect("admits one result and one concurrent review without duplicate summary rows", () =>
