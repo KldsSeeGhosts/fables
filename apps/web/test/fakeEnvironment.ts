@@ -29,6 +29,7 @@ import {
   type OrchestrationV2ProviderThread,
   type OrchestrationV2Run,
   type OrchestrationV2ShellStreamItem,
+  type OrchestrationV2Subagent,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2ThreadShell,
   type OrchestrationV2ThreadStreamItem,
@@ -255,6 +256,7 @@ export interface FakeThread {
   readonly pullRequests?: OrchestrationV2ThreadShell["pullRequests"];
   readonly runs: ReadonlyArray<OrchestrationV2Run>;
   readonly items: ReadonlyArray<OrchestrationV2TurnItem>;
+  readonly subagents?: OrchestrationV2ThreadProjection["subagents"];
   readonly runtimeRequests?: OrchestrationV2ThreadProjection["runtimeRequests"];
 }
 
@@ -283,6 +285,33 @@ export function threadWithHistory(
     );
   }
   return { id, title: `Thread ${name}`, modelSelection, runs, items };
+}
+
+export function runningSoloDelegation(
+  parent: FakeThread,
+  child: FakeThread,
+): OrchestrationV2Subagent {
+  return {
+    id: NodeId.make(`${child.id}-delegation`),
+    threadId: parent.id,
+    runId: parent.runs.at(-1)?.id ?? null,
+    parentNodeId: NodeId.make(`${parent.id}-root`),
+    origin: "app_owned",
+    createdBy: "agent",
+    driver: "codex",
+    providerInstanceId: child.modelSelection?.instanceId ?? CODEX,
+    providerThreadId: null,
+    childThreadId: child.id,
+    nativeTaskRef: null,
+    prompt: child.title,
+    title: child.title,
+    model: null,
+    status: "running",
+    result: null,
+    startedAt: AT,
+    completedAt: null,
+    updatedAt: AT,
+  };
 }
 
 /** A one-turn thread whose agent waits on an answer to one question. */
@@ -412,7 +441,7 @@ function projectionOf(thread: FakeThread): OrchestrationV2ThreadProjection {
     runs: [...thread.runs],
     attempts: [],
     nodes: [],
-    subagents: [],
+    subagents: [...(thread.subagents ?? [])],
     providerSessions: [],
     providerThreads: [...(thread.providerThreads ?? [])],
     providerTurns: [],

@@ -86,6 +86,7 @@ import {
   installFakeEnvironment,
   isThreadSubscribed,
   rejectPendingCommand,
+  runningSoloDelegation,
   threadWithHistory,
   threadWithQuestion,
   type FakeDriver,
@@ -1888,6 +1889,11 @@ it("opens, swaps and closes Duet Solos beside the chat, or opens one in a full t
     title: "Check keyboard navigation",
     delegatedSoloOf: duet.id,
   };
+  const finished = {
+    ...threadWithHistory("lineage-panel-finished", 1),
+    title: "Verify contrast",
+    delegatedSoloOf: duet.id,
+  };
   const captain = {
     id: CaptainId.make("lineage-panel"),
     primaryThreadId: duet.id,
@@ -1904,7 +1910,18 @@ it("opens, swaps and closes Duet Solos beside the chat, or opens one in a full t
     updatedAt: "2026-01-01T00:00:00.000Z",
     archivedAt: null,
   } satisfies Captain;
-  using _environment = installFakeEnvironment([duet, first, second], { supportsCaptains: true });
+  using _environment = installFakeEnvironment(
+    [
+      {
+        ...duet,
+        subagents: [runningSoloDelegation(duet, first), runningSoloDelegation(duet, second)],
+      },
+      first,
+      second,
+      finished,
+    ],
+    { supportsCaptains: true },
+  );
   using _captains = answerRpc(WS_METHODS.captainsSubscribe, () =>
     Stream.concat(
       Stream.succeed({ captains: [captain], documents: [], memories: [] }),
@@ -1933,12 +1950,11 @@ it("opens, swaps and closes Duet Solos beside the chat, or opens one in a full t
     // AppRoot brings its own router.
     router: false,
   });
-  const locator = (selector: string) => screen.container.querySelector<HTMLElement>(selector);
   const openPane = screen.getByTestId("side-thread-pane");
   const profile = screen.getByRole("region", { name: "Duet profile" });
   const primaryChat = screen.getByRole("button", { name: "Duet menu for Ye" });
   await screen.getByRole("button", { name: "Toggle right panel" }).click();
-  const firstRow = profile.getByRole("button", { name: /Review the layout/ });
+  const firstRow = profile.getByRole("button", { name: /Review the layout, Working/ });
   await firstRow.click();
   await expect.element(openPane).toHaveAttribute("data-side-chat-pane", first.id);
   await expect.element(primaryChat).toBeVisible();
@@ -1951,31 +1967,39 @@ it("opens, swaps and closes Duet Solos beside the chat, or opens one in a full t
     expect(Math.abs(gap)).toBeLessThanOrEqual(1);
   });
 
+  const secondRow = profile.getByRole("button", { name: /Check keyboard navigation, Working/ });
+  await secondRow.click();
+  await expect.element(openPane).toHaveAttribute("data-side-chat-pane", second.id);
+  expect(openPane.element().closest("[data-layout-pane-id]")).toBe(sidePane);
+  expect(screen.container.querySelector(`[data-side-chat-pane="${first.id}"]`)).toBeNull();
+
+  await expect
+    .element(profile.getByRole("button", { name: /Verify contrast/ }))
+    .not.toBeInTheDocument();
   await profile.getByRole("button", { name: /^All tasks/ }).click();
   const drawer = page.elementLocator(profilePane);
   await drawer.getByRole("tab", { name: "All", exact: true }).click();
   await drawer.getByRole("button", { name: /^Mar \d+/, expanded: false }).click();
-  const secondRow = drawer.getByRole("button", { name: /Check keyboard navigation/ });
-  await secondRow.click();
-  await expect.element(openPane).toHaveAttribute("data-side-chat-pane", second.id);
+  const finishedRow = drawer.getByRole("button", { name: /Verify contrast/ });
+  await finishedRow.click();
+  await expect.element(openPane).toHaveAttribute("data-side-chat-pane", finished.id);
   expect(openPane.element().closest("[data-layout-pane-id]")).toBe(sidePane);
-  expect(locator(`[data-side-chat-pane="${first.id}"]`)).toBeNull();
   expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${duet.id}`);
-  const close = screen.getByRole("button", { name: `Close ${second.title}`, exact: true });
+  const close = screen.getByRole("button", { name: `Close ${finished.title}`, exact: true });
   await act(() => (close.element() as HTMLElement).focus());
   await userEvent.keyboard("{Enter}");
   await expect.element(openPane).not.toBeInTheDocument();
   await expect.element(primaryChat).toBeVisible();
 
-  await secondRow.click({ button: "middle" });
+  await finishedRow.click({ button: "middle" });
   await vi.waitFor(() =>
-    expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${second.id}`),
+    expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${finished.id}`),
   );
   await expect.element(openPane).not.toBeInTheDocument();
   expect(
     findLayoutChatForThread(
       useLayoutStore.getState().layout,
-      scopeThreadRef(ENVIRONMENT_ID, second.id),
+      scopeThreadRef(ENVIRONMENT_ID, finished.id),
     ),
   ).not.toBeNull();
 });
@@ -2021,7 +2045,8 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
     updatedAt: "2026-01-01T00:00:00.000Z",
     archivedAt: null,
   } satisfies Captain;
-  using _environment = installFakeEnvironment([primary, regular, solo, sideChat], {
+  const assigned = { ...primary, subagents: [runningSoloDelegation(primary, solo)] };
+  using _environment = installFakeEnvironment([assigned, regular, solo, sideChat], {
     supportsCaptains: true,
     supportsServerBrowser: true,
     acceptCommands: true,
@@ -2263,9 +2288,8 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   await expect.element(profile.getByRole("heading", { name: "Maria" })).toBeVisible();
   await expect.element(profile.getByText(/^Nothing scheduled\. Ask Maria/)).toBeVisible();
   expect(activeSurface()).toBe("captain-brief");
-  const lineageRow = profile.getByRole("button", { name: /Review the layout/ });
+  const lineageRow = profile.getByRole("button", { name: /Review the layout, Working/ });
   await expect.element(lineageRow).toBeVisible();
-  await expect.element(lineageRow.getByText("Done", { exact: true })).toBeVisible();
   await expect.element(profile.getByRole("region", { name: "Side chats" })).not.toBeInTheDocument();
   const chatPane = () => body()!.closest<HTMLElement>("[data-layout-pane-id]")!;
   const profilePane = () => profile.element().closest<HTMLElement>("[data-layout-pane-id]")!;
