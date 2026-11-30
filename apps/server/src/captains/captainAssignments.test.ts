@@ -387,6 +387,13 @@ it.effect("appends up to 50 displaced pending requests and flags the ones it lea
     assert.strictEqual(live.attentionTruncated, true);
     assert.notProperty(first, "attentionTruncated");
     assert.deepStrictEqual(yield* assignments.livePage(home), live);
+    yield* sql`
+      DELETE FROM orchestration_v2_projection_runtime_requests
+      WHERE runtime_request_id IN ('request-101', 'request-102')
+    `;
+    const allAttentionFits = yield* assignments.livePage(home);
+    assert.lengthOf(allAttentionFits.assignments, 100);
+    assert.notProperty(allAttentionFits, "attentionTruncated");
   }).pipe(Effect.provide(Sqlite.layerMemory)),
 );
 

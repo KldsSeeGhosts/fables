@@ -113,6 +113,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
     const freshSince = DateTime.formatIso(DateTime.subtract(now, { minutes: 2 }));
     const rows = yield* sql<{
       readonly open: 0 | 1;
+      readonly actionable: 0 | 1;
       readonly extra: 0 | 1;
       readonly id: string;
       readonly updatedAt: string;
@@ -283,7 +284,9 @@ export const makeCaptainAssignments = Effect.gen(function* () {
         SELECT *, (requestId IS NOT NULL OR settlement = 'result_produced' OR
           (settlement = 'none' AND kind <> 'rejected' AND
             COALESCE(status, '') NOT IN ('completed', 'failed', 'cancelled', 'interrupted', 'rolled_back', 'deleted'))
-        ) AS open FROM facts
+        ) AS open,
+          (requestId IS NOT NULL OR (settlement = 'result_produced' AND changesRequested = 0))
+            AS actionable FROM facts
       ), first_page AS (
         SELECT * FROM ranked
         WHERE ${
@@ -309,8 +312,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
                 AND id NOT IN (
                   SELECT id FROM first_page ORDER BY open DESC, updatedAt DESC, id LIMIT ${pageSize}
                 )
-              ORDER BY (requestId IS NOT NULL OR (settlement = 'result_produced' AND changesRequested = 0)) DESC,
-                updatedAt DESC, id LIMIT ${pageSize + 1}
+              ORDER BY actionable DESC, updatedAt DESC, id LIMIT ${pageSize + 1}
             )
             SELECT *, 0 AS extra FROM first_page
             UNION ALL SELECT *, 1 AS extra FROM attention_page
@@ -343,7 +345,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
         first.length <= pageSize || last === undefined
           ? null
           : { open: last.open === 1, updatedAt: last.updatedAt, id: last.id },
-      ...(extra.length > pageSize ? { attentionTruncated: true as const } : {}),
+      ...(extra[pageSize]?.actionable === 1 ? { attentionTruncated: true as const } : {}),
     } satisfies CaptainAssignmentsPage;
   });
 
