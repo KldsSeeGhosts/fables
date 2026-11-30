@@ -235,7 +235,13 @@ function DuetConversationHeader(props: {
       ? `${status.count}.circle${status.attention > 0 ? ".fill" : ""}`
       : "person.2";
   const solosTint = status.attention > 0 ? tokens.needsInputText : undefined;
-  const railButton = (icon: AppSymbolName, label: string, tintColor: string | undefined) => (
+  // Keep the glyphs at their native positions within the original glass group.
+  const railButton = (
+    icon: AppSymbolName,
+    label: string,
+    iconOffset: number,
+    tintColor?: string,
+  ) => (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
@@ -243,7 +249,12 @@ function DuetConversationHeader(props: {
       className="items-center justify-center"
       style={{ width: 44, height: 44 }}
     >
-      <SymbolView name={icon} size={20} tintColor={tintColor ?? tokens.foreground} />
+      <SymbolView
+        name={icon}
+        size={24}
+        tintColor={tintColor ?? tokens.foreground}
+        style={{ transform: [{ translateY: iconOffset }] }}
+      />
     </Pressable>
   );
   return (
@@ -280,7 +291,10 @@ function DuetConversationHeader(props: {
             <Toolbar.Spacer flexible />
             {hasRightRail ? (
               <Toolbar.Custom axisBehavior="verticalPreferred">
-                {railButton(solosIcon as AppSymbolName, solosAccessibilityLabel, solosTint)}
+                <View style={{ gap: 2 }}>
+                  {railButton("ellipsis", profileLabel, -3)}
+                  {railButton(solosIcon as AppSymbolName, solosAccessibilityLabel, 3, solosTint)}
+                </View>
               </Toolbar.Custom>
             ) : (
               <Toolbar.Button
@@ -291,11 +305,7 @@ function DuetConversationHeader(props: {
                 onPress={openProfile}
               />
             )}
-            {hasRightRail ? (
-              <Toolbar.Custom axisBehavior="verticalPreferred">
-                {railButton("ellipsis", profileLabel, tokens.foreground)}
-              </Toolbar.Custom>
-            ) : (
+            {hasRightRail ? null : (
               <Toolbar.Button
                 accessibilityLabel={profileLabel}
                 axisBehavior="verticalPreferred"
