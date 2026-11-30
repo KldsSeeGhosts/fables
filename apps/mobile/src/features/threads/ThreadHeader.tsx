@@ -1,8 +1,6 @@
 import { useAtomSet } from "@effect/atom-react";
 import { Platform, View } from "react-native";
 import { useGT, useMessages } from "gt-react-native";
-import { useEffect } from "react";
-import { useScreenOptionsWriter } from "../../native/StackHeader";
 
 import { AppText } from "../../components/ui/AppText";
 import { Toolbar } from "../../components/ui/Toolbar";
@@ -128,28 +126,35 @@ export function ThreadHeader(props: {
     );
   }
   return (
-    <AppBar
-      title={props.title}
-      subtitle={
-        crewLabel === null
-          ? props.subtitle
-          : [crewLabel, props.subtitle].filter(Boolean).join(" · ")
-      }
-      onBackToList={goBack}
-      onCompose={props.draft ? undefined : startNewTask}
-      backInSplitView={
-        props.onReturnToThread
-          ? {
-              accessibilityLabel: gt("Return to chat"),
-              icon: "chevron.left",
-              onPress: props.onReturnToThread,
-            }
-          : undefined
-      }
-      actions={actions}
-      menus={menus}
-      hideBottomBorder
-    />
+    <>
+      <AppBar
+        title={props.title}
+        subtitle={
+          crewLabel === null
+            ? props.subtitle
+            : [crewLabel, props.subtitle].filter(Boolean).join(" · ")
+        }
+        onBackToList={goBack}
+        onCompose={props.draft ? undefined : startNewTask}
+        backInSplitView={
+          props.onReturnToThread
+            ? {
+                accessibilityLabel: gt("Return to chat"),
+                icon: "chevron.left",
+                onPress: props.onReturnToThread,
+              }
+            : undefined
+        }
+        actions={actions}
+        menus={menus}
+        hideBottomBorder
+      />
+      {Platform.OS === "ios" ? (
+        <NativeStackScreenOptions
+          options={{ headerTitle: undefined, headerTitleAlign: undefined }}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -163,15 +168,6 @@ function DuetConversationHeader(props: {
 }) {
   const gt = useGT();
   const navigation = useNavigation();
-  const writeScreenOptions = useScreenOptionsWriter();
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the workspace can reuse the same route key when it selects an ordinary thread
-  useEffect(
-    () => () => {
-      if (Platform.OS === "ios")
-        writeScreenOptions?.({ headerTitle: undefined, headerTitleAlign: undefined });
-    },
-    [writeScreenOptions],
-  );
   const { thread, captain } = props;
   const setWorkspaceMenu = useAtomSet(
     duetProfileWorkspaceMenuAtom(scopedThreadKey(thread.environmentId, thread.threadId)),
