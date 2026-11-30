@@ -2,6 +2,7 @@ import "./DuetHeaderChrome.css";
 
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { isCaptainThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import {
   ListFilterIcon,
@@ -167,6 +168,15 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
   const duet = useDuetShell();
   const mobileSidebarSheetMounted = useMobileSidebarSheetMounted();
   const { split, tabId: layoutTabId } = useLayoutPane();
+  const duetConversationTabId = useLayoutStore((state) => {
+    if (!duet || layoutTabId === null) return null;
+    const content = findLayoutTab(state.layout, (tab) => tab.id === layoutTabId)?.tab.content;
+    return content?.kind === "chat" &&
+      content.target.kind === "server" &&
+      isCaptainThreadId(content.target.threadRef.threadId)
+      ? layoutTabId
+      : null;
+  });
   const closable = useLayoutStore(
     (state) =>
       duet && split && layoutTabId !== null && duetTabHasNeighbor(state.layout, layoutTabId),
@@ -223,7 +233,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
       className="flex h-full shrink-0 items-center gap-1 [-webkit-app-region:no-drag]"
       data-panel-layout-controls
     >
-      {duet && layoutTabId !== null ? <DuetNewTabControl tabId={layoutTabId} /> : null}
+      {duetConversationTabId !== null ? <DuetNewTabControl tabId={duetConversationTabId} /> : null}
       {showThreadPanelControl ? threadPanelControl : null}
       {duet && rightPanel ? <DuetRightPanelToggle control={rightPanel} /> : null}
       {closable && layoutTabId !== null ? <DuetClosePaneControl tabId={layoutTabId} /> : null}

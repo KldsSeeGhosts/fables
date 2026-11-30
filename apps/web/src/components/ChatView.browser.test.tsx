@@ -2375,6 +2375,7 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   });
   expect(body()!.querySelector('[data-chat-composer-actions="left"]')).toBeNull();
   expect(body()!.closest("[data-duet-conversation]")).toBeNull();
+  expect(body()!.closest("[data-chat-column]")?.querySelector("[data-layout-new-tab]")).toBeNull();
   setTheme("system");
   await vi.waitFor(() => expect(useLayoutStore.getState().singleViewPanes).toBe(false));
   const regularChat = findLayoutChatForThread(
