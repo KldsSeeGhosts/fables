@@ -115,6 +115,13 @@ function convertItems(items: NativeStackHeaderItem[], prefix: string): HeaderIte
           type: "item",
           id,
           render: () => item.element,
+          axisBehavior:
+            "axisBehavior" in item &&
+            (item.axisBehavior === "verticalPreferred" ||
+              item.axisBehavior === "horizontalOnly" ||
+              item.axisBehavior === "automatic")
+              ? item.axisBehavior
+              : undefined,
           hidesSharedBackground: item.hidesSharedBackground,
         };
       case "menu":

@@ -1,13 +1,15 @@
 import { useAtomSet } from "@effect/atom-react";
-import { Platform, View } from "react-native";
+import { Platform, Pressable, View } from "react-native";
 import { useGT, useMessages } from "gt-react-native";
 
 import { AppText } from "../../components/ui/AppText";
 import { useBarInset } from "../../components/ui/useBarInset";
 import { useDuetTokens } from "../captains/useDuetTokens";
-import { SymbolView } from "../../components/ui/AppSymbol";
+import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { DuetConversationHero } from "./DuetConversationHero";
 import { Toolbar } from "../../components/ui/Toolbar";
+import { useDeviceType } from "../../native/native-layout-metrics";
+import { isDuoDevice } from "../../lib/device-type";
 import { NativeStackScreenOptions } from "../../native/StackHeader";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import {
@@ -174,6 +176,7 @@ function DuetConversationHeader(props: {
   );
   const status = useDuetProfileStatus(thread.environmentId, captain);
   const top = useBarInset();
+  const hasRightRail = isDuoDevice(useDeviceType());
   const tokens = useDuetTokens();
   const profileLabel = gt("{name} profile", { name: captain.name });
   const solosLabel = gt("{count, plural, one {{count} active Solo} other {{count} active Solos}}", {
@@ -227,6 +230,22 @@ function DuetConversationHeader(props: {
   const overflow = (
     <DuetProfileRoundButton icon="ellipsis" label={profileLabel} onPress={openProfile} />
   );
+  const solosIcon =
+    status.count <= 50
+      ? `${status.count}.circle${status.attention > 0 ? ".fill" : ""}`
+      : "person.2";
+  const solosTint = status.attention > 0 ? tokens.needsInputText : undefined;
+  const railButton = (icon: AppSymbolName, label: string, tintColor = tokens.foreground) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={openProfile}
+      className="items-center justify-center"
+      style={{ width: 44, height: 44 }}
+    >
+      <SymbolView name={icon} size={20} tintColor={tintColor} />
+    </Pressable>
+  );
   return (
     <>
       <AppBar
@@ -259,24 +278,32 @@ function DuetConversationHeader(props: {
           />
           <Toolbar placement="bottom">
             <Toolbar.Spacer flexible />
-            <Toolbar.Button
-              accessibilityLabel={solosAccessibilityLabel}
-              axisBehavior="verticalPreferred"
-              icon={
-                status.count <= 50
-                  ? `${status.count}.circle${status.attention > 0 ? ".fill" : ""}`
-                  : "person.2"
-              }
-              tintColor={status.attention > 0 ? tokens.needsInputText : undefined}
-              onPress={openProfile}
-            />
-            <Toolbar.Button
-              accessibilityLabel={profileLabel}
-              axisBehavior="verticalPreferred"
-              icon="ellipsis"
-              separateBackground
-              onPress={openProfile}
-            />
+            {hasRightRail ? (
+              <Toolbar.Custom axisBehavior="verticalPreferred">
+                {railButton(solosIcon as AppSymbolName, solosAccessibilityLabel, solosTint)}
+              </Toolbar.Custom>
+            ) : (
+              <Toolbar.Button
+                accessibilityLabel={solosAccessibilityLabel}
+                axisBehavior="verticalPreferred"
+                icon={solosIcon}
+                tintColor={solosTint}
+                onPress={openProfile}
+              />
+            )}
+            {hasRightRail ? (
+              <Toolbar.Custom axisBehavior="verticalPreferred">
+                {railButton("ellipsis", profileLabel)}
+              </Toolbar.Custom>
+            ) : (
+              <Toolbar.Button
+                accessibilityLabel={profileLabel}
+                axisBehavior="verticalPreferred"
+                icon="ellipsis"
+                separateBackground
+                onPress={openProfile}
+              />
+            )}
           </Toolbar>
         </>
       ) : null}
