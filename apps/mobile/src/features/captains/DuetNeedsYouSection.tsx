@@ -78,34 +78,27 @@ export function DuetNeedsYouSection(props: {
 }
 
 /**
- * One waiting item. A request opens its thread with that request first; a worker this app can't
- * reach opens read through the Duet host's link, like a Tasks row. A result opens its details.
+ * Opens one waiting item. A request opens its thread with that request first; a worker this app
+ * can't reach opens read through the Duet host's link, like a Tasks row. A result opens its details.
  */
-export function DuetNeedsYouRow(props: {
-  readonly entry: DuetNeedsYouEntry;
-  readonly full: boolean;
-  readonly duet: Captain["name"] | undefined;
-}) {
-  const { entry } = props;
-  const gt = useGT();
-  const tokens = useDuetTokens();
+export function useOpenDuetNeedsYouEntry(
+  entry: DuetNeedsYouEntry | undefined,
+  viaEnvironmentId: DuetNeedsYouEntry["environmentId"],
+  full: boolean,
+) {
   const navigation = useNavigation();
   const selectDetail = useSelectWorkspaceDetail();
   const openFromSheet = useOpenThreadFromSheet();
   const openLinkedRead = useOpenLinkedThreadRead();
   const remote =
-    entry.kind !== "review" && entry.threadRef.environmentId !== entry.environmentId
+    entry !== undefined &&
+    entry.kind !== "review" &&
+    entry.threadRef.environmentId !== entry.environmentId
       ? entry.threadRef
       : null;
-  const target = useAssignmentThreadTargets(entry.environmentId, [remote]);
-  const kindLabel =
-    entry.kind === "approval"
-      ? gt("Approval", { $context: "a request waiting for the user's approval" })
-      : entry.kind === "input"
-        ? gt("Question", { $context: "a question waiting for the user's answer" })
-        : gt("Result to review");
-  const detail = props.duet === undefined ? kindLabel : `${kindLabel} · ${props.duet}`;
-  const open = () => {
+  const target = useAssignmentThreadTargets(entry?.environmentId ?? viaEnvironmentId, [remote]);
+  if (entry === undefined) return undefined;
+  return () => {
     if (entry.kind === "review") {
       navigation.navigate("CaptainTasks", {
         environmentId: String(entry.environmentId),
@@ -116,10 +109,10 @@ export function DuetNeedsYouRow(props: {
     }
     const linked = remote === null ? undefined : target(remote)?.linked;
     if (linked !== undefined) {
-      openLinkedRead(entry.threadRef, linked, entry.title, { replace: props.full });
+      openLinkedRead(entry.threadRef, linked, entry.title, { replace: full });
       return;
     }
-    if (props.full) {
+    if (full) {
       openFromSheet(entry.threadRef.environmentId, entry.threadRef.threadId, entry.requestId);
       return;
     }
@@ -132,6 +125,25 @@ export function DuetNeedsYouRow(props: {
       },
     });
   };
+}
+
+/** One waiting item in the full Needs you list. */
+export function DuetNeedsYouRow(props: {
+  readonly entry: DuetNeedsYouEntry;
+  readonly full: boolean;
+  readonly duet: Captain["name"] | undefined;
+}) {
+  const { entry } = props;
+  const gt = useGT();
+  const tokens = useDuetTokens();
+  const open = useOpenDuetNeedsYouEntry(entry, entry.environmentId, props.full)!;
+  const kindLabel =
+    entry.kind === "approval"
+      ? gt("Approval", { $context: "a request waiting for the user's approval" })
+      : entry.kind === "input"
+        ? gt("Question", { $context: "a question waiting for the user's answer" })
+        : gt("Result to review");
+  const detail = props.duet === undefined ? kindLabel : `${kindLabel} · ${props.duet}`;
   return (
     <Pressable
       accessibilityRole="button"

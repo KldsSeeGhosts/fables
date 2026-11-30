@@ -381,20 +381,6 @@ export function nextCaptainAttentionCursor(
   return next;
 }
 
-/**
- * Machines that can serve Duets right now, apart from what their Duets are doing. A machine
- * that is connecting or offline is unavailable; it never reads as idle.
- */
-export function fleetAvailability(connections: ReadonlyArray<{ readonly phase: string }>): {
-  readonly online: number;
-  readonly total: number;
-} {
-  return {
-    online: connections.filter(({ phase }) => phase === "connected").length,
-    total: connections.length,
-  };
-}
-
 /** A review or integration lost a race with another client; the caller should read it again. */
 export function isStaleAssignmentRevision(error: unknown): boolean {
   if (typeof error !== "object" || error === null) return false;

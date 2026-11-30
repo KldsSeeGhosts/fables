@@ -28,7 +28,6 @@ import {
   captainResultsAwaitingReview,
   laterCaptainNeedsYou,
   nextCaptainAttentionCursor,
-  fleetAvailability,
   captainAssignmentTaskStatus,
   indexCaptainAssignments,
   isStaleAssignmentRevision,
@@ -290,13 +289,6 @@ it("pages omitted requests and reviews once and stops at settled history", () =>
   expect(nextCaptainAttentionCursor(null, cursor)).toEqual(cursor);
   expect(nextCaptainAttentionCursor(cursor, cursor)).toBeNull();
   expect(nextCaptainAttentionCursor(cursor, { ...cursor, id: "task:2", open: false })).toBeNull();
-});
-
-it("reports fleet availability apart from activity, so an offline machine is never idle", () => {
-  expect(
-    fleetAvailability([{ phase: "connected" }, { phase: "connecting" }, { phase: "disconnected" }]),
-  ).toEqual({ online: 1, total: 3 });
-  expect(fleetAvailability([])).toEqual({ online: 0, total: 0 });
 });
 
 it("joins the worker's exact request to the original receipt once across pages and environments", () => {

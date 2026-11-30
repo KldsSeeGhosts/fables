@@ -5,7 +5,6 @@ import {
   captainInboxItems,
   captainResultsAwaitingReview,
   captainThreadActivity,
-  fleetAvailability,
   fleetChorusCaptain,
   fleetChorusStateLabel,
   withoutStoredChoruses,
@@ -29,7 +28,7 @@ import { CaptainOrb } from "./CaptainOrb";
 import { orderCaptainHomeRows } from "./captainHomeOrder";
 import { captainShells, captainShellsByConversation } from "./captainShellIndex";
 import { duetInboxGroups } from "./captainInbox";
-import { DuetHomeSection } from "./DuetHomeSection";
+import { DuetHomeSection, duetWaitingKey, type DuetRowWaiting } from "./DuetHomeSection";
 import {
   useCaptainAssignments,
   useCaptainsDirectory,
@@ -40,12 +39,10 @@ import { useOpenLinkedThreadRead } from "../threads/useOpenLinkedThread";
 import { duetRowTrail } from "./duetHomeRow";
 import { useDuetShell } from "./useDuetShell";
 import { useDuetNavigation } from "./useDuetNavigation";
-import { DuetNeedsYouSection } from "./DuetNeedsYouSection";
 import { duetNeedsYouQueue, shortDuetRoster } from "./duetNavigation";
 import { useEnvironments } from "../../state/environments";
 
-/** Home shows this many waiting items and Duets before the full lists. */
-const NEEDS_YOU_LIMIT = 3;
+/** Home shows this many Duets, plus any that wait on the user, before the full list. */
 const ROSTER_LIMIT = 5;
 
 type CaptainHomeRow = {
@@ -192,22 +189,28 @@ export function CaptainsHomeSection(props: {
   const inbox = withCaptainAssignmentInboxItems(shellInbox, assignments);
   if (isDuet) {
     const queue = duetNavigation
-      ? duetNeedsYouQueue(inbox, captainResultsAwaitingReview(assignments), NEEDS_YOU_LIMIT)
+      ? duetNeedsYouQueue(inbox, captainResultsAwaitingReview(assignments), Infinity)
       : null;
-    const roster = duetNavigation
-      ? shortDuetRoster(rows, ROSTER_LIMIT, props.selectedThreadKey)
-      : null;
-    const machines = fleetAvailability(
-      environments.flatMap(
-        ({ environmentId }) =>
-          presentationById.get(environmentId)?.connection ?? { phase: "unknown" },
+    // Newest first, so each Duet's last entry is its oldest request.
+    const byDuet = new Map<string, DuetRowWaiting>();
+    for (const entry of queue?.entries ?? []) {
+      const key = duetWaitingKey(entry.environmentId, entry.captainId);
+      const current = byDuet.get(key);
+      byDuet.set(key, {
+        oldest: entry.kind === "review" ? current?.oldest : entry,
+        count: (current?.count ?? 0) + 1,
+      });
+    }
+    const chorusKeys = new Set(
+      rows.flatMap(({ environment, captain }) =>
+        captain.kind === "chorus" ? [duetWaitingKey(environment.environmentId, captain.id)] : [],
       ),
     );
-    const duetName = (entry: { environmentId: EnvironmentId; captainId: Captain["id"] }) =>
-      rows.find(
-        ({ environment, captain }) =>
-          environment.environmentId === entry.environmentId && captain.id === entry.captainId,
-      )?.captain.name;
+    const roster = duetNavigation
+      ? shortDuetRoster(rows, ROSTER_LIMIT, props.selectedThreadKey, ({ environment, captain }) =>
+          byDuet.has(duetWaitingKey(environment.environmentId, captain.id)),
+        )
+      : null;
     return (
       <>
         {queue === null ? overview : null}
@@ -215,18 +218,19 @@ export function CaptainsHomeSection(props: {
           viewport={props.viewport}
           visible={visible}
           rows={roster?.rows ?? rows}
-          showInbox={queue === null}
-          needsYou={
-            queue === null ? undefined : (
-              <DuetNeedsYouSection
-                entries={queue.entries}
-                total={queue.total}
-                partial={(assignments?.partial.size ?? 0) > 0}
-                duetName={duetName}
-                settled={environments.every(({ status }) => status === "ready")}
-              />
-            )
-          }
+          {...(queue === null
+            ? {}
+            : {
+                navigation: {
+                  byDuet,
+                  // Chorus has its own badge; the Duets label counts the Duets.
+                  total: [...byDuet].reduce(
+                    (count, [key, waiting]) => count + (chorusKeys.has(key) ? 0 : waiting.count),
+                    0,
+                  ),
+                  partial: (assignments?.partial.size ?? 0) > 0,
+                },
+              })}
           hasCachedDuets={environments.some(
             ({ environmentId, snapshot, captains }) =>
               (props.environmentId === null || props.environmentId === environmentId) &&
@@ -241,14 +245,6 @@ export function CaptainsHomeSection(props: {
         />
         {roster === null ? null : (
           <>
-            {machines.total > 1 || machines.online < machines.total ? (
-              <Text className="px-4 pb-1 text-xs text-foreground-muted">
-                {gt(
-                  "{total, plural, one {{online} of {total} machine online} other {{online} of {total} machines online}}",
-                  machines,
-                )}
-              </Text>
-            ) : null}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={
