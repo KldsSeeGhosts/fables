@@ -1,6 +1,8 @@
 import * as MacPermissions from "./permissions/MacPermissions.ts";
 import { handleStdioError } from "./app/stdioErrors.ts";
 
+performance.mark("t3.startup.launch", { startTime: 0 });
+
 for (const stream of [process.stdout, process.stderr]) {
   stream.on("error", handleStdioError);
 }

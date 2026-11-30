@@ -41,7 +41,14 @@ import { AsyncResult } from "effect/reactivity";
 import * as Schema from "effect/Schema";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { ClockIcon, EllipsisIcon, FoldersIcon, ListTodoIcon, PlusIcon } from "lucide-react";
-import { memo, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import {
+  memo,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from "react";
 import { useNavigate } from "@tanstack/react-router";
 
 import { contextMenuSourceOf, openContextMenuFromKeyboard } from "../../contextMenuSource";
@@ -49,6 +56,7 @@ import { useDuetShell } from "../../hooks/useDuetShell";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { readLocalApi } from "../../localApi";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { hasStartupMark, markStartup } from "../../lib/startupTiming";
 import { cn } from "../../lib/utils";
 import {
   captainActivityKey,
@@ -819,6 +827,18 @@ export function CaptainShelfList({
     ...chorusRowEntries.filter((entry) => entry.archived),
   ];
   const orderedRows = orderedRowEntries.map(({ row }) => row);
+  const listRef = useRef<HTMLLIElement>(null);
+  const hasDuets = isDuet && orderedDuetEntries.length > 0;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records the first visible Duet list after React commits its rows
+  useEffect(() => {
+    if (!hasDuets || hasStartupMark("first-duet-list")) return;
+    const frame = requestAnimationFrame(() => {
+      if (listRef.current?.checkVisibility?.({ visibilityProperty: true })) {
+        markStartup("first-duet-list", { detail: "live" });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [hasDuets]);
   const orderedKeys = orderedDuetEntries.map(({ key }) => key);
   const activeRowEntries = orderedDuetEntries.filter((entry) => !entry.archived);
   const activeCount = activeRowEntries.length;
@@ -922,7 +942,7 @@ export function CaptainShelfList({
     ) : null;
 
   return (
-    <li className="mb-1 list-none">
+    <li ref={listRef} className="mb-1 list-none">
       <div
         data-sidebar-row="shelf:captains"
         className="group/captains-label mt-1 flex h-7 items-center justify-between gap-1 ps-2 pe-1"
