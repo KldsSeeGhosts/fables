@@ -2,6 +2,14 @@
 
 Chorus is the fleet-wide coordinator for your linked machines. Ask it what's happening across your Duets or ask it to route work to the Duet that owns a project. It can start a Solo for a one-off in a project no Duet covers. If that project comes up again, Chorus suggests giving it to a Duet. Keep ongoing project state in the Duet that owns the work.
 
+## Duet navigation
+
+With the KSG Salon theme, the sidebar and the mobile Home screen open on four places: Chorus, **Needs you**, your Duets, and **History and scratch**. Needs you counts each question or approval waiting on you and each Duet result waiting for your review. It also shows how many of your machines are online. That count is separate from what the Duets are doing, so an offline machine never looks like an idle Duet. On mobile, Home lists the newest few items that need you and a short Duet list. **All Duets** opens the rest.
+
+Opening a Duet always goes to its current conversation. A link to an earlier conversation still opens that conversation. Ordinary threads, pins, and drafts stay under History and scratch, and **New scratch thread** starts a thread outside any Duet.
+
+To go back to the full Duets and Threads layout, turn off **Duet navigation** in **Settings → General**. Turning it on or off doesn't change any thread, pin, draft, or link.
+
 ## Choose the Chorus home
 
 One machine owns Chorus. In **Settings → Labs**, select the machine you want to host it and turn on **Chorus home**. Pick an always-on machine that you keep up to date. Fables creates Chorus there automatically and uses the same conversation after restarts. The row shows that setup is in progress while it waits for a model.
