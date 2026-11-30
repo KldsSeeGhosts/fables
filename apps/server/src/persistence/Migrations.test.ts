@@ -108,7 +108,9 @@ describe("runMigrations", () => {
           ('orphan', 'link', 'orphan', 'run', 'thread')
       `;
 
-      assert.deepEqual(yield* runMigrations(), [[136, "CaptainAssignmentResults"]]);
+      assert.deepEqual(yield* runMigrations({ toMigrationInclusive: 136 }), [
+        [136, "CaptainAssignmentResults"],
+      ]);
       assert.deepEqual(
         yield* sql`
           SELECT message_id, source_environment_id, source_thread_id
@@ -123,7 +125,7 @@ describe("runMigrations", () => {
           { message_id: "orphan", source_environment_id: null, source_thread_id: null },
         ],
       );
-      assert.deepEqual(yield* runMigrations(), []);
+      assert.deepEqual(yield* runMigrations({ toMigrationInclusive: 136 }), []);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
@@ -156,6 +158,7 @@ describe("runMigrations", () => {
             [134, "CaptainHandoffs"],
             [135, "FleetProjectOwnership"],
             [136, "CaptainAssignmentResults"],
+            [137, "PeerLinkReachabilityErrors"],
           ],
         );
         const sql = yield* SqlClient.SqlClient;
@@ -171,6 +174,7 @@ describe("runMigrations", () => {
             [134, "CaptainHandoffs"],
             [135, "FleetProjectOwnership"],
             [136, "CaptainAssignmentResults"],
+            [137, "PeerLinkReachabilityErrors"],
           ],
         );
 

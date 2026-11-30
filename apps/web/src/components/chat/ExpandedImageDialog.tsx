@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
 import { flushSync } from "react-dom";
+import { PencilIcon } from "lucide-react";
 import { Button } from "../ui/button";
 
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
@@ -35,6 +36,11 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { ZoomableImage, type ZoomableImageHandle, type ZoomableImageView } from "./ZoomableImage";
 import { readLocalApi } from "../../localApi";
 import { toastManager } from "../ui/toast";
+import {
+  type EditedImage,
+  ImageAnnotationOverlay,
+  type ImageAnnotationStatus,
+} from "./ImageAnnotationOverlay";
 import { composerFloatingLayerProps } from "./composerEventScope";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
@@ -173,6 +179,15 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
   } | null>(null);
   const [view, setView] = useState<ZoomableImageView | null>(null);
   const zoomableImageRef = useRef<ZoomableImageHandle>(null);
+  // Drawing happens in place over the current image, so the preview around it never moves.
+  const [editing, setEditing] = useState(false);
+  const [editStatus, setEditStatus] = useState<ImageAnnotationStatus>({
+    dirty: false,
+    saving: false,
+  });
+  // A saved edit replaces the draft's bytes; show them here without reopening the preview.
+  const [editedImages, setEditedImages] = useState<Readonly<Record<number, EditedImage>>>({});
+  const editButtonRef = useRef<HTMLButtonElement>(null);
   const [returnFocus] = useState(() => {
     const target = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     return { target, focusVisible: target?.matches(":focus-visible") ?? false };
@@ -186,10 +201,32 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
     if (target?.isConnected) target.focus({ preventScroll: true, focusVisible });
   };
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  // Only a press that starts and ends on the empty area closes; a drag across it does not.
+  const emptyAreaPressRef = useRef(false);
   const imageCount = preview.images.length;
   const index =
     imageCount > 0 ? (((preview.index + imageOffset) % imageCount) + imageCount) % imageCount : 0;
-  const item = preview.images[index];
+  const previewItem = preview.images[index];
+  const editedImage = editedImages[index];
+  const item =
+    previewItem && editedImage
+      ? {
+          ...previewItem,
+          src: editedImage.src,
+          name: editedImage.file.name,
+          mimeType: editedImage.file.type,
+          ...(previewItem.edit
+            ? {
+                edit: {
+                  ...previewItem.edit,
+                  file: editedImage.file,
+                  name: editedImage.file.name,
+                  mimeType: editedImage.file.type,
+                },
+              }
+            : {}),
+        }
+      : previewItem;
   const source: MediaActionSource = item?.actionsSource ?? {
     kind: item?.type === "video" ? "video" : "image",
     name: item?.name ?? gt("Media"),
@@ -207,17 +244,34 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
     : source;
   const runByteAction = useMediaByteAction(actionsSource);
 
+  const exitEdit = () => {
+    setEditing(false);
+    setEditStatus({ dirty: false, saving: false });
+    editButtonRef.current?.focus({ preventScroll: true });
+  };
+  const cancelEdit = () => {
+    if (!editStatus.saving) exitEdit();
+  };
+
   const navigateImage = (direction: -1 | 1) => {
+    if (editing) {
+      if (editStatus.dirty || editStatus.saving) return;
+      exitEdit();
+    }
     setImageOffset((current) => current + direction);
   };
   const selectImage = (target: number) => {
+    if (editing) {
+      if (editStatus.dirty || editStatus.saving) return;
+      exitEdit();
+    }
     setImageOffset(target - preview.index);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented || isContextMenuOpen() || event.target instanceof HTMLVideoElement)
       return;
-    if (zoomableImageRef.current?.pan(event.key)) {
+    if (!editing && zoomableImageRef.current?.pan(event.key)) {
       event.preventDefault();
       event.stopPropagation();
       return;
@@ -237,6 +291,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
 
   if (!item) return null;
   const isVideo = item.type === "video";
+  const editTarget = editing && !isVideo ? item.edit : undefined;
   const openOriginalLink =
     item.originalUrl && resolveExternalWebLinkHost(item.originalUrl) !== null ? (
       <OpenMediaLink originalUrl={item.originalUrl} />
@@ -297,6 +352,12 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
           eventDetails.cancel();
           return;
         }
+        // While drawing, Escape cancels the drawing and nothing else closes the preview.
+        if (editing) {
+          eventDetails.cancel();
+          if (eventDetails.reason === "escape-key") cancelEdit();
+          return;
+        }
         close();
       }}
     >
@@ -318,13 +379,23 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
             return;
           event.preventDefault();
           event.stopPropagation();
-          close();
+          if (editing) cancelEdit();
+          else close();
         }}
         onKeyDown={onKeyDown}
         initialFocus={closeButtonRef}
         finalFocus={() => returnFocus.target}
+        onPointerDown={(event) => {
+          emptyAreaPressRef.current = event.target === event.currentTarget;
+        }}
+        // A press released on the image still clicks the popup, their common ancestor.
+        onPointerUp={(event) => {
+          if (event.target !== event.currentTarget) emptyAreaPressRef.current = false;
+        }}
         onClick={(event) => {
-          if (event.target === event.currentTarget) close();
+          if (emptyAreaPressRef.current && event.target === event.currentTarget && !editing)
+            close();
+          emptyAreaPressRef.current = false;
         }}
       >
         <DialogTitle className="sr-only">
@@ -344,9 +415,9 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
                   ref={closeButtonRef}
                   size="icon-sm"
                   variant="secondary"
-                  onClick={close}
+                  onClick={editing ? cancelEdit : close}
                   aria-label={
-                    isVideo ? gt("Back, close video preview") : gt("Back, close image preview")
+                    editing ? gt("Cancel drawing") : isVideo ? gt("Back, close video preview") : gt("Back, close image preview")
                   }
                 />
               }
@@ -418,7 +489,15 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
             {item.onCopySnapshot ? (
               <SnapShotCopyButton onCopy={item.onCopySnapshot} side="bottom" />
             ) : null}
-            {zoomable ? (
+            {item.edit && !isVideo ? (
+              <SharedTooltipTrigger
+                label={gt("Draw on image")}
+                render={<Button type="button" size="icon-sm" variant={editing ? "secondary" : "ghost"} ref={editButtonRef} aria-label={gt("Draw on image")} aria-pressed={editing} disabled={showingAccessibilityDetails || editStatus.saving} onClick={() => editing ? cancelEdit() : setEditing(true)} />}
+              >
+                <PencilIcon aria-hidden />
+              </SharedTooltipTrigger>
+            ) : null}
+            {zoomable && !editing ? (
               <div className="flex h-7 shrink-0 items-center rounded-control surface-well px-0.5 max-sm:hidden">
                 {/* aria-disabled keeps focus in the dialog when a click reaches a zoom limit, so arrow keys still navigate. */}
                 <Button
@@ -507,6 +586,19 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
                     if (item.src !== null) setNaturalSize({ src: item.src, ...size });
                   }}
                   onViewChange={setView}
+                overlay={
+                  editTarget ? (
+                    <ImageAnnotationOverlay
+                      target={editTarget}
+                      onStatusChange={setEditStatus}
+                      onSaved={(edited) => {
+                        setEditedImages((current) => ({ ...current, [index]: edited }));
+                        exitEdit();
+                      }}
+                      onExit={exitEdit}
+                    />
+                  ) : undefined
+                }
                 />
               )}
             </div>

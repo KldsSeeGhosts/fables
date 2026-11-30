@@ -836,7 +836,7 @@ const serveScratchBox = Effect.gen(function* () {
         layerNoTaskFolders,
         IdAllocator.layer,
         CommandReceiptStore.layer.pipe(Layer.provide(layerDatabase)),
-        ProjectionStore.layer.pipe(Layer.provide(layerDatabase)),
+        ProjectionStore.layer.pipe(Layer.provide(Layer.merge(layerDatabase, NodeCrypto.layerDigest))),
         Layer.mock(TerminalManager.TerminalManager)({}),
         Layer.mock(GitWorkflow.GitWorkflowService)({ currentBranch: () => Effect.succeed(null) }),
         Layer.mock(CheckpointStore.CheckpointStore)({

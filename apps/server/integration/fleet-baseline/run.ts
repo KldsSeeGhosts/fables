@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
@@ -788,7 +789,7 @@ const command = Command.make(
 
 if (import.meta.main) {
   Command.run(command, { version: "1" }).pipe(
-    Effect.provide(Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer)),
+    Effect.provide(Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer, NodeCrypto.layerDigest)),
     NodeRuntime.runMain,
   );
 }

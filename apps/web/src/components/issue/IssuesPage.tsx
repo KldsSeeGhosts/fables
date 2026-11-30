@@ -6,6 +6,7 @@ import {
   issueCursorsForHost,
   issueFilterScopes,
   issueTrackerKey,
+  createIssuePageRereader,
   type HeldIssuePage,
 } from "@t3tools/client-runtime/issue-list";
 import { issueTrackerDetailText } from "@t3tools/client-runtime/state/issue-trackers";
@@ -13,6 +14,7 @@ import { issueEntryKey } from "@t3tools/client-runtime/state/issues";
 import type {
   EnvironmentId,
   IssueInvolvement,
+  IssueListCursors,
   IssueListInput,
   IssueListSort,
   IssueListState,
@@ -36,7 +38,7 @@ import {
   UsersIcon,
 } from "lucide-react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
-import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { IssueDetailPanel } from "~/components/issue/IssueDetailPanel";
@@ -70,7 +72,7 @@ import { ISSUE_SAVED_VIEWS } from "./issueSavedViews";
 import { SavedViewsMenu } from "~/components/SavedViewsMenu";
 import { PullRequestCompactFilterMenu } from "../pullRequest/PullRequestCompactFilterMenu";
 import { RightPanelMaximizeControl } from "../chat/PanelLayoutControls";
-import { RightPanelTabs } from "~/components/RightPanelTabs";
+import { RightPanelTabs, type RightPanelTabsHandle } from "~/components/RightPanelTabs";
 import { WorkItemListColumn } from "../workItem/WorkItemListColumn";
 import { WorkItemWindowedList, type WorkItemListItem } from "../workItem/WorkItemWindowedList";
 import { Button } from "~/components/ui/button";
@@ -81,7 +83,7 @@ import { isElectron } from "~/env";
 import { useLiveRefresh } from "~/hooks/useLiveRefresh";
 import { PREVIEW_PANEL_SPLIT_MIN_ROW_WIDTH } from "~/hooks/usePreviewPanelInlineSize";
 import { useStableCallback } from "~/hooks/useStableCallback";
-import { resolveShortcutCommand } from "~/keybindings";
+import { resolveShortcutCommand, shortcutLabelForCommand } from "~/keybindings";
 import { useLayoutPane, useLayoutPaneFocusedRef } from "~/layout/layoutPaneContext";
 import { useLayoutPageLocation } from "~/layout/pageNavigation";
 import { isModalDialogOpen } from "~/lib/modalDialog";
@@ -253,37 +255,38 @@ export function IssuesPage() {
   );
 
   const [pages, setPages] = useState<ReadonlyMap<EnvironmentId, HeldIssuePage>>(new Map());
-  const held = holdIssuePages(list.answers, pages);
+  const held = holdIssuePages(list.answers, pages, JSON.stringify(targets));
   const loadPage = useAtomCommand(issueEnvironment.listPage, { reportFailure: false });
+  const readPage = async (environmentId: EnvironmentId, cursors: IssueListCursors) => {
+    const input = targets.find((target) => target.environmentId === environmentId)?.input;
+    if (!input) return { failure: m(msg("The next page failed.")) };
+    const result = await loadPage({ environmentId, input: { ...input, cursors } });
+    if (result._tag !== "Failure") return result.value;
+    const failure = squashAtomCommandFailure(result);
+    return {
+      failure: failure instanceof Error ? failure.message : m(msg("The next page failed.")),
+    };
+  };
+  const [rereadPages] = useState(createIssuePageRereader);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A refreshed first page reads the pages "Load more" had reached again from the server, so they show what changed.
+  useEffect(() => {
+    rereadPages(held, readPage, (environmentId, next) =>
+      setPages((current) => new Map(current).set(environmentId, next)),
+    );
+  });
   const [loadingMore, setLoadingMore] = useState<string | null>(null);
   // One tracker group's button carries on that tracker's scopes only.
   const loadMore = async (environmentId: EnvironmentId, host: string) => {
     const page = held.get(environmentId);
     const cursors = page ? issueCursorsForHost(page.nextCursors, host) : {};
-    if (!page || Object.keys(cursors).length === 0 || loadingMore !== null) return;
+    if (!page || page.rereading || Object.keys(cursors).length === 0 || loadingMore !== null)
+      return;
     setLoadingMore(`${environmentId} ${host}`);
-    const input = targets.find((target) => target.environmentId === environmentId)?.input;
-    if (!input) return;
-    const result = await loadPage({ environmentId, input: { ...input, cursors } });
+    const result = await readPage(environmentId, cursors);
     setLoadingMore(null);
-    const failure = result._tag === "Failure" ? squashAtomCommandFailure(result) : null;
-    setPages((current) => {
-      const next = new Map(current);
-      next.set(
-        environmentId,
-        continueIssuePage(
-          page,
-          result._tag === "Failure"
-            ? {
-                failure:
-                  failure instanceof Error ? failure.message : m(msg("The next page failed.")),
-              }
-            : result.value,
-          cursors,
-        ),
-      );
-      return next;
-    });
+    setPages((current) =>
+      new Map(current).set(environmentId, continueIssuePage(page, result, cursors)),
+    );
   };
 
   // Rows grouped per tracker account, so a tracker that cannot be read says so where its rows
@@ -498,9 +501,12 @@ export function IssuesPage() {
     if (rightPanelState.isOpen) setMaximized((value) => !value);
   };
 
-  const closeSurface = (surface: RightPanelSurface) => {
+  const closeSurfaces = (surfaces: readonly RightPanelSurface[]) => {
     if (rightPanelRef === null) return;
-    useRightPanelStore.getState().closeSurface(rightPanelRef, surface.id);
+    useRightPanelStore.getState().closeSurfaces(
+      rightPanelRef,
+      surfaces.map((surface) => surface.id),
+    );
     selectSurfaceInUrl(
       selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, rightPanelRef),
     );
@@ -517,11 +523,12 @@ export function IssuesPage() {
     selectSurfaceInUrl(panelSurface);
   };
 
+  const rightPanelTabsRef = useRef<RightPanelTabsHandle>(null);
   const closeActiveSurfaceFromShortcut = useEffectEvent((event: KeyboardEvent) => {
     if (activeSurface === null) return;
     event.preventDefault();
     event.stopPropagation();
-    if (!event.repeat) closeSurface(activeSurface);
+    if (!event.repeat && !rightPanelTabsRef.current?.closeSelectedTabs()) closeSurfaces([activeSurface]);
   });
   const toggleRightPanelFromShortcut = useEffectEvent((event: KeyboardEvent) => {
     if (panelSurface === null) return;
@@ -810,6 +817,7 @@ export function IssuesPage() {
       >
         <RightPanelMaximizeControl
           maximized={rightPanelMaximized}
+          shortcutLabel={shortcutLabelForCommand(keybindings, "rightPanel.toggleMaximized")}
           onToggle={toggleRightPanelMaximized}
         />
       </div>
@@ -917,6 +925,7 @@ export function IssuesPage() {
 
         {splitPanes ? (
           <RightPanelTabs
+            ref={rightPanelTabsRef}
             mode="inline"
             pane
             open={rightPanelState.isOpen}
@@ -938,7 +947,8 @@ export function IssuesPage() {
               useRightPanelStore.getState().activateSurface(rightPanelRef, surface.id);
               selectSurfaceInUrl(surface);
             }}
-            onCloseSurface={closeSurface}
+            onCloseSurface={(surface) => closeSurfaces([surface])}
+            onCloseSelectedSurfaces={closeSurfaces}
             onCloseOtherSurfaces={(surface) => {
               useRightPanelStore.getState().closeOtherSurfaces(rightPanelRef, surface.id);
               selectSurfaceInUrl(surface);
@@ -956,8 +966,8 @@ export function IssuesPage() {
               useRightPanelStore.getState().closeAllSurfaces(rightPanelRef);
               selectSurfaceInUrl(null);
             }}
-            onMoveSurface={(surfaceId, toIndex) =>
-              useRightPanelStore.getState().moveSurface(rightPanelRef, surfaceId, toIndex)
+            onMoveSurfaces={(surfaceIds, targetId) =>
+              useRightPanelStore.getState().moveSurfaces(rightPanelRef, surfaceIds, targetId)
             }
             onCopyFilePath={() => undefined}
             onAddBrowser={() => undefined}

@@ -25,6 +25,7 @@ import { useClientSettings } from "~/hooks/useSettings";
 import { seedDraftModelSelection } from "~/lib/seedDraftModelSelection";
 import {
   deriveLogicalProjectKeyFromSettings,
+  groupIconFallbacks,
   pickableProjectGroups,
   selectProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
@@ -189,7 +190,7 @@ export function ProjectPickerRows({
       <DraftProjectRow
         key={group.projectKey}
         selected={group.projectKey === selectedProjectKey}
-        icon={<ProjectFavicon project={targetProject} className="size-4 shrink-0" />}
+        icon={<ProjectFavicon project={targetProject} fallbackProjects={groupIconFallbacks(group.memberProjects, targetProject)} className="size-4 shrink-0" />}
         label={targetProject.title}
         badge={
           model.showProjectEnvironments ? (

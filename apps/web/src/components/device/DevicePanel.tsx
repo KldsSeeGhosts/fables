@@ -537,11 +537,9 @@ export function DevicePanel(props: {
                       <LabeledSection
                         key={group.platform}
                         label={
-                          group.platform === "ios"
-                            ? gt("iOS Simulators")
-                            : group.devices.some((device) => device.physical)
-                              ? gt("Android Devices")
-                              : gt("Android Emulators")
+                          group.devices.some((device) => device.physical)
+                            ? group.platform === "ios" ? gt("iOS Devices") : gt("Android Devices")
+                            : group.platform === "ios" ? gt("iOS Simulators") : gt("Android Emulators")
                         }
                       >
                         <DiscoveryList>
@@ -549,6 +547,7 @@ export function DevicePanel(props: {
                             <DeviceRow
                               key={deviceKey(device)}
                               device={device}
+                              hostLabel={state.hosts.find((host) => host.id === device.hostId)?.label}
                               simlock={selectedHost?.kind === "simlock"}
                               pending={pendingDeviceKey === deviceKey(device) || isStopping(device)}
                               disabled={pendingDeviceKey !== null || isStopping(device)}
@@ -630,6 +629,7 @@ export function DevicePanel(props: {
  */
 function DeviceRow(props: {
   readonly device: DeviceSummary;
+  readonly hostLabel: string | undefined;
   readonly simlock: boolean;
   readonly pending: boolean;
   readonly disabled: boolean;
@@ -660,7 +660,7 @@ function DeviceRow(props: {
           </span>
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="truncate text-label text-foreground">{device.name}</span>
-            <span className="truncate text-caption text-dim-foreground">{device.version}</span>
+            <span className="truncate text-caption text-dim-foreground">{[props.hostLabel, device.version].filter(Boolean).join(" · ")}</span>
           </span>
         </span>
       </Button>

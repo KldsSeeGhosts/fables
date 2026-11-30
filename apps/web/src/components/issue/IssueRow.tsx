@@ -54,7 +54,7 @@ function IssueRowImpl({
       className={cn(
         "flex items-center rounded-lg",
         PAGE_ROW_SKIP_CLASS,
-        selected ? "bg-selection-subtle" : PAGE_ROW_HOVER_CLASS,
+        selected ? "bg-selection-subtle [overflow-anchor:none]" : PAGE_ROW_HOVER_CLASS,
       )}
     >
       <button

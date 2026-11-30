@@ -579,7 +579,11 @@ export function ReviewThreadCard({
             count: commentCount,
           })}
         </InlineButton>
-        {thread.isOutdated ? <span>outdated</span> : null}
+        {thread.isOutdated ? (
+          <span>
+            <T context="review thread state">Outdated</T>
+          </span>
+        ) : null}
         {onFix ? (
           <Button
             size="compact"

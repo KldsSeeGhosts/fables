@@ -1,6 +1,6 @@
 import { Dialog as CommandDialogPrimitive } from "@base-ui/react/dialog";
 import { SearchIcon } from "lucide-react";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import type * as React from "react";
 import { cn } from "~/lib/utils";
 import { useNativeTitlebarHeight } from "~/lib/windowControlsOverlay";
@@ -18,6 +18,7 @@ import {
 import { COMMAND_DIALOG_POPUP_CLASS, DIALOG_BACKDROP_CLASS } from "~/components/ui/dialog-styles";
 import { Button } from "~/components/ui/button";
 import { Kbd, KbdGroup } from "~/components/ui/kbd";
+import { closeOpenPopups } from "~/components/ui/open-popups";
 
 const CommandDialog = CommandDialogPrimitive.Root;
 
@@ -58,7 +59,7 @@ function CommandDialogViewport({
         "pointer-events-none fixed inset-0 z-[80] flex flex-col items-center px-4 [-webkit-app-region:no-drag] pt-[max(--spacing(4),4vh,calc(var(--command-titlebar-height)+--spacing(2)))] pb-[max(--spacing(4),4vh)]",
         size === "content"
           ? "sm:pt-[max(--spacing(22),calc(var(--command-titlebar-height)+--spacing(2)))] sm:pb-22"
-          : "sm:pt-[max(--spacing(24),calc(var(--command-titlebar-height)+--spacing(2)))] sm:pb-24",
+          : "sm:pt-[max(min(25vh,calc(90vh-26.25rem)),10vh,calc(var(--command-titlebar-height)+--spacing(2)))] sm:pb-[10vh]",
         className,
       )}
       data-slot="command-dialog-viewport"
@@ -66,6 +67,13 @@ function CommandDialogViewport({
       {...props}
     />
   );
+}
+
+// Rendered inside the portal, so it mounts each time the palette opens.
+function CloseOpenPopups(): null {
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- popups opened before the palette would stay drawn above it
+  useEffect(closeOpenPopups, []);
+  return null;
 }
 
 function CommandDialogPopup({
@@ -83,6 +91,7 @@ function CommandDialogPopup({
   const popupRef = useRef<HTMLDivElement>(null);
   return (
     <CommandDialogPortal>
+      <CloseOpenPopups />
       <CommandDialogBackdrop onPointerDown={onBackdropPointerDown} />
       <CommandDialogViewport size={size}>
         <CommandDialogPrimitive.Popup
