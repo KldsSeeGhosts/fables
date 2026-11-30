@@ -23,7 +23,7 @@ import {
 } from "react";
 import { isTrailingDoubleClick } from "../Sidebar.logic";
 import { CaptainAvatar, type CaptainAvatarState } from "../captains/CaptainAvatar";
-import { duetTurnFailed } from "./duetStatus.logic";
+import { duetTurnFailed, resolveDuetOrbState } from "./duetStatus.logic";
 import { CaptainHeaderActions } from "../captains/CaptainHeaderActions";
 import { useCaptain } from "../captains/useCaptain";
 import { Badge } from "../ui/badge";
@@ -36,6 +36,7 @@ import { primaryServerKeybindingsAtom } from "../../state/server";
 import { beginLayoutContentDrag, beginLayoutTabDrag } from "../../layout/layoutDrag";
 import { THREAD_TERMINAL_SURFACE_ID } from "../../layout/layoutModel";
 import { threadEnvironment } from "../../state/threads";
+import { useEnvironment } from "../../state/environments";
 import { canShareWithGuestAtom } from "./guestShareAvailability";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
@@ -151,19 +152,24 @@ export const ChatHeader = memo(function ChatHeader({
   const activeThreadRef = scopeThreadRef(activeThreadEnvironmentId, activeThreadId);
   const captain = useCaptain(isServerThread ? activeThreadRef : null);
   const activeThreadShell = useQuietThreadShell(activeThreadRef);
+  const captainEnvironment = useEnvironment(
+    captain === null || duet ? null : activeThreadEnvironmentId,
+  );
   const captainAvatarState: CaptainAvatarState = captain?.archivedAt
     ? "archived"
-    : activeThreadShell?.hasPendingApprovals ||
-        activeThreadShell?.hasPendingUserInput ||
-        activeThreadShell?.pendingSubagentRequest != null
-      ? "waiting"
-      : activeThreadShell !== null &&
-          (threadRuntimeIsActive(activeThreadShell.runtime) ||
-            activeThreadShell.pendingBackgroundTasks.length > 0)
-        ? "working"
-        : duetTurnFailed(activeThreadShell?.latestRun)
-          ? "failed"
-          : "idle";
+    : resolveDuetOrbState({
+        connected:
+          captainEnvironment === null || captainEnvironment.connection.phase === "connected",
+        attention: Number(
+          activeThreadShell?.hasPendingApprovals ||
+            activeThreadShell?.hasPendingUserInput ||
+            activeThreadShell?.pendingSubagentRequest != null,
+        ),
+        runtimeActive: threadRuntimeIsActive(activeThreadShell?.runtime),
+        backgroundTasks: activeThreadShell?.pendingBackgroundTasks.length ?? 0,
+        activeChildren: 0,
+        failed: duetTurnFailed(activeThreadShell?.latestRun),
+      });
   const displayTitle = captain?.name ?? activeThreadTitle;
   const canOperateThread = useEnvironmentScope(
     activeThreadEnvironmentId,

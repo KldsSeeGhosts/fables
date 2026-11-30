@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { LegendList } from "@legendapp/list/react-native";
 import { StackActions, useIsFocused, useNavigation } from "@react-navigation/native";
 import {
@@ -21,6 +22,7 @@ import { useUnadjustedBottomInset } from "../../components/ui/useBarInset";
 import { useNowMinuteMs } from "../../lib/clock";
 import { relativeTime } from "../../lib/time";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
+import { connectedEnvironmentIdsAtom } from "../../state/presentation";
 import { ThreadStatusPill, threadStatusPillLabel } from "../threads/thread-list-v2-items";
 import { useOpenLinkedThreadRead } from "../threads/useOpenLinkedThread";
 import { useCaptainCreateDestinations } from "./CaptainCreateSheet";
@@ -35,7 +37,7 @@ import {
 } from "./CaptainOverviewTasks";
 import { CaptainEnvironmentNotices } from "./captainSheetSupport";
 import { DuetCreature } from "./DuetCreature";
-import { duetRowTrail } from "./duetHomeRow";
+import { duetCreatureState, duetRowTrail } from "./duetHomeRow";
 import {
   useCaptainAssignments,
   useCaptainsDirectory,
@@ -60,6 +62,9 @@ function DuetRow(props: {
   const m = useMessages();
   const { row, nowMs } = props;
   const { captain, activity, fleetState, environment } = row;
+  const connected = useAtomValue(connectedEnvironmentIdsAtom, (ids) =>
+    ids.includes(environment.environmentId),
+  );
   const trail = duetRowTrail({
     captain,
     activity: { ...activity, attention: activity.attention + props.remoteAttention },
@@ -78,6 +83,11 @@ function DuetRow(props: {
     .filter(Boolean)
     .join(" · ");
   const disabled = fleetState !== undefined && fleetState !== "ready";
+  const creatureState = duetCreatureState({
+    offline: fleetState === undefined ? !connected : disabled,
+    kind: trail.kind,
+    latestRun: activity.primary?.latestRun,
+  });
   return (
     <Pressable
       accessibilityRole="button"
@@ -97,7 +107,7 @@ function DuetRow(props: {
       {fleetState === undefined ? null : (
         <View className="absolute bottom-3 left-0 top-3 w-0.5 rounded-full bg-warning-foreground" />
       )}
-      <DuetCreature captain={captain} size={35} />
+      <DuetCreature captain={captain} size={35} state={creatureState} visible={false} />
       <View className="min-w-0 flex-1 gap-0.5">
         <View className="flex-row flex-wrap items-center gap-x-2 gap-y-0.5">
           <Text

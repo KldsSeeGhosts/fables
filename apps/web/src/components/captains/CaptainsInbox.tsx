@@ -28,6 +28,7 @@ import { Fragment, useState, type ReactNode } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useTimeOfDayGreeting } from "../chat/ChatHero";
+import { duetTurnFailed, resolveDuetOrbState } from "../chat/duetStatus.logic";
 import { SIDEBAR_STATUSES, SidebarStatusLabel } from "../sidebar/SidebarThreadRow";
 import { Button, ContentButton } from "../ui/button";
 import { Text } from "../ui/text";
@@ -46,6 +47,7 @@ import {
 } from "./CaptainsOverviewTasks";
 import { MorningBriefs } from "./MorningBriefs";
 import { useLinkedThreadOpener } from "../../state/linkedThreadView";
+import { useEnvironment } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 
@@ -257,6 +259,7 @@ function DuetOverviewCard({
 }) {
   const gt = useGT();
   const message = useMessages();
+  const environment = useEnvironment(environmentId);
   const remoteCounts = useOverviewRemoteTaskCounts(
     assignments === null && includeRemoteCounts
       ? scopeThreadRef(environmentId, captain.primaryThreadId)
@@ -293,12 +296,14 @@ function DuetOverviewCard({
           : rowStatus === "failed"
             ? null
             : gt("No active work"));
-  const state =
-    attention > 0 || waitingCount > 0
-      ? "waiting"
-      : working || runningCount > 0
-        ? "working"
-        : "idle";
+  const state = resolveDuetOrbState({
+    connected: environment === null || environment.connection.phase === "connected",
+    attention: attention + waitingCount,
+    runtimeActive: working,
+    backgroundTasks: 0,
+    activeChildren: runningCount,
+    failed: duetTurnFailed(primary?.latestRun),
+  });
   return (
     <li className="min-w-0">
       <ContentButton

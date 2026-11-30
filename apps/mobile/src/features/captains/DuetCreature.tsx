@@ -929,7 +929,10 @@ function CreatureReaction(props: {
     reaction.set("glance");
     progress.set(0);
     progress.set(withTiming(1, { duration: 520, reduceMotion: ReduceMotion.Never }));
-    return () => cancelAnimation(progress);
+    return () => {
+      cancelAnimation(progress);
+      progress.set(1);
+    };
   }, [glance, progress, reaction]);
   const style = useAnimatedStyle(() => {
     const phase = progress.get();

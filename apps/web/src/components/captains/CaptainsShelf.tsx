@@ -750,7 +750,7 @@ function CaptainShelfRow({
   const rowStatus = fleetState === "ready" ? status : (reachability ?? status);
   const avatarState = archived
     ? "archived"
-    : activityUnknown && fleetState === undefined
+    : (fleetState === undefined ? activityUnknown : fleetState !== "ready")
       ? "offline"
       : attention > 0
         ? "waiting"
@@ -1652,7 +1652,7 @@ export const CaptainsShelf = memo(function CaptainsShelf({
         attention: 0,
         working: false,
         activityKey: captainActivityKey({ environmentId, captain }),
-        activityUnknown: duetNavigation && connection.phase !== "connected",
+        activityUnknown: connection.phase !== "connected",
         remoteAttention:
           remoteAttention.get(captainAssignmentAttentionKey(environmentId, captain.id)) ?? 0,
       })),
