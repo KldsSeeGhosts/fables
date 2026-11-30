@@ -1,4 +1,4 @@
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { CaptainId, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useIsFocused, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { msg, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
@@ -67,6 +67,7 @@ export type CaptainTasksParams = {
   readonly captainId?: string;
   /** The conversation the sheet opened from, whose linked Scratch work it lists. */
   readonly conversationThreadId?: string;
+  readonly assignmentCardKey?: string;
 };
 
 const RANGES = [
@@ -225,7 +226,65 @@ function DuetSectionHeading(props: { readonly children: string }) {
 }
 
 /** Delegated tasks, grouped by Captain, or one Captain's when opened from its conversation. */
-export function CaptainTasksSheet({ route }: StaticScreenProps<CaptainTasksParams>) {
+export function CaptainTasksSheet(props: StaticScreenProps<CaptainTasksParams>) {
+  const { environmentId, captainId, assignmentCardKey } = props.route.params ?? {};
+  if (environmentId !== undefined && captainId !== undefined && assignmentCardKey !== undefined) {
+    return (
+      <CaptainResultSheet
+        environmentId={environmentId}
+        captainId={captainId}
+        cardKey={assignmentCardKey}
+      />
+    );
+  }
+  return <CaptainTasksList {...props} />;
+}
+
+function CaptainResultSheet({
+  environmentId,
+  captainId,
+  cardKey,
+}: {
+  environmentId: string;
+  captainId: string;
+  cardKey: string;
+}) {
+  const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
+  const gt = useGT();
+  const assignments = useCaptainAssignments();
+  const assignment = assignments?.byEnvironment
+    .get(EnvironmentId.make(environmentId))
+    ?.get(CaptainId.make(captainId))
+    ?.find((card) => card.cardKey === cardKey);
+  return (
+    <View collapsable={false} className="flex-1 bg-sheet">
+      <SheetHeader
+        title={assignment?.title ?? gt("Result to review")}
+        onClose={() => navigation.goBack()}
+      />
+      <ScreenContent>
+        <ScrollView
+          nestedScrollEnabled
+          className="flex-1"
+          contentInsetAdjustmentBehavior="automatic"
+          contentContainerClassName="pt-2"
+          contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
+        >
+          {assignment?.threadId != null && assignment.runId !== null ? (
+            <CaptainAssignmentDetails assignment={assignment} inset={16} initiallyOpen />
+          ) : (
+            <Text className="px-4 text-sm text-foreground-muted">
+              {gt("This result is unavailable.")}
+            </Text>
+          )}
+        </ScrollView>
+      </ScreenContent>
+    </View>
+  );
+}
+
+function CaptainTasksList({ route }: StaticScreenProps<CaptainTasksParams>) {
   const navigation = useNavigation();
   const visible = useIsFocused();
   const insets = useSafeAreaInsets();

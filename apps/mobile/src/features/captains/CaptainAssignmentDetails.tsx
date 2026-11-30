@@ -303,9 +303,10 @@ function ExecutionDetails(props: {
 export function CaptainAssignmentDetails(props: {
   readonly assignment: CaptainAssignmentCard;
   readonly inset: number;
+  readonly initiallyOpen?: boolean;
 }) {
   const gt = useGT();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(props.initiallyOpen ?? false);
   const { threadId, runId } = props.assignment;
   if (threadId === null || runId === null) return null;
   return (

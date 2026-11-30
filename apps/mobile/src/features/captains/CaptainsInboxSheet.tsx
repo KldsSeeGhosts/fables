@@ -1,4 +1,9 @@
-import { captainInboxItems, type CaptainInboxItem } from "@t3tools/client-runtime/state/captains";
+import {
+  captainInboxItems,
+  captainResultsAwaitingReview,
+  withCaptainAssignmentInboxItems,
+  type CaptainInboxItem,
+} from "@t3tools/client-runtime/state/captains";
 import { useNavigation } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
 import { Pressable, ScrollView, View } from "react-native";
@@ -16,7 +21,10 @@ import { DuetCreature } from "./DuetCreature";
 import { useDuetShell } from "./useDuetShell";
 import { useDuetTokens } from "./useDuetTokens";
 import { CaptainEnvironmentNotices, useOpenThreadFromSheet } from "./captainSheetSupport";
-import { useCaptainsDirectory } from "./useCaptainsDirectory";
+import { DuetNeedsYouSection } from "./DuetNeedsYouSection";
+import { duetNeedsYouQueue } from "./duetNavigation";
+import { useDuetNavigation } from "./useDuetNavigation";
+import { useCaptainAssignments, useCaptainsDirectory } from "./useCaptainsDirectory";
 
 const KIND_ICON = {
   approval: "exclamationmark.shield",
@@ -26,6 +34,54 @@ const KIND_ICON = {
 
 /** Approvals and questions waiting on you from every Captain and its crew; each opens its thread. */
 export function CaptainsInboxSheet() {
+  const duetNavigation = useDuetNavigation();
+  return duetNavigation ? <NeedsYouSheet /> : <LegacyCaptainsInboxSheet />;
+}
+
+function NeedsYouSheet() {
+  const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
+  const gt = useGT();
+  const { environments, shells } = useCaptainsDirectory();
+  const assignments = useCaptainAssignments();
+  const requests = withCaptainAssignmentInboxItems(
+    captainInboxItems(environments, shells),
+    assignments,
+  );
+  const queue = duetNeedsYouQueue(requests, captainResultsAwaitingReview(assignments), Infinity);
+  return (
+    <View collapsable={false} className="flex-1 bg-sheet">
+      <SheetHeader
+        title={gt("Needs you", { $context: "Home section of requests and results waiting" })}
+        onClose={() => navigation.goBack()}
+      />
+      <ScreenContent>
+        <ScrollView
+          nestedScrollEnabled
+          className="flex-1"
+          contentInsetAdjustmentBehavior="automatic"
+          contentContainerClassName="pt-2"
+          contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
+        >
+          <CaptainEnvironmentNotices environments={environments} />
+          <DuetNeedsYouSection
+            full
+            settled={environments.every(({ status }) => status === "ready")}
+            entries={queue.entries}
+            total={queue.total}
+            duetName={(entry) =>
+              environments
+                .find(({ environmentId }) => environmentId === entry.environmentId)
+                ?.captains.find(({ id }) => id === entry.captainId)?.name
+            }
+          />
+        </ScrollView>
+      </ScreenContent>
+    </View>
+  );
+}
+
+function LegacyCaptainsInboxSheet() {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const gt = useGT();

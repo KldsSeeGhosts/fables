@@ -23,6 +23,7 @@ import {
   captainAssignmentAttentionKey,
   captainConversationKeys,
   captainResultsAwaitingReview,
+  type CaptainAssignmentIndex,
   fleetAvailability,
   fleetChorusCaptain,
   fleetChorusStateLabel,
@@ -273,7 +274,7 @@ function DuetChannelRow({
         workingStartedAt={null}
       />
     </span>
-  ) : !archived && activityUnknown && fleetState === "ready" ? (
+  ) : !archived && activityUnknown && (fleetState === undefined || fleetState === "ready") ? (
     <span className="text-meta text-placeholder">{status}</span>
   ) : !archived && lastActiveAt !== undefined ? (
     <span className="text-meta text-placeholder tabular-nums">
@@ -317,7 +318,15 @@ function DuetChannelRow({
           <CaptainAvatar
             avatar={captain.avatar}
             size="sidebar"
-            state={archived ? "archived" : waiting ? "waiting" : busy ? "working" : "idle"}
+            state={
+              archived || (activityUnknown && fleetState === undefined)
+                ? "archived"
+                : waiting
+                  ? "waiting"
+                  : busy
+                    ? "working"
+                    : "idle"
+            }
           />
           <span className="grid min-w-0 flex-1 content-center gap-0.5">
             <span className="flex h-[18px] min-w-0 items-center gap-2">
@@ -766,26 +775,27 @@ function CaptainShelfAttention({
 
 interface DuetNavigation {
   /** Recorded results that wait on the user's review. */
+  readonly assignments: CaptainAssignmentIndex | null;
   readonly reviews: number;
   readonly fleet: { readonly online: number; readonly total: number };
 }
 
 /** Needs you: every pending request on a Duet's work plus each result awaiting review. */
 function DuetNeedsYouRow({
-  keys,
-  requests: knownRequests,
+  environments,
+  assignments,
   reviews,
   active,
   onOpen,
 }: {
-  keys: string;
-  requests: number;
+  environments: Parameters<typeof useCaptainShelfRequests>[0];
+  assignments: CaptainAssignmentIndex | null;
   reviews: number;
   active: boolean;
   onOpen: (() => void) | undefined;
 }) {
   const gt = useGT();
-  const requests = knownRequests + useCaptainShelfRequests(keys);
+  const requests = useCaptainShelfRequests(environments, assignments);
   const count = requests + reviews;
   return (
     <div data-sidebar-row="shelf:needs-you" className="mt-1">
@@ -970,17 +980,6 @@ export function CaptainShelfList({
       )}
     </>
   );
-  // Requests the live activity atoms cannot see: rows without a live key and remote assignments.
-  const knownRequests = rows.reduce(
-    (count, row) =>
-      row.captain.archivedAt !== null
-        ? count
-        : count +
-          (row.remoteAttention ?? 0) +
-          (row.activityKey === undefined || row.activityUnknown ? row.attention : 0),
-    0,
-  );
-
   const renderRow = ({
     captain,
     environmentId,
@@ -1045,8 +1044,10 @@ export function CaptainShelfList({
     <>
       {leadRows.length > 0 ? <ul className="space-y-px">{leadRows.map(renderRow)}</ul> : null}
       <DuetNeedsYouRow
-        keys={attentionKeys}
-        requests={knownRequests}
+        environments={rows
+          .filter(({ activityUnknown }) => !activityUnknown)
+          .map(({ environmentId, captain }) => ({ environmentId, captains: [captain] }))}
+        assignments={navigation.assignments}
         reviews={navigation.reviews}
         active={overviewActive}
         onOpen={onOpenOverview}
@@ -1169,7 +1170,7 @@ export const CaptainsShelf = memo(function CaptainsShelf({
     ),
   }));
   const storedRows = supporting
-    .flatMap(({ environmentId, label, serverConfig }, index) =>
+    .flatMap(({ environmentId, label, serverConfig, connection }, index) =>
       environments[index]!.captains.map((captain) => ({
         environmentId,
         ...(supporting.length > 1 ? { label } : {}),
@@ -1178,6 +1179,7 @@ export const CaptainsShelf = memo(function CaptainsShelf({
         attention: 0,
         working: false,
         activityKey: captainActivityKey({ environmentId, captain }),
+        activityUnknown: duetNavigation && connection.phase !== "connected",
         remoteAttention:
           remoteAttention.get(captainAssignmentAttentionKey(environmentId, captain.id)) ?? 0,
       })),
@@ -1237,6 +1239,7 @@ export const CaptainsShelf = memo(function CaptainsShelf({
         navigation={
           duetNavigation
             ? {
+                assignments,
                 reviews: captainResultsAwaitingReview(assignments).length,
                 fleet: fleetAvailability(supporting.map(({ connection }) => connection)),
               }

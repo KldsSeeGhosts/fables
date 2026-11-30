@@ -2,11 +2,14 @@ import { environmentPresentations } from "./presentation";
 import { useAtomValue } from "@effect/atom-react";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import {
+  captainInboxItems,
   captainShells,
   captainShellsByConversation,
   captainThreadActivity,
   duetRowStatus,
   isCaptainRelatedThread,
+  withCaptainAssignmentInboxItems,
+  type CaptainAssignmentIndex,
   type DuetRowStatus,
 } from "@t3tools/client-runtime/state/captains";
 import {
@@ -229,16 +232,17 @@ export function useCaptainShelfAttention(keys: string, waitingKeys = ""): number
   return useAtomValue(shelfAttentionAtom(`${keys}\u0001${waitingKeys}`));
 }
 
-const shelfRequestsAtom = Atom.family((keys: string) => {
-  const targets = (keys === "" ? [] : keys.split("\n")).map((target) =>
-    captainActivityAtom(target),
-  );
-  return Atom.make((get) =>
-    targets.reduce((count, atom) => count + (get(atom)?.attention ?? 0), 0),
-  ).pipe(Atom.withLabel("web-captain-shelf-requests"));
-});
+const requestShellsAtom = Atom.map(captainShellsAtom, (shells) =>
+  shells.filter((shell) => shell.hasPendingApprovals || shell.hasPendingUserInput),
+).pipe(Atom.withEquality(sameActivityShells));
 
-/** Pending requests across these Duets, read from the same bounded activity atoms as their rows. */
-export function useCaptainShelfRequests(keys: string): number {
-  return useAtomValue(shelfRequestsAtom(keys));
+export function useCaptainShelfRequests(
+  environments: Parameters<typeof captainInboxItems>[0],
+  assignments: CaptainAssignmentIndex | null,
+): number {
+  const shells = useAtomValue(requestShellsAtom);
+  const items = captainInboxItems(environments, shells).filter(
+    ({ kind }) => kind !== "subagent-request",
+  );
+  return withCaptainAssignmentInboxItems(items, assignments).length;
 }

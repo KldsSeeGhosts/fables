@@ -54,6 +54,7 @@ type CaptainHomeRow = {
   readonly own: ReadonlyArray<EnvironmentThreadShell>;
   readonly activity: ReturnType<typeof captainThreadActivity>;
   readonly fleetState?: FleetChorusState | undefined;
+  readonly activityUnknown?: boolean;
 };
 
 /** Captains above the thread list: who is working, who waits on you, and the way to each. */
@@ -98,6 +99,9 @@ export function CaptainsHomeSection(props: {
         return {
           environment,
           captain,
+          activityUnknown:
+            duetNavigation &&
+            presentationById.get(environment.environmentId)?.connection.phase !== "connected",
           own,
           activity: { ...activity, attention: activity.attention + remote },
         };
@@ -180,7 +184,7 @@ export function CaptainsHomeSection(props: {
       <SymbolView name="chevron.right" size={12} tintColorClassName="accent-icon-muted" />
     </Pressable>
   );
-  if (rows.length === 0) return overview;
+  if (rows.length === 0 && !duetNavigation) return overview;
   const shellInbox = captainInboxItems(
     environments,
     rows.flatMap(({ own }) => own),
@@ -195,7 +199,8 @@ export function CaptainsHomeSection(props: {
       : null;
     const machines = fleetAvailability(
       environments.flatMap(
-        ({ environmentId }) => presentationById.get(environmentId)?.connection ?? [],
+        ({ environmentId }) =>
+          presentationById.get(environmentId)?.connection ?? { phase: "unknown" },
       ),
     );
     const duetName = (entry: { environmentId: EnvironmentId; captainId: Captain["id"] }) =>
@@ -205,16 +210,22 @@ export function CaptainsHomeSection(props: {
       )?.captain.name;
     return (
       <>
-        {queue === null ? (
-          overview
-        ) : (
-          <DuetNeedsYouSection entries={queue.entries} total={queue.total} duetName={duetName} />
-        )}
+        {queue === null ? overview : null}
         <DuetHomeSection
           viewport={props.viewport}
           visible={visible}
           rows={roster?.rows ?? rows}
           showInbox={queue === null}
+          needsYou={
+            queue === null ? undefined : (
+              <DuetNeedsYouSection
+                entries={queue.entries}
+                total={queue.total}
+                duetName={duetName}
+                settled={environments.every(({ status }) => status === "ready")}
+              />
+            )
+          }
           hasCachedDuets={environments.some(
             ({ environmentId, snapshot, captains }) =>
               (props.environmentId === null || props.environmentId === environmentId) &&

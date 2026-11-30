@@ -7,6 +7,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import type { DuetNeedsYouEntry } from "./duetNavigation";
+import { useOpenThreadFromSheet } from "./captainSheetSupport";
 import { useDuetTokens } from "./useDuetTokens";
 
 const ENTRY_SYMBOL = {
@@ -17,6 +18,8 @@ const ENTRY_SYMBOL = {
 
 /** Home's attention queue: what waits on the user, each opening its exact thread or result. */
 export function DuetNeedsYouSection(props: {
+  readonly full?: boolean;
+  readonly settled?: boolean;
   readonly entries: ReadonlyArray<DuetNeedsYouEntry>;
   readonly total: number;
   readonly duetName: (entry: DuetNeedsYouEntry) => Captain["name"] | undefined;
@@ -25,6 +28,7 @@ export function DuetNeedsYouSection(props: {
   const tokens = useDuetTokens();
   const navigation = useNavigation();
   const selectDetail = useSelectWorkspaceDetail();
+  const openFromSheet = useOpenThreadFromSheet();
   const kindLabel = (entry: DuetNeedsYouEntry) =>
     entry.kind === "approval"
       ? gt("Approval", { $context: "a request waiting for the user's approval" })
@@ -36,7 +40,12 @@ export function DuetNeedsYouSection(props: {
       navigation.navigate("CaptainTasks", {
         environmentId: String(entry.environmentId),
         captainId: String(entry.captainId),
+        assignmentCardKey: entry.cardKey,
       });
+      return;
+    }
+    if (props.full) {
+      openFromSheet(entry.threadRef.environmentId, entry.threadRef.threadId);
       return;
     }
     selectDetail({
@@ -49,31 +58,35 @@ export function DuetNeedsYouSection(props: {
   };
   return (
     <View className="pb-1">
-      <View className="h-11 flex-row items-center gap-1.5 pl-4 pr-1.5">
-        <Text
-          accessibilityRole="header"
-          className="min-w-0 flex-1 font-t3-medium"
-          style={{ fontSize: 13, color: props.total > 0 ? tokens.needsInputText : tokens.muted }}
-        >
-          {props.total > 0
-            ? gt("Needs you · {count}", { count: props.total })
-            : gt("Needs you", { $context: "Home section of requests and results waiting" })}
-        </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={gt("Show everything that needs you")}
-          onPress={() => navigation.navigate("CaptainsInbox")}
-          className="h-11 justify-center px-2.5"
-        >
-          <Text className="font-t3-medium" style={{ fontSize: 13, color: tokens.pillForeground }}>
-            {gt("See all", { $context: "button, opens the full list" })}
+      {props.full ? null : (
+        <View className="min-h-11 flex-row items-center gap-1.5 ps-4 pe-1.5">
+          <Text
+            accessibilityRole="header"
+            className="min-w-0 flex-1 font-t3-medium"
+            style={{ fontSize: 13, color: props.total > 0 ? tokens.needsInputText : tokens.muted }}
+          >
+            {props.total > 0
+              ? gt("Needs you · {count}", { count: props.total })
+              : gt("Needs you", { $context: "Home section of requests and results waiting" })}
           </Text>
-        </Pressable>
-      </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={gt("Show everything that needs you")}
+            onPress={() => navigation.navigate("CaptainsInbox")}
+            className="min-h-11 justify-center px-2.5"
+          >
+            <Text className="font-t3-medium" style={{ fontSize: 13, color: tokens.pillForeground }}>
+              {gt("See all", { $context: "button, opens the full list" })}
+            </Text>
+          </Pressable>
+        </View>
+      )}
       {props.entries.length === 0 ? (
-        <Text className="px-4 pb-2" style={{ fontSize: 13, lineHeight: 18, color: tokens.meta }}>
-          {gt("Nothing is waiting on you.")}
-        </Text>
+        props.settled === false ? null : (
+          <Text className="px-4 pb-2" style={{ fontSize: 13, lineHeight: 18, color: tokens.meta }}>
+            {gt("Nothing is waiting on you.")}
+          </Text>
+        )
       ) : (
         props.entries.map((entry) => {
           const duet = props.duetName(entry);

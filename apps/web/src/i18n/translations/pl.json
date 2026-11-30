@@ -2680,7 +2680,9 @@
   "e3ed00af71363d39": "Nie ma jeszcze wątków w tych projektach",
   "981053bcf95b3d3f": "Nie ma jeszcze wątków w {project}",
   "c09dc9664af6b4c8": "No threads yet",
+  "5280ec6af44b7934": "History and scratch",
   "517e0bee75df8668": "Threads",
+  "73a57616ce93c8a0": "New scratch thread",
   "43acfc82011a8fc2": "{count, plural, one {Pokaż {count} więcej} few {Pokaż {count} więcej} many {Pokaż {count} więcej} other {Pokaż {count} więcej}}",
   "da7d2d5def438189": "Pokaż mniej",
   "151767f20fa67c48": "Przypięte",
@@ -3632,10 +3634,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "na komputerze, który otworzył tę stronę"
-      ]
+      "c": [" ", "na komputerze, który otworzył tę stronę"]
     }
   ],
   "e0740b2e9ec8ebf7": [
@@ -3647,10 +3646,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "(whoever runs it gets this access)"
-      ]
+      "c": [" ", "(whoever runs it gets this access)"]
     }
   ],
   "c54cc9c75db9dc58": "Zatwierdzaj tylko logowanie, które właśnie rozpocząłeś.",
@@ -3924,9 +3920,9 @@
   "4e12308e94e922da": "{count, plural, one {{count} Duet} other {{count} Duets}}",
   "97884c869683f97f": "{count, plural, one {{count} needs you} other {{count} need you}}",
   "e39a57514be028e9": "Przegląd",
-  "6382f568a7e0d0c0": "No Duets yet. Create one to delegate work and get recaps.",
   "1b7c524fccf06537": "Needs you",
   "72aa52db6b4ca047": "Nothing is waiting on you.",
+  "6382f568a7e0d0c0": "No Duets yet. Create one to delegate work and get recaps.",
   "3c8dfb45f2b672ca": "In flight",
   "f8cddd46c4417743": "No delegated work is running.",
   "62bd1633d2f9441d": "Recently finished",
@@ -3953,6 +3949,8 @@
   "a553be36e93303cd": "Ready",
   "a23f6a80bc8334c5": "Actions for {name}",
   "5837beddc6c207cd": "{count, plural, one {{count} Duet needs input} other {{count} Duets need input}}",
+  "b122a143ac774e32": "Needs you: {requests, plural, one {{requests} request} other {{requests} requests}}, {reviews, plural, one {{reviews} result to review} other {{reviews} results to review}}",
+  "3117915bff60c498": "{total, plural, one {{online} of {total} machine online} other {{online} of {total} machines online}}",
   "6d5003cf45cf9a9d": "Picked up {name}.",
   "b6eca18a9ae14405": "{name} is over {target}.",
   "7cffb15f5f9091b0": "{name} was moved to {target}.",
@@ -11637,6 +11635,7 @@
   "1fb14292c4159760": "Grupowanie projektów",
   "6147d6fc04079525": "Kolejność projektów",
   "bdf39fd139a04325": "Sekcja robocza",
+  "25ef880830740d42": "Duet navigation",
   "f760219456ce86fc": "Automatyczne dokańczanie nieaktywnych wątków",
   "33638d35a13557cc": "Zostawiaj wątki z pull requestem",
   "e89c6d8932de7863": "Automatyczne dokańczanie scalonych wątków",
@@ -11685,6 +11684,7 @@
   "cd5452cc9e13c818": "Grupowanie projektów",
   "cfb01b8a2a3361fb": "Zresetuj kolejność projektów do domyślnej",
   "26abcbe322049a8a": "Zresetuj sekcję roboczą do domyślnej",
+  "8af39e031f010a87": "Reset Duet navigation to default",
   "76f3c3e2f8dd0120": "Potwierdzenia",
   "caed837d6dc42548": "Zresetuj potwierdzenie odpięcia do domyślnego",
   "859e386f8af841f0": "Potwierdzaj odpinanie wątków",
@@ -11800,6 +11800,7 @@
   "83ca942c7163904f": "Łącz pasujące repozytoria między środowiskami.",
   "609da998ca13521e": "Kolejność projektów w selektorze projektów na pasku bocznym i palecie poleceń.",
   "b4c541137a76b351": "Zwiń wątki robocze i monitorowane do sekcji roboczej. Wracają na górę skrzynki odbiorczej, gdy potrzebują Cię. Nudny pasek boczny w Laboratorium nie ma sekcji roboczej.",
+  "f4a21d67ab6e3f94": "Lead the sidebar with Chorus, Needs you and your Duets, with other threads under History and scratch. Off keeps the Duets and Threads layout. Threads, pins, drafts and links don't change.",
   "e815f49e5abedcfd": "Pytaj przed odpięciem wątku z sekcji przypiętych.",
   "886ef5401b826682": "Click archive twice before a thread is archived.",
   "84f3d2cefc8d2a74": "Pytaj przed usunięciem wątku i jego historii czatu.",
@@ -13376,6 +13377,7 @@
   "4ace56a9000dec42": "usage quota rate limit reset wake recover continue reported reset time combine auto-resume wake",
   "db98691f4e3794ff": "usage quota rate limit reset recover continue reported reset time cancel scheduled continuation",
   "85dbcfec2d41f534": "ukryj zwiń uruchomione monitorowane wątki skrzynka panel boczny półka",
+  "1c138ff26b776077": "duets chorus needs you history scratch sidebar layout primary navigation",
   "b58954cfb212311e": "beta labs redesign niri strip scroll sideways workspaces overview layout tour swipe panes shrink",
   "405a2295152c9d77": "beta foldery drzewo projektu klasyczny panel boczny",
   "de42c4690914cee4": "beta nudny panel boczny foldery wiersze wielolinijkowe gałąź pull request szczegóły",

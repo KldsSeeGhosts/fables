@@ -28,7 +28,7 @@ const review = (title: string, updatedAt: string) =>
   }) as CaptainAssignmentCard;
 
 describe("duetNeedsYouQueue", () => {
-  it("puts requests before reviews, skips delegation requests and counts past the cap", () => {
+  it("shows the newest requests and reviews and counts past the cap", () => {
     const queue = duetNeedsYouQueue(
       [
         request("old question", "input", "2026-11-01T00:00:00Z"),
@@ -39,14 +39,17 @@ describe("duetNeedsYouQueue", () => {
       3,
     );
     expect(queue.entries.map(({ title }) => title)).toEqual([
-      "new approval",
-      "old question",
       "newest result",
+      "result",
+      "new approval",
     ]);
     expect(queue.total).toBe(4);
-    const first = queue.entries[0]!;
+    expect(queue.entries[0]).toMatchObject({ kind: "review", cardKey: "newest result" });
+    const requestEntry = queue.entries[2]!;
     // A request opens its exact thread, not the Duet.
-    expect(first.kind === "approval" && first.threadRef.threadId).toBe("new approval");
+    expect(requestEntry.kind === "approval" && requestEntry.threadRef.threadId).toBe(
+      "new approval",
+    );
   });
 });
 
@@ -55,6 +58,7 @@ describe("shortDuetRoster", () => {
     environment: { environmentId: home },
     captain: {
       id: CaptainId.make(id),
+      kind: id === "chorus" ? ("chorus" as const) : ("duet" as const),
       primaryThreadId: ThreadId.make(`captain:${id}:1`),
       archivedAt: archived ? "2026-11-01T00:00:00Z" : null,
     },
@@ -63,13 +67,13 @@ describe("shortDuetRoster", () => {
 
   it("keeps the first active rows and counts the rest as hidden", () => {
     const roster = shortDuetRoster(rows, 2, null);
-    expect(roster.rows.map(({ captain }) => captain.id)).toEqual(["chorus", "a"]);
-    expect(roster.hidden).toBe(3);
+    expect(roster.rows.map(({ captain }) => captain.id)).toEqual(["chorus", "a", "b"]);
+    expect(roster.hidden).toBe(2);
   });
 
   it("keeps the selected Duet in the roster whatever the layout", () => {
     const roster = shortDuetRoster(rows, 2, `${home}:captain:c:1`);
-    expect(roster.rows.map(({ captain }) => captain.id)).toEqual(["chorus", "a", "c"]);
-    expect(roster.hidden).toBe(2);
+    expect(roster.rows.map(({ captain }) => captain.id)).toEqual(["chorus", "a", "b", "c"]);
+    expect(roster.hidden).toBe(1);
   });
 });

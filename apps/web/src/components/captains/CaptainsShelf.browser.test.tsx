@@ -31,6 +31,7 @@ import {
   captainActivityKey,
   captainShelfActivity,
   useCaptainActivity,
+  useCaptainShelfRequests,
 } from "../../state/captainActivity";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { useProjects } from "../../state/entities";
@@ -934,7 +935,9 @@ function renderNavigation(navigation: Parameters<typeof CaptainShelfList>[0]["na
 }
 
 it("leads with Chorus, then Needs you counting requests and reviews, then the Duets", async () => {
+  vi.mocked(useCaptainShelfRequests).mockReturnValueOnce(3);
   const { screen, onOpenOverview } = await renderNavigation({
+    assignments: null,
     reviews: 3,
     fleet: { online: 1, total: 2 },
   });
@@ -992,12 +995,14 @@ it("keeps the deep-linked thread selected and its draft when Duet navigation tur
       />
     </ul>
   );
-  await using screen = await render(list({ reviews: 0, fleet: { online: 1, total: 1 } }));
+  await using screen = await render(
+    list({ assignments: null, reviews: 0, fleet: { online: 1, total: 1 } }),
+  );
   const selected = () => screen.container.querySelector('[aria-current="page"]')?.textContent;
   expect(selected()).toContain("Maria");
   await screen.rerender(list(undefined));
   expect(selected()).toContain("Maria");
-  await screen.rerender(list({ reviews: 0, fleet: { online: 1, total: 1 } }));
+  await screen.rerender(list({ assignments: null, reviews: 0, fleet: { online: 1, total: 1 } }));
   expect(selected()).toContain("Maria");
   expect(onOpen).not.toHaveBeenCalled();
   expect(useComposerDraftStore.getState().getComposerDraft(threadRef)?.prompt).toBe(
