@@ -1,6 +1,5 @@
 import {
   isCaptainThreadId,
-  isOrchestrationV2WorkActive,
   type Captain,
   type CaptainAssignmentsPage,
   type CaptainAssignmentSummary,
@@ -21,6 +20,7 @@ import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 
 import { scopeThreadRef } from "../environment/scoped.ts";
+import { captainOverviewTaskIsInFlight } from "./captainTasks.ts";
 import { parseThreadKey, threadKey } from "./entities.ts";
 import { threadRuntimeIsActive, type EnvironmentThreadShell } from "./models.ts";
 
@@ -834,7 +834,7 @@ export const captainRecentlyFinishedTasks = (
       task.origin === "app_owned" &&
       task.completedAt !== null &&
       task.status !== "idle" &&
-      !isOrchestrationV2WorkActive(task.status)
+      !captainOverviewTaskIsInFlight(task)
         ? [{ task, completedAt: DateTime.toEpochMillis(task.completedAt) }]
         : [],
     )

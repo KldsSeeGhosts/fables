@@ -1009,14 +1009,16 @@ function useThreadLineage(props: {
   for (const assignment of captain === undefined
     ? []
     : (captainAssignmentsOf(assignmentIndex, props.environmentId, captain.id) ?? [])) {
-    if (assignment.threadId !== null) assignmentsByThread.set(assignment.threadId, assignment);
+    if (assignment.threadId !== null) {
+      assignmentsByThread.set(
+        threadKey({ environmentId: assignment.environmentId, threadId: assignment.threadId }),
+        assignment,
+      );
+    }
   }
   // Durable assignment states replace shell guesses, so offline work never reads as done.
-  const withAssignment = (
-    meta: DuetSoloTaskMeta | null,
-    threadId: string,
-  ): DuetSoloTaskMeta | null => {
-    const assignment = assignmentsByThread.get(threadId);
+  const withAssignment = (meta: DuetSoloTaskMeta | null, key: string): DuetSoloTaskMeta | null => {
+    const assignment = assignmentsByThread.get(key);
     if (meta === null || assignment === undefined) return meta;
     const state = captainAssignmentState(assignment);
     return {
@@ -1028,7 +1030,11 @@ function useThreadLineage(props: {
   const soloMetaForRow = (row: LineageRow): DuetSoloTaskMeta | null =>
     withAssignment(
       shellSoloMetaForRow(row),
-      "remote" in row ? row.remote.remoteChild.threadId : row.threadId,
+      threadKey(
+        "remote" in row
+          ? row.remote.remoteChild
+          : { environmentId: props.environmentId, threadId: row.threadId },
+      ),
     );
   const shellSoloMetaForRow = (row: LineageRow): DuetSoloTaskMeta | null => {
     if ("remote" in row) {

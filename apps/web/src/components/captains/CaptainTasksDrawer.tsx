@@ -1,5 +1,6 @@
 /* oxlint-disable t3code/no-styled-raw-controls, shadcn/no-arbitrary-values, t3code/no-raw-type-classes, t3code/no-dot-separated-text, t3code/no-outset-state-indicators -- Duet drawer tabs and task rows are semantic custom rows with exact channel geometry, not shared button controls. */
 import { useAtom, useAtomValue } from "@effect/atom-react";
+import { threadKey } from "@t3tools/client-runtime/state/entities";
 import {
   captainAssignmentsOf,
   captainAssignmentState,
@@ -187,13 +188,6 @@ interface AssignmentTaskRow extends BaseTaskRow {
 
 type TaskRow = LocalTaskRow | RemoteTaskRow | AssignmentTaskRow;
 
-const rowThreadId = (row: TaskRow) =>
-  row.kind === "local"
-    ? (row.thread?.id ?? row.subagent?.childThreadId ?? null)
-    : row.kind === "remote"
-      ? (row.task.remoteChild?.threadId ?? null)
-      : row.assignment.threadId;
-
 /**
  * Overlay durable assignment states onto the shell rows they match, and add assignments no shell
  * covers, such as remote work and earlier conversations' children.
@@ -201,16 +195,32 @@ const rowThreadId = (row: TaskRow) =>
 function withAssignments(
   rows: ReadonlyArray<TaskRow>,
   assignments: ReadonlyArray<CaptainAssignmentCard> | null,
+  environmentId: EnvironmentId,
 ): TaskRow[] {
   if (assignments === null) return [...rows];
   const byThread = new Map<string, CaptainAssignmentCard>();
   for (const assignment of assignments) {
-    if (assignment.threadId !== null) byThread.set(assignment.threadId, assignment);
+    if (assignment.threadId !== null) {
+      byThread.set(
+        threadKey({ environmentId: assignment.environmentId, threadId: assignment.threadId }),
+        assignment,
+      );
+    }
   }
   const matched = new Set<string>();
   const enriched = rows.map((row): TaskRow => {
-    const threadId = rowThreadId(row);
-    const assignment = threadId === null ? undefined : byThread.get(threadId);
+    const target =
+      row.kind === "local"
+        ? { environmentId, threadId: row.thread?.id ?? row.subagent?.childThreadId }
+        : row.kind === "remote"
+          ? row.task.remoteChild
+          : row.assignment;
+    const assignment =
+      target?.threadId == null
+        ? undefined
+        : byThread.get(
+            threadKey({ environmentId: target.environmentId, threadId: target.threadId }),
+          );
     if (assignment === undefined) return row;
     matched.add(assignment.cardKey);
     return {
@@ -794,6 +804,7 @@ export function CaptainTasksDrawer({
   const rows = withAssignments(
     shellRows,
     captainAssignmentsOf(assignmentIndex, threadRef.environmentId, captain.id),
+    threadRef.environmentId,
   );
   const recent = tab === "today";
   const visibleRows = visibleTaskRows(rows, recent ? cutoff : null);

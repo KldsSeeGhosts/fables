@@ -156,7 +156,7 @@ describe("captainTaskGroups with assignments", () => {
     id: "route:deploy",
     receiptKey: "route:deploy",
     environmentId: EnvironmentId.make("remote"),
-    threadId: ThreadId.make("remote-deploy"),
+    threadId: local.id,
     title: "Deploy docs",
     execution: "running",
     settlement: "none",

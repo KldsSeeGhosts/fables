@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
+  captainOverviewTaskIsInFlight,
   captainSubagentTaskStatus,
   captainTaskActivityMs,
   captainTaskDetail,
@@ -10,7 +11,6 @@ import {
 import { captainRecentlyFinishedTasks } from "@t3tools/client-runtime/state/captains";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
-  isOrchestrationV2WorkActive,
   type EnvironmentId,
   type OrchestrationV2Subagent,
   type ThreadId,
@@ -88,7 +88,7 @@ export function useCaptainOverviewTasks(rows: ReadonlyArray<CaptainOverviewRow>,
       if (
         subagent.origin === "app_owned" &&
         subagent.remoteChild !== undefined &&
-        isOrchestrationV2WorkActive(subagent.status)
+        captainOverviewTaskIsInFlight(subagent)
       )
         inFlight.push({ captainRow, subagent });
     }

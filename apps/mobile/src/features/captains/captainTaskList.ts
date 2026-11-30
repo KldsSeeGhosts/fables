@@ -16,6 +16,7 @@ import {
   type CaptainTaskStatus,
 } from "@t3tools/client-runtime/state/captain-tasks";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { threadKey } from "@t3tools/client-runtime/state/entities";
 import type { Captain, EnvironmentId, ThreadId } from "@t3tools/contracts";
 
 export type CaptainTaskRange = "today" | "all";
@@ -110,11 +111,16 @@ function withAssignments(
   if (assignments === null) return [...rows];
   const byThread = new Map<string, CaptainAssignmentCard>();
   for (const assignment of assignments) {
-    if (assignment.threadId !== null) byThread.set(assignment.threadId, assignment);
+    if (assignment.threadId !== null) {
+      byThread.set(
+        threadKey({ environmentId: assignment.environmentId, threadId: assignment.threadId }),
+        assignment,
+      );
+    }
   }
   const matched = new Set<string>();
   const enriched = rows.map((row) => {
-    const assignment = row.thread === null ? undefined : byThread.get(row.thread.id);
+    const assignment = row.target === null ? undefined : byThread.get(threadKey(row.target));
     if (assignment === undefined) return row;
     matched.add(assignment.cardKey);
     return {

@@ -16,6 +16,7 @@ import { Badge } from "../ui/badge";
 import { ContentButton } from "../ui/button";
 import { CaptainTaskRing, useCaptainTaskStatusLabel } from "./CaptainTaskRing";
 import {
+  captainOverviewTaskIsInFlight,
   captainSubagentTaskStatus,
   captainTaskActivityMs,
   captainTaskDetail,
@@ -211,7 +212,7 @@ export function OverviewRemoteActiveTaskRows({
 }) {
   const delegated = delegatedTasks(useQuietThreadProjection(parent)?.projection.subagents);
   return delegated.flatMap((task) =>
-    task.remoteChild && isOrchestrationV2WorkActive(task.status)
+    task.remoteChild && captainOverviewTaskIsInFlight(task)
       ? [
           <OverviewRemoteSubagentRow
             key={task.id}
