@@ -72,6 +72,7 @@ import * as DuetSoloJournal from "../../../peer/DuetSoloJournal.ts";
 import { DuetSoloToolkit, ProjectToolkit } from "./tools.ts";
 
 const isAboveCeilingError = Schema.is(OrchestratorRuntimeModeAboveCeilingError);
+const EXACT_COMMIT_SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u;
 
 function projectFailure(error: Project.ProjectServiceError) {
   if (error._tag === "ProjectOperationError") return unavailable();
@@ -397,16 +398,47 @@ const performLaunch = Effect.fn("ProjectMcp.performLaunch")(function* (
       });
     }
   }
+  let resolvedWorkspaceStrategy = input.workspaceStrategy;
+  if (
+    solo !== undefined &&
+    !replaying &&
+    project !== undefined &&
+    input.workspaceStrategy?.type === "worktree" &&
+    input.verifiedBaseRevision === undefined
+  ) {
+    const requestedBase = input.workspaceStrategy.baseRef;
+    const git = yield* GitVcsDriver.GitVcsDriver;
+    const base = yield* git
+      .resolveCommit({ cwd: project.workspaceRoot, revision: requestedBase })
+      .pipe(
+        Effect.mapError(
+          () =>
+            new OrchestratorMcpFailure({
+              code: "invalid_request",
+              message: `The project cannot resolve worktree base "${requestedBase}" to a commit. No work was sent.`,
+            }),
+        ),
+      );
+    resolvedWorkspaceStrategy = {
+      ...input.workspaceStrategy,
+      baseRef: base.commitSha,
+      ...(input.workspaceStrategy.baseBranch !== undefined ||
+      EXACT_COMMIT_SHA.test(requestedBase) ||
+      requestedBase === "HEAD"
+        ? {}
+        : { baseBranch: requestedBase }),
+    };
+  }
   const workspaceStrategy =
-    project !== undefined && input.workspaceStrategy?.type === "existing_worktree"
+    project !== undefined && resolvedWorkspaceStrategy?.type === "existing_worktree"
       ? {
-          ...input.workspaceStrategy,
+          ...resolvedWorkspaceStrategy,
           worktreePath: yield* projectWorktreePath(
             project.workspaceRoot,
-            input.workspaceStrategy.worktreePath,
+            resolvedWorkspaceStrategy.worktreePath,
           ),
         }
-      : input.workspaceStrategy;
+      : resolvedWorkspaceStrategy;
   let validatedModelSelection = input.modelSelection;
   if (!replaying && input.modelSelection !== undefined) {
     const requestedSelection = input.modelSelection;
@@ -674,17 +706,18 @@ const launchThread = (requiresChorus: boolean) =>
 const launchDuetSolo = Effect.fn("ProjectMcp.launchDuetSolo")(function* (
   input: typeof DuetSoloToolkit.tools.duet_solo_launch.parametersSchema.Type & {
     readonly receiptId?: string;
+    readonly lineage?: (typeof DuetSoloToolkit.tools.duet_solo_restart.parametersSchema.Type)["lineage"];
   },
   modes: McpToolAccess.StartedModes,
 ) {
   const journal = yield* DuetSoloJournal.DuetSoloJournal;
   const context = yield* readCaller();
-  const { clientRequestId, receiptId, ...launchArgs } = input;
+  const { clientRequestId, receiptId, lineage, ...argsToLaunch } = input;
   return yield* journal.receive(
     context.scope,
     clientRequestId,
     receiptId,
-    launchArgs,
+    lineage === undefined ? argsToLaunch : { ...argsToLaunch, lineage },
     (commandId, sender, accepted) =>
       Effect.gen(function* () {
         const previous = yield* context.threads
@@ -716,10 +749,20 @@ const launchDuetSolo = Effect.fn("ProjectMcp.launchDuetSolo")(function* (
           repositoryKey,
           repositoryScope,
           verifiedProjectId,
-          isolation,
+          isolation = "worktree",
           repositories,
           ...args
-        } = launchArgs;
+        } = argsToLaunch;
+        if (
+          lineage !== undefined &&
+          (isolation !== "worktree" ||
+            lineage.previous.environmentId === context.scope.environmentId)
+        ) {
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message: "A linked Solo restart requires a fresh worktree on a different host.",
+          });
+        }
         if (repositories !== undefined && isolation !== "worktree") {
           return yield* new OrchestratorMcpFailure({
             code: "invalid_request",
@@ -776,16 +819,16 @@ const launchDuetSolo = Effect.fn("ProjectMcp.launchDuetSolo")(function* (
             projectId: project.id,
             delegatedFrom: sender,
             workspaceStrategy:
-              isolation === "worktree"
-                ? {
+              isolation === "shared"
+                ? { type: "root" }
+                : {
                     type: "worktree",
                     baseRef: args.verifiedBaseRevision ?? "HEAD",
                     startFromOrigin: false,
                     ...(repositories === undefined
                       ? {}
                       : { repositories: repositories.map((path) => ({ path })) }),
-                  }
-                : { type: "root" },
+                  },
           },
           modes,
           commandId,
@@ -802,6 +845,11 @@ export const layerDuetSolo = McpToolAccess.toLayer(DuetSoloToolkit, {
   ),
   duet_solo_launch_durable: McpToolAccess.startsThreads(
     (input: typeof DuetSoloToolkit.tools.duet_solo_launch_durable.parametersSchema.Type) => input,
+    launchDuetSolo,
+    "stamped",
+  ),
+  duet_solo_restart: McpToolAccess.startsThreads(
+    (input: typeof DuetSoloToolkit.tools.duet_solo_restart.parametersSchema.Type) => input,
     launchDuetSolo,
     "stamped",
   ),

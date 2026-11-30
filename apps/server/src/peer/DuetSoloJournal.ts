@@ -1,4 +1,5 @@
 import {
+  AssignmentRestartLineage,
   CaptainId,
   CommandId,
   EnvironmentId,
@@ -26,6 +27,7 @@ import {
   soloCommandId,
   soloDenied,
   soloFingerprint,
+  soloLineageJson,
   soloPayloadChanged,
   soloSender,
   soloUnavailable,
@@ -42,6 +44,7 @@ const Intent = Schema.Struct({
   launchTitle: Schema.String,
   completionWake: Schema.Literals(["always", "settled_only"]),
   lookup: DuetSoloReceiptInput,
+  lineage: Schema.optionalKey(AssignmentRestartLineage),
 });
 const intentJson = Schema.fromJsonString(Intent);
 export type SoloIntent = typeof Intent.Type;
@@ -57,6 +60,7 @@ const decodeIntent = Schema.decodeEffect(intentJson);
 const encodeIntent = Schema.encodeEffect(intentJson);
 const decodeLaunch = Schema.decodeEffect(launchJson);
 const encodeLaunch = Schema.encodeEffect(launchJson);
+const encodeLineage = Schema.encodeEffect(soloLineageJson);
 const storageFailure = () => soloUnavailable;
 const nowIso = DateTime.now.pipe(Effect.map(DateTime.formatIso));
 
@@ -167,7 +171,9 @@ const make = Effect.gen(function* () {
       scope: McpInvocationScope,
       clientRequestId: string,
       receiptId: string | undefined,
-      args: Readonly<Record<string, unknown>>,
+      args: Readonly<Record<string, unknown>> & {
+        readonly lineage?: typeof AssignmentRestartLineage.Type;
+      },
       launch: (
         commandId: CommandId,
         sender: OrchestrationV2LinkedSender,
@@ -181,11 +187,12 @@ const make = Effect.gen(function* () {
       return yield* withLock(
         commandId,
         Effect.gen(function* () {
+          const lineage = args.lineage === undefined ? null : yield* encodeLineage(args.lineage);
           yield* sql`
           INSERT INTO duet_solo_launch_receipts (
-            command_id, source_environment_id, source_thread_id, fingerprint, receipt_id
+            command_id, source_environment_id, source_thread_id, fingerprint, receipt_id, lineage_json
           ) VALUES (
-            ${commandId}, ${sender.environmentId}, ${sender.threadId}, ${fingerprint}, ${receiptId ?? null}
+            ${commandId}, ${sender.environmentId}, ${sender.threadId}, ${fingerprint}, ${receiptId ?? null}, ${lineage}
           ) ON CONFLICT(command_id) DO NOTHING
         `;
           const [row] = yield* sql<{

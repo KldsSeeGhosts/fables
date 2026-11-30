@@ -129,6 +129,67 @@ describe("runMigrations", () => {
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
+  it.effect("upgrades schema 136 through peer reachability and reviewer receipts", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations({ toMigrationInclusive: 136 });
+      yield* sql`
+        INSERT INTO captain_assignment_results
+          (run_id, thread_id, result_json, review, integration_json, revision, updated_at)
+        VALUES (
+          'legacy-run', 'legacy-thread',
+          '{"evidence":[{"kind":"diff","id":"checkpoint","content":"diff"}],"tests":[],"limitations":[],"push":"unknown"}',
+          'approved', '{"commit":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}', 2, '2026-11-23'
+        )
+      `;
+
+      yield* sql`
+        INSERT INTO peer_environment_links
+          (environment_id, secret_name, label, urls_json, access, linked_at, expires_at, last_error)
+        VALUES
+          ('offline', 'offline', 'Offline', '[]', 'agent', '2026-11-23', '2026-12-23', 'Transport: offline'),
+          ('refused', 'refused', 'Refused', '[]', 'agent', '2026-11-23', '2026-12-23', 'Access refused')
+      `;
+      assert.deepEqual(yield* runMigrations({ toMigrationInclusive: 137 }), [
+        [137, "PeerLinkReachabilityErrors"],
+      ]);
+      assert.deepEqual(yield* runMigrations(), [[140, "CaptainAssignmentReviewers"]]);
+      assert.deepEqual(
+        yield* sql`SELECT environment_id, last_error FROM peer_environment_links ORDER BY environment_id`,
+        [
+          { environment_id: "offline", last_error: null },
+          { environment_id: "refused", last_error: "Access refused" },
+        ],
+      );
+      assert.deepEqual(
+        yield* sql`
+          SELECT run_id, review, integration_json, reviewer_json, revision
+          FROM captain_assignment_results
+        `,
+        [
+          {
+            run_id: "legacy-run",
+            review: "approved",
+            integration_json: '{"commit":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}',
+            reviewer_json: null,
+            revision: 2,
+          },
+        ],
+      );
+      assert.deepEqual(
+        yield* sql`SELECT run_id, revision, integration_json FROM captain_assignment_integrations`,
+        [
+          {
+            run_id: "legacy-run",
+            revision: 2,
+            integration_json: '{"commit":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}',
+          },
+        ],
+      );
+      assert.deepEqual(yield* runMigrations(), []);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
   it.effect("upgrades shipped schema 130 through Captain handoff recovery", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -159,6 +220,7 @@ describe("runMigrations", () => {
             [135, "FleetProjectOwnership"],
             [136, "CaptainAssignmentResults"],
             [137, "PeerLinkReachabilityErrors"],
+            [140, "CaptainAssignmentReviewers"],
           ],
         );
         const sql = yield* SqlClient.SqlClient;
@@ -175,6 +237,7 @@ describe("runMigrations", () => {
             [135, "FleetProjectOwnership"],
             [136, "CaptainAssignmentResults"],
             [137, "PeerLinkReachabilityErrors"],
+            [140, "CaptainAssignmentReviewers"],
           ],
         );
 

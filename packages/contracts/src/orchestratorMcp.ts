@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
+import { LinkedAssignmentResult } from "./assignmentResult.ts";
 import { AuthMcpClientAccess } from "./auth.ts";
 import { PROJECT_TRACKED_FOLDERS_MAX } from "./project.ts";
 import {
@@ -130,7 +131,7 @@ export const OrchestratorMcpTarget = Schema.Struct({
   requiredCapabilities: Schema.optional(
     FleetProjectCapabilityRequirement.annotate({
       description:
-        "Checks the chosen linked target before launch. Specify OS, architecture, WSL status, iOS Simulator SDK, base commit, access, provider, model, or fleet project as needed. No substitute is selected.",
+        "Before launch, verify the chosen local or linked target. Set OS, architecture, WSL, iOS Simulator SDK, base commit, access, provider, model, or fleet project. No substitutes.",
     }),
   ),
 });
@@ -187,7 +188,7 @@ export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
   isolation: Schema.optional(
     Schema.Literals(["shared", "worktree"]).annotate({
       description:
-        "'shared' (default): project checkout, or parent's checkout for local work. 'worktree': separate checkout at the parent commit or the linked Solo project's HEAD. Extra repositories start at their default branches. Uncommitted edits stay out.",
+        "'worktree' (Duet Solo default): separate checkout at the parent commit or linked project's HEAD. Extra repos use their default branches. Uncommitted edits stay out. 'shared' (otherwise default): use the parent's or linked project's checkout.",
     }),
   ),
   repositories: Schema.optional(
@@ -208,6 +209,12 @@ export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
     description: "Mode 'wait' only. At most 45 s. A timeout does not cancel the child.",
   }),
   clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
+  restartFromClientRequestId: Schema.optional(
+    OrchestratorMcpClientRequestId.annotate({
+      description:
+        "Scoped Duet only. Prior linked Solo key. Use a new clientRequestId, a different host, and put the portable context in task. Starts a fresh session.",
+    }),
+  ),
   runtimeMode: Schema.optional(
     OrchestratorMcpRuntimeMode.annotate({
       description:
@@ -256,6 +263,7 @@ export const OrchestratorMcpDelegateTaskResult = Schema.Struct({
   executedModel: Schema.optional(OrchestratorMcpExecutedModel),
   options: Schema.optional(Schema.Array(ProviderOptionSelection)),
   summary: Schema.NullOr(Schema.String),
+  assignmentResult: Schema.optionalKey(LinkedAssignmentResult),
   resultContextTransferId: Schema.NullOr(ContextTransferId),
   hasPendingQuestion: Schema.Boolean.annotate({
     description:
@@ -623,6 +631,9 @@ export const OrchestratorMcpThreadWaitResult = Schema.Struct({
   runId: Schema.NullOr(RunId),
   status: OrchestratorMcpThreadStatus,
   timedOut: Schema.Boolean,
+  assignmentResults: Schema.optionalKey(
+    Schema.Array(LinkedAssignmentResult).check(Schema.isMaxLength(2)),
+  ),
   next: Schema.optional(OrchestratorMcpRunningTaskNext),
   /** With untilDelegatedWorkSettled, once settled: the run whose reply is the thread's result. */
   resultRun: Schema.optional(Schema.Struct({ runId: RunId, status: OrchestrationV2RunStatus })),

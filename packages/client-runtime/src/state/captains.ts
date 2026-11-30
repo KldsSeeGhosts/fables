@@ -40,6 +40,12 @@ export function captainAssignmentState(
   if (assignment.settlement === "result_produced") {
     return assignment.changesRequested ? ("changes_requested" as const) : assignment.settlement;
   }
+  if (
+    assignment.settlement === "integration_conflicted" ||
+    assignment.settlement === "integration_failed"
+  ) {
+    return assignment.statusAvailable ? ("failed" as const) : ("unknown" as const);
+  }
   if (assignment.delivery === "rejected" || assignment.execution === "failed") return "failed";
   if (assignment.execution === "cancelled") return "cancelled";
   // Nothing has reached its machine yet, so there is no remote status to be stale.
@@ -60,27 +66,51 @@ export function indexCaptainAssignments(
 ) {
   type AssignmentCard = CaptainAssignmentSummary & { readonly cardKey: string };
   type Observation = { readonly item: CaptainAssignmentSummary; readonly connected: boolean };
-  const observations = new Map<string, { source?: Observation; destination?: Observation }>();
+  const observations = new Map<string, { source?: Observation; destinations: Observation[] }>();
   for (const { environmentId, page, connected } of pages) {
     for (const item of page.assignments) {
+      const soloId =
+        item.assignmentId ??
+        (item.receiptKey?.startsWith("solo:") === true ? item.receiptKey.slice(5) : undefined);
       const key =
-        item.receiptKey === null
-          ? JSON.stringify([environmentId, item.id])
-          : JSON.stringify([item.environmentId, item.receiptKey]);
-      const known = observations.get(key) ?? {};
-      if (item.destinationProjection) known.destination ??= { item, connected };
+        soloId !== undefined
+          ? JSON.stringify([item.ownerEnvironmentId, item.captainId, soloId])
+          : item.receiptKey === null
+            ? JSON.stringify([environmentId, item.id])
+            : JSON.stringify([item.environmentId, item.receiptKey]);
+      const known = observations.get(key) ?? { destinations: [] };
+      if (item.destinationProjection) known.destinations.push({ item, connected });
       else known.source ??= { item, connected };
       observations.set(key, known);
     }
   }
   const byEnvironment = new Map<EnvironmentId, Map<CaptainId, AssignmentCard[]>>();
   const needsYou = new Map<string, AssignmentCard>();
-  for (const [cardKey, { source, destination }] of observations) {
+  for (const [cardKey, { source, destinations }] of observations) {
+    const destination =
+      source?.item.assignmentId === undefined
+        ? destinations.reduce<Observation | undefined>(
+            (latest, observation) =>
+              latest === undefined || observation.item.updatedAt > latest.item.updatedAt
+                ? observation
+                : latest,
+            undefined,
+          )
+        : destinations.find(
+            ({ item }) =>
+              item.environmentId === source.item.environmentId &&
+              item.threadId === source.item.threadId,
+          );
     const identity = source ?? destination;
     if (identity === undefined) continue;
     const execution = destination?.connected ? destination : identity;
     const item = identity.item;
-    const settlement = destination ?? identity;
+    const settlement =
+      destination !== undefined &&
+      destination.item.settlement !== "none" &&
+      (destination.connected || item.settlement === "none")
+        ? destination
+        : identity;
     const { changesRequested: _changesRequested, ...summary } = item;
     const assignment = {
       ...summary,
@@ -295,8 +325,18 @@ export function isStaleAssignmentRevision(error: unknown): boolean {
   return _tag === "CaptainError" && code === "conflict";
 }
 
-/** Review and integration need a recorded result; integration also needs a full commit hash. */
-export const isAssignmentCommit = (value: string) => /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(value);
+export function parseAssignmentLanding(branch: string, base: string, landed: string) {
+  const targetBranch = branch.trim().replace(/^refs\/heads\//u, "");
+  const baseCommit = base.trim().toLowerCase();
+  const commit = landed.trim().toLowerCase();
+  const isCommit = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u;
+  return targetBranch !== "" &&
+    !targetBranch.startsWith("refs/") &&
+    isCommit.test(baseCommit) &&
+    isCommit.test(commit)
+    ? { targetBranch, baseCommit, commit }
+    : null;
+}
 
 export const captainHandoffRecovery = (snapshot: CaptainSnapshot | null, captainId: CaptainId) =>
   snapshot?.handoffRecoveries?.find((recovery) => recovery.captainId === captainId);

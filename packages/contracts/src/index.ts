@@ -69,6 +69,15 @@ export * from "./previewCapture.ts";
 export * from "./usage.ts";
 export * from "./scheduledTask.ts";
 export * from "./captain.ts";
+export {
+  AssignmentRestartLineage,
+  AssignmentResult,
+  AssignmentReview,
+  AssignmentReviewer,
+  AssignmentSource,
+  AssignmentVerification,
+  LinkedAssignmentResult,
+} from "./assignmentResult.ts";
 export * from "./fleet.ts";
 export * from "./milestones.ts";
 export * from "./workflow.ts";

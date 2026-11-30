@@ -1,4 +1,8 @@
-import { durableDuetSoloTool, legacyDuetSoloTool } from "./duetSoloProtocol.ts";
+import {
+  durableDuetSoloTool,
+  legacyDuetSoloTool,
+  restartDuetSoloTool,
+} from "./duetSoloProtocol.ts";
 import {
   type EnvironmentId,
   isCaptainThreadId,
@@ -183,7 +187,8 @@ const make = Effect.gen(function* () {
     const prepared = yield* Effect.gen(function* () {
       const { caller, limits: callerLimits } = yield* forwardingCaller(scope);
       const chorus = McpInvocationContext.chorusOnly(scope);
-      const duetSolo = toolName === durableDuetSoloTool || toolName === legacyDuetSoloTool;
+      const durableSolo = toolName === durableDuetSoloTool || toolName === restartDuetSoloTool;
+      const duetSolo = durableSolo || toolName === legacyDuetSoloTool;
       const limits = duetSolo
         ? {
             ...callerLimits,
@@ -259,7 +264,7 @@ const make = Effect.gen(function* () {
         };
       }
       // The durable Solo journal already scopes this key so its receipt can use the same key.
-      if (toolName !== durableDuetSoloTool && typeof args.clientRequestId === "string") {
+      if (!durableSolo && typeof args.clientRequestId === "string") {
         args.clientRequestId = yield* scopedRequestId(
           crypto,
           duetSolo && captainThread !== undefined ? captainThread : scope.requestNamespace,

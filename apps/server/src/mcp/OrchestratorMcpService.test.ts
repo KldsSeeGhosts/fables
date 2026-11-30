@@ -33,6 +33,7 @@ import {
 } from "@t3tools/contracts";
 import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
 import { formatThreadLink, hostedThreadLink } from "@t3tools/shared/threadLinks";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -3488,6 +3489,7 @@ describe("OrchestratorMcpService provider resolution", () => {
       readonly select?: boolean;
       /** Also names the project's own repository, which a Git project always checks out. */
       readonly nameProjectRoot?: boolean;
+      readonly verifyRefusals?: boolean;
     }) {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -3541,6 +3543,9 @@ describe("OrchestratorMcpService provider resolution", () => {
             return { name, path: folder };
           }),
       );
+      const duetThreadId = ThreadId.make("captain:local-duet:0");
+      const callerThreadId = input.verifyRefusals ? duetThreadId : parentThreadId;
+      const delegateScope = { ...scope, thread: { ...scope.thread!, threadId: callerThreadId } };
       const state: TaskFoldersTestState = { workspaceRoot, trackedFolders, thread: null };
       const request = yield* Ref.make<Extract<
         OrchestrationV2ServerCommand,
@@ -3550,7 +3555,7 @@ describe("OrchestratorMcpService provider resolution", () => {
       > | null>(null);
       const task = {
         id: taskId,
-        threadId: parentThreadId,
+        threadId: callerThreadId,
         runId: parentRunId,
         parentNodeId,
         childThreadId,
@@ -3562,6 +3567,15 @@ describe("OrchestratorMcpService provider resolution", () => {
         model: "gpt-5.4",
       };
       const dependencies = Layer.mergeAll(
+        Layer.mock(CaptainStore.CaptainStore)({
+          findPrimary: () =>
+            Effect.succeed({
+              primaryThreadId: duetThreadId,
+              kind: "duet",
+              scopedProjectIds: [projectId],
+              archivedAt: null,
+            } as never),
+        }),
         layerTaskFoldersWithGit(state).pipe(Layer.orDie),
         Layer.mock(ThreadLaunchService.ThreadLaunchService)({}),
         Layer.mock(ThreadManagementService.ThreadManagementService)({
@@ -3569,11 +3583,11 @@ describe("OrchestratorMcpService provider resolution", () => {
           isProviderInstanceEnabledForProject: () => Effect.succeed(true),
           getThreadRecords: (threadId) =>
             Effect.sync(() => {
-              if (threadId !== parentThreadId) return childProjection;
+              if (threadId !== callerThreadId) return childProjection;
               const projection = parentProjection([task]);
               return {
                 ...projection,
-                thread: { ...projection.thread, worktreePath: parentWorktree },
+                thread: { ...projection.thread, id: callerThreadId, worktreePath: parentWorktree },
               };
             }),
           dispatch: (command) =>
@@ -3618,10 +3632,13 @@ describe("OrchestratorMcpService provider resolution", () => {
       const selectedPath = input.select ? trackedFolders.at(-1)!.path : undefined;
       yield* Effect.gen(function* () {
         const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-        const options = { task: "Review the change.", isolation: "worktree" as const };
+        const options = {
+          task: "Review the change.",
+          ...(input.verifyRefusals ? {} : { isolation: "worktree" as const }),
+        };
         if (selectedPath !== undefined) {
           const error = yield* service
-            .delegateTask(scope, {
+            .delegateTask(delegateScope, {
               ...options,
               repositories: [path.join(root, "unknown")],
             })
@@ -3631,13 +3648,16 @@ describe("OrchestratorMcpService provider resolution", () => {
           for (const folder of trackedFolders) assert.include(error.message, folder.path);
           assert.isNull(yield* Ref.get(request));
           const shared = yield* service
-            .delegateTask(scope, { task: "Review the change.", repositories: [selectedPath] })
+            .delegateTask(delegateScope, {
+              task: "Review the change.",
+              repositories: [selectedPath],
+            })
             .pipe(Effect.flip);
           assert.include(shared.message, 'isolation "worktree"');
           assert.isNull(yield* Ref.get(request));
           if (!input.projectIsRepository) {
             const plainRoot = yield* service
-              .delegateTask(scope, { ...options, repositories: [workspaceRoot] })
+              .delegateTask(delegateScope, { ...options, repositories: [workspaceRoot] })
               .pipe(Effect.flip);
             assert.include(plainRoot.message, "is not a Git repository");
             assert.isNull(yield* Ref.get(request));
@@ -3647,7 +3667,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           ...(input.nameProjectRoot ? [`${workspaceRoot}/`] : []),
           ...(selectedPath === undefined ? [] : [selectedPath]),
         ];
-        yield* service.delegateTask(scope, {
+        yield* service.delegateTask(delegateScope, {
           ...options,
           ...(named.length === 0 ? {} : { repositories: named }),
         });
@@ -3659,6 +3679,42 @@ describe("OrchestratorMcpService provider resolution", () => {
             ? {}
             : { repositories: selectedPath === undefined ? [] : [{ path: selectedPath }] }),
         });
+        if (input.verifyRefusals === true) {
+          yield* service.delegateTask(delegateScope, { ...options, isolation: "shared" });
+          assert.isUndefined((yield* Ref.get(request))?.workspaceStrategy);
+          const accepted = yield* Ref.get(request);
+          const otherInstance = ProviderInstanceId.make("codex-other");
+          const hostPlatform = yield* HostProcess.Platform;
+          for (const [name, requiredCapabilities, detail] of [
+            [
+              "provider",
+              { providerInstanceId: otherInstance },
+              `provider instance ${codexInstanceId}, not ${otherInstance}`,
+            ],
+            [
+              "toolchain",
+              { os: hostPlatform === "win32" ? ("darwin" as const) : ("windows" as const) },
+              "os ",
+            ],
+            [
+              "base revision",
+              { baseRevision: yield* run(workspaceRoot, "rev-parse", "HEAD") },
+              "does not match required commit",
+            ],
+          ] as const) {
+            const error = yield* service
+              .delegateTask(delegateScope, {
+                ...options,
+                target: { requiredCapabilities },
+                clientRequestId: `verified-${name}`,
+              })
+              .pipe(Effect.flip);
+            assert.equal(error.code, "provider_unavailable", name);
+            assert.include(error.message, detail, name);
+            assert.include(error.message, "no substitute was used", name);
+            assert.strictEqual(yield* Ref.get(request), accepted, `${name} dispatched work`);
+          }
+        }
       }).pipe(Effect.provide(OrchestratorMcpService.layer.pipe(Layer.provide(dependencies))));
     });
 
@@ -3685,6 +3741,7 @@ describe("OrchestratorMcpService provider resolution", () => {
         projectIsRepository: true,
         trackedCount: 0,
         parentInWorktree: true,
+        verifyRefusals: true,
       },
       {
         name: "a Git project named as its own repository",

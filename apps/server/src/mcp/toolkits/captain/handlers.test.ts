@@ -211,6 +211,7 @@ const layers = (
                 push: "succeeded" as const,
               },
               review: "approved" as const,
+              reviewer: null,
               integration: null,
               revision: input.expectedRevision + 1,
               updatedAt: captain.updatedAt,

@@ -7,6 +7,7 @@ import {
   OrchestrationV2ProviderSessionJson,
   StorageCleanupReportEntry,
   trimAsciiWhitespace,
+  ThreadId,
 } from "@t3tools/contracts";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as Schema from "effect/Schema";
@@ -18,7 +19,6 @@ import type {
   ServerSettingsError,
   WorktreeCleanupRules,
   StorageCleanupReport,
-  ThreadId,
 } from "@t3tools/contracts";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { resolveWorktreeCleanup } from "@t3tools/shared/projectSettings";
@@ -73,6 +73,7 @@ import { isNetworkPath } from "@t3tools/shared/path";
 const decodeCleanupThread = Schema.decodeUnknownEffect(
   Schema.fromJsonString(OrchestrationV2AppThreadJson),
 );
+const encodeCleanupThreadIds = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(ThreadId)));
 const decodeCleanupSession = Schema.decodeUnknownEffect(
   Schema.fromJsonString(OrchestrationV2ProviderSessionJson),
 );
@@ -928,6 +929,7 @@ const make = Effect.gen(function* () {
   const localChangesReason = Effect.fn("StorageCleanup.localChangesReason")(function* (
     cwd: string,
     rules: WorktreeCleanupRules,
+    solo = false,
   ) {
     const status = yield* git.execute({
       operation: "StorageCleanup.localChanges",
@@ -937,7 +939,7 @@ const make = Effect.gen(function* () {
         "--porcelain=v1",
         "-z",
         "--ignore-submodules=none",
-        rules.worktreeKeepWhen === "tracked-changes"
+        !solo && rules.worktreeKeepWhen === "tracked-changes"
           ? "--untracked-files=no"
           : "--untracked-files=all",
       ],
@@ -954,7 +956,7 @@ const make = Effect.gen(function* () {
     if (count > 0) return `has uncommitted changes (${count} ${count === 1 ? "file" : "files"})`;
     const hidden = yield* hiddenTrackedChange(cwd);
     if (hidden !== null) return hidden;
-    if (rules.worktreeKeepWhen !== "any-local-files") return null;
+    if (!solo && rules.worktreeKeepWhen !== "any-local-files") return null;
     const ignored = yield* git.execute({
       operation: "StorageCleanup.ignoredFiles",
       cwd,
@@ -965,7 +967,7 @@ const make = Effect.gen(function* () {
     if (ignored.stdoutTruncated) return "ignored files exceed the inspection limit";
     const file = ignored.stdout
       .split("\0")
-      .find((entry) => entry !== "" && !/(^|\/)node_modules\/$/.test(entry));
+      .find((entry) => entry !== "" && (solo || !/(^|\/)node_modules\/$/.test(entry)));
     return file === undefined ? null : `has ignored files (${file})`;
   });
 
@@ -1283,11 +1285,12 @@ const make = Effect.gen(function* () {
         branch: string | null,
         rules: WorktreeCleanupRules,
         settingsChanged: Effect.Effect<boolean, ServerSettingsError>,
+        solo: boolean,
       ) {
         const reason =
           (yield* worktreePathReason(checkoutPath)) ??
           ((yield* branchChanged(checkoutPath, branch)) ? "repository or branch changed" : null) ??
-          (yield* localChangesReason(checkoutPath, rules));
+          (yield* localChangesReason(checkoutPath, rules, solo));
         if (reason !== null) return { keep: reason, force: false, bytes: null };
         const { bytes, reason: measureReason } = yield* measureWorktreeBounded(checkoutPath, true);
         if (measureReason !== null) return { keep: measureReason, force: false, bytes };
@@ -1298,12 +1301,16 @@ const make = Effect.gen(function* () {
         const submodules = yield* submoduleRemoval(checkoutPath, rules);
         if (submodules.reason !== null)
           return { keep: submodules.reason, force: submodules.force, bytes };
-        if (rules.worktreeKeepWhen === "tracked-changes" && !submodules.force)
+        if (solo && submodules.force)
+          return { keep: "Solo worktree requires forced removal", force: false, bytes };
+        if (!solo && rules.worktreeKeepWhen === "tracked-changes" && !submodules.force)
           yield* cleanupGit(checkoutPath, ["clean", "-ffdx"], "git clean");
         return {
           keep:
             submodules.reason ??
-            (submodules.force ? yield* localChangesReason(checkoutPath, rules) : null),
+            (solo || submodules.force
+              ? yield* localChangesReason(checkoutPath, rules, solo)
+              : null),
           force: submodules.force,
           bytes,
         };
@@ -1527,6 +1534,32 @@ const make = Effect.gen(function* () {
           );
         // Only Git-based rules can make a not-yet-due worktree eligible, so skip Git otherwise.
         if (!eligible && !unchangedApplies && !settings.worktreeOnMerge) return keep(notDueReason);
+        // Every produced Solo result sharing the checkout needs a discard or an approved
+        // landing. A run without a result has nothing to review; its commits stay on the
+        // branch. Solo checkouts keep saved evidence and never force-remove local files.
+        const memberIds = yield* encodeCleanupThreadIds(members.map((member) => member.id));
+        const linkedMemberIds = yield* encodeCleanupThreadIds(
+          members.filter((member) => member.delegatedFrom != null).map((member) => member.id),
+        );
+        const soloRuns = sql<{ safe: number }>`
+          SELECT (result.run_id IS NULL OR result.review = 'discarded' OR (result.review = 'approved'
+            AND json_extract(result.integration_json, '$.commit') IS NOT NULL
+            AND COALESCE(json_extract(result.integration_json, '$.outcome'), 'landed') = 'landed')) AS safe
+          FROM orchestration_v2_projection_runs run
+          LEFT JOIN captain_assignment_results result
+            ON result.run_id = run.run_id AND result.thread_id = run.thread_id
+          WHERE run.thread_id IN (
+            SELECT value FROM json_each(${memberIds})
+          )
+            AND (json_extract(run.payload_json, '$.delegatedTaskId') IS NOT NULL
+              OR run.thread_id IN (
+                SELECT value FROM json_each(${linkedMemberIds})
+              ))
+        `.pipe(NodeSqliteClient.readOnly);
+        const checkedSoloRuns = yield* soloRuns;
+        const solo = checkedSoloRuns.length > 0;
+        if (checkedSoloRuns.some((run) => run.safe !== 1))
+          return keep("Solo result must be approved and landed or explicitly discarded");
         // Re-read this path's threads and sessions so new activity cancels removal; full per-worktree snapshots take seconds.
         const blockedSinceCheck = Effect.fnUntraced(function* () {
           const latestProjects = yield* projectStore.listShells();
@@ -1619,6 +1652,10 @@ const make = Effect.gen(function* () {
             )
               return waitForStop("provider session is still open");
           }
+          const latestSoloRuns = yield* soloRuns;
+          if (latestSoloRuns.some((run) => run.safe !== 1))
+            return "Solo result must be approved and landed or explicitly discarded";
+          if (!solo && latestSoloRuns.length > 0) return "Solo runs changed since check";
           return null;
         });
         const settingsChangedSinceCheck = Effect.gen(function* () {
@@ -1634,6 +1671,7 @@ const make = Effect.gen(function* () {
           );
         });
         if (scratch) {
+          if (solo) return keep("Solo scratch folder has no Git index to check for local work");
           const threadIds = group.map((member) => member.id);
           const blocked =
             (yield* scratchKeepReason(worktreePath, threadIds, settings)) ??
@@ -1686,6 +1724,7 @@ const make = Effect.gen(function* () {
                 root: taskFolder.root,
                 force: false,
                 forget: deleted,
+                skipLayoutTeardown: solo,
                 projectCommands: TaskFolders.projectCommandsForLink(thread.linkOrigin),
                 inspect: (checkout) =>
                   worktreeAdminDir(checkout.worktreePath).pipe(
@@ -1697,6 +1736,7 @@ const make = Effect.gen(function* () {
                         thread.branch,
                         settings,
                         settingsChangedSinceCheck,
+                        solo,
                       ),
                     ),
                     Effect.tap(({ bytes }) =>
@@ -1896,7 +1936,7 @@ const make = Effect.gen(function* () {
         }
         if (!eligible) return keep(notDueReason);
         // A full status walks the whole checkout, so only a removable worktree pays for it.
-        const changes = yield* localChangesReason(worktreePath, settings);
+        const changes = yield* localChangesReason(worktreePath, settings, solo);
         if (changes !== null) return keep(changes);
         const blocked = yield* blockedSinceCheck();
         if (blocked !== null) return keep(blocked);
@@ -1918,18 +1958,19 @@ const make = Effect.gen(function* () {
               head.commitSha
             )
               return keep("commit changed since check");
-            const finalChanges = yield* localChangesReason(worktreePath, settings);
+            const finalChanges = yield* localChangesReason(worktreePath, settings, solo);
             if (finalChanges !== null) return keep(finalChanges);
             if (yield* settingsChangedSinceCheck) return keep("settings changed since check");
             const submodules = yield* submoduleRemoval(worktreePath, settings);
             if (submodules.reason !== null) return keep(submodules.reason);
+            if (solo && submodules.force) return keep("Solo worktree requires forced removal");
             if (submodules.force) {
-              const changes = yield* localChangesReason(worktreePath, settings);
+              const changes = yield* localChangesReason(worktreePath, settings, solo);
               if (changes !== null) return keep(changes);
             }
             const repository = yield* worktreeRepository(worktreePath);
             // Forced removal already discards local files; do not widen its final-check window.
-            if (settings.worktreeKeepWhen === "tracked-changes" && !submodules.force)
+            if (!solo && settings.worktreeKeepWhen === "tracked-changes" && !submodules.force)
               yield* cleanupGit(worktreePath, ["clean", "-ffdx"], "git clean");
             const adminDir = yield* worktreeAdminDir(worktreePath);
             yield* removeLinkedWorktree({

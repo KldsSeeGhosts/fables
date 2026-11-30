@@ -1,5 +1,6 @@
 import { McpAttachmentInput } from "../attachment/input.ts";
 import {
+  AssignmentRestartLineage,
   clampedPositiveInt,
   NonNegativeInt,
   ModelSelection,
@@ -61,6 +62,7 @@ import {
   DuetSoloReceiptResult,
   duetSoloReceiptTool,
   durableDuetSoloTool,
+  restartDuetSoloTool,
   legacyDuetSoloTool,
 } from "../../../peer/duetSoloProtocol.ts";
 
@@ -263,6 +265,16 @@ const DurableDuetSoloLaunchTool = Tool.make(durableDuetSoloTool, {
   .annotate(Tool.Destructive, true)
   .annotate(Tool.OpenWorld, true)
   .annotate(McpInvocationContext.ListedWhen, () => false);
+const RestartDuetSoloTool = Tool.make(restartDuetSoloTool, {
+  ...duetSoloLaunchOptions,
+  parameters: Schema.Struct({
+    ...DurableDuetSoloLaunchTool.parametersSchema.fields,
+    lineage: AssignmentRestartLineage,
+  }),
+})
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpInvocationContext.ListedWhen, () => false);
 const DuetSoloReceiptTool = Tool.make(duetSoloReceiptTool, {
   ...shared,
   description: "Read acceptance for a linked Duet's Solo launch.",
@@ -328,5 +340,6 @@ export const ProjectToolkit = Toolkit.make(
 export const DuetSoloToolkit = Toolkit.make(
   DuetSoloLaunchTool,
   DurableDuetSoloLaunchTool,
+  RestartDuetSoloTool,
   DuetSoloReceiptTool,
 );
