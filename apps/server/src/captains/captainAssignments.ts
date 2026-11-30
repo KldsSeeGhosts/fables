@@ -117,6 +117,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
       readonly updatedAt: string;
       readonly kind: string;
       readonly status: string | null;
+      readonly changesRequested: 0 | 1;
       readonly available: 0 | 1;
       readonly destinationProjection: 0 | 1;
       readonly requestId: string | null;
@@ -261,8 +262,8 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           max(assignments.updated_at, COALESCE(run.completed_at, ''), COALESCE(record.updated_at, '')) AS updatedAt,
           CASE WHEN record.integration_json IS NOT NULL THEN 'integrated'
             WHEN record.review = 'approved' THEN 'reviewed'
-            WHEN record.review = 'changes_requested' THEN 'changes_requested'
             WHEN record.run_id IS NOT NULL THEN 'result_produced' ELSE 'none' END AS settlement,
+          (record.integration_json IS NULL AND record.review IS 'changes_requested') AS changesRequested,
           request.runtime_request_id AS requestId, request.kind AS requestKind,
           json_extract(request.payload_json, '$.responseCapability.type') IS NOT 'message' AS requestBlocking
         FROM assignments
@@ -278,13 +279,13 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           ORDER BY pending.created_at, pending.runtime_request_id LIMIT 1
         )
       ), ranked AS (
-        SELECT *, (requestId IS NOT NULL OR settlement IN ('result_produced', 'changes_requested') OR
+        SELECT *, (requestId IS NOT NULL OR settlement = 'result_produced' OR
           (settlement = 'none' AND kind <> 'rejected' AND
             COALESCE(status, '') NOT IN ('completed', 'failed', 'cancelled', 'interrupted', 'rolled_back', 'deleted'))
         ) AS open FROM facts
       )
       SELECT * FROM ranked
-      WHERE ${attentionOnly ? sql`(requestId IS NOT NULL OR settlement = 'result_produced')` : sql`1 = 1`}
+      WHERE ${attentionOnly ? sql`(requestId IS NOT NULL OR (settlement = 'result_produced' AND changesRequested = 0))` : sql`1 = 1`}
       AND ${
         captainId === undefined
           ? sql`1 = 1`
@@ -301,19 +302,22 @@ export const makeCaptainAssignments = Effect.gen(function* () {
       })
       ORDER BY open DESC, updatedAt DESC, id LIMIT ${pageSize + 1}
     `;
-    const assignments = yield* Effect.forEach(rows.slice(0, pageSize), (row) =>
-      decodeAssignment({
-        ...row,
-        delivery: row.kind,
-        execution:
-          row.requestId !== null && row.requestBlocking === 1
-            ? "blocked"
-            : executionState(row.status),
-        statusAvailable: row.available === 1,
-        destinationProjection: row.destinationProjection === 1,
-        pendingRequest:
-          row.requestId === null ? null : { id: row.requestId, kind: row.requestKind },
-      }),
+    const assignments = yield* Effect.forEach(
+      rows.slice(0, pageSize),
+      ({ changesRequested, ...row }) =>
+        decodeAssignment({
+          ...row,
+          ...(changesRequested === 1 ? { changesRequested: true } : {}),
+          delivery: row.kind,
+          execution:
+            row.requestId !== null && row.requestBlocking === 1
+              ? "blocked"
+              : executionState(row.status),
+          statusAvailable: row.available === 1,
+          destinationProjection: row.destinationProjection === 1,
+          pendingRequest:
+            row.requestId === null ? null : { id: row.requestId, kind: row.requestKind },
+        }),
     );
     const last = rows[pageSize - 1];
     return {

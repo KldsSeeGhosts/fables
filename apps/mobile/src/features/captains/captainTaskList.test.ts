@@ -195,7 +195,7 @@ describe("captainTaskGroups with assignments", () => {
         {
           environmentId,
           page: {
-            assignments: [{ ...summary, settlement: "changes_requested" }],
+            assignments: [{ ...summary, changesRequested: true }],
             nextCursor: null,
           },
           connected: true,

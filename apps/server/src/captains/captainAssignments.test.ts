@@ -1,6 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
+  CaptainAssignmentSummary,
   CaptainId,
   EnvironmentId,
   RunAttemptId,
@@ -12,9 +13,16 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { makeCaptainAssignments } from "./captainAssignments.ts";
+
+const { changesRequested: _changesRequested, ...legacyAssignmentFields } =
+  CaptainAssignmentSummary.fields;
+const decodeLegacyPage = Schema.decodeUnknownSync(
+  Schema.Array(Schema.Struct(legacyAssignmentFields)),
+);
 
 const home = EnvironmentId.make("home");
 const worker = EnvironmentId.make("worker");
@@ -222,7 +230,17 @@ it.effect("keeps a result with requested changes open until a later approval", (
       });
     const summary = assignments.page(home, {}).pipe(Effect.map((page) => page.assignments[0]));
     yield* review(1, "changes_requested");
-    assert.deepInclude(yield* summary, { settlement: "changes_requested" });
+    const changed = yield* summary;
+    assert.deepInclude(changed, { settlement: "result_produced", changesRequested: true });
+    const { changesRequested: _, ...other } = changed!;
+    const approved = { ...other, id: "other", settlement: "reviewed" as const };
+    assert.deepStrictEqual(
+      decodeLegacyPage([changed, approved]).map(({ id, settlement }) => ({ id, settlement })),
+      [
+        { id: "task:task-1", settlement: "result_produced" },
+        { id: "other", settlement: "reviewed" },
+      ],
+    );
     const [cursor] = (yield* assignments.page(home, {})).assignments;
     assert.isDefined(cursor);
     // An open row sorts before every closed one, so a later page cannot hold it.
@@ -232,6 +250,7 @@ it.effect("keeps a result with requested changes open until a later approval", (
     assert.lengthOf(after.assignments, 0);
     yield* review(2, "approved");
     assert.deepInclude(yield* summary, { settlement: "reviewed" });
+    assert.isUndefined((yield* summary)?.changesRequested);
     yield* review(3, "reopened");
     assert.deepInclude(yield* summary, { settlement: "result_produced" });
   }).pipe(Effect.provide(Sqlite.layerMemory)),

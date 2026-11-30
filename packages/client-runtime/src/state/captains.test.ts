@@ -48,7 +48,7 @@ import {
   sameCaptainActivity,
 } from "./captains.ts";
 
-it("keeps delivery and settlement distinct even when the execution host is offline", () => {
+it("keeps delivery and settlement distinct and marks offline approvals unknown", () => {
   const accepted = {
     delivery: "destination_accepted",
     statusAvailable: true,
@@ -88,7 +88,7 @@ it("keeps delivery and settlement distinct even when the execution host is offli
       settlement: "integrated",
       statusAvailable: false,
     }),
-  ).toBe("integrated");
+  ).toBe("unknown");
   expect(captainAssignmentTaskStatus("unknown")).toBe("unknown");
   expect(captainAssignmentTaskStatus("source_queued")).toBe("scheduled");
   expect(captainAssignmentTaskStatus("result_produced")).toBe("ready");
@@ -96,7 +96,8 @@ it("keeps delivery and settlement distinct even when the execution host is offli
     captainAssignmentState({
       ...accepted,
       execution: "completed",
-      settlement: "changes_requested",
+      settlement: "result_produced",
+      changesRequested: true,
     }),
   ).toBe("changes_requested");
   expect(captainAssignmentTaskStatus("changes_requested")).not.toBe("done");

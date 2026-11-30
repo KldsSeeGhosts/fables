@@ -30,10 +30,15 @@ export const captainForThread = (snapshot: CaptainSnapshot | null, threadId: Thr
 export function captainAssignmentState(
   assignment: Pick<
     CaptainAssignmentSummary,
-    "delivery" | "execution" | "settlement" | "statusAvailable"
+    "delivery" | "execution" | "settlement" | "changesRequested" | "statusAvailable"
   >,
 ) {
-  if (assignment.settlement !== "none") return assignment.settlement;
+  if (assignment.settlement === "reviewed" || assignment.settlement === "integrated") {
+    return assignment.statusAvailable ? assignment.settlement : ("unknown" as const);
+  }
+  if (assignment.settlement === "result_produced") {
+    return assignment.changesRequested ? ("changes_requested" as const) : assignment.settlement;
+  }
   if (assignment.delivery === "rejected" || assignment.execution === "failed") return "failed";
   if (assignment.execution === "cancelled") return "cancelled";
   // Nothing has reached its machine yet, so there is no remote status to be stale.
@@ -74,15 +79,23 @@ export function indexCaptainAssignments(
     if (identity === undefined) continue;
     const execution = destination?.connected ? destination : identity;
     const item = identity.item;
+    const settlement = destination ?? identity;
+    const { changesRequested: _changesRequested, ...summary } = item;
     const assignment = {
-      ...item,
+      ...summary,
+      ...(settlement.item.changesRequested === true ? { changesRequested: true as const } : {}),
       cardKey,
       delivery: destination?.item.delivery ?? item.delivery,
       threadId: execution.item.threadId ?? destination?.item.threadId ?? item.threadId,
       runId: execution.item.runId ?? destination?.item.runId ?? item.runId,
       execution: execution.item.execution,
-      statusAvailable: execution.connected && execution.item.statusAvailable,
-      settlement: destination?.item.settlement ?? item.settlement,
+      statusAvailable:
+        execution.connected &&
+        execution.item.statusAvailable &&
+        (settlement.item.settlement === "none" || settlement.connected),
+      settlement: settlement.item.settlement,
+      updatedAt:
+        item.updatedAt > settlement.item.updatedAt ? item.updatedAt : settlement.item.updatedAt,
       pendingRequest: execution.item.pendingRequest,
     };
     let captains = byEnvironment.get(item.ownerEnvironmentId);

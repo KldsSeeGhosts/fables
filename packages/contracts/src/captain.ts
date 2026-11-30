@@ -361,13 +361,7 @@ const AssignmentExecutionState = Schema.Literals([
   "cancelled",
   "unknown",
 ]);
-const AssignmentSettlement = Schema.Literals([
-  "none",
-  "result_produced",
-  "changes_requested",
-  "reviewed",
-  "integrated",
-]);
+const AssignmentSettlement = Schema.Literals(["none", "result_produced", "reviewed", "integrated"]);
 
 const AssignmentAttempt = Schema.Struct({
   id: RunAttemptId,
@@ -412,6 +406,8 @@ export const CaptainAssignmentSummary = Schema.Struct({
   delivery: Schema.Literals(["source_queued", "destination_accepted", "rejected"]),
   execution: AssignmentExecutionState,
   settlement: AssignmentSettlement,
+  // Keep the base settlement readable by clients using the original closed enum.
+  changesRequested: Schema.optionalKey(Schema.Literal(true)),
   statusAvailable: Schema.Boolean,
   pendingRequest: Schema.NullOr(
     Schema.Struct({
