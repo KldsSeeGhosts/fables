@@ -423,44 +423,45 @@ function ChorusMedallion(props: {
           backgroundColor: props.selected || pressed ? tokens.row : undefined,
         })}
       >
-        <View style={ready ? undefined : { opacity: 0.42 }}>
-          <DuetCreature
-            captain={row.captain}
-            size={48}
-            disc
-            state={waiting ? "waiting" : kind === "working" ? "working" : "idle"}
-            visible={props.visible && ready}
-          />
-        </View>
-        {!ready || kind !== "quiet" ? (
-          <View
-            className="absolute h-[18px] min-w-[18px] items-center justify-center rounded-full px-0.5"
-            style={{
-              top: 44,
-              left: "50%",
-              marginLeft: 10,
-              backgroundColor: waiting ? tokens.needsInput : tokens.sidebar,
-              borderWidth: 2,
-              borderColor: tokens.sidebar,
-            }}
-          >
-            {waiting && count > 1 ? (
-              <Text
-                allowFontScaling={false}
-                className="font-t3-bold"
-                style={{ fontSize: 10, color: tokens.badgeForeground }}
-              >
-                {String(count)}
-              </Text>
-            ) : (
-              <SymbolView
-                name={kind === "quiet" ? "wifi.slash" : CHORUS_BADGE[kind]}
-                size={11}
-                tintColor={waiting ? tokens.badgeForeground : badgeColor}
-              />
-            )}
+        <View>
+          <View style={ready ? undefined : { opacity: 0.42 }}>
+            <DuetCreature
+              captain={row.captain}
+              size={48}
+              disc
+              state={waiting ? "waiting" : kind === "working" ? "working" : "idle"}
+              visible={props.visible && ready}
+            />
           </View>
-        ) : null}
+          {!ready || kind !== "quiet" ? (
+            <View
+              className="absolute h-[18px] min-w-[18px] items-center justify-center rounded-full px-0.5"
+              style={{
+                right: -4,
+                bottom: -4,
+                backgroundColor: waiting ? tokens.needsInput : tokens.sidebar,
+                borderWidth: 2,
+                borderColor: tokens.sidebar,
+              }}
+            >
+              {waiting && count > 1 ? (
+                <Text
+                  allowFontScaling={false}
+                  className="font-t3-bold"
+                  style={{ fontSize: 10, color: tokens.badgeForeground }}
+                >
+                  {String(count)}
+                </Text>
+              ) : (
+                <SymbolView
+                  name={kind === "quiet" ? "wifi.slash" : CHORUS_BADGE[kind]}
+                  size={11}
+                  tintColor={waiting ? tokens.badgeForeground : badgeColor}
+                />
+              )}
+            </View>
+          ) : null}
+        </View>
         <Text
           className="font-t3-medium"
           style={{ fontSize: 14, lineHeight: 19, color: tokens.foreground }}
@@ -567,6 +568,7 @@ function DuetChannelRow(props: {
   };
   const requestLabel =
     openRequest !== undefined && (trail.kind === "approval" || trail.kind === "input");
+  const requestActionLabel = gt("Open the oldest request for {name}", { name: captain.name });
   const showScopeText =
     props.fleet || captain.archivedAt !== null || scope.kind === "all" || scope.total === 1;
   const details: MenuAction[] = [
@@ -592,6 +594,13 @@ function DuetChannelRow(props: {
         accessibilityState={{ selected, disabled }}
         disabled={disabled}
         accessibilityLabel={props.accessibilityLabel}
+        // The nested status label is hidden inside the row for VoiceOver, so offer it here.
+        accessibilityActions={
+          requestLabel ? [{ name: "openRequest", label: requestActionLabel }] : undefined
+        }
+        onAccessibilityAction={(event) => {
+          if (event.nativeEvent.actionName === "openRequest") openRequest?.();
+        }}
         onLayout={(event) => {
           visibility.onLayout(event);
           props.onLayout(event);
@@ -667,9 +676,7 @@ function DuetChannelRow(props: {
             ) : requestLabel ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={gt("Open the oldest request for {name}", {
-                  name: captain.name,
-                })}
+                accessibilityLabel={requestActionLabel}
                 hitSlop={8}
                 onPress={openRequest}
               >
