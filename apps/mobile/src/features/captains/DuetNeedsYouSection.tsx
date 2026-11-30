@@ -75,7 +75,12 @@ export function useOpenDuetNeedsYouEntry(
       });
       return;
     }
-    const linked = remote === null ? undefined : target(remote)?.linked;
+    const destination = remote === null ? null : target(remote);
+    const linked =
+      destination?.linked ??
+      (destination === null && remote !== null
+        ? { viaEnvironmentId: entry.environmentId, label: remote.environmentId }
+        : undefined);
     if (linked !== undefined) {
       openLinkedRead(entry.threadRef, linked, entry.title, { replace: full });
       return;

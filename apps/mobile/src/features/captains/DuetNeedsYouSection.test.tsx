@@ -56,6 +56,7 @@ import type { DuetNeedsYouEntry } from "./duetNavigation";
 
 const home = EnvironmentId.make("home");
 const studio = EnvironmentId.make("studio");
+const linkedOnly = EnvironmentId.make("linked-only");
 const request = (title: string, threadEnvironmentId: EnvironmentId, requestId: string | null) =>
   ({
     kind: "approval",
@@ -118,6 +119,18 @@ it("opens a worker reachable only through the Duet host as a linked read", async
   );
   expect(state.selectDetail).not.toHaveBeenCalledWith(
     expect.objectContaining({ params: expect.objectContaining({ threadId: "Patch" }) }),
+  );
+});
+
+it("can open an unpaired worker before link names load", async () => {
+  state.linked = new Map();
+  await using view = await mount({ entries: [request("Review", linkedOnly, "worker-approval")] });
+  await view.press("Review");
+  expect(state.openLinkedRead).toHaveBeenCalledWith(
+    { environmentId: linkedOnly, threadId: "Review" },
+    { viaEnvironmentId: home, label: linkedOnly },
+    "Review",
+    { replace: true },
   );
 });
 
