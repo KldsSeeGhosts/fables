@@ -86,6 +86,14 @@ function Trail(props: {
   return <ThreadStatusPill kind={trail.kind} />;
 }
 
+function useRosterGlance(enabled: boolean) {
+  const [glance, setGlance] = useState(0);
+  const glanceOnce = () => {
+    if (enabled) setGlance((previous) => previous + 1);
+  };
+  return { glance, glanceOnce };
+}
+
 /** Duets above the threads, as desktop's sidebar draws them: creature, name, status or time. */
 /** What waits on one Duet: its oldest request, and every request and result to review. */
 export interface DuetRowWaiting {
@@ -442,8 +450,11 @@ function ChorusMedallion(props: {
   const visibility = useScrollRowVisibility(
     props.viewport,
     props.sectionTop,
-    props.visible && ready,
+    props.visible && ready && !row.activityUnknown,
   );
+  const latestRun = row.activity.primary?.latestRun;
+  const creatureState = duetCreatureState({ offline: !ready, kind, latestRun });
+  const { glance, glanceOnce } = useRosterGlance(visibility.visible && creatureState === "idle");
   const status = !ready
     ? fleetChorusStateLabel(row.fleetState!, message)
     : row.activityUnknown
@@ -473,6 +484,9 @@ function ChorusMedallion(props: {
         }}
         disabled={!ready}
         onPress={props.onPress}
+        onPressIn={glanceOnce}
+        onHoverIn={glanceOnce}
+        onFocus={glanceOnce}
         className="min-w-24 items-center gap-1.5 rounded-xl px-4 pb-2 pt-2.5"
         style={({ pressed }) => ({
           backgroundColor: props.selected || pressed ? tokens.row : undefined,
@@ -482,12 +496,11 @@ function ChorusMedallion(props: {
           <DuetCreature
             captain={row.captain}
             size={48}
-            state={duetCreatureState({
-              offline: !ready,
-              kind,
-              latestRun: row.activity.primary?.latestRun,
-            })}
+            state={creatureState}
             visible={visibility.visible}
+            animateInRoster
+            glance={glance}
+            completedRunId={latestRun?.status === "completed" ? latestRun.runId : undefined}
           />
           {!ready || kind !== "quiet" ? (
             <Pressable
@@ -630,10 +643,7 @@ function DuetChannelRow(props: {
     kind: trail.kind,
     latestRun: props.latestRun,
   });
-  const [glance, setGlance] = useState(0);
-  const glanceOnce = () => {
-    if (visible && creatureState === "idle") setGlance((previous) => previous + 1);
-  };
+  const { glance, glanceOnce } = useRosterGlance(visible && creatureState === "idle");
   const requestLabel = openRequest !== undefined;
   const requestActionLabel = gt("Open the oldest request for {name}", { name: captain.name });
   const showScopeText =

@@ -1,10 +1,11 @@
-import { CaptainId, EnvironmentId, ThreadId, type Captain } from "@t3tools/contracts";
+import { CaptainId, EnvironmentId, RunId, ThreadId, type Captain } from "@t3tools/contracts";
 import { act, createElement, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import type { LayoutChangeEvent } from "react-native";
 import { expect, it, vi } from "vite-plus/test";
 
 import { createScrollVisibility } from "../../lib/scroll-visibility";
+import { makeThreadShellFixture } from "../../test-fixtures";
 import { CaptainsHomeSection } from "./CaptainsHomeSection";
 import { DuetHomeSection, type DuetHomeRow } from "./DuetHomeSection";
 
@@ -12,7 +13,7 @@ import { DuetHomeSection, type DuetHomeRow } from "./DuetHomeSection";
 
 const { nativeMotion, withTiming, cancelAnimation, svg } = vi.hoisted(() => ({
   nativeMotion: { app: new EventTarget(), accessibility: new EventTarget(), active: true },
-  withTiming: vi.fn((value: number) => value),
+  withTiming: vi.fn((value: number, _config: { duration: number }) => value),
   cancelAnimation: vi.fn(),
   svg:
     (tag: string) =>
@@ -51,17 +52,22 @@ vi.mock("react-native", () => ({
   ),
   Pressable: ({
     children,
+    accessible,
     accessibilityLabel,
     onPressIn,
   }: {
     children: ReactNode;
+    accessible?: boolean;
     accessibilityLabel: string;
     onPressIn?: () => void;
-  }) => (
-    <button aria-label={accessibilityLabel} onMouseDown={onPressIn}>
-      {children}
-    </button>
-  ),
+  }) =>
+    accessible === false ? (
+      <span>{children}</span>
+    ) : (
+      <button aria-label={accessibilityLabel} onMouseDown={onPressIn}>
+        {children}
+      </button>
+    ),
   AppState: {
     get currentState() {
       return nativeMotion.active ? "active" : "background";
@@ -132,7 +138,10 @@ vi.mock("../home/home-route-visibility", () => ({ useHomeRouteVisible: () => tru
 vi.mock("../layout/workspace/useSelectWorkspaceDetail", () => ({
   useSelectWorkspaceDetail: () => vi.fn(),
 }));
-vi.mock("../threads/thread-list-v2-items", () => ({ ThreadStatusPill: () => null }));
+vi.mock("../threads/thread-list-v2-items", () => ({
+  ThreadStatusPill: () => null,
+  threadStatusPillLabel: (kind: string) => kind,
+}));
 vi.mock("../threads/useOpenLinkedThread", () => ({ useOpenLinkedThreadRead: () => vi.fn() }));
 vi.mock("./CaptainOrb", () => ({ CaptainOrb: () => null }));
 vi.mock("./CaptainTaskRing", () => ({ CaptainTaskRing: () => null }));
@@ -192,23 +201,19 @@ it("renders every active Duet directly on Home in roster order", async () => {
   }
 });
 
-it("animates eligible Home Duets and cancels motion when the row or app stops being visible", async () => {
-  const container = document.createElement("div");
-  const root = createRoot(container);
-  const viewport = createScrollVisibility();
-  const row = (captain: Captain, working: boolean): DuetHomeRow => ({
+function rosterRow(captain: Captain, working = false): DuetHomeRow {
+  return {
     captain,
     environment: { environmentId, label: "Home" },
     activity: { primary: undefined, children: [], attention: 0, working },
-  });
-  const [idle, working, archived, offline] = captains;
-  const rows = [
-    row(idle!, false),
-    row(working!, true),
-    row({ ...archived!, archivedAt: archived!.updatedAt }, false),
-    { ...row(offline!, false), activityUnknown: true },
-  ];
-  const render = (visible: boolean) =>
+  };
+}
+
+function mountRoster() {
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const viewport = createScrollVisibility();
+  const render = (rows: ReadonlyArray<DuetHomeRow>, visible = true) =>
     act(() =>
       root.render(
         <DuetHomeSection
@@ -217,6 +222,7 @@ it("animates eligible Home Duets and cancels motion when the row or app stops be
           viewport={viewport}
           hasCachedDuets={false}
           waiting={0}
+          navigation={{ byDuet: new Map(), total: 0, partial: false }}
           showsEnvironment={false}
           projects={[]}
           selectedThreadKey={null}
@@ -230,8 +236,31 @@ it("animates eligible Home Duets and cancels motion when the row or app stops be
       new CustomEvent("layout", { detail: { nativeEvent: { layout: { y, height } } } }),
     );
   const button = (name: string) => container.querySelector(`button[aria-label^="${name},"]`)!;
-  const press = (name: string) =>
-    button(name).dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+  withTiming.mockClear();
+  cancelAnimation.mockClear();
+  return {
+    viewport,
+    render,
+    layoutSection: (y: number, height: number) => place(container.firstElementChild!, y, height),
+    layoutRow: (name: string, y: number, height: number) =>
+      place(button(name).parentElement!, y, height),
+    press: (name: string) =>
+      button(name).dispatchEvent(new MouseEvent("mousedown", { bubbles: true })),
+    async [Symbol.asyncDispose]() {
+      await act(() => root.unmount());
+    },
+  };
+}
+
+it("animates eligible Home Duets and cancels motion when the row or app stops being visible", async () => {
+  await using roster = mountRoster();
+  const [idle, working, archived, offline] = captains;
+  const rows = [
+    rosterRow(idle!),
+    rosterRow(working!, true),
+    rosterRow({ ...archived!, archivedAt: archived!.updatedAt }),
+    { ...rosterRow(offline!), activityUnknown: true },
+  ];
   const setActive = (active: boolean) => {
     nativeMotion.active = active;
     nativeMotion.app.dispatchEvent(new Event("change"));
@@ -240,47 +269,98 @@ it("animates eligible Home Duets and cancels motion when the row or app stops be
     nativeMotion.accessibility.dispatchEvent(
       new CustomEvent("reduceMotionChanged", { detail: reduced }),
     );
-  withTiming.mockClear();
-  cancelAnimation.mockClear();
   try {
-    await render(true);
+    await roster.render(rows);
     expect(withTiming).not.toHaveBeenCalled();
     await act(() => {
-      place(container.firstElementChild!, 20, 300);
+      roster.layoutSection(20, 300);
       for (const [index, { captain }] of rows.entries()) {
-        place(button(captain.name).parentElement!, 44 + 60 * index, 60);
+        roster.layoutRow(captain.name, 44 + 60 * index, 60);
       }
-      viewport.layout(120, 0);
+      roster.viewport.layout(120, 0);
     });
     expect(withTiming).toHaveBeenCalledTimes(1); // idle row comes into view
-    await act(() => press(idle!.name));
+    await act(() => roster.press(idle!.name));
     expect(withTiming).toHaveBeenCalledTimes(2); // idle creature responds to touch
-    await act(() => viewport.update(124, 180));
+    await act(() => roster.viewport.update(124, 180));
     expect(cancelAnimation).toHaveBeenCalled();
     expect(withTiming).toHaveBeenCalledTimes(3); // working creature reacts, archived and offline hold
 
     cancelAnimation.mockClear();
-    await render(false);
+    await roster.render(rows, false);
     expect(cancelAnimation).toHaveBeenCalledTimes(1);
-    await act(() => viewport.update(0, 120));
+    await act(() => roster.viewport.update(0, 120));
     expect(withTiming).toHaveBeenCalledTimes(3);
-    await render(true);
+    await roster.render(rows);
     expect(withTiming).toHaveBeenCalledTimes(4);
 
     cancelAnimation.mockClear();
     await act(() => setActive(false));
     expect(cancelAnimation).toHaveBeenCalledTimes(1);
     await act(() => {
-      press(idle!.name);
-      viewport.update(124, 180);
+      roster.press(idle!.name);
+      roster.viewport.update(124, 180);
       setReduced(true);
     });
     await act(() => setActive(true));
     expect(withTiming).toHaveBeenCalledTimes(4);
     await act(() => setReduced(false));
     expect(withTiming).toHaveBeenCalledTimes(5);
+
+    cancelAnimation.mockClear();
+    await act(() => setReduced(true));
+    expect(cancelAnimation).toHaveBeenCalledTimes(1);
+    expect(withTiming).toHaveBeenCalledTimes(5);
   } finally {
-    await act(() => root.unmount());
-    nativeMotion.active = true;
+    await act(() => setActive(true));
   }
+});
+
+it("reacts once per visible Chorus status or interaction and holds still while offline", async () => {
+  await using roster = mountRoster();
+  const captain = { ...captains[0]!, kind: "chorus" as const, name: "Chorus" };
+  const ready = { ...rosterRow(captain), fleetState: "ready" as const };
+  await roster.render([ready]);
+  await act(() => {
+    roster.layoutSection(0, 160);
+    roster.layoutRow(captain.name, 0, 100);
+    roster.viewport.update(100, 120);
+  });
+  expect(withTiming).not.toHaveBeenCalled();
+  await act(() => roster.viewport.update(0, 120));
+  await act(() => roster.press(captain.name));
+  expect(withTiming).toHaveBeenCalledTimes(2);
+
+  await roster.render([{ ...ready, activity: { ...ready.activity, working: true } }]);
+  expect(withTiming).toHaveBeenLastCalledWith(1, expect.objectContaining({ duration: 780 }));
+  const reply = {
+    runId: RunId.make("chorus-reply"),
+    requestedAt: null,
+    startedAt: null,
+    assistantMessageId: null,
+    completedAt: "2026-11-01T00:00:00.000Z",
+  };
+  const primary = makeThreadShellFixture({ latestRun: { ...reply, status: "completed" } });
+  const completed = { ...ready, activity: { ...ready.activity, primary } };
+  await roster.render([completed]);
+  expect(withTiming).toHaveBeenLastCalledWith(1, expect.objectContaining({ duration: 620 }));
+  await roster.render([completed]);
+  expect(withTiming).toHaveBeenCalledTimes(4);
+
+  await roster.render([{ ...ready, activity: { ...ready.activity, attention: 1 } }]);
+  expect(withTiming).toHaveBeenLastCalledWith(1, expect.objectContaining({ duration: 1600 }));
+  await roster.render([
+    {
+      ...ready,
+      activity: {
+        ...ready.activity,
+        primary: makeThreadShellFixture({ latestRun: { ...reply, status: "failed" } }),
+      },
+    },
+  ]);
+  expect(withTiming).toHaveBeenLastCalledWith(1, expect.objectContaining({ duration: 420 }));
+
+  await roster.render([{ ...ready, fleetState: "offline" }]);
+  await act(() => roster.press(captain.name));
+  expect(withTiming).toHaveBeenCalledTimes(6);
 });
