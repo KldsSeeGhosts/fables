@@ -28,7 +28,6 @@ import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspace
 import { CaptainOrb } from "./CaptainOrb";
 import { orderCaptainHomeRows } from "./captainHomeOrder";
 import { captainShells, captainShellsByConversation } from "./captainShellIndex";
-import { duetInboxGroups } from "./captainInbox";
 import { DuetHomeSection, duetWaitingKey, type DuetRowWaiting } from "./DuetHomeSection";
 import {
   useCaptainAssignments,
@@ -202,10 +201,6 @@ export function CaptainsHomeSection(props: {
         requests: (current?.requests ?? 0) + Number(entry.kind !== "review"),
       });
     }
-    const chorusKey =
-      fleetRow?.fleetState === "ready" && fleetRow.captain.archivedAt === null
-        ? duetWaitingKey(fleetRow.environment.environmentId, fleetRow.captain.id)
-        : undefined;
     return (
       <DuetHomeSection
         viewport={props.viewport}
@@ -214,19 +209,7 @@ export function CaptainsHomeSection(props: {
         {...(queue === null
           ? {}
           : {
-              navigation: {
-                byDuet,
-                total: (queue?.entries ?? []).reduce(
-                  (count, entry) =>
-                    count +
-                    Number(
-                      entry.kind === "review" ||
-                        duetWaitingKey(entry.environmentId, entry.captainId) !== chorusKey,
-                    ),
-                  0,
-                ),
-                partial: (assignments?.partial.size ?? 0) > 0,
-              },
+              navigation: { byDuet },
             })}
         hasCachedDuets={environments.some(
           ({ environmentId, snapshot, captains }) =>
@@ -234,12 +217,10 @@ export function CaptainsHomeSection(props: {
             snapshot === null &&
             captains.some(({ kind }) => kind !== "chorus"),
         )}
-        waiting={duetInboxGroups(inbox).reduce((count, group) => count + group.items.length, 0)}
         showsEnvironment={showsEnvironment}
         projects={props.projects}
         selectedThreadKey={props.selectedThreadKey}
         onOpenFleet={openFleet}
-        onOpenOverview={openOverview}
       />
     );
   }

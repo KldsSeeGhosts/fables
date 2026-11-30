@@ -5,6 +5,9 @@ import { NativePrimaryColumnContext } from "../../native/v5-workspace-context";
 import { useNavigation } from "@react-navigation/native";
 import { useMemo, useState } from "react";
 import { Platform } from "react-native";
+import { usePaneRole } from "../../components/ui/Pane";
+import { useDuetShell } from "../captains/useDuetShell";
+import { DuetHomeChrome } from "./DuetHomeChrome";
 import { useGT, useMessages } from "gt-react-native";
 
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
@@ -47,8 +50,10 @@ import { withoutCaptainConversations } from "../captains/captainShellIndex";
 import { useCaptainConversationKeys } from "../captains/useCaptainsDirectory";
 import { buildHomeListFilterMenuItems, homeListFilterEnvironments } from "./home-list-filter-menu";
 
-export function HomeRouteScreen() {
+export function HomeRouteScreen(props: { readonly selectedThreadKey?: string | null } = {}) {
   const gt = useGT();
+  const isDuet = useDuetShell();
+  const sidebar = usePaneRole() === "sidebar";
   const m = useMessages();
   const nativePrimaryColumn = use(NativePrimaryColumnContext);
   const { layout, setPrimarySidebarSearchQuery, startNewTask } = useAdaptiveWorkspaceLayout();
@@ -160,7 +165,7 @@ export function HomeRouteScreen() {
   const selectedProjectKey =
     resolveHomeProjectFilterScope(projectScopes, projects, listOptions)?.key ?? null;
 
-  if (layout.usesSplitView && !nativePrimaryColumn) {
+  if (layout.usesSplitView && !nativePrimaryColumn && !sidebar) {
     return (
       <WorkspaceListEmptyDetail
         hasConnections={catalogState.hasConnections}
@@ -170,9 +175,9 @@ export function HomeRouteScreen() {
     );
   }
 
-  return (
-    <AndroidHomeFabLayout onStartNewTask={startNewTask}>
-      <>
+  const home = (
+    <>
+      {isDuet ? null : (
         <WorkspaceListHeader
           accessibilityLabel={gt("Fables, Threads")}
           onOpenEnvironments={() => openSettings(navigation, "SettingsEnvironments")}
@@ -197,55 +202,70 @@ export function HomeRouteScreen() {
             ),
           }}
         />
+      )}
 
-        <HomeScreen
-          catalogState={catalogState}
-          environments={environments}
-          onAddConnection={() => openSettings(navigation, "SettingsEnvironmentNew")}
-          onArchiveThread={archiveThread}
-          onDeleteThread={confirmDeleteThread}
-          onSettleThread={settleThread}
-          onSnoozeThread={snoozeThread}
-          onUnsnoozeThread={unsnoozeThread}
-          onUnsettleThread={unsettleThread}
-          onPinThread={pinThread}
-          onUnpinThread={unpinThread}
-          onSetThreadAutoSettle={setThreadAutoSettle}
-          onMoveThread={moveThread}
-          onRenameThread={renameThread}
-          onRegenerateThreadTitle={regenerateThreadTitle}
-          onEnvironmentChange={setSelectedEnvironmentId}
-          onProjectChange={setSelectedProjectKey}
-          onOpenSettings={() => selectTab("settings")}
-          onSearchQueryChange={setSearchQuery}
-          onSelectThread={handleSelectThread}
-          onSelectPendingTask={openPendingTask}
-          onDeletePendingTask={confirmDeletePendingTask}
-          onNewThreadOnBranch={handleNewThreadOnBranch}
-          onNewThreadInProject={(project) => {
-            selectThreadRoute({
-              draft: {
-                requestId: uuidv4(),
-                environmentId: String(project.environmentId),
-                projectId: String(project.id),
-                title: project.title,
-              },
-            });
-          }}
-          onStartNewTask={startNewTask}
-          pendingTasks={pendingTasks}
-          projectGroupingMode={listOptions.projectGroupingMode}
-          projects={projects}
-          projectSortOrder={listOptions.projectSortOrder}
-          savedConnectionsById={savedConnectionsById}
-          searchQuery={searchQuery}
-          selectedEnvironmentId={selectedEnvironmentId}
-          selectedProjectKey={selectedProjectKey}
-          threads={threads}
-          visible={visible}
-        />
-        <ThreadUndoNotice visible={visible} onOpenThread={selectThreadRoute} />
-      </>
-    </AndroidHomeFabLayout>
+      <HomeScreen
+        catalogState={catalogState}
+        environments={environments}
+        onAddConnection={() => openSettings(navigation, "SettingsEnvironmentNew")}
+        onArchiveThread={archiveThread}
+        onDeleteThread={confirmDeleteThread}
+        onSettleThread={settleThread}
+        onSnoozeThread={snoozeThread}
+        onUnsnoozeThread={unsnoozeThread}
+        onUnsettleThread={unsettleThread}
+        onPinThread={pinThread}
+        onUnpinThread={unpinThread}
+        onSetThreadAutoSettle={setThreadAutoSettle}
+        onMoveThread={moveThread}
+        onRenameThread={renameThread}
+        onRegenerateThreadTitle={regenerateThreadTitle}
+        onEnvironmentChange={setSelectedEnvironmentId}
+        onProjectChange={setSelectedProjectKey}
+        onOpenSettings={() => selectTab("settings")}
+        onSearchQueryChange={setSearchQuery}
+        onSelectThread={handleSelectThread}
+        onSelectPendingTask={openPendingTask}
+        onDeletePendingTask={confirmDeletePendingTask}
+        onNewThreadOnBranch={handleNewThreadOnBranch}
+        onNewThreadInProject={(project) => {
+          selectThreadRoute({
+            draft: {
+              requestId: uuidv4(),
+              environmentId: String(project.environmentId),
+              projectId: String(project.id),
+              title: project.title,
+            },
+          });
+        }}
+        onStartNewTask={startNewTask}
+        pendingTasks={pendingTasks}
+        projectGroupingMode={listOptions.projectGroupingMode}
+        projects={projects}
+        projectSortOrder={listOptions.projectSortOrder}
+        savedConnectionsById={savedConnectionsById}
+        searchQuery={searchQuery}
+        selectedEnvironmentId={selectedEnvironmentId}
+        selectedProjectKey={selectedProjectKey}
+        selectedThreadKey={props.selectedThreadKey ?? null}
+        threads={threads}
+        visible={visible}
+      />
+      <ThreadUndoNotice visible={visible} onOpenThread={selectThreadRoute} />
+    </>
+  );
+  return isDuet ? (
+    <DuetHomeChrome
+      visible={visible}
+      query={searchQuery}
+      onQueryChange={setSearchQuery}
+      machinesOnline={
+        environments.filter(({ connectionState }) => connectionState === "connected").length
+      }
+    >
+      {home}
+    </DuetHomeChrome>
+  ) : (
+    <AndroidHomeFabLayout onStartNewTask={startNewTask}>{home}</AndroidHomeFabLayout>
   );
 }

@@ -33,12 +33,13 @@ export function useCaptainDelegations(
  * Closes the sheet, then selects the thread as Home's rows do, so a split view keeps its list
  * and replaces only the detail column.
  */
-export function useOpenThreadFromSheet() {
+export function useOpenThreadFromSheet(closeSheet?: () => void) {
   const navigation = useNavigation();
   const selectDetail = useSelectWorkspaceDetail();
   /** `request` is a pending request the thread shows first. */
   return (environmentId: EnvironmentId, threadId: ThreadId, request?: string | null) => {
-    if (navigation.canGoBack()) navigation.goBack();
+    if (closeSheet) closeSheet();
+    else if (navigation.canGoBack()) navigation.goBack();
     selectDetail({
       name: "Thread",
       params: {

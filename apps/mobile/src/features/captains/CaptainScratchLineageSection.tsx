@@ -26,6 +26,7 @@ export function CaptainScratchLineageSection(props: {
   readonly conversationThreadId: ThreadId;
   readonly rows: ReadonlyArray<CaptainScratchLineageRow>;
   readonly isDuet: boolean;
+  readonly closeSheet?: (() => void) | undefined;
 }) {
   const gt = useGT();
   const tokens = useDuetTokens();
@@ -35,7 +36,7 @@ export function CaptainScratchLineageSection(props: {
     rows.length > 0 ? props.environmentId : null,
     rows.map((row) => row.entry.destination.environmentId),
   );
-  const openThread = useOpenThreadFromSheet();
+  const openThread = useOpenThreadFromSheet(props.closeSheet);
   const openLinkedRead = useOpenLinkedThreadRead();
   if (rows.length === 0) return null;
   const open = (row: CaptainScratchLineageRow) => {

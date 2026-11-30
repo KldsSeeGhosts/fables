@@ -17,15 +17,20 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
+import { createV5StackNavigator } from "../../native/createV5StackNavigator";
 import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
 import { useEnvironments } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope, useEnvironmentScopeDenied } from "../../state/session";
+import { useSheetStackOptions } from "../layout/nested-stacks";
+import { openSettings } from "../settings/settings-navigation";
 import { useMarkdownPreviewStyles } from "../files/FileMarkdownPreview";
 import { DuetBriefAutomations } from "./DuetBriefAutomations";
 import {
   DuetBriefBody,
+  DuetNewConversationButton,
+  DuetProfileLineage,
   DuetProfileComputer,
   DuetProfileEditor,
   DuetProfileLibrary,
@@ -33,6 +38,8 @@ import {
 import { duetProfileWorkspaceMenuAtom, DuetProfileRoundButton } from "./DuetProfileChrome";
 import { useCaptainEnvironments } from "./useCaptainsDirectory";
 import { useDuetTokens } from "./useDuetTokens";
+
+const ProfileStack = createV5StackNavigator<{ Profile: undefined; Lineage: undefined }>();
 
 export type CaptainProfilePage = "scheduled" | "library" | "computer" | "edit";
 
@@ -49,6 +56,7 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
   const insets = useSafeAreaInsets();
   const gt = useGT();
   const tokens = useDuetTokens();
+  const stackOptions = useSheetStackOptions();
   const page = route.params.page;
   const menu = useAtomValue(
     duetProfileWorkspaceMenuAtom(
@@ -95,6 +103,89 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
         : live.data !== null && captain === undefined
           ? gt("This Duet no longer exists.")
           : null;
+  if (page === undefined && captain !== undefined) {
+    const closeSheet = () => navigation.goBack();
+    return (
+      <ProfileStack.Navigator screenOptions={{ ...stackOptions, headerShown: false }}>
+        <ProfileStack.Screen name="Profile">
+          {({ navigation: profileNavigation }) => (
+            <View className="flex-1" style={{ backgroundColor: tokens.background }}>
+              <View className="min-h-[54px] flex-row items-center justify-between px-3 pt-1">
+                <DuetProfileRoundButton icon="xmark" label={gt("Close")} onPress={closeSheet} />
+                <DuetProfileRoundButton
+                  icon="bell.badge"
+                  label={gt("Notifications")}
+                  onPress={() => openSettings(navigation, "SettingsNotifications")}
+                />
+              </View>
+              <ScreenScrollView
+                className="flex-1"
+                contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: 8 }}
+              >
+                <DuetBriefBody
+                  environmentId={environmentId}
+                  captain={captain}
+                  machine={host?.label}
+                  hostAvailable={hostAvailable}
+                  editable={editable}
+                  documentCount={
+                    live.data?.documents.filter(
+                      (document) =>
+                        document.captainId === captainId && document.content.trim() !== "",
+                    ).length ?? null
+                  }
+                  onOpenPage={push}
+                  onOpenLineage={() => profileNavigation.navigate("Lineage")}
+                />
+              </ScreenScrollView>
+              <View style={{ paddingBottom: Math.max(insets.bottom, 10) }}>
+                <DuetNewConversationButton
+                  environmentId={environmentId}
+                  captain={captain}
+                  hostAvailable={hostAvailable}
+                />
+              </View>
+            </View>
+          )}
+        </ProfileStack.Screen>
+        <ProfileStack.Screen name="Lineage">
+          {({ navigation: profileNavigation }) => (
+            <View className="flex-1" style={{ backgroundColor: tokens.background }}>
+              <View className="min-h-[54px] flex-row items-center gap-3 px-3 pt-1">
+                <DuetProfileRoundButton
+                  icon="chevron.left"
+                  label={gt("Back")}
+                  onPress={() => profileNavigation.goBack()}
+                />
+                <Text
+                  accessibilityRole="header"
+                  className="flex-1 text-center font-t3-semibold text-base"
+                >
+                  {gt("Lineage")}
+                </Text>
+                <View className="w-[44px]" />
+              </View>
+              <ScreenScrollView
+                className="flex-1"
+                contentContainerStyle={{
+                  paddingHorizontal: 14,
+                  paddingBottom: Math.max(insets.bottom, 20),
+                }}
+              >
+                <DuetProfileLineage
+                  captain={captain}
+                  environmentId={environmentId}
+                  hostAvailable={hostAvailable}
+                  machine={host?.label}
+                  closeSheet={closeSheet}
+                />
+              </ScreenScrollView>
+            </View>
+          )}
+        </ProfileStack.Screen>
+      </ProfileStack.Navigator>
+    );
+  }
   return (
     <View collapsable={false} className="flex-1" style={{ backgroundColor: tokens.background }}>
       <View className="min-h-[60px] flex-row items-center gap-3 px-3 pt-2">
@@ -110,13 +201,6 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
             </Text>
           )}
         </View>
-        {editable && page === undefined ? (
-          <DuetProfileRoundButton
-            icon="slider.horizontal.3"
-            label={gt("Customize")}
-            onPress={() => push("edit")}
-          />
-        ) : null}
       </View>
       <ScreenScrollView
         className="flex-1"
@@ -156,21 +240,7 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
           />
         ) : page === "edit" ? (
           <DuetProfileEditor environmentId={environmentId} captain={captain} editable={editable} />
-        ) : (
-          <DuetBriefBody
-            environmentId={environmentId}
-            captain={captain}
-            machine={host?.label}
-            hostAvailable={hostAvailable}
-            editable={editable}
-            documentCount={
-              live.data?.documents.filter(
-                (document) => document.captainId === captainId && document.content.trim() !== "",
-              ).length ?? null
-            }
-            onOpenPage={push}
-          />
-        )}
+        ) : null}
       </ScreenScrollView>
     </View>
   );

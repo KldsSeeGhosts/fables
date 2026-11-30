@@ -49,11 +49,12 @@ export function DuetThreadsHeader(props: {
     }
   };
   return (
-    <View className="mt-2 h-11 flex-row items-center gap-1.5 pl-4 pr-1.5">
-      <Text className="min-w-0 flex-1 font-t3-medium" style={{ fontSize: 13, color: tokens.muted }}>
-        {gt("Threads", { $context: "screen title, list of chat threads" })}
-      </Text>
-      {filter === null ? null : (
+    <View className="mt-2 min-h-[44px] flex-row items-center px-4">
+      {filter === null ? (
+        <Text className="font-t3-medium text-sm" style={{ color: tokens.cardMuted }}>
+          {gt("Threads", { $context: "screen title, list of chat threads" })}
+        </Text>
+      ) : (
         <Menu
           title={gt("Filter threads")}
           actions={[
@@ -97,8 +98,19 @@ export function DuetThreadsHeader(props: {
             accessibilityRole="button"
             accessibilityLabel={gt("Filter threads")}
             accessibilityState={{ selected: filtered }}
-            className="h-11 w-11 items-center justify-center rounded-[10px]"
+            className="min-h-[44px] flex-row items-center gap-1.5"
           >
+            <Text
+              className="shrink font-t3-medium text-sm"
+              style={{ color: tokens.cardMuted }}
+              numberOfLines={1}
+            >
+              {gt("Threads · {project}", {
+                project:
+                  filter.projects.find(({ key }) => key === filter.selectedProjectKey)?.label ??
+                  gt("All projects"),
+              })}
+            </Text>
             <SymbolView
               name={
                 filtered ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease"

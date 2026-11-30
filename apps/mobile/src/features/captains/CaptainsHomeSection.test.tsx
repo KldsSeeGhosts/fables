@@ -130,6 +130,11 @@ vi.mock("../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));
 vi.mock("../../components/ProjectFavicon", () => ({ ProjectFavicon: () => null }));
 vi.mock("../../components/RelativeTime", () => ({ RelativeTime: () => null }));
 vi.mock("../../components/WorkingStatusShine", () => ({ WorkingStatusShine: () => null }));
+vi.mock("../../state/threads", async () => {
+  const { Atom } = await import("effect/reactivity");
+  const thread = Atom.make(null);
+  return { environmentThreadDetails: { quietThreadAtom: () => thread } };
+});
 vi.mock("../../state/environments", () => ({
   useEnvironments: () => ({ presentationById: new Map() }),
 }));
@@ -193,7 +198,7 @@ it("renders every active Duet directly on Home in roster order", async () => {
     );
     const buttons = [...container.querySelectorAll("button")].map((button) => button.ariaLabel);
     expect(buttons.filter((label) => label?.startsWith("Duet ") && label.includes(","))).toEqual(
-      captains.map(({ name }) => `${name}, Offline, All projects`),
+      captains.map(({ name }) => `${name}, Offline`),
     );
     expect(buttons.some((label) => label?.startsWith("All Duets"))).toBe(false);
   } finally {
@@ -221,13 +226,11 @@ function mountRoster() {
           visible={visible}
           viewport={viewport}
           hasCachedDuets={false}
-          waiting={0}
-          navigation={{ byDuet: new Map(), total: 0, partial: false }}
+          navigation={{ byDuet: new Map() }}
           showsEnvironment={false}
           projects={[]}
           selectedThreadKey={null}
           onOpenFleet={() => {}}
-          onOpenOverview={() => {}}
         />,
       ),
     );
@@ -242,6 +245,7 @@ function mountRoster() {
     viewport,
     render,
     layoutSection: (y: number, height: number) => place(container.firstElementChild!, y, height),
+    labels: () => [...container.querySelectorAll("button")].map((row) => row.ariaLabel),
     layoutRow: (name: string, y: number, height: number) =>
       place(button(name).parentElement!, y, height),
     press: (name: string) =>
@@ -271,12 +275,17 @@ it("animates eligible Home Duets and cancels motion when the row or app stops be
     );
   try {
     await roster.render(rows);
+    expect(roster.labels()).toEqual([
+      expect.stringMatching(new RegExp(`^${working!.name}, Working`)),
+      expect.stringMatching(new RegExp(`^${idle!.name}, Ready`)),
+      expect.stringMatching(new RegExp(`^${offline!.name}, Offline`)),
+    ]);
     expect(withTiming).not.toHaveBeenCalled();
     await act(() => {
       roster.layoutSection(20, 300);
-      for (const [index, { captain }] of rows.entries()) {
-        roster.layoutRow(captain.name, 44 + 60 * index, 60);
-      }
+      roster.layoutRow(idle!.name, 44, 60);
+      roster.layoutRow(working!.name, 104, 60);
+      roster.layoutRow(offline!.name, 164, 60);
       roster.viewport.layout(120, 0);
     });
     expect(withTiming).toHaveBeenCalledTimes(1); // idle row comes into view

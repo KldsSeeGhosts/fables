@@ -1,14 +1,15 @@
 import { useAtomValue } from "@effect/atom-react";
+import { captainLocalTaskStatus } from "@t3tools/client-runtime/state/captain-tasks";
 import { captainThreadActivity, duetRowStatus } from "@t3tools/client-runtime/state/captains";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { Captain, EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { useGT } from "gt-react-native";
-import { Pressable, View } from "react-native";
+import type { ReactNode } from "react";
+import { Pressable } from "react-native";
 
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import type { AppBarMenu } from "../../components/ui/AppBar.types";
-import { AppText as Text } from "../../components/ui/AppText";
 import { connectedEnvironmentIdsAtom } from "../../state/presentation";
 import { environmentThreadShells } from "../../state/threads";
 import { duetCreatureState } from "./duetHomeRow";
@@ -19,11 +20,7 @@ export const duetProfileWorkspaceMenuAtom = Atom.family((_threadKey: string) =>
   Atom.make<AppBarMenu | null>(null),
 );
 
-export function useDuetProfileStatus(
-  environmentId: EnvironmentId,
-  captain: Captain,
-  machine?: string,
-) {
+export function useDuetProfileStatus(environmentId: EnvironmentId, captain: Captain) {
   const gt = useGT();
   const tokens = useDuetTokens();
   const connected = useAtomValue(connectedEnvironmentIdsAtom, (ids) => ids.includes(environmentId));
@@ -35,10 +32,18 @@ export function useDuetProfileStatus(
         { ...captain, earlierThreadIds: [] },
         shells,
       );
-      return `${duetRowStatus(activity)}:${activity.children.length}`;
+      const solosNeedingInput = activity.children.filter(
+        (thread) => captainLocalTaskStatus(thread, null) === "needs-input",
+      ).length;
+      return `${duetRowStatus(activity)}:${activity.children.length}:${solosNeedingInput}`;
     },
   );
-  const [row, childCount] = summary.split(":") as [ReturnType<typeof duetRowStatus>, string];
+  const [row, childCount, waitingCount] = summary.split(":") as [
+    ReturnType<typeof duetRowStatus>,
+    string,
+    string,
+  ];
+  const attention = Number(waitingCount);
   const count = Number(childCount);
   const state = duetCreatureState({
     offline: !connected,
@@ -49,7 +54,9 @@ export function useDuetProfileStatus(
     return {
       state,
       count,
+      attention,
       label: gt("Offline · last known information"),
+      color: tokens.cardMuted,
       dot: tokens.icon,
       badge: "wifi.slash",
     } as const;
@@ -58,7 +65,9 @@ export function useDuetProfileStatus(
     return {
       state: "idle",
       count: 0,
+      attention: 0,
       label: gt("Archived"),
+      color: tokens.cardMuted,
       dot: tokens.icon,
       badge: null,
     } as const;
@@ -69,7 +78,9 @@ export function useDuetProfileStatus(
       return {
         state,
         count,
+        attention,
         label: gt("Needs you", { $context: "Duet state" }),
+        color: tokens.needsInputText,
         dot: tokens.needsInput,
         badge: "exclamationmark.circle",
       } as const;
@@ -77,6 +88,7 @@ export function useDuetProfileStatus(
       return {
         state,
         count,
+        attention,
         label:
           count > 0
             ? gt(
@@ -84,6 +96,7 @@ export function useDuetProfileStatus(
                 { count },
               )
             : gt("Working", { $context: "Duet state" }),
+        color: tokens.workingText,
         dot: tokens.working,
         badge: "ellipsis",
       } as const;
@@ -91,7 +104,9 @@ export function useDuetProfileStatus(
       return {
         state,
         count,
+        attention,
         label: gt("Done", { $context: "Duet state" }),
+        color: tokens.ready,
         dot: tokens.ready,
         badge: "checkmark",
       } as const;
@@ -99,7 +114,9 @@ export function useDuetProfileStatus(
       return {
         state,
         count,
+        attention,
         label: gt("Failed", { $context: "Duet state" }),
+        color: tokens.failed,
         dot: tokens.failed,
         badge: "xmark",
       } as const;
@@ -107,40 +124,20 @@ export function useDuetProfileStatus(
       return {
         state,
         count,
-        label:
-          captain.kind === "chorus" && machine
-            ? gt("Ready · home on {machine}", { machine })
-            : gt("Ready", { $context: "Duet state" }),
+        attention,
+        label: gt("Ready", { $context: "Duet state" }),
+        color: tokens.cardMuted,
         dot: tokens.icon,
         badge: null,
       } as const;
   }
 }
 
-export function DuetProfileStatusLine(props: {
-  readonly label: string;
-  readonly dot: string;
-  readonly size: number;
-}) {
-  const tokens = useDuetTokens();
-  return (
-    <View className="shrink flex-row items-center gap-[6px]">
-      <View className="size-[6px] shrink-0 rounded-full" style={{ backgroundColor: props.dot }} />
-      <Text
-        className="shrink"
-        numberOfLines={1}
-        style={{ fontSize: props.size, color: tokens.cardMuted }}
-      >
-        {props.label}
-      </Text>
-    </View>
-  );
-}
-
 export function DuetProfileRoundButton(props: {
   readonly icon: AppSymbolName;
   readonly label: string;
   readonly onPress: () => void;
+  readonly content?: ReactNode;
 }) {
   const tokens = useDuetTokens();
   return (
@@ -148,11 +145,10 @@ export function DuetProfileRoundButton(props: {
       accessibilityRole="button"
       accessibilityLabel={props.label}
       onPress={props.onPress}
-      hitSlop={2}
-      className="size-[40px] items-center justify-center rounded-full"
+      className="size-[44px] items-center justify-center rounded-full"
       style={({ pressed }) => ({ backgroundColor: pressed ? tokens.cardHover : tokens.card })}
     >
-      <SymbolView name={props.icon} size={19} tintColor={tokens.foreground} />
+      {props.content ?? <SymbolView name={props.icon} size={19} tintColor={tokens.foreground} />}
     </Pressable>
   );
 }

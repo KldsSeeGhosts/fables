@@ -28,9 +28,11 @@ import {
 const BAR_MARGINS = 32;
 const BAR_BUTTON_WIDTH = 44;
 
+import type { WorkspaceNativeHeaderItem } from "./NativeHeaderToolbar";
+
 type HeaderItem = NonNullable<NonNullable<StackHeaderConfigProps["ios"]>["leadingItems"]>[number];
 type ToolbarItem =
-  | NativeStackHeaderItem
+  | WorkspaceNativeHeaderItem
   | HeaderBarButtonMailSearchToolbarItem
   | HeaderBarButtonSearchBarPlacementItem;
 type Options = NativeStackNavigationOptions & {
@@ -101,7 +103,7 @@ function convertMenu(menu: MenuInput, id: string): StackHeaderMenuIOS {
   return { id, type: "menu", title: menu.title, children };
 }
 
-function convertItems(items: NativeStackHeaderItem[], prefix: string): HeaderItem[] {
+function convertItems(items: WorkspaceNativeHeaderItem[], prefix: string): HeaderItem[] {
   return items.map((item, index): HeaderItem => {
     const id =
       item.type === "spacing" ? `${prefix}:${index}` : (item.identifier ?? `${prefix}:${index}`);
@@ -115,6 +117,7 @@ function convertItems(items: NativeStackHeaderItem[], prefix: string): HeaderIte
           type: "item",
           id,
           render: () => item.element,
+          axisBehavior: item.axisBehavior,
           hidesSharedBackground: item.hidesSharedBackground,
         };
       case "menu":

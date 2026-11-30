@@ -130,7 +130,11 @@ export function SubagentRow(props: {
   );
 }
 
-export function DuetSoloStatus(props: { readonly status: CaptainTaskStatus | "offline" }) {
+export function DuetSoloStatus(props: {
+  readonly status: CaptainTaskStatus | "offline";
+  readonly variant?: "text";
+  readonly workingLabel?: string | undefined;
+}) {
   const tokens = useDuetTokens();
   const { label, dot, text } = useDuetSoloStatus(props.status);
   return (
@@ -145,7 +149,17 @@ export function DuetSoloStatus(props: { readonly status: CaptainTaskStatus | "of
       ) : (
         <View className="size-[6px] rounded-full" style={{ backgroundColor: dot }} />
       )}
-      <Text style={{ fontSize: 12.5, color: text }}>{label}</Text>
+      {props.variant === "text" ? (
+        <Text
+          className="shrink font-t3-medium"
+          numberOfLines={1}
+          style={{ fontSize: 12, color: text }}
+        >
+          {props.status === "working" ? (props.workingLabel ?? label) : label}
+        </Text>
+      ) : (
+        <Text style={{ fontSize: 12.5, color: text }}>{label}</Text>
+      )}
     </View>
   );
 }

@@ -42,7 +42,12 @@ type NativeStackHeaderVisibilityPriority = Extract<
   NativeStackHeaderItem,
   { type: "button" }
 >["visibilityPriority"];
-type NativeToolbarItem = NativeStackHeaderItem | HeaderBarButtonSearchBarPlacementItem;
+export type WorkspaceNativeHeaderItem =
+  | Exclude<NativeStackHeaderItem, { type: "custom" }>
+  | (Extract<NativeStackHeaderItem, { type: "custom" }> & {
+      readonly axisBehavior?: NativeStackHeaderAxisBehavior;
+    });
+type NativeToolbarItem = WorkspaceNativeHeaderItem | HeaderBarButtonSearchBarPlacementItem;
 type NativeStackOptionsWithToolbar = NativeStackNavigationOptions & {
   unstable_headerToolbarItems?: () => NativeToolbarItem[];
 };
@@ -139,7 +144,11 @@ function convertToolbarChild(
 
   const typeName = elementTypeName(child);
   if (typeName === "NativeHeaderToolbarCustom" && isValidElement(child.props.children)) {
-    return { type: "custom", element: child.props.children };
+    return {
+      type: "custom",
+      element: child.props.children,
+      axisBehavior: child.props.axisBehavior as NativeStackHeaderAxisBehavior,
+    };
   }
   if (typeName === "NativeHeaderToolbarSearchBarSlot") {
     return { type: "searchBarPlacement" };
@@ -333,7 +342,10 @@ function NativeHeaderToolbarMenuAction(_props: {
 }
 NativeHeaderToolbarMenuAction.displayName = "NativeHeaderToolbarMenuAction";
 
-function NativeHeaderToolbarCustom(_props: { readonly children: ReactElement }) {
+function NativeHeaderToolbarCustom(_props: {
+  readonly children: ReactElement;
+  readonly axisBehavior?: NativeStackHeaderAxisBehavior;
+}) {
   return null;
 }
 NativeHeaderToolbarCustom.displayName = "NativeHeaderToolbarCustom";
