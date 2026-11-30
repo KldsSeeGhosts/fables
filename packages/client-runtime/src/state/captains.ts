@@ -242,10 +242,9 @@ export function captainOverviewAssignments(
   return { inFlight, finished };
 }
 
-/** Requests on another machine's assignment, which no local shell rolls up. */
-const remoteNeedsYou = (index: CaptainAssignmentIndex) =>
+const assignmentRequests = (index: CaptainAssignmentIndex, includeLocal = false) =>
   [...index.needsYou.values()].flatMap((assignment) =>
-    assignment.environmentId !== assignment.ownerEnvironmentId &&
+    (includeLocal || assignment.environmentId !== assignment.ownerEnvironmentId) &&
     assignment.threadId !== null &&
     assignment.pendingRequest !== null
       ? [{ assignment, threadId: assignment.threadId, request: assignment.pendingRequest }]
@@ -259,7 +258,7 @@ export const captainAssignmentAttentionKey = (environmentId: EnvironmentId, capt
 export function captainAssignmentAttention(index: CaptainAssignmentIndex | null) {
   const counts = new Map<string, number>();
   if (index === null) return counts;
-  for (const { assignment } of remoteNeedsYou(index)) {
+  for (const { assignment } of assignmentRequests(index)) {
     const key = captainAssignmentAttentionKey(assignment.ownerEnvironmentId, assignment.captainId);
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
@@ -272,9 +271,19 @@ export function withCaptainAssignmentInboxItems(
   index: CaptainAssignmentIndex | null,
 ): CaptainInboxItem[] {
   if (index === null) return [...existing];
+  return [...existing, ...newAssignmentInboxItems(existing, index)].sort(
+    (a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.title.localeCompare(b.title),
+  );
+}
+
+function newAssignmentInboxItems(
+  existing: ReadonlyArray<CaptainInboxItem>,
+  index: CaptainAssignmentIndex,
+  includeLocal = false,
+) {
   const seen = new Set(existing.map((item) => threadKey(item.threadRef)));
-  const items: CaptainInboxItem[] = [...existing];
-  for (const { assignment, threadId, request } of remoteNeedsYou(index)) {
+  const items: CaptainInboxItem[] = [];
+  for (const { assignment, threadId, request } of assignmentRequests(index, includeLocal)) {
     const threadRef = scopeThreadRef(assignment.environmentId, threadId);
     const key = threadKey(threadRef);
     if (seen.has(key)) continue;
@@ -290,9 +299,7 @@ export function withCaptainAssignmentInboxItems(
       updatedAt: assignment.updatedAt,
     });
   }
-  return items.sort(
-    (a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.title.localeCompare(b.title),
-  );
+  return items;
 }
 
 /** Recorded results that wait on the user's review, newest first. Requested changes are open work. */
@@ -311,22 +318,37 @@ export function captainResultsAwaitingReview(
   return cards.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
-/**
- * Results awaiting review on pages a server's live summary left out, read from `cursor` on. Cards
- * the live index already holds stay there, so a result never shows twice.
- */
-export function laterCaptainResultsAwaitingReview(
+/** Requests and results left out of the live Needs you list. */
+export function laterCaptainNeedsYou(
   environmentId: EnvironmentId,
   pages: ReadonlyArray<CaptainAssignmentsPage>,
   live: CaptainAssignmentIndex | null,
-): CaptainAssignmentCard[] {
+  liveRequests: ReadonlyArray<CaptainInboxItem>,
+) {
   const known = new Set<string>();
   for (const captains of live?.byEnvironment.values() ?? []) {
-    for (const bucket of captains.values()) for (const card of bucket) known.add(card.cardKey);
+    for (const bucket of captains.values()) {
+      for (const card of bucket) {
+        if (card.settlement !== "none") known.add(card.cardKey);
+      }
+    }
   }
-  return captainResultsAwaitingReview(
-    indexCaptainAssignments(pages.map((page) => ({ environmentId, page, connected: true }))),
-  ).filter(({ cardKey }) => !known.has(cardKey));
+  const later = indexCaptainAssignments(
+    pages.map((page) => ({ environmentId, page, connected: true })),
+  );
+  return {
+    requests: newAssignmentInboxItems(liveRequests, later, true),
+    reviews: captainResultsAwaitingReview(later).filter(({ cardKey }) => !known.has(cardKey)),
+  };
+}
+
+/** A Needs you pager stops at settled history or a cursor that does not advance. */
+export function nextCaptainAttentionCursor(
+  current: CaptainAssignmentsPage["nextCursor"],
+  next: CaptainAssignmentsPage["nextCursor"],
+): CaptainAssignmentsPage["nextCursor"] {
+  if (!next?.open || (current?.updatedAt === next.updatedAt && current.id === next.id)) return null;
+  return next;
 }
 
 /**

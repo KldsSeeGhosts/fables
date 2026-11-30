@@ -1,7 +1,8 @@
 import {
   captainInboxItems,
   captainResultsAwaitingReview,
-  laterCaptainResultsAwaitingReview,
+  laterCaptainNeedsYou,
+  nextCaptainAttentionCursor,
   withCaptainAssignmentInboxItems,
   type CaptainAssignmentIndex,
   type CaptainInboxItem,
@@ -85,11 +86,12 @@ function NeedsYouSheet() {
             duetName={duetName}
           />
           {[...partial].map(([environmentId, cursor]) => (
-            <LaterResultsAwaitingReview
+            <LaterNeedsYou
               key={environmentId}
               environmentId={environmentId}
               cursor={cursor}
               live={assignments}
+              liveRequests={requests}
               duetName={duetName}
             />
           ))}
@@ -99,14 +101,11 @@ function NeedsYouSheet() {
   );
 }
 
-/**
- * Results awaiting review that a server's live summary left out, read a page at a time from where
- * it stopped. Nothing loads until the user asks.
- */
-function LaterResultsAwaitingReview(props: {
+function LaterNeedsYou(props: {
   readonly environmentId: EnvironmentId;
   readonly cursor: NonNullable<CaptainAssignmentsPage["nextCursor"]>;
   readonly live: CaptainAssignmentIndex | null;
+  readonly liveRequests: ReadonlyArray<CaptainInboxItem>;
   readonly duetName: (entry: DuetNeedsYouEntry) => Captain["name"] | undefined;
 }) {
   const gt = useGT();
@@ -122,25 +121,36 @@ function LaterResultsAwaitingReview(props: {
   );
   const current = cursor === null ? null : query.data;
   const pages = current === null ? loaded : [...loaded, current];
-  const entries = duetNeedsYouQueue(
-    [],
-    laterCaptainResultsAwaitingReview(props.environmentId, pages, props.live),
-    Infinity,
-  ).entries;
-  const next = cursor === null ? props.cursor : (current?.nextCursor ?? null);
+  const { requests, reviews } = laterCaptainNeedsYou(
+    props.environmentId,
+    pages,
+    props.live,
+    props.liveRequests,
+  );
+  const entries = duetNeedsYouQueue(requests, reviews, Infinity).entries;
+  const next = nextCaptainAttentionCursor(
+    cursor,
+    cursor === null ? props.cursor : (current?.nextCursor ?? null),
+  );
   return (
     <View className="pb-1">
       {entries.map((entry) => (
         <DuetNeedsYouRow key={entry.key} entry={entry} full duet={props.duetName(entry)} />
       ))}
-      {next !== null ? (
+      {next !== null || query.isPending || query.error !== null ? (
         <View className="flex-row px-4 pt-1">
           <Button
             size="compact"
             tone="text"
             loading={query.isPending}
-            label={gt("Show older results")}
+            disabled={query.isPending}
+            label={query.error === null ? gt("Show older results") : gt("Try again")}
             onPress={() => {
+              if (query.error !== null) {
+                query.refresh();
+                return;
+              }
+              if (next === null) return;
               setLoaded(pages);
               setCursor(next);
             }}

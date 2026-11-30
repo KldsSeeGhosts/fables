@@ -6,7 +6,8 @@ import {
   captainAssignmentTaskStatus,
   type CaptainAssignmentCard,
   type CaptainAssignmentIndex,
-  laterCaptainResultsAwaitingReview,
+  laterCaptainNeedsYou,
+  nextCaptainAttentionCursor,
   captainInboxItems,
   captainOverviewAssignments,
   captainThreadActivity,
@@ -93,18 +94,20 @@ function ReviewCard({ assignment }: { assignment: CaptainAssignmentCard }) {
   );
 }
 
-/**
- * Results awaiting review that a server's live summary left out, read a page at a time from where
- * it stopped. Nothing loads until the user asks.
- */
-function LaterResultsAwaitingReview({
+function LaterNeedsYou({
   environmentId,
   cursor: start,
   live,
+  liveRequests,
+  captainOf,
+  onReview,
 }: {
   environmentId: EnvironmentId;
   cursor: NonNullable<CaptainAssignmentsPage["nextCursor"]>;
   live: CaptainAssignmentIndex | null;
+  liveRequests: ReadonlyArray<CaptainInboxItem>;
+  captainOf: (environmentId: EnvironmentId, captainId: Captain["id"]) => Captain | undefined;
+  onReview: (threadRef: ScopedThreadRef, request: string | null) => void;
 }) {
   const [cursor, setCursor] = useState<typeof start | null>(null);
   const [loaded, setLoaded] = useState<ReadonlyArray<CaptainAssignmentsPage>>([]);
@@ -115,22 +118,37 @@ function LaterResultsAwaitingReview({
   );
   const current = cursor === null ? null : query.data;
   const pages = current === null ? loaded : [...loaded, current];
-  const results = laterCaptainResultsAwaitingReview(environmentId, pages, live);
-  const next = cursor === null ? start : (current?.nextCursor ?? null);
+  const { requests, reviews } = laterCaptainNeedsYou(environmentId, pages, live, liveRequests);
+  const next = nextCaptainAttentionCursor(
+    cursor,
+    cursor === null ? start : (current?.nextCursor ?? null),
+  );
   const more = () => {
+    if (query.error !== null) {
+      query.refresh();
+      return;
+    }
     if (next === null) return;
     setLoaded(pages);
     setCursor(next);
   };
   return (
     <>
-      {results.map((assignment) => (
+      {requests.map((item) => (
+        <CaptainInboxCard
+          key={`${item.kind}:${item.threadRef.environmentId}:${item.threadRef.threadId}`}
+          item={item}
+          captain={captainOf(item.environmentId, item.captainId)}
+          onReview={onReview}
+        />
+      ))}
+      {reviews.map((assignment) => (
         <ReviewCard key={assignment.cardKey} assignment={assignment} />
       ))}
-      {next !== null ? (
+      {next !== null || query.isPending || query.error !== null ? (
         <div>
           <Button variant="secondary" size="sm" disabled={query.isPending} onClick={more}>
-            <T>Show older results</T>
+            {query.error === null ? <T>Show older results</T> : <T>Try again</T>}
           </Button>
         </div>
       ) : null}
@@ -435,11 +453,14 @@ export function CaptainsInbox({
             <ReviewCard key={assignment.cardKey} assignment={assignment} />
           ))}
           {[...partial].map(([environmentId, cursor]) => (
-            <LaterResultsAwaitingReview
+            <LaterNeedsYou
               key={environmentId}
               environmentId={environmentId}
               cursor={cursor}
               live={assignments}
+              liveRequests={items}
+              captainOf={captainOf}
+              onReview={onOpenThread}
             />
           ))}
         </div>

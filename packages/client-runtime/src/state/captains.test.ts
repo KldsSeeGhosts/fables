@@ -26,7 +26,8 @@ import {
   captainAssignmentStateLabel,
   captainOverviewAssignments,
   captainResultsAwaitingReview,
-  laterCaptainResultsAwaitingReview,
+  laterCaptainNeedsYou,
+  nextCaptainAttentionCursor,
   fleetAvailability,
   captainAssignmentTaskStatus,
   indexCaptainAssignments,
@@ -206,7 +207,7 @@ it("counts results awaiting review across 25 Duets and 100 tasks from one index 
   expect(captainResultsAwaitingReview(null)).toEqual([]);
 });
 
-it("marks a server whose live page dropped open work and pages its later results once", () => {
+it("pages omitted requests and reviews once and stops at settled history", () => {
   const home = EnvironmentId.make("owner");
   const result = (index: number) =>
     ({
@@ -241,12 +242,49 @@ it("marks a server whose live page dropped open work and pages its later results
       { environmentId: home, page: { assignments: [], nextCursor: cursor }, connected: true },
     ])!.partial.size,
   ).toBe(0);
-  const later = laterCaptainResultsAwaitingReview(
+  const pendingRequest = { id: RuntimeRequestId.make("approval-3"), kind: "command" } as const;
+  const pending = { ...result(3), settlement: "none" as const, pendingRequest };
+  const remote = EnvironmentId.make("worker");
+  const source = {
+    ...result(4),
+    environmentId: remote,
+    receiptKey: "solo:4",
+    settlement: "none" as const,
+  };
+  const withSource = indexCaptainAssignments([
+    { environmentId: home, page: { assignments: [source], nextCursor: null }, connected: true },
+  ]);
+  const destination = {
+    ...source,
+    settlement: "result_produced" as const,
+    destinationProjection: true,
+  };
+  expect(
+    laterCaptainNeedsYou(
+      remote,
+      [{ assignments: [destination], nextCursor: null }],
+      withSource,
+      [],
+    ).reviews.map(({ title }) => title),
+  ).toEqual(["Result 4"]);
+  const later = laterCaptainNeedsYou(
     home,
-    [{ assignments: [result(1), result(2)], nextCursor: null }],
+    [
+      { assignments: [result(1), pending], nextCursor: cursor },
+      { assignments: [result(2), pending], nextCursor: null },
+    ],
     live,
+    [],
   );
-  expect(later.map(({ title }) => title)).toEqual(["Result 2"]);
+  expect(later.reviews.map(({ title }) => title)).toEqual(["Result 2"]);
+  expect(later.requests.map(({ requestId }) => requestId)).toEqual([pendingRequest.id]);
+  expect(
+    laterCaptainNeedsYou(home, [{ assignments: [pending], nextCursor: null }], live, later.requests)
+      .requests,
+  ).toEqual([]);
+  expect(nextCaptainAttentionCursor(null, cursor)).toEqual(cursor);
+  expect(nextCaptainAttentionCursor(cursor, cursor)).toBeNull();
+  expect(nextCaptainAttentionCursor(cursor, { ...cursor, id: "task:2", open: false })).toBeNull();
 });
 
 it("reports fleet availability apart from activity, so an offline machine is never idle", () => {
