@@ -50,10 +50,14 @@ import { resolveMarkdownLinkPresentation } from "../../lib/markdownLinks";
 import { openSettings } from "../settings/settings-navigation";
 import { DuetSoloStatus } from "../threads/SubagentRow";
 import { useOpenLinkedThreadRead } from "../threads/useOpenLinkedThread";
-import { useCaptainFamilies, useOpenThreadFromSheet } from "./captainSheetSupport";
+import {
+  useCaptainDelegations,
+  useCaptainFamilies,
+  useOpenThreadFromSheet,
+} from "./captainSheetSupport";
 import { useCaptainAvatarLabels } from "./captainAvatarLabels";
 import type { CaptainProfilePage } from "./CaptainBriefSheet";
-import { captainTaskGroups } from "./captainTaskList";
+import { captainProfileTaskRows } from "./captainTaskList";
 import { DuetConversationFileCard } from "./DuetConversationFileCard";
 import { extractDuetConversationFiles } from "./duetConversationFiles";
 import { DuetCreature, DuetProfilePortrait } from "./DuetCreature";
@@ -187,25 +191,18 @@ function ProfileLineage(props: {
   const groups = [{ environmentId, captains: [current] }];
   useCaptainFamilies(groups);
   const assignments = useCaptainAssignments();
-  const rows = captainTaskGroups({
-    environments: groups,
+  const subagents = useCaptainDelegations(environmentId, captain.primaryThreadId);
+  const { rows, visible } = captainProfileTaskRows({
+    captain,
     shells: directory.shells,
-    range: "all",
-    nowMs: 0,
     assignments,
-  })
-    .flatMap((group) => group.rows)
-    .filter(
-      (row) =>
-        row.assignment === undefined || row.assignment.sourceThreadId === captain.primaryThreadId,
-    );
-  const visible = rows.slice(0, 5);
-  const running = rows.filter((row) => row.status === "working").length;
+    lineage: { environmentId, threadId: captain.primaryThreadId, subagents },
+  });
+  const running = visible.filter((row) => row.status === "working").length;
   const resolveTarget = useAssignmentThreadTargets(
     environmentId,
     visible.map((row) => row.target),
   );
-  const { presentationById } = useEnvironments();
   const openThread = useOpenThreadFromSheet();
   const openLinkedRead = useOpenLinkedThreadRead();
   return (
@@ -226,11 +223,7 @@ function ProfileLineage(props: {
         </Text>
         {visible.map((row) => {
           const target = resolveTarget(row.target);
-          const model = row.thread?.modelSelection;
-          const offline =
-            row.target !== null &&
-            row.target.environmentId !== environmentId &&
-            presentationById.get(row.target.environmentId)?.connection.phase !== "connected";
+          const model = row.thread?.modelSelection ?? row.subagent?.modelSelection;
           return (
             <ProfileRow
               key={row.key}
@@ -246,7 +239,7 @@ function ProfileLineage(props: {
                   </View>
                 ) : null
               }
-              trailing={<DuetSoloStatus status={offline ? "offline" : row.status} />}
+              trailing={<DuetSoloStatus status={row.status} />}
               disabled={!props.hostAvailable}
               onPress={
                 target === null

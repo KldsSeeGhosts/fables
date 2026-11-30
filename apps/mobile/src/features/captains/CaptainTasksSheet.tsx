@@ -53,6 +53,7 @@ import { useDuetTokens } from "./useDuetTokens";
 import { CaptainTaskRing } from "./CaptainTaskRing";
 import {
   CaptainEnvironmentNotices,
+  useCaptainDelegations,
   useCaptainFamilies,
   useOpenThreadFromSheet,
 } from "./captainSheetSupport";
@@ -307,24 +308,7 @@ function CaptainTasksList({ route }: StaticScreenProps<CaptainTasksParams>) {
   }));
   const families = useCaptainFamilies(listed);
   const assignments = useCaptainAssignments();
-  const groups = captainTaskGroups({
-    environments: listed,
-    assignments,
-    shells: directory.shells,
-    range,
-    nowMs,
-    captainId: route.params?.captainId,
-    includeFailures: isDuet,
-  });
   const single = route.params?.captainId !== undefined;
-  const fallbackTitle = gt("Duet tasks");
-  const title = single
-    ? (listed.flatMap(({ captains }) => captains)[0]?.name ?? fallbackTitle)
-    : fallbackTitle;
-  const openThread = useOpenThreadFromSheet();
-  const openTask = (row: CaptainTaskRow) => {
-    if (row.target !== null) openThread(row.target.environmentId, row.target.threadId);
-  };
   const scratchEnvironmentId =
     single && route.params?.environmentId !== undefined
       ? EnvironmentId.make(route.params.environmentId)
@@ -333,6 +317,28 @@ function CaptainTasksList({ route }: StaticScreenProps<CaptainTasksParams>) {
     scratchEnvironmentId !== null && route.params?.conversationThreadId !== undefined
       ? ThreadId.make(route.params.conversationThreadId)
       : null;
+  const subagents = useCaptainDelegations(scratchEnvironmentId, scratchThreadId);
+  const groups = captainTaskGroups({
+    environments: listed,
+    assignments,
+    shells: directory.shells,
+    range,
+    nowMs,
+    captainId: route.params?.captainId,
+    includeFailures: isDuet,
+    lineage:
+      scratchEnvironmentId !== null && scratchThreadId !== null
+        ? { environmentId: scratchEnvironmentId, threadId: scratchThreadId, subagents }
+        : undefined,
+  });
+  const fallbackTitle = gt("Duet tasks");
+  const title = single
+    ? (listed.flatMap(({ captains }) => captains)[0]?.name ?? fallbackTitle)
+    : fallbackTitle;
+  const openThread = useOpenThreadFromSheet();
+  const openTask = (row: CaptainTaskRow) => {
+    if (row.target !== null) openThread(row.target.environmentId, row.target.threadId);
+  };
   const scratchRows = useCaptainScratchLineage(scratchEnvironmentId, scratchThreadId);
   const emptyState = captainTasksEmptyState({
     loading: families === "pending" || environments.some(({ status }) => status === "loading"),
@@ -442,11 +448,11 @@ function CaptainTaskGroup(props: TaskGroupProps) {
   const openLinkedRead = useOpenLinkedThreadRead();
   const assignmentTarget = useAssignmentThreadTargets(
     environmentId,
-    rows.map((row) => (row.assignment === undefined ? null : row.target)),
+    rows.map((row) => row.target),
   );
   // Remote assignments open like peer-linked Solos, through the Duet host's link when needed.
   const openRow = (row: CaptainTaskRow) => {
-    const target = row.assignment === undefined ? null : assignmentTarget(row.target);
+    const target = assignmentTarget(row.target);
     if (target?.linked === undefined) {
       props.onOpen(row);
       return;

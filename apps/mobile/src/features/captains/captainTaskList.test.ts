@@ -6,11 +6,14 @@ import {
   ThreadId,
   type Captain,
   type CaptainAssignmentSummary,
+  type OrchestrationV2Subagent,
 } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   assignmentThreadTarget,
+  captainProfileTaskRows,
   captainTaskGroups,
   captainTaskLatestFinishMs,
   captainTaskSections,
@@ -166,6 +169,58 @@ describe("captainTaskGroups with assignments", () => {
   const assignments = indexCaptainAssignments([
     { environmentId, page: { assignments: [summary, remote], nextCursor: null }, connected: true },
   ]);
+
+  it("uses the Duet's finished delegation when its assignment still says queued", () => {
+    const child = task("Build A", maria.primaryThreadId);
+    const lineage = {
+      environmentId,
+      threadId: maria.primaryThreadId,
+      subagents: [
+        {
+          threadId: maria.primaryThreadId,
+          childThreadId: child.id,
+          origin: "app_owned",
+          status: "completed",
+          completedAt: DateTime.makeUnsafe("2026-11-20T09:00:00.000Z"),
+          updatedAt: DateTime.makeUnsafe("2026-11-20T09:00:00.000Z"),
+        } as OrchestrationV2Subagent,
+      ],
+    };
+    const queued = {
+      ...summary,
+      threadId: child.id,
+      delivery: "source_queued",
+      execution: "queued",
+      settlement: "none",
+    } as const;
+    const input = {
+      captain: maria,
+      shells: [
+        child,
+        task("Working", maria.primaryThreadId, {
+          runtime: { status: "running" } as EnvironmentThreadShell["runtime"],
+        }),
+        task("Question", maria.primaryThreadId, { hasPendingUserInput: true }),
+      ],
+      lineage,
+      assignments: indexCaptainAssignments([
+        { environmentId, page: { assignments: [queued], nextCursor: null }, connected: true },
+      ]),
+    };
+    const { rows, visible } = captainProfileTaskRows(input);
+    expect(rows.find(({ key }) => key === child.id)?.status).toBe("ready");
+    expect(visible.map(({ title, status }) => [title, status])).toEqual([
+      ["Question", "needs-input"],
+      ["Working", "working"],
+    ]);
+    const [history] = captainTaskGroups({
+      ...input,
+      environments: [{ environmentId, captains: [maria] }],
+      range: "all",
+      nowMs,
+    });
+    expect(history?.rows.find(({ key }) => key === child.id)?.status).toBe("ready");
+  });
 
   it("overlays a recorded result and adds offline remote work as unknown, not done", () => {
     const groups = captainTaskGroups({
