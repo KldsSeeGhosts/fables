@@ -204,6 +204,33 @@ it("stays still while idle", async () => {
   expect(getComputedStyle(part(avatar, "perch")).opacity).toBe("1");
 });
 
+it.each([
+  ["duet", "orbit-front", "perch-working", "fallen"],
+  ["chorus", "comet", "perch-working", "fail-arc"],
+] as const)("keeps inactive %s layers out of layout", async (kind, moving, still, failed) => {
+  const avatar = (state: "idle" | "working" | "failed") => (
+    <CaptainAvatar avatar={{ preset: "circle", color: "blue" }} kind={kind} state={state} />
+  );
+  await using screen = await render(avatar("idle"));
+  const root = screen.container.querySelector("[data-captain-avatar]")!;
+  const hasBox = (layer: string) => part(root, layer).getClientRects().length > 0;
+
+  expect(hasBox("perch")).toBe(true);
+  expect(hasBox(moving)).toBe(false);
+  expect(hasBox(still)).toBe(false);
+  expect(hasBox(failed)).toBe(false);
+
+  await screen.rerender(avatar("working"));
+  expect(hasBox(moving)).toBe(!reducedMotion());
+  expect(hasBox(still)).toBe(reducedMotion());
+  expect(hasBox(failed)).toBe(false);
+
+  await screen.rerender(avatar("failed"));
+  expect(hasBox(moving)).toBe(false);
+  expect(hasBox(still)).toBe(false);
+  expect(hasBox(failed)).toBe(true);
+});
+
 it("draws Chorus as a Plum night sky with clouds, wave and sparkle, and no eyes", async () => {
   await using screen = await render(
     <CaptainAvatar

@@ -81,6 +81,7 @@
   transform-origin: 50% 50%;
 }
 
+/* Keep unused pose layers out of Chromium's layer tree while chat repaints. */
 [data-captain-avatar]
   :is(
     [data-part="orbit-front"],
@@ -97,6 +98,7 @@
     [data-part="fail-arc"],
     [data-part="shower"]
   ) {
+  display: none;
   opacity: 0;
 }
 
@@ -117,6 +119,7 @@
 [data-captain-avatar][data-captain-pose="waiting"] [data-part="perch-needs"],
 [data-captain-avatar][data-captain-pose="failed"] [data-part="fallen"],
 [data-captain-avatar][data-captain-pose="offline"] [data-part="perch-offline"] {
+  display: block;
   opacity: 1;
 }
 
@@ -153,10 +156,12 @@
 
 [data-captain-chorus][data-captain-pose="failed"] [data-part="fail-arc"],
 [data-captain-chorus][data-captain-pose="offline"] [data-part="moon"] {
+  display: block;
   opacity: 1;
 }
 
 [data-captain-chorus][data-captain-pose="failed"] [data-part="shade"] {
+  display: block;
   opacity: 0.28;
 }
 
@@ -173,6 +178,7 @@
 }
 
 [data-captain-chorus][data-captain-pose="offline"] [data-part="shade"] {
+  display: block;
   opacity: 0.4;
 }
 
@@ -197,6 +203,7 @@
 @media (prefers-reduced-motion: reduce) {
   [data-captain-avatar][data-captain-pose="working"]
     :is([data-part="guide"], [data-part="perch-working"]) {
+    display: block;
     opacity: 1;
   }
 
@@ -205,6 +212,7 @@
   }
 
   [data-captain-avatar][data-captain-pose="done"] [data-part="perch-done"] {
+    display: block;
     opacity: 1;
   }
 }
@@ -1253,11 +1261,13 @@
   }
 
   [data-captain-avatar][data-captain-pose="working"] [data-part="orbit-front"] {
+    display: block;
     animation: captain-creature-orbit-front 4.8s linear infinite
       var(--visible-animation-state, paused);
   }
 
   [data-captain-avatar][data-captain-pose="working"] [data-part="orbit-back"] {
+    display: block;
     animation: captain-creature-orbit-back 4.8s linear infinite
       var(--visible-animation-state, paused);
   }
@@ -1286,10 +1296,12 @@
 
   /* Done runs one fast lap, hops, lands green and settles back to the pet's own colour. */
   [data-captain-avatar][data-captain-pose="done"] [data-part="orbit-front"] {
+    display: block;
     animation: captain-creature-orbit-front 900ms linear 1;
   }
 
   [data-captain-avatar][data-captain-pose="done"] [data-part="orbit-back"] {
+    display: block;
     animation: captain-creature-orbit-back 900ms linear 1;
   }
 
@@ -1298,6 +1310,7 @@
   }
 
   [data-captain-avatar][data-captain-pose="done"] [data-part="perch-done"] {
+    display: block;
     animation: captain-creature-done-pet 2.6s var(--captain-ease-hop) both;
   }
 
@@ -1338,6 +1351,7 @@
   }
 
   [data-captain-chorus][data-captain-pose="working"] [data-part="comet"] {
+    display: block;
     animation: captain-creature-comet 3.6s linear infinite var(--visible-animation-state, paused);
   }
 
@@ -1360,6 +1374,7 @@
   }
 
   [data-captain-chorus][data-captain-pose="done"] [data-part="shower"] {
+    display: block;
     animation-name: captain-creature-shower;
     animation-duration: 1s;
     animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
