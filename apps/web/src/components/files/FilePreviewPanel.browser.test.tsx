@@ -1,5 +1,10 @@
 import { DEFAULT_THEMES, preloadHighlighter } from "@pierre/diffs";
-import { EnvironmentId, ThreadId, type ClientSettings, type ProjectReadFileResult } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  ThreadId,
+  type ClientSettings,
+  type ProjectReadFileResult,
+} from "@t3tools/contracts";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { AsyncResult, Atom } from "effect/reactivity";
 import JSZip from "jszip";
@@ -1507,6 +1512,8 @@ describe("table preview select all", () => {
           screen.container.querySelector<HTMLButtonElement>('[aria-label="Table"]')!.focus(),
         );
         await userEvent.tab();
+        expect(document.activeElement).toBe(screen.getByText("1 row", { exact: true }).element());
+        await userEvent.tab();
         expect(document.activeElement).toBe(scroller);
         await userEvent.keyboard(selectAll);
         const tabSelection = window.getSelection()?.toString() ?? "";
@@ -1621,7 +1628,7 @@ describe("Word document preview select all", () => {
         {sized(<OpenXmlOfficeViewer src="/assets/report.docx" name="report.docx" kind="docx" />)}
       </>,
     );
-    await expect.element(screen.getByText("1 page · Fit to width")).toBeVisible();
+    await expect.element(screen.getByText("1 page", { exact: true })).toBeVisible();
     await expect.element(screen.getByText("Quarterly Engineering Brief")).toBeVisible();
 
     await userEvent.click(screen.getByText("Quarterly Engineering Brief"));
@@ -1632,7 +1639,7 @@ describe("Word document preview select all", () => {
     expect(selection).toContain("Quarterly Engineering Brief");
     expect(selection).toContain("Throughput improved after worker migration.");
     expect(selection).not.toContain("Transcript text from the chat thread.");
-    expect(selection).not.toContain("Fit to width");
+    expect(selection).not.toContain("1 page");
   });
 });
 
@@ -2308,8 +2315,9 @@ it("highlights Jupyter kernel languages while keeping labels and raw cells plain
     const cells = (["code", "raw"] as const).map((kind) => ({ kind, source, outputs: [] }));
     const notebook = { type: "notebook" as const, language, cells };
     await using screen = await render(<NotebookPreview notebook={notebook} />);
-    expect(screen.getByRole("status").first().element().textContent).toContain(`· ${language}`);
-    expect(screen.container.querySelector("section > div")?.textContent).toBe(`${language} · 1`);
+    const cellLabel = screen.getByText("Cell 1", { exact: true });
+    await userEvent.hover(cellLabel);
+    await expect.element(page.getByText(language, { exact: true })).toBeVisible();
     await vi.waitFor(() => {
       const [code, raw] = [...screen.container.querySelectorAll("diffs-container")].map((el) => {
         const spans = el.shadowRoot?.querySelectorAll("[data-line] span") ?? [];
