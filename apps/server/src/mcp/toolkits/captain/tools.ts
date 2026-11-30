@@ -259,11 +259,7 @@ export const CaptainToolkit = Toolkit.make(
       "Read one delegated assignment on this machine by its threadId and runId: attempt, workspace, base commit and recorded result. The result's revision is the expectedRevision for captain_assignment_record.",
     parameters: CaptainAssignmentExecutionInput,
     success: CaptainAssignmentExecution,
-    dependencies: [
-      ...options.dependencies,
-      CaptainService.CaptainService,
-      ThreadManagement.ThreadManagementService,
-    ],
+    dependencies: [...options.dependencies, CaptainService.CaptainService],
   })
     .annotate(Tool.Readonly, true)
     .annotate(McpSchema.EnabledWhen, McpInvocationContext.captainOnly),

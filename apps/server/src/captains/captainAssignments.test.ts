@@ -209,6 +209,23 @@ it.effect("admits one result and one concurrent review without duplicate summary
     yield* seedExecution("/checkout");
     yield* seedTask("captain:duet:1");
     const assignments = yield* makeCaptainAssignments;
+    const sql = yield* SqlClient.SqlClient;
+    const followUp = RunId.make("user-follow-up");
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, provider, status,
+        requested_at, completed_at, payload_json)
+      VALUES (${followUp}, ${threadId}, 2, 'codex', 'completed', ${at}, ${at}, '{}')
+    `;
+    yield* sql`
+      UPDATE captains SET primary_thread_id = 'captain:duet:2',
+        earlier_thread_ids = '["captain:duet:1"]' WHERE id = 'duet'
+    `;
+    const duet = CaptainId.make("duet");
+    assert.isTrue(yield* assignments.ownsLocalAssignment(duet, { threadId, runId }));
+    assert.isFalse(yield* assignments.ownsLocalAssignment(duet, { threadId, runId: followUp }));
+    assert.isFalse(
+      yield* assignments.ownsLocalAssignment(CaptainId.make("other"), { threadId, runId }),
+    );
     const other = {
       ...produce,
       change: { ...produce.change, result: { ...produce.change.result, push: "succeeded" } },
@@ -274,5 +291,17 @@ it.effect("pages active remote-only work under the fourth Duet's earlier convers
       ),
     );
     assert.isNull(second.nextCursor);
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_subagents (subagent_id, thread_id, parent_node_id,
+        provider, origin, status, started_at, updated_at, payload_json)
+      VALUES ('first-task', 'captain:first:2', 'root', 'remote', 'app_owned', 'completed',
+        ${at}, ${at}, '{}')
+    `;
+    const firstDuet = yield* assignments.page(home, {}, CaptainId.make("first"));
+    assert.deepStrictEqual(
+      firstDuet.assignments.map(({ id }) => id),
+      ["task:first-task"],
+    );
+    assert.isNull(firstDuet.nextCursor);
   }).pipe(Effect.provide(Sqlite.layerMemory)),
 );

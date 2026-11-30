@@ -7,6 +7,7 @@ import {
   type CaptainAssignmentRecordInput,
   type CaptainAssignmentsInput,
   type CaptainAssignmentsPage,
+  type CaptainId,
   type EnvironmentId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -103,7 +104,11 @@ export const makeCaptainAssignments = Effect.gen(function* () {
   });
 
   const page = Effect.fn("CaptainService.assignmentsPage")(
-    function* (environmentId: EnvironmentId, { cursor }: CaptainAssignmentsInput) {
+    function* (
+      environmentId: EnvironmentId,
+      { cursor }: CaptainAssignmentsInput,
+      captainId?: CaptainId,
+    ) {
       const now = yield* DateTime.now;
       const freshSince = DateTime.formatIso(DateTime.subtract(now, { minutes: 2 }));
       const rows = yield* sql<{
@@ -279,6 +284,11 @@ export const makeCaptainAssignments = Effect.gen(function* () {
       )
       SELECT * FROM ranked
       WHERE ${
+        captainId === undefined
+          ? sql`1 = 1`
+          : sql`captainId = ${captainId} AND ownerEnvironmentId = ${environmentId}`
+      }
+      AND (${
         cursor === undefined
           ? sql`1 = 1`
           : sql`
@@ -286,7 +296,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           OR (open = ${cursor.open ? 1 : 0} AND
             (updatedAt < ${cursor.updatedAt} OR (updatedAt = ${cursor.updatedAt} AND id > ${cursor.id})))
       `
-      }
+      })
       ORDER BY open DESC, updatedAt DESC, id LIMIT ${pageSize + 1}
     `;
       const assignments = yield* Effect.forEach(rows.slice(0, pageSize), (row) =>
@@ -313,6 +323,27 @@ export const makeCaptainAssignments = Effect.gen(function* () {
       } satisfies CaptainAssignmentsPage;
     },
     Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
+  );
+
+  const ownsLocalAssignment = Effect.fn("CaptainService.ownsLocalAssignment")(
+    function* (captainId: CaptainId, { threadId, runId }: CaptainAssignmentExecutionInput) {
+      const [row] = yield* sql`
+        SELECT 1
+        FROM orchestration_v2_projection_runs run
+        JOIN orchestration_v2_projection_threads child ON child.thread_id = run.thread_id
+        JOIN orchestration_v2_projection_subagents task
+          ON task.child_thread_id = run.thread_id
+          AND task.subagent_id = json_extract(run.payload_json, '$.delegatedTaskId')
+        JOIN captains captain ON captain.id = ${captainId}
+        WHERE run.thread_id = ${threadId} AND run.run_id = ${runId}
+          AND child.deleted_at IS NULL AND task.origin = 'app_owned'
+          AND (task.thread_id = captain.primary_thread_id OR task.thread_id IN (
+            SELECT value FROM json_each(captain.earlier_thread_ids)
+          ))
+      `;
+      return row !== undefined;
+    },
+    Effect.catchTags({ SqlError: captainUnavailable }),
   );
 
   const execution = Effect.fn("CaptainService.assignmentExecution")(
@@ -418,5 +449,5 @@ export const makeCaptainAssignments = Effect.gen(function* () {
     Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
   );
 
-  return { page, execution, record };
+  return { page, execution, record, ownsLocalAssignment };
 });

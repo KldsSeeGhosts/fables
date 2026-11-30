@@ -771,6 +771,7 @@ const make = Effect.gen(function* () {
     delegatedTasksPage,
     assignmentsPage: assignments.page,
     assignmentExecution: assignments.execution,
+    ownsLocalAssignment: assignments.ownsLocalAssignment,
     recordAssignmentResult: assignments.record,
     subscribeAssignments: (environmentId: EnvironmentId) =>
       Stream.unwrap(RcMap.get(assignmentStreams, environmentId)),

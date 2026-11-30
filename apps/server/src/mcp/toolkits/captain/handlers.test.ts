@@ -182,6 +182,10 @@ const layers = (
     Layer.provideMerge(CaptainStore.layer),
     Layer.provideMerge(
       Layer.mock(CaptainService.CaptainService)({
+        ownsLocalAssignment: (captainId, { threadId, runId }) =>
+          Effect.succeed(
+            captainId === captain.id && threadId === ownedChildThreadId && runId === "run:child",
+          ),
         resolveHandoff: (input) =>
           Effect.sync(() => {
             resolveHandoffInputs.push(input);
@@ -1450,6 +1454,9 @@ it.effect("records a review only for work the calling Duet delegated", () =>
       threadId: ThreadId.make("solo:someone-else"),
     });
     assert.isTrue(foreign.isError);
+    const followUp = { threadId: ownedChildThreadId, runId: RunId.make("run:follow-up") };
+    assert.isTrue((yield* call("captain_assignment_read", followUp)).isError);
+    assert.isTrue((yield* call("captain_assignment_record", { ...review, ...followUp })).isError);
     const notDuet = yield* callAs(mcp, createCaller(ThreadId.make("other-thread")))(
       "captain_assignment_record",
       { ...review, threadId: ownedChildThreadId },

@@ -4,7 +4,7 @@ import {
   type CaptainError,
   type EnvironmentId,
   type ProjectId,
-  type ThreadId,
+  type CaptainAssignmentExecutionInput,
 } from "@t3tools/contracts";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -24,7 +24,6 @@ import * as RemoteChorusRoutes from "../../../captains/remoteChorusRoutes.ts";
 import * as ServerEnvironment from "../../../environment/ServerEnvironment.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
-import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
@@ -125,21 +124,16 @@ export const layer = McpToolAccess.toLayer(
       Effect.map(({ environmentId, label }) => ({ environmentId, environmentLabel: label })),
     );
 
-    // A Duet records only work delegated from one of its own conversations on this machine.
-    const ownAssignment = Effect.fnUntraced(function* (threadId: ThreadId) {
+    const ownAssignment = Effect.fnUntraced(function* (input: CaptainAssignmentExecutionInput) {
       const { captain } = yield* owner;
-      const threads = yield* ThreadManagement.ThreadManagementService;
-      const shell = yield* threads.getThreadShell(threadId).pipe(Effect.orElseSucceed(() => null));
-      const parent = shell?.deletedAt === null ? shell.lineage.parentThreadId : null;
-      if (
-        parent == null ||
-        (parent !== captain.primaryThreadId && !captain.earlierThreadIds.includes(parent))
-      ) {
+      const captains = yield* CaptainService.CaptainService;
+      if (!(yield* captains.ownsLocalAssignment(captain.id, input).pipe(Effect.mapError(failed)))) {
         return yield* new OrchestratorMcpFailure({
           code: "thread_not_found",
-          message: "No assignment your Duet delegated on this machine uses that thread.",
+          message: "No assignment your Duet delegated on this machine uses that execution.",
         });
       }
+      return captains;
     });
     const chorusStore = Effect.gen(function* () {
       yield* requireChorusReadAccess;
@@ -752,26 +746,20 @@ export const layer = McpToolAccess.toLayer(
           const { captain } = yield* owner;
           const { environmentId } = yield* localEnvironment;
           const captains = yield* CaptainService.CaptainService;
-          const page = yield* captains
-            .assignmentsPage(environmentId, input)
+          return yield* captains
+            .assignmentsPage(environmentId, input, captain.id)
             .pipe(Effect.mapError(failed));
-          return {
-            ...page,
-            assignments: page.assignments.filter((entry) => entry.captainId === captain.id),
-          };
         }),
       ),
       captain_assignment_read: McpToolAccess.readsAsCaller((input) =>
-        ownAssignment(input.threadId).pipe(
-          Effect.andThen(CaptainService.CaptainService),
+        ownAssignment(input).pipe(
           Effect.flatMap((captains) =>
             captains.assignmentExecution(input).pipe(Effect.mapError(failed)),
           ),
         ),
       ),
       captain_assignment_record: McpToolAccess.actsAsCaller((input) =>
-        ownAssignment(input.threadId).pipe(
-          Effect.andThen(CaptainService.CaptainService),
+        ownAssignment(input).pipe(
           Effect.flatMap((captains) =>
             captains.recordAssignmentResult(input).pipe(Effect.mapError(failed)),
           ),
