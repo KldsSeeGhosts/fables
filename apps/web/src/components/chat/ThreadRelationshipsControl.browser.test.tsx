@@ -40,11 +40,6 @@ vi.mock(import("../captains/useCaptainScratchLineage"), () => ({
   useCaptainScratchLineage: (() => state.scratchRows) as never,
 }));
 
-vi.mock(import("../captains/captainsDirectory"), async (original) => ({
-  ...(await original()),
-  useCaptainAssignments: () => null,
-}));
-
 vi.mock(import("../captains/useCaptain"), async (original) => ({
   ...(await original()),
   useCaptain: (() => state.captain) as never,
@@ -711,7 +706,6 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
       environmentId: EnvironmentId.make("remote-env"),
       threadId: ThreadId.make(`${id}-thread`),
       label: "Remote VM",
-      stoppedThere: completedIso !== null,
     },
   });
   state.captain = { id: "duet", primaryThreadId: captainThreadId };

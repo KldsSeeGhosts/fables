@@ -124,15 +124,7 @@ import { ThreadLineageWorkflowRow } from "./ThreadLineageWorkflowRow";
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { openCaptainTasks } from "../captains/captainBriefTab";
-import {
-  captainAssignmentsOf,
-  captainAssignmentState,
-  captainAssignmentStateLabel,
-  captainAssignmentTaskStatus,
-  type CaptainAssignmentCard,
-} from "@t3tools/client-runtime/state/captains";
 import { useCaptain } from "../captains/useCaptain";
-import { useCaptainAssignments } from "../captains/captainsDirectory";
 import { useCaptainScratchLineage } from "../captains/useCaptainScratchLineage";
 import { formatRelativeElapsed } from "../../timestampFormat";
 
@@ -216,8 +208,6 @@ interface DuetSoloTaskMeta {
   readonly activityAtMs: number;
   readonly finishedAtMs: number | null;
   readonly needsApproval: boolean;
-  /** The durable assignment state's label, from servers that track assignments. */
-  readonly assignmentLabel?: string | undefined;
 }
 
 const lineageRowKey = (row: LineageRow) =>
@@ -474,25 +464,22 @@ function RemoteSubagentRow(props: {
   const soloNeedsInput = props.soloMeta?.status === "needs-input";
   const soloWorking = props.soloMeta?.status === "working";
   const soloOutcome =
-    props.soloMeta?.assignmentLabel !== undefined ||
     props.soloMeta?.status === "ready" ||
     props.soloMeta?.status === "done" ||
     props.soloMeta?.status === "failed" ||
     props.soloMeta?.status === "stopped";
   const soloFinishMs = props.soloMeta?.finishedAtMs ?? null;
-  const soloStatusLabel = props.soloMeta?.assignmentLabel
-    ? props.soloMeta.assignmentLabel
-    : soloNeedsInput
-      ? props.soloMeta?.needsApproval === true
-        ? gt("Needs approval")
-        : gt("Needs input")
-      : props.soloMeta?.status === "failed"
-        ? gt("Failed", { $context: "agent status" })
-        : props.soloMeta?.status === "stopped"
-          ? gt("Stopped", { $context: "agent status" })
-          : props.soloMeta?.status === "working"
-            ? gt("Working")
-            : gt("Done", { $context: "agent status" });
+  const soloStatusLabel = soloNeedsInput
+    ? props.soloMeta?.needsApproval === true
+      ? gt("Needs approval")
+      : gt("Needs input")
+    : props.soloMeta?.status === "failed"
+      ? gt("Failed", { $context: "agent status" })
+      : props.soloMeta?.status === "stopped"
+        ? gt("Stopped", { $context: "agent status" })
+        : props.soloMeta?.status === "working"
+          ? gt("Working")
+          : gt("Done", { $context: "agent status" });
   const running =
     !soloNeedsInput &&
     !soloWorking &&
@@ -830,7 +817,6 @@ function useThreadLineage(props: {
   const ref = scopeThreadRef(props.environmentId, props.threadId);
   const captain = useCaptain(ref);
   const scratchRows = useCaptainScratchLineage(ref);
-  const assignmentIndex = useCaptainAssignments();
   const nowMs = Date.parse(`${useNowMinute(captain !== undefined)}Z`);
   const projection = useQuietThreadProjection(ref)?.projection ?? null;
   const providersByEnvironment = useEnvironmentProviders();
@@ -1005,38 +991,7 @@ function useThreadLineage(props: {
       .map((remote) => ({ remote })),
     ({ remote }) => (isFinishedAgentStatus(remote.status) ? "remotePrevious" : "remoteActive"),
   );
-  const assignmentsByThread = new Map<string, CaptainAssignmentCard>();
-  for (const assignment of captain === undefined
-    ? []
-    : (captainAssignmentsOf(assignmentIndex, props.environmentId, captain.id) ?? [])) {
-    if (assignment.threadId !== null) {
-      assignmentsByThread.set(
-        threadKey({ environmentId: assignment.environmentId, threadId: assignment.threadId }),
-        assignment,
-      );
-    }
-  }
-  // Durable assignment states replace shell guesses, so offline work never reads as done.
-  const withAssignment = (meta: DuetSoloTaskMeta | null, key: string): DuetSoloTaskMeta | null => {
-    const assignment = assignmentsByThread.get(key);
-    if (meta === null || assignment === undefined) return meta;
-    const state = captainAssignmentState(assignment);
-    return {
-      ...meta,
-      status: captainAssignmentTaskStatus(state),
-      assignmentLabel: captainAssignmentStateLabel(state, m),
-    };
-  };
-  const soloMetaForRow = (row: LineageRow): DuetSoloTaskMeta | null =>
-    withAssignment(
-      shellSoloMetaForRow(row),
-      threadKey(
-        "remote" in row
-          ? row.remote.remoteChild
-          : { environmentId: props.environmentId, threadId: row.threadId },
-      ),
-    );
-  const shellSoloMetaForRow = (row: LineageRow): DuetSoloTaskMeta | null => {
+  const soloMetaForRow = (row: LineageRow): DuetSoloTaskMeta | null => {
     if ("remote" in row) {
       if (row.remote.origin !== "app_owned") return null;
       const childRef = scopeThreadRef(
@@ -1106,9 +1061,6 @@ function useThreadLineage(props: {
           meta.finishedAtMs >= nowMs - DUET_RECENTLY_FINISHED_WINDOW_MS)
       )
         duetFinishedRows.push(row);
-    } else {
-      // Queued, accepted and offline assignments are open work, not finished.
-      duetWorkingRows.push(row);
     }
   };
   if (captain === undefined) {
@@ -1416,25 +1368,22 @@ export function ThreadRelationshipsPanel(props: {
     const soloNeedsInput = soloMeta?.status === "needs-input";
     const soloWorking = soloMeta?.status === "working";
     const soloOutcome =
-      soloMeta?.assignmentLabel !== undefined ||
       soloMeta?.status === "ready" ||
       soloMeta?.status === "done" ||
       soloMeta?.status === "failed" ||
       soloMeta?.status === "stopped";
     const soloFinishMs = soloMeta?.finishedAtMs ?? null;
-    const soloStatusLabel = soloMeta?.assignmentLabel
-      ? soloMeta.assignmentLabel
-      : soloNeedsInput
-        ? soloMeta.needsApproval
-          ? gt("Needs approval")
-          : gt("Needs input")
-        : soloMeta?.status === "failed"
-          ? gt("Failed", { $context: "agent status" })
-          : soloMeta?.status === "stopped"
-            ? gt("Stopped", { $context: "agent status" })
-            : soloMeta?.status === "working"
-              ? gt("Working")
-              : gt("Done", { $context: "agent status" });
+    const soloStatusLabel = soloNeedsInput
+      ? soloMeta.needsApproval
+        ? gt("Needs approval")
+        : gt("Needs input")
+      : soloMeta?.status === "failed"
+        ? gt("Failed", { $context: "agent status" })
+        : soloMeta?.status === "stopped"
+          ? gt("Stopped", { $context: "agent status" })
+          : soloMeta?.status === "working"
+            ? gt("Working")
+            : gt("Done", { $context: "agent status" });
     const workflowGroup =
       projectedAgent === undefined ? undefined : workflowGroupsById.get(projectedAgent.id);
     const agent = workflowGroup ? projectedAgent : currentSubagent(projectedAgent, node?.thread);
