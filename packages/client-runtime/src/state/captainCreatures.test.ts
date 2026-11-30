@@ -8,6 +8,7 @@ import {
   orbitStops,
   pointOnEllipse,
   rollingWave,
+  type CreatureWave,
 } from "./captainCreatures.ts";
 import { DUET_EMBLEM_ORDER } from "./captainPalette.ts";
 
@@ -22,7 +23,8 @@ it("gives every emblem a body, a pet and an orbit", () => {
 
 it("shows a fractional wave that still loops after one period", () => {
   for (const emblem of DUET_EMBLEM_ORDER) {
-    for (const wave of captainCreatures[emblem].waves) {
+    const waves: ReadonlyArray<CreatureWave> = captainCreatures[emblem].waves;
+    for (const wave of waves) {
       if (!wave.zig) expect(wave.k % 1).toBe(0.5);
       const strip = rollingWave(wave);
       const period = wave.w / wave.k;
