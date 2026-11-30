@@ -42,8 +42,10 @@ import * as CaptainStore from "../captains/CaptainStore.ts";
 import { CAPTAIN_DOCUMENT_MAX_LENGTH } from "../captains/captainHandoff.ts";
 import {
   incomingRouteKey,
+  packRouteReceipt,
   RouteDeliveryInput,
-  RouteStatusResult,
+  RouteReceiptBatchInput,
+  RouteReceiptBatchResult,
 } from "../captains/chorusRouteProtocol.ts";
 import * as RemoteChorusRoutes from "../captains/remoteChorusRoutes.ts";
 import { makeReadCaptainTurnContext } from "../captains/captainTurnContext.ts";
@@ -77,7 +79,8 @@ import * as ThreadManagement from "./ThreadManagementService.ts";
 import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
 
 const decodeRouteDelivery = Schema.decodeUnknownEffect(RouteDeliveryInput);
-const decodeRouteStatus = Schema.decodeUnknownEffect(RouteStatusResult);
+const decodeReceiptBatch = Schema.decodeUnknownEffect(RouteReceiptBatchInput);
+const decodeReceiptBatchResult = Schema.decodeUnknownEffect(RouteReceiptBatchResult);
 
 const projectId = ProjectId.make("rollover-project");
 const driver = ProviderDriverKind.make("claude");
@@ -1700,19 +1703,23 @@ it.effect(
                 message: "The linked environment no longer accepts this link.",
               });
             }
-            const id = input.arguments.requestId;
+            assert.equal(input.tool, "chorus_route_receipt_batch");
+            const {
+              routes: [request],
+            } = yield* decodeReceiptBatch(input.arguments).pipe(Effect.orDie);
             const forwarded = input.sender;
-            assert.isString(id);
+            assert.isDefined(request);
             assert.isDefined(forwarded);
-            assert.equal(input.tool, "chorus_route_receipt");
             const route = yield* Effect.gen(function* () {
               const store = yield* CaptainStore.CaptainStore;
               const crypto = yield* Digest.Digest;
               return yield* store.readIncomingChorusRoute({
-                deliveryKey: yield* incomingRouteKey(crypto, forwarded!, id as string),
+                deliveryKey: yield* incomingRouteKey(crypto, forwarded!, request![0]),
               });
             }).pipe(Effect.provide(destination, { local: true }), Effect.orDie);
-            return yield* decodeRouteStatus({ route }).pipe(Effect.orDie);
+            return yield* decodeReceiptBatchResult({
+              routes: [route === null ? false : packRouteReceipt(route)],
+            }).pipe(Effect.orDie);
           }),
       });
       const links = Layer.mock(PeerLinks.PeerLinks)({

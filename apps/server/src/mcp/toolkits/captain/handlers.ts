@@ -707,6 +707,19 @@ export const layer = McpToolAccess.toLayer(
           return { route };
         }),
       ),
+      chorus_route_receipt_batch: McpToolAccess.reads((input) =>
+        Effect.gen(function* () {
+          const scope = yield* McpInvocationContext.McpInvocationContext;
+          const sender = McpInvocationContext.forwardedChorus(scope);
+          if (sender === undefined) return yield* chorusDenied();
+          if (Option.isNone(store)) return yield* duetStateUnavailable();
+          return yield* RemoteChorusRoutes.readReceipts(sender, input).pipe(
+            Effect.provideService(CaptainStore.CaptainStore, store.value),
+            Effect.provideService(Digest.Digest, crypto),
+            Effect.mapError(failed),
+          );
+        }),
+      ),
       chorus_route_status: McpToolAccess.reads(({ messageId }) =>
         Effect.gen(function* () {
           const { client } = yield* McpInvocationContext.McpInvocationContext;

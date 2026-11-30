@@ -21,6 +21,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as Digest from "effect/crypto/Digest";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 import { McpSchema, McpServer } from "effect/ai";
@@ -29,6 +30,14 @@ import { HttpClient, HttpClientResponse } from "effect/http";
 import * as CaptainHonchoMemory from "../../../captains/CaptainHonchoMemory.ts";
 import * as CaptainService from "../../../captains/CaptainService.ts";
 import * as CaptainStore from "../../../captains/CaptainStore.ts";
+import {
+  chorusReceiptBatchLimit,
+  incomingRouteKey,
+  RouteReceiptBatchInput,
+  RouteReceiptBatchResult,
+  routeStatusVersion,
+  unpackRouteReceipt,
+} from "../../../captains/chorusRouteProtocol.ts";
 import * as ServerEnvironment from "../../../environment/ServerEnvironment.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
@@ -520,6 +529,84 @@ it.effect("allows cross-Duet reads on a read-only linked Chorus session", () =>
   }).pipe(Effect.provide(layers())),
 );
 
+it.effect("returns bounded receipt deltas only to the original Chorus identity", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const crypto = yield* Digest.Digest;
+    const mcp = yield* McpServer.McpServer;
+    const sender = {
+      environmentId: EnvironmentId.make("original-environment"),
+      threadId: chorus.primaryThreadId,
+      title: "Chorus",
+    };
+    const forwarded = {
+      ...createCaller(),
+      client: {
+        sessionId: "replacement-link",
+        label: "Peer",
+        access: "read-only",
+        linked: true,
+        senderThread: { ...sender, threadId: ThreadId.make("captain:chorus:1") },
+        senderCaptainKind: "chorus",
+      },
+    } as const;
+    const requestId = "a8b81a49-13d5-43a2-8f98-174b449aa3c7";
+    const missingId = "b8b81a49-13d5-43a2-8f98-174b449aa3c7";
+    const deliveryKey = yield* incomingRouteKey(crypto, sender, requestId);
+    yield* sql`
+      INSERT INTO chorus_incoming_routes (
+        receipt_message_id, sender_session_id, message_id, run_id, thread_id, delivery_key
+      ) VALUES (
+        'receipt', 'original-link', 'message', 'run', ${captain.primaryThreadId}, ${deliveryKey}
+      )
+    `;
+    const tool = "chorus_route_receipt_batch";
+    const decode = Schema.decodeUnknownEffect(RouteReceiptBatchResult);
+    const call = callAs(mcp, forwarded);
+    const full = yield* decode(
+      (yield* call(tool, { routes: [[requestId, null]] })).structuredContent,
+    );
+    const [entry] = full.routes;
+    assert(entry != null && entry !== false);
+    const route = unpackRouteReceipt(entry);
+    expect(route).toMatchObject({ messageId: "receipt", status: "queued", terminal: false });
+    const version = yield* routeStatusVersion(crypto, route);
+    expect(yield* routeStatusVersion(crypto, { ...route, result: "" })).not.toBe(version);
+    expect(
+      (yield* call(tool, {
+        routes: [
+          [missingId, null],
+          [requestId, version],
+        ],
+      })).structuredContent,
+    ).toEqual({ routes: [false, null] });
+
+    const differentSender = callAs(mcp, {
+      ...forwarded,
+      client: {
+        ...forwarded.client,
+        senderThread: { ...sender, environmentId: EnvironmentId.make("different-environment") },
+      },
+    });
+    expect(
+      (yield* differentSender(tool, { routes: [[requestId, version]] })).structuredContent,
+    ).toEqual({ routes: [false] });
+    expect(
+      (yield* callAs(mcp, createCaller())(tool, { routes: [[requestId, null]] })).isError,
+    ).toBe(true);
+    const valid = Schema.is(RouteReceiptBatchInput);
+    expect(
+      valid({ routes: Array.from({ length: chorusReceiptBatchLimit }, () => [requestId, null]) }),
+    ).toBe(true);
+    expect(
+      valid({
+        routes: Array.from({ length: chorusReceiptBatchLimit + 1 }, () => [requestId, null]),
+      }),
+    ).toBe(false);
+    expect(valid({ routes: [[requestId, "x".repeat(10_000)]] })).toBe(false);
+  }).pipe(Effect.provide(Layer.mergeAll(layers(), NodeCrypto.layer))),
+);
+
 it.effect("lets only the owning Duet resolve its reset handoff with orchestration access", () =>
   Effect.gen(function* () {
     const store = yield* CaptainStore.CaptainStore;
@@ -810,6 +897,20 @@ it.effect("retains explicit keys and terminal receipts for 30 days", () =>
     const accepted = yield* store.readChorusDeliveryIntent(requestId);
     yield* TestClock.adjust("25 hours");
     expect(yield* store.listChorusDeliveriesToCheck(32)).toMatchObject([{ requestId }]);
+    yield* store.checkChorusDelivery(requestId, {
+      messageId: accepted.messageId!,
+      threadId: accepted.threadId!,
+      runId: accepted.runId!,
+      status: "unknown",
+      terminal: true,
+      result: null,
+    });
+    expect(yield* store.readChorusDeliveryIntent(requestId)).toMatchObject({
+      status: "queued",
+      terminal: 0,
+      statusUnavailable: 1,
+      lastConfirmedAt: accepted.lastConfirmedAt,
+    });
     yield* store.checkChorusDelivery(requestId, {
       messageId: MessageId.make("message:wrong-receipt"),
       threadId: accepted.threadId!,

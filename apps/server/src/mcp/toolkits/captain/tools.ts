@@ -34,12 +34,15 @@ import {
   FleetRouteDeliveryInput,
   fleetRouteDeliveryTool,
   RouteReceiptInput,
+  RouteReceiptBatchInput,
+  RouteReceiptBatchResult,
   RouteDeliveryInput,
   RouteDeliveryResult,
   RouteStatusInput,
   RouteStatusResult,
   routeDeliveryTool,
   routeReceiptTool,
+  routeReceiptBatchTool,
   routeStatusTool,
 } from "../../../captains/chorusRouteProtocol.ts";
 import * as CaptainService from "../../../captains/CaptainService.ts";
@@ -217,6 +220,13 @@ export const CaptainToolkit = Toolkit.make(
     ...options,
     parameters: RouteReceiptInput,
     success: RouteStatusResult,
+  })
+    .annotate(Tool.Readonly, true)
+    .annotate(McpInvocationContext.ListedWhen, () => false),
+  Tool.make(routeReceiptBatchTool, {
+    ...options,
+    parameters: RouteReceiptBatchInput,
+    success: RouteReceiptBatchResult,
   })
     .annotate(Tool.Readonly, true)
     .annotate(McpInvocationContext.ListedWhen, () => false),
