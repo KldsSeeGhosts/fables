@@ -193,7 +193,11 @@ import { MARKDOWN_IMAGE_MAX_WIDTH, resolveMarkdownImageDisplaySize } from "./mar
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
 import { inlineFilePreviewKind, isPdfFile } from "../../lib/filePreview";
 import { ThreadInlineFilePreview } from "./ThreadInlineFilePreview";
-import { flattenThemeColor, themeColorWithContrast } from "../../lib/mobileTheme";
+import {
+  accentBubbleColors,
+  flattenThemeColor,
+  themeColorWithContrast,
+} from "../../lib/mobileTheme";
 import { DuetConversationFileCard } from "../captains/DuetConversationFileCard";
 import {
   extractDuetConversationFiles,
@@ -1643,7 +1647,8 @@ function MarkdownDetailsFold(props: {
 }
 
 function useMarkdownStyles(userBubbleColor: string, duetLayout: boolean): MarkdownStyleSets {
-  const { appearance, fontFamilies, monoFontFamily } = useAppearancePreferences();
+  const { appearance, fontFamilies, monoFontFamily, systemColorsActive } =
+    useAppearancePreferences();
   const nativeMarkdownTypography = resolveNativeMarkdownTypography(appearance.baseFontSize);
   const duetTokens = useDuetTokens();
   const fontSize = nativeMarkdownTypography.fontSize + (duetLayout ? 0.5 : 0);
@@ -1651,7 +1656,9 @@ function useMarkdownStyles(userBubbleColor: string, duetLayout: boolean): Markdo
   const theme = useUniwindTheme();
   const markdownBodyColor = theme["--color-md-body"];
   const markdownStrongColor = theme["--color-md-strong"];
-  const markdownLinkColor = theme["--color-md-link"];
+  const markdownLinkColor = duetLayout
+    ? themeColorWithContrast(duetTokens.link, duetTokens.bubble)
+    : themeColorWithContrast(theme["--color-md-link"], theme["--color-thread-canvas"]);
   const markdownBlockquoteBorder = theme["--color-md-blockquote-border"];
   const markdownCodeBg = theme["--color-md-code-bg"];
   const markdownCodeText = theme["--color-md-code-text"];
@@ -1659,8 +1666,8 @@ function useMarkdownStyles(userBubbleColor: string, duetLayout: boolean): Markdo
   const markdownHrColor = theme["--color-md-hr"];
   // Native chip drawing parses opaque hex only, and this role is translucent.
   const contextChipBorderColor = flattenThemeColor(theme["--color-border"], userBubbleColor);
-  const markdownUserBodyColor =
-    theme[duetLayout ? "--color-primary-foreground" : "--color-user-bubble-foreground"];
+  const accent = duetLayout || systemColorsActive ? accentBubbleColors(userBubbleColor) : null;
+  const markdownUserBodyColor = accent?.foreground ?? theme["--color-user-bubble-foreground"];
   const markdownUserCodeBg = theme["--color-md-user-code-bg"];
   const markdownUserCodeText = theme["--color-md-user-code-text"];
   const markdownUserInlineCodeText = theme["--color-user-bubble-foreground-muted"];
@@ -1674,10 +1681,11 @@ function useMarkdownStyles(userBubbleColor: string, duetLayout: boolean): Markdo
         color: markdownUserBodyColor,
         strongColor: markdownUserBodyColor,
         mutedColor: markdownUserBodyColor,
-        linkColor: duetLayout
-          ? markdownUserBodyColor
-          : themeColorWithContrast(markdownLinkColor, userBubbleColor),
-        inlineCodeColor: duetLayout ? markdownUserBodyColor : markdownUserInlineCodeText,
+        linkColor: markdownUserBodyColor,
+        linkFontFamily: fontFamilies.medium,
+        linkUnderline: true,
+        ...(accent ? { accentChipBackground: accent.chipBackground } : {}),
+        inlineCodeColor: accent?.foreground ?? markdownUserInlineCodeText,
         codeColor: markdownUserCodeText,
         codeBackgroundColor: markdownUserCodeBg,
         codeBlockBackgroundColor: markdownUserFenceBg,
@@ -1699,7 +1707,7 @@ function useMarkdownStyles(userBubbleColor: string, duetLayout: boolean): Markdo
         color: markdownBodyColor,
         strongColor: markdownStrongColor,
         mutedColor: markdownBodyColor,
-        linkColor: duetLayout ? duetTokens.link : markdownLinkColor,
+        linkColor: markdownLinkColor,
         inlineCodeColor: markdownInlineCodeText,
         codeColor: markdownCodeText,
         codeBackgroundColor: markdownCodeBg,
@@ -2123,6 +2131,7 @@ function renderFeedEntry(
     readonly onPlaybackStart: () => void;
     readonly markdownLinkHandlers: MarkdownLinkHandlers;
     readonly renderMarkdownImage: MarkdownImageRenderer;
+    readonly renderUserMarkdownImage: MarkdownImageRenderer;
     readonly renderViewedImage: MarkdownImageRenderer;
     readonly renderReasoning: (text: string) => ReactNode;
     readonly iconSubtleColor: string | import("react-native").ColorValue;
@@ -2511,7 +2520,7 @@ function renderFeedEntry(
           reviewCommentColors={props.reviewCommentColors}
           skills={props.skills}
           linkHandlers={props.markdownLinkHandlers}
-          renderImage={props.renderMarkdownImage}
+          renderImage={props.renderUserMarkdownImage}
         />
       );
     }
@@ -2787,7 +2796,7 @@ function renderFeedEntry(
                           reviewCommentColors={props.reviewCommentColors}
                           skills={props.skills}
                           linkHandlers={props.markdownLinkHandlers}
-                          renderImage={props.renderMarkdownImage}
+                          renderImage={props.renderUserMarkdownImage}
                         />
                       </CollapsibleUserMessageBody>
                     </MarkdownImageAvailableWidthContext>
@@ -3872,7 +3881,10 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     markdownLinkRequest.current?.abort();
     openPreview(markdownLinkScope, { file: source });
   };
-  const renderMarkdownImage: MarkdownImageRenderer = (image) => {
+  const renderMarkdownImage = (
+    image: Parameters<MarkdownImageRenderer>[0],
+    textStyle?: NativeMarkdownTextStyle,
+  ) => {
     const media = resolveMarkdownMediaPreview(image.href, {
       environmentId: props.environmentId,
       threadId: props.threadId,
@@ -3905,15 +3917,19 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     ) {
       const name =
         media?.source.name ?? (fileLink.kind === "file" ? fileLink.label : gt("Open file"));
+      const style = textStyle ?? markdownStyles.assistant.nativeTextStyle;
       return (
         <Text
           accessibilityRole="link"
           accessibilityLabel={gt("Open {name}", { name })}
           onPress={() => onMarkdownLinkPress(image.href, true)}
           style={{
-            color: markdownStyles.assistant.nativeTextStyle.linkColor,
-            fontSize: markdownStyles.assistant.nativeTextStyle.fontSize,
-            lineHeight: markdownStyles.assistant.nativeTextStyle.lineHeight,
+            color: style.linkColor,
+            backgroundColor: style.accentChipBackground,
+            fontFamily: style.linkFontFamily,
+            fontSize: style.fontSize,
+            lineHeight: style.lineHeight,
+            textDecorationLine: style.linkUnderline ? "underline" : undefined,
           }}
         >
           {name}
@@ -3957,6 +3973,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       />
     );
   };
+  const renderUserMarkdownImage: MarkdownImageRenderer = (image) =>
+    renderMarkdownImage(image, markdownStyles.user.nativeTextStyle);
   const renderViewedImage: MarkdownImageRenderer = (image) => {
     const viewedImage = resolveViewedImageAsset(image.href, {
       threadId: props.threadId,
@@ -4531,6 +4549,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             onPlaybackStart: onInlinePlaybackStart,
             markdownLinkHandlers,
             renderMarkdownImage,
+            renderUserMarkdownImage,
             renderViewedImage,
             renderReasoning,
             iconSubtleColor,

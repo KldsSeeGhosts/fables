@@ -13,6 +13,7 @@ import {
 import { getMobileThemeRuntimeVariables } from "./mobileThemeVariables";
 
 import {
+  accentBubbleColors,
   createMobileThemeSelectionPatch,
   createMobileThemeVariables,
   DEFAULT_MOBILE_THEME_ID,
@@ -56,6 +57,19 @@ function compositeOver(overlay: string, background: string): string {
 }
 
 describe("mobile themes", () => {
+  it.each(MOBILE_THEME_IDS)("keeps accent bubble links and chips readable in %s", (themeId) => {
+    for (const appearance of ["light", "dark"] as const) {
+      const theme = getMobileThemeRuntimeVariables(themeId, appearance, "ios");
+      const bubble = theme["--color-primary"];
+      const { foreground, chipBackground } = accentBubbleColors(bubble);
+      expect(contrastRatio(foreground, bubble), `${appearance} link`).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(foreground, chipBackground),
+        `${appearance} chip`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it("declares every runtime theme variable in the static stylesheet", () => {
     const generatedVariables = createMobileThemeVariables(T3_CHAT_THEME.colors, "light");
     expect(Object.keys(readDefaultMobileThemeVariables("light")).sort()).toEqual(

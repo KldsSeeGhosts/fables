@@ -5,6 +5,9 @@ export interface NativeMarkdownTextStyle {
   readonly strongColor: string;
   readonly mutedColor: string;
   readonly linkColor: string;
+  readonly linkFontFamily?: string;
+  readonly linkUnderline?: boolean;
+  readonly accentChipBackground?: string;
   readonly inlineCodeColor: string;
   readonly codeColor: string;
   readonly codeBackgroundColor: string;

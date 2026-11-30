@@ -117,7 +117,12 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --duet-card: color-mix(in srgb, var(--foreground) 4%, var(--background));
   --duet-card-hover: color-mix(in srgb, var(--foreground) 7%, var(--background));
   --duet-user-bubble: var(--primary);
-  --duet-user-bubble-foreground: var(--primary-foreground);
+  --on-accent: light-dark(#ffffff, #141413);
+  --on-accent-link: var(--on-accent);
+  --on-accent-chip-tint: light-dark(#000000, #ffffff);
+  --on-accent-chip: color-mix(in srgb, var(--duet-user-bubble), var(--on-accent-chip-tint) 16%);
+  --chat-link-foreground: var(--info-foreground);
+  --chat-muted-foreground: var(--contrast-muted-foreground);
   --duet-track: color-mix(in srgb, var(--foreground) 8%, var(--background));
 
   --app-scrollbar-width: 6px;
@@ -6022,7 +6027,7 @@ body {
 
 /* File links and context chips own their color and focus ring. */
 .chat-markdown a:not(.chat-markdown-file-link, :has([data-slot="context-chip-label"])) {
-  color: var(--info-foreground);
+  color: var(--chat-link-foreground);
 }
 
 /* One selector, not a list: the build wraps a list holding :has() in one :is() that
@@ -6081,7 +6086,7 @@ body {
   margin-top: 1.25rem;
   border-top: 1px solid var(--contrast-border);
   padding-top: 0.75rem;
-  color: var(--contrast-muted-foreground);
+  color: var(--chat-muted-foreground);
   font-size: 0.75rem;
 }
 
@@ -6923,18 +6928,23 @@ body {
   overflow-wrap: anywhere;
 }
 
-[data-duet-conversation] .duet-user-bubble .chat-markdown,
-[data-duet-conversation] .duet-user-bubble .chat-markdown a {
-  color: var(--duet-user-bubble-foreground);
+[data-duet-conversation] .duet-user-bubble .chat-markdown {
+  --chat-muted-foreground: var(--on-accent);
+  color: var(--on-accent);
 }
 
-[data-duet-conversation] :is(.duet-user-bubble, .duet-assistant-bubble) .chat-markdown a {
-  text-decoration: underline;
+[data-duet-conversation] .duet-user-bubble .chat-markdown a {
+  color: var(--on-accent-link);
+  font-weight: 500;
+  text-decoration: underline 1px currentcolor;
   text-underline-offset: 2px;
+  background-image: none;
 }
 
 [data-duet-conversation] .duet-assistant-bubble .chat-markdown a {
-  color: var(--duet-link, var(--color-link));
+  color: var(--duet-link, var(--chat-link-foreground));
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 [data-duet-conversation]
@@ -6947,6 +6957,51 @@ body {
   background: color-mix(in srgb, currentColor 7%, transparent);
   color: inherit;
   font-size: 0.8125rem;
+}
+
+[data-duet-conversation] .duet-user-bubble {
+  &
+    :is(
+      [data-slot="context-chip"],
+      .chat-markdown-file-link,
+      [data-markdown-image-link],
+      [data-markdown-image-destination]
+    ),
+  & .chat-markdown :not(pre) > code {
+    --context-chip-message-ink: var(--on-accent);
+    background-color: var(--on-accent-chip);
+    color: var(--on-accent);
+    border-radius: 5px;
+    padding-inline: 5px;
+  }
+
+  & :is([data-slot="context-chip"], .chat-markdown-file-link) svg {
+    color: var(--on-accent) !important;
+  }
+}
+
+html[data-theme-id="grove"] {
+  --chat-link-foreground: light-dark(#125134, #9ee4be);
+  --chat-muted-foreground: light-dark(#635f64, #d2d6d4);
+}
+
+html[data-theme-id="ocean"] {
+  --chat-link-foreground: light-dark(#194a72, #a2d2f4);
+  --chat-muted-foreground: light-dark(#645e68, #c6cacf);
+}
+
+html[data-theme-id="ember"] {
+  --chat-link-foreground: light-dark(#71381b, #f5bd9a);
+  --chat-muted-foreground: light-dark(#685e64, #cdc6c4);
+}
+
+html[data-theme-id="iris"] {
+  --chat-link-foreground: light-dark(#4a3678, #bfabf7);
+  --chat-muted-foreground: light-dark(#675e68, #b6b1bd);
+}
+
+html[data-theme-id="claude"] {
+  --chat-muted-foreground: light-dark(#6e6a66, var(--contrast-muted-foreground));
 }
 
 /* Rich answers (board FC7yK): a 15px h3 and 12.5px inline code. */

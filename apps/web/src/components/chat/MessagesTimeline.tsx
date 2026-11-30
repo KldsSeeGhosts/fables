@@ -2327,7 +2327,7 @@ function DuetTimestampDivider({ createdAt }: { createdAt: string }) {
   return (
     <div
       data-duet-timestamp-divider
-      className="my-6 text-center text-xs leading-none text-(--duet-meta,var(--muted-foreground)) in-data-duet-conversation:my-3"
+      className="my-6 text-center text-xs leading-none text-(--chat-muted-foreground) in-data-duet-conversation:my-3"
     >
       {formatDuetTimestampDivider(
         createdAt,
