@@ -110,7 +110,7 @@ describe("runMigrations", () => {
 
       assert.deepEqual(yield* runMigrations(), [
         [136, "CaptainAssignmentResults"],
-        [137, "CaptainAssignmentReviewers"],
+        [140, "CaptainAssignmentReviewers"],
       ]);
       assert.deepEqual(
         yield* sql`
@@ -144,7 +144,7 @@ describe("runMigrations", () => {
         )
       `;
 
-      assert.deepEqual(yield* runMigrations(), [[137, "CaptainAssignmentReviewers"]]);
+      assert.deepEqual(yield* runMigrations(), [[140, "CaptainAssignmentReviewers"]]);
       assert.deepEqual(
         yield* sql`
           SELECT run_id, review, integration_json, reviewer_json, revision
@@ -193,7 +193,7 @@ describe("runMigrations", () => {
             [134, "CaptainHandoffs"],
             [135, "FleetProjectOwnership"],
             [136, "CaptainAssignmentResults"],
-            [137, "CaptainAssignmentReviewers"],
+            [140, "CaptainAssignmentReviewers"],
           ],
         );
         const sql = yield* SqlClient.SqlClient;
@@ -209,7 +209,7 @@ describe("runMigrations", () => {
             [134, "CaptainHandoffs"],
             [135, "FleetProjectOwnership"],
             [136, "CaptainAssignmentResults"],
-            [137, "CaptainAssignmentReviewers"],
+            [140, "CaptainAssignmentReviewers"],
           ],
         );
 
