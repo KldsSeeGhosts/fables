@@ -1,6 +1,10 @@
 import { environmentPresentations } from "./presentation";
 import { useAtomValue } from "@effect/atom-react";
-import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
+import {
+  arrayElementsEqual,
+  parseThreadKey,
+  threadKey,
+} from "@t3tools/client-runtime/state/entities";
 import {
   captainInboxItems,
   captainShells,
@@ -271,9 +275,9 @@ export const captainShelfStatusRank = {
 
 const captainShelfRanksAtom = Atom.family((keys: string) => {
   const targets = keys === "" ? [] : keys.split("\n").map(captainActivityAtom);
-  return Atom.make((get) =>
+  return Atom.make((get): ReadonlyArray<number> =>
     targets.map((target) => captainShelfStatusRank[get(target)?.status ?? "offline"]),
-  ).pipe(Atom.withEquality((a, b) => a.every((rank, index) => rank === b[index])));
+  ).pipe(Atom.withEquality<ReadonlyArray<number>>(arrayElementsEqual));
 });
 
 export function useCaptainShelfStatusRanks(keys: ReadonlyArray<string>) {
