@@ -67,13 +67,8 @@ export function selectSoloRequestTargets(input: {
   const targets = new Map<string, SoloRequestTarget>();
   for (const child of children) {
     const request = child.source.pendingRuntimeRequest;
-    if (
-      child.lineage.sideChat === true ||
-      request == null ||
-      request.userOnly === true ||
-      !isAnswerableKind(request.kind)
-    )
-      continue;
+    // Side chats stay included: in a Duet this strip replaces the child approvals strip.
+    if (request == null || request.userOnly === true || !isAnswerableKind(request.kind)) continue;
     const thread = { environmentId: child.environmentId, threadId: child.id };
     targets.set(threadKey(thread), {
       thread,

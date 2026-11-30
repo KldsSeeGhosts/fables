@@ -173,6 +173,7 @@ function SoloRequest({
             <div className="flex min-w-0">
               <ComposerPendingApprovalActions
                 designLabels
+                showShortcutHints={false}
                 requestId={request.id}
                 isResponding={sending}
                 canRespond
