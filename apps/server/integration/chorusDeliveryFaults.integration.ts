@@ -42,6 +42,7 @@ import {
   DuetSendResult,
   RouteDeliveryResult,
   routeDeliveryTool,
+  routeReceiptBatchTool,
   routeReceiptTool,
 } from "../src/captains/chorusRouteProtocol.ts";
 import { PersistedServerRuntimeState } from "../src/serverRuntimeState.ts";
@@ -462,7 +463,11 @@ async function startProxy(
   const forward = async (request: NodeHttp.IncomingMessage, response: NodeHttp.ServerResponse) => {
     const body = await readBody(request);
     const call = request.url === "/mcp" ? routeCall(body.toString()) : undefined;
-    if (call?.name === routeReceiptTool && holdReceipts.has(call.arguments.requestId)) {
+    if (
+      (call?.name === routeReceiptTool && holdReceipts.has(call.arguments.requestId)) ||
+      (call?.name === routeReceiptBatchTool &&
+        call.arguments.routes.some(([requestId]) => holdReceipts.has(requestId)))
+    ) {
       response.destroy();
       return;
     }

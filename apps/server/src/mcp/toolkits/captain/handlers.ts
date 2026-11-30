@@ -17,11 +17,7 @@ import * as CaptainService from "../../../captains/CaptainService.ts";
 import { captainDigestNewLines } from "../../../captains/captainDigest.ts";
 import * as CaptainHonchoMemory from "../../../captains/CaptainHonchoMemory.ts";
 import * as CaptainStore from "../../../captains/CaptainStore.ts";
-import {
-  incomingRouteKey,
-  routeStatusVersion,
-  type FleetRouteBinding,
-} from "../../../captains/chorusRouteProtocol.ts";
+import { incomingRouteKey, type FleetRouteBinding } from "../../../captains/chorusRouteProtocol.ts";
 import { fleetProjectForRouting } from "../../../captains/fleetProjectProbe.ts";
 import * as RemoteChorusRoutes from "../../../captains/remoteChorusRoutes.ts";
 import * as ServerEnvironment from "../../../environment/ServerEnvironment.ts";
@@ -711,43 +707,17 @@ export const layer = McpToolAccess.toLayer(
           return { route };
         }),
       ),
-      chorus_route_receipt_batch: McpToolAccess.reads(({ routes }) =>
+      chorus_route_receipt_batch: McpToolAccess.reads((input) =>
         Effect.gen(function* () {
           const scope = yield* McpInvocationContext.McpInvocationContext;
           const sender = McpInvocationContext.forwardedChorus(scope);
           if (sender === undefined) return yield* chorusDenied();
           if (Option.isNone(store)) return yield* duetStateUnavailable();
-          const keyed = yield* Effect.forEach(routes, (entry) =>
-            incomingRouteKey(crypto, sender, entry.requestId).pipe(
-              Effect.map((deliveryKey) => ({ ...entry, deliveryKey })),
-            ),
+          return yield* RemoteChorusRoutes.readReceipts(sender, input).pipe(
+            Effect.provideService(CaptainStore.CaptainStore, store.value),
+            Effect.provideService(Digest.Digest, crypto),
+            Effect.mapError(failed),
           );
-          const found = yield* store.value
-            .readIncomingChorusRoutes(keyed.map((entry) => entry.deliveryKey))
-            .pipe(Effect.mapError(failed));
-          const byKey = new Map(found.map((entry) => [entry.deliveryKey, entry.route]));
-          return {
-            routes: yield* Effect.forEach(keyed, (entry) =>
-              Effect.gen(function* () {
-                const route = byKey.get(entry.deliveryKey) ?? null;
-                if (route === null) {
-                  return {
-                    requestId: entry.requestId,
-                    changed: true,
-                    version: "missing",
-                    route,
-                  };
-                }
-                const version = yield* routeStatusVersion(crypto, route);
-                return {
-                  requestId: entry.requestId,
-                  changed: version !== entry.version,
-                  version,
-                  route: version === entry.version ? null : route,
-                };
-              }),
-            ),
-          };
         }),
       ),
       chorus_route_status: McpToolAccess.reads(({ messageId }) =>
