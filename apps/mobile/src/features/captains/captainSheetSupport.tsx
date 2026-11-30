@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { threadFamilyRead, type ThreadFamilyRead } from "@t3tools/client-runtime/state/threads";
 import { ThreadId, type Captain, type EnvironmentId } from "@t3tools/contracts";
 import { useNavigation } from "@react-navigation/native";
@@ -9,9 +10,24 @@ import { View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { appAtomRegistry } from "../../state/atom-registry";
-import { threadFamilies } from "../../state/threads";
+import { environmentThreadDetails, threadFamilies } from "../../state/threads";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import type { CaptainEnvironment } from "./useCaptainsDirectory";
+
+const NO_DELEGATIONS = [] as const;
+const EMPTY_THREAD_ATOM = Atom.make(null);
+
+export function useCaptainDelegations(
+  environmentId: EnvironmentId | null,
+  threadId: ThreadId | null,
+) {
+  return useAtomValue(
+    environmentId !== null && threadId !== null
+      ? environmentThreadDetails.quietThreadAtom(scopeThreadRef(environmentId, threadId))
+      : EMPTY_THREAD_ATOM,
+    (thread) => thread?.projection.subagents ?? NO_DELEGATIONS,
+  );
+}
 
 /**
  * Closes the sheet, then selects the thread as Home's rows do, so a split view keeps its list

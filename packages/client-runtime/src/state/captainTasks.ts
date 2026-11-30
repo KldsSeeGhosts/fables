@@ -288,6 +288,27 @@ export function foldCaptainFinishedTasks<Row>(
   return { visible, folded: rows.length - visible.length };
 }
 
+/** The Profile previews the same rows as collapsed Lineage. All tasks holds the history. */
+export function captainProfileTasks<Row>(
+  rows: ReadonlyArray<Row>,
+  statusOf: (row: Row) => CaptainTaskStatus,
+): ReadonlyArray<Row> {
+  const needsInput: Row[] = [];
+  const working: Row[] = [];
+  const finished: Row[] = [];
+  for (const row of rows) {
+    const status = statusOf(row);
+    if (status === "needs-input") needsInput.push(row);
+    else if (status === "working") working.push(row);
+    else finished.push(row);
+  }
+  return [
+    ...needsInput,
+    ...working,
+    ...foldCaptainFinishedTasks(finished, statusOf, false).visible,
+  ];
+}
+
 /** Working Solos shown before "Show more"; one leftover row is shown rather than hidden. */
 const CAPTAIN_WORKING_VISIBLE_LIMIT = 6;
 

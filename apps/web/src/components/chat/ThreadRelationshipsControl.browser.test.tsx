@@ -1,6 +1,7 @@
 import "~/index.css";
 import * as DateTime from "effect/DateTime";
 import {
+  CaptainId,
   EnvironmentId,
   NodeId,
   ProviderDriverKind,
@@ -143,7 +144,7 @@ import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPane
 import { makeThreadFixture, makeThreadProjectionFixture } from "../../test-fixtures";
 import { ScrollArea } from "../ui/scroll-area";
 import { ToastProvider } from "../ui/toast";
-import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
+import { DuetProfileLineage, ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
 
 const environmentId = EnvironmentId.make("environment");
 const threadId = ThreadId.make("fork");
@@ -988,6 +989,61 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
       ),
     ],
   };
+  const profileTasks = new Set([
+    "waiting-old",
+    "working-old",
+    "finished-newest",
+    "finished-stale",
+    "finished-stale-failure",
+  ]);
+  state.projection = {
+    ...captainProjection,
+    subagents: captainProjection.subagents.filter(({ id }) => profileTasks.has(id)),
+  };
+  const openTasks = vi.fn();
+  {
+    await using profile = await render(
+      <DuetProfileLineage
+        environmentId={environmentId}
+        threadId={captainThreadId}
+        captain={{
+          id: CaptainId.make("duet"),
+          name: "Duet",
+          primaryThreadId: captainThreadId,
+          earlierThreadIds: [],
+          role: "",
+          instructions: "",
+          avatar: { preset: "circle", color: "blue" },
+          scopedProjectIds: [],
+          reportPolicy: "react",
+          coordinatorOnly: false,
+          kind: "duet",
+          createdAt: "2026-11-19T08:00:00.000Z",
+          updatedAt: "2026-11-24T08:00:00.000Z",
+          archivedAt: null,
+        }}
+        isCurrent
+        status="quiet"
+        statusLabel="Quiet"
+        unavailable={false}
+        onOpenTasks={openTasks}
+      />,
+      { router: "/environment/captain:duet:0" },
+    );
+    await expect
+      .element(profile.getByRole("button", { name: /Old question, Needs you/ }))
+      .toBeVisible();
+    await expect
+      .element(profile.getByRole("button", { name: /Old active Solo, Working/ }))
+      .toBeVisible();
+    await expect
+      .element(profile.getByRole("button", { name: /Stale failure, Failed/ }))
+      .toBeVisible();
+    await expect.element(profile.getByText("Stale success")).not.toBeInTheDocument();
+    await expect.element(profile.getByText("Newest success")).not.toBeInTheDocument();
+    await profile.getByRole("button", { name: /All tasks/ }).click();
+    expect(openTasks).toHaveBeenCalledOnce();
+  }
   state.projection = captainProjection;
   const renderPanel = (targetEnvironment = environmentId) => (
     <ThreadRelationshipsPanel

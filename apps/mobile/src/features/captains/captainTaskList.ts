@@ -7,6 +7,7 @@ import {
   type CaptainAssignmentIndex,
 } from "@t3tools/client-runtime/state/captains";
 import {
+  captainProfileTasks,
   captainLocalTaskStatus,
   captainTaskActivityMs,
   captainTaskDetail,
@@ -17,7 +18,7 @@ import {
 } from "@t3tools/client-runtime/state/captain-tasks";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
-import type { Captain, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { Captain, EnvironmentId, OrchestrationV2Subagent, ThreadId } from "@t3tools/contracts";
 
 import {
   subagentThreadTarget,
@@ -33,6 +34,7 @@ export interface CaptainTaskRow {
   readonly thread: EnvironmentThreadShell | null;
   readonly target: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId } | null;
   readonly assignment?: CaptainAssignmentCard | undefined;
+  readonly subagent?: OrchestrationV2Subagent | null;
   readonly status: CaptainTaskStatus;
   readonly detail: string | null;
   readonly updatedAtMs: number;
@@ -45,6 +47,12 @@ export interface CaptainTaskGroup {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+interface TaskLineage {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly subagents: ReadonlyArray<OrchestrationV2Subagent>;
+}
 
 /**
  * Each Captain's delegated tasks, newest activity first. Today keeps open work whatever its age and
@@ -63,35 +71,73 @@ export function captainTaskGroups(input: {
   readonly includeFailures?: boolean;
   /** Durable assignments from servers that track them; null keeps the shell-only view. */
   readonly assignments?: CaptainAssignmentIndex | null;
+  readonly lineage?: TaskLineage | undefined;
 }): CaptainTaskGroup[] {
   const cutoffMs = input.nowMs - DAY_MS;
   return input.environments.flatMap(({ environmentId, captains }) =>
     captains.flatMap((captain) => {
       if (captain.archivedAt !== null) return [];
       if (input.captainId !== undefined && captain.id !== input.captainId) return [];
-      const shellRows = captainDelegatedLocalTasks({
+      const lineage = input.lineage?.environmentId === environmentId ? input.lineage : undefined;
+      const subagents = lineage?.subagents ?? [];
+      const projectedRows = captainDelegatedLocalTasks({
         environmentId,
         captain,
         shells: input.shells,
-        subagents: [],
-      }).flatMap(({ thread }): CaptainTaskRow[] => {
-        if (thread === null) return [];
-        const status = captainLocalTaskStatus(thread, null);
+        subagents,
+      }).flatMap(({ thread, subagent }): CaptainTaskRow[] => {
+        const threadId = thread?.id ?? subagent?.childThreadId;
+        if (threadId == null) return [];
+        const status = captainLocalTaskStatus(thread, subagent);
         return [
           {
-            key: thread.id,
-            title: thread.title,
+            key: threadId,
+            title: thread?.title ?? subagent?.title ?? threadId,
             thread,
-            target: { environmentId: thread.environmentId, threadId: thread.id },
+            subagent,
+            target: { environmentId, threadId },
             status,
-            detail: captainTaskDetail({ status, thread }),
-            updatedAtMs: captainTaskActivityMs({ status, thread }),
+            detail: captainTaskDetail({ status, thread, subagent }),
+            updatedAtMs: captainTaskActivityMs({ status, thread, subagent }),
           },
         ];
       });
+      if (
+        lineage !== undefined &&
+        (lineage.threadId === captain.primaryThreadId ||
+          captain.earlierThreadIds.includes(lineage.threadId))
+      ) {
+        const shellsByRef = new Map(
+          input.shells.map((thread) => [
+            threadKey({
+              environmentId: thread.environmentId,
+              threadId: thread.id,
+            }),
+            thread,
+          ]),
+        );
+        for (const subagent of subagents) {
+          const target = subagent.remoteChild;
+          if (subagent.origin !== "app_owned" || target === undefined) continue;
+          const key = threadKey(target);
+          const thread = shellsByRef.get(key) ?? null;
+          const status = captainLocalTaskStatus(thread, subagent);
+          projectedRows.push({
+            key: subagent.id,
+            title: target.title ?? subagent.title ?? target.threadId,
+            thread,
+            subagent,
+            target,
+            status,
+            detail: captainTaskDetail({ status, thread, subagent }),
+            updatedAtMs: captainTaskActivityMs({ status, thread, subagent }),
+          });
+        }
+      }
       const rows = withAssignments(
-        shellRows,
+        projectedRows,
         captainAssignmentsOf(input.assignments ?? null, environmentId, captain.id),
+        lineage?.threadId,
       )
         .filter(
           (row) =>
@@ -105,6 +151,28 @@ export function captainTaskGroups(input: {
   );
 }
 
+export function captainProfileTaskRows(input: {
+  readonly captain: Captain;
+  readonly shells: ReadonlyArray<EnvironmentThreadShell>;
+  readonly assignments: CaptainAssignmentIndex | null;
+  readonly lineage: TaskLineage;
+}) {
+  const { captain, lineage } = input;
+  const rows = captainTaskGroups({
+    ...input,
+    environments: [
+      { environmentId: lineage.environmentId, captains: [{ ...captain, earlierThreadIds: [] }] },
+    ],
+    range: "all",
+    nowMs: 0,
+  })
+    .flatMap(({ rows }) => rows)
+    .filter(
+      (row) => row.assignment === undefined || row.assignment.sourceThreadId === lineage.threadId,
+    );
+  return { rows, visible: captainProfileTasks(rows, (row) => row.status) };
+}
+
 /**
  * Overlay assignment states onto the shell rows they match, and add assignments no shell covers.
  * Offline work stays unknown, never done.
@@ -112,6 +180,7 @@ export function captainTaskGroups(input: {
 function withAssignments(
   rows: ReadonlyArray<CaptainTaskRow>,
   assignments: ReadonlyArray<CaptainAssignmentCard> | null,
+  lineageThreadId: ThreadId | undefined,
 ): CaptainTaskRow[] {
   if (assignments === null) return [...rows];
   const byThread = new Map<string, CaptainAssignmentCard>();
@@ -128,6 +197,13 @@ function withAssignments(
     const assignment = row.target === null ? undefined : byThread.get(threadKey(row.target));
     if (assignment === undefined) return row;
     matched.add(assignment.cardKey);
+    if (
+      row.subagent != null ||
+      (lineageThreadId !== undefined &&
+        row.thread?.lineage.parentThreadId === lineageThreadId &&
+        (row.thread.latestRun !== null || row.thread.settledAt !== null || row.status !== "done"))
+    )
+      return row;
     return {
       ...row,
       assignment,
@@ -155,9 +231,8 @@ function withAssignments(
 
 export function captainTaskLatestFinishMs(rows: ReadonlyArray<CaptainTaskRow>): number | null {
   let latest: number | null = null;
-  for (const { thread } of rows) {
-    if (thread === null) continue;
-    const finished = captainTaskFinishedMs({ thread });
+  for (const { thread, subagent } of rows) {
+    const finished = captainTaskFinishedMs({ thread, subagent });
     if (finished !== null && Number.isFinite(finished) && (latest === null || finished > latest)) {
       latest = finished;
     }
