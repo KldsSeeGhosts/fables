@@ -305,11 +305,12 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           ? sql`, attention_page AS (
               SELECT * FROM ranked
               WHERE EXISTS (SELECT 1 FROM first_page LIMIT 1 OFFSET ${pageSize})
-                AND (requestId IS NOT NULL OR (settlement = 'result_produced' AND changesRequested = 0))
+                AND open = 1
                 AND id NOT IN (
                   SELECT id FROM first_page ORDER BY open DESC, updatedAt DESC, id LIMIT ${pageSize}
                 )
-              ORDER BY open DESC, updatedAt DESC, id LIMIT ${pageSize}
+              ORDER BY (requestId IS NOT NULL OR (settlement = 'result_produced' AND changesRequested = 0)) DESC,
+                updatedAt DESC, id LIMIT ${pageSize}
             )
             SELECT *, 0 AS extra FROM first_page
             UNION ALL SELECT *, 1 AS extra FROM attention_page
@@ -350,8 +351,8 @@ export const makeCaptainAssignments = Effect.gen(function* () {
     Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
   );
 
-  // Open work can fill the first page, so pending requests and results awaiting review on later
-  // pages ride along with it, each bounded by the page size.
+  // The first page is shared by every Duet, so open work on later pages rides along with it,
+  // requests and results awaiting review first, bounded by the page size.
   const livePage = Effect.fn("CaptainService.liveAssignments")(
     (environmentId: EnvironmentId) => query(environmentId, {}, undefined, true),
     Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),

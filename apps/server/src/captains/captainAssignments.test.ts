@@ -310,7 +310,7 @@ it.effect("admits one result and one concurrent review without duplicate summary
   }).pipe(Effect.provide(Sqlite.layerMemory)),
 );
 
-it.effect("keeps a result awaiting review in the live page behind newer open work", () =>
+it.effect("keeps displaced open work and results awaiting review in the live page", () =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     yield* seedCaptain("duet", "captain:duet:1");
@@ -332,11 +332,12 @@ it.effect("keeps a result awaiting review in the live page behind newer open wor
       "task:task-1",
     );
     const live = yield* assignments.livePage(home);
-    assert.lengthOf(live.assignments, 51);
-    assert.deepInclude(live.assignments.at(-1), {
-      id: "task:task-1",
-      settlement: "result_produced",
-    });
+    assert.lengthOf(live.assignments, 61);
+    assert.deepInclude(
+      live.assignments.find(({ id }) => id === "task:task-1"),
+      { settlement: "result_produced" },
+    );
+    assert.lengthOf(new Set(live.assignments.map(({ id }) => id)), 61);
     assert.deepStrictEqual(live.nextCursor, first.nextCursor);
   }).pipe(Effect.provide(Sqlite.layerMemory)),
 );
