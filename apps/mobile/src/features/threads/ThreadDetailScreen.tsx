@@ -1,5 +1,6 @@
 import { useDuetShell } from "../captains/useDuetShell";
 import { ChildThreadApprovals } from "./ChildThreadApprovals";
+import { SoloRequestStrip } from "../captains/SoloRequestStrip";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useOpenThreadInspector } from "./thread-inspector-navigation";
 import { useSidebarWorkspaceTabs } from "../layout/workspace/useSystemWorkspaceTabBar";
@@ -444,10 +445,11 @@ function ThreadDetailBody(
   },
 ) {
   const gt = useGT();
-  const duetName = useCaptainOfThread(
+  const captain = useCaptainOfThread(
     props.environmentId,
     props.draftMode ? null : props.selectedThread.id,
-  )?.name;
+  );
+  const duetName = captain?.name;
   const messages = useMessages();
   const usesNativeWorkspaceColumns = useNativeWorkspaceColumnsSupported();
   const deviceType = useDeviceType();
@@ -1829,10 +1831,18 @@ function ThreadDetailBody(
                       thread={props.selectedThread}
                       environmentId={props.environmentId}
                     />
-                    <ChildThreadApprovals
-                      threadRef={props.selectedThreadDetailRef}
-                      maxHeight={pendingUserInputMaxHeight}
-                    />
+                    {captain && props.selectedThreadDetailRef ? (
+                      <SoloRequestStrip
+                        parent={props.selectedThreadDetailRef}
+                        captainId={captain.id}
+                        maxHeight={pendingUserInputMaxHeight}
+                      />
+                    ) : (
+                      <ChildThreadApprovals
+                        threadRef={props.selectedThreadDetailRef}
+                        maxHeight={pendingUserInputMaxHeight}
+                      />
+                    )}
                     <ThreadGuestShareBar
                       threadRef={props.selectedThreadDetailRef}
                       canOperateThread={props.canOperateThread}
