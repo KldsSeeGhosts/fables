@@ -1,4 +1,5 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { useDuetShell } from "../../hooks/useDuetShell";
 import { m as resolveMessage } from "~/i18n/messages";
 import { useAtomValue } from "@effect/atom-react";
 import { UpstreamNightlySettings } from "./UpstreamNightlySettings";
@@ -559,6 +560,9 @@ function useSettingsRestore(onRestored?: () => void) {
     ...(settings.sidebarWorkingShelfEnabled !== DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled
       ? [gt("Working section")]
       : []),
+    ...(settings.duetNavigationEnabled !== DEFAULT_UNIFIED_SETTINGS.duetNavigationEnabled
+      ? [gt("Duet navigation")]
+      : []),
     ...(settings.sidebarAutoSettleAfterDays !== DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleAfterDays
       ? [gt("Auto-settle inactive threads")]
       : []),
@@ -758,6 +762,7 @@ function useSettingsRestore(onRestored?: () => void) {
       sidebarProjectGroupingMode: DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupingMode,
       sidebarProjectSortOrder: DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder,
       sidebarWorkingShelfEnabled: DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled,
+      duetNavigationEnabled: DEFAULT_UNIFIED_SETTINGS.duetNavigationEnabled,
       sidebarAutoSettleAfterDays: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleAfterDays,
       sidebarAutoSettleKeepPullRequests: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleKeepPullRequests,
       sidebarAutoSettleOnMerge: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleOnMerge,
@@ -896,6 +901,7 @@ export function RestoreDeviceDefaultsButton({ onRestored }: { onRestored?: () =>
 export function GeneralSettingsPanel() {
   const gt = useGT();
   const m = useMessages();
+  const isDuet = useDuetShell();
   const setting = useSearchableSetting();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
@@ -1035,6 +1041,39 @@ export function GeneralSettingsPanel() {
             />
           }
         />
+        {isDuet ? (
+          <SettingsRow
+            {...setting("duet-navigation")}
+            description={
+              <T>
+                Lead the sidebar with Chorus, Needs you and your Duets, with other threads under
+                History and scratch. Off keeps the Duets and Threads layout. Threads, pins, drafts
+                and links don't change.
+              </T>
+            }
+            resetAction={
+              settings.duetNavigationEnabled !== DEFAULT_UNIFIED_SETTINGS.duetNavigationEnabled ? (
+                <SettingResetButton
+                  ariaLabel={gt("Reset Duet navigation to default")}
+                  onClick={() =>
+                    updateSettings({
+                      duetNavigationEnabled: DEFAULT_UNIFIED_SETTINGS.duetNavigationEnabled,
+                    })
+                  }
+                />
+              ) : null
+            }
+            control={
+              <Switch
+                checked={settings.duetNavigationEnabled}
+                onCheckedChange={(checked) =>
+                  updateSettings({ duetNavigationEnabled: Boolean(checked) })
+                }
+                aria-label={gt("Duet navigation")}
+              />
+            }
+          />
+        ) : null}
       </SettingsSection>
 
       <SettingsSection id="confirmations" title={gt("Confirmations")}>

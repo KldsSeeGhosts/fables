@@ -22,6 +22,8 @@ import {
   captainAssignmentAttention,
   captainAssignmentAttentionKey,
   captainConversationKeys,
+  captainResultsAwaitingReview,
+  fleetAvailability,
   fleetChorusCaptain,
   fleetChorusStateLabel,
   withoutStoredChoruses,
@@ -40,7 +42,14 @@ import {
 import { AsyncResult } from "effect/reactivity";
 import * as Schema from "effect/Schema";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { ClockIcon, EllipsisIcon, FoldersIcon, ListTodoIcon, PlusIcon } from "lucide-react";
+import {
+  ClockIcon,
+  EllipsisIcon,
+  FoldersIcon,
+  InboxIcon,
+  ListTodoIcon,
+  PlusIcon,
+} from "lucide-react";
 import {
   memo,
   useEffect,
@@ -52,6 +61,7 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 
 import { contextMenuSourceOf, openContextMenuFromKeyboard } from "../../contextMenuSource";
+import { useDuetNavigation } from "../../hooks/useDuetNavigation";
 import { useDuetShell } from "../../hooks/useDuetShell";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { readLocalApi } from "../../localApi";
@@ -63,6 +73,7 @@ import {
   useCaptainActivity,
   captainShelfActivity,
   useCaptainShelfAttention,
+  useCaptainShelfRequests,
   type CaptainShelfActivity,
 } from "../../state/captainActivity";
 import { useProjects } from "../../state/entities";
@@ -753,6 +764,65 @@ function CaptainShelfAttention({
   ) : null;
 }
 
+interface DuetNavigation {
+  /** Recorded results that wait on the user's review. */
+  readonly reviews: number;
+  readonly fleet: { readonly online: number; readonly total: number };
+}
+
+/** Needs you: every pending request on a Duet's work plus each result awaiting review. */
+function DuetNeedsYouRow({
+  keys,
+  requests: knownRequests,
+  reviews,
+  active,
+  onOpen,
+}: {
+  keys: string;
+  requests: number;
+  reviews: number;
+  active: boolean;
+  onOpen: (() => void) | undefined;
+}) {
+  const gt = useGT();
+  const requests = knownRequests + useCaptainShelfRequests(keys);
+  const count = requests + reviews;
+  return (
+    <div data-sidebar-row="shelf:needs-you" className="mt-1">
+      <ContentButton
+        variant="inset-row"
+        data-duet-needs-you={count}
+        aria-current={active ? "page" : undefined}
+        aria-label={gt(
+          "Needs you: {requests, plural, one {{requests} request} other {{requests} requests}}, {reviews, plural, one {{reviews} result to review} other {{reviews} results to review}}",
+          { requests, reviews },
+        )}
+        onClick={onOpen}
+      >
+        <InboxIcon aria-hidden className="size-3.5 shrink-0 text-icon-muted" />
+        <span className="min-w-0 flex-1 truncate text-label">
+          <T>Needs you</T>
+        </span>
+        {count > 0 ? <DuetLiveCount tone="needs-input" count={count} label="" /> : null}
+      </ContentButton>
+    </div>
+  );
+}
+
+/** Fleet availability, kept apart from Duet activity: an offline machine is not an idle Duet. */
+function DuetFleetAvailability({ online, total }: { online: number; total: number }) {
+  const gt = useGT();
+  if (total < 2 && online === total) return null;
+  return (
+    <p data-duet-fleet-availability="" className="mt-1 ps-2 text-meta text-muted-foreground">
+      {gt(
+        "{total, plural, one {{online} of {total} machine online} other {{online} of {total} machines online}}",
+        { online, total },
+      )}
+    </p>
+  );
+}
+
 /**
  * Captains are the sidebar's one channel list: the header opens the Captains overview, and each
  * row opens that Captain's conversation.
@@ -765,6 +835,7 @@ export function CaptainShelfList({
   onOpen,
   onOpenOverview,
   onCreate,
+  navigation,
 }: {
   rows: ReadonlyArray<
     {
@@ -789,6 +860,8 @@ export function CaptainShelfList({
   onOpen: (threadRef: ScopedThreadRef) => void;
   onOpenOverview?: (() => void) | undefined;
   onCreate?: (() => void) | undefined;
+  /** Set to lead with Chorus and Needs you, and keep fleet availability on its own line. */
+  navigation?: DuetNavigation | undefined;
 }) {
   const gt = useGT();
   const isDuet = useDuetShell();
@@ -892,76 +965,113 @@ export function CaptainShelfList({
       <span className="truncate">
         <T>Duets</T>
       </span>
-      <CaptainShelfAttention keys={attentionKeys} waitingKeys={waitingKeys} count={attention} />
+      {navigation ? null : (
+        <CaptainShelfAttention keys={attentionKeys} waitingKeys={waitingKeys} count={attention} />
+      )}
     </>
   );
+  // Requests the live activity atoms cannot see: rows without a live key and remote assignments.
+  const knownRequests = rows.reduce(
+    (count, row) =>
+      row.captain.archivedAt !== null
+        ? count
+        : count +
+          (row.remoteAttention ?? 0) +
+          (row.activityKey === undefined || row.activityUnknown ? row.attention : 0),
+    0,
+  );
 
+  const renderRow = ({
+    captain,
+    environmentId,
+    label,
+    machineKind,
+    attention,
+    working,
+    fleetState,
+    activityUnknown,
+    activityKey,
+    remoteAttention = 0,
+    ...activity
+  }: (typeof orderedRows)[number]) => {
+    const key = duetRowKey(environmentId, captain);
+    const activeIndex = activeIndexByKey.get(key);
+    const shared = {
+      captain,
+      environmentId,
+      ...(label !== undefined ? { label } : {}),
+      machineKind,
+      selected:
+        activeThread?.environmentId === environmentId &&
+        activeThread.threadId === captain.primaryThreadId,
+      fleetState,
+      activityUnknown,
+      canMoveUp: activeIndex !== undefined && activeIndex > 0,
+      canMoveDown: activeIndex !== undefined && activeIndex < activeCount - 1,
+      ...(captain.kind === "chorus" ? {} : { onMove: handleMoveDuet }),
+      onOpen,
+    };
+    return activityKey !== undefined && !activityUnknown ? (
+      <LiveCaptainShelfRow
+        key={key}
+        {...shared}
+        activityKey={activityKey}
+        remoteAttention={remoteAttention}
+      />
+    ) : (
+      <CaptainShelfRow
+        key={key}
+        {...shared}
+        attention={attention + remoteAttention}
+        working={working}
+        activity={captainShelfActivity({
+          ...activity,
+          attention: attention + remoteAttention,
+          working,
+        })}
+      />
+    );
+  };
+  const leadRows = navigation
+    ? orderedRows.filter((row) => row.captain.kind === "chorus" && row.captain.archivedAt === null)
+    : [];
+  const listedRows = navigation
+    ? orderedRows.filter((row) => !leadRows.includes(row))
+    : orderedRows;
   const rowsList =
-    orderedRows.length > 0 ? (
-      <ul className="space-y-px">
-        {orderedRows.map(
-          ({
-            captain,
-            environmentId,
-            label,
-            machineKind,
-            attention,
-            working,
-            fleetState,
-            activityUnknown,
-            activityKey,
-            remoteAttention = 0,
-            ...activity
-          }) => {
-            const key = duetRowKey(environmentId, captain);
-            const activeIndex = activeIndexByKey.get(key);
-            const shared = {
-              captain,
-              environmentId,
-              ...(label !== undefined ? { label } : {}),
-              machineKind,
-              selected:
-                activeThread?.environmentId === environmentId &&
-                activeThread.threadId === captain.primaryThreadId,
-              fleetState,
-              activityUnknown,
-              canMoveUp: activeIndex !== undefined && activeIndex > 0,
-              canMoveDown: activeIndex !== undefined && activeIndex < activeCount - 1,
-              ...(captain.kind === "chorus" ? {} : { onMove: handleMoveDuet }),
-              onOpen,
-            };
-            return activityKey !== undefined && !activityUnknown ? (
-              <LiveCaptainShelfRow
-                key={key}
-                {...shared}
-                activityKey={activityKey}
-                remoteAttention={remoteAttention}
-              />
-            ) : (
-              <CaptainShelfRow
-                key={key}
-                {...shared}
-                attention={attention + remoteAttention}
-                working={working}
-                activity={captainShelfActivity({
-                  ...activity,
-                  attention: attention + remoteAttention,
-                  working,
-                })}
-              />
-            );
-          },
-        )}
-      </ul>
-    ) : null;
+    listedRows.length > 0 ? <ul className="space-y-px">{listedRows.map(renderRow)}</ul> : null;
+
+  const lead = navigation ? (
+    <>
+      {leadRows.length > 0 ? <ul className="space-y-px">{leadRows.map(renderRow)}</ul> : null}
+      <DuetNeedsYouRow
+        keys={attentionKeys}
+        requests={knownRequests}
+        reviews={navigation.reviews}
+        active={overviewActive}
+        onOpen={onOpenOverview}
+      />
+    </>
+  ) : null;
+  const headingLinksOverview = onOpenOverview !== undefined && navigation === undefined;
 
   return (
     <li ref={listRef} className="mb-1 list-none">
+      {isDuet ? null : lead}
+      {isDuet && lead !== null ? (
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          modifiers={DUET_DRAG_MODIFIERS}
+        >
+          {lead}
+        </DndContext>
+      ) : null}
       <div
         data-sidebar-row="shelf:captains"
         className="group/captains-label mt-1 flex h-7 items-center justify-between gap-1 ps-2 pe-1"
       >
-        {onOpenOverview ? (
+        {headingLinksOverview ? (
           <button
             type="button"
             data-captains-overview-link=""
@@ -999,6 +1109,7 @@ export function CaptainShelfList({
       ) : (
         rowsList
       )}
+      {navigation ? <DuetFleetAvailability {...navigation.fleet} /> : null}
     </li>
   );
 }
@@ -1046,7 +1157,9 @@ export const CaptainsShelf = memo(function CaptainsShelf({
         })
       : null;
   const [creating, setCreating] = useState(false);
-  const remoteAttention = captainAssignmentAttention(useCaptainAssignments());
+  const assignments = useCaptainAssignments();
+  const remoteAttention = captainAssignmentAttention(assignments);
+  const duetNavigation = useDuetNavigation();
   if (supporting.length === 0) return null;
 
   const environments = supporting.map(({ environmentId }, index) => ({
@@ -1121,6 +1234,14 @@ export const CaptainsShelf = memo(function CaptainsShelf({
         }}
         onOpenOverview={onOpenOverview}
         onCreate={destination ? () => setCreating(true) : undefined}
+        navigation={
+          duetNavigation
+            ? {
+                reviews: captainResultsAwaitingReview(assignments).length,
+                fleet: fleetAvailability(supporting.map(({ connection }) => connection)),
+              }
+            : undefined
+        }
       />
       {creating && destination ? (
         <CaptainEditorDialog

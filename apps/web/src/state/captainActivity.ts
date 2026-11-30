@@ -226,3 +226,17 @@ export function useCaptainActivity(key: string): CaptainShelfActivity | null {
 export function useCaptainShelfAttention(keys: string, waitingKeys = ""): number {
   return useAtomValue(shelfAttentionAtom(`${keys}\u0001${waitingKeys}`));
 }
+
+const shelfRequestsAtom = Atom.family((keys: string) => {
+  const targets = (keys === "" ? [] : keys.split("\n")).map((target) =>
+    captainActivityAtom(target),
+  );
+  return Atom.make((get) =>
+    targets.reduce((count, atom) => count + (get(atom)?.attention ?? 0), 0),
+  ).pipe(Atom.withLabel("web-captain-shelf-requests"));
+});
+
+/** Pending requests across these Duets, read from the same bounded activity atoms as their rows. */
+export function useCaptainShelfRequests(keys: string): number {
+  return useAtomValue(shelfRequestsAtom(keys));
+}
