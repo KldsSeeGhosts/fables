@@ -153,12 +153,14 @@
 }
 
 /* The chat normally scrolls under its header. Leave the whole hero clear while scrolling. */
-[data-chat-header]:has(> [data-captain-header-root]) + * {
-  --pane-header-overlap: 0px;
-  padding-block-start: calc(
+[data-chat-header]:has(> [data-captain-header-root]) + * [data-assistant-citation-viewport] {
+  --timeline-top-inset: 0px;
+  --captain-hero-clearance: calc(
     var(--captain-hero-top) + 2.75rem + 2 * var(--captain-hero-gap) +
       var(--captain-hero-status-height) - var(--workspace-topbar-height)
   );
+  margin-block-start: var(--captain-hero-clearance);
+  block-size: calc(100% - var(--captain-hero-clearance));
 }
 
 [data-captain-header-hero] {

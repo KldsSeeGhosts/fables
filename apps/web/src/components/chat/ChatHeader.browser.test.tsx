@@ -142,9 +142,11 @@ function duetHeader(threadId: string, title: string) {
           rightPanelOpen={false}
         />
       </ChatPaneHeader>
-      <div>
-        <div className="h-20 overflow-auto">
-          <p>First message</p>
+      <div className="h-40">
+        <div data-assistant-citation-viewport="true">
+          <div className="h-full overflow-auto">
+            <p>First message</p>
+          </div>
         </div>
       </div>
     </div>
