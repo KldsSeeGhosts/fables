@@ -246,6 +246,7 @@ const handler = Effect.gen(function* () {
     /^\/vendor\/serve-sim\/helper\/([^/]+)\/(?:panel\/[13]\/)?stream\.(?:avcc|mjpeg)$/.exec(
       hubPath,
     )?.[1];
+  // WebRTC media bypasses the proxy, but the panel input socket still passes through it.
   const watchedDevice =
     upgrade && hubPath !== "/api/devices/ws"
       ? screenshotDevice

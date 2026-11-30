@@ -43,6 +43,7 @@ import {
   type ThreadPullRequestLink,
   type ThreadPullRequestWatch,
   type PullRequestWatchUntil,
+  type DeviceSession,
   type OrchestrationV2AppThread,
   type OrchestrationV2ContextHandoff,
   type OrchestrationV2ContextSourcePoint,
@@ -428,7 +429,7 @@ export interface OrchestratorV2Shape {
   readonly resumeQueuedRuns: Effect.Effect<number, OrchestratorV2Error>;
   readonly resumeCaptainQueue: (threadId: ThreadId) => Effect.Effect<void, OrchestratorV2Error>;
   readonly recoverDelegatedTasks: Effect.Effect<void>;
-  readonly deviceSessionOwnerFinished: (threadId: ThreadId) => Effect.Effect<boolean>;
+  readonly deviceSessionOwnerFinished: (owner: DeviceSession) => Effect.Effect<boolean>;
   readonly recoverDelegatedTask: (
     threadId: ThreadId,
     options?: { readonly sourceRunId?: RunId; readonly completedRunId?: RunId },
@@ -17734,10 +17735,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const deviceSessionOwnerFinished: OrchestratorV2Shape["deviceSessionOwnerFinished"] = Effect.fn(
     "Orchestrator.deviceSessionOwnerFinished",
   )(
-    function* (threadId) {
+    function* ({ threadId, openedAt }) {
       const thread = yield* projectionStore.findThread(threadId);
       if (thread === null || thread.deletedAt !== null || thread.archivedAt !== null) return true;
-      if (thread.delegatedFrom !== undefined) return !(yield* delegatedTaskResultPending(threadId));
+      if (thread.delegatedFrom !== undefined) {
+        const child = yield* readAllDelegatedChildControls(threadId);
+        const { state, resultRun } = delegatedTaskProgress(child);
+        return (
+          state === "result_available" &&
+          resultRun?.completedAt != null &&
+          DateTime.formatIso(resultRun.completedAt) >= openedAt &&
+          !(yield* childAwaitsRestartContinuation(child.runs, resultRun))
+        );
+      }
       const parentId = thread.lineage.parentThreadId;
       if (thread.lineage.relationshipToParent !== "subagent" || parentId === null) return false;
       const parent = yield* projectionStore.findThread(parentId);
@@ -17746,7 +17756,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         subagentChildThreadIds: [threadId],
       });
       const tasks = subagents.filter((task) => task.origin === "app_owned");
-      return tasks.length > 0 && tasks.every((task) => isTerminalDelegatedTaskStatus(task.status));
+      return (
+        tasks.every((task) => isTerminalDelegatedTaskStatus(task.status)) &&
+        tasks.some(
+          (task) => task.completedAt !== null && DateTime.formatIso(task.completedAt) >= openedAt,
+        )
+      );
     },
     Effect.catch((cause) =>
       Effect.logWarning("Could not verify a saved device claim's thread", { cause }).pipe(

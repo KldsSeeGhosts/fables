@@ -2166,7 +2166,7 @@ describe("agent session release on close", () => {
             hostId: LOCAL_DEVICE_HOST_ID,
             deviceId: DeviceId.make("emulator-5554"),
             platform: "android" as const,
-            openedAt: new Date(0).toISOString(),
+            openedAt: "1970-01-01T00:00:00.000Z",
           };
           const name = yield* agentDeviceSession(owner.threadId, owner.hostId, owner.deviceId).pipe(
             Effect.provide(NodeCrypto.layer),
@@ -2207,7 +2207,7 @@ describe("agent session release on close", () => {
         expect(replacement.deviceId).toBe(reopened.owner.deviceId);
         const swept = yield* Deferred.make<void>();
         const recovery = yield* service
-          .recoverSessions((threadId) => {
+          .recoverSessions(({ threadId }) => {
             if (threadId === active.owner.threadId)
               return Deferred.succeed(swept, undefined).pipe(Effect.as(false));
             return Effect.succeed(true);

@@ -29,6 +29,7 @@ const fixture = (
   invalidated?: Promise<void>,
 ) => {
   let finalized = 0;
+  const views: string[] = [];
   const requests: string[] = [];
   const screenshots: Array<Parameters<DeviceService.DeviceService["Service"]["screenshot"]>[0]> =
     [];
@@ -72,7 +73,11 @@ const fixture = (
       ),
       Layer.provideMerge(
         Layer.mock(DeviceService.DeviceService)({
-          view: () => Effect.void,
+          view: (hostId, deviceId) =>
+            Effect.acquireRelease(
+              Effect.sync(() => views.push(`open:${hostId}:${deviceId}`)),
+              () => Effect.sync(() => views.push(`close:${hostId}:${deviceId}`)),
+            ).pipe(Effect.asVoid),
           currentReadiness: (hostId) =>
             Effect.succeed({
               hostId: hostId ?? LOCAL_DEVICE_HOST_ID,
@@ -119,7 +124,7 @@ const fixture = (
     { disableLogger: true },
   );
   disposers.push(dispose);
-  return { handler, requests, screenshots, headers, finalized: () => finalized };
+  return { handler, requests, screenshots, headers, views, finalized: () => finalized };
 };
 
 describe("device hub proxy", () => {
@@ -144,7 +149,7 @@ describe("device hub proxy", () => {
     const stream = new ReadableStream<Uint8Array>({
       start: (controller) => controller.enqueue(new Uint8Array([1])),
     });
-    const { handler, finalized } = fixture(
+    const { handler, finalized, views } = fixture(
       [AuthOrchestrationReadScope],
       false,
       undefined,
@@ -158,9 +163,11 @@ describe("device hub proxy", () => {
     expect(response.status).toBe(200);
     const reader = response.body!.getReader();
     expect(await reader.read()).toEqual({ done: false, value: new Uint8Array([1]) });
+    expect(views).toEqual(["open:local:device"]);
     invalidated.resolve();
     expect((await reader.read()).done).toBe(true);
     expect(finalized()).toBe(1);
+    expect(views).toEqual(["open:local:device", "close:local:device"]);
   });
 
   it.each(["/vendor/serve-sim/helper/ws", "/vendor/serve-emu/ws"])(

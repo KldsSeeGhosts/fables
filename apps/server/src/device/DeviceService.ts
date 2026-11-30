@@ -282,7 +282,7 @@ export class DeviceService extends Context.Service<
     ) => Effect.Effect<DeviceAgentReadiness | null, DeviceError>;
     readonly currentReadiness: (hostId?: DeviceHostId) => Effect.Effect<DeviceReadiness | null>;
     readonly recoverSessions: (
-      ownerFinished: (threadId: ThreadId) => Effect.Effect<boolean>,
+      ownerFinished: (owner: DeviceSession) => Effect.Effect<boolean>,
     ) => Effect.Effect<void>;
     readonly sessionsForThread: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<DeviceSession>>;
   }
@@ -969,6 +969,16 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
           lastActivity.set(session, DateTime.toEpochMillis(now));
           yield* publish((current) => ({
             ...current,
+            ...(current.releasedSessions === undefined
+              ? {}
+              : {
+                  releasedSessions: current.releasedSessions.filter(
+                    (released) =>
+                      released.threadId !== session.threadId ||
+                      released.hostId !== session.hostId ||
+                      released.deviceId !== session.deviceId,
+                  ),
+                }),
             sessions: [
               ...current.sessions.filter(
                 (existing) =>
@@ -1163,7 +1173,7 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
           owner.deviceId,
         ).pipe(Effect.provideService(Digest.Digest, digest));
         if (name !== expected) return false;
-        const finished = yield* ownerFinished(owner.threadId);
+        const finished = yield* ownerFinished(owner);
         if (!finished) {
           const now = yield* Clock.currentTimeMillis;
           const activity = yield* launchers.lastActivity?.(launcher) ?? Effect.undefined;
@@ -1175,7 +1185,13 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
           const host = hosts.get(owner.hostId);
           if (!host) return true;
           let endSession = (yield* host.current)?.releaseAgentSession;
-          if (!endSession && (yield* host.summary).kind === "ssh") {
+          const settings = yield* readDeviceSettings;
+          if (
+            !endSession &&
+            settings.enabled &&
+            settings.agentAccessEnabled &&
+            (yield* host.summary).kind === "ssh"
+          ) {
             yield* host.ensureAgentReady(() => Effect.void);
             endSession = (yield* host.current)?.releaseAgentSession;
           }

@@ -308,10 +308,14 @@ export const bindAgentDeviceLauncher = Effect.fn("AgentDeviceShim.bind")(functio
     boundArgs: input.targetArgs,
   });
   if (input.owner !== undefined) {
-    yield* fs.writeFileString(
-      path.join(dir, OWNER_FILE),
-      yield* encodeLauncherOwner(input.owner).pipe(Effect.orDie),
-    );
+    const content = yield* encodeLauncherOwner(input.owner).pipe(Effect.orDie);
+    const temporary = yield* fs.makeTempFile({ directory: dir, prefix: ".owner-" });
+    yield* fs
+      .writeFileString(temporary, content)
+      .pipe(
+        Effect.andThen(fs.rename(temporary, path.join(dir, OWNER_FILE))),
+        Effect.ensuring(fs.remove(temporary, { force: true }).pipe(Effect.ignore)),
+      );
   }
   return launcher;
 });

@@ -2,6 +2,7 @@ import { SheetCloseButton } from "../../components/ui/SheetHeader";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import {
+  deviceReleaseMessage,
   deviceToolVersionLabels,
   deviceToolUpdateOwnership,
   deviceToolUpdatePolicy,
@@ -9,7 +10,7 @@ import {
 import { useIsFocused, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
-import { msg, T, useGT } from "gt-react-native";
+import { msg, T, useGT, useMessages } from "gt-react-native";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import * as Haptics from "expo-haptics";
 import { Accelerometer } from "expo-sensors";
@@ -110,14 +111,19 @@ export function DevicePreviewScreen({
   const state = useEnvironmentQuery(deviceEnvironment.state({ environmentId, input: {} }));
   const previews = threadDevicePreviews(state.data, threadId);
   const preview = selectedThreadDevicePreview(previews, selectedKey);
+  const resolve = useMessages();
+  const released =
+    preview === null
+      ? state.data?.releasedSessions?.findLast((session) => session.threadId === threadId)
+      : undefined;
   const onInputConnected = async (connected: boolean) => {
     setInputConnected(connected);
     if (!connected) setControlsVisible(true);
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes the focused route through the navigator once the thread has no device previews
   useEffect(() => {
-    if (focused && state.data !== null && previews.length === 0) onClose();
-  }, [focused, state.data, previews.length, onClose]);
+    if (focused && state.data !== null && previews.length === 0 && !released) onClose();
+  }, [focused, state.data, previews.length, released, onClose]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to the Accelerometer while focused to toggle controls on a shake
   useEffect(() => {
     if (!focused || !foreground || embedded) return;
@@ -303,7 +309,14 @@ export function DevicePreviewScreen({
         />
       ) : (
         <View className="flex-1 items-center justify-center gap-4 px-6">
-          {state.error ? (
+          {released ? (
+            <AppText
+              accessibilityRole="alert"
+              className="text-center text-sm text-foreground-muted"
+            >
+              {deviceReleaseMessage(released.reason, resolve)}
+            </AppText>
+          ) : state.error ? (
             <>
               <AppText selectable className="text-center text-sm text-foreground-muted">
                 {state.error}

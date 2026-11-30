@@ -364,7 +364,7 @@ exec '${process.execPath.replaceAll("'", "'\"'\"'")}' "$@"
         hostId: "mac",
         deviceId: "iphone",
         platform: "ios" as const,
-        openedAt: new Date(0).toISOString(),
+        openedAt: "1970-01-01T00:00:00.000Z",
       };
       const recovery = yield* bindAgentDeviceLauncher({
         entryPath,

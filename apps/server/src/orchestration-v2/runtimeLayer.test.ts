@@ -793,6 +793,17 @@ it.layer(layerProjectDeletionTest)("project deletion during thread commands", (i
           [{ ...childSession, reason: "task_finished", releasedAt: DateTime.formatIso(now) }],
         );
         assert.isTrue(state.devices[0]?.booted);
+        assert.isTrue(yield* orchestrator.deviceSessionOwnerFinished(childSession));
+        assert.isFalse(yield* orchestrator.deviceSessionOwnerFinished(parentSession));
+        assert.isTrue(
+          yield* orchestrator.deviceSessionOwnerFinished({
+            ...childSession,
+            threadId: ThreadId.make("missing-device-owner"),
+          }),
+        );
+        yield* TestClock.adjust(1);
+        const reopened = yield* devices.open(childSession);
+        assert.isFalse(yield* orchestrator.deviceSessionOwnerFinished(reopened));
       }),
   );
 
