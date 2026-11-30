@@ -40,11 +40,8 @@ import { useOpenLinkedThreadRead } from "../threads/useOpenLinkedThread";
 import { duetRowTrail } from "./duetHomeRow";
 import { useDuetShell } from "./useDuetShell";
 import { useDuetNavigation } from "./useDuetNavigation";
-import { duetNeedsYouQueue, shortDuetRoster } from "./duetNavigation";
+import { duetNeedsYouQueue } from "./duetNavigation";
 import { useEnvironments } from "../../state/environments";
-
-/** Home shows this many Duets, plus any that wait on the user, before the full list. */
-const ROSTER_LIMIT = 5;
 
 type CaptainHomeRow = {
   readonly environment: { readonly environmentId: EnvironmentId; readonly label: string };
@@ -209,70 +206,41 @@ export function CaptainsHomeSection(props: {
       fleetRow?.fleetState === "ready" && fleetRow.captain.archivedAt === null
         ? duetWaitingKey(fleetRow.environment.environmentId, fleetRow.captain.id)
         : undefined;
-    const roster = duetNavigation
-      ? shortDuetRoster(rows, ROSTER_LIMIT, props.selectedThreadKey, ({ environment, captain }) =>
-          byDuet.has(duetWaitingKey(environment.environmentId, captain.id)),
-        )
-      : null;
     return (
-      <>
-        {queue === null ? overview : null}
-        <DuetHomeSection
-          viewport={props.viewport}
-          visible={visible}
-          rows={roster?.rows ?? rows}
-          {...(queue === null
-            ? {}
-            : {
-                navigation: {
-                  byDuet,
-                  total: (queue?.entries ?? []).reduce(
-                    (count, entry) =>
-                      count +
-                      Number(
-                        entry.kind === "review" ||
-                          duetWaitingKey(entry.environmentId, entry.captainId) !== chorusKey,
-                      ),
-                    0,
-                  ),
-                  partial: (assignments?.partial.size ?? 0) > 0,
-                },
-              })}
-          hasCachedDuets={environments.some(
-            ({ environmentId, snapshot, captains }) =>
-              (props.environmentId === null || props.environmentId === environmentId) &&
-              snapshot === null &&
-              captains.some(({ kind }) => kind !== "chorus"),
-          )}
-          waiting={duetInboxGroups(inbox).reduce((count, group) => count + group.items.length, 0)}
-          showsEnvironment={showsEnvironment}
-          projects={props.projects}
-          selectedThreadKey={props.selectedThreadKey}
-          onOpenFleet={openFleet}
-        />
-        {roster === null ? null : (
-          <>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={
-                roster.hidden > 0
-                  ? gt("All Duets, {count} more", { count: roster.hidden })
-                  : gt("All Duets")
-              }
-              onPress={openOverview}
-              className="mx-4 min-h-11 flex-row items-center gap-2 rounded-lg active:bg-subtle"
-            >
-              <SymbolView name="square.grid.2x2" size={14} tintColorClassName="accent-icon-muted" />
-              <Text className="font-t3-medium text-sm text-foreground">
-                {roster.hidden > 0
-                  ? gt("All Duets · {count} more", { count: roster.hidden })
-                  : gt("All Duets")}
-              </Text>
-              <SymbolView name="chevron.right" size={12} tintColorClassName="accent-icon-muted" />
-            </Pressable>
-          </>
+      <DuetHomeSection
+        viewport={props.viewport}
+        visible={visible}
+        rows={rows}
+        {...(queue === null
+          ? {}
+          : {
+              navigation: {
+                byDuet,
+                total: (queue?.entries ?? []).reduce(
+                  (count, entry) =>
+                    count +
+                    Number(
+                      entry.kind === "review" ||
+                        duetWaitingKey(entry.environmentId, entry.captainId) !== chorusKey,
+                    ),
+                  0,
+                ),
+                partial: (assignments?.partial.size ?? 0) > 0,
+              },
+            })}
+        hasCachedDuets={environments.some(
+          ({ environmentId, snapshot, captains }) =>
+            (props.environmentId === null || props.environmentId === environmentId) &&
+            snapshot === null &&
+            captains.some(({ kind }) => kind !== "chorus"),
         )}
-      </>
+        waiting={duetInboxGroups(inbox).reduce((count, group) => count + group.items.length, 0)}
+        showsEnvironment={showsEnvironment}
+        projects={props.projects}
+        selectedThreadKey={props.selectedThreadKey}
+        onOpenFleet={openFleet}
+        onOpenOverview={openOverview}
+      />
     );
   }
   const waiting = inbox.length;

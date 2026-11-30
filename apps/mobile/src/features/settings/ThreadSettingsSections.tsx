@@ -257,9 +257,7 @@ export function WorkingSectionSettings() {
       {isDuet ? (
         <Text className="px-2 text-sm text-foreground-muted">
           <T>
-            Duet navigation leads Home with Chorus and a short list of Duets, each showing what
-            waits on you. Turn it off to keep the full Duets list. Threads, pins, drafts and links
-            stay the same either way.
+            Duet navigation leads Home with Chorus and shows what waits on you in each Duet row.
           </T>
         </Text>
       ) : null}

@@ -104,10 +104,6 @@ export function DuetHomeSection(props: {
   readonly visible: boolean;
   readonly hasCachedDuets: boolean;
   readonly waiting: number;
-  /**
-   * Duet navigation: Chorus leads as a medallion, each Duet row carries what waits on it, and
-   * the Duets label counts the fleet's total and opens the full list.
-   */
   readonly navigation?: {
     readonly byDuet: ReadonlyMap<string, DuetRowWaiting>;
     readonly total: number;
@@ -117,6 +113,7 @@ export function DuetHomeSection(props: {
   readonly projects: ReadonlyArray<EnvironmentProject>;
   readonly selectedThreadKey: string | null;
   readonly onOpenFleet: () => void;
+  readonly onOpenOverview: () => void;
 }) {
   const gt = useGT();
   const message = useMessages();
@@ -246,6 +243,10 @@ export function DuetHomeSection(props: {
   // Row positions only feed the pill below, so they live outside React state.
   const [rowLayouts] = useState(() => new Map<string, { y: number; height: number }>());
   const openInbox = () => navigation.navigate("CaptainsInbox");
+  const inboxTotal = props.navigation?.total ?? props.waiting;
+  const inboxPartial = props.navigation?.partial === true;
+  const hasWaiting = inboxTotal > 0 || inboxPartial;
+  const inboxCount = `${inboxTotal}${inboxPartial ? "+" : ""}`;
   return (
     <View
       className="pb-2"
@@ -275,80 +276,52 @@ export function DuetHomeSection(props: {
         />
       )}
       <View className="h-11 flex-row items-center gap-1.5 pl-4 pr-1.5">
-        {props.navigation === undefined ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={gt("Duets overview")}
+          onPress={props.onOpenOverview}
+          className="h-11 min-w-0 flex-1 flex-row items-center gap-1.5"
+        >
           <Text
-            className="min-w-0 flex-1 font-t3-medium"
+            className="min-w-0 shrink font-t3-medium"
             style={{ fontSize: 13, color: tokens.muted }}
+            numberOfLines={1}
           >
             {gt("Duets")}
           </Text>
-        ) : (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={
-              props.navigation.total > 0 || props.navigation.partial
-                ? gt("Duets, {count} waiting on you", {
-                    count: `${props.navigation.total}${props.navigation.partial ? "+" : ""}`,
-                  })
-                : gt("Duets, nothing waiting on you")
-            }
-            onPress={openInbox}
-            className="h-11 min-w-0 flex-1 flex-row items-center gap-1.5"
+          <SymbolView name="chevron.right" size={10} tintColor={tokens.muted} />
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            hasWaiting ? gt("Inbox, {count} waiting", { count: inboxCount }) : gt("Inbox")
+          }
+          onPress={openInbox}
+          className="h-11 justify-center"
+        >
+          <View
+            className="h-[30px] flex-row items-center gap-1 rounded-full px-[11px]"
+            style={{
+              borderWidth: 1,
+              borderColor: hasWaiting ? tokens.needsInputRing : tokens.hairline,
+            }}
           >
-            <Text className="font-t3-medium" style={{ fontSize: 13, color: tokens.muted }}>
-              {gt("Duets")}
-            </Text>
-            {props.navigation.total > 0 || props.navigation.partial ? (
-              <View className="flex-row items-center gap-1">
-                <View
-                  className="h-1.5 w-1.5 rounded-full"
-                  style={{ backgroundColor: tokens.needsInputRing }}
-                />
-                <Text
-                  className="font-t3-medium"
-                  style={{ fontSize: 13, color: tokens.needsInputText }}
-                >
-                  {`${props.navigation.total}${props.navigation.partial ? "+" : ""}`}
-                </Text>
-              </View>
-            ) : null}
-          </Pressable>
-        )}
-        {props.navigation !== undefined ? null : (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={
-              props.waiting > 0
-                ? gt("Inbox, {count} waiting", { count: props.waiting })
-                : gt("Inbox")
-            }
-            onPress={openInbox}
-            className="h-11 justify-center"
-          >
-            <View
-              className="h-[30px] flex-row items-center gap-1 rounded-full px-[11px]"
+            <SymbolView
+              name="bell.badge"
+              size={13}
+              tintColor={hasWaiting ? tokens.needsInputText : tokens.pillForeground}
+            />
+            <Text
+              className="font-t3-medium"
               style={{
-                borderWidth: 1,
-                borderColor: props.waiting > 0 ? tokens.needsInputRing : tokens.hairline,
+                fontSize: 13,
+                color: hasWaiting ? tokens.needsInputText : tokens.pillForeground,
               }}
             >
-              <SymbolView
-                name="bell.badge"
-                size={13}
-                tintColor={props.waiting > 0 ? tokens.needsInputText : tokens.pillForeground}
-              />
-              <Text
-                className="font-t3-medium"
-                style={{
-                  fontSize: 13,
-                  color: props.waiting > 0 ? tokens.needsInputText : tokens.pillForeground,
-                }}
-              >
-                {props.waiting > 0 ? String(props.waiting) : gt("Inbox")}
-              </Text>
-            </View>
-          </Pressable>
-        )}
+              {hasWaiting ? inboxCount : gt("Inbox")}
+            </Text>
+          </View>
+        </Pressable>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={gt("Duet tasks")}
