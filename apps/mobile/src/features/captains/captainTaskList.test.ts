@@ -201,7 +201,7 @@ describe("captainTaskGroups with assignments", () => {
 describe("captainTaskSections", () => {
   const row = (
     id: string,
-    status: "needs-input" | "working" | "ready" | "failed" | "done",
+    status: "needs-input" | "working" | "ready" | "failed" | "done" | "unknown",
     at: number,
   ) => ({
     key: id,
@@ -224,6 +224,18 @@ describe("captainTaskSections", () => {
     expect(sections.map(({ kind, rows }) => [kind, rows.map(({ key }) => key)])).toEqual([
       ["running", ["push", "building", "preview"]],
       ["finished", ["smoke", "built"]],
+    ]);
+  });
+
+  it("keeps offline work under Running, never Finished", () => {
+    const sections = captainTaskSections([
+      row("deploy", "unknown", 50),
+      row("built", "done", 40),
+      row("building", "working", 30),
+    ]);
+    expect(sections.map(({ kind, rows }) => [kind, rows.map(({ key }) => key)])).toEqual([
+      ["running", ["building", "deploy"]],
+      ["finished", ["built"]],
     ]);
   });
 

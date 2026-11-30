@@ -163,6 +163,8 @@ const RUNNING_RANK: Partial<Record<CaptainTaskStatus, number>> = {
   "needs-input": 0,
   working: 1,
   scheduled: 2,
+  // Offline work may still be running there, so it never reads as finished.
+  unknown: 3,
 };
 
 /**
