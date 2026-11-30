@@ -90,18 +90,24 @@ it("keeps the Anthropic palette values available without theme CSS", () => {
   });
 });
 
-it("renders a Chorus in Plum unless it chose a palette", () => {
-  // Choruses created before Plum stored the ochre fallback without a palette id.
-  expect(captainPaletteFor({ kind: "chorus", avatar: { preset: "circle", color: "orange" } })).toBe(
-    "plum",
-  );
+it("upgrades the original Chorus default and preserves palette choices on save", () => {
+  const legacyDefault = { preset: "circle", color: "orange" } as const;
+  expect(captainPaletteFor({ kind: "chorus", avatar: legacyDefault })).toBe("plum");
+  expect(normalizeCaptainAvatar(legacyDefault, "chorus")).toEqual(duetAvatar("orb", "plum"));
   expect(
     captainPaletteFor({
       kind: "chorus",
-      avatar: { preset: "circle", color: "orange", palette: "ochre" },
+      avatar: { ...legacyDefault, palette: "ochre" },
     }),
   ).toBe("ochre");
-  expect(captainPaletteFor({ kind: "duet", avatar: { preset: "circle", color: "orange" } })).toBe(
-    "ochre",
+  expect(captainPaletteFor({ kind: "chorus", avatar: { ...legacyDefault, color: "blue" } })).toBe(
+    "cobalt",
+  );
+  expect(
+    captainPaletteFor({ kind: "chorus", avatar: { ...legacyDefault, palette: "future-palette" } }),
+  ).toBe("ochre");
+  expect(captainPaletteFor({ kind: "duet", avatar: legacyDefault })).toBe("ochre");
+  expect(normalizeCaptainAvatar(duetAvatar("orb", "ochre"), "chorus")).toEqual(
+    duetAvatar("orb", "ochre"),
   );
 });

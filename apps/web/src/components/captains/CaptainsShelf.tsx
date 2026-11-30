@@ -97,7 +97,7 @@ import {
 } from "../sidebar/SidebarThreadRow";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CaptainAvatar } from "./CaptainAvatar";
-import { captainPaletteOf } from "@t3tools/client-runtime/state/captain-palette";
+import { captainPaletteFor } from "@t3tools/client-runtime/state/captain-palette";
 import { CaptainTaskRing } from "./CaptainTaskRing";
 import { captainBriefTabAtom, openCaptainTasks, type CaptainDrawerTab } from "./captainBriefTab";
 import { CaptainProfileDialogs, useCaptainProfile } from "./CaptainBriefPanel";
@@ -408,7 +408,7 @@ function DuetChannelRow({
       ref={setNodeRef}
       data-duet-channel-card=""
       data-fleet-chorus={fleetState === undefined ? undefined : ""}
-      data-duet-palette={captainPaletteOf(captain.avatar)}
+      data-duet-palette={captainPaletteFor(captain)}
       data-duet-waiting-key={requestCount > 0 && !archived ? rowKey : undefined}
       className={cn(
         "group/captain-row relative flex items-center",

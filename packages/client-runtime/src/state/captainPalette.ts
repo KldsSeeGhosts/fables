@@ -102,19 +102,21 @@ export function captainPaletteOf(avatar: CaptainAvatar): DuetPalette {
   return paletteByStoredColor[avatar.color] ?? "terracotta";
 }
 
-/** A Chorus with no palette of its own is Plum, the colour closest to threebot's night sky. */
-const CHORUS_PALETTE: DuetPalette = "plum";
-
-/**
- * The palette a Captain renders in. Choruses created before Plum stored the old ochre fallback
- * with no palette id, so only an explicit palette choice moves a Chorus off Plum.
- */
 export function captainPaletteFor(captain: {
   readonly avatar: CaptainAvatar;
   readonly kind?: CaptainKind | undefined;
 }): DuetPalette {
-  if (captain.kind === "chorus" && !isPalette(captain.avatar.palette)) return CHORUS_PALETTE;
-  return captainPaletteOf(captain.avatar);
+  const { avatar, kind } = captain;
+  // The original fleet default was an orange circle with no palette id.
+  if (
+    kind === "chorus" &&
+    avatar.preset === "circle" &&
+    avatar.color === "orange" &&
+    avatar.palette === undefined
+  ) {
+    return "plum";
+  }
+  return captainPaletteOf(avatar);
 }
 
 export function captainEmblemOf(avatar: CaptainAvatar): DuetEmblem {
@@ -159,7 +161,7 @@ export function duetAvatar(emblem: DuetEmblem, palette: DuetPalette): CaptainAva
   return { preset: DUET_PICKER.emblems[emblem], color: DUET_PICKER.palettes[palette], palette };
 }
 
-export function normalizeCaptainAvatar(avatar: CaptainAvatar): CaptainAvatar {
-  const palette = captainPaletteOf(avatar);
+export function normalizeCaptainAvatar(avatar: CaptainAvatar, kind?: CaptainKind): CaptainAvatar {
+  const palette = captainPaletteFor({ avatar, kind });
   return { ...duetAvatar(captainEmblemOf(avatar), palette), palette: avatar.palette ?? palette };
 }

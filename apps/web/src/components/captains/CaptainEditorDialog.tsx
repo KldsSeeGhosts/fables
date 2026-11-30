@@ -90,9 +90,9 @@ export function CaptainEditorDialog({
   const [instructions, setInstructions] = useState(captain?.instructions ?? "");
   const [initialDuetAvatar] = useState(randomCaptainAvatar);
   const [avatarDraft, setAvatar] = useState<Avatar | undefined>(() =>
-    captain ? normalizeCaptainAvatar(captain.avatar) : undefined,
+    captain ? normalizeCaptainAvatar(captain.avatar, captain.kind) : undefined,
   );
-  const avatar: Avatar = avatarDraft ?? (isChorus ? duetAvatar("orb", "ochre") : initialDuetAvatar);
+  const avatar: Avatar = avatarDraft ?? (isChorus ? duetAvatar("orb", "plum") : initialDuetAvatar);
   const [reportPolicy, setReportPolicy] = useState<CaptainReportPolicy>(
     captain?.reportPolicy ?? "react",
   );
@@ -270,6 +270,7 @@ export function CaptainEditorDialog({
                   <CaptainAvatar
                     key={`${avatarEmblem}:${avatarPalette}`}
                     avatar={avatar}
+                    kind={kind}
                     size="profile"
                     animateOnMount
                   />
