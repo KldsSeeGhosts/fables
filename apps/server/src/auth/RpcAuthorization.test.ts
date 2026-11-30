@@ -84,10 +84,13 @@ describe("RPC authorization scopes", () => {
     }
   });
 
-  it("lets thread readers page Duet delegation history without operating threads", () => {
-    expect(requiredScopeForRpcMethod(WS_METHODS.captainsDelegatedTasksPage)).toBe(
-      AuthOrchestrationReadScope,
-    );
+  it("lets thread readers see Duet delegation history and continuity", () => {
+    for (const method of [
+      WS_METHODS.captainsDelegatedTasksPage,
+      WS_METHODS.captainsSubscribeContinuity,
+    ]) {
+      expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationReadScope);
+    }
   });
 
   it("requires operate access to record evidence or settle an assignment", () => {

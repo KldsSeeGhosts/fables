@@ -1835,6 +1835,10 @@ export function createServerEnvironmentAtoms<R, E>(
     }),
     captainsLive,
     captainsLiveAcross,
+    captainContinuityLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:captains:continuity",
+      tag: WS_METHODS.captainsSubscribeContinuity,
+    }),
     captainsDelegatedTasksPage,
     captainAssignmentsLive,
     captainAssignmentsLiveAcross,

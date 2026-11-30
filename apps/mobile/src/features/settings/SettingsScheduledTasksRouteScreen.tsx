@@ -125,8 +125,8 @@ const THREAD_MODE_LABELS: Record<ScheduledTaskThreadMode, string> = {
   fresh_session: msg("One thread, fresh session"),
 };
 
-function describeSchedule(
-  task: ScheduledTask,
+export function describeSchedule(
+  task: Pick<ScheduledTask, "schedule" | "nextRunAt">,
   timeZone: string | undefined,
   resolve: MessageResolver,
   locale: string,

@@ -10,12 +10,21 @@ import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { Atom } from "effect/reactivity";
-import { useGT } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
+import {
+  DUET_EMBLEM_ORDER,
+  DUET_PALETTE_ORDER,
+  DUET_PALETTE_SWATCH,
+  duetAvatar,
+  type DuetEmblem,
+  type DuetPalette,
+} from "@t3tools/client-runtime/state/captain-palette";
 import { useState } from "react";
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
 
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
+import { Chip } from "../../components/ui/Chip";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { SelectionRow } from "../../components/ui/SelectionRow";
@@ -31,6 +40,18 @@ import { useEnvironmentServerConfig, useProjects } from "../../state/entities";
 import { useEnvironments } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { setComposerDraftText } from "../../state/use-composer-drafts";
+import { scopedThreadKey } from "../../lib/scopedEntities";
+import { useCaptainAvatarLabels } from "./captainAvatarLabels";
+import { DuetCreature } from "./DuetCreature";
+import { useDuetTokens } from "./useDuetTokens";
+import {
+  buildDuetFirstPrompt,
+  duetStarterTemplates,
+  type DuetStarterTemplateId,
+} from "@t3tools/client-runtime/duet-onboarding";
+
+const pick = <T,>(values: ReadonlyArray<T>) => values[Math.floor(Math.random() * values.length)]!;
 
 const createPermissions = Atom.family((key: string) => {
   const ids = JSON.parse(key) as ReadonlyArray<EnvironmentId>;
@@ -54,6 +75,9 @@ export function useCaptainCreateDestinations() {
 export function CaptainCreateSheet() {
   const navigation = useNavigation();
   const gt = useGT();
+  const templates = duetStarterTemplates(useMessages());
+  const avatarLabels = useCaptainAvatarLabels();
+  const tokens = useDuetTokens();
   const bottomInset = useSheetContentBottomInset();
   const destinations = useCaptainCreateDestinations();
   const [selected, setSelected] = useState<EnvironmentId | null>(null);
@@ -74,10 +98,16 @@ export function CaptainCreateSheet() {
   const [name, setName] = useState("");
   const [role, setRole] = useState("");
   const [instructions, setInstructions] = useState("");
+  const [emblem, setEmblem] = useState<DuetEmblem>(() => pick(DUET_EMBLEM_ORDER));
+  const [palette, setPalette] = useState<DuetPalette>(() => pick(DUET_PALETTE_ORDER));
+  const [templateId, setTemplateId] = useState<DuetStarterTemplateId | null>(null);
+  const avatar = duetAvatar(emblem, palette);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const create = useAtomCommand(serverEnvironment.createCaptain, { reportFailure: false });
   const canCreate = destinations.some((destination) => destination.environmentId === environmentId);
+  const showEnvironmentPicker =
+    destinations.length > 1 || (destinations.length === 1 && !canCreate);
 
   const save = async () => {
     if (
@@ -117,7 +147,7 @@ export function CaptainCreateSheet() {
         name: name.trim(),
         role: role.trim(),
         instructions,
-        avatar: { preset: "circle", color: "teal" },
+        avatar,
         scopedProjectIds,
         coordinatorOnly: true,
         reportPolicy: "react",
@@ -131,6 +161,11 @@ export function CaptainCreateSheet() {
     });
     setSaving(false);
     if (result._tag === "Success") {
+      // A first message waits for review in the new conversation; it is never sent for the user.
+      setComposerDraftText(
+        scopedThreadKey(environmentId, result.value.primaryThreadId),
+        buildDuetFirstPrompt({ environmentId, captain: result.value, projects, templateId }),
+      );
       if (navigation.isFocused()) {
         navigation.dispatch(
           StackActions.replace("Thread", {
@@ -159,26 +194,9 @@ export function CaptainCreateSheet() {
           contentContainerStyle={{ paddingBottom: bottomInset }}
         >
           <View className="gap-4 px-4 pt-3">
-            {destinations.length > 1 ? (
-              <View className="gap-1">
-                <Text accessibilityRole="header" className="font-t3-medium text-sm text-foreground">
-                  {gt("Environment")}
-                </Text>
-                {destinations.map(({ environmentId: id, label }) => (
-                  <SelectionRow
-                    key={id}
-                    title={label}
-                    selected={environmentId === id}
-                    disabled={saving}
-                    onPress={() => {
-                      setSelected(id);
-                      setProjectIds([]);
-                      setError(null);
-                    }}
-                  />
-                ))}
-              </View>
-            ) : null}
+            <View className="items-center gap-3 pt-1">
+              <DuetCreature captain={{ id: captainId, avatar }} size={72} disc animateOnMount />
+            </View>
             <View className="gap-1.5">
               <Text className="font-t3-medium text-sm text-foreground">{gt("Name")}</Text>
               <TextInput
@@ -189,6 +207,73 @@ export function CaptainCreateSheet() {
                 editable={!saving}
                 className={inputClass}
               />
+            </View>
+            <View className="gap-2">
+              <Text className="font-t3-medium text-sm text-foreground">{gt("Creature")}</Text>
+              <View className="flex-row flex-wrap gap-2">
+                {DUET_EMBLEM_ORDER.map((entry) => (
+                  <Pressable
+                    key={entry}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: entry === emblem }}
+                    accessibilityLabel={avatarLabels.emblems[entry]}
+                    disabled={saving}
+                    onPress={() => setEmblem(entry)}
+                    className="size-11 items-center justify-center rounded-xl"
+                    style={{
+                      borderWidth: entry === emblem ? 2 : 1,
+                      borderColor:
+                        entry === emblem ? DUET_PALETTE_SWATCH[palette].ink : "transparent",
+                    }}
+                  >
+                    <DuetCreature
+                      captain={{ id: captainId, avatar: duetAvatar(entry, palette) }}
+                      size={30}
+                      visible={false}
+                    />
+                  </Pressable>
+                ))}
+              </View>
+              <View className="flex-row flex-wrap gap-2.5">
+                {DUET_PALETTE_ORDER.map((entry) => (
+                  <Pressable
+                    key={entry}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: entry === palette }}
+                    accessibilityLabel={avatarLabels.palettes[entry]}
+                    disabled={saving}
+                    onPress={() => setPalette(entry)}
+                    hitSlop={6}
+                    className="size-7 rounded-full"
+                    style={{
+                      backgroundColor: DUET_PALETTE_SWATCH[entry].ink,
+                      borderWidth: entry === palette ? 3 : 0,
+                      borderColor: tokens.foreground,
+                    }}
+                  />
+                ))}
+              </View>
+            </View>
+            <View className="gap-2">
+              <Text className="font-t3-medium text-sm text-foreground">{gt("Start from")}</Text>
+              <View className="flex-row flex-wrap gap-2">
+                {templates.map((template) => (
+                  <Chip
+                    key={template.id}
+                    label={template.label}
+                    selected={template.id === templateId}
+                    disabled={saving}
+                    onPress={() => {
+                      setTemplateId(template.id);
+                      setRole(template.role);
+                      setInstructions(template.instructions);
+                    }}
+                  />
+                ))}
+              </View>
+              <Text className="text-sm text-foreground-muted">
+                {gt("A template fills in the role and instructions. You can change both.")}
+              </Text>
             </View>
             <View className="gap-1.5">
               <Text className="font-t3-medium text-sm text-foreground">
@@ -215,6 +300,43 @@ export function CaptainCreateSheet() {
                 className={inputClass}
               />
             </View>
+            <View className="gap-1">
+              <Text accessibilityRole="header" className="font-t3-medium text-sm text-foreground">
+                {gt("Where it works")}
+              </Text>
+              <Text className="text-sm text-foreground-muted">
+                {gt(
+                  "Its conversation, memory, and Solos live on the host you pick. Projects decide where it can hand off work.",
+                )}
+              </Text>
+              {destinations.length !== 1 || showEnvironmentPicker ? null : (
+                <Text className="text-sm text-foreground">
+                  {gt("Run on: {environment}", {
+                    environment: destinations[0]?.label ?? "",
+                  })}
+                </Text>
+              )}
+            </View>
+            {showEnvironmentPicker ? (
+              <View className="gap-1">
+                <Text accessibilityRole="header" className="font-t3-medium text-sm text-foreground">
+                  {gt("Environment")}
+                </Text>
+                {destinations.map(({ environmentId: id, label }) => (
+                  <SelectionRow
+                    key={id}
+                    title={label}
+                    selected={environmentId === id}
+                    disabled={saving}
+                    onPress={() => {
+                      setSelected(id);
+                      setProjectIds([]);
+                      setError(null);
+                    }}
+                  />
+                ))}
+              </View>
+            ) : null}
             {projects.length === 0 ? null : (
               <View className="gap-1.5">
                 <Button
@@ -248,6 +370,13 @@ export function CaptainCreateSheet() {
                   : null}
               </View>
             )}
+            {!canCreate ? (
+              <Text className="text-sm text-foreground-muted">
+                {environmentId === null
+                  ? gt("No host is available to create a Duet.")
+                  : gt("This host is unavailable.")}
+              </Text>
+            ) : null}
             {config === null || hasWorkspace ? null : (
               <Text className="text-sm text-foreground-muted">
                 {gt("This environment needs a project in the Duet’s scope.")}
@@ -258,6 +387,11 @@ export function CaptainCreateSheet() {
                 {error}
               </Text>
             )}
+            <Text className="text-sm text-foreground-muted">
+              {gt(
+                "After it is created, a first message waits in its composer for you to review and send.",
+              )}
+            </Text>
             <Button
               tone="primary"
               label={gt("Create Duet")}

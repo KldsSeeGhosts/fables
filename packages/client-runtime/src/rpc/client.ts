@@ -71,6 +71,7 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof WS_METHODS.subscribeServerConfig
   | typeof WS_METHODS.subscribeServerLifecycle
   | typeof WS_METHODS.captainsSubscribe
+  | typeof WS_METHODS.captainsSubscribeContinuity
   | typeof WS_METHODS.captainsSubscribeAssignments
   | typeof WS_METHODS.captainsFleetChorus
   | typeof WS_METHODS.captainsScratchLineage

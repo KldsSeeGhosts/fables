@@ -4,7 +4,12 @@ import { page } from "vite-plus/test/browser";
 
 import "~/index.css";
 
-const state = vi.hoisted(() => ({ allowed: true, toggle: vi.fn(), run: vi.fn() }));
+const state = vi.hoisted(() => ({
+  allowed: true,
+  toggle: vi.fn(),
+  run: vi.fn(),
+  tasks: null as unknown[] | null,
+}));
 vi.mock(import("../../state/session"), async (importOriginal) => ({
   ...(await importOriginal()),
   useEnvironmentScope: () => state.allowed,
@@ -28,7 +33,7 @@ vi.mock(import("../../state/use-atom-command"), async (importOriginal) => {
 });
 vi.mock(import("../../state/query"), async (importOriginal) => ({
   ...(await importOriginal()),
-  useEnvironmentQuery: (() => ({ data: { tasks: [task] }, error: null })) as never,
+  useEnvironmentQuery: (() => ({ data: { tasks: state.tasks ?? [task] }, error: null })) as never,
 }));
 
 import { act, fakeTimers, render as renderUi } from "../../../test/render";
@@ -105,4 +110,34 @@ it("updates the next-run label while the task stays unchanged", async () => {
 
   await act(async () => vi.advanceTimersByTime(60_000));
   expect(container.textContent).toContain("in 4m");
+});
+
+it("explains an empty schedule inside the Duet profile but hides the empty card elsewhere", async () => {
+  await using fixture = await setup();
+  const { screen } = fixture;
+  state.tasks = [];
+  try {
+    await act(
+      async () =>
+        await screen.rerender(
+          <ThreadAutomationsPanel
+            environmentId={environmentId}
+            threadId={threadId}
+            presentation="profile"
+          />,
+        ),
+    );
+    expect(screen.container.textContent).toContain("Nothing scheduled for this conversation.");
+    expect(page.getByRole("button", { name: "Manage scheduled tasks" }).element()).toBeTruthy();
+
+    await act(
+      async () =>
+        await screen.rerender(
+          <ThreadAutomationsPanel environmentId={environmentId} threadId={threadId} />,
+        ),
+    );
+    expect(screen.container.textContent).toBe("");
+  } finally {
+    state.tasks = null;
+  }
 });

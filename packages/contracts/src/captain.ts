@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 
 import {
   EnvironmentId,
+  ForwardCompatibleArray,
   ForwardCompatibleOptional,
   GitRefName,
   IsoDateTime,
@@ -297,6 +298,23 @@ export const CaptainSubscribeInput = Schema.Struct({
   captainId: Schema.optionalKey(CaptainId),
 });
 export type CaptainSubscribeInput = typeof CaptainSubscribeInput.Type;
+
+export const CaptainContinuityInput = Schema.Struct({ captainId: CaptainId });
+export type CaptainContinuityInput = typeof CaptainContinuityInput.Type;
+
+export const CaptainContinuityResult = Schema.Struct({
+  summary: Schema.NullOr(
+    Schema.Struct({
+      captainId: CaptainId,
+      documents: ForwardCompatibleArray(
+        Schema.Struct({ name: CaptainDocumentName, hasContent: Schema.Boolean }),
+      ),
+      memoryCount: NonNegativeInt,
+      essentialMemoryCount: NonNegativeInt,
+    }),
+  ),
+});
+export type CaptainContinuityResult = typeof CaptainContinuityResult.Type;
 
 export const CaptainDelegatedTasksInput = Schema.Struct({
   captainId: CaptainId,

@@ -15,6 +15,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import { expect, it } from "vite-plus/test";
 
+import { selectDuetProfile } from "./duetProfile.ts";
 import {
   fleetChorusCaptain,
   selectFleetChorus,
@@ -864,7 +865,7 @@ it("dedupes overlapping archived and live shells with live precedence", () => {
   ).toEqual([{ thread: liveChild, subagent: null }]);
 });
 
-it("keeps tasks targeting both current and earlier Captain conversations", () => {
+it("lists current and earlier tasks for the Captain, and gives the profile only current tasks", () => {
   const scheduledTask = (id: string, threadId: ThreadId | null): ScheduledTask => ({
     id: ScheduledTaskId.make(id),
     title: id,
@@ -900,6 +901,63 @@ it("keeps tasks targeting both current and earlier Captain conversations", () =>
       maria,
     ),
   ).toEqual([current, earlier]);
+
+  const base = scopeThreadShell(environmentId, v2ThreadShell);
+  const primary = { ...base, id: maria.primaryThreadId, hasPendingUserInput: true };
+  const sources = {
+    environmentId,
+    captainId: maria.id,
+    access: "read-only" as const,
+    captains: [maria],
+    shells: captainShellsByConversation([
+      primary,
+      { ...primary, id: earlier.threadId!, hasPendingApprovals: true },
+      { ...primary, environmentId: remoteId, hasPendingApprovals: true },
+    ]),
+    continuity: {
+      summary: {
+        captainId: maria.id,
+        documents: [{ name: "NOTES.md" as const, hasContent: true }],
+        memoryCount: 2,
+        essentialMemoryCount: 1,
+      },
+    },
+    scheduledTasks: { tasks: [current, earlier], timeZone: "America/Detroit" },
+  };
+  const profile = selectDuetProfile(sources);
+  expect(profile).toMatchObject({
+    access: "read-only",
+    profile: {
+      name: maria.name,
+      status: "input",
+      continuity: { documentCount: 1, memoryCount: 2 },
+      automations: {
+        canOperate: false,
+        timeZone: "America/Detroit",
+        tasks: [
+          {
+            id: current.id,
+            destination: { environmentId, threadId: maria.primaryThreadId, mode: "continue" },
+            canRunNow: false,
+          },
+        ],
+      },
+    },
+  });
+  expect(
+    selectDuetProfile({ ...sources, access: "read-write" }).profile?.automations?.tasks[0]
+      ?.canRunNow,
+  ).toBe(true);
+  expect(selectDuetProfile({ ...sources, access: "unavailable" })).toMatchObject({
+    access: "unavailable",
+    profile: { name: maria.name, status: "unavailable", continuity: null, automations: null },
+  });
+  expect(
+    selectDuetProfile({ ...sources, continuity: null, scheduledTasks: { tasks: [] } }).profile,
+  ).toMatchObject({
+    continuity: null,
+    automations: { tasks: [] },
+  });
 });
 
 it("finds a named document belonging to the selected Captain", () => {

@@ -65,7 +65,7 @@ import * as Schema from "effect/Schema";
 import { formatComposerModelMention } from "@t3tools/client-runtime/composer-model-mentions";
 import { isPasteAsTextShortcut } from "@t3tools/client-runtime/text-paste";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
+import { parseSideChatCommand, serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
 import { type FolderDropTarget, folderDropTarget, resolveDroppedFolderPath } from "./folderDrop";
 import { splitTransferredFiles } from "./workspaceFileDrop";
 import { createModelSelection, normalizeModelSlug } from "@t3tools/shared/model";
@@ -486,6 +486,8 @@ export interface ChatComposerProps {
   sideChatDisabledReason?: string | null;
   /** Arms a fresh session for the next message; absent where `/clear` is unavailable. */
   onFreshSession?: (() => void) | undefined;
+  /** A Duet or Chorus conversation's name: the idle prompt addresses it and `+` offers its actions. */
+  duetName?: string | undefined;
   environmentUnavailable: {
     readonly label: string;
     readonly connection: EnvironmentConnectionPresentation;
@@ -3911,12 +3913,40 @@ export function ChatComposer(props: ChatComposerProps) {
         onRemoveFile={removeComposerFileFromDraft}
       />
     ) : null;
-  const composerAttachButton = showComposerAttachAction ? (
-    <ComposerAttachButton
-      onOpenPicker={() => composerAttachInputRef.current?.click()}
-      onPickFolder={canPickLocalFolder ? pickComposerFolderStable : undefined}
-    />
-  ) : null;
+  const startSideChatStable = useStableCallback(() => {
+    if (parseSideChatCommand(promptRef.current) !== null) return;
+    applyPromptReplacement(0, 0, "/side ");
+  });
+  const sideChatOffered =
+    props.sideChatAvailable === true || (props.sideChatDisabledReason ?? null) !== null;
+  const duetConversationActions =
+    props.duetName !== undefined && (sideChatOffered || props.onFreshSession !== undefined)
+      ? {
+          ...(sideChatOffered
+            ? {
+                sideChat: {
+                  disabledReason: props.sideChatDisabledReason ?? null,
+                  onSelect: startSideChatStable,
+                },
+              }
+            : {}),
+          ...(props.onFreshSession !== undefined
+            ? { startFresh: { onSelect: props.onFreshSession } }
+            : {}),
+        }
+      : undefined;
+  const composerAttachButton =
+    showComposerAttachAction || duetConversationActions !== undefined ? (
+      <ComposerAttachButton
+        onOpenPicker={
+          showComposerAttachAction ? () => composerAttachInputRef.current?.click() : undefined
+        }
+        onPickFolder={
+          showComposerAttachAction && canPickLocalFolder ? pickComposerFolderStable : undefined
+        }
+        conversationActions={duetConversationActions}
+      />
+    ) : null;
 
   const requestCard =
     !isComposerCollapsedMobile && pendingUserInputs.length > 0 ? (
@@ -4323,7 +4353,10 @@ export function ChatComposer(props: ChatComposerProps) {
                               ? gt("Enable a provider in Settings to send a message")
                               : environmentDisconnected
                                 ? m(DISCONNECTED_COMPOSER_PLACEHOLDER)
-                                : (offeredPromptSuggestion ?? m(COMPOSER_PROMPT_PLACEHOLDER))
+                                : (offeredPromptSuggestion ??
+                                  (props.duetName !== undefined
+                                    ? gt("Ask {name}…", { name: props.duetName })
+                                    : m(COMPOSER_PROMPT_PLACEHOLDER)))
                     }
                     placeholderSuffix={
                       offeredPromptSuggestion !== null ? (
@@ -4354,7 +4387,9 @@ export function ChatComposer(props: ChatComposerProps) {
                       !projectSelectionRequired &&
                       !showProviderUnavailable &&
                       !environmentDisconnected
-                        ? gt("Ask anything…")
+                        ? props.duetName !== undefined
+                          ? gt("Ask {name}…", { name: props.duetName })
+                          : gt("Ask anything…")
                         : undefined
                     }
                     disabled={

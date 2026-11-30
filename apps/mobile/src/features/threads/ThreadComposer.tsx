@@ -1,3 +1,4 @@
+import { parseSideChatCommand } from "@t3tools/shared/composerTrigger";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import { markStartup } from "../../lib/startupTiming";
@@ -161,6 +162,7 @@ export interface ThreadComposerProps {
   /** Arms a fresh session for the next message; absent where `/clear` is unavailable. */
   readonly onFreshSession?: () => void;
   readonly offersSideChat?: boolean;
+  readonly showDuetConversationActions?: boolean;
   readonly serverConfig: T3ServerConfig | null;
   readonly usageLimitSources: UsageLimitSourceSnapshots;
   readonly queueCount: number;
@@ -410,6 +412,11 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     messages,
   );
   const sendLabel = sendPresentation.label;
+  const startSideChatDraft = () => {
+    const { text } = getComposerDraftSnapshot(composerDraftKey);
+    if (parseSideChatCommand(text) === null) onChangeDraftMessage(`/side ${text}`);
+    props.editorRef?.current?.focus();
+  };
   const openUsageLimits = () => {
     const report = collectProviderUsageLimits(
       currentModelSelection.instanceId,
@@ -875,6 +882,12 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                 supportsFiles={props.serverConfig !== null}
                 onPickMedia={props.onPickDraftMedia}
                 onPickFiles={props.onPickDraftFiles}
+                onSideChat={
+                  props.showDuetConversationActions && props.offersSideChat
+                    ? startSideChatDraft
+                    : undefined
+                }
+                onStartFresh={props.showDuetConversationActions ? props.onFreshSession : undefined}
               />
               <Animated.View
                 className="min-w-0 flex-1"

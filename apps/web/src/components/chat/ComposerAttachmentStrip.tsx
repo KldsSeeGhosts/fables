@@ -12,8 +12,10 @@ import {
   FileIcon,
   FolderIcon,
   ImageIcon,
+  MessagesSquareIcon,
   PlayIcon,
   PlusIcon,
+  RotateCcwIcon,
   XIcon,
 } from "lucide-react";
 import { type ComponentProps, type Ref, useLayoutEffect, useRef } from "react";
@@ -44,7 +46,7 @@ import { AttachmentFilePreview } from "../files/AttachmentFilePreview";
 import { AttachmentImage } from "../media/AttachmentImage";
 import { Button, InlineButton } from "../ui/button";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import { Menu, MenuItem, MenuItemLabel, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { ComposerImageThumbnail } from "./ComposerImageThumbnail";
 import { composerFloatingLayerProps } from "./composerEventScope";
 import type { PreparingComposerImage } from "./preparingComposerImages";
@@ -785,18 +787,33 @@ export function ComposerAttachInput({
   );
 }
 
+/** Conversation actions a Duet's `+` menu offers next to attachments. */
+interface ComposerConversationActions {
+  /** Starts a side chat from the next message; a reason disables it. */
+  readonly sideChat?: { readonly disabledReason: string | null; readonly onSelect: () => void };
+  /** Arms a fresh session for the next message. */
+  readonly startFresh?: { readonly onSelect: () => void };
+}
+
 export function ComposerAttachButton({
   onOpenPicker,
   onPickFolder,
+  conversationActions,
 }: {
-  readonly onOpenPicker: () => void;
+  /** Absent when this composer cannot take attachments. */
+  readonly onOpenPicker?: (() => void) | undefined;
   /** Present when a folder can be attached; the button then opens a Files / Folder menu. */
   readonly onPickFolder?: (() => void) | undefined;
+  readonly conversationActions?: ComposerConversationActions | undefined;
 }) {
   const gt = useGT();
   // The clip's weight sits in its upper loop; 1px down reads as centered on the row.
   const icon = <PlusIcon className="size-4 text-composer-icon" />;
-  if (onPickFolder === undefined) {
+  const sideChat = conversationActions?.sideChat;
+  const startFresh = conversationActions?.startFresh;
+  const hasConversationActions = sideChat !== undefined || startFresh !== undefined;
+  if (onPickFolder === undefined && !hasConversationActions) {
+    if (onOpenPicker === undefined) return null;
     return (
       <SharedTooltipTrigger
         render={
@@ -819,6 +836,9 @@ export function ComposerAttachButton({
       </SharedTooltipTrigger>
     );
   }
+  const label = hasConversationActions
+    ? gt("Attachments and conversation actions")
+    : gt("Attach files or a folder");
   return (
     <Menu>
       <SharedTooltipTrigger
@@ -829,28 +849,59 @@ export function ComposerAttachButton({
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label={gt("Attach files or a folder")}
+                aria-label={label}
+                data-composer-plus-menu={hasConversationActions ? "" : undefined}
               />
             }
           />
         }
-        label={
-          <>
-            <T>Attach files or a folder</T>
-          </>
-        }
+        label={label}
       >
         {icon}
       </SharedTooltipTrigger>
       <MenuPopup align="start" {...composerFloatingLayerProps}>
-        <MenuItem onClick={onOpenPicker}>
-          <FileIcon />
-          <T context="attach menu item, opens a file picker">Files…</T>
-        </MenuItem>
-        <MenuItem onClick={onPickFolder}>
-          <FolderIcon />
-          <T context="attach menu item, opens a folder picker">Folder…</T>
-        </MenuItem>
+        {onOpenPicker !== undefined ? (
+          <MenuItem onClick={onOpenPicker}>
+            <FileIcon />
+            <T context="attach menu item, opens a file picker">Files…</T>
+          </MenuItem>
+        ) : null}
+        {onPickFolder !== undefined ? (
+          <MenuItem onClick={onPickFolder}>
+            <FolderIcon />
+            <T context="attach menu item, opens a folder picker">Folder…</T>
+          </MenuItem>
+        ) : null}
+        {hasConversationActions && (onOpenPicker !== undefined || onPickFolder !== undefined) ? (
+          <MenuSeparator />
+        ) : null}
+        {sideChat !== undefined ? (
+          <MenuItem disabled={sideChat.disabledReason !== null} onClick={sideChat.onSelect}>
+            <MessagesSquareIcon />
+            <MenuItemLabel className="flex flex-col">
+              <span>
+                <T>Side chat</T>
+              </span>
+              <span className="text-meta text-muted-foreground">
+                {sideChat.disabledReason ??
+                  gt("Your next message opens a side chat; this one stays as it is")}
+              </span>
+            </MenuItemLabel>
+          </MenuItem>
+        ) : null}
+        {startFresh !== undefined ? (
+          <MenuItem onClick={startFresh.onSelect}>
+            <RotateCcwIcon />
+            <MenuItemLabel className="flex flex-col">
+              <span>
+                <T>Start fresh</T>
+              </span>
+              <span className="text-meta text-muted-foreground">
+                <T>Your next message starts a new session; earlier messages stay visible</T>
+              </span>
+            </MenuItemLabel>
+          </MenuItem>
+        ) : null}
       </MenuPopup>
     </Menu>
   );

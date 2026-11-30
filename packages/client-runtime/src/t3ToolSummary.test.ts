@@ -1,11 +1,47 @@
+import { EnvironmentId, ScheduledTaskId } from "@t3tools/contracts";
 import { compactT3McpToolOutput } from "@t3tools/shared/toolOutput";
 import { describe, expect, it } from "vite-plus/test";
 
-import { summarizeT3ToolCalls, type T3ToolSummaryCall } from "./t3ToolSummary.ts";
+import {
+  readScheduledTaskConfirmation,
+  summarizeT3ToolCalls,
+  type T3ToolSummaryCall,
+} from "./t3ToolSummary.ts";
 
 function completed(input: unknown, output?: unknown): T3ToolSummaryCall {
   return { input, output, outcome: "completed" };
 }
+
+it("recovers a scoped schedule confirmation from compact chat history", () => {
+  const environmentId = EnvironmentId.make("remote");
+  const toolName = "mcp__t3-code__schedule_task";
+  const scheduledTaskId = ScheduledTaskId.make("scheduled-task:review");
+  const confirmation = (call: T3ToolSummaryCall) =>
+    readScheduledTaskConfirmation({ ...call, environmentId, toolName });
+  const compact = (created: boolean) =>
+    compactT3McpToolOutput(toolName, {
+      structuredContent: { scheduledTaskId, title: "Review", created },
+    });
+  expect(confirmation(completed(undefined, compact(true)))).toEqual({
+    environmentId,
+    scheduledTaskId,
+    operation: "created",
+  });
+  expect(confirmation(completed(undefined, compact(false)))?.operation).toBe("updated");
+  expect(confirmation(completed({ scheduledTaskId }, { scheduledTaskId }))?.operation).toBe(
+    "updated",
+  );
+  expect(confirmation(completed(undefined, { scheduledTaskId }))?.operation).toBe("saved");
+  expect(
+    confirmation(
+      completed(undefined, {
+        isError: true,
+        structuredContent: { scheduledTaskId, created: true },
+      }),
+    ),
+  ).toBeNull();
+  expect(confirmation(completed({ scheduledTaskId }))).toBeNull();
+});
 
 describe("summarizeT3ToolCalls", () => {
   it("reads provider result envelopes without treating JSON in the message as result data", () => {

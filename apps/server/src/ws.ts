@@ -2499,6 +2499,7 @@ export const layerWsRpc = (
         [WS_METHODS.captainsRecordAssignmentResult]: (input) =>
           captains.recordAssignmentResult(input),
         [WS_METHODS.captainsSubscribe]: (input) => captains.subscribe(input),
+        [WS_METHODS.captainsSubscribeContinuity]: (input) => captains.subscribeContinuity(input),
         [WS_METHODS.captainsFleetChorus]: (_input) => fleetChorus.subscribe,
         [WS_METHODS.captainsScratchLineage]: (input) =>
           scratchLineage.subscribe(input, captainStore),

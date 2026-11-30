@@ -1,6 +1,12 @@
+import { ScheduledTaskId, type EnvironmentId } from "@t3tools/contracts";
+import {
+  resolveT3McpToolId,
+  type T3McpToolSummaryAction,
+} from "@t3tools/shared/t3McpToolPresentation";
+import { compactT3McpToolOutput } from "@t3tools/shared/toolOutput";
+import * as Schema from "effect/Schema";
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
-import type { T3McpToolSummaryAction } from "@t3tools/shared/t3McpToolPresentation";
 
 export interface T3ToolSummaryCall {
   readonly input: unknown;
@@ -63,6 +69,39 @@ function readInput(value: unknown): Record<string, unknown> | undefined {
   const input = readResult(value).data;
   // Historical Cursor items retain the MCP args envelope.
   return input && typeof input.toolName === "string" ? asRecord(input.args) : input;
+}
+
+const isScheduledTaskId = Schema.is(ScheduledTaskId);
+
+/** The result survives compact transcripts. Resolve the task's current details in this environment. */
+export function readScheduledTaskConfirmation(
+  call: T3ToolSummaryCall & {
+    readonly environmentId: EnvironmentId;
+    readonly toolName: string | null | undefined;
+  },
+) {
+  const tool = resolveT3McpToolId(call.toolName);
+  if (
+    call.outcome !== "completed" ||
+    (tool !== "schedule_task" && tool !== "update_scheduled_task")
+  ) {
+    return null;
+  }
+  const output = compactT3McpToolOutput(tool, call.output);
+  if (output?.isError || !isScheduledTaskId(output?.scheduledTaskId)) return null;
+  const operation =
+    output.created === true
+      ? "created"
+      : output.created === false ||
+          tool === "update_scheduled_task" ||
+          readInput(call.input)?.scheduledTaskId === output.scheduledTaskId
+        ? "updated"
+        : "saved";
+  return {
+    environmentId: call.environmentId,
+    scheduledTaskId: output.scheduledTaskId,
+    operation,
+  } as const;
 }
 
 /** MCP errors can be returned as data even when the provider completed the tool call. */

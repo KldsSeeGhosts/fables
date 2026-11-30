@@ -13,6 +13,7 @@ import { useProjects } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useOpenThreadFromSheet } from "./captainSheetSupport";
+import { DuetBriefAutomations } from "./DuetBriefAutomations";
 import { DuetCreature } from "./DuetCreature";
 import { duetRowScope } from "./duetHomeRow";
 import { useDuetTokens } from "./useDuetTokens";
@@ -20,6 +21,8 @@ import { useDuetTokens } from "./useDuetTokens";
 function Section(props: {
   readonly icon: AppSymbolName;
   readonly title: string;
+  /** What this destination carries forward, matching the web Duet profile. */
+  readonly description?: string;
   readonly children: ReactNode;
 }) {
   const tokens = useDuetTokens();
@@ -31,18 +34,25 @@ function Section(props: {
           {props.title}
         </Text>
       </View>
+      {props.description ? (
+        <Text className="pb-2" style={{ fontSize: 13, lineHeight: 18, color: tokens.meta }}>
+          {props.description}
+        </Text>
+      ) : null}
       {props.children}
     </View>
   );
 }
 
 /**
- * The Duet shell's Brief: who the Duet is, New conversation, then previews of its digest, notes
- * and essential memories. Editing stays on desktop.
+ * The Duet shell's Brief: who the Duet is, New conversation, then the same destinations as the
+ * web profile (instructions, notes, memories, digest, scheduled tasks). Editing stays on desktop.
  */
 export function DuetBriefBody(props: {
   readonly environmentId: EnvironmentId;
   readonly captain: Captain;
+  readonly hostAvailable: boolean;
+  readonly instructions: ReactNode | null;
   readonly digest: ReactNode | null;
   readonly notes: ReactNode | null;
   readonly memories: ReadonlyArray<CaptainMemory>;
@@ -61,7 +71,7 @@ export function DuetBriefBody(props: {
       : scope.kind === "projects"
         ? gt("{count, plural, =1 {1 project} other {{count} projects}}", { count: scope.count })
         : gt("All projects");
-  const canReset = useAtomValue(
+  const hasResetPermission = useAtomValue(
     serverEnvironment.resetCaptainConversation.permissionAtom(environmentId),
   );
   const reset = useAtomCommand(serverEnvironment.resetCaptainConversation, {
@@ -69,6 +79,7 @@ export function DuetBriefBody(props: {
     reportFailure: false,
   });
   const openThread = useOpenThreadFromSheet();
+  const canReset = props.hostAvailable && captain.archivedAt === null && hasResetPermission;
   const startNewConversation = () =>
     Dialog.confirm({
       title: gt("Start a new conversation?"),
@@ -132,26 +143,25 @@ export function DuetBriefBody(props: {
           {gt("New conversation")}
         </Text>
       </Pressable>
-      <Section icon="doc.text" title={gt("New in the digest")}>
-        {props.digest === null ? (
-          empty(gt("Nothing new yet."))
-        ) : (
-          <View
-            className="max-h-[118px] overflow-hidden rounded-xl px-3 py-2.5"
-            style={{
-              backgroundColor: tokens.overview,
-              borderWidth: 1,
-              borderColor: tokens.hairline,
-            }}
-          >
-            {props.digest}
-          </View>
-        )}
+      <Section
+        icon="list.number"
+        title={gt("Instructions", { $context: "Duet document" })}
+        description={gt("Guides every conversation")}
+      >
+        {props.instructions ?? empty(gt("No instructions yet."))}
       </Section>
-      <Section icon="text.alignleft" title={gt("Notes")}>
+      <Section
+        icon="text.alignleft"
+        title={gt("Notes", { $context: "Duet document" })}
+        description={gt("Open loops it carries forward")}
+      >
         {props.notes ?? empty(gt("No notes yet."))}
       </Section>
-      <Section icon="pin" title={gt("Always remembers")}>
+      <Section
+        icon="brain"
+        title={gt("Memories", { $context: "Duet document" })}
+        description={gt("Facts it recalls when relevant. Essential ones are shown here.")}
+      >
         {props.memories.length === 0
           ? empty(gt("No essential memories yet."))
           : props.memories.map((memory) => (
@@ -167,6 +177,33 @@ export function DuetBriefBody(props: {
                 </Text>
               </View>
             ))}
+      </Section>
+      <Section
+        icon="doc.text"
+        title={gt("Digest", { $context: "Duet document" })}
+        description={gt("What it did and what is new")}
+      >
+        {props.digest === null ? (
+          empty(gt("Nothing new yet."))
+        ) : (
+          <View
+            className="rounded-xl px-3 py-2.5"
+            style={{
+              backgroundColor: tokens.overview,
+              borderWidth: 1,
+              borderColor: tokens.hairline,
+            }}
+          >
+            {props.digest}
+          </View>
+        )}
+      </Section>
+      <Section icon="clock" title={gt("Scheduled tasks")}>
+        <DuetBriefAutomations
+          environmentId={environmentId}
+          captain={captain}
+          hostAvailable={props.hostAvailable}
+        />
       </Section>
     </>
   );

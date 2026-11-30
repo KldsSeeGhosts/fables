@@ -150,7 +150,8 @@ function DocumentEditor({
         aria-label={name}
         rows={10}
         value={draft.content}
-        disabled={saving || !allowed}
+        disabled={saving}
+        readOnly={!allowed}
         onChange={(event) => setDraft({ ...draft, content: event.target.value })}
       />
       {conflict ? (
@@ -211,11 +212,14 @@ function DocumentEditor({
 export function CaptainDocuments({
   details,
   environmentId,
+  initialEditing,
 }: {
   readonly details: CaptainDocumentDetails;
   readonly environmentId: EnvironmentId;
+  /** A document whose editor opens first; Back still returns to the list. */
+  readonly initialEditing?: CaptainDocumentName | undefined;
 }) {
-  const [editing, setEditing] = useState<CaptainDocumentName | null>(null);
+  const [editing, setEditing] = useState<CaptainDocumentName | null>(initialEditing ?? null);
   if (editing !== null) {
     return (
       <DocumentEditor

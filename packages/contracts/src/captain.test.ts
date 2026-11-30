@@ -3,12 +3,14 @@ import { Schema } from "effect";
 
 import {
   Captain,
+  CaptainContinuityResult,
   CaptainResetInput,
   CaptainSnapshot,
   captainEarlierConversations,
 } from "./captain.ts";
 
 const decodeCaptain = Schema.decodeUnknownSync(Captain);
+const decodeContinuity = Schema.decodeUnknownSync(CaptainContinuityResult);
 const decodeReset = Schema.decodeUnknownSync(CaptainResetInput);
 const decodeCurrentSnapshot = Schema.decodeUnknownSync(CaptainSnapshot);
 const encodeCurrentSnapshot = Schema.encodeSync(CaptainSnapshot);
@@ -27,6 +29,30 @@ it("decodes Captain snapshots both with and without the fleet additions", () => 
   expect(current.fleetProjects).toEqual([]);
   expect(current.fleetEnvironments).toEqual([]);
   expect(decodeLegacySnapshot(encodeCurrentSnapshot(current))).toEqual(legacy);
+});
+
+it("decodes continuity metadata without exposing contents or dropping known documents", () => {
+  expect(
+    decodeContinuity({
+      summary: {
+        captainId: "maria",
+        documents: [
+          { name: "NOTES.md", hasContent: true, content: "Private notes" },
+          { name: "FUTURE.md", hasContent: true },
+        ],
+        memoryCount: 2,
+        essentialMemoryCount: 1,
+        memories: ["Private memory"],
+      },
+    }),
+  ).toEqual({
+    summary: {
+      captainId: "maria",
+      documents: [{ name: "NOTES.md", hasContent: true }],
+      memoryCount: 2,
+      essentialMemoryCount: 1,
+    },
+  });
 });
 
 const olderServerCaptain = {

@@ -1259,6 +1259,78 @@ it.effect("streams only the changes a subscription shows", () =>
   }),
 );
 
+it.effect(
+  "streams Duet document availability and memory counts without sending their contents",
+  () =>
+    Effect.gen(function* () {
+      const { layer } = fixture();
+      yield* Effect.gen(function* () {
+        const service = yield* CaptainService.CaptainService;
+        const captain = yield* service.create(input);
+        const memory = {
+          id: CaptainMemoryId.make("memory"),
+          text: "Continuity fact",
+          essential: true,
+        };
+        const other = yield* service.create({ ...input, captainId: CaptainId.make("other") });
+        yield* service.upsertMemory({ ...memory, captainId: other.id });
+        yield* service.updateDocument({
+          captainId: captain.id,
+          name: "DIGEST.md",
+          content: " \r\n\t",
+          expectedRevision: 0,
+        });
+
+        const snapshots = yield* service.subscribeContinuity({ captainId: captain.id }).pipe(
+          Stream.tap(({ summary }) => {
+            if (
+              !summary?.documents.some(({ name, hasContent }) => name === "NOTES.md" && hasContent)
+            ) {
+              return service.updateDocument({
+                captainId: captain.id,
+                name: "NOTES.md",
+                content: "Continuity note",
+                expectedRevision: 0,
+              });
+            }
+            return summary.memoryCount === 0
+              ? service.upsertMemory({ ...memory, captainId: captain.id })
+              : Effect.void;
+          }),
+          Stream.take(3),
+          Stream.runCollect,
+        );
+        assert.deepStrictEqual(
+          snapshots[0]?.summary?.documents.filter(({ hasContent }) => hasContent),
+          [],
+        );
+        assert.deepStrictEqual(
+          snapshots.map(({ summary }) => summary?.memoryCount),
+          [0, 0, 1],
+        );
+        assert.deepStrictEqual(snapshots[2], {
+          summary: {
+            captainId: captain.id,
+            documents: [
+              { name: "NOTES.md", hasContent: true },
+              { name: "AGENTS.md", hasContent: false },
+              { name: "CREW.md", hasContent: false },
+              { name: "DIGEST.md", hasContent: false },
+            ],
+            memoryCount: 1,
+            essentialMemoryCount: 1,
+          },
+        });
+        assert.deepStrictEqual(
+          yield* service
+            .subscribeContinuity({ captainId: CaptainId.make("missing") })
+            .pipe(Stream.take(1), Stream.runCollect),
+          [{ summary: null }],
+        );
+      }).pipe(Effect.provide(layer));
+    }),
+);
+
 it.effect("builds a bounded Chorus roster from local state and sends it only when needed", () =>
   Effect.gen(function* () {
     const { layer } = fixture();

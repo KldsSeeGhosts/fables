@@ -4315,6 +4315,7 @@ export default function ChatView(props: ChatViewProps) {
                               onFreshSession={
                                 freshSessionCommandAvailable ? armFreshSessionStable : undefined
                               }
+                              duetName={captain?.name}
                               onUsageLimitsCommand={
                                 usageLimitsOffered &&
                                 usageLimitsKey !== null &&

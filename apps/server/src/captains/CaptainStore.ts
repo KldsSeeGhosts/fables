@@ -10,6 +10,8 @@ import {
   fleetProjectIdForProject,
   CaptainDocument,
   CaptainDocumentName,
+  type CaptainContinuityInput,
+  type CaptainContinuityResult,
   CaptainError,
   CaptainHandoffFacts,
   type CaptainConversationEndReason,
@@ -1834,6 +1836,39 @@ const make = Effect.gen(function* () {
     Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
   );
 
+  const continuity = Effect.fn("CaptainStore.continuity")(function* ({
+    captainId,
+  }: CaptainContinuityInput): Effect.fn.Return<CaptainContinuityResult, CaptainError> {
+    return yield* transact(
+      Effect.gen(function* () {
+        const [captain] = yield* sql`SELECT id FROM captains WHERE id = ${captainId}`;
+        if (captain === undefined) return { summary: null };
+        const stored = yield* sql<{ name: CaptainDocumentName; hasContent: number }>`
+            SELECT name, trim(content, char(9, 10, 13, 32)) <> '' AS hasContent
+            FROM captain_documents WHERE captain_id = ${captainId}
+          `;
+        const [counts] = yield* sql<{ memoryCount: number; essentialMemoryCount: number }>`
+            SELECT count(*) AS memoryCount,
+                   count(CASE WHEN essential = 1 THEN 1 END) AS essentialMemoryCount
+            FROM captain_memories WHERE captain_id = ${captainId}
+          `;
+        return {
+          summary: {
+            captainId,
+            documents: CaptainDocumentName.literals.map((name) => ({
+              name,
+              hasContent: stored.some(
+                (document) => document.name === name && document.hasContent === 1,
+              ),
+            })),
+            memoryCount: counts?.memoryCount ?? 0,
+            essentialMemoryCount: counts?.essentialMemoryCount ?? 0,
+          },
+        };
+      }),
+    ).pipe(Effect.catchTags({ SqlError: captainUnavailable }));
+  });
+
   const subscribeChorusThreadChanges = Effect.gen(function* () {
     const subscription = yield* PubSub.subscribe(changes);
     const chorusThread = findActiveChorus().pipe(
@@ -1855,21 +1890,21 @@ const make = Effect.gen(function* () {
     );
   });
 
-  const subscribe = (input: CaptainSubscribeInput) =>
+  const subscribeSnapshot = <A, E>(captainId: CaptainId | undefined, read: Effect.Effect<A, E>) =>
     Stream.unwrap(
       Effect.gen(function* () {
         const subscription = yield* PubSub.subscribe(changes);
         return Stream.concat(
-          Stream.fromEffect(snapshot(input)),
+          Stream.fromEffect(read),
           Stream.fromSubscription(subscription).pipe(
             Stream.filter((change) =>
-              input.captainId === undefined
+              captainId === undefined
                 ? change.kind !== "content"
-                : change.kind !== "fleet" && change.captainId === input.captainId,
+                : change.kind !== "fleet" && change.captainId === captainId,
             ),
             // Coalesce a burst of matching changes into one snapshot.
             Stream.buffer({ capacity: 1, strategy: "sliding" }),
-            Stream.mapEffect(() => snapshot(input)),
+            Stream.mapEffect(() => read),
           ),
         );
       }),
@@ -1937,7 +1972,10 @@ const make = Effect.gen(function* () {
     recordFleetEnvironmentCapabilities,
     listFleetEnvironmentCapabilities,
     snapshot,
-    subscribe,
+    subscribe: (input: CaptainSubscribeInput) =>
+      subscribeSnapshot(input.captainId, snapshot(input)),
+    subscribeContinuity: (input: CaptainContinuityInput) =>
+      subscribeSnapshot(input.captainId, continuity(input)),
     subscribeChorusThreadChanges,
     notify,
   };

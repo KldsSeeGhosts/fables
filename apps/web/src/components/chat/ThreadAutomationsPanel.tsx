@@ -80,12 +80,20 @@ const STATUS_DOT_TONE: Record<ScheduledTask["lastRunStatus"], StatusDotTone> = {
 export function ThreadAutomationsPanel(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
+  /** "profile" nests the list in the Duet profile and explains an empty list instead of hiding. */
+  readonly presentation?: "card" | "profile";
+  readonly unavailable?: boolean;
+  readonly archived?: boolean;
 }) {
-  const canOperate = useAtomValue(
+  const profile = props.presentation === "profile";
+  const hasOperatePermission = useAtomValue(
     serverEnvironment.runScheduledTaskNow.permissionAtom(props.environmentId),
   );
+  const canOperate = hasOperatePermission && !props.unavailable;
   const tasksQuery = useEnvironmentQuery(
-    serverEnvironment.scheduledTasksLive({ environmentId: props.environmentId, input: {} }),
+    props.unavailable
+      ? null
+      : serverEnvironment.scheduledTasksLive({ environmentId: props.environmentId, input: {} }),
     useMessages(),
   );
   const setTaskEnabled = useAtomCommand(serverEnvironment.setScheduledTaskEnabled, {
@@ -104,7 +112,7 @@ export function ThreadAutomationsPanel(props: {
     (task) => task.threadId === props.threadId,
   );
 
-  if (boundTasks.length === 0 && tasksQuery.error === null) return null;
+  if (!profile && boundTasks.length === 0 && tasksQuery.error === null) return null;
 
   const nextRun = boundTasks
     .filter((task) => task.enabled && task.nextRunAt !== null)
@@ -113,6 +121,7 @@ export function ThreadAutomationsPanel(props: {
 
   const toggleEnabled = async (task: ScheduledTask, enabled: boolean) => {
     if (
+      !canOperate ||
       busyTaskId !== null ||
       !readEnvironmentScope(props.environmentId, AuthOrchestrationOperateScope)
     )
@@ -128,8 +137,13 @@ export function ThreadAutomationsPanel(props: {
     }
   };
 
+  const canRunProfileTask = (task: ScheduledTask) =>
+    !props.archived && task.blockedByPolicy === undefined && task.lastRunStatus !== "running";
+
   const runNow = async (task: ScheduledTask) => {
     if (
+      !canOperate ||
+      (profile && !canRunProfileTask(task)) ||
       busyTaskId !== null ||
       !readEnvironmentScope(props.environmentId, AuthOrchestrationOperateScope)
     )
@@ -145,43 +159,24 @@ export function ThreadAutomationsPanel(props: {
     }
   };
 
-  return (
-    <ThreadDetailsSection
-      title={gt("Automations")}
-      summary={
-        boundTasks.length ? (
-          nextRun ? (
-            <T>
-              <Var>{boundTasks.length}</Var>, next <ScheduledRelativeLabel value={nextRun} />
-            </T>
-          ) : (
-            boundTasks.length
-          )
-        ) : undefined
-      }
-      action={
-        <ThreadDetailsControl
-          part="icon"
-          aria-label={gt("Manage scheduled tasks")}
-          onClick={() =>
-            void navigate({
-              to: "/settings/scheduled-tasks",
-              search: { environmentId: props.environmentId },
-            })
-          }
-        >
-          <Settings2Icon />
-        </ThreadDetailsControl>
-      }
-      data-thread-automations-panel
-    >
+  const openSettings = () =>
+    void navigate({
+      to: "/settings/scheduled-tasks",
+      search: { environmentId: props.environmentId },
+    });
+  const rows = (
+    <>
       <div className="max-h-[13.5rem] overflow-x-hidden overflow-y-auto">
         {boundTasks.map((task) => (
           <div key={task.id} className={`${THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS} min-h-9`}>
             <ThreadDetailsControl
               className="min-w-0 flex-1"
               multiline
-              aria-label={gt("Edit {title}", { title: task.title })}
+              aria-label={
+                profile && !canOperate
+                  ? gt("View {title}", { title: task.title })
+                  : gt("Edit {title}", { title: task.title })
+              }
               onClick={() =>
                 void navigate({
                   to: "/settings/scheduled-tasks",
@@ -208,7 +203,12 @@ export function ThreadAutomationsPanel(props: {
               <ThreadDetailsControl
                 part="icon"
                 aria-label={gt("Run {title} now", { title: task.title })}
-                disabled={!canOperate || busyTaskId !== null || task.lastRunStatus === "running"}
+                disabled={
+                  !canOperate ||
+                  busyTaskId !== null ||
+                  task.lastRunStatus === "running" ||
+                  (profile && !canRunProfileTask(task))
+                }
                 onClick={() => void runNow(task)}
               >
                 <PlayIcon />
@@ -235,6 +235,84 @@ export function ThreadAutomationsPanel(props: {
           </T>
         </p>
       ) : null}
+    </>
+  );
+
+  if (profile) {
+    return (
+      <div data-thread-automations-panel className="flex flex-col">
+        <div className="flex h-7 items-center gap-1 ps-2.5">
+          <span className="text-caption text-muted-foreground">
+            <T>Scheduled tasks</T>
+          </span>
+          {nextRun ? (
+            <span className="ms-auto truncate text-caption text-muted-foreground">
+              <T>
+                next <ScheduledRelativeLabel value={nextRun} />
+              </T>
+            </span>
+          ) : null}
+          <ThreadDetailsControl
+            part="icon"
+            className={nextRun ? undefined : "ms-auto"}
+            aria-label={gt("Manage scheduled tasks")}
+            onClick={openSettings}
+          >
+            <Settings2Icon />
+          </ThreadDetailsControl>
+        </div>
+        {props.unavailable ? (
+          <p role="status" className="px-2.5 pb-1.5 text-caption text-muted-foreground">
+            <T>Scheduled tasks are unavailable.</T>
+          </p>
+        ) : tasksQuery.data === null && tasksQuery.error === null ? (
+          <p role="status" className="px-2.5 pb-1.5 text-caption text-muted-foreground">
+            <T>Loading scheduled tasks…</T>
+          </p>
+        ) : boundTasks.length === 0 && tasksQuery.error === null ? (
+          <p className="px-2.5 pb-1.5 text-caption text-muted-foreground">
+            {canOperate ? (
+              <T>
+                Nothing scheduled for this conversation. Ask the Duet to do something on a schedule,
+                or add a task in Settings.
+              </T>
+            ) : (
+              <T>Nothing scheduled for this conversation.</T>
+            )}
+          </p>
+        ) : (
+          rows
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <ThreadDetailsSection
+      title={gt("Automations")}
+      summary={
+        boundTasks.length ? (
+          nextRun ? (
+            <T>
+              <Var>{boundTasks.length}</Var>, next <ScheduledRelativeLabel value={nextRun} />
+            </T>
+          ) : (
+            boundTasks.length
+          )
+        ) : undefined
+      }
+      action={
+        <ThreadDetailsControl
+          part="icon"
+          aria-label={gt("Manage scheduled tasks")}
+          onClick={openSettings}
+        >
+          <Settings2Icon />
+        </ThreadDetailsControl>
+      }
+      data-thread-automations-panel
+    >
+      {rows}
     </ThreadDetailsSection>
   );
 }

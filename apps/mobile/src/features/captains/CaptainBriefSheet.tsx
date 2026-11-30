@@ -14,11 +14,13 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { SheetHeader } from "../../components/ui/SheetHeader";
 import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
+import { useEnvironments } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope, useEnvironmentScopeDenied } from "../../state/session";
 import { useMarkdownPreviewStyles } from "../files/FileMarkdownPreview";
 import { CaptainOrb } from "./CaptainOrb";
+import { DuetBriefAutomations } from "./DuetBriefAutomations";
 import { DuetBriefBody } from "./DuetBriefBody";
 import { useDuetShell } from "./useDuetShell";
 
@@ -44,6 +46,10 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
   const markdownStyle = useMarkdownPreviewStyles().nativeTextStyle;
   const environmentId = EnvironmentId.make(route.params.environmentId);
   const captainId = CaptainId.make(route.params.captainId);
+  const hostAvailable =
+    useEnvironments().environments.find(
+      (environment) => environment.environmentId === environmentId,
+    )?.connection.phase === "connected";
   const canRead = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
   const readDenied = useEnvironmentScopeDenied(environmentId, AuthOrchestrationReadScope);
   const live = useEnvironmentQuery(
@@ -51,17 +57,23 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
   );
   const captain = live.data?.captains.find((candidate) => candidate.id === captainId);
   const notes = captainDocument(live.data, captainId, "NOTES.md")?.content.trim() ?? "";
+  const profileInstructions = captain?.instructions.trim() ?? "";
+  const agentInstructions =
+    captainDocument(live.data, captainId, "AGENTS.md")?.content.trim() ?? "";
+  const instructions = [profileInstructions, agentInstructions].filter(Boolean).join("\n\n");
   const digest = captainDocument(live.data, captainId, "DIGEST.md")?.content ?? "";
   // Only a digest with no `## New` section falls back to its excerpt; an empty one is empty.
   const digestNew =
     captainDigestNewSection(digest) ?? captainDigestMarkdownExcerpt(digest).markdown;
   const unavailable = readDenied
     ? gt("You cannot read Duets in this environment.")
-    : live.error !== null && live.data === null
-      ? live.error
-      : live.data !== null && captain === undefined
-        ? gt("This Duet no longer exists.")
-        : null;
+    : !hostAvailable
+      ? gt("This host is unavailable.")
+      : live.error !== null && live.data === null
+        ? live.error
+        : live.data !== null && captain === undefined
+          ? gt("This Duet no longer exists.")
+          : null;
   const memories = (live.data?.memories ?? []).filter(
     (memory) => memory.captainId === captainId && memory.essential,
   );
@@ -88,6 +100,11 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
           contentInsetAdjustmentBehavior="automatic"
           contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
         >
+          {captain !== undefined && !hostAvailable ? (
+            <Text className="px-4 pb-2 text-sm text-foreground-muted">
+              {gt("This host is unavailable. The profile shows the last known information.")}
+            </Text>
+          ) : null}
           {captain === undefined ? (
             <Text className="px-5 py-8 text-center text-sm text-foreground-muted">
               {unavailable ?? gt("Loading the brief…")}
@@ -96,6 +113,8 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
             <DuetBriefBody
               environmentId={environmentId}
               captain={captain}
+              hostAvailable={hostAvailable}
+              instructions={instructions === "" ? null : markdown(instructions)}
               digest={digestNew === "" ? null : markdown(digestNew)}
               notes={notes === "" ? null : markdown(notes)}
               memories={memories}
@@ -115,6 +134,15 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
                   ) : null}
                 </View>
               </View>
+              <BriefSection title={gt("Instructions", { $context: "Duet document" })}>
+                {instructions === "" ? (
+                  <Text className="text-sm text-foreground-muted">
+                    {gt("No instructions yet.")}
+                  </Text>
+                ) : (
+                  markdown(instructions)
+                )}
+              </BriefSection>
               <BriefSection title={gt("New in the digest")}>
                 {digestNew === "" ? (
                   <Text className="text-sm text-foreground-muted">{gt("Nothing new yet.")}</Text>
@@ -141,6 +169,13 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
                     </Text>
                   ))
                 )}
+              </BriefSection>
+              <BriefSection title={gt("Scheduled tasks")}>
+                <DuetBriefAutomations
+                  environmentId={environmentId}
+                  captain={captain}
+                  hostAvailable={hostAvailable}
+                />
               </BriefSection>
             </>
           )}
