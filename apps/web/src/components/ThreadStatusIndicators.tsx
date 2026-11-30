@@ -901,7 +901,7 @@ export function ThreadTerminalStatusButton({
       render={
         <Button
           variant="ghost"
-          size="icon-micro"
+          size="icon-inline"
           aria-label={label}
           data-testid={`sidebar-terminal-status-${threadRef.threadId}`}
           onPointerDown={(event) => event.stopPropagation()}
