@@ -23,6 +23,7 @@ import { scopeThreadRef } from "../environment/scoped.ts";
 import { captainOverviewTaskIsInFlight, type CaptainTaskStatus } from "./captainTasks.ts";
 import { parseThreadKey, threadKey } from "./entities.ts";
 import { threadRuntimeIsActive, type EnvironmentThreadShell } from "./models.ts";
+import { hasUnseenCompletion, hasUnseenRunFailure } from "./threadSettled.ts";
 
 export const captainForThread = (snapshot: CaptainSnapshot | null, threadId: ThreadId) =>
   snapshot?.captains.find((captain) => captain.primaryThreadId === threadId);
@@ -516,7 +517,7 @@ export function captainShells(
 const asksUser = (thread: EnvironmentThreadShell) =>
   thread.hasPendingApprovals || thread.hasPendingUserInput;
 
-const childOwnRequestIsLive = (thread: EnvironmentThreadShell) =>
+const childOwnRequestIsLive = (thread: Pick<EnvironmentThreadShell, "runtime">) =>
   threadRuntimeIsActive(thread.runtime) && thread.runtime?.status !== "queued";
 
 export function captainThreadActivity(
@@ -574,6 +575,47 @@ export const sameCaptainActivity = (a: CaptainActivity, b: CaptainActivity) =>
   a.working === b.working &&
   a.children.length === b.children.length &&
   a.children.every((thread, index) => thread === b.children[index]);
+
+type DuetStatusThread = Pick<
+  EnvironmentThreadShell,
+  "hasPendingApprovals" | "hasPendingUserInput" | "pendingSubagentRequest"
+>;
+
+/**
+ * A Duet row's status, in the regular sidebar's words: an approval outranks a question, both
+ * outrank work, and `done` is a completed reply the user has not opened yet. `quiet` rows show
+ * their time instead.
+ */
+export type DuetRowStatus = "approval" | "input" | "working" | "done" | "failed" | "quiet";
+
+export function duetRowStatus(activity: {
+  readonly primary:
+    | (DuetStatusThread & Pick<EnvironmentThreadShell, "latestRun" | "lastVisitedAt">)
+    | undefined;
+  readonly children?:
+    | ReadonlyArray<DuetStatusThread & Pick<EnvironmentThreadShell, "runtime">>
+    | undefined;
+  readonly attention: number;
+  readonly working: boolean;
+}): DuetRowStatus {
+  const { primary } = activity;
+  if (activity.attention > 0) {
+    const needsApproval =
+      primary?.hasPendingApprovals ||
+      primary?.pendingSubagentRequest === "approval" ||
+      activity.children?.some(
+        (child) =>
+          child.pendingSubagentRequest === "approval" ||
+          (child.hasPendingApprovals && childOwnRequestIsLive(child)),
+      );
+    return needsApproval ? "approval" : "input";
+  }
+  if (activity.working) return "working";
+  if (primary?.lastVisitedAt !== undefined && hasUnseenRunFailure(primary)) return "failed";
+  return primary?.latestRun?.status === "completed" && hasUnseenCompletion(primary)
+    ? "done"
+    : "quiet";
+}
 
 type CaptainEnvironment = {
   readonly environmentId: EnvironmentId;

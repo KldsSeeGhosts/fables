@@ -7,16 +7,18 @@ import {
   captainInboxItems,
   captainOverviewAssignments,
   captainThreadActivity,
+  duetRowStatus,
   type CaptainInboxItem,
 } from "@t3tools/client-runtime/state/captains";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { Captain, EnvironmentId, FleetChorusHome, ScopedThreadRef } from "@t3tools/contracts";
-import { T, useGT, useLocale } from "gt-react";
+import { T, useGT, useLocale, useMessages } from "gt-react";
 import { GitForkIcon, MessageCircleQuestionIcon, PlusIcon, ShieldAlertIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useTimeOfDayGreeting } from "../chat/ChatHero";
+import { SIDEBAR_STATUSES, SidebarStatusLabel } from "../sidebar/SidebarThreadRow";
 import { Button, ContentButton } from "../ui/button";
 import { Text } from "../ui/text";
 import { ApprovalBoundaryCard } from "./ApprovalBoundaryCard";
@@ -126,6 +128,7 @@ function blocked(thread: EnvironmentThreadShell) {
 function DuetOverviewCard({
   environmentId,
   captain,
+  primary,
   activeThreads,
   assignments,
   attention,
@@ -135,6 +138,7 @@ function DuetOverviewCard({
 }: {
   readonly environmentId: EnvironmentId;
   readonly captain: Captain;
+  readonly primary: EnvironmentThreadShell | undefined;
   readonly activeThreads: ReadonlyArray<EnvironmentThreadShell>;
   readonly assignments: ReadonlyArray<CaptainAssignmentCard> | null;
   readonly attention: number;
@@ -143,6 +147,7 @@ function DuetOverviewCard({
   readonly onOpen: () => void;
 }) {
   const gt = useGT();
+  const message = useMessages();
   const remoteCounts = useOverviewRemoteTaskCounts(
     assignments === null && includeRemoteCounts
       ? scopeThreadRef(environmentId, captain.primaryThreadId)
@@ -161,13 +166,24 @@ function DuetOverviewCard({
     assignments === null
       ? activeThreads.toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
       : assignments[0];
+  const rowStatus = duetRowStatus({
+    primary,
+    attention: attention + waitingCount,
+    working: working || runningCount > 0,
+  });
+  const replyKind = rowStatus === "done" || rowStatus === "failed" ? rowStatus : null;
+  const replyLabel = replyKind === null ? null : message(SIDEBAR_STATUSES[replyKind].label);
   const status =
     latestTask?.title ??
     (attention > 0
       ? gt("A request is waiting in conversation")
       : working
         ? gt("Working in conversation")
-        : gt("No active work"));
+        : rowStatus === "done"
+          ? gt("Finished a reply you haven't seen")
+          : rowStatus === "failed"
+            ? null
+            : gt("No active work"));
   const state =
     attention > 0 || waitingCount > 0
       ? "waiting"
@@ -179,7 +195,11 @@ function DuetOverviewCard({
       <ContentButton
         variant="selection-card"
         data-duet-overview-card=""
-        aria-label={gt("Open {name}", { name: captain.name })}
+        aria-label={
+          replyLabel !== null
+            ? gt("Open {name}, {status}", { name: captain.name, status: replyLabel })
+            : gt("Open {name}", { name: captain.name })
+        }
         onClick={onOpen}
         className="h-full w-full"
       >
@@ -200,11 +220,22 @@ function DuetOverviewCard({
                 </Text>
               ) : null}
             </span>
-            <Text variant="body" tone="muted" truncate>
-              {status}
-            </Text>
-            {runningCount > 0 || waitingCount > 0 ? (
+            {status === null ? null : (
+              <Text variant="body" tone="muted" truncate>
+                {status}
+              </Text>
+            )}
+            {runningCount > 0 || waitingCount > 0 || replyKind !== null ? (
               <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-meta">
+                {replyKind !== null ? (
+                  <SidebarStatusLabel
+                    environmentId={environmentId}
+                    compact
+                    kind={replyKind}
+                    label={replyLabel}
+                    workingStartedAt={null}
+                  />
+                ) : null}
                 {runningCount > 0 ? (
                   <span className="text-(--duet-working-text) tabular-nums">
                     {gt("{count} running", { count: runningCount })}
@@ -329,12 +360,13 @@ export function CaptainsInbox({
       {duets.length > 0 ? (
         <ul className="grid grid-cols-1 gap-3 @lg:grid-cols-2 @3xl:grid-cols-3">
           {duets.map((row) => {
-            const { environmentId, captain, children, attention, working, overview } = row;
+            const { environmentId, captain, primary, children, attention, working, overview } = row;
             return (
               <DuetOverviewCard
                 key={`${environmentId}:${captain.id}`}
                 environmentId={environmentId}
                 captain={captain}
+                primary={primary}
                 activeThreads={children}
                 assignments={overview?.inFlight ?? null}
                 attention={attention}

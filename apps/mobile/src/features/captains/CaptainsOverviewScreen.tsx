@@ -1,9 +1,11 @@
 import { LegendList } from "@legendapp/list/react-native";
 import { StackActions, useIsFocused, useNavigation } from "@react-navigation/native";
 import {
-  withCaptainAssignmentInboxItems,
+  captainAssignmentAttention,
+  captainAssignmentAttentionKey,
   captainInboxItems,
   fleetChorusStateLabel,
+  withCaptainAssignmentInboxItems,
   type CaptainInboxItem,
 } from "@t3tools/client-runtime/state/captains";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
@@ -19,13 +21,10 @@ import { useUnadjustedBottomInset } from "../../components/ui/useBarInset";
 import { useNowMinuteMs } from "../../lib/clock";
 import { relativeTime } from "../../lib/time";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
+import { ThreadStatusPill, threadStatusPillLabel } from "../threads/thread-list-v2-items";
 import { useOpenLinkedThreadRead } from "../threads/useOpenLinkedThread";
 import { useCaptainCreateDestinations } from "./CaptainCreateSheet";
-import {
-  CAPTAIN_INBOX_KIND_LABELS,
-  DUET_WAITING_ICONS,
-  DUET_WAITING_LABELS,
-} from "./captainLabels";
+import { CAPTAIN_INBOX_KIND_LABELS, DUET_WAITING_ICONS } from "./captainLabels";
 import { captainOverviewRows, type CaptainOverviewRow } from "./captainOverview";
 import { CaptainOverviewRecap } from "./CaptainOverviewRecap";
 import {
@@ -53,6 +52,7 @@ type OverviewEntry = (
 function DuetRow(props: {
   readonly row: CaptainOverviewRow;
   readonly showEnvironment: boolean;
+  readonly remoteAttention: number;
   readonly nowMs: number;
   readonly onOpen: () => void;
 }) {
@@ -60,15 +60,20 @@ function DuetRow(props: {
   const m = useMessages();
   const { row, nowMs } = props;
   const { captain, activity, fleetState, environment } = row;
-  const trail = duetRowTrail(row);
-  const status =
-    fleetState !== undefined
-      ? fleetChorusStateLabel(fleetState, m)
-      : trail.kind === "waiting"
-        ? m(DUET_WAITING_LABELS[trail.on])
-        : trail.kind === "working"
-          ? gt("Working", { $context: "Duet state" })
-          : relativeTime(trail.at, nowMs, m);
+  const trail = duetRowTrail({
+    captain,
+    activity: { ...activity, attention: activity.attention + props.remoteAttention },
+  });
+  const reachability = fleetState === undefined ? null : fleetChorusStateLabel(fleetState, m);
+  const showsActivity =
+    fleetState === undefined || (fleetState === "ready" && activity.primary !== undefined);
+  const status = !showsActivity
+    ? reachability
+    : trail.kind === "working"
+      ? gt("Working", { $context: "Duet state" })
+      : trail.kind === "quiet"
+        ? relativeTime(trail.at, nowMs, m)
+        : m(threadStatusPillLabel(trail.kind));
   const detail = [captain.role, props.showEnvironment ? environment.label : ""]
     .filter(Boolean)
     .join(" · ");
@@ -77,7 +82,14 @@ function DuetRow(props: {
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ disabled }}
-      accessibilityLabel={[captain.name, status, detail].filter(Boolean).join(", ")}
+      accessibilityLabel={[
+        captain.name,
+        status,
+        reachability === status ? null : reachability,
+        detail,
+      ]
+        .filter(Boolean)
+        .join(", ")}
       disabled={disabled}
       onPress={props.onOpen}
       className="my-1 min-h-[68px] flex-row items-center gap-3 rounded-2xl border border-border-subtle bg-grouped-card px-3.5 py-2.5 active:bg-subtle"
@@ -94,21 +106,17 @@ function DuetRow(props: {
           >
             {captain.name}
           </Text>
-          {fleetState === undefined ? (
-            <Text
-              className={
-                trail.kind === "waiting"
-                  ? "text-xs text-warning-foreground"
-                  : "text-xs text-foreground-muted"
-              }
-            >
-              {status}
-            </Text>
+          {showsActivity ? (
+            trail.kind === "quiet" || trail.kind === "working" ? (
+              <Text className="text-xs text-foreground-muted">{status}</Text>
+            ) : (
+              <ThreadStatusPill kind={trail.kind} />
+            )
           ) : null}
         </View>
         {fleetState !== undefined || detail !== "" ? (
           <Text className="text-sm text-foreground-muted" numberOfLines={2}>
-            {fleetState === undefined ? detail : status}
+            {reachability ?? detail}
           </Text>
         ) : null}
         {activity.children[0] === undefined ? null : (
@@ -170,6 +178,7 @@ export function CaptainsOverviewScreen() {
   const { environments, shells, showsEnvironment } = useCaptainsDirectory({ visible });
   const fleet = useFleetChorus();
   const assignments = useCaptainAssignments();
+  const remoteAttention = captainAssignmentAttention(assignments);
   const canCreate = useCaptainCreateDestinations().length > 0;
   const openLinked = useOpenLinkedThreadRead();
   const nowMs = useNowMinuteMs();
@@ -345,6 +354,14 @@ export function CaptainsOverviewScreen() {
                 return (
                   <DuetRow
                     row={item.row}
+                    remoteAttention={
+                      remoteAttention.get(
+                        captainAssignmentAttentionKey(
+                          item.row.environment.environmentId,
+                          item.row.captain.id,
+                        ),
+                      ) ?? 0
+                    }
                     showEnvironment={showsEnvironment}
                     nowMs={nowMs}
                     onOpen={() => openDuet(item.row)}

@@ -469,6 +469,23 @@ export function isThreadWokeUnseen(input: {
   return seenAt.every((ms) => ms < wokeAtMs);
 }
 
+/** The latest run finished after the user last viewed the thread; stopped runs never count. */
+export function hasUnseenCompletion(
+  thread: Pick<EnvironmentThreadShell, "latestRun"> & {
+    readonly lastVisitedAt?: string | null | undefined;
+  },
+): boolean {
+  const run = thread.latestRun;
+  if (!run?.completedAt) return false;
+  if (run.status === "interrupted" || run.status === "cancelled") return false;
+  const completedAtMs = Date.parse(run.completedAt);
+  if (Number.isNaN(completedAtMs)) return false;
+  if (!thread.lastVisitedAt) return false;
+  const lastVisitedAtMs = Date.parse(thread.lastVisitedAt);
+  if (Number.isNaN(lastVisitedAtMs)) return true;
+  return completedAtMs > lastVisitedAtMs;
+}
+
 /**
  * Whether the latest run failed after the user last saw the thread. Only the run dates the
  * failure, since the shell's updatedAt also moves on renames. A failed run without a

@@ -75,6 +75,7 @@ import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/men
 import { SidebarHeaderIconButton } from "../sidebar/SidebarThreadHeader";
 import {
   RelativeTimeLabel as SidebarRelativeTimeLabel,
+  SIDEBAR_STATUSES,
   SidebarStatusLabel,
 } from "../sidebar/SidebarThreadRow";
 import { Tooltip, TooltipTrigger } from "../ui/tooltip";
@@ -196,6 +197,8 @@ function DuetChannelRow({
   const { backgroundTasks, childCount, leadTitle, lastActiveAt } = activity;
   const waiting = !archived && attention > 0;
   const busy = !archived && !waiting && working;
+  const statusKind = archived ? "quiet" : activity.status;
+  const pill = statusKind === "quiet" ? null : SIDEBAR_STATUSES[statusKind];
   const rowKey = duetRowKey(environmentId, captain);
   const isChorus = captain.kind === "chorus";
   const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -249,14 +252,16 @@ function DuetChannelRow({
       label={status}
       workingStartedAt={null}
     />
-  ) : waiting ? (
-    <DuetLiveCount
-      tone="needs-input"
-      count={attention}
-      label={gt("{count, plural, one {{count} request} other {{count} requests}}", {
-        count: attention,
-      })}
-    />
+  ) : statusKind !== "quiet" ? (
+    <span data-duet-live={statusKind} className="flex">
+      <SidebarStatusLabel
+        environmentId={environmentId}
+        compact
+        kind={statusKind}
+        label={status}
+        workingStartedAt={null}
+      />
+    </span>
   ) : !archived && activityUnknown && fleetState === "ready" ? (
     <span className="text-meta text-placeholder">{status}</span>
   ) : !archived && lastActiveAt !== undefined ? (
@@ -345,13 +350,17 @@ function DuetChannelRow({
                   ? "text-(--duet-needs-input-text)"
                   : busy
                     ? "text-(--duet-working-text)"
-                    : "text-foreground/75",
+                    : pill !== null
+                      ? pill.className
+                      : "text-foreground/75",
               )}
             >
               {waiting ? (
                 <CaptainTaskRing status="needs-input" className="size-3" />
               ) : busy ? (
                 <CaptainTaskRing status="working" className="size-3" />
+              ) : pill !== null ? (
+                <pill.Icon aria-hidden className="size-3 shrink-0" />
               ) : null}
               <span className="min-w-0 truncate">{lead ?? status}</span>
             </div>
@@ -531,11 +540,11 @@ function CaptainShelfRow({
     ? gt("Archived")
     : activityUnknown
       ? gt("Activity unknown")
-      : attention > 0
-        ? gt("Needs input")
-        : working
-          ? gt("Working", { $context: "Duet status" })
-          : gt("Ready");
+      : activity.status === "working"
+        ? gt("Working", { $context: "Duet status" })
+        : activity.status === "quiet"
+          ? gt("Ready")
+          : message(SIDEBAR_STATUSES[activity.status].label);
   const reachability = fleetState === undefined ? null : fleetChorusStateLabel(fleetState, message);
   const rowStatus = fleetState === "ready" ? status : (reachability ?? status);
   const avatarState = archived
@@ -703,12 +712,17 @@ function LiveCaptainShelfRow({
   remoteAttention: number;
 }) {
   const live = useCaptainActivity(activityKey);
+  const activity = live ?? EMPTY_ACTIVITY;
   return (
     <CaptainShelfRow
       {...props}
       attention={(live?.attention ?? 0) + remoteAttention}
       working={live?.working ?? false}
-      activity={live ?? EMPTY_ACTIVITY}
+      activity={
+        remoteAttention > 0 && activity.status !== "approval"
+          ? { ...activity, status: "input" }
+          : activity
+      }
       activityUnknown={live === null}
     />
   );
@@ -1021,6 +1035,7 @@ export const CaptainsShelf = memo(function CaptainsShelf({
   const chorusLive =
     homeCaptain !== undefined &&
     fleet?.status.state === "ready" &&
+    fleet.viaEnvironmentId === home?.environmentId &&
     supporting[homeIndex]!.connection.phase === "connected";
   const chorusKey =
     chorusLive && home !== null

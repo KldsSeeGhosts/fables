@@ -58,7 +58,7 @@ export function captainOverviewRows(
       environment: { environmentId, label: home?.label ?? "" },
       captain: stored ?? fleetChorusCaptain(fleet.status),
       activity:
-        stored !== undefined && state === "ready"
+        stored !== undefined && state === "ready" && fleet.viaEnvironmentId === environmentId
           ? activity(environmentId, stored)
           : { primary: undefined, children: [], attention: 0, working: false },
       fleetState: state,

@@ -1,4 +1,4 @@
-import type { CaptainInboxItem } from "@t3tools/client-runtime/state/captains";
+import { duetRowStatus, type DuetRowStatus } from "@t3tools/client-runtime/state/captains";
 import type {
   EnvironmentProject,
   EnvironmentThreadShell,
@@ -7,37 +7,37 @@ import type { Captain, EnvironmentId } from "@t3tools/contracts";
 
 type ActivityThread = Pick<
   EnvironmentThreadShell,
-  "hasPendingApprovals" | "hasPendingUserInput" | "pendingSubagentRequest" | "updatedAt"
+  "hasPendingApprovals" | "hasPendingUserInput" | "pendingSubagentRequest"
 >;
+type PrimaryThread = ActivityThread &
+  Pick<EnvironmentThreadShell, "latestRun" | "lastVisitedAt" | "updatedAt">;
 
 /**
- * What a Duet row shows where desktop puts the time: what it waits on, else Working, else the
- * time of its last activity. Waiting wins because it needs the user.
+ * What a Duet row shows where desktop puts the time, in the thread list's words: Approval, Input,
+ * Working, Done, or Failed. A quiet row shows its last activity time.
  */
 export type DuetRowTrail =
-  | { readonly kind: "waiting"; readonly on: CaptainInboxItem["kind"] }
-  | { readonly kind: "working" }
-  | { readonly kind: "idle"; readonly at: string };
+  | { readonly kind: Exclude<DuetRowStatus, "quiet"> }
+  | { readonly kind: "quiet"; readonly at: string };
 
 export function duetRowTrail(input: {
-  readonly captain: Pick<Captain, "updatedAt">;
+  readonly captain: Pick<Captain, "updatedAt" | "archivedAt">;
   readonly activity: {
-    readonly primary: ActivityThread | undefined;
-    readonly children: ReadonlyArray<ActivityThread>;
+    readonly primary: PrimaryThread | undefined;
+    readonly children: ReadonlyArray<ActivityThread & Pick<EnvironmentThreadShell, "runtime">>;
+    readonly attention: number;
     readonly working: boolean;
   };
 }): DuetRowTrail {
-  const threads = [input.activity.primary, ...input.activity.children].filter(
-    (thread) => thread !== undefined,
-  );
-  if (threads.some((thread) => thread.hasPendingApprovals))
-    return { kind: "waiting", on: "approval" };
-  if (threads.some((thread) => thread.hasPendingUserInput)) return { kind: "waiting", on: "input" };
-  if (threads.some((thread) => thread.pendingSubagentRequest != null)) {
-    return { kind: "waiting", on: "subagent-request" };
+  const status = duetRowStatus(input.activity);
+  // An archived Duet keeps its requests and work visible but never claims an unseen reply.
+  if (
+    status === "quiet" ||
+    (input.captain.archivedAt !== null && (status === "done" || status === "failed"))
+  ) {
+    return { kind: "quiet", at: input.activity.primary?.updatedAt ?? input.captain.updatedAt };
   }
-  if (input.activity.working) return { kind: "working" };
-  return { kind: "idle", at: input.activity.primary?.updatedAt ?? input.captain.updatedAt };
+  return { kind: status };
 }
 
 /** The second line's scope: one project with its badge, several, or every project. */
