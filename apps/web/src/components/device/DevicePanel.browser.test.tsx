@@ -90,8 +90,8 @@ vi.mock("~/state/use-atom-command", () => ({
             : () => Promise.resolve({ _tag: "Success", value: {} }),
 }));
 vi.mock("~/state/query", () => ({ formatEnvironmentQueryError: () => "Device failed" }));
-vi.mock("~/rightPanelStore", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("~/rightPanelStore")>()),
+vi.mock("~/layout/surfaceSync", () => ({ findThreadChat: () => null }));
+vi.mock("~/rightPanelStore", () => ({
   useRightPanelStore: {
     getState: () => ({
       byThreadKey: {},
@@ -289,9 +289,9 @@ describe("DevicePanel stopping devices", () => {
     await using screen = await render(devicePanel(threadA), { container });
 
     await expect
-      .element(screen.getByRole("button", { name: "Stop USB Phone" }))
+      .element(screen.getByRole("button", { name: "Power off USB Phone" }))
       .not.toBeInTheDocument();
-    await screen.getByRole("button", { name: "Stop Tablet" }).click();
+    await screen.getByRole("button", { name: "Power off Tablet" }).click();
     await vi.waitFor(() => expect(mocks.shutdown.mock.calls).toEqual([shutdownOf(tablet)]));
 
     mocks.shutdown.mockClear();
@@ -311,8 +311,8 @@ describe("DevicePanel stopping devices", () => {
     currentState = { ...deviceState, devices: [tablet] };
     mocks.shutdown.mockResolvedValue(failed);
     await screen.rerender(devicePanel(threadA));
-    await screen.getByRole("button", { name: "Stop Tablet" }).click();
+    await screen.getByRole("button", { name: "Power off Tablet" }).click();
     await expect.element(screen.getByRole("alert")).toHaveTextContent("Device failed");
-    await expect.element(screen.getByRole("button", { name: "Stop Tablet" })).toBeEnabled();
+    await expect.element(screen.getByRole("button", { name: "Power off Tablet" })).toBeEnabled();
   });
 });
