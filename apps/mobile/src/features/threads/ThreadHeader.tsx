@@ -3,13 +3,15 @@ import { Platform, View } from "react-native";
 import { useGT, useMessages } from "gt-react-native";
 
 import { AppText } from "../../components/ui/AppText";
+import { useBarInset } from "../../components/ui/useBarInset";
+import { useDuetTokens } from "../captains/useDuetTokens";
+import { SymbolView } from "../../components/ui/AppSymbol";
+import { DuetConversationHero } from "./DuetConversationHero";
 import { Toolbar } from "../../components/ui/Toolbar";
 import { NativeStackScreenOptions } from "../../native/StackHeader";
 import { scopedThreadKey } from "../../lib/scopedEntities";
-import { DuetCreature } from "../captains/DuetCreature";
 import {
   DuetProfileRoundButton,
-  DuetProfileStatusLine,
   duetProfileWorkspaceMenuAtom,
   useDuetProfileStatus,
 } from "../captains/DuetProfileChrome";
@@ -173,38 +175,67 @@ function DuetConversationHeader(props: {
     duetProfileWorkspaceMenuAtom(scopedThreadKey(thread.environmentId, thread.threadId)),
   );
   const status = useDuetProfileStatus(thread.environmentId, captain, props.machine);
-  const title = (
-    <View className="min-w-0 shrink flex-row items-center gap-2.5">
-      <DuetCreature captain={captain} size={28} state={status.state} />
-      <View className="min-w-0 shrink">
-        <AppText numberOfLines={1} className="font-t3-semibold" style={{ fontSize: 16.5 }}>
-          {captain.name}
-        </AppText>
-        <DuetProfileStatusLine label={status.label} dot={status.dot} size={12.5} />
-      </View>
+  const top = useBarInset();
+  const tokens = useDuetTokens();
+  const profileLabel = gt("{name} profile", { name: captain.name });
+  const solosLabel = gt("{count, plural, one {{count} active Solo} other {{count} active Solos}}", {
+    count: status.count,
+  });
+  const solosAccessibilityLabel =
+    status.attention > 0
+      ? gt("{solos}, {count, plural, one {{count} needs you} other {{count} need you}}", {
+          solos: solosLabel,
+          count: status.attention,
+        })
+      : solosLabel;
+  const openProfile = () => {
+    setWorkspaceMenu(props.workspaceMenu);
+    navigation.navigate("CaptainBrief", {
+      environmentId: String(thread.environmentId),
+      captainId: String(captain.id),
+      conversationThreadId: String(thread.threadId),
+    });
+  };
+  const solos = (
+    <View className="relative">
+      <DuetProfileRoundButton
+        icon="person.2"
+        label={solosAccessibilityLabel}
+        onPress={openProfile}
+        content={
+          <View className="flex-row items-center gap-0.5">
+            <SymbolView name="person.2" size={13} tintColor={tokens.foreground} />
+            <AppText className="font-t3-semibold text-xs">{status.count}</AppText>
+          </View>
+        }
+      />
+      {status.attention > 0 ? (
+        <View
+          pointerEvents="none"
+          className="absolute -right-0.5 -top-0.5 min-w-4 items-center rounded-full px-0.5"
+          style={{ backgroundColor: tokens.needsInput }}
+        >
+          <AppText
+            allowFontScaling={false}
+            className="font-t3-bold text-[10px]"
+            style={{ color: tokens.badgeForeground }}
+          >
+            {status.attention}
+          </AppText>
+        </View>
+      ) : null}
     </View>
   );
-  const button = (
-    <DuetProfileRoundButton
-      icon="ellipsis"
-      label={gt("{name} profile", { name: captain.name })}
-      onPress={() => {
-        setWorkspaceMenu(props.workspaceMenu);
-        navigation.navigate("CaptainBrief", {
-          environmentId: String(thread.environmentId),
-          captainId: String(captain.id),
-          conversationThreadId: String(thread.threadId),
-        });
-      }}
-    />
+  const overflow = (
+    <DuetProfileRoundButton icon="ellipsis" label={profileLabel} onPress={openProfile} />
   );
   return (
     <>
       <AppBar
-        title={captain.name}
-        titleContent={title}
+        title=""
         onBackToList={props.onBack}
         labelBackButton
+        hideBottomBorder
         backInSplitView={
           props.onReturnToThread
             ? {
@@ -214,25 +245,44 @@ function DuetConversationHeader(props: {
               }
             : undefined
         }
-        trailing={Platform.OS === "ios" ? <Toolbar.Custom>{button}</Toolbar.Custom> : button}
+        trailing={
+          Platform.OS === "ios" ? undefined : (
+            <View className="flex-row gap-2">
+              {solos}
+              {overflow}
+            </View>
+          )
+        }
       />
       {Platform.OS === "ios" ? (
-        <NativeStackScreenOptions
-          options={{
-            headerTitle: () => title,
-            headerTitleAlign: "left",
-            unstable_headerSubtitle: undefined,
-          }}
-          optionsVersion={[
-            captain.id,
-            captain.name,
-            captain.avatar,
-            status.state,
-            status.label,
-            status.dot,
-          ]}
-        />
+        <>
+          <NativeStackScreenOptions
+            options={{ headerTitle: "", unstable_headerSubtitle: undefined }}
+          />
+          <Toolbar placement="bottom">
+            <Toolbar.Spacer flexible />
+            <Toolbar.Button
+              accessibilityLabel={solosAccessibilityLabel}
+              axisBehavior="verticalPreferred"
+              icon={
+                status.count <= 50
+                  ? `${status.count}.circle${status.attention > 0 ? ".fill" : ""}`
+                  : "person.2"
+              }
+              tintColor={status.attention > 0 ? tokens.needsInputText : undefined}
+              onPress={openProfile}
+            />
+            <Toolbar.Button
+              accessibilityLabel={profileLabel}
+              axisBehavior="verticalPreferred"
+              icon="ellipsis"
+              separateBackground
+              onPress={openProfile}
+            />
+          </Toolbar>
+        </>
       ) : null}
+      <DuetConversationHero captain={captain} status={status} top={top} onPress={openProfile} />
     </>
   );
 }

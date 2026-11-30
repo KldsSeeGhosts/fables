@@ -23,7 +23,7 @@ import { useChildThreadInputs, useThreadReportedModelSelection } from "../../sta
 import { UsageLimitRecoveryCard } from "./UsageLimitRecoveryCard";
 import { CaptainHandoffRecoveryCard } from "../captains/CaptainHandoffRecoveryCard";
 import { useCaptainOfThread } from "../captains/useCaptainsDirectory";
-import { DUET_CONVERSATION_HERO_HEIGHT, DuetConversationHero } from "./DuetConversationHero";
+import { useDuetConversationHeroHeight } from "./DuetConversationHero";
 import { useFocusEffect, useIsFocused, useNavigation } from "@react-navigation/native";
 import { useAppActive } from "../../lib/appState";
 import {
@@ -574,7 +574,8 @@ function ThreadDetailBody(
   const navigationHeaderHeight = useBarOverlap();
   const expandedHeaderOverlap = useExpandedBarOverlap(navigationHeaderHeight);
   const heroCaptain = props.showDuetHero ? duet : null;
-  const topOverlayInset = heroCaptain === null ? 0 : DUET_CONVERSATION_HERO_HEIGHT;
+  const heroHeight = useDuetConversationHeroHeight();
+  const topOverlayInset = heroCaptain === null ? 0 : heroHeight;
   const promptTopInset =
     (props.scrollUnderHeader ? expandedHeaderOverlap : navigationHeaderHeight) + topOverlayInset;
   const [screenMetrics, setScreenMetrics] = useState<NativeLayoutMetrics | null>(null);
@@ -1366,11 +1367,13 @@ function ThreadDetailBody(
   const layoutVariant = props.layoutVariant ?? "compact";
   const isSplitLayout = layoutVariant !== "compact";
   const contentMaxWidth =
-    Platform.OS === "android"
-      ? ANDROID_READING_MAX_WIDTH
-      : isSplitLayout
-        ? CHAT_CONTENT_MAX_WIDTH
-        : undefined;
+    heroCaptain !== null && isSplitLayout
+      ? 620
+      : Platform.OS === "android"
+        ? ANDROID_READING_MAX_WIDTH
+        : isSplitLayout
+          ? CHAT_CONTENT_MAX_WIDTH
+          : undefined;
   const providerSubagentProvider = props.serverConfig?.providers.find(
     (provider) => provider.instanceId === props.selectedThread.modelSelection.instanceId,
   );
@@ -1737,14 +1740,6 @@ function ThreadDetailBody(
           }}
         />
       ) : null}
-      {heroCaptain === null ? null : (
-        <DuetConversationHero
-          captain={heroCaptain}
-          environmentId={props.environmentId}
-          top={navigationHeaderHeight}
-        />
-      )}
-
       {showContent ? (
         <ThreadBrowserFloat
           key={selectedThreadKey}

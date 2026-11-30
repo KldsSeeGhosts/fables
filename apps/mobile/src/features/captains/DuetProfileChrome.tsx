@@ -1,14 +1,15 @@
 import { useAtomValue } from "@effect/atom-react";
+import { captainLocalTaskStatus } from "@t3tools/client-runtime/state/captain-tasks";
 import { captainThreadActivity, duetRowStatus } from "@t3tools/client-runtime/state/captains";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { Captain, EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { useGT } from "gt-react-native";
-import { Pressable, View } from "react-native";
+import type { ReactNode } from "react";
+import { Pressable } from "react-native";
 
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import type { AppBarMenu } from "../../components/ui/AppBar.types";
-import { AppText as Text } from "../../components/ui/AppText";
 import { connectedEnvironmentIdsAtom } from "../../state/presentation";
 import { environmentThreadShells } from "../../state/threads";
 import { duetCreatureState } from "./duetHomeRow";
@@ -35,10 +36,18 @@ export function useDuetProfileStatus(
         { ...captain, earlierThreadIds: [] },
         shells,
       );
-      return `${duetRowStatus(activity)}:${activity.children.length}`;
+      const solosNeedingInput = activity.children.filter(
+        (thread) => captainLocalTaskStatus(thread, null) === "needs-input",
+      ).length;
+      return `${duetRowStatus(activity)}:${activity.children.length}:${solosNeedingInput}`;
     },
   );
-  const [row, childCount] = summary.split(":") as [ReturnType<typeof duetRowStatus>, string];
+  const [row, childCount, waitingCount] = summary.split(":") as [
+    ReturnType<typeof duetRowStatus>,
+    string,
+    string,
+  ];
+  const attention = Number(waitingCount);
   const count = Number(childCount);
   const state = duetCreatureState({
     offline: !connected,
@@ -49,18 +58,18 @@ export function useDuetProfileStatus(
     return {
       state,
       count,
+      attention,
       label: gt("Offline · last known information"),
-      dot: tokens.icon,
-      badge: "wifi.slash",
+      color: tokens.cardMuted,
     } as const;
   }
   if (captain.archivedAt !== null) {
     return {
       state: "idle",
       count: 0,
+      attention: 0,
       label: gt("Archived"),
-      dot: tokens.icon,
-      badge: null,
+      color: tokens.cardMuted,
     } as const;
   }
   switch (row) {
@@ -69,14 +78,15 @@ export function useDuetProfileStatus(
       return {
         state,
         count,
+        attention,
         label: gt("Needs you", { $context: "Duet state" }),
-        dot: tokens.needsInput,
-        badge: "exclamationmark.circle",
+        color: tokens.needsInputText,
       } as const;
     case "working":
       return {
         state,
         count,
+        attention,
         label:
           count > 0
             ? gt(
@@ -84,63 +94,43 @@ export function useDuetProfileStatus(
                 { count },
               )
             : gt("Working", { $context: "Duet state" }),
-        dot: tokens.working,
-        badge: "ellipsis",
+        color: tokens.workingText,
       } as const;
     case "done":
       return {
         state,
         count,
+        attention,
         label: gt("Done", { $context: "Duet state" }),
-        dot: tokens.ready,
-        badge: "checkmark",
+        color: tokens.ready,
       } as const;
     case "failed":
       return {
         state,
         count,
+        attention,
         label: gt("Failed", { $context: "Duet state" }),
-        dot: tokens.failed,
-        badge: "xmark",
+        color: tokens.failed,
       } as const;
     case "quiet":
       return {
         state,
         count,
+        attention,
         label:
           captain.kind === "chorus" && machine
             ? gt("Ready · home on {machine}", { machine })
             : gt("Ready", { $context: "Duet state" }),
-        dot: tokens.icon,
-        badge: null,
+        color: tokens.cardMuted,
       } as const;
   }
-}
-
-export function DuetProfileStatusLine(props: {
-  readonly label: string;
-  readonly dot: string;
-  readonly size: number;
-}) {
-  const tokens = useDuetTokens();
-  return (
-    <View className="shrink flex-row items-center gap-[6px]">
-      <View className="size-[6px] shrink-0 rounded-full" style={{ backgroundColor: props.dot }} />
-      <Text
-        className="shrink"
-        numberOfLines={1}
-        style={{ fontSize: props.size, color: tokens.cardMuted }}
-      >
-        {props.label}
-      </Text>
-    </View>
-  );
 }
 
 export function DuetProfileRoundButton(props: {
   readonly icon: AppSymbolName;
   readonly label: string;
   readonly onPress: () => void;
+  readonly content?: ReactNode;
 }) {
   const tokens = useDuetTokens();
   return (
@@ -152,7 +142,7 @@ export function DuetProfileRoundButton(props: {
       className="size-[40px] items-center justify-center rounded-full"
       style={({ pressed }) => ({ backgroundColor: pressed ? tokens.cardHover : tokens.card })}
     >
-      <SymbolView name={props.icon} size={19} tintColor={tokens.foreground} />
+      {props.content ?? <SymbolView name={props.icon} size={19} tintColor={tokens.foreground} />}
     </Pressable>
   );
 }
