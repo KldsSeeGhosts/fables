@@ -684,7 +684,10 @@ export const makeDeviceTools = Effect.fn("evaluateMcpToolUse.makeDeviceTools")(f
   const config = ServerConfig.layerTest(environment.cwd, `${home}/.t3`);
   const files = FileSystem.layerNoop({
     makeDirectory: () => Effect.void,
+    makeTempFile: () => Effect.succeed(`${home}/.t3/tmp/owner`),
     writeFileString: () => Effect.void,
+    rename: () => Effect.void,
+    remove: () => Effect.void,
     chmod: () => Effect.void,
   });
   const devices = Layer.effect(

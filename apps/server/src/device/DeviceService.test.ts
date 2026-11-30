@@ -197,6 +197,7 @@ const fixture = Effect.fn("fixture")(function* (
     readonly onClose?: Effect.Effect<"ok" | "missing" | "reject" | "http_error" | "malformed">;
     readonly onPlatformAvailability?: Effect.Effect<void>;
     readonly launchers?: DeviceService.AgentDeviceLaunchers;
+    readonly onAgentReady?: Effect.Effect<void>;
   } = {},
 ) {
   const settings = yield* Ref.make(DEFAULT_SERVER_SETTINGS);
@@ -385,6 +386,7 @@ const fixture = Effect.fn("fixture")(function* (
     ensureAgentReady: (onPhase) =>
       Effect.gen(function* () {
         if (runtimeFailure) return yield* runtimeFailure;
+        if (options.onAgentReady) yield* options.onAgentReady;
         agentStarts.push("start");
         yield* onPhase("starting");
         return {
@@ -2229,6 +2231,67 @@ describe("agent session release on close", () => {
         expect(requests.some((url) => url.endsWith("/shutdown"))).toBe(false);
         yield* Fiber.interrupt(recovery);
       }),
+  );
+
+  it.effect("reconnects an SSH host for a saved claim without holding device_open", () =>
+    Effect.gen(function* () {
+      const owner = {
+        threadId: ThreadId.make("crashed owner"),
+        hostId: LOCAL_DEVICE_HOST_ID,
+        deviceId: DeviceId.make("emulator-5554"),
+        platform: "android" as const,
+        openedAt: "1970-01-01T00:00:00.000Z",
+      };
+      const name = yield* agentDeviceSession(owner.threadId, owner.hostId, owner.deviceId).pipe(
+        Effect.provide(NodeCrypto.layer),
+      );
+      const forgotten: string[] = [];
+      const connecting = yield* Deferred.make<void>();
+      const connected = yield* Deferred.make<void>();
+      let reconnecting = false;
+      const { service, connection, closedSessions } = yield* fixture(
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        {
+          onAgentReady: Effect.suspend(() =>
+            reconnecting
+              ? Deferred.succeed(connecting, undefined).pipe(
+                  Effect.andThen(Deferred.await(connected)),
+                )
+              : Effect.void,
+          ),
+          launchers: {
+            bind: ({ session }) => Effect.succeed(session),
+            prune: () => Effect.void,
+            saved: Effect.succeed([{ name, owner, launcher: name }]),
+            release: () => Effect.succeed(false),
+            forget: (forgottenName) =>
+              Effect.sync(() => {
+                forgotten.push(forgottenName);
+              }),
+          },
+        },
+      );
+      yield* service.configure({ enabled: true, agentAccessEnabled: true });
+      connection.kind = "ssh";
+      connection.online = false;
+      reconnecting = true;
+      const recovery = yield* service
+        .recoverSessions(() => Effect.succeed(true))
+        .pipe(Effect.forkScoped);
+      yield* Deferred.await(connecting);
+      connection.online = true;
+      yield* openClaim(service, ThreadId.make("other"));
+      yield* Deferred.succeed(connected, undefined);
+      yield* TestClock.adjust("30 seconds");
+      yield* Fiber.join(recovery);
+      expect(forgotten).toEqual([name]);
+      expect(closedSessions).toHaveLength(1);
+    }),
   );
 
   it.effect.each(["reject", "http_error", "malformed"] as const)(

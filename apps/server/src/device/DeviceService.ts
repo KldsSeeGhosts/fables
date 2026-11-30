@@ -1181,21 +1181,13 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
             return true;
         }
         if ((yield* release(launcher)) === false) {
-          // After a crash, SSH launchers may need a fresh tunnel to reach the original daemon.
           const host = hosts.get(owner.hostId);
           if (!host) return true;
-          let endSession = (yield* host.current)?.releaseAgentSession;
-          const settings = yield* readDeviceSettings;
-          if (
-            !endSession &&
-            settings.enabled &&
-            settings.agentAccessEnabled &&
-            (yield* host.summary).kind === "ssh"
-          ) {
-            yield* host.ensureAgentReady(() => Effect.void);
-            endSession = (yield* host.current)?.releaseAgentSession;
+          const endSession = (yield* host.current)?.releaseAgentSession;
+          if (!endSession) {
+            if ((yield* host.summary).kind === "ssh") reconnect.add(owner.hostId);
+            return true;
           }
-          if (!endSession) return true;
           yield* endSession(name, owner.deviceId);
         }
         yield* forget(name);
@@ -1217,12 +1209,27 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
         Effect.logWarning("Could not recover a device claim", { cause }).pipe(Effect.as(true)),
       ),
     );
+    // After a crash, SSH launchers may need a fresh tunnel to reach the original daemon. Connecting
+    // can take minutes, so it runs outside the locks that every device_open and device_close need.
+    const reconnect = new Set<DeviceHostId>();
     let pending = yield* launchers.saved;
     while (pending.length > 0) {
       const remaining = yield* Effect.forEach(pending, (saved) =>
         recover(saved).pipe(Effect.map((keep) => (keep ? [saved] : []))),
       );
       pending = remaining.flat();
+      const settings = yield* readDeviceSettings;
+      const hostIds = [...reconnect];
+      reconnect.clear();
+      if (settings.enabled && settings.agentAccessEnabled)
+        yield* Effect.forEach(
+          hostIds,
+          (hostId) =>
+            (hosts.get(hostId)?.ensureAgentReady(() => Effect.void) ?? Effect.void).pipe(
+              Effect.ignore,
+            ),
+          { discard: true },
+        );
       if (pending.length > 0) yield* Effect.sleep(DEVICE_LEASE_CHECK);
     }
   });
