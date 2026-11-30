@@ -184,7 +184,7 @@ export function CaptainsHomeSection(props: {
   if (rows.length === 0 && !duetNavigation) return overview;
   const shellInbox = captainInboxItems(
     environments,
-    rows.flatMap(({ own }) => own),
+    rows.flatMap(({ own, activityUnknown }) => (activityUnknown ? [] : own)),
   );
   const inbox = withCaptainAssignmentInboxItems(shellInbox, assignments);
   if (isDuet) {
@@ -199,13 +199,13 @@ export function CaptainsHomeSection(props: {
       byDuet.set(key, {
         oldest: entry.kind === "review" ? current?.oldest : entry,
         count: (current?.count ?? 0) + 1,
+        requests: (current?.requests ?? 0) + Number(entry.kind !== "review"),
       });
     }
-    const chorusKeys = new Set(
-      rows.flatMap(({ environment, captain }) =>
-        captain.kind === "chorus" ? [duetWaitingKey(environment.environmentId, captain.id)] : [],
-      ),
-    );
+    const chorusKey =
+      fleetRow?.fleetState === "ready" && fleetRow.captain.archivedAt === null
+        ? duetWaitingKey(fleetRow.environment.environmentId, fleetRow.captain.id)
+        : undefined;
     const roster = duetNavigation
       ? shortDuetRoster(rows, ROSTER_LIMIT, props.selectedThreadKey, ({ environment, captain }) =>
           byDuet.has(duetWaitingKey(environment.environmentId, captain.id)),
@@ -223,9 +223,13 @@ export function CaptainsHomeSection(props: {
             : {
                 navigation: {
                   byDuet,
-                  // Chorus has its own badge; the Duets label counts the Duets.
-                  total: [...byDuet].reduce(
-                    (count, [key, waiting]) => count + (chorusKeys.has(key) ? 0 : waiting.count),
+                  total: (queue?.entries ?? []).reduce(
+                    (count, entry) =>
+                      count +
+                      Number(
+                        entry.kind === "review" ||
+                          duetWaitingKey(entry.environmentId, entry.captainId) !== chorusKey,
+                      ),
                     0,
                   ),
                   partial: (assignments?.partial.size ?? 0) > 0,
