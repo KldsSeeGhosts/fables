@@ -2,7 +2,7 @@ import type {
   CaptainAssignmentCard,
   CaptainInboxItem,
 } from "@t3tools/client-runtime/state/captains";
-import { CaptainId, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { CaptainId, EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { duetNeedsYouQueue, shortDuetRoster } from "./duetNavigation";
@@ -14,6 +14,7 @@ const request = (title: string, kind: CaptainInboxItem["kind"], updatedAt: strin
     environmentId: home,
     captainId: CaptainId.make("duet"),
     threadRef: { environmentId: home, threadId: ThreadId.make(title) },
+    requestId: RuntimeRequestId.make(`${title}-request`),
     title,
     isChild: true,
     updatedAt,
@@ -46,10 +47,12 @@ describe("duetNeedsYouQueue", () => {
     expect(queue.total).toBe(4);
     expect(queue.entries[0]).toMatchObject({ kind: "review", cardKey: "newest result" });
     const requestEntry = queue.entries[2]!;
-    // A request opens its exact thread, not the Duet.
-    expect(requestEntry.kind === "approval" && requestEntry.threadRef.threadId).toBe(
-      "new approval",
-    );
+    // A request opens its exact thread and request, not the Duet.
+    expect(requestEntry).toMatchObject({
+      kind: "approval",
+      threadRef: { threadId: "new approval" },
+      requestId: "new approval-request",
+    });
   });
 });
 

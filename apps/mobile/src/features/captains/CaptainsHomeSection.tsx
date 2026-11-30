@@ -221,6 +221,7 @@ export function CaptainsHomeSection(props: {
               <DuetNeedsYouSection
                 entries={queue.entries}
                 total={queue.total}
+                partial={(assignments?.partial.size ?? 0) > 0}
                 duetName={duetName}
                 settled={environments.every(({ status }) => status === "ready")}
               />

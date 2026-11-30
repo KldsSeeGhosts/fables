@@ -20,11 +20,16 @@ import type { CaptainEnvironment } from "./useCaptainsDirectory";
 export function useOpenThreadFromSheet() {
   const navigation = useNavigation();
   const selectDetail = useSelectWorkspaceDetail();
-  return (environmentId: EnvironmentId, threadId: ThreadId) => {
+  /** `request` is a pending request the thread shows first. */
+  return (environmentId: EnvironmentId, threadId: ThreadId, request?: string | null) => {
     if (navigation.canGoBack()) navigation.goBack();
     selectDetail({
       name: "Thread",
-      params: { environmentId: String(environmentId), threadId: String(threadId) },
+      params: {
+        environmentId: String(environmentId),
+        threadId: String(threadId),
+        ...(request ? { request } : {}),
+      },
     });
   };
 }

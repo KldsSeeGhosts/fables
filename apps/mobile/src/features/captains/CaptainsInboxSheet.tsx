@@ -1,9 +1,13 @@
 import {
   captainInboxItems,
   captainResultsAwaitingReview,
+  laterCaptainResultsAwaitingReview,
   withCaptainAssignmentInboxItems,
+  type CaptainAssignmentIndex,
   type CaptainInboxItem,
 } from "@t3tools/client-runtime/state/captains";
+import type { Captain, CaptainAssignmentsPage, EnvironmentId } from "@t3tools/contracts";
+import { useState } from "react";
 import { useNavigation } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
 import { Pressable, ScrollView, View } from "react-native";
@@ -21,8 +25,11 @@ import { DuetCreature } from "./DuetCreature";
 import { useDuetShell } from "./useDuetShell";
 import { useDuetTokens } from "./useDuetTokens";
 import { CaptainEnvironmentNotices, useOpenThreadFromSheet } from "./captainSheetSupport";
-import { DuetNeedsYouSection } from "./DuetNeedsYouSection";
-import { duetNeedsYouQueue } from "./duetNavigation";
+import { Button } from "../../components/ui/Button";
+import { useEnvironmentQuery } from "../../state/query";
+import { serverEnvironment } from "../../state/server";
+import { DuetNeedsYouRow, DuetNeedsYouSection } from "./DuetNeedsYouSection";
+import { duetNeedsYouQueue, type DuetNeedsYouEntry } from "./duetNavigation";
 import { useDuetNavigation } from "./useDuetNavigation";
 import { useCaptainAssignments, useCaptainsDirectory } from "./useCaptainsDirectory";
 
@@ -49,6 +56,11 @@ function NeedsYouSheet() {
     assignments,
   );
   const queue = duetNeedsYouQueue(requests, captainResultsAwaitingReview(assignments), Infinity);
+  const partial = assignments?.partial ?? new Map();
+  const duetName = (entry: DuetNeedsYouEntry) =>
+    environments
+      .find(({ environmentId }) => environmentId === entry.environmentId)
+      ?.captains.find(({ id }) => id === entry.captainId)?.name;
   return (
     <View collapsable={false} className="flex-1 bg-sheet">
       <SheetHeader
@@ -69,14 +81,72 @@ function NeedsYouSheet() {
             settled={environments.every(({ status }) => status === "ready")}
             entries={queue.entries}
             total={queue.total}
-            duetName={(entry) =>
-              environments
-                .find(({ environmentId }) => environmentId === entry.environmentId)
-                ?.captains.find(({ id }) => id === entry.captainId)?.name
-            }
+            partial={partial.size > 0}
+            duetName={duetName}
           />
+          {[...partial].map(([environmentId, cursor]) => (
+            <LaterResultsAwaitingReview
+              key={environmentId}
+              environmentId={environmentId}
+              cursor={cursor}
+              live={assignments}
+              duetName={duetName}
+            />
+          ))}
         </ScrollView>
       </ScreenContent>
+    </View>
+  );
+}
+
+/**
+ * Results awaiting review that a server's live summary left out, read a page at a time from where
+ * it stopped. Nothing loads until the user asks.
+ */
+function LaterResultsAwaitingReview(props: {
+  readonly environmentId: EnvironmentId;
+  readonly cursor: NonNullable<CaptainAssignmentsPage["nextCursor"]>;
+  readonly live: CaptainAssignmentIndex | null;
+  readonly duetName: (entry: DuetNeedsYouEntry) => Captain["name"] | undefined;
+}) {
+  const gt = useGT();
+  const [cursor, setCursor] = useState<typeof props.cursor | null>(null);
+  const [loaded, setLoaded] = useState<ReadonlyArray<CaptainAssignmentsPage>>([]);
+  const query = useEnvironmentQuery(
+    cursor === null
+      ? null
+      : serverEnvironment.captainAssignmentsPage({
+          environmentId: props.environmentId,
+          input: { cursor },
+        }),
+  );
+  const current = cursor === null ? null : query.data;
+  const pages = current === null ? loaded : [...loaded, current];
+  const entries = duetNeedsYouQueue(
+    [],
+    laterCaptainResultsAwaitingReview(props.environmentId, pages, props.live),
+    Infinity,
+  ).entries;
+  const next = cursor === null ? props.cursor : (current?.nextCursor ?? null);
+  return (
+    <View className="pb-1">
+      {entries.map((entry) => (
+        <DuetNeedsYouRow key={entry.key} entry={entry} full duet={props.duetName(entry)} />
+      ))}
+      {next !== null ? (
+        <View className="flex-row px-4 pt-1">
+          <Button
+            size="compact"
+            tone="text"
+            loading={query.isPending}
+            label={gt("Show older results")}
+            onPress={() => {
+              setLoaded(pages);
+              setCursor(next);
+            }}
+          />
+        </View>
+      ) : null}
     </View>
   );
 }

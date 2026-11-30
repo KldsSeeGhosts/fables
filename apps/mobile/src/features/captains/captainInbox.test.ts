@@ -15,6 +15,7 @@ const item = (
   environmentId,
   captainId: CaptainId.make(captain),
   threadRef: { environmentId, threadId: ThreadId.make(title) },
+  requestId: null,
   title,
   isChild: false,
   updatedAt,
