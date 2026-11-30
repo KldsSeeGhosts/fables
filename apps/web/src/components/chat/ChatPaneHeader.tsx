@@ -59,7 +59,7 @@ export function chatPaneHeaderClassName({
   return cn(
     // Keep tab menus above the timeline. Ease the collapsed-sidebar inset with the sidebar so the
     // tab moves with its pane.
-    "relative z-10 bg-background md:pl-0 duet:border-b-0 duet:bg-background @container/duet-header has-[[data-duet-conversation-title]]:before:pointer-events-none has-[[data-duet-conversation-title]]:before:absolute has-[[data-duet-conversation-title]]:before:inset-x-0 has-[[data-duet-conversation-title]]:before:bottom-0 has-[[data-duet-conversation-title]]:before:h-px has-[[data-duet-conversation-title]]:before:bg-border/60",
+    "relative z-10 bg-background md:pl-0 duet:border-b-0 duet:bg-background @container/duet-header",
     COLLAPSED_SIDEBAR_INSET_EASE_CLASS,
     isElectron
       ? cn(

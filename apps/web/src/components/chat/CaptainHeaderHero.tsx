@@ -44,7 +44,6 @@ import { useLayoutStore } from "../../layout/layoutStore";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { duetTabHasNeighbor } from "./PanelLayoutControls";
 import { textDirection } from "~/textDirection";
-import { cn } from "~/lib/utils";
 
 import { CaptainAvatar, type CaptainAvatarState } from "../captains/CaptainAvatar";
 import { useCaptainAvatarLabels } from "../captains/captainAvatarLabels";
@@ -117,7 +116,6 @@ function avatarStateFor(archived: boolean, statusState: DuetOrbState): CaptainAv
 
 export function CaptainHeaderTitleMenu({
   captain,
-  compact = false,
   threadRef,
   layoutTabId,
   onOpenThread,
@@ -126,7 +124,6 @@ export function CaptainHeaderTitleMenu({
   onContextMenu,
 }: {
   captain: Captain;
-  compact?: boolean;
   threadRef: ScopedThreadRef;
   layoutTabId: string | null | undefined;
   onOpenThread: (threadId: ThreadId) => void;
@@ -191,11 +188,7 @@ export function CaptainHeaderTitleMenu({
 
   return (
     <div
-      data-duet-conversation-title={compact || undefined}
-      className={cn(
-        "flex min-w-0 items-center ps-3 [-webkit-app-region:no-drag]",
-        compact && "relative z-20",
-      )}
+      className="flex min-w-0 items-center ps-3 [-webkit-app-region:no-drag]"
       onContextMenu={onContextMenu}
     >
       {renaming ? (
@@ -206,7 +199,7 @@ export function CaptainHeaderTitleMenu({
           <CaptainAvatar
             avatar={current.avatar}
             kind={current.kind}
-            size={compact ? "orb" : "row"}
+            size="row"
             state={avatarState}
             activity={status.activity}
             celebrate={status.celebrating}
@@ -237,17 +230,14 @@ export function CaptainHeaderTitleMenu({
                 aria-label={gt("Duet menu for {name}", { name: current.name })}
                 onPointerDown={onPointerDown}
                 onAuxClick={onAuxClick}
-                className={cn(
-                  "flex max-w-64 min-w-0 items-center gap-1.5 rounded-md ps-2 pe-1.5 text-label text-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                  compact ? "h-9" : "h-7",
-                )}
+                className="flex h-7 max-w-64 min-w-0 items-center gap-1.5 rounded-md ps-2 pe-1.5 text-label text-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               />
             }
           >
             <CaptainAvatar
               avatar={current.avatar}
               kind={current.kind}
-              size={compact ? "orb" : "row"}
+              size="row"
               state={avatarState}
               activity={status.activity}
               celebrate={status.celebrating}
@@ -358,7 +348,6 @@ export function CaptainHeaderTitleMenu({
           </MenuPopup>
         </Menu>
       )}
-      {compact ? <CaptainHeaderLiveStatus status={status} /> : null}
       <CaptainProfileDialogs profile={profile} />
       {resetting ? (
         <CaptainResetDialog
@@ -386,7 +375,7 @@ function CaptainHeroLivePill({
       aria-hidden
       data-captain-hero-live={state}
       data-captain-hero-live-label={layer}
-      className="pointer-events-none absolute start-1/2 top-[calc(100%-10px)] flex h-7 w-max max-w-72 -translate-x-1/2 items-center justify-center overflow-hidden rounded-full border border-(--duet-panel-border,var(--border)) bg-(--duet-panel-fill,var(--background)) px-3 text-body whitespace-nowrap text-foreground shadow-(--duet-panel-shadow,var(--shadow-md)) rtl:translate-x-1/2 in-data-duet-conversation-title:start-3 in-data-duet-conversation-title:translate-x-0"
+      className="pointer-events-none absolute start-1/2 top-[calc(100%-10px)] flex h-7 w-max max-w-72 -translate-x-1/2 items-center justify-center overflow-hidden rounded-full border border-(--duet-panel-border,var(--border)) bg-(--duet-panel-fill,var(--background)) px-3 text-body whitespace-nowrap text-foreground shadow-(--duet-panel-shadow,var(--shadow-md)) rtl:translate-x-1/2"
     >
       <span className="max-w-64 truncate">{label}</span>
     </span>
