@@ -235,7 +235,7 @@ function DuetConversationHeader(props: {
       ? `${status.count}.circle${status.attention > 0 ? ".fill" : ""}`
       : "person.2";
   const solosTint = status.attention > 0 ? tokens.needsInputText : undefined;
-  const railButton = (icon: AppSymbolName, label: string, tintColor = tokens.foreground) => (
+  const railButton = (icon: AppSymbolName, label: string, tintColor: string | undefined) => (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
@@ -243,7 +243,7 @@ function DuetConversationHeader(props: {
       className="items-center justify-center"
       style={{ width: 44, height: 44 }}
     >
-      <SymbolView name={icon} size={20} tintColor={tintColor} />
+      <SymbolView name={icon} size={20} tintColor={tintColor ?? tokens.foreground} />
     </Pressable>
   );
   return (
@@ -293,7 +293,7 @@ function DuetConversationHeader(props: {
             )}
             {hasRightRail ? (
               <Toolbar.Custom axisBehavior="verticalPreferred">
-                {railButton("ellipsis", profileLabel)}
+                {railButton("ellipsis", profileLabel, tokens.foreground)}
               </Toolbar.Custom>
             ) : (
               <Toolbar.Button

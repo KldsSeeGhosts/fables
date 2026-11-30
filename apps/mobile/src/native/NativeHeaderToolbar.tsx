@@ -42,7 +42,12 @@ type NativeStackHeaderVisibilityPriority = Extract<
   NativeStackHeaderItem,
   { type: "button" }
 >["visibilityPriority"];
-type NativeToolbarItem = NativeStackHeaderItem | HeaderBarButtonSearchBarPlacementItem;
+export type WorkspaceNativeHeaderItem =
+  | Exclude<NativeStackHeaderItem, { type: "custom" }>
+  | (Extract<NativeStackHeaderItem, { type: "custom" }> & {
+      readonly axisBehavior?: NativeStackHeaderAxisBehavior;
+    });
+type NativeToolbarItem = WorkspaceNativeHeaderItem | HeaderBarButtonSearchBarPlacementItem;
 type NativeStackOptionsWithToolbar = NativeStackNavigationOptions & {
   unstable_headerToolbarItems?: () => NativeToolbarItem[];
 };
@@ -143,7 +148,7 @@ function convertToolbarChild(
       type: "custom",
       element: child.props.children,
       axisBehavior: child.props.axisBehavior as NativeStackHeaderAxisBehavior,
-    } satisfies NativeStackHeaderItem & { axisBehavior?: NativeStackHeaderAxisBehavior };
+    };
   }
   if (typeName === "NativeHeaderToolbarSearchBarSlot") {
     return { type: "searchBarPlacement" };

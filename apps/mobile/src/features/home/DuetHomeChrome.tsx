@@ -8,7 +8,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText as Text, AppTextInput } from "../../components/ui/AppText";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { Menu } from "../../components/ui/Menu";
-import { useControlTheme } from "../../components/ui/useControlTheme";
 import { usePaneRole } from "../../components/ui/Pane";
 import { useHardwareBack } from "../../lib/backHandler";
 import { useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
@@ -47,7 +46,6 @@ export function DuetHomeChrome(props: {
   const workspace = useWorkspaceTabControls();
   const selectTab = useSelectWorkspaceTab();
   const tabs = useEnabledNavigationTabs();
-  const selectedTint = useControlTheme().colors["--color-primary"];
   const { startNewTask, togglePrimarySidebar } = useAdaptiveWorkspaceLayout();
   const sidebar = usePaneRole() === "sidebar";
   const canCreateDuet = useCaptainCreateDestinations().length > 0;
@@ -215,7 +213,11 @@ export function DuetHomeChrome(props: {
               {tabs.map((tab) => (
                 <HomeRoundButton
                   key={tab}
-                  icon={NAVIGATION_TAB_ICONS[tab]}
+                  icon={
+                    tab === "threads"
+                      ? { ios: "text.bubble.fill", android: "chat_bubble" }
+                      : NAVIGATION_TAB_ICONS[tab]
+                  }
                   image={
                     Platform.OS === "ios"
                       ? tab === "pullRequests"
@@ -226,7 +228,6 @@ export function DuetHomeChrome(props: {
                       : undefined
                   }
                   label={m(WORKSPACE_TAB_LABELS[tab])}
-                  tintColor={tab === "threads" ? selectedTint : undefined}
                   selected={tab === "threads"}
                   onPress={() => selectTab(tab)}
                 />
@@ -274,21 +275,27 @@ function HomeRoundButton(props: {
   readonly icon: AppSymbolName;
   readonly image?: number | undefined;
   readonly label: string;
-  readonly tintColor?: string | undefined;
   readonly selected?: boolean;
   readonly onPress?: () => void;
 }) {
   const tokens = useDuetTokens();
-  const tintColor = props.tintColor ?? tokens.foreground;
   const content = props.image ? (
-    <Image source={props.image} style={{ width: 20, height: 20, tintColor }} />
+    <Image source={props.image} style={{ width: 20, height: 20, tintColor: tokens.foreground }} />
   ) : (
-    <SymbolView name={props.icon} size={20} tintColor={tintColor} />
+    <SymbolView name={props.icon} size={20} tintColor={tokens.foreground} />
   );
   const circle = (pressed: boolean) => (
     <View
       className="items-center justify-center rounded-full"
-      style={{ width: 38, height: 38, backgroundColor: pressed ? tokens.cardHover : tokens.card }}
+      style={{
+        width: 38,
+        height: 38,
+        backgroundColor: pressed
+          ? tokens.cardHover
+          : props.selected
+            ? tokens.cardActive
+            : tokens.card,
+      }}
     >
       {content}
     </View>
