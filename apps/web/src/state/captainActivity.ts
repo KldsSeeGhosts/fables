@@ -233,16 +233,43 @@ export function useCaptainShelfAttention(keys: string, waitingKeys = ""): number
   return useAtomValue(shelfAttentionAtom(`${keys}\u0001${waitingKeys}`));
 }
 
-const requestShellsAtom = Atom.map(captainShellsAtom, (shells) =>
-  shells.filter((shell) => shell.hasPendingApprovals || shell.hasPendingUserInput),
-).pipe(Atom.withEquality(sameActivityShells));
+const requestShellsAtom = Atom.map(environmentThreadShells.threadShellsAtom, (shells) =>
+  shells.filter(
+    (shell) =>
+      shell.deletedAt === null &&
+      isCaptainRelatedThread(shell) &&
+      (shell.hasPendingApprovals || shell.hasPendingUserInput),
+  ),
+).pipe(
+  Atom.withEquality<ReadonlyArray<EnvironmentThreadShell>>(
+    (a, b) =>
+      a.length === b.length &&
+      a.every((shell, index) => {
+        const other = b[index]!;
+        return (
+          shell.id === other.id &&
+          shell.environmentId === other.environmentId &&
+          shell.lineage.relationshipToParent === other.lineage.relationshipToParent &&
+          shell.lineage.parentThreadId === other.lineage.parentThreadId &&
+          shell.archivedAt === other.archivedAt &&
+          shell.title === other.title &&
+          shell.hasPendingApprovals === other.hasPendingApprovals &&
+          shell.hasPendingUserInput === other.hasPendingUserInput &&
+          shell.pendingRequestId === other.pendingRequestId &&
+          shell.updatedAt === other.updatedAt
+        );
+      }),
+  ),
+);
+
+const emptyRequestShellsAtom = Atom.make<ReadonlyArray<EnvironmentThreadShell>>([]);
 
 /** Requests waiting on the user across the given Captains, newest first. */
 export function useCaptainShelfRequestItems(
   environments: Parameters<typeof captainInboxItems>[0],
   assignments: CaptainAssignmentIndex | null,
 ): CaptainInboxItem[] {
-  const shells = useAtomValue(requestShellsAtom);
+  const shells = useAtomValue(environments.length > 0 ? requestShellsAtom : emptyRequestShellsAtom);
   const items = captainInboxItems(environments, shells).filter(
     ({ kind }) => kind !== "subagent-request",
   );

@@ -282,7 +282,8 @@ function DuetChannelRow({
   activity,
   fleetState,
   requestCount,
-  onOpenRequest,
+  oldestRequest,
+  onOpenThread,
   onMenu,
   onOpen,
   children,
@@ -302,7 +303,8 @@ function DuetChannelRow({
   /** Requests and results waiting on the user for this Duet. */
   requestCount: number;
   /** Opens the oldest request; the status label becomes its button. */
-  onOpenRequest?: (() => void) | undefined;
+  oldestRequest?: CaptainInboxItem | undefined;
+  onOpenThread: (threadRef: ScopedThreadRef, request?: string | null) => void;
   onMenu: (position: { x: number; y: number }, source: ContextMenuSource) => void;
   onOpen: () => void;
   children: ReactNode;
@@ -311,9 +313,13 @@ function DuetChannelRow({
   const { name } = captain;
   const projects = useProjects();
   const { backgroundTasks, childCount, leadTitle, lastActiveAt } = activity;
-  const waiting = !archived && attention > 0;
+  const requestKind =
+    !archived && (oldestRequest?.kind === "approval" || oldestRequest?.kind === "input")
+      ? oldestRequest.kind
+      : undefined;
+  const waiting = !archived && (attention > 0 || requestKind !== undefined);
   const busy = !archived && !waiting && working;
-  const statusKind = archived ? "quiet" : activity.status;
+  const statusKind = archived ? "quiet" : (requestKind ?? activity.status);
   const pill = statusKind === "quiet" ? null : SIDEBAR_STATUSES[statusKind];
   const rowKey = duetRowKey(environmentId, captain);
   const isChorus = captain.kind === "chorus";
@@ -332,6 +338,9 @@ function DuetChannelRow({
       project.environmentId === environmentId && captain.scopedProjectIds.includes(project.id),
   );
   const message = useMessages();
+  const requestStatus =
+    requestKind === undefined ? undefined : message(SIDEBAR_STATUSES[requestKind].label);
+  const rowStatus = offline || requestStatus === undefined ? status : requestStatus;
   const scope =
     fleetState !== undefined
       ? fleetChorusStateLabel(fleetState, message)
@@ -358,8 +367,8 @@ function DuetChannelRow({
     fleetState !== undefined && fleetState !== "ready"
       ? gt("{name}, {status}", { name, status: scope })
       : details.length === 0
-        ? gt("{name}, {status}", { name, status })
-        : gt("{name}, {status}, {detail}", { name, status, detail: details.join(", ") });
+        ? gt("{name}, {status}", { name, status: rowStatus })
+        : gt("{name}, {status}, {detail}", { name, status: rowStatus, detail: details.join(", ") });
   const trailing = busy ? (
     <SidebarStatusLabel
       environmentId={environmentId}
@@ -368,13 +377,13 @@ function DuetChannelRow({
       label={status}
       workingStartedAt={null}
     />
-  ) : statusKind !== "quiet" ? (
+  ) : statusKind !== "quiet" && (!offline || requestKind !== undefined) ? (
     <span data-duet-live={statusKind} className="flex">
       <SidebarStatusLabel
         environmentId={environmentId}
         compact
         kind={statusKind}
-        label={status}
+        label={requestStatus ?? status}
         workingStartedAt={null}
       />
     </span>
@@ -391,8 +400,7 @@ function DuetChannelRow({
     </span>
   ) : null;
   // The label is a sibling button over the row, so the row itself stays one button.
-  const requestButton =
-    onOpenRequest !== undefined && (statusKind === "approval" || statusKind === "input");
+  const requestButton = requestKind !== undefined && oldestRequest !== undefined;
 
   return (
     <li
@@ -471,7 +479,14 @@ function DuetChannelRow({
                   <span className="min-w-0 flex-1 truncate">{scope}</span>
                 </>
               ) : (
-                <DuetScopeIcons scoped={scoped} total={captain.scopedProjectIds.length} />
+                <>
+                  <DuetScopeIcons scoped={scoped} total={captain.scopedProjectIds.length} />
+                  {offline && requestButton ? (
+                    <span data-duet-offline="" className="shrink-0 text-placeholder">
+                      {status}
+                    </span>
+                  ) : null}
+                </>
               )}
             </span>
           </span>
@@ -579,23 +594,22 @@ function DuetChannelRow({
         </ThreadHoverCardPopup>
       </Tooltip>
       {requestButton ? (
-        <button
-          type="button"
-          data-duet-open-request={statusKind}
-          aria-label={gt("Open the oldest request for {name}", { name })}
-          onClick={onOpenRequest}
-          className="absolute end-2 top-1.5 flex h-[18px] cursor-pointer items-center rounded-row outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        <DuetRequestButton
+          item={oldestRequest}
+          captain={captain}
+          onOpen={onOpenThread}
+          className="absolute end-2 top-1.5 flex h-[18px] items-center rounded-row hover:underline"
         >
-          <span data-duet-live={statusKind} className="flex">
+          <span data-duet-live={requestKind} className="flex">
             <SidebarStatusLabel
               environmentId={environmentId}
               compact
-              kind={statusKind}
-              label={status}
+              kind={requestKind}
+              label={requestStatus ?? status}
               workingStartedAt={null}
             />
           </span>
-        </button>
+        </DuetRequestButton>
       ) : null}
       {children}
     </li>
@@ -643,7 +657,6 @@ function CaptainShelfRow({
   const message = useMessages();
   const isDuet = useDuetShell();
   const threadRef = scopeThreadRef(environmentId, captain.primaryThreadId);
-  const onOpenRequest = useOpenRequest(oldestRequest, environmentId, captain, onOpen);
   const openView = (tab: CaptainDrawerTab) => {
     appAtomRegistry.set(captainBriefTabAtom(threadRef), "brief");
     openCaptainTasks(threadRef, tab);
@@ -825,7 +838,8 @@ function CaptainShelfRow({
         activity={activity}
         fleetState={fleetState}
         requestCount={requestCount}
-        onOpenRequest={onOpenRequest}
+        oldestRequest={oldestRequest}
+        onOpenThread={onOpen}
         onMenu={fleetState === undefined ? openDuetMenu : () => {}}
         onOpen={() => onOpen(threadRef)}
       >
@@ -952,6 +966,8 @@ type ChorusMedallionProps = {
   activity: CaptainShelfActivity;
   activityUnknown: boolean;
   requestCount: number;
+  oldestRequest: CaptainInboxItem | undefined;
+  onOpenThread: (threadRef: ScopedThreadRef, request?: string | null) => void;
   selected: boolean;
   onOpen: () => void;
 };
@@ -966,17 +982,24 @@ function ChorusMedallion({
   activity,
   activityUnknown,
   requestCount,
+  oldestRequest,
+  onOpenThread,
   selected,
   onOpen,
 }: ChorusMedallionProps) {
   const gt = useGT();
   const message = useMessages();
   const ready = fleetState === undefined || fleetState === "ready";
-  const kind = ready ? activity.status : "quiet";
+  const requestKind = oldestRequest?.kind;
+  const kind = ready
+    ? requestKind === "approval" || requestKind === "input"
+      ? requestKind
+      : activity.status
+    : "quiet";
   const waiting = kind === "approval" || kind === "input";
   const status = !ready
     ? fleetChorusStateLabel(fleetState, message)
-    : activityUnknown
+    : activityUnknown && !waiting
       ? gt("Activity unknown")
       : kind === "working"
         ? gt("Working", { $context: "Duet status" })
@@ -1019,44 +1042,60 @@ function ChorusMedallion({
   ) : null;
   return (
     <div data-sidebar-row="shelf:chorus" className="flex justify-center pt-1 pb-2">
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <button
-              type="button"
-              data-chorus-medallion=""
-              aria-current={selected ? "page" : undefined}
-              aria-label={gt("{name}, {status}", { name: captain.name, status })}
-              aria-disabled={ready ? undefined : true}
-              onClick={onOpen}
-              className="flex min-w-20 cursor-pointer flex-col items-center gap-1 rounded-lg px-3 pt-2 pb-1.5 outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-[current=page]:bg-(--duet-row-active)"
-            />
-          }
-        >
-          <span className="relative flex">
-            <CaptainAvatar
-              avatar={captain.avatar}
-              size="hero"
-              state={
-                !ready ? "offline" : waiting ? "waiting" : kind === "working" ? "working" : "idle"
-              }
-            />
-            {badge}
+      <div className="relative">
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <button
+                type="button"
+                data-chorus-medallion=""
+                aria-current={selected ? "page" : undefined}
+                aria-label={gt("{name}, {status}", { name: captain.name, status })}
+                aria-disabled={ready ? undefined : true}
+                onClick={onOpen}
+                className="flex min-w-20 cursor-pointer flex-col items-center gap-1 rounded-lg px-3 pt-2 pb-1.5 outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-[current=page]:bg-(--duet-row-active)"
+              />
+            }
+          >
+            <span className="relative flex">
+              <CaptainAvatar
+                avatar={captain.avatar}
+                size="hero"
+                state={
+                  !ready ? "offline" : waiting ? "waiting" : kind === "working" ? "working" : "idle"
+                }
+              />
+              {oldestRequest === undefined ? badge : null}
+            </span>
+            <span className="max-w-32 truncate text-label text-foreground">{captain.name}</span>
+          </TooltipTrigger>
+          <ThreadHoverCardPopup side="right" align="start" sideOffset={8} className="w-56">
+            <ThreadHoverCard title={captain.name}>
+              <div className="flex min-w-0 items-center gap-2 text-foreground/75">
+                {StatusIcon ? <StatusIcon aria-hidden className="size-3 shrink-0" /> : null}
+                <span className="min-w-0 truncate">{status}</span>
+              </div>
+              {activity.leadTitle && activity.leadTitle !== captain.name ? (
+                <div className="min-w-0 truncate">{activity.leadTitle}</div>
+              ) : null}
+            </ThreadHoverCard>
+          </ThreadHoverCardPopup>
+        </Tooltip>
+        {oldestRequest !== undefined ? (
+          <span className="pointer-events-none absolute inset-x-0 top-2 flex justify-center">
+            <span className="relative size-11">
+              <DuetRequestButton
+                item={oldestRequest}
+                captain={captain}
+                onOpen={onOpenThread}
+                className="pointer-events-auto absolute -end-1 -bottom-1 size-4 rounded-full [&>span]:inset-0"
+              >
+                {badge}
+              </DuetRequestButton>
+            </span>
           </span>
-          <span className="max-w-32 truncate text-label text-foreground">{captain.name}</span>
-        </TooltipTrigger>
-        <ThreadHoverCardPopup side="right" align="start" sideOffset={8} className="w-56">
-          <ThreadHoverCard title={captain.name}>
-            <div className="flex min-w-0 items-center gap-2 text-foreground/75">
-              {StatusIcon ? <StatusIcon aria-hidden className="size-3 shrink-0" /> : null}
-              <span className="min-w-0 truncate">{status}</span>
-            </div>
-            {activity.leadTitle && activity.leadTitle !== captain.name ? (
-              <div className="min-w-0 truncate">{activity.leadTitle}</div>
-            ) : null}
-          </ThreadHoverCard>
-        </ThreadHoverCardPopup>
-      </Tooltip>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -1072,30 +1111,50 @@ function LiveChorusMedallion({
 }
 
 /** Opens a Duet's oldest request, in place or through its host's link for a remote worker. */
-function useOpenRequest(
-  item: CaptainInboxItem | undefined,
-  environmentId: EnvironmentId,
-  captain: Captain,
-  onOpen: (threadRef: ScopedThreadRef, request?: string | null) => void,
-): (() => void) | undefined {
-  const remote = item !== undefined && item.environmentId !== item.threadRef.environmentId;
+function DuetRequestButton({
+  item,
+  captain,
+  onOpen,
+  className,
+  children,
+}: {
+  item: CaptainInboxItem;
+  captain: Captain;
+  onOpen: (threadRef: ScopedThreadRef, request?: string | null) => void;
+  className: string;
+  children: ReactNode;
+}) {
+  const gt = useGT();
+  const remote = item.environmentId !== item.threadRef.environmentId;
   const linked = useLinkedThreadOpener(
-    scopeThreadRef(item?.environmentId ?? environmentId, captain.primaryThreadId),
+    scopeThreadRef(item.environmentId, captain.primaryThreadId),
     remote ? { ...item.threadRef, label: item.title } : undefined,
-    item?.title ?? null,
+    item.title,
   );
-  if (item === undefined) return undefined;
-  return () => {
-    if (linked?.mode === "linked") linked.open("main");
-    else onOpen(item.threadRef, item.requestId);
-  };
+  return (
+    <button
+      type="button"
+      data-duet-open-request={item.kind}
+      aria-label={gt("Open the oldest request for {name}", { name: captain.name })}
+      onClick={() => {
+        if (linked?.mode === "linked") linked.open("main");
+        else onOpen(item.threadRef, item.requestId);
+      }}
+      className={cn(
+        "cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+        className,
+      )}
+    >
+      {children}
+    </button>
+  );
 }
 
 /** A static reminder at the list's foot while a waiting Duet is scrolled out of view. */
 function DuetHiddenWaitingPill({ count, onReveal }: { count: number; onReveal: () => void }) {
   const gt = useGT();
   return (
-    <div className="pointer-events-none sticky bottom-0 z-10 h-0">
+    <div className="pointer-events-none sticky bottom-0 z-10 h-8">
       <div className="absolute inset-x-0 bottom-2 flex justify-center">
         <button
           type="button"
@@ -1242,8 +1301,21 @@ export function CaptainShelfList({
     const entry = waitingByRow.get(key);
     return entry === undefined ? 0 : entry.requests.length + entry.reviews;
   };
-  const fleetWaiting = orderedDuetEntries.reduce(
-    (count, { key, archived }) => count + (archived ? 0 : waitingCount(key)),
+  const chorusRow = navigation
+    ? orderedRows.find((row) => row.captain.kind === "chorus" && row.captain.archivedAt === null)
+    : undefined;
+  const chorusKey =
+    chorusRow === undefined ? undefined : duetRowKey(chorusRow.environmentId, chorusRow.captain);
+  const chorusRequest =
+    chorusKey !== undefined &&
+    (chorusRow?.fleetState === undefined || chorusRow.fleetState === "ready")
+      ? waitingByRow.get(chorusKey)?.requests.at(-1)
+      : undefined;
+  const fleetWaiting = [...waitingByRow].reduce(
+    (count, [key, entry]) =>
+      count +
+      entry.reviews +
+      (key === chorusKey && chorusRequest !== undefined ? 0 : entry.requests.length),
     0,
   );
   const fleetPartial = (navigation?.assignments?.partial.size ?? 0) > 0;
@@ -1401,9 +1473,6 @@ export function CaptainShelfList({
       />
     );
   };
-  const chorusRow = navigation
-    ? orderedRows.find((row) => row.captain.kind === "chorus" && row.captain.archivedAt === null)
-    : undefined;
   const listedRows =
     chorusRow === undefined ? orderedRows : orderedRows.filter((row) => row !== chorusRow);
   const rowsList =
@@ -1416,7 +1485,9 @@ export function CaptainShelfList({
       captain: chorusRow.captain,
       environmentId: chorusRow.environmentId,
       fleetState: chorusRow.fleetState,
-      requestCount: waitingCount(key),
+      requestCount: waitingByRow.get(key)?.requests.length ?? 0,
+      oldestRequest: chorusRequest,
+      onOpenThread: onOpen,
       selected:
         activeThread?.environmentId === chorusRow.environmentId &&
         activeThread.threadId === chorusRow.captain.primaryThreadId,
@@ -1488,6 +1559,8 @@ export function CaptainShelfList({
       )}
       {hiddenWaitingCount > 0 ? (
         <DuetHiddenWaitingPill count={hiddenWaitingCount} onReveal={revealHiddenWaiting} />
+      ) : waitingRowKeys !== "" ? (
+        <div aria-hidden className="h-8" />
       ) : null}
     </li>
   );
@@ -1579,11 +1652,11 @@ export const CaptainsShelf = memo(function CaptainsShelf({
           ...(chorusKey === null ? {} : { activityKey: chorusKey }),
         };
   const rows = fleetRow === null ? storedRows : [fleetRow, ...storedRows];
-  const openFleet = () => {
+  const openFleet = (request?: string | null) => {
     const home = fleet?.status.home;
     if (fleet === null || home?.threadId == null || fleet.status.state !== "ready") return;
     if (fleet.viaEnvironmentId === home.environmentId) {
-      onOpen(scopeThreadRef(home.environmentId, home.threadId));
+      onOpen(scopeThreadRef(home.environmentId, home.threadId), request);
       return;
     }
     void navigate({
@@ -1608,7 +1681,7 @@ export const CaptainsShelf = memo(function CaptainsShelf({
             threadRef.threadId === fleetRow.captain.primaryThreadId &&
             threadRef.environmentId === fleetRow.environmentId
           ) {
-            openFleet();
+            openFleet(request);
             return;
           }
           onOpen(threadRef, request);

@@ -962,13 +962,14 @@ it("leads with the Chorus medallion, and counts what waits on the Duets in their
     request(alpha, "newer", "2026-11-24T09:59:00.000Z"),
     request(chorus, "chorus", "2026-11-24T09:58:00.000Z", "input"),
     request(alpha, "older", "2026-11-24T09:30:00.000Z"),
+    request(captainNamed("unlisted", "Unlisted"), "unlisted", "2026-11-24T09:20:00.000Z"),
   ]);
   const { screen, onOpen, onOpenOverview } = await renderNavigation({
     assignments: null,
     reviews: [review(captain)],
   });
   await using _ = screen;
-  const medallion = screen.getByRole("button", { name: "Chorus, Ready" });
+  const medallion = screen.getByRole("button", { name: "Chorus, Input" });
   await expect.element(medallion).toBeVisible();
   expect(
     medallion.element().querySelector("[data-captain-avatar]")?.hasAttribute("data-captain-disc"),
@@ -985,9 +986,8 @@ it("leads with the Chorus medallion, and counts what waits on the Duets in their
   expect(screen.container.querySelector('[data-sidebar-row="shelf:needs-you"]')).toBeNull();
   expect(screen.container.textContent).not.toContain("machines online");
 
-  // Chorus is left out of the Duets total: Alpha's two requests and Maria's review.
   const link = screen.container.querySelector<HTMLElement>("[data-captains-overview-link]")!;
-  expect(link.textContent).toBe("Duets3");
+  expect(link.textContent).toBe("Duets4");
   await userEvent.click(link);
   expect(onOpenOverview).toHaveBeenCalledOnce();
 
@@ -995,12 +995,19 @@ it("leads with the Chorus medallion, and counts what waits on the Duets in their
   expect(cards[0]?.querySelector("[data-duet-request-count]")?.textContent).toBe("2");
   expect(cards[1]?.querySelector("[data-duet-request-count]")).toBeNull();
 
-  await userEvent.click(screen.getByRole("button", { name: "Open the oldest request for Alpha" }));
+  await userEvent.click(screen.getByRole("button", { name: "Open the oldest request for Chorus" }));
+  expect(onOpen).toHaveBeenCalledWith(
+    { environmentId, threadId: ThreadId.make("thread:chorus") },
+    RuntimeRequestId.make("request:chorus"),
+  );
+  const alphaRequest = screen.getByRole("button", { name: "Open the oldest request for Alpha" });
+  await expect.element(alphaRequest).toHaveTextContent("Approval");
+  await userEvent.click(alphaRequest);
   expect(onOpen).toHaveBeenCalledWith(
     { environmentId, threadId: ThreadId.make("thread:older") },
     RuntimeRequestId.make("request:older"),
   );
-  await userEvent.click(screen.getByRole("button", { name: /^Alpha, Input/ }));
+  await userEvent.click(screen.getByRole("button", { name: /^Alpha, Approval/ }));
   expect(onOpen).toHaveBeenLastCalledWith({ environmentId, threadId: alpha.primaryThreadId });
   vi.mocked(useCaptainShelfRequestItems).mockReset();
 });
@@ -1087,8 +1094,8 @@ it("pins a needs-you pill while a waiting Duet is scrolled out of view", async (
       <ul>
         <CaptainShelfList
           rows={[
-            ...quiet,
             { environmentId, captain: alpha, attention: 0, working: false, remoteAttention: 1 },
+            ...quiet,
           ]}
           activeThread={null}
           onOpen={() => {}}
@@ -1097,8 +1104,14 @@ it("pins a needs-you pill while a waiting Duet is scrolled out of view", async (
       </ul>
     </div>,
   );
+  const scroller = screen.getByTestId("scroller").element();
+  scroller.scrollTop = scroller.scrollHeight;
   const pill = screen.getByRole("button", { name: "1 needs you" });
   await expect.element(pill).toBeVisible();
+  const lastRow = screen.getByRole("button", { name: /^Quiet 7,/ }).element();
+  expect(pill.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(
+    lastRow.getBoundingClientRect().bottom,
+  );
   await userEvent.click(pill);
   await vi.waitFor(() =>
     expect(screen.container.querySelector("[data-duet-hidden-waiting]")).toBeNull(),
