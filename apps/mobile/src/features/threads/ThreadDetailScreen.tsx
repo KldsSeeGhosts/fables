@@ -23,6 +23,7 @@ import { useChildThreadInputs, useThreadReportedModelSelection } from "../../sta
 import { UsageLimitRecoveryCard } from "./UsageLimitRecoveryCard";
 import { CaptainHandoffRecoveryCard } from "../captains/CaptainHandoffRecoveryCard";
 import { useCaptainOfThread } from "../captains/useCaptainsDirectory";
+import { DUET_CONVERSATION_HERO_HEIGHT, DuetConversationHero } from "./DuetConversationHero";
 import { useFocusEffect, useIsFocused, useNavigation } from "@react-navigation/native";
 import { useAppActive } from "../../lib/appState";
 import {
@@ -314,7 +315,7 @@ export interface ThreadDetailScreenProps {
   readonly layoutVariant?: LayoutVariant;
   readonly usesAutomaticContentInsets?: boolean;
   readonly scrollUnderHeader?: boolean;
-  readonly topOverlayInset?: number;
+  readonly showDuetHero?: boolean;
   readonly onHeaderMaterialVisibilityChange?: (visible: boolean) => void;
   readonly onOpenConnectionEditor: () => void;
   readonly onChangeDraftMessage: (value: string) => void;
@@ -572,9 +573,10 @@ function ThreadDetailBody(
   const windowHeight = useWindowDimensions().height;
   const navigationHeaderHeight = useBarOverlap();
   const expandedHeaderOverlap = useExpandedBarOverlap(navigationHeaderHeight);
+  const heroCaptain = props.showDuetHero ? duet : null;
+  const topOverlayInset = heroCaptain === null ? 0 : DUET_CONVERSATION_HERO_HEIGHT;
   const promptTopInset =
-    (props.scrollUnderHeader ? expandedHeaderOverlap : navigationHeaderHeight) +
-    (props.topOverlayInset ?? 0);
+    (props.scrollUnderHeader ? expandedHeaderOverlap : navigationHeaderHeight) + topOverlayInset;
   const [screenMetrics, setScreenMetrics] = useState<NativeLayoutMetrics | null>(null);
   const columnMetrics = useNativeColumnLayoutMetrics();
   const nativeMetrics = usesNativeWorkspaceColumns ? columnMetrics : screenMetrics;
@@ -1702,7 +1704,7 @@ function ThreadDetailBody(
                       : estimatedOverlayHeight +
                         (showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : FEED_END_GAP)
                   }
-                  topOverlayInset={props.topOverlayInset}
+                  topOverlayInset={topOverlayInset}
                   contentMaxWidth={contentMaxWidth}
                   historyControls={props.historyControls}
                   contentSideInsets={deriveContentSideInsets(nativeMetrics)}
@@ -1725,7 +1727,7 @@ function ThreadDetailBody(
         <View className="flex-1" />
       )}
 
-      {props.scrollUnderHeader && (props.topOverlayInset ?? 0) > 0 ? (
+      {props.scrollUnderHeader && heroCaptain !== null ? (
         // UIKit removes its material when the bar minimizes. Keep the area above the orb's fade covered.
         <View
           pointerEvents="none"
@@ -1735,6 +1737,13 @@ function ThreadDetailBody(
           }}
         />
       ) : null}
+      {heroCaptain === null ? null : (
+        <DuetConversationHero
+          captain={heroCaptain}
+          environmentId={props.environmentId}
+          top={navigationHeaderHeight}
+        />
+      )}
 
       {showContent ? (
         <ThreadBrowserFloat
