@@ -49,6 +49,7 @@ import {
   createEnvironmentRpcSubscriptionAtomFamily,
   createEnvironmentSubscriptionAtomFamily,
   createRuntimeCommand,
+  environmentConnectionAtom,
 } from "./runtime.ts";
 import * as EnvironmentRegistry from "../connection/registry.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
@@ -1506,9 +1507,12 @@ export function createServerEnvironmentAtoms<R, E>(
     label: "environment-data:server:captains:delegated-tasks-page",
     tag: WS_METHODS.captainsDelegatedTasksPage,
   });
-  const captainAssignmentsLive = createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+  const captainAssignmentsLive = createEnvironmentSubscriptionAtomFamily(runtime, {
     label: "environment-data:server:captains:assignments",
-    tag: WS_METHODS.captainsSubscribeAssignments,
+    subscribe: (input: EnvironmentRpcInput<typeof WS_METHODS.captainsSubscribeAssignments>) =>
+      subscribeDynamicWithSession(WS_METHODS.captainsSubscribeAssignments, () =>
+        Effect.succeed(input),
+      ),
   });
   const captainAssignmentsPage = createEnvironmentRpcQueryAtomFamily(runtime, {
     label: "environment-data:server:captains:assignments-page",
@@ -1523,17 +1527,27 @@ export function createServerEnvironmentAtoms<R, E>(
       environmentId,
       captains: captainsLive({ environmentId, input: {} }),
       atom: captainAssignmentsLive({ environmentId, input: {} }),
+      connection: environmentConnectionAtom(runtime, environmentId),
     }));
     // Servers before assignment tracking reject the subscription, so read their snapshot first.
     return Atom.make((get) =>
-      sources.map(({ environmentId, captains, atom }) => {
+      sources.map(({ environmentId, captains, atom, connection }) => {
         const snapshot = AsyncResult.getOrElse(get(captains), () => null);
+        if (snapshot?.assignmentTracking !== true) {
+          return { environmentId, page: null, connected: false };
+        }
+        const result = get(atom);
+        const page = AsyncResult.getOrElse(result, () => null);
+        const current = AsyncResult.getOrElse(get(connection), () => null);
         return {
           environmentId,
-          page:
-            snapshot?.assignmentTracking === true
-              ? AsyncResult.getOrElse(get(atom), () => null)
-              : null,
+          page: page?.[1] ?? null,
+          connected:
+            page !== null &&
+            AsyncResult.isSuccess(result) &&
+            !result.waiting &&
+            current?.[0].phase === "connected" &&
+            Option.getOrNull(current[1]) === page[0],
         };
       }),
     ).pipe(

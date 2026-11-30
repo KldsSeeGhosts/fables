@@ -86,15 +86,7 @@ export function useCaptainAssignments(): CaptainAssignmentIndex | null {
       JSON.stringify(supporting.map(({ environmentId }) => environmentId)),
     ),
   );
-  return selectCaptainAssignments(
-    live.map(({ environmentId, page }) => ({
-      environmentId,
-      page,
-      connected:
-        supporting.find((environment) => environment.environmentId === environmentId)?.connection
-          .phase === "connected",
-    })),
-  );
+  return selectCaptainAssignments(live);
 }
 
 /** The one fleet Chorus projection, chosen from connected servers that understand it. */
