@@ -2209,7 +2209,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
                 : row.kind === "message" && row.message.role === "user"
                   ? row.continuesPromptStack
                     ? "pb-2"
-                    : "pb-3"
+                    : "pb-3 in-data-duet-conversation:pb-1"
                   : (row.kind === "message" &&
                         row.message.role === "assistant" &&
                         !row.showAssistantMeta) ||
@@ -2220,8 +2220,8 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
                       row.kind === "html-render" ||
                       row.kind === "sent-message" ||
                       row.kind === "mcp-app"
-                    ? "pb-2"
-                    : "pb-4",
+                    ? "pb-2 in-data-duet-conversation:pb-1"
+                    : "pb-4 in-data-duet-conversation:pb-2",
         (row.kind === "message" && row.message.role === "assistant") ||
           row.kind === "assistant-meta"
           ? "group/assistant"
@@ -2302,7 +2302,7 @@ function DuetTimestampDivider({ createdAt }: { createdAt: string }) {
   return (
     <div
       data-duet-timestamp-divider
-      className="my-6 text-center text-xs leading-none text-(--duet-meta)"
+      className="my-6 text-center text-xs leading-none text-(--duet-meta,var(--muted-foreground)) in-data-duet-conversation:my-3"
     >
       {formatDuetTimestampDivider(
         createdAt,

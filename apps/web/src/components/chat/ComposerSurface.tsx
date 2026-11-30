@@ -42,7 +42,7 @@ function Main({ className, duet = false, ...props }: ComponentProps<"div"> & { d
       data-chat-composer-main-surface="true"
       className={cn(
         "group relative z-10 rounded-[inherit]",
-        duet ? "border border-border bg-popover focus-within:border-ring/60" : "surface-composer",
+        duet ? "border border-border/70 bg-muted focus-within:border-ring/55" : "surface-composer",
         className,
       )}
       {...props}
@@ -59,6 +59,7 @@ function ContextStrip({ className, ...props }: ComponentProps<"div">) {
       // the left, so the first chip's icon (after its 1px border and 8px padding) sits on the text line.
       className={cn(
         "group/composer-context relative flex h-7.5 min-w-0 items-center gap-1 ps-1.25 pe-2 py-1 text-meta text-muted-foreground",
+        "in-data-duet-conversation:@max-lg/composer-surface:h-auto in-data-duet-conversation:@max-lg/composer-surface:flex-wrap in-data-duet-conversation:@max-lg/composer-surface:gap-y-0",
         className,
       )}
       {...props}

@@ -4059,7 +4059,10 @@ export function ChatComposer(props: ChatComposerProps) {
         if (isInsideRestingComposerControlScope(event.target)) return;
         composerMentionDragHandlers.onDrop(event);
       }}
-      className="mx-auto w-full min-w-0 max-w-(--chat-content-max-width) rounded-[inherit]"
+      className={cn(
+        "mx-auto w-full min-w-0 rounded-[inherit]",
+        !duetDesktop && "max-w-(--chat-content-max-width)",
+      )}
       data-chat-composer-form="true"
       {...threadContextDropTargetProps()}
     >
@@ -4111,7 +4114,8 @@ export function ChatComposer(props: ChatComposerProps) {
             data-chat-composer-surface="true"
             data-chat-composer-mobile-collapsed={isComposerCollapsedMobile ? "true" : "false"}
             className={cn(
-              "relative rounded-[inherit] transition-[background-color] duration-200",
+              "relative rounded-[inherit]",
+              !duetDesktop && "transition-[background-color] duration-200",
               "in-data-[thread-context-over]:bg-info/10 in-data-[thread-context-over]:ring-1 in-data-[thread-context-over]:ring-inset in-data-[thread-context-over]:ring-ring",
               projectSelectionRequired ? "opacity-75" : null,
               composerProviderState.composerSurfaceClassName,
@@ -4219,13 +4223,13 @@ export function ChatComposer(props: ChatComposerProps) {
             ) : null}
 
             <div
-              ref={attachComposerBody}
+              ref={duetDesktop ? setComposerMenuAnchor : attachComposerBody}
               data-chat-composer-body="true"
               data-composer-duet={duetDesktop ? "desktop" : duetLayout ? "" : undefined}
               className={cn(
                 "composer-prompt-body relative grid items-center",
                 duetDesktop
-                  ? "min-h-11 grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2 p-1.5"
+                  ? "min-h-11 grid-cols-[auto_minmax(0,1fr)_auto] gap-x-1.5 p-1.5"
                   : cn(
                       "min-h-12 py-2 pe-2",
                       duetLayout
@@ -4287,7 +4291,12 @@ export function ChatComposer(props: ChatComposerProps) {
                 />
               </DeferredComposerCommandMenuLayer>
 
-              <div className="mb-1.5 w-full [grid-area:attachments] empty:hidden">
+              <div
+                className={cn(
+                  "mb-1.5 w-full [grid-area:attachments] empty:hidden",
+                  duetDesktop && "px-2 pt-1",
+                )}
+              >
                 {!isComposerCollapsedMobile &&
                   activeEditingQueuedAttachments !== null &&
                   activeEditingQueuedAttachments.length > 0 && (
@@ -4302,7 +4311,8 @@ export function ChatComposer(props: ChatComposerProps) {
 
               <div
                 className={cn(
-                  "relative min-w-0 py-1.5 [grid-area:prompt] transition-opacity duration-150",
+                  "relative min-w-0 py-1.5 [grid-area:prompt]",
+                  duetDesktop ? "px-1" : "transition-opacity duration-150",
                   composerSendHeld && "opacity-65",
                 )}
               >
@@ -4395,7 +4405,9 @@ export function ChatComposer(props: ChatComposerProps) {
                         </button>
                       ) : undefined
                     }
-                    placeholderClassName={offeredPromptSuggestion === null ? "truncate" : ""}
+                    placeholderClassName={
+                      duetDesktop || offeredPromptSuggestion === null ? "truncate" : ""
+                    }
                     narrowPlaceholder={
                       !isComposerApprovalState &&
                       !activePendingProgress &&
@@ -4420,7 +4432,10 @@ export function ChatComposer(props: ChatComposerProps) {
               {duetLayout && composerAttachButton ? (
                 <div
                   data-chat-composer-actions="left"
-                  className="z-1 flex self-start [grid-area:lead] in-data-composer-multiline:self-end"
+                  className={cn(
+                    "z-1 flex [grid-area:lead]",
+                    duetDesktop ? "self-end" : "self-start in-data-composer-multiline:self-end",
+                  )}
                 >
                   {composerAttachButton}
                 </div>

@@ -92,10 +92,13 @@ export function TimelineSystemDivider(props: {
       ) : null}
     </>
   );
-  const rule = cn("h-px flex-1", danger ? "bg-destructive/30" : "bg-border");
+  const rule = cn(
+    "h-px flex-1 in-data-duet-conversation:max-w-8",
+    danger ? "bg-destructive/30" : "bg-border",
+  );
 
   return (
-    <div className="flex min-w-0 items-center gap-3 py-2 text-meta text-muted-foreground">
+    <div className="flex min-w-0 items-center gap-3 py-2 text-meta text-muted-foreground in-data-duet-conversation:justify-center in-data-duet-conversation:py-1 in-data-duet-conversation:text-caption">
       <span aria-hidden="true" className={rule} />
       {props.onAction ? (
         <SystemRowAction {...props}>

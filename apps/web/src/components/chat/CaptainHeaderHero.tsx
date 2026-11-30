@@ -44,6 +44,7 @@ import { useLayoutStore } from "../../layout/layoutStore";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { duetTabHasNeighbor } from "./PanelLayoutControls";
 import { textDirection } from "~/textDirection";
+import { cn } from "~/lib/utils";
 
 import { CaptainAvatar, type CaptainAvatarState } from "../captains/CaptainAvatar";
 import { useCaptainAvatarLabels } from "../captains/captainAvatarLabels";
@@ -114,11 +115,9 @@ function avatarStateFor(archived: boolean, statusState: DuetOrbState): CaptainAv
   return archived ? "archived" : statusState;
 }
 
-/**
- * A Duet channel's top-left title and customization menu, aligned next to the sidebar border.
- */
 export function CaptainHeaderTitleMenu({
   captain,
+  compact = false,
   threadRef,
   layoutTabId,
   onOpenThread,
@@ -127,6 +126,7 @@ export function CaptainHeaderTitleMenu({
   onContextMenu,
 }: {
   captain: Captain;
+  compact?: boolean;
   threadRef: ScopedThreadRef;
   layoutTabId: string | null | undefined;
   onOpenThread: (threadId: ThreadId) => void;
@@ -191,7 +191,13 @@ export function CaptainHeaderTitleMenu({
 
   return (
     <div
-      className="flex min-w-0 items-center ps-3 [-webkit-app-region:no-drag]"
+      data-duet-conversation-title={compact || undefined}
+      className={cn(
+        "flex min-w-0 items-center [-webkit-app-region:no-drag]",
+        compact
+          ? "absolute inset-y-0 left-[calc(50%+var(--chat-header-lane-center-offset,0px))] z-20 max-w-[min(13rem,45%)] -translate-x-1/2"
+          : "ps-3",
+      )}
       onContextMenu={onContextMenu}
     >
       {renaming ? (
@@ -202,7 +208,7 @@ export function CaptainHeaderTitleMenu({
           <CaptainAvatar
             avatar={current.avatar}
             kind={current.kind}
-            size="row"
+            size={compact ? "orb" : "row"}
             state={avatarState}
             activity={status.activity}
             celebrate={status.celebrating}
@@ -233,14 +239,17 @@ export function CaptainHeaderTitleMenu({
                 aria-label={gt("Duet menu for {name}", { name: current.name })}
                 onPointerDown={onPointerDown}
                 onAuxClick={onAuxClick}
-                className="flex h-7 max-w-64 min-w-0 items-center gap-1.5 rounded-md ps-2 pe-1.5 text-label text-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                className={cn(
+                  "flex max-w-64 min-w-0 items-center gap-1.5 rounded-md ps-2 pe-1.5 text-label text-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                  compact ? "h-9" : "h-7",
+                )}
               />
             }
           >
             <CaptainAvatar
               avatar={current.avatar}
               kind={current.kind}
-              size="row"
+              size={compact ? "orb" : "row"}
               state={avatarState}
               activity={status.activity}
               celebrate={status.celebrating}
@@ -351,6 +360,7 @@ export function CaptainHeaderTitleMenu({
           </MenuPopup>
         </Menu>
       )}
+      {compact ? <CaptainHeaderLiveStatus status={status} /> : null}
       <CaptainProfileDialogs profile={profile} />
       {resetting ? (
         <CaptainResetDialog
@@ -385,6 +395,34 @@ function CaptainHeroLivePill({
   );
 }
 
+function CaptainHeaderLiveStatus({ status }: { status: ReturnType<typeof useDuetThreadStatus> }) {
+  return (
+    <>
+      {status.liveVisible ? (
+        <>
+          {status.liveOutgoing ? (
+            <CaptainHeroLivePill
+              key={`outgoing-${status.liveOutgoing.label}`}
+              layer="outgoing"
+              label={status.liveOutgoing.label}
+              state={status.state}
+            />
+          ) : null}
+          <CaptainHeroLivePill
+            key={`current-${status.liveLabel}`}
+            layer="current"
+            label={status.liveLabel}
+            state={status.state}
+          />
+        </>
+      ) : null}
+      <span aria-live="polite" className="sr-only">
+        {status.liveLabel}
+      </span>
+    </>
+  );
+}
+
 /** A Duet channel's centred creature and stabilized live status pill. */
 export function CaptainHeaderHero({
   captain,
@@ -407,27 +445,7 @@ export function CaptainHeaderHero({
           activity={status.activity}
           celebrate={status.celebrating}
         />
-        {status.liveVisible ? (
-          <>
-            {status.liveOutgoing ? (
-              <CaptainHeroLivePill
-                key={`outgoing-${status.liveOutgoing.label}`}
-                layer="outgoing"
-                label={status.liveOutgoing.label}
-                state={status.state}
-              />
-            ) : null}
-            <CaptainHeroLivePill
-              key={`current-${status.liveLabel}`}
-              layer="current"
-              label={status.liveLabel}
-              state={status.state}
-            />
-          </>
-        ) : null}
-        <span aria-live="polite" className="sr-only">
-          {status.liveLabel}
-        </span>
+        <CaptainHeaderLiveStatus status={status} />
       </div>
     </div>
   );

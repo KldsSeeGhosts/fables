@@ -62,7 +62,9 @@ export function useRestingComposerControlsLayout(
         ...measurement,
         hostWidth,
         previous: current,
-        ...(strip ? { stripCompaction: readContextStripCompaction(strip.dataset.compact) } : {}),
+        ...(strip && getComputedStyle(strip).flexWrap === "nowrap"
+          ? { stripCompaction: readContextStripCompaction(strip.dataset.compact) }
+          : {}),
       });
       return next.hiddenCount === current.hiddenCount &&
         next.iconOnlyCount === current.iconOnlyCount &&

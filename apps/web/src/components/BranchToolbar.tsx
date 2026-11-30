@@ -1176,12 +1176,18 @@ function useStripCompaction(): readonly [
         (Number.parseFloat(stripStyle.paddingInlineStart) || 0) -
         (Number.parseFloat(stripStyle.paddingInlineEnd) || 0);
       const stripGap = Number.parseFloat(stripStyle.columnGap) || 0;
+      const wraps = stripStyle.flexWrap === "wrap";
       let needed = 0;
       let labelsNeeded = 0;
       let groups = 0;
       for (const child of current.children) {
         if (!(child instanceof HTMLElement)) continue;
         const controls = child.querySelector<HTMLElement>(RESTING_CONTROLS_SELECTOR);
+        if (controls && wraps) {
+          // In a narrow Duet these controls have their own row.
+          child.style.removeProperty("min-width");
+          continue;
+        }
         const controlsMeasurement = controls ? measureRestingComposerControls(controls) : null;
         if (controlsMeasurement) {
           child.style.minWidth = `${resolveRestingComposerControlsMinimumWidth(controlsMeasurement)}px`;

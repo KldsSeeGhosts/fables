@@ -73,8 +73,8 @@ export function DuetDocumentCard({
     }
   };
   return (
-    <div className="flex w-[366px] max-w-full items-center gap-3 rounded-xl border border-(--duet-hairline) bg-background p-3">
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-[#f5f5f5] text-muted-foreground dark:bg-[#2a2a2a]">
+    <div className="flex w-[366px] max-w-full items-center gap-3 rounded-xl border border-(--duet-hairline) bg-background p-3 in-data-duet-conversation:w-[min(86%,26rem)] in-data-duet-conversation:gap-2 in-data-duet-conversation:border-border/50 in-data-duet-conversation:bg-(--duet-assistant-bubble,var(--muted)) in-data-duet-conversation:p-2">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-[#f5f5f5] text-muted-foreground dark:bg-[#2a2a2a] in-data-duet-conversation:size-8">
         <FileText aria-hidden className="size-4" />
       </span>
       <span className="min-w-0 flex-1">

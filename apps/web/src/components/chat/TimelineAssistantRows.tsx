@@ -37,6 +37,9 @@ import { DuetDocumentCard } from "./DuetDocumentCard";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
+const DUET_ASSISTANT_BUBBLE =
+  "in-data-duet-conversation:w-fit in-data-duet-conversation:max-w-[min(86%,42rem)] in-data-duet-conversation:rounded-3xl in-data-duet-conversation:rounded-es-lg in-data-duet-conversation:bg-(--duet-assistant-bubble,var(--muted)) in-data-duet-conversation:px-3.5 in-data-duet-conversation:py-2.5 in-data-duet-conversation:[&_.chat-markdown]:text-body";
+
 export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
   const gt = useGT();
@@ -86,9 +89,16 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
       {taskHeaderId !== undefined && duetStream.captainRef !== null ? (
         <DuetTaskContextHeader captainRef={duetStream.captainRef} childThreadId={taskHeaderId} />
       ) : null}
-      <div className="relative min-w-0 px-1 py-0.5" onClickCapture={openInlineThread}>
+      <div
+        className="relative min-w-0 px-1 py-0.5 in-data-duet-conversation:p-0"
+        onClickCapture={openInlineThread}
+      >
         <MessageAuthorHeading>Fables</MessageAuthorHeading>
-        <div ref={textRef} data-thread-find-text="true">
+        <div
+          ref={textRef}
+          data-thread-find-text="true"
+          className={messageText ? DUET_ASSISTANT_BUBBLE : undefined}
+        >
           <AssistantCitationSource
             messageId={row.message.id}
             {...(ctx.threadRef ? { threadRef: ctx.threadRef } : {})}
@@ -119,7 +129,10 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
           </AssistantCitationSource>
         </div>
         {extracted.documents.length > 0 ? (
-          <div className="mt-2 flex flex-col gap-2" data-thread-find-ignore>
+          <div
+            className="mt-2 flex flex-col gap-2 in-data-duet-conversation:mt-1 in-data-duet-conversation:gap-1"
+            data-thread-find-ignore
+          >
             {extracted.documents.map((document) => (
               <DuetDocumentCard
                 key={document.key}
@@ -138,7 +151,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
         ) : null}
         {row.showAssistantMeta ? (
           <AssistantMessageMeta
-            className="mt-1.5"
+            className="mt-1.5 in-data-duet-conversation:mt-0.5 in-data-duet-conversation:min-h-5"
             projectedItem={row.projectedItem}
             message={row.message}
             showCopyButton={row.showAssistantCopyButton}
@@ -361,7 +374,7 @@ function AssistantReplyButton({ message, itemId }: { message: ChatMessage; itemI
 
 function AssistantStatusBadge({ status }: { status: string }) {
   return (
-    <span className="rounded-badge border border-transparent bg-badge-neutral px-1.5 py-0.5 font-mono text-3xs text-muted-foreground">
+    <span className="rounded-badge border border-transparent bg-badge-neutral px-1.5 py-0.5 font-mono text-micro text-muted-foreground">
       {status}
     </span>
   );

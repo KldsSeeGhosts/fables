@@ -1728,7 +1728,7 @@ it("follows a live Duet rollover in a tab and opens a past conversation explicit
 });
 
 it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or keyboard", async () => {
-  await using _viewport = await appViewport(1280, 900);
+  await using _viewport = await appViewport(1600, 900);
   const widthKey = "t3code:duet-profile-width";
   const previousWidth = localStorage.getItem(widthKey);
   localStorage.removeItem(widthKey);
@@ -1747,6 +1747,11 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
     title: "Review the layout",
     delegatedSoloOf: primary.id,
   };
+  const sideChat = {
+    ...threadWithHistory("layout-side-chat", 1),
+    title: "Discuss the layout",
+    sideChatOf: primary.id,
+  };
   const captain = {
     id: CaptainId.make("sidebar"),
     primaryThreadId: primary.id,
@@ -1763,7 +1768,7 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
     updatedAt: "2026-01-01T00:00:00.000Z",
     archivedAt: null,
   } satisfies Captain;
-  using _environment = installFakeEnvironment([primary, regular, solo], {
+  using _environment = installFakeEnvironment([primary, regular, solo, sideChat], {
     supportsCaptains: true,
     supportsServerBrowser: true,
     acceptCommands: true,
@@ -1899,7 +1904,7 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   const body = () => document.querySelector<HTMLElement>("[data-chat-composer-body]");
   await vi.waitFor(() => expect(body()).toHaveAttribute("data-composer-duet", "desktop"));
   expect(document.querySelector("[data-composer-placeholder]")?.textContent).toContain("Ask Maria");
-  // `+` leads; send and voice keep the trailing edge; no coding tray sits under the prompt.
+  // The attachment and send controls flank the editor inside the shell.
   expect(
     body()!.querySelector('[data-chat-composer-actions="left"] [data-composer-plus-menu]'),
   ).not.toBeNull();
@@ -1911,13 +1916,29 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   await expect.element(controls).toBeVisible();
   expect(contextRow).not.toBeNull();
   const toolbar = page.elementLocator(contextRow!);
+  const writingSurface = () => body()!.closest<HTMLElement>("[data-chat-composer-main-surface]")!;
+  const assertAligned = () => {
+    const surface = writingSurface().getBoundingClientRect();
+    const strip = toolbar.element().getBoundingClientRect();
+    expect(strip.left).toBeCloseTo(surface.left, 0);
+    expect(strip.right).toBeCloseTo(surface.right, 0);
+    expect(strip.top).toBeCloseTo(surface.bottom, 0);
+  };
+  await vi.waitFor(assertAligned);
+  const identity = screen.getByRole("button", { name: "Duet menu for Maria" }).element();
+  const shellBounds = writingSurface().getBoundingClientRect();
+  const titleBounds = identity.getBoundingClientRect();
+  expect((titleBounds.left + titleBounds.right) / 2).toBeCloseTo(
+    (shellBounds.left + shellBounds.right) / 2,
+    0,
+  );
   const machine = toolbar.getByLabelText(/^Run on:/);
+  const workspace = toolbar.getByRole("button", { name: /^Workspace:|^Branch and workspace:/ });
+  const access = toolbar.getByRole("button", { name: /^Permissions:/ });
   await expect.element(machine).toBeVisible();
   expect(machine.element().tagName).toBe("SPAN");
-  await expect
-    .element(toolbar.getByRole("button", { name: /^Workspace:|^Branch and workspace:/ }))
-    .toBeVisible();
-  await expect.element(screen.getByRole("button", { name: /^Permissions:/ })).toBeVisible();
+  await expect.element(workspace).toBeVisible();
+  await expect.element(access).toBeVisible();
   await userEvent.keyboard("{ControlOrMeta>}{Shift>}m{/Shift}{/ControlOrMeta}");
   await page.getByRole("option", { name: /GPT-5\.5/ }).click();
   await vi.waitFor(() =>
@@ -1935,23 +1956,44 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   await expect.element(effort).toHaveAttribute("aria-label", "Reasoning: High");
   const editor = screen.getByTestId("composer-editor");
   const submit = screen.getByRole("button", { name: "Submit message", exact: true });
+  await expect.element(screen.getByRole("button", { name: "Start voice input" })).toBeVisible();
   await expect.element(submit).toBeDisabled();
   expect(body()!.querySelector("[data-composer-send-pill]")).toBeNull();
   const emptyHeight = body()!.clientHeight;
   await editor.click();
-  await userEvent.keyboard("Keep my draft{Shift>}{Enter}{/Shift}Second line");
+  await userEvent.keyboard("Keep my draft");
   await expect.element(submit).toBeEnabled();
-  await vi.waitFor(() => expect(body()).toHaveAttribute("data-composer-multiline"));
-  expect(body()!.clientHeight).toBeGreaterThan(emptyHeight);
+  assertAligned();
+  await userEvent.keyboard("{Shift>}{Enter}{/Shift}Second line");
+  await vi.waitFor(() => expect(body()!.clientHeight).toBeGreaterThan(emptyHeight));
+  assertAligned();
   expect(editor.element().getBoundingClientRect().right).toBeLessThanOrEqual(
     submit.element().getBoundingClientRect().left,
   );
-  // Docked Thread Details never duplicates the profile.
+  using _uploads = acceptAttachmentUploads();
+  const input = document.querySelector<HTMLInputElement>(
+    'form[data-chat-composer-form] input[type="file"]',
+  )!;
+  const files = new DataTransfer();
+  files.items.add(new File([PNG], "layout.png", { type: "image/png" }));
+  input.files = files.files;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+  await expect.element(screen.getByRole("img", { name: "layout.png" })).toBeVisible();
+  assertAligned();
+
+  // Details can show the conversation's lineage before Profile is open.
+  const details = () => page.elementLocator(document.querySelector("[data-thread-details-panel]")!);
   await vi.waitFor(() =>
     expect(document.querySelector("[data-thread-details-panel='inline']")).not.toBeNull(),
   );
+  const detailsLineage = () => details().getByRole("region", { name: "Lineage" });
+  await detailsLineage().getByRole("button", { name: "Lineage actions" }).click();
+  await expect.element(page.getByRole("menuitem", { name: "View Solo history" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  expect(details().getByRole("region", { name: "Side chats" }).elements()).toHaveLength(0);
   expect(page.getByRole("region", { name: "Duet profile" }).elements()).toHaveLength(0);
 
+  await page.viewport(1280, 900);
   await screen.getByRole("button", { name: "Toggle right panel" }).click();
   const profile = page.getByRole("region", { name: "Duet profile" });
   await expect.element(profile.getByRole("heading", { name: "Maria" })).toBeVisible();
@@ -1960,6 +2002,7 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   const lineageRow = profile.getByRole("button", { name: /Review the layout/ });
   await expect.element(lineageRow).toBeVisible();
   await expect.element(lineageRow.getByText("Done", { exact: true })).toBeVisible();
+  await expect.element(profile.getByRole("region", { name: "Side chats" })).toBeVisible();
   const chatPane = () => body()!.closest<HTMLElement>("[data-layout-pane-id]")!;
   const profilePane = () => profile.element().closest<HTMLElement>("[data-layout-pane-id]")!;
   await vi.waitFor(() => {
@@ -2021,7 +2064,18 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   await vi.waitFor(() => {
     expect(profilePane().getBoundingClientRect().width).toBeLessThan(336);
     expect(chatPane().getBoundingClientRect().width).toBeGreaterThanOrEqual(420);
+    assertAligned();
   });
+  const model = toolbar.getByRole("button", { name: /^GPT-5\.[45]$/ });
+  for (const control of [machine, workspace, model, effort, access]) {
+    await expect.element(control).toBeVisible();
+    const bounds = control.element().getBoundingClientRect();
+    const strip = toolbar.element().getBoundingClientRect();
+    expect(bounds.left).toBeGreaterThanOrEqual(strip.left);
+    expect(bounds.right).toBeLessThanOrEqual(strip.right);
+  }
+  await expect.element(effort.getByText("High", { exact: true })).toBeVisible();
+  await expect.element(access.getByText("Full access", { exact: true })).toBeVisible();
   await page.viewport(1600, 900);
   await expect.element(resize).toHaveAttribute("aria-valuenow", "336");
   await effort.click();
@@ -2029,12 +2083,18 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   await expect.element(effort).toHaveAttribute("aria-label", "Reasoning: Low");
   await expect.element(machine).toBeVisible();
 
-  // Floating beside the sidebar, Thread Details keeps the workspace without a second profile.
+  // Hiding Lineage in Details leaves Profile's conversation preview available.
   await act(() => useRightPanelStore.getState().setThreadPanelOpen(threadRef, "popover", true));
   await vi.waitFor(() =>
     expect(document.querySelector("[data-thread-details-panel]")).not.toBeNull(),
   );
   expect(page.getByRole("region", { name: "Duet profile" }).elements()).toHaveLength(1);
+  await expect.element(detailsLineage()).toBeVisible();
+  await details().click({ button: "right" });
+  await page.getByRole("menuitemcheckbox", { name: "Lineage", exact: true }).click();
+  await expect.element(detailsLineage()).not.toBeInTheDocument();
+  await expect.element(lineageRow).toBeVisible();
+  await userEvent.keyboard("{Escape}");
   await act(() => useRightPanelStore.getState().setThreadPanelOpen(threadRef, "popover", false));
 
   const layout = () => useLayoutStore.getState().layout;
@@ -2165,6 +2225,7 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
     expect(controls!.closest('[data-slot="composer-tray-row"]')).not.toBeNull();
   });
   expect(body()!.querySelector('[data-chat-composer-actions="left"]')).toBeNull();
+  expect(body()!.closest("[data-duet-conversation]")).toBeNull();
   setTheme("system");
   await vi.waitFor(() => expect(useLayoutStore.getState().singleViewPanes).toBe(false));
   const regularChat = findLayoutChatForThread(

@@ -1025,7 +1025,12 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
           BUBBLE_CHIP_CLASS_NAME,
           userMessage.attribution === "guest"
             ? guestBubbleClassName(false)
-            : !mediaOnly && !fileCardsOnly && !audioOnly && "surface-bubble",
+            : !mediaOnly &&
+                !fileCardsOnly &&
+                !audioOnly &&
+                "surface-bubble in-data-duet-conversation:max-w-[min(80%,42rem)] in-data-duet-conversation:rounded-3xl in-data-duet-conversation:rounded-ee-lg in-data-duet-conversation:[--bubble-fill:var(--duet-bubble,var(--accent))] in-data-duet-conversation:[&_.user-message-markdown]:text-body",
+          (mediaAboveText || row.groupedWithPrevious || steerLabelAbove) &&
+            "in-data-duet-conversation:rounded-se-lg",
           !folded && !mediaOnly && !fileCardsOnly && !audioOnly && "px-3.5 py-2.5",
           folded && expanded && "w-full",
         )}

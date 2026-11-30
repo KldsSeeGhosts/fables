@@ -37,7 +37,7 @@ const DUET_STREAM_CONTEXT_DEFAULT: DuetStreamContextValue = {
 
 export const DuetStreamContext = createContext<DuetStreamContextValue>(DUET_STREAM_CONTEXT_DEFAULT);
 
-/** The curved inline connector that names the Captain task an assistant bubble is speaking about. */
+/** Links the assistant's update to its task. */
 export function DuetTaskContextHeader({
   captainRef,
   childThreadId,
@@ -56,18 +56,27 @@ export function DuetTaskContextHeader({
     <button
       type="button"
       data-duet-task-header={childThreadId}
-      className="mb-1 flex h-5 min-w-0 max-w-full cursor-pointer items-end gap-1.5 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-ring"
+      className="mb-1 flex h-5 min-w-0 max-w-full cursor-pointer items-end gap-1.5 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-ring in-data-duet-conversation:h-9 in-data-duet-conversation:w-[min(86%,42rem)] in-data-duet-conversation:items-center in-data-duet-conversation:gap-2 in-data-duet-conversation:rounded-xl in-data-duet-conversation:bg-(--duet-assistant-bubble,var(--muted)) in-data-duet-conversation:px-3 in-data-duet-conversation:hover:bg-accent"
       aria-label={gt("Open task {title}", { title })}
       onClick={() => useRightPanelStore.getState().openThread(captainRef, childThreadId)}
     >
       <span
         aria-hidden
-        className="mb-[-1px] h-2.5 w-3 shrink-0 rounded-tl-lg border-t-[1.5px] border-l-[1.5px] border-[#d4d4d4] dark:border-[#444]"
+        className="mb-[-1px] h-2.5 w-3 shrink-0 rounded-tl-lg border-t-[1.5px] border-l-[1.5px] border-[#d4d4d4] dark:border-[#444] in-data-duet-conversation:hidden"
       />
-      <MessageCircle aria-hidden className="mb-0.5 size-3.5 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 truncate pb-0.5 text-[13.5px] leading-none text-foreground">
+      <MessageCircle
+        aria-hidden
+        className="mb-0.5 size-3.5 shrink-0 text-muted-foreground in-data-duet-conversation:mb-0 in-data-duet-conversation:text-(--duet-ink,var(--muted-foreground))"
+      />
+      <span className="min-w-0 truncate pb-0.5 text-[13.5px] leading-none text-foreground in-data-duet-conversation:flex-1 in-data-duet-conversation:pb-0">
         {title}
-        <span className="text-muted-foreground"> · {statusLabel}</span>
+        <span className="text-muted-foreground in-data-duet-conversation:hidden">
+          {" "}
+          · {statusLabel}
+        </span>
+      </span>
+      <span className="hidden shrink-0 text-caption text-muted-foreground in-data-duet-conversation:inline">
+        {statusLabel}
       </span>
       <span className="sr-only">
         <T>Open task</T>

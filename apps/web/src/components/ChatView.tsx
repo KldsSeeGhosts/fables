@@ -3903,8 +3903,11 @@ export default function ChatView(props: ChatViewProps) {
         className={cn(
           "flex min-h-0 min-w-0 flex-1 flex-col overflow-x-clip",
           !embedded && "pane-mobile-chrome",
+          duetComposerDesktop &&
+            "[--chat-content-max-width:var(--duet-chat-content-max-width)] [--chat-lane-padding:1.25rem]",
         )}
         data-chat-column
+        data-duet-conversation={duetComposerDesktop || undefined}
         style={
           {
             "--chat-header-lane-center-offset": `${chatLaneCenterOffset}px`,
@@ -4171,20 +4174,11 @@ export default function ChatView(props: ChatViewProps) {
                   </div>
                 </div>
               ) : null}
-              <div
-                ref={draftHeroTransitionGroupRef}
-                className={cn(
-                  "chat-composer-lane w-full",
-                  duetComposerDesktop && "[--chat-composer-lane-padding:1rem]",
-                )}
-              >
+              <div ref={draftHeroTransitionGroupRef} className="chat-composer-lane w-full">
                 <div
                   data-chat-composer-stack="true"
                   data-sidebar-slide-track="center"
-                  className={cn(
-                    "group/composer-stack pointer-events-auto relative z-10 mx-auto w-full",
-                    duetComposerDesktop ? "max-w-240" : "max-w-(--chat-content-max-width)",
-                  )}
+                  className="group/composer-stack pointer-events-auto relative z-10 mx-auto w-full max-w-(--chat-content-max-width)"
                 >
                   <div
                     ref={draftHeroComposerAnchorRef}
@@ -4488,7 +4482,10 @@ export default function ChatView(props: ChatViewProps) {
                                 trailing={
                                   <div
                                     ref={setComposerTrayControlsHost}
-                                    className="ms-auto flex min-w-0 flex-1 justify-end"
+                                    className={cn(
+                                      "ms-auto flex min-w-0 flex-1 justify-end",
+                                      duetComposerDesktop && "@max-lg/composer-surface:basis-full",
+                                    )}
                                   />
                                 }
                               />
