@@ -390,6 +390,7 @@ export const CaptainAssignmentResultRecord = Schema.Struct({
     Schema.withDecodingDefaultKey(Effect.succeed(null)),
   ),
   integration: Schema.NullOr(AssignmentIntegration),
+  integrationAttempts: Schema.optionalKey(Schema.Array(AssignmentIntegration)),
   revision: NonNegativeInt,
   updatedAt: IsoDateTime,
 });

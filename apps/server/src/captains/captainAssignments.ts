@@ -1,4 +1,5 @@
 import {
+  AssignmentIntegration,
   AssignmentReviewer,
   CaptainAssignmentExecution,
   CaptainAssignmentResultRecord,
@@ -27,6 +28,9 @@ const reviewerJsonSchema = Schema.fromJsonString(AssignmentReviewer);
 const encodeResult = Schema.encodeEffect(resultSchema);
 const decodeResult = Schema.decodeUnknownEffect(resultSchema);
 const encodeIntegration = Schema.encodeEffect(integrationSchema);
+const decodeIntegrationAttempt = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(AssignmentIntegration),
+);
 const decodeIntegration = Schema.decodeUnknownEffect(integrationSchema);
 const encodeReviewer = Schema.encodeEffect(reviewerJsonSchema);
 const decodeReviewer = Schema.decodeUnknownEffect(reviewerJsonSchema);
@@ -62,6 +66,19 @@ function alreadyApplied(
     case "integrate":
       return JSON.stringify(current.integration) === JSON.stringify(change.integration);
   }
+}
+
+function sameIntegration(
+  left: typeof AssignmentIntegration.Type,
+  right: typeof AssignmentIntegration.Type,
+) {
+  return (
+    left.outcome === right.outcome &&
+    left.commit === right.commit &&
+    left.targetBranch === right.targetBranch &&
+    left.baseCommit === right.baseCommit &&
+    Equal.equals(left.receipt ?? null, right.receipt ?? null)
+  );
 }
 
 function executionState(status: string | null): CaptainAssignmentSummary["execution"] {
@@ -101,7 +118,18 @@ export const makeCaptainAssignments = Effect.gen(function* () {
       WHERE thread_id = ${input.threadId} AND run_id = ${input.runId}
     `;
     if (row === undefined) return null;
+    const history = yield* sql<{ integrationJson: string }>`
+      SELECT integration_json AS integrationJson FROM captain_assignment_integrations
+      WHERE run_id = ${input.runId} ORDER BY revision
+    `;
     return yield* decodeRecord({
+      ...(history.length === 0
+        ? {}
+        : {
+            integrationAttempts: yield* Effect.forEach(history, ({ integrationJson }) =>
+              decodeIntegrationAttempt(integrationJson),
+            ),
+          }),
       result: yield* decodeResult(row.resultJson),
       review: row.review,
       reviewer: row.reviewerJson === null ? null : yield* decodeReviewer(row.reviewerJson),
@@ -400,39 +428,87 @@ export const makeCaptainAssignments = Effect.gen(function* () {
         `;
             if (inserted === undefined) return yield* runNotFound();
           } else {
-            if (current === null || current.revision !== expectedRevision) return yield* conflict();
-            if (
-              current.integration !== null &&
-              !(
-                change.kind === "review" &&
-                change.decision === "discarded" &&
-                current.integration.commit === null
-              )
-            ) {
-              const sameIntegration =
-                change.kind === "integrate" &&
-                change.integration.outcome === current.integration.outcome &&
-                change.integration.commit === current.integration.commit &&
-                change.integration.targetBranch === current.integration.targetBranch &&
-                change.integration.baseCommit === current.integration.baseCommit &&
-                Equal.equals(
-                  change.integration.receipt ?? null,
-                  current.integration.receipt ?? null,
-                );
+            if (current === null) return yield* conflict();
+            let integration =
+              current.integration === null ? null : yield* encodeIntegration(current.integration);
+            if (change.kind === "integrate") {
+              const next = change.integration;
+              const receipt = next.receipt;
+              const prior =
+                receipt === undefined
+                  ? undefined
+                  : current.integrationAttempts?.find(
+                      (attempt) => attempt.receipt?.id === receipt.id,
+                    );
               if (
-                !sameIntegration ||
-                current.integration.deploymentReceipt !== undefined ||
-                change.kind !== "integrate" ||
-                change.integration.deploymentReceipt === undefined
+                prior !== undefined &&
+                sameIntegration(prior, next) &&
+                (next.deploymentReceipt === undefined ||
+                  prior.deploymentReceipt === next.deploymentReceipt)
               )
-                return yield* conflict();
-            }
-            const integration =
-              change.kind === "integrate"
-                ? yield* encodeIntegration(change.integration)
-                : current.integration === null
-                  ? null
-                  : yield* encodeIntegration(current.integration);
+                return current;
+              if (current.revision !== expectedRevision) return yield* conflict();
+              integration = yield* encodeIntegration(next);
+              if (current.integration?.commit != null) {
+                if (
+                  !sameIntegration(current.integration, next) ||
+                  current.integration.deploymentReceipt !== undefined ||
+                  next.deploymentReceipt === undefined
+                )
+                  return yield* conflict();
+                yield* sql`
+                  UPDATE captain_assignment_integrations SET integration_json = ${integration}
+                  WHERE run_id = ${runId} AND revision = (
+                    SELECT max(revision) FROM captain_assignment_integrations WHERE run_id = ${runId}
+                  )
+                `;
+              } else {
+                if (prior !== undefined || current.review === "discarded") return yield* conflict();
+                if (receipt === undefined)
+                  return yield* new CaptainError({
+                    code: "invalid_request",
+                    message: "An integration attempt requires a receipt.",
+                  });
+                const branch = next.targetBranch?.replace(/^refs\/heads\//u, "");
+                const claimedBase = next.commit === null ? null : next.baseCommit;
+                if (
+                  next.commit !== null &&
+                  (branch == null ||
+                    branch === "" ||
+                    branch.startsWith("refs/") ||
+                    claimedBase == null)
+                )
+                  return yield* new CaptainError({
+                    code: "invalid_request",
+                    message: "A landing requires its target branch and base commit.",
+                  });
+                const [execution] = yield* sql<{ projectId: string }>`
+                  SELECT project_id AS projectId FROM orchestration_v2_projection_threads
+                  WHERE thread_id = ${threadId}
+                `;
+                if (execution === undefined) return yield* runNotFound();
+                const repository = current.result.source?.repositoryKey ?? null;
+                // SQLite claims a branch base for the whole repository in the same transaction as the receipt.
+                const [attempt] = yield* sql`
+                  INSERT INTO captain_assignment_integrations
+                    (run_id, revision, receipt_id, integration_json, project_id, repository_key, target_branch, claimed_base)
+                  VALUES (${runId}, ${expectedRevision + 1}, ${receipt.id}, ${integration},
+                    ${execution.projectId}, ${repository}, ${branch ?? null}, ${claimedBase ?? null})
+                  ON CONFLICT DO NOTHING RETURNING run_id
+                `;
+                if (attempt === undefined)
+                  return yield* new CaptainError({
+                    code: "conflict",
+                    message:
+                      "This target branch base already has a landing. Check the current branch and retry.",
+                  });
+              }
+            } else if (
+              current.revision !== expectedRevision ||
+              current.review === "discarded" ||
+              (current.integration?.commit != null && current.review === "approved")
+            )
+              return yield* conflict();
             const review = change.kind === "review" ? change.decision : current.review;
             const reviewer =
               change.kind === "review" ? (change.reviewer ?? null) : current.reviewer;

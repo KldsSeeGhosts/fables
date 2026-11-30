@@ -64,23 +64,28 @@ const seedCaptain = Effect.fnUntraced(function* (id: string, thread: string, kin
   `;
 });
 
-const seedExecution = Effect.fnUntraced(function* (path: string, status = "completed") {
+const seedExecution = Effect.fnUntraced(function* (
+  path: string,
+  status = "completed",
+  id = threadId,
+  run = runId,
+) {
   const sql = yield* SqlClient.SqlClient;
   yield* sql`
     INSERT INTO orchestration_v2_projection_threads (thread_id, project_id, title, default_provider,
       runtime_mode, interaction_mode, created_at, updated_at, payload_json)
-    VALUES (${threadId}, 'project', 'Worker', 'codex', 'full-access', 'default', ${at}, ${at}, '{}')
+    VALUES (${id}, 'project', 'Worker', 'codex', 'full-access', 'default', ${at}, ${at}, '{}')
   `;
   yield* sql`
     INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, provider, status,
       requested_at, completed_at, payload_json)
-    VALUES (${runId}, ${threadId}, 1, 'codex', ${status}, ${at}, ${at},
+    VALUES (${run}, ${id}, 1, 'codex', ${status}, ${at}, ${at},
       json_object('startedAt', ${at}, 'delegatedTaskId', 'task-1'))
   `;
   yield* sql`
     INSERT INTO orchestration_v2_projection_run_attempts (attempt_id, thread_id, run_id,
       attempt_ordinal, root_node_id, provider, provider_thread_id, status, payload_json)
-    VALUES (${attemptId}, ${threadId}, ${runId}, 1, 'root-node', 'codex', 'native', 'completed',
+    VALUES (${id === threadId ? attemptId : `${id}-attempt`}, ${id}, ${run}, 1, 'root-node', 'codex', 'native', 'completed',
       json_object('startedAt', ${at}, 'completedAt', ${at}, 'assignmentStart', json_object(
         'workspace', json_object('path', ${path}, 'baseCommit', ${baseCommit}),
         'permissions', json_object('runtimeMode', 'approval-required', 'interactionMode', 'default'))))
@@ -297,6 +302,100 @@ it.effect("records a conflicted integration without calling it integrated", () =
     );
     const page = yield* assignments.page(home, {});
     assert.strictEqual(page.assignments[0]?.settlement, "integration_conflicted");
+
+    const failed = yield* assignments.record({
+      ...change,
+      expectedRevision: first.revision,
+      change: {
+        kind: "integrate",
+        integration: {
+          ...change.change.integration,
+          outcome: "failed",
+          receipt: { ...change.change.integration.receipt, id: "push-failed", outcome: "failed" },
+        },
+      },
+    });
+    const reviewed = yield* assignments.record({
+      threadId,
+      runId,
+      expectedRevision: failed.revision,
+      change: { kind: "review", decision: "approved" },
+    });
+    const landedInput = {
+      ...change,
+      expectedRevision: reviewed.revision,
+      change: {
+        kind: "integrate",
+        integration: {
+          ...change.change.integration,
+          outcome: "landed",
+          commit: "b".repeat(40),
+          receipt: { ...change.change.integration.receipt, id: "retry-landed", outcome: "landed" },
+        },
+      },
+    } satisfies CaptainAssignmentRecordInput;
+    const landed = yield* assignments.record(landedInput);
+    assert.deepStrictEqual(yield* assignments.record(change), landed);
+    assert.deepStrictEqual(
+      (yield* assignments.execution({ threadId, runId })).record?.integrationAttempts?.map(
+        ({ receipt }) => receipt?.id,
+      ),
+      ["integrate-conflict-1", "push-failed", "retry-landed"],
+    );
+  }).pipe(Effect.provide(Sqlite.layerMemory)),
+);
+
+it.effect("allows only one Solo to claim the same target branch base", () =>
+  Effect.gen(function* () {
+    const otherThread = ThreadId.make("second-worker");
+    const otherRun = RunId.make("second-run");
+    yield* seedExecution("/checkout");
+    yield* seedExecution("/other-checkout", "completed", otherThread, otherRun);
+    const assignments = yield* makeCaptainAssignments;
+    yield* assignments.record(produce);
+    yield* assignments.record({
+      ...produce,
+      threadId: otherThread,
+      runId: otherRun,
+      change: {
+        ...produce.change,
+        result: {
+          ...produce.change.result,
+          source: { ...produce.change.result.source, repositoryKey: "github.com/acme/project" },
+        },
+      },
+    });
+    const land = (threadId: ThreadId, runId: RunId, branch: string, base: string, commit: string) =>
+      assignments.record({
+        threadId,
+        runId,
+        expectedRevision: 1,
+        change: {
+          kind: "integrate",
+          integration: {
+            outcome: "landed",
+            commit,
+            targetBranch: branch,
+            baseCommit: base,
+            receipt: { id: commit, outcome: "landed", createdAt: at, detail: null, actor: null },
+          },
+        },
+      });
+    const firstCommit = "b".repeat(40);
+    const secondCommit = "c".repeat(40);
+    const [first, second] = yield* Effect.all(
+      [
+        land(threadId, runId, "main", baseCommit, firstCommit),
+        land(otherThread, otherRun, "refs/heads/main", baseCommit, secondCommit),
+      ],
+      { concurrency: "unbounded", mode: "result" },
+    );
+    assert.deepStrictEqual([first._tag, second._tag].sort(), ["Failure", "Success"]);
+    const retry =
+      first._tag === "Success"
+        ? land(otherThread, otherRun, "main", firstCommit, secondCommit)
+        : land(threadId, runId, "main", secondCommit, firstCommit);
+    assert.strictEqual((yield* retry).integration?.outcome, "landed");
   }).pipe(Effect.provide(Sqlite.layerMemory)),
 );
 

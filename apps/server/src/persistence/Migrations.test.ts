@@ -160,6 +160,16 @@ describe("runMigrations", () => {
           },
         ],
       );
+      assert.deepEqual(
+        yield* sql`SELECT run_id, revision, integration_json FROM captain_assignment_integrations`,
+        [
+          {
+            run_id: "legacy-run",
+            revision: 2,
+            integration_json: '{"commit":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}',
+          },
+        ],
+      );
       assert.deepEqual(yield* runMigrations(), []);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
