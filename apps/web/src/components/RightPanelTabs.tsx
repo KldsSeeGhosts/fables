@@ -47,6 +47,7 @@ import {
   ChevronLeft,
   ChevronRight,
   EllipsisIcon,
+  PanelsTopLeftIcon,
   Plus,
   Volume2Icon,
   VolumeOffIcon,
@@ -1275,7 +1276,11 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             />
           }
         >
-          <Plus className="size-3.5" />
+          {duetTasksDrawer ? (
+            <PanelsTopLeftIcon className="size-3.5" />
+          ) : (
+            <Plus className="size-3.5" />
+          )}
         </MenuTrigger>
         <MenuPopup
           align="start"

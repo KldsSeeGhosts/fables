@@ -182,7 +182,7 @@ it("closes a split Duet pane from the last header icon", async () => {
     Array.from(cluster.querySelectorAll("button")).map((button) =>
       button.getAttribute("aria-label"),
     ),
-  ).toEqual(["Toggle thread details panel", "Toggle right panel", "Close"]);
+  ).toEqual(["New tab", "Toggle thread details panel", "Toggle right panel", "Close"]);
 
   await userEvent.click(screen.getByRole("button", { name: "Close" }));
   expect(closeLayoutTabByUser).toHaveBeenCalledWith("duet-tab");

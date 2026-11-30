@@ -2,6 +2,7 @@ import {
   compileResolvedKeybindingsConfig,
   mergeWithDefaultKeybindings,
 } from "@t3tools/shared/keybindings";
+import { createModelCapabilities } from "@t3tools/shared/model";
 import "~/index.css";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -25,10 +26,16 @@ import {
   TurnItemId,
   WS_METHODS,
   type AgentSessionImportInput,
+  type DeviceOpenInput,
+  type DeviceServiceState,
   type IssueDetail,
   type IssueRef,
   type OrchestrationV2ProviderThread,
   type ProviderUploadFeedbackInput,
+  type PreviewOpenInput,
+  type PreviewSessionSnapshot,
+  type TerminalOpenInput,
+  type TerminalSessionSnapshot,
   type ThreadIssueLink,
 } from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
@@ -55,11 +62,20 @@ import { usePromptStashStore } from "~/promptStashStore";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 import { getRouter } from "~/router";
 import { useLayoutStore } from "~/layout/layoutStore";
+import {
+  findLayoutChatForThread,
+  findLayoutSurfaceTabs,
+  selectFocusedTab,
+  THREAD_TERMINAL_SURFACE_ID,
+} from "~/layout/layoutModel";
+import { selectThreadTerminalUiState, useTerminalUiStateStore } from "~/terminalUiStateStore";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { installChatRouteCommands } from "~/shortcuts/chatRouteCommands";
 import { environmentThreadDetails } from "~/state/threads";
 import {
   ENVIRONMENT_ID,
   PROJECT_ID,
+  CODEX_PROVIDER,
   answerAssetUrls,
   answerRpc,
   assistantItem,
@@ -1711,12 +1727,26 @@ it("follows a live Duet rollover in a tab and opens a past conversation explicit
   );
 });
 
-it("opens a Duet's profile from the right panel toggle and keeps its composer compact", async () => {
-  await using _viewport = await appViewport(1600, 900);
+it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or keyboard", async () => {
+  await using _viewport = await appViewport(1280, 900);
+  const widthKey = "t3code:duet-profile-width";
+  const previousWidth = localStorage.getItem(widthKey);
+  localStorage.removeItem(widthKey);
+  using _width = {
+    [Symbol.dispose]: () => {
+      if (previousWidth === null) localStorage.removeItem(widthKey);
+      else localStorage.setItem(widthKey, previousWidth);
+    },
+  };
   useLayoutStore.getState().reset();
   using _layout = { [Symbol.dispose]: () => useLayoutStore.getState().reset() };
   const primary = threadWithHistory("captain:sidebar:0", 1);
   const regular = threadWithHistory("standard-composer", 1);
+  const solo = {
+    ...threadWithHistory("review-layout", 1),
+    title: "Review the layout",
+    delegatedSoloOf: primary.id,
+  };
   const captain = {
     id: CaptainId.make("sidebar"),
     primaryThreadId: primary.id,
@@ -1733,15 +1763,113 @@ it("opens a Duet's profile from the right panel toggle and keeps its composer co
     updatedAt: "2026-01-01T00:00:00.000Z",
     archivedAt: null,
   } satisfies Captain;
-  using _environment = installFakeEnvironment([primary, regular], {
+  using _environment = installFakeEnvironment([primary, regular, solo], {
     supportsCaptains: true,
+    supportsServerBrowser: true,
     acceptCommands: true,
+    providers: [
+      {
+        ...CODEX_PROVIDER,
+        models: CODEX_PROVIDER.models.map((model) => ({
+          ...model,
+          capabilities: createModelCapabilities({
+            optionDescriptors: [
+              {
+                id: "reasoningEffort",
+                label: "Reasoning effort",
+                type: "select",
+                options: [
+                  { id: "low", label: "Low", isDefault: true },
+                  { id: "high", label: "High" },
+                ],
+                currentValue: "low",
+              },
+            ],
+          }),
+        })),
+      },
+    ],
   });
   using _captains = answerRpc(WS_METHODS.captainsSubscribe, () =>
     Stream.succeed({ captains: [captain], documents: [], memories: [] }).pipe(
       Stream.concat(Stream.never),
     ),
   );
+  using _schedules = answerRpc(WS_METHODS.scheduledTasksSubscribe, () =>
+    Stream.concat(Stream.succeed({ tasks: [] }), Stream.never),
+  );
+  const openedBrowser = vi.fn((input: PreviewOpenInput) =>
+    Effect.succeed({
+      threadId: input.threadId,
+      tabId: "tab_duet",
+      runtime: "server",
+      headless: true,
+      navStatus: { _tag: "Idle" },
+      canGoBack: false,
+      canGoForward: false,
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    } satisfies PreviewSessionSnapshot),
+  );
+  using _browser = answerRpc(WS_METHODS.previewOpen, openedBrowser);
+  const deviceState = {
+    hosts: [
+      {
+        id: "local",
+        kind: "local",
+        label: "Test Mac",
+        platforms: [{ platform: "ios", available: true }],
+        hubInstalled: true,
+        agentDeviceInstalled: true,
+      },
+    ],
+    hostStatus: "ready",
+    hostStatuses: { local: { status: "ready" } },
+    devices: [
+      {
+        hostId: "local",
+        id: "phone",
+        name: "Test iPhone",
+        platform: "ios",
+        version: "iOS 26",
+        booted: false,
+        physical: false,
+      },
+    ],
+    sessions: [],
+    onboardingCompleted: true,
+    agentAccessEnabled: true,
+    hubBasePath: "/api/device-hub",
+    revision: 1,
+  } satisfies DeviceServiceState;
+  using _devices = answerRpc(WS_METHODS.subscribeDeviceState, () =>
+    Stream.concat(Stream.succeed(deviceState), Stream.never),
+  );
+  const openedDevice = vi.fn((input: DeviceOpenInput) =>
+    Effect.succeed({
+      threadId: input.threadId,
+      hostId: input.hostId ?? "local",
+      deviceId: input.deviceId,
+      platform: "ios",
+      openedAt: "2026-01-01T00:00:00.000Z",
+    }),
+  );
+  using _device = answerRpc(WS_METHODS.deviceOpen, openedDevice);
+  const openedTerminal = vi.fn((input: TerminalOpenInput) =>
+    Effect.succeed({
+      threadId: input.threadId,
+      terminalId: input.terminalId ?? "default",
+      cwd: input.cwd,
+      worktreePath: input.worktreePath ?? null,
+      status: "running",
+      pid: 1,
+      history: "",
+      exitCode: null,
+      exitSignal: null,
+      label: "Test terminal",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    } satisfies TerminalSessionSnapshot),
+  );
+  using _terminal = answerRpc(WS_METHODS.terminalOpen, openedTerminal);
   appAtomRegistry.reset();
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
@@ -1766,9 +1894,10 @@ it("opens a Duet's profile from the right panel toggle and keeps its composer co
     container: appContainer(),
     router: false,
   });
+  using _commands = { [Symbol.dispose]: installChatRouteCommands(router) };
 
   const body = () => document.querySelector<HTMLElement>("[data-chat-composer-body]");
-  await vi.waitFor(() => expect(body()?.hasAttribute("data-composer-duet")).toBe(true));
+  await vi.waitFor(() => expect(body()).toHaveAttribute("data-composer-duet", "desktop"));
   expect(document.querySelector("[data-composer-placeholder]")?.textContent).toContain("Ask Maria");
   // `+` leads; send and voice keep the trailing edge; no coding tray sits under the prompt.
   expect(
@@ -1777,8 +1906,47 @@ it("opens a Duet's profile from the right panel toggle and keeps its composer co
   expect(
     body()!.querySelector('[data-chat-composer-actions="right"] [data-composer-plus-menu]'),
   ).toBeNull();
-  expect(document.querySelector("[data-chat-composer-resting-controls]")).toBeNull();
-  // Docked Thread Details holds the workspace and never the profile.
+  const controls = screen.getByRole("button", { name: "GPT-5.4", exact: true });
+  const contextRow = screen.container.querySelector('[data-slot="composer-tray-row"]');
+  await expect.element(controls).toBeVisible();
+  expect(contextRow).not.toBeNull();
+  const toolbar = page.elementLocator(contextRow!);
+  const machine = toolbar.getByLabelText(/^Run on:/);
+  await expect.element(machine).toBeVisible();
+  expect(machine.element().tagName).toBe("SPAN");
+  await expect
+    .element(toolbar.getByRole("button", { name: /^Workspace:|^Branch and workspace:/ }))
+    .toBeVisible();
+  await expect.element(screen.getByRole("button", { name: /^Permissions:/ })).toBeVisible();
+  await userEvent.keyboard("{ControlOrMeta>}{Shift>}m{/Shift}{/ControlOrMeta}");
+  await page.getByRole("option", { name: /GPT-5\.5/ }).click();
+  await vi.waitFor(() =>
+    expect(dispatchedCommands()).toContainEqual(
+      expect.objectContaining({
+        type: "thread.model-selection.set",
+        threadId: primary.id,
+        modelSelection: expect.objectContaining({ model: "gpt-5.5" }),
+      }),
+    ),
+  );
+  const effort = screen.getByRole("button", { name: /^Reasoning:/ });
+  await effort.click();
+  await page.getByRole("menuitemradio", { name: /High/ }).click();
+  await expect.element(effort).toHaveAttribute("aria-label", "Reasoning: High");
+  const editor = screen.getByTestId("composer-editor");
+  const submit = screen.getByRole("button", { name: "Submit message", exact: true });
+  await expect.element(submit).toBeDisabled();
+  expect(body()!.querySelector("[data-composer-send-pill]")).toBeNull();
+  const emptyHeight = body()!.clientHeight;
+  await editor.click();
+  await userEvent.keyboard("Keep my draft{Shift>}{Enter}{/Shift}Second line");
+  await expect.element(submit).toBeEnabled();
+  await vi.waitFor(() => expect(body()).toHaveAttribute("data-composer-multiline"));
+  expect(body()!.clientHeight).toBeGreaterThan(emptyHeight);
+  expect(editor.element().getBoundingClientRect().right).toBeLessThanOrEqual(
+    submit.element().getBoundingClientRect().left,
+  );
+  // Docked Thread Details never duplicates the profile.
   await vi.waitFor(() =>
     expect(document.querySelector("[data-thread-details-panel='inline']")).not.toBeNull(),
   );
@@ -1787,13 +1955,79 @@ it("opens a Duet's profile from the right panel toggle and keeps its composer co
   await screen.getByRole("button", { name: "Toggle right panel" }).click();
   const profile = page.getByRole("region", { name: "Duet profile" });
   await expect.element(profile.getByRole("heading", { name: "Maria" })).toBeVisible();
+  await expect.element(profile.getByText("Nothing scheduled for this conversation.")).toBeVisible();
   expect(activeSurface()).toBe("captain-brief");
-  // The composer's model and access controls move into the profile.
-  await vi.waitFor(() =>
-    expect(
-      document.querySelector("[data-duet-model-host] [data-chat-composer-resting-controls]"),
-    ).not.toBeNull(),
-  );
+  const lineageRow = profile.getByRole("button", { name: /Review the layout/ });
+  await expect.element(lineageRow).toBeVisible();
+  await expect.element(lineageRow.getByText("Done", { exact: true })).toBeVisible();
+  const chatPane = () => body()!.closest<HTMLElement>("[data-layout-pane-id]")!;
+  const profilePane = () => profile.element().closest<HTMLElement>("[data-layout-pane-id]")!;
+  await vi.waitFor(() => {
+    const chatBox = chatPane().getBoundingClientRect();
+    const profileBox = profilePane().getBoundingClientRect();
+    expect(chatBox.width).toBeGreaterThan(600);
+    expect(profileBox.width).toBeCloseTo(320, 0);
+    expect(profileBox.left).toBeCloseTo(chatBox.right, 0);
+    expect(profileBox.right).toBeLessThanOrEqual(window.innerWidth);
+  });
+  expect(profilePane().querySelector("[data-right-panel-tabbar]")).toBeNull();
+  const resize = screen.getByRole("separator", { name: "Resize panel" });
+  await act(() => (resize.element() as HTMLElement).focus());
+  await userEvent.keyboard("{ArrowLeft}");
+  await expect.element(resize).toHaveAttribute("aria-valuenow", "336");
+  expect(JSON.parse(localStorage.getItem(widthKey)!)).toBe(336);
+  const avatar = profile
+    .element()
+    .querySelector<HTMLElement>("[data-duet-profile-header] [data-captain-avatar]")!;
+  const composerWidth = () => body()!.getBoundingClientRect().width;
+  expect(profile.element().querySelector("[data-chat-composer-resting-controls]")).toBeNull();
+
+  // Drag at a constant window width, and check reflow before pointer release.
+  await vi.waitFor(() => {
+    expect(profilePane().getBoundingClientRect().right).toBeLessThanOrEqual(1280);
+    expect(resize.element()).toHaveAttribute("aria-valuenow", "336");
+  });
+  const composerAt336 = composerWidth();
+  const bounds = resize.element().getBoundingClientRect();
+  const x = bounds.left + bounds.width / 2;
+  const y = bounds.top + bounds.height / 2;
+  const mouse = (type: "mousePressed" | "mouseMoved" | "mouseReleased", offset: number) =>
+    cdp().send("Input.dispatchMouseEvent", {
+      type,
+      x: x + offset,
+      y,
+      button: "left",
+      buttons: type === "mouseReleased" ? 0 : 1,
+      clickCount: 1,
+    });
+  await mouse("mousePressed", 0);
+  try {
+    await mouse("mouseMoved", 96);
+    await expect.element(resize).toHaveAttribute("aria-valuenow", "240");
+    expect(avatar.getBoundingClientRect().width).toBe(28);
+    expect(profile.element().scrollWidth).toBeLessThanOrEqual(profile.element().clientWidth + 1);
+    expect(composerWidth()).toBeGreaterThan(composerAt336);
+    await expect.element(lineageRow).toBeVisible();
+    await expect.element(effort).toBeEnabled();
+
+    await mouse("mouseMoved", 0);
+    await expect.element(resize).toHaveAttribute("aria-valuenow", "336");
+    expect(avatar.getBoundingClientRect().width).toBe(44);
+    await vi.waitFor(() => expect(composerWidth()).toBeCloseTo(composerAt336, 0));
+  } finally {
+    await mouse("mouseReleased", 0);
+  }
+  await page.viewport(1050, 900);
+  await vi.waitFor(() => {
+    expect(profilePane().getBoundingClientRect().width).toBeLessThan(336);
+    expect(chatPane().getBoundingClientRect().width).toBeGreaterThanOrEqual(420);
+  });
+  await page.viewport(1600, 900);
+  await expect.element(resize).toHaveAttribute("aria-valuenow", "336");
+  await effort.click();
+  await page.getByRole("menuitemradio", { name: /Low/ }).click();
+  await expect.element(effort).toHaveAttribute("aria-label", "Reasoning: Low");
+  await expect.element(machine).toBeVisible();
 
   // Floating beside the sidebar, Thread Details keeps the workspace without a second profile.
   await act(() => useRightPanelStore.getState().setThreadPanelOpen(threadRef, "popover", true));
@@ -1801,9 +2035,113 @@ it("opens a Duet's profile from the right panel toggle and keeps its composer co
     expect(document.querySelector("[data-thread-details-panel]")).not.toBeNull(),
   );
   expect(page.getByRole("region", { name: "Duet profile" }).elements()).toHaveLength(1);
+  await act(() => useRightPanelStore.getState().setThreadPanelOpen(threadRef, "popover", false));
+
+  const layout = () => useLayoutStore.getState().layout;
+  const originalChat = findLayoutChatForThread(layout(), threadRef)!;
+  const assertSeparatePanes = () => {
+    expect(findLayoutChatForThread(layout(), threadRef)?.tab.id).toBe(originalChat.tab.id);
+    expect(findLayoutChatForThread(layout(), threadRef)?.pane.activeTabId).toBe(
+      originalChat.tab.id,
+    );
+    expect(
+      findLayoutSurfaceTabs(layout(), threadRef).some(
+        ({ tab }) => tab.content.kind === "surface" && tab.content.surfaceId === "captain-brief",
+      ),
+    ).toBe(true);
+    const workspace = findLayoutChatForThread(layout(), threadRef)!.workspace;
+    expect(
+      workspace.columns.flatMap(({ panes }) => panes).every(({ tabs }) => tabs.length === 1),
+    ).toBe(true);
+  };
+  const launcher = screen.getByRole("list", { name: "New tab", exact: true });
+  await screen.getByRole("button", { name: "New tab", exact: true }).click();
+  await expect.element(launcher).toBeVisible();
+  await expect.element(launcher.getByText("Start a thread in")).toBeVisible();
+  assertSeparatePanes();
+  await launcher.getByRole("button", { name: /^Browser/ }).click();
+  await vi.waitFor(() =>
+    expect(selectFocusedTab(layout())?.content).toMatchObject({
+      kind: "surface",
+      threadRef,
+      surfaceId: "browser:tab_duet",
+    }),
+  );
+  expect(openedBrowser).toHaveBeenCalledWith(
+    expect.objectContaining({ threadId: primary.id, runtime: "server" }),
+  );
+  assertSeparatePanes();
+
+  await profile.getByRole("heading", { name: "Maria" }).click();
+  expect(selectFocusedTab(layout())?.content).toMatchObject({ surfaceId: "captain-brief" });
+  await userEvent.keyboard("{ControlOrMeta>}t{/ControlOrMeta}");
+  await expect.element(launcher).toBeVisible();
+  assertSeparatePanes();
+  await launcher.getByRole("button", { name: /^Device/ }).click();
+  await screen.getByRole("button", { name: "Start Test iPhone" }).click();
+  await vi.waitFor(() =>
+    expect(openedDevice).toHaveBeenCalledWith({
+      threadId: primary.id,
+      hostId: "local",
+      deviceId: "phone",
+      platform: "ios",
+    }),
+  );
+  assertSeparatePanes();
+  await profile.getByRole("heading", { name: "Maria" }).click();
+  await userEvent.keyboard("{ControlOrMeta>}t{/ControlOrMeta}");
+  await expect.element(launcher).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(launcher).not.toBeInTheDocument();
+  expect(editor.element().textContent).toContain("Keep my draft");
+  expect(editor.element().textContent).toContain("Second line");
+
+  await profile.getByRole("heading", { name: "Maria" }).click();
+  await userEvent.keyboard("{ControlOrMeta>}t{/ControlOrMeta}");
+  await launcher.getByRole("button", { name: /^Terminal/ }).click();
+  await expect.element(launcher).not.toBeInTheDocument();
+  const terminalPane = () =>
+    findLayoutSurfaceTabs(layout(), threadRef).find(
+      ({ tab }) =>
+        tab.content.kind === "surface" && tab.content.surfaceId === THREAD_TERMINAL_SURFACE_ID,
+    );
+  const assertTerminalBelow = async () => {
+    await vi.waitFor(() => {
+      const chat = findLayoutChatForThread(layout(), threadRef)!;
+      const terminal = terminalPane()!;
+      expect(terminal.column.id).toBe(chat.column.id);
+      expect(terminal.column.panes.indexOf(terminal.pane)).toBe(
+        chat.column.panes.indexOf(chat.pane) + 1,
+      );
+      const terminalElement = document.querySelector(`[data-layout-tab-id="${terminal.tab.id}"]`)!;
+      expect(terminalElement.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        editor.element().getBoundingClientRect().bottom,
+      );
+    });
+    assertSeparatePanes();
+  };
+  await assertTerminalBelow();
+  await vi.waitFor(() => expect(openedTerminal).toHaveBeenCalledOnce());
+  expect(openedTerminal.mock.calls[0]![0].threadId).toBe(primary.id);
+  const drawerState = () =>
+    selectThreadTerminalUiState(
+      useTerminalUiStateStore.getState().terminalUiStateByThreadKey,
+      threadRef,
+    );
+  const sessionIds = drawerState().terminalIds;
+  await profile.getByRole("heading", { name: "Maria" }).click();
+  await userEvent.keyboard("{ControlOrMeta>}j{/ControlOrMeta}");
+  await vi.waitFor(() => expect(terminalPane()).toBeUndefined());
+  expect(drawerState().terminalIds).toEqual(sessionIds);
+  await profile.getByRole("heading", { name: "Maria" }).click();
+  await userEvent.keyboard("{ControlOrMeta>}j{/ControlOrMeta}");
+  await assertTerminalBelow();
+  expect(drawerState().terminalIds).toEqual(sessionIds);
+  expect(openedTerminal).toHaveBeenCalledOnce();
 
   // A workspace surface the user picks stays picked when the sidebar is toggled.
-  await act(() => useRightPanelStore.getState().open(threadRef, "files"));
+  await profile.getByRole("button", { name: "Add panel surface" }).click();
+  await page.getByRole("menuitem", { name: /^Files/ }).click();
   await vi.waitFor(() => expect(activeSurface()).toBe("files"));
   await screen.getByRole("button", { name: "Toggle right panel" }).click();
   await screen.getByRole("button", { name: "Toggle right panel" }).click();
@@ -1813,12 +2151,6 @@ it("opens a Duet's profile from the right panel toggle and keeps its composer co
     ).toBe(true),
   );
   expect(activeSurface()).toBe("files");
-
-  // `+` still reaches the controls the composer no longer shows.
-  await screen.getByRole("button", { name: "Attachments and conversation actions" }).click();
-  await page.getByRole("menuitem", { name: "Model and access" }).click();
-  await vi.waitFor(() => expect(activeSurface()).toBe("captain-brief"));
-  await expect.element(profile).toBeVisible();
 
   await act(() =>
     router.navigate({
@@ -1830,9 +2162,25 @@ it("opens a Duet's profile from the right panel toggle and keeps its composer co
   await vi.waitFor(() => {
     const controls = document.querySelector("[data-chat-composer-resting-controls]");
     expect(controls).not.toBeNull();
-    expect(controls!.closest("[data-duet-model-host]")).toBeNull();
+    expect(controls!.closest('[data-slot="composer-tray-row"]')).not.toBeNull();
   });
   expect(body()!.querySelector('[data-chat-composer-actions="left"]')).toBeNull();
+  setTheme("system");
+  await vi.waitFor(() => expect(useLayoutStore.getState().singleViewPanes).toBe(false));
+  const regularChat = findLayoutChatForThread(
+    layout(),
+    scopeThreadRef(ENVIRONMENT_ID, regular.id),
+  )!;
+  await screen.getByRole("button", { name: "New tab", exact: true }).click();
+  await expect.element(launcher).toBeVisible();
+  expect(
+    findLayoutChatForThread(layout(), scopeThreadRef(ENVIRONMENT_ID, regular.id))?.pane.id,
+  ).toBe(regularChat.pane.id);
+  expect(
+    findLayoutChatForThread(layout(), scopeThreadRef(ENVIRONMENT_ID, regular.id))?.pane.tabs.some(
+      ({ content }) => content.kind === "launcher",
+    ),
+  ).toBe(true);
 });
 
 it("keeps earlier Duet history accessible in a fresh conversation", async () => {

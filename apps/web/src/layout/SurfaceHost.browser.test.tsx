@@ -335,9 +335,13 @@ it("scrolls overflowing pane tabs from the add button without moving the workspa
   await vi.waitFor(() => expect(endChevron!.getAttribute("aria-disabled")).toBe("true"));
   endChevron!.click();
   expect(Math.round(strip.scrollLeft)).toBe(maxScroll);
-  // Start chevron scrolls back toward 0.
+  // Let the chevron's native smooth scroll finish before setting the wheel's start position.
+  const scrollEnded = new Promise<void>((resolve) =>
+    strip.addEventListener("scrollend", () => resolve(), { once: true }),
+  );
   startChevron!.click();
-  await vi.waitFor(() => expect(strip.scrollLeft).toBeLessThan(maxScroll));
+  await scrollEnded;
+  expect(strip.scrollLeft).toBeLessThan(maxScroll);
   strip.scrollLeft = 100;
   const stripBox = strip.getBoundingClientRect();
   const revealed = strip.scrollLeft;
@@ -370,11 +374,19 @@ it("scrolls overflowing pane tabs from the add button without moving the workspa
   strip.scrollLeft = 100;
   const before = workspace.scrollLeft;
 
-  await userEvent.wheel(header.querySelector('button[aria-label="New tab"]')!, {
-    delta: { x: 40 },
+  const trackpadWheel = new WheelEvent("wheel", {
+    deltaX: 40,
+    bubbles: true,
+    cancelable: true,
   });
+  // Chromium's emulated wheel can classify this delta as a mouse tick and start a smooth chase.
+  Object.defineProperty(trackpadWheel, "wheelDeltaX", { value: -40 });
+  header.querySelector('button[aria-label="New tab"]')!.dispatchEvent(trackpadWheel);
 
-  await vi.waitFor(() => expect(strip.scrollLeft).toBe(140));
+  await vi.waitFor(() => {
+    expect(strip.scrollLeft).toBe(140);
+    expect(strip.style.getPropertyValue("--strip-overflow-start")).toBe("140px");
+  });
   expect(workspace.scrollLeft).toBe(before);
   const active = strip.querySelector<HTMLElement>("[data-joined]")!;
   expect(joinOffset(strip)).toBe(tabOffset(strip, active.dataset.layoutPaneTab!));
@@ -417,9 +429,11 @@ it("scrolls overflowing pane tabs from the add button without moving the workspa
     { delta: { x: -held } },
   );
   await vi.waitFor(() => expect(strip.scrollLeft).toBe(0));
+  const tabToKeep = focusedTabId();
   const tabs = [...strip.querySelectorAll<HTMLElement>("[data-layout-pane-tab]")];
   for (const tab of tabs) {
-    if (tab !== active) useLayoutStore.getState().closeTab(tab.dataset.layoutPaneTab!);
+    if (tab.dataset.layoutPaneTab !== tabToKeep)
+      useLayoutStore.getState().closeTab(tab.dataset.layoutPaneTab!);
   }
   await vi.waitFor(() => expect(strip.scrollWidth).toBe(strip.clientWidth));
   await vi.waitFor(() =>

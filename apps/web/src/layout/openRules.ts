@@ -88,7 +88,13 @@ function gatherAt(
     .flatMap((column) => column.panes)
     .find((candidate) => candidate.tabs.some((tab) => tab.id === first.tab.id));
   if (!pane) return;
-  for (const location of rest) store.moveTab(location.tab.id, { kind: "pane", paneId: pane.id });
+  if (store.singleViewPanes && destination.kind !== "pane") {
+    for (const location of rest.toReversed()) {
+      store.moveTab(location.tab.id, { kind: "split", paneId: pane.id, side: "right" });
+    }
+  } else {
+    for (const location of rest) store.moveTab(location.tab.id, { kind: "pane", paneId: pane.id });
+  }
   const shown = tabs.find((location) => location.pane.activeTabId === location.tab.id) ?? first;
   store.focusTab(shown.tab.id);
 }
