@@ -187,7 +187,7 @@ export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
   isolation: Schema.optional(
     Schema.Literals(["shared", "worktree"]).annotate({
       description:
-        "'shared' (default for ordinary tasks): project checkout, or parent's checkout for local work. 'worktree': separate checkout at the parent commit or the linked Solo project's HEAD; a linked Solo uses this unless 'shared' is explicit. Extra repositories start at their default branches. Uncommitted edits stay out.",
+        "'shared' (default for ordinary tasks): project checkout, or parent's checkout for local work. 'worktree': separate checkout at the parent commit or the linked Solo project's HEAD; a Duet Solo uses this unless 'shared' is explicit. Extra repositories start at their default branches. Uncommitted edits stay out.",
     }),
   ),
   repositories: Schema.optional(

@@ -3531,6 +3531,9 @@ describe("OrchestratorMcpService provider resolution", () => {
             return { name, path: folder };
           }),
       );
+      const duetThreadId = ThreadId.make("captain:local-duet:0");
+      const callerThreadId = input.verifyRefusals ? duetThreadId : parentThreadId;
+      const delegateScope = { ...scope, thread: { ...scope.thread!, threadId: callerThreadId } };
       const state: TaskFoldersTestState = { workspaceRoot, trackedFolders, thread: null };
       const request = yield* Ref.make<Extract<
         OrchestrationV2ServerCommand,
@@ -3540,7 +3543,7 @@ describe("OrchestratorMcpService provider resolution", () => {
       > | null>(null);
       const task = {
         id: taskId,
-        threadId: parentThreadId,
+        threadId: callerThreadId,
         runId: parentRunId,
         parentNodeId,
         childThreadId,
@@ -3552,6 +3555,15 @@ describe("OrchestratorMcpService provider resolution", () => {
         model: "gpt-5.4",
       };
       const dependencies = Layer.mergeAll(
+        Layer.mock(CaptainStore.CaptainStore)({
+          findPrimary: () =>
+            Effect.succeed({
+              primaryThreadId: duetThreadId,
+              kind: "duet",
+              scopedProjectIds: [projectId],
+              archivedAt: null,
+            } as never),
+        }),
         layerTaskFoldersWithGit(state).pipe(Layer.orDie),
         Layer.mock(ThreadLaunchService.ThreadLaunchService)({}),
         Layer.mock(ThreadManagementService.ThreadManagementService)({
@@ -3559,11 +3571,11 @@ describe("OrchestratorMcpService provider resolution", () => {
           isProviderInstanceEnabledForProject: () => Effect.succeed(true),
           getThreadRecords: (threadId) =>
             Effect.sync(() => {
-              if (threadId !== parentThreadId) return childProjection;
+              if (threadId !== callerThreadId) return childProjection;
               const projection = parentProjection([task]);
               return {
                 ...projection,
-                thread: { ...projection.thread, worktreePath: parentWorktree },
+                thread: { ...projection.thread, id: callerThreadId, worktreePath: parentWorktree },
               };
             }),
           dispatch: (command) =>
@@ -3608,10 +3620,13 @@ describe("OrchestratorMcpService provider resolution", () => {
       const selectedPath = input.select ? trackedFolders.at(-1)!.path : undefined;
       yield* Effect.gen(function* () {
         const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-        const options = { task: "Review the change.", isolation: "worktree" as const };
+        const options = {
+          task: "Review the change.",
+          ...(input.verifyRefusals ? {} : { isolation: "worktree" as const }),
+        };
         if (selectedPath !== undefined) {
           const error = yield* service
-            .delegateTask(scope, {
+            .delegateTask(delegateScope, {
               ...options,
               repositories: [path.join(root, "unknown")],
             })
@@ -3621,13 +3636,16 @@ describe("OrchestratorMcpService provider resolution", () => {
           for (const folder of trackedFolders) assert.include(error.message, folder.path);
           assert.isNull(yield* Ref.get(request));
           const shared = yield* service
-            .delegateTask(scope, { task: "Review the change.", repositories: [selectedPath] })
+            .delegateTask(delegateScope, {
+              task: "Review the change.",
+              repositories: [selectedPath],
+            })
             .pipe(Effect.flip);
           assert.include(shared.message, 'isolation "worktree"');
           assert.isNull(yield* Ref.get(request));
           if (!input.projectIsRepository) {
             const plainRoot = yield* service
-              .delegateTask(scope, { ...options, repositories: [workspaceRoot] })
+              .delegateTask(delegateScope, { ...options, repositories: [workspaceRoot] })
               .pipe(Effect.flip);
             assert.include(plainRoot.message, "is not a Git repository");
             assert.isNull(yield* Ref.get(request));
@@ -3637,7 +3655,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           ...(input.nameProjectRoot ? [`${workspaceRoot}/`] : []),
           ...(selectedPath === undefined ? [] : [selectedPath]),
         ];
-        yield* service.delegateTask(scope, {
+        yield* service.delegateTask(delegateScope, {
           ...options,
           ...(named.length === 0 ? {} : { repositories: named }),
         });
@@ -3650,6 +3668,8 @@ describe("OrchestratorMcpService provider resolution", () => {
             : { repositories: selectedPath === undefined ? [] : [{ path: selectedPath }] }),
         });
         if (input.verifyRefusals === true) {
+          yield* service.delegateTask(delegateScope, { ...options, isolation: "shared" });
+          assert.isUndefined((yield* Ref.get(request))?.workspaceStrategy);
           const accepted = yield* Ref.get(request);
           const otherInstance = ProviderInstanceId.make("codex-other");
           const hostPlatform = yield* HostProcess.Platform;
@@ -3664,10 +3684,14 @@ describe("OrchestratorMcpService provider resolution", () => {
               { os: hostPlatform === "win32" ? ("darwin" as const) : ("windows" as const) },
               "os ",
             ],
-            ["base revision", { baseRevision: "f".repeat(40) }, "does not contain base revision"],
+            [
+              "base revision",
+              { baseRevision: yield* run(workspaceRoot, "rev-parse", "HEAD") },
+              "does not match required commit",
+            ],
           ] as const) {
             const error = yield* service
-              .delegateTask(scope, {
+              .delegateTask(delegateScope, {
                 ...options,
                 target: { requiredCapabilities },
                 clientRequestId: `verified-${name}`,

@@ -601,13 +601,14 @@ const make = Effect.gen(function* () {
               currentProjectId: parent.thread.projectId,
               requestedProjectId: target.projectId,
             });
-      if (chorusSolo && (input.isolation !== "worktree" || target.projectId === undefined)) {
+      const isolation = input.isolation ?? (duetProjectId === undefined ? "shared" : "worktree");
+      if (chorusSolo && (isolation !== "worktree" || target.projectId === undefined)) {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
           message: 'A linked Chorus Solo requires isolation "worktree" and target.projectId.',
         });
       }
-      if (!chorusSolo && duetProjectId === undefined && input.isolation === "worktree") {
+      if (!chorusSolo && duetProjectId === undefined && isolation === "worktree") {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
           message:
@@ -666,7 +667,7 @@ const make = Effect.gen(function* () {
               if (
                 identity === undefined &&
                 (target.requiredCapabilities?.fleetProjectId === undefined ||
-                  input.isolation === "worktree")
+                  isolation === "worktree")
               ) {
                 return yield* new OrchestratorMcpFailure({
                   code: "invalid_request",
@@ -676,7 +677,7 @@ const make = Effect.gen(function* () {
               }
               return identity;
             });
-      if (repositoryMatch?.repositoryScope !== undefined && input.isolation === "worktree") {
+      if (repositoryMatch?.repositoryScope !== undefined && isolation === "worktree") {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
           message:
@@ -817,7 +818,7 @@ const make = Effect.gen(function* () {
               ...(target.requiredCapabilities?.baseRevision === undefined
                 ? {}
                 : { verifiedBaseRevision: target.requiredCapabilities.baseRevision }),
-              isolation: input.isolation,
+              isolation,
               repositories: input.repositories,
             }).pipe(
               Effect.mapError(

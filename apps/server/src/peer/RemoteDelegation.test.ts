@@ -715,7 +715,14 @@ const boxToolkitLayer = (thread: BoxThread) => {
         isScratchProject: () => Effect.succeed(false),
       }),
     ),
-    Layer.provide(Layer.merge(layerNoTaskFolders, Layer.mock(GitVcsDriver.GitVcsDriver)({}))),
+    Layer.provide(
+      Layer.merge(
+        layerNoTaskFolders,
+        Layer.mock(GitVcsDriver.GitVcsDriver)({
+          resolveCommit: () => Effect.succeed({ commitSha: "a".repeat(40) }),
+        }),
+      ),
+    ),
     Layer.provide(Layer.mock(SourceControlRepositoryService.SourceControlRepositoryService)({})),
     Layer.provide(
       ServerConfig.layerTest(process.cwd(), { prefix: "t3-remote-delegation-box-" }).pipe(
@@ -1288,7 +1295,6 @@ const scopedSolo = (
     {
       task: "Run the focused checks on the linked checkout.",
       title: "Scoped Solo",
-      isolation: "worktree",
       target: {
         environmentId: box.environmentId,
         projectId: duetProject,
@@ -1619,6 +1625,7 @@ it.live("binds the scoped Solo key to its original source and receiver payload",
       });
       const sent = yield* Ref.get(calls);
       expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({ isolation: "worktree" });
       const launch = {
         environmentId: box.environmentId,
         tool: durableDuetSoloTool,

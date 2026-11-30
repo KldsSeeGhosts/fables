@@ -1,4 +1,5 @@
 import {
+  AuthMcpClientAccess,
   isCaptainThreadId,
   type CaptainId,
   CommandId,
@@ -1552,9 +1553,12 @@ const make = Effect.gen(function* () {
 
   /** Verifies a concrete local target before dispatch; an unverifiable requirement blocks the launch. */
   const verifyLocalExecution = Effect.fn("OrchestratorMcpService.verifyLocalExecution")(function* (
-    environmentId: EnvironmentId,
+    scope: McpInvocationScope,
     project: Project,
+    cwd: string,
+    workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy | undefined,
     target: ResolvedTarget,
+    runtimeMode: RuntimeMode,
     required: NonNullable<OrchestratorMcpDelegateTaskInput["target"]>["requiredCapabilities"],
   ): Effect.fn.Return<void, OrchestratorMcpFailure> {
     if (required === undefined) return;
@@ -1593,23 +1597,36 @@ const make = Effect.gen(function* () {
       );
     if (required.model !== undefined && target.modelSelection.model !== required.model)
       mismatches.push(`model ${target.modelSelection.model}, not ${required.model}`);
+    const access = scope.client?.access ?? runtimeMode;
+    if (
+      required.minimumAccess !== undefined &&
+      Math.min(
+        AuthMcpClientAccess.literals.indexOf(access),
+        AuthMcpClientAccess.literals.indexOf(runtimeMode),
+      ) < AuthMcpClientAccess.literals.indexOf(required.minimumAccess)
+    ) {
+      mismatches.push(
+        `access ${access} with runtime mode ${runtimeMode}, requires ${required.minimumAccess} or higher`,
+      );
+    }
     if (required.baseRevision !== undefined) {
-      const hasBaseRevision = yield* gitDriver
-        .resolveCommit({ cwd: project.workspaceRoot, revision: required.baseRevision })
-        .pipe(
-          Effect.as(true),
-          Effect.orElseSucceed(() => false),
-        );
-      if (!hasBaseRevision) {
+      const baseCommit =
+        workspaceStrategy?.type === "worktree"
+          ? workspaceStrategy.baseRef
+          : yield* gitDriver.resolveCommit({ cwd, revision: "HEAD" }).pipe(
+              Effect.map((base) => base.commitSha),
+              Effect.orElseSucceed(() => undefined),
+            );
+      if (baseCommit !== required.baseRevision) {
         mismatches.push(
-          `project "${project.title}" (${project.workspaceRoot}) does not contain base revision ${required.baseRevision}`,
+          `execution workspace base ${baseCommit ?? "unverified"} does not match required commit ${required.baseRevision}`,
         );
       }
     }
     if (required.fleetProjectId !== undefined) {
       const fleetProject = Option.isSome(captainStore)
-        ? yield* captainStore.value.reconcileFleetProjects(environmentId).pipe(
-            Effect.andThen(captainStore.value.listFleetProjects(environmentId, project.id)),
+        ? yield* captainStore.value.reconcileFleetProjects(scope.environmentId).pipe(
+            Effect.andThen(captainStore.value.listFleetProjects(scope.environmentId, project.id)),
             Effect.map((projects) => projects[0]),
             Effect.orElseSucceed(() => undefined),
           )
@@ -3295,12 +3312,6 @@ const make = Effect.gen(function* () {
       };
     }),
     delegateTask: Effect.fn("OrchestratorMcpService.delegateTask")(function* (callerScope, input) {
-      if (input.repositories !== undefined && input.isolation !== "worktree") {
-        return yield* failure(
-          "invalid_request",
-          'Repositories apply only with isolation "worktree". A shared child works in the parent\'s checkout. No child was created.',
-        );
-      }
       const environmentId =
         input.target === undefined
           ? undefined
@@ -3331,6 +3342,14 @@ const make = Effect.gen(function* () {
       if (currentCaptain?.archivedAt != null) {
         return yield* failure("invalid_request", "Restore this Duet before delegating work.");
       }
+      const isolation =
+        input.isolation ?? (currentCaptain?.kind === "duet" ? "worktree" : "shared");
+      if (input.repositories !== undefined && isolation !== "worktree") {
+        return yield* failure(
+          "invalid_request",
+          'Repositories apply only with isolation "worktree". A shared child works in the parent\'s checkout. No child was created.',
+        );
+      }
       const chorusStore = currentCaptain?.kind === "chorus" ? callerCaptainStore : undefined;
       if (input.target !== undefined && environmentId !== undefined) {
         yield* requireCapability(callerScope);
@@ -3342,6 +3361,7 @@ const make = Effect.gen(function* () {
           isChorus ? { ...scope, chorus: true } : scope,
           {
             ...input,
+            ...(!scopedDuet && currentCaptain?.kind === "duet" ? { isolation } : {}),
             ...(crewCaptain === undefined
               ? {}
               : { task: `${formatCaptainCrewRules(crewCaptain, "")}\n\n${input.task}` }),
@@ -3429,24 +3449,26 @@ const make = Effect.gen(function* () {
         parent.thread.interactionMode,
         input.interactionMode,
       );
-      const localTargetProject = targetProject ?? (yield* requireProject(delegatedProjectId));
-      if (!isRetryOfAcceptedDelegation) {
-        yield* verifyLocalExecution(
-          scope.environmentId,
-          localTargetProject,
-          target,
-          input.target?.requiredCapabilities,
-        );
-      }
       const workspaceStrategy =
-        input.isolation === "worktree" && !isRetryOfAcceptedDelegation
+        isolation === "worktree" && !isRetryOfAcceptedDelegation
           ? yield* delegatedWorktreeStrategy(
-              localTargetProject,
+              targetProject ?? (yield* requireProject(delegatedProjectId)),
               targetParent.thread.worktreePath,
               targetParent.thread.branch,
               input.repositories,
             )
           : undefined;
+      if (!isRetryOfAcceptedDelegation && input.target?.requiredCapabilities !== undefined) {
+        yield* verifyLocalExecution(
+          scope,
+          targetProject ?? (yield* requireProject(delegatedProjectId)),
+          targetProject?.workspaceRoot ?? (yield* parentWorkspaceCwd(parent)),
+          workspaceStrategy,
+          target,
+          runtimeMode,
+          input.target.requiredCapabilities,
+        );
+      }
       const parentNodeId = parentRun.rootNodeId;
       // The command commits the child's preparing run, which only this call
       // prepares, so a caller that goes away must not stop it in between.

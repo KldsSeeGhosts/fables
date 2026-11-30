@@ -746,7 +746,7 @@ const launchDuetSolo = Effect.fn("ProjectMcp.launchDuetSolo")(function* (
           repositoryKey,
           repositoryScope,
           verifiedProjectId,
-          isolation,
+          isolation = "worktree",
           repositories,
           ...args
         } = launchArgs;
