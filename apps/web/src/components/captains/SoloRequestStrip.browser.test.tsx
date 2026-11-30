@@ -38,7 +38,10 @@ vi.mock("../../state/presentation", () => ({
   environmentPresentations: { connectionPhaseAtom: () => phase },
 }));
 vi.mock("../../state/threads", () => ({
-  environmentThreadShells: { childThreadInputsAtom: () => children },
+  environmentThreadShells: {
+    childThreadInputsAtom: () => children,
+    quietThreadShellAtom: () => childShell,
+  },
   threadEnvironment: {
     respondToApproval: approve,
     respondToUserInput: answer,
@@ -125,6 +128,7 @@ const snapshot: Snapshot = {
 const permission = Atom.make(true);
 const phase = Atom.make<"connected" | undefined>("connected");
 const children = Atom.make([]);
+const childShell = Atom.make(null);
 const requests = Atom.make<AsyncResult.AsyncResult<Snapshot>>(AsyncResult.initial());
 const assignments: CaptainAssignmentIndex = {
   byEnvironment: new Map([
@@ -172,18 +176,20 @@ it("answers the Solo's approval and question from the parent and follows server 
 
   await using screen = await render(
     <RegistryContext.Provider value={registry}>
-      <SoloRequestStrip parent={parent} captainId={captainId} />
+      <SoloRequestStrip parent={parent} captainId={captainId} duet />
     </RegistryContext.Provider>,
   );
   const approval = screen.getByRole("article", { name: "Command approval from Release checks" });
   const question = screen.getByRole("article", { name: "Question from Release checks" });
   await expect.element(approval.getByText("npm run release:check")).toBeVisible();
+  await expect.element(question.getByText("Your answer")).toBeVisible();
+  await expect.element(question.getByRole("button", { name: "Send", exact: true })).toBeDisabled();
   await expect.element(question.getByText("Which release should I prepare?")).toBeVisible();
   expect(approval.element().nextElementSibling).toBe(question.element());
 
   // Enter belongs to the Duet's composer here, so the card must not advertise it.
   expect(approval.element().querySelector("kbd")).toBeNull();
-  await approval.getByRole("button", { name: "Approve", exact: true }).click();
+  await approval.getByRole("button", { name: "Allow", exact: true }).click();
   expect(approve).toHaveBeenCalledWith({
     environmentId: worker.environmentId,
     input: { threadId: worker.threadId, requestId: approvalId, decision: "accept" },

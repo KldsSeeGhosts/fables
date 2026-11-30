@@ -1,5 +1,5 @@
 import { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
@@ -153,3 +153,46 @@ it.each<{ focus: string; html: string; nested?: boolean; typed: string; toggles:
     expect("value" in focused ? focused.value : focused.textContent).toBe(typed);
   },
 );
+
+it("submits a typed Duet answer from its inline field", async () => {
+  const submit = vi.fn<(answer: string) => void>();
+  function DuetQuestion() {
+    const [answer, setAnswer] = useState("");
+    return (
+      <ComposerPendingUserInputPanel
+        duet={{
+          captain: { name: "Ye", kind: "duet", avatar: { preset: "compass", color: "violet" } },
+          onChangeAnswer: (_id, value) => setAnswer(value),
+        }}
+        pendingUserInputs={[prompt]}
+        cwd={undefined}
+        threadRef={threadRef}
+        respondingRequestIds={[]}
+        answers={{ question: { customAnswer: answer } }}
+        questionIndex={0}
+        onToggleOption={vi.fn()}
+        onAdvance={vi.fn()}
+        onDismiss={vi.fn()}
+        onWriteAnswer={vi.fn()}
+        primaryAction={{
+          questionIndex: 0,
+          isLastQuestion: true,
+          canAdvance: answer.trim().length > 0,
+          isComplete: answer.trim().length > 0,
+          isResponding: false,
+        }}
+        onSubmit={() => submit(answer)}
+      />
+    );
+  }
+
+  await using screen = await render(<DuetQuestion />);
+  const question = screen.getByRole("article", { name: "Question from Ye" });
+  const field = question.getByRole("textbox", { name: "Your answer" });
+  const send = question.getByRole("button", { name: "Send", exact: true });
+  await expect.element(send).toBeDisabled();
+  await field.fill("Wait until Monday");
+  await expect.element(send).toBeEnabled();
+  await userEvent.keyboard("{Enter}");
+  expect(submit).toHaveBeenCalledExactlyOnceWith("Wait until Monday");
+});

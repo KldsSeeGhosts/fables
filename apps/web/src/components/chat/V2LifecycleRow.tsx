@@ -3,8 +3,8 @@ import { runStopReasonLabel } from "@t3tools/client-runtime/contract-labels";
 import { ThreadHoverCardPopup } from "../ThreadHoverCard";
 import { AgentElapsed } from "./AgentElapsed";
 import { projectedSubagentsToRuntime } from "@t3tools/client-runtime/state/subagentRuntime";
-import { use, type ReactNode } from "react";
-import { useThreadShell, useProject } from "../../state/entities";
+import { use, type ComponentPropsWithRef, type ReactNode } from "react";
+import { useThreadShell, useProject, useQuietThreadShell } from "../../state/entities";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import { SideThreadsOpenContext, useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { useLinkedThreadOpener } from "../../state/linkedThreadView";
@@ -57,6 +57,7 @@ import {
   EraserIcon,
   GitForkIcon,
   MessageSquareIcon,
+  RefreshCwIcon,
 } from "lucide-react";
 
 import { Tooltip, TooltipTrigger } from "../ui/tooltip";
@@ -76,6 +77,13 @@ import { cn } from "~/lib/utils";
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { formatSubagentEffort } from "@t3tools/client-runtime/state/thread-execution";
 import { Spinner } from "../ui/spinner";
+import { DuetSoloRow } from "./DuetSoloRow";
+import { DuetStreamContext } from "./DuetTaskContextHeader";
+import {
+  captainLocalTaskStatus,
+  captainSubagentTaskStatus,
+} from "@t3tools/client-runtime/state/captain-tasks";
+import { useEnvironment } from "../../state/environments";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
 import { subagentResumedSince } from "./V2LifecycleRow.logic";
 import { Button, InlineButton } from "../ui/button";
@@ -95,6 +103,7 @@ export function V2LifecycleRow(props: {
   ) => void;
 }) {
   const { item } = props;
+  const duet = use(DuetStreamContext).desktopConversation;
   const gt = useGT();
   const m = useMessages();
   if (item.type === "run_interrupt_result") {
@@ -130,7 +139,23 @@ export function V2LifecycleRow(props: {
       />
     );
   }
+  if (item.type === "system_notice" && duet) {
+    return <DuetSystemNotice item={item} />;
+  }
   if (item.type === "thread_created") {
+    if (duet) {
+      return (
+        <TimelineSystemDivider
+          label={gt("Created thread")}
+          detail={item.title}
+          icon={MessageSquareIcon}
+          onAction={() => props.onOpenThread(item.targetThreadId)}
+          actionLabel={
+            item.title ? gt("Open {title}", { title: item.title }) : gt("Open created thread")
+          }
+        />
+      );
+    }
     if (props.resourceSummary) {
       return (
         <div
@@ -206,6 +231,26 @@ export function V2LifecycleRow(props: {
     );
   }
   return null;
+}
+
+function DuetSystemNotice({
+  item,
+  onAction,
+  actionLabel,
+}: {
+  readonly item: Extract<OrchestrationV2TurnItem, { type: "system_notice" }>;
+  readonly onAction?: () => void;
+  readonly actionLabel?: string;
+}) {
+  return (
+    <TimelineSystemDivider
+      label={item.message}
+      icon={RefreshCwIcon}
+      tone={item.level === "error" || item.status === "failed" ? "danger" : "neutral"}
+      onAction={onAction}
+      actionLabel={actionLabel}
+    />
+  );
 }
 
 const STATUS_VISUALS: Record<
@@ -493,6 +538,7 @@ function SubagentModelLabel(props: {
   readonly providerInstanceId: ProviderInstanceId;
   readonly model: string;
   readonly modelSelection: OrchestrationV2Subagent["modelSelection"];
+  readonly compact?: boolean;
 }) {
   const label = useAtomValue(
     serverEnvironment.providersValueAtom(props.environmentId),
@@ -504,6 +550,7 @@ function SubagentModelLabel(props: {
       const name = model
         ? getTriggerDisplayModelName(model, provider?.driver)
         : formatModelSlugName(props.model);
+      if (props.compact) return name;
       const effort = formatSubagentEffort({
         modelSlug: props.model,
         modelSelection: props.modelSelection,
@@ -513,7 +560,12 @@ function SubagentModelLabel(props: {
     },
   );
   return (
-    <span className="shrink-0 whitespace-nowrap text-caption text-muted-foreground max-sm:hidden">
+    <span
+      className={cn(
+        "shrink-0 whitespace-nowrap text-muted-foreground",
+        props.compact ? "text-meta" : "text-caption max-sm:hidden",
+      )}
+    >
       {label}
     </span>
   );
@@ -549,6 +601,7 @@ function SubagentTimelineLink(props: {
     environmentThreadDetails.threadAtom(props.parentRef),
     (thread) => thread?.projection.subagents.find((agent) => agent.id === props.subagentId) ?? null,
   );
+  const stream = use(DuetStreamContext);
   const remote = props.remote ?? agent?.remoteChild;
   const gt = useGT();
   const m = useMessages();
@@ -661,7 +714,21 @@ function SubagentTimelineLink(props: {
       <TooltipTrigger
         delay={200}
         render={
-          open === null ? (
+          stream.enabled && stream.kind === "channel" && stream.desktopConversation ? (
+            <DuetSubagentTimelineRow
+              parentRef={props.parentRef}
+              threadId={threadId}
+              remote={remote}
+              title={props.title}
+              status={status ?? liveStatus}
+              agent={agent}
+              providerInstanceId={props.providerInstanceId}
+              driver={props.driver}
+              open={open}
+              panel={panel}
+              historical={props.event !== undefined}
+            />
+          ) : open === null ? (
             <div data-v2-item-type="subagent" aria-description={statusLabel} className={className}>
               {content}
             </div>
@@ -705,6 +772,75 @@ function SubagentTimelineLink(props: {
         onOpenThread={open ? () => open("primary") : undefined}
       />
     </>
+  );
+}
+
+function DuetSubagentTimelineRow({
+  parentRef,
+  threadId,
+  remote,
+  title,
+  status,
+  agent,
+  providerInstanceId,
+  driver,
+  open,
+  panel,
+  historical,
+  ...tooltipProps
+}: ComponentPropsWithRef<"button"> & {
+  readonly parentRef: ScopedThreadRef;
+  readonly threadId: ThreadId | null;
+  readonly remote: OrchestrationV2RemoteTaskChild | undefined;
+  readonly title: string;
+  readonly status: OrchestrationV2TurnItem["status"];
+  readonly agent: OrchestrationV2Subagent | null;
+  readonly providerInstanceId: ProviderInstanceId;
+  readonly driver: ProviderDriverKind;
+  readonly open: ((intent: SideThreadOpenIntent) => void) | null;
+  readonly panel: boolean;
+  readonly historical: boolean;
+}) {
+  const shell = useQuietThreadShell(
+    threadId === null ? null : scopeThreadRef(parentRef.environmentId, threadId),
+  );
+  const environment = useEnvironment(remote?.environmentId ?? null);
+  const trigger = useSideThreadTrigger();
+  const task = { ...agent, status, remoteChild: remote };
+  const taskStatus =
+    remote !== undefined || historical
+      ? captainSubagentTaskStatus(task)
+      : threadId !== null && !shell
+        ? "unknown"
+        : captainLocalTaskStatus(shell, task);
+  return (
+    <DuetSoloRow
+      tooltipProps={tooltipProps}
+      title={title}
+      status={remote && environment?.connection.phase !== "connected" ? "offline" : taskStatus}
+      {...(remote ? { remoteLabel: remote.label } : {})}
+      {...(open ? { trigger: trigger(open, { panel }) } : {})}
+      avatar={
+        <EnvironmentSubagentAvatar
+          environmentId={parentRef.environmentId}
+          providerInstanceId={providerInstanceId}
+          driver={driver}
+          remote={remote}
+          plain
+        />
+      }
+      model={
+        agent?.model ? (
+          <SubagentModelLabel
+            environmentId={remote?.environmentId ?? parentRef.environmentId}
+            providerInstanceId={providerInstanceId}
+            model={agent.model}
+            modelSelection={agent.modelSelection}
+            compact
+          />
+        ) : null
+      }
+    />
   );
 }
 
@@ -876,13 +1012,22 @@ export function HandoffRow(props: {
   readonly failed?: boolean;
 }) {
   const gt = useGT();
+  const duet = use(DuetStreamContext).desktopConversation;
   const { from: fromEndpoints, to } = props.endpoints;
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(props.environmentId));
   const derived = deriveProviderInstanceEntries(props.providers);
   const entries = settings ? applyProviderInstanceSettings(derived, settings, null) : derived;
   return (
     <TimelineSystemDivider
-      label={props.pending ? gt("Context handoff pending") : gt("Context handoff")}
+      label={
+        props.pending
+          ? gt("Context handoff pending")
+          : duet
+            ? props.failed
+              ? gt("Context handoff failed")
+              : gt("Context handed off")
+            : gt("Context handoff")
+      }
       icon={ArrowRightLeftIcon}
       tone={props.failed ? "danger" : "neutral"}
       detail={
@@ -954,7 +1099,10 @@ function HandoffEndpoint(props: {
             indicatorBackground="var(--background)"
           />
           <span
-            className={cn("truncate text-label", labelColor.className)}
+            className={cn(
+              "truncate text-label in-data-duet-conversation:text-meta in-data-duet-conversation:font-medium in-data-duet-conversation:text-foreground!",
+              labelColor.className,
+            )}
             style={labelColor.style}
           >
             {label}

@@ -1,3 +1,4 @@
+import { ComposerSurface } from "./ComposerSurface";
 import type {
   ChatAttachment,
   ChatFileAttachment,
@@ -813,7 +814,7 @@ export function ComposerAttachButton({
 }) {
   const gt = useGT();
   // The clip's weight sits in its upper loop; 1px down reads as centered on the row.
-  const icon = <PlusIcon className="size-4 text-composer-icon" />;
+  const icon = <PlusIcon className={cn("text-composer-icon", round ? "size-4.5" : "size-4")} />;
   const sideChat = conversationActions?.sideChat;
   const startFresh = conversationActions?.startFresh;
   const workspace = conversationActions?.workspace;
@@ -825,14 +826,22 @@ export function ComposerAttachButton({
     return (
       <SharedTooltipTrigger
         render={
-          <Button
-            type="button"
-            variant={round ? "pill" : "ghost"}
-            size={round ? "icon-pill" : "icon-sm"}
-            onPointerDown={(event) => event.preventDefault()}
-            onClick={onOpenPicker}
-            aria-label={gt("Attach files")}
-          />
+          round ? (
+            <ComposerSurface.RoundButton
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={onOpenPicker}
+              aria-label={gt("Attach files")}
+            />
+          ) : (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={onOpenPicker}
+              aria-label={gt("Attach files")}
+            />
+          )
         }
         label={
           <>
@@ -853,13 +862,20 @@ export function ComposerAttachButton({
         render={
           <MenuTrigger
             render={
-              <Button
-                type="button"
-                variant={round ? "pill" : "ghost"}
-                size={round ? "icon-pill" : "icon-sm"}
-                aria-label={label}
-                data-composer-plus-menu={hasConversationActions ? "" : undefined}
-              />
+              round ? (
+                <ComposerSurface.RoundButton
+                  aria-label={label}
+                  data-composer-plus-menu={hasConversationActions ? "" : undefined}
+                />
+              ) : (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={label}
+                  data-composer-plus-menu={hasConversationActions ? "" : undefined}
+                />
+              )
             }
           />
         }

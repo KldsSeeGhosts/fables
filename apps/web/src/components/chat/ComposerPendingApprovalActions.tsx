@@ -10,10 +10,12 @@ import { Button } from "../ui/button";
 import { Kbd } from "../ui/kbd";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { ComposerRequestCard } from "./ComposerRequestCard";
 import { composerFloatingLayerProps } from "./composerEventScope";
 
 interface ComposerPendingApprovalActionsProps {
   designLabels?: boolean;
+  duet?: boolean;
   showShortcutHints?: boolean;
   requestId: RuntimeRequestId;
   isResponding: boolean;
@@ -66,6 +68,7 @@ export function resolveApprovalPrimaryDecision(
 
 export function ComposerPendingApprovalActions({
   designLabels = false,
+  duet = false,
   showShortcutHints = true,
   requestId,
   isResponding,
@@ -124,6 +127,72 @@ export function ComposerPendingApprovalActions({
     const step = event.key === "ArrowRight" ? 1 : -1;
     buttons[(index + step + buttons.length) % buttons.length]?.focus();
   };
+
+  if (duet) {
+    const Pill = ComposerRequestCard.Pill;
+    return (
+      <div
+        className="flex min-w-0 grow flex-wrap items-center gap-1.5"
+        onKeyDown={onActionsKeyDown}
+      >
+        {primary && allowDecision ? (
+          <Pill
+            tone="primary"
+            disabled={disabled}
+            aria-description={allowWarning}
+            onClick={() => void onRespondToApproval(requestId, allowDecision)}
+          >
+            {optionLabel(primary.label)}
+          </Pill>
+        ) : null}
+        {sessionOption ? (
+          <Pill
+            tone={alwaysAllow ? "primary" : "soft"}
+            disabled={disabled}
+            aria-pressed={alwaysAllow}
+            aria-description={sessionOption.warning}
+            onClick={() => onAlwaysAllowChange?.(!alwaysAllow)}
+          >
+            {defaultOptions ? gt("Allow for this session") : optionLabel(sessionOption.label)}
+          </Pill>
+        ) : null}
+        {moreOptions.length ? (
+          <Menu>
+            <MenuTrigger
+              disabled={disabled}
+              render={<Pill tone="ghost" aria-label={gt("More approval options")} />}
+            >
+              {gt("More", { $context: "button that opens more approval options" })}
+            </MenuTrigger>
+            <MenuPopup {...composerFloatingLayerProps} side="top" align="end" width="content">
+              {moreOptions.map((option) => (
+                <MenuOption
+                  key={option.decision}
+                  option={option}
+                  label={optionLabel(option.label)}
+                  disabled={disabled}
+                  onSelect={() => void onRespondToApproval(requestId, option.decision)}
+                />
+              ))}
+            </MenuPopup>
+          </Menu>
+        ) : null}
+        {decline ? (
+          <Pill
+            tone="ghost"
+            className="ms-auto"
+            disabled={disabled}
+            aria-description={decline.warning}
+            onClick={() => void onRespondToApproval(requestId, decline.decision)}
+          >
+            {defaultOptions || decline.label === "Deny"
+              ? gt("Decline", { $context: "verb, response to an approval request" })
+              : optionLabel(decline.label)}
+          </Pill>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <div

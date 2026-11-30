@@ -1,13 +1,82 @@
+/* oxlint-disable t3code/no-styled-raw-controls, shadcn/no-arbitrary-values -- Duet dock controls have their own geometry. */
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
-import { use, useEffect, useEffectEvent, type ComponentProps, type ReactNode } from "react";
+import { use, useEffect, useEffectEvent, useId, type ComponentProps, type ReactNode } from "react";
+
+import { useGT } from "gt-react";
 
 import { cn } from "~/lib/utils";
 import { useLayoutPaneFocusedRef } from "../../layout/layoutPaneContext";
 import { Kbd } from "../ui/kbd";
 import { BackgroundThreadContext } from "./backgroundThread";
 
-function Root(props: Omit<ComponentProps<"div">, "className" | "style">) {
+export const DUET_REQUEST_CLASS =
+  "flex w-full min-w-0 shrink-0 flex-col gap-2 rounded-[18px] border border-(--duet-panel-border,var(--border)) bg-(--duet-composer-fill,var(--background)) px-3.5 py-3 shadow-(--duet-panel-shadow) [--muted-foreground:var(--duet-details-popover-muted,var(--duet-conversation-muted))]";
+
+function Pill({
+  tone = "soft",
+  className,
+  ...props
+}: ComponentProps<"button"> & { tone?: "primary" | "soft" | "ghost" }) {
+  return (
+    <button
+      type="button"
+      className={cn(
+        "inline-flex min-h-8 shrink-0 items-center justify-center gap-1.5 rounded-full px-3.5 text-label enabled:cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-45",
+        tone === "primary" &&
+          "bg-primary text-primary-foreground enabled:hover:bg-(--message-action-hover,var(--primary))",
+        tone === "soft" && "bg-(--duet-card) text-foreground enabled:hover:bg-(--duet-card-hover)",
+        tone === "ghost" && "px-2.5 text-muted-foreground enabled:hover:bg-(--duet-card)",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+function AnswerField({
+  onSend,
+  sendDisabled,
+  ...props
+}: Omit<ComponentProps<"input">, "className" | "id"> & {
+  onSend?: (() => void) | undefined;
+  sendDisabled?: boolean;
+}) {
+  const gt = useGT();
+  const id = useId();
+  return (
+    <div className="grid gap-1">
+      <label htmlFor={id} className="ps-0.5 text-meta text-muted-foreground">
+        {gt("Your answer")}
+      </label>
+      <div className="flex h-10 items-center gap-2 rounded-xl bg-(--duet-card) ps-3 pe-1">
+        <input
+          {...props}
+          id={id}
+          className="min-w-0 flex-1 bg-transparent text-body text-foreground placeholder:text-dim-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          placeholder={props.placeholder ?? gt("Something else…")}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.nativeEvent.isComposing || !onSend) return;
+            event.preventDefault();
+            if (!sendDisabled) onSend();
+          }}
+        />
+        {onSend ? (
+          <Pill tone="primary" className="min-h-7.5" disabled={sendDisabled} onClick={onSend}>
+            {gt("Send", { $context: "button to send an answer" })}
+          </Pill>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function Root({
+  duet,
+  ...props
+}: Omit<ComponentProps<"div">, "className" | "style"> & { duet?: boolean }) {
+  if (duet)
+    return <article {...props} data-slot="composer-request-card" className={DUET_REQUEST_CLASS} />;
   return (
     <div
       data-slot="composer-request-card"
@@ -117,6 +186,8 @@ function EnterKey() {
 }
 
 export const ComposerRequestCard = {
+  Pill,
+  AnswerField,
   Root,
   Header,
   Actions,

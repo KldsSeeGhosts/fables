@@ -1,9 +1,10 @@
-import type { ReactNode } from "react";
+import { use, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 
 import { cn } from "~/lib/utils";
 import { InlineButton } from "~/components/ui/button";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
+import { DuetStreamContext } from "./DuetTaskContextHeader";
 import { WorkLogRow, WorkLogTarget, WorkLogVerb } from "./WorkLog";
 
 /**
@@ -17,12 +18,41 @@ export function TimelineSystemDivider(props: {
   readonly tone?: "neutral" | "danger";
   readonly icon?: LucideIcon;
   readonly wrapDetail?: boolean;
-  readonly actionLabel?: string;
-  readonly onAction?: () => void;
+  readonly actionLabel?: string | undefined;
+  readonly onAction?: (() => void) | undefined;
   readonly placement?: "turn" | "divider";
 }) {
   const Icon = props.icon;
   const danger = props.tone === "danger";
+  const duet = use(DuetStreamContext).desktopConversation;
+  if (duet) {
+    const label = (
+      <span className={cn("min-w-0 wrap-anywhere", danger && "text-error-foreground")}>
+        {props.label}
+      </span>
+    );
+    return (
+      <div
+        data-duet-event-line
+        className="flex min-h-8 min-w-0 flex-wrap items-baseline justify-center gap-x-1.5 px-2 pt-1.5 pb-4 text-center text-meta text-muted-foreground"
+      >
+        {Icon ? <Icon aria-hidden className="size-3.25 shrink-0 self-center" /> : null}
+        {props.onAction ? <SystemRowAction {...props}>{label}</SystemRowAction> : label}
+        {props.detail ? (
+          <span
+            className={cn(
+              "min-w-0",
+              props.wrapDetail
+                ? "wrap-anywhere whitespace-pre-wrap"
+                : "inline-flex items-center font-medium text-foreground",
+            )}
+          >
+            {props.detail}
+          </span>
+        ) : null}
+      </div>
+    );
+  }
 
   if (props.placement === "turn") {
     return (
@@ -117,8 +147,8 @@ export function TimelineSystemDivider(props: {
 }
 
 function SystemRowAction(props: {
-  readonly actionLabel?: string;
-  readonly onAction?: () => void;
+  readonly actionLabel?: string | undefined;
+  readonly onAction?: (() => void) | undefined;
   readonly children: ReactNode;
 }) {
   return (
@@ -128,7 +158,7 @@ function SystemRowAction(props: {
           type="button"
           aria-label={props.actionLabel}
           onClick={props.onAction}
-          className="min-w-0 cursor-pointer rounded-md px-1.5 py-0.5 transition-colors hover:surface-ghost-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+          className="min-w-0 cursor-pointer rounded-md px-1.5 py-0.5 transition-colors hover:surface-ghost-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70 in-data-duet-conversation:p-0 in-data-duet-conversation:transition-none in-data-duet-conversation:hover:bg-transparent in-data-duet-conversation:hover:underline"
         />
       }
       label={props.actionLabel}

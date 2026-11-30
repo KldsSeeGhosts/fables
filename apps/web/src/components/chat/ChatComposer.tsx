@@ -1,3 +1,4 @@
+import type { Captain } from "@t3tools/contracts";
 import { copySnapshot } from "./copySnapshot";
 import { VoiceInputSetup } from "./VoiceInputSetup";
 import { useComposerTypingGuard } from "./useComposerTypingGuard";
@@ -488,6 +489,7 @@ export interface ChatComposerProps {
   onFreshSession?: (() => void) | undefined;
   /** A Duet or Chorus conversation's name, displayed in its addressed prompt. */
   duetName?: string | undefined;
+  duetQuestionCaptain?: Pick<Captain, "name" | "avatar" | "kind"> | undefined;
   environmentUnavailable: {
     readonly label: string;
     readonly connection: EnvironmentConnectionPresentation;
@@ -3958,6 +3960,21 @@ export function ChatComposer(props: ChatComposerProps) {
     !isComposerCollapsedMobile && pendingUserInputs.length > 0 ? (
       <ComposerPendingUserInputPanel
         pendingUserInputs={pendingUserInputs}
+        {...(duetDesktop && props.duetQuestionCaptain
+          ? {
+              duet: {
+                captain: props.duetQuestionCaptain,
+                onChangeAnswer: (questionId, value) =>
+                  onChangeActivePendingUserInputCustomAnswer(
+                    questionId,
+                    value,
+                    value.length,
+                    value.length,
+                    false,
+                  ),
+              },
+            }
+          : {})}
         cwd={gitCwd ?? undefined}
         threadRef={routeThreadRef}
         disabled={!canOperateThread}
@@ -4229,7 +4246,7 @@ export function ChatComposer(props: ChatComposerProps) {
               className={cn(
                 "composer-prompt-body relative grid items-center",
                 duetDesktop
-                  ? "min-h-11 grid-cols-[auto_minmax(0,1fr)_auto] gap-x-1.5 p-1.5"
+                  ? "min-h-12.5 grid-cols-[auto_minmax(0,1fr)_auto] gap-x-1.5 p-1.75"
                   : cn(
                       "min-h-12 py-2 pe-2",
                       duetLayout
@@ -4312,7 +4329,9 @@ export function ChatComposer(props: ChatComposerProps) {
               <div
                 className={cn(
                   "relative min-w-0 py-1.5 [grid-area:prompt]",
-                  duetDesktop ? "px-1" : "transition-opacity duration-150",
+                  duetDesktop
+                    ? "px-1 [&_.composer-text]:duet-bubble-text"
+                    : "transition-opacity duration-150",
                   composerSendHeld && "opacity-65",
                 )}
               >

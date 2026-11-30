@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-dot-separated-text -- the Duet dock uses the approved status and option description separators. */
 import { useAtomValue } from "@effect/atom-react";
 import { type CaptainId, type ScopedThreadRef } from "@t3tools/contracts";
 import {
@@ -25,9 +26,13 @@ import { formatModelSlugName } from "@t3tools/shared/model";
 import { useNavigate } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
 import { T, useGT, useMessages } from "gt-react";
-import { MessageCircleQuestionIcon, ShieldIcon } from "lucide-react";
+import { BotIcon, ChevronRightIcon, MessageCircleQuestionIcon, ShieldIcon } from "lucide-react";
 import { useState } from "react";
 
+import { cn } from "~/lib/utils";
+import { useQuietThreadShell } from "../../state/entities";
+import { ComposerRequestCard, DUET_REQUEST_CLASS } from "../chat/ComposerRequestCard";
+import { EnvironmentSubagentAvatar } from "../chat/V2LifecycleRow";
 import { useLinkedThreadOpener } from "../../state/linkedThreadView";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { environmentPresentations } from "../../state/presentation";
@@ -43,9 +48,11 @@ import { useCaptainAssignments } from "./captainsDirectory";
 export function SoloRequestStrip({
   parent,
   captainId,
+  duet = false,
 }: {
   readonly parent: ScopedThreadRef;
   readonly captainId: CaptainId;
+  readonly duet?: boolean;
 }) {
   const gt = useGT();
   const assignments = useCaptainAssignments();
@@ -62,13 +69,17 @@ export function SoloRequestStrip({
   return (
     <section
       aria-label={gt("Solo requests")}
-      className="flex max-h-[min(22rem,36dvh)] flex-col gap-1.5 overflow-y-auto overscroll-contain px-2.5 pt-2"
+      className={cn(
+        "flex max-h-[min(22rem,36dvh)] flex-col overflow-y-auto overscroll-contain",
+        duet ? "mb-2 gap-2 p-0.5" : "gap-1.5 px-2.5 pt-2",
+      )}
     >
       {cards.map((card) => (
         <SoloRequest
           key={JSON.stringify([card.thread.environmentId, card.thread.threadId, card.request.id])}
           parent={parent}
           card={card}
+          duet={duet}
         />
       ))}
     </section>
@@ -78,14 +89,17 @@ export function SoloRequestStrip({
 function SoloRequest({
   parent,
   card,
+  duet,
 }: {
   readonly parent: ScopedThreadRef;
   readonly card: SoloRequestCard;
+  readonly duet: boolean;
 }) {
   const gt = useGT();
   const m = useMessages();
   const navigate = useNavigate();
   const { thread, request } = card;
+  const selection = useQuietThreadShell(duet ? thread : null)?.modelSelection;
   const linked = useLinkedThreadOpener(
     parent,
     thread.environmentId === parent.environmentId ? undefined : { ...thread, label: card.title },
@@ -136,44 +150,102 @@ function SoloRequest({
   return (
     <article
       aria-label={gt("{kind} from {title}", { kind: requestLabel, title: card.title })}
-      className="flex shrink-0 min-w-0 flex-col gap-1.5 rounded-control border border-border bg-card px-2.5 py-2"
+      data-duet-request={
+        duet ? (request.kind === "user_input" ? "question" : "approval") : undefined
+      }
+      className={
+        duet
+          ? cn(DUET_REQUEST_CLASS, request.kind !== "user_input" && "border-approval-boundary")
+          : "flex shrink-0 min-w-0 flex-col gap-1.5 rounded-control border border-border bg-card px-2.5 py-2"
+      }
     >
-      <div className="flex min-w-0 items-start gap-2">
-        {request.kind === "user_input" ? (
-          <MessageCircleQuestionIcon
+      {duet ? (
+        <div className="flex min-w-0 items-center gap-2">
+          <span
             aria-hidden
-            className="mt-0.5 size-4 shrink-0 text-info-foreground"
-          />
-        ) : (
-          <ShieldIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-warning-foreground" />
-        )}
-        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <span className="min-w-0 truncate text-label text-foreground">{card.title}</span>
-          <span className="text-caption text-muted-foreground">{requestLabel}</span>
-          {card.model ? (
-            <span className="text-caption text-muted-foreground">
-              {formatModelSlugName(card.model)}
-            </span>
-          ) : null}
+            className="grid size-5.5 shrink-0 place-items-center rounded-item bg-background inset-ring inset-ring-foreground/6"
+          >
+            {selection ? (
+              <EnvironmentSubagentAvatar
+                environmentId={thread.environmentId}
+                providerInstanceId={selection.instanceId}
+                plain
+              />
+            ) : (
+              <BotIcon className="size-3.5 text-dim-foreground" />
+            )}
+          </span>
+          <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            {request.kind === "user_input" ? (
+              <span className="text-meta text-muted-foreground">
+                {gt("{name} asks", { name: card.title })}
+              </span>
+            ) : (
+              <>
+                <span className="min-w-0 truncate text-label text-foreground">{card.title}</span>
+                <span className="text-meta text-muted-foreground">
+                  {request.kind === "command" ? gt("wants to run a command") : requestLabel}
+                </span>
+              </>
+            )}
+          </div>
+          <ComposerRequestCard.Pill
+            tone="ghost"
+            className={cn(
+              "min-h-6.5 gap-0.5 text-meta",
+              (!available || !hasPermission) && "text-(--duet-link,var(--primary))",
+            )}
+            onClick={open}
+          >
+            <T>Open Solo</T>
+            <ChevronRightIcon aria-hidden className="size-3" />
+          </ComposerRequestCard.Pill>
         </div>
-        <InlineButton onClick={open}>
-          <T>Open Solo</T>
-        </InlineButton>
-      </div>
+      ) : (
+        <div className="flex min-w-0 items-start gap-2">
+          {request.kind === "user_input" ? (
+            <MessageCircleQuestionIcon
+              aria-hidden
+              className="mt-0.5 size-4 shrink-0 text-info-foreground"
+            />
+          ) : (
+            <ShieldIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-warning-foreground" />
+          )}
+          <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span className="min-w-0 truncate text-label text-foreground">{card.title}</span>
+            <span className="text-caption text-muted-foreground">{requestLabel}</span>
+            {card.model ? (
+              <span className="text-caption text-muted-foreground">
+                {formatModelSlugName(card.model)}
+              </span>
+            ) : null}
+          </div>
+          <InlineButton onClick={open}>
+            <T>Open Solo</T>
+          </InlineButton>
+        </div>
+      )}
 
       {card.state === "approval" ? (
         <>
-          {card.approval.detail ? <RequestText text={card.approval.detail} command /> : null}
-          {card.approval.files?.length ? (
-            <RequestText text={card.approval.files.map((file) => file.path).join("\n")} command />
+          {card.approval.detail ? (
+            <RequestText text={card.approval.detail} command duet={duet} />
           ) : null}
-          {card.approval.reason ? <RequestText text={card.approval.reason} /> : null}
+          {card.approval.files?.length ? (
+            <RequestText
+              text={card.approval.files.map((file) => file.path).join("\n")}
+              command
+              duet={duet}
+            />
+          ) : null}
+          {card.approval.reason ? <RequestText text={card.approval.reason} duet={duet} /> : null}
           {warning ? <p className="text-caption text-warning-foreground">{warning}</p> : null}
           {available && hasPermission ? (
-            <div className="flex min-w-0">
+            <div className={cn("flex min-w-0", duet && "mt-1")}>
               <ComposerPendingApprovalActions
                 designLabels
                 showShortcutHints={false}
+                duet={duet}
                 requestId={request.id}
                 isResponding={sending}
                 canRespond
@@ -192,6 +264,7 @@ function SoloRequest({
       ) : card.state === "question" ? (
         <QuestionFields
           question={card.question}
+          duet={duet}
           disabled={sending || !available || !hasPermission}
           canAnswer={available && hasPermission}
           onSubmit={(answers) =>
@@ -238,9 +311,11 @@ function SoloRequest({
 function RequestText({
   text,
   command = false,
+  duet = false,
 }: {
   readonly text: string;
   readonly command?: boolean;
+  readonly duet?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const clip = text.split("\n", 3).slice(0, 2).join("\n").slice(0, 160);
@@ -256,11 +331,16 @@ function RequestText({
         <ApprovalText text={text} />
       ) : (
         <p
-          className={
+          className={cn(
+            "whitespace-pre-wrap wrap-anywhere",
             command
-              ? "whitespace-pre-wrap rounded-control bg-muted px-2 py-1 font-mono text-caption wrap-anywhere"
-              : "whitespace-pre-wrap text-meta text-foreground wrap-anywhere"
-          }
+              ? duet
+                ? "rounded-lg bg-(--code-background,var(--muted)) px-2.5 py-2 font-mono text-meta"
+                : "rounded-control bg-muted px-2 py-1 font-mono text-caption"
+              : duet
+                ? "text-meta text-muted-foreground"
+                : "text-meta text-foreground",
+          )}
         >
           {expanded ? text : preview}
           {!expanded && long ? "…" : null}
@@ -280,10 +360,12 @@ function QuestionFields({
   disabled,
   canAnswer,
   onSubmit,
+  duet,
 }: {
   readonly question: ThreadPendingUserInput;
   readonly disabled: boolean;
   readonly canAnswer: boolean;
+  readonly duet: boolean;
   readonly onSubmit: (
     answers: NonNullable<ReturnType<typeof buildPendingUserInputAnswers>>,
   ) => void;
@@ -291,18 +373,50 @@ function QuestionFields({
   const gt = useGT();
   const [drafts, setDrafts] = useState(() => seedUserInputDraftAnswers(question.questions, {}));
   const answers = buildPendingUserInputAnswers(question.questions, drafts);
+  const single = question.questions.length === 1 ? question.questions[0] : undefined;
+  const inlineSend = duet && single !== undefined && single.allowCustomAnswer !== false;
+  const customDraft = single ? drafts[single.id]?.customAnswer?.trim() : undefined;
+  const submit = () => {
+    if (answers !== null) onSubmit(answers);
+  };
   return (
     <div className="flex min-w-0 flex-col gap-2">
       {question.questions.map((item, index) => (
         <div key={item.id} className="flex min-w-0 flex-col gap-1.5">
-          <RequestText text={item.question} />
+          {duet ? (
+            <p className="duet-question-text text-label text-foreground">{item.question}</p>
+          ) : (
+            <RequestText text={item.question} />
+          )}
           {canAnswer ? (
             <>
               <div className="flex flex-wrap gap-1.5">
-                {item.options.map((option) => {
+                {item.options.map((option, optionIndex) => {
                   const value = option.value ?? option.label;
                   const selected = isPendingUserInputOptionSelected(item, drafts[item.id], value);
-                  return (
+                  const onClick = () =>
+                    setDrafts((current) => ({
+                      ...current,
+                      [item.id]: togglePendingUserInputOptionSelection(
+                        item,
+                        current[item.id],
+                        value,
+                      ),
+                    }));
+                  return duet ? (
+                    <ComposerRequestCard.Pill
+                      key={value}
+                      tone={
+                        selected || (!item.multiSelect && optionIndex === 0) ? "primary" : "soft"
+                      }
+                      aria-pressed={selected}
+                      aria-description={option.description}
+                      disabled={disabled}
+                      onClick={onClick}
+                    >
+                      {option.label}
+                    </ComposerRequestCard.Pill>
+                  ) : (
                     <Button
                       key={value}
                       size="sm"
@@ -310,29 +424,29 @@ function QuestionFields({
                       aria-pressed={selected}
                       aria-description={option.description}
                       disabled={disabled}
-
-                      onClick={() =>
-                        setDrafts((current) => ({
-                          ...current,
-                          [item.id]: togglePendingUserInputOptionSelection(
-                            item,
-                            current[item.id],
-                            value,
-                          ),
-                        }))
-                      }
+                      onClick={onClick}
                     >
                       {option.label}
                     </Button>
                   );
                 })}
               </div>
+              {duet && item.options.some((option) => option.description) ? (
+                <p className="text-meta text-muted-foreground">
+                  {item.options
+                    .map((option) => option.description)
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              ) : null}
               {item.allowCustomAnswer !== false ? (
-                <Input
+                <SoloAnswerField
+                  duet={duet}
                   aria-label={gt("Custom answer for question {number}", { number: index + 1 })}
-                  placeholder={gt("Type an answer")}
                   disabled={disabled}
                   value={drafts[item.id]?.customAnswer ?? ""}
+                  onSend={inlineSend ? submit : undefined}
+                  sendDisabled={disabled || !customDraft || answers === null}
                   onChange={(event) => {
                     const value = event.target.value;
                     setDrafts((current) => ({
@@ -346,18 +460,43 @@ function QuestionFields({
           ) : null}
         </div>
       ))}
-      {canAnswer ? (
+      {canAnswer && duet && (!inlineSend || (answers !== null && !customDraft)) ? (
+        <ComposerRequestCard.Pill
+          tone="primary"
+          className="self-start"
+          disabled={disabled || answers === null}
+          onClick={submit}
+        >
+          <T>Send answer</T>
+        </ComposerRequestCard.Pill>
+      ) : canAnswer && !duet ? (
         <Button
           size="sm"
           className="self-start"
           disabled={disabled || answers === null}
-          onClick={() => {
-            if (answers !== null) onSubmit(answers);
-          }}
+          onClick={submit}
         >
           <T>Send answer</T>
         </Button>
       ) : null}
     </div>
+  );
+}
+
+function SoloAnswerField({
+  duet,
+  onSend,
+  sendDisabled,
+  ...props
+}: Omit<React.ComponentProps<"input">, "size"> & {
+  duet: boolean;
+  onSend: (() => void) | undefined;
+  sendDisabled: boolean;
+}) {
+  const gt = useGT();
+  return duet ? (
+    <ComposerRequestCard.AnswerField {...props} onSend={onSend} sendDisabled={sendDisabled} />
+  ) : (
+    <Input {...props} placeholder={gt("Type an answer")} />
   );
 }

@@ -3870,7 +3870,16 @@ it("renders a Captain conversation as a Duet channel stream", async () => {
     ),
     createdAt: "2026-03-17T10:16:01.000Z",
   };
-  await using screen = await renderTimeline([first, second], {
+  const notice = {
+    kind: "event" as const,
+    id: "duet-restart-notice",
+    createdAt: first.createdAt,
+    projectedItem: v2Item("system_notice", {
+      message: "T3 Code restarted and stopped background work",
+    }),
+  };
+  await using screen = await renderTimeline([first, notice, second], {
+    duetConversation: true,
     routeThreadKey: "environment-local:captain:maria:0",
   });
   void screen;
@@ -3879,7 +3888,12 @@ it("renders a Captain conversation as a Duet channel stream", async () => {
   expect(document.querySelectorAll("[data-duet-timestamp-divider]")).toHaveLength(2);
   expect(document.querySelector("[data-assistant-bubble]")).toBeNull();
   expect(document.querySelector('a[href^="#duet-thread/"]')?.textContent).toBe("○ Fix checkout");
-  expect(document.querySelector("[data-thread-find-ignore]")?.textContent).toContain("DIGEST.md");
+  expect(document.querySelector("[data-duet-file-card]")?.getAttribute("aria-label")).toBe(
+    "Open DIGEST.md",
+  );
+  expect(document.querySelector("[data-duet-event-line]")?.textContent).toContain(
+    "T3 Code restarted and stopped background work",
+  );
 });
 
 it("uses the Duet visibility for Captain threads and the main setting for ordinary threads", async () => {
@@ -3914,6 +3928,11 @@ it("uses the Duet visibility for Captain threads and the main setting for ordina
     routeThreadKey: "environment-local:thread-ordinary",
   });
   await expect.element(ordinary.getByText(/Worked for/)).toBeVisible();
+  expect(
+    ordinary.container.querySelector(
+      "[data-duet-file-card], [data-duet-event-line], [data-duet-solo-row]",
+    ),
+  ).toBeNull();
 });
 
 it("opens adjacent subagent previews without repeating the hover delay", async () => {

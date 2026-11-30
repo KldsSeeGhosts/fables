@@ -176,6 +176,13 @@ const captainDocumentName = (name: string): DuetCaptainDocumentName | null =>
     ? (name as DuetCaptainDocumentName)
     : null;
 
+type DocumentCardOptions = {
+  readonly includeWorkspaceFiles?: boolean;
+  readonly includeMedia?: boolean;
+};
+
+const DUET_FILE_EXTENSION = /^(?:md|html|pdf|png|jpe?g|gif|webp|avif|svg)$/i;
+
 const fileNameOf = (value: string) => {
   const withoutQuery = value.split(/[?#]/, 1)[0] ?? value;
   const decoded = (() => {
@@ -193,13 +200,21 @@ function documentReference(
   source: string,
   href: string | null,
   key: string,
-  includeWorkspaceFiles = false,
+  options: DocumentCardOptions = {},
 ): DuetDocumentReference | null {
   const title = fileNameOf(source).trim();
   const captainName = captainDocumentName(title);
   const extension = title.includes(".") ? (title.split(".").pop()?.toLowerCase() ?? "") : "";
-  const workspaceFile = includeWorkspaceFiles && /^[a-z0-9]{1,12}$/.test(extension);
-  if (captainName === null && extension !== "md" && extension !== "html" && !workspaceFile) {
+  const workspaceFile =
+    options.includeWorkspaceFiles === true && /^[a-z0-9]{1,12}$/.test(extension);
+  const mediaFile = options.includeMedia === true && DUET_FILE_EXTENSION.test(extension);
+  if (
+    captainName === null &&
+    extension !== "md" &&
+    extension !== "html" &&
+    !workspaceFile &&
+    !mediaFile
+  ) {
     return null;
   }
   return {
@@ -219,10 +234,11 @@ const FENCE_LINE = /^[ \t]{0,3}(?:```|~~~)/gm;
 function parseStandaloneDocumentParagraph(
   paragraph: string,
   key: string,
-  includeWorkspaceFiles: boolean,
+  options: DocumentCardOptions,
 ): DuetDocumentReference | null {
   const trimmed = paragraph.trim();
-  const linkText = includeWorkspaceFiles && trimmed.startsWith("![") ? trimmed.slice(1) : trimmed;
+  const linkText =
+    options.includeWorkspaceFiles === true && trimmed.startsWith("![") ? trimmed.slice(1) : trimmed;
   const link = /^\[([^\]\n]+)\]\((?:<([^<>\n]+)>|([^\s)\n]+))(?:\s+["'][^"'\n]*["'])?\)$/.exec(
     linkText,
   );
@@ -230,20 +246,20 @@ function parseStandaloneDocumentParagraph(
     const label = link[1]!;
     const href = link[2] ?? link[3] ?? null;
     if (href !== null && hasUrlScheme(href)) return null;
-    if (includeWorkspaceFiles && href !== null) {
+    if (options.includeWorkspaceFiles === true && href !== null) {
       const scheme = /^[a-z][a-z0-9+.-]*:/i.exec(href)?.[0].toLowerCase();
       if (scheme && scheme !== "file:" && !/^[a-z]:[\\/]/i.test(href)) return null;
     }
     return (
-      documentReference(label, href, key) ??
-      documentReference(href ?? "", href, key, includeWorkspaceFiles)
+      documentReference(label, href, key, { includeMedia: options.includeMedia }) ??
+      documentReference(href ?? "", href, key, options)
     );
   }
-  if (!hasUrlScheme(trimmed) && /^[^\s[\]()]+\.(?:md|html)$/i.test(trimmed)) {
-    return documentReference(trimmed, trimmed, key);
+  if (!hasUrlScheme(trimmed) && /^[^\s[\]()]+\.[a-z0-9]+$/i.test(trimmed)) {
+    return documentReference(trimmed, trimmed, key, options);
   }
   const bareCaptain = captainDocumentName(trimmed);
-  return bareCaptain === null ? null : documentReference(trimmed, null, key);
+  return bareCaptain === null ? null : documentReference(trimmed, null, key, options);
 }
 
 /**
@@ -252,7 +268,7 @@ function parseStandaloneDocumentParagraph(
  */
 export function extractDuetDocumentCards(
   markdown: string,
-  { includeWorkspaceFiles = false }: { includeWorkspaceFiles?: boolean } = {},
+  options: DocumentCardOptions = {},
 ): {
   readonly text: string;
   readonly documents: ReadonlyArray<DuetDocumentReference>;
@@ -277,7 +293,7 @@ export function extractDuetDocumentCards(
     const reference = parseStandaloneDocumentParagraph(
       piece,
       `document-${documents.length}`,
-      includeWorkspaceFiles,
+      options,
     );
     if (reference === null) {
       kept.push(piece);

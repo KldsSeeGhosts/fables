@@ -1,4 +1,5 @@
-import { type RuntimeRequestId, type ScopedThreadRef } from "@t3tools/contracts";
+/* oxlint-disable t3code/no-dot-separated-text -- the Duet dock uses the approved status and option description separators. */
+import { type Captain, type RuntimeRequestId, type ScopedThreadRef } from "@t3tools/contracts";
 import { markdownProseDirection, textDirection } from "~/textDirection";
 import { T, useGT } from "gt-react";
 import { memo, use, useEffect, useEffectEvent, useRef, useState } from "react";
@@ -11,6 +12,7 @@ import {
 } from "@t3tools/client-runtime/state/pending-user-input";
 import { derivePendingUserInputProgress } from "../../pendingUserInput";
 import { CheckIcon, MessageCircleQuestionMarkIcon } from "lucide-react";
+import { CaptainAvatar } from "../captains/CaptainAvatar";
 import { Button } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { cn } from "~/lib/utils";
@@ -30,7 +32,12 @@ export interface PendingUserInputPrimaryAction {
   isComplete: boolean;
 }
 
+interface DuetQuestion {
+  readonly captain: Pick<Captain, "name" | "avatar" | "kind">;
+  readonly onChangeAnswer: (questionId: string, value: string) => void;
+}
 interface PendingUserInputPanelProps {
+  duet?: DuetQuestion;
   actionsInComposer?: boolean;
   pendingUserInputs: PendingUserInput[];
   cwd: string | undefined;
@@ -54,6 +61,7 @@ interface PendingUserInputPanelProps {
 
 export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserInputPanel({
   actionsInComposer = false,
+  duet,
   pendingUserInputs,
   cwd,
   threadRef,
@@ -78,6 +86,7 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
     <ComposerPendingUserInputCard
       key={activePrompt.requestId}
       actionsInComposer={actionsInComposer}
+      duet={duet}
       prompt={activePrompt}
       questionCount={countPendingUserInputQuestions(pendingUserInputs)}
       cwd={cwd}
@@ -100,6 +109,7 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
 
 const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard({
   actionsInComposer,
+  duet,
   prompt,
   questionCount,
   cwd,
@@ -118,6 +128,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   onWriteAnswer,
 }: {
   actionsInComposer: boolean;
+  duet: DuetQuestion | undefined;
   prompt: PendingUserInput;
   questionCount: number;
   cwd: string | undefined;
@@ -168,6 +179,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
     setOptimisticSingleSelect(null);
   }
 
+  const inlineAnswer = useRef<HTMLInputElement>(null);
   const canWriteAnswer = activeQuestion?.allowCustomAnswer !== false && onWriteAnswer !== undefined;
   const primaryDisabled =
     !primaryAction ||
@@ -214,7 +226,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       window.clearTimeout(autoAdvanceTimerRef.current);
       autoAdvanceTimerRef.current = null;
     }
-    onWriteAnswer?.();
+    if (inlineAnswer.current) inlineAnswer.current.focus();
+    else onWriteAnswer?.();
   };
   const writeAnswerFromShortcut = useEffectEvent((event: globalThis.KeyboardEvent) => {
     if (!canWriteAnswer) return;
@@ -285,6 +298,144 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       : prompt.questions.length > 1
         ? gt("Submit answers")
         : gt("Answer", { $context: "verb, submits the answer to a question" });
+
+  if (duet) {
+    const Pill = ComposerRequestCard.Pill;
+    const questionLabel = gt("Question from {title}", { title: duet.captain.name });
+    const useInlineSend =
+      canWriteAnswer && questionIndex === 0 && primaryAction?.isLastQuestion === true;
+    const optionDescriptions = activeQuestion.options
+      .map((option) =>
+        option.description && option.description !== option.label ? option.description : null,
+      )
+      .filter(Boolean);
+    return (
+      <ComposerRequestCard.Root
+        duet
+        dir={promptDirection}
+        aria-label={questionLabel}
+        data-chat-composer-request-card="question"
+        data-duet-request="question"
+      >
+        <div className="flex min-w-0 items-center gap-2 text-meta text-muted-foreground">
+          <CaptainAvatar
+            avatar={duet.captain.avatar}
+            kind={duet.captain.kind}
+            state="waiting"
+            size="header"
+          />
+          {gt("{name} asks", { name: duet.captain.name })}
+          {questionCount > 1 ? (
+            <ComposerRequestCard.Counter index={questionIndex + 1} total={questionCount} />
+          ) : null}
+        </div>
+        <ComposerBanner.Scroll>
+          <div className="grid min-w-0 gap-2">
+            <ChatMarkdown
+              text={activeQuestion.question}
+              cwd={cwd}
+              threadRef={threadRef}
+              lineBreaks
+              className={cn("duet-question-text text-label text-foreground", questionTextAlign)}
+            />
+            {disabled || !canRespond ? (
+              <p className="text-meta text-muted-foreground">
+                {disabled
+                  ? gt("This connection cannot respond to this request.")
+                  : gt("The provider process for this request is no longer available.")}
+              </p>
+            ) : (
+              <>
+                <div className="flex flex-wrap gap-1.5">
+                  {activeQuestion.options.map((option, index) => {
+                    const value = option.value ?? option.label;
+                    const selected =
+                      draftSelectedOptions?.[index] === true ||
+                      (optimisticSingleSelect?.questionId === activeQuestion.id &&
+                        optimisticSingleSelect.optionValue === value);
+                    return (
+                      <div key={value} className={cn("min-w-0", option.preview && "w-full")}>
+                        <Pill
+                          tone={
+                            selected || (!activeQuestion.multiSelect && index === 0)
+                              ? "primary"
+                              : "soft"
+                          }
+                          role={activeQuestion.multiSelect ? "checkbox" : "radio"}
+                          aria-checked={selected}
+                          aria-description={option.description}
+                          disabled={responseDisabled}
+                          onClick={() => handleOptionSelection(activeQuestion.id, value)}
+                        >
+                          {option.label}
+                        </Pill>
+                        {option.preview ? (
+                          <ChatMarkdown
+                            text={option.preview}
+                            cwd={cwd}
+                            threadRef={threadRef}
+                            lineBreaks
+                            className="mt-1 text-meta text-muted-foreground"
+                          />
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+                {optionDescriptions.length > 0 ? (
+                  <p className="text-meta text-muted-foreground">
+                    {optionDescriptions.join(" · ")}
+                  </p>
+                ) : null}
+                {canWriteAnswer ? (
+                  <ComposerRequestCard.AnswerField
+                    ref={inlineAnswer}
+                    value={progress.customAnswer}
+                    disabled={responseDisabled}
+                    onChange={(event) => duet.onChangeAnswer(activeQuestion.id, event.target.value)}
+                    onSend={useInlineSend ? onSubmit : undefined}
+                    sendDisabled={!customAnswerActive || primaryDisabled || responseDisabled}
+                  />
+                ) : null}
+              </>
+            )}
+          </div>
+        </ComposerBanner.Scroll>
+        {!disabled &&
+        canRespond &&
+        (prompt.dismissible ||
+          questionIndex > 0 ||
+          !useInlineSend ||
+          activeQuestion.multiSelect) ? (
+          <div className="flex flex-wrap justify-end gap-1.5">
+            {prompt.dismissible ? (
+              <Pill
+                tone="ghost"
+                disabled={isResponding}
+                onClick={() => onDismiss(prompt.requestId)}
+              >
+                <T>Skip</T>
+              </Pill>
+            ) : null}
+            {onPrevious && questionIndex > 0 ? (
+              <Pill disabled={isResponding} onClick={onPrevious}>
+                {gt("Back", { $context: "button that goes to the previous question" })}
+              </Pill>
+            ) : null}
+            {onSubmit && (!useInlineSend || (activeQuestion.multiSelect && !customAnswerActive)) ? (
+              <Pill
+                tone="primary"
+                disabled={primaryDisabled || responseDisabled}
+                onClick={onSubmit}
+              >
+                {primaryLabel}
+              </Pill>
+            ) : null}
+          </div>
+        ) : null}
+      </ComposerRequestCard.Root>
+    );
+  }
 
   return (
     <Collapsible

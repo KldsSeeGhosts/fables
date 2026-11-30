@@ -21,6 +21,7 @@ import type { MessageResolver } from "~/i18n/messages";
 import { formatContextWindowTokens } from "~/lib/contextWindow";
 import { cn, isMacPlatform } from "~/lib/utils";
 import { useShortcutModifierSelector } from "../../shortcutModifierState";
+import { ComposerSurface } from "./ComposerSurface";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -204,7 +205,11 @@ function StopGenerationSlot({
     <SharedTooltipTrigger
       render={
         separated ? (
-          <Button size="icon-pill" variant="destructive-outline" {...buttonProps} />
+          <ComposerSurface.RoundButton
+            tone="soft"
+            className="disabled:opacity-65"
+            {...buttonProps}
+          />
         ) : (
           <button
             type="button"
@@ -517,13 +522,12 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     <ArrowUpIcon className="size-3.5" aria-hidden="true" />
   );
   const sendButton = separated ? (
-    <Button
-      size="icon-pill"
-      variant={sendProps.disabled && !isBusyOrHeld ? "pill" : "default"}
+    <ComposerSurface.RoundButton
+      tone={sendProps.disabled && !isBusyOrHeld ? "soft" : "primary"}
       {...sendProps}
     >
       {sendIcon}
-    </Button>
+    </ComposerSurface.RoundButton>
   ) : (
     <ComposerPillButton className="w-8" {...sendProps}>
       {sendIcon}
@@ -614,7 +618,7 @@ export function ComposerSendPill({
     <span
       data-composer-send-pill={separated ? undefined : "true"}
       className={cn(
-        separated ? "inline-flex h-8 shrink-0 items-center gap-1.5" : COMPOSER_PILL_CLASS_NAME,
+        separated ? "inline-flex h-9 shrink-0 items-center gap-1.5" : COMPOSER_PILL_CLASS_NAME,
         className,
       )}
     >

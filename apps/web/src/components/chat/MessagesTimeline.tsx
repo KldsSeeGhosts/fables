@@ -311,6 +311,7 @@ export interface MessagesTimelineHistoryControls {
 }
 
 interface MessagesTimelineProps {
+  duetConversation?: boolean;
   pendingApprovals?: ReadonlyArray<PendingApproval>;
   childThreadApprovals?: ReadonlyArray<ChildThreadApproval>;
   heldApprovalRequestIds?: ReadonlySet<string> | undefined;
@@ -453,6 +454,7 @@ export function MessagesTimeline(props: MessagesTimelineProps) {
 }
 
 const ConversationTimeline = memo(function ConversationTimeline({
+  duetConversation = false,
   pendingApprovals = EMPTY_PENDING_APPROVALS,
   childThreadApprovals = EMPTY_CHILD_THREAD_APPROVALS,
   heldApprovalRequestIds,
@@ -873,6 +875,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const duetPalette = captain ? captainPaletteFor(captain) : null;
   const duetStream: DuetStreamContextValue = {
     enabled: isDuetShell,
+    desktopConversation: duetConversation,
     kind: captainRef === null ? "editorial" : "channel",
     captainRef,
     palette: duetPalette,
@@ -1860,7 +1863,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       return next;
     });
   });
-  const renderItem = ({ item }: { item: MessagesTimelineRow }) => (
+  const renderItem = ({ item, index }: { item: MessagesTimelineRow; index: number }) => (
     <TimelineRowCtx value={sharedState}>
       <TimelineWakeUpsRailCtx value={wakeUpsRail}>
         <div
@@ -1875,12 +1878,12 @@ const ConversationTimeline = memo(function ConversationTimeline({
         >
           <div
             ref={observeLaneWidth}
-            className="chat-content-lane overflow-x-clip"
+            className="chat-content-lane overflow-x-clip in-data-duet-conversation:@container/duet-timeline"
             data-sidebar-slide-track="center"
             data-timeline-root="true"
           >
             <AudioPreviewUnmountContext value={onAudioUnmount}>
-              <TimelineRowContent row={item} />
+              <TimelineRowContent row={item} previous={rows[index - 1]} next={rows[index + 1]} />
             </AudioPreviewUnmountContext>
           </div>
         </div>
@@ -2172,13 +2175,29 @@ function getItemType(item: MessagesTimelineRow) {
     : `message:${item.message.id}`;
 }
 
-const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: TimelineRow }) {
+const TimelineRowContent = memo(function TimelineRowContent({
+  row,
+  previous,
+  next,
+}: {
+  row: TimelineRow;
+  previous: TimelineRow | undefined;
+  next: TimelineRow | undefined;
+}) {
   const wakeUpsRail = use(TimelineWakeUpsRailCtx).get(row.id);
   const duetStream = use(DuetStreamContext);
   const duetTimestamp = duetStream.enabled ? duetStream.timestampDividers.get(row.id) : undefined;
+  const joinsAssistant = (neighbor: TimelineRow | undefined) =>
+    duetStream.desktopConversation &&
+    row.kind === "message" &&
+    row.message.role === "assistant" &&
+    neighbor?.kind === "message" &&
+    neighbor.message.role === "assistant" &&
+    row.message.runId === neighbor.message.runId;
   const isExpandedToolGroup = row.kind === "work" && row.isExpandedToolGroup;
   const isWorkLogEvent =
     row.kind === "event" &&
+    !duetStream.desktopConversation &&
     (row.projectedItem.item.type === "subagent" ||
       row.projectedItem.item.type === "run_interrupt_result");
   const command = row.kind === "message" && row.command?.standalone ? row.command : null;
@@ -2226,6 +2245,9 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
           row.kind === "assistant-meta"
           ? "group/assistant"
           : null,
+        duetStream.desktopConversation &&
+          row.kind === "message" &&
+          (row.groupedWithNext || joinsAssistant(next) ? "pb-1!" : "pb-3.5!"),
         wakeUpsRail && "relative ps-6",
       )}
       data-superseded-content={row.superseded || undefined}
@@ -2281,7 +2303,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
         <UserMessageRow row={row} />
       ) : null}
       {row.kind === "message" && row.message.role === "assistant" ? (
-        <AssistantTimelineRow row={row} />
+        <AssistantTimelineRow row={row} joinsPrevious={joinsAssistant(previous)} />
       ) : null}
       {row.kind === "assistant-meta" ? <AssistantMetaTimelineRow row={row} /> : null}
       {row.kind === "proposed-plan" ? <ProposedPlanTimelineRow row={row} /> : null}
