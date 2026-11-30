@@ -2071,13 +2071,15 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
     expect(strip.top).toBeCloseTo(surface.bottom, 0);
   };
   await vi.waitFor(assertAligned);
-  const identity = screen.getByRole("button", { name: "Duet menu for Maria" }).element();
-  const shellBounds = writingSurface().getBoundingClientRect();
-  const titleBounds = identity.getBoundingClientRect();
-  expect((titleBounds.left + titleBounds.right) / 2).toBeCloseTo(
-    (shellBounds.left + shellBounds.right) / 2,
-    0,
-  );
+  const assertTitleAtStart = () => {
+    const title = screen.getByRole("button", { name: "Duet menu for Maria" }).element();
+    const header = title.closest("[data-chat-header]")!;
+    expect(title.getBoundingClientRect().left - header.getBoundingClientRect().left).toBeCloseTo(
+      12,
+      0,
+    );
+  };
+  assertTitleAtStart();
   const machine = toolbar.getByLabelText(/^Run on:/);
   const workspace = toolbar.getByRole("button", { name: /^Workspace:|^Branch and workspace:/ });
   const access = toolbar.getByRole("button", { name: /^Permissions:/ });
@@ -2211,6 +2213,7 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
     expect(profilePane().getBoundingClientRect().width).toBeLessThan(336);
     expect(chatPane().getBoundingClientRect().width).toBeGreaterThanOrEqual(420);
     assertAligned();
+    assertTitleAtStart();
   });
   const model = toolbar.getByRole("button", { name: /^GPT-5\.[45]$/ });
   for (const control of [machine, workspace, model, effort, access]) {
@@ -2372,6 +2375,7 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   });
   expect(body()!.querySelector('[data-chat-composer-actions="left"]')).toBeNull();
   expect(body()!.closest("[data-duet-conversation]")).toBeNull();
+  expect(body()!.closest("[data-chat-column]")?.querySelector("[data-layout-new-tab]")).toBeNull();
   setTheme("system");
   await vi.waitFor(() => expect(useLayoutStore.getState().singleViewPanes).toBe(false));
   const regularChat = findLayoutChatForThread(

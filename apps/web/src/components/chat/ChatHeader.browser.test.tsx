@@ -338,7 +338,7 @@ it("renders no sibling tabs beside a Duet with saved kept tabs and lists them in
   }
 });
 
-it("centres a Duet's title menu and creature together in the desktop header", async () => {
+it("keeps a Duet's title menu and creature at the start of the desktop header", async () => {
   await using _viewport = await desktopViewport();
   duetShell.enabled = true;
   captainState.enabled = true;
@@ -375,9 +375,7 @@ it("centres a Duet's title menu and creature together in the desktop header", as
     expect(avatar.getAttribute("data-duet-palette")).toBe("plum");
     const headerBox = screen.container.querySelector("header")!.getBoundingClientRect();
     const menuBox = menuButton.element().getBoundingClientRect();
-    expect(
-      Math.abs(menuBox.left + menuBox.width / 2 - (headerBox.left + headerBox.width / 2)),
-    ).toBeLessThan(1);
+    expect(menuBox.left - headerBox.left).toBeCloseTo(12, 0);
 
     await userEvent.click(menuButton);
     await vi.waitFor(() => {
@@ -625,6 +623,11 @@ it("cross-fades the outgoing and current live status pills at their own widths",
 
     expect(pill("outgoing")).toBeNull();
     expect(pill("current")?.textContent).toBe("Running a command");
+    expect(pill("current")!.getBoundingClientRect().left).toBeCloseTo(
+      screen.getByRole("button", { name: "Duet menu for Maria" }).element().getBoundingClientRect()
+        .left,
+      0,
+    );
     expect(hero.querySelector(".working-status-shine")).toBeNull();
 
     reasoningThreads.add("captain:maria:0");
