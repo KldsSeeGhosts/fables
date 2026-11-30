@@ -267,7 +267,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           CASE WHEN json_extract(record.integration_json, '$.outcome') = 'conflicted' THEN 'integration_conflicted'
             WHEN json_extract(record.integration_json, '$.outcome') = 'failed' THEN 'integration_failed'
             WHEN record.integration_json IS NOT NULL THEN 'integrated'
-            WHEN record.review IN ('approved', 'changes_requested') THEN 'reviewed'
+            WHEN record.review IN ('approved', 'changes_requested', 'discarded') THEN 'reviewed'
             WHEN record.run_id IS NOT NULL THEN 'result_produced' ELSE 'none' END AS settlement,
           request.runtime_request_id AS requestId, request.kind AS requestKind,
           json_extract(request.payload_json, '$.responseCapability.type') IS NOT 'message' AS requestBlocking
@@ -401,7 +401,14 @@ export const makeCaptainAssignments = Effect.gen(function* () {
             if (inserted === undefined) return yield* runNotFound();
           } else {
             if (current === null || current.revision !== expectedRevision) return yield* conflict();
-            if (current.integration !== null) {
+            if (
+              current.integration !== null &&
+              !(
+                change.kind === "review" &&
+                change.decision === "discarded" &&
+                current.integration.commit === null
+              )
+            ) {
               const sameIntegration =
                 change.kind === "integrate" &&
                 change.integration.outcome === current.integration.outcome &&
@@ -421,7 +428,11 @@ export const makeCaptainAssignments = Effect.gen(function* () {
                 return yield* conflict();
             }
             const integration =
-              change.kind === "integrate" ? yield* encodeIntegration(change.integration) : null;
+              change.kind === "integrate"
+                ? yield* encodeIntegration(change.integration)
+                : current.integration === null
+                  ? null
+                  : yield* encodeIntegration(current.integration);
             const review = change.kind === "review" ? change.decision : current.review;
             const reviewer =
               change.kind === "review" ? (change.reviewer ?? null) : current.reviewer;

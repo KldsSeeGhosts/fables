@@ -768,6 +768,52 @@ const checkpointCleanupFixture = Effect.fn("test.checkpointCleanupFixture")(func
   return { ...fixture, sql, addThread, listRefs };
 });
 
+describe("Solo worktree cleanup", () => {
+  it.live("requires disposal of the result and keeps dirty worktrees under tracked-changes", () =>
+    runCleanupTest(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const { service, fs, worktree } = yield* cleanupFixture(undefined, sql);
+        const timestamp = DateTime.formatIso(at(-10 * DAY_MS));
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, provider,
+            status, requested_at, completed_at, payload_json)
+          VALUES ('solo-run', 'thread-1', 1, 'codex', 'completed',
+            ${timestamp}, ${timestamp}, '{"delegatedTaskId":"solo-task"}')
+        `;
+        const sweep = Effect.gen(function* () {
+          yield* service.runNow;
+          return yield* fs.exists(worktree);
+        });
+        expect(yield* sweep).toBe(true);
+        const evidence = '{"evidence":[{"kind":"diff","id":"patch","content":"captured patch"}]}';
+        yield* sql`
+          INSERT INTO captain_assignment_results
+            (run_id, thread_id, result_json, review, integration_json, revision, updated_at)
+          VALUES ('solo-run', 'thread-1', ${evidence}, 'approved',
+            '{"outcome":"conflicted","commit":null}', 2, ${timestamp})
+        `;
+        expect(yield* sweep).toBe(true);
+        yield* sql`UPDATE captain_assignment_results SET review = 'discarded'`;
+        yield* fs.writeFileString(`${worktree}/untracked.txt`, "work in progress");
+        expect(yield* sweep).toBe(true);
+        yield* fs.rename(`${worktree}/untracked.txt`, `${worktree}/.env`);
+        expect(yield* sweep).toBe(true);
+        yield* fs.remove(`${worktree}/.env`);
+        yield* fs.writeFileString(`${worktree}/tracked.txt`, "work in progress");
+        expect(yield* sweep).toBe(true);
+        yield* fs.writeFileString(`${worktree}/tracked.txt`, "original\n");
+        yield* sql`UPDATE captain_assignment_results SET review = 'approved',
+          integration_json = '{"outcome":"landed","commit":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}'`;
+        expect(yield* sweep).toBe(false);
+        expect(yield* sql`SELECT result_json FROM captain_assignment_results`).toEqual([
+          { result_json: evidence },
+        ]);
+      }).pipe(Effect.provide(Sqlite.layerMemory)),
+    ),
+  );
+});
+
 describe("checkpoint ref cleanup", () => {
   it.live("prunes refs owned by deleted threads after their worktree is removed", () =>
     runCleanupTest(

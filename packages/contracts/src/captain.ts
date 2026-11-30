@@ -377,7 +377,12 @@ export const AssignmentIntegration = Schema.Struct({
     },
   ),
 );
-export const AssignmentReview = Schema.Literals(["approved", "changes_requested", "reopened"]);
+export const AssignmentReview = Schema.Literals([
+  "approved",
+  "changes_requested",
+  "reopened",
+  "discarded",
+]);
 export const CaptainAssignmentResultRecord = Schema.Struct({
   result: AssignmentResult,
   review: Schema.NullOr(AssignmentReview),
