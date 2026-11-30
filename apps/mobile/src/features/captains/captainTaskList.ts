@@ -19,6 +19,11 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import type { Captain, EnvironmentId, ThreadId } from "@t3tools/contracts";
 
+import {
+  subagentThreadTarget,
+  type SubagentThreadTarget,
+} from "../threads/threadAgentsPresentation";
+
 export type CaptainTaskRange = "today" | "all";
 
 export interface CaptainTaskRow {
@@ -210,4 +215,24 @@ export function captainTasksEmptyState(input: {
     return null;
   }
   return input.scratchRows > 0 ? null : input.range;
+}
+
+/**
+ * Where an assignment's thread opens from its Duet's host: there directly, on a worker this app
+ * is connected to, or as a read through the host's link, like a peer-linked Solo.
+ */
+export function assignmentThreadTarget(
+  viaEnvironmentId: EnvironmentId,
+  target: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId } | null,
+  label: string,
+  ownConnection: (environmentId: EnvironmentId) => { readonly connected: boolean } | undefined,
+  isLinked: (environmentId: EnvironmentId) => boolean,
+): SubagentThreadTarget | null {
+  if (target === null || target.environmentId === viaEnvironmentId) return target;
+  return subagentThreadTarget(
+    { childThreadId: null, remoteChild: { ...target, label } },
+    viaEnvironmentId,
+    ownConnection,
+    isLinked,
+  );
 }

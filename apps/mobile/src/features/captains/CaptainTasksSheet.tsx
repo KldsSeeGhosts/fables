@@ -57,6 +57,8 @@ import {
   useOpenThreadFromSheet,
 } from "./captainSheetSupport";
 import { useCaptainAssignments, useCaptainsDirectory } from "./useCaptainsDirectory";
+import { useOpenLinkedThreadRead } from "../threads/useOpenLinkedThread";
+import { useAssignmentThreadTargets } from "./useAssignmentThreadTargets";
 import { useCaptainScratchLineage } from "./useCaptainScratchLineage";
 import { useDuetShell } from "./useDuetShell";
 
@@ -377,7 +379,24 @@ type TaskGroupProps = {
 };
 
 function CaptainTaskGroup(props: TaskGroupProps) {
-  const { captain, rows } = props.group;
+  const { captain, rows, environmentId } = props.group;
+  const openLinkedRead = useOpenLinkedThreadRead();
+  const assignmentTarget = useAssignmentThreadTargets(
+    environmentId,
+    rows.map((row) => (row.assignment === undefined ? null : row.target)),
+  );
+  // Remote assignments open like peer-linked Solos, through the Duet host's link when needed.
+  const openRow = (row: CaptainTaskRow) => {
+    const target = row.assignment === undefined ? null : assignmentTarget(row.target);
+    if (target?.linked === undefined) {
+      props.onOpen(row);
+      return;
+    }
+    openLinkedRead(target, target.linked, row.title, {
+      replace: true,
+      source: { environmentId: String(environmentId), threadId: String(captain.primaryThreadId) },
+    });
+  };
   const layout = useScrollSectionOffset();
   const tokens = useDuetTokens();
   const finished = useDuetFinishedExpanded(
@@ -418,7 +437,7 @@ function CaptainTaskGroup(props: TaskGroupProps) {
               offset={layout.offset}
               visible={props.visible}
               viewport={props.viewport}
-              onOpen={props.onOpen}
+              onOpen={openRow}
             />
           ))
         : rows.map((row) => (
@@ -428,7 +447,7 @@ function CaptainTaskGroup(props: TaskGroupProps) {
                 visible={props.visible}
                 viewport={props.viewport}
                 offset={layout.offset}
-                onOpen={() => props.onOpen(row)}
+                onOpen={() => openRow(row)}
               />
               {row.assignment ? (
                 <CaptainAssignmentDetails assignment={row.assignment} inset={42} />

@@ -10,6 +10,7 @@ import {
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  assignmentThreadTarget,
   captainTaskGroups,
   captainTaskLatestFinishMs,
   captainTaskSections,
@@ -288,5 +289,54 @@ describe("captainTasksEmptyState", () => {
     expect(state({ loading: true, scratchRows: 1 })).toBe("loading");
     expect(state({ environments: [{ status: "failed" }] })).toBeNull();
     expect(state({ environments: [] })).toBe("today");
+  });
+});
+
+describe("assignmentThreadTarget", () => {
+  const host = EnvironmentId.make("host");
+  const worker = EnvironmentId.make("worker");
+  const thread = { environmentId: worker, threadId: ThreadId.make("solo") };
+
+  it("reads a peer-linked worker's Solo through the Duet host when the phone pairs only there", () => {
+    expect(
+      assignmentThreadTarget(
+        host,
+        thread,
+        "Worker",
+        () => undefined,
+        (id) => id === worker,
+      ),
+    ).toEqual({ ...thread, linked: { viaEnvironmentId: host, label: "Worker" } });
+  });
+
+  it("opens the thread directly on the host or a connected worker", () => {
+    const local = { environmentId: host, threadId: ThreadId.make("local") };
+    expect(
+      assignmentThreadTarget(
+        host,
+        local,
+        "Host",
+        () => undefined,
+        () => false,
+      ),
+    ).toEqual(local);
+    expect(
+      assignmentThreadTarget(
+        host,
+        thread,
+        "Worker",
+        () => ({ connected: true }),
+        () => true,
+      ),
+    ).toEqual(thread);
+    expect(
+      assignmentThreadTarget(
+        host,
+        null,
+        "",
+        () => undefined,
+        () => false,
+      ),
+    ).toBeNull();
   });
 });
