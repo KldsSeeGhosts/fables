@@ -1,3 +1,4 @@
+import { useDuetShell } from "../../captains/useDuetShell";
 import { useGT } from "gt-react-native";
 import { useAndroidFloatingTabs } from "../../settings/appearance/AppearancePreferencesProvider";
 import { WorkspaceNoTabs } from "./WorkspaceNoTabs";
@@ -41,6 +42,7 @@ export function WorkspaceRootScreen() {
 
 function WorkspaceRoot() {
   const gt = useGT();
+  const isDuet = useDuetShell();
   const floatingTabsEnabled = useAndroidFloatingTabs();
   const { layout, startNewTask, workspacePageWidth } = useAdaptiveWorkspaceLayout();
   const controls = useWorkspaceTabControls()!;
@@ -59,7 +61,7 @@ function WorkspaceRoot() {
         ? controls.bottomClearance
         : floatingTabsEnabled
           ? insets.bottom + FLOATING_TABS.bottom + FLOATING_TABS.edge + fabSize
-          : paneTab === "threads"
+          : paneTab === "threads" && !isDuet
             ? fabClearance + 16
             : 16;
       return {
@@ -77,7 +79,7 @@ function WorkspaceRoot() {
       WorkspaceTab,
       ReturnType<typeof paneFor>
     >;
-  }, [controls, layout.usesSplitView, floatingTabsEnabled, insets, fabClearance, fabSize]);
+  }, [controls, layout.usesSplitView, floatingTabsEnabled, insets, fabClearance, fabSize, isDuet]);
   const selectTab = useSelectWorkspaceTab();
   // Tabs are panes of Home, not routes, so Back has nothing to pop and would leave the app.
   // An open search keeps Back for itself.

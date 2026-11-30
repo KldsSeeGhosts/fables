@@ -213,7 +213,8 @@ export function HomeScreen(props: HomeScreenProps) {
   const threadsTab = useWorkspaceTabsSelector((state) => state.tabs.threads);
   const [initialScrollOffset] = useState(() => workspace?.getScrollOffset("threads") ?? 0);
   const primaryColumn = use(NativePrimaryColumnContext);
-  const sidebarSurface = usePaneRole() === "sidebar" && primaryColumn !== null;
+  const sidebar = usePaneRole() === "sidebar";
+  const sidebarSurface = sidebar && primaryColumn !== null;
   const contentBackground = sidebarSurface ? "bg-drawer" : "bg-screen";
   const containerClassName = cn(
     "flex-1",
@@ -241,7 +242,7 @@ export function HomeScreen(props: HomeScreenProps) {
   // Wide Android lists need reading-width gutters to clear edges and camera cutouts.
   const { width: windowWidth } = useWindowDimensions();
   const androidListGutter =
-    Platform.OS === "android"
+    Platform.OS === "android" && !sidebar
       ? deriveCenteredContentHorizontalPadding({
           viewportWidth: windowWidth,
           maxContentWidth: ANDROID_READING_MAX_WIDTH,

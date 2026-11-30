@@ -57,7 +57,9 @@ export function AndroidWorkspaceSidebar() {
         renderTab={(tab) =>
           tab === "threads" ? (
             isDuet ? (
-              <HomeRouteScreen selectedThreadKey={threadKey} />
+              <WorkspaceTabsContext value={context}>
+                <HomeRouteScreen selectedThreadKey={threadKey} />
+              </WorkspaceTabsContext>
             ) : (
               <AndroidHomeFabLayout sidebar disabled={coveredByPage} onStartNewTask={startNewTask}>
                 <WorkspaceThreadSidebar />
