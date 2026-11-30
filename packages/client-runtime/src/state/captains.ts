@@ -11,6 +11,7 @@ import {
   type FleetChorusStatus,
   type EnvironmentId,
   type OrchestrationV2Subagent,
+  type RuntimeRequestId,
   type ScheduledTask,
   type ScopedThreadRef,
   type ThreadId,
@@ -61,7 +62,12 @@ export function indexCaptainAssignments(
   type AssignmentCard = CaptainAssignmentSummary & { readonly cardKey: string };
   type Observation = { readonly item: CaptainAssignmentSummary; readonly connected: boolean };
   const observations = new Map<string, { source?: Observation; destination?: Observation }>();
+  // Servers whose live page dropped open work, with the cursor that pages past it.
+  const partial = new Map<EnvironmentId, NonNullable<CaptainAssignmentsPage["nextCursor"]>>();
   for (const { environmentId, page, connected } of pages) {
+    if (page.attentionTruncated === true && page.nextCursor !== null) {
+      partial.set(environmentId, page.nextCursor);
+    }
     for (const item of page.assignments) {
       const key =
         item.receiptKey === null
@@ -114,7 +120,7 @@ export function indexCaptainAssignments(
       );
     }
   }
-  return { byEnvironment, needsYou };
+  return { byEnvironment, needsYou, partial };
 }
 
 export const assignmentEvidenceAvailability = (evidence: { readonly content?: string }) =>
@@ -278,6 +284,7 @@ export function withCaptainAssignmentInboxItems(
       environmentId: assignment.ownerEnvironmentId,
       captainId: assignment.captainId,
       threadRef,
+      requestId: request.id,
       title: assignment.title,
       isChild: true,
       updatedAt: assignment.updatedAt,
@@ -302,6 +309,24 @@ export function captainResultsAwaitingReview(
     }
   }
   return cards.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+/**
+ * Results awaiting review on pages a server's live summary left out, read from `cursor` on. Cards
+ * the live index already holds stay there, so a result never shows twice.
+ */
+export function laterCaptainResultsAwaitingReview(
+  environmentId: EnvironmentId,
+  pages: ReadonlyArray<CaptainAssignmentsPage>,
+  live: CaptainAssignmentIndex | null,
+): CaptainAssignmentCard[] {
+  const known = new Set<string>();
+  for (const captains of live?.byEnvironment.values() ?? []) {
+    for (const bucket of captains.values()) for (const card of bucket) known.add(card.cardKey);
+  }
+  return captainResultsAwaitingReview(
+    indexCaptainAssignments(pages.map((page) => ({ environmentId, page, connected: true }))),
+  ).filter(({ cardKey }) => !known.has(cardKey));
 }
 
 /**
@@ -769,6 +794,8 @@ export interface CaptainInboxItem {
   readonly environmentId: EnvironmentId;
   readonly captainId: CaptainId;
   readonly threadRef: ScopedThreadRef;
+  /** The request to focus when opened. Null when only the thread is known. */
+  readonly requestId: RuntimeRequestId | null;
   readonly title: string;
   readonly isChild: boolean;
   readonly updatedAt: string;
@@ -840,9 +867,12 @@ export function captainInboxItems(
   )) {
     const { environmentId, title, updatedAt } = thread;
     const item = { environmentId, captainId, threadRef, title, isChild, updatedAt };
-    if (thread.hasPendingApprovals) items.push({ ...item, kind: "approval" });
-    if (thread.hasPendingUserInput) items.push({ ...item, kind: "input" });
-    if (thread.pendingSubagentRequest != null) items.push({ ...item, kind: "subagent-request" });
+    const requestId = thread.pendingRequestId ?? null;
+    if (thread.hasPendingApprovals) items.push({ ...item, requestId, kind: "approval" });
+    if (thread.hasPendingUserInput) items.push({ ...item, requestId, kind: "input" });
+    if (thread.pendingSubagentRequest != null) {
+      items.push({ ...item, requestId: null, kind: "subagent-request" });
+    }
   }
   return items.sort(
     (a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.title.localeCompare(b.title),

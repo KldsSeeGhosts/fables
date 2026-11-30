@@ -310,7 +310,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
                   SELECT id FROM first_page ORDER BY open DESC, updatedAt DESC, id LIMIT ${pageSize}
                 )
               ORDER BY (requestId IS NOT NULL OR (settlement = 'result_produced' AND changesRequested = 0)) DESC,
-                updatedAt DESC, id LIMIT ${pageSize}
+                updatedAt DESC, id LIMIT ${pageSize + 1}
             )
             SELECT *, 0 AS extra FROM first_page
             UNION ALL SELECT *, 1 AS extra FROM attention_page
@@ -319,7 +319,8 @@ export const makeCaptainAssignments = Effect.gen(function* () {
       }
     `;
     const first = rows.filter(({ extra }) => extra === 0);
-    const visibleRows = [...first.slice(0, pageSize), ...rows.filter(({ extra }) => extra === 1)];
+    const extra = rows.filter(({ extra }) => extra === 1);
+    const visibleRows = [...first.slice(0, pageSize), ...extra.slice(0, pageSize)];
     const assignments = yield* Effect.forEach(visibleRows, ({ changesRequested, ...row }) =>
       decodeAssignment({
         ...row,
@@ -342,6 +343,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
         first.length <= pageSize || last === undefined
           ? null
           : { open: last.open === 1, updatedAt: last.updatedAt, id: last.id },
+      ...(extra.length > pageSize ? { attentionTruncated: true as const } : {}),
     } satisfies CaptainAssignmentsPage;
   });
 

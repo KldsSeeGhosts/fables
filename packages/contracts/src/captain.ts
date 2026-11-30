@@ -431,6 +431,8 @@ export type CaptainAssignmentsInput = typeof CaptainAssignmentsInput.Type;
 export const CaptainAssignmentsPage = Schema.Struct({
   assignments: Schema.Array(CaptainAssignmentSummary),
   nextCursor: Schema.NullOr(CaptainAssignmentCursor),
+  /** The live page left out open work past its bound; page from `nextCursor` to see it. */
+  attentionTruncated: Schema.optionalKey(Schema.Literal(true)),
 });
 export type CaptainAssignmentsPage = typeof CaptainAssignmentsPage.Type;
 
