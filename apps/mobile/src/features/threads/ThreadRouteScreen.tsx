@@ -189,6 +189,8 @@ type ThreadRouteScreenRouteProps = StaticScreenProps<{
   readonly draft?: NewTaskDraftRouteParams;
   readonly inspector?: ThreadInspectorTarget;
   readonly prompt?: string | string[];
+  /** A pending request to show first, from a link such as Needs you. */
+  readonly request?: string;
 }>;
 
 interface ThreadRouteScreenProps extends ThreadRouteScreenRouteProps {
@@ -449,7 +451,12 @@ function ThreadRouteContent(
   });
   const gitState = useSelectedThreadGitState();
   const gitActions = useSelectedThreadGitActions();
-  const requests = useSelectedThreadRequests();
+  const route = useRoute();
+  const requests = useSelectedThreadRequests(
+    props.inspectorPresentation === undefined && route.name === "Thread"
+      ? ((route.params as { readonly request?: string } | undefined)?.request ?? null)
+      : null,
+  );
   useThreadStatusAnnouncements({
     threadKey:
       selectedThread === null || isProviderNativeSubagentThread(selectedThread.source)

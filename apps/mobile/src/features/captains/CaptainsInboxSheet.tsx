@@ -1,4 +1,14 @@
-import { captainInboxItems, type CaptainInboxItem } from "@t3tools/client-runtime/state/captains";
+import {
+  captainInboxItems,
+  captainResultsAwaitingReview,
+  laterCaptainNeedsYou,
+  nextCaptainAttentionCursor,
+  withCaptainAssignmentInboxItems,
+  type CaptainAssignmentIndex,
+  type CaptainInboxItem,
+} from "@t3tools/client-runtime/state/captains";
+import type { Captain, CaptainAssignmentsPage, EnvironmentId } from "@t3tools/contracts";
+import { useState } from "react";
 import { useNavigation } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
 import { Pressable, ScrollView, View } from "react-native";
@@ -16,7 +26,13 @@ import { DuetCreature } from "./DuetCreature";
 import { useDuetShell } from "./useDuetShell";
 import { useDuetTokens } from "./useDuetTokens";
 import { CaptainEnvironmentNotices, useOpenThreadFromSheet } from "./captainSheetSupport";
-import { useCaptainsDirectory } from "./useCaptainsDirectory";
+import { Button } from "../../components/ui/Button";
+import { useEnvironmentQuery } from "../../state/query";
+import { serverEnvironment } from "../../state/server";
+import { DuetNeedsYouRow, DuetNeedsYouSection } from "./DuetNeedsYouSection";
+import { duetNeedsYouQueue, type DuetNeedsYouEntry } from "./duetNavigation";
+import { useDuetNavigation } from "./useDuetNavigation";
+import { useCaptainAssignments, useCaptainsDirectory } from "./useCaptainsDirectory";
 
 const KIND_ICON = {
   approval: "exclamationmark.shield",
@@ -26,6 +42,126 @@ const KIND_ICON = {
 
 /** Approvals and questions waiting on you from every Captain and its crew; each opens its thread. */
 export function CaptainsInboxSheet() {
+  const duetNavigation = useDuetNavigation();
+  return duetNavigation ? <NeedsYouSheet /> : <LegacyCaptainsInboxSheet />;
+}
+
+function NeedsYouSheet() {
+  const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
+  const gt = useGT();
+  const { environments, shells } = useCaptainsDirectory();
+  const assignments = useCaptainAssignments();
+  const requests = withCaptainAssignmentInboxItems(
+    captainInboxItems(environments, shells),
+    assignments,
+  );
+  const queue = duetNeedsYouQueue(requests, captainResultsAwaitingReview(assignments), Infinity);
+  const partial = assignments?.partial ?? new Map();
+  const duetName = (entry: DuetNeedsYouEntry) =>
+    environments
+      .find(({ environmentId }) => environmentId === entry.environmentId)
+      ?.captains.find(({ id }) => id === entry.captainId)?.name;
+  return (
+    <View collapsable={false} className="flex-1 bg-sheet">
+      <SheetHeader
+        title={gt("Needs you", { $context: "Home section of requests and results waiting" })}
+        onClose={() => navigation.goBack()}
+      />
+      <ScreenContent>
+        <ScrollView
+          nestedScrollEnabled
+          className="flex-1"
+          contentInsetAdjustmentBehavior="automatic"
+          contentContainerClassName="pt-2"
+          contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
+        >
+          <CaptainEnvironmentNotices environments={environments} />
+          <DuetNeedsYouSection
+            full
+            settled={environments.every(({ status }) => status === "ready")}
+            entries={queue.entries}
+            total={queue.total}
+            partial={partial.size > 0}
+            duetName={duetName}
+          />
+          {[...partial].map(([environmentId, cursor]) => (
+            <LaterNeedsYou
+              key={environmentId}
+              environmentId={environmentId}
+              cursor={cursor}
+              live={assignments}
+              liveRequests={requests}
+              duetName={duetName}
+            />
+          ))}
+        </ScrollView>
+      </ScreenContent>
+    </View>
+  );
+}
+
+function LaterNeedsYou(props: {
+  readonly environmentId: EnvironmentId;
+  readonly cursor: NonNullable<CaptainAssignmentsPage["nextCursor"]>;
+  readonly live: CaptainAssignmentIndex | null;
+  readonly liveRequests: ReadonlyArray<CaptainInboxItem>;
+  readonly duetName: (entry: DuetNeedsYouEntry) => Captain["name"] | undefined;
+}) {
+  const gt = useGT();
+  const [cursor, setCursor] = useState<typeof props.cursor | null>(null);
+  const [loaded, setLoaded] = useState<ReadonlyArray<CaptainAssignmentsPage>>([]);
+  const query = useEnvironmentQuery(
+    cursor === null
+      ? null
+      : serverEnvironment.captainAssignmentsPage({
+          environmentId: props.environmentId,
+          input: { cursor },
+        }),
+  );
+  const current = cursor === null ? null : query.data;
+  const pages = current === null ? loaded : [...loaded, current];
+  const { requests, reviews } = laterCaptainNeedsYou(
+    props.environmentId,
+    pages,
+    props.live,
+    props.liveRequests,
+  );
+  const entries = duetNeedsYouQueue(requests, reviews, Infinity).entries;
+  const next = nextCaptainAttentionCursor(
+    cursor,
+    cursor === null ? props.cursor : (current?.nextCursor ?? null),
+  );
+  return (
+    <View className="pb-1">
+      {entries.map((entry) => (
+        <DuetNeedsYouRow key={entry.key} entry={entry} full duet={props.duetName(entry)} />
+      ))}
+      {next !== null || query.isPending || query.error !== null ? (
+        <View className="flex-row px-4 pt-1">
+          <Button
+            size="compact"
+            tone="text"
+            loading={query.isPending}
+            disabled={query.isPending}
+            label={query.error === null ? gt("Show older results") : gt("Try again")}
+            onPress={() => {
+              if (query.error !== null) {
+                query.refresh();
+                return;
+              }
+              if (next === null) return;
+              setLoaded(pages);
+              setCursor(next);
+            }}
+          />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function LegacyCaptainsInboxSheet() {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const gt = useGT();

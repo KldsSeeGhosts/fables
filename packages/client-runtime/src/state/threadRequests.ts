@@ -427,6 +427,28 @@ export interface PendingThreadRequests {
   readonly userInputs: ReadonlyArray<ThreadPendingUserInput>;
 }
 
+/**
+ * Moves the request a link asked for to the front, so the thread shows that one as active. An
+ * unknown or answered id leaves the order alone.
+ */
+export function focusPendingRequest<T extends { readonly requestId: RuntimeRequestId }>(
+  requests: T[],
+  requestId: string | null | undefined,
+): T[];
+export function focusPendingRequest<T extends { readonly requestId: RuntimeRequestId }>(
+  requests: ReadonlyArray<T>,
+  requestId: string | null | undefined,
+): ReadonlyArray<T>;
+export function focusPendingRequest<T extends { readonly requestId: RuntimeRequestId }>(
+  requests: ReadonlyArray<T>,
+  requestId: string | null | undefined,
+): ReadonlyArray<T> {
+  const index = requestId ? requests.findIndex((request) => request.requestId === requestId) : -1;
+  return index <= 0
+    ? requests
+    : [requests[index]!, ...requests.slice(0, index), ...requests.slice(index + 1)];
+}
+
 export function seedUserInputDraftAnswers<Draft extends { readonly customAnswer?: string }>(
   questions: ReadonlyArray<
     Pick<OrchestrationV2UserInputQuestion, "id" | "allowCustomAnswer" | "initialAnswer">

@@ -27,6 +27,7 @@ import {
   createChildThreadApprovalsAtom,
   type PendingThreadRequests,
   derivePendingThreadRequests,
+  focusPendingRequest,
   APPROVAL_TEXT_LIMIT,
   approvalTextParts,
   declinePendingApprovals,
@@ -1061,4 +1062,18 @@ it("splits a megabyte of approval text the same way as a short one", () => {
   // Every other character named: one run each.
   expect(count(fill("a\r"))).toEqual([size, size / 2]);
   expect(count(fill("a"))).toEqual([1, 0]);
+});
+
+it("focuses the linked request first and leaves the order alone for unknown ids", () => {
+  const requests = ["first", "second", "third"].map((id) => ({
+    requestId: RuntimeRequestId.make(id),
+  }));
+  expect(focusPendingRequest(requests, "third").map(({ requestId }) => requestId)).toEqual([
+    "third",
+    "first",
+    "second",
+  ]);
+  expect(focusPendingRequest(requests, "first")).toBe(requests);
+  expect(focusPendingRequest(requests, "answered")).toBe(requests);
+  expect(focusPendingRequest(requests, null)).toBe(requests);
 });

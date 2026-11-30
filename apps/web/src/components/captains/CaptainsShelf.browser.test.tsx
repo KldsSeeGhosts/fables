@@ -31,7 +31,9 @@ import {
   captainActivityKey,
   captainShelfActivity,
   useCaptainActivity,
+  useCaptainShelfRequests,
 } from "../../state/captainActivity";
+import { useComposerDraftStore } from "../../composerDraftStore";
 import { useProjects } from "../../state/entities";
 import { environmentShell } from "../../state/shell";
 import { threadEnvironment } from "../../state/threads";
@@ -908,4 +910,122 @@ it("shows Input for a remote assignment request on a Duet with an unseen reply",
   });
   const row = screen.getByRole("button", { name: /^Maria, Input/ });
   await expect.element(row.getByText("Input", { exact: true })).toBeVisible();
+});
+
+function renderNavigation(navigation: Parameters<typeof CaptainShelfList>[0]["navigation"]) {
+  const onOpenOverview = vi.fn();
+  window.localStorage.removeItem(duetOrderStorageKey);
+  vi.mocked(useProjects).mockReturnValue([]);
+  const rows = [
+    { captain: captainNamed("alpha", "Alpha"), attention: 0, remoteAttention: 1 },
+    { captain: captain, attention: 2, primary },
+    { captain: chorus, attention: 0, fleetState: "ready" as const },
+  ].map((row) => ({ working: false, ...row, environmentId }));
+  return render(
+    <ul>
+      <CaptainShelfList
+        rows={rows}
+        activeThread={null}
+        onOpen={() => {}}
+        onOpenOverview={onOpenOverview}
+        navigation={navigation}
+      />
+    </ul>,
+  ).then((screen) => ({ screen, onOpenOverview }));
+}
+
+it("leads with Chorus, then Needs you counting requests and reviews, then the Duets", async () => {
+  vi.mocked(useCaptainShelfRequests).mockReturnValueOnce(3);
+  const { screen, onOpenOverview } = await renderNavigation({
+    assignments: null,
+    reviews: 3,
+    fleet: { online: 1, total: 2 },
+  });
+  await using _ = screen;
+  const needsYou = screen.getByRole("button", {
+    name: "Needs you: 3 requests, 3 results to review",
+  });
+  await expect.element(needsYou).toHaveTextContent("Needs you6");
+  const chorusRow = screen.container.querySelector("[data-fleet-chorus]")!;
+  const header = screen.container.querySelector('[data-sidebar-row="shelf:captains"]')!;
+  const follows = (a: Node, b: Node) =>
+    Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(follows(chorusRow, needsYou.element())).toBe(true);
+  expect(follows(needsYou.element(), header)).toBe(true);
+  expect(
+    rowOrder(screen.container)
+      .slice(1)
+      .map((text) => text.slice(0, 5)),
+  ).toEqual(["Alpha", "Maria"]);
+  // The heading no longer duplicates the count or the overview link; Needs you owns both.
+  expect(header.textContent).toBe("Duets");
+  expect(screen.container.querySelector("[data-captains-overview-link]")).toBeNull();
+  await expect
+    .element(screen.getByText("1 of 2 machines online"))
+    .toHaveAttribute("data-duet-fleet-availability", "");
+  await userEvent.click(needsYou);
+  expect(onOpenOverview).toHaveBeenCalledOnce();
+});
+
+it("marks the Needs you count partial when a server left open work unloaded", async () => {
+  vi.mocked(useCaptainShelfRequests).mockReturnValueOnce(1);
+  const { screen } = await renderNavigation({
+    assignments: {
+      byEnvironment: new Map(),
+      needsYou: new Map(),
+      partial: new Map([
+        [environmentId, { open: true, updatedAt: DateTime.formatIso(now), id: "task" }],
+      ]),
+    },
+    reviews: 2,
+    fleet: { online: 1, total: 1 },
+  });
+  await using _ = screen;
+  const needsYou = screen.getByRole("button", {
+    name: "Needs you: 1 request, 2+ results to review",
+  });
+  await expect.element(needsYou).toHaveTextContent("Needs you3+");
+});
+
+it("keeps today's Duets section when Duet navigation is off", async () => {
+  const { screen } = await renderNavigation(undefined);
+  await using _ = screen;
+  expect(screen.container.querySelector('[data-sidebar-row="shelf:needs-you"]')).toBeNull();
+  expect(screen.container.querySelector("[data-duet-fleet-availability]")).toBeNull();
+  const link = screen.container.querySelector<HTMLElement>("[data-captains-overview-link]")!;
+  expect(link.textContent).toBe("Duets2");
+  const order = rowOrder(screen.container);
+  expect(order[0]).toContain("Chorus");
+  expect(order.slice(1).map((text) => text.slice(0, 5))).toEqual(["Alpha", "Maria"]);
+});
+
+it("keeps the deep-linked thread selected and its draft when Duet navigation turns on and off", async () => {
+  window.localStorage.removeItem(duetOrderStorageKey);
+  vi.mocked(useProjects).mockReturnValue([]);
+  const threadRef = { environmentId, threadId: captain.primaryThreadId };
+  useComposerDraftStore.getState().setPrompt(threadRef, "Half-written reply");
+  const onOpen = vi.fn();
+  const list = (navigation: Parameters<typeof CaptainShelfList>[0]["navigation"]) => (
+    <ul>
+      <CaptainShelfList
+        rows={[{ environmentId, captain, attention: 0, working: false, primary }]}
+        activeThread={threadRef}
+        onOpen={onOpen}
+        navigation={navigation}
+      />
+    </ul>
+  );
+  await using screen = await render(
+    list({ assignments: null, reviews: 0, fleet: { online: 1, total: 1 } }),
+  );
+  const selected = () => screen.container.querySelector('[aria-current="page"]')?.textContent;
+  expect(selected()).toContain("Maria");
+  await screen.rerender(list(undefined));
+  expect(selected()).toContain("Maria");
+  await screen.rerender(list({ assignments: null, reviews: 0, fleet: { online: 1, total: 1 } }));
+  expect(selected()).toContain("Maria");
+  expect(onOpen).not.toHaveBeenCalled();
+  expect(useComposerDraftStore.getState().getComposerDraft(threadRef)?.prompt).toBe(
+    "Half-written reply",
+  );
 });

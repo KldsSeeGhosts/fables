@@ -12,6 +12,7 @@ import {
   type UserInputAttachments,
 } from "@t3tools/contracts";
 import {
+  focusPendingRequest,
   derivePendingThreadRequests,
   seedUserInputDraftAnswers,
   userInputDraftKey,
@@ -282,6 +283,8 @@ export function usePendingThreadRequests(input: {
   readonly promptRef: { current: string };
   readonly composerRef: RefObject<ChatComposerHandle | null>;
   readonly setThreadError: (threadId: ThreadId, error: string | null) => void;
+  /** The request a link opened the thread to, shown first while it is pending. */
+  readonly focusRequestId?: string | null;
 }) {
   const {
     environmentId,
@@ -328,11 +331,17 @@ export function usePendingThreadRequests(input: {
   const pendingApprovals =
     pendingRequests.approvals.length === 0
       ? NO_PENDING_APPROVALS
-      : derivePendingApprovals(pendingRequests.approvals);
+      : focusPendingRequest(
+          derivePendingApprovals(pendingRequests.approvals),
+          input.focusRequestId,
+        );
   const pendingUserInputs =
     pendingRequests.userInputs.length === 0
       ? NO_PENDING_USER_INPUTS
-      : derivePendingUserInputs(pendingRequests.userInputs);
+      : focusPendingRequest(
+          derivePendingUserInputs(pendingRequests.userInputs),
+          input.focusRequestId,
+        );
   const activePendingUserInput = pendingUserInputs[0] ?? null;
   const activePendingRequestKey = userInputDraftKey(
     environmentId,

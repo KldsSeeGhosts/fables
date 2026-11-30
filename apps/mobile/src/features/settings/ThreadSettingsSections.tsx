@@ -1,4 +1,5 @@
 import { T, useGT, msg, useMessages } from "gt-react-native";
+import { useDuetShell } from "../captains/useDuetShell";
 import { Button } from "../../components/ui/Button";
 import {
   type AgentFeedbackMode,
@@ -220,6 +221,9 @@ export function WorkingSectionSettings() {
   const preferences = useAtomValue(mobilePreferencesAtom);
   const workingShelfEnabled =
     AsyncResult.isSuccess(preferences) && preferences.value.workingShelfEnabled !== false;
+  const isDuet = useDuetShell();
+  const duetNavigationEnabled =
+    AsyncResult.isSuccess(preferences) && preferences.value.duetNavigationEnabled !== false;
 
   return (
     <View className="gap-3">
@@ -232,6 +236,16 @@ export function WorkingSectionSettings() {
             void savePreferences({ workingShelfEnabled: value });
           }}
         />
+        {isDuet ? (
+          <SettingsSwitchRow
+            icon="square.grid.2x2"
+            label={gt("Duet navigation")}
+            value={duetNavigationEnabled}
+            onValueChange={(value) => {
+              void savePreferences({ duetNavigationEnabled: value });
+            }}
+          />
+        ) : null}
       </SettingsSection>
       <Text className="px-2 text-sm text-foreground-muted">
         <T>
@@ -240,6 +254,15 @@ export function WorkingSectionSettings() {
           be moved.
         </T>
       </Text>
+      {isDuet ? (
+        <Text className="px-2 text-sm text-foreground-muted">
+          <T>
+            Duet navigation leads Home with what needs you and a short list of Duets, with other
+            threads under History and scratch. Turn it off to keep the full Duets list. Threads,
+            pins, drafts and links stay the same either way.
+          </T>
+        </Text>
+      ) : null}
     </View>
   );
 }

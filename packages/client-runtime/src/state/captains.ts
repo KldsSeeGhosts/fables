@@ -11,6 +11,7 @@ import {
   type FleetChorusStatus,
   type EnvironmentId,
   type OrchestrationV2Subagent,
+  type RuntimeRequestId,
   type ScheduledTask,
   type ScopedThreadRef,
   type ThreadId,
@@ -61,7 +62,12 @@ export function indexCaptainAssignments(
   type AssignmentCard = CaptainAssignmentSummary & { readonly cardKey: string };
   type Observation = { readonly item: CaptainAssignmentSummary; readonly connected: boolean };
   const observations = new Map<string, { source?: Observation; destination?: Observation }>();
+  // Servers whose live page dropped open work, with the cursor that pages past it.
+  const partial = new Map<EnvironmentId, NonNullable<CaptainAssignmentsPage["nextCursor"]>>();
   for (const { environmentId, page, connected } of pages) {
+    if (page.attentionTruncated === true && page.nextCursor !== null) {
+      partial.set(environmentId, page.nextCursor);
+    }
     for (const item of page.assignments) {
       const key =
         item.receiptKey === null
@@ -114,7 +120,7 @@ export function indexCaptainAssignments(
       );
     }
   }
-  return { byEnvironment, needsYou };
+  return { byEnvironment, needsYou, partial };
 }
 
 export const assignmentEvidenceAvailability = (evidence: { readonly content?: string }) =>
@@ -236,10 +242,9 @@ export function captainOverviewAssignments(
   return { inFlight, finished };
 }
 
-/** Requests on another machine's assignment, which no local shell rolls up. */
-const remoteNeedsYou = (index: CaptainAssignmentIndex) =>
+const assignmentRequests = (index: CaptainAssignmentIndex, includeLocal = false) =>
   [...index.needsYou.values()].flatMap((assignment) =>
-    assignment.environmentId !== assignment.ownerEnvironmentId &&
+    (includeLocal || assignment.environmentId !== assignment.ownerEnvironmentId) &&
     assignment.threadId !== null &&
     assignment.pendingRequest !== null
       ? [{ assignment, threadId: assignment.threadId, request: assignment.pendingRequest }]
@@ -253,7 +258,7 @@ export const captainAssignmentAttentionKey = (environmentId: EnvironmentId, capt
 export function captainAssignmentAttention(index: CaptainAssignmentIndex | null) {
   const counts = new Map<string, number>();
   if (index === null) return counts;
-  for (const { assignment } of remoteNeedsYou(index)) {
+  for (const { assignment } of assignmentRequests(index)) {
     const key = captainAssignmentAttentionKey(assignment.ownerEnvironmentId, assignment.captainId);
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
@@ -266,9 +271,19 @@ export function withCaptainAssignmentInboxItems(
   index: CaptainAssignmentIndex | null,
 ): CaptainInboxItem[] {
   if (index === null) return [...existing];
+  return [...existing, ...newAssignmentInboxItems(existing, index)].sort(
+    (a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.title.localeCompare(b.title),
+  );
+}
+
+function newAssignmentInboxItems(
+  existing: ReadonlyArray<CaptainInboxItem>,
+  index: CaptainAssignmentIndex,
+  includeLocal = false,
+) {
   const seen = new Set(existing.map((item) => threadKey(item.threadRef)));
-  const items: CaptainInboxItem[] = [...existing];
-  for (const { assignment, threadId, request } of remoteNeedsYou(index)) {
+  const items: CaptainInboxItem[] = [];
+  for (const { assignment, threadId, request } of assignmentRequests(index, includeLocal)) {
     const threadRef = scopeThreadRef(assignment.environmentId, threadId);
     const key = threadKey(threadRef);
     if (seen.has(key)) continue;
@@ -278,14 +293,76 @@ export function withCaptainAssignmentInboxItems(
       environmentId: assignment.ownerEnvironmentId,
       captainId: assignment.captainId,
       threadRef,
+      requestId: request.id,
       title: assignment.title,
       isChild: true,
       updatedAt: assignment.updatedAt,
     });
   }
-  return items.sort(
-    (a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.title.localeCompare(b.title),
+  return items;
+}
+
+/** Recorded results that wait on the user's review, newest first. Requested changes are open work. */
+export function captainResultsAwaitingReview(
+  index: CaptainAssignmentIndex | null,
+): CaptainAssignmentCard[] {
+  if (index === null) return [];
+  const cards: CaptainAssignmentCard[] = [];
+  for (const captains of index.byEnvironment.values()) {
+    for (const bucket of captains.values()) {
+      for (const card of bucket) {
+        if (captainAssignmentState(card) === "result_produced") cards.push(card);
+      }
+    }
+  }
+  return cards.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+/** Requests and results left out of the live Needs you list. */
+export function laterCaptainNeedsYou(
+  environmentId: EnvironmentId,
+  pages: ReadonlyArray<CaptainAssignmentsPage>,
+  live: CaptainAssignmentIndex | null,
+  liveRequests: ReadonlyArray<CaptainInboxItem>,
+) {
+  const known = new Set<string>();
+  for (const captains of live?.byEnvironment.values() ?? []) {
+    for (const bucket of captains.values()) {
+      for (const card of bucket) {
+        if (card.settlement !== "none") known.add(card.cardKey);
+      }
+    }
+  }
+  const later = indexCaptainAssignments(
+    pages.map((page) => ({ environmentId, page, connected: true })),
   );
+  return {
+    requests: newAssignmentInboxItems(liveRequests, later, true),
+    reviews: captainResultsAwaitingReview(later).filter(({ cardKey }) => !known.has(cardKey)),
+  };
+}
+
+/** A Needs you pager stops at settled history or a cursor that does not advance. */
+export function nextCaptainAttentionCursor(
+  current: CaptainAssignmentsPage["nextCursor"],
+  next: CaptainAssignmentsPage["nextCursor"],
+): CaptainAssignmentsPage["nextCursor"] {
+  if (!next?.open || (current?.updatedAt === next.updatedAt && current.id === next.id)) return null;
+  return next;
+}
+
+/**
+ * Machines that can serve Duets right now, apart from what their Duets are doing. A machine
+ * that is connecting or offline is unavailable; it never reads as idle.
+ */
+export function fleetAvailability(connections: ReadonlyArray<{ readonly phase: string }>): {
+  readonly online: number;
+  readonly total: number;
+} {
+  return {
+    online: connections.filter(({ phase }) => phase === "connected").length,
+    total: connections.length,
+  };
 }
 
 /** A review or integration lost a race with another client; the caller should read it again. */
@@ -739,6 +816,8 @@ export interface CaptainInboxItem {
   readonly environmentId: EnvironmentId;
   readonly captainId: CaptainId;
   readonly threadRef: ScopedThreadRef;
+  /** The request to focus when opened. Null when only the thread is known. */
+  readonly requestId: RuntimeRequestId | null;
   readonly title: string;
   readonly isChild: boolean;
   readonly updatedAt: string;
@@ -810,9 +889,12 @@ export function captainInboxItems(
   )) {
     const { environmentId, title, updatedAt } = thread;
     const item = { environmentId, captainId, threadRef, title, isChild, updatedAt };
-    if (thread.hasPendingApprovals) items.push({ ...item, kind: "approval" });
-    if (thread.hasPendingUserInput) items.push({ ...item, kind: "input" });
-    if (thread.pendingSubagentRequest != null) items.push({ ...item, kind: "subagent-request" });
+    const requestId = thread.pendingRequestId ?? null;
+    if (thread.hasPendingApprovals) items.push({ ...item, requestId, kind: "approval" });
+    if (thread.hasPendingUserInput) items.push({ ...item, requestId, kind: "input" });
+    if (thread.pendingSubagentRequest != null) {
+      items.push({ ...item, requestId: null, kind: "subagent-request" });
+    }
   }
   return items.sort(
     (a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.title.localeCompare(b.title),

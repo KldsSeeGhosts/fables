@@ -3,6 +3,7 @@ import {
   CaptainMemoryId,
   EnvironmentId,
   RunId,
+  RuntimeRequestId,
   ScheduledTaskId,
   ThreadId,
   type Captain,
@@ -14,6 +15,11 @@ import {
 import * as DateTime from "effect/DateTime";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent, type Locator } from "vite-plus/test/browser";
+
+import {
+  selectCaptainAssignments,
+  type CaptainAssignmentIndex,
+} from "@t3tools/client-runtime/state/captains";
 
 import { render } from "../../../test/render";
 import { makeThreadFixture } from "../../test-fixtures";
@@ -57,9 +63,11 @@ const snapshot = {
   ],
 } satisfies CaptainSnapshot;
 const childThreadId = ThreadId.make("review-release");
+const approvalId = RuntimeRequestId.make("maria-approval");
 const primaryShell = {
   ...makeThreadFixture({ environmentId, id: captain.primaryThreadId, title: "Maria" }),
   hasPendingApprovals: true,
+  pendingRequestId: approvalId,
 };
 const shells = [
   primaryShell,
@@ -114,6 +122,17 @@ const fixture = vi.hoisted(() => ({
   fleetStatus: null as FleetChorusStatus | null,
   snapshots: new Map<string, CaptainSnapshot>(),
   shells: null as ReadonlyArray<unknown> | null,
+  assignments: null as CaptainAssignmentIndex | null,
+  duetNavigation: false,
+}));
+const openLinked = vi.hoisted(() => vi.fn());
+vi.mock(import("../../hooks/useDuetNavigation"), () => ({
+  useDuetNavigation: () => fixture.duetNavigation,
+}));
+vi.mock(import("../../state/linkedThreadView"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useLinkedThreadOpener: (_panel: unknown, thread: unknown) =>
+    thread === undefined ? null : { mode: "linked" as const, open: openLinked },
 }));
 vi.mock(import("./captainNavigation"), () => ({ useOpenCaptainThread: () => openThread }));
 vi.mock(import("./captainsDirectory"), () => ({
@@ -123,7 +142,7 @@ vi.mock(import("./captainsDirectory"), () => ({
       ? null
       : { viaEnvironmentId: environmentId, status: fixture.fleetStatus },
   useCaptainDestinations: () => ({ destinations: [], destination: undefined }),
-  useCaptainAssignments: () => null,
+  useCaptainAssignments: () => fixture.assignments,
   useCaptainsDirectory: () => ({
     environments: [{ environmentId, label: "Local", loading: false, captains: fixture.captains }],
     shells: (fixture.shells ?? shells) as typeof shells,
@@ -175,6 +194,9 @@ function useFixture(captains: Captain[], snapshots: Map<string, CaptainSnapshot>
       fixture.fleetStatus = null;
       fixture.snapshots = new Map();
       fixture.shells = null;
+      fixture.assignments = null;
+      fixture.duetNavigation = false;
+      openLinked.mockClear();
     },
   };
 }
@@ -204,7 +226,7 @@ it("lays out Duets, active work and a markdown brief, and opens cards in the con
 
   openThread.mockClear();
   await activate(screen.getByRole("button", { name: "Review" }));
-  expect(openThread).toHaveBeenLastCalledWith(threadRef);
+  expect(openThread).toHaveBeenLastCalledWith(threadRef, approvalId);
 
   openThread.mockClear();
   await activate(screen.getByRole("button", { name: "Open Maria's conversation" }));
@@ -355,4 +377,52 @@ it("marks a Duet card Done while its latest reply is unseen", async () => {
   await expect.element(card).toBeVisible();
   await expect.element(card.getByText("Done", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("Finished a reply you haven't seen")).toBeVisible();
+});
+
+const studio = EnvironmentId.make("studio");
+const assignment = (id: string, settlement: "none" | "result_produced") => ({
+  id,
+  captainId: captain.id,
+  ownerEnvironmentId: environmentId,
+  sourceThreadId: captain.primaryThreadId,
+  receiptKey: null,
+  destinationProjection: false,
+  environmentId: settlement === "none" ? studio : environmentId,
+  threadId: ThreadId.make(`worker-${id}`),
+  runId: RunId.make(`run-${id}`),
+  title: settlement === "none" ? "Patch on the Studio" : `Result ${id}`,
+  delivery: "destination_accepted" as const,
+  execution: settlement === "none" ? ("blocked" as const) : ("completed" as const),
+  settlement,
+  statusAvailable: true,
+  pendingRequest:
+    settlement === "none"
+      ? { id: RuntimeRequestId.make("studio-approval"), kind: "command" as const }
+      : null,
+  updatedAt: "2026-11-25T10:00:00.000Z",
+});
+
+it("opens a linked-only worker's request through the Duet host and marks a partial count", async () => {
+  using _fixture = useFixture([captain], new Map([[captain.id, snapshot]]));
+  fixture.duetNavigation = true;
+  fixture.shells = [{ ...primaryShell, hasPendingApprovals: false, pendingRequestId: null }];
+  fixture.assignments = selectCaptainAssignments([
+    {
+      environmentId,
+      connected: true,
+      page: {
+        assignments: [assignment("remote", "none"), assignment("one", "result_produced")],
+        nextCursor: { open: true, updatedAt: "2026-11-25T10:00:00.000Z", id: "one" },
+        attentionTruncated: true,
+      },
+    },
+  ]);
+  await using screen = await render(<CaptainsWorkspace />, { router: "/captains" });
+
+  await expect.element(screen.getByText("2+ need you")).toBeVisible();
+  await expect.element(screen.getByText("Result one").first()).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Show older results" })).toBeVisible();
+  await activate(screen.getByRole("button", { name: "Review" }));
+  expect(openLinked).toHaveBeenCalledWith("main");
+  expect(openThread).not.toHaveBeenCalled();
 });

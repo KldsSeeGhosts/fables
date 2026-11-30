@@ -2,8 +2,12 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   withCaptainAssignmentInboxItems,
   captainAssignmentState,
+  captainResultsAwaitingReview,
   captainAssignmentTaskStatus,
   type CaptainAssignmentCard,
+  type CaptainAssignmentIndex,
+  laterCaptainNeedsYou,
+  nextCaptainAttentionCursor,
   captainInboxItems,
   captainOverviewAssignments,
   captainThreadActivity,
@@ -11,10 +15,16 @@ import {
   type CaptainInboxItem,
 } from "@t3tools/client-runtime/state/captains";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { Captain, EnvironmentId, FleetChorusHome, ScopedThreadRef } from "@t3tools/contracts";
+import type {
+  Captain,
+  CaptainAssignmentsPage,
+  EnvironmentId,
+  FleetChorusHome,
+  ScopedThreadRef,
+} from "@t3tools/contracts";
 import { T, useGT, useLocale, useMessages } from "gt-react";
 import { GitForkIcon, MessageCircleQuestionIcon, PlusIcon, ShieldAlertIcon } from "lucide-react";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useTimeOfDayGreeting } from "../chat/ChatHero";
@@ -23,6 +33,8 @@ import { Button, ContentButton } from "../ui/button";
 import { Text } from "../ui/text";
 import { ApprovalBoundaryCard } from "./ApprovalBoundaryCard";
 import { CaptainAvatar } from "./CaptainAvatar";
+import { useDuetNavigation } from "../../hooks/useDuetNavigation";
+import { CaptainAssignmentDetails } from "./CaptainAssignmentDetails";
 import { useCaptainAssignments, type CaptainChannelEnvironment } from "./captainsDirectory";
 import {
   OverviewAssignmentRows,
@@ -33,18 +45,25 @@ import {
   useOverviewRemoteTaskCounts,
 } from "./CaptainsOverviewTasks";
 import { MorningBriefs } from "./MorningBriefs";
+import { useLinkedThreadOpener } from "../../state/linkedThreadView";
+import { useEnvironmentQuery } from "../../state/query";
+import { serverEnvironment } from "../../state/server";
 
 /** Captains whose delegated tasks the page subscribes to; the rest show only local activity. */
 const DETAILED_CAPTAINS = 3;
+
 const FINISHED_PER_CAPTAIN = 3;
 
 function DuetSection({
   title,
   count,
+  partial = false,
   children,
 }: {
   title: ReactNode;
   count?: number;
+  /** The count is a lower bound: a server left some of it unloaded. */
+  partial?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -55,12 +74,85 @@ function DuetSection({
         </Text>
         {count !== undefined && count > 0 ? (
           <Text variant="meta" tone="muted" numeric>
-            {count}
+            {partial ? `${count}+` : count}
           </Text>
         ) : null}
       </div>
       {children}
     </section>
+  );
+}
+
+function ReviewCard({ assignment }: { assignment: CaptainAssignmentCard }) {
+  return (
+    <div className="rounded-lg border border-border p-3">
+      <Text variant="body" render={<p />}>
+        {assignment.title}
+      </Text>
+      <CaptainAssignmentDetails assignment={assignment} />
+    </div>
+  );
+}
+
+function LaterNeedsYou({
+  environmentId,
+  cursor: start,
+  live,
+  liveRequests,
+  captainOf,
+  onReview,
+}: {
+  environmentId: EnvironmentId;
+  cursor: NonNullable<CaptainAssignmentsPage["nextCursor"]>;
+  live: CaptainAssignmentIndex | null;
+  liveRequests: ReadonlyArray<CaptainInboxItem>;
+  captainOf: (environmentId: EnvironmentId, captainId: Captain["id"]) => Captain | undefined;
+  onReview: (threadRef: ScopedThreadRef, request: string | null) => void;
+}) {
+  const [cursor, setCursor] = useState<typeof start | null>(null);
+  const [loaded, setLoaded] = useState<ReadonlyArray<CaptainAssignmentsPage>>([]);
+  const query = useEnvironmentQuery(
+    cursor === null
+      ? null
+      : serverEnvironment.captainAssignmentsPage({ environmentId, input: { cursor } }),
+  );
+  const current = cursor === null ? null : query.data;
+  const pages = current === null ? loaded : [...loaded, current];
+  const { requests, reviews } = laterCaptainNeedsYou(environmentId, pages, live, liveRequests);
+  const next = nextCaptainAttentionCursor(
+    cursor,
+    cursor === null ? start : (current?.nextCursor ?? null),
+  );
+  const more = () => {
+    if (query.error !== null) {
+      query.refresh();
+      return;
+    }
+    if (next === null) return;
+    setLoaded(pages);
+    setCursor(next);
+  };
+  return (
+    <>
+      {requests.map((item) => (
+        <CaptainInboxCard
+          key={`${item.kind}:${item.threadRef.environmentId}:${item.threadRef.threadId}`}
+          item={item}
+          captain={captainOf(item.environmentId, item.captainId)}
+          onReview={onReview}
+        />
+      ))}
+      {reviews.map((assignment) => (
+        <ReviewCard key={assignment.cardKey} assignment={assignment} />
+      ))}
+      {next !== null || query.isPending || query.error !== null ? (
+        <div>
+          <Button variant="secondary" size="sm" disabled={query.isPending} onClick={more}>
+            {query.error === null ? <T>Show older results</T> : <T>Try again</T>}
+          </Button>
+        </div>
+      ) : null}
+    </>
   );
 }
 
@@ -72,9 +164,21 @@ function CaptainInboxCard({
 }: {
   item: CaptainInboxItem;
   captain: Captain | undefined;
-  onReview: (threadRef: ScopedThreadRef) => void;
+  onReview: (threadRef: ScopedThreadRef, request: string | null) => void;
 }) {
   const gt = useGT();
+  // A worker on another machine opens like a Tasks row: in place when reachable, else read
+  // through the Duet host's link, where it offers to connect.
+  const remote = item.environmentId !== item.threadRef.environmentId && captain !== undefined;
+  const linked = useLinkedThreadOpener(
+    scopeThreadRef(item.environmentId, captain?.primaryThreadId ?? item.threadRef.threadId),
+    remote ? { ...item.threadRef, label: item.title } : undefined,
+    item.title,
+  );
+  const review = () => {
+    if (linked?.mode === "linked") linked.open("main");
+    else onReview(item.threadRef, item.requestId);
+  };
   const [icon, label] =
     item.kind === "approval"
       ? [<ShieldAlertIcon key="icon" />, gt("Approval requested")]
@@ -109,7 +213,7 @@ function CaptainInboxCard({
         </ApprovalBoundaryCard.Detail>
       ) : null}
       <ApprovalBoundaryCard.Actions>
-        <Button size="sm" onClick={() => onReview(item.threadRef)}>
+        <Button size="sm" onClick={review}>
           <T>Review</T>
         </Button>
       </ApprovalBoundaryCard.Actions>
@@ -267,7 +371,7 @@ export function CaptainsInbox({
   environments: ReadonlyArray<CaptainChannelEnvironment>;
   chorusHome: FleetChorusHome | null;
   shells: ReadonlyArray<EnvironmentThreadShell>;
-  onOpenThread: (threadRef: ScopedThreadRef) => void;
+  onOpenThread: (threadRef: ScopedThreadRef, request?: string | null) => void;
   /** Opens a Captain's conversation. */
   onOpenCaptain: (environmentId: EnvironmentId, captain: Captain) => void;
   onCreate?: (() => void) | undefined;
@@ -278,8 +382,15 @@ export function CaptainsInbox({
   const nowMs = now.getTime();
   const hello = useTimeOfDayGreeting();
   const assignments = useCaptainAssignments();
+  const duetNavigation = useDuetNavigation();
   const shellItems = captainInboxItems(environments, shells);
-  const items = withCaptainAssignmentInboxItems(shellItems, assignments);
+  const items = withCaptainAssignmentInboxItems(
+    duetNavigation ? shellItems.filter(({ kind }) => kind !== "subagent-request") : shellItems,
+    assignments,
+  );
+  const reviews = duetNavigation ? captainResultsAwaitingReview(assignments) : [];
+  const attentionCount = items.length + reviews.length;
+  const partial = duetNavigation ? (assignments?.partial ?? new Map()) : new Map();
   const captainOf = (environmentId: EnvironmentId, captainId: Captain["id"]) =>
     environments
       .find((environment) => environment.environmentId === environmentId)
@@ -322,6 +433,41 @@ export function CaptainsInbox({
   const open = (environmentId: EnvironmentId) => (threadId: ScopedThreadRef["threadId"]) =>
     onOpenThread(scopeThreadRef(environmentId, threadId));
 
+  const needsYou = (
+    <DuetSection title=<T>Needs you</T> count={attentionCount} partial={partial.size > 0}>
+      {attentionCount === 0 && partial.size === 0 ? (
+        <Text variant="body" tone="muted" render={<p />}>
+          <T>Nothing is waiting on you.</T>
+        </Text>
+      ) : (
+        <div className="flex flex-col gap-2">
+          {items.map((item) => (
+            <CaptainInboxCard
+              key={`${item.kind}:${item.threadRef.environmentId}:${item.threadRef.threadId}`}
+              item={item}
+              captain={captainOf(item.environmentId, item.captainId)}
+              onReview={onOpenThread}
+            />
+          ))}
+          {reviews.map((assignment) => (
+            <ReviewCard key={assignment.cardKey} assignment={assignment} />
+          ))}
+          {[...partial].map(([environmentId, cursor]) => (
+            <LaterNeedsYou
+              key={environmentId}
+              environmentId={environmentId}
+              cursor={cursor}
+              live={assignments}
+              liveRequests={items}
+              captainOf={captainOf}
+              onReview={onOpenThread}
+            />
+          ))}
+        </div>
+      )}
+    </DuetSection>
+  );
+
   return (
     <div className="@container mx-auto flex w-full max-w-4xl flex-col gap-9 px-6 pt-12 pb-20">
       <header className="flex flex-wrap items-end gap-4">
@@ -343,9 +489,11 @@ export function CaptainsInbox({
               })}
             </span>
             <span className="tabular-nums">
-              {gt("{count, plural, one {{count} needs you} other {{count} need you}}", {
-                count: items.length,
-              })}
+              {partial.size > 0
+                ? gt("{count}+ need you", { count: attentionCount })
+                : gt("{count, plural, one {{count} needs you} other {{count} need you}}", {
+                    count: attentionCount,
+                  })}
             </span>
           </div>
         </div>
@@ -356,6 +504,8 @@ export function CaptainsInbox({
           </Button>
         ) : null}
       </header>
+
+      {duetNavigation ? needsYou : null}
 
       {duets.length > 0 ? (
         <ul className="grid grid-cols-1 gap-3 @lg:grid-cols-2 @3xl:grid-cols-3">
@@ -383,24 +533,7 @@ export function CaptainsInbox({
         </Text>
       )}
 
-      <DuetSection title=<T>Needs you</T> count={items.length}>
-        {items.length === 0 ? (
-          <Text variant="body" tone="muted" render={<p />}>
-            <T>Nothing is waiting on you.</T>
-          </Text>
-        ) : (
-          <div className="flex flex-col gap-2">
-            {items.map((item) => (
-              <CaptainInboxCard
-                key={`${item.kind}:${item.threadRef.environmentId}:${item.threadRef.threadId}`}
-                item={item}
-                captain={captainOf(item.environmentId, item.captainId)}
-                onReview={onOpenThread}
-              />
-            ))}
-          </div>
-        )}
-      </DuetSection>
+      {!duetNavigation ? needsYou : null}
 
       <DuetSection title=<T>In flight</T>>
         <OverviewTaskList empty=<T>No delegated work is running.</T>>

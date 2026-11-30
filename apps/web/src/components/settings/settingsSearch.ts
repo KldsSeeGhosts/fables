@@ -604,6 +604,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("hide fold running monitoring threads inbox sidebar shelf")],
   },
   {
+    id: "duet-navigation",
+    title: msg("Duet navigation"),
+    to: "/settings/general",
+    searchTerms: [msg("duets chorus needs you history scratch sidebar layout primary navigation")],
+  },
+  {
     id: "scrolling-workspaces",
     title: msg("Scrolling workspaces"),
     to: "/settings/labs",

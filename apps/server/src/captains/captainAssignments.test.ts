@@ -339,10 +339,11 @@ it.effect("keeps displaced open work and results awaiting review in the live pag
     );
     assert.lengthOf(new Set(live.assignments.map(({ id }) => id)), 61);
     assert.deepStrictEqual(live.nextCursor, first.nextCursor);
+    assert.notProperty(live, "attentionTruncated");
   }).pipe(Effect.provide(Sqlite.layerMemory)),
 );
 
-it.effect("appends up to 50 displaced pending requests without spending slots on duplicates", () =>
+it.effect("appends up to 50 displaced pending requests and flags the ones it leaves out", () =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     yield* seedCaptain("duet", "captain:duet:1");
@@ -383,7 +384,25 @@ it.effect("appends up to 50 displaced pending requests without spending slots on
       Array.from({ length: 50 }, (_, index) => RuntimeRequestId.make(`request-${index + 51}`)),
     );
     assert.lengthOf(new Set(live.assignments.map(({ id }) => id)), 100);
+    assert.strictEqual(live.attentionTruncated, true);
+    assert.notProperty(first, "attentionTruncated");
     assert.deepStrictEqual(yield* assignments.livePage(home), live);
+    yield* sql`
+      DELETE FROM orchestration_v2_projection_runtime_requests
+      WHERE runtime_request_id IN ('request-101', 'request-102')
+    `;
+    yield* sql`
+      UPDATE orchestration_v2_projection_subagents
+      SET updated_at = '2026-10-01T07:00:00.000Z'
+      WHERE subagent_id BETWEEN 'task-051' AND 'task-100'
+    `;
+    const allAttentionFits = yield* assignments.livePage(home);
+    assert.lengthOf(allAttentionFits.assignments, 100);
+    assert.notProperty(allAttentionFits, "attentionTruncated");
+    assert.lengthOf(
+      allAttentionFits.assignments.filter(({ pendingRequest }) => pendingRequest !== null),
+      51,
+    );
   }).pipe(Effect.provide(Sqlite.layerMemory)),
 );
 

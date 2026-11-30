@@ -25,6 +25,10 @@ import {
   captainAssignmentState,
   captainAssignmentStateLabel,
   captainOverviewAssignments,
+  captainResultsAwaitingReview,
+  laterCaptainNeedsYou,
+  nextCaptainAttentionCursor,
+  fleetAvailability,
   captainAssignmentTaskStatus,
   indexCaptainAssignments,
   isStaleAssignmentRevision,
@@ -168,6 +172,128 @@ it("splits the overview by assignment state and falls back for servers without t
   expect(captainOverviewAssignments(null, home, duet, 3)).toBeNull();
 });
 
+it("counts results awaiting review across 25 Duets and 100 tasks from one index pass", () => {
+  const home = EnvironmentId.make("owner");
+  const settlements = ["result_produced", "reviewed", "none", "integrated"] as const;
+  const assignments = Array.from({ length: 100 }, (_, index) => ({
+    id: `task:${index}`,
+    captainId: CaptainId.make(`duet-${index % 25}`),
+    ownerEnvironmentId: home,
+    sourceThreadId: ThreadId.make(`captain:duet-${index % 25}:1`),
+    receiptKey: null,
+    destinationProjection: false,
+    environmentId: home,
+    threadId: ThreadId.make(`worker-${index}`),
+    runId: RunId.make(`run-${index}`),
+    title: `Task ${index}`,
+    delivery: "destination_accepted" as const,
+    execution: "completed" as const,
+    settlement: settlements[index % 4]!,
+    statusAvailable: true,
+    pendingRequest: null,
+    updatedAt: `2026-10-01T08:${String(index % 60).padStart(2, "0")}:00.000Z`,
+    ...(index === 4 ? { changesRequested: true as const } : {}),
+  })) satisfies CaptainAssignmentSummary[];
+  const index = selectCaptainAssignments([
+    { environmentId: home, page: { assignments, nextCursor: null }, connected: true },
+  ]);
+  const reviews = captainResultsAwaitingReview(index);
+  // 25 recorded results, less the one with requested changes, which stays open work.
+  expect(reviews).toHaveLength(24);
+  expect(reviews.every((card) => captainAssignmentState(card) === "result_produced")).toBe(true);
+  expect(reviews.map(({ updatedAt }) => updatedAt)).toEqual(
+    reviews.map(({ updatedAt }) => updatedAt).toSorted((a, b) => b.localeCompare(a)),
+  );
+  expect(captainResultsAwaitingReview(null)).toEqual([]);
+});
+
+it("pages omitted requests and reviews once and stops at settled history", () => {
+  const home = EnvironmentId.make("owner");
+  const result = (index: number) =>
+    ({
+      id: `task:${index}`,
+      captainId: CaptainId.make("duet"),
+      ownerEnvironmentId: home,
+      sourceThreadId: ThreadId.make("captain:duet:1"),
+      receiptKey: null,
+      destinationProjection: false,
+      environmentId: home,
+      threadId: ThreadId.make(`worker-${index}`),
+      runId: RunId.make(`run-${index}`),
+      title: `Result ${index}`,
+      delivery: "destination_accepted",
+      execution: "completed",
+      settlement: "result_produced",
+      statusAvailable: true,
+      pendingRequest: null,
+      updatedAt: "2026-10-01T08:00:00.000Z",
+    }) satisfies CaptainAssignmentSummary;
+  const cursor = { open: true, updatedAt: "2026-10-01T08:00:00.000Z", id: "task:1" };
+  const live = selectCaptainAssignments([
+    {
+      environmentId: home,
+      page: { assignments: [result(1)], nextCursor: cursor, attentionTruncated: true },
+      connected: true,
+    },
+  ]);
+  expect([...live!.partial]).toEqual([[home, cursor]]);
+  expect(
+    selectCaptainAssignments([
+      { environmentId: home, page: { assignments: [], nextCursor: cursor }, connected: true },
+    ])!.partial.size,
+  ).toBe(0);
+  const pendingRequest = { id: RuntimeRequestId.make("approval-3"), kind: "command" } as const;
+  const pending = { ...result(3), settlement: "none" as const, pendingRequest };
+  const remote = EnvironmentId.make("worker");
+  const source = {
+    ...result(4),
+    environmentId: remote,
+    receiptKey: "solo:4",
+    settlement: "none" as const,
+  };
+  const withSource = indexCaptainAssignments([
+    { environmentId: home, page: { assignments: [source], nextCursor: null }, connected: true },
+  ]);
+  const destination = {
+    ...source,
+    settlement: "result_produced" as const,
+    destinationProjection: true,
+  };
+  expect(
+    laterCaptainNeedsYou(
+      remote,
+      [{ assignments: [destination], nextCursor: null }],
+      withSource,
+      [],
+    ).reviews.map(({ title }) => title),
+  ).toEqual(["Result 4"]);
+  const later = laterCaptainNeedsYou(
+    home,
+    [
+      { assignments: [result(1), pending], nextCursor: cursor },
+      { assignments: [result(2), pending], nextCursor: null },
+    ],
+    live,
+    [],
+  );
+  expect(later.reviews.map(({ title }) => title)).toEqual(["Result 2"]);
+  expect(later.requests.map(({ requestId }) => requestId)).toEqual([pendingRequest.id]);
+  expect(
+    laterCaptainNeedsYou(home, [{ assignments: [pending], nextCursor: null }], live, later.requests)
+      .requests,
+  ).toEqual([]);
+  expect(nextCaptainAttentionCursor(null, cursor)).toEqual(cursor);
+  expect(nextCaptainAttentionCursor(cursor, cursor)).toBeNull();
+  expect(nextCaptainAttentionCursor(cursor, { ...cursor, id: "task:2", open: false })).toBeNull();
+});
+
+it("reports fleet availability apart from activity, so an offline machine is never idle", () => {
+  expect(
+    fleetAvailability([{ phase: "connected" }, { phase: "connecting" }, { phase: "disconnected" }]),
+  ).toEqual({ online: 1, total: 3 });
+  expect(fleetAvailability([])).toEqual({ online: 0, total: 0 });
+});
+
 it("joins the worker's exact request to the original receipt once across pages and environments", () => {
   const home = EnvironmentId.make("owner");
   const remote = EnvironmentId.make("executor");
@@ -243,6 +369,7 @@ it("joins the worker's exact request to the original receipt once across pages a
     { kind: "approval", environmentId: home, captainId: fourth, isChild: true, title: "Patch" },
   ]);
   expect(inbox[0]?.threadRef).toEqual({ environmentId: remote, threadId: item.threadId });
+  expect(inbox[0]?.requestId).toBe(pendingRequest.id);
   expect(withCaptainAssignmentInboxItems(inbox, remoteRequest)).toEqual(inbox);
   expect(withCaptainAssignmentInboxItems(inbox, null)).toEqual(inbox);
   const destinationOnly = indexCaptainAssignments([page(remote, destination)]);
@@ -405,7 +532,13 @@ it("collects pending attention from current Captain conversations and active chi
     { ...primary, id: maria.earlierThreadIds[0]!, hasPendingApprovals: true },
     { ...primary, id: archived.primaryThreadId, hasPendingApprovals: true },
     { ...child, hasPendingUserInput: true },
-    { ...child, id: ThreadId.make("audit"), title: "Audit", hasPendingApprovals: true },
+    {
+      ...child,
+      id: ThreadId.make("audit"),
+      title: "Audit",
+      hasPendingApprovals: true,
+      pendingRequestId: RuntimeRequestId.make("audit-approval"),
+    },
     { ...child, id: ThreadId.make("idle") },
     { ...child, id: ThreadId.make("archived"), archivedAt: laterAt, hasPendingUserInput: true },
     { ...child, id: ThreadId.make("deleted"), deletedAt: laterAt, hasPendingUserInput: true },
@@ -417,6 +550,7 @@ it("collects pending attention from current Captain conversations and active chi
       environmentId,
       captainId: maria.id,
       threadRef: { environmentId, threadId: ThreadId.make("audit") },
+      requestId: RuntimeRequestId.make("audit-approval"),
       title: "Audit",
       isChild: true,
       updatedAt: laterAt,
@@ -426,6 +560,7 @@ it("collects pending attention from current Captain conversations and active chi
       environmentId,
       captainId: maria.id,
       threadRef: { environmentId, threadId: child.id },
+      requestId: null,
       title: "Plan",
       isChild: true,
       updatedAt: laterAt,
@@ -435,6 +570,7 @@ it("collects pending attention from current Captain conversations and active chi
       environmentId,
       captainId: maria.id,
       threadRef: { environmentId, threadId: primary.id },
+      requestId: null,
       title: "Maria",
       isChild: false,
       updatedAt: earlierAt,
@@ -444,6 +580,7 @@ it("collects pending attention from current Captain conversations and active chi
       environmentId: remoteId,
       captainId: maria.id,
       threadRef: { environmentId: remoteId, threadId: primary.id },
+      requestId: null,
       title: "Maria",
       isChild: false,
       updatedAt: earlierAt,
@@ -483,6 +620,7 @@ it("keeps a pre-reset task's pending request on the Captain after it switches co
       environmentId,
       captainId: maria.id,
       threadRef: { environmentId, threadId: oldChild.id },
+      requestId: null,
       title: "Release check",
       isChild: true,
       updatedAt: laterAt,

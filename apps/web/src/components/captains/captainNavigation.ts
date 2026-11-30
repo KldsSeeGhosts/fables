@@ -14,7 +14,8 @@ import { buildThreadRouteParams } from "../../threadRoutes";
 export function useOpenCaptainThread() {
   const navigate = useNavigate();
   const { paneId } = useLayoutPane();
-  return (threadRef: ScopedThreadRef) => {
+  /** `request` is a pending request the thread shows first. */
+  return (threadRef: ScopedThreadRef, request?: string | null) => {
     if (paneId !== null) {
       followLayoutCompanions(() => {
         const store = useLayoutStore.getState();
@@ -27,6 +28,10 @@ export function useOpenCaptainThread() {
           );
       });
     }
-    void navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(threadRef) });
+    void navigate({
+      to: "/$environmentId/$threadId",
+      params: buildThreadRouteParams(threadRef),
+      search: request ? { request } : {},
+    });
   };
 }

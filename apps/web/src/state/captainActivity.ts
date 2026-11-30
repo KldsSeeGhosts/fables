@@ -2,11 +2,14 @@ import { environmentPresentations } from "./presentation";
 import { useAtomValue } from "@effect/atom-react";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import {
+  captainInboxItems,
   captainShells,
   captainShellsByConversation,
   captainThreadActivity,
   duetRowStatus,
   isCaptainRelatedThread,
+  withCaptainAssignmentInboxItems,
+  type CaptainAssignmentIndex,
   type DuetRowStatus,
 } from "@t3tools/client-runtime/state/captains";
 import {
@@ -227,4 +230,19 @@ export function useCaptainActivity(key: string): CaptainShelfActivity | null {
 
 export function useCaptainShelfAttention(keys: string, waitingKeys = ""): number {
   return useAtomValue(shelfAttentionAtom(`${keys}\u0001${waitingKeys}`));
+}
+
+const requestShellsAtom = Atom.map(captainShellsAtom, (shells) =>
+  shells.filter((shell) => shell.hasPendingApprovals || shell.hasPendingUserInput),
+).pipe(Atom.withEquality(sameActivityShells));
+
+export function useCaptainShelfRequests(
+  environments: Parameters<typeof captainInboxItems>[0],
+  assignments: CaptainAssignmentIndex | null,
+): number {
+  const shells = useAtomValue(requestShellsAtom);
+  const items = captainInboxItems(environments, shells).filter(
+    ({ kind }) => kind !== "subagent-request",
+  );
+  return withCaptainAssignmentInboxItems(items, assignments).length;
 }

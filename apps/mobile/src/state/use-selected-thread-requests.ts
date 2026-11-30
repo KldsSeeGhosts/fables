@@ -32,6 +32,7 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import {
+  focusPendingRequest,
   type PendingThreadRequests,
   type ThreadUserInputQuestion,
   onThreadRequestsResolved,
@@ -197,7 +198,8 @@ function collectAnsweredRequestDrafts(
   );
 }
 
-export function useSelectedThreadRequests() {
+/** `focusRequestId` is a pending request a link opened the thread to; it shows first. */
+export function useSelectedThreadRequests(focusRequestId: string | null = null) {
   const respondToApproval = useAtomCommand(
     threadEnvironment.respondToApproval,
     "thread approval response",
@@ -217,9 +219,15 @@ export function useSelectedThreadRequests() {
   const [respondingApprovalId, setRespondingApprovalId] = useState<RuntimeRequestId | null>(null);
   const [respondingUserInputId, setRespondingUserInputId] = useState<RuntimeRequestId | null>(null);
 
-  const activePendingApprovals = pendingRequests?.approvals ?? EMPTY_PENDING_REQUESTS.approvals;
+  const activePendingApprovals = focusPendingRequest(
+    pendingRequests?.approvals ?? EMPTY_PENDING_REQUESTS.approvals,
+    focusRequestId,
+  );
   const activePendingApproval = activePendingApprovals[0] ?? null;
-  const activePendingUserInputs = pendingRequests?.userInputs ?? EMPTY_PENDING_REQUESTS.userInputs;
+  const activePendingUserInputs = focusPendingRequest(
+    pendingRequests?.userInputs ?? EMPTY_PENDING_REQUESTS.userInputs,
+    focusRequestId,
+  );
   const activePendingUserInput = activePendingUserInputs[0] ?? null;
   const questionServerConfigs = useServerConfigs();
   const attachmentDrafts = useAtomValue(

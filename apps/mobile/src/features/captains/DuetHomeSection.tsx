@@ -6,7 +6,7 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import type { Captain, EnvironmentId, FleetChorusState } from "@t3tools/contracts";
 import { useNavigation } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
 import { RelativeTime } from "../../components/RelativeTime";
@@ -29,6 +29,7 @@ export interface DuetHomeRow {
   readonly captain: Captain;
   readonly activity: ReturnType<typeof captainThreadActivity>;
   readonly fleetState?: FleetChorusState | undefined;
+  readonly activityUnknown?: boolean;
 }
 
 /** The row's state in words, so it reads without its colour. */
@@ -81,6 +82,9 @@ export function DuetHomeSection(props: {
   readonly visible: boolean;
   readonly hasCachedDuets: boolean;
   readonly waiting: number;
+  /** Off when Needs you already leads Home, so the count is not shown twice. */
+  readonly showInbox?: boolean;
+  readonly needsYou?: ReactNode;
   readonly showsEnvironment: boolean;
   readonly projects: ReadonlyArray<EnvironmentProject>;
   readonly selectedThreadKey: string | null;
@@ -93,6 +97,81 @@ export function DuetHomeSection(props: {
   const navigation = useNavigation();
   const selectDetail = useSelectWorkspaceDetail();
   const [sectionTop, setSectionTop] = useState(0);
+  const renderRow = ({
+    environment,
+    captain,
+    activity,
+    fleetState,
+    activityUnknown,
+  }: DuetHomeRow) => {
+    const trail = duetRowTrail({ captain, activity });
+    const status = activityUnknown ? gt("Offline, status unknown") : trailLabel(trail);
+    const scope = duetRowScope(environment.environmentId, captain, props.projects);
+    const scopeText =
+      fleetState !== undefined
+        ? fleetChorusStateLabel(fleetState, message)
+        : captain.archivedAt !== null
+          ? gt("Archived")
+          : scope.kind === "project"
+            ? scope.title
+            : scope.kind === "projects"
+              ? gt("{count, plural, =1 {1 project} other {{count} projects}}", {
+                  count: scope.count,
+                })
+              : gt("All projects");
+    const threadKey = scopedThreadKey(environment.environmentId, captain.primaryThreadId);
+    const selected = threadKey === props.selectedThreadKey;
+    const disabled = fleetState !== undefined && fleetState !== "ready";
+    return (
+      <DuetChannelRow
+        key={`${environment.environmentId}:${captain.id}`}
+        viewport={props.viewport}
+        sectionTop={sectionTop}
+        visible={props.visible}
+        captain={captain}
+        completedRunId={
+          activity.primary?.latestRun?.status === "completed"
+            ? activity.primary.latestRun.runId
+            : undefined
+        }
+        selected={selected}
+        disabled={disabled}
+        activityUnknown={activityUnknown === true}
+        trail={trail}
+        trailLabel={status}
+        tokens={tokens}
+        fleet={fleetState !== undefined}
+        scope={scope}
+        scopeText={
+          props.showsEnvironment && fleetState === undefined
+            ? `${scopeText} · ${environment.label}`
+            : scopeText
+        }
+        accessibilityLabel={
+          // The fleet row already names its state; a remote Chorus has no shell to read.
+          [captain.name, status, scopeText].filter(Boolean).join(", ")
+        }
+        onPress={() => {
+          if (fleetState !== undefined) {
+            props.onOpenFleet();
+            return;
+          }
+          selectDetail({
+            name: "Thread",
+            params: {
+              environmentId: String(environment.environmentId),
+              threadId: String(captain.primaryThreadId),
+            },
+          });
+        }}
+      />
+    );
+  };
+  const chorus =
+    props.needsYou === undefined
+      ? undefined
+      : props.rows.find((row) => row.fleetState !== undefined && row.captain.archivedAt === null);
+  const rows = chorus === undefined ? props.rows : props.rows.filter((row) => row !== chorus);
   return (
     <View
       className="pb-2"
@@ -104,6 +183,8 @@ export function DuetHomeSection(props: {
         setSectionTop(event.nativeEvent.layout.y);
       }}
     >
+      {chorus === undefined ? null : renderRow(chorus)}
+      {props.needsYou}
       <View className="h-11 flex-row items-center gap-1.5 pl-4 pr-1.5">
         <Text
           className="min-w-0 flex-1 font-t3-medium"
@@ -111,37 +192,41 @@ export function DuetHomeSection(props: {
         >
           {gt("Duets")}
         </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={
-            props.waiting > 0 ? gt("Inbox, {count} waiting", { count: props.waiting }) : gt("Inbox")
-          }
-          onPress={() => navigation.navigate("CaptainsInbox")}
-          className="h-11 justify-center"
-        >
-          <View
-            className="h-[30px] flex-row items-center gap-1 rounded-full px-[11px]"
-            style={{
-              borderWidth: 1,
-              borderColor: props.waiting > 0 ? tokens.needsInputRing : tokens.hairline,
-            }}
+        {props.showInbox === false ? null : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              props.waiting > 0
+                ? gt("Inbox, {count} waiting", { count: props.waiting })
+                : gt("Inbox")
+            }
+            onPress={() => navigation.navigate("CaptainsInbox")}
+            className="h-11 justify-center"
           >
-            <SymbolView
-              name="bell.badge"
-              size={13}
-              tintColor={props.waiting > 0 ? tokens.needsInputText : tokens.pillForeground}
-            />
-            <Text
-              className="font-t3-medium"
+            <View
+              className="h-[30px] flex-row items-center gap-1 rounded-full px-[11px]"
               style={{
-                fontSize: 13,
-                color: props.waiting > 0 ? tokens.needsInputText : tokens.pillForeground,
+                borderWidth: 1,
+                borderColor: props.waiting > 0 ? tokens.needsInputRing : tokens.hairline,
               }}
             >
-              {props.waiting > 0 ? String(props.waiting) : gt("Inbox")}
-            </Text>
-          </View>
-        </Pressable>
+              <SymbolView
+                name="bell.badge"
+                size={13}
+                tintColor={props.waiting > 0 ? tokens.needsInputText : tokens.pillForeground}
+              />
+              <Text
+                className="font-t3-medium"
+                style={{
+                  fontSize: 13,
+                  color: props.waiting > 0 ? tokens.needsInputText : tokens.pillForeground,
+                }}
+              >
+                {props.waiting > 0 ? String(props.waiting) : gt("Inbox")}
+              </Text>
+            </View>
+          </Pressable>
+        )}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={gt("Duet tasks")}
@@ -159,69 +244,7 @@ export function DuetHomeSection(props: {
           </View>
         </Pressable>
       </View>
-      {props.rows.map(({ environment, captain, activity, fleetState }) => {
-        const trail = duetRowTrail({ captain, activity });
-        const status = trailLabel(trail);
-        const scope = duetRowScope(environment.environmentId, captain, props.projects);
-        const scopeText =
-          fleetState !== undefined
-            ? fleetChorusStateLabel(fleetState, message)
-            : captain.archivedAt !== null
-              ? gt("Archived")
-              : scope.kind === "project"
-                ? scope.title
-                : scope.kind === "projects"
-                  ? gt("{count, plural, =1 {1 project} other {{count} projects}}", {
-                      count: scope.count,
-                    })
-                  : gt("All projects");
-        const threadKey = scopedThreadKey(environment.environmentId, captain.primaryThreadId);
-        const selected = threadKey === props.selectedThreadKey;
-        const disabled = fleetState !== undefined && fleetState !== "ready";
-        return (
-          <DuetChannelRow
-            key={`${environment.environmentId}:${captain.id}`}
-            viewport={props.viewport}
-            sectionTop={sectionTop}
-            visible={props.visible}
-            captain={captain}
-            completedRunId={
-              activity.primary?.latestRun?.status === "completed"
-                ? activity.primary.latestRun.runId
-                : undefined
-            }
-            selected={selected}
-            disabled={disabled}
-            trail={trail}
-            trailLabel={status}
-            tokens={tokens}
-            fleet={fleetState !== undefined}
-            scope={scope}
-            scopeText={
-              props.showsEnvironment && fleetState === undefined
-                ? `${scopeText} · ${environment.label}`
-                : scopeText
-            }
-            accessibilityLabel={
-              // The fleet row already names its state; a remote Chorus has no shell to read.
-              [captain.name, status, scopeText].filter(Boolean).join(", ")
-            }
-            onPress={() => {
-              if (fleetState !== undefined) {
-                props.onOpenFleet();
-                return;
-              }
-              selectDetail({
-                name: "Thread",
-                params: {
-                  environmentId: String(environment.environmentId),
-                  threadId: String(captain.primaryThreadId),
-                },
-              });
-            }}
-          />
-        );
-      })}
+      {rows.map(renderRow)}
     </View>
   );
 }
@@ -234,6 +257,7 @@ function DuetChannelRow(props: {
   readonly completedRunId: string | undefined;
   readonly selected: boolean;
   readonly disabled: boolean;
+  readonly activityUnknown: boolean;
   readonly trail: DuetRowTrail;
   readonly trailLabel: string | null;
   readonly tokens: DuetTokens;
@@ -245,7 +269,8 @@ function DuetChannelRow(props: {
 }) {
   const { captain, disabled, scope, selected, tokens, trail } = props;
   const visibility = useScrollRowVisibility(props.viewport, props.sectionTop, props.visible);
-  const visible = visibility.visible && !disabled && captain.archivedAt === null;
+  const visible =
+    visibility.visible && !disabled && !props.activityUnknown && captain.archivedAt === null;
   const [glance, setGlance] = useState(0);
   const canGlance = visible && trail.kind === "quiet";
   if (!canGlance && glance !== 0) setGlance(0);
@@ -298,7 +323,11 @@ function DuetChannelRow(props: {
           >
             {captain.name}
           </Text>
-          <Trail trail={trail} label={props.trailLabel} tokens={tokens} visible={visible} />
+          {props.activityUnknown ? (
+            <Text className="shrink text-xs text-foreground-muted">{props.trailLabel}</Text>
+          ) : (
+            <Trail trail={trail} label={props.trailLabel} tokens={tokens} visible={visible} />
+          )}
         </View>
         <View className="mt-px flex-row items-center gap-1.5">
           {scope.kind === "project" ? (

@@ -6,6 +6,7 @@ import "vite-plus/test/config";
 const reactTests = [
   "src/features/captains/CaptainHandoffRecoveryCard.test.tsx",
   "src/features/captains/CaptainScratchLineageSection.test.tsx",
+  "src/features/captains/DuetNeedsYouSection.test.tsx",
   "src/features/captains/useCaptainHeaderActions.test.tsx",
   "src/features/captains/useCaptainEarlierConversations.test.tsx",
   "src/features/threads/ThreadRouteScreen.rollover.test.tsx",

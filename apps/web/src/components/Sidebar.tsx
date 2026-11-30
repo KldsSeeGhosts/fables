@@ -162,6 +162,7 @@ import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
 import { registerSettleAndAdvance } from "../settleAndAdvance";
 import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib/chatThreadActions";
 import { useClientSettings } from "../hooks/useSettings";
+import { useDuetNavigation } from "../hooks/useDuetNavigation";
 import { useDuetShell } from "../hooks/useDuetShell";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../hooks/useLocalStorage";
@@ -1059,6 +1060,7 @@ function revealSidebarShelf(header: HTMLElement) {
 export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReveal }) {
   const gt = useGT();
   const isDuet = useDuetShell();
+  const duetNavigation = useDuetNavigation();
   const messages = useMessages();
   const {
     projects,
@@ -4027,7 +4029,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 className="group/threads-label mt-1 flex h-7 list-none items-center justify-between ps-2 pe-1"
                               >
                                 <span className="text-meta text-sidebar-muted-foreground">
-                                  {gt("Threads", { $context: "sidebar section" })}
+                                  {duetNavigation
+                                    ? gt("History and scratch", { $context: "sidebar section" })
+                                    : gt("Threads", { $context: "sidebar section" })}
                                 </span>
                                 <span className="flex items-center gap-0.5 opacity-60 focus-within:opacity-100 group-hover/threads-label:opacity-100">
                                   {projectGroups.length > 0 ? projectScopeCombobox : null}
@@ -4040,7 +4044,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                   </SidebarHeaderIconButton>
                                   <SidebarHeaderIconButton
                                     size="label"
-                                    label={gt("New thread")}
+                                    label={
+                                      duetNavigation ? gt("New scratch thread") : gt("New thread")
+                                    }
                                     tooltip={newThreadLabel}
                                     disabled={projects.length === 0}
                                     onClick={handleNewThreadClick}
