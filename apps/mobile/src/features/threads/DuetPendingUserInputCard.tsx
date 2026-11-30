@@ -54,29 +54,44 @@ export function DuetPendingUserInputCard(
   );
   return (
     <DuetRequestCard>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: !props.collapsed }}
-        accessibilityLabel={gt("{name} asks", { name: props.captain.name })}
-        accessibilityHint={props.collapsed ? gt("Expand user input") : gt("Collapse user input")}
-        className="min-h-5 flex-row items-center gap-2"
-        hitSlop={{ top: 10, bottom: 10 }}
-        onPress={props.onToggleCollapsed}
-      >
-        <DuetCreature captain={props.captain} size={18} state="waiting" visible={false} />
-        <Text
-          className="min-w-0 flex-1"
-          style={{ color: tokens.cardMuted, fontSize: 13 }}
-          accessibilityLiveRegion="polite"
+      <View className="flex-row items-center gap-3">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: !props.collapsed }}
+          accessibilityLabel={gt("{name} asks", { name: props.captain.name })}
+          accessibilityHint={props.collapsed ? gt("Expand user input") : gt("Collapse user input")}
+          className="min-h-5 min-w-0 flex-1 flex-row items-center gap-2"
+          hitSlop={{ top: 10, bottom: 10 }}
+          onPress={props.onToggleCollapsed}
         >
-          {gt("{name} asks", { name: props.captain.name })}
-        </Text>
-        <SymbolView
-          name={props.collapsed ? "chevron.up" : "chevron.down"}
-          size={13}
-          tintColor={tokens.icon}
-        />
-      </Pressable>
+          <DuetCreature captain={props.captain} size={18} state="waiting" visible={false} />
+          <Text
+            className="min-w-0 flex-1"
+            style={{ color: tokens.cardMuted, fontSize: 13 }}
+            accessibilityLiveRegion="polite"
+          >
+            {gt("{name} asks", { name: props.captain.name })}
+          </Text>
+          <SymbolView
+            name={props.collapsed ? "chevron.up" : "chevron.down"}
+            size={13}
+            tintColor={tokens.icon}
+          />
+        </Pressable>
+        {!unavailable && pendingUserInput.dismissible ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={gt("Dismiss without answering")}
+            accessibilityState={{ disabled: sending }}
+            className="size-6 items-center justify-center rounded-full active:opacity-60"
+            hitSlop={10}
+            disabled={sending}
+            onPress={() => void props.onDismiss()}
+          >
+            <SymbolView name="xmark" size={13} tintColor={tokens.icon} />
+          </Pressable>
+        ) : null}
+      </View>
       {props.collapsed ? null : (
         <Animated.ScrollView
           keyboardShouldPersistTaps="handled"
@@ -178,19 +193,7 @@ export function DuetPendingUserInputCard(
               </View>
             );
           })}
-          {!unavailable && (!inlineSend || pendingUserInput.dismissible) ? (
-            <View className="flex-row flex-wrap justify-end gap-1">
-              {pendingUserInput.dismissible ? (
-                <DuetRequestPill
-                  tone="ghost"
-                  label={gt("Dismiss without answering")}
-                  disabled={sending}
-                  onPress={() => void props.onDismiss()}
-                />
-              ) : null}
-              {inlineSend ? null : send}
-            </View>
-          ) : null}
+          {!unavailable && !inlineSend ? <View className="items-end">{send}</View> : null}
           {unavailable || !props.canOperateThread ? (
             <Text className="text-sm text-foreground-muted">
               {unavailable

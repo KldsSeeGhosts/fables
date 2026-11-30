@@ -587,7 +587,12 @@ function ThreadDetailBody(
   });
   const queuedCount = useThreadQueuedCount(props.selectedThreadDetailRef);
   const turnSubagents = useThreadTurnSubagents(props.selectedThreadDetailRef);
-  const agentsSegment = resolveSubagentPillSegment(turnSubagents, messages);
+  const agentsSegment =
+    duet !== null &&
+    turnSubagents?.liveCount === 0 &&
+    !turnSubagents.subagents.some((agent) => agent.workflow !== undefined)
+      ? null
+      : resolveSubagentPillSegment(turnSubagents, messages);
   const defaultComposerEditorRef = useRef<ComposerEditorHandle>(null);
   const composerEditorRef = props.draftMode?.editorRef ?? defaultComposerEditorRef;
   const isProviderSubagent = isProviderNativeSubagentThread(props.selectedThread.source);
