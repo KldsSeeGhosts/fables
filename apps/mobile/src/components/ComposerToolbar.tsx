@@ -285,6 +285,7 @@ export function ComposerToolbarScroller(props: {
 
 export function ComposerActionButton(props: {
   readonly size?: "regular" | "large";
+  readonly duetDisabledFill?: string | undefined;
   readonly accessibilityLabel: string;
   readonly disabled?: boolean;
   readonly icon: ComponentProps<typeof SymbolView>["name"];
@@ -295,7 +296,8 @@ export function ComposerActionButton(props: {
   readonly onTouchStart?: PressableProps["onTouchStart"];
 }) {
   const { scale, smallIconSize } = useAndroidControlSizing();
-  const circleSize = Math.round((props.size === "large" ? 44 : 30) * scale);
+  const duet = props.duetDisabledFill !== undefined;
+  const circleSize = Math.round((duet ? 36 : props.size === "large" ? 44 : 30) * scale);
   const fadeIcon = props.disabled === true && props.variant !== "danger";
   return (
     <Pressable
@@ -310,7 +312,11 @@ export function ComposerActionButton(props: {
       onTouchStart={props.onTouchStart}
     >
       <View
-        style={{ width: circleSize, height: circleSize }}
+        style={{
+          width: circleSize,
+          height: circleSize,
+          ...(duet && fadeIcon ? { backgroundColor: props.duetDisabledFill } : {}),
+        }}
         className={cn(
           "items-center justify-center rounded-full",
           props.variant === "danger"

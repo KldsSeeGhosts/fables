@@ -77,13 +77,14 @@ function proseDirectionStyle(text: string, setDirection: TextDirection | undefin
   } as const;
 }
 
-function QuestionText(props: {
+export function QuestionText(props: {
   readonly markdown: string;
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly workspaceRoot: string | null;
   readonly setDirection: TextDirection | undefined;
   readonly preserveSoftBreaks?: boolean;
+  readonly duetLayout?: boolean;
 }) {
   const styles = useMarkdownPreviewStyles();
   const markdown = useLiveThreadLinkLabels(props.markdown, props.environmentId);
@@ -109,7 +110,16 @@ function QuestionText(props: {
   return (
     <SelectableMarkdownText
       markdown={markdown}
-      textStyle={styles.nativeTextStyle}
+      textStyle={
+        props.duetLayout
+          ? {
+              ...styles.nativeTextStyle,
+              fontSize: 16,
+              lineHeight: 22,
+              fontFamily: styles.nativeTextStyle.boldFontFamily,
+            }
+          : styles.nativeTextStyle
+      }
       writingDirection={markdownProseDirection(markdown)}
       // Android's renderer aligns relative to each paragraph's direction.
       textAlign={

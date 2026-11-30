@@ -253,6 +253,7 @@ export function DictationElapsedTime(props: {
 
 function VoiceActionButton(props: {
   readonly size?: "regular" | "large";
+  readonly iconSize?: number | undefined;
   readonly accessibilityLabel: string;
   readonly disabled?: boolean;
   readonly icon: AppSymbolName;
@@ -266,7 +267,7 @@ function VoiceActionButton(props: {
   const large = props.size === "large";
   const circleSize = Math.round((large ? 44 : 30) * scale);
   const iconSize = Math.round(
-    (variant === "primary" ? (large ? 20 : 16) : large ? 24 : 20) * scale,
+    (props.iconSize ?? (variant === "primary" ? (large ? 20 : 16) : large ? 24 : 20)) * scale,
   );
   const primaryStyle = useAnimatedStyle(() => ({
     opacity: withTiming(loading ? 0 : 1, DICTATION_TIMING),
@@ -440,6 +441,7 @@ export function ComposerDictationPrimaryAction(props: {
 
 export function ComposerDictationStartAction(props: {
   readonly size?: "regular" | "large";
+  readonly duetLayout?: boolean | undefined;
   readonly state: VoiceInputState;
   readonly isAvailable: boolean;
   readonly disabled?: boolean;
@@ -447,14 +449,15 @@ export function ComposerDictationStartAction(props: {
   readonly onCancel: () => void;
 }) {
   const gt = useGT();
-  if (!props.isAvailable) return null;
+  if (!props.isAvailable && !props.duetLayout) return null;
   const openSettings = props.state.phase === "error" && props.state.errorAction === "settings";
   return (
     <VoiceActionButton
       size={props.size}
       accessibilityLabel={openSettings ? gt("Open microphone settings") : gt("Start dictation")}
-      disabled={props.disabled}
+      disabled={props.disabled || !props.isAvailable}
       icon="mic"
+      iconSize={props.duetLayout ? 17 : undefined}
       onPress={
         openSettings
           ? () => {

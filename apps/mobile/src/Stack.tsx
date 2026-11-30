@@ -827,7 +827,7 @@ const RootStackConfig = createWorkspaceStackNavigator({
     }),
     CaptainBrief: createNativeStackScreen({
       screen: CaptainBriefSheet,
-      options: sheetRoute({ detent: 0.75, androidMaxDetent: 0.95 }),
+      options: sheetRoute({ detent: "full", header: "none", android: "fullScreen" }),
     }),
     ThreadBackgroundWork: createNativeStackScreen({
       screen: ThreadBackgroundWorkSheet,

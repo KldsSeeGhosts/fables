@@ -1,14 +1,27 @@
+import { useAtomSet } from "@effect/atom-react";
+import { Platform, View } from "react-native";
 import { useGT, useMessages } from "gt-react-native";
 
+import { AppText } from "../../components/ui/AppText";
+import { Toolbar } from "../../components/ui/Toolbar";
+import { NativeStackScreenOptions } from "../../native/StackHeader";
+import { scopedThreadKey } from "../../lib/scopedEntities";
+import { DuetCreature } from "../captains/DuetCreature";
+import {
+  DuetProfileRoundButton,
+  DuetProfileStatusLine,
+  duetProfileWorkspaceMenuAtom,
+  useDuetProfileStatus,
+} from "../captains/DuetProfileChrome";
+import { useCaptainOfThread } from "../captains/useCaptainsDirectory";
 import { AppBar } from "../../components/ui/AppBar";
 import type { AppBarAction, AppBarMenu } from "../../components/ui/AppBar.types";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { Captain, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useNavigation } from "@react-navigation/native";
 
 import { duetOverflowMenu } from "../captains/duetConversationMenu";
 import { useCaptainHeaderActions } from "../captains/useCaptainHeaderActions";
 import { useDuetCrewOf } from "../captains/useDuetCrewOf";
-import { useDuetShell } from "../captains/useDuetShell";
 import { useEnvironmentServerConfig } from "../../state/entities";
 import { useEnvironments } from "../../state/environments";
 import {
@@ -43,7 +56,11 @@ export function ThreadHeader(props: {
   const gitMenu = useThreadGitMenuDefinition(props.gitControls);
   const terminalMenu = threadTerminalMenu(props.gitControls, m);
   const filesVisible = props.inspectorMode === "files" && panes.auxiliaryPaneVisible;
-  const captain = useCaptainHeaderActions(props.thread ?? null);
+  const profile = useCaptainOfThread(
+    props.thread?.environmentId ?? null,
+    props.thread?.threadId ?? null,
+  );
+  const captain = useCaptainHeaderActions(profile === null ? (props.thread ?? null) : null);
   const captainActions = captain.actions;
   const fileActions: AppBarAction[] = props.hasThreadCwd
     ? [
@@ -57,30 +74,23 @@ export function ThreadHeader(props: {
         },
       ]
     : [];
-  const isDuet = useDuetShell();
   const navigation = useNavigation();
   const serverConfig = useEnvironmentServerConfig(props.thread?.environmentId ?? null);
   const environmentLabel =
     useEnvironments().environments.find(
       (environment) => environment.environmentId === props.thread?.environmentId,
     )?.label ?? null;
-  // A Duet conversation's tools share one ⋯ menu after Tasks and Brief, as the design groups them.
-  const duetConversation = isDuet && captain.current && props.thread !== undefined;
+
   const thread = props.thread;
-  const actions = duetConversation ? captainActions : [...captainActions, ...fileActions];
-  const menus = duetConversation
-    ? [
-        duetOverflowMenu(
+  const workspaceMenu =
+    profile !== null && thread !== undefined
+      ? duetOverflowMenu(
           {
             environmentLabel,
             terminal: terminalMenu,
             onOpenBrowser:
-              thread && serverConfig?.environment.capabilities.serverBrowser === true
-                ? () =>
-                    navigation.navigate("ThreadBrowserPreview", {
-                      environmentId: thread.environmentId,
-                      threadId: thread.threadId,
-                    })
+              serverConfig?.environment.capabilities.serverBrowser === true
+                ? () => navigation.navigate("ThreadBrowserPreview", thread)
                 : null,
             diff:
               gitMenu?.items.find((item) => item.id === "git-review" && "onPress" in item) ?? null,
@@ -96,34 +106,132 @@ export function ThreadHeader(props: {
                   },
           },
           m,
-        ),
-      ]
-    : [gitMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu !== null);
+        )
+      : null;
+  const actions = [...captainActions, ...fileActions];
+  const menus = [gitMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu !== null);
 
   const crewOf = useDuetCrewOf(props.thread ?? null);
   const crewLabel = crewOf ? gt("Solo for {name}", { name: crewOf.name }) : null;
+  if (profile !== null && thread !== undefined && workspaceMenu !== null) {
+    return (
+      <DuetConversationHeader
+        thread={thread}
+        captain={profile}
+        machine={environmentLabel ?? undefined}
+        workspaceMenu={workspaceMenu}
+        onBack={goBack}
+        onReturnToThread={props.onReturnToThread}
+      />
+    );
+  }
   return (
-    <AppBar
-      title={props.title}
-      subtitle={
-        crewLabel === null
-          ? props.subtitle
-          : [crewLabel, props.subtitle].filter(Boolean).join(" · ")
-      }
-      onBackToList={goBack}
-      onCompose={props.draft ? undefined : startNewTask}
-      backInSplitView={
-        props.onReturnToThread
-          ? {
-              accessibilityLabel: gt("Return to chat"),
-              icon: "chevron.left",
-              onPress: props.onReturnToThread,
-            }
-          : undefined
-      }
-      actions={actions}
-      menus={menus}
-      hideBottomBorder
+    <>
+      <AppBar
+        title={props.title}
+        subtitle={
+          crewLabel === null
+            ? props.subtitle
+            : [crewLabel, props.subtitle].filter(Boolean).join(" · ")
+        }
+        onBackToList={goBack}
+        onCompose={props.draft ? undefined : startNewTask}
+        backInSplitView={
+          props.onReturnToThread
+            ? {
+                accessibilityLabel: gt("Return to chat"),
+                icon: "chevron.left",
+                onPress: props.onReturnToThread,
+              }
+            : undefined
+        }
+        actions={actions}
+        menus={menus}
+        hideBottomBorder
+      />
+      {Platform.OS === "ios" ? (
+        <NativeStackScreenOptions
+          options={{ headerTitle: undefined, headerTitleAlign: undefined }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function DuetConversationHeader(props: {
+  readonly thread: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
+  readonly captain: Captain;
+  readonly machine: string | undefined;
+  readonly workspaceMenu: AppBarMenu;
+  readonly onBack: () => void;
+  readonly onReturnToThread?: (() => void) | undefined;
+}) {
+  const gt = useGT();
+  const navigation = useNavigation();
+  const { thread, captain } = props;
+  const setWorkspaceMenu = useAtomSet(
+    duetProfileWorkspaceMenuAtom(scopedThreadKey(thread.environmentId, thread.threadId)),
+  );
+  const status = useDuetProfileStatus(thread.environmentId, captain, props.machine);
+  const title = (
+    <View className="min-w-0 shrink flex-row items-center gap-2.5">
+      <DuetCreature captain={captain} size={28} state={status.state} />
+      <View className="min-w-0 shrink">
+        <AppText numberOfLines={1} className="font-t3-semibold" style={{ fontSize: 16.5 }}>
+          {captain.name}
+        </AppText>
+        <DuetProfileStatusLine label={status.label} dot={status.dot} size={12.5} />
+      </View>
+    </View>
+  );
+  const button = (
+    <DuetProfileRoundButton
+      icon="ellipsis"
+      label={gt("{name} profile", { name: captain.name })}
+      onPress={() => {
+        setWorkspaceMenu(props.workspaceMenu);
+        navigation.navigate("CaptainBrief", {
+          environmentId: String(thread.environmentId),
+          captainId: String(captain.id),
+          conversationThreadId: String(thread.threadId),
+        });
+      }}
     />
+  );
+  return (
+    <>
+      <AppBar
+        title={captain.name}
+        titleContent={title}
+        onBackToList={props.onBack}
+        backInSplitView={
+          props.onReturnToThread
+            ? {
+                accessibilityLabel: gt("Return to chat"),
+                icon: "chevron.left",
+                onPress: props.onReturnToThread,
+              }
+            : undefined
+        }
+        trailing={Platform.OS === "ios" ? <Toolbar.Custom>{button}</Toolbar.Custom> : button}
+      />
+      {Platform.OS === "ios" ? (
+        <NativeStackScreenOptions
+          options={{
+            headerTitle: () => title,
+            headerTitleAlign: "left",
+            unstable_headerSubtitle: undefined,
+          }}
+          optionsVersion={[
+            captain.id,
+            captain.name,
+            captain.avatar,
+            status.state,
+            status.label,
+            status.dot,
+          ]}
+        />
+      ) : null}
+    </>
   );
 }

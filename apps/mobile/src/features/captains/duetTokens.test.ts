@@ -8,15 +8,22 @@ describe("duetTokens", () => {
   it("mirrors the ksg-salon light and dark design values", () => {
     expect(duetTokensForAppearance("light")).toMatchObject({
       background: "#ffffff",
-      row: "#ededed",
+      card: "#f6f6f6",
+      cardHover: "#efefef",
+      cardActive: "#ededed",
+      track: "#ececec",
+      needsInputText: "#86621f",
       ready: "#1e7d2c",
       working: "#d97757",
-      workingText: "#b85a3c",
+      workingText: "#a9502f",
       scrim: "rgba(0, 0, 0, 0.22)",
     });
     expect(duetTokensForAppearance("dark")).toMatchObject({
       background: "#191919",
-      row: "#2b2b2b",
+      card: "#222222",
+      cardHover: "#282828",
+      cardActive: "#2b2b2b",
+      track: "#2e2e2e",
       ready: "#57b565",
       working: "#d97757",
       workingText: "#e8957a",

@@ -102,6 +102,7 @@ function SubagentAvatar(props: {
 }
 
 export function ThreadSubagentGroup(props: {
+  readonly duetLayout?: boolean;
   readonly activities: ReadonlyArray<ThreadFeedActivity>;
   readonly environmentId: EnvironmentId;
   readonly anchorKey: string;
@@ -150,6 +151,88 @@ export function ThreadSubagentGroup(props: {
   // A task in a linked environment runs a provider instance of that environment.
   const configOf = (item: SubagentItem) =>
     item.remoteChild === undefined ? config : serverConfigs.get(item.remoteChild.environmentId);
+  const renderRows = () =>
+    agents.map((agent) => {
+      const target = subagentThreadTarget(
+        agent,
+        props.environmentId,
+        reach.ownConnection,
+        reach.isLinked,
+      );
+      const open =
+        target === null
+          ? undefined
+          : () => {
+              if (target.linked !== undefined) {
+                openLinkedRead(target, target.linked, agent.title, {
+                  source: { environmentId: props.environmentId, threadId: agent.threadId },
+                });
+                return;
+              }
+              if (
+                openInspector(
+                  { environmentId: props.environmentId, threadId: agent.threadId },
+                  {
+                    type: "thread",
+                    environmentId: target.environmentId,
+                    threadId: target.threadId,
+                  },
+                )
+              )
+                return;
+              navigation.dispatch(
+                StackActions.push("Thread", {
+                  environmentId: String(target.environmentId),
+                  threadId: String(target.threadId),
+                }),
+              );
+            };
+      if (props.duetLayout) {
+        return (
+          <SubagentRow
+            key={agent.item.id}
+            environmentId={props.environmentId}
+            subagent={agent}
+            duetLayout
+            offline={
+              agent.remoteChild !== undefined &&
+              reach.ownConnection(agent.remoteChild.environmentId)?.connected !== true
+            }
+            onOpen={open}
+            elapsed={null}
+          />
+        );
+      }
+      return (
+        <Pressable
+          key={agent.item.id}
+          accessible
+          accessibilityRole={target === null ? undefined : "link"}
+          accessibilityHint={
+            target === null
+              ? gt("Provider-managed agent")
+              : target.linked === undefined
+                ? gt("Opens this agent's thread")
+                : gt("Opens a read-only view of this agent's thread on {label}", {
+                    label: target.linked.label,
+                  })
+          }
+          disabled={target === null}
+          onPress={open}
+          className="rounded-lg px-3 py-3 active:bg-subtle"
+        >
+          <SubagentRow
+            environmentId={props.environmentId}
+            subagent={agent}
+            canOpenRemote={target !== null}
+            elapsed={<SubagentElapsed agents={[agent]} />}
+          />
+        </Pressable>
+      );
+    });
+  if (props.duetLayout) {
+    return <View className="mb-[10px] gap-[4px]">{renderRows()}</View>;
+  }
   return (
     <WorkLogBlock>
       {grouped ? (
@@ -199,69 +282,7 @@ export function ThreadSubagentGroup(props: {
       ) : null}
       {!grouped || expanded ? (
         <View className="mb-1 gap-px rounded-xl border border-border bg-card/30 p-1">
-          {agents.map((agent) => {
-            // A task in a linked environment opens there, if this app is connected to it.
-            const target = subagentThreadTarget(
-              agent,
-              props.environmentId,
-              reach.ownConnection,
-              reach.isLinked,
-            );
-            return (
-              <Pressable
-                key={agent.item.id}
-                accessible
-                accessibilityRole={target === null ? undefined : "link"}
-                accessibilityHint={
-                  target === null
-                    ? gt("Provider-managed agent")
-                    : target.linked === undefined
-                      ? gt("Opens this agent's thread")
-                      : gt("Opens a read-only view of this agent's thread on {label}", {
-                          label: target.linked.label,
-                        })
-                }
-                disabled={target === null}
-                onPress={() => {
-                  if (target === null) return;
-                  if (target.linked !== undefined) {
-                    openLinkedRead(target, target.linked, agent.title, {
-                      source: {
-                        environmentId: props.environmentId,
-                        threadId: members[0]!.threadId,
-                      },
-                    });
-                    return;
-                  }
-                  if (
-                    openInspector(
-                      { environmentId: props.environmentId, threadId: members[0]!.threadId },
-                      {
-                        type: "thread",
-                        environmentId: target.environmentId,
-                        threadId: target.threadId,
-                      },
-                    )
-                  )
-                    return;
-                  navigation.dispatch(
-                    StackActions.push("Thread", {
-                      environmentId: String(target.environmentId),
-                      threadId: String(target.threadId),
-                    }),
-                  );
-                }}
-                className="rounded-lg px-3 py-3 active:bg-subtle"
-              >
-                <SubagentRow
-                  environmentId={props.environmentId}
-                  subagent={agent}
-                  canOpenRemote={target !== null}
-                  elapsed={<SubagentElapsed agents={[agent]} />}
-                />
-              </Pressable>
-            );
-          })}
+          {renderRows()}
         </View>
       ) : null}
     </WorkLogBlock>

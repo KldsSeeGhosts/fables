@@ -21,7 +21,6 @@ import {
   seedUserInputDraftAnswers,
   type ThreadPendingUserInput,
 } from "@t3tools/client-runtime/state/thread-requests";
-import { formatModelSlugName } from "@t3tools/shared/model";
 import { Atom } from "effect/reactivity";
 import { T, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
@@ -29,7 +28,11 @@ import { ScrollView, TextInput, View } from "react-native";
 import Animated, { useAnimatedStyle, type DerivedValue } from "react-native-reanimated";
 
 import { AppText } from "../../components/ui/AppText";
-import { Button } from "../../components/ui/Button";
+import { DuetRequestCard, DuetRequestPill } from "./DuetRequestCard";
+import { useDuetTokens } from "./useDuetTokens";
+import { useEnvironmentServerConfig, useQuietThreadShell } from "../../state/entities";
+import { ProviderIcon } from "../../components/ProviderIcon";
+import { SymbolView } from "../../components/ui/AppSymbol";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { environmentPresentations } from "../../state/presentation";
 import { environmentThreadShells, threadEnvironment } from "../../state/threads";
@@ -61,7 +64,7 @@ export function SoloRequestStrip({
   return (
     <Animated.View style={heightStyle} className="overflow-hidden">
       <ScrollView keyboardShouldPersistTaps="handled" nestedScrollEnabled style={{ flexShrink: 1 }}>
-        <View className="mx-3.5 my-2 gap-2">
+        <View className="mx-3 my-1 gap-2">
           {cards.map((card) => (
             <SoloRequest
               key={JSON.stringify([
@@ -91,7 +94,13 @@ function SoloRequest({
 }) {
   const gt = useGT();
   const m = useMessages();
+  const tokens = useDuetTokens();
   const { thread, request } = card;
+  const shell = useQuietThreadShell(thread);
+  const config = useEnvironmentServerConfig(thread.environmentId);
+  const provider = config?.providers.find(
+    (entry) => entry.instanceId === shell?.modelSelection.instanceId,
+  );
   const open = useOpenDuetNeedsYouEntry(
     {
       kind: request.kind === "user_input" ? "input" : "approval",
@@ -147,19 +156,50 @@ function SoloRequest({
     card.state === "approval"
       ? card.approval.options?.find((option) => option.warning)?.warning
       : undefined;
+  const question = request.kind === "user_input";
   return (
-    <View className="gap-1.5 rounded-2xl border border-border bg-card-alt p-2.5">
+    <DuetRequestCard approval={!question}>
       <View className="flex-row items-center gap-2">
-        <View className="min-w-0 flex-1">
-          <AppText numberOfLines={1} className="font-t3-semibold text-sm text-foreground">
-            {card.title}
-          </AppText>
-          <AppText numberOfLines={1} className="font-sans text-xs text-foreground-muted">
-            {m(SOLO_REQUEST_KIND_LABEL[request.kind])}
-            {card.model ? ` · ${formatModelSlugName(card.model)}` : null}
-          </AppText>
+        <View
+          className="items-center justify-center rounded-[7px]"
+          style={{
+            width: question ? 18 : 22,
+            height: question ? 18 : 22,
+            backgroundColor: tokens.card,
+          }}
+        >
+          {shell ? (
+            <ProviderIcon
+              provider={provider?.driver ?? shell.modelSelection.instanceId}
+              iconUrl={provider?.iconUrl}
+              size={14}
+            />
+          ) : (
+            <SymbolView name="robot" size={13} tintColor={tokens.cardMuted} />
+          )}
         </View>
-        <Button tone="text" label={gt("Open Solo")} onPress={() => open?.()} />
+        <AppText
+          numberOfLines={2}
+          className="min-w-0 flex-1"
+          accessibilityLiveRegion="polite"
+          style={{ color: tokens.cardMuted, fontSize: 13 }}
+        >
+          {question
+            ? gt("{name} asks", { name: card.title })
+            : request.kind === "command"
+              ? gt("{name} wants to run a command", { name: card.title })
+              : gt("{name} · {request}", {
+                  name: card.title,
+                  request: m(SOLO_REQUEST_KIND_LABEL[request.kind]),
+                })}
+        </AppText>
+        <DuetRequestPill
+          tone="ghost"
+          compact
+          label={gt("Open Solo")}
+          onPress={() => open?.()}
+          disabled={!open}
+        />
       </View>
       {card.state === "approval" ? (
         <>
@@ -172,18 +212,15 @@ function SoloRequest({
             <AppText className="font-sans text-xs text-warning-foreground">{warning}</AppText>
           ) : null}
           {available && hasPermission ? (
-            <View className="flex-row flex-wrap gap-1.5">
+            <View className="mt-1 flex-row flex-wrap gap-1.5">
               {options.map(({ decision, label }) => (
-                <Button
+                <DuetRequestPill
                   key={decision}
                   label={label}
                   tone={
-                    decision === "accept"
-                      ? "primary"
-                      : decision === "decline"
-                        ? "danger"
-                        : "secondary"
+                    decision === "accept" ? "primary" : decision === "decline" ? "ghost" : "soft"
                   }
+                  end={decision === "decline"}
                   disabled={sending}
                   onPress={() =>
                     void send(() =>
@@ -241,7 +278,7 @@ function SoloRequest({
           {error}
         </AppText>
       ) : null}
-    </View>
+    </DuetRequestCard>
   );
 }
 
@@ -253,6 +290,7 @@ function RequestText({
   readonly command?: boolean;
 }) {
   const gt = useGT();
+  const tokens = useDuetTokens();
   const [expanded, setExpanded] = useState(false);
   const [overflows, setOverflows] = useState(false);
   const { parts, tail, hiddenLength } = command
@@ -260,8 +298,16 @@ function RequestText({
     : { parts: [{ text }], tail: [], hiddenLength: 0 };
   const displayedText = parts.map((part) => part.text).join("");
   return (
-    <View>
+    <View
+      className={command ? "rounded-[10px] px-2.5 py-2" : undefined}
+      style={command ? { backgroundColor: tokens.codeBackground } : undefined}
+    >
       <AppText
+        style={
+          command
+            ? { fontSize: 12.5, lineHeight: 18 }
+            : { fontSize: 13, lineHeight: 18, color: tokens.cardMuted }
+        }
         numberOfLines={expanded ? undefined : 2}
         onTextLayout={(event) => {
           if (!expanded && event.nativeEvent.lines.length >= 2) setOverflows(true);
@@ -288,8 +334,9 @@ function RequestText({
         </>
       ) : null}
       {overflows || hiddenLength > 0 ? (
-        <Button
-          tone="text"
+        <DuetRequestPill
+          tone="ghost"
+          compact
           label={expanded ? gt("Show less") : gt("Show more")}
           onPress={() => setExpanded(!expanded)}
         />
@@ -312,70 +359,122 @@ function QuestionFields({
   ) => void;
 }) {
   const gt = useGT();
+  const tokens = useDuetTokens();
   const [drafts, setDrafts] = useState(() => seedUserInputDraftAnswers(question.questions, {}));
   const answers = buildPendingUserInputAnswers(question.questions, drafts);
+  const submit = () => {
+    if (answers !== null) onSubmit(answers);
+  };
+  const inlineSend =
+    question.questions.length === 1 && question.questions[0]?.allowCustomAnswer !== false;
   return (
     <View className="gap-2">
-      {question.questions.map((item, index) => (
-        <View key={item.id} className="gap-1.5">
-          <RequestText text={item.question} />
-          {canAnswer ? (
-            <>
-              <View className="flex-row flex-wrap gap-1.5">
-                {item.options.map((option) => {
-                  const value = option.value ?? option.label;
-                  const selected = isPendingUserInputOptionSelected(item, drafts[item.id], value);
-                  return (
-                    <Button
-                      key={value}
-                      label={option.label}
-                      tone={selected ? "primary" : "secondary"}
-                      disabled={disabled}
-                      accessibilityHint={option.description}
-                      onPress={() =>
-                        setDrafts((current) => ({
-                          ...current,
-                          [item.id]: togglePendingUserInputOptionSelection(
-                            item,
-                            current[item.id],
-                            value,
-                          ),
-                        }))
-                      }
-                    />
-                  );
-                })}
-              </View>
-              {item.allowCustomAnswer !== false ? (
-                <TextInput
-                  accessibilityLabel={gt("Custom answer for question {number}", {
-                    number: index + 1,
+      {question.questions.map((item, index) => {
+        const draft = drafts[item.id];
+        const descriptions = item.options.flatMap((option) =>
+          option.description && option.description !== option.label ? [option.description] : [],
+        );
+        const selected = item.options.some((option) =>
+          isPendingUserInputOptionSelected(item, draft, option.value ?? option.label),
+        );
+        return (
+          <View key={item.id} className="gap-2">
+            <AppText className="font-t3-medium" style={{ fontSize: 16, lineHeight: 22 }}>
+              {item.question}
+            </AppText>
+            {canAnswer ? (
+              <>
+                <View className="flex-row flex-wrap gap-1.5">
+                  {item.options.map((option, optionIndex) => {
+                    const value = option.value ?? option.label;
+                    const checked = isPendingUserInputOptionSelected(item, draft, value);
+                    const emphasized =
+                      checked ||
+                      (!item.multiSelect && !selected && !draft?.customAnswer && optionIndex === 0);
+                    return (
+                      <DuetRequestPill
+                        key={value}
+                        label={option.label}
+                        tone={emphasized ? "primary" : "soft"}
+                        role={item.multiSelect ? "checkbox" : "radio"}
+                        checked={checked}
+                        disabled={disabled}
+                        hint={option.description}
+                        onPress={() =>
+                          setDrafts((current) => ({
+                            ...current,
+                            [item.id]: togglePendingUserInputOptionSelection(
+                              item,
+                              current[item.id],
+                              value,
+                            ),
+                          }))
+                        }
+                      />
+                    );
                   })}
-                  placeholder={gt("Type an answer")}
-                  className="min-h-10 rounded-xl border border-border px-2.5 font-sans text-sm text-foreground"
-                  editable={!disabled}
-                  value={drafts[item.id]?.customAnswer ?? ""}
-                  onChangeText={(value) =>
-                    setDrafts((current) => ({
-                      ...current,
-                      [item.id]: setPendingUserInputCustomAnswer(item, current[item.id], value),
-                    }))
-                  }
-                />
-              ) : null}
-            </>
-          ) : null}
+                </View>
+                {descriptions.length > 0 ? (
+                  <AppText style={{ color: tokens.cardMuted, fontSize: 13 }}>
+                    {descriptions.join(" · ")}
+                  </AppText>
+                ) : null}
+                {item.allowCustomAnswer !== false ? (
+                  <View className="gap-1 pt-1">
+                    <AppText style={{ color: tokens.cardMuted, fontSize: 13 }}>
+                      {gt("Your answer")}
+                    </AppText>
+                    <View
+                      className="min-h-[44px] flex-row items-center rounded-xl px-1"
+                      style={{ backgroundColor: tokens.card }}
+                    >
+                      <TextInput
+                        accessibilityLabel={gt("Custom answer for question {number}", {
+                          number: index + 1,
+                        })}
+                        placeholder={gt("Something else…")}
+                        placeholderTextColor={tokens.placeholder}
+                        className="min-h-[44px] min-w-0 flex-1 px-2 font-sans text-foreground"
+                        style={{ fontSize: 15.5 }}
+                        editable={!disabled}
+                        value={draft?.customAnswer ?? ""}
+                        onChangeText={(value) =>
+                          setDrafts((current) => ({
+                            ...current,
+                            [item.id]: setPendingUserInputCustomAnswer(
+                              item,
+                              current[item.id],
+                              value,
+                            ),
+                          }))
+                        }
+                      />
+                      {inlineSend ? (
+                        <DuetRequestPill
+                          compact
+                          tone="primary"
+                          label={gt("Send", { $context: "verb, sends the answer" })}
+                          disabled={disabled || answers === null}
+                          onPress={submit}
+                        />
+                      ) : null}
+                    </View>
+                  </View>
+                ) : null}
+              </>
+            ) : null}
+          </View>
+        );
+      })}
+      {canAnswer && !inlineSend ? (
+        <View className="items-end">
+          <DuetRequestPill
+            tone="primary"
+            label={gt("Send answer")}
+            disabled={disabled || answers === null}
+            onPress={submit}
+          />
         </View>
-      ))}
-      {canAnswer ? (
-        <Button
-          tone="primary"
-          label={gt("Send answer")}
-          disabled={disabled || answers === null}
-          onPress={() => {
-            if (answers !== null) onSubmit(answers);
-          }}
-        />
       ) : null}
     </View>
   );

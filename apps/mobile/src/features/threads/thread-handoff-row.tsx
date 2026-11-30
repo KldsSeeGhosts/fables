@@ -86,6 +86,7 @@ export function ThreadHandoffRow(props: {
   projectedItem: OrchestrationV2ProjectedTurnItem;
   iconColor: ColorValue;
   surfaceColor: string;
+  compact?: boolean | undefined;
 }) {
   const gt = useGT();
   const { item } = props.projectedItem;
@@ -102,7 +103,8 @@ export function ThreadHandoffRow(props: {
       endpoints={endpoints}
       iconColor={color}
       surfaceColor={props.surfaceColor}
-      label={gt("Context handoff")}
+      compact={props.compact}
+      label={props.compact ? gt("Context handed off") : gt("Context handoff")}
       failed={item.status === "failed"}
     />
   );
@@ -114,6 +116,7 @@ export function ThreadHandoffDivider(props: {
   iconColor: ColorValue;
   surfaceColor: string;
   label: string;
+  compact?: boolean | undefined;
   failed?: boolean;
 }) {
   const config = useAtomValue(serverEnvironment.configValueAtom(props.environmentId));
@@ -137,6 +140,7 @@ export function ThreadHandoffDivider(props: {
   };
   return (
     <ThreadContextDivider
+      compact={props.compact}
       label={props.label}
       icon="arrow.left.arrow.right"
       iconColor={props.iconColor}

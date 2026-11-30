@@ -1,146 +1,367 @@
 import { useAtomValue } from "@effect/atom-react";
-import { useNavigation } from "@react-navigation/native";
+import { StackActions, useNavigation } from "@react-navigation/native";
+import {
+  captainEmblemOf,
+  captainPaletteFor,
+  DUET_EMBLEM_ORDER,
+  DUET_PALETTE_ORDER,
+  DUET_PALETTE_SWATCH,
+  duetAvatar,
+} from "@t3tools/client-runtime/state/captain-palette";
+import { isScratchProject } from "@t3tools/client-runtime/state/projects";
+import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { formatModelSelectionEffort } from "@t3tools/client-runtime/state/thread-execution";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
-  captainAssignmentsOf,
-  captainAssignmentState,
-  captainAssignmentStateLabel,
-  captainAssignmentTaskStatus,
-} from "@t3tools/client-runtime/state/captains";
-import type { Captain, CaptainMemory, EnvironmentId } from "@t3tools/contracts";
-import { useGT, useMessages } from "gt-react-native";
-import type { ReactNode } from "react";
+  AuthOrchestrationOperateScope,
+  type CaptainDocumentName,
+  type Captain,
+  type CaptainMemory,
+  type EnvironmentId,
+  type ProjectId,
+} from "@t3tools/contracts";
+import { formatModelSlugName } from "@t3tools/shared/model";
+import { T, useGT } from "gt-react-native";
+import { useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
-import { AppText as Text } from "../../components/ui/AppText";
+import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
+import type { AppBarMenu, AppBarMenuItem } from "../../components/ui/AppBar.types";
+import { Button } from "../../components/ui/Button";
+import { ProviderIcon } from "../../components/ProviderIcon";
 import * as Dialog from "../../components/ui/Dialog";
-import { ListActionRow } from "../../components/ui/ListActionRow";
+import { FONT_FAMILIES } from "../../lib/fontFamilies";
+import { scopedThreadKey } from "../../lib/scopedEntities";
 import { useEnvironments } from "../../state/environments";
-import { useProjects } from "../../state/entities";
+import {
+  useEnvironmentServerConfig,
+  useProject,
+  useProjects,
+  useQuietThreadShell,
+} from "../../state/entities";
+import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
+import { useEnvironmentScope } from "../../state/session";
+import { environmentThreadDetails } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { useOpenThreadFromSheet } from "./captainSheetSupport";
-import { CaptainTaskRing } from "./CaptainTaskRing";
-import { DuetBriefAutomations } from "./DuetBriefAutomations";
-import { DuetCreature } from "./DuetCreature";
-import { duetRowScope } from "./duetHomeRow";
-import { useCaptainAssignments } from "./useCaptainsDirectory";
+import { fileRoutePathSegments, resolveFileLinkPath } from "../files/filePath";
+import { resolveMarkdownLinkPresentation } from "../../lib/markdownLinks";
+import { openSettings } from "../settings/settings-navigation";
+import { DuetSoloStatus } from "../threads/SubagentRow";
+import { useOpenLinkedThreadRead } from "../threads/useOpenLinkedThread";
+import { useCaptainFamilies, useOpenThreadFromSheet } from "./captainSheetSupport";
+import { useCaptainAvatarLabels } from "./captainAvatarLabels";
+import type { CaptainProfilePage } from "./CaptainBriefSheet";
+import { captainTaskGroups } from "./captainTaskList";
+import { DuetConversationFileCard } from "./DuetConversationFileCard";
+import { extractDuetConversationFiles } from "./duetConversationFiles";
+import { DuetCreature, DuetProfilePortrait } from "./DuetCreature";
+import { DuetProfileStatusLine, useDuetProfileStatus } from "./DuetProfileChrome";
+import { useAssignmentThreadTargets } from "./useAssignmentThreadTargets";
+import {
+  useCaptainAssignments,
+  useCaptainsDirectory,
+  useCaptainEnvironments,
+} from "./useCaptainsDirectory";
 import { useDuetTokens } from "./useDuetTokens";
 
 function Section(props: {
-  readonly icon: AppSymbolName;
   readonly title: string;
-  /** What this destination carries forward, matching the web Duet profile. */
-  readonly description?: string;
+  readonly detail?: string;
   readonly children: ReactNode;
 }) {
   const tokens = useDuetTokens();
   return (
-    <View className="px-4 pb-3.5 pt-3" style={{ borderTopWidth: 1, borderColor: tokens.hairline }}>
-      <View className="h-8 flex-row items-center gap-2">
-        <SymbolView name={props.icon} size={14} tintColor={tokens.icon} />
-        <Text className="font-t3-medium" style={{ fontSize: 13, color: tokens.muted }}>
+    <View className="mt-5 gap-1.5">
+      <View className="flex-row items-center justify-between gap-2 px-1">
+        <Text accessibilityRole="header" style={{ color: tokens.cardMuted, fontSize: 13.5 }}>
           {props.title}
         </Text>
+        {props.detail ? (
+          <Text style={{ color: tokens.cardMuted, fontSize: 12.5 }}>{props.detail}</Text>
+        ) : null}
       </View>
-      {props.description ? (
-        <Text className="pb-2" style={{ fontSize: 13, lineHeight: 18, color: tokens.meta }}>
-          {props.description}
-        </Text>
-      ) : null}
       {props.children}
     </View>
   );
 }
 
-function DuetBriefLineage(props: { environmentId: EnvironmentId; captain: Captain }) {
-  const gt = useGT();
-  const m = useMessages();
+function ProfileCard(props: { readonly children: ReactNode }) {
   const tokens = useDuetTokens();
-  const navigation = useNavigation();
-  const { captain, environmentId } = props;
-  const assignments = captainAssignmentsOf(useCaptainAssignments(), environmentId, captain.id);
-  const recent = (assignments ?? [])
-    .filter((assignment) => assignment.sourceThreadId === captain.primaryThreadId)
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    .slice(0, 3);
   return (
-    <Section icon="point.3.connected.trianglepath.dotted" title={gt("Lineage")}>
-      {recent.map((assignment) => {
-        const state = captainAssignmentState(assignment);
-        return (
-          <View
-            className="min-h-11 flex-row items-center gap-2.5 px-2 py-1"
-            key={assignment.cardKey}
-          >
-            <CaptainTaskRing status={captainAssignmentTaskStatus(state)} />
-            <View className="min-w-0 flex-1">
-              <Text
-                className="font-t3-medium text-sm"
-                style={{ color: tokens.foreground }}
-                numberOfLines={2}
-              >
-                {assignment.title}
-              </Text>
-              <Text className="text-xs" style={{ color: tokens.muted }}>
-                {captainAssignmentStateLabel(state, m)}
-              </Text>
-            </View>
-          </View>
-        );
+    <View className="overflow-hidden rounded-2xl" style={{ backgroundColor: tokens.card }}>
+      {props.children}
+    </View>
+  );
+}
+
+function ProfileRow(props: {
+  readonly label: string;
+  readonly accessibilityLabel?: string | undefined;
+  readonly detail?: string | undefined;
+  readonly subtitle?: string | undefined;
+  readonly leading?: ReactNode;
+  readonly icon?: AppSymbolName | undefined;
+  readonly trailing?: ReactNode;
+  readonly separated?: boolean | undefined;
+  readonly current?: boolean;
+  readonly disabled?: boolean | undefined;
+  readonly onPress?: (() => void) | undefined;
+}) {
+  const tokens = useDuetTokens();
+  const content = (
+    <>
+      {props.leading ??
+        (props.icon ? (
+          <SymbolView name={props.icon} size={20} tintColor={tokens.cardMuted} />
+        ) : null)}
+      <View className="min-w-0 flex-1">
+        <Text numberOfLines={1} style={{ fontSize: 16.5 }}>
+          {props.label}
+        </Text>
+        {props.subtitle ? (
+          <Text numberOfLines={2} style={{ fontSize: 13, color: tokens.cardMuted }}>
+            {props.subtitle}
+          </Text>
+        ) : null}
+      </View>
+      {props.detail ? (
+        <Text
+          numberOfLines={1}
+          className="max-w-[45%] shrink"
+          style={{ fontSize: 15, color: tokens.cardMuted }}
+        >
+          {props.detail}
+        </Text>
+      ) : null}
+      {props.trailing}
+      {props.onPress ? <SymbolView name="chevron.right" size={16} tintColor={tokens.icon} /> : null}
+    </>
+  );
+  const rowClass = props.current
+    ? "mx-1 mt-1 min-h-[52px] flex-row items-center gap-2.5 rounded-xl px-3 py-2"
+    : "min-h-[52px] flex-row items-center gap-2.5 px-3 py-2";
+  const style = {
+    ...(props.current ? { backgroundColor: tokens.cardActive } : {}),
+    ...(props.separated ? { borderTopWidth: 1, borderColor: tokens.hairline } : {}),
+    ...(props.disabled ? { opacity: 0.45 } : {}),
+  };
+  return props.onPress ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={
+        props.accessibilityLabel ??
+        [props.label, props.subtitle, props.detail].filter(Boolean).join(", ")
+      }
+      accessibilityState={{ disabled: props.disabled }}
+      className={rowClass}
+      disabled={props.disabled}
+      onPress={props.onPress}
+      style={({ pressed }) => ({
+        ...style,
+        ...(pressed ? { backgroundColor: tokens.cardHover } : {}),
       })}
-      <ListActionRow
-        label={gt("Tasks")}
-        icon="list.number"
-        onPress={() =>
-          navigation.navigate("CaptainTasks", {
-            environmentId: String(environmentId),
-            captainId: String(captain.id),
-            conversationThreadId: String(captain.primaryThreadId),
-          })
-        }
-      />
+    >
+      {content}
+    </Pressable>
+  ) : (
+    <View className={rowClass} style={style}>
+      {content}
+    </View>
+  );
+}
+
+function ProfileLineage(props: {
+  readonly environmentId: EnvironmentId;
+  readonly captain: Captain;
+  readonly status: ReturnType<typeof useDuetProfileStatus>;
+  readonly hostAvailable: boolean;
+}) {
+  const gt = useGT();
+  const navigation = useNavigation();
+  const tokens = useDuetTokens();
+  const { environmentId, captain } = props;
+  const current = { ...captain, earlierThreadIds: [] };
+  const directory = useCaptainsDirectory({ environmentId });
+  const groups = [{ environmentId, captains: [current] }];
+  useCaptainFamilies(groups);
+  const assignments = useCaptainAssignments();
+  const rows = captainTaskGroups({
+    environments: groups,
+    shells: directory.shells,
+    range: "all",
+    nowMs: 0,
+    assignments,
+  })
+    .flatMap((group) => group.rows)
+    .filter(
+      (row) =>
+        row.assignment === undefined || row.assignment.sourceThreadId === captain.primaryThreadId,
+    );
+  const visible = rows.slice(0, 5);
+  const running = rows.filter((row) => row.status === "working").length;
+  const resolveTarget = useAssignmentThreadTargets(
+    environmentId,
+    visible.map((row) => row.target),
+  );
+  const { presentationById } = useEnvironments();
+  const openThread = useOpenThreadFromSheet();
+  const openLinkedRead = useOpenLinkedThreadRead();
+  return (
+    <Section title={gt("Lineage")} detail={gt("{count} running", { count: running })}>
+      <ProfileCard>
+        <ProfileRow
+          current
+          label={captain.name}
+          leading={<DuetCreature captain={captain} size={22} state={props.status.state} />}
+          trailing={
+            <DuetProfileStatusLine size={12.5} label={props.status.label} dot={props.status.dot} />
+          }
+        />
+        <Text className="px-4 pt-2" style={{ color: tokens.cardMuted, fontSize: 13 }}>
+          {rows.length === 0
+            ? gt("No Solos yet")
+            : gt("Solos", { $context: "Duet profile lineage" })}
+        </Text>
+        {visible.map((row) => {
+          const target = resolveTarget(row.target);
+          const model = row.thread?.modelSelection;
+          const offline =
+            row.target !== null &&
+            row.target.environmentId !== environmentId &&
+            presentationById.get(row.target.environmentId)?.connection.phase !== "connected";
+          return (
+            <ProfileRow
+              key={row.key}
+              label={row.title}
+              icon={model ? undefined : "robot"}
+              leading={
+                model ? (
+                  <View
+                    className="size-[22px] items-center justify-center rounded-[7px]"
+                    style={{ backgroundColor: tokens.background }}
+                  >
+                    <ProviderIcon provider={model.instanceId} size={14} />
+                  </View>
+                ) : null
+              }
+              trailing={<DuetSoloStatus status={offline ? "offline" : row.status} />}
+              disabled={!props.hostAvailable}
+              onPress={
+                target === null
+                  ? undefined
+                  : () => {
+                      if (target.linked) openLinkedRead(target, target.linked, row.title);
+                      else openThread(target.environmentId, target.threadId);
+                    }
+              }
+            />
+          );
+        })}
+        <ProfileRow
+          icon="list.number"
+          label={gt("All tasks")}
+          detail={String(rows.length)}
+          separated
+          onPress={() =>
+            navigation.navigate("CaptainTasks", {
+              environmentId: String(environmentId),
+              captainId: String(captain.id),
+              conversationThreadId: String(captain.primaryThreadId),
+            })
+          }
+        />
+      </ProfileCard>
     </Section>
   );
 }
 
-/**
- * The Duet shell's Brief: who the Duet is, New conversation, then the same destinations as the
- * web profile (instructions, notes, memories, digest, scheduled tasks). Editing stays on desktop.
- */
+function ProfileFleet() {
+  const gt = useGT();
+  const navigation = useNavigation();
+  const directory = useCaptainEnvironments();
+  const { presentationById } = useEnvironments();
+  const openThread = useOpenThreadFromSheet();
+  const fleet = directory.flatMap((entry) =>
+    entry.captains
+      .filter((captain) => captain.kind === "duet" && captain.archivedAt === null)
+      .map((captain) => ({ captain, machine: entry.label, environmentId: entry.environmentId })),
+  );
+  const machines = [...new Set(fleet.map((row) => row.environmentId))];
+  const online = (id: EnvironmentId) => presentationById.get(id)?.connection.phase === "connected";
+  return (
+    <Section title={gt("Fleet")}>
+      <ProfileCard>
+        {fleet.map(({ captain, machine, environmentId }, index) => (
+          <ProfileRow
+            key={scopedThreadKey(environmentId, captain.primaryThreadId)}
+            label={captain.name}
+            subtitle={machine}
+            leading={
+              <DuetCreature
+                captain={captain}
+                size={22}
+                state={online(environmentId) ? "idle" : "offline"}
+              />
+            }
+            detail={online(environmentId) ? gt("Online") : gt("Offline")}
+            separated={index > 0}
+            onPress={() => openThread(environmentId, captain.primaryThreadId)}
+          />
+        ))}
+        <ProfileRow
+          icon="desktopcomputer"
+          label={gt("{online} of {total} machines online", {
+            online: machines.filter(online).length,
+            total: machines.length,
+          })}
+          separated={fleet.length > 0}
+          onPress={() => openSettings(navigation, "SettingsEnvironments")}
+        />
+      </ProfileCard>
+    </Section>
+  );
+}
+
 export function DuetBriefBody(props: {
   readonly environmentId: EnvironmentId;
   readonly captain: Captain;
+  readonly machine: string | undefined;
   readonly hostAvailable: boolean;
-  readonly instructions: ReactNode | null;
-  readonly digest: ReactNode | null;
-  readonly notes: ReactNode | null;
-  readonly memories: ReadonlyArray<CaptainMemory>;
+  readonly editable: boolean;
+  readonly documentCount: number | null;
+  readonly onOpenPage: (page: CaptainProfilePage) => void;
 }) {
   const gt = useGT();
   const tokens = useDuetTokens();
-  const { captain, environmentId } = props;
-  const projects = useProjects();
-  const environmentLabel = useEnvironments().environments.find(
-    (environment) => environment.environmentId === environmentId,
-  )?.label;
-  const scope = duetRowScope(environmentId, captain, projects);
-  const scopeText =
-    scope.kind === "project"
-      ? scope.title
-      : scope.kind === "projects"
-        ? gt("{count, plural, =1 {1 project} other {{count} projects}}", { count: scope.count })
-        : gt("All projects");
-  const hasResetPermission = useAtomValue(
+  const navigation = useNavigation();
+  const { environmentId, captain, hostAvailable } = props;
+  const status = useDuetProfileStatus(environmentId, captain, props.machine);
+  const ref = scopeThreadRef(environmentId, captain.primaryThreadId);
+  const shell = useQuietThreadShell(ref);
+  const config = useEnvironmentServerConfig(environmentId);
+  const model = shell?.modelSelection;
+  const provider = config?.providers.find((entry) => entry.instanceId === model?.instanceId);
+  const modelLabel = model
+    ? (provider?.models.find((entry) => entry.slug === model.model)?.name ??
+      formatModelSlugName(model.model))
+    : gt("Unavailable");
+  const effort = model ? formatModelSelectionEffort(model, provider?.models) : null;
+  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const canReset = useAtomValue(
     serverEnvironment.resetCaptainConversation.permissionAtom(environmentId),
   );
   const reset = useAtomCommand(serverEnvironment.resetCaptainConversation, {
-    label: "duet new conversation",
     reportFailure: false,
   });
   const openThread = useOpenThreadFromSheet();
-  const canReset = props.hostAvailable && captain.archivedAt === null && hasResetPermission;
+  const scheduledTasks = useEnvironmentQuery(
+    hostAvailable ? serverEnvironment.scheduledTasksLive({ environmentId, input: {} }) : null,
+  ).data;
+  const enabledCount = scheduledTasks?.tasks.filter(
+    (task) => task.threadId === captain.primaryThreadId && task.enabled,
+  ).length;
   const startNewConversation = () =>
     Dialog.confirm({
       title: gt("Start a new conversation?"),
@@ -162,111 +383,515 @@ export function DuetBriefBody(props: {
         });
       },
     });
-  const empty = (text: string) => (
-    <Text style={{ fontSize: 14, lineHeight: 21, color: tokens.muted }}>{text}</Text>
-  );
+  const role = captain.role.trim() || (captain.kind === "chorus" ? gt("Fleet coordinator") : "");
   return (
     <>
-      <View className="flex-row items-center gap-3.5 px-4 pb-3.5 pt-2">
-        <DuetCreature captain={captain} size={56} animateOnMount />
-        <View className="min-w-0 flex-1">
-          <Text
-            style={{ fontSize: 20, lineHeight: 26, color: tokens.foreground }}
-            className="font-t3-bold"
-            numberOfLines={1}
-          >
-            {captain.name}
-          </Text>
-          {captain.role.trim() ? (
-            <Text style={{ fontSize: 14, lineHeight: 19, color: tokens.muted }} numberOfLines={2}>
-              {captain.role}
-            </Text>
+      <View className="items-center pb-5 pt-1">
+        <View className="relative">
+          <DuetProfilePortrait captain={captain} state={status.state} />
+          {status.badge ? (
+            <View
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              className="absolute bottom-0 right-0 size-[30px] items-center justify-center rounded-full border-[3px]"
+              style={{ backgroundColor: status.dot, borderColor: tokens.background }}
+            >
+              <SymbolView name={status.badge} size={13} tintColor={tokens.badgeForeground} />
+            </View>
           ) : null}
-          <Text style={{ fontSize: 13, lineHeight: 18, color: tokens.meta }} numberOfLines={1}>
-            {environmentLabel ? `${scopeText} · ${environmentLabel}` : scopeText}
-          </Text>
         </View>
-      </View>
-      <Pressable
-        accessibilityRole="button"
-        disabled={!canReset}
-        onPress={startNewConversation}
-        className="mx-4 mb-2.5 h-11 flex-row items-center justify-center gap-2 rounded-xl"
-        style={({ pressed }) => ({
-          borderWidth: 1,
-          borderColor: tokens.panelBorder,
-          backgroundColor: pressed ? tokens.row : tokens.composer,
-          opacity: canReset ? 1 : 0.5,
-        })}
-      >
-        <SymbolView name="plus.bubble" size={17} tintColor={tokens.foreground} />
-        <Text className="font-t3-medium" style={{ fontSize: 15, color: tokens.foreground }}>
-          {gt("New conversation")}
+        <Text
+          accessibilityRole="header"
+          className="mt-2 text-center"
+          style={{ fontFamily: FONT_FAMILIES.displaySerif, fontSize: 26, lineHeight: 32 }}
+        >
+          {captain.name}
         </Text>
-      </Pressable>
-      <DuetBriefLineage environmentId={environmentId} captain={captain} />
-      <Section
-        icon="list.number"
-        title={gt("Instructions", { $context: "Duet document" })}
-        description={gt("Guides every conversation")}
-      >
-        {props.instructions ?? empty(gt("No instructions yet."))}
+        <DuetProfileStatusLine label={status.label} dot={status.dot} size={15} />
+        {role ? (
+          <Text className="mt-1 text-center" style={{ fontSize: 15, color: tokens.cardMuted }}>
+            {role}
+          </Text>
+        ) : null}
+        {props.editable ? (
+          <Pressable
+            accessibilityRole="button"
+            className="mt-3 min-h-[36px] justify-center rounded-full px-[18px]"
+            hitSlop={4}
+            style={({ pressed }) => ({ backgroundColor: pressed ? tokens.cardHover : tokens.card })}
+            onPress={() => props.onOpenPage("edit")}
+          >
+            <Text className="font-t3-medium" style={{ fontSize: 15 }}>
+              {gt("Edit", { $context: "verb, edits the Duet profile" })}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
+      <ProfileCard>
+        <ProfileRow
+          icon="clock"
+          label={gt("Scheduled tasks")}
+          detail={
+            enabledCount === undefined ? undefined : gt("{count} on", { count: enabledCount })
+          }
+          disabled={!hostAvailable}
+          onPress={() => props.onOpenPage("scheduled")}
+        />
+        <ProfileRow
+          icon="doc.text"
+          label={gt("Library", { $context: "Duet profile tab" })}
+          detail={
+            props.documentCount === null
+              ? undefined
+              : gt("{count, plural, one {{count} file} other {{count} files}}", {
+                  count: props.documentCount,
+                })
+          }
+          onPress={() => props.onOpenPage("library")}
+          separated
+        />
+        <ProfileRow
+          icon="desktopcomputer"
+          label={gt("Computer", { $context: "Duet profile tab" })}
+          detail={props.machine}
+          onPress={() => props.onOpenPage("computer")}
+          separated
+        />
+      </ProfileCard>
+      <Section title={gt("Model")}>
+        <ProfileCard>
+          <ProfileRow
+            label={modelLabel}
+            detail={effort ?? undefined}
+            leading={
+              model ? (
+                <ProviderIcon
+                  provider={provider?.driver ?? model.instanceId}
+                  iconUrl={provider?.iconUrl}
+                  size={17}
+                />
+              ) : undefined
+            }
+            disabled={!hostAvailable || !canOperate || model === undefined}
+            onPress={() =>
+              navigation.dispatch(
+                StackActions.push("ThreadSettingsSheet", {
+                  environmentId,
+                  threadId: captain.primaryThreadId,
+                  draftKey: scopedThreadKey(environmentId, captain.primaryThreadId),
+                }),
+              )
+            }
+          />
+        </ProfileCard>
       </Section>
-      <Section
-        icon="text.alignleft"
-        title={gt("Notes", { $context: "Duet document" })}
-        description={gt("Open loops it carries forward")}
-      >
-        {props.notes ?? empty(gt("No notes yet."))}
-      </Section>
-      <Section
-        icon="brain"
-        title={gt("Memories", { $context: "Duet document" })}
-        description={gt("Facts it recalls when relevant. Essential ones are shown here.")}
-      >
-        {props.memories.length === 0
-          ? empty(gt("No essential memories yet."))
-          : props.memories.map((memory) => (
-              <View key={memory.id} className="flex-row items-start gap-[9px] py-[5px]">
-                <View className="pt-0.5">
-                  <SymbolView name="pin" size={13} tintColor={tokens.icon} />
-                </View>
-                <Text
-                  className="min-w-0 flex-1"
-                  style={{ fontSize: 14, lineHeight: 20, color: tokens.foreground }}
-                >
+      {captain.kind === "chorus" ? <ProfileFleet /> : null}
+      <ProfileLineage
+        environmentId={environmentId}
+        captain={captain}
+        status={status}
+        hostAvailable={hostAvailable}
+      />
+      <View className="mt-5">
+        <ProfileCard>
+          <ProfileRow
+            icon="bell.badge"
+            label={gt("Notifications")}
+            subtitle={gt("For every Duet when it finishes or needs you")}
+            onPress={() => openSettings(navigation, "SettingsNotifications")}
+          />
+          {canReset && hostAvailable && captain.archivedAt === null ? (
+            <ProfileRow
+              icon="plus.bubble"
+              label={gt("New conversation")}
+              onPress={startNewConversation}
+              separated
+            />
+          ) : null}
+        </ProfileCard>
+      </View>
+    </>
+  );
+}
+
+export function DuetProfileLibrary(props: {
+  readonly name: string;
+  readonly captain: Captain;
+  readonly document: CaptainDocumentName | undefined;
+  readonly environmentId: EnvironmentId;
+  readonly instructions: ReactNode | null;
+  readonly digest: ReactNode | null;
+  readonly crew: ReactNode | null;
+  readonly notes: ReactNode | null;
+  readonly memories: ReadonlyArray<CaptainMemory>;
+}) {
+  const gt = useGT();
+  const tokens = useDuetTokens();
+  const navigation = useNavigation();
+  const { captain, environmentId } = props;
+  const ref = scopeThreadRef(environmentId, captain.primaryThreadId);
+  const turnItems = useAtomValue(
+    environmentThreadDetails.threadAtom(ref),
+    (thread) => thread?.projection.visibleTurnItems,
+  );
+  const shell = useQuietThreadShell(ref);
+  const project = useProject(shell ? scopeProjectRef(environmentId, shell.projectId) : null);
+  const openThread = useOpenThreadFromSheet();
+  const files = [];
+  const links = new Set<string>();
+  if (props.document === undefined && turnItems !== undefined) {
+    for (let index = turnItems.length - 1; index >= 0 && files.length < 20; index--) {
+      const item = turnItems[index]?.item;
+      if (item?.type !== "assistant_message" || item.streaming) continue;
+      for (const file of extractDuetConversationFiles(item.text).files) {
+        if (file.document !== null || links.has(file.href) || files.length >= 20) continue;
+        const link = resolveMarkdownLinkPresentation(file.href);
+        if (link.kind !== "file") continue;
+        const path = resolveFileLinkPath(shell?.worktreePath ?? project?.workspaceRoot, link.path);
+        if (path === null) continue;
+        links.add(file.href);
+        files.push({ ...file, path, line: link.line });
+      }
+    }
+  }
+  const empty = (text: string) => (
+    <Text style={{ color: tokens.cardMuted, fontSize: 14 }}>{text}</Text>
+  );
+  const show = (name: CaptainDocumentName) =>
+    props.document === undefined || props.document === name;
+  return (
+    <>
+      {show("AGENTS.md") ? (
+        <Section title={gt("Instructions", { $context: "Duet document" })}>
+          {props.instructions ?? empty(gt("No instructions yet."))}
+        </Section>
+      ) : null}
+      {show("NOTES.md") ? (
+        <Section title={gt("Notes", { $context: "Duet document" })}>
+          {props.notes ?? empty(gt("No notes yet."))}
+        </Section>
+      ) : null}
+      {props.document === undefined ? (
+        <Section title={gt("Memories", { $context: "Duet document" })}>
+          {props.memories.length === 0
+            ? empty(gt("No essential memories yet."))
+            : props.memories.map((memory) => (
+                <Text key={memory.id} className="py-1 text-sm">
                   {memory.text}
                 </Text>
-              </View>
-            ))}
-      </Section>
-      <Section
-        icon="doc.text"
-        title={gt("Digest", { $context: "Duet document" })}
-        description={gt("What it did and what is new")}
-      >
-        {props.digest === null ? (
-          empty(gt("Nothing new yet."))
-        ) : (
-          <View
-            className="rounded-xl px-3 py-2.5"
-            style={{
-              backgroundColor: tokens.overview,
-              borderWidth: 1,
-              borderColor: tokens.hairline,
-            }}
-          >
-            {props.digest}
-          </View>
-        )}
-      </Section>
-      <Section icon="clock" title={gt("Scheduled tasks")}>
-        <DuetBriefAutomations
-          environmentId={environmentId}
-          captain={captain}
-          hostAvailable={props.hostAvailable}
-        />
-      </Section>
+              ))}
+        </Section>
+      ) : null}
+      {show("CREW.md") && props.crew ? (
+        <Section title={gt("Crew", { $context: "Duet document" })}>{props.crew}</Section>
+      ) : null}
+      {show("DIGEST.md") ? (
+        <Section title={gt("Digest", { $context: "Duet document" })}>
+          {props.digest ?? empty(gt("Nothing new yet."))}
+        </Section>
+      ) : null}
+      {props.document === undefined ? (
+        <>
+          <Section title={gt("Files")} detail={gt("From this conversation")}>
+            {files.length === 0
+              ? empty(gt("Files {name} shares appear here.", { name: props.name }))
+              : files.map((file) => (
+                  <DuetConversationFileCard
+                    key={file.href}
+                    name={file.name}
+                    detail={gt("Document · {extension}", {
+                      extension: file.extension.toUpperCase(),
+                    })}
+                    onOpen={() =>
+                      navigation.navigate("ThreadFile", {
+                        environmentId: String(environmentId),
+                        threadId: String(captain.primaryThreadId),
+                        path: fileRoutePathSegments(file.path),
+                        ...(file.line === undefined ? {} : { line: String(file.line) }),
+                      })
+                    }
+                  />
+                ))}
+          </Section>
+          {captain.earlierThreadIds.length === 0 ? null : (
+            <Section title={gt("Conversations")}>
+              <ProfileCard>
+                {[...captain.earlierThreadIds].reverse().map((threadId, index) => (
+                  <ProfileRow
+                    key={threadId}
+                    label={gt("Earlier conversation {number}", {
+                      number: captain.earlierThreadIds.length - index,
+                    })}
+                    onPress={() => openThread(environmentId, threadId)}
+                    separated={index > 0}
+                  />
+                ))}
+              </ProfileCard>
+            </Section>
+          )}
+        </>
+      ) : null}
     </>
+  );
+}
+
+export function DuetProfileComputer(props: {
+  readonly environmentId: EnvironmentId;
+  readonly captain: Captain;
+  readonly machine: string | undefined;
+  readonly hostAvailable: boolean;
+  readonly menu: AppBarMenu | null;
+}) {
+  const gt = useGT();
+  const navigation = useNavigation();
+  const shell = useQuietThreadShell(
+    scopeThreadRef(props.environmentId, props.captain.primaryThreadId),
+  );
+  const items = props.menu?.items.filter((item) => item.id !== "run-on") ?? [];
+  const renderAction = (item: AppBarMenuItem) => {
+    if ("items" in item) return <View key={item.id}>{item.items.map(renderAction)}</View>;
+    return (
+      <ProfileRow
+        key={item.id}
+        label={item.title}
+        subtitle={item.subtitle}
+        disabled={!props.hostAvailable || item.disabled}
+        separated
+        onPress={() => {
+          navigation.dispatch(StackActions.pop(2));
+          item.onPress();
+        }}
+      />
+    );
+  };
+  return (
+    <>
+      <Section title={gt("Machine")}>
+        <ProfileCard>
+          <ProfileRow
+            icon="desktopcomputer"
+            label={props.machine ?? gt("Machine")}
+            detail={props.hostAvailable ? gt("Online") : gt("Offline")}
+            onPress={() => openSettings(navigation, "SettingsEnvironments")}
+          />
+        </ProfileCard>
+      </Section>
+      <Section title={gt("Workspace")}>
+        <ProfileCard>
+          {shell?.branch ? (
+            <ProfileRow
+              icon="arrow.triangle.branch"
+              label={gt("Branch", { $context: "field label" })}
+              detail={shell.branch}
+            />
+          ) : null}
+          {items.map(renderAction)}
+        </ProfileCard>
+      </Section>
+      {props.captain.kind === "chorus" ? (
+        <Section title={gt("Linked machines")}>
+          <Text className="text-sm text-foreground-muted">
+            <T>
+              Chorus recaps can be incomplete when a linked machine is offline or running an older
+              version.
+            </T>
+          </Text>
+          <Text className="text-sm text-foreground-muted">
+            <T>
+              Routing to a Duet on another machine requires a full-access link. A confirmed route
+              can show an unknown status while that machine is offline. Routed results appear the
+              next time you message Chorus.
+            </T>
+          </Text>
+        </Section>
+      ) : null}
+    </>
+  );
+}
+
+export function DuetProfileEditor(props: {
+  readonly environmentId: EnvironmentId;
+  readonly captain: Captain;
+  readonly editable: boolean;
+}) {
+  const gt = useGT();
+  const navigation = useNavigation();
+  const { captain, environmentId } = props;
+  const tokens = useDuetTokens();
+  const labels = useCaptainAvatarLabels();
+  const config = useEnvironmentServerConfig(environmentId);
+  const projects = useProjects().filter(
+    (project) =>
+      project.environmentId === environmentId &&
+      project.archivedAt === null &&
+      !isScratchProject(project, config?.scratchWorkspaceRoot),
+  );
+  const [emblem, setEmblem] = useState(() => captainEmblemOf(captain.avatar));
+  const [palette, setPalette] = useState(() => captainPaletteFor(captain));
+  const [projectIds, setProjectIds] = useState<ReadonlyArray<ProjectId>>(captain.scopedProjectIds);
+  const previewAvatar = duetAvatar(emblem, palette);
+  const [name, setName] = useState(captain.name);
+  const [role, setRole] = useState(captain.role);
+  const [instructions, setInstructions] = useState(captain.instructions);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const update = useAtomCommand(serverEnvironment.updateCaptain, { reportFailure: false });
+  const submit = async () => {
+    if (saving || !props.editable || name.trim() === "") return;
+    setSaving(true);
+    setError(null);
+    const result = await update({
+      environmentId,
+      input: {
+        captainId: captain.id,
+        ...(name.trim() !== captain.name ? { name: name.trim() } : {}),
+        ...(role.trim() !== captain.role ? { role: role.trim() } : {}),
+        ...(instructions !== captain.instructions ? { instructions } : {}),
+        ...(emblem !== captainEmblemOf(captain.avatar) || palette !== captainPaletteFor(captain)
+          ? { avatar: previewAvatar }
+          : {}),
+        ...(projectIds === captain.scopedProjectIds ? {} : { scopedProjectIds: projectIds }),
+      },
+    });
+    setSaving(false);
+    if (result._tag === "Success") {
+      if (navigation.isFocused()) navigation.goBack();
+    } else {
+      const failure = squashAtomCommandFailure(result);
+      setError(failure instanceof Error ? failure.message : gt("Could not save Duet."));
+    }
+  };
+  const editable = props.editable && !saving;
+  return (
+    <View className="gap-4 pb-4 pt-2">
+      <View className="gap-1.5">
+        <Text className="font-t3-medium text-sm">{gt("Name")}</Text>
+        <TextInput
+          accessibilityLabel={gt("Name")}
+          value={name}
+          onChangeText={setName}
+          maxLength={80}
+          editable={editable}
+        />
+      </View>
+      <View className="gap-1.5">
+        <Text className="font-t3-medium text-sm">{gt("Role")}</Text>
+        <TextInput
+          accessibilityLabel={gt("Role")}
+          value={role}
+          onChangeText={setRole}
+          maxLength={120}
+          editable={editable}
+        />
+      </View>
+      <View className="gap-1.5">
+        <Text className="font-t3-medium text-sm">
+          {gt("Instructions", { $context: "Duet document" })}
+        </Text>
+        <TextInput
+          accessibilityLabel={gt("Instructions", { $context: "Duet document" })}
+          multiline
+          value={instructions}
+          onChangeText={setInstructions}
+          maxLength={16000}
+          editable={editable}
+          className="min-h-28"
+          textAlignVertical="top"
+        />
+      </View>
+      {captain.kind === "duet" ? (
+        <View className="gap-2">
+          <DuetCreature captain={{ ...captain, avatar: previewAvatar }} size={72} />
+          <Text className="font-t3-medium text-sm">{gt("Creature")}</Text>
+          <View className="flex-row flex-wrap gap-2">
+            {DUET_EMBLEM_ORDER.map((entry) => (
+              <Pressable
+                key={entry}
+                accessibilityRole="radio"
+                accessibilityLabel={labels.emblems[entry]}
+                accessibilityState={{ checked: entry === emblem, disabled: !editable }}
+                disabled={!editable}
+                onPress={() => setEmblem(entry)}
+                className="size-11 items-center justify-center rounded-xl"
+                style={{ backgroundColor: entry === emblem ? tokens.cardActive : tokens.card }}
+              >
+                <DuetCreature
+                  captain={{ ...captain, avatar: duetAvatar(entry, palette) }}
+                  size={30}
+                />
+              </Pressable>
+            ))}
+          </View>
+          <Text className="font-t3-medium text-sm">{gt("Color", { $context: "Duet avatar" })}</Text>
+          <View className="flex-row flex-wrap gap-2">
+            {DUET_PALETTE_ORDER.map((entry) => (
+              <Pressable
+                key={entry}
+                accessibilityRole="radio"
+                accessibilityLabel={labels.palettes[entry]}
+                accessibilityState={{ checked: entry === palette, disabled: !editable }}
+                disabled={!editable}
+                onPress={() => setPalette(entry)}
+                className="size-11 items-center justify-center rounded-full border"
+                style={{
+                  backgroundColor: DUET_PALETTE_SWATCH[entry].bubble,
+                  borderColor: entry === palette ? tokens.foreground : tokens.panelBorder,
+                }}
+              >
+                {entry === palette ? (
+                  <SymbolView name="checkmark" size={15} tintColor={tokens.line} />
+                ) : null}
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      ) : null}
+      {projects.length > 0 ? (
+        <View className="gap-2">
+          <Text className="font-t3-medium text-sm">{gt("Projects")}</Text>
+          <ProfileCard>
+            {projects.map((project, index) => {
+              const selected = projectIds.includes(project.id);
+              return (
+                <Pressable
+                  key={project.id}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: selected, disabled: !editable }}
+                  disabled={!editable}
+                  onPress={() =>
+                    setProjectIds((ids) =>
+                      selected ? ids.filter((id) => id !== project.id) : [...ids, project.id],
+                    )
+                  }
+                  className="min-h-11 flex-row items-center gap-2 px-3 py-2"
+                  style={
+                    index > 0 ? { borderTopWidth: 1, borderColor: tokens.hairline } : undefined
+                  }
+                >
+                  <Text className="flex-1 text-sm">{project.title}</Text>
+                  {selected ? (
+                    <SymbolView name="checkmark" size={15} tintColor={tokens.foreground} />
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </ProfileCard>
+          {projectIds.length === 0 ? (
+            <Text className="text-xs text-foreground-muted">{gt("All projects")}</Text>
+          ) : null}
+        </View>
+      ) : null}
+      {error ? (
+        <Text accessibilityRole="alert" className="text-sm text-danger-foreground">
+          {error}
+        </Text>
+      ) : null}
+      <Button
+        label={gt("Save")}
+        tone="primary"
+        disabled={!editable || !name.trim()}
+        onPress={() => void submit()}
+      />
+    </View>
   );
 }
