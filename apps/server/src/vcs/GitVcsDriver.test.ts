@@ -257,6 +257,10 @@ it.effect.each(["interrupt", "timeout", "success"] as const)(
       const cwd = path.join(sandbox, "repo");
       yield* fs.makeDirectory(cwd);
       const { git, checkpointRef } = yield* makeCheckpointFixture(driver, cwd);
+      const mediaPath = path.join(cwd, "a-media.bin");
+      yield* fs.writeFileString(mediaPath, "initial media\n");
+      yield* git(["add", "--", "a-media.bin"]);
+      yield* git(["commit", "-m", "track media fixture", "--", "a-media.bin"]);
       yield* driver.checkpoints.captureCheckpoint({ cwd, checkpointRef });
       const originalCheckpoint = (yield* git(["rev-parse", checkpointRef])).stdout;
       const originalIndex = yield* fs.readFile(path.join(cwd, ".git/index"));
@@ -264,7 +268,7 @@ it.effect.each(["interrupt", "timeout", "success"] as const)(
       yield* git(["config", "core.bigFileThreshold", "1m"]);
       const crypto = yield* SecureRandom.SecureRandom;
       const payload = yield* crypto.randomBytes(2 * 1024 * 1024);
-      yield* fs.writeFile(path.join(cwd, "a-media.bin"), payload);
+      yield* fs.writeFile(mediaPath, payload);
 
       // Git keeps bulk-checkin's pack open while the next path's clean filter runs.
       // The socket is a barrier, not a race against the speed of compression.
