@@ -997,6 +997,9 @@ it("shows unseen failures separately and keeps stopped or unvisited completions 
   }
   const failed = ended("failed");
   expect(duetRowStatus({ primary: failed, ...quiet })).toBe("failed");
+  expect(duetRowStatus({ primary: { ...failed, lastVisitedAt: null }, ...quiet })).toBe("failed");
+  const { lastVisitedAt: _failedVisit, ...failedWithoutVisitTracking } = failed;
+  expect(duetRowStatus({ primary: failedWithoutVisitTracking, ...quiet })).toBe("quiet");
   expect(duetRowStatus({ primary: { ...failed, lastVisitedAt: laterAt }, ...quiet })).toBe("quiet");
   const unvisited = { ...failed, latestRun: { ...failed.latestRun, status: "completed" as const } };
   // Servers without visit tracking, and threads never opened, carry no watermark to compare.

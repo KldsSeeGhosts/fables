@@ -34,7 +34,6 @@ import {
   type ThreadSnoozeShell,
 } from "@t3tools/client-runtime/state/thread-settled";
 
-export { hasUnseenCompletion };
 import {
   getThreadSortTimestamp,
   planPinnedReorder,
@@ -58,6 +57,8 @@ import { isModelPickerOpen, subscribeToModelPickerVisibility } from "../modelPic
 import { shortcutModifierStore } from "../shortcutModifierState";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
+
+export { hasUnseenCompletion };
 
 export function shouldNavigateAfterThreadPark(input: {
   readonly threadKey: string;

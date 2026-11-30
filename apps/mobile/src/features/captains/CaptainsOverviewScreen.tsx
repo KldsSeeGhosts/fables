@@ -1,9 +1,11 @@
 import { LegendList } from "@legendapp/list/react-native";
 import { StackActions, useIsFocused, useNavigation } from "@react-navigation/native";
 import {
-  withCaptainAssignmentInboxItems,
+  captainAssignmentAttention,
+  captainAssignmentAttentionKey,
   captainInboxItems,
   fleetChorusStateLabel,
+  withCaptainAssignmentInboxItems,
   type CaptainInboxItem,
 } from "@t3tools/client-runtime/state/captains";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
@@ -19,6 +21,7 @@ import { useUnadjustedBottomInset } from "../../components/ui/useBarInset";
 import { useNowMinuteMs } from "../../lib/clock";
 import { relativeTime } from "../../lib/time";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
+import { ThreadStatusPill, threadStatusPillLabel } from "../threads/thread-list-v2-items";
 import { useOpenLinkedThreadRead } from "../threads/useOpenLinkedThread";
 import { useCaptainCreateDestinations } from "./CaptainCreateSheet";
 import { CAPTAIN_INBOX_KIND_LABELS, DUET_WAITING_ICONS } from "./captainLabels";
@@ -38,7 +41,6 @@ import {
   useCaptainsDirectory,
   useFleetChorus,
 } from "./useCaptainsDirectory";
-import { ThreadStatusPill, threadStatusPillLabel } from "../threads/thread-list-v2-items";
 
 type OverviewEntry = (
   | { readonly kind: "heading"; readonly title: string; readonly empty?: string | undefined }
@@ -50,6 +52,7 @@ type OverviewEntry = (
 function DuetRow(props: {
   readonly row: CaptainOverviewRow;
   readonly showEnvironment: boolean;
+  readonly remoteAttention: number;
   readonly nowMs: number;
   readonly onOpen: () => void;
 }) {
@@ -57,7 +60,10 @@ function DuetRow(props: {
   const m = useMessages();
   const { row, nowMs } = props;
   const { captain, activity, fleetState, environment } = row;
-  const trail = duetRowTrail(row);
+  const trail = duetRowTrail({
+    captain,
+    activity: { ...activity, attention: activity.attention + props.remoteAttention },
+  });
   const reachability = fleetState === undefined ? null : fleetChorusStateLabel(fleetState, m);
   const showsActivity =
     fleetState === undefined || (fleetState === "ready" && activity.primary !== undefined);
@@ -172,6 +178,7 @@ export function CaptainsOverviewScreen() {
   const { environments, shells, showsEnvironment } = useCaptainsDirectory({ visible });
   const fleet = useFleetChorus();
   const assignments = useCaptainAssignments();
+  const remoteAttention = captainAssignmentAttention(assignments);
   const canCreate = useCaptainCreateDestinations().length > 0;
   const openLinked = useOpenLinkedThreadRead();
   const nowMs = useNowMinuteMs();
@@ -347,6 +354,14 @@ export function CaptainsOverviewScreen() {
                 return (
                   <DuetRow
                     row={item.row}
+                    remoteAttention={
+                      remoteAttention.get(
+                        captainAssignmentAttentionKey(
+                          item.row.environment.environmentId,
+                          item.row.captain.id,
+                        ),
+                      ) ?? 0
+                    }
                     showEnvironment={showsEnvironment}
                     nowMs={nowMs}
                     onOpen={() => openDuet(item.row)}

@@ -611,7 +611,7 @@ export function duetRowStatus(activity: {
     return needsApproval ? "approval" : "input";
   }
   if (activity.working) return "working";
-  if (primary !== undefined && hasUnseenRunFailure(primary)) return "failed";
+  if (primary?.lastVisitedAt !== undefined && hasUnseenRunFailure(primary)) return "failed";
   return primary?.latestRun?.status === "completed" && hasUnseenCompletion(primary)
     ? "done"
     : "quiet";
