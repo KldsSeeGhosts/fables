@@ -45,6 +45,11 @@ export type SoloRequestCard = Omit<SoloRequestTarget, "request"> &
     readonly linked: boolean;
   };
 
+type SoloRequestStreamUnavailable = SoloRequestTarget & {
+  readonly state: "stream-unavailable";
+  readonly request: null;
+};
+
 const isAnswerableKind = (kind: OrchestrationV2RuntimeRequest["kind"]): kind is SoloRequestKind =>
   kind !== "auth_refresh" && kind !== "dynamic_tool_call";
 
@@ -136,19 +141,20 @@ export function createSoloRequestCardsAtom<E, F>(input: {
   }) => Atom.Atom<AsyncResult.AsyncResult<RequestSnapshot, F>>;
 }) {
   return Atom.make((get) => {
-    const cards: SoloRequestCard[] = [];
+    const cards: Array<SoloRequestCard | SoloRequestStreamUnavailable> = [];
     for (const target of get(input.targets)) {
       const { environmentId, threadId } = target.thread;
       const connected = get(input.connectionPhase(environmentId)) === "connected";
-      const linked = !connected && environmentId !== input.viaEnvironmentId;
+      const remote = environmentId !== input.viaEnvironmentId;
+      const linked = remote && !connected;
       const snapshot = linked
         ? get(
             input.linkedPendingRequests({
               environmentId: input.viaEnvironmentId,
-              input: target.thread,
+              input: { environmentId, threadId },
             }),
           )
-        : connected && target.request !== null
+        : connected && (remote || target.request !== null)
           ? get(input.pendingRequests({ environmentId, input: { threadId } }))
           : null;
       if (snapshot?._tag !== "Success") {
@@ -159,6 +165,8 @@ export function createSoloRequestCardsAtom<E, F>(input: {
             linked,
             state: snapshot?._tag === "Initial" ? "loading" : "unavailable",
           });
+        } else if (snapshot?._tag === "Failure") {
+          cards.push({ ...target, request: null, state: "stream-unavailable" });
         }
         continue;
       }
@@ -189,11 +197,14 @@ export function createSoloRequestCardsAtom<E, F>(input: {
         });
       }
     }
-    return cards.sort(
-      (a, b) =>
+    return cards.sort((a, b) => {
+      if (a.request === null) return b.request === null ? 0 : 1;
+      if (b.request === null) return -1;
+      return (
         Date.parse(a.request.createdAt) - Date.parse(b.request.createdAt) ||
         threadKey(a.thread).localeCompare(threadKey(b.thread)) ||
-        a.request.id.localeCompare(b.request.id),
-    );
+        a.request.id.localeCompare(b.request.id)
+      );
+    });
   });
 }

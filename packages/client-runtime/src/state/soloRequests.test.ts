@@ -1,13 +1,45 @@
-import { CaptainId, EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts";
+import {
+  CaptainId,
+  EnvironmentId,
+  RuntimeRequestId,
+  ThreadId,
+  type CaptainAssignmentSummary,
+  type OrchestrationV2RpcSchemas,
+} from "@t3tools/contracts";
+import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
-import { expect, it } from "vite-plus/test";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import { expect, it, vi } from "vite-plus/test";
 
+import type { EnvironmentConnectionPhase } from "../connection/presentation.ts";
 import { presentThreadShell } from "./models.ts";
 import { v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
-import { selectSoloRequestTargets } from "./soloRequests.ts";
+import { createSoloRequestCardsAtom, selectSoloRequestTargets } from "./soloRequests.ts";
 
 const environmentId = EnvironmentId.make("duet-host");
 const parent = { environmentId, threadId: ThreadId.make("captain:release:0") };
+const captainId = CaptainId.make("release");
+const worker = {
+  environmentId: EnvironmentId.make("worker-host"),
+  threadId: ThreadId.make("solo"),
+};
+const assignment = {
+  ...worker,
+  id: "task:solo",
+  captainId,
+  ownerEnvironmentId: environmentId,
+  sourceThreadId: parent.threadId,
+  receiptKey: null,
+  destinationProjection: false,
+  runId: null,
+  title: "Release checks",
+  delivery: "destination_accepted",
+  execution: "running",
+  settlement: "none",
+  statusAvailable: true,
+  pendingRequest: null,
+  updatedAt: "2026-11-30T20:00:00.000Z",
+} satisfies CaptainAssignmentSummary;
 
 it("keeps a side chat's request, which the Duet no longer shows anywhere else", () => {
   const requestId = RuntimeRequestId.make("side-chat-approval");
@@ -33,4 +65,84 @@ it("keeps a side chat's request, which the Duet no longer shows anywhere else", 
   ).toEqual([
     { thread: { environmentId, threadId: ThreadId.make("side-chat") }, request: requestId },
   ]);
+});
+
+function remoteSolo() {
+  type Snapshot = typeof OrchestrationV2RpcSchemas.subscribePendingRequests.output.Type;
+  const snapshot = Atom.make<AsyncResult.AsyncResult<Snapshot, string>>(AsyncResult.initial());
+  const phase = Atom.make<EnvironmentConnectionPhase | undefined>(undefined);
+  const connected = Atom.make<EnvironmentConnectionPhase>("connected");
+  const pendingRequests = vi.fn(() => snapshot);
+  const linkedPendingRequests = vi.fn(() => snapshot);
+  const cards = createSoloRequestCardsAtom({
+    targets: Atom.make(
+      selectSoloRequestTargets({
+        parent,
+        captainId,
+        children: [],
+        assignments: {
+          byEnvironment: new Map([
+            [
+              environmentId,
+              new Map([
+                [
+                  captainId,
+                  [assignment, { ...assignment, id: "task:retry" }].map((row) => ({
+                    ...row,
+                    cardKey: row.id,
+                  })),
+                ],
+              ]),
+            ],
+          ]),
+          needsYou: new Map(),
+          partial: new Map(),
+        },
+      }),
+    ),
+    viaEnvironmentId: environmentId,
+    connectionPhase: (id) => (id === environmentId ? connected : phase),
+    pendingRequests,
+    linkedPendingRequests,
+  });
+  const registry = AtomRegistry.make();
+  return { registry, cards, snapshot, phase, pendingRequests, linkedPendingRequests };
+}
+
+it("watches a remote Solo once across duplicate assignments and switches to a direct subscription when paired", () => {
+  const { registry, cards, phase, pendingRequests, linkedPendingRequests } = remoteSolo();
+  registry.get(cards);
+  expect(linkedPendingRequests).toHaveBeenCalledExactlyOnceWith({
+    environmentId,
+    input: worker,
+  });
+  expect(pendingRequests).not.toHaveBeenCalled();
+
+  registry.set(phase, "connected");
+  registry.get(cards);
+  expect(pendingRequests).toHaveBeenCalledExactlyOnceWith({
+    environmentId: worker.environmentId,
+    input: { threadId: worker.threadId },
+  });
+  expect(linkedPendingRequests).toHaveBeenCalledOnce();
+});
+
+it("reports a failed relay without a parent request summary and clears it on a new snapshot", () => {
+  const { registry, cards, snapshot } = remoteSolo();
+  registry.set(
+    snapshot,
+    AsyncResult.success({ model: "gpt-5.4", runtimeRequests: [], turnItems: [] }),
+  );
+  expect(registry.get(cards)).toEqual([]);
+
+  registry.set(snapshot, AsyncResult.failure(Cause.fail("relay closed")));
+  expect(registry.get(cards)).toEqual([
+    expect.objectContaining({ thread: worker, state: "stream-unavailable", request: null }),
+  ]);
+
+  registry.set(
+    snapshot,
+    AsyncResult.success({ model: "gpt-5.4", runtimeRequests: [], turnItems: [] }),
+  );
+  expect(registry.get(cards)).toEqual([]);
 });
