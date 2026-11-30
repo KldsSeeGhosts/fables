@@ -174,9 +174,16 @@ export function ComposerSurface(props: {
   readonly style: ViewStyle;
   readonly animateLayout?: boolean;
   readonly tone?: "warning";
-  readonly flat?: boolean;
+  readonly duetMaterial?:
+    | {
+        readonly fill: string;
+        readonly border: string;
+        readonly shadow: string;
+      }
+    | undefined;
 }) {
   const colors = useUniwindTheme();
+  const { duetMaterial } = props;
   const targetBorderRadius =
     typeof props.style.borderRadius === "number" ? props.style.borderRadius : 0;
   const shouldAnimate = props.animateLayout !== false && Platform.OS !== "android";
@@ -199,7 +206,7 @@ export function ComposerSurface(props: {
   return (
     <Animated.View
       className={
-        Platform.OS === "android" || props.flat
+        Platform.OS === "android" || duetMaterial
           ? undefined
           : "shadow-[0_6px_28px] shadow-adaptive-black-a15-a35"
       }
@@ -207,15 +214,19 @@ export function ComposerSurface(props: {
       style={[
         animatedShapeStyle,
         {
-          overflow: "hidden",
+          overflow: duetMaterial ? "visible" : "hidden",
+          boxShadow: duetMaterial?.shadow,
         },
       ]}
     >
-      {props.flat ? (
+      {duetMaterial ? (
         <Animated.View
-          className="absolute inset-0 border border-composer-border bg-composer-surface"
+          className="absolute inset-0 border"
           pointerEvents="none"
-          style={animatedShapeStyle}
+          style={[
+            animatedShapeStyle,
+            { backgroundColor: duetMaterial.fill, borderColor: duetMaterial.border },
+          ]}
         />
       ) : (
         <AnimatedGlassSurface

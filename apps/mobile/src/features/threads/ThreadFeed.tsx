@@ -7,10 +7,6 @@ import { CollapsibleUserMessageBody } from "./CollapsibleUserMessageBody";
 import { msg, T, useGT, useLocale, useMessages } from "gt-react-native";
 import { m } from "../../i18n/messages";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import {
-  captainPaletteFor,
-  DUET_PALETTE_SWATCH,
-} from "@t3tools/client-runtime/state/captain-palette";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import { Sheet } from "../../components/ui/Sheet";
@@ -197,12 +193,13 @@ import { MARKDOWN_IMAGE_MAX_WIDTH, resolveMarkdownImageDisplaySize } from "./mar
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
 import { inlineFilePreviewKind, isPdfFile } from "../../lib/filePreview";
 import { ThreadInlineFilePreview } from "./ThreadInlineFilePreview";
+import { flattenThemeColor, themeColorWithContrast } from "../../lib/mobileTheme";
+import { DuetConversationFileCard } from "../captains/DuetConversationFileCard";
 import {
-  flattenThemeColor,
-  themeColorWithAlpha,
-  themeColorWithContrast,
-} from "../../lib/mobileTheme";
-import { isDuetShellTheme } from "../captains/duetShell";
+  extractDuetConversationFiles,
+  type DuetConversationFile,
+} from "../captains/duetConversationFiles";
+import { useDuetTokens } from "../captains/useDuetTokens";
 import { PresentationSource } from "../../components/ui/NativePresentation";
 import { NativeScrollViewMarker } from "../../native/NativeScrollViewMarker";
 import Animated, { FadeIn, FadeInDown, type SharedValue } from "react-native-reanimated";
@@ -393,7 +390,8 @@ function isFreshTimestamp(input: string): boolean {
 export type { ThreadFeedHistoryControls } from "./ThreadFeedPlaceholder";
 
 export interface ThreadFeedProps {
-  readonly duet?: Pick<Captain, "avatar" | "kind"> | null;
+  readonly duet?: Pick<Captain, "id" | "name"> | null;
+  readonly duetDockQuestion?: string | null;
   readonly toolCallVisibility?: ToolCallVisibility;
   readonly worktreeSetup?: WorktreeSetupCardProps | null;
   readonly preparingWorktree?: boolean;
@@ -761,6 +759,7 @@ function MessageAttachmentFile(props: {
   readonly onPressPreview: (source: FilePreviewSource) => void;
   readonly onPlaybackStart: () => void;
   readonly standaloneFile?: boolean;
+  readonly duetLayout?: boolean;
   readonly available?: boolean;
 }) {
   const gt = useGT();
@@ -774,6 +773,7 @@ function MessageAttachmentFile(props: {
   });
   const preparedConnection = usePreparedConnection(props.environmentId);
   const { attachment } = props;
+  const tokens = useDuetTokens();
   const videoType = videoMimeType(attachment);
   const isPdf = isPdfFile(attachment);
   const fileTypeLabel = isPdf
@@ -913,27 +913,46 @@ function MessageAttachmentFile(props: {
     <PresentationSource
       identifier={sourceIdentifier}
       className="my-1"
-      style={{ width: 280, maxWidth: "100%" }}
+      style={{ width: props.duetLayout ? "100%" : 280, maxWidth: "100%" }}
     >
-      <View className="min-w-0 flex-row items-center overflow-hidden rounded-xl border border-border bg-card">
+      <View
+        className={cn(
+          "min-w-0 flex-row items-center overflow-hidden",
+          props.duetLayout ? "rounded-2xl" : "rounded-xl border border-border bg-card",
+        )}
+      >
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={gt("Open {name}", { name: attachment.name })}
           accessibilityValue={{ text: `${fileTypeLabel}, ${sizeLabel}` }}
           accessibilityState={{ disabled, busy: opening }}
           disabled={disabled}
-          className="min-w-0 flex-1 flex-row items-center gap-3 p-3 active:bg-subtle"
+          className={cn(
+            "min-w-0 flex-1 flex-row items-center gap-3 p-3",
+            props.duetLayout ? "min-h-16" : "active:bg-subtle",
+          )}
+          style={({ pressed }) =>
+            props.duetLayout
+              ? { backgroundColor: pressed ? tokens.cardHover : tokens.card }
+              : undefined
+          }
           onLongPress={() => shareFile(sourceIdentifier)}
           onPress={openAttachment}
         >
-          <View className="h-12 w-10 shrink-0 items-center justify-center rounded-lg bg-subtle">
+          <View
+            className={cn(
+              "w-10 shrink-0 items-center justify-center",
+              props.duetLayout ? "h-10 rounded-xl" : "h-12 rounded-lg bg-subtle",
+            )}
+            style={props.duetLayout ? { backgroundColor: tokens.background } : undefined}
+          >
             {opening ? (
               <AppActivityIndicator size="small" />
             ) : (
               <PierreEntryIcon path={attachment.name} kind="file" size={26} />
             )}
           </View>
-          <View className="min-w-0 flex-1 gap-1">
+          <View className={cn("min-w-0 flex-1", !props.duetLayout && "gap-1")}>
             <Text className="font-t3-medium text-sm text-foreground" numberOfLines={2}>
               {attachment.name}
             </Text>
@@ -948,7 +967,7 @@ function MessageAttachmentFile(props: {
             type="monochrome"
           />
         </Pressable>
-        {props.standaloneFile ? (
+        {props.standaloneFile && !props.duetLayout ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={gt("Download {name}", { name: attachment.name })}
@@ -1199,6 +1218,7 @@ function UserMessageVideo(props: {
 
 /** A message's files as its bubble shows them; a guest's waiting message uses it too. */
 function MessageAttachmentList(props: {
+  readonly duetLayout?: boolean;
   readonly attachments: ReadonlyArray<ChatAttachment>;
   readonly environmentId: EnvironmentId;
   readonly onPressPreview: (source: FilePreviewSource) => void;
@@ -1220,6 +1240,7 @@ function MessageAttachmentList(props: {
         key={attachment.id}
         environmentId={props.environmentId}
         attachment={attachment}
+        duetLayout={props.duetLayout}
         onPressPreview={props.onPressPreview}
         onPlaybackStart={props.onPlaybackStart}
       />
@@ -1621,9 +1642,12 @@ function MarkdownDetailsFold(props: {
   );
 }
 
-function useMarkdownStyles(userBubbleColor: string): MarkdownStyleSets {
+function useMarkdownStyles(userBubbleColor: string, duetLayout: boolean): MarkdownStyleSets {
   const { appearance, fontFamilies, monoFontFamily } = useAppearancePreferences();
   const nativeMarkdownTypography = resolveNativeMarkdownTypography(appearance.baseFontSize);
+  const duetTokens = useDuetTokens();
+  const fontSize = nativeMarkdownTypography.fontSize + (duetLayout ? 0.5 : 0);
+  const lineHeight = nativeMarkdownTypography.lineHeight;
   const theme = useUniwindTheme();
   const markdownBodyColor = theme["--color-md-body"];
   const markdownStrongColor = theme["--color-md-strong"];
@@ -1635,7 +1659,8 @@ function useMarkdownStyles(userBubbleColor: string): MarkdownStyleSets {
   const markdownHrColor = theme["--color-md-hr"];
   // Native chip drawing parses opaque hex only, and this role is translucent.
   const contextChipBorderColor = flattenThemeColor(theme["--color-border"], userBubbleColor);
-  const markdownUserBodyColor = theme["--color-user-bubble-foreground"];
+  const markdownUserBodyColor =
+    theme[duetLayout ? "--color-primary-foreground" : "--color-user-bubble-foreground"];
   const markdownUserCodeBg = theme["--color-md-user-code-bg"];
   const markdownUserCodeText = theme["--color-md-user-code-text"];
   const markdownUserInlineCodeText = theme["--color-user-bubble-foreground-muted"];
@@ -1649,8 +1674,10 @@ function useMarkdownStyles(userBubbleColor: string): MarkdownStyleSets {
         color: markdownUserBodyColor,
         strongColor: markdownUserBodyColor,
         mutedColor: markdownUserBodyColor,
-        linkColor: themeColorWithContrast(markdownLinkColor, userBubbleColor),
-        inlineCodeColor: markdownUserInlineCodeText,
+        linkColor: duetLayout
+          ? markdownUserBodyColor
+          : themeColorWithContrast(markdownLinkColor, userBubbleColor),
+        inlineCodeColor: duetLayout ? markdownUserBodyColor : markdownUserInlineCodeText,
         codeColor: markdownUserCodeText,
         codeBackgroundColor: markdownUserCodeBg,
         codeBlockBackgroundColor: markdownUserFenceBg,
@@ -1658,8 +1685,8 @@ function useMarkdownStyles(userBubbleColor: string): MarkdownStyleSets {
         quoteMarkerColor: markdownUserBodyColor,
         dividerColor: markdownUserBodyColor,
         contextChipBorderColor,
-        fontSize: nativeMarkdownTypography.fontSize,
-        lineHeight: nativeMarkdownTypography.lineHeight,
+        fontSize,
+        lineHeight,
         headingFontSizes: nativeMarkdownTypography.headingFontSizes,
         fontFamily: regularFontFamily,
         headingFontFamily: boldFontFamily,
@@ -1672,7 +1699,7 @@ function useMarkdownStyles(userBubbleColor: string): MarkdownStyleSets {
         color: markdownBodyColor,
         strongColor: markdownStrongColor,
         mutedColor: markdownBodyColor,
-        linkColor: markdownLinkColor,
+        linkColor: duetLayout ? duetTokens.link : markdownLinkColor,
         inlineCodeColor: markdownInlineCodeText,
         codeColor: markdownCodeText,
         codeBackgroundColor: markdownCodeBg,
@@ -1681,8 +1708,8 @@ function useMarkdownStyles(userBubbleColor: string): MarkdownStyleSets {
         quoteMarkerColor: markdownBlockquoteBorder,
         dividerColor: markdownHrColor,
         contextChipBorderColor,
-        fontSize: nativeMarkdownTypography.fontSize,
-        lineHeight: nativeMarkdownTypography.lineHeight,
+        fontSize,
+        lineHeight,
         headingFontSizes: nativeMarkdownTypography.headingFontSizes,
         fontFamily: regularFontFamily,
         headingFontFamily: boldFontFamily,
@@ -1703,6 +1730,7 @@ function AgentMessageFoldHeader(props: {
   readonly expanded: boolean;
   readonly onToggle: () => void;
   readonly iconSubtleColor: ColorValue;
+  readonly duetLayout?: boolean;
 }) {
   const senderShell = useQuietThreadShell(
     props.senderThreadId ? scopeThreadRef(props.environmentId, props.senderThreadId) : null,
@@ -1730,16 +1758,27 @@ function AgentMessageFoldHeader(props: {
         name="bubble.left.and.bubble.right"
         size={14}
         weight="medium"
-        tintColorClassName="accent-user-bubble-foreground-muted"
+        tintColorClassName={
+          props.duetLayout ? "accent-primary-foreground" : "accent-user-bubble-foreground-muted"
+        }
         type="monochrome"
       />
       <Text
         numberOfLines={1}
-        className="max-w-[50%] shrink-0 font-t3-medium text-sm text-user-bubble-foreground-muted"
+        className={cn(
+          "max-w-[50%] shrink-0 font-t3-medium text-sm",
+          props.duetLayout ? "text-primary-foreground" : "text-user-bubble-foreground-muted",
+        )}
       >
         {label}
       </Text>
-      <Text numberOfLines={1} className="min-w-0 shrink text-sm text-user-bubble-foreground">
+      <Text
+        numberOfLines={1}
+        className={cn(
+          "min-w-0 shrink text-sm",
+          props.duetLayout ? "text-primary-foreground" : "text-user-bubble-foreground",
+        )}
+      >
         {props.summary}
       </Text>
       <ThreadDisclosureChevron
@@ -2039,6 +2078,14 @@ function RunFoldButton({
   );
 }
 
+function isAssistantBubble(entry: ThreadFeedRow | undefined): boolean {
+  return (
+    entry?.type === "message" &&
+    entry.message.role === "assistant" &&
+    entry.message.text.trim().length > 0
+  );
+}
+
 function renderFeedEntry(
   info: { item: ThreadFeedRow; index: number },
   props: Pick<
@@ -2086,7 +2133,12 @@ function renderFeedEntry(
     readonly reviewCommentColors: ReviewCommentColors;
     readonly reviewCommentBubbleWidth: number;
     readonly themeAppearance: "light" | "dark";
-    readonly duoColumns: boolean;
+    readonly userBubbleUsesPercentWidth: boolean;
+    readonly assistantBubbleColor: string;
+    readonly duetName: string | undefined;
+    readonly onOpenDuetDocument: (file: DuetConversationFile) => void;
+    readonly assistantJoinedAbove: boolean;
+    readonly assistantJoinedBelow: boolean;
     readonly duetLayout: boolean;
     readonly assistantBubbleMaxWidth: number;
     readonly userBubbleMaxWidth: number;
@@ -2107,7 +2159,7 @@ function renderFeedEntry(
         threadRef={scopeThreadRef(props.environmentId, props.threadId)}
         guestName={entry.guestName}
         message={entry.message}
-        bubbleMaxWidth={props.duoColumns ? "85%" : props.userBubbleMaxWidth}
+        bubbleMaxWidth={props.userBubbleUsesPercentWidth ? "85%" : props.userBubbleMaxWidth}
         renderAttachments={(attachments) => (
           <MessageAttachmentList
             attachments={attachments}
@@ -2286,9 +2338,42 @@ function renderFeedEntry(
     );
   }
 
+  if (props.duetLayout && entry.type === "activity-group" && entry.activities.length === 1) {
+    const activity = entry.activities[0]!;
+    const item = activity.projectedItem.item;
+    if (item.type === "notification") {
+      const line = (
+        <ThreadContextDivider
+          compact
+          label={item.summary}
+          icon={item.source.kind === "system" ? "arrow.clockwise" : "bell.badge"}
+          iconColor={iconSubtleColor}
+          failed={item.outcome === "failed"}
+        />
+      );
+      if (!item.detail) return line;
+      const expanded = props.expandedWorkRows[activity.id] === true;
+      return (
+        <>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={item.summary}
+            accessibilityState={{ expanded }}
+            onPress={() => props.onToggleWorkRow(activity.id, entry.id)}
+            className="min-h-11 justify-center active:opacity-70"
+          >
+            {line}
+          </Pressable>
+          {expanded ? props.renderReasoning(item.detail) : null}
+        </>
+      );
+    }
+  }
+
   if (entry.type === "activity-group" && isContextHandoffActivityGroup(entry)) {
     return (
       <ThreadHandoffRow
+        compact={props.duetLayout}
         environmentId={props.environmentId}
         projectedItem={entry.activities[0]!.projectedItem}
         iconColor={iconSubtleColor}
@@ -2419,7 +2504,7 @@ function renderFeedEntry(
           expanded={props.expandedWorkRows[rowId] ?? false}
           onToggle={() => props.onToggleWorkRow(rowId, entry.id)}
           bubbleColor={userBubbleColor}
-          bubbleMaxWidth={props.duoColumns ? "85%" : props.userBubbleMaxWidth}
+          bubbleMaxWidth={props.userBubbleUsesPercentWidth ? "85%" : props.userBubbleMaxWidth}
           contentMaxWidth={props.userBubbleMaxWidth - USER_BUBBLE_HORIZONTAL_PADDING * 2}
           iconSubtleColor={iconSubtleColor}
           markdownStyles={markdownStyles.user}
@@ -2488,7 +2573,14 @@ function renderFeedEntry(
       return (
         <Animated.View
           // A prompt sits close to its own response; the answer's margin separates turns.
-          className={cn("items-end", props.userMessageGrouping.groupedWithNext ? "mb-1" : "mb-2")}
+          className={cn(
+            "items-end",
+            props.userMessageGrouping.groupedWithNext
+              ? "mb-1"
+              : props.duetLayout
+                ? "mb-3.5"
+                : "mb-2",
+          )}
           {...(enterAnimated ? { entering: FadeInDown.duration(220) } : {})}
         >
           {presentation.attribution === "t3code" ? (
@@ -2502,7 +2594,7 @@ function renderFeedEntry(
           {mediaAttachments.length + pendingMedia.length > 0 ? (
             <View
               className={hasBubble ? "mb-2" : undefined}
-              style={{ width: props.duoColumns ? "85%" : props.userBubbleMaxWidth }}
+              style={{ width: props.userBubbleUsesPercentWidth ? "85%" : props.userBubbleMaxWidth }}
             >
               <UserMessageMedia
                 messageId={message.id}
@@ -2518,7 +2610,9 @@ function renderFeedEntry(
           {fileCards ? (
             <View
               className="items-end"
-              style={{ maxWidth: props.duoColumns ? "85%" : props.userBubbleMaxWidth }}
+              style={{
+                maxWidth: props.userBubbleUsesPercentWidth ? "85%" : props.userBubbleMaxWidth,
+              }}
             >
               {fileCards.map((file) => {
                 const pendingFile = pendingAttachments.find(
@@ -2539,6 +2633,7 @@ function renderFeedEntry(
                     onPressPreview={props.onPressPreview}
                     onPlaybackStart={props.onPlaybackStart}
                     standaloneFile
+                    duetLayout={props.duetLayout}
                   />
                 );
               })}
@@ -2549,7 +2644,7 @@ function renderFeedEntry(
               className={cn("min-w-0 rounded-[20px]", props.duetLayout && "rounded-[22px]")}
               style={{
                 backgroundColor: userBubbleColor,
-                maxWidth: props.duoColumns ? "85%" : props.userBubbleMaxWidth,
+                maxWidth: props.userBubbleUsesPercentWidth ? "85%" : props.userBubbleMaxWidth,
                 ...(props.duetLayout && presentation.attribution === null
                   ? {
                       borderBottomEndRadius: 8,
@@ -2563,13 +2658,18 @@ function renderFeedEntry(
                   : hasReviewCommentContext
                     ? { width: props.reviewCommentBubbleWidth }
                     : hasWideBlock || foldExpanded
-                      ? { width: props.duoColumns ? "85%" : props.userBubbleMaxWidth }
+                      ? {
+                          width: props.userBubbleUsesPercentWidth
+                            ? "85%"
+                            : props.userBubbleMaxWidth,
+                        }
                       : null),
               }}
             >
               {presentation.attribution === "guest" ? <GuestBubbleTint /> : null}
               {foldRowId !== null ? (
                 <AgentMessageFoldHeader
+                  duetLayout={props.duetLayout}
                   environmentId={senderRef?.environmentId ?? props.environmentId}
                   senderThreadId={senderRef?.threadId}
                   {...(message.linkedSender ? { senderTitle: message.linkedSender.title } : {})}
@@ -2585,7 +2685,13 @@ function renderFeedEntry(
                 />
               ) : null}
               {bubbleBodyVisible ? (
-                <View className={cn("gap-2 px-3.5 pb-2.5", foldRowId === null && "pt-2.5")}>
+                <View
+                  className={cn(
+                    "gap-2 pb-2.5",
+                    props.duetLayout ? "px-[15px]" : "px-3.5",
+                    foldRowId === null && "pt-2.5",
+                  )}
+                >
                   {pendingBubbleAttachments.map((attachment) =>
                     attachment.type === "image" && attachment.uploadedAttachmentId ? (
                       <MessageAttachmentImage
@@ -2765,7 +2871,11 @@ function renderFeedEntry(
       );
     }
 
-    if (renderedText.trim().length === 0 && attachments.length === 0) {
+    const content =
+      props.duetLayout && !message.streaming ? extractDuetConversationFiles(renderedText) : null;
+    const prose = content?.text ?? renderedText;
+    const files = content?.files ?? [];
+    if (prose.trim().length === 0 && attachments.length === 0 && files.length === 0) {
       return null;
     }
 
@@ -2774,7 +2884,9 @@ function renderFeedEntry(
       <Animated.View
         className={cn(
           props.duetLayout
-            ? "mb-2.5"
+            ? props.assistantJoinedBelow
+              ? "mb-1"
+              : "mb-3.5"
             : showAssistantMeta && !(message.runId && props.failedRunIds.has(message.runId))
               ? "mb-5 px-1"
               : "mb-1 px-1",
@@ -2782,15 +2894,15 @@ function renderFeedEntry(
         )}
         {...(enterAnimated ? { entering: FadeIn.duration(220) } : {})}
       >
-        {renderedText.trim().length > 0 ? (
+        {prose.trim().length > 0 ? (
           <View
-            className={
-              props.duetLayout ? "self-start rounded-[22px] bg-subtle px-3.5 py-2.5" : undefined
-            }
+            className={props.duetLayout ? "self-start rounded-[22px] px-[15px] py-2.5" : undefined}
             style={
               props.duetLayout
                 ? {
+                    backgroundColor: props.assistantBubbleColor,
                     borderBottomStartRadius: 8,
+                    borderTopStartRadius: props.assistantJoinedAbove ? 8 : 22,
                     maxWidth: props.assistantBubbleMaxWidth,
                     width: hasWideBlock ? props.assistantBubbleMaxWidth : undefined,
                   }
@@ -2805,7 +2917,7 @@ function renderFeedEntry(
               }
             >
               <AssistantMarkdownContent
-                markdown={renderedText}
+                markdown={prose}
                 environmentId={props.environmentId}
                 citationThreadId={props.threadId}
                 citationMessageId={message.id}
@@ -2820,7 +2932,28 @@ function renderFeedEntry(
             </MarkdownImageAvailableWidthContext>
           </View>
         ) : null}
+        {files.length > 0 ? (
+          <View className={cn("gap-1", prose.trim().length > 0 && "mt-3.5")}>
+            {files.map((file) => (
+              <DuetConversationFileCard
+                key={file.href}
+                name={file.name}
+                detail={
+                  file.document === null
+                    ? m(msg("Document · {extension}", { extension: file.extension.toUpperCase() }))
+                    : m(msg("{name}’s library · Markdown", { name: props.duetName ?? "" }))
+                }
+                onOpen={() =>
+                  file.document === null
+                    ? props.markdownLinkHandlers.onLinkPress(file.href, message.projectedItem)
+                    : props.onOpenDuetDocument(file)
+                }
+              />
+            ))}
+          </View>
+        ) : null}
         <MessageAttachmentList
+          duetLayout={props.duetLayout}
           attachments={attachments}
           environmentId={props.environmentId}
           onPressPreview={props.onPressPreview}
@@ -2862,6 +2995,7 @@ function renderFeedEntry(
 
   return (
     <ThreadWorkLog
+      duetLayout={props.duetLayout}
       activities={entry.activities}
       continuesWorkLog={entry.continuesWorkLog}
       environmentId={props.environmentId}
@@ -3241,7 +3375,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const copyFeedbackTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const headerMaterialVisibleRef = useRef(false);
   const { width: windowWidth, fontScale } = useWindowDimensions();
-  const { appearance, themeId } = useAppearancePreferences();
+  const { appearance } = useAppearancePreferences();
   const workRowSizing = deriveThreadWorkLogSizing({
     baseFontSize: appearance.baseFontSize,
     fontScale,
@@ -3334,7 +3468,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const contentWidth = Math.max(0, usableViewportWidth - contentHorizontalPadding * 2);
   const duetLayout = props.duet != null;
   const userBubbleMaxWidth = contentWidth * (duetLayout ? 0.8 : 0.85);
-  const assistantBubbleMaxWidth = contentWidth * 0.86;
+  const assistantBubbleMaxWidth = contentWidth * (duetLayout ? 0.88 : 0.86);
   const markdownContentWidth = Math.max(0, contentWidth - ASSISTANT_ROW_HORIZONTAL_PADDING * 2);
   const reviewCommentBubbleWidth = Math.min(Math.max(280, contentWidth * 0.85), contentWidth);
   const barInset = useBarInset();
@@ -3361,15 +3495,9 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     [androidButtonSize, androidIconSize],
   );
   const screenColor = theme["--color-screen"];
-  const duetSwatch =
-    props.duet && isDuetShellTheme(themeId)
-      ? DUET_PALETTE_SWATCH[captainPaletteFor(props.duet)]
-      : null;
-  const userBubbleColor = duetSwatch
-    ? themeAppearance === "dark"
-      ? flattenThemeColor(themeColorWithAlpha(duetSwatch.ink, 0.26), theme["--color-user-bubble"])
-      : duetSwatch.bubble
-    : theme["--color-user-bubble"];
+  const duetTokens = useDuetTokens();
+  const userBubbleColor = theme[duetLayout ? "--color-primary" : "--color-user-bubble"];
+  const userBubbleUsesPercentWidth = duoColumns && !duetLayout;
   const openSkillInstructions = (path: string) => {
     void Haptics.selectionAsync();
     navigation.navigate("ThreadFile", {
@@ -3733,7 +3861,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       }
     },
   };
-  const markdownStyles = useMarkdownStyles(userBubbleColor);
+  const markdownStyles = useMarkdownStyles(userBubbleColor, duetLayout);
   const onPressPreview = (source: FilePreviewSource) => {
     markdownLinkRequest.current?.abort();
     openPreview(markdownLinkScope, { file: source });
@@ -3972,7 +4100,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     setInteractionState((current) => ({ ...current, revealedMessageId: jumpToMessageId }));
   }
   const [appendPendingTurn] = useState(createPendingTurnAppender);
-  const presentedFeed = appendGuestPendingMessages(
+  const allPresentedRows = appendGuestPendingMessages(
     appendPendingTurn(
       useThreadFeedPresentation(props, expandedTurnIds, expandedWorkGroups, revealedMessageId),
       { zen: props.toolCallVisibility === "zen" },
@@ -3981,6 +4109,17 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     guestShare,
     m,
   );
+  const presentedFeed =
+    duetLayout && props.duetDockQuestion
+      ? allPresentedRows.filter(
+          (row) =>
+            row.type !== "activity-group" ||
+            !row.activities.every(
+              ({ projectedItem: { item } }) =>
+                item.type === "user_input_request" && item.requestId === props.duetDockQuestion,
+            ),
+        )
+      : allPresentedRows;
   const pendingFoldMessageId =
     presentedFeed.findLast((entry) => entry.type === "pending-fold")?.messageId ?? null;
   const jumpRunId =
@@ -4278,7 +4417,10 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       case "thinking":
         return WORK_GROUP_TOGGLE_HEIGHT;
       case "activity-group":
-        if (entry.activities[0]?.projectedItem.item.type === "subagent") {
+        if (
+          entry.activities[0]?.projectedItem.item.type === "subagent" ||
+          (duetLayout && entry.activities[0]?.projectedItem.item.type === "notification")
+        ) {
           return undefined;
         }
         if (isContextCompactionActivityGroup(entry) || isContextHandoffActivityGroup(entry)) {
@@ -4393,7 +4535,20 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             reviewCommentColors,
             reviewCommentBubbleWidth,
             themeAppearance,
-            duoColumns,
+            userBubbleUsesPercentWidth,
+            assistantBubbleColor: duetTokens.bubble,
+            duetName: props.duet?.name,
+            onOpenDuetDocument: (file) => {
+              if (!props.duet || file.document === null) return;
+              navigation.navigate("CaptainBrief", {
+                environmentId: String(props.environmentId),
+                captainId: String(props.duet.id),
+                page: "library",
+                document: file.document,
+              });
+            },
+            assistantJoinedAbove: isAssistantBubble(presentedFeed[info.index - 1]),
+            assistantJoinedBelow: isAssistantBubble(presentedFeed[info.index + 1]),
             duetLayout,
             assistantBubbleMaxWidth,
             userBubbleMaxWidth,
@@ -4552,6 +4707,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                 <>
                   {props.pendingHandoff ? (
                     <ThreadHandoffDivider
+                      compact={duetLayout}
                       environmentId={props.environmentId}
                       endpoints={props.pendingHandoff}
                       iconColor={iconSubtleColor}

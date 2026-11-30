@@ -198,7 +198,7 @@ import { ManagedRuntimeModeNotice } from "./ManagedRuntimeModeNotice";
 import { FreshSessionNotice } from "./FreshSessionNotice";
 import { ComposerFeedback } from "./ComposerFeedback";
 import { ComposerUsageLimits } from "./ComposerUsageLimits";
-import { PendingUserInputCard } from "./PendingUserInputCard";
+import { DuetPendingUserInputCard, PendingUserInputCard } from "./PendingUserInputCard";
 import { ProviderSubagentBar } from "./ProviderSubagentBar";
 import { ThreadCreationFailedCard } from "./ThreadCreationFailedCard";
 import {
@@ -1035,9 +1035,11 @@ function ThreadDetailBody(
     readonly collapsed: boolean;
   } | null>(null);
   const activeUserInputRequestId = props.activePendingUserInput?.requestId ?? null;
-  const questionInFlow = Platform.OS === "android" && activeUserInputRequestId !== null;
+  const duetQuestion = duet !== null && activeUserInputRequestId !== null;
+  const questionInFlow =
+    (Platform.OS === "android" || duetQuestion) && activeUserInputRequestId !== null;
   const composerSlotHidden =
-    activeUserInputRequestId !== null || props.creationState?.kind === "failed";
+    (!duetQuestion && activeUserInputRequestId !== null) || props.creationState?.kind === "failed";
   const pendingMessageEditBlocked =
     queuedRunEditBlockedReason(
       { openQuestionCount: activeUserInputRequestId === null ? 0 : 1 },
@@ -1151,12 +1153,13 @@ function ThreadDetailBody(
       topInset: promptTopInset,
       // An in-flow question shares the room above it with the floating control.
       composerOverlapHeight:
-        composerBottomInset +
+        (duetQuestion ? composerOverlapHeight + 28 : composerBottomInset) +
         (questionInFlow && showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : 0),
     }),
   );
   // A question pads itself clear of the bottom inset, below the card's own height limit.
-  const questionBottomInset = activeUserInputRequestId !== null ? composerBottomInset : 0;
+  const questionBottomInset =
+    activeUserInputRequestId !== null && !duetQuestion ? composerBottomInset : 0;
   const composerPanelsHeightStyle = useAnimatedStyle(() => ({
     maxHeight: pendingUserInputMaxHeight.value + questionBottomInset,
     flexGrow: 0,
@@ -1236,7 +1239,8 @@ function ThreadDetailBody(
     () => withTiming(floatingCoverageTarget, { duration: 180, reduceMotion: ReduceMotion.System }),
     [floatingCoverageTarget],
   );
-  const userInputCoverageApplies = Platform.OS === "ios" && activeUserInputRequestId !== null;
+  const userInputCoverageApplies =
+    Platform.OS === "ios" && !duetQuestion && activeUserInputRequestId !== null;
   const questionStatusSpace = useAnimatedStyle(() => ({ height: floatingControlCoverage.value }));
   const combinedContentInsetEndAdjustment = useSharedValue(estimatedOverlayHeight);
   useAnimatedReaction(
@@ -1609,6 +1613,7 @@ function ThreadDetailBody(
               <ColumnWidth width={columnWidth}>
                 <ThreadFeed
                   duet={duet}
+                  duetDockQuestion={activeUserInputRequestId}
                   toolCallVisibility={toolCallVisibility}
                   environmentId={props.environmentId}
                   threadId={props.selectedThread.id}
@@ -1915,10 +1920,12 @@ function ThreadDetailBody(
                     ) : null}
                     {props.activePendingApproval || props.activePendingUserInput ? (
                       <Animated.View
-                        className="shrink-0 gap-3 px-4 pb-3"
+                        className={
+                          duetQuestion ? "shrink-0 gap-2 px-3" : "shrink-0 gap-3 px-4 pb-3"
+                        }
                         style={
-                          activeUserInputRequestId !== null
-                            ? { paddingBottom: composerBottomInset }
+                          questionBottomInset > 0
+                            ? { paddingBottom: questionBottomInset }
                             : undefined
                         }
                         onLayout={
@@ -1944,7 +1951,28 @@ function ThreadDetailBody(
                             />
                           </Animated.ScrollView>
                         ) : null}
-                        {props.activePendingUserInput ? (
+                        {props.activePendingUserInput && duet !== null ? (
+                          <DuetPendingUserInputCard
+                            key={props.activePendingUserInput.requestId}
+                            captain={duet}
+                            environmentId={props.environmentId}
+                            threadId={props.selectedThread.id}
+                            workspaceRoot={props.threadCwd}
+                            canOperateThread={props.canOperateThread}
+                            pendingUserInput={props.activePendingUserInput}
+                            maxHeight={pendingUserInputMaxHeight}
+                            collapsed={userInputCollapsed}
+                            onToggleCollapsed={handleToggleUserInputCollapsed}
+                            onInputFocusChange={handleOwnedInputFocusChange}
+                            drafts={props.activePendingUserInputDrafts}
+                            answers={props.activePendingUserInputAnswers}
+                            respondingUserInputId={props.respondingUserInputId}
+                            onSelectOption={props.onSelectUserInputOption}
+                            onChangeCustomAnswer={props.onChangeUserInputCustomAnswer}
+                            onSubmit={props.onSubmitUserInput}
+                            onDismiss={props.onDismissUserInput}
+                          />
+                        ) : props.activePendingUserInput ? (
                           <PendingUserInputCard
                             environmentId={props.environmentId}
                             threadId={props.selectedThread.id}
@@ -2073,12 +2101,14 @@ function ThreadDetailBody(
                         projectCwd={props.threadCwd ?? props.projectWorkspaceRoot}
                         // Keep follow-ups in the draft until server creation succeeds, or rejection strands them in the outbox.
                         sendBlockedReason={
-                          props.draftMode
-                            ? props.draftMode.sendBlockedReason
-                            : props.creationState?.kind === "preparing" &&
-                                !props.creationState.serverOwned
-                              ? gt("Starting the task…")
-                              : null
+                          duetQuestion
+                            ? gt("Answer the current question to continue.")
+                            : props.draftMode
+                              ? props.draftMode.sendBlockedReason
+                              : props.creationState?.kind === "preparing" &&
+                                  !props.creationState.serverOwned
+                                ? gt("Starting the task…")
+                                : null
                         }
                         interactionLocked={props.draftMode?.interactionLocked}
                         draftKey={props.composerDraftKey ?? undefined}

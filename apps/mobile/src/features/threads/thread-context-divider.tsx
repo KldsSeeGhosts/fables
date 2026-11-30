@@ -14,20 +14,25 @@ export function ThreadContextDivider(props: {
   failed?: boolean;
   children?: ReactNode;
 }) {
-  const ruleClassName = cn("h-px min-w-4 flex-1 bg-separator", props.compact && "max-w-8");
+  const rule = props.compact ? null : <View className="h-px min-w-4 flex-1 bg-separator" />;
   return (
     <View
       className={cn(
-        "flex-row items-center gap-3 px-1 py-1",
-        props.compact ? "mb-2 justify-center" : "mb-3",
+        "flex-row items-center gap-3 px-1",
+        props.compact ? "justify-center pb-4 pt-1.5" : "mb-3 py-1",
       )}
     >
-      <View className={ruleClassName} />
+      {rule}
       <View className="shrink flex-row flex-wrap items-center justify-center gap-1.5">
         {/* One row, so a long label wraps beside its icon instead of under it. */}
         <View className="shrink flex-row items-center gap-1.5">
           {props.icon ? (
-            <SymbolView name={props.icon} size={12} tintColor={props.iconColor} type="monochrome" />
+            <SymbolView
+              name={props.icon}
+              size={props.compact ? 13 : 12}
+              tintColor={props.iconColor}
+              type="monochrome"
+            />
           ) : null}
           {props.active ? (
             <ShimmeringWorkContent
@@ -41,6 +46,7 @@ export function ThreadContextDivider(props: {
             />
           ) : (
             <Text
+              style={props.compact ? { fontSize: 13 } : undefined}
               className={
                 props.failed
                   ? "shrink font-t3-medium text-xs text-danger-foreground"
@@ -53,7 +59,7 @@ export function ThreadContextDivider(props: {
         </View>
         {props.children}
       </View>
-      <View className={ruleClassName} />
+      {rule}
     </View>
   );
 }

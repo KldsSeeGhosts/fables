@@ -1,9 +1,11 @@
+import type { ReactNode } from "react";
+import { useDuetTokens } from "../captains/useDuetTokens";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { AsyncResult } from "effect/reactivity";
 import * as Dialog from "../../components/ui/Dialog";
 import { TextInputWrapper } from "expo-paste-input";
-import { AppTextInput as TextInput } from "../../components/ui/AppText";
+import { AppText, AppTextInput as TextInput } from "../../components/ui/AppText";
 import { useNativePaste } from "../../lib/useNativePaste";
 import { convertPastedImagesToAttachments } from "../../lib/composerImages";
 import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS, type UserInputQuestion } from "@t3tools/contracts";
@@ -39,8 +41,11 @@ export function QuestionAttachments(props: {
   value: string;
   onChangeText: (value: string) => void;
   onInputFocusChange?: ((focused: boolean) => void) | undefined;
+  duetLayout?: boolean;
+  answerAction?: ReactNode;
 }) {
   const gt = useGT();
+  const tokens = useDuetTokens();
   const { selectedThread } = useThreadSelection();
   const navigation = useNavigation();
   const [previewFile, setPreviewFile] = useState<FilePreviewSource | null>(null);
@@ -160,7 +165,17 @@ export function QuestionAttachments(props: {
   };
   return (
     <View className="gap-2">
-      <View className="flex-row items-center gap-1">
+      {props.duetLayout ? (
+        <AppText style={{ fontSize: 13, color: tokens.cardMuted }}>{gt("Your answer")}</AppText>
+      ) : null}
+      <View
+        className={
+          props.duetLayout
+            ? "min-h-11 flex-row items-center gap-1 rounded-xl px-1"
+            : "flex-row items-center gap-1"
+        }
+        style={props.duetLayout ? { backgroundColor: tokens.card } : undefined}
+      >
         <TextInputWrapper onPaste={paste} style={{ flex: 1 }}>
           <TextInput
             ref={inputRef}
@@ -180,8 +195,14 @@ export function QuestionAttachments(props: {
               focusedRef.current = false;
               onInputFocusChange?.(false);
             }}
-            placeholder={gt("Or type a custom answer")}
-            className="min-h-[44px] rounded-xl border border-input-border bg-input px-3 py-2 font-sans text-sm text-foreground"
+            accessibilityLabel={props.duetLayout ? gt("Your answer") : undefined}
+            placeholder={props.duetLayout ? gt("Something else…") : gt("Or type a custom answer")}
+            className={
+              props.duetLayout
+                ? "min-h-11 rounded-xl border-0 bg-transparent px-2 py-2"
+                : "min-h-[44px] rounded-xl border border-input-border bg-input px-3 py-2 font-sans text-sm text-foreground"
+            }
+            style={props.duetLayout ? { fontSize: 15.5 } : undefined}
           />
         </TextInputWrapper>
         {canAttach ? (
@@ -192,6 +213,7 @@ export function QuestionAttachments(props: {
             onPickFiles={() => pick("files")}
           />
         ) : null}
+        {props.answerAction}
       </View>
       <ComposerAttachmentStrip
         environmentId={environmentId}

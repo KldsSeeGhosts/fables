@@ -472,6 +472,7 @@ export function collapsedWorkLogHeight(
 }
 
 interface ThreadWorkLogProps {
+  readonly duetLayout?: boolean;
   readonly continuesWorkLog?: boolean | undefined;
   readonly activities: ReadonlyArray<ThreadFeedActivity>;
   readonly anchorKey: string;

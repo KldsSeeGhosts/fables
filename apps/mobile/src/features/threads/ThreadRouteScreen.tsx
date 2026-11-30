@@ -130,8 +130,6 @@ import {
   threadRouteIsHydrating,
   threadRouteOpensDraft,
 } from "./thread-route-hydration";
-import { DUET_CONVERSATION_ORB_INSET, DuetConversationOrb } from "../captains/DuetConversationOrb";
-import { useDuetShell } from "../captains/useDuetShell";
 import { failedCreationRouteIsCurrent } from "./failed-creation-route-owner";
 import { ThreadHeader } from "./ThreadHeader";
 import { resumeThread } from "./resume-thread";
@@ -438,7 +436,6 @@ function ThreadRouteContent(
     selectedThreadDetailRef?.environmentId ?? null,
     selectedThreadDetailRef?.threadId ?? null,
   );
-  const showsDuetOrb = useDuetShell() && captain !== null && !props.inspectorPresentation;
   const captainEarlier = useCaptainEarlierConversations({
     threadRef: selectedThreadDetailRef,
     captain,
@@ -1255,7 +1252,6 @@ function ThreadRouteContent(
           dispatchingMessageId={composer.dispatchingQueuedMessageId}
           layoutVariant={layout.variant}
           scrollUnderHeader={usesNativeHeaderGlass}
-          topOverlayInset={showsDuetOrb ? DUET_CONVERSATION_ORB_INSET : 0}
           onOpenConnectionEditor={handleOpenConnectionEditor}
           onChangeDraftMessage={composer.onChangeDraftMessage}
           onPickDraftMedia={composer.onPickDraftMedia}
@@ -1277,12 +1273,6 @@ function ThreadRouteContent(
           onSubmitUserInput={requests.onSubmitUserInput}
           onDismissUserInput={requests.onDismissUserInput}
         />
-        {showsDuetOrb ? (
-          <DuetConversationOrb
-            environmentId={selectedThread.environmentId}
-            threadId={selectedThread.id}
-          />
-        ) : null}
       </>
     </>
   );

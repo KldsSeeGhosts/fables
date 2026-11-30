@@ -52,12 +52,10 @@ import Svg, {
   Stop,
 } from "react-native-svg";
 
-import { AppText as Text } from "../../components/ui/AppText";
 import { useAppActive, useReduceMotionEnabled } from "../../lib/appState";
 import { statusMotionEase, useStatusMotionAllowed } from "../../lib/status-motion";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { CREATURE_MOTION_MS, orbMoves, swayEasing } from "./duetOrbMotion";
-import type { DuetTokens } from "./duetTokens";
 import { useDuetTokens } from "./useDuetTokens";
 
 /** The creature's state, as desktop's creature shows it. */
@@ -1384,67 +1382,28 @@ function MovingCreature(props: { readonly captain: CreatureCaptain; readonly siz
   );
 }
 
-const FLOATING_ORB_SIZE = 44;
-const LIVE_PILL_HEIGHT = 28;
-const LIVE_PILL_OVERLAP = 10;
-/** The floating orb's height with its live pill, whether or not the pill shows. */
-export const DUET_FLOATING_ORB_HEIGHT = FLOATING_ORB_SIZE + LIVE_PILL_HEIGHT - LIVE_PILL_OVERLAP;
-
-/**
- * The floating creature over an open Duet conversation, with the live pill while the Duet works.
- * The one creature that loops, and only while this screen is focused, the app is active and Reduce
- * Motion is off; AGENTS.md forbids continuous animation anywhere else.
- */
-export function DuetFloatingOrb(props: {
+/** The working portrait loops only while its sheet is focused and motion is allowed. */
+export function DuetProfilePortrait(props: {
   readonly captain: CreatureCaptain;
   readonly state: DuetCreatureState;
-  readonly live: string | null;
 }) {
-  const tokens = useDuetTokens();
   const focused = useIsFocused();
   const appActive = useAppActive();
   const reduceMotion = useReduceMotionEnabled();
   const moving = orbMoves({ state: props.state, focused, appActive, reduceMotion });
   return (
-    <View pointerEvents="none" className="items-center">
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        {moving && props.state === "working" ? (
-          <MovingCreature captain={props.captain} size={FLOATING_ORB_SIZE} />
-        ) : (
-          <CreatureReaction
-            state={props.state}
-            visible={moving}
-            attention
-            glance={0}
-            size={FLOATING_ORB_SIZE}
-            completedRunId={undefined}
-          >
-            <StaticCreature captain={props.captain} size={FLOATING_ORB_SIZE} state={props.state} />
-          </CreatureReaction>
-        )}
-      </View>
-      {props.live ? <LivePill tokens={tokens} label={props.live} /> : null}
-    </View>
-  );
-}
-
-function LivePill(props: { readonly tokens: DuetTokens; readonly label: string }) {
-  const { tokens } = props;
-  return (
-    <View
-      className="justify-center rounded-full px-3"
-      style={{
-        height: LIVE_PILL_HEIGHT,
-        marginTop: -LIVE_PILL_OVERLAP,
-        borderWidth: 1,
-        borderColor: tokens.panelBorder,
-        backgroundColor: tokens.panel,
-        boxShadow: tokens.panelShadow,
-      }}
-    >
-      <Text style={{ color: tokens.foreground, fontSize: 13 }} numberOfLines={1}>
-        {props.label}
-      </Text>
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {moving && props.state === "working" ? (
+        <MovingCreature captain={props.captain} size={96} />
+      ) : (
+        <DuetCreature
+          captain={props.captain}
+          size={96}
+          state={props.state}
+          visible={moving}
+          attention
+        />
+      )}
     </View>
   );
 }

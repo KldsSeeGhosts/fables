@@ -44,6 +44,7 @@ import {
   composerAttachmentUploadsAtom,
 } from "../../state/composer-attachment-uploads";
 import Animated, { FadeIn, FadeOut, ReduceMotion } from "react-native-reanimated";
+import { useDuetTokens } from "../captains/useDuetTokens";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { themeColorWithAlpha } from "../../lib/mobileTheme";
 import { armAgentAwarenessLiveActivityForLocalWork } from "../agent-awareness/remoteRegistration";
@@ -225,6 +226,7 @@ const FOLLOW_UP_ACTION_SUBTITLE = {
 
 function SendActionButton(props: {
   readonly size?: "regular" | "large";
+  readonly duetDisabledFill?: string | undefined;
   readonly accessibilityLabel: string;
   readonly presentation: ComposerSendPresentation;
   readonly disabled: boolean;
@@ -237,6 +239,7 @@ function SendActionButton(props: {
     <ComposerActionButton
       accessibilityLabel={props.accessibilityLabel}
       size={props.size}
+      duetDisabledFill={props.duetDisabledFill}
       icon={presentation.icon}
       variant="primary"
       disabled={props.disabled}
@@ -276,7 +279,11 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const composerPanel = materialTheme["--color-composer-panel"];
   const navigation = useNavigation();
   const foregroundColor = useUniwindTheme()["--color-foreground"];
-  const bodyText = useComposerTextRole();
+  const textRole = useComposerTextRole();
+  const duetTokens = useDuetTokens();
+  const bodyText = props.duetLayout
+    ? { ...textRole, fontSize: (textRole.fontSize * 15) / 16 }
+    : textRole;
   const fallbackInputRef = useRef<ComposerEditorHandle>(null);
   const inputRef = props.editorRef ?? fallbackInputRef;
   const [isFocused, setIsFocused] = useState(false);
@@ -490,7 +497,10 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   );
   const isVoiceInputPresented = voicePresentation.statusKind === "active";
   const isExpanded = isFocused || settingsSheetPresentation.keepsComposerExpanded;
-  const { usesLargeControls, paddingVertical: surfacePaddingVertical } = useComposerChrome();
+  const chrome = useComposerChrome();
+  const usesLargeControls = chrome.usesLargeControls && !props.duetLayout;
+  const surfacePaddingVertical = props.duetLayout ? 3 : chrome.paddingVertical;
+  const duetDisabledFill = props.duetLayout ? duetTokens.card : undefined;
   const [compactRowWidth, setCompactRowWidth] = useState(0);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records when the visible composer has laid out and accepts text input
   useEffect(() => {
@@ -503,7 +513,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const compactEditor = useCompactComposerEditor(
     bodyText,
     draftMessage,
-    Platform.OS === "ios" && isFocused,
+    Platform.OS === "ios" && isFocused && !props.duetLayout,
   );
   const showsCompactDictation = isVoiceInputPresented;
   const isToolbarVisible = isVoiceInputPresented;
@@ -839,9 +849,17 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
 
         <ComposerSurface
           animateLayout={false}
-          flat={props.duetLayout ?? false}
+          duetMaterial={
+            props.duetLayout
+              ? {
+                  fill: duetTokens.composer,
+                  border: isFocused ? materialTheme["--color-focus"] : duetTokens.panelBorder,
+                  shadow: duetTokens.panelShadow,
+                }
+              : undefined
+          }
           style={{
-            borderRadius: props.duetLayout ? 22 : usesLargeControls ? 31 : 27,
+            borderRadius: props.duetLayout ? 26 : usesLargeControls ? 31 : 27,
             borderCurve: props.duetLayout ? "continuous" : "circular",
             overflow: "hidden",
             paddingVertical: surfacePaddingVertical,
@@ -883,6 +901,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                 size={usesLargeControls ? "large" : "regular"}
                 disabled={isSubmissionLocked}
                 supportsFiles={props.serverConfig !== null}
+                duetLayout={props.duetLayout}
                 onPickMedia={props.onPickDraftMedia}
                 onPickFiles={props.onPickDraftFiles}
                 onSideChat={
@@ -1093,6 +1112,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   {props.duetLayout ? null : modelControl}
                 </Animated.View>
                 <ComposerDictationStartAction
+                  duetLayout={props.duetLayout}
                   size={usesLargeControls ? "large" : "regular"}
                   state={voiceInput.state}
                   isAvailable={voiceInput.isAvailable}
@@ -1102,6 +1122,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                 />
                 {showStopAction ? (
                   <ComposerActionButton
+                    duetDisabledFill={duetDisabledFill}
                     size={usesLargeControls ? "large" : "regular"}
                     accessibilityLabel={gt("Stop agent")}
                     icon="stop.fill"
@@ -1111,6 +1132,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   />
                 ) : showResumeAction ? (
                   <ComposerActionButton
+                    duetDisabledFill={duetDisabledFill}
                     size={usesLargeControls ? "large" : "regular"}
                     accessibilityLabel={gt("Resume thread")}
                     icon="play"
@@ -1119,6 +1141,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   />
                 ) : (
                   <SendActionButton
+                    duetDisabledFill={duetDisabledFill}
                     size={usesLargeControls ? "large" : "regular"}
                     accessibilityLabel={sendBlockedReason ?? sendLabel}
                     presentation={sendPresentation}
@@ -1170,6 +1193,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   />
                   {showStopAction ? (
                     <ComposerActionButton
+                      duetDisabledFill={duetDisabledFill}
                       size={usesLargeControls ? "large" : "regular"}
                       accessibilityLabel={gt("Stop agent")}
                       icon="stop.fill"
@@ -1179,6 +1203,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     />
                   ) : showResumeAction && voicePresentation.showsSend ? (
                     <ComposerActionButton
+                      duetDisabledFill={duetDisabledFill}
                       size={usesLargeControls ? "large" : "regular"}
                       accessibilityLabel={gt("Resume thread")}
                       icon="play"
@@ -1187,6 +1212,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     />
                   ) : voicePresentation.showsSend ? (
                     <SendActionButton
+                      duetDisabledFill={duetDisabledFill}
                       size={usesLargeControls ? "large" : "regular"}
                       accessibilityLabel={sendBlockedReason ?? sendLabel}
                       presentation={sendPresentation}

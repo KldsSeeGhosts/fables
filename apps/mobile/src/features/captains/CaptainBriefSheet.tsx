@@ -1,70 +1,91 @@
+import { useAtomValue } from "@effect/atom-react";
 import { captainDocument } from "@t3tools/client-runtime/state/captains";
 import {
   captainDigestMarkdownExcerpt,
   captainDigestNewSection,
 } from "@t3tools/client-runtime/state/captain-digest";
-import { AuthOrchestrationReadScope, CaptainId, EnvironmentId } from "@t3tools/contracts";
-import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import { T, useGT } from "gt-react-native";
-import type { ReactNode } from "react";
-import { ScrollView, View } from "react-native";
+import {
+  AuthOrchestrationReadScope,
+  CaptainId,
+  EnvironmentId,
+  type CaptainDocumentName,
+} from "@t3tools/contracts";
+import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import { useGT } from "gt-react-native";
+import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
-import { ScreenContent } from "../../components/ui/ScreenContent";
-import { SheetHeader } from "../../components/ui/SheetHeader";
+import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
 import { useEnvironments } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope, useEnvironmentScopeDenied } from "../../state/session";
 import { useMarkdownPreviewStyles } from "../files/FileMarkdownPreview";
-import { CaptainOrb } from "./CaptainOrb";
 import { DuetBriefAutomations } from "./DuetBriefAutomations";
-import { DuetBriefBody } from "./DuetBriefBody";
-import { useDuetShell } from "./useDuetShell";
+import {
+  DuetBriefBody,
+  DuetProfileComputer,
+  DuetProfileEditor,
+  DuetProfileLibrary,
+} from "./DuetBriefBody";
+import { duetProfileWorkspaceMenuAtom, DuetProfileRoundButton } from "./DuetProfileChrome";
+import { useCaptainEnvironments } from "./useCaptainsDirectory";
+import { useDuetTokens } from "./useDuetTokens";
+
+export type CaptainProfilePage = "scheduled" | "library" | "computer" | "edit";
 
 export type CaptainBriefParams = {
   readonly environmentId: string;
   readonly captainId: string;
+  readonly conversationThreadId?: string;
+  readonly page?: CaptainProfilePage;
+  readonly document?: CaptainDocumentName;
 };
-
-function BriefSection(props: { readonly title: string; readonly children: ReactNode }) {
-  return (
-    <View className="gap-2 border-t border-border-subtle px-4 py-4">
-      <Text className="font-t3-medium text-xs text-foreground-muted">{props.title}</Text>
-      {props.children}
-    </View>
-  );
-}
 
 export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParams>) {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const gt = useGT();
-  const isDuet = useDuetShell();
-  const markdownStyle = useMarkdownPreviewStyles().nativeTextStyle;
+  const tokens = useDuetTokens();
+  const page = route.params.page;
+  const menu = useAtomValue(
+    duetProfileWorkspaceMenuAtom(
+      `${route.params.environmentId}:${route.params.conversationThreadId ?? ""}`,
+    ),
+  );
+  const document = route.params.document;
   const environmentId = EnvironmentId.make(route.params.environmentId);
   const captainId = CaptainId.make(route.params.captainId);
-  const hostAvailable =
-    useEnvironments().environments.find(
-      (environment) => environment.environmentId === environmentId,
-    )?.connection.phase === "connected";
+  const host = useEnvironments().environments.find(
+    (environment) => environment.environmentId === environmentId,
+  );
+  const hostAvailable = host?.connection.phase === "connected";
   const canRead = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
   const readDenied = useEnvironmentScopeDenied(environmentId, AuthOrchestrationReadScope);
+  const canUpdate = useAtomValue(serverEnvironment.updateCaptain.permissionAtom(environmentId));
+  const directory = useCaptainEnvironments(environmentId);
   const live = useEnvironmentQuery(
     canRead ? serverEnvironment.captainsLive({ environmentId, input: { captainId } }) : null,
   );
-  const captain = live.data?.captains.find((candidate) => candidate.id === captainId);
-  const notes = captainDocument(live.data, captainId, "NOTES.md")?.content.trim() ?? "";
-  const profileInstructions = captain?.instructions.trim() ?? "";
-  const agentInstructions =
-    captainDocument(live.data, captainId, "AGENTS.md")?.content.trim() ?? "";
-  const instructions = [profileInstructions, agentInstructions].filter(Boolean).join("\n\n");
-  const digest = captainDocument(live.data, captainId, "DIGEST.md")?.content ?? "";
-  // Only a digest with no `## New` section falls back to its excerpt; an empty one is empty.
-  const digestNew =
-    captainDigestNewSection(digest) ?? captainDigestMarkdownExcerpt(digest).markdown;
+  const captain = (live.data?.captains ?? directory[0]?.captains)?.find(
+    (candidate) => candidate.id === captainId,
+  );
+  const editable =
+    captain !== undefined && captain.archivedAt === null && hostAvailable && canUpdate;
+  const push = (next: CaptainProfilePage) =>
+    navigation.dispatch(StackActions.push("CaptainBrief", { ...route.params, page: next }));
+  const title =
+    page === "scheduled"
+      ? gt("Scheduled tasks")
+      : page === "library"
+        ? gt("Library", { $context: "Duet profile tab" })
+        : page === "computer"
+          ? gt("Computer", { $context: "Duet profile tab" })
+          : page === "edit"
+            ? gt("Edit profile")
+            : gt("Profile", { $context: "noun, a Duet's profile" });
   const unavailable = readDenied
     ? gt("You cannot read Duets in this environment.")
     : !hostAvailable
@@ -74,130 +95,122 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
         : live.data !== null && captain === undefined
           ? gt("This Duet no longer exists.")
           : null;
-  const memories = (live.data?.memories ?? []).filter(
-    (memory) => memory.captainId === captainId && memory.essential,
-  );
-  const markdown = (text: string) => (
-    <SelectableMarkdownText markdown={text} textStyle={markdownStyle} />
-  );
   return (
-    <View collapsable={false} className="flex-1 bg-sheet">
-      <SheetHeader
-        title={
-          isDuet
-            ? gt("Profile", { $context: "noun, a Duet's profile" })
-            : (captain?.name ?? gt("Brief", { $context: "noun, what a Duet knows" }))
-        }
-        subtitle={
-          captain && !isDuet ? gt("Brief", { $context: "noun, what a Duet knows" }) : undefined
-        }
-        onClose={() => navigation.goBack()}
-      />
-      <ScreenContent>
-        <ScrollView
-          nestedScrollEnabled
-          className="flex-1"
-          contentInsetAdjustmentBehavior="automatic"
-          contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
-        >
-          {captain !== undefined && !hostAvailable ? (
-            <Text className="px-4 pb-2 text-sm text-foreground-muted">
-              {gt("This host is unavailable. The profile shows the last known information.")}
+    <View collapsable={false} className="flex-1" style={{ backgroundColor: tokens.background }}>
+      <View className="min-h-[60px] flex-row items-center gap-3 px-3 pt-2">
+        <DuetProfileRoundButton
+          icon={page === undefined ? "xmark" : "chevron.left"}
+          label={page === undefined ? gt("Close") : gt("Back")}
+          onPress={() => navigation.goBack()}
+        />
+        <View className="min-w-0 flex-1">
+          {page === undefined ? null : (
+            <Text accessibilityRole="header" className="font-t3-semibold text-base">
+              {title}
             </Text>
-          ) : null}
-          {captain === undefined ? (
-            <Text className="px-5 py-8 text-center text-sm text-foreground-muted">
-              {unavailable ?? gt("Loading the brief…")}
-            </Text>
-          ) : isDuet ? (
-            <DuetBriefBody
-              environmentId={environmentId}
-              captain={captain}
-              hostAvailable={hostAvailable}
-              instructions={instructions === "" ? null : markdown(instructions)}
-              digest={digestNew === "" ? null : markdown(digestNew)}
-              notes={notes === "" ? null : markdown(notes)}
-              memories={memories}
-            />
-          ) : (
-            <>
-              <View className="flex-row items-center gap-3 px-4 pb-4 pt-2">
-                <CaptainOrb captain={captain} size={44} />
-                <View className="min-w-0 flex-1">
-                  <Text className="font-t3-medium text-lg text-foreground" numberOfLines={1}>
-                    {captain.name}
-                  </Text>
-                  {captain.role.trim() ? (
-                    <Text className="text-sm text-foreground-muted" numberOfLines={2}>
-                      {captain.role}
-                    </Text>
-                  ) : null}
-                </View>
-              </View>
-              <BriefSection title={gt("Instructions", { $context: "Duet document" })}>
-                {instructions === "" ? (
-                  <Text className="text-sm text-foreground-muted">
-                    {gt("No instructions yet.")}
-                  </Text>
-                ) : (
-                  markdown(instructions)
-                )}
-              </BriefSection>
-              <BriefSection title={gt("New in the digest")}>
-                {digestNew === "" ? (
-                  <Text className="text-sm text-foreground-muted">{gt("Nothing new yet.")}</Text>
-                ) : (
-                  markdown(digestNew)
-                )}
-              </BriefSection>
-              <BriefSection title={gt("Notes")}>
-                {notes === "" ? (
-                  <Text className="text-sm text-foreground-muted">{gt("No notes yet.")}</Text>
-                ) : (
-                  markdown(notes)
-                )}
-              </BriefSection>
-              <BriefSection title={gt("Always remembers")}>
-                {memories.length === 0 ? (
-                  <Text className="text-sm text-foreground-muted">
-                    {gt("No essential memories yet.")}
-                  </Text>
-                ) : (
-                  memories.map((memory) => (
-                    <Text key={memory.id} className="text-sm text-foreground">
-                      {`• ${memory.text}`}
-                    </Text>
-                  ))
-                )}
-              </BriefSection>
-              <BriefSection title={gt("Scheduled tasks")}>
-                <DuetBriefAutomations
-                  environmentId={environmentId}
-                  captain={captain}
-                  hostAvailable={hostAvailable}
-                />
-              </BriefSection>
-            </>
           )}
-          {captain?.kind === "chorus" && captain.archivedAt === null ? (
-            <BriefSection title={gt("Linked machines")}>
-              <Text className="text-xs text-foreground-muted">
-                <T>
-                  Chorus recaps can be incomplete when a linked machine is offline or running an
-                  older version.
-                </T>
-              </Text>
-              <Text className="text-xs text-foreground-muted">
-                <T>
-                  Routing to a Duet on another machine requires a full-access link. A confirmed
-                  route can show an unknown status while that machine is offline. Routed results
-                  appear the next time you message Chorus.
-                </T>
-              </Text>
-            </BriefSection>
-          ) : null}
-        </ScrollView>
-      </ScreenContent>
+        </View>
+        {editable && page === undefined ? (
+          <DuetProfileRoundButton
+            icon="slider.horizontal.3"
+            label={gt("Customize")}
+            onPress={() => push("edit")}
+          />
+        ) : null}
+      </View>
+      <ScreenScrollView
+        className="flex-1"
+        automaticallyAdjustKeyboardInsets={page === "edit"}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{
+          paddingHorizontal: 16,
+          paddingBottom: Math.max(insets.bottom, 20) + 8,
+        }}
+      >
+        {captain === undefined ? (
+          <Text className="py-8 text-center text-sm text-foreground-muted">
+            {unavailable ?? gt("Loading the brief…")}
+          </Text>
+        ) : page === "scheduled" ? (
+          <DuetBriefAutomations
+            environmentId={environmentId}
+            captain={captain}
+            hostAvailable={hostAvailable}
+          />
+        ) : page === "library" ? (
+          <ProfileLibraryDocuments
+            environmentId={environmentId}
+            captainId={captainId}
+            live={live.data}
+            name={captain.name}
+            captain={captain}
+            document={document}
+          />
+        ) : page === "computer" ? (
+          <DuetProfileComputer
+            environmentId={environmentId}
+            captain={captain}
+            machine={host?.label}
+            hostAvailable={hostAvailable}
+            menu={menu}
+          />
+        ) : page === "edit" ? (
+          <DuetProfileEditor environmentId={environmentId} captain={captain} editable={editable} />
+        ) : (
+          <DuetBriefBody
+            environmentId={environmentId}
+            captain={captain}
+            machine={host?.label}
+            hostAvailable={hostAvailable}
+            editable={editable}
+            documentCount={
+              live.data?.documents.filter(
+                (document) => document.captainId === captainId && document.content.trim() !== "",
+              ).length ?? null
+            }
+            onOpenPage={push}
+          />
+        )}
+      </ScreenScrollView>
     </View>
+  );
+}
+
+function ProfileLibraryDocuments(props: {
+  readonly environmentId: EnvironmentId;
+  readonly captainId: CaptainId;
+  readonly live: Parameters<typeof captainDocument>[0];
+  readonly name: string;
+  readonly captain: Parameters<typeof DuetProfileLibrary>[0]["captain"];
+  readonly document: CaptainDocumentName | undefined;
+}) {
+  const markdownStyle = useMarkdownPreviewStyles().nativeTextStyle;
+  const { live, captainId } = props;
+  const captain = live?.captains.find((candidate) => candidate.id === captainId);
+  const content = (name: Parameters<typeof captainDocument>[2]) =>
+    captainDocument(live, captainId, name)?.content.trim() ?? "";
+  const notes = content("NOTES.md");
+  const instructions = [captain?.instructions.trim(), content("AGENTS.md")]
+    .filter(Boolean)
+    .join("\n\n");
+  const digest = content("DIGEST.md");
+  const digestNew =
+    captainDigestNewSection(digest) ?? captainDigestMarkdownExcerpt(digest).markdown;
+  const markdown = (text: string) =>
+    text === "" ? null : <SelectableMarkdownText markdown={text} textStyle={markdownStyle} />;
+  return (
+    <DuetProfileLibrary
+      name={props.name}
+      captain={props.captain}
+      document={props.document}
+      environmentId={props.environmentId}
+      instructions={markdown(instructions)}
+      digest={markdown(digestNew)}
+      crew={markdown(content("CREW.md"))}
+      notes={markdown(notes)}
+      memories={(live?.memories ?? []).filter(
+        (memory) => memory.captainId === captainId && memory.essential,
+      )}
+    />
   );
 }

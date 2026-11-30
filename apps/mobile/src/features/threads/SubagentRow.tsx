@@ -1,3 +1,10 @@
+import {
+  captainLocalTaskStatus,
+  captainSubagentTaskStatus,
+  type CaptainTaskStatus,
+} from "@t3tools/client-runtime/state/captain-tasks";
+import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
+import { formatModelSlugName } from "@t3tools/shared/model";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   normalizeProviderAccentColor,
@@ -10,16 +17,22 @@ import {
 } from "@t3tools/client-runtime/state/subagent-display";
 import { formatSubagentEffort } from "@t3tools/client-runtime/state/thread-execution";
 import type { EnvironmentId, OrchestrationV2Subagent } from "@t3tools/contracts";
-import { msg, T, useMessages, Var } from "gt-react-native";
+import { msg, T, useGT, useMessages, Var } from "gt-react-native";
 import type { ReactNode } from "react";
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { ProviderIcon, ProviderInstanceIcon } from "../../components/ProviderIcon";
 import { cn } from "../../lib/cn";
-import { useEnvironmentServerConfig, useProject, useThreadShell } from "../../state/entities";
+import {
+  useEnvironmentServerConfig,
+  useProject,
+  useQuietThreadShell,
+  useThreadShell,
+} from "../../state/entities";
 import { SUBAGENT_TONE_TEXT_CLASS, SubagentStatusDot } from "./SubagentStatusDot";
+import { useDuetTokens } from "../captains/useDuetTokens";
 import { resolveSubagentRowPresentation } from "./threadAgentsPresentation";
 
 type SubagentRowSubagent = Pick<
@@ -42,6 +55,9 @@ export function SubagentRow(props: {
   readonly environmentId: EnvironmentId;
   readonly subagent: SubagentRowSubagent;
   readonly elapsed: ReactNode;
+  readonly duetLayout?: boolean;
+  readonly offline?: boolean | undefined;
+  readonly onOpen?: (() => void) | undefined;
   /** The task runs in a linked environment this app is connected to. */
   readonly canOpenRemote?: boolean;
 }) {
@@ -51,6 +67,9 @@ export function SubagentRow(props: {
     props.canOpenRemote,
     messages,
   );
+  if (props.duetLayout) {
+    return <DuetSoloRow {...props} title={presentation.title} />;
+  }
   const detail = subagentCardDetail(presentation.detail);
   return (
     <View className="flex-row gap-3">
@@ -107,6 +126,168 @@ export function SubagentRow(props: {
           </Text>
         ) : null}
       </View>
+    </View>
+  );
+}
+
+export function DuetSoloStatus(props: { readonly status: CaptainTaskStatus | "offline" }) {
+  const tokens = useDuetTokens();
+  const { label, dot, text } = useDuetSoloStatus(props.status);
+  return (
+    <View className="shrink-0 flex-row items-center gap-1.5">
+      {props.status === "offline" ? (
+        <SymbolView
+          accessibilityElementsHidden
+          name="wifi.slash"
+          size={12}
+          tintColor={tokens.icon}
+        />
+      ) : (
+        <View className="size-1.5 rounded-full" style={{ backgroundColor: dot }} />
+      )}
+      <Text style={{ fontSize: 12.5, color: text }}>{label}</Text>
+    </View>
+  );
+}
+
+function useDuetSoloStatus(status: CaptainTaskStatus | "offline") {
+  const gt = useGT();
+  const tokens = useDuetTokens();
+  switch (status) {
+    case "working":
+      return {
+        label: gt("Working", { $context: "Solo row status" }),
+        dot: tokens.working,
+        text: tokens.workingText,
+      };
+    case "needs-input":
+      return {
+        label: gt("Needs you", { $context: "Solo row status" }),
+        dot: tokens.needsInput,
+        text: tokens.needsInputText,
+      };
+    case "ready":
+    case "done":
+      return {
+        label: gt("Done", { $context: "Solo row status" }),
+        dot: tokens.ready,
+        text: tokens.ready,
+      };
+    case "failed":
+      return {
+        label: gt("Failed", { $context: "Solo row status" }),
+        dot: tokens.failed,
+        text: tokens.failed,
+      };
+    case "offline":
+      return {
+        label: gt("Offline", { $context: "Solo row status" }),
+        dot: tokens.icon,
+        text: tokens.cardMuted,
+      };
+    case "stopped":
+      return {
+        label: gt("Stopped", { $context: "Solo row status" }),
+        dot: tokens.icon,
+        text: tokens.cardMuted,
+      };
+    case "scheduled":
+    case "unknown":
+      return {
+        label: gt("Pending", { $context: "Solo row status" }),
+        dot: tokens.icon,
+        text: tokens.cardMuted,
+      };
+  }
+}
+
+function DuetSoloRow(props: {
+  readonly title: string;
+  readonly environmentId: EnvironmentId;
+  readonly subagent: SubagentRowSubagent;
+  readonly offline?: boolean | undefined;
+  readonly onOpen?: (() => void) | undefined;
+}) {
+  const gt = useGT();
+  const tokens = useDuetTokens();
+  const { environmentId, subagent } = props;
+  const remote = subagent.remoteChild;
+  const config = useEnvironmentServerConfig(remote?.environmentId ?? environmentId);
+  const provider = config?.providers.find(
+    (candidate) => candidate.instanceId === subagent.providerInstanceId,
+  );
+  const driver = provider?.driver ?? (remote === undefined ? subagent.driver : undefined);
+  const model = provider?.models.find((candidate) => candidate.slug === subagent.model);
+  const modelLabel = model
+    ? (resolveModelShortName(model, driver) ?? model.name)
+    : subagent.model
+      ? formatModelSlugName(subagent.model)
+      : null;
+  const child = useQuietThreadShell(
+    subagent.childThreadId === null ? null : scopeThreadRef(environmentId, subagent.childThreadId),
+  );
+  const status = props.offline
+    ? "offline"
+    : child
+      ? captainLocalTaskStatus(child, subagent)
+      : captainSubagentTaskStatus(subagent);
+  const statusLabel = useDuetSoloStatus(status).label;
+  const title =
+    remote === undefined
+      ? props.title
+      : gt("{title} on {machine}", {
+          title: props.title,
+          machine: remote.label,
+        });
+  const content = (
+    <>
+      <View
+        className="size-7 shrink-0 items-center justify-center rounded-lg border"
+        style={{ backgroundColor: tokens.background, borderColor: tokens.hairline }}
+      >
+        {driver === undefined ? (
+          <SymbolView name="robot" size={16} tintColor={tokens.icon} />
+        ) : (
+          <ProviderIcon provider={driver} iconUrl={provider?.iconUrl} size={16} />
+        )}
+      </View>
+      <Text className="min-w-0 flex-1 font-t3-medium" numberOfLines={1} style={{ fontSize: 15.5 }}>
+        {title}
+      </Text>
+      {modelLabel !== null ? (
+        <Text
+          className="max-w-[82px] shrink"
+          numberOfLines={1}
+          style={{ fontSize: 12, color: tokens.cardMuted }}
+        >
+          {modelLabel}
+        </Text>
+      ) : null}
+      <DuetSoloStatus status={status} />
+      {props.onOpen ? <SymbolView name="chevron.right" size={15} tintColor={tokens.icon} /> : null}
+    </>
+  );
+  const rowClass = "min-h-12 w-full flex-row items-center gap-2.5 rounded-[14px] pl-2 pr-3";
+  const style = {
+    backgroundColor: tokens.card,
+    ...(status === "needs-input" ? { borderWidth: 1, borderColor: tokens.needsInputRing } : {}),
+  };
+  return props.onOpen ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={gt("{title}, {status}. Open Solo", { title, status: statusLabel })}
+      onPress={props.onOpen}
+      className={rowClass}
+      style={({ pressed }) => ({
+        ...style,
+        backgroundColor: pressed ? tokens.cardHover : tokens.card,
+      })}
+    >
+      {content}
+    </Pressable>
+  ) : (
+    <View className={rowClass} style={style}>
+      {content}
     </View>
   );
 }
