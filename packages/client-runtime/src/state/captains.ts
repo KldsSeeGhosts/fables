@@ -288,6 +288,36 @@ export function withCaptainAssignmentInboxItems(
   );
 }
 
+/** Recorded results that wait on the user's review, newest first. Requested changes are open work. */
+export function captainResultsAwaitingReview(
+  index: CaptainAssignmentIndex | null,
+): CaptainAssignmentCard[] {
+  if (index === null) return [];
+  const cards: CaptainAssignmentCard[] = [];
+  for (const captains of index.byEnvironment.values()) {
+    for (const bucket of captains.values()) {
+      for (const card of bucket) {
+        if (captainAssignmentState(card) === "result_produced") cards.push(card);
+      }
+    }
+  }
+  return cards.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+/**
+ * Machines that can serve Duets right now, apart from what their Duets are doing. A machine
+ * that is connecting or offline is unavailable; it never reads as idle.
+ */
+export function fleetAvailability(connections: ReadonlyArray<{ readonly phase: string }>): {
+  readonly online: number;
+  readonly total: number;
+} {
+  return {
+    online: connections.filter(({ phase }) => phase === "connected").length,
+    total: connections.length,
+  };
+}
+
 /** A review or integration lost a race with another client; the caller should read it again. */
 export function isStaleAssignmentRevision(error: unknown): boolean {
   if (typeof error !== "object" || error === null) return false;

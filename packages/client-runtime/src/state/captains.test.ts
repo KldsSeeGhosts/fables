@@ -25,6 +25,8 @@ import {
   captainAssignmentState,
   captainAssignmentStateLabel,
   captainOverviewAssignments,
+  captainResultsAwaitingReview,
+  fleetAvailability,
   captainAssignmentTaskStatus,
   indexCaptainAssignments,
   isStaleAssignmentRevision,
@@ -166,6 +168,48 @@ it("splits the overview by assignment state and falls back for servers without t
   expect(stale?.finished).toEqual([]);
   expect(stale?.inFlight.map(captainAssignmentState)).toEqual(["unknown"]);
   expect(captainOverviewAssignments(null, home, duet, 3)).toBeNull();
+});
+
+it("counts results awaiting review across 25 Duets and 100 tasks from one index pass", () => {
+  const home = EnvironmentId.make("owner");
+  const settlements = ["result_produced", "reviewed", "none", "integrated"] as const;
+  const assignments = Array.from({ length: 100 }, (_, index) => ({
+    id: `task:${index}`,
+    captainId: CaptainId.make(`duet-${index % 25}`),
+    ownerEnvironmentId: home,
+    sourceThreadId: ThreadId.make(`captain:duet-${index % 25}:1`),
+    receiptKey: null,
+    destinationProjection: false,
+    environmentId: home,
+    threadId: ThreadId.make(`worker-${index}`),
+    runId: RunId.make(`run-${index}`),
+    title: `Task ${index}`,
+    delivery: "destination_accepted" as const,
+    execution: "completed" as const,
+    settlement: settlements[index % 4]!,
+    statusAvailable: true,
+    pendingRequest: null,
+    updatedAt: `2026-10-01T08:${String(index % 60).padStart(2, "0")}:00.000Z`,
+    ...(index === 4 ? { changesRequested: true as const } : {}),
+  })) satisfies CaptainAssignmentSummary[];
+  const index = selectCaptainAssignments([
+    { environmentId: home, page: { assignments, nextCursor: null }, connected: true },
+  ]);
+  const reviews = captainResultsAwaitingReview(index);
+  // 25 recorded results, less the one with requested changes, which stays open work.
+  expect(reviews).toHaveLength(24);
+  expect(reviews.every((card) => captainAssignmentState(card) === "result_produced")).toBe(true);
+  expect(reviews.map(({ updatedAt }) => updatedAt)).toEqual(
+    reviews.map(({ updatedAt }) => updatedAt).toSorted((a, b) => b.localeCompare(a)),
+  );
+  expect(captainResultsAwaitingReview(null)).toEqual([]);
+});
+
+it("reports fleet availability apart from activity, so an offline machine is never idle", () => {
+  expect(
+    fleetAvailability([{ phase: "connected" }, { phase: "connecting" }, { phase: "disconnected" }]),
+  ).toEqual({ online: 1, total: 3 });
+  expect(fleetAvailability([])).toEqual({ online: 0, total: 0 });
 });
 
 it("joins the worker's exact request to the original receipt once across pages and environments", () => {
