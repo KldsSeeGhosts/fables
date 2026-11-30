@@ -4,7 +4,9 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 import {
+  ORCHESTRATION_V2_WS_METHODS,
   WS_METHODS,
+  type OrchestrationV2Command,
   type EnvironmentId,
   type OrchestrationV2ShellSnapshot,
   type OrchestrationV2ThreadShell,
@@ -20,6 +22,7 @@ import {
   createAtomCommandScheduler,
   createEnvironmentCommand,
   createEnvironmentRpcCommand,
+  createRuntimeCommand,
   environmentConnectionAtom,
 } from "./runtime.ts";
 import { waitForTitleRegenerationOutcome } from "./threadTitleRegeneration.ts";
@@ -44,8 +47,8 @@ import {
   retryWorkspacePreparation,
   linkThreadPullRequest,
   linkThreadIssue,
-  respondToThreadApproval,
-  respondToThreadUserInput,
+  threadApprovalResponse,
+  threadUserInputResponse,
   dismissThreadUserInput,
   revertThreadCheckpoint,
   setThreadInteractionMode,
@@ -134,6 +137,34 @@ export function createThreadEnvironmentAtoms<R, E>(
     key: ({ environmentId, input }: { environmentId: string; input: { threadId: string } }) =>
       JSON.stringify([environmentId, input.threadId]),
   };
+  const requestResponse = createEnvironmentRpcCommand(runtime, {
+    label: "environment-data:orchestration:runtime-request-response",
+    tag: ORCHESTRATION_V2_WS_METHODS.dispatchCommand,
+  });
+  const respondToRequest = <Input extends { readonly threadId: ThreadId }>(
+    label: string,
+    build: (
+      input: Input,
+    ) => Effect.Effect<
+      Extract<OrchestrationV2Command, { readonly type: "runtime-request.respond" }>,
+      never,
+      SecureRandom.SecureRandom
+    >,
+  ) =>
+    createRuntimeCommand(runtime, {
+      label,
+      scheduler,
+      concurrency,
+      execute: (
+        target: { readonly environmentId: EnvironmentId; readonly input: Input },
+        registry,
+      ) =>
+        build(target.input).pipe(
+          Effect.flatMap((input) =>
+            requestResponse.run(registry, { environmentId: target.environmentId, input }),
+          ),
+        ),
+    });
   const loadEarlierHistory = Effect.fn("ThreadCommands.loadEarlierHistory")(function* (
     input: LoadEarlierThreadHistoryInput,
   ) {
@@ -417,18 +448,15 @@ export function createThreadEnvironmentAtoms<R, E>(
       scheduler,
       concurrency,
     }),
-    respondToApproval: createEnvironmentCommand(runtime, {
-      label: "environment-data:commands:thread:respond-to-approval",
-      execute: respondToThreadApproval,
-      scheduler,
-      concurrency,
-    }),
-    respondToUserInput: createEnvironmentCommand(runtime, {
-      label: "environment-data:commands:thread:respond-to-user-input",
-      execute: respondToThreadUserInput,
-      scheduler,
-      concurrency,
-    }),
+    respondToApproval: respondToRequest(
+      "environment-data:commands:thread:respond-to-approval",
+      threadApprovalResponse,
+    ),
+    respondToUserInput: respondToRequest(
+      "environment-data:commands:thread:respond-to-user-input",
+      threadUserInputResponse,
+    ),
+    respondToRequestPermissionAtom: requestResponse.permissionAtom,
     dismissUserInput: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:dismiss-user-input",
       execute: dismissThreadUserInput,

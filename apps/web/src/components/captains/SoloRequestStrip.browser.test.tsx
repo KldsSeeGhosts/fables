@@ -34,13 +34,16 @@ vi.mock("../../state/orchestration", () => ({
     },
   },
 }));
-vi.mock("../../state/session", () => ({ useEnvironmentScope: () => true }));
 vi.mock("../../state/presentation", () => ({
   environmentPresentations: { connectionPhaseAtom: () => phase },
 }));
 vi.mock("../../state/threads", () => ({
   environmentThreadShells: { childThreadInputsAtom: () => children },
-  threadEnvironment: { respondToApproval: approve, respondToUserInput: answer },
+  threadEnvironment: {
+    respondToApproval: approve,
+    respondToUserInput: answer,
+    respondToRequestPermissionAtom: () => permission,
+  },
 }));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: (command: unknown) => command }));
 vi.mock("./captainsDirectory", () => ({ useCaptainAssignments: () => assignments }));
@@ -119,6 +122,7 @@ const snapshot: Snapshot = {
     },
   ],
 };
+const permission = Atom.make(true);
 const phase = Atom.make<"connected" | undefined>("connected");
 const children = Atom.make([]);
 const requests = Atom.make<AsyncResult.AsyncResult<Snapshot>>(AsyncResult.initial());

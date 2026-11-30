@@ -1,9 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  AuthOrchestrationOperateScope,
-  type CaptainId,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import { type CaptainId, type ScopedThreadRef } from "@t3tools/contracts";
 import {
   buildPendingUserInputAnswers,
   isPendingUserInputOptionSelected,
@@ -36,7 +32,6 @@ import { AppText } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { environmentPresentations } from "../../state/presentation";
-import { useEnvironmentScope } from "../../state/session";
 import { environmentThreadShells, threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useOpenDuetNeedsYouEntry } from "./DuetNeedsYouSection";
@@ -112,7 +107,9 @@ function SoloRequest({
     parent.environmentId,
     false,
   );
-  const hasPermission = useEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope);
+  const hasPermission = useAtomValue(
+    threadEnvironment.respondToRequestPermissionAtom(thread.environmentId),
+  );
   const approve = useAtomCommand(threadEnvironment.respondToApproval, { reportFailure: false });
   const answer = useAtomCommand(threadEnvironment.respondToUserInput, { reportFailure: false });
   const [sending, setSending] = useState(false);
