@@ -2,43 +2,39 @@ import { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import { buildDuetFirstPrompt, duetStarterTemplates } from "./duetOnboarding.ts";
-import { captainEmblemOf, captainPaletteOf } from "./state/captainPalette.ts";
 
-it("supplies editable profiles using the Duet creature picker", () => {
-  expect(
-    duetStarterTemplates().map(({ avatar }) => [captainEmblemOf(avatar), captainPaletteOf(avatar)]),
-  ).toEqual([
-    ["prism", "cobalt"],
-    ["twin-arcs", "moss"],
-    ["orbit", "plum"],
+it("supplies the four editable onboarding templates", () => {
+  expect(duetStarterTemplates().map(({ label }) => label)).toEqual([
+    "Project lead",
+    "Reviewer",
+    "Release manager",
+    "Researcher",
   ]);
 });
 
-it("drafts the first prompt from the created Duet's scope in its own environment", () => {
+it("drafts the template's first prompt from the created Duet's own scope", () => {
   const environmentId = EnvironmentId.make("home");
   const projectId = ProjectId.make("app");
-  const unknownProjectId = ProjectId.make("unloaded");
   const input = {
     environmentId,
-    captain: {
-      name: "My Duet",
-      role: "Release reviewer",
-      scopedProjectIds: [projectId, unknownProjectId],
-    },
+    captain: { scopedProjectIds: [projectId, projectId, ProjectId.make("unloaded")] },
     projects: [
-      { environmentId, id: projectId, title: "Fables" },
       { environmentId: EnvironmentId.make("remote"), id: projectId, title: "Remote project" },
+      { environmentId, id: projectId, title: "Fables $&" },
     ],
-  };
-  const draft = buildDuetFirstPrompt(input);
-  expect(draft).toContain("Hi My Duet.");
-  expect(draft).toContain("Release reviewer");
-  expect(draft).toContain("Fables, unloaded");
-  expect(draft).not.toContain("Remote project");
+    templateId: "reviewer",
+  } as const;
+  expect(buildDuetFirstPrompt(input)).toBe(
+    "Look at the most recent changes in Fables $& and tell me what you would flag.",
+  );
+  expect(buildDuetFirstPrompt({ ...input, projects: [] })).toContain("your scoped projects");
   expect(
     buildDuetFirstPrompt({
       ...input,
-      captain: { ...input.captain, role: " ", scopedProjectIds: [] },
+      captain: { scopedProjectIds: [] },
+      templateId: null,
     }),
-  ).toContain("Use the projects available to this Duet.");
+  ).toBe(
+    "Introduce yourself, then tell me what you can see in your scratch folder and how you can help.",
+  );
 });

@@ -46,10 +46,10 @@ import { useCaptainAvatarLabels } from "./captainAvatarLabels";
 import { DuetCreature } from "./DuetCreature";
 import { useDuetTokens } from "./useDuetTokens";
 import {
-  DUET_STARTER_TEMPLATES,
-  duetStarterPrompt,
+  buildDuetFirstPrompt,
+  duetStarterTemplates,
   type DuetStarterTemplateId,
-} from "./duetStarterTemplates";
+} from "@t3tools/client-runtime/duet-onboarding";
 
 const pick = <T,>(values: ReadonlyArray<T>) => values[Math.floor(Math.random() * values.length)]!;
 
@@ -75,7 +75,7 @@ export function useCaptainCreateDestinations() {
 export function CaptainCreateSheet() {
   const navigation = useNavigation();
   const gt = useGT();
-  const m = useMessages();
+  const templates = duetStarterTemplates(useMessages());
   const avatarLabels = useCaptainAvatarLabels();
   const tokens = useDuetTokens();
   const bottomInset = useSheetContentBottomInset();
@@ -106,6 +106,8 @@ export function CaptainCreateSheet() {
   const [error, setError] = useState<string | null>(null);
   const create = useAtomCommand(serverEnvironment.createCaptain, { reportFailure: false });
   const canCreate = destinations.some((destination) => destination.environmentId === environmentId);
+  const showEnvironmentPicker =
+    destinations.length > 1 || (destinations.length === 1 && !canCreate);
 
   const save = async () => {
     if (
@@ -162,12 +164,7 @@ export function CaptainCreateSheet() {
       // A first message waits for review in the new conversation; it is never sent for the user.
       setComposerDraftText(
         scopedThreadKey(environmentId, result.value.primaryThreadId),
-        duetStarterPrompt(
-          templateId,
-          projects
-            .filter((project) => scopedProjectIds.includes(project.id))
-            .map((project) => project.title),
-        ),
+        buildDuetFirstPrompt({ environmentId, captain: result.value, projects, templateId }),
       );
       if (navigation.isFocused()) {
         navigation.dispatch(
@@ -260,15 +257,15 @@ export function CaptainCreateSheet() {
             <View className="gap-2">
               <Text className="font-t3-medium text-sm text-foreground">{gt("Start from")}</Text>
               <View className="flex-row flex-wrap gap-2">
-                {DUET_STARTER_TEMPLATES.map((template) => (
+                {templates.map((template) => (
                   <Chip
                     key={template.id}
-                    label={m(template.label)}
+                    label={template.label}
                     selected={template.id === templateId}
                     disabled={saving}
                     onPress={() => {
                       setTemplateId(template.id);
-                      setRole(m(template.role));
+                      setRole(template.role);
                       setInstructions(template.instructions);
                     }}
                   />
@@ -312,7 +309,7 @@ export function CaptainCreateSheet() {
                   "Its conversation, memory, and Solos live on the host you pick. Projects decide where it can hand off work.",
                 )}
               </Text>
-              {destinations.length > 1 ? null : (
+              {destinations.length !== 1 || showEnvironmentPicker ? null : (
                 <Text className="text-sm text-foreground">
                   {gt("Run on: {environment}", {
                     environment: destinations[0]?.label ?? "",
@@ -320,7 +317,7 @@ export function CaptainCreateSheet() {
                 </Text>
               )}
             </View>
-            {destinations.length > 1 ? (
+            {showEnvironmentPicker ? (
               <View className="gap-1">
                 <Text accessibilityRole="header" className="font-t3-medium text-sm text-foreground">
                   {gt("Environment")}
@@ -373,6 +370,13 @@ export function CaptainCreateSheet() {
                   : null}
               </View>
             )}
+            {!canCreate ? (
+              <Text className="text-sm text-foreground-muted">
+                {environmentId === null
+                  ? gt("No host is available to create a Duet.")
+                  : gt("This host is unavailable.")}
+              </Text>
+            ) : null}
             {config === null || hasWorkspace ? null : (
               <Text className="text-sm text-foreground-muted">
                 {gt("This environment needs a project in the Duet’s scope.")}

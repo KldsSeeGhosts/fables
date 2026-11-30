@@ -59,6 +59,11 @@
   "1a04c8d36a7b29d3": "Zainstaluj {fj} 0.6 lub nowszy z {fjUrl} i uruchom {fjLogin}, albo zainstaluj {gt} 2.0 lub nowszy z {gtUrl} i uruchom {gtLogin} dla każdego serwera Forgejo lub Gitea.",
   "d026a85e2e50e675": "Zainstaluj CLI GitCafe poleceniem {install}, a następnie wykonaj {login}, zapisz token w Ustawieniach albo ustaw {variable} na serwerze.",
   "22d3c0c48a34b5b3": "Zainstaluj CLI TanStack Source poleceniem {install}, a następnie wykonaj {login}, zapisz token w Ustawieniach albo ustaw {variable} na serwerze.",
+  "35855164f2a6e2bf": "Lider projektu",
+  "985148ecc83b5671": "Recenzent",
+  "60ed346adaee6b85": "Recenzent kodu",
+  "09ee64c0ae026cc6": "Menedżer wydań",
+  "68375af4f21f9e39": "Badacz",
   "5da41dcc81a5e0e0": "an unknown system",
   "4cf58ad7023fc4bb": "Persistent",
   "046e582854063224": "Runs as a service on {platform}. It keeps running when this device disconnects and restarts with the machine.",
@@ -1062,6 +1067,9 @@
   "8607edc6cc0ea393": "{count, plural, one {Otrzymano {count} aktualizację} few {Otrzymano {count} aktualizacje} many {Otrzymano {count} aktualizacji} other {Otrzymano {count} aktualizacji}}",
   "0435b01700ac8046": "{first} i {second}",
   "fbf1dd24dd681515": "{items} i {last}",
+  "fd0a0c55ce69973d": "Scheduled a task",
+  "6e185439479c3413": "Updated a scheduled task",
+  "60d68261b1533ba0": "Saved a scheduled task",
   "219a211a44b89d07": "Myśl",
   "de377e9ebfd7e1f2": "Myśl (×{count})",
   "eb3de8871016043c": "{count, plural, =1 {Użyto integracji {names}} other {Użyto integracji {names}}}",
@@ -3636,7 +3644,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "na komputerze, który otworzył tę stronę"]
+      "c": [
+        " ",
+        "na komputerze, który otworzył tę stronę"
+      ]
     }
   ],
   "e0740b2e9ec8ebf7": [
@@ -3648,7 +3659,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "(whoever runs it gets this access)"]
+      "c": [
+        " ",
+        "(whoever runs it gets this access)"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Zatwierdzaj tylko logowanie, które właśnie rozpocząłeś.",
@@ -3830,6 +3844,7 @@
   "91d48dbc0010c616": "Answers quick questions itself and hands anything that edits code to Solos in their own worktrees.",
   "b38d4b5756ed8cb4": "When a delegated task finishes",
   "6f7afe2436727e3e": "Po utworzeniu pierwsza wiadomość czeka w polu tekstowym, aż ją przejrzysz i wyślesz.",
+  "ad45a253bae0602f": "This host is unavailable.",
   "9c20a15985480e62": "Create Duet",
   "b2b7060944e3a789": "Loading memory…",
   "ebe022e171470f93": "Memory could not be loaded.",
@@ -4071,11 +4086,6 @@
   "9cc08d9dfb50ac52": "Indigo",
   "5850984ae0c7f192": "Berry",
   "61a8c208a1419055": "Recap for {name}",
-  "35855164f2a6e2bf": "Lider projektu",
-  "985148ecc83b5671": "Recenzent",
-  "60ed346adaee6b85": "Recenzent kodu",
-  "09ee64c0ae026cc6": "Menedżer wydań",
-  "68375af4f21f9e39": "Badacz",
   "64f085a64758f7d0": "context full",
   "e7a39968fe67acac": "compaction failed",
   "e293966d3d0711eb": "context threshold reached",
@@ -4495,10 +4505,13 @@
   "b2be70822d55f16a": "Open",
   "e574e320588a2244": "Document · {extension}",
   "bde3e5ea00b9e19d": "Show terminal",
-  "d232b4448234d7c4": "Zarchiwizowany",
-  "e159b86e24f96e5b": "Czeka na ciebie",
   "bac9ded6291e04ae": "Offline",
+  "d232b4448234d7c4": "Zarchiwizowany",
+  "cbd3710544fe858d": "Unavailable",
   "499efeeb28f6c982": "Gotowy",
+  "e159b86e24f96e5b": "Czeka na ciebie",
+  "d93d2af1d552af43": "Done",
+  "862d3579f627c1ce": "Failed",
   "7c78f12c650105c4": "Profil Chorus",
   "f24082dd19bc4bfd": "Profil Duetu",
   "8656bff21e0668f3": "Instrukcje",
@@ -4507,9 +4520,10 @@
   "290af0525bf63f14": "Otwarte sprawy, które przenosi dalej",
   "a17ffdcdeaa64183": "Wspomnienia",
   "3d396a5861ff9d90": "Fakty przywoływane, gdy są istotne",
+  "a9a55da0efa12603": "{count, plural, one {# memory} other {# memories}}",
   "c12fb7e422b3da96": "Podsumowanie",
   "50ddfc24b8a83503": "Co zrobił i co nowego",
-  "ab65e00af582a11e": "Ten host jest niedostępny. Możesz czytać ostatni znany profil; zmiany poczekają na ponowne połączenie.",
+  "290b656e8cd02607": "This host is unavailable. The profile shows the last known information.",
   "ba62ff9bc24e0948": "Open task {title}",
   "dad1bbef69a544b4": "Open task",
   "613f8257a433cec4": "Multimedia",
@@ -5141,6 +5155,7 @@
   "2fb64d155904a473": "Nie udało się zaktualizować automatyzacji",
   "db70e572362dcbe9": "Nie udało się uruchomić automatyzacji",
   "8c42d7dc363a0a69": "Edytuj {title}",
+  "d97e97834d9daca8": "View {title}",
   "73e2703cef9aeaba": "Uruchom {title} teraz",
   "8cc21bfb5302cd27": "Wstrzymaj {title}",
   "336eece883d0643d": "Wznów {title}",
@@ -5163,7 +5178,10 @@
     }
   ],
   "df1fb90eb9a77fbf": "Zaplanowane zadania",
+  "a3febc616cf2fac0": "Scheduled tasks are unavailable.",
+  "63a00fe6675da98e": "Loading scheduled tasks…",
   "b1d00a09e823b60a": "Dla tej rozmowy nic nie zaplanowano. Poproś Duet o zadanie według harmonogramu albo dodaj je w ustawieniach.",
+  "ee99a487a826c187": "Nothing scheduled for this conversation.",
   "23f07c89485a02b2": [
     {
       "i": 1,
@@ -5585,6 +5603,7 @@
       "c": "”"
     }
   ],
+  "e7f9d87725cdd77a": "Open scheduled task",
   "a2aaca7ff8310186": "Otwórz czat",
   "a3048aaa541b7744": "Aktywność",
   "4a3cbccb2beedeb0": "obraz",

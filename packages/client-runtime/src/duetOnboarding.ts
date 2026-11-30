@@ -2,81 +2,91 @@ import type { Captain, EnvironmentId } from "@t3tools/contracts";
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 
-import { duetAvatar } from "./state/captainPalette.ts";
 import type { EnvironmentProject } from "./state/models.ts";
 
+/*
+ * Instructions and starter prompts are sent to the agent, so they stay English; the label and role
+ * are shown to the user and translate when a template is picked.
+ */
+const DUET_STARTER_TEMPLATES = [
+  {
+    id: "lead",
+    label: msg("Project lead"),
+    role: msg("Project lead"),
+    instructions:
+      "Own the direction of these projects. Keep NOTES.md current with open loops and decisions, hand code changes to Solos, and check in with me before merging, releasing, or changing scope.",
+    starter:
+      "Get familiar with {projects}. Summarize where things stand, what is open, and what you would tackle first.",
+  },
+  {
+    id: "reviewer",
+    label: msg("Reviewer"),
+    role: msg("Code reviewer"),
+    instructions:
+      "Review changes for correctness, security, and performance. Cite files and lines, separate blocking problems from suggestions, and never push changes yourself.",
+    starter: "Look at the most recent changes in {projects} and tell me what you would flag.",
+  },
+  {
+    id: "release",
+    label: msg("Release manager"),
+    role: msg("Release manager"),
+    instructions:
+      "Track what is ready to ship. Run focused checks before a release, record what shipped in DIGEST.md, and ask me before publishing anything.",
+    starter:
+      "What has changed in {projects} since the last release, and what would block shipping today?",
+  },
+  {
+    id: "researcher",
+    label: msg("Researcher"),
+    role: msg("Researcher"),
+    instructions:
+      "Investigate questions thoroughly. Cite sources and files, separate facts from guesses, and keep findings in NOTES.md so they carry into later conversations.",
+    starter:
+      "Tell me what you can see in {projects} and suggest three questions worth investigating.",
+  },
+] as const;
+
+export type DuetStarterTemplateId = (typeof DUET_STARTER_TEMPLATES)[number]["id"];
+
 export function duetStarterTemplates(resolve: MFunctionType = mFallback) {
-  return [
-    {
-      id: "review",
-      name: "Aster",
-      role: resolve(msg("Code reviewer")),
-      instructions: resolve(
-        msg(
-          "Review changes for correctness and missing coverage. Link each finding to the relevant code and explain its impact. Ask before making edits or merging.",
-        ),
-      ),
-      avatar: duetAvatar("prism", "cobalt"),
-    },
-    {
-      id: "triage",
-      name: "Clover",
-      role: resolve(msg("Project triage")),
-      instructions: resolve(
-        msg(
-          "Group related issues, identify what needs a decision, and suggest which work to handle first. Include a link to each issue. Ask before changing issue state.",
-        ),
-      ),
-      avatar: duetAvatar("twin-arcs", "moss"),
-    },
-    {
-      id: "research",
-      name: "Lumen",
-      role: resolve(msg("Technical researcher")),
-      instructions: resolve(
-        msg(
-          "Investigate questions using project code, documentation, and primary sources. Cite the evidence and call out open questions.",
-        ),
-      ),
-      avatar: duetAvatar("orbit", "plum"),
-    },
-  ] as const;
+  return DUET_STARTER_TEMPLATES.map(({ id, label, role, instructions }) => ({
+    id,
+    label: resolve(label),
+    role: resolve(role),
+    instructions,
+  }));
 }
 
-export function buildDuetFirstPrompt(
-  input: {
-    readonly environmentId: EnvironmentId;
-    readonly captain: Pick<Captain, "name" | "role" | "scopedProjectIds">;
-    readonly projects: ReadonlyArray<Pick<EnvironmentProject, "environmentId" | "id" | "title">>;
-  },
-  resolve: MFunctionType = mFallback,
-): string {
-  const { environmentId, captain, projects } = input;
-  const name = captain.name.trim();
-  const role = captain.role.trim();
-  const greeting = role
-    ? resolve(
-        msg(
-          "Hi {name}. Introduce yourself as my Duet. Your role is {role}. Explain how you can help.",
-          { name, role },
-        ),
-      )
-    : resolve(
-        msg("Hi {name}. Introduce yourself as my Duet and explain how you can help.", { name }),
-      );
+const BLANK_STARTER =
+  "Introduce yourself, then tell me what you can see in {projects} and how you can help.";
+
+export function buildDuetFirstPrompt({
+  environmentId,
+  captain,
+  projects,
+  templateId,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly captain: Pick<Captain, "scopedProjectIds">;
+  readonly projects: ReadonlyArray<Pick<EnvironmentProject, "environmentId" | "id" | "title">>;
+  readonly templateId: DuetStarterTemplateId | null;
+}): string {
+  const template = DUET_STARTER_TEMPLATES.find(({ id }) => id === templateId);
   const titles = new Map(
     projects
       .filter((project) => project.environmentId === environmentId)
       .map(({ id, title }) => [id, title.trim()]),
   );
-  const scope = [...new Set(captain.scopedProjectIds)].map((id) => titles.get(id) || id);
-  const scopeLine =
-    scope.length === 0
-      ? resolve(msg("Use the projects available to this Duet."))
-      : resolve(msg("Please focus on {projects}.", { projects: scope.join(", ") }));
-  return [
-    greeting,
-    scopeLine,
-    resolve(msg("Suggest one place to start and ask me before making changes.")),
-  ].join(" ");
+  const scope = [...new Set(captain.scopedProjectIds)]
+    .map((id) => titles.get(id))
+    .filter((title): title is string => Boolean(title));
+  const projectNames =
+    captain.scopedProjectIds.length === 0
+      ? "your scratch folder"
+      : scope.length === 0
+        ? "your scoped projects"
+        : scope.length === 1
+          ? scope[0]!
+          : `${scope.slice(0, -1).join(", ")} and ${scope.at(-1)}`;
+  return (template?.starter ?? BLANK_STARTER).replace("{projects}", () => projectNames);
 }

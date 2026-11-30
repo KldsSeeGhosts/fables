@@ -18,6 +18,7 @@ import { useId, useState } from "react";
 import { useDuetShell } from "../../hooks/useDuetShell";
 import { resolveProjectDefaultProviderModelSelection } from "../../providerInstances";
 import { useProjects } from "../../state/entities";
+import { useEnvironment } from "../../state/environments";
 import { randomUUID } from "../../lib/utils";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -60,10 +61,10 @@ import { captainCommandError, useCaptains } from "./useCaptain";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import {
-  DUET_STARTER_TEMPLATES,
-  duetStarterPrompt,
+  buildDuetFirstPrompt,
+  duetStarterTemplates,
   type DuetStarterTemplateId,
-} from "./duetStarterTemplates";
+} from "@t3tools/client-runtime/duet-onboarding";
 
 type Destination = { readonly id: EnvironmentId; readonly label: string };
 
@@ -87,7 +88,7 @@ export function CaptainEditorDialog({
   onSave: (environmentId: EnvironmentId, captain: Captain) => void;
 }) {
   const gt = useGT();
-  const m = useMessages();
+  const templates = duetStarterTemplates(useMessages());
   const isDuet = useDuetShell();
   const fieldId = useId();
   const [environmentId, setEnvironmentId] = useState(destination.id);
@@ -121,7 +122,8 @@ export function CaptainEditorDialog({
   const create = useAtomCommand(serverEnvironment.createCaptain, { reportFailure: false });
   const update = useAtomCommand(serverEnvironment.updateCaptain, { reportFailure: false });
   const projects = useProjects().filter((project) => project.environmentId === environmentId);
-  const canSave = captain === undefined ? canCreate : canUpdate;
+  const hostAvailable = useEnvironment(environmentId)?.connection.phase === "connected";
+  const canSave = hostAvailable && (captain === undefined ? canCreate : canUpdate);
   const { emblems: emblemLabels, palettes: paletteLabels } = useCaptainAvatarLabels();
   const avatarEmblem = captainEmblemOf(avatar);
   const avatarPalette = captainPaletteOf(avatar);
@@ -187,14 +189,11 @@ export function CaptainEditorDialog({
       setError(gt("This machine created a Duet. Update it before creating a Chorus."));
     } else {
       if (onboarding) {
-        const titles = projects
-          .filter((project) => profile.scopedProjectIds.includes(project.id))
-          .map((project) => project.title);
         useComposerDraftStore
           .getState()
           .setPrompt(
             scopeThreadRef(environmentId, result.value.primaryThreadId),
-            duetStarterPrompt(templateId, titles),
+            buildDuetFirstPrompt({ environmentId, captain: result.value, projects, templateId }),
           );
       }
       onSave(environmentId, result.value);
@@ -353,19 +352,17 @@ export function CaptainEditorDialog({
                       value={templateId === null ? [] : [templateId]}
                       disabled={saving}
                       onValueChange={(value) => {
-                        const template = DUET_STARTER_TEMPLATES.find(
-                          (entry) => entry.id === value[0],
-                        );
+                        const template = templates.find((entry) => entry.id === value[0]);
                         setTemplateId(template?.id ?? null);
                         if (template) {
-                          setRole(m(template.role));
+                          setRole(template.role);
                           setInstructions(template.instructions);
                         }
                       }}
                     >
-                      {DUET_STARTER_TEMPLATES.map((template) => (
+                      {templates.map((template) => (
                         <Toggle key={template.id} value={template.id}>
-                          {m(template.label)}
+                          {template.label}
                         </Toggle>
                       ))}
                     </ToggleGroup>
@@ -710,6 +707,11 @@ export function CaptainEditorDialog({
                   )}
                 </>
               )}
+              {!hostAvailable ? (
+                <p role="status" className="text-body text-muted-foreground">
+                  <T>This host is unavailable.</T>
+                </p>
+              ) : null}
               {error !== null ? (
                 <p role="alert" className="text-body text-destructive-foreground">
                   {error}
@@ -756,12 +758,19 @@ function CaptainMemorySection({
   readonly initialFocus: CaptainProfileFocus | undefined;
   readonly onClose: () => void;
 }) {
+  const hostAvailable = useEnvironment(environmentId)?.connection.phase === "connected";
   const details = useCaptains(environmentId, captain.id);
   // captainsLive never completes, so `isPending` stays true after the first snapshot arrives.
   if (details.data == null) {
     return (
       <p className="text-body text-muted-foreground">
-        {details.error === null ? <T>Loading memory…</T> : <T>Memory could not be loaded.</T>}
+        {!hostAvailable ? (
+          <T>This host is unavailable.</T>
+        ) : details.error === null ? (
+          <T>Loading memory…</T>
+        ) : (
+          <T>Memory could not be loaded.</T>
+        )}
       </p>
     );
   }

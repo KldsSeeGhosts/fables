@@ -10,6 +10,10 @@ vi.mock(import("@effect/atom-react"), async (importOriginal) => ({
   // Grants every permission; an empty config falls back to the default server settings.
   useAtomValue: (() => ({})) as never,
 }));
+vi.mock(import("../../state/environments"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useEnvironment: (() => ({ connection: { phase: "connected" } })) as never,
+}));
 vi.mock(import("../../state/entities"), async (importOriginal) => ({
   ...(await importOriginal()),
   useProjects: (() => []) as never,
@@ -63,7 +67,8 @@ it("creates a Duet from a template and leaves its first message in the composer 
   await expect.element(dialog.getByText("Where it works")).toBeVisible();
   await expect.element(dialog.getByText("Run on: Studio")).toBeVisible();
   await userEvent.fill(dialog.getByRole("textbox", { name: "Name" }), "Atlas");
-  await userEvent.click(dialog.getByRole("button", { name: "Reviewer" }));
+  await dialog.getByRole("button", { name: "Reviewer" }).element().focus();
+  await userEvent.keyboard("{Enter}");
   await expect.element(dialog.getByRole("textbox", { name: /^Role/ })).toHaveValue("Code reviewer");
   expect(
     (dialog.getByRole("textbox", { name: "Instructions" }).element() as HTMLTextAreaElement).value,
