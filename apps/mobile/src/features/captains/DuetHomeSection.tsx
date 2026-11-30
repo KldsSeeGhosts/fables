@@ -81,6 +81,8 @@ export function DuetHomeSection(props: {
   readonly visible: boolean;
   readonly hasCachedDuets: boolean;
   readonly waiting: number;
+  /** Off when Needs you already leads Home, so the count is not shown twice. */
+  readonly showInbox?: boolean;
   readonly showsEnvironment: boolean;
   readonly projects: ReadonlyArray<EnvironmentProject>;
   readonly selectedThreadKey: string | null;
@@ -111,37 +113,41 @@ export function DuetHomeSection(props: {
         >
           {gt("Duets")}
         </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={
-            props.waiting > 0 ? gt("Inbox, {count} waiting", { count: props.waiting }) : gt("Inbox")
-          }
-          onPress={() => navigation.navigate("CaptainsInbox")}
-          className="h-11 justify-center"
-        >
-          <View
-            className="h-[30px] flex-row items-center gap-1 rounded-full px-[11px]"
-            style={{
-              borderWidth: 1,
-              borderColor: props.waiting > 0 ? tokens.needsInputRing : tokens.hairline,
-            }}
+        {props.showInbox === false ? null : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              props.waiting > 0
+                ? gt("Inbox, {count} waiting", { count: props.waiting })
+                : gt("Inbox")
+            }
+            onPress={() => navigation.navigate("CaptainsInbox")}
+            className="h-11 justify-center"
           >
-            <SymbolView
-              name="bell.badge"
-              size={13}
-              tintColor={props.waiting > 0 ? tokens.needsInputText : tokens.pillForeground}
-            />
-            <Text
-              className="font-t3-medium"
+            <View
+              className="h-[30px] flex-row items-center gap-1 rounded-full px-[11px]"
               style={{
-                fontSize: 13,
-                color: props.waiting > 0 ? tokens.needsInputText : tokens.pillForeground,
+                borderWidth: 1,
+                borderColor: props.waiting > 0 ? tokens.needsInputRing : tokens.hairline,
               }}
             >
-              {props.waiting > 0 ? String(props.waiting) : gt("Inbox")}
-            </Text>
-          </View>
-        </Pressable>
+              <SymbolView
+                name="bell.badge"
+                size={13}
+                tintColor={props.waiting > 0 ? tokens.needsInputText : tokens.pillForeground}
+              />
+              <Text
+                className="font-t3-medium"
+                style={{
+                  fontSize: 13,
+                  color: props.waiting > 0 ? tokens.needsInputText : tokens.pillForeground,
+                }}
+              >
+                {props.waiting > 0 ? String(props.waiting) : gt("Inbox")}
+              </Text>
+            </View>
+          </Pressable>
+        )}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={gt("Duet tasks")}

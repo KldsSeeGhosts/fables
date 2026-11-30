@@ -3,7 +3,9 @@ import {
   captainAssignmentAttentionKey,
   withCaptainAssignmentInboxItems,
   captainInboxItems,
+  captainResultsAwaitingReview,
   captainThreadActivity,
+  fleetAvailability,
   fleetChorusCaptain,
   fleetChorusStateLabel,
   withoutStoredChoruses,
@@ -37,6 +39,14 @@ import { threadStatusPillLabel } from "../threads/thread-list-v2-items";
 import { useOpenLinkedThreadRead } from "../threads/useOpenLinkedThread";
 import { duetRowTrail } from "./duetHomeRow";
 import { useDuetShell } from "./useDuetShell";
+import { useDuetNavigation } from "./useDuetNavigation";
+import { DuetNeedsYouSection } from "./DuetNeedsYouSection";
+import { duetNeedsYouQueue, shortDuetRoster } from "./duetNavigation";
+import { useEnvironments } from "../../state/environments";
+
+/** Home shows this many waiting items and Duets before the full lists. */
+const NEEDS_YOU_LIMIT = 3;
+const ROSTER_LIMIT = 5;
 
 type CaptainHomeRow = {
   readonly environment: { readonly environmentId: EnvironmentId; readonly label: string };
@@ -57,6 +67,8 @@ export function CaptainsHomeSection(props: {
   const gt = useGT();
   const message = useMessages();
   const isDuet = useDuetShell();
+  const duetNavigation = useDuetNavigation();
+  const { presentationById } = useEnvironments();
   const navigation = useNavigation();
   const selectDetail = useSelectWorkspaceDetail();
   const visible = useHomeRouteVisible();
@@ -175,13 +187,34 @@ export function CaptainsHomeSection(props: {
   );
   const inbox = withCaptainAssignmentInboxItems(shellInbox, assignments);
   if (isDuet) {
+    const queue = duetNavigation
+      ? duetNeedsYouQueue(inbox, captainResultsAwaitingReview(assignments), NEEDS_YOU_LIMIT)
+      : null;
+    const roster = duetNavigation
+      ? shortDuetRoster(rows, ROSTER_LIMIT, props.selectedThreadKey)
+      : null;
+    const machines = fleetAvailability(
+      environments.flatMap(
+        ({ environmentId }) => presentationById.get(environmentId)?.connection ?? [],
+      ),
+    );
+    const duetName = (entry: { environmentId: EnvironmentId; captainId: Captain["id"] }) =>
+      rows.find(
+        ({ environment, captain }) =>
+          environment.environmentId === entry.environmentId && captain.id === entry.captainId,
+      )?.captain.name;
     return (
       <>
-        {overview}
+        {queue === null ? (
+          overview
+        ) : (
+          <DuetNeedsYouSection entries={queue.entries} total={queue.total} duetName={duetName} />
+        )}
         <DuetHomeSection
           viewport={props.viewport}
           visible={visible}
-          rows={rows}
+          rows={roster?.rows ?? rows}
+          showInbox={queue === null}
           hasCachedDuets={environments.some(
             ({ environmentId, snapshot, captains }) =>
               (props.environmentId === null || props.environmentId === environmentId) &&
@@ -194,6 +227,36 @@ export function CaptainsHomeSection(props: {
           selectedThreadKey={props.selectedThreadKey}
           onOpenFleet={openFleet}
         />
+        {roster === null ? null : (
+          <>
+            {machines.total > 1 || machines.online < machines.total ? (
+              <Text className="px-4 pb-1 text-xs text-foreground-muted">
+                {gt(
+                  "{total, plural, one {{online} of {total} machine online} other {{online} of {total} machines online}}",
+                  machines,
+                )}
+              </Text>
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                roster.hidden > 0
+                  ? gt("All Duets, {count} more", { count: roster.hidden })
+                  : gt("All Duets")
+              }
+              onPress={openOverview}
+              className="mx-4 min-h-11 flex-row items-center gap-2 rounded-lg active:bg-subtle"
+            >
+              <SymbolView name="square.grid.2x2" size={14} tintColorClassName="accent-icon-muted" />
+              <Text className="font-t3-medium text-sm text-foreground">
+                {roster.hidden > 0
+                  ? gt("All Duets · {count} more", { count: roster.hidden })
+                  : gt("All Duets")}
+              </Text>
+              <SymbolView name="chevron.right" size={12} tintColorClassName="accent-icon-muted" />
+            </Pressable>
+          </>
+        )}
       </>
     );
   }

@@ -350,6 +350,33 @@ describe("mobile task permissions", () => {
     expect(state.setFreshPending).toHaveBeenCalledWith("secondary:thread", false);
   });
 
+  it("keeps an in-flight reply on its thread when the layout or environment changes", async () => {
+    state.grantedEnvironments.add("secondary");
+    state.grantedEnvironments.add("other");
+    state.draft = { ...state.draft, text: "Reply to the original thread" };
+    const original = state.thread;
+    const composer = useThreadComposerState(NO_SIDE_CHATS);
+    // A fold, rotation, pane change or environment switch selects another thread mid-send.
+    const beforeDispatch = vi.fn(async () => {
+      state.thread = { ...original, id: "elsewhere", environmentId: "other" };
+      useThreadComposerState(NO_SIDE_CHATS);
+      return true;
+    });
+    try {
+      expect(await composer.onSendMessage(undefined, beforeDispatch)).toBe("message");
+    } finally {
+      state.thread = original;
+    }
+    expect(state.enqueue).toHaveBeenCalledOnce();
+    expect(state.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        environmentId: "secondary",
+        threadId: "thread",
+        text: "Reply to the original thread",
+      }),
+    );
+  });
+
   it("sends an approval redirect in an earlier conversation and blocks ordinary sends there", async () => {
     state.grantedEnvironments.add("secondary");
     state.draft = { ...state.draft, text: "Try this instead" };

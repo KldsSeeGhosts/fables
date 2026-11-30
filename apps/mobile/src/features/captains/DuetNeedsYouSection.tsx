@@ -1,0 +1,116 @@
+import type { Captain } from "@t3tools/contracts";
+import { useNavigation } from "@react-navigation/native";
+import { useGT } from "gt-react-native";
+import { Pressable, View } from "react-native";
+
+import { SymbolView } from "../../components/ui/AppSymbol";
+import { AppText as Text } from "../../components/ui/AppText";
+import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
+import type { DuetNeedsYouEntry } from "./duetNavigation";
+import { useDuetTokens } from "./useDuetTokens";
+
+const ENTRY_SYMBOL = {
+  approval: "exclamationmark.shield",
+  input: "questionmark.bubble",
+  review: "checkmark.circle",
+} as const;
+
+/** Home's attention queue: what waits on the user, each opening its exact thread or result. */
+export function DuetNeedsYouSection(props: {
+  readonly entries: ReadonlyArray<DuetNeedsYouEntry>;
+  readonly total: number;
+  readonly duetName: (entry: DuetNeedsYouEntry) => Captain["name"] | undefined;
+}) {
+  const gt = useGT();
+  const tokens = useDuetTokens();
+  const navigation = useNavigation();
+  const selectDetail = useSelectWorkspaceDetail();
+  const kindLabel = (entry: DuetNeedsYouEntry) =>
+    entry.kind === "approval"
+      ? gt("Approval", { $context: "a request waiting for the user's approval" })
+      : entry.kind === "input"
+        ? gt("Question", { $context: "a question waiting for the user's answer" })
+        : gt("Result to review");
+  const open = (entry: DuetNeedsYouEntry) => {
+    if (entry.kind === "review") {
+      navigation.navigate("CaptainTasks", {
+        environmentId: String(entry.environmentId),
+        captainId: String(entry.captainId),
+      });
+      return;
+    }
+    selectDetail({
+      name: "Thread",
+      params: {
+        environmentId: String(entry.threadRef.environmentId),
+        threadId: String(entry.threadRef.threadId),
+      },
+    });
+  };
+  return (
+    <View className="pb-1">
+      <View className="h-11 flex-row items-center gap-1.5 pl-4 pr-1.5">
+        <Text
+          accessibilityRole="header"
+          className="min-w-0 flex-1 font-t3-medium"
+          style={{ fontSize: 13, color: props.total > 0 ? tokens.needsInputText : tokens.muted }}
+        >
+          {props.total > 0
+            ? gt("Needs you · {count}", { count: props.total })
+            : gt("Needs you", { $context: "Home section of requests and results waiting" })}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={gt("Show everything that needs you")}
+          onPress={() => navigation.navigate("CaptainsInbox")}
+          className="h-11 justify-center px-2.5"
+        >
+          <Text className="font-t3-medium" style={{ fontSize: 13, color: tokens.pillForeground }}>
+            {gt("See all", { $context: "button, opens the full list" })}
+          </Text>
+        </Pressable>
+      </View>
+      {props.entries.length === 0 ? (
+        <Text className="px-4 pb-2" style={{ fontSize: 13, lineHeight: 18, color: tokens.meta }}>
+          {gt("Nothing is waiting on you.")}
+        </Text>
+      ) : (
+        props.entries.map((entry) => {
+          const duet = props.duetName(entry);
+          const detail = duet === undefined ? kindLabel(entry) : `${kindLabel(entry)} · ${duet}`;
+          return (
+            <Pressable
+              key={entry.key}
+              accessibilityRole="button"
+              accessibilityLabel={`${entry.title}, ${detail}`}
+              onPress={() => open(entry)}
+              className="mx-2 min-h-11 flex-row items-center gap-3 rounded-[10px] px-2 py-1.5"
+              style={({ pressed }) => ({ backgroundColor: pressed ? tokens.row : undefined })}
+            >
+              <SymbolView
+                name={ENTRY_SYMBOL[entry.kind]}
+                size={16}
+                tintColor={entry.kind === "review" ? tokens.icon : tokens.needsInputText}
+              />
+              <View className="min-w-0 flex-1">
+                <Text
+                  numberOfLines={1}
+                  className="font-t3-medium"
+                  style={{ fontSize: 15, lineHeight: 20, color: tokens.foreground }}
+                >
+                  {entry.title}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  style={{ fontSize: 13, lineHeight: 18, color: tokens.meta }}
+                >
+                  {detail}
+                </Text>
+              </View>
+            </Pressable>
+          );
+        })
+      )}
+    </View>
+  );
+}
