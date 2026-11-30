@@ -129,17 +129,26 @@ function header(title: string) {
 
 function duetHeader(threadId: string, title: string) {
   return (
-    <div className="flex h-12 w-[900px]">
-      <ChatHeader
-        activeThreadEnvironmentId={EnvironmentId.make("environment")}
-        activeThreadId={ThreadId.make(threadId)}
-        activeThreadTitle={title}
-        isServerThread
-        activeProject={null}
-        parentThreadLink={null}
-        onOpenThread={() => {}}
-        rightPanelOpen={false}
-      />
+    <div data-chat-column className="w-full max-w-[900px]">
+      <ChatPaneHeader reserveNativeControlsInset={false}>
+        <ChatHeader
+          activeThreadEnvironmentId={EnvironmentId.make("environment")}
+          activeThreadId={ThreadId.make(threadId)}
+          activeThreadTitle={title}
+          isServerThread
+          activeProject={null}
+          parentThreadLink={null}
+          onOpenThread={() => {}}
+          rightPanelOpen={false}
+        />
+      </ChatPaneHeader>
+      <div className="h-40">
+        <div data-assistant-citation-viewport="true">
+          <div className="h-full overflow-auto">
+            <p>First message</p>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
@@ -410,7 +419,6 @@ it("centers the animated Duet hero and keeps its title menu at the header start"
     expect(openMenu).not.toHaveBeenCalled();
 
     await page.viewport(560, 800);
-    expect(getComputedStyle(hero).display).toBe("none");
     await expect.element(menuButton).toBeVisible();
   } finally {
     duetShell.enabled = false;
@@ -639,6 +647,19 @@ it("cross-fades the outgoing and current live status pills at their own widths",
     const pillBox = pill("current")!.getBoundingClientRect();
     const heroBox = hero.getBoundingClientRect();
     expect(pillBox.left + pillBox.width / 2).toBeCloseTo(heroBox.left + heroBox.width / 2, 0);
+    const assertClearance = () => {
+      const creature = hero.querySelector("[data-captain-creature]")!.getBoundingClientRect();
+      const status = pill("current")!.getBoundingClientRect();
+      const firstMessage = screen.getByText("First message").element().getBoundingClientRect();
+      expect(status.top).toBeGreaterThan(creature.bottom);
+      expect(firstMessage.top).toBeGreaterThan(status.bottom);
+    };
+    assertClearance();
+    await page.viewport(560, 800);
+    assertClearance();
+    expect(hero.getBoundingClientRect().top).toBeGreaterThan(
+      hero.closest("[data-chat-header]")!.getBoundingClientRect().bottom,
+    );
     expect(hero.querySelector(".working-status-shine")).toBeNull();
 
     reasoningThreads.add("captain:maria:0");

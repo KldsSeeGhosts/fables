@@ -375,9 +375,9 @@ function CaptainHeroLivePill({
       aria-hidden
       data-captain-hero-live={state}
       data-captain-hero-live-label={layer}
-      className="pointer-events-none absolute start-1/2 top-[calc(100%-10px)] flex h-7 w-max max-w-72 -translate-x-1/2 items-center justify-center overflow-hidden rounded-full border border-(--duet-panel-border,var(--border)) bg-(--duet-panel-fill,var(--background)) px-3 text-body whitespace-nowrap text-foreground shadow-(--duet-panel-shadow,var(--shadow-md)) rtl:translate-x-1/2"
+      className="pointer-events-none absolute start-1/2 top-full mt-(--captain-hero-gap) flex h-(--captain-hero-status-height) w-max max-w-[min(18rem,calc(100cqi-1rem))] -translate-x-1/2 items-center justify-center overflow-hidden rounded-full border border-(--duet-panel-border,var(--border)) bg-(--duet-panel-fill,var(--background)) px-3 text-body whitespace-nowrap text-foreground shadow-(--duet-panel-shadow,var(--shadow-md)) rtl:translate-x-1/2"
     >
-      <span className="max-w-64 truncate">{label}</span>
+      <span className="min-w-0 max-w-64 truncate">{label}</span>
     </span>
   );
 }
@@ -422,7 +422,7 @@ export function CaptainHeaderHero({
   const avatarState = avatarStateFor(captain.archivedAt !== null, status.state);
 
   return (
-    <div data-captain-header-hero="" className="pointer-events-none absolute inset-y-0 z-20">
+    <div data-captain-header-hero="">
       <div className="relative flex items-center">
         <CaptainAvatar
           avatar={captain.avatar}
