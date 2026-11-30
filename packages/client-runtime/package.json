@@ -503,6 +503,10 @@
       "types": "./src/state/pendingUserInput.ts",
       "default": "./src/state/pendingUserInput.ts"
     },
+    "./state/solo-requests": {
+      "types": "./src/state/soloRequests.ts",
+      "default": "./src/state/soloRequests.ts"
+    },
     "./state/thread-requests": {
       "types": "./src/state/threadRequests.ts",
       "default": "./src/state/threadRequests.ts"

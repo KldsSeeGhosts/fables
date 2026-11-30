@@ -4202,6 +4202,7 @@ export const ORCHESTRATION_V2_WS_METHODS = {
   launchThread: "orchestration.launchThread",
   subscribeShell: "orchestration.subscribeShell",
   subscribeThread: "orchestration.subscribeThread",
+  subscribePendingRequests: "orchestration.subscribePendingRequests",
   subscribeCommandOutput: "orchestration.subscribeCommandOutput",
   subscribePromptSuggestion: "orchestration.subscribePromptSuggestion",
 } as const;
@@ -4927,6 +4928,14 @@ export const OrchestrationV2RpcSchemas = {
   subscribeThread: {
     input: OrchestrationV2SubscribeThreadInput,
     output: OrchestrationV2ThreadStreamItem,
+  },
+  subscribePendingRequests: {
+    input: Schema.Struct({ threadId: ThreadId }),
+    output: Schema.Struct({
+      model: Schema.String,
+      runtimeRequests: Schema.Array(OrchestrationV2RuntimeRequest),
+      turnItems: Schema.Array(OrchestrationV2TurnItem),
+    }),
   },
   subscribeCommandOutput: {
     input: OrchestrationV2SubscribeCommandOutputInput,

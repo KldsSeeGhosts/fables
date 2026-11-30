@@ -26,6 +26,7 @@ import {
   type OrchestrationV2Actor,
   type OrchestrationV2Command,
   type OrchestrationV2GetTurnItemResult,
+  type OrchestrationV2RpcSchemas,
   type OrchestrationV2ServerCommand,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2CreationSource,
@@ -443,6 +444,12 @@ export interface ThreadManagementServiceShape {
     readonly threadId: ThreadId;
     readonly itemId: TurnItemId;
   }) => Effect.Effect<OrchestrationV2GetTurnItemResult, Orchestrator.OrchestratorV2Error>;
+  readonly watchPendingRequests: (
+    threadId: ThreadId,
+  ) => Stream.Stream<
+    typeof OrchestrationV2RpcSchemas.subscribePendingRequests.output.Type,
+    Orchestrator.OrchestratorV2Error
+  >;
   readonly getThreadRecords: Orchestrator.OrchestratorV2["Service"]["getThreadRecords"];
   readonly getThreadProjection: (
     threadId: ThreadId,
@@ -1976,6 +1983,58 @@ const make = Effect.gen(function* () {
         Effect.map((item) => ({ item: item === null ? null : projectTurnItemForDetail(item) })),
       );
     }),
+    watchPendingRequests: (threadId) =>
+      Stream.unwrap(
+        Effect.gen(function* () {
+          // Replay from before the first read so updates committed during it are observed too.
+          const afterSequence = yield* orchestrator.getThreadEventSequence(threadId);
+          const changes = orchestrator
+            .streamStoredEventsFrom({ threadId, afterSequence })
+            .pipe(
+              Stream.filter(
+                ({ event }) =>
+                  event.type === "runtime-request.updated" ||
+                  event.type === "thread.deleted" ||
+                  (event.type === "turn-item.updated" &&
+                    (event.payload.type === "approval_request" ||
+                      event.payload.type === "user_input_request")),
+              ),
+            );
+          return Stream.concat(Stream.make(null), changes).pipe(
+            Stream.mapEffect(
+              Effect.fn("ThreadManagementService.readPendingRequests")(function* () {
+                const { thread, runtimeRequests: pending } = yield* orchestrator.getThreadRecords(
+                  threadId,
+                  ["runtimeRequests"],
+                  { runtimeRequestStatuses: ["pending"] },
+                );
+                const runtimeRequests =
+                  thread.deletedAt !== null
+                    ? []
+                    : pending.filter(
+                        (request) =>
+                          request.kind !== "auth_refresh" && request.kind !== "dynamic_tool_call",
+                      );
+                const model = thread.modelSelection.model;
+                if (runtimeRequests.length === 0) return { model, runtimeRequests, turnItems: [] };
+                const { turnItems } = yield* orchestrator.getThreadRecords(
+                  threadId,
+                  ["turnItems"],
+                  {
+                    turnItemRequestIds: runtimeRequests.map((request) => request.id),
+                    turnItemTypes: ["approval_request", "user_input_request"],
+                  },
+                );
+                return {
+                  model,
+                  runtimeRequests,
+                  turnItems: turnItems.map(projectTurnItemForDetail),
+                };
+              }),
+            ),
+          );
+        }),
+      ),
     getThreadRecords: Effect.fn("ThreadManagementService.getThreadRecords")(
       function (threadId, fields, filter) {
         return ensureProjectionTranscript(threadId).pipe(

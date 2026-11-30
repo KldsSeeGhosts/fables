@@ -159,6 +159,11 @@ export function createOrchestrationEnvironmentAtoms<R, E>(
         tag: ORCHESTRATION_V2_WS_METHODS.subscribeThread,
         idleTtlMs: 0,
       }),
+      pendingRequests: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+        label: "environment-data:orchestration-v2:pending-requests",
+        tag: ORCHESTRATION_V2_WS_METHODS.subscribePendingRequests,
+        idleTtlMs: 0,
+      }),
       // One expanded command row's output. A running command's subscription ends
       // as soon as its row closes, so hidden rows receive nothing; a finished
       // command's final output stays cached so reopening it does not refetch.

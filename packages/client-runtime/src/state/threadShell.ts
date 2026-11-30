@@ -588,8 +588,7 @@ export function createEnvironmentThreadShellAtoms(input: {
           }
         }
       }
-      // Indicators read only ids, titles and the request kind, so other shell
-      // updates keep the old array.
+      // Keep request metadata current while ignoring unrelated streaming updates.
       if (
         previous.length === next.length &&
         previous.every(
@@ -597,7 +596,14 @@ export function createEnvironmentThreadShellAtoms(input: {
             thread.environmentId === next[index]?.environmentId &&
             thread.id === next[index]?.id &&
             thread.title === next[index]?.title &&
-            thread.hasPendingApprovals === next[index]?.hasPendingApprovals,
+            thread.hasPendingApprovals === next[index]?.hasPendingApprovals &&
+            thread.source.pendingRuntimeRequest?.kind ===
+              next[index]?.source.pendingRuntimeRequest?.kind &&
+            thread.pendingRequestId === next[index]?.pendingRequestId &&
+            thread.pendingRequestCreatedAt === next[index]?.pendingRequestCreatedAt &&
+            thread.source.pendingRuntimeRequest?.userOnly ===
+              next[index]?.source.pendingRuntimeRequest?.userOnly &&
+            thread.modelSelection.model === next[index]?.modelSelection.model,
         )
       ) {
         return previous;
