@@ -219,13 +219,12 @@ async function pointerDrag(start: HTMLElement, distance?: number, button = 0) {
   });
 }
 
-it("lists Duets as prominent two-line rows under one Duets section, without tree chrome", async () => {
+it("lists Duets as plain two-line rows under one Duets section, without tree chrome", async () => {
   await using screen = await renderList({});
   const header = screen.container.querySelector('[data-sidebar-row="shelf:captains"]');
   expect(header?.textContent).toBe("Duets");
   const row = screen.getByRole("button", { name: "Maria, Ready, All workspace, Coordinator" });
   await expect.element(row).toBeVisible();
-  expect(row.element().className).toContain("h-12");
   const item = row.element().closest("li")!;
   expect(getComputedStyle(item, "::before").content).toBe("none");
   expect(getComputedStyle(row.element()).boxShadow).toBe("none");
@@ -253,7 +252,7 @@ it("shows an idle channel's scope and compact activity time, with its details on
   await expect.element(page.getByText("Ready", { exact: true })).toBeVisible();
 });
 
-it("shows a working status on the first line and the scoped project on the second", async () => {
+it("shows the task and time above the working status, preview, and scoped project icon", async () => {
   const project = {
     id: ProjectId.make("project"),
     environmentId,
@@ -270,10 +269,9 @@ it("shows a working status on the first line and the scoped project on the secon
   const row = screen.getByRole("button", { name: "Maria, Working, 1 running, Fix the login flow" });
   await expect.element(row).toBeVisible();
   const lines = row.element().querySelector(":scope > span.grid")?.children;
-  expect(lines?.[0]?.textContent).toContain("Working");
-  expect(lines?.[1]?.textContent).toContain("Fables");
-  expect(lines?.[1]?.textContent).not.toContain("Fix the login flow");
-  expect(lines?.[1]?.textContent).not.toContain("Working");
+  expect(lines?.[0]?.textContent).toBe("Maria · Fix the login flow10m");
+  expect(lines?.[1]?.textContent).toMatch(/^Working1 running/);
+  expect(lines?.[1]?.querySelector('[aria-label="Fables"]')).not.toBeNull();
   expect(lines?.[1]?.querySelector('[data-slot="project-monogram"]')).not.toBeNull();
   const avatar = row.element().querySelector("[data-captain-avatar]")!;
   expect(avatar.getAttribute("data-captain-state")).toBe("working");
@@ -285,28 +283,17 @@ it("shows a working status on the first line and the scoped project on the secon
   );
   expect(motion('[data-part="strip"]')).toBe(reduced ? "none" : "captain-creature-roll");
   expect(motion('[data-part="body"]')).toBe("none");
-  const shine = lines?.[0]?.querySelector(".working-status-shine");
-  if (!(shine instanceof HTMLElement)) throw new Error("Working shine element missing");
-  expect(shine.textContent).toBe("Working");
-  const shineStyle = getComputedStyle(shine);
-  expect(shineStyle.animationName).toBe(reduced ? "none" : "live-tool-shine");
-  if (!reduced) {
-    expect(shineStyle.backgroundImage).toContain("linear-gradient");
-    await vi.waitFor(() => {
-      expect(getComputedStyle(shine).animationPlayState).toBe("running");
-    });
-  }
 
   await userEvent.hover(row);
   await expect.element(page.getByText("Fix the login flow", { exact: true })).toBeVisible();
 });
 
-it("gives a question precedence over working with the sidebar's Input status", async () => {
+it("gives a question precedence over working with a Needs you status", async () => {
   const waiting = { ...child, hasPendingUserInput: true };
   await using screen = await renderList({ attention: 1, working: true, children: [waiting] });
-  const row = screen.getByRole("button", { name: "Maria, Input, Fix the login flow" });
+  const row = screen.getByRole("button", { name: "Maria, Needs you, Fix the login flow" });
   await expect.element(row).toBeVisible();
-  expect(row.element().textContent).toBe("MariaInputAll workspace");
+  expect(row.element().textContent).toBe("Maria · Fix the login flow10mNeeds youCoordinator");
   expect(screen.container.querySelector('[data-captain-state="waiting"]')).not.toBeNull();
   expect(row.element().querySelector('[data-duet-live="input"]')).not.toBeNull();
   expect(
@@ -322,7 +309,7 @@ it("line two shows the scope in every state", async () => {
     await using screen = await renderList({ working: true });
     const row = screen.getByRole("button", { name: /^Maria, Working/ });
     await expect.element(row).toBeVisible();
-    expect(secondLine(row.element())?.textContent).toBe("All workspace");
+    expect(secondLine(row.element())?.textContent).toBe("WorkingAll workspace");
     expect(secondLine(row.element())?.className).toContain("text-muted-foreground");
   }
   {
@@ -330,9 +317,9 @@ it("line two shows the scope in every state", async () => {
       attention: 1,
       primary: { ...primary, hasPendingApprovals: true },
     });
-    const row = screen.getByRole("button", { name: /^Maria, Approval/ });
+    const row = screen.getByRole("button", { name: /^Maria, Needs you/ });
     await expect.element(row).toBeVisible();
-    expect(secondLine(row.element())?.textContent).toBe("All workspace");
+    expect(secondLine(row.element())?.textContent).toBe("Needs youAll workspace");
     expect(secondLine(row.element())?.className).toContain("text-muted-foreground");
   }
 });
@@ -405,27 +392,38 @@ it("opens the Duets page from the section label, which counts Duets needing inpu
   expect(onOpenOverview).toHaveBeenCalledOnce();
 });
 
-it("drags Duets into a device order that later renders use", async () => {
+it("sorts Duets by status by default and lets a drag override that order", async () => {
   const ada = captainNamed("ada", "Ada");
+  const byte = captainNamed("byte", "Byte");
+  const kai = captainNamed("kai", "Kai");
+  const mina = captainNamed("mina", "Mina");
+  const finished = { ...primary, lastVisitedAt: visitedBeforeReply, latestRun: completedRun };
+  const failed = { ...finished, latestRun: { ...completedRun, status: "failed" as const } };
   const rows = [
-    { environmentId, captain: ada, attention: 0, working: false },
-    { environmentId, captain, attention: 0, working: false },
-  ];
+    { captain: byte, activityUnknown: true },
+    { captain: mina, primary: { ...finished, title: "Mina" } },
+    { captain: kai, primary: { ...failed, title: "Kai" } },
+    { captain, working: true },
+    { captain: ada, attention: 1 },
+  ].map((row) => ({ environmentId, attention: 0, working: false, ...row }));
   await using screen = await renderList({}, { rows });
-  expect(rowOrder(screen.container).map((text) => text.startsWith("Ada"))).toEqual([true, false]);
-  const first = screen.getByRole("button", { name: /Ada,/ }).element() as HTMLElement;
+  const defaultOrder = ["Ada", "Maria", "Kai", "Mina", "Byte"];
+  const names = () =>
+    rowOrder(screen.container).map((text) => defaultOrder.find((name) => text.startsWith(name)));
+  expect(names()).toEqual(defaultOrder);
+  const first = screen.getByRole("button", { name: /^Ada,/ }).element() as HTMLElement;
   await pointerDrag(first);
 
+  const saved = [
+    `${environmentId}:maria`,
+    `${environmentId}:ada`,
+    `${environmentId}:kai`,
+    `${environmentId}:mina`,
+    `${environmentId}:byte`,
+  ];
   await vi.waitFor(() => {
-    expect(window.localStorage.getItem(duetOrderStorageKey)).toBe(
-      JSON.stringify([`${environmentId}:maria`, `${environmentId}:ada`]),
-    );
-  });
-  await vi.waitFor(() => {
-    expect(rowOrder(screen.container).map((text) => text.startsWith("Maria"))).toEqual([
-      true,
-      false,
-    ]);
+    expect(window.localStorage.getItem(duetOrderStorageKey)).toBe(JSON.stringify(saved));
+    expect(names()).toEqual(["Maria", "Ada", "Kai", "Mina", "Byte"]);
   });
 });
 
@@ -851,7 +849,7 @@ it("marks an unseen finished reply Done until the conversation is opened", async
   await expect.element(done).toBeVisible();
   const badge = done.element().querySelector('[data-duet-live="done"]');
   expect(badge?.textContent).toBe("Done");
-  expect(badge?.querySelector("svg")).not.toBeNull();
+  expect(badge?.querySelector("svg")).toBeNull();
   expect(
     done.element().querySelector("[data-captain-avatar]")?.getAttribute("data-captain-state"),
   ).toBe("idle");
@@ -875,10 +873,10 @@ it("ranks Approval over Input over Done, and labels an unseen failure Failed", a
         { ...child, hasPendingApprovals: true, runtime: { ...child.runtime!, status: "waiting" } },
       ],
     });
-    const row = screen.getByRole("button", { name: /^Maria, Approval/ });
+    const row = screen.getByRole("button", { name: /^Maria, Needs you/ });
     await expect.element(row).toBeVisible();
     expect(row.element().querySelector('[data-duet-live="approval"]')?.textContent).toBe(
-      "Approval",
+      "Needs you",
     );
   }
   {
@@ -887,9 +885,9 @@ it("ranks Approval over Input over Done, and labels an unseen failure Failed", a
       working: true,
       primary: { ...finished, hasPendingUserInput: true },
     });
-    const row = screen.getByRole("button", { name: /^Maria, Input/ });
+    const row = screen.getByRole("button", { name: /^Maria, Needs you/ });
     await expect.element(row).toBeVisible();
-    expect(row.element().querySelector('[data-duet-live="input"]')?.textContent).toBe("Input");
+    expect(row.element().querySelector('[data-duet-live="input"]')?.textContent).toBe("Needs you");
     expect(row.element().querySelector('[data-duet-live="done"]')).toBeNull();
   }
   {
@@ -910,7 +908,7 @@ it("holds a failed creature until the Duet works again, and lets offline win", a
   const stateOf = (screen: Awaited<ReturnType<typeof renderList>>) =>
     screen.container.querySelector("[data-captain-avatar]")?.getAttribute("data-captain-state");
   {
-    // Seen failures keep the creature's failed pose; only the row pill clears.
+    // Seen failures keep the creature's failed pose; only the row label clears.
     await using screen = await renderList({
       primary: { ...failed, lastVisitedAt: "2026-12-01T00:00:00.000Z" },
     });
@@ -929,7 +927,7 @@ it("holds a failed creature until the Duet works again, and lets offline win", a
   }
 });
 
-it("shows Input for a remote assignment request on a Duet with an unseen reply", async () => {
+it("shows Needs you for a remote assignment request on a Duet with an unseen reply", async () => {
   const finished = { ...primary, lastVisitedAt: visitedBeforeReply, latestRun: completedRun };
   vi.mocked(useCaptainActivity).mockReturnValue(
     captainShelfActivity({ primary: finished, attention: 0, working: false }),
@@ -938,8 +936,8 @@ it("shows Input for a remote assignment request on a Duet with an unseen reply",
     activityKey: captainActivityKey({ environmentId, captain }),
     remoteAttention: 1,
   });
-  const row = screen.getByRole("button", { name: /^Maria, Input/ });
-  await expect.element(row.getByText("Input", { exact: true })).toBeVisible();
+  const row = screen.getByRole("button", { name: /^Maria, Needs you/ });
+  await expect.element(row.getByText("Needs you", { exact: true })).toBeVisible();
 });
 
 const alpha = captainNamed("alpha", "Alpha");
@@ -1036,13 +1034,13 @@ it("leads with the Chorus medallion, and counts what waits on the Duets in their
     RuntimeRequestId.make("request:chorus"),
   );
   const alphaRequest = screen.getByRole("button", { name: "Open the oldest request for Alpha" });
-  await expect.element(alphaRequest).toHaveTextContent("Approval");
+  await expect.element(alphaRequest).toHaveTextContent("Needs you");
   await userEvent.click(alphaRequest);
   expect(onOpen).toHaveBeenCalledWith(
     { environmentId, threadId: ThreadId.make("thread:older") },
     RuntimeRequestId.make("request:older"),
   );
-  await userEvent.click(screen.getByRole("button", { name: /^Alpha, Approval/ }));
+  await userEvent.click(screen.getByRole("button", { name: /^Alpha, Needs you/ }));
   expect(onOpen).toHaveBeenLastCalledWith({ environmentId, threadId: alpha.primaryThreadId });
   vi.mocked(useCaptainShelfRequestItems).mockReset();
 });

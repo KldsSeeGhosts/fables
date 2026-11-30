@@ -83,6 +83,8 @@ function sameActivityShell(a: EnvironmentThreadShell, b: EnvironmentThreadShell)
   return (
     !isCaptainThreadId(a.id) ||
     (a.pendingBackgroundTasks.length === b.pendingBackgroundTasks.length &&
+      a.goal?.objective === b.goal?.objective &&
+      a.runtime?.lastError === b.runtime?.lastError &&
       a.latestRun?.status === b.latestRun?.status &&
       a.latestRun?.completedAt === b.latestRun?.completedAt &&
       (b.latestRun?.status !== "failed" ||
@@ -148,6 +150,8 @@ export interface CaptainShelfActivity {
   readonly failed: boolean;
   readonly childCount: number;
   readonly leadTitle: string | undefined;
+  readonly primaryTask: string | undefined;
+  readonly failurePreview: string | null | undefined;
   readonly lastActiveAt: string | undefined;
   readonly backgroundTasks: number;
 }
@@ -183,6 +187,8 @@ export function captainShelfActivity({
     failed: primary?.latestRun?.status === "failed",
     childCount: working && attention === 0 ? (children?.length ?? 0) : 0,
     leadTitle: lead?.title,
+    primaryTask: primary?.goal?.objective ?? primary?.title,
+    failurePreview: primary?.runtime?.lastError,
     lastActiveAt: primary?.updatedAt,
     backgroundTasks: primary?.pendingBackgroundTasks.length ?? 0,
   };
@@ -222,6 +228,8 @@ const captainActivityAtom = Atom.family((key: string) => {
           a.failed === b.failed &&
           a.childCount === b.childCount &&
           a.leadTitle === b.leadTitle &&
+          a.primaryTask === b.primaryTask &&
+          a.failurePreview === b.failurePreview &&
           a.lastActiveAt === b.lastActiveAt &&
           a.backgroundTasks === b.backgroundTasks),
     ),
@@ -249,6 +257,27 @@ const shelfAttentionAtom = Atom.family((key: string) => {
 
 export function useCaptainActivity(key: string): CaptainShelfActivity | null {
   return useAtomValue(captainActivityAtom(key));
+}
+
+export const captainShelfStatusRank = {
+  approval: 0,
+  input: 0,
+  working: 1,
+  failed: 2,
+  done: 3,
+  quiet: 4,
+  offline: 5,
+} as const satisfies Record<DuetRowStatus | "offline", number>;
+
+const captainShelfRanksAtom = Atom.family((keys: string) => {
+  const targets = keys === "" ? [] : keys.split("\n").map(captainActivityAtom);
+  return Atom.make((get) =>
+    targets.map((target) => captainShelfStatusRank[get(target)?.status ?? "offline"]),
+  ).pipe(Atom.withEquality((a, b) => a.every((rank, index) => rank === b[index])));
+});
+
+export function useCaptainShelfStatusRanks(keys: ReadonlyArray<string>) {
+  return useAtomValue(captainShelfRanksAtom(keys.join("\n")));
 }
 
 export function useCaptainShelfAttention(keys: string, waitingKeys = ""): number {
