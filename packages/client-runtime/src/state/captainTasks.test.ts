@@ -1,10 +1,11 @@
-import type { OrchestrationV2Subagent } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, type OrchestrationV2Subagent } from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   captainLocalTaskStatus,
+  captainOverviewTaskIsInFlight,
   captainSubagentTaskStatus,
   captainTaskDetail,
   captainTaskFinishedMs,
@@ -107,6 +108,20 @@ describe("captainThreadTaskStatus", () => {
 });
 
 describe("captainSubagentTaskStatus", () => {
+  it("keeps unconfirmed remote failures in flight", () => {
+    const remoteChild = {
+      environmentId: EnvironmentId.make("worker"),
+      threadId: ThreadId.make("solo"),
+      label: "Worker",
+    } satisfies NonNullable<OrchestrationV2Subagent["remoteChild"]>;
+    const task = { status: "failed", remoteChild } as OrchestrationV2Subagent;
+    expect(captainSubagentTaskStatus(task)).toBe("unknown");
+    expect(captainOverviewTaskIsInFlight(task)).toBe(true);
+    const confirmed = { ...task, remoteChild: { ...remoteChild, stoppedThere: true } };
+    expect(captainSubagentTaskStatus(confirmed)).toBe("failed");
+    expect(captainOverviewTaskIsInFlight(confirmed)).toBe(false);
+  });
+
   it("maps linked task outcomes to the same vocabulary", () => {
     expect(captainSubagentTaskStatus({ status: "running" })).toBe("working");
     expect(captainSubagentTaskStatus({ status: "waiting" })).toBe("needs-input");

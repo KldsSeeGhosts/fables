@@ -1,6 +1,7 @@
 import { LegendList } from "@legendapp/list/react-native";
 import { StackActions, useIsFocused, useNavigation } from "@react-navigation/native";
 import {
+  withCaptainAssignmentInboxItems,
   captainInboxItems,
   fleetChorusStateLabel,
   type CaptainInboxItem,
@@ -32,7 +33,11 @@ import {
 import { CaptainEnvironmentNotices } from "./captainSheetSupport";
 import { DuetCreature } from "./DuetCreature";
 import { duetRowTrail } from "./duetHomeRow";
-import { useCaptainsDirectory, useFleetChorus } from "./useCaptainsDirectory";
+import {
+  useCaptainAssignments,
+  useCaptainsDirectory,
+  useFleetChorus,
+} from "./useCaptainsDirectory";
 import { ThreadStatusPill, threadStatusPillLabel } from "../threads/thread-list-v2-items";
 
 type OverviewEntry = (
@@ -157,6 +162,7 @@ export function CaptainsOverviewScreen() {
   const visible = useIsFocused();
   const { environments, shells, showsEnvironment } = useCaptainsDirectory({ visible });
   const fleet = useFleetChorus();
+  const assignments = useCaptainAssignments();
   const canCreate = useCaptainCreateDestinations().length > 0;
   const openLinked = useOpenLinkedThreadRead();
   const nowMs = useNowMinuteMs();
@@ -165,14 +171,15 @@ export function CaptainsOverviewScreen() {
   const active = roster.filter(
     (row) => row.hasCaptainRecord && (row.fleetState === undefined || row.fleetState === "ready"),
   );
-  const inbox = captainInboxItems(
+  const shellInbox = captainInboxItems(
     active.map(({ environment, captain }) => ({
       environmentId: environment.environmentId,
       captains: [captain],
     })),
     shells,
   );
-  const { inFlight, finished } = useCaptainOverviewTasks(active, visible);
+  const inbox = withCaptainAssignmentInboxItems(shellInbox, assignments);
+  const { inFlight, finished } = useCaptainOverviewTasks(active, assignments, visible);
   const settled = environments.every((environment) => environment.status === "ready");
   const now = new Date(nowMs);
   const hour = now.getHours();

@@ -204,17 +204,22 @@ const captainNeedsUserAtom = Atom.family((key: string) =>
   ),
 );
 
-const shelfAttentionAtom = Atom.family((keys: string) => {
-  const targets = keys === "" ? [] : keys.split("\n").map(captainNeedsUserAtom);
-  return Atom.make((get) => targets.reduce((count, target) => count + Number(get(target)), 0)).pipe(
-    Atom.withLabel("web-captain-shelf-attention"),
+const shelfAttentionAtom = Atom.family((key: string) => {
+  const [keys = "", waiting = ""] = key.split("\u0001");
+  // Captains already waiting on a request the shells cannot see, such as remote assignments.
+  const forced = new Set(waiting === "" ? [] : waiting.split("\n"));
+  const targets = (keys === "" ? [] : keys.split("\n")).map(
+    (target) => [target, captainNeedsUserAtom(target)] as const,
   );
+  return Atom.make((get) =>
+    targets.reduce((count, [target, atom]) => count + Number(forced.has(target) || get(atom)), 0),
+  ).pipe(Atom.withLabel("web-captain-shelf-attention"));
 });
 
 export function useCaptainActivity(key: string): CaptainShelfActivity | null {
   return useAtomValue(captainActivityAtom(key));
 }
 
-export function useCaptainShelfAttention(keys: string): number {
-  return useAtomValue(shelfAttentionAtom(keys));
+export function useCaptainShelfAttention(keys: string, waitingKeys = ""): number {
+  return useAtomValue(shelfAttentionAtom(`${keys}\u0001${waitingKeys}`));
 }

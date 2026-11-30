@@ -21,8 +21,15 @@ import {
   withoutStoredChoruses,
   captainAttentionTotal,
   assignmentEvidenceAvailability,
+  captainAssignmentAttention,
   captainAssignmentState,
+  captainAssignmentStateLabel,
+  captainOverviewAssignments,
+  captainAssignmentTaskStatus,
   indexCaptainAssignments,
+  isStaleAssignmentRevision,
+  selectCaptainAssignments,
+  withCaptainAssignmentInboxItems,
   captainConversationKeys,
   captainDelegatedLocalTasks,
   captainDocument,
@@ -42,7 +49,7 @@ import {
   sameCaptainActivity,
 } from "./captains.ts";
 
-it("keeps delivery and settlement distinct even when the execution host is offline", () => {
+it("keeps delivery and settlement distinct and marks offline approvals unknown", () => {
   const accepted = {
     delivery: "destination_accepted",
     statusAvailable: true,
@@ -51,6 +58,14 @@ it("keeps delivery and settlement distinct even when the execution host is offli
   expect(captainAssignmentState({ ...accepted, execution: "queued" })).toBe("destination_accepted");
   expect(
     captainAssignmentState({ ...accepted, delivery: "source_queued", execution: "queued" }),
+  ).toBe("source_queued");
+  expect(
+    captainAssignmentState({
+      ...accepted,
+      delivery: "source_queued",
+      execution: "unknown",
+      statusAvailable: false,
+    }),
   ).toBe("source_queued");
   expect(
     captainAssignmentState({ ...accepted, execution: "running", statusAvailable: false }),
@@ -74,9 +89,83 @@ it("keeps delivery and settlement distinct even when the execution host is offli
       settlement: "integrated",
       statusAvailable: false,
     }),
-  ).toBe("integrated");
+  ).toBe("unknown");
+  expect(captainAssignmentTaskStatus("unknown")).toBe("unknown");
+  expect(captainAssignmentTaskStatus("source_queued")).toBe("scheduled");
+  expect(captainAssignmentTaskStatus("result_produced")).toBe("ready");
+  expect(
+    captainAssignmentState({
+      ...accepted,
+      execution: "completed",
+      settlement: "result_produced",
+      changesRequested: true,
+    }),
+  ).toBe("changes_requested");
+  expect(captainAssignmentTaskStatus("changes_requested")).not.toBe("done");
+  expect(captainAssignmentStateLabel("changes_requested")).toBe("Changes requested");
+  expect(isStaleAssignmentRevision({ _tag: "CaptainError", code: "conflict", message: "" })).toBe(
+    true,
+  );
+  expect(isStaleAssignmentRevision({ _tag: "CaptainError", code: "not_found" })).toBe(false);
   expect(assignmentEvidenceAvailability({})).toBe("unavailable");
   expect(assignmentEvidenceAvailability({ content: "patch\n" })).toBe("captured");
+});
+
+it("splits the overview by assignment state and falls back for servers without the summary", () => {
+  const home = EnvironmentId.make("owner");
+  const legacy = EnvironmentId.make("legacy");
+  const duet = CaptainId.make("duet");
+  const base = {
+    id: "task:integrated",
+    captainId: duet,
+    ownerEnvironmentId: home,
+    sourceThreadId: ThreadId.make("captain:duet:1"),
+    receiptKey: null,
+    destinationProjection: false,
+    environmentId: home,
+    threadId: ThreadId.make("integrated"),
+    runId: RunId.make("run"),
+    title: "Integrated",
+    delivery: "destination_accepted",
+    execution: "completed",
+    settlement: "integrated",
+    statusAvailable: true,
+    pendingRequest: null,
+    updatedAt: "2026-10-01T09:00:00.000Z",
+  } satisfies CaptainAssignmentSummary;
+  const remote = {
+    ...base,
+    id: "route:remote",
+    receiptKey: "route:remote",
+    environmentId: EnvironmentId.make("worker"),
+    threadId: ThreadId.make("remote"),
+    title: "Remote",
+    execution: "running",
+    settlement: "none",
+    updatedAt: "2026-10-01T08:00:00.000Z",
+  } satisfies CaptainAssignmentSummary;
+  const index = selectCaptainAssignments([
+    {
+      environmentId: home,
+      page: { assignments: [base, remote], nextCursor: null },
+      connected: true,
+    },
+    { environmentId: legacy, page: null, connected: true },
+  ]);
+  const overview = captainOverviewAssignments(index, home, duet, 3);
+  expect(overview?.inFlight.map(({ title }) => title)).toEqual(["Remote"]);
+  expect(overview?.finished.map(({ title }) => title)).toEqual(["Integrated"]);
+  expect(captainAssignmentTaskStatus(captainAssignmentState(overview!.finished[0]!))).toBe("done");
+  expect(captainOverviewAssignments(index, home, duet, 0)?.finished).toEqual([]);
+  expect(captainOverviewAssignments(index, legacy, duet, 3)).toBeNull();
+  expect(captainOverviewAssignments(index, home, CaptainId.make("missing"), 3)).toBeNull();
+  const offline = selectCaptainAssignments([
+    { environmentId: home, page: { assignments: [base], nextCursor: null }, connected: false },
+  ]);
+  const stale = captainOverviewAssignments(offline, home, duet, 3);
+  expect(stale?.finished).toEqual([]);
+  expect(stale?.inFlight.map(captainAssignmentState)).toEqual(["unknown"]);
+  expect(captainOverviewAssignments(null, home, duet, 3)).toBeNull();
 });
 
 it("joins the worker's exact request to the original receipt once across pages and environments", () => {
@@ -134,7 +223,30 @@ it("joins the worker's exact request to the original receipt once across pages a
     { ...item, execution: "blocked", statusAvailable: true, pendingRequest },
   ]);
   expect([...lostAcknowledgment.needsYou.keys()]).toEqual([...needsYou.keys()]);
+  const remoteRequest = selectCaptainAssignments([
+    { environmentId: home, page: { assignments: [item], nextCursor: null }, connected: true },
+    { environmentId: remote, page: null, connected: true },
+    {
+      environmentId: remote,
+      page: { assignments: [destination], nextCursor: null },
+      connected: true,
+    },
+  ]);
+  expect(selectCaptainAssignments([{ environmentId: home, page: null, connected: true }])).toBe(
+    null,
+  );
+  expect([...captainAssignmentAttention(remoteRequest)]).toEqual([
+    [JSON.stringify([home, fourth]), 1],
+  ]);
+  const inbox = withCaptainAssignmentInboxItems([], remoteRequest);
+  expect(inbox).toMatchObject([
+    { kind: "approval", environmentId: home, captainId: fourth, isChild: true, title: "Patch" },
+  ]);
+  expect(inbox[0]?.threadRef).toEqual({ environmentId: remote, threadId: item.threadId });
+  expect(withCaptainAssignmentInboxItems(inbox, remoteRequest)).toEqual(inbox);
+  expect(withCaptainAssignmentInboxItems(inbox, null)).toEqual(inbox);
   const destinationOnly = indexCaptainAssignments([page(remote, destination)]);
+  expect(captainOverviewAssignments(destinationOnly, home, fourth, 3)?.inFlight).toHaveLength(1);
   expect(destinationOnly.byEnvironment.get(home)?.get(fourth)?.[0]?.cardKey).toBe(
     byEnvironment.get(home)?.get(fourth)?.[0]?.cardKey,
   );

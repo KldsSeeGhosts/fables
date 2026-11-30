@@ -1,10 +1,12 @@
 import { assert, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
+  CaptainAssignmentSummary,
   CaptainId,
   EnvironmentId,
   RunAttemptId,
   RunId,
+  RuntimeRequestId,
   ThreadId,
   type CaptainAssignmentRecordInput,
 } from "@t3tools/contracts";
@@ -12,9 +14,16 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { makeCaptainAssignments } from "./captainAssignments.ts";
+
+const { changesRequested: _changesRequested, ...legacyAssignmentFields } =
+  CaptainAssignmentSummary.fields;
+const decodeLegacyPage = Schema.decodeUnknownSync(
+  Schema.Array(Schema.Struct(legacyAssignmentFields)),
+);
 
 const home = EnvironmentId.make("home");
 const worker = EnvironmentId.make("worker");
@@ -203,12 +212,74 @@ it.effect(
     }).pipe(Effect.provide(Layer.merge(Sqlite.layerMemory, NodeServices.layer))),
 );
 
+it.effect("keeps a result with requested changes open until a later approval", () =>
+  Effect.gen(function* () {
+    yield* seedCaptain("duet", "captain:duet:1");
+    yield* seedExecution("/checkout");
+    yield* seedTask("captain:duet:1");
+    const assignments = yield* makeCaptainAssignments;
+    yield* assignments.record(produce);
+    const review = (
+      expectedRevision: number,
+      decision: "approved" | "changes_requested" | "reopened",
+    ) =>
+      assignments.record({
+        threadId,
+        runId,
+        expectedRevision,
+        change: { kind: "review", decision },
+      });
+    const summary = assignments.page(home, {}).pipe(Effect.map((page) => page.assignments[0]));
+    yield* review(1, "changes_requested");
+    const changed = yield* summary;
+    assert.deepInclude(changed, { settlement: "result_produced", changesRequested: true });
+    const { changesRequested: _, ...other } = changed!;
+    const approved = { ...other, id: "other", settlement: "reviewed" as const };
+    assert.deepStrictEqual(
+      decodeLegacyPage([changed, approved]).map(({ id, settlement }) => ({ id, settlement })),
+      [
+        { id: "task:task-1", settlement: "result_produced" },
+        { id: "other", settlement: "reviewed" },
+      ],
+    );
+    const [cursor] = (yield* assignments.page(home, {})).assignments;
+    assert.isDefined(cursor);
+    // An open row sorts before every closed one, so a later page cannot hold it.
+    const after = yield* assignments.page(home, {
+      cursor: { open: true, updatedAt: cursor!.updatedAt, id: cursor!.id },
+    });
+    assert.lengthOf(after.assignments, 0);
+    yield* review(2, "approved");
+    assert.deepInclude(yield* summary, { settlement: "reviewed" });
+    assert.isUndefined((yield* summary)?.changesRequested);
+    yield* review(3, "reopened");
+    assert.deepInclude(yield* summary, { settlement: "result_produced" });
+  }).pipe(Effect.provide(Sqlite.layerMemory)),
+);
+
 it.effect("admits one result and one concurrent review without duplicate summary rows", () =>
   Effect.gen(function* () {
     yield* seedCaptain("duet", "captain:duet:1");
     yield* seedExecution("/checkout");
     yield* seedTask("captain:duet:1");
     const assignments = yield* makeCaptainAssignments;
+    const sql = yield* SqlClient.SqlClient;
+    const followUp = RunId.make("user-follow-up");
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, provider, status,
+        requested_at, completed_at, payload_json)
+      VALUES (${followUp}, ${threadId}, 2, 'codex', 'completed', ${at}, ${at}, '{}')
+    `;
+    yield* sql`
+      UPDATE captains SET primary_thread_id = 'captain:duet:2',
+        earlier_thread_ids = '["captain:duet:1"]' WHERE id = 'duet'
+    `;
+    const duet = CaptainId.make("duet");
+    assert.isTrue(yield* assignments.ownsLocalAssignment(duet, { threadId, runId }));
+    assert.isFalse(yield* assignments.ownsLocalAssignment(duet, { threadId, runId: followUp }));
+    assert.isFalse(
+      yield* assignments.ownsLocalAssignment(CaptainId.make("other"), { threadId, runId }),
+    );
     const other = {
       ...produce,
       change: { ...produce.change, result: { ...produce.change.result, push: "succeeded" } },
@@ -236,6 +307,83 @@ it.effect("admits one result and one concurrent review without duplicate summary
     assert.strictEqual((yield* review(decision)).revision, 2);
     assert.strictEqual((yield* assignments.execution({ threadId, runId })).record?.revision, 2);
     assert.lengthOf((yield* assignments.page(home, {})).assignments, 1);
+  }).pipe(Effect.provide(Sqlite.layerMemory)),
+);
+
+it.effect("keeps displaced open work and results awaiting review in the live page", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* seedCaptain("duet", "captain:duet:1");
+    yield* seedExecution("/checkout");
+    yield* seedTask("captain:duet:1");
+    const assignments = yield* makeCaptainAssignments;
+    yield* assignments.record(produce);
+    yield* sql`
+      WITH RECURSIVE counter(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM counter WHERE i < 60)
+      INSERT INTO orchestration_v2_projection_subagents (subagent_id, thread_id, parent_node_id,
+        provider, origin, status, started_at, updated_at, payload_json)
+      SELECT 'remote-' || i, 'captain:duet:1', 'root', 'remote', 'app_owned', 'running', ${at},
+        '2099-01-01T00:00:00.000Z', json_object('remoteChild', json_object('environmentId', ${worker},
+          'threadId', 'child-' || i, 'runId', 'run-' || i)) FROM counter
+    `;
+    const first = yield* assignments.page(home, {});
+    assert.notInclude(
+      first.assignments.map(({ id }) => id),
+      "task:task-1",
+    );
+    const live = yield* assignments.livePage(home);
+    assert.lengthOf(live.assignments, 61);
+    assert.deepInclude(
+      live.assignments.find(({ id }) => id === "task:task-1"),
+      { settlement: "result_produced" },
+    );
+    assert.lengthOf(new Set(live.assignments.map(({ id }) => id)), 61);
+    assert.deepStrictEqual(live.nextCursor, first.nextCursor);
+  }).pipe(Effect.provide(Sqlite.layerMemory)),
+);
+
+it.effect("appends up to 50 displaced pending requests without spending slots on duplicates", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* seedCaptain("duet", "captain:duet:1");
+    yield* sql`
+      WITH RECURSIVE counter(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM counter WHERE i < 102)
+      INSERT INTO orchestration_v2_projection_subagents (subagent_id, thread_id, parent_node_id,
+        provider, child_thread_id, origin, status, started_at, updated_at, payload_json)
+      SELECT printf('task-%03d', i), 'captain:duet:1', 'root', 'codex', 'worker-' || i,
+        'app_owned', 'running', ${at}, ${at}, '{"title":"Review the patch"}' FROM counter
+    `;
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_runs (
+        run_id, thread_id, ordinal, provider, status, requested_at, payload_json
+      ) SELECT 'run:' || child_thread_id, child_thread_id, 1, 'codex', 'running', ${at},
+        json_object('delegatedTaskId', subagent_id) FROM orchestration_v2_projection_subagents
+    `;
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_nodes (
+        node_id, thread_id, run_id, root_node_id, kind, status, payload_json
+      ) SELECT 'node:' || thread_id, thread_id, run_id, 'node:' || thread_id, 'run', 'running', '{}'
+        FROM orchestration_v2_projection_runs
+    `;
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_runtime_requests (
+        runtime_request_id, thread_id, node_id, kind, status, created_at, payload_json
+      ) SELECT replace(thread_id, 'worker-', 'request-'), thread_id, node_id,
+        'command', 'pending', ${at}, '{}' FROM orchestration_v2_projection_nodes
+        WHERE thread_id = 'worker-1' OR CAST(substr(thread_id, 8) AS INTEGER) > 50
+    `;
+    const assignments = yield* makeCaptainAssignments;
+    const first = yield* assignments.page(home, {});
+    const live = yield* assignments.livePage(home);
+    assert.lengthOf(live.assignments, 100);
+    assert.deepStrictEqual(live.assignments.slice(0, 50), first.assignments);
+    assert.deepStrictEqual(live.nextCursor, first.nextCursor);
+    assert.deepStrictEqual(
+      live.assignments.slice(50).map(({ pendingRequest }) => pendingRequest?.id),
+      Array.from({ length: 50 }, (_, index) => RuntimeRequestId.make(`request-${index + 51}`)),
+    );
+    assert.lengthOf(new Set(live.assignments.map(({ id }) => id)), 100);
+    assert.deepStrictEqual(yield* assignments.livePage(home), live);
   }).pipe(Effect.provide(Sqlite.layerMemory)),
 );
 
@@ -274,5 +422,17 @@ it.effect("pages active remote-only work under the fourth Duet's earlier convers
       ),
     );
     assert.isNull(second.nextCursor);
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_subagents (subagent_id, thread_id, parent_node_id,
+        provider, origin, status, started_at, updated_at, payload_json)
+      VALUES ('first-task', 'captain:first:2', 'root', 'remote', 'app_owned', 'completed',
+        ${at}, ${at}, '{}')
+    `;
+    const firstDuet = yield* assignments.page(home, {}, CaptainId.make("first"));
+    assert.deepStrictEqual(
+      firstDuet.assignments.map(({ id }) => id),
+      ["task:first-task"],
+    );
+    assert.isNull(firstDuet.nextCursor);
   }).pipe(Effect.provide(Sqlite.layerMemory)),
 );

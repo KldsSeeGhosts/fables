@@ -1,6 +1,11 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
+  withCaptainAssignmentInboxItems,
+  captainAssignmentState,
+  captainAssignmentTaskStatus,
+  type CaptainAssignmentCard,
   captainInboxItems,
+  captainOverviewAssignments,
   captainThreadActivity,
   duetRowStatus,
   type CaptainInboxItem,
@@ -9,7 +14,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import type { Captain, EnvironmentId, FleetChorusHome, ScopedThreadRef } from "@t3tools/contracts";
 import { T, useGT, useLocale, useMessages } from "gt-react";
 import { GitForkIcon, MessageCircleQuestionIcon, PlusIcon, ShieldAlertIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { cn } from "../../lib/utils";
@@ -19,8 +24,9 @@ import { Button, ContentButton } from "../ui/button";
 import { Text } from "../ui/text";
 import { ApprovalBoundaryCard } from "./ApprovalBoundaryCard";
 import { CaptainAvatar } from "./CaptainAvatar";
-import type { CaptainChannelEnvironment } from "./captainsDirectory";
+import { useCaptainAssignments, type CaptainChannelEnvironment } from "./captainsDirectory";
 import {
+  OverviewAssignmentRows,
   OverviewFinishedTaskRows,
   OverviewLocalTaskRows,
   OverviewRemoteActiveTaskRows,
@@ -125,6 +131,7 @@ function DuetOverviewCard({
   captain,
   primary,
   activeThreads,
+  assignments,
   attention,
   working,
   includeRemoteCounts,
@@ -134,6 +141,7 @@ function DuetOverviewCard({
   readonly captain: Captain;
   readonly primary: EnvironmentThreadShell | undefined;
   readonly activeThreads: ReadonlyArray<EnvironmentThreadShell>;
+  readonly assignments: ReadonlyArray<CaptainAssignmentCard> | null;
   readonly attention: number;
   readonly working: boolean;
   readonly includeRemoteCounts: boolean;
@@ -142,12 +150,23 @@ function DuetOverviewCard({
   const gt = useGT();
   const message = useMessages();
   const remoteCounts = useOverviewRemoteTaskCounts(
-    includeRemoteCounts ? scopeThreadRef(environmentId, captain.primaryThreadId) : null,
+    assignments === null && includeRemoteCounts
+      ? scopeThreadRef(environmentId, captain.primaryThreadId)
+      : null,
+  );
+  const assignmentStatuses = assignments?.map((assignment) =>
+    captainAssignmentTaskStatus(captainAssignmentState(assignment)),
   );
   const runningCount =
+    assignmentStatuses?.filter((status) => status === "working").length ??
     activeThreads.filter((thread) => !blocked(thread)).length + remoteCounts.running;
-  const waitingCount = activeThreads.filter(blocked).length + remoteCounts.waiting;
-  const latestTask = [...activeThreads].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+  const waitingCount =
+    assignmentStatuses?.filter((status) => status === "needs-input").length ??
+    activeThreads.filter(blocked).length + remoteCounts.waiting;
+  const latestTask =
+    assignments === null
+      ? activeThreads.toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
+      : assignments[0];
   const done = duetRowStatus({ primary, attention, working }) === "done";
   const status =
     latestTask?.title ??
@@ -160,7 +179,12 @@ function DuetOverviewCard({
           : gt("No active work"));
   const doneStatus = SIDEBAR_STATUSES.done;
   const doneLabel = message(doneStatus.label);
-  const state = attention > 0 ? "waiting" : working ? "working" : "idle";
+  const state =
+    attention > 0 || waitingCount > 0
+      ? "waiting"
+      : working || runningCount > 0
+        ? "working"
+        : "idle";
   return (
     <li className="min-w-0">
       <ContentButton
@@ -246,7 +270,9 @@ export function CaptainsInbox({
   const now = new Date(`${useNowMinute()}Z`);
   const nowMs = now.getTime();
   const hello = useTimeOfDayGreeting();
-  const items = captainInboxItems(environments, shells);
+  const assignments = useCaptainAssignments();
+  const shellItems = captainInboxItems(environments, shells);
+  const items = withCaptainAssignmentInboxItems(shellItems, assignments);
   const captainOf = (environmentId: EnvironmentId, captainId: Captain["id"]) =>
     environments
       .find((environment) => environment.environmentId === environmentId)
@@ -264,6 +290,12 @@ export function CaptainsInbox({
                 label,
                 captain,
                 ...captainThreadActivity(environmentId, captain, shells),
+                overview: captainOverviewAssignments(
+                  assignments,
+                  environmentId,
+                  captain.id,
+                  FINISHED_PER_CAPTAIN,
+                ),
               },
             ]
           : [],
@@ -277,7 +309,9 @@ export function CaptainsInbox({
         b.captain.updatedAt.localeCompare(a.captain.updatedAt),
     );
   const duets = active.filter(({ captain }) => captain.kind === "duet");
-  const detailed = active.slice(0, DETAILED_CAPTAINS);
+  const detailed = new Set(
+    active.filter(({ overview }) => overview === null).slice(0, DETAILED_CAPTAINS),
+  );
   const open = (environmentId: EnvironmentId) => (threadId: ScopedThreadRef["threadId"]) =>
     onOpenThread(scopeThreadRef(environmentId, threadId));
 
@@ -318,19 +352,23 @@ export function CaptainsInbox({
 
       {duets.length > 0 ? (
         <ul className="grid grid-cols-1 gap-3 @lg:grid-cols-2 @3xl:grid-cols-3">
-          {duets.map(({ environmentId, captain, primary, children, attention, working }, index) => (
-            <DuetOverviewCard
-              key={`${environmentId}:${captain.id}`}
-              environmentId={environmentId}
-              captain={captain}
-              primary={primary}
-              activeThreads={children}
-              attention={attention}
-              working={working}
-              includeRemoteCounts={index < DETAILED_CAPTAINS}
-              onOpen={() => onOpenThread(scopeThreadRef(environmentId, captain.primaryThreadId))}
-            />
-          ))}
+          {duets.map((row) => {
+            const { environmentId, captain, primary, children, attention, working, overview } = row;
+            return (
+              <DuetOverviewCard
+                key={`${environmentId}:${captain.id}`}
+                environmentId={environmentId}
+                captain={captain}
+                primary={primary}
+                activeThreads={children}
+                assignments={overview?.inFlight ?? null}
+                attention={attention}
+                working={working}
+                includeRemoteCounts={detailed.has(row)}
+                onOpen={() => onOpenThread(scopeThreadRef(environmentId, captain.primaryThreadId))}
+              />
+            );
+          })}
         </ul>
       ) : (
         <Text variant="body" tone="muted" render={<p />}>
@@ -359,38 +397,64 @@ export function CaptainsInbox({
 
       <DuetSection title=<T>In flight</T>>
         <OverviewTaskList empty=<T>No delegated work is running.</T>>
-          {active.map(({ environmentId, captain, children }) => (
-            <OverviewLocalTaskRows
-              key={`${environmentId}:${captain.id}`}
-              threads={[...children].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))}
-              captainName={captain.name}
-              nowMs={nowMs}
-              onOpen={open(environmentId)}
-            />
-          ))}
-          {detailed.map(({ environmentId, captain }) => (
-            <OverviewRemoteActiveTaskRows
-              key={`${environmentId}:${captain.id}`}
-              parent={scopeThreadRef(environmentId, captain.primaryThreadId)}
-              captainName={captain.name}
-              nowMs={nowMs}
-            />
-          ))}
+          {active.map((row) => {
+            const { environmentId, captain, children, overview } = row;
+            const parent = scopeThreadRef(environmentId, captain.primaryThreadId);
+            return overview !== null ? (
+              <OverviewAssignmentRows
+                key={`${environmentId}:${captain.id}`}
+                parent={parent}
+                assignments={overview.inFlight}
+                captainName={captain.name}
+                nowMs={nowMs}
+                onOpen={open(environmentId)}
+              />
+            ) : (
+              <Fragment key={`${environmentId}:${captain.id}`}>
+                <OverviewLocalTaskRows
+                  threads={[...children].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))}
+                  captainName={captain.name}
+                  nowMs={nowMs}
+                  onOpen={open(environmentId)}
+                />
+                {detailed.has(row) ? (
+                  <OverviewRemoteActiveTaskRows
+                    parent={parent}
+                    captainName={captain.name}
+                    nowMs={nowMs}
+                  />
+                ) : null}
+              </Fragment>
+            );
+          })}
         </OverviewTaskList>
       </DuetSection>
 
       <DuetSection title=<T>Recently finished</T>>
         <OverviewTaskList empty=<T>No delegated tasks finished recently.</T>>
-          {detailed.map(({ environmentId, captain }) => (
-            <OverviewFinishedTaskRows
-              key={`${environmentId}:${captain.id}`}
-              parent={scopeThreadRef(environmentId, captain.primaryThreadId)}
-              captainName={captain.name}
-              nowMs={nowMs}
-              limit={FINISHED_PER_CAPTAIN}
-              onOpen={open(environmentId)}
-            />
-          ))}
+          {active.map((row) => {
+            const { environmentId, captain, overview } = row;
+            const parent = scopeThreadRef(environmentId, captain.primaryThreadId);
+            return overview !== null ? (
+              <OverviewAssignmentRows
+                key={`${environmentId}:${captain.id}`}
+                parent={parent}
+                assignments={overview.finished}
+                captainName={captain.name}
+                nowMs={nowMs}
+                onOpen={open(environmentId)}
+              />
+            ) : detailed.has(row) ? (
+              <OverviewFinishedTaskRows
+                key={`${environmentId}:${captain.id}`}
+                parent={parent}
+                captainName={captain.name}
+                nowMs={nowMs}
+                limit={FINISHED_PER_CAPTAIN}
+                onOpen={open(environmentId)}
+              />
+            ) : null;
+          })}
         </OverviewTaskList>
       </DuetSection>
 
