@@ -101,6 +101,25 @@ function changeBullet(commit, repository) {
   return `- ${label ? `${label}: ` : ""}${text} ([${commit.sha.slice(0, 7)}](https://github.com/${repository}/commit/${commit.sha}))`;
 }
 
+// GitHub rejects release bodies over 125,000 characters; a large upstream sync alone can exceed it.
+const UPSTREAM_CHANGES_BUDGET = 60_000;
+
+function capUpstreamChanges(changes, budget = UPSTREAM_CHANGES_BUDGET) {
+  const kept = [];
+  let size = 0;
+  for (let index = changes.length - 1; index >= 0; index -= 1) {
+    size += changes[index].length + 1;
+    if (size > budget) break;
+    kept.unshift(changes[index]);
+  }
+  const omitted = changes.length - kept.length;
+  if (omitted === 0) return kept;
+  return [
+    `- And ${omitted} earlier upstream ${omitted === 1 ? "change" : "changes"}; see the upstream comparison below.`,
+    ...kept,
+  ];
+}
+
 function generateReleaseNotes({ releases, repository, tag, upstreamTag, ref = "HEAD", cwd }) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repository)) throw new Error("Invalid release repository.");
   if (!isForkTag(tag)) throw new Error(`Invalid Fables release tag: ${tag}`);
@@ -136,7 +155,7 @@ function generateReleaseNotes({ releases, repository, tag, upstreamTag, ref = "H
       .map((commit) => changeBullet(commit, UPSTREAM_REPOSITORY))
       .filter(Boolean);
     notes.push(
-      ...changes,
+      ...capUpstreamChanges(changes),
       "",
       `[Compare: upstream changes](https://github.com/${UPSTREAM_REPOSITORY}/compare/${previousUpstream}...${upstreamTag})`,
     );
@@ -190,4 +209,4 @@ if (require.main === module) {
   );
 }
 
-module.exports = { generateReleaseNotes };
+module.exports = { capUpstreamChanges, generateReleaseNotes };

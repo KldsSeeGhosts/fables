@@ -4,7 +4,7 @@ const { mkdtempSync, rmSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const test = require("node:test");
-const { generateReleaseNotes } = require("./ksg-release-notes.cjs");
+const { capUpstreamChanges, generateReleaseNotes } = require("./ksg-release-notes.cjs");
 
 const upstream1 = "v0.0.46-nightly.20261014.9";
 const upstream2 = "v0.0.46-nightly.20261014.10";
@@ -282,4 +282,16 @@ test("fails when a prior plain release lacks its upstream baseline", (t) => {
     () => notes({ tag: "v0.2.1", releases: [published("v0.2.0")] }),
     /Missing included upstream nightly/,
   );
+});
+
+test("keeps the newest upstream changes within the budget and counts the rest", () => {
+  const changes = Array.from({ length: 10 }, (_, index) => `- change ${index}`);
+  assert.deepEqual(capUpstreamChanges(changes, 1_000), changes);
+  const capped = capUpstreamChanges(changes, 33);
+  assert.deepEqual(capped, [
+    "- And 7 earlier upstream changes; see the upstream comparison below.",
+    "- change 7",
+    "- change 8",
+    "- change 9",
+  ]);
 });
