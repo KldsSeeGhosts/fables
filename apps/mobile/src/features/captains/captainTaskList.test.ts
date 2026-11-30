@@ -184,6 +184,26 @@ describe("captainTaskGroups with assignments", () => {
     });
   });
 
+  it("keeps a result with requested changes under Running, not Finished", () => {
+    const groups = captainTaskGroups({
+      environments: [{ environmentId, captains: [maria] }],
+      shells: [local],
+      range: "all",
+      nowMs,
+      assignments: indexCaptainAssignments([
+        {
+          environmentId,
+          page: {
+            assignments: [{ ...summary, settlement: "changes_requested" }],
+            nextCursor: null,
+          },
+          connected: true,
+        },
+      ]),
+    });
+    expect(captainTaskSections(groups[0]!.rows).map(({ kind }) => kind)).toEqual(["running"]);
+  });
+
   it("keeps the shell view when no server tracks assignments", () => {
     const groups = captainTaskGroups({
       environments: [{ environmentId, captains: [maria] }],

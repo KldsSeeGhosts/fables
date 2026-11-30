@@ -144,6 +144,9 @@ export function captainAssignmentTaskStatus(state: CaptainAssignmentState) {
     case "completed":
     case "result_produced":
       return "ready" as const;
+    // The result needs another pass, so it stays open work rather than done.
+    case "changes_requested":
+      return "scheduled" as const;
     case "reviewed":
     case "integrated":
       return "done" as const;
@@ -179,8 +182,10 @@ export function captainAssignmentStateLabel(
       return resolve(msg("Offline, status unknown"));
     case "result_produced":
       return resolve(msg("Result ready for review"));
+    case "changes_requested":
+      return resolve(msg("Changes requested", { $context: "delegated work state" }));
     case "reviewed":
-      return resolve(msg("Reviewed", { $context: "delegated work state" }));
+      return resolve(msg("Approved", { $context: "delegated work state" }));
     case "integrated":
       return resolve(msg("Integrated", { $context: "delegated work state" }));
   }

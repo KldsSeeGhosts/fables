@@ -260,7 +260,8 @@ export const makeCaptainAssignments = Effect.gen(function* () {
             THEN 'blocked' ELSE COALESCE(run.status, assignments.status) END AS status, available,
           max(assignments.updated_at, COALESCE(run.completed_at, ''), COALESCE(record.updated_at, '')) AS updatedAt,
           CASE WHEN record.integration_json IS NOT NULL THEN 'integrated'
-            WHEN record.review IN ('approved', 'changes_requested') THEN 'reviewed'
+            WHEN record.review = 'approved' THEN 'reviewed'
+            WHEN record.review = 'changes_requested' THEN 'changes_requested'
             WHEN record.run_id IS NOT NULL THEN 'result_produced' ELSE 'none' END AS settlement,
           request.runtime_request_id AS requestId, request.kind AS requestKind,
           json_extract(request.payload_json, '$.responseCapability.type') IS NOT 'message' AS requestBlocking
@@ -277,7 +278,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           ORDER BY pending.created_at, pending.runtime_request_id LIMIT 1
         )
       ), ranked AS (
-        SELECT *, (requestId IS NOT NULL OR settlement = 'result_produced' OR
+        SELECT *, (requestId IS NOT NULL OR settlement IN ('result_produced', 'changes_requested') OR
           (settlement = 'none' AND kind <> 'rejected' AND
             COALESCE(status, '') NOT IN ('completed', 'failed', 'cancelled', 'interrupted', 'rolled_back', 'deleted'))
         ) AS open FROM facts

@@ -361,7 +361,13 @@ const AssignmentExecutionState = Schema.Literals([
   "cancelled",
   "unknown",
 ]);
-const AssignmentSettlement = Schema.Literals(["none", "result_produced", "reviewed", "integrated"]);
+const AssignmentSettlement = Schema.Literals([
+  "none",
+  "result_produced",
+  "changes_requested",
+  "reviewed",
+  "integrated",
+]);
 
 const AssignmentAttempt = Schema.Struct({
   id: RunAttemptId,

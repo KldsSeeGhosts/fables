@@ -203,6 +203,40 @@ it.effect(
     }).pipe(Effect.provide(Layer.merge(Sqlite.layerMemory, NodeServices.layer))),
 );
 
+it.effect("keeps a result with requested changes open until a later approval", () =>
+  Effect.gen(function* () {
+    yield* seedCaptain("duet", "captain:duet:1");
+    yield* seedExecution("/checkout");
+    yield* seedTask("captain:duet:1");
+    const assignments = yield* makeCaptainAssignments;
+    yield* assignments.record(produce);
+    const review = (
+      expectedRevision: number,
+      decision: "approved" | "changes_requested" | "reopened",
+    ) =>
+      assignments.record({
+        threadId,
+        runId,
+        expectedRevision,
+        change: { kind: "review", decision },
+      });
+    const summary = assignments.page(home, {}).pipe(Effect.map((page) => page.assignments[0]));
+    yield* review(1, "changes_requested");
+    assert.deepInclude(yield* summary, { settlement: "changes_requested" });
+    const [cursor] = (yield* assignments.page(home, {})).assignments;
+    assert.isDefined(cursor);
+    // An open row sorts before every closed one, so a later page cannot hold it.
+    const after = yield* assignments.page(home, {
+      cursor: { open: true, updatedAt: cursor!.updatedAt, id: cursor!.id },
+    });
+    assert.lengthOf(after.assignments, 0);
+    yield* review(2, "approved");
+    assert.deepInclude(yield* summary, { settlement: "reviewed" });
+    yield* review(3, "reopened");
+    assert.deepInclude(yield* summary, { settlement: "result_produced" });
+  }).pipe(Effect.provide(Sqlite.layerMemory)),
+);
+
 it.effect("admits one result and one concurrent review without duplicate summary rows", () =>
   Effect.gen(function* () {
     yield* seedCaptain("duet", "captain:duet:1");

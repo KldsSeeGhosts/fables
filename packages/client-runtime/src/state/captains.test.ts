@@ -23,6 +23,7 @@ import {
   assignmentEvidenceAvailability,
   captainAssignmentAttention,
   captainAssignmentState,
+  captainAssignmentStateLabel,
   captainAssignmentTaskStatus,
   indexCaptainAssignments,
   isStaleAssignmentRevision,
@@ -90,6 +91,15 @@ it("keeps delivery and settlement distinct even when the execution host is offli
   expect(captainAssignmentTaskStatus("unknown")).toBe("unknown");
   expect(captainAssignmentTaskStatus("source_queued")).toBe("scheduled");
   expect(captainAssignmentTaskStatus("result_produced")).toBe("ready");
+  expect(
+    captainAssignmentState({
+      ...accepted,
+      execution: "completed",
+      settlement: "changes_requested",
+    }),
+  ).toBe("changes_requested");
+  expect(captainAssignmentTaskStatus("changes_requested")).not.toBe("done");
+  expect(captainAssignmentStateLabel("changes_requested")).toBe("Changes requested");
   expect(isStaleAssignmentRevision({ _tag: "CaptainError", code: "conflict", message: "" })).toBe(
     true,
   );
