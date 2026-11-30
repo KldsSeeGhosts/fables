@@ -1,3 +1,5 @@
+import { SymbolView } from "../../components/ui/AppSymbol";
+import { useDuetTokens } from "../captains/useDuetTokens";
 import { ChildThreadApprovals } from "./ChildThreadApprovals";
 import { SoloRequestStrip } from "../captains/SoloRequestStrip";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -104,6 +106,7 @@ import {
   AppState,
   Keyboard,
   Platform,
+  Pressable,
   useWindowDimensions,
   View,
   type GestureResponderEvent,
@@ -198,7 +201,8 @@ import { ManagedRuntimeModeNotice } from "./ManagedRuntimeModeNotice";
 import { FreshSessionNotice } from "./FreshSessionNotice";
 import { ComposerFeedback } from "./ComposerFeedback";
 import { ComposerUsageLimits } from "./ComposerUsageLimits";
-import { DuetPendingUserInputCard, PendingUserInputCard } from "./PendingUserInputCard";
+import { DuetPendingUserInputCard } from "./DuetPendingUserInputCard";
+import { PendingUserInputCard } from "./PendingUserInputCard";
 import { ProviderSubagentBar } from "./ProviderSubagentBar";
 import { ThreadCreationFailedCard } from "./ThreadCreationFailedCard";
 import {
@@ -378,6 +382,35 @@ function ColumnWidth(props: { readonly width: number | null; readonly children: 
 const USAGE_LIMITS_PANEL_GAP = 12;
 const FEED_END_GAP = 12;
 const USAGE_LIMITS_PANEL_MIN_HEIGHT = 44;
+
+function DuetScrollToEnd(props: {
+  readonly isAtEnd: Atom.Atom<boolean>;
+  readonly aboveStatus: boolean;
+  readonly onPress: () => void;
+}) {
+  const gt = useGT();
+  const tokens = useDuetTokens();
+  const atEnd = useAtomValue(props.isAtEnd);
+  if (atEnd) return null;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={gt("Scroll to end")}
+      onPress={props.onPress}
+      hitSlop={6}
+      className="absolute z-10 size-8 items-center justify-center self-center rounded-full border"
+      style={({ pressed }) => ({
+        bottom: "100%",
+        marginBottom: props.aboveStatus ? FLOATING_WORKING_CONTROL_COVERAGE + 6 : 6,
+        borderColor: tokens.panelBorder,
+        backgroundColor: pressed ? tokens.cardHover : tokens.composer,
+        boxShadow: tokens.panelShadow,
+      })}
+    >
+      <SymbolView name="arrow.down" size={16} tintColor={tokens.foreground} />
+    </Pressable>
+  );
+}
 
 const USER_INPUT_TOGGLE_TIMING = {
   duration: USER_INPUT_TOGGLE_DURATION_MS,
@@ -1762,6 +1795,13 @@ function ThreadDetailBody(
                 pushes the resting content floor up by the same amount. */}
               <View onLayout={handleComposerOverlayLayout} className="w-full">
                 <View className="w-full self-center" style={{ maxWidth: contentMaxWidth }}>
+                  {duet && !props.draftMode && contentPresentationKind === "ready" ? (
+                    <DuetScrollToEnd
+                      isAtEnd={isAtEndAtom}
+                      aboveStatus={showFloatingStatus}
+                      onPress={handleScrollToEnd}
+                    />
+                  ) : null}
                   <FloatingWorkingControl
                     colorScheme={isDarkMode ? "dark" : "light"}
                     status={floatingStatus}
@@ -1781,7 +1821,9 @@ function ThreadDetailBody(
                         ? { count: browserTabCount, onPress: () => openBrowserPreview() }
                         : null
                     }
-                    canScrollToEnd={!props.draftMode && contentPresentationKind === "ready"}
+                    canScrollToEnd={
+                      duet === null && !props.draftMode && contentPresentationKind === "ready"
+                    }
                     isAtEndAtom={isAtEndAtom}
                     onScrollToEnd={handleScrollToEnd}
                     agents={agentsSegment}

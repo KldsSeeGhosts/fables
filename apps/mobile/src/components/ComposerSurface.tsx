@@ -215,7 +215,7 @@ export function ComposerSurface(props: {
         animatedShapeStyle,
         {
           overflow: duetMaterial ? "visible" : "hidden",
-          boxShadow: duetMaterial?.shadow,
+          ...(duetMaterial ? { boxShadow: duetMaterial.shadow } : {}),
         },
       ]}
     >

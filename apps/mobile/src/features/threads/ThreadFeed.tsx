@@ -2610,9 +2610,13 @@ function renderFeedEntry(
           {fileCards ? (
             <View
               className="items-end"
-              style={{
-                maxWidth: props.userBubbleUsesPercentWidth ? "85%" : props.userBubbleMaxWidth,
-              }}
+              style={
+                props.duetLayout
+                  ? { width: "100%" }
+                  : {
+                      maxWidth: props.userBubbleUsesPercentWidth ? "85%" : props.userBubbleMaxWidth,
+                    }
+              }
             >
               {fileCards.map((file) => {
                 const pendingFile = pendingAttachments.find(
