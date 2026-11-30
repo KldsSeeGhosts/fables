@@ -21,7 +21,10 @@ import {
   v2Projection,
 } from "../../../../packages/client-runtime/src/state/orchestrationV2TestFixtures";
 import type { DraftComposerImageAttachment } from "../lib/composerImages";
-import type { PendingThreadRequests } from "@t3tools/client-runtime/state/thread-requests";
+import type {
+  PendingThreadRequests,
+  ThreadUserInputQuestion,
+} from "@t3tools/client-runtime/state/thread-requests";
 import {
   makeThreadRequestsResolvedAnnouncer,
   sendApprovalFeedback,
@@ -680,6 +683,85 @@ describe("mobile task permissions", () => {
       environmentId: "secondary",
       input: { threadId: "thread", requestId: "input", answers: { language: "TypeScript" } },
     });
+  });
+});
+
+const languageQuestion = {
+  id: "language",
+  header: "Language",
+  question: "Which language?",
+  options: [{ label: "TypeScript", value: "ts" }],
+} satisfies ThreadUserInputQuestion;
+const checksQuestion = {
+  id: "checks",
+  header: "Checks",
+  question: "Which checks should run?",
+  options: [{ label: "Types", value: "types" }, { label: " Unit tests " }],
+} satisfies ThreadUserInputQuestion;
+
+it.each([
+  {
+    name: "single choice",
+    questions: [languageQuestion],
+    taps: [[languageQuestion, "ts"]],
+    submit: false,
+    answers: { language: "ts" },
+  },
+  {
+    name: "multiple questions",
+    questions: [languageQuestion, checksQuestion],
+    taps: [
+      [languageQuestion, "ts"],
+      [checksQuestion, "types"],
+    ],
+    submit: true,
+    answers: { language: "ts", checks: "types" },
+  },
+  {
+    name: "multiple selections",
+    questions: [{ ...checksQuestion, multiSelect: true }],
+    taps: [
+      [{ ...checksQuestion, multiSelect: true }, "types"],
+      [{ ...checksQuestion, multiSelect: true }, "Unit tests"],
+    ],
+    submit: true,
+    answers: { checks: ["types", "Unit tests"] },
+  },
+] satisfies ReadonlyArray<{
+  name: string;
+  questions: ThreadUserInputQuestion[];
+  taps: [ThreadUserInputQuestion, string][];
+  submit: boolean;
+  answers: Record<string, string | string[]>;
+}>)("sends the Duet answer for $name", async ({ name, questions, taps, submit, answers }) => {
+  const requestId = RuntimeRequestId.make(`duet-${name}`);
+  state.grantedEnvironments.add("secondary");
+  state.pendingRequests = {
+    approvals: [],
+    userInputs: [
+      {
+        requestId,
+        createdAt: "2026-09-05T00:00:00.000Z",
+        responseCapability: "live",
+        dismissible: false,
+        questions,
+      },
+    ],
+  };
+
+  for (const [question, value] of taps) {
+    await useSelectedThreadRequests().onSelectUserInputOption(requestId, question, value, {
+      submitSingleChoice: true,
+    });
+  }
+  if (submit) {
+    expect(state.answer).not.toHaveBeenCalled();
+    await useSelectedThreadRequests().onSubmitUserInput();
+  }
+
+  expect(state.answer).toHaveBeenCalledExactlyOnceWith({
+    environmentId: "secondary",
+    input: { threadId: "thread", requestId, answers },
   });
 });
 
