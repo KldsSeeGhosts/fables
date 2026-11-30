@@ -387,6 +387,10 @@
       "types": "./src/state/captains.ts",
       "default": "./src/state/captains.ts"
     },
+    "./state/duet-profile": {
+      "types": "./src/state/duetProfile.ts",
+      "default": "./src/state/duetProfile.ts"
+    },
     "./duet-onboarding": {
       "types": "./src/duetOnboarding.ts",
       "default": "./src/duetOnboarding.ts"

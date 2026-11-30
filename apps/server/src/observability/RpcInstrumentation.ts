@@ -276,6 +276,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.subscribeServerLifecycle]: "server",
   [WS_METHODS.subscribeAuthAccess]: "auth",
   [WS_METHODS.captainsSubscribe]: "captains",
+  [WS_METHODS.captainsSubscribeContinuity]: "captains",
   [WS_METHODS.captainsDelegatedTasksPage]: "captains",
   [WS_METHODS.captainsAssignmentsPage]: "captains",
   [WS_METHODS.captainsSubscribeAssignments]: "captains",

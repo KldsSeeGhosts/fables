@@ -9,6 +9,7 @@ import {
   ProviderInstanceId,
   ScheduledTaskError,
   ScheduledTaskId,
+  ScheduledTaskRunNowResult,
   type ScheduledTaskUpsertInput,
   SecretRef,
   TextGenerationError,
@@ -41,6 +42,8 @@ import * as ScheduledTaskService from "./ScheduledTaskService.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 
 const isScheduledTaskError = Schema.is(ScheduledTaskError);
+const encodeRunNowResult = Schema.encodeSync(ScheduledTaskRunNowResult);
+const decodeRunNowResult = Schema.decodeUnknownSync(ScheduledTaskRunNowResult);
 
 const threadShell = (
   projectId: ProjectId,
@@ -915,7 +918,9 @@ it.effect("a fresh-session task launches one thread, then starts each later run 
       } as const;
       yield* service.upsert({ ...input, threadMode: "fresh_session" });
 
-      assert.equal((yield* service.runNow({ id: input.id })).threadId, launched);
+      const run = yield* service.runNow({ id: input.id });
+      assert.equal(decodeRunNowResult(encodeRunNowResult(run)).threadId, launched);
+      assert.isUndefined(decodeRunNowResult({ task: run.task }).threadId);
       // A form opened before the first run saves no thread; the binding stays.
       const { task } = yield* service.upsert({
         ...input,

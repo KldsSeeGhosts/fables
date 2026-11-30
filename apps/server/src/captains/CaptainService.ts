@@ -785,6 +785,7 @@ const make = Effect.gen(function* () {
             Stream.map((snapshot) => ({ ...snapshot, assignmentTracking: true as const })),
           )
         : store.subscribe(input),
+    subscribeContinuity: store.subscribeContinuity,
     updateDocument: (input: CaptainUpdateDocumentInput, ownerThreadId?: ThreadId) =>
       input.name === "NOTES.md" && ownerThreadId === undefined
         ? updateNotesWithRecovery(input)
