@@ -28,6 +28,7 @@ import {
   enrichedThreadLinkPresentation,
 } from "../lib/enrichedLinkPresentation";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
+import { mediaKindFromPath } from "@t3tools/shared/mediaPreview";
 
 function chipCustomization(
   chip: ReturnType<typeof enrichedContextLinkPresentation>,
@@ -107,6 +108,12 @@ function presentation(
       chip: { accent: contextChipPresentation("mention").accent, tintsIcon: false },
     };
   const icon = link.kind === "external" ? markdownLinkIcon(link.host) : null;
+  if (props.textStyle.accentChipBackground && mediaKindFromPath(url) === "image") {
+    return {
+      color: props.textStyle.linkColor,
+      ...(icon ? { icon: icon.source, iconTintColor: props.textStyle.linkColor } : {}),
+    };
+  }
   return icon
     ? {
         color: props.textStyle.linkColor,
@@ -122,6 +129,7 @@ export function useEnrichedLinkVariants(
   fileHrefs: ReadonlySet<string>,
 ) {
   const { linkCustomization, skills, models, textStyle, fileEmbedLabel } = props;
+  const accentInk = textStyle.accentChipBackground ? textStyle.color : undefined;
   const theme = useUniwindTheme();
   const { fontFamilies } = useAppearancePreferences();
   const links = useMemo(() => {
@@ -146,11 +154,13 @@ export function useEnrichedLinkVariants(
         [...links].map(([url, link]) => [
           url,
           link.chip
-            ? (contextChipAccent(link.chip.accent, theme, textStyle.color) ?? textStyle.color)
+            ? (accentInk ??
+              contextChipAccent(link.chip.accent, theme, textStyle.color) ??
+              textStyle.color)
             : undefined,
         ]),
       ),
-    [links, textStyle, theme],
+    [accentInk, links, textStyle, theme],
   );
   const icons = useMemo(
     () =>
@@ -159,11 +169,16 @@ export function useEnrichedLinkVariants(
           url,
           {
             iconUri: link.icon ? Image.resolveAssetSource(link.icon)?.uri : undefined,
-            iconTintColor: link.chip?.tintsIcon ? chipForegrounds.get(url) : link.iconTintColor,
+            iconTintColor:
+              accentInk && link.label !== undefined
+                ? accentInk
+                : link.chip?.tintsIcon
+                  ? chipForegrounds.get(url)
+                  : link.iconTintColor,
           },
         ]),
       ),
-    [chipForegrounds, links],
+    [accentInk, chipForegrounds, links],
   );
   // A link that shows its own text wraps with its icon in front; a pill is one unbreakable box,
   // so only links that swap in a short label become pills.
@@ -174,24 +189,32 @@ export function useEnrichedLinkVariants(
           const chipForeground = chipForegrounds.get(url);
           const icon = icons.get(url);
           const inlineIconUri = link.label === undefined && icon?.iconUri;
+          const filled =
+            textStyle.accentChipBackground !== undefined &&
+            (link.label !== undefined || mediaKindFromPath(url) === "image");
           return [
             enrichedLinkVariantPattern(url),
             {
               ...(inlineIconUri
                 ? { inlineIcon: { iconUri: inlineIconUri, iconTintColor: icon.iconTintColor } }
-                : {
-                    pill: {
-                      borderColor: "transparent",
-                      borderWidth: 0,
-                      borderRadius: 6,
-                      paddingHorizontal: 5,
-                      paddingVertical: 2,
-                    },
-                  }),
-              fontFamily: chipForeground ? fontFamilies.medium : textStyle.fontFamily,
+                : link.label !== undefined
+                  ? {
+                      pill: {
+                        borderColor: "transparent",
+                        borderWidth: 0,
+                        borderRadius: 6,
+                        paddingHorizontal: 5,
+                        paddingVertical: 2,
+                      },
+                    }
+                  : {}),
+              fontFamily:
+                filled || chipForeground
+                  ? fontFamilies.medium
+                  : (textStyle.linkFontFamily ?? textStyle.fontFamily),
               color: chipForeground ?? link.color ?? textStyle.fileTextColor,
-              underline: false,
-              backgroundColor: "transparent",
+              underline: textStyle.linkUnderline ?? false,
+              backgroundColor: filled ? textStyle.accentChipBackground : "transparent",
             },
           ];
         }),
