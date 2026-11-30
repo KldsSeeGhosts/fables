@@ -249,7 +249,7 @@ it.effect("records a conflicted integration without calling it integrated", () =
     yield* seedTask("captain:duet:1");
     const assignments = yield* makeCaptainAssignments;
     yield* assignments.record(produce);
-    yield* assignments.record({
+    const change = {
       threadId,
       runId,
       expectedRevision: 1,
@@ -271,7 +271,24 @@ it.effect("records a conflicted integration without calling it integrated", () =
           },
         },
       },
-    });
+    } satisfies CaptainAssignmentRecordInput;
+    for (const invalid of [
+      { deploymentReceipt: "deploy-conflict" },
+      { receipt: { ...change.change.integration.receipt, outcome: "landed" as const } },
+    ]) {
+      const result = yield* assignments
+        .record({
+          ...change,
+          change: {
+            ...change.change,
+            integration: { ...change.change.integration, ...invalid },
+          },
+        })
+        .pipe(Effect.result);
+      assert.strictEqual(result._tag, "Failure");
+    }
+    const first = yield* assignments.record(change);
+    assert.deepStrictEqual(yield* assignments.record(change), first);
     const details = yield* assignments.execution({ threadId, runId });
     assert.strictEqual(details.record?.integration?.outcome, "conflicted");
     assert.strictEqual(

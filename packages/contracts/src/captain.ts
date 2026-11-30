@@ -362,12 +362,18 @@ export const AssignmentIntegration = Schema.Struct({
   deploymentReceipt: Schema.optionalKey(AssignmentText),
 }).check(
   Schema.makeFilter(
-    (integration) =>
-      (integration.outcome === undefined || integration.outcome === "landed") ===
-      (integration.commit !== null),
+    (integration) => {
+      const outcome = integration.outcome ?? "landed";
+      const landed = outcome === "landed";
+      return (
+        landed === (integration.commit !== null) &&
+        (landed || integration.deploymentReceipt === undefined) &&
+        (integration.receipt === undefined || integration.receipt.outcome === outcome)
+      );
+    },
     {
       expected:
-        "A landed integration needs its commit, and a failed integration must not keep one.",
+        "Only a landed integration can have a commit or deployment receipt, and the receipt must agree with the outcome.",
     },
   ),
 );
