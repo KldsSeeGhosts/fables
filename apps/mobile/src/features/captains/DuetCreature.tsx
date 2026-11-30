@@ -791,6 +791,7 @@ export function DuetCreature(props: {
   readonly size: number;
   readonly state?: DuetCreatureState;
   readonly visible?: boolean;
+  readonly animateInRoster?: boolean;
   readonly animateOnMount?: boolean;
   readonly glance?: number;
   readonly attention?: boolean;
@@ -799,7 +800,7 @@ export function DuetCreature(props: {
 }) {
   const state = props.archived ? "idle" : (props.state ?? "idle");
   const allowed = useStatusMotionAllowed();
-  const visible = allowed && (props.visible ?? true) && !props.archived;
+  const visible = allowed && (props.visible ?? true) && !props.archived && state !== "offline";
   const still = <StaticCreature captain={props.captain} size={props.size} state={state} />;
   const creature =
     props.state === undefined ? (
@@ -808,8 +809,9 @@ export function DuetCreature(props: {
       <CreatureReaction
         state={state}
         visible={visible}
+        animateInRoster={props.animateInRoster ?? false}
         attention={props.attention ?? false}
-        glance={visible && state === "idle" ? (props.glance ?? 0) : 0}
+        glance={props.glance ?? 0}
         size={props.size}
         completedRunId={props.completedRunId}
       >
@@ -851,9 +853,15 @@ function CreatureEntrance(props: { readonly animate: boolean; readonly children:
   return <Reanimated.View style={style}>{props.children}</Reanimated.View>;
 }
 
-type Reaction = "none" | "nudge" | "attention" | "celebrate" | "shiver" | "glance";
-
-const WAITING_MS = 1600;
+const REACTION_MS = {
+  nudge: 1600,
+  attention: 1600,
+  celebrate: 620,
+  shiver: 420,
+  glance: 520,
+  working: 780,
+} as const;
+type Reaction = keyof typeof REACTION_MS;
 const ATTENTION_STOPS = [0, 0.14, 0.28, 0.4, 0.56, 1];
 const ATTENTION_LIFT = [0, -0.08, 0.01, -0.05, 0, 0];
 const ATTENTION_SCALE = [1, 1.04, 0.99, 1.025, 1, 1];
@@ -873,47 +881,64 @@ function easeAttentionPhase(phase: number) {
   return 1;
 }
 
-/** One-shot reactions to a state change: a hop for input, a celebration, a shiver on failure. */
+/** One-shot reactions to visibility, interaction and status changes. */
 function CreatureReaction(props: {
   readonly state: DuetCreatureState;
   readonly visible: boolean;
+  readonly animateInRoster?: boolean;
   readonly attention: boolean;
   readonly glance: number;
   readonly completedRunId: string | undefined;
   readonly size: number;
   readonly children: ReactNode;
 }) {
-  const { state, visible, attention, size, completedRunId, glance } = props;
-  const previous = useRef<{ state: DuetCreatureState; completedRunId: string | undefined } | null>(
-    null,
-  );
-  const reaction = useSharedValue<Reaction>("none");
+  const { state, visible, animateInRoster, attention, size, completedRunId, glance } = props;
+  const previous = useRef<{
+    state: DuetCreatureState;
+    completedRunId: string | undefined;
+    glance: number;
+    visible: boolean;
+    seen: boolean;
+  } | null>(null);
+  const reaction = useSharedValue<Reaction | null>(null);
   const progress = useSharedValue(1);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reflects state changes in one-shot UI-thread animations
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- runs one UI-thread reaction at a time and stops it when the creature is hidden
   useEffect(() => {
     const before = previous.current;
-    if (visible || before !== null) previous.current = { state, completedRunId };
-    const changed = visible && before?.state !== state;
-    const next: Reaction =
-      changed && state === "waiting"
-        ? attention
-          ? "attention"
-          : "nudge"
-        : changed && state === "failed"
-          ? "shiver"
-          : visible &&
-              before?.state === "working" &&
-              state === "idle" &&
-              completedRunId !== undefined &&
-              completedRunId !== before.completedRunId
-            ? "celebrate"
-            : "none";
-    if (next === "none") return;
+    previous.current = {
+      state,
+      completedRunId,
+      glance,
+      visible,
+      seen: visible || before?.seen === true,
+    };
+    if (!visible) return;
+
+    const changed = before?.state !== state;
+    const entered = before?.visible !== true;
+    const reactToStatus = !before?.seen || (!entered && changed);
+    let next: Reaction | undefined;
+    if (state === "waiting" && reactToStatus) next = attention ? "attention" : "nudge";
+    if (state === "failed" && reactToStatus) next = "shiver";
+    if (state === "working" && animateInRoster && (entered || changed)) next = "working";
+    if (state === "idle") {
+      if (
+        !entered &&
+        before.state === "working" &&
+        completedRunId !== undefined &&
+        completedRunId !== before.completedRunId
+      ) {
+        next = "celebrate";
+      } else if ((animateInRoster && entered) || (glance !== 0 && glance !== before?.glance)) {
+        next = "glance";
+      }
+    }
+    if (next === undefined) return;
     reaction.set(next);
     progress.set(0);
     progress.set(
       withTiming(1, {
-        duration: next === "celebrate" ? 620 : next === "shiver" ? 420 : WAITING_MS,
+        duration: REACTION_MS[next],
         reduceMotion: ReduceMotion.Never,
         easing: WorkletEasing.linear,
       }),
@@ -922,18 +947,7 @@ function CreatureReaction(props: {
       cancelAnimation(progress);
       progress.set(1);
     };
-  }, [attention, completedRunId, progress, reaction, state, visible]);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- plays one glance when an idle row is pointed at or focused
-  useEffect(() => {
-    if (glance === 0) return;
-    reaction.set("glance");
-    progress.set(0);
-    progress.set(withTiming(1, { duration: 520, reduceMotion: ReduceMotion.Never }));
-    return () => {
-      cancelAnimation(progress);
-      progress.set(1);
-    };
-  }, [glance, progress, reaction]);
+  }, [animateInRoster, attention, completedRunId, glance, progress, reaction, state, visible]);
   const style = useAnimatedStyle(() => {
     const phase = progress.get();
     let lift = 0;
@@ -961,8 +975,16 @@ function CreatureReaction(props: {
         shift = interpolate(calmEase(phase), SHIVER_STOPS, SHIVER_SHIFT);
         break;
       case "glance": {
-        const amount = statusMotionEase.factory()(interpolate(phase, [0, 0.45, 1], [0, 1, 0]));
-        lift = -0.03 * amount;
+        const amount = calmEase(interpolate(phase, [0, 0.38, 1], [0, 1, 0]));
+        lift = -0.07 * amount;
+        scale = 1 + 0.05 * amount;
+        break;
+      }
+      case "working": {
+        const amount = calmEase(interpolate(phase, [0, 0.36, 1], [0, 1, 0]));
+        lift = -0.055 * amount;
+        shift = 0.055 * amount;
+        scale = 1 + 0.04 * amount;
         break;
       }
     }

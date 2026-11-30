@@ -625,11 +625,14 @@ function DuetChannelRow(props: {
   const visibility = useScrollRowVisibility(props.viewport, props.sectionTop, props.visible);
   const visible =
     visibility.visible && !disabled && !props.activityUnknown && captain.archivedAt === null;
+  const creatureState = duetCreatureState({
+    offline,
+    kind: trail.kind,
+    latestRun: props.latestRun,
+  });
   const [glance, setGlance] = useState(0);
-  const canGlance = visible && trail.kind === "quiet";
-  if (!canGlance && glance !== 0) setGlance(0);
   const glanceOnce = () => {
-    if (canGlance) setGlance((previous) => previous + 1);
+    if (visible && creatureState === "idle") setGlance((previous) => previous + 1);
   };
   const requestLabel = openRequest !== undefined;
   const requestActionLabel = gt("Open the oldest request for {name}", { name: captain.name });
@@ -689,9 +692,10 @@ function DuetChannelRow(props: {
             <DuetCreature
               captain={captain}
               size={32}
-              state={duetCreatureState({ offline, kind: trail.kind, latestRun: props.latestRun })}
+              state={creatureState}
               archived={captain.archivedAt !== null}
               visible={visible}
+              animateInRoster
               glance={glance}
               completedRunId={props.completedRunId}
             />
