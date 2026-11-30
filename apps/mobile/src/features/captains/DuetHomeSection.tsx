@@ -13,6 +13,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { environmentThreadDetails } from "../../state/threads";
+import { ProjectFavicon } from "../../components/ProjectFavicon";
 import { RelativeTime } from "../../components/RelativeTime";
 import { Menu } from "../../components/ui/Menu";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
@@ -22,6 +23,7 @@ import { scopedThreadKey } from "../../lib/scopedEntities";
 import { markStartup } from "../../lib/startupTiming";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { threadStatusPillLabel } from "../threads/thread-list-v2-items";
+import { CaptainTaskRing } from "./CaptainTaskRing";
 import { DuetCreature } from "./DuetCreature";
 import {
   duetCreatureState,
@@ -91,17 +93,11 @@ export function DuetHomeSection(props: {
   readonly selectedThreadKey: string | null;
   readonly onOpenFleet: () => void;
 }) {
-  const gt = useGT();
   const tokens = useDuetTokens();
   const selectDetail = useSelectWorkspaceDetail();
   const [sectionTop, setSectionTop] = useState(0);
   const renderRow = ({ environment, captain, activity, activityUnknown }: DuetHomeRow) => {
     const scope = duetRowProjects(environment.environmentId, captain, props.projects);
-    const scopeText =
-      scope.kind === "all"
-        ? gt("All projects")
-        : scope.projects.map(({ title }) => title).join(", ") ||
-          gt("{count, plural, =1 {1 project} other {{count} projects}}", { count: scope.total });
     const waiting = (props.navigation?.byDuet ?? NO_WAITING).get(
       duetWaitingKey(environment.environmentId, captain.id),
     );
@@ -109,8 +105,6 @@ export function DuetHomeSection(props: {
     const trail = request ? { kind: request.kind } : duetRowTrail({ captain, activity });
     const status = duetHomeStatus(trail.kind, activityUnknown === true, waiting?.count ?? 0);
     const thread = activity.primary;
-    const task = request?.title ?? activity.children[0]?.title ?? thread?.title;
-    const taskTitle = task && task !== captain.name ? task : undefined;
     const threadKey = scopedThreadKey(environment.environmentId, captain.primaryThreadId);
     const selected = threadKey === props.selectedThreadKey;
     const channel = (openRequest?: () => void) => (
@@ -129,10 +123,10 @@ export function DuetHomeSection(props: {
         latestRun={activity.primary?.latestRun}
         selected={selected}
         status={status}
-        taskTitle={taskTitle}
+        trailKind={trail.kind}
+        requestCount={waiting?.count ?? 0}
         hasHistory={thread !== undefined && thread.visibleItemCount > 0}
         updatedAt={request?.updatedAt ?? thread?.updatedAt ?? captain.updatedAt}
-        fallbackPreview={scopeText}
         tokens={tokens}
         scope={scope}
         machine={props.showsEnvironment || activityUnknown === true ? environment.label : undefined}
@@ -359,6 +353,60 @@ function ChorusMedallion(props: {
   );
 }
 
+const SCOPE_ICON_LIMIT = 3;
+
+/** Up to three project icons, else two and a "+N" tile; every project is one icon. */
+function DuetScopeIcons(props: {
+  readonly environmentId: EnvironmentId;
+  readonly scope: DuetRowProjects<EnvironmentProject>;
+  readonly tokens: DuetTokens;
+}) {
+  const { scope, tokens } = props;
+  const tile = {
+    backgroundColor: tokens.bubble,
+    borderWidth: 1,
+    borderColor: tokens.hairline,
+  };
+  if (scope.kind === "all") {
+    return (
+      <View className="h-4 w-4 items-center justify-center rounded" style={tile}>
+        <SymbolView name="square.grid.2x2" size={10} tintColor={tokens.icon} />
+      </View>
+    );
+  }
+  const shown = scope.projects.slice(
+    0,
+    scope.total > SCOPE_ICON_LIMIT ? SCOPE_ICON_LIMIT - 1 : SCOPE_ICON_LIMIT,
+  );
+  const extra = scope.total - shown.length;
+  return (
+    <View className="flex-row items-center gap-1">
+      {shown.map((project) => (
+        <ProjectFavicon
+          key={project.id}
+          environmentId={props.environmentId}
+          faviconPath={project.faviconPath}
+          projectIcon={project.projectIcon}
+          size={16}
+          projectTitle={project.title}
+          workspaceRoot={project.workspaceRoot}
+        />
+      ))}
+      {extra > 0 ? (
+        <View className="h-4 min-w-4 items-center justify-center rounded px-0.5" style={tile}>
+          <Text
+            allowFontScaling={false}
+            className="font-t3-bold"
+            style={{ fontSize: 9, color: tokens.pillForeground }}
+          >
+            {`+${extra}`}
+          </Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 const NO_PREVIEW_THREAD = Atom.make(null);
 
 function DuetChannelRow(props: {
@@ -371,10 +419,10 @@ function DuetChannelRow(props: {
   readonly latestRun: { readonly status: string } | null | undefined;
   readonly selected: boolean;
   readonly status: ReturnType<typeof duetHomeStatus>;
-  readonly taskTitle: string | undefined;
+  readonly trailKind: DuetRowTrail["kind"];
+  readonly requestCount: number;
   readonly hasHistory: boolean;
   readonly updatedAt: string;
-  readonly fallbackPreview: string;
   readonly tokens: DuetTokens;
   readonly scope: DuetRowProjects<EnvironmentProject>;
   /** The machine, named in the long-press details when it matters. */
@@ -393,20 +441,19 @@ function DuetChannelRow(props: {
     latestRun: props.latestRun,
   });
   const { glance, glanceOnce } = useRosterGlance(visible && creatureState === "idle");
-  const preview =
-    useAtomValue(
-      visible && props.hasHistory
-        ? environmentThreadDetails.quietThreadAtom(
-            scopeThreadRef(props.environmentId, captain.primaryThreadId),
-          )
-        : NO_PREVIEW_THREAD,
-      (thread) =>
-        thread?.projection.messages
-          .findLast((message) => message.role === "assistant" && message.text.trim() !== "")
-          ?.text.trim()
-          .slice(0, 180)
-          .replace(/\s+/g, " "),
-    ) ?? props.fallbackPreview;
+  const preview = useAtomValue(
+    visible && props.hasHistory
+      ? environmentThreadDetails.quietThreadAtom(
+          scopeThreadRef(props.environmentId, captain.primaryThreadId),
+        )
+      : NO_PREVIEW_THREAD,
+    (thread) =>
+      thread?.projection.messages
+        .findLast((message) => message.role === "assistant" && message.text.trim() !== "")
+        ?.text.trim()
+        .slice(0, 180)
+        .replace(/\s+/g, " "),
+  );
   const statusLabel = {
     attention: gt("Needs you", { $context: "Duet state" }),
     working: gt("Working", { $context: "Duet state" }),
@@ -424,6 +471,13 @@ function DuetChannelRow(props: {
     offline: tokens.cardMuted,
   }[status];
   const requestActionLabel = gt("Open the oldest request for {name}", { name: captain.name });
+  const showsTime = status === "quiet" || status === "done";
+  const badgeTint = {
+    approval: "accent-warning-foreground",
+    input: "accent-adaptive-indigo-600-300",
+    done: "accent-adaptive-emerald-700-300",
+    failed: "accent-danger-foreground",
+  };
   const details: MenuAction[] = [
     ...(scope.kind === "all"
       ? [{ id: "all", title: gt("All projects"), image: "square.grid.2x2" }]
@@ -446,9 +500,7 @@ function DuetChannelRow(props: {
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ selected }}
-          accessibilityLabel={[captain.name, props.taskTitle, statusLabel, preview]
-            .filter(Boolean)
-            .join(", ")}
+          accessibilityLabel={[captain.name, statusLabel, preview].filter(Boolean).join(", ")}
           accessibilityActions={
             openRequest ? [{ name: "openRequest", label: requestActionLabel }] : undefined
           }
@@ -464,30 +516,40 @@ function DuetChannelRow(props: {
             backgroundColor: selected || pressed ? tokens.row : undefined,
           })}
         >
-          <DuetCreature
-            captain={captain}
-            size={44}
-            state={creatureState}
-            visible={visible}
-            animateInRoster
-            glance={glance}
-            completedRunId={props.completedRunId}
-          />
+          <View>
+            <DuetCreature
+              captain={captain}
+              size={44}
+              state={creatureState}
+              visible={visible}
+              animateInRoster
+              glance={glance}
+              completedRunId={props.completedRunId}
+            />
+            {props.requestCount > 1 ? (
+              <View
+                className="absolute -bottom-1 -right-1 h-4 min-w-4 items-center justify-center rounded-full px-0.5"
+                style={{
+                  backgroundColor: tokens.needsInput,
+                  borderWidth: 2,
+                  borderColor: tokens.sidebar,
+                }}
+              >
+                <Text
+                  allowFontScaling={false}
+                  className="font-t3-bold"
+                  style={{ fontSize: 9, color: tokens.badgeForeground }}
+                >
+                  {String(props.requestCount)}
+                </Text>
+              </View>
+            ) : null}
+          </View>
           <View className="min-w-0 flex-1 gap-0.5">
-            <View className="flex-row items-baseline gap-2">
+            <View className="flex-row items-center gap-2">
               <Text className="min-w-0 flex-1 font-t3-semibold text-[15px]" numberOfLines={1}>
                 {captain.name}
-                {props.taskTitle ? (
-                  <Text className="font-t3-medium" style={{ color: tokens.cardMuted }}>
-                    {gt(" · {task}", { task: props.taskTitle })}
-                  </Text>
-                ) : null}
               </Text>
-              <Text className="text-xs" style={{ color: tokens.cardMuted }}>
-                <RelativeTime timestamp={props.updatedAt} />
-              </Text>
-            </View>
-            <View className="min-w-0 flex-row items-center gap-1.5">
               <Pressable
                 accessible={false}
                 accessibilityElementsHidden
@@ -495,18 +557,42 @@ function DuetChannelRow(props: {
                 disabled={!openRequest}
                 hitSlop={8}
                 onPress={openRequest}
+                className="flex-row items-center gap-1"
               >
-                <Text className="font-t3-semibold text-xs" style={{ color: statusColor }}>
-                  {statusLabel}
-                </Text>
+                {status === "working" ? (
+                  <CaptainTaskRing status="working" size={13} visible={visible} />
+                ) : offline ? (
+                  <SymbolView name="wifi.slash" size={12} tintColor={tokens.placeholder} />
+                ) : props.trailKind !== "quiet" && props.trailKind !== "working" ? (
+                  <SymbolView
+                    name={CHORUS_BADGE[props.trailKind]}
+                    size={10}
+                    tintColorClassName={badgeTint[props.trailKind]}
+                    type="monochrome"
+                  />
+                ) : null}
+                {showsTime ? (
+                  <Text className="text-xs" style={{ color: tokens.cardMuted }}>
+                    <RelativeTime timestamp={props.updatedAt} />
+                  </Text>
+                ) : (
+                  <Text className="font-t3-semibold text-xs" style={{ color: statusColor }}>
+                    {statusLabel}
+                  </Text>
+                )}
               </Pressable>
-              <Text
-                className="min-w-0 flex-1 text-[13px]"
-                style={{ color: tokens.cardMuted }}
-                numberOfLines={1}
-              >
-                {preview}
-              </Text>
+            </View>
+            <View className="min-w-0 flex-row items-center gap-1.5">
+              <DuetScopeIcons environmentId={props.environmentId} scope={scope} tokens={tokens} />
+              {preview ? (
+                <Text
+                  className="min-w-0 flex-1 text-[13px]"
+                  style={{ color: tokens.cardMuted }}
+                  numberOfLines={1}
+                >
+                  {preview}
+                </Text>
+              ) : null}
             </View>
           </View>
         </Pressable>

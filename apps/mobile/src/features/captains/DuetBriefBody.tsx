@@ -182,7 +182,7 @@ function ProfileRow(props: {
                 ? "chevron.up"
                 : "chevron.down"
           }
-          size={13}
+          size={16}
           tintColor={tokens.icon}
         />
       ) : null}
@@ -332,10 +332,10 @@ function ProfileSoloRows(props: {
         leading={
           model ? (
             <View
-              className="size-8 items-center justify-center rounded-lg"
-              style={{ backgroundColor: tokens.card }}
+              className="size-[22px] items-center justify-center rounded-[7px]"
+              style={{ backgroundColor: tokens.background }}
             >
-              <ProviderIcon provider={model.instanceId} size={16} />
+              <ProviderIcon provider={model.instanceId} size={14} />
             </View>
           ) : undefined
         }
@@ -396,7 +396,7 @@ export function DuetProfileLineage(props: {
 }) {
   const gt = useGT();
   const { captain, environmentId } = props;
-  const status = useDuetProfileStatus(environmentId, captain, props.machine);
+  const status = useDuetProfileStatus(environmentId, captain);
   const directory = useCaptainsDirectory({ environmentId });
   const groups = [{ environmentId, captains: [captain] }];
   useCaptainFamilies(groups);
@@ -516,7 +516,7 @@ export function DuetBriefBody(props: {
   const tokens = useDuetTokens();
   const navigation = useNavigation();
   const { environmentId, captain, hostAvailable } = props;
-  const status = useDuetProfileStatus(environmentId, captain, props.machine);
+  const status = useDuetProfileStatus(environmentId, captain);
   const ref = scopeThreadRef(environmentId, captain.primaryThreadId);
   const shell = useQuietThreadShell(ref);
   const config = useEnvironmentServerConfig(environmentId);
@@ -538,11 +538,27 @@ export function DuetBriefBody(props: {
   return (
     <>
       <View className="items-center gap-0.5 pb-3">
-        <DuetProfilePortrait captain={captain} state={status.state} size={72} />
+        <View className="relative">
+          <DuetProfilePortrait captain={captain} state={status.state} size={72} />
+          {status.badge ? (
+            <View
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              className="absolute bottom-0 right-0 size-[30px] items-center justify-center rounded-full border-[3px]"
+              style={{ backgroundColor: status.dot, borderColor: tokens.background }}
+            >
+              <SymbolView name={status.badge} size={13} tintColor={tokens.badgeForeground} />
+            </View>
+          ) : null}
+        </View>
         <Text accessibilityRole="header" className="mt-1 text-center font-t3-semibold text-xl">
           {captain.name}
         </Text>
         <View className="flex-row items-center gap-1.5">
+          <View
+            className="size-[6px] shrink-0 rounded-full"
+            style={{ backgroundColor: status.dot }}
+          />
           <Text className="text-sm" style={{ color: status.color }}>
             {status.label}
           </Text>
@@ -677,7 +693,7 @@ export function DuetNewConversationButton(props: {
         className="min-h-[44px] flex-row items-center gap-2 rounded-full px-4"
         style={({ pressed }) => ({ backgroundColor: pressed ? tokens.cardHover : tokens.card })}
       >
-        <SymbolView name="plus" size={16} tintColor={tokens.foreground} />
+        <SymbolView name="plus.bubble" size={20} tintColor={tokens.cardMuted} />
         <Text className="font-t3-semibold text-sm">{gt("New conversation")}</Text>
       </Pressable>
     </View>

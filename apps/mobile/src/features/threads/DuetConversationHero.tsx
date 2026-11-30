@@ -70,9 +70,19 @@ export function DuetConversationHero({
         <AppText className="mt-0.5 text-center font-t3-semibold text-base" numberOfLines={1}>
           {captain.name}
         </AppText>
-        <AppText className="text-center text-xs" style={{ color: status.color }} numberOfLines={1}>
-          {status.label}
-        </AppText>
+        <View className="flex-row items-center gap-1.5">
+          <View
+            className="size-[6px] shrink-0 rounded-full"
+            style={{ backgroundColor: status.dot }}
+          />
+          <AppText
+            className="shrink text-center text-xs"
+            style={{ color: status.color }}
+            numberOfLines={1}
+          >
+            {status.label}
+          </AppText>
+        </View>
       </Pressable>
     </View>
   );

@@ -137,17 +137,6 @@ export function DuetSoloStatus(props: {
 }) {
   const tokens = useDuetTokens();
   const { label, dot, text } = useDuetSoloStatus(props.status);
-  if (props.variant === "text") {
-    return (
-      <Text
-        className="shrink font-t3-medium"
-        numberOfLines={1}
-        style={{ fontSize: 12, color: text }}
-      >
-        {props.status === "working" ? (props.workingLabel ?? label) : label}
-      </Text>
-    );
-  }
   return (
     <View className="shrink-0 flex-row items-center gap-1.5">
       {props.status === "offline" ? (
@@ -160,7 +149,17 @@ export function DuetSoloStatus(props: {
       ) : (
         <View className="size-[6px] rounded-full" style={{ backgroundColor: dot }} />
       )}
-      <Text style={{ fontSize: 12.5, color: text }}>{label}</Text>
+      {props.variant === "text" ? (
+        <Text
+          className="shrink font-t3-medium"
+          numberOfLines={1}
+          style={{ fontSize: 12, color: text }}
+        >
+          {props.status === "working" ? (props.workingLabel ?? label) : label}
+        </Text>
+      ) : (
+        <Text style={{ fontSize: 12.5, color: text }}>{label}</Text>
+      )}
     </View>
   );
 }

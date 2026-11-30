@@ -111,7 +111,13 @@ export function DuetThreadsHeader(props: {
                   gt("All projects"),
               })}
             </Text>
-            <SymbolView name="chevron.down" size={10} tintColor={tokens.cardMuted} />
+            <SymbolView
+              name={
+                filtered ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease"
+              }
+              size={18}
+              tintColor={filtered ? tokens.foreground : tokens.icon}
+            />
           </Pressable>
         </Menu>
       )}

@@ -20,11 +20,7 @@ export const duetProfileWorkspaceMenuAtom = Atom.family((_threadKey: string) =>
   Atom.make<AppBarMenu | null>(null),
 );
 
-export function useDuetProfileStatus(
-  environmentId: EnvironmentId,
-  captain: Captain,
-  machine?: string,
-) {
+export function useDuetProfileStatus(environmentId: EnvironmentId, captain: Captain) {
   const gt = useGT();
   const tokens = useDuetTokens();
   const connected = useAtomValue(connectedEnvironmentIdsAtom, (ids) => ids.includes(environmentId));
@@ -61,6 +57,8 @@ export function useDuetProfileStatus(
       attention,
       label: gt("Offline · last known information"),
       color: tokens.cardMuted,
+      dot: tokens.icon,
+      badge: "wifi.slash",
     } as const;
   }
   if (captain.archivedAt !== null) {
@@ -70,6 +68,8 @@ export function useDuetProfileStatus(
       attention: 0,
       label: gt("Archived"),
       color: tokens.cardMuted,
+      dot: tokens.icon,
+      badge: null,
     } as const;
   }
   switch (row) {
@@ -81,6 +81,8 @@ export function useDuetProfileStatus(
         attention,
         label: gt("Needs you", { $context: "Duet state" }),
         color: tokens.needsInputText,
+        dot: tokens.needsInput,
+        badge: "exclamationmark.circle",
       } as const;
     case "working":
       return {
@@ -95,6 +97,8 @@ export function useDuetProfileStatus(
               )
             : gt("Working", { $context: "Duet state" }),
         color: tokens.workingText,
+        dot: tokens.working,
+        badge: "ellipsis",
       } as const;
     case "done":
       return {
@@ -103,6 +107,8 @@ export function useDuetProfileStatus(
         attention,
         label: gt("Done", { $context: "Duet state" }),
         color: tokens.ready,
+        dot: tokens.ready,
+        badge: "checkmark",
       } as const;
     case "failed":
       return {
@@ -111,17 +117,18 @@ export function useDuetProfileStatus(
         attention,
         label: gt("Failed", { $context: "Duet state" }),
         color: tokens.failed,
+        dot: tokens.failed,
+        badge: "xmark",
       } as const;
     case "quiet":
       return {
         state,
         count,
         attention,
-        label:
-          captain.kind === "chorus" && machine
-            ? gt("Ready · home on {machine}", { machine })
-            : gt("Ready", { $context: "Duet state" }),
+        label: gt("Ready", { $context: "Duet state" }),
         color: tokens.cardMuted,
+        dot: tokens.icon,
+        badge: null,
       } as const;
   }
 }

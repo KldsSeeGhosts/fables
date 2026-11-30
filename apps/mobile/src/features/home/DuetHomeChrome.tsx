@@ -2,12 +2,13 @@ import { useUser } from "@clerk/expo";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
 import { useState, type ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import { Image, Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text, AppTextInput } from "../../components/ui/AppText";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { Menu } from "../../components/ui/Menu";
+import { useControlTheme } from "../../components/ui/useControlTheme";
 import { usePaneRole } from "../../components/ui/Pane";
 import { useHardwareBack } from "../../lib/backHandler";
 import { useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
@@ -17,6 +18,7 @@ import { hasCloudPublicConfig } from "../cloud/publicConfig";
 import { useHardwareKeyboardCommand } from "../keyboard/hardwareKeyboardCommands";
 import { useAdaptiveWorkspaceLayout } from "../layout/adaptive-workspace-context";
 import {
+  NAVIGATION_TAB_ICONS,
   WORKSPACE_TAB_LABELS,
   useEnabledNavigationTabs,
 } from "../layout/workspace/navigation-tabs";
@@ -26,6 +28,10 @@ import {
   useWorkspaceTabsSelector,
 } from "../layout/workspace/WorkspaceTabsContext";
 import { openSettings } from "../settings/settings-navigation";
+
+const PULL_REQUEST_ICON = require("../../../assets/icons/pull-request.png");
+const ISSUE_ICON = require("../../../assets/icons/issue.png");
+const ROUND_TARGET = { width: 44, height: 44 } as const;
 
 export function DuetHomeChrome(props: {
   readonly children: ReactNode;
@@ -40,7 +46,8 @@ export function DuetHomeChrome(props: {
   const tokens = useDuetTokens();
   const workspace = useWorkspaceTabControls();
   const selectTab = useSelectWorkspaceTab();
-  const tabs = useEnabledNavigationTabs().filter((tab) => tab !== "threads");
+  const tabs = useEnabledNavigationTabs();
+  const selectedTint = useControlTheme().colors["--color-primary"];
   const { startNewTask, togglePrimarySidebar } = useAdaptiveWorkspaceLayout();
   const sidebar = usePaneRole() === "sidebar";
   const canCreateDuet = useCaptainCreateDestinations().length > 0;
@@ -92,11 +99,15 @@ export function DuetHomeChrome(props: {
       image: "square.grid.2x2",
       run: () => navigation.dispatch(StackActions.push("CaptainsOverview")),
     },
-    ...tabs.map((tab) => ({
-      id: tab,
-      title: m(WORKSPACE_TAB_LABELS[tab]),
-      run: () => selectTab(tab),
-    })),
+    ...(sidebar
+      ? tabs
+          .filter((tab) => tab !== "threads")
+          .map((tab) => ({
+            id: tab,
+            title: m(WORKSPACE_TAB_LABELS[tab]),
+            run: () => selectTab(tab),
+          }))
+      : []),
     { id: "settings", title: gt("Settings"), image: "gearshape", run: () => selectTab("settings") },
   ];
   const newLabel = gt("New");
@@ -121,7 +132,7 @@ export function DuetHomeChrome(props: {
         if (nativeEvent.event === "duet") navigation.navigate("CaptainCreate");
       }}
     >
-      <HomeRoundButton icon="plus" label={newLabel} />
+      <HomeRoundButton icon="square.and.pencil" label={newLabel} />
     </Menu>
   );
   const search = (
@@ -137,10 +148,14 @@ export function DuetHomeChrome(props: {
       actions={actions.map(({ id, title, image }) => ({ id, title, ...(image ? { image } : {}) }))}
       onPressAction={({ nativeEvent }) => actions.find(({ id }) => id === nativeEvent.event)?.run()}
     >
-      {hasCloudPublicConfig() ? (
-        <SignedInHomeAccount expanded={sidebar} />
+      {sidebar ? (
+        hasCloudPublicConfig() ? (
+          <SignedInHomeAccount />
+        ) : (
+          <HomeAccount />
+        )
       ) : (
-        <HomeAccount expanded={sidebar} />
+        <HomeRoundButton icon="gearshape" label={profileLabel} />
       )}
     </Menu>
   );
@@ -197,6 +212,25 @@ export function DuetHomeChrome(props: {
               {search}
             </View>
             <View className="absolute right-2 gap-2" style={{ bottom }}>
+              {tabs.map((tab) => (
+                <HomeRoundButton
+                  key={tab}
+                  icon={NAVIGATION_TAB_ICONS[tab]}
+                  image={
+                    Platform.OS === "ios"
+                      ? tab === "pullRequests"
+                        ? PULL_REQUEST_ICON
+                        : tab === "issues"
+                          ? ISSUE_ICON
+                          : undefined
+                      : undefined
+                  }
+                  label={m(WORKSPACE_TAB_LABELS[tab])}
+                  tintColor={tab === "threads" ? selectedTint : undefined}
+                  selected={tab === "threads"}
+                  onPress={() => selectTab(tab)}
+                />
+              ))}
               <HomeRoundButton
                 icon="desktopcomputer"
                 label={gt("Machines")}
@@ -238,16 +272,31 @@ export function DuetHomeChrome(props: {
 
 function HomeRoundButton(props: {
   readonly icon: AppSymbolName;
+  readonly image?: number | undefined;
   readonly label: string;
+  readonly tintColor?: string | undefined;
+  readonly selected?: boolean;
   readonly onPress?: () => void;
 }) {
   const tokens = useDuetTokens();
-  const content = <SymbolView name={props.icon} size={20} tintColor={tokens.foreground} />;
-  const className = "size-[44px] items-center justify-center rounded-full";
+  const tintColor = props.tintColor ?? tokens.foreground;
+  const content = props.image ? (
+    <Image source={props.image} style={{ width: 20, height: 20, tintColor }} />
+  ) : (
+    <SymbolView name={props.icon} size={20} tintColor={tintColor} />
+  );
+  const circle = (pressed: boolean) => (
+    <View
+      className="items-center justify-center rounded-full"
+      style={{ width: 38, height: 38, backgroundColor: pressed ? tokens.cardHover : tokens.card }}
+    >
+      {content}
+    </View>
+  );
   if (props.onPress === undefined) {
     return (
-      <View className={className} style={{ backgroundColor: tokens.card }}>
-        {content}
+      <View className="items-center justify-center" style={ROUND_TARGET}>
+        {circle(false)}
       </View>
     );
   }
@@ -255,21 +304,22 @@ function HomeRoundButton(props: {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={props.label}
+      accessibilityState={{ selected: props.selected }}
       onPress={props.onPress}
-      className={className}
-      style={({ pressed }) => ({ backgroundColor: pressed ? tokens.cardHover : tokens.card })}
+      className="items-center justify-center"
+      style={ROUND_TARGET}
     >
-      {content}
+      {({ pressed }) => circle(pressed)}
     </Pressable>
   );
 }
 
-function SignedInHomeAccount(props: { readonly expanded: boolean }) {
+function SignedInHomeAccount() {
   const { user } = useUser();
-  return <HomeAccount {...props} name={user?.fullName ?? user?.username ?? undefined} />;
+  return <HomeAccount name={user?.fullName ?? user?.username ?? undefined} />;
 }
 
-function HomeAccount(props: { readonly expanded: boolean; readonly name?: string | undefined }) {
+function HomeAccount(props: { readonly name?: string | undefined }) {
   const gt = useGT();
   const tokens = useDuetTokens();
   const initials = props.name
@@ -288,14 +338,12 @@ function HomeAccount(props: { readonly expanded: boolean; readonly name?: string
         {initials ? (
           <Text className="font-t3-semibold text-xs">{initials}</Text>
         ) : (
-          <SymbolView name="person.crop.circle" size={23} tintColor={tokens.foreground} />
+          <SymbolView name="gearshape" size={23} tintColor={tokens.foreground} />
         )}
       </View>
-      {props.expanded ? (
-        <Text className="min-w-0 shrink font-t3-medium text-sm" numberOfLines={1}>
-          {props.name ?? gt("Settings")}
-        </Text>
-      ) : null}
+      <Text className="min-w-0 shrink font-t3-medium text-sm" numberOfLines={1}>
+        {props.name ?? gt("Settings")}
+      </Text>
     </View>
   );
 }

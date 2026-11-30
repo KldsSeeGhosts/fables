@@ -120,7 +120,6 @@ export function ThreadHeader(props: {
       <DuetConversationHeader
         thread={thread}
         captain={profile}
-        machine={environmentLabel ?? undefined}
         workspaceMenu={workspaceMenu}
         onBack={goBack}
         onReturnToThread={props.onReturnToThread}
@@ -163,7 +162,6 @@ export function ThreadHeader(props: {
 function DuetConversationHeader(props: {
   readonly thread: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
   readonly captain: Captain;
-  readonly machine: string | undefined;
   readonly workspaceMenu: AppBarMenu;
   readonly onBack: () => void;
   readonly onReturnToThread?: (() => void) | undefined;
@@ -174,7 +172,7 @@ function DuetConversationHeader(props: {
   const setWorkspaceMenu = useAtomSet(
     duetProfileWorkspaceMenuAtom(scopedThreadKey(thread.environmentId, thread.threadId)),
   );
-  const status = useDuetProfileStatus(thread.environmentId, captain, props.machine);
+  const status = useDuetProfileStatus(thread.environmentId, captain);
   const top = useBarInset();
   const tokens = useDuetTokens();
   const profileLabel = gt("{name} profile", { name: captain.name });
