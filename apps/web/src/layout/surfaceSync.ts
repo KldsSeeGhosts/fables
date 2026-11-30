@@ -232,6 +232,15 @@ function placeSurfaceTabs(
   options: { activate: string | null; focus: boolean; terminal: boolean },
 ): void {
   const store = useLayoutStore.getState();
+  if (store.singleViewPanes && tabs.length > 1) {
+    const active = tabs.find((tab) => tab.id === options.activate) ?? tabs[0]!;
+    placeSurfaceTabs(threadRef, [active], options);
+    for (const tab of tabs) {
+      if (tab !== active)
+        placeSurfaceTabs(threadRef, [tab], { ...options, activate: null, focus: false });
+    }
+    return;
+  }
   const layout = store.layout;
   const threadKey = scopedThreadKey(threadRef);
   // Below (cmd+J) is for the thread's terminal, beside (alt+cmd+B) for its
@@ -249,7 +258,10 @@ function placeSurfaceTabs(
   let placement: LayoutTabPlacement | null = null;
   let sizeAs: LayoutCompanionKind | null = null;
   let replaceTabId: string | null = null;
-  if (
+  if (store.singleViewPanes && chat && surfaceIdOf(tabs[0]!) === "captain-brief") {
+    placement = { kind: "split", paneId: chat.pane.id, side: "right" };
+    sizeAs = "panel";
+  } else if (
     pending?.kind === "pane" &&
     pending.replaceTabId !== undefined &&
     findLayoutTab(layout, (tab) => tab.id === pending.replaceTabId)
@@ -296,12 +308,20 @@ function placeSurfaceTabs(
     );
     const anchor =
       siblings.find((location) => location.pane.activeTabId === location.tab.id) ?? siblings.at(-1);
-    if (anchor) placement = { kind: "after", tabId: anchor.tab.id };
-    else if (chat) placement = { kind: "after", tabId: chat.tab.id };
+    if (anchor)
+      placement = store.singleViewPanes
+        ? { kind: "split", paneId: anchor.pane.id, side: "right" }
+        : { kind: "after", tabId: anchor.tab.id };
+    else if (chat)
+      placement = store.singleViewPanes
+        ? layoutSurfaceDestination(chat, options.terminal)
+        : { kind: "after", tabId: chat.tab.id };
     else {
       const pane = selectFocusedPane(layout);
       placement = pane
-        ? { kind: "pane", paneId: pane.id }
+        ? store.singleViewPanes
+          ? { kind: "split", paneId: pane.id, side: "right" }
+          : { kind: "pane", paneId: pane.id }
         : {
             kind: "column",
             workspaceId: layout.focusedWorkspaceId,

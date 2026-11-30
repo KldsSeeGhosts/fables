@@ -89,8 +89,12 @@ export function closeLayoutProject(
  * it. Its surfaces open for the thread focus was on.
  */
 export function openLayoutNewTab(placement: LayoutOpenPlacement = "active-pane"): void {
-  useLayoutStore.getState().openTab(createLayoutNewTabContent(), {
-    placement,
+  const store = useLayoutStore.getState();
+  const focused = selectFocusedTab(store.layout);
+  if (store.singleViewPanes && placement === "active-pane" && focused?.content.kind === "launcher")
+    return;
+  store.openTab(createLayoutNewTabContent(), {
+    placement: store.singleViewPanes && placement === "active-pane" ? "new-column" : placement,
     position: getLayoutBehavior().newTabPosition,
   });
 }

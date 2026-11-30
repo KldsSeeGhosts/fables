@@ -3,12 +3,19 @@ import "./DuetHeaderChrome.css";
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { useGT } from "gt-react";
-import { ListFilterIcon, Maximize2Icon, Minimize2Icon, PanelRightIcon, XIcon } from "lucide-react";
+import {
+  ListFilterIcon,
+  Maximize2Icon,
+  Minimize2Icon,
+  PanelRightIcon,
+  PlusIcon,
+  XIcon,
+} from "lucide-react";
 import { memo } from "react";
 
 import { useDuetShell } from "../../hooks/useDuetShell";
 import { shortcutLabelForCommand } from "../../keybindings";
-import { closeLayoutTabByUser } from "../../layout/layoutActions";
+import { closeLayoutTabByUser, openLayoutNewTab } from "../../layout/layoutActions";
 import { findLayoutTab, type LayoutState, type LayoutTab } from "../../layout/layoutModel";
 import { useLayoutPane } from "../../layout/layoutPaneContext";
 import { useLayoutStore } from "../../layout/layoutStore";
@@ -88,6 +95,33 @@ function DuetClosePaneControl({ tabId }: { tabId: string }) {
         className="shrink-0 [-webkit-app-region:no-drag]"
       >
         <XIcon aria-hidden className="size-4" strokeWidth={2.25} />
+      </button>
+    </SharedTooltipTrigger>
+  );
+}
+
+function DuetNewTabControl({ tabId }: { tabId: string }) {
+  const gt = useGT();
+  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
+  const shortcut = shortcutLabelForCommand(keybindings, "tab.new");
+  return (
+    <SharedTooltipTrigger
+      render={<span className="flex shrink-0" />}
+      label={shortcut ? gt("New tab ({shortcut})", { shortcut }) : gt("New tab")}
+      side="bottom"
+    >
+      <button
+        type="button"
+        aria-label={gt("New tab")}
+        onClick={() => {
+          useLayoutStore.getState().focusTab(tabId);
+          openLayoutNewTab();
+        }}
+        data-duet-header-icon=""
+        data-layout-new-tab=""
+        className="shrink-0 [-webkit-app-region:no-drag]"
+      >
+        <PlusIcon aria-hidden className="size-4" strokeWidth={2.25} />
       </button>
     </SharedTooltipTrigger>
   );
@@ -189,6 +223,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
       className="flex h-full shrink-0 items-center gap-1 [-webkit-app-region:no-drag]"
       data-panel-layout-controls
     >
+      {duet && layoutTabId !== null ? <DuetNewTabControl tabId={layoutTabId} /> : null}
       {showThreadPanelControl ? threadPanelControl : null}
       {duet && rightPanel ? <DuetRightPanelToggle control={rightPanel} /> : null}
       {closable && layoutTabId !== null ? <DuetClosePaneControl tabId={layoutTabId} /> : null}

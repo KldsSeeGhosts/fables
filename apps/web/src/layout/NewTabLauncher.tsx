@@ -2,7 +2,7 @@ import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environ
 import type { ProjectId, ScopedThreadRef } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { T, useGT } from "gt-react";
-import { CompassIcon, SquareDashedIcon } from "lucide-react";
+import { CompassIcon, SquareDashedIcon, XIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 
 import { contextMenuSourceOf } from "../contextMenuSource";
@@ -36,6 +36,7 @@ import {
 import { useComposerDraftStore } from "../composerDraftStore";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
 import { useScratchProject } from "../hooks/useScratchProject";
+import { useDuetShell } from "../hooks/useDuetShell";
 import { useScrollingWorkspacesEnabled } from "../hooks/useSettings";
 import { resolveShortcutCommand, shortcutLabelForCommand } from "../keybindings";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -49,6 +50,7 @@ import { useIssuesSupported } from "../state/environments";
 import type { ThreadRouteTarget } from "../threadRoutes";
 import { useThreadSurfaceOpeners } from "../components/ThreadSurfaceTab";
 import { ThreadContextChip } from "../components/ThreadContextChip";
+import { Button } from "../components/ui/button";
 import type { LauncherSurfaceKind } from "../components/SurfaceLauncher";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import {
@@ -427,7 +429,12 @@ export function LayoutLauncherPane({
   tabId: string | null;
   context: ThreadRouteTarget | null;
 }) {
-  const { focused, leadingEdge } = useLayoutPane();
+  const gt = useGT();
+  const duet = useDuetShell();
+  const { focused, leadingEdge, trailingEdge } = useLayoutPane();
+  const closable = useLayoutStore(
+    (state) => tabId !== null && canCloseLayoutTab(state.layout, tabId),
+  );
   return (
     <div className="pane-mobile-chrome flex min-h-0 flex-1 flex-col md:bg-background">
       {/* A chat pane's header, so the notches of panes side by side line up. */}
@@ -439,9 +446,30 @@ export function LayoutLauncherPane({
           COLLAPSED_SIDEBAR_INSET_EASE_CLASS,
           isElectron && "drag-region",
           leadingEdge && COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
+          duet && "justify-between gap-2 md:px-3",
+          duet && isElectron && trailingEdge && "wco:pr-(--workspace-native-controls-inset)",
         )}
       >
-        <LauncherTabNotch tabId={tabId} />
+        {duet ? (
+          <>
+            <span className="text-label">
+              <T>New tab</T>
+            </span>
+            {closable && tabId !== null ? (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="[-webkit-app-region:no-drag]"
+                aria-label={gt("Close tab")}
+                onClick={() => useLayoutStore.getState().closeTabByUser(tabId)}
+              >
+                <XIcon />
+              </Button>
+            ) : null}
+          </>
+        ) : (
+          <LauncherTabNotch tabId={tabId} />
+        )}
       </header>
       <NewTabLauncher tabId={tabId} context={context} active={focused} />
       <WorkspaceWayBackHint />
