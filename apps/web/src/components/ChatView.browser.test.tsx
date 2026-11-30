@@ -1873,6 +1873,101 @@ it("uses Fables chat widths for existing Duet and Chorus conversations", async (
   }
 });
 
+it("opens, swaps and closes Duet Solos beside the chat, or opens one in a full tab", async () => {
+  await using _viewport = await appViewport(1920, 900);
+  useLayoutStore.getState().reset();
+  using _layout = { [Symbol.dispose]: () => useLayoutStore.getState().reset() };
+  const duet = threadWithHistory("captain:lineage-panel:0", 1);
+  const first = {
+    ...threadWithHistory("lineage-panel-first", 1),
+    title: "Review the layout",
+    delegatedSoloOf: duet.id,
+  };
+  const second = {
+    ...threadWithHistory("lineage-panel-second", 1),
+    title: "Check keyboard navigation",
+    delegatedSoloOf: duet.id,
+  };
+  const captain = {
+    id: CaptainId.make("lineage-panel"),
+    primaryThreadId: duet.id,
+    earlierThreadIds: [],
+    name: "Ye",
+    role: "Coordinator",
+    instructions: "",
+    avatar: { preset: "compass", color: "violet" },
+    scopedProjectIds: [],
+    reportPolicy: "context",
+    coordinatorOnly: false,
+    kind: "duet",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    archivedAt: null,
+  } satisfies Captain;
+  using _environment = installFakeEnvironment([duet, first, second], { supportsCaptains: true });
+  using _captains = answerRpc(WS_METHODS.captainsSubscribe, () =>
+    Stream.concat(
+      Stream.succeed({ captains: [captain], documents: [], memories: [] }),
+      Stream.never,
+    ),
+  );
+  appAtomRegistry.reset();
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  setTheme("ksg-salon");
+  onTestFinished(() => setTheme("system"));
+  const threadRef = scopeThreadRef(ENVIRONMENT_ID, duet.id);
+  using _surfaces = {
+    [Symbol.dispose]: () => useRightPanelStore.getState().close(threadRef),
+  };
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${duet.id}`] }),
+  );
+  await router.load();
+  await using screen = await render(<AppRoot router={router} />, {
+    container: appContainer(),
+    // AppRoot brings its own router.
+    router: false,
+  });
+  const locator = (selector: string) => screen.container.querySelector<HTMLElement>(selector);
+  const openPane = screen.getByTestId("side-thread-pane");
+  const profile = screen.getByRole("region", { name: "Duet profile" });
+  const primaryChat = screen.getByRole("textbox", { name: "Message Ye" });
+  await screen.getByRole("button", { name: "Toggle right panel" }).click();
+  const firstRow = profile.getByRole("button", { name: /Review the layout/ });
+  await firstRow.click();
+  await expect.element(openPane).toHaveAttribute("data-side-chat-pane", first.id);
+  await expect.element(primaryChat).toBeVisible();
+  await expect.element(profile).toBeVisible();
+  const profilePane = profile.element().closest("[data-layout-pane-id]")!;
+  expect(openPane.element().getBoundingClientRect().left).toBeCloseTo(
+    profilePane.getBoundingClientRect().right,
+    0,
+  );
+
+  await profile.getByRole("button", { name: /^All tasks/ }).click();
+  await screen.getByRole("button", { name: /Check keyboard navigation/ }).click();
+  await expect.element(openPane).toHaveAttribute("data-side-chat-pane", second.id);
+  expect(locator(`[data-side-chat-pane="${first.id}"]`)).toBeNull();
+  expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${duet.id}`);
+  const close = screen.getByRole("button", { name: `Close ${second.title}`, exact: true });
+  await act(() => (close.element() as HTMLElement).focus());
+  await userEvent.keyboard("{Enter}");
+  await expect.element(openPane).not.toBeInTheDocument();
+  await expect.element(primaryChat).toBeVisible();
+
+  await screen
+    .getByRole("button", { name: /Check keyboard navigation/ })
+    .click({ button: "middle" });
+  await vi.waitFor(() =>
+    expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${second.id}`),
+  );
+  await expect.element(openPane).not.toBeInTheDocument();
+  expect(findLayoutChatForThread(useLayoutStore.getState().layout, threadRef)).not.toBeNull();
+});
+
 it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or keyboard", async () => {
   await using _viewport = await appViewport(1600, 900);
   const widthKey = "t3code:duet-profile-width";
