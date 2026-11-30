@@ -78,10 +78,8 @@ function NeedsYouSheet() {
         >
           <CaptainEnvironmentNotices environments={environments} />
           <DuetNeedsYouSection
-            full
             settled={environments.every(({ status }) => status === "ready")}
             entries={queue.entries}
-            total={queue.total}
             partial={partial.size > 0}
             duetName={duetName}
           />
@@ -135,7 +133,7 @@ function LaterNeedsYou(props: {
   return (
     <View className="pb-1">
       {entries.map((entry) => (
-        <DuetNeedsYouRow key={entry.key} entry={entry} full duet={props.duetName(entry)} />
+        <DuetNeedsYouRow key={entry.key} entry={entry} duet={props.duetName(entry)} />
       ))}
       {next !== null || query.isPending || query.error !== null ? (
         <View className="flex-row px-4 pt-1">

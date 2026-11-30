@@ -544,6 +544,70 @@ it.effect("keeps displaced open work and results awaiting review in the live pag
   }).pipe(Effect.provide(Sqlite.layerMemory)),
 );
 
+it.effect("reports request creation times independently of assignment updates", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const parent = "captain:duet:1";
+    const older = "2026-10-01T09:00:00.000Z";
+    const newer = "2026-10-01T10:00:00.000Z";
+    const updatedAt = "2026-10-01T12:00:00.000Z";
+    yield* seedCaptain("duet", parent);
+    yield* seedExecution("/older", "running");
+    yield* seedExecution("/newer", "running", ThreadId.make("newer"), RunId.make("newer-run"));
+    yield* seedTask(parent);
+    yield* sql`
+      UPDATE orchestration_v2_projection_subagents SET updated_at = ${updatedAt}
+      WHERE subagent_id = 'task-1'
+    `;
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_subagents (subagent_id, thread_id, parent_node_id,
+        provider, child_thread_id, origin, status, started_at, updated_at, payload_json)
+      VALUES ('task-2', ${parent}, 'root', 'codex', 'newer', 'app_owned', 'running',
+        ${at}, ${newer}, '{"title":"Newer"}')
+    `;
+    yield* sql`
+      UPDATE orchestration_v2_projection_runs SET payload_json = '{"delegatedTaskId":"task-2"}'
+      WHERE run_id = 'newer-run'
+    `;
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_nodes (node_id, thread_id, run_id, root_node_id,
+        kind, status, payload_json)
+      SELECT run_id, thread_id, run_id, run_id, 'run', 'running', '{}'
+      FROM orchestration_v2_projection_runs
+    `;
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_runtime_requests (runtime_request_id, thread_id,
+        node_id, kind, status, created_at, payload_json)
+      VALUES ('oldest', ${threadId}, ${runId}, 'command', 'pending', ${older}, '{}'),
+        ('newer', 'newer', 'newer-run', 'user_input', 'pending', ${newer}, '{}'),
+        ('latest', ${threadId}, ${runId}, 'command', 'pending', ${newer}, '{}')
+    `;
+    const assignments = yield* makeCaptainAssignments;
+    const live = yield* assignments.livePage(home);
+    assert.deepStrictEqual(
+      live.assignments.map(({ pendingRequest, updatedAt }) => ({ pendingRequest, updatedAt })),
+      [
+        {
+          pendingRequest: {
+            id: RuntimeRequestId.make("oldest"),
+            kind: "command",
+            createdAt: older,
+          },
+          updatedAt,
+        },
+        {
+          pendingRequest: {
+            id: RuntimeRequestId.make("newer"),
+            kind: "user_input",
+            createdAt: newer,
+          },
+          updatedAt: newer,
+        },
+      ],
+    );
+  }).pipe(Effect.provide(Sqlite.layerMemory)),
+);
+
 it.effect("appends up to 50 displaced pending requests and flags the ones it leaves out", () =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;

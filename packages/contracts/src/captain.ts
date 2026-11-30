@@ -466,6 +466,7 @@ export const CaptainAssignmentSummary = Schema.Struct({
     Schema.Struct({
       id: RuntimeRequestId,
       kind: OrchestrationV2PendingRuntimeRequestSummary.fields.kind,
+      createdAt: Schema.optionalKey(IsoDateTime),
     }),
   ),
   updatedAt: IsoDateTime,

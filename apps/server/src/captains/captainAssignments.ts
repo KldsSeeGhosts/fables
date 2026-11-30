@@ -220,6 +220,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
       readonly destinationProjection: 0 | 1;
       readonly requestId: string | null;
       readonly requestKind: string | null;
+      readonly requestCreatedAt: string | null;
       readonly requestBlocking: 0 | 1 | null;
     }>`
       WITH conversations AS (
@@ -374,6 +375,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
             COALESCE(record.review, json_extract(linked_result_json, '$.review')) IS 'changes_requested'
           ) AS changesRequested,
           request.runtime_request_id AS requestId, request.kind AS requestKind,
+          request.created_at AS requestCreatedAt,
           json_extract(request.payload_json, '$.responseCapability.type') IS NOT 'message' AS requestBlocking
         FROM assignments
         LEFT JOIN orchestration_v2_projection_runs run
@@ -478,7 +480,9 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           statusAvailable: row.available === 1,
           destinationProjection: row.destinationProjection === 1,
           pendingRequest:
-            row.requestId === null ? null : { id: row.requestId, kind: row.requestKind },
+            row.requestId === null
+              ? null
+              : { id: row.requestId, kind: row.requestKind, createdAt: row.requestCreatedAt },
         });
       }),
     );

@@ -5,7 +5,6 @@ import { Pressable, View } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
-import { useDuetNavigation } from "../captains/useDuetNavigation";
 import { useDuetTokens } from "../captains/useDuetTokens";
 import type {
   HomeListFilterMenuEnvironment,
@@ -30,7 +29,6 @@ export function DuetThreadsHeader(props: {
 }) {
   const gt = useGT();
   const tokens = useDuetTokens();
-  const duetNavigation = useDuetNavigation();
   const { filter } = props;
   const filtered =
     filter !== null &&
@@ -53,9 +51,7 @@ export function DuetThreadsHeader(props: {
   return (
     <View className="mt-2 h-11 flex-row items-center gap-1.5 pl-4 pr-1.5">
       <Text className="min-w-0 flex-1 font-t3-medium" style={{ fontSize: 13, color: tokens.muted }}>
-        {duetNavigation
-          ? gt("History and scratch", { $context: "Home section of ordinary threads" })
-          : gt("Threads", { $context: "screen title, list of chat threads" })}
+        {gt("Threads", { $context: "screen title, list of chat threads" })}
       </Text>
       {filter === null ? null : (
         <Menu

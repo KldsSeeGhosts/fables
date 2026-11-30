@@ -31,8 +31,12 @@ import {
   captainActivityKey,
   captainShelfActivity,
   useCaptainActivity,
-  useCaptainShelfRequests,
+  useCaptainShelfRequestItems,
 } from "../../state/captainActivity";
+import type {
+  CaptainAssignmentCard,
+  CaptainInboxItem,
+} from "@t3tools/client-runtime/state/captains";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { useProjects } from "../../state/entities";
 import { environmentShell } from "../../state/shell";
@@ -350,16 +354,15 @@ it("shows the scoped project's favicon and name when quiet", async () => {
   expect(row.element().textContent).toContain("Fables");
 });
 
-it("shows the machine as an icon, named in the row's hover card, when Duets span machines", async () => {
+it("names the machine only in the row's hover card when Duets span machines", async () => {
   await using screen = await renderList({ label: "Mac Studio", machineKind: "mac-studio" });
   const row = screen.getByRole("button", {
     name: "Maria, Ready, Mac Studio, All workspace, Coordinator",
   });
   await expect.element(row).toBeVisible();
   expect(row.element().textContent).toBe("Maria10mAll workspace");
-  const machine = screen.getByRole("img", { name: "Mac Studio" });
-  await expect.element(machine).toBeVisible();
-  await userEvent.hover(machine);
+  expect(screen.container.querySelector('[role="img"][aria-label="Mac Studio"]')).toBeNull();
+  await userEvent.hover(row);
   await vi.waitFor(() => {
     const popups = Array.from(document.querySelectorAll('[data-slot="tooltip-popup"]'));
     expect(popups).toHaveLength(1);
@@ -912,12 +915,32 @@ it("shows Input for a remote assignment request on a Duet with an unseen reply",
   await expect.element(row.getByText("Input", { exact: true })).toBeVisible();
 });
 
+const alpha = captainNamed("alpha", "Alpha");
+const request = (
+  owner: Captain,
+  id: string,
+  updatedAt: string,
+  kind: CaptainInboxItem["kind"] = "approval",
+): CaptainInboxItem => ({
+  kind,
+  environmentId,
+  captainId: owner.id,
+  threadRef: { environmentId, threadId: ThreadId.make(`thread:${id}`) },
+  requestId: RuntimeRequestId.make(`request:${id}`),
+  title: id,
+  isChild: true,
+  updatedAt,
+});
+const review = (owner: Captain) =>
+  ({ ownerEnvironmentId: environmentId, captainId: owner.id }) as CaptainAssignmentCard;
+
 function renderNavigation(navigation: Parameters<typeof CaptainShelfList>[0]["navigation"]) {
   const onOpenOverview = vi.fn();
+  const onOpen = vi.fn();
   window.localStorage.removeItem(duetOrderStorageKey);
   vi.mocked(useProjects).mockReturnValue([]);
   const rows = [
-    { captain: captainNamed("alpha", "Alpha"), attention: 0, remoteAttention: 1 },
+    { captain: alpha, attention: 0, remoteAttention: 1 },
     { captain: captain, attention: 2, primary },
     { captain: chorus, attention: 0, fleetState: "ready" as const },
   ].map((row) => ({ working: false, ...row, environmentId }));
@@ -926,49 +949,81 @@ function renderNavigation(navigation: Parameters<typeof CaptainShelfList>[0]["na
       <CaptainShelfList
         rows={rows}
         activeThread={null}
-        onOpen={() => {}}
+        onOpen={onOpen}
         onOpenOverview={onOpenOverview}
         navigation={navigation}
       />
     </ul>,
-  ).then((screen) => ({ screen, onOpenOverview }));
+  ).then((screen) => ({ screen, onOpen, onOpenOverview }));
 }
 
-it("leads with Chorus, then Needs you counting requests and reviews, then the Duets", async () => {
-  vi.mocked(useCaptainShelfRequests).mockReturnValueOnce(3);
-  const { screen, onOpenOverview } = await renderNavigation({
+it("leads with the Chorus medallion, and counts what waits on the Duets in their label", async () => {
+  const older = {
+    ...request(alpha, "older", "2026-11-24T09:59:00.000Z"),
+    createdAt: "2026-11-24T09:00:00.000Z",
+  };
+  const newer = {
+    ...request(alpha, "newer", "2026-11-24T09:30:00.000Z", "input"),
+    createdAt: "2026-11-24T09:15:00.000Z",
+  };
+  vi.mocked(useCaptainShelfRequestItems).mockReturnValue([
+    older,
+    request(chorus, "chorus", "2026-11-24T09:58:00.000Z", "input"),
+    newer,
+    request(captainNamed("unlisted", "Unlisted"), "unlisted", "2026-11-24T09:20:00.000Z"),
+  ]);
+  const { screen, onOpen, onOpenOverview } = await renderNavigation({
     assignments: null,
-    reviews: 3,
-    fleet: { online: 1, total: 2 },
+    reviews: [review(captain)],
   });
   await using _ = screen;
-  const needsYou = screen.getByRole("button", {
-    name: "Needs you: 3 requests, 3 results to review",
-  });
-  await expect.element(needsYou).toHaveTextContent("Needs you6");
-  const chorusRow = screen.container.querySelector("[data-fleet-chorus]")!;
-  const header = screen.container.querySelector('[data-sidebar-row="shelf:captains"]')!;
-  const follows = (a: Node, b: Node) =>
-    Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-  expect(follows(chorusRow, needsYou.element())).toBe(true);
-  expect(follows(needsYou.element(), header)).toBe(true);
+  const medallion = screen.getByRole("button", { name: "Chorus, Input" });
+  await expect.element(medallion).toBeVisible();
   expect(
-    rowOrder(screen.container)
-      .slice(1)
-      .map((text) => text.slice(0, 5)),
-  ).toEqual(["Alpha", "Maria"]);
-  // The heading no longer duplicates the count or the overview link; Needs you owns both.
-  expect(header.textContent).toBe("Duets");
-  expect(screen.container.querySelector("[data-captains-overview-link]")).toBeNull();
-  await expect
-    .element(screen.getByText("1 of 2 machines online"))
-    .toHaveAttribute("data-duet-fleet-availability", "");
-  await userEvent.click(needsYou);
+    medallion.element().querySelector("[data-captain-avatar]")?.hasAttribute("data-captain-disc"),
+  ).toBe(true);
+  expect(medallion.element().textContent).toBe("Chorus");
+  const header = screen.container.querySelector('[data-sidebar-row="shelf:captains"]')!;
+  expect(
+    medallion.element().compareDocumentPosition(header) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  const order = rowOrder(screen.container);
+  expect(order).toHaveLength(2);
+  expect(order[0]).toContain("Alpha");
+  expect(order[1]).toContain("Maria");
+  expect(screen.container.querySelector('[data-sidebar-row="shelf:needs-you"]')).toBeNull();
+  expect(screen.container.textContent).not.toContain("machines online");
+
+  const link = screen.container.querySelector<HTMLElement>("[data-captains-overview-link]")!;
+  expect(link.textContent).toBe("Duets4");
+  await userEvent.click(link);
   expect(onOpenOverview).toHaveBeenCalledOnce();
+
+  const cards = screen.container.querySelectorAll("[data-duet-channel-card]");
+  expect(cards[0]?.querySelector("[data-duet-request-count]")?.textContent).toBe("2");
+  expect(cards[1]?.querySelector("[data-duet-request-count]")).toBeNull();
+
+  await userEvent.click(screen.getByRole("button", { name: "Open the oldest request for Chorus" }));
+  expect(onOpen).toHaveBeenCalledWith(
+    { environmentId, threadId: ThreadId.make("thread:chorus") },
+    RuntimeRequestId.make("request:chorus"),
+  );
+  const alphaRequest = screen.getByRole("button", { name: "Open the oldest request for Alpha" });
+  await expect.element(alphaRequest).toHaveTextContent("Approval");
+  await userEvent.click(alphaRequest);
+  expect(onOpen).toHaveBeenCalledWith(
+    { environmentId, threadId: ThreadId.make("thread:older") },
+    RuntimeRequestId.make("request:older"),
+  );
+  await userEvent.click(screen.getByRole("button", { name: /^Alpha, Approval/ }));
+  expect(onOpen).toHaveBeenLastCalledWith({ environmentId, threadId: alpha.primaryThreadId });
+  vi.mocked(useCaptainShelfRequestItems).mockReset();
 });
 
-it("marks the Needs you count partial when a server left open work unloaded", async () => {
-  vi.mocked(useCaptainShelfRequests).mockReturnValueOnce(1);
+it("marks the Duets total partial when a server left open work unloaded", async () => {
+  vi.mocked(useCaptainShelfRequestItems).mockReturnValue([
+    request(alpha, "only", "2026-11-24T09:59:00.000Z"),
+  ]);
   const { screen } = await renderNavigation({
     assignments: {
       byEnvironment: new Map(),
@@ -977,14 +1032,152 @@ it("marks the Needs you count partial when a server left open work unloaded", as
         [environmentId, { open: true, updatedAt: DateTime.formatIso(now), id: "task" }],
       ]),
     },
-    reviews: 2,
-    fleet: { online: 1, total: 1 },
+    reviews: [],
   });
   await using _ = screen;
-  const needsYou = screen.getByRole("button", {
-    name: "Needs you: 1 request, 2+ results to review",
+  await expect.element(screen.getByLabelText("1+ waiting on you")).toHaveTextContent("1+");
+  vi.mocked(useCaptainShelfRequestItems).mockReset();
+});
+
+it("shows a Chorus that needs input, or whose home is offline, as a medallion badge", async () => {
+  vi.mocked(useCaptainActivity).mockReturnValue(
+    liveChorus({ primary: { ...chorusPrimary, hasPendingUserInput: true }, attention: 1 }),
+  );
+  window.localStorage.removeItem(duetOrderStorageKey);
+  vi.mocked(useProjects).mockReturnValue([]);
+  const list = (fleetState: "ready" | "offline") => (
+    <ul>
+      <CaptainShelfList
+        rows={[
+          {
+            environmentId,
+            captain: chorus,
+            attention: 0,
+            working: false,
+            fleetState,
+            ...(fleetState === "ready" ? { activityKey: chorusKey } : { activityUnknown: true }),
+          },
+        ]}
+        activeThread={null}
+        onOpen={() => {}}
+        navigation={{ assignments: null, reviews: [] }}
+      />
+    </ul>
+  );
+  await using screen = await render(list("ready"));
+  const waiting = screen.getByRole("button", { name: "Chorus, Input" });
+  await expect.element(waiting).toBeVisible();
+  expect(
+    waiting.element().querySelector("[data-chorus-badge]")?.getAttribute("data-chorus-badge"),
+  ).toBe("input");
+  expect(
+    waiting.element().querySelector("[data-captain-avatar]")?.getAttribute("data-captain-state"),
+  ).toBe("waiting");
+  expect(waiting.element().textContent).toBe("Chorus");
+
+  await screen.rerender(list("offline"));
+  const offline = screen.getByRole("button", { name: /^Chorus, / });
+  expect(
+    offline.element().querySelector("[data-chorus-badge]")?.getAttribute("data-chorus-badge"),
+  ).toBe("offline");
+  expect(
+    offline.element().querySelector("[data-captain-avatar]")?.getAttribute("data-captain-state"),
+  ).toBe("offline");
+});
+
+it("pins a needs-you pill while a waiting Duet is scrolled out of view", async () => {
+  vi.mocked(useCaptainShelfRequestItems).mockReturnValue([
+    request(alpha, "late", "2026-11-24T09:59:00.000Z"),
+  ]);
+  window.localStorage.removeItem(duetOrderStorageKey);
+  vi.mocked(useProjects).mockReturnValue([]);
+  const quiet = Array.from({ length: 8 }, (_, index) => ({
+    environmentId,
+    captain: captainNamed(`quiet-${index}`, `Quiet ${index}`),
+    attention: 0,
+    working: false,
+  }));
+  await using screen = await render(
+    <div data-testid="scroller" style={{ height: "200px", overflowY: "auto" }}>
+      <ul>
+        <CaptainShelfList
+          rows={[
+            { environmentId, captain: alpha, attention: 0, working: false, remoteAttention: 1 },
+            ...quiet,
+          ]}
+          activeThread={null}
+          onOpen={() => {}}
+          navigation={{ assignments: null, reviews: [] }}
+        />
+      </ul>
+    </div>,
+  );
+  const scroller = screen.getByTestId("scroller").element();
+  scroller.scrollTop = scroller.scrollHeight;
+  const pill = screen.getByRole("button", { name: "1 needs you" });
+  await expect.element(pill).toBeVisible();
+  const lastRow = screen.getByRole("button", { name: /^Quiet 7,/ }).element();
+  expect(pill.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(
+    lastRow.getBoundingClientRect().bottom,
+  );
+  await userEvent.click(pill);
+  await vi.waitFor(() =>
+    expect(screen.container.querySelector("[data-duet-hidden-waiting]")).toBeNull(),
+  );
+  vi.mocked(useCaptainShelfRequestItems).mockReset();
+});
+
+it("says Offline for a Duet whose machine is unreachable, keeping its creature's colors", async () => {
+  await using screen = await renderList({ label: "Windows", activityUnknown: true });
+  const row = screen.getByRole("button", { name: /^Maria, Offline/ });
+  await expect.element(row).toBeVisible();
+  expect(row.element().querySelector("[data-duet-offline]")?.textContent).toBe("Offline");
+  const avatar = row.element().querySelector<HTMLElement>("[data-captain-avatar]")!;
+  expect(avatar.getAttribute("data-captain-state")).toBe("offline");
+  expect(avatar.className).not.toContain("grayscale");
+  expect(screen.container.textContent).not.toContain("Activity unknown");
+});
+
+it("draws up to three project icons, or two and a count, and lists every project on hover", async () => {
+  const projects = ["Mina", "Nami", "free-my-tv", "orime"].map(
+    (title) =>
+      ({
+        id: ProjectId.make(title),
+        environmentId,
+        title,
+        workspaceRoot: `/repo/${title}`,
+        faviconPath: null,
+        projectIcon: null,
+      }) as ReturnType<typeof useProjects>[number],
+  );
+  const scopedTo = (count: number) => ({
+    ...captain,
+    scopedProjectIds: projects.slice(0, count).map(({ id }) => id),
   });
-  await expect.element(needsYou).toHaveTextContent("Needs you3+");
+  {
+    await using screen = await renderList({ captain: scopedTo(3) }, { projects });
+    const icons = screen.container.querySelector("[data-duet-scope-icons]")!;
+    expect(
+      Array.from(icons.querySelectorAll('[role="img"]')).map((icon) =>
+        icon.getAttribute("aria-label"),
+      ),
+    ).toEqual(["Mina", "Nami", "free-my-tv"]);
+  }
+  await using screen = await renderList({ captain: scopedTo(4) }, { projects });
+  const icons = screen.container.querySelector("[data-duet-scope-icons]")!;
+  expect(
+    Array.from(icons.querySelectorAll('[role="img"]')).map((icon) =>
+      icon.getAttribute("aria-label"),
+    ),
+  ).toEqual(["Mina", "Nami", "2 more projects"]);
+  expect(icons.textContent).toContain("+2");
+  await userEvent.hover(screen.getByRole("button", { name: /^Maria, Ready/ }));
+  await vi.waitFor(() => {
+    const lines = document.querySelector("[data-duet-hover-projects]")?.children ?? [];
+    expect(Array.from(lines, (line) => line.lastElementChild?.textContent)).toEqual(
+      projects.map(({ title }) => title),
+    );
+  });
 });
 
 it("keeps today's Duets section when Duet navigation is off", async () => {
@@ -1015,14 +1208,12 @@ it("keeps the deep-linked thread selected and its draft when Duet navigation tur
       />
     </ul>
   );
-  await using screen = await render(
-    list({ assignments: null, reviews: 0, fleet: { online: 1, total: 1 } }),
-  );
+  await using screen = await render(list({ assignments: null, reviews: [] }));
   const selected = () => screen.container.querySelector('[aria-current="page"]')?.textContent;
   expect(selected()).toContain("Maria");
   await screen.rerender(list(undefined));
   expect(selected()).toContain("Maria");
-  await screen.rerender(list({ assignments: null, reviews: 0, fleet: { online: 1, total: 1 } }));
+  await screen.rerender(list({ assignments: null, reviews: [] }));
   expect(selected()).toContain("Maria");
   expect(onOpen).not.toHaveBeenCalled();
   expect(useComposerDraftStore.getState().getComposerDraft(threadRef)?.prompt).toBe(

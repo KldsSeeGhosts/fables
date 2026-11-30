@@ -1,7 +1,7 @@
 import { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { duetRowScope, duetRowTrail, projectBadge } from "./duetHomeRow";
+import { duetRowProjects, duetRowScope, duetRowTrail, projectBadge } from "./duetHomeRow";
 
 const thread = (overrides: Record<string, unknown> = {}) => ({
   hasPendingApprovals: false,
@@ -162,5 +162,26 @@ describe("duetRowScope", () => {
       kind: "all",
     });
     expect(projectBadge("ksgcode")).toBe("KS");
+  });
+});
+
+describe("duetRowProjects", () => {
+  const environmentId = EnvironmentId.make("home");
+  const projects = [
+    { environmentId, id: ProjectId.make("p1"), title: "ksgcode" },
+    { environmentId, id: ProjectId.make("p2"), title: "Comfy Studio" },
+    { environmentId: EnvironmentId.make("other"), id: ProjectId.make("p3"), title: "Elsewhere" },
+  ];
+  it("lists scoped projects in scope order, counts unknown ones, and reads empty as all", () => {
+    expect(
+      duetRowProjects(
+        environmentId,
+        { scopedProjectIds: [ProjectId.make("p2"), ProjectId.make("p1"), ProjectId.make("p3")] },
+        projects,
+      ),
+    ).toEqual({ kind: "projects", projects: [projects[1], projects[0]], total: 3 });
+    expect(duetRowProjects(environmentId, { scopedProjectIds: [] }, projects)).toEqual({
+      kind: "all",
+    });
   });
 });

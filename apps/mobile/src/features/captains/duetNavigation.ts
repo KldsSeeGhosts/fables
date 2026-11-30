@@ -16,6 +16,7 @@ export type DuetNeedsYouEntry =
       readonly threadRef: ScopedThreadRef;
       /** The request to show first in the thread, when known. */
       readonly requestId: string | null;
+      readonly createdAt?: string;
       readonly updatedAt: string;
     }
   | {
@@ -48,6 +49,7 @@ export function duetNeedsYouQueue(
             captainId: item.captainId,
             threadRef: item.threadRef,
             requestId: item.requestId,
+            ...(item.createdAt === undefined ? {} : { createdAt: item.createdAt }),
             updatedAt: item.updatedAt,
           },
         ]
@@ -69,7 +71,8 @@ export function duetNeedsYouQueue(
 }
 
 /**
- * Keep the selected Duet in the short roster when its normal position is past the limit.
+ * Keep the selected Duet in the short roster when its normal position is past the limit, and
+ * every Duet that waits on the user.
  */
 export function shortDuetRoster<
   T extends {
@@ -80,6 +83,8 @@ export function shortDuetRoster<
   rows: ReadonlyArray<T>,
   limit: number,
   selectedThreadKey: string | null,
+  /** Duets with something waiting on the user stay listed past the limit. */
+  isWaiting: (row: T) => boolean = () => false,
 ): { readonly rows: ReadonlyArray<T>; readonly hidden: number } {
   const active = rows.filter(({ captain }) => captain.archivedAt === null);
   const chorus = active.filter(({ captain }) => captain.kind === "chorus");
@@ -92,6 +97,7 @@ export function shortDuetRoster<
   if (shown.length > 0 && selected !== undefined && !shown.includes(selected)) {
     shown[shown.length - 1] = selected;
   }
-  const visible = [...chorus, ...shown];
+  const waiting = duets.filter((row) => !shown.includes(row) && isWaiting(row));
+  const visible = [...chorus, ...shown, ...waiting];
   return { rows: visible, hidden: rows.length - visible.length };
 }

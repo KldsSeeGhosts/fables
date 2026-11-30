@@ -61,6 +61,27 @@ export function duetRowScope(
   return { kind: "project", title: project.title, badge: projectBadge(project.title) };
 }
 
+/** A Duet's projects, in scope order, for its row's icons and details. Empty scope is every project. */
+export type DuetRowProjects<P> =
+  | { readonly kind: "all" }
+  | { readonly kind: "projects"; readonly projects: ReadonlyArray<P>; readonly total: number };
+
+export function duetRowProjects<P extends Pick<EnvironmentProject, "environmentId" | "id">>(
+  environmentId: EnvironmentId,
+  captain: Pick<Captain, "scopedProjectIds">,
+  projects: ReadonlyArray<P>,
+): DuetRowProjects<P> {
+  const ids = captain.scopedProjectIds;
+  if (ids.length === 0) return { kind: "all" };
+  return {
+    kind: "projects",
+    projects: ids.flatMap((id) =>
+      projects.filter((project) => project.environmentId === environmentId && project.id === id),
+    ),
+    total: ids.length,
+  };
+}
+
 /** Two letters for the project badge: the initials of a multi-word title, else its first two. */
 export function projectBadge(title: string): string {
   const words = title.split(/[\s_\-./]+/).filter((word) => word !== "");

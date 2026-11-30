@@ -56,6 +56,7 @@ import type { DuetNeedsYouEntry } from "./duetNavigation";
 
 const home = EnvironmentId.make("home");
 const studio = EnvironmentId.make("studio");
+const linkedOnly = EnvironmentId.make("linked-only");
 const request = (title: string, threadEnvironmentId: EnvironmentId, requestId: string | null) =>
   ({
     kind: "approval",
@@ -70,7 +71,6 @@ const request = (title: string, threadEnvironmentId: EnvironmentId, requestId: s
 
 async function mount(props: {
   readonly entries: ReadonlyArray<DuetNeedsYouEntry>;
-  readonly full?: boolean;
   readonly partial?: boolean;
 }) {
   const container = document.createElement("div");
@@ -80,9 +80,7 @@ async function mount(props: {
     root.render(
       <DuetNeedsYouSection
         entries={props.entries}
-        total={props.entries.length}
         duetName={() => undefined}
-        {...(props.full ? { full: true } : {})}
         {...(props.partial ? { partial: true } : {})}
       />,
     ),
@@ -102,17 +100,9 @@ async function mount(props: {
   };
 }
 
-it("opens the exact request in its thread, from Home and from See all", async () => {
+it("opens the exact request in its thread from the inbox", async () => {
   const entries = [request("Second", home, "request-2"), request("First", home, "request-1")];
-  {
-    await using view = await mount({ entries });
-    await view.press("First");
-    expect(state.selectDetail).toHaveBeenCalledWith({
-      name: "Thread",
-      params: { environmentId: "home", threadId: "First", request: "request-1" },
-    });
-  }
-  await using view = await mount({ entries, full: true });
+  await using view = await mount({ entries });
   await view.press("Second");
   expect(state.openFromSheet).toHaveBeenCalledWith(home, "Second", "request-2");
 });
@@ -125,14 +115,26 @@ it("opens a worker reachable only through the Duet host as a linked read", async
     { environmentId: studio, threadId: "Patch" },
     { viaEnvironmentId: home, label: "Mac Studio" },
     "Patch",
-    { replace: false },
+    { replace: true },
   );
   expect(state.selectDetail).not.toHaveBeenCalledWith(
     expect.objectContaining({ params: expect.objectContaining({ threadId: "Patch" }) }),
   );
 });
 
-it("counts a partial queue as a lower bound", async () => {
-  await using view = await mount({ entries: [request("Only", home, null)], partial: true });
-  expect(view.text()).toContain("Needs you · 1+");
+it("can open an unpaired worker before link names load", async () => {
+  state.linked = new Map();
+  await using view = await mount({ entries: [request("Review", linkedOnly, "worker-approval")] });
+  await view.press("Review");
+  expect(state.openLinkedRead).toHaveBeenCalledWith(
+    { environmentId: linkedOnly, threadId: "Review" },
+    { viaEnvironmentId: home, label: linkedOnly },
+    "Review",
+    { replace: true },
+  );
+});
+
+it("does not claim the inbox is empty while older results are available", async () => {
+  await using view = await mount({ entries: [], partial: true });
+  expect(view.text()).not.toContain("Nothing is waiting on you.");
 });

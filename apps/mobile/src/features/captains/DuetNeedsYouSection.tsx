@@ -20,43 +20,16 @@ const ENTRY_SYMBOL = {
 
 /** Home's attention queue: what waits on the user, each opening its exact request or result. */
 export function DuetNeedsYouSection(props: {
-  readonly full?: boolean;
   readonly settled?: boolean;
   readonly entries: ReadonlyArray<DuetNeedsYouEntry>;
-  readonly total: number;
   /** The total is a lower bound: a server left some open work unloaded. */
   readonly partial?: boolean;
   readonly duetName: (entry: DuetNeedsYouEntry) => Captain["name"] | undefined;
 }) {
   const gt = useGT();
   const tokens = useDuetTokens();
-  const navigation = useNavigation();
-  const count = props.partial ? `${props.total}+` : String(props.total);
   return (
     <View className="pb-1">
-      {props.full ? null : (
-        <View className="min-h-11 flex-row items-center gap-1.5 ps-4 pe-1.5">
-          <Text
-            accessibilityRole="header"
-            className="min-w-0 flex-1 font-t3-medium"
-            style={{ fontSize: 13, color: props.total > 0 ? tokens.needsInputText : tokens.muted }}
-          >
-            {props.total > 0
-              ? gt("Needs you · {count}", { count })
-              : gt("Needs you", { $context: "Home section of requests and results waiting" })}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={gt("Show everything that needs you")}
-            onPress={() => navigation.navigate("CaptainsInbox")}
-            className="min-h-11 justify-center px-2.5"
-          >
-            <Text className="font-t3-medium" style={{ fontSize: 13, color: tokens.pillForeground }}>
-              {gt("See all", { $context: "button, opens the full list" })}
-            </Text>
-          </Pressable>
-        </View>
-      )}
       {props.entries.length === 0 ? (
         props.settled === false || props.partial ? null : (
           <Text className="px-4 pb-2" style={{ fontSize: 13, lineHeight: 18, color: tokens.meta }}>
@@ -65,12 +38,7 @@ export function DuetNeedsYouSection(props: {
         )
       ) : (
         props.entries.map((entry) => (
-          <DuetNeedsYouRow
-            key={entry.key}
-            entry={entry}
-            full={props.full === true}
-            duet={props.duetName(entry)}
-          />
+          <DuetNeedsYouRow key={entry.key} entry={entry} duet={props.duetName(entry)} />
         ))
       )}
     </View>
@@ -78,34 +46,27 @@ export function DuetNeedsYouSection(props: {
 }
 
 /**
- * One waiting item. A request opens its thread with that request first; a worker this app can't
- * reach opens read through the Duet host's link, like a Tasks row. A result opens its details.
+ * Opens one waiting item. A request opens its thread with that request first; a worker this app
+ * can't reach opens read through the Duet host's link, like a Tasks row. A result opens its details.
  */
-export function DuetNeedsYouRow(props: {
-  readonly entry: DuetNeedsYouEntry;
-  readonly full: boolean;
-  readonly duet: Captain["name"] | undefined;
-}) {
-  const { entry } = props;
-  const gt = useGT();
-  const tokens = useDuetTokens();
+export function useOpenDuetNeedsYouEntry(
+  entry: DuetNeedsYouEntry | undefined,
+  viaEnvironmentId: DuetNeedsYouEntry["environmentId"],
+  full: boolean,
+) {
   const navigation = useNavigation();
   const selectDetail = useSelectWorkspaceDetail();
   const openFromSheet = useOpenThreadFromSheet();
   const openLinkedRead = useOpenLinkedThreadRead();
   const remote =
-    entry.kind !== "review" && entry.threadRef.environmentId !== entry.environmentId
+    entry !== undefined &&
+    entry.kind !== "review" &&
+    entry.threadRef.environmentId !== entry.environmentId
       ? entry.threadRef
       : null;
-  const target = useAssignmentThreadTargets(entry.environmentId, [remote]);
-  const kindLabel =
-    entry.kind === "approval"
-      ? gt("Approval", { $context: "a request waiting for the user's approval" })
-      : entry.kind === "input"
-        ? gt("Question", { $context: "a question waiting for the user's answer" })
-        : gt("Result to review");
-  const detail = props.duet === undefined ? kindLabel : `${kindLabel} · ${props.duet}`;
-  const open = () => {
+  const target = useAssignmentThreadTargets(entry?.environmentId ?? viaEnvironmentId, [remote]);
+  if (entry === undefined) return undefined;
+  return () => {
     if (entry.kind === "review") {
       navigation.navigate("CaptainTasks", {
         environmentId: String(entry.environmentId),
@@ -114,12 +75,17 @@ export function DuetNeedsYouRow(props: {
       });
       return;
     }
-    const linked = remote === null ? undefined : target(remote)?.linked;
+    const destination = remote === null ? null : target(remote);
+    const linked =
+      destination?.linked ??
+      (destination === null && remote !== null
+        ? { viaEnvironmentId: entry.environmentId, label: remote.environmentId }
+        : undefined);
     if (linked !== undefined) {
-      openLinkedRead(entry.threadRef, linked, entry.title, { replace: props.full });
+      openLinkedRead(entry.threadRef, linked, entry.title, { replace: full });
       return;
     }
-    if (props.full) {
+    if (full) {
       openFromSheet(entry.threadRef.environmentId, entry.threadRef.threadId, entry.requestId);
       return;
     }
@@ -132,6 +98,24 @@ export function DuetNeedsYouRow(props: {
       },
     });
   };
+}
+
+/** One waiting item in the full Needs you list. */
+export function DuetNeedsYouRow(props: {
+  readonly entry: DuetNeedsYouEntry;
+  readonly duet: Captain["name"] | undefined;
+}) {
+  const { entry } = props;
+  const gt = useGT();
+  const tokens = useDuetTokens();
+  const open = useOpenDuetNeedsYouEntry(entry, entry.environmentId, true)!;
+  const kindLabel =
+    entry.kind === "approval"
+      ? gt("Approval", { $context: "a request waiting for the user's approval" })
+      : entry.kind === "input"
+        ? gt("Question", { $context: "a question waiting for the user's answer" })
+        : gt("Result to review");
+  const detail = props.duet === undefined ? kindLabel : `${kindLabel} · ${props.duet}`;
   return (
     <Pressable
       accessibilityRole="button"

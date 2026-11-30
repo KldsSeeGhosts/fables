@@ -79,4 +79,10 @@ describe("shortDuetRoster", () => {
     expect(roster.rows.map(({ captain }) => captain.id)).toEqual(["chorus", "a", "c"]);
     expect(roster.hidden).toBe(2);
   });
+
+  it("keeps every Duet that waits on the user, past the limit", () => {
+    const roster = shortDuetRoster(rows, 1, null, ({ captain }) => captain.id === "c");
+    expect(roster.rows.map(({ captain }) => captain.id)).toEqual(["chorus", "a", "c"]);
+    expect(roster.hidden).toBe(2);
+  });
 });

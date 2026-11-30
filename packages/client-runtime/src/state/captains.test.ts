@@ -28,11 +28,11 @@ import {
   captainResultsAwaitingReview,
   laterCaptainNeedsYou,
   nextCaptainAttentionCursor,
-  fleetAvailability,
   captainAssignmentTaskStatus,
   indexCaptainAssignments,
   isStaleAssignmentRevision,
   selectCaptainAssignments,
+  selectOlderCaptainRequest,
   withCaptainAssignmentInboxItems,
   captainConversationKeys,
   captainDelegatedLocalTasks,
@@ -292,13 +292,6 @@ it("pages omitted requests and reviews once and stops at settled history", () =>
   expect(nextCaptainAttentionCursor(cursor, { ...cursor, id: "task:2", open: false })).toBeNull();
 });
 
-it("reports fleet availability apart from activity, so an offline machine is never idle", () => {
-  expect(
-    fleetAvailability([{ phase: "connected" }, { phase: "connecting" }, { phase: "disconnected" }]),
-  ).toEqual({ online: 1, total: 3 });
-  expect(fleetAvailability([])).toEqual({ online: 0, total: 0 });
-});
-
 it("joins the worker's exact request to the original receipt once across pages and environments", () => {
   const home = EnvironmentId.make("owner");
   const remote = EnvironmentId.make("executor");
@@ -321,7 +314,11 @@ it("joins the worker's exact request to the original receipt once across pages a
     pendingRequest: null,
     updatedAt: "2026-10-01T08:00:00.000Z",
   } satisfies CaptainAssignmentSummary;
-  const pendingRequest = { id: RuntimeRequestId.make("approval"), kind: "command" } as const;
+  const pendingRequest = {
+    id: RuntimeRequestId.make("approval"),
+    kind: "command",
+    createdAt: "2026-10-01T07:00:00.000Z",
+  } as const;
   const destination = {
     ...item,
     id: "incoming-route:message",
@@ -375,6 +372,7 @@ it("joins the worker's exact request to the original receipt once across pages a
   ]);
   expect(inbox[0]?.threadRef).toEqual({ environmentId: remote, threadId: item.threadId });
   expect(inbox[0]?.requestId).toBe(pendingRequest.id);
+  expect(inbox[0]?.createdAt).toBe(pendingRequest.createdAt);
   expect(withCaptainAssignmentInboxItems(inbox, remoteRequest)).toEqual(inbox);
   expect(withCaptainAssignmentInboxItems(inbox, null)).toEqual(inbox);
   const destinationOnly = indexCaptainAssignments([page(remote, destination)]);
@@ -668,6 +666,53 @@ it("collects pending attention from current Captain conversations and active chi
     },
   ]);
   expect(captainAttentionTotal(environments, shells)).toBe(2);
+});
+
+it("picks the oldest request by creation time even when its thread was updated last", () => {
+  const olderId = RuntimeRequestId.make("older-approval");
+  const newerId = RuntimeRequestId.make("newer-input");
+  const primary = scopeThreadShell(environmentId, {
+    ...v2ThreadShell,
+    id: maria.primaryThreadId,
+    title: "Same title",
+    updatedAt: DateTime.makeUnsafe("2026-11-24T11:00:00.000Z"),
+    pendingRuntimeRequest: {
+      id: olderId,
+      kind: "command",
+      createdAt: DateTime.makeUnsafe(earlierAt),
+    },
+  });
+  const child = scopeThreadShell(environmentId, {
+    ...v2ThreadShell,
+    id: ThreadId.make("child"),
+    title: "Same title",
+    updatedAt: DateTime.makeUnsafe("2026-11-24T10:00:00.000Z"),
+    lineage: {
+      rootThreadId: primary.id,
+      parentThreadId: primary.id,
+      relationshipToParent: "subagent",
+    },
+    pendingRuntimeRequest: {
+      id: newerId,
+      kind: "user_input",
+      createdAt: DateTime.makeUnsafe(laterAt),
+    },
+  });
+  const [older, newer] = captainInboxItems(
+    [{ environmentId, captains: [maria] }],
+    [primary, child],
+  );
+  expect(selectOlderCaptainRequest(older!, newer!).requestId).toBe(olderId);
+  expect(selectOlderCaptainRequest(newer!, older!).requestId).toBe(olderId);
+
+  const { createdAt: _olderCreatedAt, ...legacyOlder } = older!;
+  const { createdAt: _newerCreatedAt, ...legacyNewer } = newer!;
+  expect(selectOlderCaptainRequest(legacyOlder, legacyNewer).requestId).toBe(newerId);
+  expect(selectOlderCaptainRequest(legacyOlder, newer!).requestId).toBe(newerId);
+  const tiedOlder = { ...legacyOlder, title: legacyNewer.title, updatedAt: legacyNewer.updatedAt };
+  expect(selectOlderCaptainRequest(tiedOlder, legacyNewer)).toEqual(
+    selectOlderCaptainRequest(legacyNewer, tiedOlder),
+  );
 });
 
 it("keeps a pre-reset task's pending request on the Captain after it switches conversations", () => {

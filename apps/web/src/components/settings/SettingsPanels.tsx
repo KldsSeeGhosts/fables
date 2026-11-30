@@ -1046,9 +1046,8 @@ export function GeneralSettingsPanel() {
             {...setting("duet-navigation")}
             description={
               <T>
-                Lead the sidebar with Chorus, Needs you and your Duets, with other threads under
-                History and scratch. Off keeps the Duets and Threads layout. Threads, pins, drafts
-                and links don't change.
+                Lead the sidebar with Chorus and your Duets, each showing what waits on you. Off
+                keeps Chorus in the Duets list. Threads, pins, drafts and links don't change.
               </T>
             }
             resetAction={
