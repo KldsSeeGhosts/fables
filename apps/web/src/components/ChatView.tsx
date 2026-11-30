@@ -2648,9 +2648,14 @@ export default function ChatView(props: ChatViewProps) {
   const publishComposerOverlayHeight = (height: number) => {
     const nextHeight = Math.ceil(height);
     if (nextHeight <= 0) return;
-    if (composerTimelineInsetRef.current !== nextHeight) {
-      composerTimelineInsetRef.current = nextHeight;
-      setComposerTimelineInset(nextHeight);
+    const fadeHeight =
+      duetComposerDesktop && !heroLayout && composerOverlayElement
+        ? Number.parseFloat(getComputedStyle(composerOverlayElement, "::before").height)
+        : 0;
+    const timelineInset = Math.max(nextHeight, Math.ceil(fadeHeight) || 0);
+    if (composerTimelineInsetRef.current !== timelineInset) {
+      composerTimelineInsetRef.current = timelineInset;
+      setComposerTimelineInset(timelineInset);
     }
     // Reserve the expanded composer height for the terminal drawer and empty placeholder.
     // Keep it while the mobile strip collapses, but allow growth from approvals or tasks.

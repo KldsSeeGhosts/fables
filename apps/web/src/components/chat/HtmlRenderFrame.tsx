@@ -84,14 +84,14 @@ export function HtmlRenderFrame(props: {
   }, [expanded, onFullscreenChange]);
 
   return (
-    <div ref={observeBox} className="group/html-render relative" style={{ height }}>
+    <div ref={observeBox} className="relative isolate" style={{ height }}>
       {src !== null ? (
         <>
           <HtmlRenderDocument
             src={src}
             title={title}
             threadRef={props.threadRef}
-            className="block size-full"
+            className="absolute inset-0 block size-full"
             containScroll
             onContentHeight={(height) => {
               rememberContentHeight(attachmentId, height);
@@ -99,7 +99,7 @@ export function HtmlRenderFrame(props: {
             }}
             onFullscreenChange={onFullscreenChange}
           />
-          <div className="absolute end-2 top-2 flex gap-1 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/html-render:opacity-100 pointer-coarse:opacity-100">
+          <div className="sticky top-[calc(var(--timeline-top-inset,0px)+0.5rem)] z-10 ms-auto me-2 w-fit pt-2">
             <SharedTooltipTrigger
               render={
                 <Button
