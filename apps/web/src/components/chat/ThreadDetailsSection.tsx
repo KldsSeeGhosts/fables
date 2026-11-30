@@ -21,7 +21,7 @@ export function ThreadDetailsSection({
   contentRef?: Ref<HTMLDivElement>;
   summary?: ReactNode;
   action?: ReactNode;
-  variant?: "card" | "workspace" | "usage" | "profile";
+  variant?: "card" | "workspace" | "usage" | "profile" | "static";
 }) {
   const contentId = useId();
   const [isCollapsed, setCollapsed] = useLocalStorage(
@@ -36,13 +36,14 @@ export function ThreadDetailsSection({
   );
   const card = variant === "card";
   const profile = variant === "profile";
+  const framed = card || variant === "static";
   return (
     <section
       {...props}
       aria-label={title}
-      data-thread-details-card={card || undefined}
+      data-thread-details-card={framed || undefined}
       className={cn(
-        card && "surface-tray rounded-pane p-1",
+        framed && "surface-tray rounded-pane p-1",
         profile && "border-t border-border/60 pt-2",
         variant === "usage" && "contents",
       )}
@@ -92,6 +93,8 @@ export function ThreadDetailsSection({
           </ThreadDetailsControl>
           {action}
         </div>
+      ) : variant === "static" ? (
+        <h3 className="flex h-7 items-center ps-3 text-label text-muted-foreground">{title}</h3>
       ) : profile ? (
         <div className="flex min-h-7 items-center gap-2 px-2 text-caption text-muted-foreground">
           <h3 className="shrink-0">{title}</h3>
@@ -107,7 +110,8 @@ export function ThreadDetailsSection({
           hidden={card && isCollapsed}
           className={cn(
             variant === "usage" ? "contents" : "flex flex-col",
-            card && "surface-composer rounded-lg p-0.5",
+            framed && "surface-composer rounded-lg p-0.5",
+            card && "empty:hidden",
             card && isCollapsed && "hidden",
           )}
         >

@@ -49,9 +49,10 @@ export function ThreadDetailsMachineLoad({
       ? null
       : toneOf(worstHostPressureLevel({ ...pressure, memory: "none", disk: "none" }));
   return (
-    <ThreadDetailsSection title={gt("Machine load")} variant="usage">
-      <div className="grid grid-cols-[auto_auto_minmax(3rem,1fr)_auto] gap-x-3 text-meta">
+    <ThreadDetailsSection title={gt("Machine load")} variant="static">
+      <div className="grid grid-cols-[1rem_minmax(0,1fr)_max-content] gap-x-1.5 px-2">
         <UsageRow
+          meterBelow
           label={gt("CPU", { $context: "machine load row label" })}
           icon={<CpuIcon aria-hidden />}
           fill={snapshot.cpuUtilization === null ? null : percent(snapshot.cpuUtilization)}
@@ -72,6 +73,7 @@ export function ThreadDetailsMachineLoad({
           }
         />
         <UsageRow
+          meterBelow
           label={gt("Memory", { $context: "machine load row label" })}
           icon={<MemoryStickIcon aria-hidden />}
           fill={
@@ -91,6 +93,7 @@ export function ThreadDetailsMachineLoad({
         />
         {diskFree !== null && diskTotal !== null && diskTotal > 0 ? (
           <UsageRow
+            meterBelow
             label={gt("Disk", { $context: "machine load row label" })}
             icon={<HardDriveIcon aria-hidden />}
             fill={percent((diskTotal - diskFree) / diskTotal)}

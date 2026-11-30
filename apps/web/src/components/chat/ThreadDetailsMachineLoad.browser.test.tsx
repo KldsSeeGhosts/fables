@@ -1,5 +1,6 @@
 import { EnvironmentId, type HostResourcesSnapshot } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
+import "~/index.css";
 
 import { render } from "../../../test/render";
 import { ThreadDetailsMachineLoad } from "./ThreadDetailsMachineLoad";
@@ -62,9 +63,36 @@ const sample = (cpuUtilization: number) =>
     cpuCount: 8,
     totalMemoryBytes: 16 * GiB,
     availableMemoryBytes: 8 * GiB,
+    diskTotalBytes: 500 * GiB,
+    diskFreeBytes: 128 * GiB,
   }) as HostResourcesSnapshot;
 
 describe("ThreadDetailsMachineLoad", () => {
+  it.each([280, 210])("aligns its meter tracks and fits the readings at %ipx", async (width) => {
+    state.phase = "connected";
+    state.sample = sample(0.42);
+    const container = document.createElement("div");
+    container.style.width = `${width}px`;
+    await using screen = await render(<ThreadDetailsMachineLoad environmentId={environmentId} />, {
+      container,
+    });
+    const card = screen.getByRole("region", { name: "Machine load" });
+    await expect.element(card.getByLabelText("CPU: 42%")).toBeVisible();
+    await expect.element(card.getByLabelText("Memory: 8.00 GB / 16.0 GB")).toBeVisible();
+    await expect.element(card.getByLabelText("Disk: 128 GB free")).toBeVisible();
+    const tracks = [...card.element().querySelectorAll("[data-usage-meter-track]")].map((track) =>
+      track.getBoundingClientRect(),
+    );
+    expect(tracks).toHaveLength(3);
+    const [first, ...others] = tracks;
+    expect(first!.width).toBeGreaterThan(16);
+    for (const track of others) {
+      expect(track.left).toBe(first!.left);
+      expect(track.right).toBe(first!.right);
+    }
+    expect(card.element().scrollWidth).toBeLessThanOrEqual(width);
+  });
+
   it("hides the sample held across a reconnect until a fresh one arrives", async () => {
     state.phase = "connected";
     state.sample = sample(0.42);

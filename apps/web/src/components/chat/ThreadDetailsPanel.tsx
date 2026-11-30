@@ -354,17 +354,15 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
                 threadId={props.threadId}
               />
             ) : null,
-          // A Duet's lineage and side chats sit in its profile in the right sidebar.
           relationships:
             density === "full" &&
             !props.draftId &&
-            !captain &&
-            (visible.lineage || visible.sideChats) ? (
+            (visible.lineage || (!captain && visible.sideChats)) ? (
               <ThreadRelationshipsPanel
                 environmentId={props.environmentId}
                 threadId={props.threadId}
                 showLineage={visible.lineage}
-                showSideChats={visible.sideChats}
+                showSideChats={!captain && visible.sideChats}
               />
             ) : null,
           tasks:
@@ -545,20 +543,9 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
                     />
                   ) : null}
 
-                  {density === "full" &&
-                  !props.draftId &&
-                  !captain &&
-                  (visible.lineage || visible.sideChats) ? (
-                    <ThreadRelationshipsPanel
-                      environmentId={props.environmentId}
-                      threadId={props.threadId}
-                      showLineage={visible.lineage}
-                      showSideChats={visible.sideChats}
-                    />
-                  ) : null}
-
-                  {blocks.tasks}
                   {blocks.machineLoad}
+                  {blocks.relationships}
+                  {blocks.tasks}
                 </>
               ) : (
                 <ThreadDetailsBlocks order={order} blocks={blocks} density={density} />

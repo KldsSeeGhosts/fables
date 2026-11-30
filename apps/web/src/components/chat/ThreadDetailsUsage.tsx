@@ -535,6 +535,7 @@ export function UsageRow({
   tooltip,
   trailing,
   opensUsage = false,
+  meterBelow = false,
 }: {
   readonly label: string;
   readonly shortLabel?: string | undefined;
@@ -547,18 +548,20 @@ export function UsageRow({
   readonly tooltip: ReactNode;
   readonly trailing?: ReactNode;
   readonly opensUsage?: boolean;
+  readonly meterBelow?: boolean;
 }) {
   const gt = useGT();
   const rowProps = {
     "aria-label": gt("{label}: {value}", { label, value: ariaValue }),
     className: cn(
       "col-span-full grid min-w-0 grid-cols-subgrid items-center gap-x-1.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+      meterBelow && "content-center grid-rows-[auto_0.25rem] gap-y-0.5",
       opensUsage ? "cursor-pointer" : "cursor-default",
     ),
   };
   return (
     <Tooltip>
-      <div className={cn(USAGE_ROW_CLASS, "h-8")}>
+      <div className={cn(USAGE_ROW_CLASS, "h-8", meterBelow && "text-caption")}>
         <TooltipTrigger
           render={
             opensUsage ? <Link to="/usage" {...rowProps} /> : <div tabIndex={0} {...rowProps} />
@@ -570,9 +573,15 @@ export function UsageRow({
           ) : (
             <span className="truncate">{label}</span>
           )}
-          <span className="flex items-center justify-end gap-1.5">
+          <span className={meterBelow ? "contents" : "flex items-center justify-end gap-1.5"}>
             {fill !== null ? (
-              <span className="relative h-1 min-w-12 flex-1 rounded-full bg-(--usage-meter-track,color-mix(in_oklab,var(--contrast-muted-foreground)_20%,transparent))">
+              <span
+                data-usage-meter-track
+                className={cn(
+                  "relative h-1 rounded-full bg-(--usage-meter-track,color-mix(in_oklab,var(--contrast-muted-foreground)_20%,transparent))",
+                  meterBelow ? "col-start-2 col-end-4 row-start-2" : "min-w-12 flex-1",
+                )}
+              >
                 {fill > 0 ? (
                   <span
                     className={cn(
@@ -598,6 +607,7 @@ export function UsageRow({
             <span
               className={cn(
                 "shrink-0 whitespace-nowrap text-end tabular-nums text-muted-foreground",
+                meterBelow && "col-start-3 row-start-1",
                 tone === "error" && "text-error-foreground",
                 tone === "warning" && "text-warning-foreground",
               )}
