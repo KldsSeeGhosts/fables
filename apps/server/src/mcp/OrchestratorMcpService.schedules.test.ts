@@ -156,6 +156,30 @@ it.effect("confirms Duet schedule saves and streams the same task for follow-thr
   }).pipe(Effect.provide(layer)),
 );
 
+it.effect("a replayed schedule_task request reports an update, not a second create", () =>
+  Effect.gen(function* () {
+    const mcp = yield* Mcp.OrchestratorMcpService.pipe(Effect.provide(Mcp.layer));
+    const scope: McpInvocationScope = {
+      ...client,
+      client: undefined,
+      thread: {
+        threadId: duetThread.id,
+        providerSessionId: "duet-session",
+        providerInstanceId: duetThread.modelSelection.instanceId,
+      },
+    };
+    const request = {
+      prompt: "Review the project",
+      schedule: { type: "interval", everyMs: 60_000 },
+      clientRequestId: "replayed-schedule",
+    } as const;
+    const first = yield* mcp.scheduleTask(scope, request);
+    const replay = yield* mcp.scheduleTask(scope, request);
+    expect(first.created).toBe(true);
+    expect(replay).toMatchObject({ created: false, scheduledTaskId: first.scheduledTaskId });
+  }).pipe(Effect.provide(layer)),
+);
+
 it.effect("an MCP edit cannot recreate a concurrently deleted schedule", () =>
   Effect.gen(function* () {
     const { schedules, id } = yield* fixture;

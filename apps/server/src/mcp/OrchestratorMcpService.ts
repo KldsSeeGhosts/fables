@@ -2935,6 +2935,7 @@ const make = Effect.gen(function* () {
       };
       // A replayed key rewrites the task it created, which its user may since have raised or
       // rebound: that is an edit of the task as it now stands.
+      let replayed: ScheduledTask | undefined;
       if (commandId !== undefined) {
         const replayedId = ScheduledTaskService.scheduledTaskIdForCommand(commandId);
         const { tasks } = yield* scheduledTasks
@@ -2944,7 +2945,7 @@ const make = Effect.gen(function* () {
               failure("orchestration_error", `Could not load scheduled task: ${error.message}`),
             ),
           );
-        const replayed = tasks.find((candidate) => candidate.id === replayedId);
+        replayed = tasks.find((candidate) => candidate.id === replayedId);
         if (replayed !== undefined) {
           yield* assertScheduledThreadWriteAllowed(
             { scope, caller: parent?.thread, threads: threadManagement },
@@ -2960,7 +2961,10 @@ const make = Effect.gen(function* () {
             failure("orchestration_error", `Could not schedule task: ${error.message}`),
           ),
         );
-      return { ...(yield* summarizeScheduledTask(scope, { parent, limits }, task)), created: true };
+      return {
+        ...(yield* summarizeScheduledTask(scope, { parent, limits }, task)),
+        created: replayed === undefined,
+      };
     }),
     listScheduledTasks: Effect.fn("OrchestratorMcpService.listScheduledTasks")(
       function* (scope, input) {
