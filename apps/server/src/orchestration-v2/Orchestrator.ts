@@ -428,6 +428,7 @@ export interface OrchestratorV2Shape {
   readonly resumeQueuedRuns: Effect.Effect<number, OrchestratorV2Error>;
   readonly resumeCaptainQueue: (threadId: ThreadId) => Effect.Effect<void, OrchestratorV2Error>;
   readonly recoverDelegatedTasks: Effect.Effect<void>;
+  readonly deviceSessionOwnerFinished: (threadId: ThreadId) => Effect.Effect<boolean>;
   readonly recoverDelegatedTask: (
     threadId: ThreadId,
     options?: { readonly sourceRunId?: RunId; readonly completedRunId?: RunId },
@@ -15347,15 +15348,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
    * Thread lineage and fork origin are immutable, so this
    * is safe to read without holding either thread's dispatch lock.
    */
+  const appOwnedSubagentParent = (thread: OrchestrationV2AppThread) =>
+    thread.lineage.relationshipToParent === "subagent" &&
+    thread.lineage.parentThreadId !== null &&
+    thread.forkedFrom?.type === "node"
+      ? thread.lineage.parentThreadId
+      : undefined;
+
   const appOwnedSubagentParentThreadId = Effect.fn("Orchestrator.appOwnedSubagentParentThreadId")(
     function* (childThreadId: ThreadId) {
-      const childThread = yield* projectionStore.getThread(childThreadId);
-      const lineage = childThread.lineage;
-      return lineage.relationshipToParent === "subagent" &&
-        lineage.parentThreadId !== null &&
-        childThread.forkedFrom?.type === "node"
-        ? lineage.parentThreadId
-        : undefined;
+      return appOwnedSubagentParent(yield* projectionStore.getThread(childThreadId));
     },
   );
 
@@ -15660,6 +15662,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
    * Callers must hold the parent thread's dispatch lock: wake-policy updates the same
    * subagent row with full-row payloads, so unserialized writers clobber policy or terminal status.
    */
+  const deviceCleanupForRun = (
+    threadId: ThreadId,
+    runId: RunId,
+    settledAt: DateTime.Utc,
+  ): PendingOrchestrationEffectV2 => ({
+    id: `effect:delegated-device-cleanup:${runId}`,
+    commandId: CommandId.make(`command:system:delegated-device-cleanup:${runId}`),
+    threadId,
+    request: { type: "device.cleanup", settledAt: DateTime.formatIso(settledAt) },
+  });
+
   const finalizeAppOwnedSubagentTask = Effect.fn("Orchestrator.finalizeAppOwnedSubagentTask")(
     function* (
       childControls: DelegatedChildControls,
@@ -15980,7 +15993,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           payload: resultTransfer,
         },
       ];
-      yield* writeSystemEvents(completionEvents, [], { updateDelegatedCompletionOnly: true });
+      yield* writeSystemEvents(
+        completionEvents,
+        [deviceCleanupForRun(childThreadId, childRun.id, now)],
+        { updateDelegatedCompletionOnly: true },
+      );
       yield* releaseFinishedDelegateSessions(childThreadId, childRun.id, task.id);
 
       if (completionPlan.offer && completionPlan.parentRun !== undefined) {
@@ -17231,13 +17248,38 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       : dispatch;
   });
 
+  const releaseLinkedDelegateDevices = Effect.fn("Orchestrator.releaseLinkedDelegateDevices")(
+    function* (threadId: ThreadId, syncRunId?: RunId) {
+      const child = yield* readAllDelegatedChildControls(threadId);
+      const { state, resultRun } = delegatedTaskProgress(child);
+      if (
+        state !== "result_available" ||
+        resultRun === undefined ||
+        (syncRunId !== undefined && syncRunId !== resultRun.id) ||
+        resultRun.completedAt === null ||
+        (yield* awaitsCheckpointCapture(resultRun)) ||
+        (yield* childAwaitsRestartContinuation(child.runs, resultRun))
+      )
+        return;
+      yield* writeSystemEvents(
+        [],
+        [deviceCleanupForRun(threadId, resultRun.id, resultRun.completedAt)],
+      );
+    },
+  );
+
   const parentTaskSyncRetries = yield* FiberSet.make();
   const syncDelegatedParentTask = Effect.fn("Orchestrator.syncDelegatedParentTask")(function* (
     childThreadId: ThreadId,
     options: { readonly syncRunId: RunId | undefined; readonly retry: boolean },
   ) {
-    const parentThreadId = yield* appOwnedSubagentParentThreadId(childThreadId);
-    if (parentThreadId === undefined) return;
+    const child = yield* projectionStore.getThread(childThreadId);
+    const parentThreadId = appOwnedSubagentParent(child);
+    if (parentThreadId === undefined) {
+      if (child.delegatedFrom !== undefined)
+        yield* releaseLinkedDelegateDevices(childThreadId, options.syncRunId);
+      return;
+    }
     const finalize = finalizeAppOwnedSubagent(
       childThreadId,
       options.syncRunId === undefined ? undefined : { syncRunId: options.syncRunId },
@@ -17689,6 +17731,30 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       effect.pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause }))),
   );
 
+  const deviceSessionOwnerFinished: OrchestratorV2Shape["deviceSessionOwnerFinished"] = Effect.fn(
+    "Orchestrator.deviceSessionOwnerFinished",
+  )(
+    function* (threadId) {
+      const thread = yield* projectionStore.findThread(threadId);
+      if (thread === null || thread.deletedAt !== null || thread.archivedAt !== null) return true;
+      if (thread.delegatedFrom !== undefined) return !(yield* delegatedTaskResultPending(threadId));
+      const parentId = thread.lineage.parentThreadId;
+      if (thread.lineage.relationshipToParent !== "subagent" || parentId === null) return false;
+      const parent = yield* projectionStore.findThread(parentId);
+      if (parent === null || parent.deletedAt !== null) return true;
+      const { subagents } = yield* projectionStore.getThreadRecords(parentId, ["subagents"], {
+        subagentChildThreadIds: [threadId],
+      });
+      const tasks = subagents.filter((task) => task.origin === "app_owned");
+      return tasks.length > 0 && tasks.every((task) => isTerminalDelegatedTaskStatus(task.status));
+    },
+    Effect.catch((cause) =>
+      Effect.logWarning("Could not verify a saved device claim's thread", { cause }).pipe(
+        Effect.as(false),
+      ),
+    ),
+  );
+
   const cancelDelegatedTask: OrchestratorV2Shape["cancelDelegatedTask"] = Effect.fn(
     "Orchestrator.cancelDelegatedTask",
   )(function* (input) {
@@ -17767,6 +17833,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     resumeQueuedRuns,
     resumeCaptainQueue,
     recoverDelegatedTasks,
+    deviceSessionOwnerFinished,
     recoverDelegatedTask,
     cancelDelegatedTask,
     delegatedTaskResultPending,

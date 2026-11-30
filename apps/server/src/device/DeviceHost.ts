@@ -131,6 +131,8 @@ export interface DeviceOperations {
     readonly id: string;
     readonly platform: DevicePlatform;
   }) => Effect.Effect<void, DeviceOperationError>;
+  /** Returns a borrowed pool device when the last thread releases it. */
+  readonly returnLease?: (deviceId: string) => Effect.Effect<void, DeviceOperationError>;
   readonly screenshot: (device: HostDevice) => Effect.Effect<Uint8Array, DeviceOperationError>;
   /**
    * For hosts that run one agent-device daemon per device instead of one per

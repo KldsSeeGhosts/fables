@@ -250,6 +250,9 @@ export const DeviceSession = Schema.Struct({
 });
 export type DeviceSession = typeof DeviceSession.Type;
 
+const DeviceReleaseReason = Schema.Literals(["task_finished", "idle", "server_recovered"]);
+export type DeviceReleaseReason = typeof DeviceReleaseReason.Type;
+
 export const DeviceHostStatuses = Schema.Record(
   DeviceHostId,
   Schema.Struct({
@@ -273,6 +276,15 @@ const deviceServiceStateFields = {
   hostStatuses: DeviceHostStatuses,
   devices: Schema.Array(DeviceSummary),
   sessions: Schema.Array(DeviceSession),
+  releasedSessions: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        ...DeviceSession.fields,
+        reason: DeviceReleaseReason,
+        releasedAt: Schema.String,
+      }),
+    ),
+  ),
   bootingDevices: Schema.optional(
     Schema.Array(Schema.Struct({ ...DeviceSummary.fields, threadId: ThreadId })),
   ),

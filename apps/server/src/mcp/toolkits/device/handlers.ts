@@ -354,7 +354,7 @@ const handlers = {
               : `Device ${input.deviceId} is not open in this thread. Call device_open first.`,
         });
       }
-      const shot = yield* devices.screenshot(target);
+      const shot = yield* devices.screenshot({ ...target, threadId });
       return {
         device: shot.device,
         screenshot: {

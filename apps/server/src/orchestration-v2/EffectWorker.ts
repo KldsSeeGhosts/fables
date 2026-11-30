@@ -684,6 +684,17 @@ export const layerExecutor: Layer.Layer<
                   }),
               ),
             );
+          case "device.cleanup":
+            return resourceCleanup.cleanupDevices(effect.threadId, effect.request.settledAt).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new OrchestrationEffectExecutionError({
+                    effectId: effect.id,
+                    effectType: effect.request.type,
+                    cause,
+                  }),
+              ),
+            );
           case "preview.cleanup":
             return resourceCleanup.cleanupPreviews(effect.threadId).pipe(
               Effect.mapError(

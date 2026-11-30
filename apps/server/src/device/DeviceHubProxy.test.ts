@@ -72,6 +72,7 @@ const fixture = (
       ),
       Layer.provideMerge(
         Layer.mock(DeviceService.DeviceService)({
+          view: () => Effect.void,
           currentReadiness: (hostId) =>
             Effect.succeed({
               hostId: hostId ?? LOCAL_DEVICE_HOST_ID,

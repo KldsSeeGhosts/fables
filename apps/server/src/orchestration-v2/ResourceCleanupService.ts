@@ -28,7 +28,10 @@ export class ResourceCleanupService extends Context.Reference<{
   readonly cleanupTerminals: (threadId: string) => Effect.Effect<void, ResourceCleanupError>;
   readonly cleanupPreviews: (threadId: string) => Effect.Effect<void, ResourceCleanupError>;
   /** Releases the thread's device claims, as `device_close` does; the devices stay booted. */
-  readonly cleanupDevices: (threadId: ThreadId) => Effect.Effect<void, ResourceCleanupError>;
+  readonly cleanupDevices: (
+    threadId: ThreadId,
+    settledAt?: string,
+  ) => Effect.Effect<void, ResourceCleanupError>;
   readonly cleanupAttachments: (
     attachmentIds: ReadonlyArray<string>,
   ) => Effect.Effect<void, ResourceCleanupError>;
@@ -88,13 +91,14 @@ export const layer = Layer.effect(
       }),
       cleanupDevices: Effect.fn("ResourceCleanupService.cleanupDevices")(function* (
         threadId: ThreadId,
+        settledAt?: string,
       ) {
         // One close per session, so a reconnecting host does not keep the other hosts' claims.
         const sessions = yield* devices.sessionsForThread(threadId);
         const [, failures] = yield* Effect.partition(
-          sessions,
+          sessions.filter((session) => settledAt === undefined || session.openedAt <= settledAt),
           (session) =>
-            devices.close({ threadId, hostId: session.hostId, deviceId: session.deviceId }),
+            devices.release(session, settledAt === undefined ? undefined : "task_finished"),
           { concurrency: 1 },
         );
         const [failure] = failures;
