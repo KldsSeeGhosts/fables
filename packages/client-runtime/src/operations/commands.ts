@@ -48,6 +48,7 @@ import {
   getInitialServerConfig,
   isRpcClientError,
   request,
+  requestGuarded,
 } from "../rpc/client.ts";
 import { repositoryCheckpointScopeIds } from "../state/threadRepositories.ts";
 
@@ -315,7 +316,7 @@ const allocateCommandId = Effect.fn("EnvironmentCommands.allocateCommandId")(fun
 });
 
 const dispatch = (command: OrchestrationV2Command) =>
-  request(ORCHESTRATION_V2_WS_METHODS.dispatchCommand, command);
+  requestGuarded(ORCHESTRATION_V2_WS_METHODS.dispatchCommand, command);
 
 // The socket can close after the server accepted the frame but before it answered.
 // The server replays an accepted commandId from its receipt, so the same command
@@ -1032,22 +1033,22 @@ export const interruptThreadTurn = Effect.fn("EnvironmentCommands.interruptThrea
   });
 });
 
-export const respondToThreadApproval = Effect.fn("EnvironmentCommands.respondToThreadApproval")(
+export const threadApprovalResponse = Effect.fn("EnvironmentCommands.threadApprovalResponse")(
   function* (input: RespondToThreadApprovalInput) {
-    return yield* dispatch({
+    return {
       type: "runtime-request.respond",
       commandId: yield* allocateCommandId(input),
       threadId: input.threadId,
       requestId: input.requestId,
       decision: input.decision,
       ...(input.feedback === undefined ? {} : { feedback: input.feedback }),
-    });
+    } as const satisfies OrchestrationV2Command;
   },
 );
 
-export const respondToThreadUserInput = Effect.fn("EnvironmentCommands.respondToThreadUserInput")(
+export const threadUserInputResponse = Effect.fn("EnvironmentCommands.threadUserInputResponse")(
   function* (input: RespondToThreadUserInputInput) {
-    return yield* dispatch({
+    return {
       type: "runtime-request.respond",
       commandId: yield* allocateCommandId(input),
       threadId: input.threadId,
@@ -1056,7 +1057,7 @@ export const respondToThreadUserInput = Effect.fn("EnvironmentCommands.respondTo
       ...(input.attachmentsByQuestionId === undefined
         ? {}
         : { attachmentsByQuestionId: input.attachmentsByQuestionId }),
-    });
+    } as const satisfies OrchestrationV2Command;
   },
 );
 

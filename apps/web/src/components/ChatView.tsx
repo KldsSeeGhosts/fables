@@ -44,6 +44,7 @@ import { ThreadFind, ThreadFindCanvas } from "./chat/ThreadFindProvider";
 import { closeThreadFind, openThreadFind, useThreadFindOpen } from "./chat/threadFindStore";
 import { THREAD_FIND_BAR_RESERVED_HEIGHT } from "./chat/ThreadFindBar";
 import { useUsageLimitRecoveryBannerItem } from "./chat/UsageLimitRecoveryBanner";
+import { SoloRequestStrip } from "./captains/SoloRequestStrip";
 import { useCaptainHandoffRecoveryBannerItem } from "./captains/CaptainHandoffRecoveryBanner";
 import {
   isThreadEnvironmentLocked,
@@ -1635,7 +1636,9 @@ export default function ChatView(props: ChatViewProps) {
   const resolvedApprovalDecisions = deriveResolvedApprovalDecisions(
     serverProjection?.runtimeRequests,
   );
-  const childThreadApprovals = useAtomValue(childThreadApprovalsAtom(activeThreadRef));
+  const childThreadApprovals = useAtomValue(
+    childThreadApprovalsAtom(duetComposer ? null : activeThreadRef),
+  );
   const visiblePendingApprovalCount = pendingApprovals.filter(
     (approval) => !heldApprovalRequestIds.has(approval.requestId),
   ).length;
@@ -4197,6 +4200,9 @@ export default function ChatView(props: ChatViewProps) {
                         data-chat-composer-request-host="true"
                         className="empty:hidden"
                       />
+                      {duetComposer && routeThreadDetailRef !== null ? (
+                        <SoloRequestStrip parent={routeThreadDetailRef} captainId={captain.id} />
+                      ) : null}
                       {hasThreadNow ? (
                         <div className="surface-composer-banner ps-2.5 pe-3.25 pt-2">
                           <ThreadNow

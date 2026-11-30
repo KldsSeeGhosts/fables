@@ -26,6 +26,13 @@ import { parseThreadKey, threadKey } from "./entities.ts";
 import { threadRuntimeIsActive, type EnvironmentThreadShell } from "./models.ts";
 import { hasUnseenCompletion, hasUnseenRunFailure } from "./threadSettled.ts";
 
+export {
+  createSoloRequestCardsAtom,
+  selectSoloRequestTargets,
+  SOLO_REQUEST_KIND_LABEL,
+  type SoloRequestCard,
+} from "./soloRequests.ts";
+
 export const captainForThread = (snapshot: CaptainSnapshot | null, threadId: ThreadId) =>
   snapshot?.captains.find((captain) => captain.primaryThreadId === threadId);
 

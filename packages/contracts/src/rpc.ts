@@ -617,6 +617,7 @@ export const WS_METHODS = {
   peerLinksUnlink: "peerLinks.unlink",
   peerLinksAnswerRequest: "peerLinks.answerRequest",
   peerLinksSubscribeThread: "peerLinks.subscribeThread",
+  peerLinksSubscribePendingRequests: "peerLinks.subscribePendingRequests",
   peerLinksThreadHistoryPage: "peerLinks.threadHistoryPage",
   peerLinksThreadItem: "peerLinks.threadItem",
   peerLinksPairClient: "peerLinks.pairClient",
@@ -1037,6 +1038,16 @@ const WsPeerLinksUnlinkRpc = Rpc.make(WS_METHODS.peerLinksUnlink, {
 });
 
 /** A linked environment's thread, as its own thread subscription streams it. */
+const WsPeerLinksSubscribePendingRequestsRpc = Rpc.make(
+  WS_METHODS.peerLinksSubscribePendingRequests,
+  {
+    payload: PeerLinkThreadInput,
+    success: OrchestrationV2RpcSchemas.subscribePendingRequests.output,
+    error: Schema.Union([PeerLinkThreadReadError, EnvironmentAuthorizationError]),
+    stream: true,
+  },
+);
+
 const WsPeerLinksSubscribeThreadRpc = Rpc.make(WS_METHODS.peerLinksSubscribeThread, {
   payload: PeerLinkThreadInput,
   success: OrchestrationV2RpcSchemas.subscribeThread.output,
@@ -2337,6 +2348,16 @@ const WsOrchestrationV2SubscribeThreadRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS
   stream: true,
 });
 
+const WsOrchestrationV2SubscribePendingRequestsRpc = Rpc.make(
+  ORCHESTRATION_V2_WS_METHODS.subscribePendingRequests,
+  {
+    payload: OrchestrationV2RpcSchemas.subscribePendingRequests.input,
+    success: OrchestrationV2RpcSchemas.subscribePendingRequests.output,
+    error: Schema.Union([OrchestrationV2GetThreadProjectionError, EnvironmentAuthorizationError]),
+    stream: true,
+  },
+);
+
 const WsOrchestrationV2SubscribeCommandOutputRpc = Rpc.make(
   ORCHESTRATION_V2_WS_METHODS.subscribeCommandOutput,
   {
@@ -2732,6 +2753,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsPeerLinksUnlinkRpc,
   WsPeerLinksAnswerRequestRpc,
   WsPeerLinksSubscribeThreadRpc,
+  WsPeerLinksSubscribePendingRequestsRpc,
   WsPeerLinksThreadHistoryPageRpc,
   WsPeerLinksThreadItemRpc,
   WsPeerLinksPairClientRpc,
@@ -2960,6 +2982,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2LaunchThreadRpc,
   WsOrchestrationV2SubscribeShellRpc,
   WsOrchestrationV2SubscribeThreadRpc,
+  WsOrchestrationV2SubscribePendingRequestsRpc,
   WsOrchestrationV2SubscribeCommandOutputRpc,
   WsOrchestrationV2SubscribePromptSuggestionRpc,
 ).middleware(RpcScopeAuthorization);

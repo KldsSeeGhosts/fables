@@ -1,5 +1,7 @@
 import {
   OrchestrationV2GetTurnItemResult,
+  OrchestrationV2RpcSchemas,
+  PEER_LINK_THREAD_PENDING_REQUESTS_ROUTE,
   OrchestrationV2ThreadHistoryPage,
   OrchestrationV2ThreadStreamItem,
   PEER_LINK_THREAD_HISTORY_ROUTE,
@@ -31,6 +33,11 @@ const NO_STORE = { "cache-control": "no-store" };
 // The owner's thread types hold DateTime values; the JSON codec writes them as strings.
 const encodeStreamItem = Schema.encodeEffect(
   Schema.fromJsonString(Schema.toCodecJson(OrchestrationV2ThreadStreamItem)),
+);
+const encodePendingRequests = Schema.encodeEffect(
+  Schema.fromJsonString(
+    Schema.toCodecJson(OrchestrationV2RpcSchemas.subscribePendingRequests.output),
+  ),
 );
 const encodeHistoryPage = Schema.encodeEffect(Schema.toCodecJson(OrchestrationV2ThreadHistoryPage));
 const encodeItem = Schema.encodeEffect(Schema.toCodecJson(OrchestrationV2GetTurnItemResult));
@@ -118,6 +125,26 @@ const streamRoute = HttpRouter.add(
   }),
 );
 
+const pendingRequestsRoute = HttpRouter.add(
+  "GET",
+  PEER_LINK_THREAD_PENDING_REQUESTS_ROUTE,
+  Effect.gen(function* () {
+    const admitted = yield* admitLink;
+    if (HttpServerResponse.isHttpServerResponse(admitted)) return admitted;
+    const threads = yield* ThreadManagement.ThreadManagementService;
+    return withLinkExpiry(
+      eventStreamResponse(
+        threads.watchPendingRequests(admitted.threadId).pipe(
+          Stream.catchCause(() => Stream.empty),
+          Stream.interruptWhen(admitted.revoked),
+        ),
+        encodePendingRequests,
+      ),
+      admitted.linkExpiresAt,
+    );
+  }),
+);
+
 const historyRoute = HttpRouter.add(
   "GET",
   PEER_LINK_THREAD_HISTORY_ROUTE,
@@ -159,4 +186,4 @@ const itemRoute = HttpRouter.add(
 );
 
 /** What an environment serves of its threads to the environments linked to it. */
-export const layer = Layer.mergeAll(streamRoute, historyRoute, itemRoute);
+export const layer = Layer.mergeAll(streamRoute, pendingRequestsRoute, historyRoute, itemRoute);

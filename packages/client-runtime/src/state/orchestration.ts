@@ -2,6 +2,7 @@ import { msg } from "gt-i18n";
 import { translatableMessage } from "../errors/translatable.ts";
 import {
   ORCHESTRATION_V2_WS_METHODS,
+  WS_METHODS,
   type EnvironmentId,
   type ThreadId,
   type OrchestrationV2ThreadLinkMetadata,
@@ -157,6 +158,16 @@ export function createOrchestrationEnvironmentAtoms<R, E>(
       thread: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
         label: "environment-data:orchestration-v2:thread",
         tag: ORCHESTRATION_V2_WS_METHODS.subscribeThread,
+        idleTtlMs: 0,
+      }),
+      pendingRequests: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+        label: "environment-data:orchestration-v2:pending-requests",
+        tag: ORCHESTRATION_V2_WS_METHODS.subscribePendingRequests,
+        idleTtlMs: 0,
+      }),
+      linkedPendingRequests: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+        label: "environment-data:orchestration-v2:linked-pending-requests",
+        tag: WS_METHODS.peerLinksSubscribePendingRequests,
         idleTtlMs: 0,
       }),
       // One expanded command row's output. A running command's subscription ends
