@@ -815,6 +815,16 @@ function applyContextChipVariables(root: HTMLElement, colors: ThemeColors): void
   }
 }
 
+function applyAccentBubbleVariables(root: HTMLElement, accent: string): void {
+  const darkInk = { r: 20, g: 20, b: 19 };
+  const background = parseThemeRgbColor(accent, THEME_BLACK_FOREGROUND);
+  const lightInk =
+    themeContrastRatio(background, THEME_WHITE_FOREGROUND) >=
+    themeContrastRatio(background, darkInk);
+  root.style.setProperty("--on-accent", lightInk ? "#ffffff" : "#141413");
+  root.style.setProperty("--on-accent-chip-tint", lightInk ? "#000000" : "#ffffff");
+}
+
 const STANDARD_STATUS_COLORS = {
   light: {
     error: "#fb2c36",
@@ -1774,6 +1784,7 @@ export function applyThemeColorPreview(
     if (isThemeColor(value)) root.style.setProperty(APP_THEME_VARIABLES[role], value);
   }
   applyContextChipVariables(root, colors);
+  applyAccentBubbleVariables(root, colors.messageAction);
   applyThemeCss(css);
   // A draft has no published wallpaper, so the stored theme's must not show under it.
   applyThemeBackground(undefined);
@@ -1799,6 +1810,7 @@ export function applyThemePalette(theme: ThemePreference, appearance?: ThemeAppe
       root.style.setProperty(APP_THEME_VARIABLES[role], value);
     }
     applyContextChipVariables(root, colors);
+    applyAccentBubbleVariables(root, colors.messageAction);
     return;
   }
 
@@ -1807,6 +1819,8 @@ export function applyThemePalette(theme: ThemePreference, appearance?: ThemeAppe
     root.style.removeProperty(variable);
   }
   applyContextChipVariables(root, getStandardPaintedThemeColors(appearance ?? "light"));
+  root.style.removeProperty("--on-accent");
+  root.style.removeProperty("--on-accent-chip-tint");
 }
 
 export function resolveThemeAppearance(

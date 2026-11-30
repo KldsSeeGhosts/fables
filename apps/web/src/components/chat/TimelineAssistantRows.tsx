@@ -331,7 +331,7 @@ function AssistantMessageMeta({
       ) : null}
       {!message.streaming && (
         <SharedTooltipTrigger
-          render={<p className="text-dim-foreground font-medium text-xs tabular-nums" />}
+          render={<p className="font-medium text-xs text-(--chat-muted-foreground) tabular-nums" />}
           label={formatChatTimestampTooltip(message.updatedAt, ctx.timestampFormat, m)}
         >
           {formatDayAwareTimestamp(message.updatedAt, ctx.timestampFormat, undefined, undefined, m)}

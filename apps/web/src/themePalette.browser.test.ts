@@ -1,8 +1,9 @@
 import { converter } from "culori/fn";
 import { describe, expect, it } from "vite-plus/test";
+import { BUILT_IN_THEME_IDS } from "@t3tools/shared/themePalettes";
 
 import "~/index.css";
-import { getStandardPaintedThemeColors } from "./themePalette";
+import { applyThemePalette, getStandardPaintedThemeColors } from "./themePalette";
 
 const toRgb = converter("rgb");
 
@@ -19,6 +20,20 @@ function paintedChannels(variable: string, canvas: readonly number[] = [0, 0, 0]
   } finally {
     probe.remove();
   }
+}
+
+function relativeLuminance(channels: readonly number[]): number {
+  const [red, green, blue] = channels.map((channel) => {
+    const srgb = Math.min(1, Math.max(0, channel / 255));
+    return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!;
+}
+
+function contrastRatio(ink: readonly number[], surface: readonly number[]): number {
+  const first = relativeLuminance(ink);
+  const second = relativeLuminance(surface);
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
 }
 
 describe("standard painted theme colors", () => {
@@ -49,3 +64,27 @@ describe("standard painted theme colors", () => {
     }
   });
 });
+
+it.each(["system", ...BUILT_IN_THEME_IDS])(
+  "paints readable accent bubble links and chips in %s",
+  (theme) => {
+    const root = document.documentElement;
+    try {
+      for (const appearance of ["light", "dark"] as const) {
+        root.classList.toggle("dark", appearance === "dark");
+        applyThemePalette(theme, appearance);
+        const bubble = paintedChannels("--duet-user-bubble");
+        const link = paintedChannels("--on-accent-link");
+        expect(link).toEqual(paintedChannels("--on-accent"));
+        expect(contrastRatio(link, bubble), `${appearance} link`).toBeGreaterThanOrEqual(4.5);
+        expect(
+          contrastRatio(link, paintedChannels("--on-accent-chip")),
+          `${appearance} chip`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    } finally {
+      root.classList.remove("dark");
+      applyThemePalette("system", "light");
+    }
+  },
+);
