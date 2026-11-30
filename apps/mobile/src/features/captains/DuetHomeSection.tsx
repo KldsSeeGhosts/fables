@@ -88,7 +88,7 @@ function Trail(props: {
 /** Duets above the threads, as desktop's sidebar draws them: creature, name, status or time. */
 /** What waits on one Duet: its oldest request, and every request and result to review. */
 export interface DuetRowWaiting {
-  readonly oldest: DuetNeedsYouEntry | undefined;
+  readonly oldest: Exclude<DuetNeedsYouEntry, { kind: "review" }> | undefined;
   readonly count: number;
   readonly requests: number;
 }
@@ -151,10 +151,7 @@ export function DuetHomeSection(props: {
           )
         : undefined;
     const request = waiting?.oldest;
-    const trail =
-      request?.kind === "approval" || request?.kind === "input"
-        ? { kind: request.kind }
-        : duetRowTrail({ captain, activity });
+    const trail = request ? { kind: request.kind } : duetRowTrail({ captain, activity });
     const status = trailLabel(trail);
     const offlineLabel = activityUnknown
       ? gt("Offline", { $context: "Duet status: its machine is unreachable" })
@@ -216,7 +213,7 @@ export function DuetHomeSection(props: {
         }}
       />
     );
-    if (request === undefined || request.kind === "review") return channel();
+    if (request === undefined) return channel();
     if (request.threadRef.environmentId !== request.environmentId) {
       return (
         <LinkedRequestRow key={threadKey} entry={request}>
@@ -465,12 +462,7 @@ function ChorusMedallion(props: {
   const trail = duetRowTrail({ captain: row.captain, activity: row.activity });
   const request = ready ? props.waiting?.oldest : undefined;
   const openRequest = useOpenDuetNeedsYouEntry(request, row.environment.environmentId, false);
-  const kind =
-    ready && request !== undefined && request.kind !== "review"
-      ? request.kind
-      : ready
-        ? trail.kind
-        : "quiet";
+  const kind = ready ? (request?.kind ?? trail.kind) : "quiet";
   const waiting = kind === "approval" || kind === "input";
   const visibility = useScrollRowVisibility(
     props.viewport,

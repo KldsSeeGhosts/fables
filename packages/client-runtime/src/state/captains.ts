@@ -326,6 +326,7 @@ function newAssignmentInboxItems(
       requestId: request.id,
       title: assignment.title,
       isChild: true,
+      ...(request.createdAt === undefined ? {} : { createdAt: request.createdAt }),
       updatedAt: assignment.updatedAt,
     });
   }
@@ -846,7 +847,32 @@ export interface CaptainInboxItem {
   readonly requestId: RuntimeRequestId | null;
   readonly title: string;
   readonly isChild: boolean;
+  readonly createdAt?: string;
   readonly updatedAt: string;
+}
+
+type CaptainRequestOrder = Pick<
+  CaptainInboxItem,
+  "kind" | "title" | "threadRef" | "updatedAt" | "createdAt"
+> & {
+  readonly requestId: string | null;
+};
+
+/** Selects the older of two requests belonging to the same Duet. */
+export function selectOlderCaptainRequest<T extends CaptainRequestOrder>(
+  current: T | undefined,
+  candidate: T,
+): T {
+  if (current === undefined) return candidate;
+  const order =
+    (candidate.createdAt ?? candidate.updatedAt).localeCompare(
+      current.createdAt ?? current.updatedAt,
+    ) ||
+    current.title.localeCompare(candidate.title) ||
+    threadKey(candidate.threadRef).localeCompare(threadKey(current.threadRef)) ||
+    (candidate.requestId ?? "").localeCompare(current.requestId ?? "") ||
+    candidate.kind.localeCompare(current.kind);
+  return order < 0 ? candidate : current;
 }
 
 function* captainAttentionThreads(
@@ -916,8 +942,15 @@ export function captainInboxItems(
     const { environmentId, title, updatedAt } = thread;
     const item = { environmentId, captainId, threadRef, title, isChild, updatedAt };
     const requestId = thread.pendingRequestId ?? null;
-    if (thread.hasPendingApprovals) items.push({ ...item, requestId, kind: "approval" });
-    if (thread.hasPendingUserInput) items.push({ ...item, requestId, kind: "input" });
+    const request = {
+      ...item,
+      requestId,
+      ...(thread.pendingRequestCreatedAt == null
+        ? {}
+        : { createdAt: thread.pendingRequestCreatedAt }),
+    };
+    if (thread.hasPendingApprovals) items.push({ ...request, kind: "approval" });
+    if (thread.hasPendingUserInput) items.push({ ...request, kind: "input" });
     if (thread.pendingSubagentRequest != null) {
       items.push({ ...item, requestId: null, kind: "subagent-request" });
     }

@@ -16,6 +16,7 @@ export type DuetNeedsYouEntry =
       readonly threadRef: ScopedThreadRef;
       /** The request to show first in the thread, when known. */
       readonly requestId: string | null;
+      readonly createdAt?: string;
       readonly updatedAt: string;
     }
   | {
@@ -48,6 +49,7 @@ export function duetNeedsYouQueue(
             captainId: item.captainId,
             threadRef: item.threadRef,
             requestId: item.requestId,
+            ...(item.createdAt === undefined ? {} : { createdAt: item.createdAt }),
             updatedAt: item.updatedAt,
           },
         ]

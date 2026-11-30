@@ -256,6 +256,7 @@ const requestShellsAtom = Atom.map(environmentThreadShells.threadShellsAtom, (sh
           shell.hasPendingApprovals === other.hasPendingApprovals &&
           shell.hasPendingUserInput === other.hasPendingUserInput &&
           shell.pendingRequestId === other.pendingRequestId &&
+          shell.pendingRequestCreatedAt === other.pendingRequestCreatedAt &&
           shell.updatedAt === other.updatedAt
         );
       }),

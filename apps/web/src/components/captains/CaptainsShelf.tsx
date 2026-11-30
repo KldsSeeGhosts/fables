@@ -23,6 +23,7 @@ import {
   captainAssignmentAttentionKey,
   captainConversationKeys,
   captainResultsAwaitingReview,
+  selectOlderCaptainRequest,
   type CaptainAssignmentCard,
   type CaptainAssignmentIndex,
   type CaptainInboxItem,
@@ -1281,25 +1282,29 @@ export function CaptainShelfList({
       : NO_REQUEST_ENVIRONMENTS,
     navigation?.assignments ?? null,
   );
-  // Newest first, so a Duet's last request is its oldest.
-  const waitingByRow = new Map<string, { requests: CaptainInboxItem[]; reviews: number }>();
+  const waitingByRow = new Map<
+    string,
+    { oldestRequest: CaptainInboxItem | undefined; requests: number; reviews: number }
+  >();
   const waitingOf = (key: string) => {
     let entry = waitingByRow.get(key);
     if (entry === undefined) {
-      entry = { requests: [], reviews: 0 };
+      entry = { oldestRequest: undefined, requests: 0, reviews: 0 };
       waitingByRow.set(key, entry);
     }
     return entry;
   };
   for (const item of requestItems) {
-    waitingOf(duetRowKey(item.environmentId, { id: item.captainId })).requests.push(item);
+    const waiting = waitingOf(duetRowKey(item.environmentId, { id: item.captainId }));
+    waiting.requests += 1;
+    waiting.oldestRequest = selectOlderCaptainRequest(waiting.oldestRequest, item);
   }
   for (const card of navigation?.reviews ?? []) {
     waitingOf(duetRowKey(card.ownerEnvironmentId, { id: card.captainId })).reviews += 1;
   }
   const waitingCount = (key: string) => {
     const entry = waitingByRow.get(key);
-    return entry === undefined ? 0 : entry.requests.length + entry.reviews;
+    return entry === undefined ? 0 : entry.requests + entry.reviews;
   };
   const chorusRow = navigation
     ? orderedRows.find((row) => row.captain.kind === "chorus" && row.captain.archivedAt === null)
@@ -1309,13 +1314,13 @@ export function CaptainShelfList({
   const chorusRequest =
     chorusKey !== undefined &&
     (chorusRow?.fleetState === undefined || chorusRow.fleetState === "ready")
-      ? waitingByRow.get(chorusKey)?.requests.at(-1)
+      ? waitingByRow.get(chorusKey)?.oldestRequest
       : undefined;
   const fleetWaiting = [...waitingByRow].reduce(
     (count, [key, entry]) =>
       count +
       entry.reviews +
-      (key === chorusKey && chorusRequest !== undefined ? 0 : entry.requests.length),
+      (key === chorusKey && chorusRequest !== undefined ? 0 : entry.requests),
     0,
   );
   const fleetPartial = (navigation?.assignments?.partial.size ?? 0) > 0;
@@ -1446,7 +1451,7 @@ export function CaptainShelfList({
       fleetState,
       activityUnknown,
       requestCount: waitingCount(key),
-      oldestRequest: waiting?.requests.at(-1),
+      oldestRequest: waiting?.oldestRequest,
       canMoveUp: activeIndex !== undefined && activeIndex > 0,
       canMoveDown: activeIndex !== undefined && activeIndex < activeCount - 1,
       ...(captain.kind === "chorus" ? {} : { onMove: handleMoveDuet }),
@@ -1485,7 +1490,7 @@ export function CaptainShelfList({
       captain: chorusRow.captain,
       environmentId: chorusRow.environmentId,
       fleetState: chorusRow.fleetState,
-      requestCount: waitingByRow.get(key)?.requests.length ?? 0,
+      requestCount: waitingByRow.get(key)?.requests ?? 0,
       oldestRequest: chorusRequest,
       onOpenThread: onOpen,
       selected:

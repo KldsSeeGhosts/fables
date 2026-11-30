@@ -7,6 +7,7 @@ import {
   captainThreadActivity,
   fleetChorusCaptain,
   fleetChorusStateLabel,
+  selectOlderCaptainRequest,
   withoutStoredChoruses,
 } from "@t3tools/client-runtime/state/captains";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
@@ -191,13 +192,15 @@ export function CaptainsHomeSection(props: {
     const queue = duetNavigation
       ? duetNeedsYouQueue(inbox, captainResultsAwaitingReview(assignments), Infinity)
       : null;
-    // Newest first, so each Duet's last entry is its oldest request.
     const byDuet = new Map<string, DuetRowWaiting>();
     for (const entry of queue?.entries ?? []) {
       const key = duetWaitingKey(entry.environmentId, entry.captainId);
       const current = byDuet.get(key);
       byDuet.set(key, {
-        oldest: entry.kind === "review" ? current?.oldest : entry,
+        oldest:
+          entry.kind === "review"
+            ? current?.oldest
+            : selectOlderCaptainRequest(current?.oldest, entry),
         count: (current?.count ?? 0) + 1,
         requests: (current?.requests ?? 0) + Number(entry.kind !== "review"),
       });

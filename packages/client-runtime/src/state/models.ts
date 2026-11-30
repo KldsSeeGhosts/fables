@@ -215,6 +215,7 @@ export interface EnvironmentThreadShell {
   readonly hasPendingUserInput: boolean;
   /** The pending request the flags above describe, so a link can focus it. */
   readonly pendingRequestId?: RuntimeRequestId | null;
+  readonly pendingRequestCreatedAt?: string | null;
   readonly pendingUserInputAt?: string | null;
   readonly pendingSubagentRequest?: PendingSubagentRequest | null;
   /** Guest messages waiting for the owner to send or dismiss. */
@@ -343,6 +344,7 @@ export function presentThreadShell(
           assistantMessageId: null,
         } satisfies ThreadRunSummary);
   const runtime = shellRuntime(thread);
+  const pendingRequestCreatedAt = nullableIso(thread.pendingRuntimeRequest?.createdAt ?? null);
   return {
     environmentId,
     id: thread.id,
@@ -381,10 +383,9 @@ export function presentThreadShell(
     // Async questions count too, so a thread with any open question leaves Working.
     hasPendingUserInput: thread.pendingRuntimeRequest?.kind === "user_input",
     pendingRequestId: thread.pendingRuntimeRequest?.id ?? null,
+    pendingRequestCreatedAt,
     pendingUserInputAt:
-      thread.pendingRuntimeRequest?.kind === "user_input"
-        ? iso(thread.pendingRuntimeRequest.createdAt)
-        : null,
+      thread.pendingRuntimeRequest?.kind === "user_input" ? pendingRequestCreatedAt : null,
     pendingSubagentRequest,
     pendingGuestMessageCount: thread.pendingGuestMessageCount ?? 0,
     hasActionableProposedPlan: thread.hasActionableProposedPlan,

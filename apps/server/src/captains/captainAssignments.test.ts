@@ -587,9 +587,20 @@ it.effect("reports request creation times independently of assignment updates", 
     assert.deepStrictEqual(
       live.assignments.map(({ pendingRequest, updatedAt }) => ({ pendingRequest, updatedAt })),
       [
-        { pendingRequest: { id: "oldest", kind: "command", createdAt: older }, updatedAt },
         {
-          pendingRequest: { id: "newer", kind: "user_input", createdAt: newer },
+          pendingRequest: {
+            id: RuntimeRequestId.make("oldest"),
+            kind: "command",
+            createdAt: older,
+          },
+          updatedAt,
+        },
+        {
+          pendingRequest: {
+            id: RuntimeRequestId.make("newer"),
+            kind: "user_input",
+            createdAt: newer,
+          },
           updatedAt: newer,
         },
       ],
