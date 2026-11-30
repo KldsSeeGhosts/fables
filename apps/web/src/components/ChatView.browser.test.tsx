@@ -2079,7 +2079,16 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
       0,
     );
   };
+  const assertHeroCentered = () => {
+    const avatar = screen.container
+      .querySelector("[data-captain-header-hero] [data-captain-avatar]")!
+      .getBoundingClientRect();
+    const composer = writingSurface().getBoundingClientRect();
+    expect(avatar.width).toBe(44);
+    expect(avatar.left + avatar.width / 2).toBeCloseTo(composer.left + composer.width / 2, 0);
+  };
   assertTitleAtStart();
+  assertHeroCentered();
   const machine = toolbar.getByLabelText(/^Run on:/);
   const workspace = toolbar.getByRole("button", { name: /^Workspace:|^Branch and workspace:/ });
   const access = toolbar.getByRole("button", { name: /^Permissions:/ });
@@ -2160,6 +2169,7 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
     expect(profileBox.width).toBeCloseTo(320, 0);
     expect(profileBox.left).toBeCloseTo(chatBox.right, 0);
     expect(profileBox.right).toBeLessThanOrEqual(window.innerWidth);
+    assertHeroCentered();
   });
   expect(profilePane().querySelector("[data-right-panel-tabbar]")).toBeNull();
   const resize = screen.getByRole("separator", { name: "Resize panel" });
@@ -2214,6 +2224,7 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
     expect(chatPane().getBoundingClientRect().width).toBeGreaterThanOrEqual(420);
     assertAligned();
     assertTitleAtStart();
+    expect(screen.container.querySelector("[data-captain-header-hero]")).not.toBeVisible();
   });
   const model = toolbar.getByRole("button", { name: /^GPT-5\.[45]$/ });
   for (const control of [machine, workspace, model, effort, access]) {

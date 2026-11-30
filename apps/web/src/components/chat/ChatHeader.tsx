@@ -75,7 +75,6 @@ import {
 import { useProject, useQuietThreadShell } from "../../state/entities";
 import { useLayoutStore } from "../../layout/layoutStore";
 import { useDuetShell } from "../../hooks/useDuetShell";
-import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { CaptainHeaderHero, CaptainHeaderTitleMenu } from "./CaptainHeaderHero";
 import { DuetHeaderTitle, type HiddenTerminalChip } from "./DuetHeaderTitle";
 export type { HiddenTerminalChip } from "./DuetHeaderTitle";
@@ -370,16 +369,14 @@ export const ChatHeader = memo(function ChatHeader({
     );
   const tabless = duet;
   const openCaptainThread = (threadId: ThreadId) => onOpenThread(threadId);
-  const isMobileViewport = useMediaQuery("max-sm");
   const captainHero = duet && isServerThread && captain != null;
-  const compactDuet = captainHero && !isMobileViewport;
   const captainComponentKey = `${activeThreadEnvironmentId}:${activeThreadId}`;
   return (
     <div
       className="flex min-w-0 flex-1 self-stretch"
       data-captain-header-root={captainHero ? "" : undefined}
     >
-      {captainHero && !compactDuet ? (
+      {captainHero ? (
         <CaptainHeaderHero
           key={captainComponentKey}
           captain={captain}
@@ -403,7 +400,6 @@ export const ChatHeader = memo(function ChatHeader({
                   <CaptainHeaderTitleMenu
                     key={captainComponentKey}
                     captain={captain}
-                    compact={compactDuet}
                     threadRef={activeThreadRef}
                     layoutTabId={layoutTabId}
                     onOpenThread={openCaptainThread}

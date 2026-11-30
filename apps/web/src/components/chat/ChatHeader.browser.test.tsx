@@ -259,6 +259,7 @@ it("uses the always-tabless Duet header and keeps the hidden terminal chip", asy
       .element(screen.getByRole("button", { name: "Thread actions for New thread" }))
       .toBeVisible();
     expect(screen.container.querySelector("[data-pane-notch]")).toBeNull();
+    expect(screen.container.querySelector("[data-captain-header-hero]")).toBeNull();
     expect(screen.container.querySelector("[data-hidden-terminal-chip]")).not.toBeNull();
     expect(screen.container.querySelector('[aria-label="Status: Idle"]')).toBeNull();
   } finally {
@@ -338,18 +339,14 @@ it("renders no sibling tabs beside a Duet with saved kept tabs and lists them in
   }
 });
 
-it("keeps a Duet's title menu and creature at the start of the desktop header", async () => {
+it("centers the animated Duet hero and keeps its title menu at the header start", async () => {
   await using _viewport = await desktopViewport();
   duetShell.enabled = true;
   captainState.enabled = true;
   openMenu.mockClear();
   try {
     await using screen = await render(
-      <header
-        data-chat-header
-        className="relative flex h-12"
-        style={{ width: 900, position: "relative" }}
-      >
+      <header data-chat-header className="relative flex h-12 w-full max-w-[900px]">
         <ChatHeader
           activeThreadEnvironmentId={EnvironmentId.make("environment")}
           activeThreadId={ThreadId.make("captain:maria:0")}
@@ -367,14 +364,26 @@ it("keeps a Duet's title menu and creature at the start of the desktop header", 
     expect(screen.container.querySelector("[data-pane-notch]")).toBeNull();
     expect(screen.container.querySelector("[data-captain-hero-live]")).toBeNull();
 
-    const title = screen.container.querySelector<HTMLElement>("[data-duet-conversation-title]")!;
-    expect(screen.container.querySelectorAll("[data-captain-avatar]")).toHaveLength(1);
+    const hero = screen.container.querySelector<HTMLElement>("[data-captain-header-hero]")!;
+    expect(hero).not.toBeNull();
+    expect(getComputedStyle(hero).display).toBe("flex");
+    expect(getComputedStyle(hero).pointerEvents).toBe("none");
+    expect(hero.querySelector("button, a, [role='button']")).toBeNull();
+
     const menuButton = screen.getByRole("button", { name: "Duet menu for Maria" });
     await expect.element(menuButton).toBeVisible();
-    const avatar = menuButton.element().querySelector("[data-captain-avatar]")!;
-    expect(avatar.getAttribute("data-duet-palette")).toBe("plum");
+    const heroAvatar = hero.querySelector("[data-captain-avatar]")!;
+    const titleAvatar = menuButton.element().querySelector("[data-captain-avatar]")!;
+    expect(heroAvatar.getAttribute("data-duet-palette")).toBe("plum");
+    expect(titleAvatar.getBoundingClientRect().width).toBe(16);
+    const avatarBox = heroAvatar.getBoundingClientRect();
     const headerBox = screen.container.querySelector("header")!.getBoundingClientRect();
     const menuBox = menuButton.element().getBoundingClientRect();
+    expect(avatarBox.width).toBe(44);
+    expect(avatarBox.left + avatarBox.width / 2).toBeCloseTo(
+      headerBox.left + headerBox.width / 2,
+      0,
+    );
     expect(menuBox.left - headerBox.left).toBeCloseTo(12, 0);
 
     await userEvent.click(menuButton);
@@ -396,9 +405,13 @@ it("keeps a Duet's title menu and creature at the start of the desktop header", 
     await userEvent.keyboard("{Escape}");
 
     await vi.waitFor(() => {
-      expect(title.querySelector('[aria-live="polite"]')?.textContent).toBe("Idle");
+      expect(hero.querySelector('[aria-live="polite"]')?.textContent).toBe("Idle");
     });
     expect(openMenu).not.toHaveBeenCalled();
+
+    await page.viewport(560, 800);
+    expect(getComputedStyle(hero).display).toBe("none");
+    await expect.element(menuButton).toBeVisible();
   } finally {
     duetShell.enabled = false;
     captainState.enabled = false;
@@ -617,17 +630,15 @@ it("cross-fades the outgoing and current live status pills at their own widths",
     using _timers = fakeTimers();
     vi.setSystemTime(0);
     await using screen = await render(duetHeader("captain:maria:0", "Maria"));
-    const hero = screen.container.querySelector<HTMLElement>("[data-duet-conversation-title]")!;
+    const hero = screen.container.querySelector<HTMLElement>("[data-captain-header-hero]")!;
     const pill = (layer: "current" | "outgoing") =>
       hero.querySelector<HTMLElement>(`[data-captain-hero-live-label="${layer}"]`);
 
     expect(pill("outgoing")).toBeNull();
     expect(pill("current")?.textContent).toBe("Running a command");
-    expect(pill("current")!.getBoundingClientRect().left).toBeCloseTo(
-      screen.getByRole("button", { name: "Duet menu for Maria" }).element().getBoundingClientRect()
-        .left,
-      0,
-    );
+    const pillBox = pill("current")!.getBoundingClientRect();
+    const heroBox = hero.getBoundingClientRect();
+    expect(pillBox.left + pillBox.width / 2).toBeCloseTo(heroBox.left + heroBox.width / 2, 0);
     expect(hero.querySelector(".working-status-shine")).toBeNull();
 
     reasoningThreads.add("captain:maria:0");
@@ -675,7 +686,7 @@ it("resets a Duet's live status when switching to another Duet", async () => {
 
     await screen.rerender(duetHeader("captain:james:0", "James"));
 
-    const hero = screen.container.querySelector<HTMLElement>("[data-duet-conversation-title]")!;
+    const hero = screen.container.querySelector<HTMLElement>("[data-captain-header-hero]")!;
     expect(hero.querySelector("[data-captain-hero-live]")).toBeNull();
     expect(hero.textContent).not.toContain("Running a command");
     expect(hero.querySelector('[aria-live="polite"]')?.textContent).toBe("Idle");
