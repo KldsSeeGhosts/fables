@@ -1,0 +1,124 @@
+import type { CaptainAssignmentCard } from "@t3tools/client-runtime/state/captains";
+import {
+  CaptainId,
+  EnvironmentId,
+  ProjectId,
+  ProviderInstanceId,
+  RunId,
+  ThreadId,
+  type CaptainAssignmentExecution,
+} from "@t3tools/contracts";
+import * as Option from "effect/Option";
+import { Atom } from "effect/reactivity";
+import { expect, it, vi } from "vite-plus/test";
+import { userEvent } from "vite-plus/test/browser";
+
+import { render } from "../../../test/render";
+
+const state = vi.hoisted(() => ({
+  relay: false,
+  record: vi.fn(),
+}));
+
+vi.mock(import("../../state/session"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  usePreparedConnection: (() =>
+    Option.some({
+      target: { _tag: state.relay ? "RelayConnectionTarget" : "DirectConnectionTarget" },
+    })) as never,
+  readPreparedConnection: (() => ({
+    target: { _tag: state.relay ? "RelayConnectionTarget" : "DirectConnectionTarget" },
+  })) as never,
+}));
+
+const environmentId = EnvironmentId.make("environment");
+const execution: CaptainAssignmentExecution = {
+  projectId: ProjectId.make("project"),
+  providerInstanceId: ProviderInstanceId.make("codex"),
+  state: "completed",
+  requestedAt: "2100-01-01T00:00:00.000Z",
+  startedAt: "2100-01-01T00:00:00.000Z",
+  completedAt: "2100-01-01T00:10:00.000Z",
+  attempt: null,
+  record: {
+    result: {
+      evidence: [{ kind: "commit", id: "4f1c2a9e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39" }],
+      tests: [{ command: "vp test run src/checkout.test.ts", outcome: "passed" }],
+      limitations: [],
+      push: "failed",
+    },
+    review: null,
+    integration: null,
+    revision: 1,
+    updatedAt: "2100-01-01T00:10:00.000Z",
+  },
+};
+
+vi.mock(import("../../state/query"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useEnvironmentQuery: (() => ({
+    data: execution,
+    error: null,
+    failure: null,
+    isPending: false,
+    isSuccess: true,
+    dataUpdatedAt: 0,
+    refresh: () => {},
+  })) as never,
+}));
+
+const permission = Atom.make(true);
+vi.mock(import("../../state/server"), async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    serverEnvironment: {
+      ...actual.serverEnvironment,
+      recordCaptainAssignmentResult: {
+        run: state.record,
+        permissionAtom: () => permission,
+        label: "test command",
+      },
+    } as never,
+  };
+});
+
+import { CaptainAssignmentDetails } from "./CaptainAssignmentDetails";
+
+const assignment: CaptainAssignmentCard = {
+  cardKey: "card",
+  id: "task:fix-checkout",
+  captainId: CaptainId.make("maria"),
+  ownerEnvironmentId: environmentId,
+  sourceThreadId: ThreadId.make("captain:maria:0"),
+  receiptKey: null,
+  destinationProjection: false,
+  environmentId,
+  threadId: ThreadId.make("solo"),
+  runId: RunId.make("run"),
+  title: "Fix checkout totals",
+  delivery: "destination_accepted",
+  execution: "completed",
+  settlement: "result_produced",
+  statusAvailable: true,
+  pendingRequest: null,
+  updatedAt: "2100-01-01T00:10:00.000Z",
+};
+
+it("shows evidence on a relay connection without review controls", async () => {
+  state.relay = true;
+  await using screen = await render(<CaptainAssignmentDetails assignment={assignment} />);
+  await userEvent.click(screen.getByRole("button", { name: "Result for Fix checkout totals" }));
+  await expect.element(screen.getByText("Push failed")).toBeVisible();
+  await expect.element(screen.getByText("vp test run src/checkout.test.ts")).toBeVisible();
+  expect(screen.container.textContent).not.toContain("Mark reviewed");
+  expect(screen.container.textContent).not.toContain("Request changes");
+});
+
+it("offers review controls on a direct connection that may record", async () => {
+  state.relay = false;
+  await using screen = await render(<CaptainAssignmentDetails assignment={assignment} />);
+  await userEvent.click(screen.getByRole("button", { name: "Result for Fix checkout totals" }));
+  await expect.element(screen.getByRole("button", { name: "Mark reviewed" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Request changes" })).toBeVisible();
+});
