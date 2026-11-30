@@ -1711,6 +1711,130 @@ it("follows a live Duet rollover in a tab and opens a past conversation explicit
   );
 });
 
+it("opens a Duet's profile from the right panel toggle and keeps its composer compact", async () => {
+  await using _viewport = await appViewport(1600, 900);
+  useLayoutStore.getState().reset();
+  using _layout = { [Symbol.dispose]: () => useLayoutStore.getState().reset() };
+  const primary = threadWithHistory("captain:sidebar:0", 1);
+  const regular = threadWithHistory("standard-composer", 1);
+  const captain = {
+    id: CaptainId.make("sidebar"),
+    primaryThreadId: primary.id,
+    earlierThreadIds: [],
+    name: "Maria",
+    role: "Coordinator",
+    instructions: "",
+    avatar: { preset: "compass", color: "violet" },
+    scopedProjectIds: [],
+    reportPolicy: "context",
+    coordinatorOnly: false,
+    kind: "duet",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    archivedAt: null,
+  } satisfies Captain;
+  using _environment = installFakeEnvironment([primary, regular], {
+    supportsCaptains: true,
+    acceptCommands: true,
+  });
+  using _captains = answerRpc(WS_METHODS.captainsSubscribe, () =>
+    Stream.succeed({ captains: [captain], documents: [], memories: [] }).pipe(
+      Stream.concat(Stream.never),
+    ),
+  );
+  appAtomRegistry.reset();
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  setTheme("ksg-salon");
+  onTestFinished(() => {
+    setTheme("system");
+  });
+  const threadRef = scopeThreadRef(ENVIRONMENT_ID, primary.id);
+  using _surfaces = {
+    [Symbol.dispose]: () => useRightPanelStore.getState().close(threadRef),
+  };
+  const activeSurface = () =>
+    selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef)
+      .activeSurfaceId;
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${primary.id}`] }),
+  );
+  await router.load();
+  await using screen = await render(<AppRoot router={router} />, {
+    container: appContainer(),
+    router: false,
+  });
+
+  const body = () => document.querySelector<HTMLElement>("[data-chat-composer-body]");
+  await vi.waitFor(() => expect(body()?.hasAttribute("data-composer-duet")).toBe(true));
+  expect(document.querySelector("[data-composer-placeholder]")?.textContent).toContain("Ask Maria");
+  // `+` leads; send and voice keep the trailing edge; no coding tray sits under the prompt.
+  expect(
+    body()!.querySelector('[data-chat-composer-actions="left"] [data-composer-plus-menu]'),
+  ).not.toBeNull();
+  expect(
+    body()!.querySelector('[data-chat-composer-actions="right"] [data-composer-plus-menu]'),
+  ).toBeNull();
+  expect(document.querySelector("[data-chat-composer-resting-controls]")).toBeNull();
+  // Docked Thread Details holds the workspace and never the profile.
+  await vi.waitFor(() =>
+    expect(document.querySelector("[data-thread-details-panel='inline']")).not.toBeNull(),
+  );
+  expect(page.getByRole("region", { name: "Duet profile" }).elements()).toHaveLength(0);
+
+  await screen.getByRole("button", { name: "Toggle right panel" }).click();
+  const profile = page.getByRole("region", { name: "Duet profile" });
+  await expect.element(profile.getByRole("heading", { name: "Maria" })).toBeVisible();
+  expect(activeSurface()).toBe("captain-brief");
+  // The composer's model and access controls move into the profile.
+  await vi.waitFor(() =>
+    expect(
+      document.querySelector("[data-duet-model-host] [data-chat-composer-resting-controls]"),
+    ).not.toBeNull(),
+  );
+
+  // Floating beside the sidebar, Thread Details keeps the workspace without a second profile.
+  await act(() => useRightPanelStore.getState().setThreadPanelOpen(threadRef, "popover", true));
+  await vi.waitFor(() =>
+    expect(document.querySelector("[data-thread-details-panel]")).not.toBeNull(),
+  );
+  expect(page.getByRole("region", { name: "Duet profile" }).elements()).toHaveLength(1);
+
+  // A workspace surface the user picks stays picked when the sidebar is toggled.
+  await act(() => useRightPanelStore.getState().open(threadRef, "files"));
+  await vi.waitFor(() => expect(activeSurface()).toBe("files"));
+  await screen.getByRole("button", { name: "Toggle right panel" }).click();
+  await screen.getByRole("button", { name: "Toggle right panel" }).click();
+  await vi.waitFor(() =>
+    expect(
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef).isOpen,
+    ).toBe(true),
+  );
+  expect(activeSurface()).toBe("files");
+
+  // `+` still reaches the controls the composer no longer shows.
+  await screen.getByRole("button", { name: "Attachments and conversation actions" }).click();
+  await page.getByRole("menuitem", { name: "Model and access" }).click();
+  await vi.waitFor(() => expect(activeSurface()).toBe("captain-brief"));
+  await expect.element(profile).toBeVisible();
+
+  await act(() =>
+    router.navigate({
+      to: "/$environmentId/$threadId",
+      params: { environmentId: ENVIRONMENT_ID, threadId: regular.id },
+    }),
+  );
+  await vi.waitFor(() => expect(body()?.hasAttribute("data-composer-duet")).toBe(false));
+  await vi.waitFor(() => {
+    const controls = document.querySelector("[data-chat-composer-resting-controls]");
+    expect(controls).not.toBeNull();
+    expect(controls!.closest("[data-duet-model-host]")).toBeNull();
+  });
+  expect(body()!.querySelector('[data-chat-composer-actions="left"]')).toBeNull();
+});
+
 it("keeps earlier Duet history accessible in a fresh conversation", async () => {
   await using _viewport = await appViewport();
   useLayoutStore.getState().reset();

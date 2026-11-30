@@ -30,21 +30,8 @@ const state = vi.hoisted(() => ({
   statusAtom: null as unknown,
   refsAtom: null as unknown,
   captain: undefined as unknown,
-  captainConnection: "connected" as "connected" | "offline",
 }));
 
-vi.mock(import("../../state/environments"), async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    useEnvironment: ((environmentId: Parameters<typeof actual.useEnvironment>[0]) => {
-      const environment = actual.useEnvironment(environmentId);
-      return state.captain
-        ? { ...environment, connection: { phase: state.captainConnection } }
-        : environment;
-    }) as never,
-  };
-});
 vi.mock(import("../../state/query"), async (importOriginal) => {
   const actual = await importOriginal();
   const { serverEnvironment } = await import("../../state/server");
@@ -58,26 +45,6 @@ vi.mock(import("../../state/query"), async (importOriginal) => {
         serverEnvironment.scheduledTasksLive({ environmentId: threadRef.environmentId, input: {} })
       ) {
         return { ...result, data: { tasks: [] }, error: null, isSuccess: true };
-      }
-      if (
-        args[0] ===
-        serverEnvironment.captainContinuityLive({
-          environmentId: threadRef.environmentId,
-          input: { captainId: captain.id },
-        })
-      ) {
-        return {
-          ...result,
-          isSuccess: true,
-          data: {
-            summary: {
-              captainId: captain.id,
-              documents: [],
-              memoryCount: 2,
-              essentialMemoryCount: 0,
-            },
-          },
-        };
       }
       return result;
     }) as never,
@@ -643,50 +610,19 @@ it("updates the draft base branch instead of checking out a previous worktree wh
   });
 });
 
-it("puts the Duet profile above the conversation cards with its documents and automations", async () => {
+it("leaves a Duet's profile, schedules and lineage to its right sidebar", async () => {
   using fixture = setup({ workspaceRoot: "/work/plain", folder: "/work/plain" });
   state.captain = captain;
   try {
     await using _screen = await render(<Panel fixture={fixture} />);
-    const profile = page.getByRole("region", { name: "Duet profile" });
-    await expect.element(profile).toBeVisible();
-    await expect.element(profile.getByRole("heading", { name: "Maria" })).toBeVisible();
-    await expect.element(profile.getByText("Coordinator")).toBeVisible();
-    await expect.element(profile.getByText("2 memories")).toBeVisible();
-    for (const name of ["Instructions", "Notes", "Memories", "Digest"]) {
-      await expect
-        .element(profile.getByRole("button", { name: new RegExp(`^${name}`) }))
-        .toBeVisible();
-    }
+    await expect.element(page.getByRole("region", { name: "Thread details" })).toBeVisible();
     await expect
-      .element(profile.getByText("Nothing scheduled for this conversation.", { exact: false }))
-      .toBeVisible();
-    // The profile lists the automations, so no separate Automations card repeats them.
+      .element(page.getByRole("region", { name: "Duet profile" }))
+      .not.toBeInTheDocument();
     await expect.element(page.getByRole("region", { name: "Automations" })).not.toBeInTheDocument();
-
-    await profile.getByRole("button", { name: /^Notes/ }).click();
-    await expect.element(page.getByRole("dialog", { name: "Edit Duet" })).toBeVisible();
+    await expect.element(page.getByRole("region", { name: "Lineage" })).not.toBeInTheDocument();
   } finally {
     state.captain = undefined;
-  }
-});
-
-it("keeps the last known profile visible offline without offering writes or live counts", async () => {
-  using fixture = setup({ workspaceRoot: "/work/plain", folder: "/work/plain" });
-  state.captain = captain;
-  state.captainConnection = "offline";
-  try {
-    await using _screen = await render(<Panel fixture={fixture} />);
-    const profile = page.getByRole("region", { name: "Duet profile" });
-    await expect.element(profile.getByRole("heading", { name: "Maria" })).toBeVisible();
-    await expect.element(profile.getByText("Offline", { exact: true })).toBeVisible();
-    await expect.element(profile.getByRole("button", { name: "Customize Duet" })).toBeDisabled();
-    await expect.element(profile.getByRole("button", { name: /^Notes/ })).toBeDisabled();
-    await expect.element(profile.getByText("Scheduled tasks are unavailable.")).toBeVisible();
-    await expect.element(profile.getByText("2 memories")).not.toBeInTheDocument();
-  } finally {
-    state.captain = undefined;
-    state.captainConnection = "connected";
   }
 });
 
