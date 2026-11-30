@@ -301,7 +301,7 @@ export class ScheduledTaskService extends Context.Service<
       to: ThreadId,
     ) => Effect.Effect<void, ScheduledTaskError>;
     readonly invalidateList: Effect.Effect<void>;
-    /** The dispatched thread, or null if dispatch failed; leaves the task's binding unchanged. */
+    /** Reports the destination of the dispatched turn, if there was one. */
     readonly runNow: (
       input: ScheduledTaskRunNowInput,
     ) => Effect.Effect<

@@ -349,6 +349,7 @@ function errorMessage(error: unknown): string {
 }
 
 function scheduledTaskSummary(task: ScheduledTask, mayRun: boolean): OrchestratorMcpScheduledTask {
+  const threadMode = scheduledTaskThreadMode(task);
   return {
     scheduledTaskId: task.id,
     title: task.title,
@@ -356,7 +357,8 @@ function scheduledTaskSummary(task: ScheduledTask, mayRun: boolean): Orchestrato
     enabled: task.enabled,
     projectId: task.projectId,
     boundThreadId: task.threadId,
-    freshSession: scheduledTaskThreadMode(task) === "fresh_session",
+    threadMode,
+    freshSession: threadMode === "fresh_session",
     schedule: task.schedule,
     nextRunAt: task.nextRunAt,
     lastRunStatus: task.lastRunStatus,
@@ -2958,7 +2960,7 @@ const make = Effect.gen(function* () {
             failure("orchestration_error", `Could not schedule task: ${error.message}`),
           ),
         );
-      return yield* summarizeScheduledTask(scope, { parent, limits }, task);
+      return { ...(yield* summarizeScheduledTask(scope, { parent, limits }, task)), created: true };
     }),
     listScheduledTasks: Effect.fn("OrchestratorMcpService.listScheduledTasks")(
       function* (scope, input) {
@@ -3060,7 +3062,7 @@ const make = Effect.gen(function* () {
               failure("orchestration_error", `Could not update scheduled task: ${error.message}`),
             ),
           );
-        return scheduledTaskSummary(task, false);
+        return { ...scheduledTaskSummary(task, false), created: false };
       },
     ),
     deleteScheduledTask: Effect.fn("OrchestratorMcpService.deleteScheduledTask")(

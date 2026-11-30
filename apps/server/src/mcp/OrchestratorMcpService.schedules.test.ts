@@ -1,9 +1,10 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
-import { EnvironmentId, ProjectId, ProviderInstanceId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
 
 import * as ProviderAdapters from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as Launch from "../orchestration-v2/ThreadLaunchService.ts";
@@ -21,7 +22,20 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as Git from "../vcs/GitVcsDriver.ts";
 import { layerNoTaskFolders } from "../orchestration-v2/ProviderTurnStartService.testkit.ts";
 import type { McpInvocationScope } from "./McpInvocationContext.ts";
+import { idleThreadProjection, liveThreadShell } from "./McpToolAccess.testkit.ts";
 import * as Mcp from "./OrchestratorMcpService.ts";
+
+const duetThread = liveThreadShell(ThreadId.make("captain:reviewer:0"));
+const duetProject = {
+  id: duetThread.projectId,
+  title: "Duet project",
+  workspaceRoot: "/projects/duet",
+  defaultModelSelection: null,
+  scripts: [],
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+  deletedAt: null,
+};
 
 const dependencies = Layer.mergeAll(
   NodeCrypto.layer,
@@ -33,10 +47,15 @@ const dependencies = Layer.mergeAll(
     namedProjectsRoot: "/projects",
     isScratchProject: () => Effect.succeed(false),
   }),
-  Layer.mock(Projects.ProjectService)({}),
+  Layer.mock(Projects.ProjectService)({
+    getById: (id) => (id === duetProject.id ? Effect.succeedSome(duetProject) : Effect.succeedNone),
+  }),
   Layer.mock(Providers.ProviderRegistry)({}),
   Layer.mock(ProviderAdapters.ProviderAdapterRegistryV2)({}),
-  Layer.mock(Threads.ThreadManagementService)({}),
+  Layer.mock(Threads.ThreadManagementService)({
+    getThreadShell: (id) => Effect.succeed(id === duetThread.id ? duetThread : null),
+    getThreadRecords: () => Effect.succeed(idleThreadProjection(duetThread)),
+  }),
   Layer.mock(Launch.ThreadLaunchService)({}),
   layerNoTaskFolders,
   Layer.mock(Git.GitVcsDriver)({}),
@@ -71,6 +90,71 @@ const fixture = Effect.gen(function* () {
 });
 
 const layer = Schedules.layer.pipe(Layer.provideMerge(dependencies));
+
+it.effect("confirms Duet schedule saves and streams the same task for follow-through", () =>
+  Effect.gen(function* () {
+    const schedules = yield* Schedules.ScheduledTaskService;
+    const mcp = yield* Mcp.OrchestratorMcpService.pipe(Effect.provide(Mcp.layer));
+    const scope: McpInvocationScope = {
+      ...client,
+      client: undefined,
+      thread: {
+        threadId: duetThread.id,
+        providerSessionId: "duet-session",
+        providerInstanceId: duetThread.modelSelection.instanceId,
+      },
+    };
+    const snapshots = yield* schedules.subscribeList().pipe(
+      Stream.tap(({ tasks }) =>
+        Effect.gen(function* () {
+          const task = tasks[0];
+          if (task === undefined) {
+            const created = yield* mcp.scheduleTask(scope, {
+              title: "Scheduled review",
+              prompt: "Review the project",
+              schedule: { type: "interval", everyMs: 60_000 },
+              freshSession: true,
+            });
+            expect(created).toMatchObject({
+              created: true,
+              boundThreadId: duetThread.id,
+              projectId: duetThread.projectId,
+              threadMode: "fresh_session",
+              enabled: true,
+            });
+            expect(created.nextRunAt).not.toBeNull();
+          } else if (task.enabled) {
+            const updated = yield* mcp.updateScheduledTask(scope, {
+              scheduledTaskId: task.id,
+              enabled: false,
+            });
+            expect(updated).toMatchObject({
+              created: false,
+              scheduledTaskId: task.id,
+              boundThreadId: duetThread.id,
+              threadMode: "fresh_session",
+              enabled: false,
+              nextRunAt: null,
+            });
+          }
+        }),
+      ),
+      Stream.take(3),
+      Stream.runCollect,
+    );
+    const [enabled] = snapshots[1]!.tasks;
+    expect(enabled).toMatchObject({
+      title: "Scheduled review",
+      threadId: duetThread.id,
+      enabled: true,
+    });
+    expect(snapshots[2]!.tasks).toMatchObject([
+      { id: enabled!.id, enabled: false, nextRunAt: null },
+    ]);
+    const { task } = yield* schedules.setEnabled({ id: enabled!.id, enabled: true });
+    expect(task.nextRunAt).not.toBeNull();
+  }).pipe(Effect.provide(layer)),
+);
 
 it.effect("an MCP edit cannot recreate a concurrently deleted schedule", () =>
   Effect.gen(function* () {

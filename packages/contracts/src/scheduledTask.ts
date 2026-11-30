@@ -419,7 +419,7 @@ export type ScheduledTaskDeleteResult = typeof ScheduledTaskDeleteResult.Type;
 
 export const ScheduledTaskRunNowResult = Schema.Struct({
   task: ScheduledTask,
-  /** Where this run was dispatched. Null means dispatch failed. Older servers omit it. */
+  /** Where this run was dispatched. Null means no thread turn was dispatched. Older servers omit it. */
   threadId: Schema.optionalKey(Schema.NullOr(ThreadId)),
 });
 export type ScheduledTaskRunNowResult = typeof ScheduledTaskRunNowResult.Type;

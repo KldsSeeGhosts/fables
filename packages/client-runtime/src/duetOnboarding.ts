@@ -56,10 +56,10 @@ export function buildDuetFirstPrompt(
   const role = captain.role.trim();
   const greeting = role
     ? resolve(
-        msg("Hi {name}. Introduce yourself as my Duet and explain how you can help as {role}.", {
-          name,
-          role,
-        }),
+        msg(
+          "Hi {name}. Introduce yourself as my Duet. Your role is {role}. Explain how you can help.",
+          { name, role },
+        ),
       )
     : resolve(
         msg("Hi {name}. Introduce yourself as my Duet and explain how you can help.", { name }),

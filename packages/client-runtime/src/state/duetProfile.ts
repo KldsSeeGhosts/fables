@@ -1,4 +1,5 @@
 import {
+  scheduledTaskKind,
   scheduledTaskThreadMode,
   type CaptainContinuityResult,
   type CaptainId,
@@ -84,6 +85,7 @@ export function selectDuetProfile(input: {
                 .filter((task) => task.threadId === primaryThreadId)
                 .map((task) => ({
                   id: task.id,
+                  kind: scheduledTaskKind(task),
                   title: task.title,
                   enabled: task.enabled,
                   schedule: task.schedule,
