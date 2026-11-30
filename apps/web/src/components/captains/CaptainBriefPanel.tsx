@@ -9,6 +9,7 @@ import {
   type OrchestrationV2RemoteTaskChild,
   type OrchestrationV2Subagent,
   type Captain,
+  type CaptainDocumentName,
   type EnvironmentId,
   type ScopedThreadRef,
   type ThreadId,
@@ -307,7 +308,10 @@ export function useCaptainProfile({
   const archive = useAtomCommand(serverEnvironment.archiveCaptain, { reportFailure: false });
   const restore = useAtomCommand(serverEnvironment.unarchiveCaptain, { reportFailure: false });
   const deleteCaptain = useAtomCommand(serverEnvironment.deleteCaptain, { reportFailure: false });
-  const [editing, setEditing] = useState<CaptainProfileSection | null>(null);
+  const [editing, setEditing] = useState<{
+    section: CaptainProfileSection;
+    focus: CaptainProfileFocus | undefined;
+  } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -375,7 +379,8 @@ export function useCaptainProfile({
     save,
     changeArchive,
     remove,
-    edit: (section: CaptainProfileSection = "profile") => setEditing(section),
+    edit: (section: CaptainProfileSection = "profile", focus?: CaptainProfileFocus) =>
+      setEditing({ section, focus }),
     stopEditing: () => setEditing(null),
     apply: (profile: Captain) => {
       setApplied(profile);
@@ -398,6 +403,9 @@ export type CaptainProfile = ReturnType<typeof useCaptainProfile>;
 /** The Customize dialog's sections: who the Duet is, and what it keeps between conversations. */
 export type CaptainProfileSection = "profile" | "memory";
 
+/** Where the Memory section opens: one document's editor, or the memories list. */
+export type CaptainProfileFocus = CaptainDocumentName | "memories";
+
 /** The edit and delete dialogs that `useCaptainProfile` opens. */
 export function CaptainProfileDialogs({ profile }: { profile: CaptainProfile }) {
   const environment = useEnvironment(profile.environmentId);
@@ -407,7 +415,8 @@ export function CaptainProfileDialogs({ profile }: { profile: CaptainProfile }) 
       {profile.editing !== null ? (
         <CaptainEditorDialog
           captain={captain}
-          initialSection={profile.editing}
+          initialSection={profile.editing.section}
+          initialFocus={profile.editing.focus}
           destination={{ id: environmentId, label: environment?.label ?? environmentId }}
           onClose={profile.stopEditing}
           onSave={(_environmentId, saved) => profile.apply(saved)}

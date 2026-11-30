@@ -52,7 +52,7 @@ import {
 import { CaptainReportPolicyPicker } from "./CaptainReportPolicyPicker";
 import { CaptainScope } from "./CaptainScope";
 import { CaptainScopeOwners } from "./CaptainScopeOwners";
-import type { CaptainProfileSection } from "./CaptainBriefPanel";
+import type { CaptainProfileFocus, CaptainProfileSection } from "./CaptainBriefPanel";
 import { CaptainDocuments } from "./CaptainDocuments";
 import { CaptainEarlierConversations } from "./CaptainEarlierConversations";
 import { CaptainMemories } from "./CaptainMemories";
@@ -66,6 +66,7 @@ export function CaptainEditorDialog({
   destinations,
   captain,
   initialSection = "profile",
+  initialFocus,
   onClose,
   onSave,
 }: {
@@ -74,6 +75,8 @@ export function CaptainEditorDialog({
   captain?: Captain;
   /** Which section an existing Duet's dialog opens on. */
   initialSection?: CaptainProfileSection;
+  /** In the Memory section, the document editor or list to open first. */
+  initialFocus?: CaptainProfileFocus | undefined;
   onClose: () => void;
   onSave: (environmentId: EnvironmentId, captain: Captain) => void;
 }) {
@@ -448,6 +451,7 @@ export function CaptainEditorDialog({
               <CaptainMemorySection
                 captain={captain}
                 environmentId={environmentId}
+                initialFocus={initialFocus}
                 onClose={onClose}
               />
             ) : null}
@@ -475,10 +479,12 @@ export function CaptainEditorDialog({
 function CaptainMemorySection({
   captain,
   environmentId,
+  initialFocus,
   onClose,
 }: {
   readonly captain: Captain;
   readonly environmentId: EnvironmentId;
+  readonly initialFocus: CaptainProfileFocus | undefined;
   readonly onClose: () => void;
 }) {
   const details = useCaptains(environmentId, captain.id);
@@ -505,9 +511,17 @@ function CaptainMemorySection({
         <CaptainDocuments
           details={{ captain, documents: details.data.documents }}
           environmentId={environmentId}
+          initialEditing={initialFocus === "memories" ? undefined : initialFocus}
         />
       </section>
-      <section className="grid gap-2">
+      <section
+        className="grid gap-2"
+        ref={
+          initialFocus === "memories"
+            ? (node) => node?.scrollIntoView({ block: "start" })
+            : undefined
+        }
+      >
         <h3 className="text-label">
           <T>Memories</T>
         </h3>
