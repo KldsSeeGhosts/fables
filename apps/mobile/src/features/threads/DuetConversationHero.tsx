@@ -66,7 +66,13 @@ export function DuetConversationHero({
         onPress={onPress}
         className="max-w-[80%] items-center px-3"
       >
-        <DuetProfilePortrait captain={captain} state={status.state} size={CREATURE_SIZE} />
+        <DuetProfilePortrait
+          key={captain.id}
+          captain={captain}
+          state={status.state}
+          size={CREATURE_SIZE}
+          animateOnEnter={captain.archivedAt === null}
+        />
         <AppText className="mt-0.5 text-center font-t3-semibold text-base" numberOfLines={1}>
           {captain.name}
         </AppText>
