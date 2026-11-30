@@ -15,6 +15,7 @@ import {
   type OrchestrationV2Run,
   type OrchestratorMcpThreadReadInput,
   type FleetProjectCapabilityRequirement,
+  type ExecutionEnvironmentDescriptor,
   type ExecutionEnvironmentPlatform,
   ProjectId,
   ProviderDriverKind,
@@ -1091,7 +1092,7 @@ const layerSoloGit = GitVcsDriver.layer.pipe(
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
 
-const serveSoloBox = Effect.gen(function* () {
+const serveSoloBoxOn = Effect.fnUntraced(function* (descriptor: ExecutionEnvironmentDescriptor) {
   const git = yield* GitVcsDriver.GitVcsDriver;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -1140,7 +1141,9 @@ const serveSoloBox = Effect.gen(function* () {
         Effect.map((listed) => Option.fromNullishOr(listed.find((entry) => entry.id === id))),
       ),
   });
-  const database = SqlitePersistence.layerMemory;
+  const database = Layer.succeedContext(
+    yield* Layer.build(Layer.fresh(SqlitePersistence.layerMemory)),
+  );
   const receipts = CommandReceiptStore.layer.pipe(Layer.provide(database));
   const adapters = ProviderAdapterRegistry.layerFromAdapters([
     { ...adapter, instanceId: model.instanceId, driver: boxClaude.driver },
@@ -1216,7 +1219,7 @@ const serveSoloBox = Effect.gen(function* () {
     Layer.merge(ThreadLaunch.layer, DuetSoloJournal.layer).pipe(Layer.provideMerge(layerServices)),
   );
   const peer = yield* servePeer(
-    box,
+    descriptor,
     Layer.merge(
       McpHttpServer.layerDuetSoloRegistration,
       McpHttpServer.layerOrchestratorToolkit,
@@ -1252,7 +1255,8 @@ const serveSoloBox = Effect.gen(function* () {
         .execute({ operation: "linked-solo-head", cwd, args: ["rev-parse", "HEAD"] })
         .pipe(Effect.map((result) => result.stdout.trim())),
   };
-}).pipe(Effect.provide(layerSoloGit));
+}, Effect.provide(layerSoloGit));
+const serveSoloBox = serveSoloBoxOn(box);
 
 const awaitSoloWorktree = (destination: Effect.Success<typeof serveSoloBox>, threadId: ThreadId) =>
   destination.threads.streamStoredEventsFrom({ threadId }).pipe(
@@ -1406,6 +1410,101 @@ it.live(
         });
       }),
     ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.live("restarts a linked Solo on another host as a new attempt of the same assignment", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { source } = yield* makeSoloLaptop();
+      const first = yield* serveSoloBox;
+      const secondHost = descriptorOf("environment-box-two", "Box two");
+      const secondServer = yield* Layer.build(Layer.fresh(NodeHttpServer.layerTest));
+      const second = yield* serveSoloBoxOn(secondHost).pipe(Effect.provideContext(secondServer));
+      yield* linkTo(source.links, first.peer, "auto");
+      yield* linkTo(source.links, second.peer, "auto");
+      const initial = yield* scopedSolo(source);
+      expect(initial.isError, JSON.stringify(initial.content)).toBe(false);
+      const sameHost = yield* scopedSolo(source, {
+        clientRequestId: "same-host",
+        restartFromClientRequestId: "linked-solo",
+      });
+      expect(soloFailure(sameHost)).toMatchObject({ code: "invalid_request" });
+
+      const restart = {
+        clientRequestId: "portable-restart",
+        restartFromClientRequestId: "linked-solo",
+        task: "Continue from the saved commit. The checkout tests passed on the first host.",
+        target: {
+          environmentId: secondHost.environmentId,
+          projectId: duetProject,
+          providerInstanceId: boxClaude.instanceId,
+          model: "claude-sonnet-4-6",
+        },
+      };
+      const accepted = yield* scopedSolo(source, restart);
+      expect(accepted.isError, JSON.stringify(accepted.content)).toBe(false);
+      expect((yield* scopedSolo(source, restart)).structuredContent).toMatchObject(
+        accepted.structuredContent as object,
+      );
+      const sourceAssignments = yield* makeCaptainAssignments.pipe(
+        Effect.provideService(SqlClient.SqlClient, source.sql),
+      );
+      const { assignments } = yield* sourceAssignments.page(laptop.environmentId, {});
+      expect(assignments).toHaveLength(1);
+      const [assignment] = assignments;
+      expect(assignment?.attempts).toHaveLength(2);
+      const [original, restarted] = assignment!.attempts!;
+      const previous = {
+        environmentId: box.environmentId,
+        threadId: original!.threadId,
+        runId: original!.runId,
+      };
+      expect(assignment?.assignmentId).toBe(original?.threadId);
+      expect(assignment?.threadId).toBe(restarted?.threadId);
+      expect(original).toMatchObject({ previous: null, ...previous });
+      expect(restarted).toMatchObject({ previous, environmentId: secondHost.environmentId });
+      expect(restarted?.threadId).not.toBe(original?.threadId);
+      expect(restarted?.runId).not.toBe(original?.runId);
+      const restartedThread = yield* awaitSoloWorktree(second, restarted!.threadId!);
+      const originalThread = yield* awaitSoloWorktree(first, original!.threadId!);
+      expect(restartedThread.thread.worktreePath).not.toBe(originalThread.thread.worktreePath);
+      expect(yield* Ref.get(second.launchCount)).toBe(1);
+
+      const workerAssignments = yield* makeCaptainAssignments.pipe(
+        Effect.provideService(SqlClient.SqlClient, second.sql),
+      );
+      expect(
+        (yield* workerAssignments.page(secondHost.environmentId, {})).assignments[0],
+      ).toMatchObject({
+        assignmentId: assignment?.assignmentId,
+        attempts: [{ previous, threadId: restarted?.threadId, runId: restarted?.runId }],
+      });
+      const tasks = (yield* source.threads.getThreadRecords(duetThread, ["subagents"])).subagents;
+      for (const [worker, projection] of [
+        [first, originalThread],
+        [second, restartedThread],
+      ] as const) {
+        const run = projection.runs[0]!;
+        const now = yield* DateTime.now;
+        yield* worker.sink.write({
+          events: [
+            {
+              id: EventId.make(`event:restart-test-finished:${run.id}`),
+              type: "run.updated",
+              threadId: projection.thread.id,
+              runId: run.id,
+              occurredAt: now,
+              payload: { ...run, status: "completed", completedAt: now },
+            },
+          ],
+        });
+        const task = tasks.find(
+          (candidate) => candidate.remoteChild?.threadId === projection.thread.id,
+        )!;
+        yield* taskResult(source, task.id, duetThread);
+      }
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
 it.live("confirms a lost scoped Solo launch reply with a read-only receipt", () =>

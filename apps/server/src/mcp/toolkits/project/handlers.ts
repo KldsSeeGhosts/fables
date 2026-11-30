@@ -704,17 +704,18 @@ const launchThread = (requiresChorus: boolean) =>
 const launchDuetSolo = Effect.fn("ProjectMcp.launchDuetSolo")(function* (
   input: typeof DuetSoloToolkit.tools.duet_solo_launch.parametersSchema.Type & {
     readonly receiptId?: string;
+    readonly lineage?: (typeof DuetSoloToolkit.tools.duet_solo_restart.parametersSchema.Type)["lineage"];
   },
   modes: McpToolAccess.StartedModes,
 ) {
   const journal = yield* DuetSoloJournal.DuetSoloJournal;
   const context = yield* readCaller();
-  const { clientRequestId, receiptId, ...launchArgs } = input;
+  const { clientRequestId, receiptId, lineage, ...argsToLaunch } = input;
   return yield* journal.receive(
     context.scope,
     clientRequestId,
     receiptId,
-    launchArgs,
+    lineage === undefined ? argsToLaunch : { ...argsToLaunch, lineage },
     (commandId, sender, accepted) =>
       Effect.gen(function* () {
         const previous = yield* context.threads
@@ -749,7 +750,17 @@ const launchDuetSolo = Effect.fn("ProjectMcp.launchDuetSolo")(function* (
           isolation = "worktree",
           repositories,
           ...args
-        } = launchArgs;
+        } = argsToLaunch;
+        if (
+          lineage !== undefined &&
+          (isolation !== "worktree" ||
+            lineage.previous.environmentId === context.scope.environmentId)
+        ) {
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message: "A linked Solo restart requires a fresh worktree on a different host.",
+          });
+        }
         if (repositories !== undefined && isolation !== "worktree") {
           return yield* new OrchestratorMcpFailure({
             code: "invalid_request",
@@ -832,6 +843,11 @@ export const layerDuetSolo = McpToolAccess.toLayer(DuetSoloToolkit, {
   ),
   duet_solo_launch_durable: McpToolAccess.startsThreads(
     (input: typeof DuetSoloToolkit.tools.duet_solo_launch_durable.parametersSchema.Type) => input,
+    launchDuetSolo,
+    "stamped",
+  ),
+  duet_solo_restart: McpToolAccess.startsThreads(
+    (input: typeof DuetSoloToolkit.tools.duet_solo_restart.parametersSchema.Type) => input,
     launchDuetSolo,
     "stamped",
   ),

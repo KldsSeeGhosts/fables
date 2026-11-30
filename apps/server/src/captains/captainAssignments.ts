@@ -12,6 +12,7 @@ import {
   type EnvironmentId,
   type LinkedAssignmentResult,
   type ProjectId,
+  type ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -23,6 +24,23 @@ import { captainUnavailable } from "./CaptainStore.ts";
 const decodeAssignment = Schema.decodeUnknownEffect(CaptainAssignmentSummary);
 const decodeExecution = Schema.decodeUnknownEffect(CaptainAssignmentExecution);
 const decodeRecord = Schema.decodeUnknownEffect(CaptainAssignmentResultRecord);
+const decodeAttemptRows = Schema.decodeEffect(
+  Schema.fromJsonString(
+    Schema.Array(
+      Schema.Struct({
+        id: Schema.String,
+        environmentId: Schema.String,
+        threadId: Schema.NullOr(Schema.String),
+        runId: Schema.NullOr(Schema.String),
+        previous: Schema.NullOr(Schema.Unknown),
+        delivery: Schema.String,
+        status: Schema.NullOr(Schema.String),
+        blocked: Schema.Number,
+        linkedResult: Schema.NullOr(Schema.Unknown),
+      }),
+    ),
+  ),
+);
 const decodeJson = Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown));
 const resultSchema = Schema.fromJsonString(CaptainAssignmentResultRecord.fields.result);
 const integrationSchema = Schema.fromJsonString(CaptainAssignmentResultRecord.fields.integration);
@@ -184,6 +202,8 @@ export const makeCaptainAssignments = Effect.gen(function* () {
       const rows = yield* sql<{
         readonly open: 0 | 1;
         readonly linkedResultJson: string | null;
+        readonly assignmentId: ThreadId | null;
+        readonly attemptsJson: string;
         readonly id: string;
         readonly updatedAt: string;
         readonly kind: string;
@@ -200,7 +220,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
         SELECT captain.id, earlier.value FROM captains captain, json_each(captain.earlier_thread_ids) earlier
       ), assignments (
         id, captain_id, source_thread_id, environment_id, thread_id, run_id, title, kind, status,
-        available, updated_at, owner_environment_id, receipt_key, destination_projection, linked_result_json
+        available, updated_at, owner_environment_id, receipt_key, destination_projection, linked_result_json, solo_lineage_json, solo_ordinal
       ) AS (
         SELECT CASE WHEN solo.command_id IS NOT NULL THEN 'solo:' || solo.command_id
           ELSE 'task:' || task.subagent_id END,
@@ -224,7 +244,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
             OR json_extract(task.payload_json, '$.remoteChild.stoppedThere') = 1 THEN 1
             ELSE task.status <> 'failed' AND task.updated_at >= ${freshSince} END, task.updated_at,
           COALESCE(json_extract(solo.intent_json, '$.sender.environmentId'), ${environmentId}),
-          CASE WHEN solo.command_id IS NOT NULL THEN 'solo:' || json_extract(solo.receipt_json, '$.threadId') END, 0, json_extract(task.payload_json, '$.remoteChild.assignmentResult')
+          CASE WHEN solo.command_id IS NOT NULL THEN 'solo:' || json_extract(solo.receipt_json, '$.threadId') END, 0, json_extract(task.payload_json, '$.remoteChild.assignmentResult'), json_extract(solo.intent_json, '$.lineage'), solo.rowid
         FROM conversations conversation
         JOIN orchestration_v2_projection_subagents task ON task.thread_id = conversation.thread_id
         LEFT JOIN duet_solo_launch_intents solo
@@ -242,7 +262,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           CASE WHEN solo.status = 'refused' THEN 'failed' ELSE json_extract(solo.receipt_json, '$.status') END,
           solo.status = 'refused' OR solo.receipt_json IS NOT NULL, solo.checked_at,
           json_extract(solo.intent_json, '$.sender.environmentId'),
-          'solo:' || COALESCE(json_extract(solo.receipt_json, '$.threadId'), solo.command_id), 0, NULL
+          'solo:' || COALESCE(json_extract(solo.receipt_json, '$.threadId'), solo.command_id), 0, NULL, json_extract(solo.intent_json, '$.lineage'), solo.rowid
         FROM duet_solo_launch_intents solo
         WHERE solo.status <> 'recorded' AND NOT EXISTS (
           SELECT 1 FROM orchestration_v2_projection_subagents task
@@ -264,7 +284,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           scratch.refused = 1 OR (scratch.status_available = 1 AND scratch.confirmed_at >= ${freshSince}),
           COALESCE(scratch.confirmed_at, scratch.first_attempt_at, captain.created_at),
           scratch.source_environment_id,
-          'scratch:' || COALESCE(json_extract(scratch.receipt_json, '$.launch.threadId'), scratch.expected_thread_id), 0, NULL
+          'scratch:' || COALESCE(json_extract(scratch.receipt_json, '$.launch.threadId'), scratch.expected_thread_id), 0, NULL, NULL, NULL
         FROM captain_scratch_launches scratch
         JOIN captains captain ON captain.id = scratch.source_captain_id
         UNION ALL
@@ -276,13 +296,13 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           route.failure_state IS NOT NULL OR route.attempts = 0 OR (
             route.status_unavailable = 0 AND route.message_id IS NOT NULL
           ), COALESCE(route.settled_at, route.last_confirmed_at, route.sent_at),
-          route.source_environment_id, 'route:' || COALESCE(route.message_id, route.expected_message_id), 0, NULL
+          route.source_environment_id, 'route:' || COALESCE(route.message_id, route.expected_message_id), 0, NULL, NULL, NULL
         FROM chorus_delivery_intents route
         UNION ALL
         SELECT 'local-route:' || route.message_id, route.source_captain_id, route.source_thread_id,
           route.environment_id, route.thread_id, COALESCE(prompt.run_id, route.run_id),
           COALESCE(duet.name, route.duet_id), 'destination_accepted', NULL, 1, route.sent_at,
-          ${environmentId}, NULL, 0, NULL
+          ${environmentId}, NULL, 0, NULL, NULL, NULL
         FROM chorus_routes route
         LEFT JOIN orchestration_v2_projection_messages prompt ON prompt.message_id = route.message_id
         LEFT JOIN captains duet ON duet.id = route.duet_id
@@ -290,14 +310,14 @@ export const makeCaptainAssignments = Effect.gen(function* () {
         SELECT 'legacy-route:' || route.environment_id || ':' || route.message_id, route.source_captain_id, NULL,
           route.environment_id, route.thread_id, route.run_id, route.duet_name, 'destination_accepted',
           route.status, route.terminal = 1 OR route.checked_at >= ${freshSince}, route.sent_at,
-          ${environmentId}, 'route:' || route.message_id, 0, NULL
+          ${environmentId}, 'route:' || route.message_id, 0, NULL, NULL, NULL
         FROM chorus_remote_routes route
         UNION ALL
         SELECT 'incoming-route:' || route.message_id,
           substr(route.source_thread_id, 9, length(rtrim(route.source_thread_id, '0123456789')) - 9),
           route.source_thread_id, ${environmentId}, route.thread_id,
           COALESCE(route.settled_run_id, route.run_id), duet.name, 'destination_accepted', NULL, 1, run.requested_at,
-          route.source_environment_id, 'route:' || route.message_id, 1, NULL
+          route.source_environment_id, 'route:' || route.message_id, 1, NULL, NULL, NULL
         FROM chorus_incoming_routes route
         JOIN orchestration_v2_projection_runs run ON run.run_id = COALESCE(route.settled_run_id, route.run_id)
         JOIN conversations conversation ON conversation.thread_id = route.thread_id
@@ -308,7 +328,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           substr(solo.source_thread_id, 9, length(rtrim(solo.source_thread_id, '0123456789')) - 9),
           solo.source_thread_id, ${environmentId}, execution.thread_id,
           json_extract(solo.launch_json, '$.runId'), execution.title, 'destination_accepted',
-          NULL, 1, execution.created_at, solo.source_environment_id, 'solo:' || execution.thread_id, 1, NULL
+          NULL, 1, execution.created_at, solo.source_environment_id, 'solo:' || execution.thread_id, 1, NULL, solo.lineage_json, solo.rowid
         FROM duet_solo_launch_receipts solo
         JOIN orchestration_v2_projection_threads execution ON execution.thread_id = json_extract(solo.launch_json, '$.threadId')
         WHERE solo.source_thread_id GLOB 'captain:*:[0-9]*'
@@ -318,7 +338,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           scratch.source_thread_id, ${environmentId}, json_extract(scratch.launch_json, '$.threadId'),
           json_extract(scratch.launch_json, '$.runId'), scratch.title, 'destination_accepted',
           NULL, 1, scratch.accepted_at, scratch.source_environment_id,
-          'scratch:' || json_extract(scratch.launch_json, '$.threadId'), 1, NULL
+          'scratch:' || json_extract(scratch.launch_json, '$.threadId'), 1, NULL, NULL, NULL
         FROM captain_scratch_launch_receipts scratch
         WHERE scratch.source_thread_id GLOB 'captain:*:[0-9]*'
       ), facts AS (
@@ -330,6 +350,11 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           CASE WHEN run.status = 'queued' AND json_extract(run.payload_json, '$.queueHeld') = 1
             THEN 'blocked' ELSE COALESCE(run.status, assignments.status) END AS status, available,
           linked_result_json AS linkedResultJson,
+          CASE WHEN solo_ordinal IS NOT NULL
+            THEN COALESCE(json_extract(solo_lineage_json, '$.assignmentId'), substr(receipt_key, 6))
+          END AS assignmentId,
+          json_extract(solo_lineage_json, '$.previous') AS previousAttempt,
+          solo_ordinal AS attemptOrdinal,
           max(assignments.updated_at, COALESCE(run.completed_at, ''), COALESCE(record.updated_at, '')) AS updatedAt,
           CASE WHEN json_extract(record.integration_json, '$.outcome') = 'conflicted' THEN 'integration_conflicted'
             WHEN json_extract(record.integration_json, '$.outcome') = 'failed' THEN 'integration_failed'
@@ -356,9 +381,22 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           (settlement = 'none' AND kind <> 'rejected' AND
             COALESCE(status, '') NOT IN ('completed', 'failed', 'cancelled', 'interrupted', 'rolled_back', 'deleted'))
         ) AS open FROM facts
+      ), grouped AS (
+        SELECT *,
+          row_number() OVER (assignment ORDER BY attemptOrdinal DESC) AS attemptRank,
+          json_group_array(json_object(
+            'id', id, 'environmentId', environmentId, 'threadId', threadId, 'runId', runId,
+            'delivery', kind, 'status', status, 'blocked', requestId IS NOT NULL AND requestBlocking = 1,
+            'previous', json(previousAttempt), 'linkedResult', json(linkedResultJson)
+          )) OVER (assignment ORDER BY attemptOrdinal ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)
+            AS attemptsJson
+        FROM ranked
+        WINDOW assignment AS (
+          PARTITION BY ownerEnvironmentId, captainId, destinationProjection, COALESCE(assignmentId, id)
+        )
       )
-      SELECT * FROM ranked
-      WHERE ${
+      SELECT * FROM grouped
+      WHERE attemptRank = 1 AND (${
         cursor === undefined
           ? sql`1 = 1`
           : sql`
@@ -366,14 +404,26 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           OR (open = ${cursor.open ? 1 : 0} AND
             (updatedAt < ${cursor.updatedAt} OR (updatedAt = ${cursor.updatedAt} AND id > ${cursor.id})))
       `
-      }
+      })
       ORDER BY open DESC, updatedAt DESC, id LIMIT ${pageSize + 1}
     `;
       const assignments = yield* Effect.forEach(
         rows.slice(0, pageSize),
-        Effect.fnUntraced(function* (row) {
+        Effect.fnUntraced(function* ({ assignmentId, attemptsJson, ...row }) {
           return yield* decodeAssignment({
             ...row,
+            ...(assignmentId === null
+              ? {}
+              : {
+                  assignmentId,
+                  attempts: (yield* decodeAttemptRows(attemptsJson)).map(
+                    ({ status, blocked, linkedResult, ...attempt }) => ({
+                      ...attempt,
+                      execution: blocked === 1 ? "blocked" : executionState(status),
+                      ...(linkedResult === null ? {} : { linkedResult }),
+                    }),
+                  ),
+                }),
             ...(row.linkedResultJson === null
               ? {}
               : { linkedResult: yield* decodeJson(row.linkedResultJson) }),

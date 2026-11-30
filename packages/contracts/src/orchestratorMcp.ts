@@ -209,6 +209,12 @@ export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
     description: "Mode 'wait' only. At most 45 s. A timeout does not cancel the child.",
   }),
   clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
+  restartFromClientRequestId: Schema.optional(
+    OrchestratorMcpClientRequestId.annotate({
+      description:
+        "Scoped Duet only. Prior linked Solo key. Use a new clientRequestId, a different host, and put the portable context in task. Starts a fresh session.",
+    }),
+  ),
   runtimeMode: Schema.optional(
     OrchestratorMcpRuntimeMode.annotate({
       description:

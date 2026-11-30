@@ -15,7 +15,9 @@ import {
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
 import {
+  AssignmentAttemptLocation,
   AssignmentCommit,
+  AssignmentRestartLineage,
   AssignmentResult,
   AssignmentReview,
   AssignmentReviewer,
@@ -426,6 +428,20 @@ export const CaptainAssignmentExecution = Schema.Struct({
 });
 export type CaptainAssignmentExecution = typeof CaptainAssignmentExecution.Type;
 
+const CaptainAssignmentDelivery = Schema.Literals([
+  "source_queued",
+  "destination_accepted",
+  "rejected",
+]);
+const CaptainAssignmentAttempt = Schema.Struct({
+  ...AssignmentAttemptLocation.fields,
+  id: Schema.String,
+  previous: Schema.NullOr(AssignmentRestartLineage.fields.previous),
+  delivery: CaptainAssignmentDelivery,
+  execution: AssignmentExecutionState,
+  linkedResult: Schema.optionalKey(LinkedAssignmentResult),
+});
+
 export const CaptainAssignmentSummary = Schema.Struct({
   id: Schema.String,
   captainId: CaptainId,
@@ -437,7 +453,9 @@ export const CaptainAssignmentSummary = Schema.Struct({
   threadId: Schema.NullOr(ThreadId),
   runId: Schema.NullOr(RunId),
   title: Schema.String,
-  delivery: Schema.Literals(["source_queued", "destination_accepted", "rejected"]),
+  delivery: CaptainAssignmentDelivery,
+  assignmentId: Schema.optionalKey(ThreadId),
+  attempts: Schema.optionalKey(Schema.Array(CaptainAssignmentAttempt)),
   execution: AssignmentExecutionState,
   settlement: AssignmentSettlement,
   linkedResult: Schema.optionalKey(LinkedAssignmentResult),

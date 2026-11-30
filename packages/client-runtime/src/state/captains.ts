@@ -53,22 +53,41 @@ export function indexCaptainAssignments(
 ) {
   type AssignmentCard = CaptainAssignmentSummary & { readonly cardKey: string };
   type Observation = { readonly item: CaptainAssignmentSummary; readonly connected: boolean };
-  const observations = new Map<string, { source?: Observation; destination?: Observation }>();
+  const observations = new Map<string, { source?: Observation; destinations: Observation[] }>();
   for (const { environmentId, page, connected } of pages) {
     for (const item of page.assignments) {
+      const soloId =
+        item.assignmentId ??
+        (item.receiptKey?.startsWith("solo:") === true ? item.receiptKey.slice(5) : undefined);
       const key =
-        item.receiptKey === null
-          ? JSON.stringify([environmentId, item.id])
-          : JSON.stringify([item.environmentId, item.receiptKey]);
-      const known = observations.get(key) ?? {};
-      if (item.destinationProjection) known.destination ??= { item, connected };
+        soloId !== undefined
+          ? JSON.stringify([item.ownerEnvironmentId, item.captainId, soloId])
+          : item.receiptKey === null
+            ? JSON.stringify([environmentId, item.id])
+            : JSON.stringify([item.environmentId, item.receiptKey]);
+      const known = observations.get(key) ?? { destinations: [] };
+      if (item.destinationProjection) known.destinations.push({ item, connected });
       else known.source ??= { item, connected };
       observations.set(key, known);
     }
   }
   const byEnvironment = new Map<EnvironmentId, Map<CaptainId, AssignmentCard[]>>();
   const needsYou = new Map<string, AssignmentCard>();
-  for (const [cardKey, { source, destination }] of observations) {
+  for (const [cardKey, { source, destinations }] of observations) {
+    const destination =
+      source?.item.assignmentId === undefined
+        ? destinations.reduce<Observation | undefined>(
+            (latest, observation) =>
+              latest === undefined || observation.item.updatedAt > latest.item.updatedAt
+                ? observation
+                : latest,
+            undefined,
+          )
+        : destinations.find(
+            ({ item }) =>
+              item.environmentId === source.item.environmentId &&
+              item.threadId === source.item.threadId,
+          );
     const identity = source ?? destination;
     if (identity === undefined) continue;
     const execution = destination?.connected ? destination : identity;

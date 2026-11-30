@@ -5,6 +5,7 @@ import {
   NonNegativeInt,
   ProjectId,
   RunId,
+  ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
 
@@ -21,7 +22,7 @@ const AssignmentEvidence = Schema.Struct({
   // Uncaptured references are display-only. Their locator is never read from disk or fetched.
   content: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(131_072))),
 });
-const AssignmentSource = Schema.Struct({
+export const AssignmentSource = Schema.Struct({
   environmentId: EnvironmentId,
   projectId: Schema.optionalKey(ProjectId),
   repositoryKey: Schema.optionalKey(Schema.NullOr(AssignmentText)),
@@ -29,7 +30,7 @@ const AssignmentSource = Schema.Struct({
   branch: Schema.optionalKey(Schema.NullOr(GitRefName)),
   baseCommit: Schema.optionalKey(Schema.NullOr(AssignmentCommit)),
 });
-const AssignmentVerification = Schema.Struct({
+export const AssignmentVerification = Schema.Struct({
   requirement: AssignmentText,
   outcome: Schema.Literals(["verified", "failed", "unverified"]),
   detail: Schema.optionalKey(AssignmentText),
@@ -80,3 +81,16 @@ export const LinkedAssignmentResult = Schema.Struct({
   reviewer: Schema.NullOr(AssignmentReviewer),
 });
 export type LinkedAssignmentResult = typeof LinkedAssignmentResult.Type;
+
+export const AssignmentAttemptLocation = Schema.Struct({
+  environmentId: EnvironmentId,
+  threadId: Schema.NullOr(ThreadId),
+  runId: Schema.NullOr(RunId),
+});
+export const AssignmentRestartLineage = Schema.Struct({
+  assignmentId: ThreadId,
+  previous: AssignmentAttemptLocation.mapFields((fields) => ({
+    ...fields,
+    threadId: ThreadId,
+  })),
+});

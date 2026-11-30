@@ -4,6 +4,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 export default Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   yield* sql`ALTER TABLE captain_assignment_results ADD COLUMN reviewer_json TEXT`;
+  yield* sql`ALTER TABLE duet_solo_launch_receipts ADD COLUMN lineage_json TEXT`;
   yield* sql`
     CREATE TABLE captain_assignment_integrations (
       run_id TEXT NOT NULL,

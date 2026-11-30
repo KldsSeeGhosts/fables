@@ -2,6 +2,7 @@ import {
   CommandId,
   OrchestratorMcpClientRequestId,
   OrchestratorMcpFailure,
+  AssignmentRestartLineage,
   type EnvironmentId,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2LinkedSender,
@@ -19,7 +20,10 @@ import type { McpInvocationScope } from "../mcp/McpInvocationContext.ts";
 
 export const legacyDuetSoloTool = "duet_solo_launch";
 export const durableDuetSoloTool = "duet_solo_launch_durable";
+export const restartDuetSoloTool = "duet_solo_restart";
 export const duetSoloReceiptTool = "duet_solo_receipt";
+
+export const soloLineageJson = Schema.fromJsonString(AssignmentRestartLineage);
 
 export const DuetSoloReceiptId = Schema.String.check(Schema.isUUID(4));
 export const DuetSoloReceiptInput = Schema.Struct({

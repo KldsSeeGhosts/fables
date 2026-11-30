@@ -3349,6 +3349,15 @@ const make = Effect.gen(function* () {
           "The Duet's primary conversation has already changed.",
         );
       }
+      if (
+        input.restartFromClientRequestId !== undefined &&
+        (!scopedDuet || environmentId === undefined)
+      ) {
+        return yield* failure(
+          "invalid_request",
+          "A linked Solo restart requires a scoped Duet and a different linked environment.",
+        );
+      }
       const currentCaptain = captain?.primaryThreadId === callerThreadId ? captain : undefined;
       if (currentCaptain?.archivedAt != null) {
         return yield* failure("invalid_request", "Restore this Duet before delegating work.");
