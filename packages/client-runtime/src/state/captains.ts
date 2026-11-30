@@ -20,7 +20,7 @@ import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 
 import { scopeThreadRef } from "../environment/scoped.ts";
-import { captainOverviewTaskIsInFlight } from "./captainTasks.ts";
+import { captainOverviewTaskIsInFlight, type CaptainTaskStatus } from "./captainTasks.ts";
 import { parseThreadKey, threadKey } from "./entities.ts";
 import { threadRuntimeIsActive, type EnvironmentThreadShell } from "./models.ts";
 
@@ -100,7 +100,11 @@ export function indexCaptainAssignments(
       );
     }
   }
-  return { byEnvironment, needsYou };
+  return {
+    byEnvironment,
+    needsYou,
+    tracked: new Set(pages.map(({ environmentId }) => environmentId)),
+  };
 }
 
 export const assignmentEvidenceAvailability = (evidence: { readonly content?: string }) =>
@@ -189,6 +193,37 @@ export function captainAssignmentStateLabel(
     case "integrated":
       return resolve(msg("Integrated", { $context: "delegated work state" }));
   }
+}
+
+const OPEN_TASK_STATUSES: ReadonlySet<CaptainTaskStatus> = new Set([
+  "needs-input",
+  "working",
+  "scheduled",
+  "unknown",
+]);
+
+/**
+ * One Captain's assignments for the overview: open work, and its latest finished results newest
+ * first. Null when its server does not track assignments, so the caller keeps the shell view.
+ */
+export function captainOverviewAssignments(
+  index: CaptainAssignmentIndex | null,
+  environmentId: EnvironmentId,
+  captainId: CaptainId,
+  finishedLimit: number,
+) {
+  if (index === null || !index.tracked.has(environmentId)) return null;
+  const inFlight: CaptainAssignmentCard[] = [];
+  const finished: CaptainAssignmentCard[] = [];
+  const cards = index.byEnvironment.get(environmentId)?.get(captainId) ?? [];
+  for (const card of [...cards].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) {
+    if (OPEN_TASK_STATUSES.has(captainAssignmentTaskStatus(captainAssignmentState(card)))) {
+      inFlight.push(card);
+    } else if (finished.length < finishedLimit) {
+      finished.push(card);
+    }
+  }
+  return { inFlight, finished };
 }
 
 /** Requests on another machine's assignment, which no local shell rolls up. */

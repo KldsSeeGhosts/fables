@@ -24,6 +24,7 @@ import {
   captainAssignmentAttention,
   captainAssignmentState,
   captainAssignmentStateLabel,
+  captainOverviewAssignments,
   captainAssignmentTaskStatus,
   indexCaptainAssignments,
   isStaleAssignmentRevision,
@@ -106,6 +107,56 @@ it("keeps delivery and settlement distinct even when the execution host is offli
   expect(isStaleAssignmentRevision({ _tag: "CaptainError", code: "not_found" })).toBe(false);
   expect(assignmentEvidenceAvailability({})).toBe("unavailable");
   expect(assignmentEvidenceAvailability({ content: "patch\n" })).toBe("captured");
+});
+
+it("splits the overview by assignment state and falls back for servers without the summary", () => {
+  const home = EnvironmentId.make("owner");
+  const legacy = EnvironmentId.make("legacy");
+  const duet = CaptainId.make("duet");
+  const base = {
+    id: "task:integrated",
+    captainId: duet,
+    ownerEnvironmentId: home,
+    sourceThreadId: ThreadId.make("captain:duet:1"),
+    receiptKey: null,
+    destinationProjection: false,
+    environmentId: home,
+    threadId: ThreadId.make("integrated"),
+    runId: RunId.make("run"),
+    title: "Integrated",
+    delivery: "destination_accepted",
+    execution: "completed",
+    settlement: "integrated",
+    statusAvailable: true,
+    pendingRequest: null,
+    updatedAt: "2026-10-01T09:00:00.000Z",
+  } satisfies CaptainAssignmentSummary;
+  const remote = {
+    ...base,
+    id: "route:remote",
+    receiptKey: "route:remote",
+    environmentId: EnvironmentId.make("worker"),
+    threadId: ThreadId.make("remote"),
+    title: "Remote",
+    execution: "running",
+    settlement: "none",
+    updatedAt: "2026-10-01T08:00:00.000Z",
+  } satisfies CaptainAssignmentSummary;
+  const index = selectCaptainAssignments([
+    {
+      environmentId: home,
+      page: { assignments: [base, remote], nextCursor: null },
+      connected: true,
+    },
+    { environmentId: legacy, page: null, connected: true },
+  ]);
+  const overview = captainOverviewAssignments(index, home, duet, 3);
+  expect(overview?.inFlight.map(({ title }) => title)).toEqual(["Remote"]);
+  expect(overview?.finished.map(({ title }) => title)).toEqual(["Integrated"]);
+  expect(captainAssignmentTaskStatus(captainAssignmentState(overview!.finished[0]!))).toBe("done");
+  expect(captainOverviewAssignments(index, home, duet, 0)?.finished).toEqual([]);
+  expect(captainOverviewAssignments(index, legacy, duet, 3)).toBeNull();
+  expect(captainOverviewAssignments(null, home, duet, 3)).toBeNull();
 });
 
 it("joins the worker's exact request to the original receipt once across pages and environments", () => {

@@ -2,6 +2,7 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   withCaptainAssignmentInboxItems,
   captainInboxItems,
+  captainOverviewAssignments,
   captainThreadActivity,
   type CaptainInboxItem,
 } from "@t3tools/client-runtime/state/captains";
@@ -9,7 +10,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import type { Captain, EnvironmentId, FleetChorusHome, ScopedThreadRef } from "@t3tools/contracts";
 import { T, useGT, useLocale } from "gt-react";
 import { GitForkIcon, MessageCircleQuestionIcon, PlusIcon, ShieldAlertIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useTimeOfDayGreeting } from "../chat/ChatHero";
@@ -19,6 +20,7 @@ import { ApprovalBoundaryCard } from "./ApprovalBoundaryCard";
 import { CaptainAvatar } from "./CaptainAvatar";
 import { useCaptainAssignments, type CaptainChannelEnvironment } from "./captainsDirectory";
 import {
+  OverviewAssignmentRows,
   OverviewFinishedTaskRows,
   OverviewLocalTaskRows,
   OverviewRemoteActiveTaskRows,
@@ -243,6 +245,12 @@ export function CaptainsInbox({
                 label,
                 captain,
                 ...captainThreadActivity(environmentId, captain, shells),
+                overview: captainOverviewAssignments(
+                  assignments,
+                  environmentId,
+                  captain.id,
+                  FINISHED_PER_CAPTAIN,
+                ),
               },
             ]
           : [],
@@ -256,7 +264,6 @@ export function CaptainsInbox({
         b.captain.updatedAt.localeCompare(a.captain.updatedAt),
     );
   const duets = active.filter(({ captain }) => captain.kind === "duet");
-  const detailed = active.slice(0, DETAILED_CAPTAINS);
   const open = (environmentId: EnvironmentId) => (threadId: ScopedThreadRef["threadId"]) =>
     onOpenThread(scopeThreadRef(environmentId, threadId));
 
@@ -337,38 +344,62 @@ export function CaptainsInbox({
 
       <DuetSection title=<T>In flight</T>>
         <OverviewTaskList empty=<T>No delegated work is running.</T>>
-          {active.map(({ environmentId, captain, children }) => (
-            <OverviewLocalTaskRows
-              key={`${environmentId}:${captain.id}`}
-              threads={[...children].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))}
-              captainName={captain.name}
-              nowMs={nowMs}
-              onOpen={open(environmentId)}
-            />
-          ))}
-          {detailed.map(({ environmentId, captain }) => (
-            <OverviewRemoteActiveTaskRows
-              key={`${environmentId}:${captain.id}`}
-              parent={scopeThreadRef(environmentId, captain.primaryThreadId)}
-              captainName={captain.name}
-              nowMs={nowMs}
-            />
-          ))}
+          {active.map(({ environmentId, captain, children, overview }, index) => {
+            const parent = scopeThreadRef(environmentId, captain.primaryThreadId);
+            return overview !== null ? (
+              <OverviewAssignmentRows
+                key={`${environmentId}:${captain.id}`}
+                parent={parent}
+                assignments={overview.inFlight}
+                captainName={captain.name}
+                nowMs={nowMs}
+                onOpen={open(environmentId)}
+              />
+            ) : (
+              <Fragment key={`${environmentId}:${captain.id}`}>
+                <OverviewLocalTaskRows
+                  threads={[...children].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))}
+                  captainName={captain.name}
+                  nowMs={nowMs}
+                  onOpen={open(environmentId)}
+                />
+                {index < DETAILED_CAPTAINS ? (
+                  <OverviewRemoteActiveTaskRows
+                    parent={parent}
+                    captainName={captain.name}
+                    nowMs={nowMs}
+                  />
+                ) : null}
+              </Fragment>
+            );
+          })}
         </OverviewTaskList>
       </DuetSection>
 
       <DuetSection title=<T>Recently finished</T>>
         <OverviewTaskList empty=<T>No delegated tasks finished recently.</T>>
-          {detailed.map(({ environmentId, captain }) => (
-            <OverviewFinishedTaskRows
-              key={`${environmentId}:${captain.id}`}
-              parent={scopeThreadRef(environmentId, captain.primaryThreadId)}
-              captainName={captain.name}
-              nowMs={nowMs}
-              limit={FINISHED_PER_CAPTAIN}
-              onOpen={open(environmentId)}
-            />
-          ))}
+          {active.map(({ environmentId, captain, overview }, index) => {
+            const parent = scopeThreadRef(environmentId, captain.primaryThreadId);
+            return overview !== null ? (
+              <OverviewAssignmentRows
+                key={`${environmentId}:${captain.id}`}
+                parent={parent}
+                assignments={overview.finished}
+                captainName={captain.name}
+                nowMs={nowMs}
+                onOpen={open(environmentId)}
+              />
+            ) : index < DETAILED_CAPTAINS ? (
+              <OverviewFinishedTaskRows
+                key={`${environmentId}:${captain.id}`}
+                parent={parent}
+                captainName={captain.name}
+                nowMs={nowMs}
+                limit={FINISHED_PER_CAPTAIN}
+                onOpen={open(environmentId)}
+              />
+            ) : null;
+          })}
         </OverviewTaskList>
       </DuetSection>
 

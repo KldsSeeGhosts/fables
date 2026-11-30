@@ -1,4 +1,10 @@
-import { captainRecentlyFinishedTasks } from "@t3tools/client-runtime/state/captains";
+import {
+  captainAssignmentState,
+  captainAssignmentStateLabel,
+  captainAssignmentTaskStatus,
+  captainRecentlyFinishedTasks,
+  type CaptainAssignmentCard,
+} from "@t3tools/client-runtime/state/captains";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   isOrchestrationV2WorkActive,
@@ -33,6 +39,7 @@ function OverviewTaskRow({
   captainName,
   elapsed,
   detail,
+  stateLabel,
   disabled = false,
   onOpen,
 }: {
@@ -41,10 +48,13 @@ function OverviewTaskRow({
   readonly captainName: string;
   readonly elapsed: string;
   readonly detail?: string | null;
+  /** A durable assignment state, which says more than the task status. */
+  readonly stateLabel?: string;
   readonly disabled?: boolean;
   readonly onOpen: () => void;
 }) {
-  const statusLabel = useCaptainTaskStatusLabel(status);
+  const taskStatusLabel = useCaptainTaskStatusLabel(status);
+  const statusLabel = stateLabel ?? taskStatusLabel;
   return (
     <li>
       <ContentButton
@@ -260,6 +270,73 @@ export function OverviewFinishedTaskRows({
       />
     ),
   );
+}
+
+function OverviewAssignmentRow({
+  parent,
+  assignment,
+  captainName,
+  nowMs,
+  onOpen,
+}: {
+  readonly parent: ScopedThreadRef;
+  readonly assignment: CaptainAssignmentCard;
+  readonly captainName: string;
+  readonly nowMs: number;
+  readonly onOpen: (threadId: ThreadId) => void;
+}) {
+  const messages = useMessages();
+  const { threadId, title } = assignment;
+  const local = assignment.environmentId === parent.environmentId;
+  const opener = useLinkedThreadOpener(
+    parent,
+    local || threadId === null
+      ? undefined
+      : { environmentId: assignment.environmentId, threadId, label: title },
+    title,
+  );
+  const state = captainAssignmentState(assignment);
+  return (
+    <OverviewTaskRow
+      status={captainAssignmentTaskStatus(state)}
+      stateLabel={captainAssignmentStateLabel(state, messages)}
+      title={title}
+      captainName={captainName}
+      elapsed={elapsedAt(Date.parse(assignment.updatedAt) || nowMs, nowMs, messages)}
+      disabled={threadId === null || (!local && opener === null)}
+      onOpen={() => {
+        if (threadId === null) return;
+        if (local) onOpen(threadId);
+        else opener?.open("primary");
+      }}
+    />
+  );
+}
+
+/** One Captain's assignment rows, opened directly on its host or through a linked read. */
+export function OverviewAssignmentRows({
+  parent,
+  assignments,
+  captainName,
+  nowMs,
+  onOpen,
+}: {
+  readonly parent: ScopedThreadRef;
+  readonly assignments: ReadonlyArray<CaptainAssignmentCard>;
+  readonly captainName: string;
+  readonly nowMs: number;
+  readonly onOpen: (threadId: ThreadId) => void;
+}) {
+  return assignments.map((assignment) => (
+    <OverviewAssignmentRow
+      key={assignment.cardKey}
+      parent={parent}
+      assignment={assignment}
+      captainName={captainName}
+      nowMs={nowMs}
+      onOpen={onOpen}
+    />
+  ));
 }
 
 /** A list whose quiet empty line appears only when none of its row components render. */

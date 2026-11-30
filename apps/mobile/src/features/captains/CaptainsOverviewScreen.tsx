@@ -186,7 +186,7 @@ export function CaptainsOverviewScreen() {
     shells,
   );
   const inbox = withCaptainAssignmentInboxItems(shellInbox, assignments);
-  const { inFlight, finished } = useCaptainOverviewTasks(active, visible);
+  const { inFlight, finished } = useCaptainOverviewTasks(active, assignments, visible);
   const settled = environments.every((environment) => environment.status === "ready");
   const now = new Date(nowMs);
   const hour = now.getHours();
