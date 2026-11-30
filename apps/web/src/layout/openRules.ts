@@ -1,7 +1,7 @@
 /** Surface toggles reuse saved placement and hide tabs without ending resources; ordinary opens
  * create tabs. */
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import { isCaptainThreadId, type ScopedThreadRef } from "@t3tools/contracts";
 
 import {
   closeThreadSurface,
@@ -203,6 +203,26 @@ export function toggleThreadTerminalPane(threadRef: ScopedThreadRef, open: () =>
   }
   useLayoutStore.getState().focusTab(tab.tab.id);
   useLayoutStore.getState().showHint({ kind: "terminal", threadRef });
+}
+
+/** Adds a shell to the Duet conversation's bottom terminal, if its chat has a pane. */
+export function openDuetTerminalBelow(threadRef: ScopedThreadRef, terminalId: string): boolean {
+  const store = useLayoutStore.getState();
+  if (!store.singleViewPanes || !isCaptainThreadId(threadRef.threadId)) return false;
+  const chat = findThreadChat(store.layout, threadRef);
+  if (!chat) return false;
+  const existing = findLayoutSurfaceTabs(store.layout, threadRef).find(
+    ({ tab }) =>
+      tab.content.kind === "surface" && tab.content.surfaceId === THREAD_TERMINAL_SURFACE_ID,
+  );
+  useTerminalUiStateStore
+    .getState()
+    .ensureTerminal(threadRef, terminalId, { open: true, active: true });
+  if (existing) {
+    if (atDestination(existing, chat, true)) store.focusTab(existing.tab.id);
+    else gatherAt([existing], chat, layoutSurfaceDestination(chat, true));
+  }
+  return true;
 }
 
 /**

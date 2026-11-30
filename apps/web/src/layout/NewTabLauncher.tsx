@@ -1,5 +1,5 @@
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { ProjectId, ScopedThreadRef } from "@t3tools/contracts";
+import { isCaptainThreadId, type ProjectId, type ScopedThreadRef } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { T, useGT } from "gt-react";
 import { CompassIcon, SquareDashedIcon, XIcon } from "lucide-react";
@@ -59,7 +59,7 @@ import {
   threadlessSurfacesProjectRef,
 } from "../threadlessSurfaces";
 import { followLayoutCompanions, toggleThreadTerminalPane } from "./openRules";
-import { requestLayoutSurfacePlacement } from "./surfaceSync";
+import { findThreadChat, requestLayoutSurfacePlacement } from "./surfaceSync";
 import { LayoutLearningTips } from "./LayoutOnboarding";
 import { beginLayoutTabDrag } from "./layoutDrag";
 import { useLayoutPane } from "./layoutPaneContext";
@@ -213,6 +213,16 @@ function NewTabLauncherBody({
   // empty workspace, as its first column.
   const openSurface = (kind: LauncherSurfaceKind, browserProfileId?: string) => {
     if (contextThreadRef === null || !openers?.available[kind]) return;
+    const store = useLayoutStore.getState();
+    if (
+      kind === "terminal" &&
+      store.singleViewPanes &&
+      isCaptainThreadId(contextThreadRef.threadId) &&
+      findThreadChat(store.layout, contextThreadRef)
+    ) {
+      if (openers.open("terminal") && tabId !== null) store.closeTab(tabId);
+      return;
+    }
     requestLayoutSurfacePlacement(
       contextThreadRef,
       tabId !== null && paneId !== null

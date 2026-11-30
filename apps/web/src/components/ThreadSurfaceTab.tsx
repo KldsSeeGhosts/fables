@@ -50,8 +50,9 @@ import {
   useThreadChatBridgeStore,
   waitForThreadChatSendReady,
 } from "../layout/threadSurfaceBridge";
-import { showThreadChatBeside } from "../layout/openRules";
-import { requestLayoutSurfacePlacement } from "../layout/surfaceSync";
+import { openDuetTerminalBelow, showThreadChatBeside } from "../layout/openRules";
+import { findThreadChat, requestLayoutSurfacePlacement } from "../layout/surfaceSync";
+import { useLayoutStore } from "../layout/layoutStore";
 import { shortcutLabelForCommand } from "../keybindings";
 import { readLocalApi } from "../localApi";
 import { randomUUID } from "../lib/utils";
@@ -352,14 +353,16 @@ export function useThreadSurfaceOpeners(threadRef: ScopedThreadRef) {
         });
         return;
       case "terminal": {
-        if (!readEnvironmentScope(threadRef.environmentId, AuthTerminalOperateScope)) return;
+        if (!readEnvironmentScope(threadRef.environmentId, AuthTerminalOperateScope)) return false;
         const terminalId = allocateTerminalId();
         const input = terminalOpenInput(threadRef, terminalId, context);
-        if (input === null) return;
-        store.openTerminal(threadRef, terminalId);
+        if (input === null) return false;
+        if (!openDuetTerminalBelow(threadRef, terminalId)) {
+          store.openTerminal(threadRef, terminalId);
+        }
         focusTerminal(threadRef, terminalId);
         void openTerminal({ environmentId: threadRef.environmentId, input });
-        return;
+        return true;
       }
     }
   };
@@ -368,7 +371,9 @@ export function useThreadSurfaceOpeners(threadRef: ScopedThreadRef) {
     const terminalId = allocateTerminalId();
     const input = terminalOpenInput(threadRef, terminalId, context);
     if (input === null) return;
-    useRightPanelStore.getState().openTerminal(threadRef, terminalId);
+    if (!openDuetTerminalBelow(threadRef, terminalId)) {
+      useRightPanelStore.getState().openTerminal(threadRef, terminalId);
+    }
     focusTerminal(threadRef, terminalId);
     void openTerminal({ environmentId: threadRef.environmentId, input }).then((result) => {
       if (result._tag !== "Success") return;
@@ -556,7 +561,17 @@ function ThreadSurfacePane({
   const openSurfaceInMainView = useOpenSurfaceInMainView(threadRef);
   const { projectRef } = context;
   const add = (kind: LauncherSurfaceKind, browserProfileId?: string) => {
-    if (paneId !== null && openers.available[kind]) {
+    const { layout, singleViewPanes } = useLayoutStore.getState();
+    if (
+      paneId !== null &&
+      openers.available[kind] &&
+      !(
+        kind === "terminal" &&
+        singleViewPanes &&
+        isCaptainThreadId(threadRef.threadId) &&
+        findThreadChat(layout, threadRef)
+      )
+    ) {
       requestLayoutSurfacePlacement(threadRef, { kind: "pane", paneId });
     }
     openers.open(kind, browserProfileId);

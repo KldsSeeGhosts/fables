@@ -1,7 +1,7 @@
 /** Surface stores own resources; this sync owns their tabs. Hiding tabs keeps resources alive, while
  * closing a surface releases it through closeThreadSurface. */
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import { isCaptainThreadId, type ScopedThreadRef } from "@t3tools/contracts";
 import { useEffect } from "react";
 
 import { useComposerDraftStore } from "../composerDraftStore";
@@ -85,6 +85,15 @@ export function layoutSurfaceDestination(
   chat: LayoutTabLocation,
   terminal: boolean,
 ): LayoutTabDestination {
+  if (
+    terminal &&
+    useLayoutStore.getState().singleViewPanes &&
+    chat.tab.content.kind === "chat" &&
+    chat.tab.content.target.kind === "server" &&
+    isCaptainThreadId(chat.tab.content.target.threadRef.threadId)
+  ) {
+    return { kind: "split", paneId: chat.pane.id, side: "down" };
+  }
   const behavior = getLayoutBehavior();
   const placement = terminal ? behavior.terminalPlacement : behavior.sidePanePlacement;
   if (placement === "new-tab" && !useLayoutStore.getState().singleViewPanes) {
@@ -209,6 +218,11 @@ export function hideThreadTerminalPane(threadRef: ScopedThreadRef): void {
     isTerminalTab(location.tab),
   );
   if (!chat || !terminal) return;
+  if (store.singleViewPanes) {
+    useTerminalUiStateStore.getState().setTerminalOpen(threadRef, false);
+    store.focusTab(chat.tab.id);
+    return;
+  }
   rememberShare(threadRef, "terminal");
   layoutUpdate(() => {
     if (terminal.pane.id !== chat.pane.id) {
@@ -258,9 +272,14 @@ function placeSurfaceTabs(
   let placement: LayoutTabPlacement | null = null;
   let sizeAs: LayoutCompanionKind | null = null;
   let replaceTabId: string | null = null;
-  if (store.singleViewPanes && chat && surfaceIdOf(tabs[0]!) === "captain-brief") {
-    placement = { kind: "split", paneId: chat.pane.id, side: "right" };
-    sizeAs = "panel";
+  const duetCompanion =
+    store.singleViewPanes &&
+    chat &&
+    ((options.terminal && isCaptainThreadId(threadRef.threadId)) ||
+      surfaceIdOf(tabs[0]!) === "captain-brief");
+  if (duetCompanion) {
+    placement = { kind: "split", paneId: chat.pane.id, side: options.terminal ? "down" : "right" };
+    sizeAs = options.terminal ? "terminal" : "panel";
   } else if (
     pending?.kind === "pane" &&
     pending.replaceTabId !== undefined &&

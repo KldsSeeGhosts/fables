@@ -9,7 +9,12 @@ import { useLayoutPane, useLayoutPaneOwnsThreadRef } from "../../layout/layoutPa
 import { registerLayoutOpenBesideAction, type LayoutBesideKind } from "../../layout/layoutActions";
 import { requestLayoutSurfacePlacement } from "../../layout/surfaceSync";
 import { getLayoutBehavior } from "../../layout/layoutBehavior";
-import { toggleThreadSidePane, toggleThreadSurfaceTab } from "../../layout/openRules";
+import {
+  openDuetTerminalBelow,
+  toggleThreadSidePane,
+  toggleThreadSurfaceTab,
+} from "../../layout/openRules";
+import { useLayoutStore } from "../../layout/layoutStore";
 import type { useChatTerminalActions } from "./useChatTerminalActions";
 import { isPreviewSupportedInRuntime } from "../../previewStateStore";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
@@ -351,7 +356,14 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     if (activeThreadRef === null) return;
     const targetPaneId = paneId === undefined ? layoutPane.paneId : paneId;
     // The palette opens the surface as a tab of its pane.
-    if (targetPaneId !== null) {
+    if (
+      targetPaneId !== null &&
+      !(
+        kind === "terminal" &&
+        useLayoutStore.getState().singleViewPanes &&
+        isCaptainThreadId(activeThreadRef.threadId)
+      )
+    ) {
       requestLayoutSurfacePlacement(activeThreadRef, { kind: "pane", paneId: targetPaneId });
     }
     if (kind === "diff") addDiffSurface();
@@ -361,9 +373,11 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     else if (kind === "pull-requests") addPullRequestsSurface();
     else if (kind === "device") addDeviceSurface();
     else
-      startTerminal((threadRef, terminalId) =>
-        useRightPanelStore.getState().openTerminal(threadRef, terminalId),
-      );
+      startTerminal((threadRef, terminalId) => {
+        if (!openDuetTerminalBelow(threadRef, terminalId)) {
+          useRightPanelStore.getState().openTerminal(threadRef, terminalId);
+        }
+      });
   };
   const openBesideStable = useStableCallback(openBeside);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Expose only the focused pane actions to the imperative layout launcher and palette.
