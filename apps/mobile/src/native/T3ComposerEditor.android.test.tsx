@@ -97,7 +97,7 @@ vi.mock("expo-paste-input", () => ({
     return children;
   },
 }));
-vi.mock(import("../features/settings/appearance/AppearancePreferencesProvider"), async () => {
+vi.mock("../features/settings/appearance/AppearancePreferencesProvider", async () => {
   const { DEFAULT_MOBILE_FONT_ID, MOBILE_FONT_FAMILIES } = await import("../lib/fontFamilies");
   return {
     useAppearancePreferences: () => ({
