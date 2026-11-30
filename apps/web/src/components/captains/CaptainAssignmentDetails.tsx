@@ -163,21 +163,23 @@ function ReviewControls({
       </div>
       {integrating ? (
         <form
-          className="flex items-center gap-1.5"
+          className="flex min-w-0 items-center gap-1.5"
           onSubmit={(event) => {
             event.preventDefault();
             void integrate();
           }}
         >
-          <Input
-            size="sm"
-            value={commit}
-            autoFocus
-            spellCheck={false}
-            aria-label={gt("Integration commit")}
-            placeholder={gt("Full commit hash that landed")}
-            onChange={(event) => setCommit(event.target.value)}
-          />
+          <div className="min-w-0 flex-1">
+            <Input
+              size="sm"
+              value={commit}
+              autoFocus
+              spellCheck={false}
+              aria-label={gt("Integration commit")}
+              placeholder={gt("Full commit hash that landed")}
+              onChange={(event) => setCommit(event.target.value)}
+            />
+          </div>
           <Button size="xs" type="submit" disabled={busy || !isAssignmentCommit(trimmed)}>
             <T>Save</T>
           </Button>

@@ -36,10 +36,11 @@ export function captainAssignmentState(
   if (assignment.settlement !== "none") return assignment.settlement;
   if (assignment.delivery === "rejected" || assignment.execution === "failed") return "failed";
   if (assignment.execution === "cancelled") return "cancelled";
-  if (!assignment.statusAvailable) return "unknown";
+  // Nothing has reached its machine yet, so there is no remote status to be stale.
   if (assignment.delivery === "source_queued" && assignment.execution !== "blocked") {
     return "source_queued";
   }
+  if (!assignment.statusAvailable) return "unknown";
   if (assignment.execution === "queued") return "destination_accepted";
   return assignment.execution;
 }

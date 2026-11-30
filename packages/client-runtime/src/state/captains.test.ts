@@ -57,6 +57,14 @@ it("keeps delivery and settlement distinct even when the execution host is offli
     captainAssignmentState({ ...accepted, delivery: "source_queued", execution: "queued" }),
   ).toBe("source_queued");
   expect(
+    captainAssignmentState({
+      ...accepted,
+      delivery: "source_queued",
+      execution: "unknown",
+      statusAvailable: false,
+    }),
+  ).toBe("source_queued");
+  expect(
     captainAssignmentState({ ...accepted, execution: "running", statusAvailable: false }),
   ).toBe("unknown");
   expect(captainAssignmentState({ ...accepted, execution: "blocked" })).toBe("blocked");
