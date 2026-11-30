@@ -72,7 +72,7 @@ export const DUET_TOKENS = {
     workingText: "#e8957a",
     needsInputText: "#e3b866",
     failed: "#e0695e",
-    link: "#6aa2e8",
+    link: "#8db8ee",
     pillForeground: "#a3a3a3",
     pillFill: "#252525",
     panel: "#262626",

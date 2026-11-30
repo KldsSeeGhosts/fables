@@ -1,7 +1,7 @@
 import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, useGT, useMessages } from "gt-react";
-import { ComposerTaskStatus, DuetComposerTaskStatus } from "./chat/ComposerTaskStatus";
+import { ComposerTaskStatus } from "./chat/ComposerTaskStatus";
 import { isReturnedSurfaceFocus, workspaceAreaProps } from "../lib/workspaceFocus";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import {
@@ -95,7 +95,6 @@ import {
   type ScopedThreadRef,
   type ThreadId,
   isCaptainThreadId,
-  isOrchestrationV2WorkActive,
   ProviderInteractionMode,
   resolveIdleCompaction,
   RuntimeMode,
@@ -2648,9 +2647,14 @@ export default function ChatView(props: ChatViewProps) {
   const publishComposerOverlayHeight = (height: number) => {
     const nextHeight = Math.ceil(height);
     if (nextHeight <= 0) return;
-    if (composerTimelineInsetRef.current !== nextHeight) {
-      composerTimelineInsetRef.current = nextHeight;
-      setComposerTimelineInset(nextHeight);
+    const fadeHeight =
+      duetComposerDesktop && !heroLayout && composerOverlayElement
+        ? Number.parseFloat(getComputedStyle(composerOverlayElement, "::before").height)
+        : 0;
+    const timelineInset = Math.max(nextHeight, Math.ceil(fadeHeight) || 0);
+    if (composerTimelineInsetRef.current !== timelineInset) {
+      composerTimelineInsetRef.current = timelineInset;
+      setComposerTimelineInset(timelineInset);
     }
     // Reserve the expanded composer height for the terminal drawer and empty placeholder.
     // Keep it while the mobile strip collapses, but allow growth from approvals or tasks.
@@ -3754,10 +3758,6 @@ export default function ChatView(props: ChatViewProps) {
   ]);
 
   const shownThreadSyncPhase = activeEnvironmentUnavailable ? null : delayedThreadSyncPhase;
-  const duetActiveSolos = duetComposerDesktop
-    ? (serverProjection?.subagents ?? []).filter((task) => isOrchestrationV2WorkActive(task.status))
-        .length
-    : 0;
   const soloRequests =
     duetComposer && routeThreadDetailRef !== null ? (
       <SoloRequestStrip
@@ -3775,12 +3775,8 @@ export default function ChatView(props: ChatViewProps) {
     })
       ? composerTasks
       : null;
-  const showDuetTaskStatus = duetComposerDesktop && (isWorking || duetActiveSolos > 0);
   const hasThreadNow =
-    attentionNow !== null ||
-    (!showDuetTaskStatus && workNow !== null) ||
-    goalNow !== null ||
-    shownThreadSyncPhase !== null;
+    attentionNow !== null || workNow !== null || goalNow !== null || shownThreadSyncPhase !== null;
   const queuedRunCount = serverProjection ? getUserQueuedThreadRuns(serverProjection).length : 0;
   // The queue control is mounted for every server thread but joins the footer only while it shows
   // something, by its own rule: an optimistic message stops counting once the server has it.
@@ -4245,25 +4241,17 @@ export default function ChatView(props: ChatViewProps) {
                           <ThreadNow
                             key={routeThreadKey}
                             attention={attentionNow}
-                            work={showDuetTaskStatus ? null : workNow}
+                            work={workNow}
                             syncPhase={shownThreadSyncPhase}
                             goal={goalNow}
                           />
                         </div>
                       ) : null}
                       {hasQueuedTurns ? queuedRunsControl : null}
-                      {!showDuetTaskStatus && visibleComposerTasks ? (
+                      {visibleComposerTasks ? (
                         <ComposerTaskStatus
                           key={visibleComposerTasks.planId}
                           steps={visibleComposerTasks.steps}
-                        />
-                      ) : null}
-                      {showDuetTaskStatus && routeThreadDetailRef ? (
-                        <DuetComposerTaskStatus
-                          threadRef={routeThreadDetailRef}
-                          activeSolos={duetActiveSolos}
-                          steps={visibleComposerTasks?.steps}
-                          onStop={canInterruptRunningThread ? onInterruptStable : undefined}
                         />
                       ) : null}
                       <ComposerSurface.Host

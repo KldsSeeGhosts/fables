@@ -215,6 +215,15 @@ export function themeColorContrastRatio(first: string, second: string): number {
   return firstChannels && secondChannels ? contrastRatio(firstChannels, secondChannels) : 1;
 }
 
+export function accentBubbleColors(accent: string) {
+  const lightInk =
+    themeColorContrastRatio(accent, "#ffffff") >= themeColorContrastRatio(accent, "#141413");
+  return {
+    foreground: lightInk ? "#ffffff" : "#141413",
+    chipBackground: flattenThemeColor(withAlpha(lightInk ? "#000000" : "#ffffff", 0.16), accent),
+  };
+}
+
 export function themeColorWithContrast(
   accent: string,
   surface: string | ReadonlyArray<string>,

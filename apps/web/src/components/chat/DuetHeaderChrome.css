@@ -131,29 +131,46 @@
 /* Not a positioned box: the hero centres on the full-width header, which spans the chat canvas,
    so the lane offset lines it up with the conversation. */
 [data-captain-header-root] {
-  container-name: duet-header;
   container-type: inline-size;
 }
 
-/* The hero floats over the chat lane rather than reacting to clicks. */
-/* Centred in a 52px row; a shorter row (Windows and Linux title bars) keeps 4px above the
-   orb and lets it hang below the header instead of past the window's top edge. */
+[data-chat-column]:has(> [data-chat-header] > [data-captain-header-root]) {
+  container: captain-chat / inline-size;
+}
+
+[data-captain-header-root],
+[data-chat-header]:has(> [data-captain-header-root]) + * {
+  --captain-hero-top: max(8px, calc((var(--workspace-topbar-height) - 2.75rem) / 2));
+  --captain-hero-gap: 0.5rem;
+  --captain-hero-status-height: 1.75rem;
+}
+
+@container captain-chat (width < 40rem) {
+  [data-captain-header-root],
+  [data-chat-header]:has(> [data-captain-header-root]) + * {
+    --captain-hero-top: calc(var(--workspace-topbar-height) + 0.25rem);
+  }
+}
+
+/* The chat normally scrolls under its header. Leave the whole hero clear while scrolling. */
+[data-chat-header]:has(> [data-captain-header-root]) + * [data-assistant-citation-viewport] {
+  --timeline-top-inset: 0px;
+  --captain-hero-clearance: calc(
+    var(--captain-hero-top) + 2.75rem + 2 * var(--captain-hero-gap) +
+      var(--captain-hero-status-height) - var(--workspace-topbar-height)
+  );
+  margin-block-start: var(--captain-hero-clearance);
+  block-size: calc(100% - var(--captain-hero-clearance));
+}
+
 [data-captain-header-hero] {
   position: absolute;
-  inset-block: 0;
+  inset-block-start: var(--captain-hero-top);
   z-index: 20;
-  display: none;
-  align-items: flex-start;
-  padding-top: max(4px, calc((var(--workspace-topbar-height, 52px) - 2.75rem) / 2));
+  display: flex;
   left: calc(50% + var(--chat-header-lane-center-offset, 0px));
   pointer-events: none;
   transform: translateX(-50%);
-}
-
-@container duet-header (width >= 40rem) {
-  [data-captain-header-hero] {
-    display: flex;
-  }
 }
 
 @keyframes captain-hero-live-in {

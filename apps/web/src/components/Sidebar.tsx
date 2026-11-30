@@ -3653,6 +3653,43 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const newThreadLabel = newThreadShortcutLabel
     ? gt("New thread ({shortcut})", { shortcut: newThreadShortcutLabel })
     : gt("New thread");
+  const threadEmptyState =
+    shellsBootstrapped &&
+    !isSearchingThreads &&
+    !hasProjectFolders &&
+    visibleDraftSessionCount === 0 &&
+    pinnedThreads.length + activeThreads.length + workingThreads.length + snoozedThreads.length ===
+      0 &&
+    (settledCount === 0 || scopedProjectGroups.length > 0) ? (
+      <div className={cn("flex flex-col items-start gap-1 p-2", "text-meta")}>
+        <span className="text-muted-foreground">
+          {projects.length === 0
+            ? gt("No projects yet")
+            : scopedProjectGroups.length > 0
+              ? settledCount > 0
+                ? scopedProjectGroups.length > 1
+                  ? gt("No active threads in these projects")
+                  : gt("No active threads in {project}", {
+                      project: scopedProjectGroups[0]!.displayName,
+                    })
+                : scopedProjectGroups.length > 1
+                  ? gt("No threads in these projects yet")
+                  : gt("No threads in {project} yet", {
+                      project: scopedProjectGroups[0]!.displayName,
+                    })
+              : gt("No threads yet")}
+        </span>
+        {projects.length === 0 ? (
+          <span className="text-dim-foreground">
+            <T>Add one to see its threads here.</T>
+          </span>
+        ) : scopedProjectGroups.length > 0 ? (
+          <Button variant="secondary" size="xs" onClick={() => setProjectScopeKeys([])}>
+            <T>Show all projects</T>
+          </Button>
+        ) : null}
+      </div>
+    ) : null;
   return (
     <SidebarFolderDrop>
       <SidebarChromeHeader
@@ -3791,46 +3828,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               </p>
             )
           ) : null}
-          {/* A scope can hide every active thread; say so even when its project still has settled ones. */}
-          {shellsBootstrapped &&
-          !isSearchingThreads &&
-          !hasProjectFolders &&
-          visibleDraftSessionCount === 0 &&
-          pinnedThreads.length +
-            activeThreads.length +
-            workingThreads.length +
-            snoozedThreads.length ===
-            0 &&
-          (settledCount === 0 || scopedProjectGroups.length > 0) ? (
-            <div className={cn("flex flex-col items-start gap-1 p-2", "text-meta")}>
-              <span className="text-muted-foreground">
-                {projects.length === 0
-                  ? gt("No projects yet")
-                  : scopedProjectGroups.length > 0
-                    ? settledCount > 0
-                      ? scopedProjectGroups.length > 1
-                        ? gt("No active threads in these projects")
-                        : gt("No active threads in {project}", {
-                            project: scopedProjectGroups[0]!.displayName,
-                          })
-                      : scopedProjectGroups.length > 1
-                        ? gt("No threads in these projects yet")
-                        : gt("No threads in {project} yet", {
-                            project: scopedProjectGroups[0]!.displayName,
-                          })
-                    : gt("No threads yet")}
-              </span>
-              {projects.length === 0 ? (
-                <span className="text-dim-foreground">
-                  <T>Add one to see its threads here.</T>
-                </span>
-              ) : scopedProjectGroups.length > 0 ? (
-                <Button variant="secondary" size="xs" onClick={() => setProjectScopeKeys([])}>
-                  <T>Show all projects</T>
-                </Button>
-              ) : null}
-            </div>
-          ) : null}
+          {isDuet ? null : threadEmptyState}
           {!isSearchingThreads ? (
             <TooltipProvider
               key="sidebar-thread-tooltips-150"
@@ -4028,7 +4026,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               <li
                                 key="threads-label"
                                 data-testid="sidebar-threads-label"
-                                className="group/threads-label mt-1 flex h-7 list-none items-center justify-between ps-2 pe-1"
+                                className="group/threads-label mt-auto flex min-h-9 list-none items-center justify-between pt-2 ps-2 pe-1"
                               >
                                 <span className="text-meta text-sidebar-muted-foreground">
                                   {gt("Threads", { $context: "sidebar section" })}
@@ -4055,6 +4053,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                   </SidebarHeaderIconButton>
                                 </span>
                               </li>,
+                              ...(threadEmptyState === null
+                                ? []
+                                : [
+                                    <li key="threads-empty" className="list-none">
+                                      {threadEmptyState}
+                                    </li>,
+                                  ]),
                             ]
                           : []),
                         <SidebarDraftBlock
@@ -4182,7 +4187,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               <SidebarSectionHeader
                                 key="working-shelf-header"
                                 marker="working-header"
-                                className="mt-auto"
+                                className={cn(!isDuet && "mt-auto")}
                                 label={gt("Working", { $context: "sidebar section" })}
                                 count={workingThreads.length}
                                 toggle={shelfToggle(
@@ -4199,7 +4204,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               <SidebarSectionHeader
                                 key="snoozed-shelf-header"
                                 marker="snoozed-header"
-                                className={cn(workingThreads.length === 0 && "mt-auto")}
+                                className={cn(!isDuet && workingThreads.length === 0 && "mt-auto")}
                                 label={gt("Snoozed", { $context: "sidebar section" })}
                                 count={snoozedThreads.length}
                                 toggle={shelfToggle(
@@ -4216,12 +4221,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               <SidebarSectionHeader
                                 key="settled-shelf-header"
                                 marker="settled-header"
-                                // The first shelf docks above the footer when
-                                // the list is shorter than the sidebar. An
-                                // empty shelf only shows while a drag can drop
-                                // into it.
                                 className={cn(
-                                  workingThreads.length + snoozedThreads.length === 0 && "mt-auto",
+                                  !isDuet &&
+                                    workingThreads.length + snoozedThreads.length === 0 &&
+                                    "mt-auto",
                                   settledCount === 0 && from === null && "invisible",
                                 )}
                                 label={gt("Settled", { $context: "sidebar section" })}

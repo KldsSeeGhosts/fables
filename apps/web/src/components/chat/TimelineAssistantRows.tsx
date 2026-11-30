@@ -331,7 +331,7 @@ function AssistantMessageMeta({
       ) : null}
       {!message.streaming && (
         <SharedTooltipTrigger
-          render={<p className="text-dim-foreground font-medium text-xs tabular-nums" />}
+          render={<p className="font-medium text-xs text-(--chat-muted-foreground) tabular-nums" />}
           label={formatChatTimestampTooltip(message.updatedAt, ctx.timestampFormat, m)}
         >
           {formatDayAwareTimestamp(message.updatedAt, ctx.timestampFormat, undefined, undefined, m)}
@@ -450,22 +450,19 @@ export function HtmlRenderTimelineRow({
   const { onAppFullscreenChange } = ctx;
   const onFullscreenChange = (fullscreen: boolean) => onAppFullscreenChange(row.id, fullscreen);
 
-  if (ctx.renderHtmlRender) {
-    return (
-      <div className="html-preview-lane min-w-0 rounded-xl border border-transparent px-1 duet:border-(--duet-hairline)">
-        {ctx.renderHtmlRender(row)}
-      </div>
-    );
-  }
   return (
-    <div className="min-w-0 rounded-xl border border-transparent px-1 duet:border-(--duet-hairline)">
-      <HtmlRenderFrame
-        key={row.htmlRender.attachmentId}
-        environmentId={ctx.activeThreadEnvironmentId}
-        htmlRender={row.htmlRender}
-        threadRef={ctx.threadRef ?? undefined}
-        onFullscreenChange={onFullscreenChange}
-      />
+    <div className="html-preview-lane min-w-0 rounded-xl border border-transparent px-1 duet:border-(--duet-hairline)">
+      {ctx.renderHtmlRender ? (
+        ctx.renderHtmlRender(row)
+      ) : (
+        <HtmlRenderFrame
+          key={row.htmlRender.attachmentId}
+          environmentId={ctx.activeThreadEnvironmentId}
+          htmlRender={row.htmlRender}
+          threadRef={ctx.threadRef ?? undefined}
+          onFullscreenChange={onFullscreenChange}
+        />
+      )}
     </div>
   );
 }

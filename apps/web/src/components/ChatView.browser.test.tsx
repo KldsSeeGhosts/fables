@@ -86,6 +86,7 @@ import {
   installFakeEnvironment,
   isThreadSubscribed,
   rejectPendingCommand,
+  runningSoloDelegation,
   threadWithHistory,
   threadWithQuestion,
   type FakeDriver,
@@ -1727,7 +1728,7 @@ it("follows a live Duet rollover in a tab and opens a past conversation explicit
   );
 });
 
-it("uses Fables chat widths for existing Duet and Chorus conversations", async () => {
+it("fits live HTML to Duet and Chorus panes without widening their messages", async () => {
   await using _viewport = await appViewport(2000, 900);
   useLayoutStore.getState().reset();
   using _layout = { [Symbol.dispose]: () => useLayoutStore.getState().reset() };
@@ -1754,9 +1755,38 @@ it("uses Fables chat widths for existing Duet and Chorus conversations", async (
         archivedAt: null,
       }) satisfies Captain,
   );
-  using _environment = installFakeEnvironment([duet, chorus, solo, regular], {
-    supportsCaptains: true,
-  });
+  using _environment = installFakeEnvironment(
+    [duet, chorus, solo, regular].map((thread) => {
+      const [prompt, reply] = thread.items;
+      if (!prompt || reply?.type !== "assistant_message")
+        throw new Error("Expected a fixture turn.");
+      return {
+        ...thread,
+        runs:
+          thread.id === duet.id || thread.id === chorus.id
+            ? thread.runs.map((run) => ({ ...run, status: "running" as const, completedAt: null }))
+            : thread.runs,
+        items: [
+          prompt,
+          {
+            ...reply,
+            id: TurnItemId.make(`${thread.id}-html`),
+            type: "dynamic_tool",
+            toolName: "mcp__t3-code__html_render",
+            input: {},
+            output: {
+              htmlRender: { attachmentId: `${thread.id}-html`, title: "Wide report", height: 1200 },
+            },
+          },
+          { ...reply, ordinal: reply.ordinal + 1 },
+        ],
+      };
+    }),
+    { supportsCaptains: true },
+  );
+  using _assets = answerRpc(WS_METHODS.assetsCreateUrl, () =>
+    Effect.succeed({ relativeUrl: "/api/assets/fake/report.html", expiresAt: 4_102_444_800_000 }),
+  );
   using _captains = answerRpc(WS_METHODS.captainsSubscribe, () =>
     Stream.concat(Stream.succeed({ captains, documents: [], memories: [] }), Stream.never),
   );
@@ -1799,6 +1829,8 @@ it("uses Fables chat widths for existing Duet and Chorus conversations", async (
     });
     const answer = screen.getByText(`Answer 0 for ${threadId}.`, { exact: true });
     await expect.element(answer).toBeVisible();
+    const frame = screen.getByTitle("Wide report");
+    await expect.element(frame).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Duet profile" }).query()).toBeNull();
     const lane = answer.element().closest<HTMLElement>(".chat-content-lane")!;
     const canvas = lane.closest<HTMLElement>("[data-chat-canvas]")!;
@@ -1828,33 +1860,39 @@ it("uses Fables chat widths for existing Duet and Chorus conversations", async (
         expect(controls.right).toBeCloseTo(bounds.right, 0);
       }
     };
-    return { canvas, availableWidth, assertWidth };
+    const assertRenderWidth = (width: number) => {
+      const bounds = frame.element().getBoundingClientRect();
+      const renderRow = frame.element().closest("[data-timeline-row-kind]")!;
+      const scroller = renderRow.closest(".messages-timeline-scroll")!;
+      expect(renderRow.parentElement).toHaveStyle({ overflowX: "visible" });
+      expect(bounds.width).toBeCloseTo(width - 10, 0);
+      expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth);
+    };
+    return { answer, canvas, frame, availableWidth, assertWidth, assertRenderWidth };
   };
 
   root.dataset.chatWidth = "comfortable";
   root.dataset.htmlPreviewWidth = "chat";
   const duetLayout = await openConversation(duet.id, true);
   duetLayout.assertWidth(45 * rem);
-  const previewWidth = () => duetLayout.canvas.style.getPropertyValue("--html-preview-lane-width");
-  expect(previewWidth()).toBe("");
-  // The canvas refreshes its drawn layout when its dimensions change.
-  root.dataset.htmlPreviewWidth = "wide";
-  await page.viewport(2000, 901);
-  await vi.waitFor(() => expect(previewWidth()).toBe(`${72 * rem}px`));
-  duetLayout.assertWidth(45 * rem);
-  root.dataset.htmlPreviewWidth = "full";
-  await page.viewport(2000, 902);
-  await vi.waitFor(() =>
-    expect(parseFloat(previewWidth())).toBeCloseTo(duetLayout.availableWidth(), 0),
-  );
-  duetLayout.assertWidth(45 * rem);
-
-  root.dataset.htmlPreviewWidth = "chat";
+  await vi.waitFor(() => duetLayout.assertRenderWidth(duetLayout.availableWidth()));
+  const scroller = duetLayout.frame.element().closest<HTMLElement>(".messages-timeline-scroll")!;
+  const overlay = duetLayout.canvas.querySelector<HTMLElement>("[data-chat-composer-overlay]")!;
+  scroller.scrollTop = scroller.scrollHeight;
+  await vi.waitFor(() => {
+    const fadeHeight = parseFloat(getComputedStyle(overlay, "::before").height);
+    const fadeTop = overlay.getBoundingClientRect().bottom - fadeHeight;
+    expect(parseFloat(getComputedStyle(scroller).scrollPaddingBottom)).toBeGreaterThanOrEqual(
+      fadeHeight,
+    );
+    expect(duetLayout.frame.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(fadeTop);
+    expect(duetLayout.answer.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(fadeTop);
+  });
   root.dataset.chatWidth = "wide";
   await page.viewport(2000, 900);
   await vi.waitFor(() => {
     duetLayout.assertWidth(72 * rem);
-    expect(previewWidth()).toBe("");
+    duetLayout.assertRenderWidth(duetLayout.availableWidth());
   });
   root.dataset.chatWidth = "full";
   await vi.waitFor(() => {
@@ -1870,7 +1908,173 @@ it("uses Fables chat widths for existing Duet and Chorus conversations", async (
   ] as const) {
     const conversation = await openConversation(thread.id, duetLayout);
     conversation.assertWidth(45 * rem);
+    if (thread.id === chorus.id) {
+      await expect.element(screen.getByRole("button", { name: "Stop generation" })).toBeEnabled();
+      expect(conversation.canvas.querySelector("[data-duet-task-status]")).toBeNull();
+    }
+    await vi.waitFor(() =>
+      conversation.assertRenderWidth(duetLayout ? conversation.availableWidth() : 45 * rem),
+    );
   }
+  const regularLayout = await openConversation(regular.id, false);
+  root.dataset.htmlPreviewWidth = "wide";
+  await vi.waitFor(() => regularLayout.assertRenderWidth(72 * rem));
+  root.dataset.htmlPreviewWidth = "full";
+  await vi.waitFor(() => regularLayout.assertRenderWidth(regularLayout.availableWidth()));
+  regularLayout.assertWidth(45 * rem);
+});
+
+it("opens, swaps and closes Duet Solos beside the chat, or opens one in a full tab", async () => {
+  await using _viewport = await appViewport(1920, 900);
+  useLayoutStore.getState().reset();
+  using _layout = { [Symbol.dispose]: () => useLayoutStore.getState().reset() };
+  const history = threadWithHistory("captain:lineage-panel:0", 1);
+  const duet = {
+    ...history,
+    runs: history.runs.map((run) => ({ ...run, status: "running" as const, completedAt: null })),
+  };
+  const first = {
+    ...threadWithHistory("lineage-panel-first", 1),
+    title: "Review the layout",
+    delegatedSoloOf: duet.id,
+  };
+  const second = {
+    ...threadWithHistory("lineage-panel-second", 1),
+    title: "Check keyboard navigation",
+    delegatedSoloOf: duet.id,
+  };
+  const finished = {
+    ...threadWithHistory("lineage-panel-finished", 1),
+    title: "Verify contrast",
+    delegatedSoloOf: duet.id,
+  };
+  const captain = {
+    id: CaptainId.make("lineage-panel"),
+    primaryThreadId: duet.id,
+    earlierThreadIds: [],
+    name: "Ye",
+    role: "Coordinator",
+    instructions: "",
+    avatar: { preset: "compass", color: "violet" },
+    scopedProjectIds: [],
+    reportPolicy: "context",
+    coordinatorOnly: false,
+    kind: "duet",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    archivedAt: null,
+  } satisfies Captain;
+  using _environment = installFakeEnvironment(
+    [
+      {
+        ...duet,
+        subagents: [runningSoloDelegation(duet, first), runningSoloDelegation(duet, second)],
+      },
+      first,
+      second,
+      finished,
+    ],
+    { supportsCaptains: true, supportsThreadStop: true, acceptCommands: true },
+  );
+  using _captains = answerRpc(WS_METHODS.captainsSubscribe, () =>
+    Stream.concat(
+      Stream.succeed({ captains: [captain], documents: [], memories: [] }),
+      Stream.never,
+    ),
+  );
+  appAtomRegistry.reset();
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  setTheme("ksg-salon");
+  onTestFinished(() => {
+    setTheme("system");
+  });
+  const threadRef = scopeThreadRef(ENVIRONMENT_ID, duet.id);
+  using _surfaces = {
+    [Symbol.dispose]: () => useRightPanelStore.getState().close(threadRef),
+  };
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${duet.id}`] }),
+  );
+  await router.load();
+  await using screen = await render(<AppRoot router={router} />, {
+    container: appContainer(),
+    // AppRoot brings its own router.
+    router: false,
+  });
+  const openPane = screen.getByTestId("side-thread-pane");
+  const profile = screen.getByRole("region", { name: "Duet profile" });
+  const primaryChat = screen.getByRole("button", { name: "Duet menu for Ye" });
+  const editor = screen.getByTestId("composer-editor");
+  await expect.element(editor).toBeVisible();
+  const stop = screen.getByRole("button", { name: "Stop generation" });
+  await expect.element(stop).toBeEnabled();
+  expect(
+    screen.container.querySelector("[data-chat-composer-stack] [data-duet-task-status]"),
+  ).toBeNull();
+  await userEvent.click(editor);
+  await insertText("Follow up on the layout");
+  await expect.element(editor).toHaveTextContent("Follow up on the layout");
+  await expect.element(stop).toBeEnabled();
+  await stop.click();
+  await vi.waitFor(() =>
+    expect(dispatchedCommands()).toContainEqual(
+      expect.objectContaining({ type: "thread.stop", threadId: duet.id }),
+    ),
+  );
+  await screen.getByRole("button", { name: "Toggle right panel" }).click();
+  const firstRow = profile.getByRole("button", { name: /Review the layout, Working/ });
+  await firstRow.click();
+  await expect.element(openPane).toHaveAttribute("data-side-chat-pane", first.id);
+  await expect.element(primaryChat).toBeVisible();
+  await expect.element(profile).toBeVisible();
+  const profilePane = profile.element().closest("[data-layout-pane-id]")!;
+  const sidePane = openPane.element().closest("[data-layout-pane-id]");
+  await vi.waitFor(() => {
+    const gap =
+      openPane.element().getBoundingClientRect().left - profilePane.getBoundingClientRect().right;
+    expect(Math.abs(gap)).toBeLessThanOrEqual(1);
+  });
+
+  const secondRow = profile.getByRole("button", { name: /Check keyboard navigation, Working/ });
+  await secondRow.click();
+  await expect.element(openPane).toHaveAttribute("data-side-chat-pane", second.id);
+  expect(openPane.element().closest("[data-layout-pane-id]")).toBe(sidePane);
+  expect(screen.container.querySelector(`[data-side-chat-pane="${first.id}"]`)).toBeNull();
+
+  await expect
+    .element(profile.getByRole("button", { name: /Verify contrast/ }))
+    .not.toBeInTheDocument();
+  await profile.getByRole("button", { name: /^All tasks/ }).click();
+  await page
+    .getByRole("tablist", { name: "Duet task views" })
+    .getByRole("tab", { name: "All", exact: true })
+    .click();
+  await page.getByRole("button", { name: /^Mar \d+/, expanded: false }).click();
+  const finishedRow = page.getByRole("button", { name: /^Verify contrast.*Ready for you/ });
+  await finishedRow.click();
+  await expect.element(openPane).toHaveAttribute("data-side-chat-pane", finished.id);
+  expect(openPane.element().closest("[data-layout-pane-id]")).toBe(sidePane);
+  expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${duet.id}`);
+  const close = screen.getByRole("button", { name: `Close ${finished.title}`, exact: true });
+  await act(() => (close.element() as HTMLElement).focus());
+  await userEvent.keyboard("{Enter}");
+  await expect.element(openPane).not.toBeInTheDocument();
+  await expect.element(primaryChat).toBeVisible();
+
+  await finishedRow.click({ button: "middle" });
+  await vi.waitFor(() =>
+    expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${finished.id}`),
+  );
+  await expect.element(openPane).not.toBeInTheDocument();
+  expect(
+    findLayoutChatForThread(
+      useLayoutStore.getState().layout,
+      scopeThreadRef(ENVIRONMENT_ID, finished.id),
+    ),
+  ).not.toBeNull();
 });
 
 it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or keyboard", async () => {
@@ -1914,7 +2118,8 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
     updatedAt: "2026-01-01T00:00:00.000Z",
     archivedAt: null,
   } satisfies Captain;
-  using _environment = installFakeEnvironment([primary, regular, solo, sideChat], {
+  const assigned = { ...primary, subagents: [runningSoloDelegation(primary, solo)] };
+  using _environment = installFakeEnvironment([assigned, regular, solo, sideChat], {
     supportsCaptains: true,
     supportsServerBrowser: true,
     acceptCommands: true,
@@ -2156,9 +2361,8 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   await expect.element(profile.getByRole("heading", { name: "Maria" })).toBeVisible();
   await expect.element(profile.getByText(/^Nothing scheduled\. Ask Maria/)).toBeVisible();
   expect(activeSurface()).toBe("captain-brief");
-  const lineageRow = profile.getByRole("button", { name: /Review the layout/ });
+  const lineageRow = profile.getByRole("button", { name: /Review the layout, Working/ });
   await expect.element(lineageRow).toBeVisible();
-  await expect.element(lineageRow.getByText("Done", { exact: true })).toBeVisible();
   await expect.element(profile.getByRole("region", { name: "Side chats" })).not.toBeInTheDocument();
   const chatPane = () => body()!.closest<HTMLElement>("[data-layout-pane-id]")!;
   const profilePane = () => profile.element().closest<HTMLElement>("[data-layout-pane-id]")!;
@@ -2224,7 +2428,7 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
     expect(chatPane().getBoundingClientRect().width).toBeGreaterThanOrEqual(420);
     assertAligned();
     assertTitleAtStart();
-    expect(screen.container.querySelector("[data-captain-header-hero]")).not.toBeVisible();
+    expect(screen.container.querySelector("[data-captain-header-hero]")).toBeVisible();
   });
   const model = toolbar.getByRole("button", { name: /^GPT-5\.[45]$/ });
   for (const control of [machine, workspace, model, effort, access]) {

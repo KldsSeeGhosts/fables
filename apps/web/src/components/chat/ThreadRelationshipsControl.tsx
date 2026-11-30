@@ -138,6 +138,7 @@ import { useNowMinute } from "../../hooks/useNowMinute";
 import { openCaptainTasks } from "../captains/captainBriefTab";
 import { useCaptain } from "../captains/useCaptain";
 import { useCaptainScratchLineage } from "../captains/useCaptainScratchLineage";
+import { useDuetThreadTrigger } from "../captains/useDuetThreadTrigger";
 import { formatRelativeElapsed } from "../../timestampFormat";
 
 import { Menu, MenuItem, MenuItemLabel, MenuPopup, MenuTrigger } from "../ui/menu";
@@ -1944,13 +1945,16 @@ export function DuetProfileLineage(props: {
   onOpenTasks: () => void;
 }) {
   const gt = useGT();
-  const navigate = useNavigate();
   const lineage = useThreadLineage({
     environmentId: props.environmentId,
     threadId: props.threadId,
     presentation: "profile",
     profileCaptain: props.captain,
   });
+  const openPrimary = useDuetThreadTrigger(
+    lineage.ref,
+    props.isCurrent ? null : props.captain.primaryThreadId,
+  );
   const { profileSolos, soloMetaByRowKey } = lineage;
   const visible = captainProfileTasks(
     profileSolos,
@@ -1983,15 +1987,8 @@ export function DuetProfileLineage(props: {
           className="m-1 w-[calc(100%-0.5rem)] rounded-xl bg-(--duet-row-active,var(--duet-card-hover))"
           current={props.isCurrent}
           disabled={props.unavailable}
-          onClick={() => {
-            if (props.isCurrent) return;
-            void navigate({
-              to: "/$environmentId/$threadId",
-              params: buildThreadRouteParams(
-                scopeThreadRef(props.environmentId, props.captain.primaryThreadId),
-              ),
-            });
-          }}
+          onClick={() => {}}
+          {...openPrimary}
         />
         <p className="px-4 pt-1.5 pb-0.5 text-meta text-muted-foreground">
           {profileSolos.length > 0 ? gt("Solos") : gt("No Solos yet")}
@@ -2032,9 +2029,7 @@ export function DuetProfileLineage(props: {
               provider={provider}
               status={status}
               unavailable={props.unavailable}
-              onOpen={() => {
-                if ("threadId" in row) lineage.openThread(row.threadId);
-              }}
+              threadId={"threadId" in row ? row.threadId : null}
             />
           );
         })}
@@ -2059,7 +2054,7 @@ function DuetProfileSolo({
   provider,
   status,
   unavailable,
-  onOpen,
+  threadId,
 }: {
   panelRef: ScopedThreadRef;
   remote: RemoteSubagent | undefined;
@@ -2068,7 +2063,7 @@ function DuetProfileSolo({
   provider: ServerProvider | undefined;
   status: CaptainTaskStatus | undefined;
   unavailable: boolean;
-  onOpen: () => void;
+  threadId: ThreadId | null;
 }) {
   const gt = useGT();
   const machine = useEnvironment(remote?.remoteChild.environmentId ?? null);
@@ -2080,7 +2075,9 @@ function DuetProfileSolo({
       label: machine?.label ?? remote.remoteChild.environmentId,
     },
     title,
+    { offerLinkedPanel: true },
   );
+  const open = useDuetThreadTrigger(panelRef, threadId, remote === undefined ? undefined : linked);
   const variant =
     status === undefined && remote && machine?.connection.phase !== "connected"
       ? "offline"
@@ -2118,7 +2115,7 @@ function DuetProfileSolo({
       }
       detail={<DuetProfileStatusLine status={variant}>{label}</DuetProfileStatusLine>}
       disabled={unavailable || (remote !== undefined && linked === null)}
-      onClick={remote === undefined ? onOpen : () => linked?.open("alternate")}
+      {...open}
     />
   );
 }

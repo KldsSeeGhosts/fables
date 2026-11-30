@@ -102,11 +102,15 @@ function enrichedStyle(
       fontFamily: style.boldFontFamily,
       fontWeight: boldFontWeight,
     },
-    link: { color: style.linkColor, underline: false },
+    link: {
+      color: style.linkColor,
+      underline: style.linkUnderline ?? false,
+      ...(style.linkFontFamily ? { fontFamily: style.linkFontFamily } : {}),
+    },
     code: {
       fontFamily: monospace,
       color: style.inlineCodeColor,
-      backgroundColor: "transparent",
+      backgroundColor: style.accentChipBackground ?? "transparent",
       borderColor: "transparent",
       fontSize: style.fontSize * 0.9,
     },

@@ -2161,7 +2161,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       )}
       style={{
         ...sortableRootProps.style,
-        containIntrinsicSize: `auto ${fixedDuetRow ? (metaLineEmpty ? 56 : 74) : cardHeight}px`,
+        containIntrinsicSize: `auto ${fixedDuetRow ? (metaLineEmpty ? 32 : 48) : cardHeight}px`,
       }}
     >
       <ThreadHoverCardTrigger
@@ -2195,7 +2195,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           className={cn(
             "relative z-10",
             fixedDuetRow
-              ? cn("flex flex-col gap-0.5 px-2 py-2", metaLineEmpty ? "h-[52px]" : "h-[70px]")
+              ? cn("flex flex-col justify-center gap-0.5 px-2", metaLineEmpty ? "h-8" : "h-12")
               : cn(
                   "px-(--sidebar-row-content-inset) py-(--sidebar-content-inset)",
                   titleGrows ? "min-h-(--sidebar-card-height)" : "h-(--sidebar-card-height)",
@@ -2211,7 +2211,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             className={cn(
               "flex min-w-0 gap-1.5",
               fixedDuetRow
-                ? "h-4 items-center"
+                ? "h-5 items-center"
                 : titleWraps && titleLine === "top"
                   ? "h-10 items-start"
                   : "h-5 items-center",
@@ -2235,18 +2235,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 {pinIndicator}
                 {pinButton}
                 {hostPressureIcon}
-                {props.projectDisplayName ? (
-                  <span
-                    className={cn(
-                      "min-w-0 flex-1 truncate font-normal text-secondary-label text-meta",
-                      isDuet && "text-sidebar-muted-foreground",
-                    )}
-                  >
-                    {props.projectDisplayName}
+                {title}
+                {isRegeneratingTitle ? (
+                  <span role="status" className="sr-only">
+                    <T>Regenerating title</T>
                   </span>
-                ) : (
-                  <span className="flex-1" />
-                )}
+                ) : null}
+                {duetTitleLineIcons}
               </>
             ) : (
               <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
@@ -2357,17 +2352,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             )}
             {props.sweepAction !== null ? dragDestination : null}
           </div>
-          {fixedDuetRow ? (
-            <div className="flex h-[18px] min-w-0 items-center gap-1.5">
-              {title}
-              {isRegeneratingTitle ? (
-                <span role="status" className="sr-only">
-                  <T>Regenerating title</T>
-                </span>
-              ) : null}
-              {duetTitleLineIcons}
-            </div>
-          ) : middleFolds ? null : (
+          {fixedDuetRow || middleFolds ? null : (
             <div
               className={cn(
                 "mt-1 flex min-w-0 gap-1.5 overflow-hidden",

@@ -719,6 +719,11 @@ it("opens a directly paired historical linked Solo on its environment without a 
 });
 
 it("reads a historical linked Solo through the delegating environment when there is no direct pairing", async () => {
+  const { innerWidth, innerHeight } = window;
+  await page.viewport(1920, 900);
+  await using _viewport = {
+    [Symbol.asyncDispose]: () => page.viewport(innerWidth, innerHeight),
+  };
   resetState();
   state.children = [];
   state.environments = {};

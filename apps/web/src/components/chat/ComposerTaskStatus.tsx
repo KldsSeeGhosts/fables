@@ -1,11 +1,9 @@
-/* oxlint-disable t3code/no-dot-separated-text -- the Duet dock uses the approved status and option description separators. */
-import type { OrchestrationV2PlanStep, ScopedThreadRef } from "@t3tools/contracts";
+import type { OrchestrationV2PlanStep } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { CheckCircle2Icon, CircleIcon, ListTodoIcon } from "lucide-react";
 import { useState } from "react";
 import { cn } from "~/lib/utils";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
-import { openCaptainTasks } from "../captains/captainBriefTab";
 import { ComposerBanner } from "./ComposerBanner";
 import { ComposerRequestCard } from "./ComposerRequestCard";
 
@@ -93,81 +91,5 @@ function ComposerTaskSteps({ steps }: { readonly steps: ReadonlyArray<Orchestrat
         </li>
       ))}
     </ol>
-  );
-}
-
-export function DuetComposerTaskStatus({
-  threadRef,
-  activeSolos,
-  steps,
-  onStop,
-}: {
-  readonly threadRef: ScopedThreadRef;
-  readonly activeSolos: number;
-  readonly steps?: ReadonlyArray<OrchestrationV2PlanStep> | undefined;
-  readonly onStop?: (() => void) | undefined;
-}) {
-  const gt = useGT();
-  const [expanded, setExpanded] = useState(false);
-  const hasSteps = steps !== undefined && steps.length > 0;
-  const actionClass = "min-h-5.5 bg-background px-2.25 text-meta";
-  return (
-    <Collapsible open={hasSteps && expanded} onOpenChange={setExpanded}>
-      <div
-        data-duet-task-status
-        className="mb-2 flex min-h-7.5 w-fit max-w-full items-center gap-2 self-start rounded-full bg-(--duet-card) ps-3 pe-1.5 text-meta"
-      >
-        <span
-          aria-hidden
-          className="size-1.5 shrink-0 rounded-full bg-(--duet-working,var(--info))"
-        />
-        <span className="shrink-0 text-label text-foreground">
-          {gt("Working", { $context: "Duet task status" })}
-        </span>
-        {activeSolos > 0 ? (
-          <span className="min-w-0 truncate text-muted-foreground">
-            <span aria-hidden>· </span>
-            {gt("waiting on {count, plural, one {{count} Solo} other {{count} Solos}}", {
-              count: activeSolos,
-            })}
-          </span>
-        ) : null}
-        {hasSteps ? (
-          <CollapsibleTrigger render={<ComposerRequestCard.Pill className={actionClass} />}>
-            {gt("Details")}
-          </CollapsibleTrigger>
-        ) : (
-          <ComposerRequestCard.Pill
-            className={actionClass}
-            onClick={() => openCaptainTasks(threadRef)}
-          >
-            {gt("Details")}
-          </ComposerRequestCard.Pill>
-        )}
-        {onStop ? (
-          <ComposerRequestCard.Pill className={actionClass} onClick={onStop}>
-            {gt("Stop", { $context: "button to stop a running Duet turn" })}
-          </ComposerRequestCard.Pill>
-        ) : null}
-      </div>
-      {hasSteps ? (
-        <CollapsiblePanel>
-          <div className="mb-2 rounded-xl bg-(--duet-card) pt-2">
-            <ComposerTaskSteps steps={steps} />
-            {activeSolos > 0 ? (
-              <div className="px-2.5 pb-2">
-                <ComposerRequestCard.Pill
-                  tone="ghost"
-                  className="text-meta"
-                  onClick={() => openCaptainTasks(threadRef)}
-                >
-                  {gt("All tasks")}
-                </ComposerRequestCard.Pill>
-              </div>
-            ) : null}
-          </div>
-        </CollapsiblePanel>
-      ) : null}
-    </Collapsible>
   );
 }

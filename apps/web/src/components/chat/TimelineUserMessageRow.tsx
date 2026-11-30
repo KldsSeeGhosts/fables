@@ -433,6 +433,7 @@ function AutomationMessageRow({ row }: { row: Extract<TimelineRow, { kind: "mess
             <TimelineRowTimestamp
               createdAt={row.message.createdAt}
               timestampFormat={ctx.timestampFormat}
+              className="text-(--chat-muted-foreground)"
               alwaysVisible
             />
             <div className="flex items-center gap-0.5">
@@ -937,7 +938,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
         </InlineButton>
       ) : null}
       <SharedTooltipTrigger
-        render={<p className="text-dim-foreground text-meta tabular-nums" />}
+        render={<p className="text-(--chat-muted-foreground) text-meta tabular-nums" />}
         label={
           <>
             {formatChatTimestampTooltip(row.message.createdAt, ctx.timestampFormat, m)}
@@ -1028,7 +1029,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
             : !mediaOnly &&
                 !fileCardsOnly &&
                 !audioOnly &&
-                "surface-bubble duet-user-bubble in-data-duet-conversation:max-w-[min(80%,34rem)] in-data-duet-conversation:rounded-3xl in-data-duet-conversation:rounded-ee-lg in-data-duet-conversation:[--bubble-fill:var(--duet-user-bubble)] in-data-duet-conversation:text-(--duet-user-bubble-foreground)",
+                "surface-bubble duet-user-bubble in-data-duet-conversation:max-w-[min(80%,34rem)] in-data-duet-conversation:rounded-3xl in-data-duet-conversation:rounded-ee-lg in-data-duet-conversation:[--bubble-fill:var(--duet-user-bubble)] in-data-duet-conversation:text-(--on-accent)",
           (mediaAboveText || row.groupedWithPrevious || steerLabelAbove) &&
             "in-data-duet-conversation:rounded-se-lg",
           !folded &&
