@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import {
   captainEmblemOf,
+  captainPaletteFor,
   captainPaletteOf,
   DUET_PALETTE_ORDER,
   DUET_PALETTE_SWATCH,
@@ -87,4 +88,20 @@ it("keeps the Anthropic palette values available without theme CSS", () => {
     tint: "#e8eaee",
     bubble: "#d8dde4",
   });
+});
+
+it("renders a Chorus in Plum unless it chose a palette", () => {
+  // Choruses created before Plum stored the ochre fallback without a palette id.
+  expect(captainPaletteFor({ kind: "chorus", avatar: { preset: "circle", color: "orange" } })).toBe(
+    "plum",
+  );
+  expect(
+    captainPaletteFor({
+      kind: "chorus",
+      avatar: { preset: "circle", color: "orange", palette: "ochre" },
+    }),
+  ).toBe("ochre");
+  expect(captainPaletteFor({ kind: "duet", avatar: { preset: "circle", color: "orange" } })).toBe(
+    "ochre",
+  );
 });

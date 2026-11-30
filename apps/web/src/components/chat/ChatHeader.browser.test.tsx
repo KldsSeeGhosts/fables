@@ -351,7 +351,7 @@ it("keeps a Duet channel's title menu at the header start and centres only the a
     expect(hero.querySelector("button, a, [role='button']")).toBeNull();
     const avatar = hero.querySelector("[data-captain-avatar]")!;
     expect(avatar.getAttribute("data-duet-palette")).toBe("plum");
-    expect(avatar.hasAttribute("data-captain-disc")).toBe(true);
+    expect(avatar.getAttribute("data-captain-tier")).toBe("lg");
     const headerBox = screen.container.querySelector("header")!.getBoundingClientRect();
     const heroBox = hero.getBoundingClientRect();
     expect(

@@ -165,6 +165,7 @@ function MorningBrief({
             >
               <CaptainAvatar
                 avatar={captain.avatar}
+                kind={captain.kind}
                 size="header"
                 state={working ? "working" : "idle"}
               />
@@ -313,7 +314,7 @@ function MissingBriefPill({
         onOpenCaptain(environmentId, captain);
       }}
     >
-      <CaptainAvatar avatar={captain.avatar} size="row" state="idle" />
+      <CaptainAvatar avatar={captain.avatar} kind={captain.kind} size="row" state="idle" />
       {captain.name}
     </Button>
   );

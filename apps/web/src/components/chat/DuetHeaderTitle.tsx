@@ -59,7 +59,7 @@ function TitleButton({
       className="flex h-7 max-w-72 min-w-0 items-center gap-1.5 px-2 ps-5 text-start outline-none [-webkit-app-region:no-drag] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
       {captain ? (
-        <CaptainAvatar avatar={captain.avatar} size="row" />
+        <CaptainAvatar avatar={captain.avatar} kind={captain.kind} size="row" />
       ) : project ? (
         <ProjectFavicon project={project} className="size-4 shrink-0" />
       ) : null}
@@ -182,7 +182,7 @@ export function DuetHeaderTitle({
           data-duet-header-title
         >
           {captain ? (
-            <CaptainAvatar avatar={captain.avatar} size="row" />
+            <CaptainAvatar avatar={captain.avatar} kind={captain.kind} size="row" />
           ) : project ? (
             <ProjectFavicon project={project} className="size-4 shrink-0" />
           ) : null}

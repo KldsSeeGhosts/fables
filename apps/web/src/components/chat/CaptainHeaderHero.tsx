@@ -110,11 +110,8 @@ function LayoutMenuItem({
   );
 }
 
-function avatarStateFor(archived: boolean, statusState: string): CaptainAvatarState {
-  if (archived) return "archived";
-  if (statusState === "working") return "working";
-  if (statusState === "waiting") return "waiting";
-  return "idle";
+function avatarStateFor(archived: boolean, statusState: DuetOrbState): CaptainAvatarState {
+  return archived ? "archived" : statusState;
 }
 
 /**
@@ -204,6 +201,7 @@ export function CaptainHeaderTitleMenu({
         >
           <CaptainAvatar
             avatar={current.avatar}
+            kind={current.kind}
             size="row"
             state={avatarState}
             activity={status.activity}
@@ -241,6 +239,7 @@ export function CaptainHeaderTitleMenu({
           >
             <CaptainAvatar
               avatar={current.avatar}
+              kind={current.kind}
               size="row"
               state={avatarState}
               activity={status.activity}
@@ -400,6 +399,7 @@ export function CaptainHeaderHero({
       <div className="relative flex items-center">
         <CaptainAvatar
           avatar={captain.avatar}
+          kind={captain.kind}
           size="hero"
           state={avatarState}
           activity={status.activity}

@@ -440,6 +440,7 @@ function DuetChannelRow({
           <span className="relative flex shrink-0">
             <CaptainAvatar
               avatar={captain.avatar}
+              kind={captain.kind}
               size="sidebar"
               state={
                 archived
@@ -450,7 +451,9 @@ function DuetChannelRow({
                       ? "waiting"
                       : busy
                         ? "working"
-                        : "idle"
+                        : activity.failed
+                          ? "failed"
+                          : "idle"
               }
             />
             {archived ? null : <DuetRequestCount count={requestCount} />}
@@ -747,11 +750,15 @@ function CaptainShelfRow({
   const rowStatus = fleetState === "ready" ? status : (reachability ?? status);
   const avatarState = archived
     ? "archived"
-    : attention > 0
-      ? "waiting"
-      : working
-        ? "working"
-        : "idle";
+    : activityUnknown && fleetState === undefined
+      ? "offline"
+      : attention > 0
+        ? "waiting"
+        : working
+          ? "working"
+          : activity.failed
+            ? "failed"
+            : "idle";
   const menu = (
     <Menu>
       <MenuTrigger
@@ -868,7 +875,7 @@ function CaptainShelfRow({
         aria-disabled={fleetState !== undefined && fleetState !== "ready" ? true : undefined}
         onClick={() => onOpen(threadRef)}
       >
-        <CaptainAvatar avatar={current.avatar} state={avatarState} />
+        <CaptainAvatar avatar={current.avatar} kind={current.kind} state={avatarState} />
         <span className="grid min-w-0 flex-1">
           <span className="truncate text-label">{current.name}</span>
           <span
@@ -1061,9 +1068,18 @@ function ChorusMedallion({
             <span className="relative flex">
               <CaptainAvatar
                 avatar={captain.avatar}
+                kind={captain.kind}
                 size="hero"
                 state={
-                  !ready ? "offline" : waiting ? "waiting" : kind === "working" ? "working" : "idle"
+                  !ready
+                    ? "offline"
+                    : waiting
+                      ? "waiting"
+                      : kind === "working"
+                        ? "working"
+                        : activity.failed
+                          ? "failed"
+                          : "idle"
                 }
               />
               {oldestRequest === undefined ? badge : null}

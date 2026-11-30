@@ -2,6 +2,7 @@ import type {
   CaptainAvatar,
   CaptainAvatarPickerColor,
   CaptainAvatarPickerShape,
+  CaptainKind,
 } from "@t3tools/contracts";
 
 export type DuetEmblem =
@@ -99,6 +100,21 @@ const emblemByStoredPreset = {
 export function captainPaletteOf(avatar: CaptainAvatar): DuetPalette {
   if (isPalette(avatar.palette)) return avatar.palette;
   return paletteByStoredColor[avatar.color] ?? "terracotta";
+}
+
+/** A Chorus with no palette of its own is Plum, the colour closest to threebot's night sky. */
+const CHORUS_PALETTE: DuetPalette = "plum";
+
+/**
+ * The palette a Captain renders in. Choruses created before Plum stored the old ochre fallback
+ * with no palette id, so only an explicit palette choice moves a Chorus off Plum.
+ */
+export function captainPaletteFor(captain: {
+  readonly avatar: CaptainAvatar;
+  readonly kind?: CaptainKind | undefined;
+}): DuetPalette {
+  if (captain.kind === "chorus" && !isPalette(captain.avatar.palette)) return CHORUS_PALETTE;
+  return captainPaletteOf(captain.avatar);
 }
 
 export function captainEmblemOf(avatar: CaptainAvatar): DuetEmblem {

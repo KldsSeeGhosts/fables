@@ -7,7 +7,7 @@ import {
 
 import { m, type MessageResolver } from "../../i18n/messages";
 
-export type DuetOrbState = "idle" | "working" | "waiting" | "offline";
+export type DuetOrbState = "idle" | "working" | "waiting" | "failed" | "offline";
 
 /** What a Duet is doing right now, finer than its orb state; the creature and live pill follow it. */
 export type DuetActivity =
@@ -23,20 +23,29 @@ export type DuetActivity =
   | "waiting"
   | "offline";
 
-/** The header orb's precedence: connection first, then user attention, then active work. */
+/** A Duet's latest turn ended in error; the next turn clears it. */
+export function duetTurnFailed(latestRun: { readonly status: string } | null | undefined): boolean {
+  return latestRun?.status === "failed";
+}
+
+/**
+ * The creature's precedence everywhere it shows: connection first, then user attention, then
+ * active work, then a failed latest turn.
+ */
 export function resolveDuetOrbState(input: {
   connected: boolean;
   runtimeActive: boolean;
   backgroundTasks: number;
   attention: number;
   activeChildren: number;
+  failed?: boolean;
 }): DuetOrbState {
   if (!input.connected) return "offline";
   if (input.attention > 0) return "waiting";
   if (input.runtimeActive || input.backgroundTasks > 0 || input.activeChildren > 0) {
     return "working";
   }
-  return "idle";
+  return input.failed === true ? "failed" : "idle";
 }
 
 export interface DuetStatusTurnItem {
@@ -136,7 +145,9 @@ export function resolveDuetActivityStatus(
 ): DuetActivityStatus {
   if (input.state === "offline") return activityStatus("offline", resolve(msg("Offline")));
   if (input.state === "waiting") return activityStatus("waiting", resolve(msg("Waiting for you")));
-  if (input.state === "idle") return activityStatus("idle", resolve(msg("Idle")));
+  if (input.state === "idle" || input.state === "failed") {
+    return activityStatus("idle", resolve(msg("Idle")));
+  }
 
   if (input.activeChildren === 1) {
     return activityStatus("delegating", resolve(msg("Delegating a task")));

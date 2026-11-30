@@ -23,6 +23,7 @@ import {
 } from "react";
 import { isTrailingDoubleClick } from "../Sidebar.logic";
 import { CaptainAvatar, type CaptainAvatarState } from "../captains/CaptainAvatar";
+import { duetTurnFailed } from "./duetStatus.logic";
 import { CaptainHeaderActions } from "../captains/CaptainHeaderActions";
 import { useCaptain } from "../captains/useCaptain";
 import { Badge } from "../ui/badge";
@@ -160,7 +161,9 @@ export const ChatHeader = memo(function ChatHeader({
           (threadRuntimeIsActive(activeThreadShell.runtime) ||
             activeThreadShell.pendingBackgroundTasks.length > 0)
         ? "working"
-        : "idle";
+        : duetTurnFailed(activeThreadShell?.latestRun)
+          ? "failed"
+          : "idle";
   const displayTitle = captain?.name ?? activeThreadTitle;
   const canOperateThread = useEnvironmentScope(
     activeThreadEnvironmentId,
@@ -333,7 +336,7 @@ export const ChatHeader = memo(function ChatHeader({
   const tabIcon = ghostOf ? (
     <GitForkIcon aria-hidden className="size-3.5 shrink-0" />
   ) : captain ? (
-    <CaptainAvatar avatar={captain.avatar} state={captainAvatarState} />
+    <CaptainAvatar avatar={captain.avatar} kind={captain.kind} state={captainAvatarState} />
   ) : isServerThread ? (
     activeProject ? (
       <ProjectFavicon project={activeProject} className="size-3.5" />

@@ -1,51 +1,212 @@
 @custom-variant dark (&:is(.dark, .dark *, :where(.black-chrome [data-chrome-scope], .black-chrome [data-chrome-scope] *)));
 
-/* A Captain's creature: the Duet orb's ink body and contrasting line, optionally on the orb's
-   subtle disc. Every state moves its HTML layers by transform and opacity only, so the compositor
-   plays it without repainting the SVG. Only visible working Captains loop; waiting,
-   celebrating, mounting and hover each play once and come to rest. */
+/* Duet creatures, soft matte. Each layer is an HTML span holding one static SVG, and every state
+   moves those spans by transform and opacity only, so the compositor plays them without repainting.
+   Only a visible working creature loops; every other state plays once and holds a still pose. */
 [data-captain-avatar] {
   --duet-creature-line: #141413;
-  --duet-creature-disc: #ffffff;
-  --duet-creature-rim: #ebebeb;
-  --duet-creature-shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 4px 14px rgb(0 0 0 / 7%);
+  --duet-creature-cutout: var(--background, #ffffff);
+  --creature-needs: #c48f2f;
+  --creature-failed: #bf4d43;
+  --creature-done: #1e7d2c;
+  --creature-working: #d97757;
+  --creature-offline: #9a9a9a;
+  --creature-chorus-offline: #9a9a9a;
+  --creature-white: #ffffff;
+  --creature-black: #000000;
 
   /* Nested so any dark scope, such as black sidebar chrome, flips the line, not only the root. */
   @variant dark {
     --duet-creature-line: #ececec;
-    --duet-creature-disc: #262626;
-    --duet-creature-rim: #333333;
-    --duet-creature-shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 6px 16px rgb(0 0 0 / 35%);
+    --creature-needs: #d6a34a;
+    --creature-failed: #e0695e;
+    --creature-done: #57b565;
+    --creature-offline: #6b6b6b;
   }
 }
 
-[data-captain-avatar][data-captain-disc] {
-  background: var(--duet-creature-disc);
-  box-shadow: var(--duet-creature-shadow);
+[data-slot="sidebar"] [data-captain-avatar] {
+  --duet-creature-cutout: var(--sidebar);
 }
 
-[data-captain-avatar][data-captain-disc]::before {
+[data-captain-avatar] [data-part="zoom"] {
+  --creature-pet: var(--creature-pet-light);
+  --creature-ring: var(--creature-ring-light);
+
+  @variant dark {
+    --creature-pet: var(--creature-pet-dark);
+    --creature-ring: var(--creature-ring-dark);
+  }
+}
+
+[data-captain-avatar] [data-part] {
   position: absolute;
   inset: 0;
-  border: 1px solid var(--duet-creature-rim);
-  border-radius: inherit;
-  content: "";
   pointer-events: none;
 }
 
-/* A disc waits with the orb's amber inner ring. */
-[data-captain-avatar][data-captain-disc][data-captain-state="waiting"]::after {
+[data-captain-avatar] [data-part] > svg {
   position: absolute;
-  inset: 2px;
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 1.5px var(--duet-needs-input-ring, #d6a34a);
-  content: "";
-  pointer-events: none;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
 
-[data-captain-creature-stage] {
-  position: absolute;
-  inset: 18.75%;
+[data-captain-avatar] :is([data-part="wave"], [data-part="sea"]) {
+  inset: auto;
+  overflow: hidden;
+}
+
+/* The wave melts into the body at both ends. */
+[data-captain-avatar] [data-part="wave"][data-fade] {
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #000 var(--wave-fade),
+    #000 calc(100% - var(--wave-fade)),
+    transparent
+  );
+}
+
+[data-captain-avatar] [data-part="strip"] {
+  inset: 0 auto auto 0;
+  display: block;
+  height: 100%;
+}
+
+[data-captain-avatar] [data-still] {
+  inset: auto;
+  transform-origin: 50% 50%;
+}
+
+[data-captain-avatar]
+  :is(
+    [data-part="orbit-front"],
+    [data-part="orbit-back"],
+    [data-part="guide"],
+    [data-part="perch-needs"],
+    [data-part="perch-done"],
+    [data-part="perch-offline"],
+    [data-part="perch-working"],
+    [data-part="fallen"],
+    [data-part="comet"],
+    [data-part="moon"],
+    [data-part="shade"],
+    [data-part="fail-arc"],
+    [data-part="shower"]
+  ) {
+  opacity: 0;
+}
+
+[data-captain-avatar] [data-part="fallen"] {
+  transform: rotate(38deg);
+}
+
+[data-captain-avatar]:is(
+    [data-captain-pose="working"],
+    [data-captain-pose="waiting"],
+    [data-captain-pose="failed"],
+    [data-captain-pose="offline"]
+  )
+  [data-part="perch"] {
+  opacity: 0;
+}
+
+[data-captain-avatar][data-captain-pose="waiting"] [data-part="perch-needs"],
+[data-captain-avatar][data-captain-pose="failed"] [data-part="fallen"],
+[data-captain-avatar][data-captain-pose="offline"] [data-part="perch-offline"] {
+  opacity: 1;
+}
+
+/* Failure and offline flatten the wave; neither is ever animated past its one-shot. */
+[data-captain-avatar]:is([data-captain-pose="failed"], [data-captain-pose="offline"])
+  :is([data-part="wave"], [data-part="sea"]) {
+  transform: scaleY(0.14);
+}
+
+[data-captain-avatar][data-captain-pose="failed"]
+  :is([data-part="body"], [data-part="rays"], [data-part="ring"], [data-part="reflection"]) {
+  filter: saturate(0.55) brightness(0.9);
+}
+
+[data-captain-avatar]:not([data-captain-chorus])[data-captain-pose="offline"] [data-part="rig"] {
+  opacity: 0.6;
+  filter: grayscale(1);
+}
+
+[data-captain-avatar][data-captain-pose="offline"] [data-part="ground"] {
+  opacity: 0;
+}
+
+/* Chorus: the disc clips its sky on a static layer. */
+[data-captain-chorus] [data-part="disc"] {
+  overflow: hidden;
+  border-radius: 50%;
+  transform: translateZ(0);
+}
+
+[data-captain-chorus] [data-part="perch"] {
+  transform: rotate(-8deg);
+}
+
+[data-captain-chorus][data-captain-pose="failed"] [data-part="fail-arc"],
+[data-captain-chorus][data-captain-pose="offline"] [data-part="moon"] {
+  opacity: 1;
+}
+
+[data-captain-chorus][data-captain-pose="failed"] [data-part="shade"] {
+  opacity: 0.28;
+}
+
+[data-captain-chorus][data-captain-pose="failed"] [data-part^="cloud-"] {
+  transform: translateY(-4%);
+}
+
+[data-captain-chorus][data-captain-pose="failed"] [data-part="perch"] {
+  opacity: 0.45;
+}
+
+[data-captain-chorus][data-captain-pose="offline"] [data-part="perch-offline"] {
+  opacity: 0.8;
+}
+
+[data-captain-chorus][data-captain-pose="offline"] [data-part="shade"] {
+  opacity: 0.4;
+}
+
+[data-captain-chorus][data-captain-pose="offline"] [data-part="cloud-far"] {
+  transform: translateY(-5%);
+}
+
+[data-captain-chorus][data-captain-pose="offline"] [data-part="cloud-middle"] {
+  transform: translateY(-8%);
+}
+
+[data-captain-chorus][data-captain-pose="offline"] [data-part="cloud-near"] {
+  transform: translateY(-10%);
+}
+
+[data-captain-chorus][data-captain-pose="offline"] [data-part="rig"] {
+  filter: saturate(0.35);
+}
+
+/* Reduced motion keeps every state legible as a still pose: a working pet parks in terracotta
+   on a dotted orbit, and Done shows the green pet while the app holds it. */
+@media (prefers-reduced-motion: reduce) {
+  [data-captain-avatar][data-captain-pose="working"]
+    :is([data-part="guide"], [data-part="perch-working"]) {
+    opacity: 1;
+  }
+
+  [data-captain-avatar][data-captain-pose="done"] [data-part="perch"] {
+    opacity: 0;
+  }
+
+  [data-captain-avatar][data-captain-pose="done"] [data-part="perch-done"] {
+    opacity: 1;
+  }
 }
 
 @keyframes captain-avatar-scale-in {
@@ -61,195 +222,996 @@
 }
 
 @keyframes captain-creature-roll {
+  to {
+    transform: translateX(var(--wave-roll));
+  }
+}
+
+@keyframes captain-creature-roll-reverse {
   from {
+    transform: translateX(var(--wave-roll));
+  }
+
+  to {
     transform: translateX(0);
   }
-
-  to {
-    transform: translateX(-50%);
-  }
 }
 
-@keyframes captain-creature-breathe {
+@keyframes captain-creature-rays {
   from {
-    transform: scale(1);
+    transform: scale(0.96);
   }
 
   to {
-    transform: scale(1.05);
-  }
-}
-
-@keyframes captain-creature-pulse {
-  from {
-    opacity: 0.45;
-    transform: scale(0.94);
-  }
-
-  to {
-    opacity: 1;
     transform: scale(1.04);
   }
 }
 
-@keyframes captain-creature-turn {
+@keyframes captain-creature-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes captain-creature-fade-out {
   to {
-    transform: rotate(360deg);
+    opacity: 0;
   }
 }
 
-@keyframes captain-creature-nudge {
-  0%,
-  100% {
-    transform: translateY(0) scale(1);
-  }
-
-  40% {
-    transform: translateY(-7%) scale(1.04);
-  }
-
-  70% {
-    transform: translateY(1%) scale(0.99);
+@keyframes captain-creature-fade-in {
+  from {
+    opacity: 0;
   }
 }
 
-/* Two small hops, then rest: enough to catch the eye without nagging. */
-@keyframes captain-creature-attention {
-  0%,
-  56%,
-  100% {
-    transform: translateY(0) scale(1);
-  }
-
-  14% {
-    transform: translateY(-8%) scale(1.04);
-  }
-
-  28% {
-    transform: translateY(1%) scale(0.99);
-  }
-
-  40% {
-    transform: translateY(-5%) scale(1.025);
-  }
-}
-
-@keyframes captain-creature-glance {
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-
-  50% {
-    transform: translateX(-10%);
-  }
-}
-
-@keyframes captain-creature-scan {
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-
-  50% {
-    transform: translateX(-9%);
-  }
-}
-
-@keyframes captain-creature-scribble {
-  0%,
-  100% {
-    transform: translateX(0);
+@keyframes captain-creature-call {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
   }
 
   22% {
-    transform: translateX(-4%);
-  }
-
-  45% {
-    transform: translateX(-1%);
-  }
-
-  68% {
-    transform: translateX(-6%);
-  }
-
-  84% {
-    transform: translateX(-2.5%);
-  }
-}
-
-@keyframes captain-creature-command-bounce {
-  0%,
-  100% {
-    transform: translateY(0) scale(1);
+    opacity: 1;
+    transform: scale(1.3);
   }
 
   40% {
-    transform: translateY(-4%) scale(1.025);
+    transform: scale(1);
   }
 
-  66% {
-    transform: translateY(0.5%) scale(0.995);
+  58% {
+    transform: scale(1.18);
+  }
+
+  76%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
   }
 }
 
-@keyframes captain-creature-look {
+@keyframes captain-creature-hop {
   0%,
   100% {
-    transform: translateX(-3%) rotate(-2deg);
-  }
-
-  50% {
-    transform: translateX(3%) rotate(2deg);
-  }
-}
-
-@keyframes captain-creature-sway {
-  0%,
-  100% {
-    transform: rotate(-2.5deg) translateY(0);
-  }
-
-  50% {
-    transform: rotate(2.5deg) translateY(-1%);
-  }
-}
-
-@keyframes captain-creature-handoff {
-  0%,
-  100% {
-    transform: translate(0, 0) scale(1);
+    transform: none;
   }
 
   35% {
-    transform: translate(-5%, -3%) scale(1.02);
+    transform: translateY(-6%);
   }
 
   65% {
-    transform: translate(5%, -5%) scale(1.04);
+    transform: translateY(0.6%);
   }
 }
 
 @keyframes captain-creature-celebrate {
-  0% {
-    transform: translateY(0) scale(1);
+  0%,
+  100% {
+    transform: none;
   }
 
+  40% {
+    transform: translateY(-8%);
+  }
+
+  70% {
+    transform: translateY(0.8%);
+  }
+}
+
+@keyframes captain-creature-done-pet {
+  0%,
   34% {
-    transform: translateY(-12%) scale(1.08);
+    opacity: 0;
+    transform: scale(0.4);
   }
 
-  62% {
-    transform: translateY(1.5%) scale(0.97);
+  42% {
+    opacity: 1;
+    transform: scale(1.25);
   }
 
-  82% {
-    transform: translateY(-1.5%) scale(1.01);
+  50% {
+    transform: scale(1);
+  }
+
+  84% {
+    opacity: 1;
   }
 
   100% {
-    transform: translateY(0) scale(1);
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+
+@keyframes captain-creature-perch-back {
+  0%,
+  86% {
+    opacity: 0;
+  }
+
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes captain-creature-fall {
+  0% {
+    opacity: 1;
+    transform: translate(var(--fall-x), var(--fall-y)) rotate(0);
+  }
+
+  55% {
+    transform: translate(0, 0) rotate(30deg);
+  }
+
+  72% {
+    transform: translate(0, -28%) rotate(36deg);
+  }
+
+  100% {
+    opacity: 1;
+    transform: rotate(38deg);
+  }
+}
+
+@keyframes captain-creature-shiver {
+  0%,
+  100% {
+    transform: none;
+  }
+
+  20% {
+    transform: translateX(-2.5%);
+  }
+
+  45% {
+    transform: translateX(2.5%);
+  }
+
+  70% {
+    transform: translateX(-1.2%);
+  }
+}
+
+@keyframes captain-creature-flatten {
+  from {
+    transform: scaleY(1);
+  }
+
+  to {
+    transform: scaleY(0.14);
+  }
+}
+
+@keyframes captain-creature-peek {
+  0%,
+  100% {
+    transform: none;
+  }
+
+  45% {
+    transform: translate(-12%, -14%) scale(1.12);
+  }
+}
+
+@keyframes captain-creature-comet {
+  0% {
+    opacity: 0;
+    transform: rotate(-40deg);
+  }
+
+  14%,
+  86% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    transform: rotate(40deg);
+  }
+}
+
+@keyframes captain-creature-billow-a {
+  from {
+    transform: translateX(-1.6%);
+  }
+
+  to {
+    transform: translateX(1.6%);
+  }
+}
+
+@keyframes captain-creature-billow-b {
+  from {
+    transform: translateX(1.1%);
+  }
+
+  to {
+    transform: translateX(-1.1%);
+  }
+}
+
+@keyframes captain-creature-part-near {
+  0%,
+  100% {
+    transform: none;
+  }
+
+  40% {
+    transform: translateY(7%);
+  }
+}
+
+@keyframes captain-creature-part-middle {
+  0%,
+  100% {
+    transform: none;
+  }
+
+  40% {
+    transform: translateY(4%);
+  }
+}
+
+@keyframes captain-creature-shower {
+  0% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+
+  25% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(var(--shower-x), var(--shower-y)) scale(1);
+  }
+}
+
+@keyframes captain-creature-arc {
+  from {
+    opacity: 0;
+    transform: rotate(-24deg);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes captain-creature-rise {
+  from {
+    transform: none;
+  }
+}
+
+@keyframes captain-creature-moon {
+  from {
+    opacity: 0;
+    transform: translateY(8%);
+  }
+}
+
+/* One lap of any emblem's tilted orbit, from the axis vectors CaptainAvatar sets per emblem
+   (offset = a cos t + b sin t). The front copy hides for the far half and the back copy shows
+   behind the body, so the pet passes behind it; the pet grows 14% toward the viewer. */
+@keyframes captain-creature-orbit-front {
+  0% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * 1 + var(--orbit-bx) * 0),
+        calc(var(--orbit-ay) * 1 + var(--orbit-by) * 0)
+      )
+      scale(1);
+  }
+
+  2.78% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.9848 + var(--orbit-bx) * 0.1736),
+        calc(var(--orbit-ay) * 0.9848 + var(--orbit-by) * 0.1736)
+      )
+      scale(1.0243);
+  }
+
+  5.56% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.9397 + var(--orbit-bx) * 0.342),
+        calc(var(--orbit-ay) * 0.9397 + var(--orbit-by) * 0.342)
+      )
+      scale(1.0479);
+  }
+
+  8.33% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.866 + var(--orbit-bx) * 0.5),
+        calc(var(--orbit-ay) * 0.866 + var(--orbit-by) * 0.5)
+      )
+      scale(1.07);
+  }
+
+  11.11% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.766 + var(--orbit-bx) * 0.6428),
+        calc(var(--orbit-ay) * 0.766 + var(--orbit-by) * 0.6428)
+      )
+      scale(1.09);
+  }
+
+  13.89% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.6428 + var(--orbit-bx) * 0.766),
+        calc(var(--orbit-ay) * 0.6428 + var(--orbit-by) * 0.766)
+      )
+      scale(1.1072);
+  }
+
+  16.67% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.5 + var(--orbit-bx) * 0.866),
+        calc(var(--orbit-ay) * 0.5 + var(--orbit-by) * 0.866)
+      )
+      scale(1.1212);
+  }
+
+  19.44% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.342 + var(--orbit-bx) * 0.9397),
+        calc(var(--orbit-ay) * 0.342 + var(--orbit-by) * 0.9397)
+      )
+      scale(1.1316);
+  }
+
+  22.22% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.1736 + var(--orbit-bx) * 0.9848),
+        calc(var(--orbit-ay) * 0.1736 + var(--orbit-by) * 0.9848)
+      )
+      scale(1.1379);
+  }
+
+  25% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * 0 + var(--orbit-bx) * 1),
+        calc(var(--orbit-ay) * 0 + var(--orbit-by) * 1)
+      )
+      scale(1.14);
+  }
+
+  27.78% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.1736 + var(--orbit-bx) * 0.9848),
+        calc(var(--orbit-ay) * -0.1736 + var(--orbit-by) * 0.9848)
+      )
+      scale(1.1379);
+  }
+
+  30.56% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.342 + var(--orbit-bx) * 0.9397),
+        calc(var(--orbit-ay) * -0.342 + var(--orbit-by) * 0.9397)
+      )
+      scale(1.1316);
+  }
+
+  33.33% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.5 + var(--orbit-bx) * 0.866),
+        calc(var(--orbit-ay) * -0.5 + var(--orbit-by) * 0.866)
+      )
+      scale(1.1212);
+  }
+
+  36.11% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.6428 + var(--orbit-bx) * 0.766),
+        calc(var(--orbit-ay) * -0.6428 + var(--orbit-by) * 0.766)
+      )
+      scale(1.1072);
+  }
+
+  38.89% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.766 + var(--orbit-bx) * 0.6428),
+        calc(var(--orbit-ay) * -0.766 + var(--orbit-by) * 0.6428)
+      )
+      scale(1.09);
+  }
+
+  41.67% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.866 + var(--orbit-bx) * 0.5),
+        calc(var(--orbit-ay) * -0.866 + var(--orbit-by) * 0.5)
+      )
+      scale(1.07);
+  }
+
+  44.44% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.9397 + var(--orbit-bx) * 0.342),
+        calc(var(--orbit-ay) * -0.9397 + var(--orbit-by) * 0.342)
+      )
+      scale(1.0479);
+  }
+
+  47.22% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.9848 + var(--orbit-bx) * 0.1736),
+        calc(var(--orbit-ay) * -0.9848 + var(--orbit-by) * 0.1736)
+      )
+      scale(1.0243);
+  }
+
+  50% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * -1 + var(--orbit-bx) * 0),
+        calc(var(--orbit-ay) * -1 + var(--orbit-by) * 0)
+      )
+      scale(1);
+  }
+
+  50.01% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * -1 + var(--orbit-bx) * 0),
+        calc(var(--orbit-ay) * -1 + var(--orbit-by) * 0)
+      )
+      scale(1);
+  }
+
+  52.78% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.9848 + var(--orbit-bx) * -0.1736),
+        calc(var(--orbit-ay) * -0.9848 + var(--orbit-by) * -0.1736)
+      )
+      scale(0.9757);
+  }
+
+  55.56% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.9397 + var(--orbit-bx) * -0.342),
+        calc(var(--orbit-ay) * -0.9397 + var(--orbit-by) * -0.342)
+      )
+      scale(0.9521);
+  }
+
+  58.33% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.866 + var(--orbit-bx) * -0.5),
+        calc(var(--orbit-ay) * -0.866 + var(--orbit-by) * -0.5)
+      )
+      scale(0.93);
+  }
+
+  61.11% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.766 + var(--orbit-bx) * -0.6428),
+        calc(var(--orbit-ay) * -0.766 + var(--orbit-by) * -0.6428)
+      )
+      scale(0.91);
+  }
+
+  63.89% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.6428 + var(--orbit-bx) * -0.766),
+        calc(var(--orbit-ay) * -0.6428 + var(--orbit-by) * -0.766)
+      )
+      scale(0.8928);
+  }
+
+  66.67% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.5 + var(--orbit-bx) * -0.866),
+        calc(var(--orbit-ay) * -0.5 + var(--orbit-by) * -0.866)
+      )
+      scale(0.8788);
+  }
+
+  69.44% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.342 + var(--orbit-bx) * -0.9397),
+        calc(var(--orbit-ay) * -0.342 + var(--orbit-by) * -0.9397)
+      )
+      scale(0.8684);
+  }
+
+  72.22% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.1736 + var(--orbit-bx) * -0.9848),
+        calc(var(--orbit-ay) * -0.1736 + var(--orbit-by) * -0.9848)
+      )
+      scale(0.8621);
+  }
+
+  75% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * 0 + var(--orbit-bx) * -1),
+        calc(var(--orbit-ay) * 0 + var(--orbit-by) * -1)
+      )
+      scale(0.86);
+  }
+
+  77.78% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.1736 + var(--orbit-bx) * -0.9848),
+        calc(var(--orbit-ay) * 0.1736 + var(--orbit-by) * -0.9848)
+      )
+      scale(0.8621);
+  }
+
+  80.56% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.342 + var(--orbit-bx) * -0.9397),
+        calc(var(--orbit-ay) * 0.342 + var(--orbit-by) * -0.9397)
+      )
+      scale(0.8684);
+  }
+
+  83.33% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.5 + var(--orbit-bx) * -0.866),
+        calc(var(--orbit-ay) * 0.5 + var(--orbit-by) * -0.866)
+      )
+      scale(0.8788);
+  }
+
+  86.11% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.6428 + var(--orbit-bx) * -0.766),
+        calc(var(--orbit-ay) * 0.6428 + var(--orbit-by) * -0.766)
+      )
+      scale(0.8928);
+  }
+
+  88.89% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.766 + var(--orbit-bx) * -0.6428),
+        calc(var(--orbit-ay) * 0.766 + var(--orbit-by) * -0.6428)
+      )
+      scale(0.91);
+  }
+
+  91.67% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.866 + var(--orbit-bx) * -0.5),
+        calc(var(--orbit-ay) * 0.866 + var(--orbit-by) * -0.5)
+      )
+      scale(0.93);
+  }
+
+  94.44% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.9397 + var(--orbit-bx) * -0.342),
+        calc(var(--orbit-ay) * 0.9397 + var(--orbit-by) * -0.342)
+      )
+      scale(0.9521);
+  }
+
+  97.22% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.9848 + var(--orbit-bx) * -0.1736),
+        calc(var(--orbit-ay) * 0.9848 + var(--orbit-by) * -0.1736)
+      )
+      scale(0.9757);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * 1 + var(--orbit-bx) * 0),
+        calc(var(--orbit-ay) * 1 + var(--orbit-by) * 0)
+      )
+      scale(1);
+  }
+}
+
+@keyframes captain-creature-orbit-back {
+  0% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * 1 + var(--orbit-bx) * 0),
+        calc(var(--orbit-ay) * 1 + var(--orbit-by) * 0)
+      )
+      scale(1);
+  }
+
+  2.78% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.9848 + var(--orbit-bx) * 0.1736),
+        calc(var(--orbit-ay) * 0.9848 + var(--orbit-by) * 0.1736)
+      )
+      scale(1.0243);
+  }
+
+  5.56% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.9397 + var(--orbit-bx) * 0.342),
+        calc(var(--orbit-ay) * 0.9397 + var(--orbit-by) * 0.342)
+      )
+      scale(1.0479);
+  }
+
+  8.33% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.866 + var(--orbit-bx) * 0.5),
+        calc(var(--orbit-ay) * 0.866 + var(--orbit-by) * 0.5)
+      )
+      scale(1.07);
+  }
+
+  11.11% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.766 + var(--orbit-bx) * 0.6428),
+        calc(var(--orbit-ay) * 0.766 + var(--orbit-by) * 0.6428)
+      )
+      scale(1.09);
+  }
+
+  13.89% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.6428 + var(--orbit-bx) * 0.766),
+        calc(var(--orbit-ay) * 0.6428 + var(--orbit-by) * 0.766)
+      )
+      scale(1.1072);
+  }
+
+  16.67% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.5 + var(--orbit-bx) * 0.866),
+        calc(var(--orbit-ay) * 0.5 + var(--orbit-by) * 0.866)
+      )
+      scale(1.1212);
+  }
+
+  19.44% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.342 + var(--orbit-bx) * 0.9397),
+        calc(var(--orbit-ay) * 0.342 + var(--orbit-by) * 0.9397)
+      )
+      scale(1.1316);
+  }
+
+  22.22% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.1736 + var(--orbit-bx) * 0.9848),
+        calc(var(--orbit-ay) * 0.1736 + var(--orbit-by) * 0.9848)
+      )
+      scale(1.1379);
+  }
+
+  25% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * 0 + var(--orbit-bx) * 1),
+        calc(var(--orbit-ay) * 0 + var(--orbit-by) * 1)
+      )
+      scale(1.14);
+  }
+
+  27.78% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.1736 + var(--orbit-bx) * 0.9848),
+        calc(var(--orbit-ay) * -0.1736 + var(--orbit-by) * 0.9848)
+      )
+      scale(1.1379);
+  }
+
+  30.56% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.342 + var(--orbit-bx) * 0.9397),
+        calc(var(--orbit-ay) * -0.342 + var(--orbit-by) * 0.9397)
+      )
+      scale(1.1316);
+  }
+
+  33.33% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.5 + var(--orbit-bx) * 0.866),
+        calc(var(--orbit-ay) * -0.5 + var(--orbit-by) * 0.866)
+      )
+      scale(1.1212);
+  }
+
+  36.11% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.6428 + var(--orbit-bx) * 0.766),
+        calc(var(--orbit-ay) * -0.6428 + var(--orbit-by) * 0.766)
+      )
+      scale(1.1072);
+  }
+
+  38.89% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.766 + var(--orbit-bx) * 0.6428),
+        calc(var(--orbit-ay) * -0.766 + var(--orbit-by) * 0.6428)
+      )
+      scale(1.09);
+  }
+
+  41.67% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.866 + var(--orbit-bx) * 0.5),
+        calc(var(--orbit-ay) * -0.866 + var(--orbit-by) * 0.5)
+      )
+      scale(1.07);
+  }
+
+  44.44% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.9397 + var(--orbit-bx) * 0.342),
+        calc(var(--orbit-ay) * -0.9397 + var(--orbit-by) * 0.342)
+      )
+      scale(1.0479);
+  }
+
+  47.22% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.9848 + var(--orbit-bx) * 0.1736),
+        calc(var(--orbit-ay) * -0.9848 + var(--orbit-by) * 0.1736)
+      )
+      scale(1.0243);
+  }
+
+  50% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--orbit-ax) * -1 + var(--orbit-bx) * 0),
+        calc(var(--orbit-ay) * -1 + var(--orbit-by) * 0)
+      )
+      scale(1);
+  }
+
+  50.01% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * -1 + var(--orbit-bx) * 0),
+        calc(var(--orbit-ay) * -1 + var(--orbit-by) * 0)
+      )
+      scale(1);
+  }
+
+  52.78% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.9848 + var(--orbit-bx) * -0.1736),
+        calc(var(--orbit-ay) * -0.9848 + var(--orbit-by) * -0.1736)
+      )
+      scale(0.9757);
+  }
+
+  55.56% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.9397 + var(--orbit-bx) * -0.342),
+        calc(var(--orbit-ay) * -0.9397 + var(--orbit-by) * -0.342)
+      )
+      scale(0.9521);
+  }
+
+  58.33% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.866 + var(--orbit-bx) * -0.5),
+        calc(var(--orbit-ay) * -0.866 + var(--orbit-by) * -0.5)
+      )
+      scale(0.93);
+  }
+
+  61.11% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.766 + var(--orbit-bx) * -0.6428),
+        calc(var(--orbit-ay) * -0.766 + var(--orbit-by) * -0.6428)
+      )
+      scale(0.91);
+  }
+
+  63.89% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.6428 + var(--orbit-bx) * -0.766),
+        calc(var(--orbit-ay) * -0.6428 + var(--orbit-by) * -0.766)
+      )
+      scale(0.8928);
+  }
+
+  66.67% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.5 + var(--orbit-bx) * -0.866),
+        calc(var(--orbit-ay) * -0.5 + var(--orbit-by) * -0.866)
+      )
+      scale(0.8788);
+  }
+
+  69.44% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.342 + var(--orbit-bx) * -0.9397),
+        calc(var(--orbit-ay) * -0.342 + var(--orbit-by) * -0.9397)
+      )
+      scale(0.8684);
+  }
+
+  72.22% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * -0.1736 + var(--orbit-bx) * -0.9848),
+        calc(var(--orbit-ay) * -0.1736 + var(--orbit-by) * -0.9848)
+      )
+      scale(0.8621);
+  }
+
+  75% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * 0 + var(--orbit-bx) * -1),
+        calc(var(--orbit-ay) * 0 + var(--orbit-by) * -1)
+      )
+      scale(0.86);
+  }
+
+  77.78% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.1736 + var(--orbit-bx) * -0.9848),
+        calc(var(--orbit-ay) * 0.1736 + var(--orbit-by) * -0.9848)
+      )
+      scale(0.8621);
+  }
+
+  80.56% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.342 + var(--orbit-bx) * -0.9397),
+        calc(var(--orbit-ay) * 0.342 + var(--orbit-by) * -0.9397)
+      )
+      scale(0.8684);
+  }
+
+  83.33% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.5 + var(--orbit-bx) * -0.866),
+        calc(var(--orbit-ay) * 0.5 + var(--orbit-by) * -0.866)
+      )
+      scale(0.8788);
+  }
+
+  86.11% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.6428 + var(--orbit-bx) * -0.766),
+        calc(var(--orbit-ay) * 0.6428 + var(--orbit-by) * -0.766)
+      )
+      scale(0.8928);
+  }
+
+  88.89% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.766 + var(--orbit-bx) * -0.6428),
+        calc(var(--orbit-ay) * 0.766 + var(--orbit-by) * -0.6428)
+      )
+      scale(0.91);
+  }
+
+  91.67% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.866 + var(--orbit-bx) * -0.5),
+        calc(var(--orbit-ay) * 0.866 + var(--orbit-by) * -0.5)
+      )
+      scale(0.93);
+  }
+
+  94.44% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.9397 + var(--orbit-bx) * -0.342),
+        calc(var(--orbit-ay) * 0.9397 + var(--orbit-by) * -0.342)
+      )
+      scale(0.9521);
+  }
+
+  97.22% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * 0.9848 + var(--orbit-bx) * -0.1736),
+        calc(var(--orbit-ay) * 0.9848 + var(--orbit-by) * -0.1736)
+      )
+      scale(0.9757);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translate(
+        calc(var(--orbit-ax) * 1 + var(--orbit-bx) * 0),
+        calc(var(--orbit-ay) * 1 + var(--orbit-by) * 0)
+      )
+      scale(1);
   }
 }
 
@@ -264,121 +1226,167 @@
     animation: captain-avatar-scale-in 360ms var(--captain-ease-hop) both;
   }
 
-  [data-captain-avatar][data-captain-state="working"] [data-captain-creature-line] {
+  [data-captain-avatar][data-captain-pose="working"]
+    :is(
+      [data-roll],
+      [data-part="orbit-front"],
+      [data-part="orbit-back"],
+      [data-part="rays"],
+      [data-part="comet"],
+      [data-part="cloud-near"],
+      [data-part="cloud-middle"]
+    ) {
     will-change: var(--visible-animation-will-change, auto);
-    animation: captain-creature-roll 1.8s linear infinite var(--visible-animation-state, paused);
   }
 
-  [data-captain-avatar][data-captain-state="working"] [data-captain-creature-body] {
-    will-change: var(--visible-animation-will-change, auto);
-    animation: captain-creature-breathe 2.4s var(--captain-ease-calm) infinite alternate
+  [data-captain-avatar][data-captain-pose="working"] [data-roll="forward"] {
+    animation: captain-creature-roll 3.2s linear infinite var(--visible-animation-state, paused);
+  }
+
+  [data-captain-avatar][data-captain-pose="working"] [data-roll="reverse"] {
+    animation: captain-creature-roll-reverse 3.2s linear infinite
       var(--visible-animation-state, paused);
   }
 
-  [data-captain-avatar][data-captain-state="working"] [data-captain-creature-halo="pulse"] {
-    will-change: var(--visible-animation-will-change, auto);
-    animation: captain-creature-pulse 2.4s var(--captain-ease-calm) infinite alternate
+  [data-captain-avatar][data-captain-pose="working"] [data-part="sea"] [data-roll] {
+    animation-duration: 3.6s;
+  }
+
+  [data-captain-avatar][data-captain-pose="working"] [data-part="orbit-front"] {
+    animation: captain-creature-orbit-front 4.8s linear infinite
       var(--visible-animation-state, paused);
   }
 
-  [data-captain-avatar][data-captain-state="working"] [data-captain-creature-halo="turn"] {
-    will-change: var(--visible-animation-will-change, auto);
-    animation: captain-creature-turn 6s linear infinite var(--visible-animation-state, paused);
-  }
-
-  [data-captain-avatar][data-captain-state="working"][data-captain-activity="reading"]
-    [data-captain-creature-line] {
-    animation: captain-creature-scan 2.2s var(--captain-ease-calm) infinite
+  [data-captain-avatar][data-captain-pose="working"] [data-part="orbit-back"] {
+    animation: captain-creature-orbit-back 4.8s linear infinite
       var(--visible-animation-state, paused);
   }
 
-  [data-captain-avatar][data-captain-state="working"][data-captain-activity="editing"]
-    [data-captain-creature-line] {
-    animation: captain-creature-scribble 1.1s var(--captain-ease-calm) infinite
+  [data-captain-avatar][data-captain-pose="working"] [data-part="perch"] {
+    animation: captain-creature-fade-out 240ms both;
+  }
+
+  [data-captain-avatar][data-captain-pose="working"] [data-part="rays"] {
+    animation: captain-creature-rays 2.4s var(--captain-ease-calm) infinite alternate
       var(--visible-animation-state, paused);
   }
 
-  [data-captain-avatar][data-captain-state="working"][data-captain-activity="writing"]
-    [data-captain-creature-line] {
-    animation: captain-creature-scribble 1.4s var(--captain-ease-calm) infinite
-      var(--visible-animation-state, paused);
+  [data-captain-avatar][data-captain-pose="working"] [data-part="cursor"] {
+    animation: captain-creature-blink 1.1s steps(1) infinite var(--visible-animation-state, paused);
   }
 
-  [data-captain-avatar][data-captain-state="working"][data-captain-activity="command"]
-    [data-captain-creature-line] {
-    animation: captain-creature-roll 1.1s linear infinite var(--visible-animation-state, paused);
+  /* Needs input calls once in amber, the body hops once, and the amber pet holds. */
+  [data-captain-avatar][data-captain-pose="waiting"] [data-part="perch-needs"] {
+    animation: captain-creature-call 1.2s var(--captain-ease-hop) both;
   }
 
-  [data-captain-avatar][data-captain-state="working"][data-captain-activity="command"]
-    [data-captain-creature-body] {
-    animation: captain-creature-command-bounce 1.1s var(--captain-ease-hop) infinite
-      var(--visible-animation-state, paused);
+  [data-captain-avatar][data-captain-pose="waiting"] [data-part="rig"] {
+    animation: captain-creature-hop 600ms var(--captain-ease-hop) both;
   }
 
-  [data-captain-avatar][data-captain-state="working"][data-captain-activity="searching"]
-    [data-captain-creature-body] {
-    animation: captain-creature-look 2.4s var(--captain-ease-calm) infinite
-      var(--visible-animation-state, paused);
+  /* Done runs one fast lap, hops, lands green and settles back to the pet's own colour. */
+  [data-captain-avatar][data-captain-pose="done"] [data-part="orbit-front"] {
+    animation: captain-creature-orbit-front 900ms linear 1;
   }
 
-  [data-captain-avatar][data-captain-state="working"][data-captain-activity="searching"]
-    [data-captain-creature-line] {
-    animation: captain-creature-scan 1.8s var(--captain-ease-calm) infinite
-      var(--visible-animation-state, paused);
+  [data-captain-avatar][data-captain-pose="done"] [data-part="orbit-back"] {
+    animation: captain-creature-orbit-back 900ms linear 1;
   }
 
-  [data-captain-avatar][data-captain-state="working"][data-captain-activity="browsing"]
-    [data-captain-creature-body] {
-    animation: captain-creature-sway 3.2s var(--captain-ease-calm) infinite
-      var(--visible-animation-state, paused);
+  [data-captain-avatar][data-captain-pose="done"] [data-part="perch"] {
+    animation: captain-creature-perch-back 2.6s both;
   }
 
-  [data-captain-avatar][data-captain-state="working"][data-captain-activity="browsing"]
-    [data-captain-creature-line] {
-    animation: captain-creature-roll 2.6s linear infinite var(--visible-animation-state, paused);
+  [data-captain-avatar][data-captain-pose="done"] [data-part="perch-done"] {
+    animation: captain-creature-done-pet 2.6s var(--captain-ease-hop) both;
   }
 
-  [data-captain-avatar][data-captain-state="working"][data-captain-activity="thinking"]
-    [data-captain-creature-body] {
-    animation: captain-creature-breathe 3.2s var(--captain-ease-calm) infinite alternate
-      var(--visible-animation-state, paused);
+  [data-captain-avatar][data-captain-pose="done"] [data-part="rig"] {
+    animation: captain-creature-celebrate 640ms var(--captain-ease-hop) 860ms both;
   }
 
-  [data-captain-avatar][data-captain-state="working"][data-captain-activity="thinking"]
-    [data-captain-creature-halo="turn"] {
-    animation: captain-creature-turn 9s linear infinite var(--visible-animation-state, paused);
+  [data-captain-avatar][data-captain-pose="done"] [data-roll="forward"] {
+    animation: captain-creature-roll 1s var(--captain-ease-hop) both;
   }
 
-  [data-captain-avatar][data-captain-state="working"][data-captain-activity="thinking"]
-    [data-captain-creature-line] {
-    animation: captain-creature-roll 3.6s linear infinite var(--visible-animation-state, paused);
+  [data-captain-avatar][data-captain-pose="done"] [data-roll="reverse"] {
+    animation: captain-creature-roll-reverse 1s var(--captain-ease-hop) both;
   }
 
-  [data-captain-avatar][data-captain-state="working"][data-captain-activity="delegating"]
-    [data-captain-creature-body] {
-    animation: captain-creature-handoff 1.8s var(--captain-ease-calm) infinite
-      var(--visible-animation-state, paused);
+  /* Failed drops the pet to the floor in coral, shivers once and flattens the wave. */
+  [data-captain-avatar][data-captain-pose="failed"] [data-part="fallen"] {
+    animation: captain-creature-fall 800ms cubic-bezier(0.5, 0, 0.6, 1) both;
   }
 
-  /* Waiting asks once, with two hops, then holds still beside its amber ring. */
-  [data-captain-avatar][data-captain-state="waiting"] [data-captain-creature] {
-    animation: captain-creature-attention 1.6s var(--captain-ease-calm) 1 both;
+  [data-captain-avatar][data-captain-pose="failed"] [data-part="body"] {
+    animation: captain-creature-shiver 420ms var(--captain-ease-calm) 380ms both;
   }
 
-  [data-captain-avatar][data-captain-celebrate="true"] [data-captain-creature] {
-    animation: captain-creature-celebrate 760ms var(--captain-ease-hop) both;
+  [data-captain-avatar][data-captain-pose="failed"] :is([data-part="wave"], [data-part="sea"]) {
+    animation: captain-creature-flatten 360ms var(--captain-ease-hop) 420ms both;
   }
 
-  /* An idle creature glances once when its control is pointed at or focused. */
+  [data-captain-avatar][data-captain-pose="offline"] [data-part="rig"] {
+    animation: captain-creature-fade-in 320ms both;
+  }
+
+  /* An idle pet peeks once when its control is pointed at or focused. */
   :is(a, button, [role="button"]):is(:hover, :focus-visible)
-    [data-captain-avatar][data-captain-state="idle"]
-    [data-captain-creature-line] {
-    animation: captain-creature-glance 600ms var(--captain-ease-calm);
+    [data-captain-avatar][data-captain-pose="idle"]
+    [data-part="perch"] {
+    animation: captain-creature-peek 600ms var(--captain-ease-hop);
   }
 
-  :is(a, button, [role="button"]):is(:hover, :focus-visible)
-    [data-captain-avatar][data-captain-state="idle"]
-    [data-captain-creature-body] {
-    animation: captain-creature-nudge 480ms var(--captain-ease-hop);
+  [data-captain-chorus][data-captain-pose="working"] [data-part="comet"] {
+    animation: captain-creature-comet 3.6s linear infinite var(--visible-animation-state, paused);
+  }
+
+  [data-captain-chorus][data-captain-pose="working"] [data-part="cloud-near"] {
+    animation: captain-creature-billow-a 3.4s var(--captain-ease-calm) infinite alternate
+      var(--visible-animation-state, paused);
+  }
+
+  [data-captain-chorus][data-captain-pose="working"] [data-part="cloud-middle"] {
+    animation: captain-creature-billow-b 4.2s var(--captain-ease-calm) infinite alternate
+      var(--visible-animation-state, paused);
+  }
+
+  [data-captain-chorus][data-captain-pose="done"] [data-part="cloud-near"] {
+    animation: captain-creature-part-near 1.2s var(--captain-ease-calm) both;
+  }
+
+  [data-captain-chorus][data-captain-pose="done"] [data-part="cloud-middle"] {
+    animation: captain-creature-part-middle 1.2s var(--captain-ease-calm) both;
+  }
+
+  [data-captain-chorus][data-captain-pose="done"] [data-part="shower"] {
+    animation-name: captain-creature-shower;
+    animation-duration: 1s;
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+    animation-fill-mode: both;
+  }
+
+  [data-captain-chorus][data-captain-pose="failed"] [data-part="fail-arc"] {
+    animation: captain-creature-arc 520ms var(--captain-ease-hop) both;
+  }
+
+  [data-captain-chorus][data-captain-pose="failed"] [data-part^="cloud-"] {
+    animation: captain-creature-rise 700ms var(--captain-ease-calm) both;
+  }
+
+  [data-captain-chorus][data-captain-pose="failed"] [data-part="rig"] {
+    animation: captain-creature-shiver 420ms var(--captain-ease-calm) both;
+  }
+
+  [data-captain-chorus][data-captain-pose="offline"] [data-part^="cloud-"] {
+    animation: captain-creature-rise 1.2s var(--captain-ease-calm) both;
+  }
+
+  [data-captain-chorus][data-captain-pose="offline"] [data-part="moon"] {
+    animation: captain-creature-moon 1.2s var(--captain-ease-calm) 300ms both;
+  }
+
+  [data-captain-chorus][data-captain-pose="offline"] [data-part="shade"] {
+    animation: captain-creature-fade-in 1.2s both;
   }
 }
