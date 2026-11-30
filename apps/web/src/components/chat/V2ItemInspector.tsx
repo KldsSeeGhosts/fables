@@ -8,7 +8,6 @@ import type {
 import {
   isJsonToolText,
   toolCallLines,
-  turnItemHasDetail,
   turnItemDetailRevision,
   turnItemNeedsDetailFetch,
   turnItemOutputImages,
@@ -27,7 +26,6 @@ import { cn } from "../../lib/utils";
 import { resolveDiffThemeName } from "../../lib/diffRendering";
 import { getSyntaxHighlighterPromise } from "../../lib/syntaxHighlighting";
 import { useTurnItemDetail } from "../../state/queries";
-import { formatWorkspaceRelativePath } from "../../filePathDisplay";
 import { Button } from "../ui/button";
 import ChatMarkdown from "../ChatMarkdown";
 import { ChatMarkdownAssetImage } from "./ChatMarkdownMedia";
@@ -38,7 +36,11 @@ import { resolveExternalWebLinkHref } from "./externalLinkContextMenu";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import { ShellCommandBlock } from "./ShellCommandBlock";
 import { useInitialOutputReady, type TurnItemSource } from "./timelineRowContext";
-import { fileSearchInspectorShowsPattern, formatFileChangeLine } from "./V2ItemInspector.logic";
+import {
+  fileSearchInspectorShowsPattern,
+  formatFileChangeLine,
+  inspectorHasDetail,
+} from "./V2ItemInspector.logic";
 
 interface V2ItemInspectorProps {
   readonly onInitialOutputReady?: (() => void) | undefined;
@@ -106,7 +108,7 @@ function StructuredValue({
 
 /** Whether the inspector can show the item, including output fetched on demand. */
 export function v2ItemInspectorHasContent(item: OrchestrationV2ProjectedTurnItem["item"]): boolean {
-  return turnItemHasDetail(item);
+  return inspectorHasDetail(item);
 }
 
 function useFetchedTurnItem(

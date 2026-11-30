@@ -110,9 +110,12 @@ vi.mock(import("../../state/environments"), () => ({
   useEnvironments: (() => []) as never,
   usePrimaryEnvironment: (() => null) as never,
   useEnvironment: ((id: string | null) =>
-    id === null ? null : (state.environments[id] ?? (id === state.connectedEnvironment
-      ? { label: "Linked machine", connection: { phase: "connected" } }
-      : null))) as never,
+    id === null
+      ? null
+      : (state.environments[id] ??
+        (id === state.connectedEnvironment
+          ? { label: "Linked machine", connection: { phase: "connected" } }
+          : null))) as never,
   useEnvironmentMachines: (() => new Map()) as never,
   useEnvironmentProviders: () => state.providers,
 }));
@@ -477,7 +480,8 @@ it("shows the current Fast mode while a child runs and after its shell is omitte
   state.relatedShells = [childShell(true)];
   await using screen = await render(panel());
   await userEvent.hover(screen.getByText(title, { exact: true }));
-  const popup = page.getByText("Opus 5.5", { exact: true });
+  // The Lineage row also names the model, so the hover card is the last match.
+  const popup = page.getByText("Opus 5.5", { exact: true }).last();
   const fast = page.getByText("Fast mode on", { exact: true });
   await expect.element(fast).toBeInTheDocument();
 
