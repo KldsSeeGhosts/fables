@@ -1,4 +1,3 @@
-import { useDuetShell } from "../captains/useDuetShell";
 import { ChildThreadApprovals } from "./ChildThreadApprovals";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useOpenThreadInspector } from "./thread-inspector-navigation";
@@ -155,7 +154,6 @@ import { RenderErrorBoundary, RenderFailureView } from "../../components/RenderE
 import {
   ANDROID_READING_MAX_WIDTH,
   CHAT_CONTENT_MAX_WIDTH,
-  DUET_CHAT_CONTENT_MAX_WIDTH,
   type LayoutVariant,
 } from "../../lib/layout";
 import { editPendingThreadMessage } from "../../state/edit-pending-thread-message";
@@ -444,10 +442,10 @@ function ThreadDetailBody(
   },
 ) {
   const gt = useGT();
-  const duetName = useCaptainOfThread(
+  const duet = useCaptainOfThread(
     props.environmentId,
     props.draftMode ? null : props.selectedThread.id,
-  )?.name;
+  );
   const messages = useMessages();
   const usesNativeWorkspaceColumns = useNativeWorkspaceColumnsSupported();
   const deviceType = useDeviceType();
@@ -1315,14 +1313,11 @@ function ThreadDetailBody(
   );
   const layoutVariant = props.layoutVariant ?? "compact";
   const isSplitLayout = layoutVariant !== "compact";
-  const isDuet = useDuetShell();
   const contentMaxWidth =
     Platform.OS === "android"
       ? ANDROID_READING_MAX_WIDTH
       : isSplitLayout
-        ? isDuet
-          ? DUET_CHAT_CONTENT_MAX_WIDTH
-          : CHAT_CONTENT_MAX_WIDTH
+        ? CHAT_CONTENT_MAX_WIDTH
         : undefined;
   const providerSubagentProvider = props.serverConfig?.providers.find(
     (provider) => provider.instanceId === props.selectedThread.modelSelection.instanceId,
@@ -1612,6 +1607,7 @@ function ThreadDetailBody(
             <WorkspaceMutationIdProvider threadRef={props.selectedThreadDetailRef}>
               <ColumnWidth width={columnWidth}>
                 <ThreadFeed
+                  duet={duet}
                   toolCallVisibility={toolCallVisibility}
                   environmentId={props.environmentId}
                   threadId={props.selectedThread.id}
@@ -2025,8 +2021,8 @@ function ThreadDetailBody(
                             ? props.activePendingApproval.supportsFeedback
                               ? gt("Send feedback to decline this request")
                               : gt("Send a message to decline and redirect the agent")
-                            : duetName !== undefined
-                              ? gt("Ask {name}", { name: duetName })
+                            : duet !== null
+                              ? gt("Ask {name}", { name: duet.name })
                               : gt("Ask anything")
                         }
                         contentMaxWidth={contentMaxWidth}
@@ -2044,9 +2040,9 @@ function ThreadDetailBody(
                             }
                           : {})}
                         showDuetConversationActions={
-                          duetName !== undefined && props.connectionStateLabel === "connected"
+                          duet !== null && props.connectionStateLabel === "connected"
                         }
-                        duetLayout={duetName !== undefined}
+                        duetLayout={duet !== null}
                         offersSideChat={
                           props.offersSideChat &&
                           !props.draftMode &&

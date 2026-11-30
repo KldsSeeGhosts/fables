@@ -174,6 +174,7 @@ export function ComposerSurface(props: {
   readonly style: ViewStyle;
   readonly animateLayout?: boolean;
   readonly tone?: "warning";
+  readonly flat?: boolean;
 }) {
   const colors = useUniwindTheme();
   const targetBorderRadius =
@@ -198,7 +199,9 @@ export function ComposerSurface(props: {
   return (
     <Animated.View
       className={
-        Platform.OS === "android" ? undefined : "shadow-[0_6px_28px] shadow-adaptive-black-a15-a35"
+        Platform.OS === "android" || props.flat
+          ? undefined
+          : "shadow-[0_6px_28px] shadow-adaptive-black-a15-a35"
       }
       layout={layoutTransition}
       style={[
@@ -208,18 +211,26 @@ export function ComposerSurface(props: {
         },
       ]}
     >
-      <AnimatedGlassSurface
-        chrome="none"
-        fallbackColor={colors["--color-composer-surface"]}
-        fallbackClassName="border border-composer-border"
-        glassEffectStyle="regular"
-        pointerEvents="none"
-        tintColor="transparent"
-        layout={layoutTransition}
-        style={[{ position: "absolute", inset: 0 }, animatedShapeStyle]}
-      >
-        {null}
-      </AnimatedGlassSurface>
+      {props.flat ? (
+        <Animated.View
+          className="absolute inset-0 border border-composer-border bg-composer-surface"
+          pointerEvents="none"
+          style={animatedShapeStyle}
+        />
+      ) : (
+        <AnimatedGlassSurface
+          chrome="none"
+          fallbackColor={colors["--color-composer-surface"]}
+          fallbackClassName="border border-composer-border"
+          glassEffectStyle="regular"
+          pointerEvents="none"
+          tintColor="transparent"
+          layout={layoutTransition}
+          style={[{ position: "absolute", inset: 0 }, animatedShapeStyle]}
+        >
+          {null}
+        </AnimatedGlassSurface>
+      )}
       <Animated.View
         collapsable={false}
         className={props.tone === "warning" ? "bg-warning" : undefined}

@@ -60,22 +60,19 @@ export function useCaptainHeaderActions(
   const params = { environmentId: String(thread.environmentId), captainId: String(captain.id) };
   const tasksParams = { ...params, conversationThreadId: String(thread.threadId) };
   const brief: AppBarAction = {
-    accessibilityLabel: gt("{name} brief", { name: captain.name }),
-    icon: "doc.text",
+    accessibilityLabel: isDuet
+      ? gt("{name} profile", { name: captain.name })
+      : gt("{name} brief", { name: captain.name }),
+    icon: isDuet ? "person.crop.circle" : "doc.text",
     separateBackground: false,
     onPress: () => navigation.navigate("CaptainBrief", params),
   };
   const tasks: AppBarAction = {
     accessibilityLabel:
-      attention > 0
-        ? gt("Tasks, {count} waiting on you", { count: attention })
-        : isDuet
-          ? gt("Duet tasks")
-          : gt("Duet tasks"),
+      attention > 0 ? gt("Tasks, {count} waiting on you", { count: attention }) : gt("Duet tasks"),
     icon: attention > 0 ? "bell.badge" : "list.number",
     separateBackground: false,
     onPress: () => navigation.navigate("CaptainTasks", tasksParams),
   };
-  // The Duet shell leads with Tasks, as desktop's header does.
-  return { actions: isDuet ? [tasks, brief] : [brief, tasks], current: true };
+  return { actions: [brief, tasks], current: true };
 }

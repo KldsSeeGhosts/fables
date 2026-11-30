@@ -57,6 +57,7 @@ export function ThreadModelSwitchDivider(props: {
   environmentId: EnvironmentId;
   modelSwitch: OrchestrationV2ModelSwitch;
   iconColor: ColorValue;
+  compact?: boolean;
 }) {
   const providers = useAtomValue(serverEnvironment.providersValueAtom(props.environmentId)) ?? [];
   const change = resolveModelSwitchChange(props.modelSwitch, providers);
@@ -73,6 +74,7 @@ export function ThreadModelSwitchDivider(props: {
   const { from, to } = props.modelSwitch;
   return (
     <ThreadContextDivider
+      compact={props.compact}
       label={`${describe(from, change.effort?.from)} → ${describe(to, change.effort?.to)}`}
       iconColor={props.iconColor}
     />

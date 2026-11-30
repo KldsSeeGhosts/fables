@@ -839,9 +839,10 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
 
         <ComposerSurface
           animateLayout={false}
+          flat={props.duetLayout ?? false}
           style={{
-            borderRadius: usesLargeControls ? 31 : 27,
-            borderCurve: "circular",
+            borderRadius: props.duetLayout ? 22 : usesLargeControls ? 31 : 27,
+            borderCurve: props.duetLayout ? "continuous" : "circular",
             overflow: "hidden",
             paddingVertical: surfacePaddingVertical,
           }}

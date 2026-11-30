@@ -2,19 +2,27 @@ import type { ReactNode } from "react";
 import { Pressable, View, type ColorValue } from "react-native";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
+import { cn } from "../../lib/cn";
 import { ShimmeringWorkContent } from "./thread-work-log";
 
 export function ThreadContextDivider(props: {
   label: string;
   icon?: AppSymbolName;
   iconColor: ColorValue;
+  compact?: boolean | undefined;
   active?: boolean;
   failed?: boolean;
   children?: ReactNode;
 }) {
+  const ruleClassName = cn("h-px min-w-4 flex-1 bg-separator", props.compact && "max-w-8");
   return (
-    <View className="mb-3 flex-row items-center gap-3 px-1 py-1">
-      <View className="h-px min-w-4 flex-1 bg-separator" />
+    <View
+      className={cn(
+        "flex-row items-center gap-3 px-1 py-1",
+        props.compact ? "mb-2 justify-center" : "mb-3",
+      )}
+    >
+      <View className={ruleClassName} />
       <View className="shrink flex-row flex-wrap items-center justify-center gap-1.5">
         {/* One row, so a long label wraps beside its icon instead of under it. */}
         <View className="shrink flex-row items-center gap-1.5">
@@ -45,7 +53,7 @@ export function ThreadContextDivider(props: {
         </View>
         {props.children}
       </View>
-      <View className="h-px min-w-4 flex-1 bg-separator" />
+      <View className={ruleClassName} />
     </View>
   );
 }

@@ -85,7 +85,7 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
       <SheetHeader
         title={
           isDuet
-            ? gt("Brief", { $context: "noun, what a Duet knows" })
+            ? gt("Profile", { $context: "noun, a Duet's profile" })
             : (captain?.name ?? gt("Brief", { $context: "noun, what a Duet knows" }))
         }
         subtitle={
