@@ -17,6 +17,8 @@ it("moves only while working or waiting on a focused screen in an active app", (
   expect(orbMoves(moving)).toBe(true);
   expect(orbMoves({ ...moving, state: "waiting" })).toBe(true);
   expect(orbMoves({ ...moving, state: "idle" })).toBe(false);
+  expect(orbMoves({ ...moving, state: "failed" })).toBe(true);
+  expect(orbMoves({ ...moving, state: "offline" })).toBe(false);
   expect(orbMoves({ ...moving, focused: false })).toBe(false);
   expect(orbMoves({ ...moving, appActive: false })).toBe(false);
   expect(orbMoves({ ...moving, reduceMotion: true })).toBe(false);

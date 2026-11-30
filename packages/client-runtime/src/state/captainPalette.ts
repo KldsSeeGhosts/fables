@@ -2,6 +2,7 @@ import type {
   CaptainAvatar,
   CaptainAvatarPickerColor,
   CaptainAvatarPickerShape,
+  CaptainKind,
 } from "@t3tools/contracts";
 
 export type DuetEmblem =
@@ -101,6 +102,23 @@ export function captainPaletteOf(avatar: CaptainAvatar): DuetPalette {
   return paletteByStoredColor[avatar.color] ?? "terracotta";
 }
 
+export function captainPaletteFor(captain: {
+  readonly avatar: CaptainAvatar;
+  readonly kind?: CaptainKind | undefined;
+}): DuetPalette {
+  const { avatar, kind } = captain;
+  // The original fleet default was an orange circle with no palette id.
+  if (
+    kind === "chorus" &&
+    avatar.preset === "circle" &&
+    avatar.color === "orange" &&
+    avatar.palette === undefined
+  ) {
+    return "plum";
+  }
+  return captainPaletteOf(avatar);
+}
+
 export function captainEmblemOf(avatar: CaptainAvatar): DuetEmblem {
   return emblemByStoredPreset[avatar.preset] ?? "orb";
 }
@@ -143,7 +161,7 @@ export function duetAvatar(emblem: DuetEmblem, palette: DuetPalette): CaptainAva
   return { preset: DUET_PICKER.emblems[emblem], color: DUET_PICKER.palettes[palette], palette };
 }
 
-export function normalizeCaptainAvatar(avatar: CaptainAvatar): CaptainAvatar {
-  const palette = captainPaletteOf(avatar);
+export function normalizeCaptainAvatar(avatar: CaptainAvatar, kind?: CaptainKind): CaptainAvatar {
+  const palette = captainPaletteFor({ avatar, kind });
   return { ...duetAvatar(captainEmblemOf(avatar), palette), palette: avatar.palette ?? palette };
 }

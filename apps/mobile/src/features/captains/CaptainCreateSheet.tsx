@@ -195,7 +195,7 @@ export function CaptainCreateSheet() {
         >
           <View className="gap-4 px-4 pt-3">
             <View className="items-center gap-3 pt-1">
-              <DuetCreature captain={{ id: captainId, avatar }} size={72} disc animateOnMount />
+              <DuetCreature captain={{ id: captainId, avatar }} size={72} animateOnMount />
             </View>
             <View className="gap-1.5">
               <Text className="font-t3-medium text-sm text-foreground">{gt("Name")}</Text>

@@ -208,7 +208,7 @@ import { useChildThreadInputs, useQuietThreadShell } from "../../state/entities"
 import { useDeadlinePassed } from "../../hooks/useDeadline";
 import { useClientSettings } from "../../hooks/useSettings";
 import { useDuetShell } from "../../hooks/useDuetShell";
-import { captainPaletteOf } from "@t3tools/client-runtime/state/captain-palette";
+import { captainPaletteFor } from "@t3tools/client-runtime/state/captain-palette";
 import { useCaptains } from "../captains/useCaptain";
 import {
   duetTaskHeaderByRowId,
@@ -870,7 +870,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const duetThreadTitles = new Map<string, string>(
     duetChildThreads.map((thread) => [`${thread.environmentId}\0${thread.id}`, thread.title]),
   );
-  const duetPalette = captain ? captainPaletteOf(captain.avatar) : null;
+  const duetPalette = captain ? captainPaletteFor(captain) : null;
   const duetStream: DuetStreamContextValue = {
     enabled: isDuetShell,
     kind: captainRef === null ? "editorial" : "channel",

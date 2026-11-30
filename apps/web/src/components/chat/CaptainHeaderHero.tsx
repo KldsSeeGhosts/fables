@@ -50,7 +50,7 @@ import { useCaptainAvatarLabels } from "../captains/captainAvatarLabels";
 import { CaptainProfileDialogs, useCaptainProfile } from "../captains/CaptainBriefPanel";
 import {
   captainEmblemOf,
-  captainPaletteOf,
+  captainPaletteFor,
   DUET_EMBLEM_ORDER,
   DUET_PALETTE_ORDER,
   DUET_PICKER,
@@ -110,11 +110,8 @@ function LayoutMenuItem({
   );
 }
 
-function avatarStateFor(archived: boolean, statusState: string): CaptainAvatarState {
-  if (archived) return "archived";
-  if (statusState === "working") return "working";
-  if (statusState === "waiting") return "waiting";
-  return "idle";
+function avatarStateFor(archived: boolean, statusState: DuetOrbState): CaptainAvatarState {
+  return archived ? "archived" : statusState;
 }
 
 /**
@@ -164,7 +161,7 @@ export function CaptainHeaderTitleMenu({
     if (layoutTabId != null && isLayoutTabMenuId(id)) runLayoutTabMenuAction(id, layoutTabId);
   };
   const emblem = captainEmblemOf(current.avatar);
-  const palette = captainPaletteOf(current.avatar);
+  const palette = captainPaletteFor(current);
 
   const changeAvatar = async (avatar: Captain["avatar"]) => {
     const error = await profile.save({ avatar });
@@ -204,6 +201,7 @@ export function CaptainHeaderTitleMenu({
         >
           <CaptainAvatar
             avatar={current.avatar}
+            kind={current.kind}
             size="row"
             state={avatarState}
             activity={status.activity}
@@ -241,6 +239,7 @@ export function CaptainHeaderTitleMenu({
           >
             <CaptainAvatar
               avatar={current.avatar}
+              kind={current.kind}
               size="row"
               state={avatarState}
               activity={status.activity}
@@ -288,12 +287,10 @@ export function CaptainHeaderTitleMenu({
                     onValueChange={(value) => {
                       const next = DUET_EMBLEM_ORDER.find((entry) => entry === value);
                       if (next && next !== emblem) {
-                        void changeAvatar(
-                          normalizeCaptainAvatar({
-                            ...current.avatar,
-                            preset: DUET_PICKER.emblems[next],
-                          }),
-                        );
+                        void changeAvatar({
+                          ...normalizeCaptainAvatar(current.avatar, current.kind),
+                          preset: DUET_PICKER.emblems[next],
+                        });
                       }
                     }}
                   >
@@ -319,7 +316,11 @@ export function CaptainHeaderTitleMenu({
                   >
                     {DUET_PALETTE_ORDER.map((entry) => (
                       <MenuRadioItem key={entry} value={entry} closeOnClick>
-                        <CaptainAvatar avatar={duetAvatar(emblem, entry)} size="row" />
+                        <CaptainAvatar
+                          avatar={duetAvatar(emblem, entry)}
+                          kind={current.kind}
+                          size="row"
+                        />
                         <span className="min-w-0 truncate">{labels.palettes[entry]}</span>
                       </MenuRadioItem>
                     ))}
@@ -400,6 +401,7 @@ export function CaptainHeaderHero({
       <div className="relative flex items-center">
         <CaptainAvatar
           avatar={captain.avatar}
+          kind={captain.kind}
           size="hero"
           state={avatarState}
           activity={status.activity}

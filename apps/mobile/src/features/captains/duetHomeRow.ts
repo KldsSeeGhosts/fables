@@ -5,6 +5,8 @@ import type {
 } from "@t3tools/client-runtime/state/models";
 import type { Captain, EnvironmentId } from "@t3tools/contracts";
 
+import type { DuetCreatureState } from "./DuetCreature";
+
 type ActivityThread = Pick<
   EnvironmentThreadShell,
   "hasPendingApprovals" | "hasPendingUserInput" | "pendingSubagentRequest"
@@ -38,6 +40,21 @@ export function duetRowTrail(input: {
     return { kind: "quiet", at: input.activity.primary?.updatedAt ?? input.captain.updatedAt };
   }
   return { kind: status };
+}
+
+/**
+ * The creature's pose for a row: offline first, then a request, then work, then a failed latest turn
+ * that holds until the next turn starts, as on desktop.
+ */
+export function duetCreatureState(input: {
+  readonly offline: boolean;
+  readonly kind: DuetRowStatus;
+  readonly latestRun: { readonly status: string } | null | undefined;
+}): DuetCreatureState {
+  if (input.offline) return "offline";
+  if (input.kind === "approval" || input.kind === "input") return "waiting";
+  if (input.kind === "working") return "working";
+  return input.latestRun?.status === "failed" ? "failed" : "idle";
 }
 
 /** The second line's scope: one project with its badge, several, or every project. */

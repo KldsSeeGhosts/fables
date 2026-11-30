@@ -182,6 +182,11 @@ it.effect("creates the fleet Chorus automatically and idempotently on its home m
     assert.equal(missing.creates[0]?.kind, "chorus");
     assert.equal(missing.creates[0]?.creationSource, "server");
     assert.equal(missing.creates[0]?.coordinatorOnly, true);
+    assert.deepEqual(missing.creates[0]?.avatar, {
+      preset: "circle",
+      color: "purple",
+      palette: "plum",
+    });
 
     const existing = fixture({ chorusHome: true, storedChorus: chorus });
     yield* Effect.gen(function* () {

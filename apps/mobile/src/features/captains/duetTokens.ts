@@ -38,10 +38,9 @@ export const DUET_TOKENS = {
     line: "#141413",
     badgeForeground: "#ffffff",
     scrim: "rgba(0, 0, 0, 0.22)",
-    disc: "#ffffff",
-    rim: "#ebebeb",
+    creatureWhite: "#ffffff",
+    creatureBlack: "#000000",
     panelShadow: "0 1px 2px rgba(0, 0, 0, 0.04), 0 10px 28px -14px rgba(0, 0, 0, 0.14)",
-    discShadow: "0 1px 2px rgba(0, 0, 0, 0.06), 0 4px 14px rgba(0, 0, 0, 0.07)",
   },
   dark: {
     background: "#191919",
@@ -74,10 +73,9 @@ export const DUET_TOKENS = {
     line: "#ececec",
     badgeForeground: "#141413",
     scrim: "rgba(0, 0, 0, 0.5)",
-    disc: "#262626",
-    rim: "#333333",
+    creatureWhite: "#ffffff",
+    creatureBlack: "#000000",
     panelShadow: "0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px -14px rgba(0, 0, 0, 0.55)",
-    discShadow: "0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 16px rgba(0, 0, 0, 0.35)",
   },
 } as const satisfies Record<MobileThemeAppearance, Record<string, string>>;
 

@@ -1,13 +1,13 @@
-/** `disc` sizes sit the creature on the Duet orb's subtle disc; the rest draw it bare. */
+/** Each size's frame class and pixel size; 32px and under draw the creature's small tier. */
 export const captainAvatarSizes = {
-  row: { frame: "size-4", disc: false },
-  header: { frame: "size-[18px]", disc: false },
-  channel: { frame: "size-[18px]", disc: false },
-  sidebar: { frame: "size-7", disc: false },
-  picker: { frame: "size-5", disc: false },
-  orb: { frame: "size-7", disc: true },
-  hero: { frame: "size-11", disc: true },
-  profile: { frame: "size-14", disc: true },
-} as const satisfies Record<string, { frame: string; disc: boolean }>;
+  row: { frame: "size-4", px: 16 },
+  header: { frame: "size-[18px]", px: 18 },
+  channel: { frame: "size-[18px]", px: 18 },
+  sidebar: { frame: "size-7", px: 28 },
+  picker: { frame: "size-5", px: 20 },
+  orb: { frame: "size-7", px: 28 },
+  hero: { frame: "size-11", px: 44 },
+  profile: { frame: "size-14", px: 56 },
+} as const satisfies Record<string, { frame: string; px: number }>;
 
 export type CaptainAvatarSize = keyof typeof captainAvatarSizes;

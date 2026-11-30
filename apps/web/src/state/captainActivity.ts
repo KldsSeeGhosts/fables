@@ -144,6 +144,8 @@ export interface CaptainShelfActivity {
   readonly status: DuetRowStatus;
   readonly attention: number;
   readonly working: boolean;
+  /** The primary's latest turn ended in error; the next turn clears it. */
+  readonly failed: boolean;
   readonly childCount: number;
   readonly leadTitle: string | undefined;
   readonly lastActiveAt: string | undefined;
@@ -178,6 +180,7 @@ export function captainShelfActivity({
     status: duetRowStatus({ primary, children, attention, working }),
     attention,
     working,
+    failed: primary?.latestRun?.status === "failed",
     childCount: working && attention === 0 ? (children?.length ?? 0) : 0,
     leadTitle: lead?.title,
     lastActiveAt: primary?.updatedAt,
@@ -216,6 +219,7 @@ const captainActivityAtom = Atom.family((key: string) => {
           a.status === b.status &&
           a.attention === b.attention &&
           a.working === b.working &&
+          a.failed === b.failed &&
           a.childCount === b.childCount &&
           a.leadTitle === b.leadTitle &&
           a.lastActiveAt === b.lastActiveAt &&

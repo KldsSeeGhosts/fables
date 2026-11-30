@@ -230,7 +230,7 @@ it("lists Duets as prominent two-line rows under one Duets section, without tree
   expect(getComputedStyle(item, "::before").content).toBe("none");
   expect(getComputedStyle(row.element()).boxShadow).toBe("none");
   const avatar = row.element().querySelector<HTMLElement>("[data-captain-avatar]")!;
-  expect(avatar.hasAttribute("data-captain-disc")).toBe(false);
+  expect(avatar.getAttribute("data-captain-tier")).toBe("sm");
   expect(avatar.className).toContain("size-7");
   expect(getComputedStyle(avatar).backgroundColor).toBe("rgba(0, 0, 0, 0)");
 });
@@ -242,7 +242,7 @@ it("shows an idle channel's scope and compact activity time, with its details on
   expect(row.element().textContent).toBe("Maria10mAll workspace");
   const avatar = row.element().querySelector("[data-captain-avatar]");
   expect(avatar?.getAttribute("data-captain-state")).toBe("idle");
-  expect(avatar?.querySelector("[data-captain-creature-line]")).not.toBeNull();
+  expect(avatar?.querySelector('[data-part="wave"]')).not.toBeNull();
   expect(avatar?.querySelector("[data-captain-mascot-eyes]")).toBeNull();
   expect(screen.container.querySelector("[data-duet-live]")).toBeNull();
 
@@ -280,10 +280,11 @@ it("shows a working status on the first line and the scoped project on the secon
   const motion = (selector: string) =>
     getComputedStyle(avatar.querySelector(selector)!).animationName;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  expect(motion("[data-captain-creature-body]")).toBe(
-    reduced ? "none" : "captain-creature-breathe",
+  expect(motion('[data-part="orbit-front"]')).toBe(
+    reduced ? "none" : "captain-creature-orbit-front",
   );
-  expect(motion("[data-captain-creature-line]")).toBe(reduced ? "none" : "captain-creature-roll");
+  expect(motion('[data-part="strip"]')).toBe(reduced ? "none" : "captain-creature-roll");
+  expect(motion('[data-part="body"]')).toBe("none");
   const shine = lines?.[0]?.querySelector(".working-status-shine");
   if (!(shine instanceof HTMLElement)) throw new Error("Working shine element missing");
   expect(shine.textContent).toBe("Working");
@@ -633,9 +634,9 @@ it("labels a Chorus approval and a Chorus question like the thread sidebar", asy
     expect(
       row.element().querySelector("[data-captain-avatar]")?.getAttribute("data-captain-state"),
     ).toBe("waiting");
-    // Only a working row moves; a waiting one holds still.
-    const body = row.element().querySelector("[data-captain-creature-body]");
-    expect(body && getComputedStyle(body).animationName).toBe("none");
+    // Only a working row loops; a waiting one calls once and holds still.
+    const comet = row.element().querySelector('[data-part="comet"]');
+    expect(comet && getComputedStyle(comet).animationName).toBe("none");
   }
 });
 
@@ -899,6 +900,34 @@ it("ranks Approval over Input over Done, and labels an unseen failure Failed", a
     });
     const row = screen.getByRole("button", { name: "Maria, Failed, All workspace, Coordinator" });
     await expect.element(row.getByText("Failed", { exact: true })).toBeVisible();
+    expect(
+      row.element().querySelector("[data-captain-avatar]")?.getAttribute("data-captain-state"),
+    ).toBe("failed");
+  }
+});
+
+it("holds a failed creature until the Duet works again, and lets offline win", async () => {
+  const failedRun = { ...completedRun, status: "failed" as const };
+  const failed = { ...primary, lastVisitedAt: visitedBeforeReply, latestRun: failedRun };
+  const stateOf = (screen: Awaited<ReturnType<typeof renderList>>) =>
+    screen.container.querySelector("[data-captain-avatar]")?.getAttribute("data-captain-state");
+  {
+    // Seen failures keep the creature's failed pose; only the row pill clears.
+    await using screen = await renderList({
+      primary: { ...failed, lastVisitedAt: "2026-12-01T00:00:00.000Z" },
+    });
+    await expect.element(screen.getByRole("button", { name: /^Maria,/ })).toBeVisible();
+    expect(stateOf(screen)).toBe("failed");
+  }
+  {
+    await using screen = await renderList({ primary: failed, working: true, children: [child] });
+    await expect.element(screen.getByRole("button", { name: /^Maria, Working/ })).toBeVisible();
+    expect(stateOf(screen)).toBe("working");
+  }
+  {
+    await using screen = await renderList({ primary: failed, activityUnknown: true });
+    await expect.element(screen.getByRole("button", { name: /^Maria, Offline/ })).toBeVisible();
+    expect(stateOf(screen)).toBe("offline");
   }
 });
 
@@ -980,7 +1009,7 @@ it("leads with the Chorus medallion, and counts what waits on the Duets in their
   const medallion = screen.getByRole("button", { name: "Chorus, Input" });
   await expect.element(medallion).toBeVisible();
   expect(
-    medallion.element().querySelector("[data-captain-avatar]")?.hasAttribute("data-captain-disc"),
+    medallion.element().querySelector("[data-captain-avatar]")?.hasAttribute("data-captain-chorus"),
   ).toBe(true);
   expect(medallion.element().textContent).toBe("Chorus");
   const header = screen.container.querySelector('[data-sidebar-row="shelf:captains"]')!;

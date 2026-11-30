@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { captainThreadActivity } from "@t3tools/client-runtime/state/captains";
+import { captainThreadActivity, duetRowStatus } from "@t3tools/client-runtime/state/captains";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
@@ -9,8 +9,10 @@ import { StyleSheet, View } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 
 import { useContentTopInset } from "../../components/ui/useBarInset";
+import { connectedEnvironmentIdsAtom } from "../../state/presentation";
 import { environmentThreadShells } from "../../state/threads";
 import { DUET_FLOATING_ORB_HEIGHT, DuetFloatingOrb, type DuetCreatureState } from "./DuetCreature";
+import { duetCreatureState } from "./duetHomeRow";
 import { useCaptainOfThread } from "./useCaptainsDirectory";
 import { useDuetShell } from "./useDuetShell";
 import { useDuetTokens } from "./useDuetTokens";
@@ -39,14 +41,21 @@ export function DuetConversationOrb(props: {
   const topInset = useContentTopInset();
   // Percent sizes went stale when the pane resized (fold, split view), so the fade covered a part.
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+  const connected = useAtomValue(connectedEnvironmentIdsAtom, (ids) =>
+    ids.includes(props.environmentId),
+  );
   // Selected as a short key so streaming shells re-render the orb only when its state changes.
   const key = useAtomValue(
-    captain === null ? NO_SHELLS_ATOM : environmentThreadShells.threadShellsAtom,
+    captain === null || !connected ? NO_SHELLS_ATOM : environmentThreadShells.threadShellsAtom,
     (shells) => {
       if (captain === null) return "idle:0";
+      if (!connected) return "offline:0";
       const activity = captainThreadActivity(props.environmentId, captain, shells);
-      const state: DuetCreatureState =
-        activity.attention > 0 ? "waiting" : activity.working ? "working" : "idle";
+      const state = duetCreatureState({
+        offline: false,
+        kind: duetRowStatus(activity),
+        latestRun: activity.primary?.latestRun,
+      });
       return `${state}:${activity.children.length}`;
     },
   );

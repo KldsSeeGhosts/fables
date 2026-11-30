@@ -28,6 +28,7 @@ import { Fragment, useState, type ReactNode } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useTimeOfDayGreeting } from "../chat/ChatHero";
+import { duetTurnFailed, resolveDuetOrbState } from "../chat/duetStatus.logic";
 import { SIDEBAR_STATUSES, SidebarStatusLabel } from "../sidebar/SidebarThreadRow";
 import { Button, ContentButton } from "../ui/button";
 import { Text } from "../ui/text";
@@ -46,6 +47,7 @@ import {
 } from "./CaptainsOverviewTasks";
 import { MorningBriefs } from "./MorningBriefs";
 import { useLinkedThreadOpener } from "../../state/linkedThreadView";
+import { useEnvironment } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 
@@ -194,7 +196,12 @@ function CaptainInboxCard({
         attribution={
           captain ? (
             <>
-              <CaptainAvatar avatar={captain.avatar} size="picker" state="waiting" />
+              <CaptainAvatar
+                avatar={captain.avatar}
+                kind={captain.kind}
+                size="picker"
+                state="waiting"
+              />
               <span className="truncate">{captain.name}</span>
             </>
           ) : null
@@ -252,6 +259,7 @@ function DuetOverviewCard({
 }) {
   const gt = useGT();
   const message = useMessages();
+  const environment = useEnvironment(environmentId);
   const remoteCounts = useOverviewRemoteTaskCounts(
     assignments === null && includeRemoteCounts
       ? scopeThreadRef(environmentId, captain.primaryThreadId)
@@ -288,12 +296,14 @@ function DuetOverviewCard({
           : rowStatus === "failed"
             ? null
             : gt("No active work"));
-  const state =
-    attention > 0 || waitingCount > 0
-      ? "waiting"
-      : working || runningCount > 0
-        ? "working"
-        : "idle";
+  const state = resolveDuetOrbState({
+    connected: environment === null || environment.connection.phase === "connected",
+    attention: attention + waitingCount,
+    runtimeActive: working,
+    backgroundTasks: 0,
+    activeChildren: runningCount,
+    failed: duetTurnFailed(primary?.latestRun),
+  });
   return (
     <li className="min-w-0">
       <ContentButton
@@ -309,7 +319,13 @@ function DuetOverviewCard({
       >
         <span className="flex h-full w-full items-start gap-4 p-4">
           <span className="pt-0.5">
-            <CaptainAvatar avatar={captain.avatar} size="hero" state={state} animateOnMount />
+            <CaptainAvatar
+              avatar={captain.avatar}
+              kind={captain.kind}
+              size="hero"
+              state={state}
+              animateOnMount
+            />
           </span>
           <span className="grid min-w-0 flex-1 gap-1.5">
             <span className="grid min-w-0">

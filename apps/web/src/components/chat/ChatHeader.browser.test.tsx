@@ -9,11 +9,24 @@ const persisted = vi.hoisted(() => ({ title: "" }));
 const openMenu = vi.hoisted(() => vi.fn());
 const duetShell = vi.hoisted(() => ({ enabled: false }));
 const captainState = vi.hoisted(() => ({ enabled: false }));
+const captainConnection = vi.hoisted(() => ({ disconnected: false }));
 const workingThreads = vi.hoisted(() => new Set<string>());
 const reasoningThreads = vi.hoisted(() => new Set<string>());
 vi.mock(import("../../hooks/useDuetShell"), () => ({
   useDuetShell: () => duetShell.enabled,
 }));
+vi.mock(import("../../state/environments"), async (importOriginal) => {
+  const original = await importOriginal();
+  return {
+    ...original,
+    useEnvironment: (id) => {
+      const environment = original.useEnvironment(id);
+      return id !== null && captainConnection.disconnected
+        ? ({ connection: { phase: "offline" } } as ReturnType<typeof original.useEnvironment>)
+        : environment;
+    },
+  };
+});
 vi.mock(import("../captains/useCaptain"), async (importOriginal) => ({
   ...(await importOriginal()),
   useCaptain: ((ref: { threadId: string } | null) =>
@@ -351,7 +364,7 @@ it("keeps a Duet channel's title menu at the header start and centres only the a
     expect(hero.querySelector("button, a, [role='button']")).toBeNull();
     const avatar = hero.querySelector("[data-captain-avatar]")!;
     expect(avatar.getAttribute("data-duet-palette")).toBe("plum");
-    expect(avatar.hasAttribute("data-captain-disc")).toBe(true);
+    expect(avatar.getAttribute("data-captain-tier")).toBe("lg");
     const headerBox = screen.container.querySelector("header")!.getBoundingClientRect();
     const heroBox = hero.getBoundingClientRect();
     expect(
@@ -388,6 +401,25 @@ it("keeps a Duet channel's title menu at the header start and centres only the a
     expect(openMenu).not.toHaveBeenCalled();
   } finally {
     duetShell.enabled = false;
+    captainState.enabled = false;
+  }
+});
+
+it("shows offline in the standard header even when the cached Duet was working", async () => {
+  const threadId = "captain:maria:0";
+  captainState.enabled = true;
+  workingThreads.add(threadId);
+  try {
+    await using screen = await render(duetHeader(threadId, "Maria"));
+    const state = () =>
+      screen.container.querySelector("[data-captain-avatar]")?.getAttribute("data-captain-state");
+    expect(state()).toBe("working");
+    captainConnection.disconnected = true;
+    await screen.rerender(<div key="offline">{duetHeader(threadId, "Maria")}</div>);
+    expect(state()).toBe("offline");
+  } finally {
+    workingThreads.delete(threadId);
+    captainConnection.disconnected = false;
     captainState.enabled = false;
   }
 });

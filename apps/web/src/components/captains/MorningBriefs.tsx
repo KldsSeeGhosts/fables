@@ -6,7 +6,7 @@ import {
   captainDigestNewSection,
   captainDigestRest,
 } from "@t3tools/client-runtime/state/captain-digest";
-import { captainPaletteOf } from "@t3tools/client-runtime/state/captain-palette";
+import { captainPaletteFor } from "@t3tools/client-runtime/state/captain-palette";
 import { captainDocument } from "@t3tools/client-runtime/state/captains";
 import type { Captain, EnvironmentId } from "@t3tools/contracts";
 import { T, useGT, useLocale } from "gt-react";
@@ -152,7 +152,7 @@ function MorningBrief({
     <li className="border-t border-[var(--duet-hairline,var(--border))] py-6 first:border-t-0 first:pt-0 last:pb-3">
       <article
         data-duet-brief=""
-        data-duet-palette={captainPaletteOf(captain.avatar)}
+        data-duet-palette={captainPaletteFor(captain)}
         aria-labelledby={nameId}
         className="flex min-w-0 flex-col gap-3 @min-[80rem]/duets-page:-ms-50 @min-[80rem]/duets-page:grid @min-[80rem]/duets-page:grid-cols-[11rem_minmax(0,1fr)] @min-[80rem]/duets-page:gap-x-6 @min-[80rem]/duets-page:gap-y-0"
       >
@@ -165,6 +165,7 @@ function MorningBrief({
             >
               <CaptainAvatar
                 avatar={captain.avatar}
+                kind={captain.kind}
                 size="header"
                 state={working ? "working" : "idle"}
               />
@@ -313,7 +314,7 @@ function MissingBriefPill({
         onOpenCaptain(environmentId, captain);
       }}
     >
-      <CaptainAvatar avatar={captain.avatar} size="row" state="idle" />
+      <CaptainAvatar avatar={captain.avatar} kind={captain.kind} size="row" state="idle" />
       {captain.name}
     </Button>
   );

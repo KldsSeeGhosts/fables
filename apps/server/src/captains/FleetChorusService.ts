@@ -112,7 +112,7 @@ const make = Effect.gen(function* () {
           name: "Chorus",
           role: "",
           instructions: "",
-          avatar: { preset: "circle", color: "orange" },
+          avatar: { preset: "circle", color: "purple", palette: "plum" },
           scopedProjectIds: [],
           reportPolicy: "react",
           coordinatorOnly: true,

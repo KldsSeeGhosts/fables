@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import {
   captainEmblemOf,
+  captainPaletteFor,
   captainPaletteOf,
   DUET_PALETTE_ORDER,
   DUET_PALETTE_SWATCH,
@@ -87,4 +88,26 @@ it("keeps the Anthropic palette values available without theme CSS", () => {
     tint: "#e8eaee",
     bubble: "#d8dde4",
   });
+});
+
+it("upgrades the original Chorus default and preserves palette choices on save", () => {
+  const legacyDefault = { preset: "circle", color: "orange" } as const;
+  expect(captainPaletteFor({ kind: "chorus", avatar: legacyDefault })).toBe("plum");
+  expect(normalizeCaptainAvatar(legacyDefault, "chorus")).toEqual(duetAvatar("orb", "plum"));
+  expect(
+    captainPaletteFor({
+      kind: "chorus",
+      avatar: { ...legacyDefault, palette: "ochre" },
+    }),
+  ).toBe("ochre");
+  expect(captainPaletteFor({ kind: "chorus", avatar: { ...legacyDefault, color: "blue" } })).toBe(
+    "cobalt",
+  );
+  expect(
+    captainPaletteFor({ kind: "chorus", avatar: { ...legacyDefault, palette: "future-palette" } }),
+  ).toBe("ochre");
+  expect(captainPaletteFor({ kind: "duet", avatar: legacyDefault })).toBe("ochre");
+  expect(normalizeCaptainAvatar(duetAvatar("orb", "ochre"), "chorus")).toEqual(
+    duetAvatar("orb", "ochre"),
+  );
 });

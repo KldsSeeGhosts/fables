@@ -10,6 +10,7 @@ import {
   advanceDuetLiveStatus,
   initialDuetLiveStatusMachine,
   resolveDuetActivityStatus,
+  duetTurnFailed,
   resolveDuetOrbState,
   type DuetLiveStatusInput,
   type DuetLiveStatusMachine,
@@ -114,6 +115,7 @@ export function useDuetThreadStatus(threadRef: ScopedThreadRef) {
     backgroundTasks: backgroundTasks.length,
     attention,
     activeChildren: activeChildren.length,
+    failed: duetTurnFailed(shell?.latestRun),
   });
   const activeTurnItem =
     (projection?.visibleTurnItems ?? []).findLast((entry) =>

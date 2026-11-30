@@ -97,7 +97,7 @@ import {
 } from "../sidebar/SidebarThreadRow";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CaptainAvatar } from "./CaptainAvatar";
-import { captainPaletteOf } from "@t3tools/client-runtime/state/captain-palette";
+import { captainPaletteFor } from "@t3tools/client-runtime/state/captain-palette";
 import { CaptainTaskRing } from "./CaptainTaskRing";
 import { captainBriefTabAtom, openCaptainTasks, type CaptainDrawerTab } from "./captainBriefTab";
 import { CaptainProfileDialogs, useCaptainProfile } from "./CaptainBriefPanel";
@@ -408,7 +408,7 @@ function DuetChannelRow({
       ref={setNodeRef}
       data-duet-channel-card=""
       data-fleet-chorus={fleetState === undefined ? undefined : ""}
-      data-duet-palette={captainPaletteOf(captain.avatar)}
+      data-duet-palette={captainPaletteFor(captain)}
       data-duet-waiting-key={requestCount > 0 && !archived ? rowKey : undefined}
       className={cn(
         "group/captain-row relative flex items-center",
@@ -440,6 +440,7 @@ function DuetChannelRow({
           <span className="relative flex shrink-0">
             <CaptainAvatar
               avatar={captain.avatar}
+              kind={captain.kind}
               size="sidebar"
               state={
                 archived
@@ -450,7 +451,9 @@ function DuetChannelRow({
                       ? "waiting"
                       : busy
                         ? "working"
-                        : "idle"
+                        : activity.failed
+                          ? "failed"
+                          : "idle"
               }
             />
             {archived ? null : <DuetRequestCount count={requestCount} />}
@@ -747,11 +750,15 @@ function CaptainShelfRow({
   const rowStatus = fleetState === "ready" ? status : (reachability ?? status);
   const avatarState = archived
     ? "archived"
-    : attention > 0
-      ? "waiting"
-      : working
-        ? "working"
-        : "idle";
+    : (fleetState === undefined ? activityUnknown : fleetState !== "ready")
+      ? "offline"
+      : attention > 0
+        ? "waiting"
+        : working
+          ? "working"
+          : activity.failed
+            ? "failed"
+            : "idle";
   const menu = (
     <Menu>
       <MenuTrigger
@@ -868,7 +875,7 @@ function CaptainShelfRow({
         aria-disabled={fleetState !== undefined && fleetState !== "ready" ? true : undefined}
         onClick={() => onOpen(threadRef)}
       >
-        <CaptainAvatar avatar={current.avatar} state={avatarState} />
+        <CaptainAvatar avatar={current.avatar} kind={current.kind} state={avatarState} />
         <span className="grid min-w-0 flex-1">
           <span className="truncate text-label">{current.name}</span>
           <span
@@ -1061,9 +1068,18 @@ function ChorusMedallion({
             <span className="relative flex">
               <CaptainAvatar
                 avatar={captain.avatar}
+                kind={captain.kind}
                 size="hero"
                 state={
-                  !ready ? "offline" : waiting ? "waiting" : kind === "working" ? "working" : "idle"
+                  !ready
+                    ? "offline"
+                    : waiting
+                      ? "waiting"
+                      : kind === "working"
+                        ? "working"
+                        : activity.failed
+                          ? "failed"
+                          : "idle"
                 }
               />
               {oldestRequest === undefined ? badge : null}
@@ -1636,7 +1652,7 @@ export const CaptainsShelf = memo(function CaptainsShelf({
         attention: 0,
         working: false,
         activityKey: captainActivityKey({ environmentId, captain }),
-        activityUnknown: duetNavigation && connection.phase !== "connected",
+        activityUnknown: connection.phase !== "connected",
         remoteAttention:
           remoteAttention.get(captainAssignmentAttentionKey(environmentId, captain.id)) ?? 0,
       })),

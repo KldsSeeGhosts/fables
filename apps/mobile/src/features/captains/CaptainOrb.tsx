@@ -1,5 +1,5 @@
 import {
-  captainPaletteOf,
+  captainPaletteFor,
   DUET_PALETTE_SWATCH,
 } from "@t3tools/client-runtime/state/captain-palette";
 import type { Captain } from "@t3tools/contracts";
@@ -12,7 +12,7 @@ import { SpinningStatusRing } from "./CaptainTaskRing";
 import { DuetCreature } from "./DuetCreature";
 
 export function CaptainOrb(props: {
-  readonly captain: Pick<Captain, "id" | "avatar">;
+  readonly captain: Pick<Captain, "id" | "avatar"> & Partial<Pick<Captain, "kind">>;
   readonly size?: number;
   readonly working?: boolean;
   readonly attention?: number;
@@ -23,7 +23,7 @@ export function CaptainOrb(props: {
   };
 }) {
   const size = props.size ?? 36;
-  const swatch = DUET_PALETTE_SWATCH[captainPaletteOf(props.captain.avatar)];
+  const swatch = DUET_PALETTE_SWATCH[captainPaletteFor(props.captain)];
   const gradientId = `captain-orb-${useId().replace(/[^A-Za-z0-9_-]/g, "-")}-gradient`;
   const attention = props.attention ?? 0;
   const state = attention > 0 ? "waiting" : props.working ? "working" : "idle";

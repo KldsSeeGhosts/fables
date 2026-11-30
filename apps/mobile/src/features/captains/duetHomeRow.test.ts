@@ -1,7 +1,13 @@
 import { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { duetRowProjects, duetRowScope, duetRowTrail, projectBadge } from "./duetHomeRow";
+import {
+  duetCreatureState,
+  duetRowProjects,
+  duetRowScope,
+  duetRowTrail,
+  projectBadge,
+} from "./duetHomeRow";
 
 const thread = (overrides: Record<string, unknown> = {}) => ({
   hasPendingApprovals: false,
@@ -183,5 +189,23 @@ describe("duetRowProjects", () => {
     expect(duetRowProjects(environmentId, { scopedProjectIds: [] }, projects)).toEqual({
       kind: "all",
     });
+  });
+});
+
+describe("duetCreatureState", () => {
+  const failed = { status: "failed" };
+  it("lets offline win, then a request, then work, then a failed latest turn", () => {
+    expect(duetCreatureState({ offline: true, kind: "input", latestRun: failed })).toBe("offline");
+    expect(duetCreatureState({ offline: false, kind: "approval", latestRun: failed })).toBe(
+      "waiting",
+    );
+    expect(duetCreatureState({ offline: false, kind: "working", latestRun: failed })).toBe(
+      "working",
+    );
+    // A seen failure leaves the row quiet but keeps the creature's failed pose.
+    expect(duetCreatureState({ offline: false, kind: "quiet", latestRun: failed })).toBe("failed");
+    expect(
+      duetCreatureState({ offline: false, kind: "done", latestRun: { status: "completed" } }),
+    ).toBe("idle");
   });
 });

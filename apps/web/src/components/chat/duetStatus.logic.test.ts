@@ -8,12 +8,28 @@ import {
   DUET_LIVE_LABEL_HOLD_MS,
   initialDuetLiveStatusMachine,
   resolveDuetActivityStatus,
+  duetTurnFailed,
   resolveDuetOrbState,
   type DuetLiveStatusInput,
   type DuetLiveStatusMachine,
 } from "./duetStatus.logic";
 
 describe("resolveDuetOrbState", () => {
+  it("holds a failed latest turn below attention and work, and lets a new turn clear it", () => {
+    const quiet = { connected: true, backgroundTasks: 0, attention: 0, activeChildren: 0 };
+    expect(resolveDuetOrbState({ ...quiet, runtimeActive: false, failed: true })).toBe("failed");
+    expect(resolveDuetOrbState({ ...quiet, runtimeActive: true, failed: true })).toBe("working");
+    expect(
+      resolveDuetOrbState({ ...quiet, runtimeActive: false, attention: 1, failed: true }),
+    ).toBe("waiting");
+    expect(
+      resolveDuetOrbState({ ...quiet, connected: false, runtimeActive: false, failed: true }),
+    ).toBe("offline");
+    expect(duetTurnFailed({ status: "failed" })).toBe(true);
+    expect(duetTurnFailed({ status: "running" })).toBe(false);
+    expect(duetTurnFailed(null)).toBe(false);
+  });
+
   it("reports offline before attention or work", () => {
     expect(
       resolveDuetOrbState({
