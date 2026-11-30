@@ -47,7 +47,13 @@ export function DuetConversationHero({
           <Rect width={width} height={DUET_CONVERSATION_HERO_HEIGHT} fill={`url(#${fadeId})`} />
         </Svg>
       ) : null}
-      <DuetProfilePortrait captain={captain} state={state} size={CREATURE_SIZE} />
+      <DuetProfilePortrait
+        key={`${environmentId}:${captain.id}`}
+        captain={captain}
+        state={state}
+        size={CREATURE_SIZE}
+        animateOnEnter={captain.archivedAt === null}
+      />
     </View>
   );
 }

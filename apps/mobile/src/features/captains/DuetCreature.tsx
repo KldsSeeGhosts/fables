@@ -27,7 +27,7 @@ import {
 } from "@t3tools/client-runtime/state/captain-palette";
 import type { Captain } from "@t3tools/contracts";
 import { useIsFocused } from "@react-navigation/native";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { use, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Animated, Easing, useAnimatedValue, View } from "react-native";
 import Reanimated, {
   cancelAnimation,
@@ -52,10 +52,10 @@ import Svg, {
   Stop,
 } from "react-native-svg";
 
-import { useAppActive, useReduceMotionEnabled } from "../../lib/appState";
 import { statusMotionEase, useStatusMotionAllowed } from "../../lib/status-motion";
+import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
-import { CREATURE_MOTION_MS, orbMoves, swayEasing } from "./duetOrbMotion";
+import { CREATURE_MOTION_MS, swayEasing } from "./duetOrbMotion";
 import { useDuetTokens } from "./useDuetTokens";
 
 /** The creature's state, as desktop's creature shows it. */
@@ -807,7 +807,7 @@ export function DuetCreature(props: {
       <CreatureReaction
         state={state}
         visible={visible}
-        animateInRoster={props.animateInRoster ?? false}
+        reactOnEnter={props.animateInRoster ?? false}
         attention={props.attention ?? false}
         glance={props.glance ?? 0}
         size={props.size}
@@ -883,14 +883,14 @@ function easeAttentionPhase(phase: number) {
 function CreatureReaction(props: {
   readonly state: DuetCreatureState;
   readonly visible: boolean;
-  readonly animateInRoster?: boolean;
+  readonly reactOnEnter: boolean;
   readonly attention: boolean;
   readonly glance: number;
   readonly completedRunId: string | undefined;
   readonly size: number;
   readonly children: ReactNode;
 }) {
-  const { state, visible, animateInRoster, attention, size, completedRunId, glance } = props;
+  const { state, visible, reactOnEnter, attention, size, completedRunId, glance } = props;
   const previous = useRef<{
     state: DuetCreatureState;
     completedRunId: string | undefined;
@@ -918,7 +918,7 @@ function CreatureReaction(props: {
     let next: Reaction | undefined;
     if (state === "waiting" && reactToStatus) next = attention ? "attention" : "nudge";
     if (state === "failed" && reactToStatus) next = "shiver";
-    if (state === "working" && animateInRoster && (entered || changed)) next = "working";
+    if (state === "working" && reactOnEnter && (entered || changed)) next = "working";
     if (state === "idle") {
       if (
         !entered &&
@@ -927,7 +927,7 @@ function CreatureReaction(props: {
         completedRunId !== before.completedRunId
       ) {
         next = "celebrate";
-      } else if ((animateInRoster && entered) || (glance !== 0 && glance !== before?.glance)) {
+      } else if ((reactOnEnter && entered) || (glance !== 0 && glance !== before?.glance)) {
         next = "glance";
       }
     }
@@ -945,7 +945,7 @@ function CreatureReaction(props: {
       cancelAnimation(progress);
       progress.set(1);
     };
-  }, [animateInRoster, attention, completedRunId, glance, progress, reaction, state, visible]);
+  }, [reactOnEnter, attention, completedRunId, glance, progress, reaction, state, visible]);
   const style = useAnimatedStyle(() => {
     const phase = progress.get();
     let lift = 0;
@@ -1387,24 +1387,29 @@ export function DuetProfilePortrait(props: {
   readonly captain: CreatureCaptain;
   readonly state: DuetCreatureState;
   readonly size?: number;
+  readonly animateOnEnter?: boolean;
 }) {
-  const size = props.size ?? 96;
+  const { captain, state, size = 96, animateOnEnter = false } = props;
   const focused = useIsFocused();
-  const appActive = useAppActive();
-  const reduceMotion = useReduceMotionEnabled();
-  const moving = orbMoves({ state: props.state, focused, appActive, reduceMotion });
+  const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
+  const allowed = useStatusMotionAllowed();
+  const visible = focused && tabActive && allowed && state !== "offline";
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      {moving && props.state === "working" ? (
-        <MovingCreature captain={props.captain} size={size} />
+      {visible && state === "working" ? (
+        <MovingCreature captain={captain} size={size} />
       ) : (
-        <DuetCreature
-          captain={props.captain}
+        <CreatureReaction
+          state={state}
+          visible={visible}
+          reactOnEnter={animateOnEnter}
           size={size}
-          state={props.state}
-          visible={moving}
           attention
-        />
+          glance={0}
+          completedRunId={undefined}
+        >
+          <StaticCreature captain={captain} size={size} state={state} />
+        </CreatureReaction>
       )}
     </View>
   );

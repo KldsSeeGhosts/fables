@@ -5,8 +5,10 @@ import type { LayoutChangeEvent } from "react-native";
 import { expect, it, vi } from "vite-plus/test";
 
 import { createScrollVisibility } from "../../lib/scroll-visibility";
+import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { makeThreadShellFixture } from "../../test-fixtures";
 import { CaptainsHomeSection } from "./CaptainsHomeSection";
+import { DuetProfilePortrait } from "./DuetCreature";
 import { DuetHomeSection, type DuetHomeRow } from "./DuetHomeSection";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -133,7 +135,10 @@ vi.mock("../../components/WorkingStatusShine", () => ({ WorkingStatusShine: () =
 vi.mock("../../state/environments", () => ({
   useEnvironments: () => ({ presentationById: new Map() }),
 }));
-vi.mock("@react-navigation/native", () => ({ useNavigation: () => ({}) }));
+vi.mock("@react-navigation/native", () => ({
+  useIsFocused: () => true,
+  useNavigation: () => ({}),
+}));
 vi.mock("../home/home-route-visibility", () => ({ useHomeRouteVisible: () => true }));
 vi.mock("../layout/workspace/useSelectWorkspaceDetail", () => ({
   useSelectWorkspaceDetail: () => vi.fn(),
@@ -363,4 +368,43 @@ it("reacts once per visible Chorus status or interaction and holds still while o
   await roster.render([{ ...ready, fleetState: "offline" }]);
   await act(() => roster.press(captain.name));
   expect(withTiming).toHaveBeenCalledTimes(6);
+});
+
+it("lifts the idle conversation creature on entry and stops when Reduce Motion is enabled", async () => {
+  const root = createRoot(document.createElement("div"));
+  withTiming.mockClear();
+  cancelAnimation.mockClear();
+  const captain = captains[0]!;
+  const render = (active: boolean) =>
+    act(async () => {
+      root.render(
+        <NativeWorkspaceTabActivityContext value={{ active, isActive: () => active }}>
+          <DuetProfilePortrait captain={captain} state="idle" animateOnEnter />
+        </NativeWorkspaceTabActivityContext>,
+      );
+    });
+  const reduceMotion = (enabled: boolean) =>
+    nativeMotion.accessibility.dispatchEvent(
+      new CustomEvent("reduceMotionChanged", { detail: enabled }),
+    );
+  try {
+    await render(false);
+    expect(withTiming).not.toHaveBeenCalled();
+    await render(true);
+    expect(withTiming).toHaveBeenCalledExactlyOnceWith(
+      1,
+      expect.objectContaining({ duration: 520 }),
+    );
+    await act(() => reduceMotion(true));
+    expect(cancelAnimation).toHaveBeenCalledTimes(1);
+    await render(false);
+    await render(true);
+    expect(withTiming).toHaveBeenCalledTimes(1);
+    await act(() => reduceMotion(false));
+    expect(withTiming).toHaveBeenCalledTimes(2);
+    await render(false);
+    expect(cancelAnimation).toHaveBeenCalledTimes(2);
+  } finally {
+    await act(() => root.unmount());
+  }
 });

@@ -1,5 +1,3 @@
-import type { DuetCreatureState } from "./DuetCreature";
-
 /** The working loops, matching web's CaptainAvatar.css. Alternating loops count there and back. */
 export const CREATURE_MOTION_MS = {
   wave: 3_200,
@@ -33,19 +31,4 @@ function cssEaseInOut(x: number): number {
  */
 export function swayEasing(t: number): number {
   return cssEaseInOut(t < 0.5 ? t * 2 : 2 - t * 2);
-}
-
-export function orbMoves(input: {
-  readonly state: DuetCreatureState;
-  readonly focused: boolean;
-  readonly appActive: boolean;
-  readonly reduceMotion: boolean;
-}): boolean {
-  return (
-    input.state !== "idle" &&
-    input.state !== "offline" &&
-    input.focused &&
-    input.appActive &&
-    !input.reduceMotion
-  );
 }
