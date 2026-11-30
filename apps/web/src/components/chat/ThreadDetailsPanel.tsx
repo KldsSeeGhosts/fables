@@ -33,6 +33,8 @@ import { ThreadDetailsCard } from "./ThreadDetailsCard";
 import { OpenInPicker } from "./OpenInPicker";
 import { ThreadDetailsMachineLoad } from "./ThreadDetailsMachineLoad";
 import { ThreadAutomationsPanel } from "./ThreadAutomationsPanel";
+import { DuetProfileCard } from "./DuetProfileCard";
+import { useCaptain } from "../captains/useCaptain";
 import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
 import { ThreadRepositorySections } from "./ThreadRepositorySections";
 import { ThreadServersPanel } from "./ThreadServersPanel";
@@ -153,6 +155,7 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
     props.activeProjectScripts && visible.scripts ? props.gitCwd : null,
   );
   const activeThreadRef = { environmentId: props.environmentId, threadId: props.threadId };
+  const captain = useCaptain(props.isServerThread ? activeThreadRef : null);
   const project = useProject(scopeProjectRef(props.environmentId, props.projectId));
   const serverConfig = useServerConfigs().get(props.environmentId);
   const tracksFolders = (project?.trackedFolders?.length ?? 0) > 0;
@@ -344,8 +347,9 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
             density === "full" && !props.draftId && visible.servers ? (
               <ThreadServersPanel environmentId={props.environmentId} threadId={props.threadId} />
             ) : null,
+          // A Duet's profile lists its automations, so the card would repeat them.
           automations:
-            density === "full" && !props.draftId && visible.automations ? (
+            density === "full" && !props.draftId && visible.automations && !captain ? (
               <ThreadAutomationsPanel
                 environmentId={props.environmentId}
                 threadId={props.threadId}
@@ -382,6 +386,14 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
         return (
           <>
             <div className="group/details-items thread-details-stack flex flex-col gap-1">
+              {captain ? (
+                <DuetProfileCard
+                  key={`${props.environmentId}:${captain.id}`}
+                  captain={captain}
+                  threadRef={activeThreadRef}
+                  showAutomations={!props.draftId}
+                />
+              ) : null}
               {duet ? (
                 <>
                   {Object.values(show).some(Boolean) || visible.usage || visible.context ? (
@@ -531,7 +543,7 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
                       threadId={props.threadId}
                     />
                   ) : null}
-                  {density === "full" && !props.draftId && visible.automations ? (
+                  {density === "full" && !props.draftId && visible.automations && !captain ? (
                     <ThreadAutomationsPanel
                       environmentId={props.environmentId}
                       threadId={props.threadId}

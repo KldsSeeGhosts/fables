@@ -20,6 +20,7 @@ import { createThreadVisitTracker } from "@t3tools/client-runtime/state/thread-v
 import { useChildThreadInputs, useThreadReportedModelSelection } from "../../state/entities";
 import { UsageLimitRecoveryCard } from "./UsageLimitRecoveryCard";
 import { CaptainHandoffRecoveryCard } from "../captains/CaptainHandoffRecoveryCard";
+import { useCaptainOfThread } from "../captains/useCaptainsDirectory";
 import { useFocusEffect, useIsFocused, useNavigation } from "@react-navigation/native";
 import { useAppActive } from "../../lib/appState";
 import {
@@ -443,6 +444,10 @@ function ThreadDetailBody(
   },
 ) {
   const gt = useGT();
+  const duetName = useCaptainOfThread(
+    props.environmentId,
+    props.draftMode ? null : props.selectedThread.id,
+  )?.name;
   const messages = useMessages();
   const usesNativeWorkspaceColumns = useNativeWorkspaceColumnsSupported();
   const deviceType = useDeviceType();
@@ -2020,7 +2025,9 @@ function ThreadDetailBody(
                             ? props.activePendingApproval.supportsFeedback
                               ? gt("Send feedback to decline this request")
                               : gt("Send a message to decline and redirect the agent")
-                            : gt("Ask anything")
+                            : duetName !== undefined
+                              ? gt("Ask {name}…", { name: duetName })
+                              : gt("Ask anything")
                         }
                         contentMaxWidth={contentMaxWidth}
                         draftControls={props.draftMode?.controls(draftViewportHeight)}

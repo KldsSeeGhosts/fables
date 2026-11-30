@@ -12,7 +12,7 @@ import {
   type ProjectId,
 } from "@t3tools/contracts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
-import { useGT, T } from "gt-react";
+import { useGT, useMessages, T } from "gt-react";
 import { useId, useState } from "react";
 
 import { useDuetShell } from "../../hooks/useDuetShell";
@@ -52,12 +52,18 @@ import {
 import { CaptainReportPolicyPicker } from "./CaptainReportPolicyPicker";
 import { CaptainScope } from "./CaptainScope";
 import { CaptainScopeOwners } from "./CaptainScopeOwners";
-import type { CaptainProfileSection } from "./CaptainBriefPanel";
+import type { CaptainProfileFocus, CaptainProfileSection } from "./CaptainBriefPanel";
 import { CaptainDocuments } from "./CaptainDocuments";
 import { CaptainEarlierConversations } from "./CaptainEarlierConversations";
 import { CaptainMemories } from "./CaptainMemories";
 import { captainCommandError, useCaptains } from "./useCaptain";
 import { useRightPanelStore } from "../../rightPanelStore";
+import { useComposerDraftStore } from "../../composerDraftStore";
+import {
+  DUET_STARTER_TEMPLATES,
+  duetStarterPrompt,
+  type DuetStarterTemplateId,
+} from "./duetStarterTemplates";
 
 type Destination = { readonly id: EnvironmentId; readonly label: string };
 
@@ -66,6 +72,7 @@ export function CaptainEditorDialog({
   destinations,
   captain,
   initialSection = "profile",
+  initialFocus,
   onClose,
   onSave,
 }: {
@@ -74,10 +81,13 @@ export function CaptainEditorDialog({
   captain?: Captain;
   /** Which section an existing Duet's dialog opens on. */
   initialSection?: CaptainProfileSection;
+  /** In the Memory section, the document editor or list to open first. */
+  initialFocus?: CaptainProfileFocus | undefined;
   onClose: () => void;
   onSave: (environmentId: EnvironmentId, captain: Captain) => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const isDuet = useDuetShell();
   const fieldId = useId();
   const [environmentId, setEnvironmentId] = useState(destination.id);
@@ -101,6 +111,8 @@ export function CaptainEditorDialog({
     captain?.scopedProjectIds ?? [],
   );
   const [section, setSection] = useState<CaptainProfileSection>(initialSection);
+  const [templateId, setTemplateId] = useState<DuetStarterTemplateId | null>(null);
+  const onboarding = captain === undefined && !isChorus;
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
@@ -174,6 +186,17 @@ export function CaptainEditorDialog({
     } else if (captain === undefined && isChorus && result.value.kind !== "chorus") {
       setError(gt("This machine created a Duet. Update it before creating a Chorus."));
     } else {
+      if (onboarding) {
+        const titles = projects
+          .filter((project) => profile.scopedProjectIds.includes(project.id))
+          .map((project) => project.title);
+        useComposerDraftStore
+          .getState()
+          .setPrompt(
+            scopeThreadRef(environmentId, result.value.primaryThreadId),
+            duetStarterPrompt(templateId, titles),
+          );
+      }
       onSave(environmentId, result.value);
     }
   };
@@ -229,68 +252,128 @@ export function CaptainEditorDialog({
               </ToggleGroup>
             ) : null}
             <div className={section === "profile" ? "space-y-4" : "hidden"}>
-              {showEnvironment ? (
-                <div className="grid gap-1.5">
-                  <label htmlFor={`${fieldId}-environment`} className="text-label">
-                    <T>Environment</T>
-                  </label>
-                  <Select
-                    value={environmentId}
-                    items={destinations.map(({ id, label }) => ({ value: id, label }))}
-                    onValueChange={(value) => {
-                      if (value === null) return;
-                      setEnvironmentId(value);
-                      setScope([]);
-                    }}
-                    disabled={saving}
-                  >
-                    <SelectTrigger id={`${fieldId}-environment`}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectPopup>
-                      {destinations.map(({ id, label }) => (
-                        <SelectItem key={id} value={id}>
-                          {label}
-                        </SelectItem>
-                      ))}
-                    </SelectPopup>
-                  </Select>
-                  <EnvironmentLifetimeNote environmentId={environmentId} />
-                </div>
-              ) : captain === undefined ? (
-                <div className="grid gap-1.5">
-                  <div className="text-label">
-                    {gt("Run on: {environment}", { environment: destination.label })}
-                  </div>
-                  <EnvironmentLifetimeNote environmentId={environmentId} />
-                </div>
-              ) : null}
-              <div className="flex items-start gap-3">
-                <div className="flex size-16 shrink-0 items-center justify-center">
-                  <CaptainAvatar
-                    key={`${avatarEmblem}:${avatarPalette}`}
-                    avatar={avatar}
-                    size="profile"
-                    animateOnMount
-                  />
-                </div>
-                <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-2">
-                  <div className="grid min-w-0 gap-1.5">
-                    <label htmlFor={`${fieldId}-name`} className="text-label">
-                      <T>Name</T>
-                    </label>
+              {onboarding ? (
+                <>
+                  <div className="flex flex-col items-center gap-3">
+                    <CaptainAvatar
+                      key={`${avatarEmblem}:${avatarPalette}`}
+                      avatar={avatar}
+                      size="profile"
+                      animateOnMount
+                    />
                     <Input
                       id={`${fieldId}-name`}
+                      aria-label={gt("Name")}
                       required
                       autoFocus
                       maxLength={80}
-                      placeholder={gt("e.g. Atlas")}
+                      placeholder={gt("Name your Duet")}
                       value={name}
                       disabled={saving}
                       onChange={(event) => setName(event.target.value)}
                     />
                   </div>
-                  <div className="grid min-w-0 gap-1.5">
+                  <div className="grid gap-3">
+                    <div className="grid gap-1.5">
+                      <span className="text-label">{isDuet ? <T>Creature</T> : <T>Emblem</T>}</span>
+                      <ToggleGroup
+                        aria-label={gt("Avatar emblem")}
+                        variant="default"
+                        size="compact"
+                        detached
+                        className="flex w-full flex-wrap"
+                        value={[avatar.preset]}
+                        disabled={saving}
+                        onValueChange={(value) => {
+                          const emblem = DUET_EMBLEM_ORDER.find(
+                            (entry) => DUET_PICKER.emblems[entry] === value[0],
+                          );
+                          if (emblem) setAvatar({ ...avatar, preset: DUET_PICKER.emblems[emblem] });
+                        }}
+                      >
+                        {DUET_EMBLEM_ORDER.map((emblem) => (
+                          <Toggle
+                            key={emblem}
+                            value={DUET_PICKER.emblems[emblem]}
+                            aria-label={emblemLabels[emblem]}
+                            title={emblemLabels[emblem]}
+                          >
+                            <CaptainAvatar
+                              avatar={{ ...avatar, preset: DUET_PICKER.emblems[emblem] }}
+                              size="picker"
+                            />
+                          </Toggle>
+                        ))}
+                      </ToggleGroup>
+                    </div>
+                    <div className="grid gap-1.5">
+                      <span className="text-label">
+                        <T>Color</T>
+                      </span>
+                      <ToggleGroup
+                        aria-label={gt("Avatar color")}
+                        variant="default"
+                        size="compact"
+                        detached
+                        className="flex w-full flex-wrap"
+                        value={[avatarPalette]}
+                        disabled={saving}
+                        onValueChange={(value) => {
+                          const palette = DUET_PALETTE_ORDER.find((entry) => entry === value[0]);
+                          if (palette) setAvatar(duetAvatar(avatarEmblem, palette));
+                        }}
+                      >
+                        {DUET_PALETTE_ORDER.map((palette) => (
+                          <Toggle
+                            key={palette}
+                            value={palette}
+                            aria-label={paletteLabels[palette]}
+                            title={paletteLabels[palette]}
+                          >
+                            <span
+                              aria-hidden
+                              className="size-3.5 rounded-full ring-1 ring-border"
+                              style={{ backgroundColor: DUET_PALETTE_SWATCH[palette].ink }}
+                            />
+                          </Toggle>
+                        ))}
+                      </ToggleGroup>
+                    </div>
+                  </div>
+                  <div className="grid gap-1.5">
+                    <span id={`${fieldId}-template`} className="text-label">
+                      <T>Start from</T>
+                    </span>
+                    <ToggleGroup
+                      aria-labelledby={`${fieldId}-template`}
+                      variant="outline"
+                      size="sm"
+                      detached
+                      className="flex w-full flex-wrap"
+                      value={templateId === null ? [] : [templateId]}
+                      disabled={saving}
+                      onValueChange={(value) => {
+                        const template = DUET_STARTER_TEMPLATES.find(
+                          (entry) => entry.id === value[0],
+                        );
+                        setTemplateId(template?.id ?? null);
+                        if (template) {
+                          setRole(m(template.role));
+                          setInstructions(template.instructions);
+                        }
+                      }}
+                    >
+                      {DUET_STARTER_TEMPLATES.map((template) => (
+                        <Toggle key={template.id} value={template.id}>
+                          {m(template.label)}
+                        </Toggle>
+                      ))}
+                    </ToggleGroup>
+                    <p className="text-meta text-muted-foreground">
+                      <T>A template fills in the role and instructions. You can change both.</T>
+                    </p>
+                  </div>
+                  <div className="grid gap-1.5">
                     <label htmlFor={`${fieldId}-role`} className="text-label">
                       <T>Role</T>{" "}
                       <span className="text-muted-foreground">
@@ -306,93 +389,77 @@ export function CaptainEditorDialog({
                       onChange={(event) => setRole(event.target.value)}
                     />
                   </div>
-                </div>
-              </div>
-              <div className="grid gap-3">
-                <div className="grid gap-1.5">
-                  <span className="text-label">{isDuet ? <T>Creature</T> : <T>Emblem</T>}</span>
-                  <ToggleGroup
-                    aria-label={gt("Avatar emblem")}
-                    variant="default"
-                    size="compact"
-                    detached
-                    className="flex w-full flex-wrap"
-                    value={[avatar.preset]}
-                    disabled={saving}
-                    onValueChange={(value) => {
-                      const emblem = DUET_EMBLEM_ORDER.find(
-                        (entry) => DUET_PICKER.emblems[entry] === value[0],
-                      );
-                      if (emblem) setAvatar({ ...avatar, preset: DUET_PICKER.emblems[emblem] });
-                    }}
-                  >
-                    {DUET_EMBLEM_ORDER.map((emblem) => (
-                      <Toggle
-                        key={emblem}
-                        value={DUET_PICKER.emblems[emblem]}
-                        aria-label={emblemLabels[emblem]}
-                        title={emblemLabels[emblem]}
-                      >
-                        <CaptainAvatar
-                          avatar={{ ...avatar, preset: DUET_PICKER.emblems[emblem] }}
-                          size="picker"
-                        />
-                      </Toggle>
-                    ))}
-                  </ToggleGroup>
-                </div>
-                <div className="grid gap-1.5">
-                  <span className="text-label">
-                    <T>Color</T>
-                  </span>
-                  <ToggleGroup
-                    aria-label={gt("Avatar color")}
-                    variant="default"
-                    size="compact"
-                    detached
-                    className="flex w-full flex-wrap"
-                    value={[avatarPalette]}
-                    disabled={saving}
-                    onValueChange={(value) => {
-                      const palette = DUET_PALETTE_ORDER.find((entry) => entry === value[0]);
-                      if (palette) setAvatar(duetAvatar(avatarEmblem, palette));
-                    }}
-                  >
-                    {DUET_PALETTE_ORDER.map((palette) => (
-                      <Toggle
-                        key={palette}
-                        value={palette}
-                        aria-label={paletteLabels[palette]}
-                        title={paletteLabels[palette]}
-                      >
-                        <span
-                          aria-hidden
-                          className="size-3.5 rounded-full ring-1 ring-border"
-                          style={{ backgroundColor: DUET_PALETTE_SWATCH[palette].ink }}
-                        />
-                      </Toggle>
-                    ))}
-                  </ToggleGroup>
-                </div>
-              </div>
-              <div className="grid gap-1.5">
-                <label htmlFor={`${fieldId}-instructions`} className="text-label">
-                  <T>Instructions</T>
-                </label>
-                <Textarea
-                  id={`${fieldId}-instructions`}
-                  rows={5}
-                  maxLength={16_000}
-                  placeholder={gt(
-                    "What this Duet is responsible for, how it should work, and when to check in with you.",
-                  )}
-                  value={instructions}
-                  disabled={saving}
-                  onChange={(event) => setInstructions(event.target.value)}
-                />
-              </div>
-              {kind === "chorus" ? null : (
-                <>
+                  <div className="grid gap-1.5">
+                    <label htmlFor={`${fieldId}-instructions`} className="text-label">
+                      <T>Instructions</T>
+                    </label>
+                    <Textarea
+                      id={`${fieldId}-instructions`}
+                      rows={5}
+                      maxLength={16_000}
+                      placeholder={gt(
+                        "What this Duet is responsible for, how it should work, and when to check in with you.",
+                      )}
+                      value={instructions}
+                      disabled={saving}
+                      onChange={(event) => setInstructions(event.target.value)}
+                    />
+                  </div>
+                  <section className="grid gap-3 rounded-lg border border-border p-3">
+                    <div className="grid gap-1">
+                      <h3 className="text-label">
+                        <T>Where it works</T>
+                      </h3>
+                      <p className="text-meta text-muted-foreground">
+                        <T>
+                          Its conversation, memory, and Solos live on the host you pick. Projects
+                          decide where it can hand off work.
+                        </T>
+                      </p>
+                    </div>
+                    {showEnvironment ? (
+                      <div className="grid gap-1.5">
+                        <label htmlFor={`${fieldId}-environment`} className="text-label">
+                          <T>Environment</T>
+                        </label>
+                        <Select
+                          value={environmentId}
+                          items={destinations.map(({ id, label }) => ({ value: id, label }))}
+                          onValueChange={(value) => {
+                            if (value === null) return;
+                            setEnvironmentId(value);
+                            setScope([]);
+                          }}
+                          disabled={saving}
+                        >
+                          <SelectTrigger id={`${fieldId}-environment`}>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectPopup>
+                            {destinations.map(({ id, label }) => (
+                              <SelectItem key={id} value={id}>
+                                {label}
+                              </SelectItem>
+                            ))}
+                          </SelectPopup>
+                        </Select>
+                        <EnvironmentLifetimeNote environmentId={environmentId} />
+                      </div>
+                    ) : (
+                      <div className="grid gap-1.5">
+                        <div className="text-label">
+                          {gt("Run on: {environment}", { environment: destination.label })}
+                        </div>
+                        <EnvironmentLifetimeNote environmentId={environmentId} />
+                      </div>
+                    )}
+                    <CaptainScope
+                      projects={projects}
+                      selected={scopedProjectIds}
+                      disabled={saving}
+                      onChange={setScope}
+                    />
+                  </section>
                   <div className="flex items-start justify-between gap-4">
                     <div className="grid gap-1">
                       <span className="text-label">
@@ -412,19 +479,6 @@ export function CaptainEditorDialog({
                       onCheckedChange={setCoordinatorOnly}
                     />
                   </div>
-                  <CaptainScope
-                    projects={projects}
-                    selected={scopedProjectIds}
-                    disabled={saving}
-                    onChange={setScope}
-                  />
-                  {captain !== undefined ? (
-                    <CaptainScopeOwners
-                      environmentId={environmentId}
-                      projects={projects}
-                      selected={scopedProjectIds}
-                    />
-                  ) : null}
                   <div className="grid gap-2">
                     <span id={`${fieldId}-report-policy`} className="text-label">
                       <T>When a delegated task finishes</T>
@@ -436,6 +490,224 @@ export function CaptainEditorDialog({
                       onChange={setReportPolicy}
                     />
                   </div>
+                  <p className="text-meta text-muted-foreground">
+                    <T>
+                      After it is created, a first message waits in its composer for you to review
+                      and send.
+                    </T>
+                  </p>
+                </>
+              ) : (
+                <>
+                  {showEnvironment ? (
+                    <div className="grid gap-1.5">
+                      <label htmlFor={`${fieldId}-environment`} className="text-label">
+                        <T>Environment</T>
+                      </label>
+                      <Select
+                        value={environmentId}
+                        items={destinations.map(({ id, label }) => ({ value: id, label }))}
+                        onValueChange={(value) => {
+                          if (value === null) return;
+                          setEnvironmentId(value);
+                          setScope([]);
+                        }}
+                        disabled={saving}
+                      >
+                        <SelectTrigger id={`${fieldId}-environment`}>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectPopup>
+                          {destinations.map(({ id, label }) => (
+                            <SelectItem key={id} value={id}>
+                              {label}
+                            </SelectItem>
+                          ))}
+                        </SelectPopup>
+                      </Select>
+                      <EnvironmentLifetimeNote environmentId={environmentId} />
+                    </div>
+                  ) : captain === undefined ? (
+                    <div className="grid gap-1.5">
+                      <div className="text-label">
+                        {gt("Run on: {environment}", { environment: destination.label })}
+                      </div>
+                      <EnvironmentLifetimeNote environmentId={environmentId} />
+                    </div>
+                  ) : null}
+                  <div className="flex items-start gap-3">
+                    <div className="flex size-16 shrink-0 items-center justify-center">
+                      <CaptainAvatar
+                        key={`${avatarEmblem}:${avatarPalette}`}
+                        avatar={avatar}
+                        size="profile"
+                        animateOnMount
+                      />
+                    </div>
+                    <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-2">
+                      <div className="grid min-w-0 gap-1.5">
+                        <label htmlFor={`${fieldId}-name`} className="text-label">
+                          <T>Name</T>
+                        </label>
+                        <Input
+                          id={`${fieldId}-name`}
+                          required
+                          autoFocus
+                          maxLength={80}
+                          placeholder={gt("e.g. Atlas")}
+                          value={name}
+                          disabled={saving}
+                          onChange={(event) => setName(event.target.value)}
+                        />
+                      </div>
+                      <div className="grid min-w-0 gap-1.5">
+                        <label htmlFor={`${fieldId}-role`} className="text-label">
+                          <T>Role</T>{" "}
+                          <span className="text-muted-foreground">
+                            <T>(optional)</T>
+                          </span>
+                        </label>
+                        <Input
+                          id={`${fieldId}-role`}
+                          maxLength={120}
+                          placeholder={gt("e.g. Release manager")}
+                          value={role}
+                          disabled={saving}
+                          onChange={(event) => setRole(event.target.value)}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                  <div className="grid gap-3">
+                    <div className="grid gap-1.5">
+                      <span className="text-label">{isDuet ? <T>Creature</T> : <T>Emblem</T>}</span>
+                      <ToggleGroup
+                        aria-label={gt("Avatar emblem")}
+                        variant="default"
+                        size="compact"
+                        detached
+                        className="flex w-full flex-wrap"
+                        value={[avatar.preset]}
+                        disabled={saving}
+                        onValueChange={(value) => {
+                          const emblem = DUET_EMBLEM_ORDER.find(
+                            (entry) => DUET_PICKER.emblems[entry] === value[0],
+                          );
+                          if (emblem) setAvatar({ ...avatar, preset: DUET_PICKER.emblems[emblem] });
+                        }}
+                      >
+                        {DUET_EMBLEM_ORDER.map((emblem) => (
+                          <Toggle
+                            key={emblem}
+                            value={DUET_PICKER.emblems[emblem]}
+                            aria-label={emblemLabels[emblem]}
+                            title={emblemLabels[emblem]}
+                          >
+                            <CaptainAvatar
+                              avatar={{ ...avatar, preset: DUET_PICKER.emblems[emblem] }}
+                              size="picker"
+                            />
+                          </Toggle>
+                        ))}
+                      </ToggleGroup>
+                    </div>
+                    <div className="grid gap-1.5">
+                      <span className="text-label">
+                        <T>Color</T>
+                      </span>
+                      <ToggleGroup
+                        aria-label={gt("Avatar color")}
+                        variant="default"
+                        size="compact"
+                        detached
+                        className="flex w-full flex-wrap"
+                        value={[avatarPalette]}
+                        disabled={saving}
+                        onValueChange={(value) => {
+                          const palette = DUET_PALETTE_ORDER.find((entry) => entry === value[0]);
+                          if (palette) setAvatar(duetAvatar(avatarEmblem, palette));
+                        }}
+                      >
+                        {DUET_PALETTE_ORDER.map((palette) => (
+                          <Toggle
+                            key={palette}
+                            value={palette}
+                            aria-label={paletteLabels[palette]}
+                            title={paletteLabels[palette]}
+                          >
+                            <span
+                              aria-hidden
+                              className="size-3.5 rounded-full ring-1 ring-border"
+                              style={{ backgroundColor: DUET_PALETTE_SWATCH[palette].ink }}
+                            />
+                          </Toggle>
+                        ))}
+                      </ToggleGroup>
+                    </div>
+                  </div>
+                  <div className="grid gap-1.5">
+                    <label htmlFor={`${fieldId}-instructions`} className="text-label">
+                      <T>Instructions</T>
+                    </label>
+                    <Textarea
+                      id={`${fieldId}-instructions`}
+                      rows={5}
+                      maxLength={16_000}
+                      placeholder={gt(
+                        "What this Duet is responsible for, how it should work, and when to check in with you.",
+                      )}
+                      value={instructions}
+                      disabled={saving}
+                      onChange={(event) => setInstructions(event.target.value)}
+                    />
+                  </div>
+                  {kind === "chorus" ? null : (
+                    <>
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="grid gap-1">
+                          <span className="text-label">
+                            <T>Delegate the work</T>
+                          </span>
+                          <p className="text-meta text-muted-foreground">
+                            <T>
+                              Answers quick questions itself and hands anything that edits code to
+                              Solos in their own worktrees.
+                            </T>
+                          </p>
+                        </div>
+                        <Switch
+                          aria-label={gt("Delegate the work")}
+                          checked={coordinatorOnly}
+                          disabled={saving}
+                          onCheckedChange={setCoordinatorOnly}
+                        />
+                      </div>
+                      <CaptainScope
+                        projects={projects}
+                        selected={scopedProjectIds}
+                        disabled={saving}
+                        onChange={setScope}
+                      />
+                      {captain !== undefined ? (
+                        <CaptainScopeOwners
+                          environmentId={environmentId}
+                          projects={projects}
+                          selected={scopedProjectIds}
+                        />
+                      ) : null}
+                      <div className="grid gap-2">
+                        <span id={`${fieldId}-report-policy`} className="text-label">
+                          <T>When a delegated task finishes</T>
+                        </span>
+                        <CaptainReportPolicyPicker
+                          labelledBy={`${fieldId}-report-policy`}
+                          value={reportPolicy}
+                          disabled={saving}
+                          onChange={setReportPolicy}
+                        />
+                      </div>
+                    </>
+                  )}
                 </>
               )}
               {error !== null ? (
@@ -448,6 +720,7 @@ export function CaptainEditorDialog({
               <CaptainMemorySection
                 captain={captain}
                 environmentId={environmentId}
+                initialFocus={initialFocus}
                 onClose={onClose}
               />
             ) : null}
@@ -475,10 +748,12 @@ export function CaptainEditorDialog({
 function CaptainMemorySection({
   captain,
   environmentId,
+  initialFocus,
   onClose,
 }: {
   readonly captain: Captain;
   readonly environmentId: EnvironmentId;
+  readonly initialFocus: CaptainProfileFocus | undefined;
   readonly onClose: () => void;
 }) {
   const details = useCaptains(environmentId, captain.id);
@@ -505,9 +780,17 @@ function CaptainMemorySection({
         <CaptainDocuments
           details={{ captain, documents: details.data.documents }}
           environmentId={environmentId}
+          initialEditing={initialFocus === "memories" ? undefined : initialFocus}
         />
       </section>
-      <section className="grid gap-2">
+      <section
+        className="grid gap-2"
+        ref={
+          initialFocus === "memories"
+            ? (node) => node?.scrollIntoView({ block: "start" })
+            : undefined
+        }
+      >
         <h3 className="text-label">
           <T>Memories</T>
         </h3>
