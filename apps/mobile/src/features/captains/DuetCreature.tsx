@@ -1382,11 +1382,13 @@ function MovingCreature(props: { readonly captain: CreatureCaptain; readonly siz
   );
 }
 
-/** The working portrait loops only while its sheet is focused and motion is allowed. */
+/** The working portrait loops only while its screen is focused and motion is allowed. */
 export function DuetProfilePortrait(props: {
   readonly captain: CreatureCaptain;
   readonly state: DuetCreatureState;
+  readonly size?: number;
 }) {
+  const size = props.size ?? 96;
   const focused = useIsFocused();
   const appActive = useAppActive();
   const reduceMotion = useReduceMotionEnabled();
@@ -1394,11 +1396,11 @@ export function DuetProfilePortrait(props: {
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {moving && props.state === "working" ? (
-        <MovingCreature captain={props.captain} size={96} />
+        <MovingCreature captain={props.captain} size={size} />
       ) : (
         <DuetCreature
           captain={props.captain}
-          size={96}
+          size={size}
           state={props.state}
           visible={moving}
           attention

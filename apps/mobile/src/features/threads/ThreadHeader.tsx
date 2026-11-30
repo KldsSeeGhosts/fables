@@ -204,6 +204,7 @@ function DuetConversationHeader(props: {
         title={captain.name}
         titleContent={title}
         onBackToList={props.onBack}
+        labelBackButton
         backInSplitView={
           props.onReturnToThread
             ? {
