@@ -1763,7 +1763,7 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
       return {
         ...thread,
         runs:
-          thread.id === duet.id
+          thread.id === duet.id || thread.id === chorus.id
             ? thread.runs.map((run) => ({ ...run, status: "running" as const, completedAt: null }))
             : thread.runs,
         items: [
@@ -1878,7 +1878,6 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
   await vi.waitFor(() => duetLayout.assertRenderWidth(duetLayout.availableWidth()));
   const scroller = duetLayout.frame.element().closest<HTMLElement>(".messages-timeline-scroll")!;
   const overlay = duetLayout.canvas.querySelector<HTMLElement>("[data-chat-composer-overlay]")!;
-  await expect.element(screen.getByRole("button", { name: "Details", exact: true })).toBeVisible();
   scroller.scrollTop = scroller.scrollHeight;
   await vi.waitFor(() => {
     const fadeHeight = parseFloat(getComputedStyle(overlay, "::before").height);
@@ -1909,6 +1908,10 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
   ] as const) {
     const conversation = await openConversation(thread.id, duetLayout);
     conversation.assertWidth(45 * rem);
+    if (thread.id === chorus.id) {
+      await expect.element(screen.getByRole("button", { name: "Stop generation" })).toBeEnabled();
+      expect(conversation.canvas.querySelector("[data-duet-task-status]")).toBeNull();
+    }
     await vi.waitFor(() =>
       conversation.assertRenderWidth(duetLayout ? conversation.availableWidth() : 45 * rem),
     );
@@ -1925,7 +1928,11 @@ it("opens, swaps and closes Duet Solos beside the chat, or opens one in a full t
   await using _viewport = await appViewport(1920, 900);
   useLayoutStore.getState().reset();
   using _layout = { [Symbol.dispose]: () => useLayoutStore.getState().reset() };
-  const duet = threadWithHistory("captain:lineage-panel:0", 1);
+  const history = threadWithHistory("captain:lineage-panel:0", 1);
+  const duet = {
+    ...history,
+    runs: history.runs.map((run) => ({ ...run, status: "running" as const, completedAt: null })),
+  };
   const first = {
     ...threadWithHistory("lineage-panel-first", 1),
     title: "Review the layout",
@@ -1967,7 +1974,7 @@ it("opens, swaps and closes Duet Solos beside the chat, or opens one in a full t
       second,
       finished,
     ],
-    { supportsCaptains: true },
+    { supportsCaptains: true, supportsThreadStop: true, acceptCommands: true },
   );
   using _captains = answerRpc(WS_METHODS.captainsSubscribe, () =>
     Stream.concat(
@@ -2000,6 +2007,23 @@ it("opens, swaps and closes Duet Solos beside the chat, or opens one in a full t
   const openPane = screen.getByTestId("side-thread-pane");
   const profile = screen.getByRole("region", { name: "Duet profile" });
   const primaryChat = screen.getByRole("button", { name: "Duet menu for Ye" });
+  const editor = screen.getByTestId("composer-editor");
+  await expect.element(editor).toBeVisible();
+  const stop = screen.getByRole("button", { name: "Stop generation" });
+  await expect.element(stop).toBeEnabled();
+  expect(
+    screen.container.querySelector("[data-chat-composer-stack] [data-duet-task-status]"),
+  ).toBeNull();
+  await userEvent.click(editor);
+  await insertText("Follow up on the layout");
+  await expect.element(editor).toHaveTextContent("Follow up on the layout");
+  await expect.element(stop).toBeEnabled();
+  await stop.click();
+  await vi.waitFor(() =>
+    expect(dispatchedCommands()).toContainEqual(
+      expect.objectContaining({ type: "thread.stop", threadId: duet.id }),
+    ),
+  );
   await screen.getByRole("button", { name: "Toggle right panel" }).click();
   const firstRow = profile.getByRole("button", { name: /Review the layout, Working/ });
   await firstRow.click();
