@@ -193,10 +193,8 @@ export function CaptainHeaderTitleMenu({
     <div
       data-duet-conversation-title={compact || undefined}
       className={cn(
-        "flex min-w-0 items-center [-webkit-app-region:no-drag]",
-        compact
-          ? "absolute inset-y-0 left-[calc(50%+var(--chat-header-lane-center-offset,0px))] z-20 max-w-[min(13rem,45%)] -translate-x-1/2"
-          : "ps-3",
+        "flex min-w-0 items-center ps-3 [-webkit-app-region:no-drag]",
+        compact && "relative z-20",
       )}
       onContextMenu={onContextMenu}
     >
@@ -388,7 +386,7 @@ function CaptainHeroLivePill({
       aria-hidden
       data-captain-hero-live={state}
       data-captain-hero-live-label={layer}
-      className="absolute top-[calc(100%-10px)] left-1/2 flex h-7 w-max max-w-72 -translate-x-1/2 items-center justify-center overflow-hidden rounded-full border border-(--duet-panel-border,var(--border)) bg-(--duet-panel-fill,var(--background)) px-3 text-body whitespace-nowrap text-foreground shadow-(--duet-panel-shadow,var(--shadow-md))"
+      className="pointer-events-none absolute start-1/2 top-[calc(100%-10px)] flex h-7 w-max max-w-72 -translate-x-1/2 items-center justify-center overflow-hidden rounded-full border border-(--duet-panel-border,var(--border)) bg-(--duet-panel-fill,var(--background)) px-3 text-body whitespace-nowrap text-foreground shadow-(--duet-panel-shadow,var(--shadow-md)) rtl:translate-x-1/2 in-data-duet-conversation-title:start-3 in-data-duet-conversation-title:translate-x-0"
     >
       <span className="max-w-64 truncate">{label}</span>
     </span>
