@@ -1218,10 +1218,10 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
         recover(saved).pipe(Effect.map((keep) => (keep ? [saved] : []))),
       );
       pending = remaining.flat();
-      const settings = yield* readDeviceSettings;
+      const settings = yield* readDeviceSettings.pipe(Effect.option);
       const hostIds = [...reconnect];
       reconnect.clear();
-      if (settings.enabled && settings.agentAccessEnabled)
+      if (Option.isSome(settings) && settings.value.enabled && settings.value.agentAccessEnabled)
         yield* Effect.forEach(
           hostIds,
           (hostId) =>
