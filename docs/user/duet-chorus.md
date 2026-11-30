@@ -10,6 +10,10 @@ Opening a Duet always goes to its current conversation. A link to an earlier con
 
 To go back to the full Duets and Threads layout, turn off **Duet navigation** in **Settings → General**. Turning it on or off doesn't change any thread, pin, draft, or link.
 
+## A Duet's profile and composer
+
+In a Duet or Chorus conversation on web and desktop, the right panel button opens its profile: status, model, tasks, lineage, scheduled tasks, and its instructions, notes, memories, and digest. The composer only holds your message, **+**, voice, and send. The model, effort, and access controls are in the profile, and **+ → Model and access** opens it. **+ → Workspace** opens the folder and branch in Thread details. On a phone, the profile stays in the Brief sheet, and **+ → Model and access** opens the conversation settings. Solos and ordinary threads keep the full composer.
+
 ## Choose the Chorus home
 
 One machine owns Chorus. In **Settings → Labs**, select the machine you want to host it and turn on **Chorus home**. Pick an always-on machine that you keep up to date. Fables creates Chorus there automatically and uses the same conversation after restarts. The row shows that setup is in progress while it waits for a model.

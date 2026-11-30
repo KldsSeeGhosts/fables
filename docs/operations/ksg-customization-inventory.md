@@ -37,7 +37,7 @@ git grep -n -E '"CaptainKind"|"ChorusRoutes"|"RemoteChorusRoutes"' -- apps/serve
 
 Owners: `apps/web/src/components/captains/`, `apps/web/src/components/chat/Captain*`, `apps/web/src/components/chat/Duet*`, `apps/web/src/components/chat/duet*`, `apps/web/src/hooks/useDuetShell.ts`, `apps/web/src/routes/_chat.captains.tsx`, and the Captain entries in `apps/web/src/components/Sidebar.tsx` and the command palette.
 
-Must survive: the pinned fleet Chorus row, Chorus editing without creation or archive controls, home conflict warnings, the Captains shelf and inbox, Captain editor, tasks drawer, Recaps with machine and Duet grouping, details cards, Duet header chrome and status, earlier conversation stitching in the timeline, approval redirects from ended conversations, Duet-specific tool-call visibility, and the right-panel launcher in Captain tasks.
+Must survive: the pinned fleet Chorus row, Chorus editing without creation or archive controls, home conflict warnings, the Captains shelf and inbox, Captain editor, tasks drawer, Recaps with machine and Duet grouping, details cards, Duet header chrome and status, earlier conversation stitching in the timeline, approval redirects from ended conversations, Duet-specific tool-call visibility, the right-panel launcher in Captain tasks, the profile-first right sidebar that the right-panel toggle opens for Duet and Chorus conversations (Tasks is a view inside it; Thread Details never repeats the profile), and the compact Duet composer whose model and access controls portal into that profile.
 
 Checks:
 
@@ -47,13 +47,15 @@ git grep -n 'fleetChorus' -- packages/contracts/src/rpc.ts apps/web/src/componen
 git grep -n 'export function CaptainEarlierConversations' -- apps/web/src/components/captains/CaptainEarlierConversations.tsx
 git grep -n 'export function DuetHeaderTitle' -- apps/web/src/components/chat/DuetHeaderTitle.tsx
 git grep -n 'resolveThreadToolCallVisibility' -- apps/web/src/components/chat/MessagesTimeline.tsx packages/client-runtime/src/toolCallVisibility.ts
+git grep -n 'openDuetProfile' -- apps/web/src/components/chat/useRightPanelActions.ts
+git grep -n 'useDuetSidebarModelHost' -- apps/web/src/components/ChatView.tsx
 ```
 
 ## Mobile Duet shell and adaptive layout
 
 Owners: `apps/mobile/src/features/captains/`, `apps/mobile/src/features/home/DuetThreadsHeader.tsx`, Duet integration in `apps/mobile/src/features/home/HomeScreen.tsx` and `apps/mobile/src/features/threads/ThreadRouteScreen.tsx`, `apps/mobile/src/features/layout/`, `apps/mobile/src/lib/mobileTheme*.ts`, and `apps/mobile/src/persistence/mobile-preferences.ts`.
 
-Must survive: the pinned mobile fleet Chorus row, mobile home-state presentation, the mobile Duet home section, inbox and tasks sheets, conversation orb and creature, adaptive folded and unfolded layouts, one-surface pane treatment in `ksg-salon`, earlier conversation loading above the empty state, approval redirects in earlier conversations, mobile Duet tool-call visibility, and the orb staying clear of the composer.
+Must survive: the pinned mobile fleet Chorus row, mobile home-state presentation, the mobile Duet home section, inbox and tasks sheets, conversation orb and creature, adaptive folded and unfolded layouts, one-surface pane treatment in `ksg-salon`, earlier conversation loading above the empty state, approval redirects in earlier conversations, mobile Duet tool-call visibility, the orb staying clear of the composer, and the compact Duet composer that moves model and access into `+`.
 
 Checks:
 
@@ -63,6 +65,7 @@ git grep -n 'useFleetChorus' -- apps/mobile/src/features/captains/useCaptainsDir
 git grep -n 'DuetConversationOrb' -- apps/mobile/src/features/threads/ThreadRouteScreen.tsx
 git grep -n 'ksg-salon' -- apps/mobile/src/features/captains/duetShell.ts apps/mobile/src/lib/mobileTheme.ts
 git grep -n 'duetToolCallVisibility' -- apps/mobile/src/persistence/mobile-preferences.ts packages/contracts/src/settings.ts
+git grep -n 'duetLayout' -- apps/mobile/src/features/threads/ThreadDetailScreen.tsx
 ```
 
 ## Workspace shell, sidebar, and pane layout
