@@ -8,6 +8,7 @@ const reactTests = [
   "src/features/captains/CaptainScratchLineageSection.test.tsx",
   "src/features/captains/CaptainsHomeSection.test.tsx",
   "src/features/captains/DuetNeedsYouSection.test.tsx",
+  "src/features/captains/DuetRequestCard.test.tsx",
   "src/features/captains/useCaptainHeaderActions.test.tsx",
   "src/features/captains/useCaptainEarlierConversations.test.tsx",
   "src/features/threads/ThreadRouteScreen.rollover.test.tsx",

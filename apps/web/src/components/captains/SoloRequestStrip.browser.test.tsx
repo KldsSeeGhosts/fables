@@ -194,6 +194,7 @@ it("answers the Solo's approval and question from the parent and follows server 
     environmentId: worker.environmentId,
     input: { threadId: worker.threadId, requestId: approvalId, decision: "accept" },
   });
+  await expect.element(approval.getByRole("button", { name: "Allow", exact: true })).toBeDisabled();
   await act(() =>
     registry.set(
       requests,
@@ -211,6 +212,9 @@ it("answers the Solo's approval and question from the parent and follows server 
     environmentId: worker.environmentId,
     input: { threadId: worker.threadId, requestId: questionId, answers: { target: "nightly" } },
   });
+  await expect
+    .element(question.getByRole("button", { name: "Send answer", exact: true }))
+    .toBeDisabled();
   await act(() =>
     registry.set(
       requests,

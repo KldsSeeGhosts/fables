@@ -26,9 +26,11 @@ export function DuetRequestCard(props: {
 
 export function DuetRequestPill(props: {
   readonly label: string;
+  readonly accessibilityLabel?: string;
   readonly tone?: "primary" | "soft" | "ghost";
   readonly role?: AccessibilityRole;
   readonly checked?: boolean;
+  readonly expanded?: boolean;
   readonly hint?: string | undefined;
   readonly disabled?: boolean;
   readonly compact?: boolean;
@@ -39,29 +41,39 @@ export function DuetRequestPill(props: {
   const tone = props.tone ?? "soft";
   return (
     <Pressable
+      accessibilityLabel={props.accessibilityLabel ?? props.label}
       accessibilityRole={props.role ?? "button"}
-      accessibilityState={{ checked: props.checked, disabled: props.disabled }}
+      accessibilityState={{
+        checked: props.checked,
+        disabled: props.disabled,
+        expanded: props.expanded,
+      }}
       accessibilityHint={props.hint}
       disabled={props.disabled}
       onPress={props.onPress}
-      hitSlop={{ top: props.compact ? 7 : 4, bottom: props.compact ? 7 : 4 }}
-      className={cn(
-        "min-w-[44px] items-center justify-center rounded-full",
-        props.compact ? "min-h-[30px] px-[14px]" : "min-h-[36px] px-[14px]",
-        props.end && "ml-auto",
-        tone === "primary" && "bg-primary",
-      )}
+      className={cn("justify-center", props.end && "ml-auto")}
       style={({ pressed }) => ({
-        ...(tone === "soft" ? { backgroundColor: pressed ? tokens.cardHover : tokens.card } : {}),
+        minHeight: 44,
+        minWidth: 44,
         opacity: props.disabled ? 0.5 : pressed ? 0.75 : 1,
       })}
     >
-      <Text
-        className={cn("font-t3-medium", tone === "primary" && "text-primary-foreground")}
-        style={{ fontSize: 15 }}
+      <View
+        pointerEvents="none"
+        className={cn(
+          "items-center justify-center rounded-full px-[14px]",
+          props.compact ? "min-h-[30px]" : "min-h-[36px]",
+          tone === "primary" && "bg-primary",
+        )}
+        style={tone === "soft" ? { backgroundColor: tokens.card } : undefined}
       >
-        {props.label}
-      </Text>
+        <Text
+          className={cn("font-t3-medium", tone === "primary" && "text-primary-foreground")}
+          style={{ fontSize: 15 }}
+        >
+          {props.label}
+        </Text>
+      </View>
     </Pressable>
   );
 }

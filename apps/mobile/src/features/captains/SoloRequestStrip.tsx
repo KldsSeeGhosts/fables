@@ -23,7 +23,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-requests";
 import { Atom } from "effect/reactivity";
 import { T, useGT, useMessages } from "gt-react-native";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ScrollView, TextInput, View } from "react-native";
 import Animated, { useAnimatedStyle, type DerivedValue } from "react-native-reanimated";
 
@@ -49,6 +49,7 @@ export function SoloRequestStrip({
   readonly captainId: CaptainId;
   readonly maxHeight: DerivedValue<number>;
 }) {
+  const gt = useGT();
   const assignments = useCaptainAssignments();
   const children = useAtomValue(environmentThreadShells.childThreadInputsAtom(parent));
   const cardsAtom = createSoloRequestCardsAtom({
@@ -65,18 +66,24 @@ export function SoloRequestStrip({
     <Animated.View style={heightStyle} className="overflow-hidden">
       <ScrollView keyboardShouldPersistTaps="handled" nestedScrollEnabled style={{ flexShrink: 1 }}>
         <View className="mx-3 my-1 gap-2">
-          {cards.map((card) => (
-            <SoloRequest
-              key={JSON.stringify([
-                card.thread.environmentId,
-                card.thread.threadId,
-                card.request.id,
-              ])}
-              captainId={captainId}
-              parent={parent}
-              card={card}
-            />
-          ))}
+          {cards.map((card) => {
+            const key = JSON.stringify([
+              card.thread.environmentId,
+              card.thread.threadId,
+              card.request?.id,
+            ]);
+            return card.state === "stream-unavailable" ? (
+              <AppText
+                key={key}
+                accessibilityLiveRegion="polite"
+                className="px-2.5 py-1 font-sans text-xs text-foreground-muted"
+              >
+                {gt("Couldn't load requests from {name}.", { name: card.title })}
+              </AppText>
+            ) : (
+              <SoloRequest key={key} captainId={captainId} parent={parent} card={card} />
+            );
+          })}
         </View>
       </ScrollView>
     </Animated.View>
@@ -121,19 +128,26 @@ function SoloRequest({
   );
   const approve = useAtomCommand(threadEnvironment.respondToApproval, { reportFailure: false });
   const answer = useAtomCommand(threadEnvironment.respondToUserInput, { reportFailure: false });
-  const [sending, setSending] = useState(false);
+  const responseLocked = useRef(false);
+  const [responseStatus, setResponseStatus] = useState<"idle" | "sending" | "sent">("idle");
   const [error, setError] = useState<string | null>(null);
   const input = { threadId: thread.threadId, requestId: request.id };
   const send = async (run: () => ReturnType<typeof approve>) => {
-    if (!hasPermission || sending) return;
-    setSending(true);
+    if (!hasPermission || responseLocked.current) return;
+    responseLocked.current = true;
+    setResponseStatus("sending");
     setError(null);
     const result = await run();
-    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      const failure = squashAtomCommandFailure(result);
-      setError(failure instanceof Error ? failure.message : gt("Couldn't send the response."));
+    if (result._tag === "Success") {
+      setResponseStatus("sent");
+    } else {
+      responseLocked.current = false;
+      setResponseStatus("idle");
+      if (!isAtomCommandInterrupted(result)) {
+        const failure = squashAtomCommandFailure(result);
+        setError(failure instanceof Error ? failure.message : gt("Couldn't send the response."));
+      }
     }
-    setSending(false);
     return result;
   };
   const available =
@@ -197,6 +211,7 @@ function SoloRequest({
           tone="ghost"
           compact
           label={gt("Open Solo")}
+          accessibilityLabel={gt("Open Solo {name}", { name: card.title })}
           onPress={() => open?.()}
           disabled={!open}
         />
@@ -221,7 +236,7 @@ function SoloRequest({
                     decision === "accept" ? "primary" : decision === "decline" ? "ghost" : "soft"
                   }
                   end={decision === "decline"}
-                  disabled={sending}
+                  disabled={responseStatus !== "idle"}
                   onPress={() =>
                     void send(() =>
                       approve({
@@ -238,7 +253,7 @@ function SoloRequest({
       ) : card.state === "question" ? (
         <QuestionFields
           question={card.question}
-          disabled={sending || !available || !hasPermission}
+          disabled={responseStatus !== "idle" || !available || !hasPermission}
           canAnswer={available && hasPermission}
           onSubmit={(answers) =>
             void send(() =>
@@ -255,18 +270,29 @@ function SoloRequest({
       card.state === "loading" ||
       !available ||
       !hasPermission ? (
-        <AppText className="font-sans text-xs text-foreground-muted">
-          {card.linked ? (
-            <T>Connect to the Solo's machine to reply.</T>
-          ) : card.state === "loading" ? (
+        <AppText
+          accessibilityLiveRegion="polite"
+          className="font-sans text-xs text-foreground-muted"
+        >
+          {card.state === "loading" ? (
             <T>Loading request…</T>
           ) : card.state === "unavailable" ? (
-            <T>Open Solo to view this request.</T>
+            <T>Couldn't load this request. Open Solo to view it.</T>
+          ) : card.linked ? (
+            <T>Connect to the Solo's machine to reply.</T>
           ) : !available ? (
             <T>The provider process for this request is no longer available.</T>
           ) : (
             <T>This connection cannot respond to this request.</T>
           )}
+        </AppText>
+      ) : null}
+      {responseStatus === "sent" ? (
+        <AppText
+          accessibilityLiveRegion="polite"
+          className="font-sans text-xs text-foreground-muted"
+        >
+          <T>Response sent. Waiting for the Solo.</T>
         </AppText>
       ) : null}
       {error ? (
@@ -338,6 +364,7 @@ function RequestText({
           tone="ghost"
           compact
           label={expanded ? gt("Show less") : gt("Show more")}
+          expanded={expanded}
           onPress={() => setExpanded(!expanded)}
         />
       ) : null}

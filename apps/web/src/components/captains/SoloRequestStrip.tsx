@@ -27,7 +27,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
 import { T, useGT, useMessages } from "gt-react";
 import { BotIcon, ChevronRightIcon, MessageCircleQuestionIcon, ShieldIcon } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { cn } from "~/lib/utils";
 import { useQuietThreadShell } from "../../state/entities";
@@ -74,14 +74,20 @@ export function SoloRequestStrip({
         duet ? "mb-2 gap-2 p-0.5" : "gap-1.5 px-2.5 pt-2",
       )}
     >
-      {cards.map((card) => (
-        <SoloRequest
-          key={JSON.stringify([card.thread.environmentId, card.thread.threadId, card.request.id])}
-          parent={parent}
-          card={card}
-          duet={duet}
-        />
-      ))}
+      {cards.map((card) => {
+        const key = JSON.stringify([
+          card.thread.environmentId,
+          card.thread.threadId,
+          card.request?.id,
+        ]);
+        return card.state === "stream-unavailable" ? (
+          <p key={key} role="status" className="px-2.5 py-1 text-caption text-muted-foreground">
+            {gt("Couldn't load requests from {name}.", { name: card.title })}
+          </p>
+        ) : (
+          <SoloRequest key={key} parent={parent} card={card} duet={duet} />
+        );
+      })}
     </section>
   );
 }
@@ -110,20 +116,27 @@ function SoloRequest({
   );
   const approve = useAtomCommand(threadEnvironment.respondToApproval, { reportFailure: false });
   const answer = useAtomCommand(threadEnvironment.respondToUserInput, { reportFailure: false });
-  const [sending, setSending] = useState(false);
+  const responseLocked = useRef(false);
+  const [responseStatus, setResponseStatus] = useState<"idle" | "sending" | "sent">("idle");
   const [error, setError] = useState<string | null>(null);
   const [alwaysAllow, setAlwaysAllow] = useState(false);
   const input = { threadId: thread.threadId, requestId: request.id };
   const send = async (run: () => ReturnType<typeof approve>) => {
-    if (!hasPermission || sending) return;
-    setSending(true);
+    if (!hasPermission || responseLocked.current) return;
+    responseLocked.current = true;
+    setResponseStatus("sending");
     setError(null);
     const result = await run();
-    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      const failure = squashAtomCommandFailure(result);
-      setError(failure instanceof Error ? failure.message : gt("Couldn't send the response."));
+    if (result._tag === "Success") {
+      setResponseStatus("sent");
+    } else {
+      responseLocked.current = false;
+      setResponseStatus("idle");
+      if (!isAtomCommandInterrupted(result)) {
+        const failure = squashAtomCommandFailure(result);
+        setError(failure instanceof Error ? failure.message : gt("Couldn't send the response."));
+      }
     }
-    setSending(false);
     return result;
   };
   const open = () => {
@@ -247,7 +260,7 @@ function SoloRequest({
                 showShortcutHints={false}
                 duet={duet}
                 requestId={request.id}
-                isResponding={sending}
+                isResponding={responseStatus !== "idle"}
                 canRespond
                 options={card.approval.options}
                 alwaysAllow={alwaysAllow}
@@ -265,7 +278,7 @@ function SoloRequest({
         <QuestionFields
           question={card.question}
           duet={duet}
-          disabled={sending || !available || !hasPermission}
+          disabled={responseStatus !== "idle" || !available || !hasPermission}
           canAnswer={available && hasPermission}
           onSubmit={(answers) =>
             void send(() =>
@@ -278,17 +291,17 @@ function SoloRequest({
         />
       ) : null}
 
-      {card.linked ? (
-        <p className="text-caption text-muted-foreground">
-          <T>Connect to the Solo's machine to reply.</T>
-        </p>
-      ) : card.state === "loading" ? (
+      {card.state === "loading" ? (
         <p className="text-caption text-muted-foreground">
           <T>Loading request…</T>
         </p>
       ) : card.state === "unavailable" ? (
+        <p role="status" className="text-caption text-muted-foreground">
+          <T>Couldn't load this request. Open Solo to view it.</T>
+        </p>
+      ) : card.linked ? (
         <p className="text-caption text-muted-foreground">
-          <T>Open Solo to view this request.</T>
+          <T>Connect to the Solo's machine to reply.</T>
         </p>
       ) : !available ? (
         <p className="text-caption text-muted-foreground">
@@ -297,6 +310,11 @@ function SoloRequest({
       ) : !hasPermission ? (
         <p className="text-caption text-muted-foreground">
           <T>This connection cannot respond to this request.</T>
+        </p>
+      ) : null}
+      {responseStatus === "sent" ? (
+        <p role="status" className="text-caption text-muted-foreground">
+          <T>Response sent. Waiting for the Solo.</T>
         </p>
       ) : null}
       {error ? (
