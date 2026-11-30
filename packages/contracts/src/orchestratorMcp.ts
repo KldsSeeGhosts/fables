@@ -130,7 +130,7 @@ export const OrchestratorMcpTarget = Schema.Struct({
   requiredCapabilities: Schema.optional(
     FleetProjectCapabilityRequirement.annotate({
       description:
-        "Checks the chosen local or linked target before launch. Specify OS, architecture, WSL status, iOS Simulator SDK, base commit, access, provider, model, or fleet project as needed. No substitute is selected.",
+        "Before launch, verify the chosen local or linked target. Set OS, architecture, WSL, iOS Simulator SDK, base commit, access, provider, model, or fleet project. No substitutes.",
     }),
   ),
 });
@@ -187,7 +187,7 @@ export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
   isolation: Schema.optional(
     Schema.Literals(["shared", "worktree"]).annotate({
       description:
-        "'shared' (default for ordinary tasks): project checkout, or parent's checkout for local work. 'worktree': separate checkout at the parent commit or the linked Solo project's HEAD; a Duet Solo uses this unless 'shared' is explicit. Extra repositories start at their default branches. Uncommitted edits stay out.",
+        "'worktree' (Duet Solo default): separate checkout at the parent commit or linked project's HEAD. Extra repos use their default branches. Uncommitted edits stay out. 'shared' (otherwise default): use the parent's or linked project's checkout.",
     }),
   ),
   repositories: Schema.optional(
