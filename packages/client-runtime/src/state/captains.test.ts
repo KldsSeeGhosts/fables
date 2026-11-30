@@ -157,6 +157,13 @@ it("splits the overview by assignment state and falls back for servers without t
   expect(captainAssignmentTaskStatus(captainAssignmentState(overview!.finished[0]!))).toBe("done");
   expect(captainOverviewAssignments(index, home, duet, 0)?.finished).toEqual([]);
   expect(captainOverviewAssignments(index, legacy, duet, 3)).toBeNull();
+  expect(captainOverviewAssignments(index, home, CaptainId.make("missing"), 3)).toBeNull();
+  const offline = selectCaptainAssignments([
+    { environmentId: home, page: { assignments: [base], nextCursor: null }, connected: false },
+  ]);
+  const stale = captainOverviewAssignments(offline, home, duet, 3);
+  expect(stale?.finished).toEqual([]);
+  expect(stale?.inFlight.map(captainAssignmentState)).toEqual(["unknown"]);
   expect(captainOverviewAssignments(null, home, duet, 3)).toBeNull();
 });
 
@@ -238,6 +245,7 @@ it("joins the worker's exact request to the original receipt once across pages a
   expect(withCaptainAssignmentInboxItems(inbox, remoteRequest)).toEqual(inbox);
   expect(withCaptainAssignmentInboxItems(inbox, null)).toEqual(inbox);
   const destinationOnly = indexCaptainAssignments([page(remote, destination)]);
+  expect(captainOverviewAssignments(destinationOnly, home, fourth, 3)?.inFlight).toHaveLength(1);
   expect(destinationOnly.byEnvironment.get(home)?.get(fourth)?.[0]?.cardKey).toBe(
     byEnvironment.get(home)?.get(fourth)?.[0]?.cardKey,
   );

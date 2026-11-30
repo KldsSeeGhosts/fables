@@ -113,11 +113,7 @@ export function indexCaptainAssignments(
       );
     }
   }
-  return {
-    byEnvironment,
-    needsYou,
-    tracked: new Set(pages.map(({ environmentId }) => environmentId)),
-  };
+  return { byEnvironment, needsYou };
 }
 
 export const assignmentEvidenceAvailability = (evidence: { readonly content?: string }) =>
@@ -217,7 +213,7 @@ const OPEN_TASK_STATUSES: ReadonlySet<CaptainTaskStatus> = new Set([
 
 /**
  * One Captain's assignments for the overview: open work, and its latest finished results newest
- * first. Null when its server does not track assignments, so the caller keeps the shell view.
+ * first. Null when the live pages have no rows for this Captain, so the caller keeps the shell view.
  */
 export function captainOverviewAssignments(
   index: CaptainAssignmentIndex | null,
@@ -225,10 +221,10 @@ export function captainOverviewAssignments(
   captainId: CaptainId,
   finishedLimit: number,
 ) {
-  if (index === null || !index.tracked.has(environmentId)) return null;
+  const cards = index?.byEnvironment.get(environmentId)?.get(captainId);
+  if (cards === undefined) return null;
   const inFlight: CaptainAssignmentCard[] = [];
   const finished: CaptainAssignmentCard[] = [];
-  const cards = index.byEnvironment.get(environmentId)?.get(captainId) ?? [];
   for (const card of [...cards].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) {
     if (OPEN_TASK_STATUSES.has(captainAssignmentTaskStatus(captainAssignmentState(card)))) {
       inFlight.push(card);

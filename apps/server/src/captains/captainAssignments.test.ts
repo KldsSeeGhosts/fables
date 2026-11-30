@@ -6,6 +6,7 @@ import {
   EnvironmentId,
   RunAttemptId,
   RunId,
+  RuntimeRequestId,
   ThreadId,
   type CaptainAssignmentRecordInput,
 } from "@t3tools/contracts";
@@ -378,7 +379,7 @@ it.effect("appends up to 50 displaced pending requests without spending slots on
     assert.deepStrictEqual(live.nextCursor, first.nextCursor);
     assert.deepStrictEqual(
       live.assignments.slice(50).map(({ pendingRequest }) => pendingRequest?.id),
-      Array.from({ length: 50 }, (_, index) => `request-${index + 51}`),
+      Array.from({ length: 50 }, (_, index) => RuntimeRequestId.make(`request-${index + 51}`)),
     );
     assert.lengthOf(new Set(live.assignments.map(({ id }) => id)), 100);
     assert.deepStrictEqual(yield* assignments.livePage(home), live);
