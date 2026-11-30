@@ -687,17 +687,20 @@ describe("mobile task permissions", () => {
 });
 
 const languageQuestion = {
-  id: "language",
-  header: "Language",
-  question: "Which language?",
-  options: [{ label: "TypeScript", value: "ts" }],
+  ...state.question,
+  options: [{ ...state.question.options[0]!, value: "ts" }],
 } satisfies ThreadUserInputQuestion;
 const checksQuestion = {
   id: "checks",
   header: "Checks",
   question: "Which checks should run?",
-  options: [{ label: "Types", value: "types" }, { label: " Unit tests " }],
+  options: [
+    { label: "Types", value: "types", description: "Check types" },
+    { label: "Unit tests", description: "Run unit tests" },
+  ],
+  multiSelect: false,
 } satisfies ThreadUserInputQuestion;
+const multiSelectQuestion = { ...checksQuestion, multiSelect: true };
 
 it.each([
   {
@@ -719,10 +722,10 @@ it.each([
   },
   {
     name: "multiple selections",
-    questions: [{ ...checksQuestion, multiSelect: true }],
+    questions: [multiSelectQuestion],
     taps: [
-      [{ ...checksQuestion, multiSelect: true }, "types"],
-      [{ ...checksQuestion, multiSelect: true }, "Unit tests"],
+      [multiSelectQuestion, "types"],
+      [multiSelectQuestion, "Unit tests"],
     ],
     submit: true,
     answers: { checks: ["types", "Unit tests"] },

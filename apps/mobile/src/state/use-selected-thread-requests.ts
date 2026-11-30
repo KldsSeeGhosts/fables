@@ -75,19 +75,21 @@ function setUserInputDraftOption(
   requestKey: string,
   question: ThreadUserInputQuestion,
   value: string,
-): void {
+) {
   const current = appAtomRegistry.get(userInputDraftsByRequestKeyAtom);
+  const draft = togglePendingUserInputOptionSelection(
+    question,
+    seededDraft(current[requestKey], question),
+    value,
+  );
   appAtomRegistry.set(userInputDraftsByRequestKeyAtom, {
     ...current,
     [requestKey]: {
       ...current[requestKey],
-      [question.id]: togglePendingUserInputOptionSelection(
-        question,
-        seededDraft(current[requestKey], question),
-        value,
-      ),
+      [question.id]: draft,
     },
   });
+  return draft;
 }
 
 function setUserInputDraftCustomAnswer(
@@ -293,23 +295,6 @@ export function useSelectedThreadRequests(focusRequestId: string | null = null) 
     ? buildPendingUserInputAnswers(activePendingUserInput.questions, activePendingUserInputDrafts)
     : null;
 
-  const onSelectUserInputOption = (
-    requestId: RuntimeRequestId,
-    question: ThreadUserInputQuestion,
-    value: string,
-  ) => {
-    if (!selectedThreadShell) {
-      return;
-    }
-
-    const requestKey = userInputDraftKey(
-      selectedThreadShell.environmentId,
-      selectedThreadShell.id,
-      requestId,
-    );
-    setUserInputDraftOption(requestKey, question, value);
-  };
-
   const onChangeUserInputCustomAnswer = (
     requestId: RuntimeRequestId,
     questionId: string,
@@ -362,12 +347,12 @@ export function useSelectedThreadRequests(focusRequestId: string | null = null) 
     return result;
   };
 
-  const onSubmitUserInput = async () => {
+  const onSubmitUserInput = async (answers = activePendingUserInputAnswers) => {
     if (
       !selectedThreadShell ||
       !activePendingUserInput ||
       activePendingUserInput.responseCapability === "not_resumable" ||
-      !activePendingUserInputAnswers ||
+      answers === null ||
       !readEnvironmentScope(selectedThreadShell.environmentId, AuthOrchestrationOperateScope)
     ) {
       return;
@@ -425,7 +410,7 @@ export function useSelectedThreadRequests(focusRequestId: string | null = null) 
       input: {
         threadId: selectedThreadShell.id,
         requestId: activePendingUserInput.requestId,
-        answers: activePendingUserInputAnswers,
+        answers,
         ...(attachmentsByQuestionId.size > 0
           ? { attachmentsByQuestionId: Object.fromEntries(attachmentsByQuestionId) }
           : {}),
@@ -443,6 +428,35 @@ export function useSelectedThreadRequests(focusRequestId: string | null = null) 
       );
     }
     return result;
+  };
+
+  const onSelectUserInputOption = (
+    requestId: RuntimeRequestId,
+    question: ThreadUserInputQuestion,
+    value: string,
+    options?: { readonly submitSingleChoice: boolean },
+  ) => {
+    if (!selectedThreadShell) return;
+
+    const requestKey = userInputDraftKey(
+      selectedThreadShell.environmentId,
+      selectedThreadShell.id,
+      requestId,
+    );
+    const draft = setUserInputDraftOption(requestKey, question, value);
+    if (
+      options?.submitSingleChoice &&
+      activePendingUserInput?.requestId === requestId &&
+      activePendingUserInput.questions.length === 1 &&
+      !question.multiSelect
+    ) {
+      const { attachmentCount = 0, attachmentsBlocked = false } =
+        activePendingUserInputDrafts[question.id] ?? {};
+      const answers = buildPendingUserInputAnswers(activePendingUserInput.questions, {
+        [question.id]: { ...draft, attachmentCount, attachmentsBlocked },
+      });
+      return onSubmitUserInput(answers);
+    }
   };
 
   const onDismissUserInput = async () => {

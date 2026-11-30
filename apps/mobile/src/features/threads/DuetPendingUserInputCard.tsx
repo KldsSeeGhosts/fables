@@ -149,7 +149,11 @@ export function DuetPendingUserInputCard(
                             hint={option.description}
                             tone={emphasized ? "primary" : "soft"}
                             disabled={disabled}
-                            onPress={() => props.onSelectOption(requestId, question, value)}
+                            onPress={() =>
+                              props.onSelectOption(requestId, question, value, {
+                                submitSingleChoice: true,
+                              })
+                            }
                           />
                         );
                       })}

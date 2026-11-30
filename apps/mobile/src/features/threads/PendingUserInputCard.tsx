@@ -59,6 +59,7 @@ export interface PendingUserInputCardProps {
     requestId: RuntimeRequestId,
     question: ThreadUserInputQuestion,
     value: string,
+    options?: { readonly submitSingleChoice: boolean },
   ) => void;
   readonly onChangeCustomAnswer: (
     requestId: RuntimeRequestId,
