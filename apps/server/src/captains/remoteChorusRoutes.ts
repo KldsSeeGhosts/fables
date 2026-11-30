@@ -38,7 +38,7 @@ import {
 } from "./chorusRouteProtocol.ts";
 
 const timeout = "5 seconds";
-const refreshInterval = "2 seconds";
+const refreshInterval = "3 seconds";
 const fallbackIntervalMs = 5_000;
 const batchRetryMs = 15 * 60_000;
 const maxBackoffMs = 30_000;

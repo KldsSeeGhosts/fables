@@ -48,7 +48,7 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 const encodePretty = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 const offlineDurationMs = 12_000;
 // One capped backoff, one scheduler tick, and one timed-out request may straddle reconnect.
-const reconnectBudgetMs = 30_000 + 2_000 + 5_000 + 1_000;
+const reconnectBudgetMs = 30_000 + 3_000 + 5_000 + 1_000;
 const settlementBudgetMs = 60_000;
 
 interface Options {
