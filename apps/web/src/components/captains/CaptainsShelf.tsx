@@ -1,4 +1,5 @@
 /* oxlint-disable t3code/no-styled-raw-controls -- The Captains section label doubles as the overview link and matches the Threads label beside it. */
+/* oxlint-disable t3code/no-dot-separated-text -- The approved Duet row separates the name and task with a middle dot. */
 import {
   closestCenter,
   DndContext,
@@ -77,8 +78,10 @@ import {
   captainActivityKey,
   useCaptainActivity,
   captainShelfActivity,
+  captainShelfStatusRank,
   useCaptainShelfAttention,
   useCaptainShelfRequestItems,
+  useCaptainShelfStatusRanks,
   type CaptainShelfActivity,
 } from "../../state/captainActivity";
 import { useProjects } from "../../state/entities";
@@ -93,7 +96,6 @@ import { SidebarHeaderIconButton } from "../sidebar/SidebarThreadHeader";
 import {
   RelativeTimeLabel as SidebarRelativeTimeLabel,
   SIDEBAR_STATUSES,
-  SidebarStatusLabel,
 } from "../sidebar/SidebarThreadRow";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CaptainAvatar } from "./CaptainAvatar";
@@ -207,49 +209,39 @@ function DuetScopeIcons({
   if (total === 0) {
     const all = gt("All workspace");
     return (
-      <>
-        <ScopeIconTooltip label={all}>
-          <span role="img" aria-label={all} className={scopeTile}>
-            <LayersIcon aria-hidden className="size-2.5" />
-          </span>
-        </ScopeIconTooltip>
-        <span className="min-w-0 flex-1 truncate">{all}</span>
-      </>
+      <ScopeIconTooltip label={all}>
+        <span role="img" aria-label={all} className={scopeTile}>
+          <LayersIcon aria-hidden className="size-2.5" />
+        </span>
+      </ScopeIconTooltip>
     );
   }
   const shown = scoped.slice(0, total > SCOPE_ICON_LIMIT ? SCOPE_ICON_LIMIT - 1 : SCOPE_ICON_LIMIT);
   const extra = total - shown.length;
   return (
-    <>
-      <span data-duet-scope-icons="" className="flex shrink-0 items-center gap-1">
-        {shown.map((project) => (
-          <ScopeIconTooltip key={project.id} label={project.title}>
-            <span role="img" aria-label={project.title} className="flex shrink-0">
-              <ProjectFavicon project={project} className="size-3.5 shrink-0" />
-            </span>
-          </ScopeIconTooltip>
-        ))}
-        {extra > 0 ? (
-          <span
-            role="img"
-            aria-label={gt(
-              "{count, plural, one {{count} more project} other {{count} more projects}}",
-              {
-                count: extra,
-              },
-            )}
-            className={cn(scopeTile, "w-auto min-w-3.5 px-0.5")}
-          >
-            +{extra}
+    <span data-duet-scope-icons="" className="flex shrink-0 items-center gap-1">
+      {shown.map((project) => (
+        <ScopeIconTooltip key={project.id} label={project.title}>
+          <span role="img" aria-label={project.title} className="flex shrink-0">
+            <ProjectFavicon project={project} className="size-3.5 shrink-0" />
           </span>
-        ) : null}
-      </span>
-      {total === 1 && shown.length === 1 ? (
-        <span className="min-w-0 flex-1 truncate">{shown[0]!.title}</span>
-      ) : (
-        <span className="flex-1" />
-      )}
-    </>
+        </ScopeIconTooltip>
+      ))}
+      {extra > 0 ? (
+        <span
+          role="img"
+          aria-label={gt(
+            "{count, plural, one {{count} more project} other {{count} more projects}}",
+            {
+              count: extra,
+            },
+          )}
+          className={cn(scopeTile, "w-auto min-w-3.5 px-0.5")}
+        >
+          +{extra}
+        </span>
+      ) : null}
+    </span>
   );
 }
 
@@ -266,9 +258,6 @@ function DuetRequestCount({ count }: { count: number }) {
   ) : null;
 }
 
-/**
- * A Duet channel is a 48px two-line row: creature and name first, then its scope.
- */
 function DuetChannelRow({
   captain,
   environmentId,
@@ -313,18 +302,24 @@ function DuetChannelRow({
   const gt = useGT();
   const { name } = captain;
   const projects = useProjects();
-  const { backgroundTasks, childCount, leadTitle, lastActiveAt } = activity;
+  const { backgroundTasks, childCount, leadTitle, primaryTask, lastActiveAt, failurePreview } =
+    activity;
+  const offline = !archived && activityUnknown && fleetState === undefined;
   const requestKind =
-    !archived && (oldestRequest?.kind === "approval" || oldestRequest?.kind === "input")
+    !archived && !offline && (oldestRequest?.kind === "approval" || oldestRequest?.kind === "input")
       ? oldestRequest.kind
       : undefined;
-  const waiting = !archived && (attention > 0 || requestKind !== undefined);
-  const busy = !archived && !waiting && working;
-  const statusKind = archived ? "quiet" : (requestKind ?? activity.status);
-  const pill = statusKind === "quiet" ? null : SIDEBAR_STATUSES[statusKind];
+  const waiting =
+    !archived && !offline && (attention > 0 || requestCount > 0 || requestKind !== undefined);
+  const busy = !archived && !offline && !waiting && working;
+  const statusKind = waiting
+    ? (requestKind ?? (activity.status === "approval" ? "approval" : "input"))
+    : archived || offline
+      ? "quiet"
+      : activity.status;
+  const statusStyle = statusKind === "quiet" ? null : SIDEBAR_STATUSES[statusKind];
   const rowKey = duetRowKey(environmentId, captain);
   const isChorus = captain.kind === "chorus";
-  const offline = !archived && activityUnknown && fleetState === undefined;
   const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: rowKey,
     disabled: archived || isChorus,
@@ -341,7 +336,8 @@ function DuetChannelRow({
   const message = useMessages();
   const requestStatus =
     requestKind === undefined ? undefined : message(SIDEBAR_STATUSES[requestKind].label);
-  const rowStatus = offline || requestStatus === undefined ? status : requestStatus;
+  const rowStatus =
+    waiting && !isChorus ? gt("Needs you", { $context: "Duet status" }) : (requestStatus ?? status);
   const scope =
     fleetState !== undefined
       ? fleetChorusStateLabel(fleetState, message)
@@ -351,9 +347,17 @@ function DuetChannelRow({
           ? (scoped[0]?.title ?? gt("1 project"))
           : gt("{count} projects", { count: captain.scopedProjectIds.length });
   // A conversation titled after its Duet adds nothing to the row.
-  const liveTitle = leadTitle === name ? undefined : leadTitle;
+  const liveTitle = [oldestRequest?.title, leadTitle, isChorus ? undefined : primaryTask].find(
+    (title) => title && title !== name,
+  );
   const lead = busy && childCount > 0 ? gt("{count} running", { count: childCount }) : null;
   const role = captain.role.trim();
+  const projectCount = captain.scopedProjectIds.length;
+  const preview = offline
+    ? label
+    : (lead ??
+      (statusKind === "failed" ? failurePreview : undefined) ??
+      (liveTitle && role !== "" && role !== liveTitle ? role : undefined));
   const details = (
     archived
       ? []
@@ -370,36 +374,12 @@ function DuetChannelRow({
       : details.length === 0
         ? gt("{name}, {status}", { name, status: rowStatus })
         : gt("{name}, {status}, {detail}", { name, status: rowStatus, detail: details.join(", ") });
-  const trailing = busy ? (
-    <SidebarStatusLabel
-      environmentId={environmentId}
-      compact
-      kind="working"
-      label={status}
-      workingStartedAt={null}
-    />
-  ) : statusKind !== "quiet" && (!offline || requestKind !== undefined) ? (
-    <span data-duet-live={statusKind} className="flex">
-      <SidebarStatusLabel
-        environmentId={environmentId}
-        compact
-        kind={statusKind}
-        label={requestStatus ?? status}
-        workingStartedAt={null}
-      />
-    </span>
-  ) : offline ? (
-    <span data-duet-offline="" className="flex items-center gap-1 text-meta text-placeholder">
-      <MonitorOffIcon aria-hidden className="size-3 shrink-0" />
-      {status}
-    </span>
-  ) : !archived && activityUnknown && (fleetState === undefined || fleetState === "ready") ? (
-    <span className="text-meta text-placeholder">{status}</span>
-  ) : !archived && lastActiveAt !== undefined ? (
-    <span className="text-meta text-placeholder tabular-nums">
-      <SidebarRelativeTimeLabel timestamp={lastActiveAt} />
-    </span>
-  ) : null;
+  const statusColor = waiting
+    ? "text-(--duet-needs-input-text)"
+    : busy
+      ? "text-(--duet-working-text)"
+      : (statusStyle?.className ?? "text-muted-foreground");
+  const showStatus = archived || offline || activityUnknown || statusKind !== "quiet";
   // The label is a sibling button over the row, so the row itself stays one button.
   const requestButton = requestKind !== undefined && oldestRequest !== undefined;
 
@@ -459,7 +439,7 @@ function DuetChannelRow({
             {archived ? null : <DuetRequestCount count={requestCount} />}
           </span>
           <span className="grid min-w-0 flex-1 content-center gap-0.5">
-            <span className="flex h-[18px] min-w-0 items-center gap-2">
+            <span className="flex h-[18px] min-w-0 items-center gap-1.5">
               <span
                 className={cn(
                   "min-w-0 flex-1 truncate text-label",
@@ -467,29 +447,40 @@ function DuetChannelRow({
                 )}
               >
                 {name}
+                {!archived && liveTitle ? (
+                  <span className="text-body text-muted-foreground">
+                    {" · "}
+                    {liveTitle}
+                  </span>
+                ) : null}
               </span>
-              {trailing ? (
-                <span className={cn("flex shrink-0", requestButton && "invisible")}>
-                  {trailing}
+              {!archived && lastActiveAt !== undefined ? (
+                <span className="shrink-0 text-meta text-muted-foreground tabular-nums">
+                  <SidebarRelativeTimeLabel timestamp={lastActiveAt} />
                 </span>
               ) : null}
             </span>
             <span className="flex h-4 min-w-0 items-center gap-1.5 text-meta leading-4 text-muted-foreground">
-              {archived ? (
-                <span className="shrink-0 text-muted-foreground">{status}</span>
-              ) : fleetState !== undefined ? (
+              {showStatus ? (
+                <span
+                  data-duet-live={statusKind === "quiet" ? undefined : statusKind}
+                  data-duet-offline={offline ? "" : undefined}
+                  className={cn("shrink-0", statusColor, requestButton && "invisible")}
+                >
+                  {rowStatus}
+                </span>
+              ) : null}
+              {archived ? null : fleetState !== undefined ? (
                 <>
                   <FoldersIcon aria-hidden className="size-3 shrink-0 text-icon-muted" />
                   <span className="min-w-0 flex-1 truncate">{scope}</span>
                 </>
               ) : (
                 <>
-                  <DuetScopeIcons scoped={scoped} total={captain.scopedProjectIds.length} />
-                  {offline && requestButton ? (
-                    <span data-duet-offline="" className="shrink-0 text-placeholder">
-                      {status}
-                    </span>
-                  ) : null}
+                  <span className="min-w-0 flex-1 truncate">
+                    {preview ?? (projectCount <= SCOPE_ICON_LIMIT ? scope : null)}
+                  </span>
+                  <DuetScopeIcons scoped={scoped} total={projectCount} />
                 </>
               )}
             </span>
@@ -504,8 +495,8 @@ function DuetChannelRow({
                   ? "text-(--duet-needs-input-text)"
                   : busy
                     ? "text-(--duet-working-text)"
-                    : pill !== null
-                      ? pill.className
+                    : statusStyle !== null
+                      ? statusStyle.className
                       : "text-foreground/75",
               )}
             >
@@ -513,10 +504,10 @@ function DuetChannelRow({
                 <CaptainTaskRing status="needs-input" className="size-3" />
               ) : busy ? (
                 <CaptainTaskRing status="working" className="size-3" />
-              ) : pill !== null ? (
-                <pill.Icon aria-hidden className="size-3 shrink-0" />
+              ) : statusStyle !== null ? (
+                <statusStyle.Icon aria-hidden className="size-3 shrink-0" />
               ) : null}
-              <span className="min-w-0 truncate">{lead ?? status}</span>
+              <span className="min-w-0 truncate">{lead ?? requestStatus ?? status}</span>
             </div>
             {liveTitle ? (
               <div className="min-w-0 truncate text-foreground/75">{liveTitle}</div>
@@ -602,17 +593,12 @@ function DuetChannelRow({
           item={oldestRequest}
           captain={captain}
           onOpen={onOpenThread}
-          className="absolute end-2 top-1.5 flex h-[18px] items-center rounded-row hover:underline"
+          className={cn(
+            "absolute start-11.5 bottom-1 h-4 rounded-row text-meta leading-4 hover:underline",
+            statusColor,
+          )}
         >
-          <span data-duet-live={requestKind} className="flex">
-            <SidebarStatusLabel
-              environmentId={environmentId}
-              compact
-              kind={requestKind}
-              label={requestStatus ?? status}
-              workingStartedAt={null}
-            />
-          </span>
+          {rowStatus}
         </DuetRequestButton>
       ) : null}
       {children}
@@ -914,6 +900,7 @@ type CaptainShelfRowProps = Parameters<typeof CaptainShelfRow>[0];
 function LiveCaptainShelfRow({
   activityKey,
   remoteAttention,
+  activityUnknown = false,
   ...props
 }: Omit<CaptainShelfRowProps, "attention" | "working" | "activity"> & {
   activityKey: string;
@@ -924,14 +911,14 @@ function LiveCaptainShelfRow({
   return (
     <CaptainShelfRow
       {...props}
-      attention={(live?.attention ?? 0) + remoteAttention}
-      working={live?.working ?? false}
+      attention={(activityUnknown ? 0 : (live?.attention ?? 0)) + remoteAttention}
+      working={!activityUnknown && activity.working}
       activity={
         remoteAttention > 0 && activity.status !== "approval"
           ? { ...activity, status: "input" }
           : activity
       }
-      activityUnknown={live === null}
+      activityUnknown={activityUnknown || live === null}
     />
   );
 }
@@ -1271,15 +1258,8 @@ export function CaptainShelfList({
   }));
   const chorusRowEntries = rowEntries.filter(({ row }) => row.captain.kind === "chorus");
   const duetRowEntries = rowEntries.filter(({ row }) => row.captain.kind !== "chorus");
-  const orderedDuetEntries = isDuet ? orderDuets(duetRowEntries, savedDuetOrder) : duetRowEntries;
-  const orderedRowEntries = [
-    ...chorusRowEntries.filter((entry) => !entry.archived),
-    ...orderedDuetEntries,
-    ...chorusRowEntries.filter((entry) => entry.archived),
-  ];
-  const orderedRows = orderedRowEntries.map(({ row }) => row);
   const listRef = useRef<HTMLLIElement>(null);
-  const hasDuets = isDuet && orderedDuetEntries.length > 0;
+  const hasDuets = isDuet && duetRowEntries.length > 0;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records the first visible Duet list after React commits its rows
   useEffect(() => {
     if (!hasDuets || hasStartupMark("first-duet-list")) return;
@@ -1322,6 +1302,43 @@ export function CaptainShelfList({
     const entry = waitingByRow.get(key);
     return entry === undefined ? 0 : entry.requests + entry.reviews;
   };
+  const savedKeys = new Set(savedDuetOrder);
+  const liveOrderKeys = isDuet
+    ? duetRowEntries.flatMap(({ key, archived, row }) =>
+        !archived && !savedKeys.has(key) && !row.activityUnknown && row.activityKey !== undefined
+          ? [row.activityKey]
+          : [],
+      )
+    : [];
+  const liveRanks = useCaptainShelfStatusRanks(liveOrderKeys);
+  const rankByActivity = new Map(liveOrderKeys.map((key, index) => [key, liveRanks[index]!]));
+  const defaultDuetEntries = isDuet
+    ? duetRowEntries
+        .map((entry) => {
+          const { key, archived, row } = entry;
+          const { activityKey, activityUnknown, remoteAttention = 0 } = row;
+          const rank =
+            archived || savedKeys.has(key)
+              ? 0
+              : activityUnknown
+                ? captainShelfStatusRank.offline
+                : remoteAttention > 0 || waitingCount(key) > 0
+                  ? captainShelfStatusRank.input
+                  : activityKey === undefined
+                    ? captainShelfStatusRank[captainShelfActivity(row).status]
+                    : rankByActivity.get(activityKey)!;
+          return { ...entry, rank };
+        })
+        .sort((a, b) => a.rank - b.rank)
+    : duetRowEntries;
+  const orderedDuetEntries = isDuet
+    ? orderDuets(defaultDuetEntries, savedDuetOrder)
+    : defaultDuetEntries;
+  const orderedRows = [
+    ...chorusRowEntries.filter((entry) => !entry.archived),
+    ...orderedDuetEntries,
+    ...chorusRowEntries.filter((entry) => entry.archived),
+  ].map(({ row }) => row);
   const chorusRow = navigation
     ? orderedRows.find((row) => row.captain.kind === "chorus" && row.captain.archivedAt === null)
     : undefined;
@@ -1388,7 +1405,7 @@ export function CaptainShelfList({
   const activeCount = activeRowEntries.length;
   const activeIndexByKey = new Map(activeRowEntries.map((entry, index) => [entry.key, index]));
   const handleMoveDuet = (key: string, direction: DuetMoveDirection) => {
-    const nextOrder = moveDuet(duetRowEntries, savedDuetOrder, key, direction);
+    const nextOrder = moveDuet(defaultDuetEntries, savedDuetOrder, key, direction);
     if (nextOrder !== null) setSavedDuetOrder(nextOrder);
   };
   const duetName = (id: UniqueIdentifier | undefined) =>
@@ -1473,7 +1490,8 @@ export function CaptainShelfList({
       ...(captain.kind === "chorus" ? {} : { onMove: handleMoveDuet }),
       onOpen,
     };
-    return activityKey !== undefined && !activityUnknown ? (
+    return activityKey !== undefined &&
+      (!activityUnknown || (isDuet && captain.kind !== "chorus")) ? (
       <LiveCaptainShelfRow
         key={key}
         {...shared}
