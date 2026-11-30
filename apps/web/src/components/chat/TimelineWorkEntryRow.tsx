@@ -41,6 +41,7 @@ import {
   resolveWorkEntryToolPresentation,
   toolGroupAction,
   workEntryViewedImagePath,
+  workEntryScheduledTaskConfirmation,
 } from "@t3tools/client-runtime/work-log/presentation";
 import { t3ToolResultIndicatesFailure } from "@t3tools/client-runtime/t3ToolSummary";
 import { turnItemNeedsDetailFetch } from "@t3tools/client-runtime/work-log/item-detail";
@@ -403,12 +404,20 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
   const questionHeading = workEntry.questionAnswer
     ? getQuestionTextPreview(workEntry.questionAnswer)
     : "";
+  const taskConfirmation = workEntryScheduledTaskConfirmation(
+    workEntry,
+    ctx.activeThreadEnvironmentId,
+    m,
+  );
   const previewText =
     isReasoning && expanded
       ? workEntry.toolLifecycleStatus === "inProgress"
         ? gt("Thinking")
         : gt("Thought")
-      : questionHeading || (displayLabel ?? workEntryDisplayLabel(workEntry, workspaceRoot, m));
+      : questionHeading ||
+        (taskConfirmation?.label ??
+          displayLabel ??
+          workEntryDisplayLabel(workEntry, workspaceRoot, m));
   const editItem = workEntry.projectedItem?.item ?? workEntry.structuredPayload;
   const editCounts =
     editItem?.type === "file_change" &&
@@ -633,6 +642,20 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
               createdAt={workEntry.createdAt}
               timestampFormat={timestampFormat}
             />
+          ) : null}
+          {taskConfirmation ? (
+            <Link
+              to="/settings/scheduled-tasks"
+              search={{
+                environmentId: taskConfirmation.environmentId,
+                taskId: taskConfirmation.scheduledTaskId,
+              }}
+              className="shrink-0 rounded-sm text-sm text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              onClick={(event) => event.stopPropagation()}
+              onKeyDown={stopRowToggle}
+            >
+              <T>Open scheduled task</T>
+            </Link>
           ) : null}
           {createdThread ? (
             <button

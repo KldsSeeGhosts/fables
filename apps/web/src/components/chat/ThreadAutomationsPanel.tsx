@@ -82,13 +82,18 @@ export function ThreadAutomationsPanel(props: {
   readonly threadId: ThreadId;
   /** "profile" nests the list in the Duet profile and explains an empty list instead of hiding. */
   readonly presentation?: "card" | "profile";
+  readonly unavailable?: boolean;
+  readonly archived?: boolean;
 }) {
   const profile = props.presentation === "profile";
-  const canOperate = useAtomValue(
+  const hasOperatePermission = useAtomValue(
     serverEnvironment.runScheduledTaskNow.permissionAtom(props.environmentId),
   );
+  const canOperate = hasOperatePermission && !props.unavailable;
   const tasksQuery = useEnvironmentQuery(
-    serverEnvironment.scheduledTasksLive({ environmentId: props.environmentId, input: {} }),
+    props.unavailable
+      ? null
+      : serverEnvironment.scheduledTasksLive({ environmentId: props.environmentId, input: {} }),
     useMessages(),
   );
   const setTaskEnabled = useAtomCommand(serverEnvironment.setScheduledTaskEnabled, {
@@ -116,6 +121,7 @@ export function ThreadAutomationsPanel(props: {
 
   const toggleEnabled = async (task: ScheduledTask, enabled: boolean) => {
     if (
+      !canOperate ||
       busyTaskId !== null ||
       !readEnvironmentScope(props.environmentId, AuthOrchestrationOperateScope)
     )
@@ -131,8 +137,13 @@ export function ThreadAutomationsPanel(props: {
     }
   };
 
+  const canRunProfileTask = (task: ScheduledTask) =>
+    !props.archived && task.blockedByPolicy === undefined && task.lastRunStatus !== "running";
+
   const runNow = async (task: ScheduledTask) => {
     if (
+      !canOperate ||
+      (profile && !canRunProfileTask(task)) ||
       busyTaskId !== null ||
       !readEnvironmentScope(props.environmentId, AuthOrchestrationOperateScope)
     )
@@ -161,7 +172,11 @@ export function ThreadAutomationsPanel(props: {
             <ThreadDetailsControl
               className="min-w-0 flex-1"
               multiline
-              aria-label={gt("Edit {title}", { title: task.title })}
+              aria-label={
+                profile && !canOperate
+                  ? gt("View {title}", { title: task.title })
+                  : gt("Edit {title}", { title: task.title })
+              }
               onClick={() =>
                 void navigate({
                   to: "/settings/scheduled-tasks",
@@ -188,7 +203,12 @@ export function ThreadAutomationsPanel(props: {
               <ThreadDetailsControl
                 part="icon"
                 aria-label={gt("Run {title} now", { title: task.title })}
-                disabled={!canOperate || busyTaskId !== null || task.lastRunStatus === "running"}
+                disabled={
+                  !canOperate ||
+                  busyTaskId !== null ||
+                  task.lastRunStatus === "running" ||
+                  (profile && !canRunProfileTask(task))
+                }
                 onClick={() => void runNow(task)}
               >
                 <PlayIcon />
@@ -241,12 +261,24 @@ export function ThreadAutomationsPanel(props: {
             <Settings2Icon />
           </ThreadDetailsControl>
         </div>
-        {boundTasks.length === 0 && tasksQuery.error === null ? (
+        {props.unavailable ? (
+          <p role="status" className="px-2.5 pb-1.5 text-caption text-muted-foreground">
+            <T>Scheduled tasks are unavailable.</T>
+          </p>
+        ) : tasksQuery.data === null && tasksQuery.error === null ? (
+          <p role="status" className="px-2.5 pb-1.5 text-caption text-muted-foreground">
+            <T>Loading scheduled tasks…</T>
+          </p>
+        ) : boundTasks.length === 0 && tasksQuery.error === null ? (
           <p className="px-2.5 pb-1.5 text-caption text-muted-foreground">
-            <T>
-              Nothing scheduled for this conversation. Ask the Duet to do something on a schedule,
-              or add a task in Settings.
-            </T>
+            {canOperate ? (
+              <T>
+                Nothing scheduled for this conversation. Ask the Duet to do something on a schedule,
+                or add a task in Settings.
+              </T>
+            ) : (
+              <T>Nothing scheduled for this conversation.</T>
+            )}
           </p>
         ) : (
           rows

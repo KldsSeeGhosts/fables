@@ -1067,9 +1067,9 @@
   "8607edc6cc0ea393": "{count, plural, one {Se recibió {count} actualización} other {Se recibieron {count} actualizaciones}}",
   "0435b01700ac8046": "{first} y {second}",
   "fbf1dd24dd681515": "{items} y {last}",
-  "fd0a0c55ce69973d": "Scheduled a task",
-  "6e185439479c3413": "Updated a scheduled task",
-  "60d68261b1533ba0": "Saved a scheduled task",
+  "fd0a0c55ce69973d": "Tarea programada",
+  "6e185439479c3413": "Tarea programada actualizada",
+  "60d68261b1533ba0": "Tarea programada guardada",
   "219a211a44b89d07": "Razonamiento",
   "de377e9ebfd7e1f2": "Razonamiento (×{count})",
   "eb3de8871016043c": "{count, plural, =1 {Se usó la integración {names}} other {Se usaron las integraciones {names}}}",
@@ -3644,10 +3644,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "en el ordenador que abrió esta página"
-      ]
+      "c": [" ", "en el ordenador que abrió esta página"]
     }
   ],
   "e0740b2e9ec8ebf7": [
@@ -3659,10 +3656,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "(whoever runs it gets this access)"
-      ]
+      "c": [" ", "(whoever runs it gets this access)"]
     }
   ],
   "c54cc9c75db9dc58": "Aprueba solo un inicio de sesión que acabes de iniciar.",
@@ -3844,7 +3838,7 @@
   "91d48dbc0010c616": "Answers quick questions itself and hands anything that edits code to Solos in their own worktrees.",
   "b38d4b5756ed8cb4": "When a delegated task finishes",
   "6f7afe2436727e3e": "Después de crearlo, un primer mensaje esperará en su editor para que lo revises y lo envíes.",
-  "ad45a253bae0602f": "This host is unavailable.",
+  "ad45a253bae0602f": "Este equipo no está disponible.",
   "9c20a15985480e62": "Crear Duet",
   "b2b7060944e3a789": "Cargando memoria…",
   "ebe022e171470f93": "No se pudo cargar la memoria.",
@@ -4507,11 +4501,11 @@
   "bde3e5ea00b9e19d": "Show terminal",
   "bac9ded6291e04ae": "Sin conexión",
   "d232b4448234d7c4": "Archivado",
-  "cbd3710544fe858d": "Unavailable",
+  "cbd3710544fe858d": "No disponible",
   "499efeeb28f6c982": "Listo",
   "e159b86e24f96e5b": "Te necesita",
-  "d93d2af1d552af43": "Done",
-  "862d3579f627c1ce": "Failed",
+  "d93d2af1d552af43": "Terminada",
+  "862d3579f627c1ce": "Falló",
   "7c78f12c650105c4": "Perfil de Chorus",
   "f24082dd19bc4bfd": "Perfil del Duet",
   "8656bff21e0668f3": "Instrucciones",
@@ -4520,10 +4514,10 @@
   "290af0525bf63f14": "Pendientes que lleva consigo",
   "a17ffdcdeaa64183": "Recuerdos",
   "3d396a5861ff9d90": "Datos que recuerda cuando importan",
-  "a9a55da0efa12603": "{count, plural, one {# memory} other {# memories}}",
+  "a9a55da0efa12603": "{count, plural, one {# recuerdo} other {# recuerdos}}",
   "c12fb7e422b3da96": "Resumen",
   "50ddfc24b8a83503": "Lo que hizo y lo nuevo",
-  "290b656e8cd02607": "This host is unavailable. The profile shows the last known information.",
+  "290b656e8cd02607": "Este equipo no está disponible. El perfil muestra la última información conocida.",
   "ba62ff9bc24e0948": "Open task {title}",
   "dad1bbef69a544b4": "Open task",
   "613f8257a433cec4": "Multimedia",
@@ -5153,7 +5147,7 @@
   "2fb64d155904a473": "No se pudo actualizar la automatización",
   "db70e572362dcbe9": "No se pudo ejecutar la automatización",
   "8c42d7dc363a0a69": "Editar {title}",
-  "d97e97834d9daca8": "View {title}",
+  "d97e97834d9daca8": "Ver {title}",
   "73e2703cef9aeaba": "Ejecutar {title} ahora",
   "8cc21bfb5302cd27": "Pausar {title}",
   "336eece883d0643d": "Reanudar {title}",
@@ -5176,10 +5170,10 @@
     }
   ],
   "df1fb90eb9a77fbf": "Tareas programadas",
-  "a3febc616cf2fac0": "Scheduled tasks are unavailable.",
-  "63a00fe6675da98e": "Loading scheduled tasks…",
+  "a3febc616cf2fac0": "Las tareas programadas no están disponibles.",
+  "63a00fe6675da98e": "Cargando tareas programadas…",
   "b1d00a09e823b60a": "No hay nada programado para esta conversación. Pide al Duet que haga algo con un horario o añade una tarea en Ajustes.",
-  "ee99a487a826c187": "Nothing scheduled for this conversation.",
+  "ee99a487a826c187": "No hay tareas programadas para esta conversación.",
   "23f07c89485a02b2": [
     {
       "i": 1,
@@ -5601,7 +5595,7 @@
       "c": "”"
     }
   ],
-  "e7f9d87725cdd77a": "Open scheduled task",
+  "e7f9d87725cdd77a": "Abrir tarea programada",
   "a2aaca7ff8310186": "Abrir chat",
   "a3048aaa541b7744": "Actividad",
   "4a3cbccb2beedeb0": "imagen",

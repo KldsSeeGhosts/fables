@@ -2,6 +2,7 @@ import {
   isOrchestrationV2WorkActive,
   isToolLifecycleItemType,
   type AssetResource,
+  type EnvironmentId,
   type RuntimeItemStatus,
   type ToolActivitySource,
   type ToolActivitySurface,
@@ -26,6 +27,7 @@ import { classifyToolActivity, collectToolFilePaths } from "@t3tools/shared/tool
 import { toolOutputIndicatesFailure } from "@t3tools/shared/toolOutput";
 
 import {
+  readScheduledTaskConfirmation,
   summarizeT3ToolCalls,
   t3ToolOutcomeLabel,
   t3ToolResultIndicatesFailure,
@@ -723,6 +725,27 @@ function t3ToolSummaryCall(entry: WorkLogPresentationEntry): T3ToolSummaryCall {
           ? "completed"
           : "unfinished",
   };
+}
+
+export function workEntryScheduledTaskConfirmation(
+  entry: WorkLogPresentationEntry,
+  environmentId: EnvironmentId,
+  resolve: MFunctionType = mFallback,
+) {
+  if (entry.toolLifecycleStatus !== "completed") return null;
+  const confirmation = readScheduledTaskConfirmation({
+    ...t3ToolSummaryCall(entry),
+    environmentId,
+    toolName: workEntryToolName(entry),
+  });
+  if (confirmation === null) return null;
+  const label =
+    confirmation.operation === "created"
+      ? resolve(msg("Scheduled a task"))
+      : confirmation.operation === "updated"
+        ? resolve(msg("Updated a scheduled task"))
+        : resolve(msg("Saved a scheduled task"));
+  return { ...confirmation, label };
 }
 
 function summaryActionPriority(action: ToolGroupAction | T3McpToolSummaryAction): number {

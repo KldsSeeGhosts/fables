@@ -17,18 +17,35 @@ export function ComposerAttachmentButton(props: {
   readonly supportsFiles: boolean;
   readonly onPickMedia: () => Promise<void>;
   readonly onPickFiles: () => Promise<void>;
+  readonly onSideChat?: (() => void) | undefined;
+  readonly onStartFresh?: (() => void) | undefined;
 }) {
   const gt = useGT();
   const m = useMessages();
   const { scale } = useAndroidControlSizing();
+  const { onSideChat, onStartFresh } = props;
+  const hasConversationActions = onSideChat !== undefined || onStartFresh !== undefined;
+  const hasMenu = props.supportsFiles || hasConversationActions;
+  const label = hasConversationActions
+    ? gt("Attachments and conversation actions")
+    : gt("Add attachment");
+  const items = ATTACHMENT_MENU_ACTIONS.filter(
+    ({ id }) => props.supportsFiles || id === "photos",
+  ).map((action) => ({ ...action, title: m(action.title) }));
+  if (onSideChat !== undefined) {
+    items.push({ id: "side-chat", title: gt("Side chat"), image: "bubble.left.and.bubble.right" });
+  }
+  if (onStartFresh !== undefined) {
+    items.push({ id: "start-fresh", title: gt("Start fresh"), image: "arrow.counterclockwise" });
+  }
   const button = (
     <Pressable
-      accessibilityLabel={gt("Add attachment")}
+      accessibilityLabel={label}
       accessibilityRole="button"
       accessibilityState={{ disabled: props.disabled }}
       className="size-[44px] shrink-0 items-center justify-center rounded-full active:opacity-70 disabled:opacity-50"
       disabled={props.disabled}
-      onPress={props.supportsFiles ? undefined : () => void props.onPickMedia()}
+      onPress={hasMenu ? undefined : () => void props.onPickMedia()}
     >
       <SymbolView
         name="plus"
@@ -40,21 +57,25 @@ export function ComposerAttachmentButton(props: {
     </Pressable>
   );
 
-  if (props.disabled || !props.supportsFiles) {
+  if (props.disabled || !hasMenu) {
     return button;
   }
 
   return (
     <Menu
       accessible
-      accessibilityLabel={gt("Add attachment")}
+      accessibilityLabel={label}
       accessibilityRole="button"
-      actions={ATTACHMENT_MENU_ACTIONS.map((action) => ({ ...action, title: m(action.title) }))}
+      actions={items}
       onPressAction={({ nativeEvent }) => {
         if (nativeEvent.event === "photos") {
           void props.onPickMedia();
         } else if (nativeEvent.event === "files") {
           void props.onPickFiles();
+        } else if (nativeEvent.event === "side-chat") {
+          onSideChat?.();
+        } else if (nativeEvent.event === "start-fresh") {
+          onStartFresh?.();
         }
       }}
     >

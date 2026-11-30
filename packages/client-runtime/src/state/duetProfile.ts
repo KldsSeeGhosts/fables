@@ -22,9 +22,7 @@ export function selectDuetProfile(input: {
   readonly scheduledTasks: ScheduledTaskListResult | null;
 }) {
   const { environmentId, captainId, access } = input;
-  const captain = input.captains?.find(
-    (candidate) => candidate.id === captainId && candidate.kind === "duet",
-  );
+  const captain = input.captains?.find((candidate) => candidate.id === captainId);
   if (captain === undefined) {
     return {
       environmentId,

@@ -1067,9 +1067,9 @@
   "8607edc6cc0ea393": "{count, plural, one {{count} mise à jour reçue} other {{count} mises à jour reçues}}",
   "0435b01700ac8046": "{first} et {second}",
   "fbf1dd24dd681515": "{items} et {last}",
-  "fd0a0c55ce69973d": "Scheduled a task",
-  "6e185439479c3413": "Updated a scheduled task",
-  "60d68261b1533ba0": "Saved a scheduled task",
+  "fd0a0c55ce69973d": "Tâche planifiée",
+  "6e185439479c3413": "Tâche planifiée mise à jour",
+  "60d68261b1533ba0": "Tâche planifiée enregistrée",
   "219a211a44b89d07": "Réflexion",
   "de377e9ebfd7e1f2": "Réflexion (×{count})",
   "eb3de8871016043c": "{count, plural, =1 {Intégration {names} utilisée} other {Intégrations {names} utilisées}}",
@@ -3644,10 +3644,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "sur l’ordinateur qui a ouvert cette page"
-      ]
+      "c": [" ", "sur l’ordinateur qui a ouvert cette page"]
     }
   ],
   "e0740b2e9ec8ebf7": [
@@ -3659,10 +3656,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "(whoever runs it gets this access)"
-      ]
+      "c": [" ", "(whoever runs it gets this access)"]
     }
   ],
   "c54cc9c75db9dc58": "N’approuvez qu’une connexion que vous venez de lancer.",
@@ -3844,7 +3838,7 @@
   "91d48dbc0010c616": "Answers quick questions itself and hands anything that edits code to Solos in their own worktrees.",
   "b38d4b5756ed8cb4": "When a delegated task finishes",
   "6f7afe2436727e3e": "Une fois créé, un premier message attend dans son champ de saisie pour que vous le relisiez et l'envoyiez.",
-  "ad45a253bae0602f": "This host is unavailable.",
+  "ad45a253bae0602f": "Cette machine est indisponible.",
   "9c20a15985480e62": "Créer un Duet",
   "b2b7060944e3a789": "Chargement de la mémoire…",
   "ebe022e171470f93": "Impossible de charger la mémoire.",
@@ -4507,11 +4501,11 @@
   "bde3e5ea00b9e19d": "Show terminal",
   "bac9ded6291e04ae": "Hors ligne",
   "d232b4448234d7c4": "Archivé",
-  "cbd3710544fe858d": "Unavailable",
+  "cbd3710544fe858d": "Indisponible",
   "499efeeb28f6c982": "Prêt",
   "e159b86e24f96e5b": "Vous attend",
-  "d93d2af1d552af43": "Done",
-  "862d3579f627c1ce": "Failed",
+  "d93d2af1d552af43": "Terminée",
+  "862d3579f627c1ce": "Échec",
   "7c78f12c650105c4": "Profil de Chorus",
   "f24082dd19bc4bfd": "Profil du Duet",
   "8656bff21e0668f3": "Instructions",
@@ -4520,10 +4514,10 @@
   "290af0525bf63f14": "Points en suspens qu'il conserve",
   "a17ffdcdeaa64183": "Souvenirs",
   "3d396a5861ff9d90": "Faits qu'il se rappelle au besoin",
-  "a9a55da0efa12603": "{count, plural, one {# memory} other {# memories}}",
+  "a9a55da0efa12603": "{count, plural, one {# souvenir} other {# souvenirs}}",
   "c12fb7e422b3da96": "Synthèse",
   "50ddfc24b8a83503": "Ce qu'il a fait et ce qui est nouveau",
-  "290b656e8cd02607": "This host is unavailable. The profile shows the last known information.",
+  "290b656e8cd02607": "Cette machine est indisponible. Le profil affiche les dernières informations connues.",
   "ba62ff9bc24e0948": "Open task {title}",
   "dad1bbef69a544b4": "Open task",
   "613f8257a433cec4": "Médias",
@@ -5154,7 +5148,7 @@
   "2fb64d155904a473": "Impossible de mettre à jour l’automatisation",
   "db70e572362dcbe9": "Impossible d’exécuter l’automatisation",
   "8c42d7dc363a0a69": "Modifier {title}",
-  "d97e97834d9daca8": "View {title}",
+  "d97e97834d9daca8": "Voir {title}",
   "73e2703cef9aeaba": "Exécuter {title} maintenant",
   "8cc21bfb5302cd27": "Mettre {title} en pause",
   "336eece883d0643d": "Reprendre {title}",
@@ -5177,10 +5171,10 @@
     }
   ],
   "df1fb90eb9a77fbf": "Tâches planifiées",
-  "a3febc616cf2fac0": "Scheduled tasks are unavailable.",
-  "63a00fe6675da98e": "Loading scheduled tasks…",
+  "a3febc616cf2fac0": "Les tâches planifiées sont indisponibles.",
+  "63a00fe6675da98e": "Chargement des tâches planifiées…",
   "b1d00a09e823b60a": "Rien n'est planifié pour cette conversation. Demandez au Duet de faire quelque chose selon un horaire, ou ajoutez une tâche dans les réglages.",
-  "ee99a487a826c187": "Nothing scheduled for this conversation.",
+  "ee99a487a826c187": "Aucune tâche n’est planifiée pour cette conversation.",
   "23f07c89485a02b2": [
     {
       "i": 1,
@@ -5602,7 +5596,7 @@
       "c": " »"
     }
   ],
-  "e7f9d87725cdd77a": "Open scheduled task",
+  "e7f9d87725cdd77a": "Ouvrir la tâche planifiée",
   "a2aaca7ff8310186": "Ouvrir la discussion",
   "a3048aaa541b7744": "Activité",
   "4a3cbccb2beedeb0": "image",

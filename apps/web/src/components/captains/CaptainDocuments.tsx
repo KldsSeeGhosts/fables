@@ -150,7 +150,8 @@ function DocumentEditor({
         aria-label={name}
         rows={10}
         value={draft.content}
-        disabled={saving || !allowed}
+        disabled={saving}
+        readOnly={!allowed}
         onChange={(event) => setDraft({ ...draft, content: event.target.value })}
       />
       {conflict ? (

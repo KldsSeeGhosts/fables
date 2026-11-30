@@ -2043,6 +2043,9 @@ function ThreadDetailBody(
                               onFreshSession: () => setFreshSessionPending(selectedThreadKey, true),
                             }
                           : {})}
+                        showDuetConversationActions={
+                          duetName !== undefined && props.connectionStateLabel === "connected"
+                        }
                         offersSideChat={
                           props.offersSideChat &&
                           !props.draftMode &&

@@ -126,7 +126,7 @@ const THREAD_MODE_LABELS: Record<ScheduledTaskThreadMode, string> = {
 };
 
 export function describeSchedule(
-  task: ScheduledTask,
+  task: Pick<ScheduledTask, "schedule" | "nextRunAt">,
   timeZone: string | undefined,
   resolve: MessageResolver,
   locale: string,

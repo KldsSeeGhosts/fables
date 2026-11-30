@@ -2,6 +2,7 @@ import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import "~/index.css";
 
 import {
+  AuthOrchestrationReadScope,
   AuthSourceControlWriteScope,
   CaptainId,
   EnvironmentId,
@@ -29,8 +30,59 @@ const state = vi.hoisted(() => ({
   statusAtom: null as unknown,
   refsAtom: null as unknown,
   captain: undefined as unknown,
+  captainConnection: "connected" as "connected" | "offline",
 }));
 
+vi.mock(import("../../state/environments"), async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    useEnvironment: ((environmentId: Parameters<typeof actual.useEnvironment>[0]) => {
+      const environment = actual.useEnvironment(environmentId);
+      return state.captain
+        ? { ...environment, connection: { phase: state.captainConnection } }
+        : environment;
+    }) as never,
+  };
+});
+vi.mock(import("../../state/query"), async (importOriginal) => {
+  const actual = await importOriginal();
+  const { serverEnvironment } = await import("../../state/server");
+  return {
+    ...actual,
+    useEnvironmentQuery: ((...args: Parameters<typeof actual.useEnvironmentQuery>) => {
+      const result = actual.useEnvironmentQuery(...args);
+      if (!state.captain) return result;
+      if (
+        args[0] ===
+        serverEnvironment.scheduledTasksLive({ environmentId: threadRef.environmentId, input: {} })
+      ) {
+        return { ...result, data: { tasks: [] }, error: null, isSuccess: true };
+      }
+      if (
+        args[0] ===
+        serverEnvironment.captainContinuityLive({
+          environmentId: threadRef.environmentId,
+          input: { captainId: captain.id },
+        })
+      ) {
+        return {
+          ...result,
+          isSuccess: true,
+          data: {
+            summary: {
+              captainId: captain.id,
+              documents: [],
+              memoryCount: 2,
+              essentialMemoryCount: 0,
+            },
+          },
+        };
+      }
+      return result;
+    }) as never,
+  };
+});
 vi.mock(import("../captains/useCaptain"), async (importOriginal) => ({
   ...(await importOriginal()),
   useCaptain: (() => state.captain) as never,
@@ -126,7 +178,7 @@ vi.mock(import("~/state/session"), async (importOriginal) => {
   const session = Atom.make(
     AsyncResult.success({
       authenticated: true,
-      scopes: [AuthSourceControlWriteScope],
+      scopes: [AuthSourceControlWriteScope, AuthOrchestrationReadScope],
       auth: {
         policy: "remote-reachable",
         bootstrapMethods: ["one-time-token"],
@@ -137,6 +189,10 @@ vi.mock(import("~/state/session"), async (importOriginal) => {
   );
   return {
     ...actual,
+    useEnvironmentScope: (id, scope) => {
+      const allowed = actual.useEnvironmentScope(id, scope);
+      return allowed || (Boolean(state.captain) && scope === AuthOrchestrationReadScope);
+    },
     environmentSession: {
       ...actual.environmentSession,
       sessionStateAtom: (() => session) as never,
@@ -596,6 +652,7 @@ it("puts the Duet profile above the conversation cards with its documents and au
     await expect.element(profile).toBeVisible();
     await expect.element(profile.getByRole("heading", { name: "Maria" })).toBeVisible();
     await expect.element(profile.getByText("Coordinator")).toBeVisible();
+    await expect.element(profile.getByText("2 memories")).toBeVisible();
     for (const name of ["Instructions", "Notes", "Memories", "Digest"]) {
       await expect
         .element(profile.getByRole("button", { name: new RegExp(`^${name}`) }))
@@ -611,6 +668,25 @@ it("puts the Duet profile above the conversation cards with its documents and au
     await expect.element(page.getByRole("dialog", { name: "Edit Duet" })).toBeVisible();
   } finally {
     state.captain = undefined;
+  }
+});
+
+it("keeps the last known profile visible offline without offering writes or live counts", async () => {
+  using fixture = setup({ workspaceRoot: "/work/plain", folder: "/work/plain" });
+  state.captain = captain;
+  state.captainConnection = "offline";
+  try {
+    await using _screen = await render(<Panel fixture={fixture} />);
+    const profile = page.getByRole("region", { name: "Duet profile" });
+    await expect.element(profile.getByRole("heading", { name: "Maria" })).toBeVisible();
+    await expect.element(profile.getByText("Offline", { exact: true })).toBeVisible();
+    await expect.element(profile.getByRole("button", { name: "Customize Duet" })).toBeDisabled();
+    await expect.element(profile.getByRole("button", { name: /^Notes/ })).toBeDisabled();
+    await expect.element(profile.getByText("Scheduled tasks are unavailable.")).toBeVisible();
+    await expect.element(profile.getByText("2 memories")).not.toBeInTheDocument();
+  } finally {
+    state.captain = undefined;
+    state.captainConnection = "connected";
   }
 });
 

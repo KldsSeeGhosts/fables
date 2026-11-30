@@ -1067,9 +1067,9 @@
   "8607edc6cc0ea393": "{count, plural, other {已收到 {count} 条更新}}",
   "0435b01700ac8046": "{first} 和 {second}",
   "fbf1dd24dd681515": "{items} 和 {last}",
-  "fd0a0c55ce69973d": "Scheduled a task",
-  "6e185439479c3413": "Updated a scheduled task",
-  "60d68261b1533ba0": "Saved a scheduled task",
+  "fd0a0c55ce69973d": "已计划任务",
+  "6e185439479c3413": "已更新计划任务",
+  "60d68261b1533ba0": "已保存计划任务",
   "219a211a44b89d07": "已思考",
   "de377e9ebfd7e1f2": "已思考（×{count}）",
   "eb3de8871016043c": "{count, plural, =1 {已使用 {names} 集成} other {已使用 {names} 集成}}",
@@ -3648,10 +3648,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "位于打开此页面的计算机上"
-      ]
+      "c": [" ", "位于打开此页面的计算机上"]
     }
   ],
   "e0740b2e9ec8ebf7": [
@@ -3663,10 +3660,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "(whoever runs it gets this access)"
-      ]
+      "c": [" ", "(whoever runs it gets this access)"]
     }
   ],
   "c54cc9c75db9dc58": "请只批准你刚刚发起的登录。",
@@ -3848,7 +3842,7 @@
   "91d48dbc0010c616": "Answers quick questions itself and hands anything that edits code to Solos in their own worktrees.",
   "b38d4b5756ed8cb4": "When a delegated task finishes",
   "6f7afe2436727e3e": "创建后，第一条消息会留在输入框中，供你检查后发送。",
-  "ad45a253bae0602f": "This host is unavailable.",
+  "ad45a253bae0602f": "此主机不可用。",
   "9c20a15985480e62": "创建 Duet",
   "b2b7060944e3a789": "正在加载记忆…",
   "ebe022e171470f93": "无法加载记忆。",
@@ -4511,11 +4505,11 @@
   "bde3e5ea00b9e19d": "Show terminal",
   "bac9ded6291e04ae": "离线",
   "d232b4448234d7c4": "已归档",
-  "cbd3710544fe858d": "Unavailable",
+  "cbd3710544fe858d": "不可用",
   "499efeeb28f6c982": "就绪",
   "e159b86e24f96e5b": "需要你",
-  "d93d2af1d552af43": "Done",
-  "862d3579f627c1ce": "Failed",
+  "d93d2af1d552af43": "完成",
+  "862d3579f627c1ce": "失败",
   "7c78f12c650105c4": "Chorus 资料",
   "f24082dd19bc4bfd": "Duet 资料",
   "8656bff21e0668f3": "说明",
@@ -4524,10 +4518,10 @@
   "290af0525bf63f14": "延续的未完成事项",
   "a17ffdcdeaa64183": "记忆",
   "3d396a5861ff9d90": "在相关时想起的事实",
-  "a9a55da0efa12603": "{count, plural, one {# memory} other {# memories}}",
+  "a9a55da0efa12603": "{count} 条记忆",
   "c12fb7e422b3da96": "摘要",
   "50ddfc24b8a83503": "做过的事和新动态",
-  "290b656e8cd02607": "This host is unavailable. The profile shows the last known information.",
+  "290b656e8cd02607": "此主机不可用。资料显示最近一次获取的信息。",
   "ba62ff9bc24e0948": "Open task {title}",
   "dad1bbef69a544b4": "Open task",
   "613f8257a433cec4": "媒体",
@@ -5157,7 +5151,7 @@
   "2fb64d155904a473": "无法更新自动化",
   "db70e572362dcbe9": "无法运行自动化",
   "8c42d7dc363a0a69": "编辑 {title}",
-  "d97e97834d9daca8": "View {title}",
+  "d97e97834d9daca8": "查看{title}",
   "73e2703cef9aeaba": "立即运行 {title}",
   "8cc21bfb5302cd27": "暂停 {title}",
   "336eece883d0643d": "恢复 {title}",
@@ -5180,10 +5174,10 @@
     }
   ],
   "df1fb90eb9a77fbf": "计划任务",
-  "a3febc616cf2fac0": "Scheduled tasks are unavailable.",
-  "63a00fe6675da98e": "Loading scheduled tasks…",
+  "a3febc616cf2fac0": "计划任务不可用。",
+  "63a00fe6675da98e": "正在加载定时任务…",
   "b1d00a09e823b60a": "此对话没有计划任务。可以让 Duet 按计划做某件事，或在设置中添加任务。",
-  "ee99a487a826c187": "Nothing scheduled for this conversation.",
+  "ee99a487a826c187": "此对话没有计划任务。",
   "23f07c89485a02b2": [
     {
       "i": 1,
@@ -5606,7 +5600,7 @@
       "c": "”"
     }
   ],
-  "e7f9d87725cdd77a": "Open scheduled task",
+  "e7f9d87725cdd77a": "打开计划任务",
   "a2aaca7ff8310186": "打开对话",
   "a3048aaa541b7744": "活动",
   "4a3cbccb2beedeb0": "图片",

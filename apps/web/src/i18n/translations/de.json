@@ -1067,9 +1067,9 @@
   "8607edc6cc0ea393": "{count, plural, one {{count} Update erhalten} other {{count} Updates erhalten}}",
   "0435b01700ac8046": "{first} und {second}",
   "fbf1dd24dd681515": "{items} und {last}",
-  "fd0a0c55ce69973d": "Scheduled a task",
-  "6e185439479c3413": "Updated a scheduled task",
-  "60d68261b1533ba0": "Saved a scheduled task",
+  "fd0a0c55ce69973d": "Aufgabe geplant",
+  "6e185439479c3413": "Geplante Aufgabe aktualisiert",
+  "60d68261b1533ba0": "Geplante Aufgabe gespeichert",
   "219a211a44b89d07": "Gedanke",
   "de377e9ebfd7e1f2": "Gedanke (×{count})",
   "eb3de8871016043c": "{count, plural, =1 {Integration {names} verwendet} other {Integrationen {names} verwendet}}",
@@ -3645,10 +3645,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "auf dem Computer, der diese Seite geöffnet hat"
-      ]
+      "c": [" ", "auf dem Computer, der diese Seite geöffnet hat"]
     }
   ],
   "e0740b2e9ec8ebf7": [
@@ -3660,10 +3657,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "(whoever runs it gets this access)"
-      ]
+      "c": [" ", "(whoever runs it gets this access)"]
     }
   ],
   "c54cc9c75db9dc58": "Genehmige nur eine Anmeldung, die du gerade selbst gestartet hast.",
@@ -3845,7 +3839,7 @@
   "91d48dbc0010c616": "Answers quick questions itself and hands anything that edits code to Solos in their own worktrees.",
   "b38d4b5756ed8cb4": "When a delegated task finishes",
   "6f7afe2436727e3e": "Nach dem Erstellen wartet eine erste Nachricht im Eingabefeld, die du prüfen und senden kannst.",
-  "ad45a253bae0602f": "This host is unavailable.",
+  "ad45a253bae0602f": "Dieser Host ist nicht verfügbar.",
   "9c20a15985480e62": "Duet erstellen",
   "b2b7060944e3a789": "Erinnerungen werden geladen…",
   "ebe022e171470f93": "Erinnerungen konnten nicht geladen werden.",
@@ -4508,11 +4502,11 @@
   "bde3e5ea00b9e19d": "Show terminal",
   "bac9ded6291e04ae": "Offline",
   "d232b4448234d7c4": "Archiviert",
-  "cbd3710544fe858d": "Unavailable",
+  "cbd3710544fe858d": "Nicht verfügbar",
   "499efeeb28f6c982": "Bereit",
   "e159b86e24f96e5b": "Braucht dich",
-  "d93d2af1d552af43": "Done",
-  "862d3579f627c1ce": "Failed",
+  "d93d2af1d552af43": "Fertig",
+  "862d3579f627c1ce": "Fehlgeschlagen",
   "7c78f12c650105c4": "Chorus-Profil",
   "f24082dd19bc4bfd": "Duet-Profil",
   "8656bff21e0668f3": "Anweisungen",
@@ -4521,10 +4515,10 @@
   "290af0525bf63f14": "Offene Punkte, die es mitnimmt",
   "a17ffdcdeaa64183": "Erinnerungen",
   "3d396a5861ff9d90": "Fakten, an die es sich bei Bedarf erinnert",
-  "a9a55da0efa12603": "{count, plural, one {# memory} other {# memories}}",
+  "a9a55da0efa12603": "{count, plural, one {# Erinnerung} other {# Erinnerungen}}",
   "c12fb7e422b3da96": "Digest",
   "50ddfc24b8a83503": "Was es getan hat und was neu ist",
-  "290b656e8cd02607": "This host is unavailable. The profile shows the last known information.",
+  "290b656e8cd02607": "Dieser Host ist nicht verfügbar. Das Profil zeigt die zuletzt bekannten Informationen.",
   "ba62ff9bc24e0948": "Open task {title}",
   "dad1bbef69a544b4": "Open task",
   "613f8257a433cec4": "Medien",
@@ -5157,7 +5151,7 @@
   "2fb64d155904a473": "Automatisierung konnte nicht aktualisiert werden",
   "db70e572362dcbe9": "Automatisierung konnte nicht ausgeführt werden",
   "8c42d7dc363a0a69": "{title} bearbeiten",
-  "d97e97834d9daca8": "View {title}",
+  "d97e97834d9daca8": "{title} ansehen",
   "73e2703cef9aeaba": "{title} jetzt ausführen",
   "8cc21bfb5302cd27": "{title} pausieren",
   "336eece883d0643d": "{title} fortsetzen",
@@ -5180,10 +5174,10 @@
     }
   ],
   "df1fb90eb9a77fbf": "Geplante Aufgaben",
-  "a3febc616cf2fac0": "Scheduled tasks are unavailable.",
-  "63a00fe6675da98e": "Loading scheduled tasks…",
+  "a3febc616cf2fac0": "Geplante Aufgaben sind nicht verfügbar.",
+  "63a00fe6675da98e": "Geplante Aufgaben werden geladen…",
   "b1d00a09e823b60a": "Für diese Unterhaltung ist nichts geplant. Bitte das Duet, etwas nach Zeitplan zu erledigen, oder füge in den Einstellungen eine Aufgabe hinzu.",
-  "ee99a487a826c187": "Nothing scheduled for this conversation.",
+  "ee99a487a826c187": "Für diese Unterhaltung sind keine Aufgaben geplant.",
   "23f07c89485a02b2": [
     {
       "i": 1,
@@ -5604,7 +5598,7 @@
       "c": "“ wird gelesen"
     }
   ],
-  "e7f9d87725cdd77a": "Open scheduled task",
+  "e7f9d87725cdd77a": "Geplante Aufgabe öffnen",
   "a2aaca7ff8310186": "Chat öffnen",
   "a3048aaa541b7744": "Aktivität",
   "4a3cbccb2beedeb0": "Bild",

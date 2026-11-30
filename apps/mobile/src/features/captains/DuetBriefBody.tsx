@@ -51,6 +51,7 @@ function Section(props: {
 export function DuetBriefBody(props: {
   readonly environmentId: EnvironmentId;
   readonly captain: Captain;
+  readonly hostAvailable: boolean;
   readonly instructions: ReactNode | null;
   readonly digest: ReactNode | null;
   readonly notes: ReactNode | null;
@@ -70,7 +71,7 @@ export function DuetBriefBody(props: {
       : scope.kind === "projects"
         ? gt("{count, plural, =1 {1 project} other {{count} projects}}", { count: scope.count })
         : gt("All projects");
-  const canReset = useAtomValue(
+  const hasResetPermission = useAtomValue(
     serverEnvironment.resetCaptainConversation.permissionAtom(environmentId),
   );
   const reset = useAtomCommand(serverEnvironment.resetCaptainConversation, {
@@ -78,6 +79,7 @@ export function DuetBriefBody(props: {
     reportFailure: false,
   });
   const openThread = useOpenThreadFromSheet();
+  const canReset = props.hostAvailable && captain.archivedAt === null && hasResetPermission;
   const startNewConversation = () =>
     Dialog.confirm({
       title: gt("Start a new conversation?"),
@@ -146,11 +148,7 @@ export function DuetBriefBody(props: {
         title={gt("Instructions", { $context: "Duet document" })}
         description={gt("Guides every conversation")}
       >
-        {props.instructions === null ? (
-          empty(gt("No instructions yet."))
-        ) : (
-          <View className="max-h-[118px] overflow-hidden">{props.instructions}</View>
-        )}
+        {props.instructions ?? empty(gt("No instructions yet."))}
       </Section>
       <Section
         icon="text.alignleft"
@@ -189,7 +187,7 @@ export function DuetBriefBody(props: {
           empty(gt("Nothing new yet."))
         ) : (
           <View
-            className="max-h-[118px] overflow-hidden rounded-xl px-3 py-2.5"
+            className="rounded-xl px-3 py-2.5"
             style={{
               backgroundColor: tokens.overview,
               borderWidth: 1,
@@ -201,7 +199,11 @@ export function DuetBriefBody(props: {
         )}
       </Section>
       <Section icon="clock" title={gt("Scheduled tasks")}>
-        <DuetBriefAutomations environmentId={environmentId} threadId={captain.primaryThreadId} />
+        <DuetBriefAutomations
+          environmentId={environmentId}
+          captain={captain}
+          hostAvailable={props.hostAvailable}
+        />
       </Section>
     </>
   );

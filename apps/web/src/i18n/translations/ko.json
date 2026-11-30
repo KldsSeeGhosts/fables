@@ -1067,9 +1067,9 @@
   "8607edc6cc0ea393": "{count, plural, other {업데이트 {count}개 받음}}",
   "0435b01700ac8046": "{first} 및 {second}",
   "fbf1dd24dd681515": "{items} 및 {last}",
-  "fd0a0c55ce69973d": "Scheduled a task",
-  "6e185439479c3413": "Updated a scheduled task",
-  "60d68261b1533ba0": "Saved a scheduled task",
+  "fd0a0c55ce69973d": "작업을 예약했습니다",
+  "6e185439479c3413": "예약된 작업을 업데이트했습니다",
+  "60d68261b1533ba0": "예약된 작업을 저장했습니다",
   "219a211a44b89d07": "생각",
   "de377e9ebfd7e1f2": "생각(×{count})",
   "eb3de8871016043c": "{count, plural, =1 {{names} 통합 사용함} other {{names} 통합 사용함}}",
@@ -3644,10 +3644,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "(이 페이지를 연 컴퓨터)"
-      ]
+      "c": [" ", "(이 페이지를 연 컴퓨터)"]
     }
   ],
   "e0740b2e9ec8ebf7": [
@@ -3659,10 +3656,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "(whoever runs it gets this access)"
-      ]
+      "c": [" ", "(whoever runs it gets this access)"]
     }
   ],
   "c54cc9c75db9dc58": "방금 시작한 로그인만 승인하세요.",
@@ -3844,7 +3838,7 @@
   "91d48dbc0010c616": "Answers quick questions itself and hands anything that edits code to Solos in their own worktrees.",
   "b38d4b5756ed8cb4": "When a delegated task finishes",
   "6f7afe2436727e3e": "생성 후 첫 메시지가 입력창에서 검토와 전송을 기다립니다.",
-  "ad45a253bae0602f": "This host is unavailable.",
+  "ad45a253bae0602f": "이 호스트를 사용할 수 없습니다.",
   "9c20a15985480e62": "Duet 만들기",
   "b2b7060944e3a789": "메모리를 불러오는 중…",
   "ebe022e171470f93": "메모리를 불러올 수 없습니다.",
@@ -4504,11 +4498,11 @@
   "bde3e5ea00b9e19d": "Show terminal",
   "bac9ded6291e04ae": "오프라인",
   "d232b4448234d7c4": "보관됨",
-  "cbd3710544fe858d": "Unavailable",
+  "cbd3710544fe858d": "사용할 수 없음",
   "499efeeb28f6c982": "준비됨",
   "e159b86e24f96e5b": "응답 필요",
-  "d93d2af1d552af43": "Done",
-  "862d3579f627c1ce": "Failed",
+  "d93d2af1d552af43": "완료",
+  "862d3579f627c1ce": "실패",
   "7c78f12c650105c4": "Chorus 프로필",
   "f24082dd19bc4bfd": "Duet 프로필",
   "8656bff21e0668f3": "지침",
@@ -4517,10 +4511,10 @@
   "290af0525bf63f14": "이어가는 미결 사항",
   "a17ffdcdeaa64183": "기억",
   "3d396a5861ff9d90": "필요할 때 떠올리는 사실",
-  "a9a55da0efa12603": "{count, plural, one {# memory} other {# memories}}",
+  "a9a55da0efa12603": "기억 {count}개",
   "c12fb7e422b3da96": "다이제스트",
   "50ddfc24b8a83503": "한 일과 새로운 소식",
-  "290b656e8cd02607": "This host is unavailable. The profile shows the last known information.",
+  "290b656e8cd02607": "이 호스트를 사용할 수 없습니다. 프로필에 마지막으로 확인한 정보가 표시됩니다.",
   "ba62ff9bc24e0948": "Open task {title}",
   "dad1bbef69a544b4": "Open task",
   "613f8257a433cec4": "미디어",
@@ -5142,7 +5136,7 @@
   "2fb64d155904a473": "자동화를 업데이트할 수 없습니다",
   "db70e572362dcbe9": "자동화를 실행할 수 없습니다",
   "8c42d7dc363a0a69": "{title} 편집",
-  "d97e97834d9daca8": "View {title}",
+  "d97e97834d9daca8": "{title} 보기",
   "73e2703cef9aeaba": "지금 {title} 실행",
   "8cc21bfb5302cd27": "{title} 일시 중지",
   "336eece883d0643d": "{title} 재개",
@@ -5165,10 +5159,10 @@
     }
   ],
   "df1fb90eb9a77fbf": "예약된 작업",
-  "a3febc616cf2fac0": "Scheduled tasks are unavailable.",
-  "63a00fe6675da98e": "Loading scheduled tasks…",
+  "a3febc616cf2fac0": "예약된 작업을 사용할 수 없습니다.",
+  "63a00fe6675da98e": "예약된 작업 불러오는 중…",
   "b1d00a09e823b60a": "이 대화에 예약된 작업이 없습니다. Duet에게 일정에 따라 할 일을 요청하거나 설정에서 작업을 추가하세요.",
-  "ee99a487a826c187": "Nothing scheduled for this conversation.",
+  "ee99a487a826c187": "이 대화에 예약된 작업이 없습니다.",
   "23f07c89485a02b2": [
     {
       "i": 1,
@@ -5589,7 +5583,7 @@
       "c": "” 읽는 중"
     }
   ],
-  "e7f9d87725cdd77a": "Open scheduled task",
+  "e7f9d87725cdd77a": "예약된 작업 열기",
   "a2aaca7ff8310186": "채팅 열기",
   "a3048aaa541b7744": "활동",
   "4a3cbccb2beedeb0": "이미지",
