@@ -226,6 +226,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("../../settings/appearance/AppearancePreferencesProvider", () => ({
   useAndroidFloatingTabs: () => mocks.floating,
+  useAppearancePreferences: () => ({ themeId: "fables" }),
 }));
 vi.mock("react-native", () => ({
   BackHandler: {

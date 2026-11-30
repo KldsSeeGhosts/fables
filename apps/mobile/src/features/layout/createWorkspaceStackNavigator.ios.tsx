@@ -32,7 +32,7 @@ import { Platform, StyleSheet, View } from "react-native";
 import { Split, Stack, type SplitHostCommands } from "react-native-screens";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, isCaptainThreadId } from "@t3tools/contracts";
 import { INSPECTOR_MIN_MAIN_WIDTH, nativeSidebarColumnWidth } from "../../lib/layout";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { WorkspaceTabsProvider, useWorkspaceTabs } from "./workspace/WorkspaceTabsContext";
@@ -281,6 +281,7 @@ function WorkspaceColumns(
   // The unfolded Duo keeps compose in its detail bar.
   const compose = useWorkspaceCompose();
   const detailCompose = deviceType === "duo-unfolded" ? compose?.onPress : undefined;
+  const isDuet = useDuetShell();
   // Pages a hidden tab opens as it's shown belong to the tab, so they appear in place.
   const headerOnly = use(NativeWorkspaceTabActivityContext)?.headerOnly === true;
   const [shownPages, setShownPages] = useState({ headerOnly, keys: new Set<string>() });
@@ -329,6 +330,12 @@ function WorkspaceColumns(
           ThreadId.make(threadParams.threadId),
         )
       : null;
+  const selectedDuet =
+    isDuet &&
+    threadParams &&
+    "threadId" in threadParams &&
+    typeof threadParams.threadId === "string" &&
+    isCaptainThreadId(ThreadId.make(threadParams.threadId));
   const handleNativeDismiss = (key: string, native: boolean) => {
     const state = props.navigation.getState();
     const action = native ? nativeWorkspacePopAction(state, key) : null;
@@ -452,7 +459,11 @@ function WorkspaceColumns(
                 animatesPush={!shownPages.keys.has(route.key)}
                 onDismiss={handleNativeDismiss}
                 onAppearance={followAppearance}
-                onCompose={isPullRequestRoute(route) ? undefined : detailCompose}
+                onCompose={
+                  isPullRequestRoute(route) || (selectedDuet && route.name === "Thread")
+                    ? undefined
+                    : detailCompose
+                }
                 navigation={props.navigation}
               />
             ) : null;
