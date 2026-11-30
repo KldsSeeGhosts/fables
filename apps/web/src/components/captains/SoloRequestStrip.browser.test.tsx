@@ -181,6 +181,8 @@ it("answers the Solo's approval and question from the parent and follows server 
   await expect.element(question.getByText("Which release should I prepare?")).toBeVisible();
   expect(approval.element().nextElementSibling).toBe(question.element());
 
+  // Enter belongs to the Duet's composer here, so the card must not advertise it.
+  expect(approval.element().querySelector("kbd")).toBeNull();
   await approval.getByRole("button", { name: "Approve", exact: true }).click();
   expect(approve).toHaveBeenCalledWith({
     environmentId: worker.environmentId,
