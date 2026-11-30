@@ -26,6 +26,7 @@ import {
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
 import {
   captainLocalTaskStatus,
+  captainProfileTasks,
   captainTaskActivityMs,
   captainTaskFinishedMs,
   captainWorkingVisibleCount,
@@ -1951,6 +1952,10 @@ export function DuetProfileLineage(props: {
     profileCaptain: props.captain,
   });
   const { profileSolos, soloMetaByRowKey } = lineage;
+  const visible = captainProfileTasks(
+    profileSolos,
+    (row) => soloMetaByRowKey.get(lineageRowKey(row))?.status ?? "unknown",
+  );
   const running = profileSolos.filter(
     (row) => soloMetaByRowKey.get(lineageRowKey(row))?.status === "working",
   ).length;
@@ -1991,7 +1996,7 @@ export function DuetProfileLineage(props: {
         <p className="px-4 pt-1.5 pb-0.5 text-meta text-muted-foreground">
           {profileSolos.length > 0 ? gt("Solos") : gt("No Solos yet")}
         </p>
-        {profileSolos.slice(0, 5).map((row) => {
+        {visible.map((row) => {
           const key = lineageRowKey(row);
           const status = soloMetaByRowKey.get(key)?.status;
           const remote = "remote" in row ? row.remote : undefined;
@@ -2077,7 +2082,7 @@ function DuetProfileSolo({
     title,
   );
   const variant =
-    remote && machine?.connection.phase !== "connected"
+    status === undefined && remote && machine?.connection.phase !== "connected"
       ? "offline"
       : status === "needs-input"
         ? "input"
