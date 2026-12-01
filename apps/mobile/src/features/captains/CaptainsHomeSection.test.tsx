@@ -13,8 +13,9 @@ import { DuetHomeSection, type DuetHomeRow } from "./DuetHomeSection";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const { nativeMotion, withTiming, cancelAnimation, svg } = vi.hoisted(() => ({
+const { nativeMotion, activeNativeLoops, withTiming, cancelAnimation, svg } = vi.hoisted(() => ({
   nativeMotion: { app: new EventTarget(), accessibility: new EventTarget(), active: true },
+  activeNativeLoops: new Set<object>(),
   withTiming: vi.fn((value: number, _config: { duration: number }) => value),
   cancelAnimation: vi.fn(),
   svg:
@@ -34,6 +35,19 @@ function value<T>(initial: T) {
 }
 
 vi.mock("react-native", () => ({
+  Animated: {
+    View: svg("div"),
+    timing: () => ({}),
+    loop: () => {
+      const loop = {
+        start: () => activeNativeLoops.add(loop),
+        stop: () => activeNativeLoops.delete(loop),
+      };
+      return loop;
+    },
+  },
+  Easing: { linear: (t: number) => t },
+  useAnimatedValue: () => useState(() => ({ interpolate: () => 0, setValue() {} }))[0],
   View: ({
     children,
     onLayout,
@@ -308,7 +322,7 @@ it("animates eligible Home Duets and cancels motion when the row or app stops be
     rosterRow(idle!),
     rosterRow(working!, true),
     rosterRow({ ...archived!, archivedAt: archived!.updatedAt }),
-    { ...rosterRow(offline!), activityUnknown: true },
+    { ...rosterRow(offline!, true), activityUnknown: true },
   ];
   const setActive = (active: boolean) => {
     nativeMotion.active = active;
@@ -333,44 +347,43 @@ it("animates eligible Home Duets and cancels motion when the row or app stops be
       roster.layoutRow(offline!.name, 164, 60);
       roster.viewport.layout(120, 0);
     });
-    expect(withTiming).toHaveBeenCalledTimes(1); // idle row comes into view
+    expect(withTiming).not.toHaveBeenCalled();
+    expect(activeNativeLoops.size).toBe(0);
     await act(() => roster.press(idle!.name));
-    expect(withTiming).toHaveBeenCalledTimes(2); // idle creature responds to touch
+    expect(withTiming).toHaveBeenCalledTimes(1);
     await act(() => roster.viewport.update(124, 180));
     expect(cancelAnimation).toHaveBeenCalled();
-    expect(withTiming).toHaveBeenCalledTimes(3); // working creature reacts, archived and offline hold
-
-    cancelAnimation.mockClear();
-    await roster.render(rows, false);
-    expect(cancelAnimation).toHaveBeenCalledTimes(1);
+    expect(activeNativeLoops.size).toBeGreaterThan(0);
+    expect(withTiming).toHaveBeenCalledTimes(1);
+    await act(() => roster.viewport.update(184, 120));
+    expect(activeNativeLoops.size).toBe(0);
     await act(() => roster.viewport.update(0, 120));
-    expect(withTiming).toHaveBeenCalledTimes(3);
+    expect(activeNativeLoops.size).toBe(0);
+    expect(withTiming).toHaveBeenCalledTimes(1);
+
+    await act(() => roster.viewport.update(124, 180));
+    expect(activeNativeLoops.size).toBeGreaterThan(0);
+    await roster.render(rows, false);
+    expect(activeNativeLoops.size).toBe(0);
     await roster.render(rows);
-    expect(withTiming).toHaveBeenCalledTimes(4);
+    expect(activeNativeLoops.size).toBeGreaterThan(0);
 
-    cancelAnimation.mockClear();
     await act(() => setActive(false));
-    expect(cancelAnimation).toHaveBeenCalledTimes(1);
-    await act(() => {
-      roster.press(idle!.name);
-      roster.viewport.update(124, 180);
-      setReduced(true);
-    });
-    await act(() => setActive(true));
-    expect(withTiming).toHaveBeenCalledTimes(4);
-    await act(() => setReduced(false));
-    expect(withTiming).toHaveBeenCalledTimes(5);
-
-    cancelAnimation.mockClear();
+    expect(activeNativeLoops.size).toBe(0);
     await act(() => setReduced(true));
-    expect(cancelAnimation).toHaveBeenCalledTimes(1);
-    expect(withTiming).toHaveBeenCalledTimes(5);
+    await act(() => setActive(true));
+    expect(activeNativeLoops.size).toBe(0);
+    await act(() => setReduced(false));
+    expect(activeNativeLoops.size).toBeGreaterThan(0);
+
+    await act(() => setReduced(true));
+    expect(activeNativeLoops.size).toBe(0);
   } finally {
     await act(() => setActive(true));
   }
 });
 
-it("reacts once per visible Chorus status or interaction and holds still while offline", async () => {
+it("loops while Chorus works, reacts once to other states, and holds still offline", async () => {
   await using roster = mountRoster();
   const captain = { ...captains[0]!, kind: "chorus" as const, name: "Chorus" };
   const ready = { ...rosterRow(captain), fleetState: "ready" as const };
@@ -383,10 +396,10 @@ it("reacts once per visible Chorus status or interaction and holds still while o
   expect(withTiming).not.toHaveBeenCalled();
   await act(() => roster.viewport.update(0, 120));
   await act(() => roster.press(captain.name));
-  expect(withTiming).toHaveBeenCalledTimes(2);
+  expect(withTiming).toHaveBeenCalledExactlyOnceWith(1, expect.objectContaining({ duration: 520 }));
 
   await roster.render([{ ...ready, activity: { ...ready.activity, working: true } }]);
-  expect(withTiming).toHaveBeenLastCalledWith(1, expect.objectContaining({ duration: 780 }));
+  expect(activeNativeLoops.size).toBeGreaterThan(0);
   const reply = {
     runId: RunId.make("chorus-reply"),
     requestedAt: null,
@@ -397,9 +410,10 @@ it("reacts once per visible Chorus status or interaction and holds still while o
   const primary = makeThreadShellFixture({ latestRun: { ...reply, status: "completed" } });
   const completed = { ...ready, activity: { ...ready.activity, primary } };
   await roster.render([completed]);
+  expect(activeNativeLoops.size).toBe(0);
   expect(withTiming).toHaveBeenLastCalledWith(1, expect.objectContaining({ duration: 620 }));
   await roster.render([completed]);
-  expect(withTiming).toHaveBeenCalledTimes(4);
+  expect(withTiming).toHaveBeenCalledTimes(2);
 
   await roster.render([{ ...ready, activity: { ...ready.activity, attention: 1 } }]);
   expect(withTiming).toHaveBeenLastCalledWith(1, expect.objectContaining({ duration: 1600 }));
@@ -416,7 +430,7 @@ it("reacts once per visible Chorus status or interaction and holds still while o
 
   await roster.render([{ ...ready, fleetState: "offline" }]);
   await act(() => roster.press(captain.name));
-  expect(withTiming).toHaveBeenCalledTimes(6);
+  expect(withTiming).toHaveBeenCalledTimes(4);
 });
 
 it("lifts the idle conversation creature on entry and stops when Reduce Motion is enabled", async () => {

@@ -799,21 +799,26 @@ export function DuetCreature(props: {
   const state = props.archived ? "idle" : (props.state ?? "idle");
   const allowed = useStatusMotionAllowed();
   const visible = allowed && (props.visible ?? true) && !props.archived && state !== "offline";
-  const still = <StaticCreature captain={props.captain} size={props.size} state={state} />;
+  const art =
+    visible && props.animateInRoster && state === "working" ? (
+      <MovingCreature captain={props.captain} size={props.size} />
+    ) : (
+      <StaticCreature captain={props.captain} size={props.size} state={state} />
+    );
   const creature =
     props.state === undefined ? (
-      still
+      art
     ) : (
       <CreatureReaction
         state={state}
         visible={visible}
-        reactOnEnter={props.animateInRoster ?? false}
+        animateIdleOnEnter={false}
         attention={props.attention ?? false}
         glance={props.glance ?? 0}
         size={props.size}
         completedRunId={props.completedRunId}
       >
-        {still}
+        {art}
       </CreatureReaction>
     );
   return (
@@ -857,7 +862,6 @@ const REACTION_MS = {
   celebrate: 620,
   shiver: 420,
   glance: 520,
-  working: 780,
 } as const;
 type Reaction = keyof typeof REACTION_MS;
 const ATTENTION_STOPS = [0, 0.14, 0.28, 0.4, 0.56, 1];
@@ -883,14 +887,14 @@ function easeAttentionPhase(phase: number) {
 function CreatureReaction(props: {
   readonly state: DuetCreatureState;
   readonly visible: boolean;
-  readonly reactOnEnter: boolean;
+  readonly animateIdleOnEnter: boolean;
   readonly attention: boolean;
   readonly glance: number;
   readonly completedRunId: string | undefined;
   readonly size: number;
   readonly children: ReactNode;
 }) {
-  const { state, visible, reactOnEnter, attention, size, completedRunId, glance } = props;
+  const { state, visible, animateIdleOnEnter, attention, size, completedRunId, glance } = props;
   const previous = useRef<{
     state: DuetCreatureState;
     completedRunId: string | undefined;
@@ -918,7 +922,6 @@ function CreatureReaction(props: {
     let next: Reaction | undefined;
     if (state === "waiting" && reactToStatus) next = attention ? "attention" : "nudge";
     if (state === "failed" && reactToStatus) next = "shiver";
-    if (state === "working" && reactOnEnter && (entered || changed)) next = "working";
     if (state === "idle") {
       if (
         !entered &&
@@ -927,7 +930,7 @@ function CreatureReaction(props: {
         completedRunId !== before.completedRunId
       ) {
         next = "celebrate";
-      } else if ((reactOnEnter && entered) || (glance !== 0 && glance !== before?.glance)) {
+      } else if ((animateIdleOnEnter && entered) || (glance !== 0 && glance !== before?.glance)) {
         next = "glance";
       }
     }
@@ -945,7 +948,7 @@ function CreatureReaction(props: {
       cancelAnimation(progress);
       progress.set(1);
     };
-  }, [reactOnEnter, attention, completedRunId, glance, progress, reaction, state, visible]);
+  }, [animateIdleOnEnter, attention, completedRunId, glance, progress, reaction, state, visible]);
   const style = useAnimatedStyle(() => {
     const phase = progress.get();
     let lift = 0;
@@ -976,13 +979,6 @@ function CreatureReaction(props: {
         const amount = calmEase(interpolate(phase, [0, 0.38, 1], [0, 1, 0]));
         lift = -0.07 * amount;
         scale = 1 + 0.05 * amount;
-        break;
-      }
-      case "working": {
-        const amount = calmEase(interpolate(phase, [0, 0.36, 1], [0, 1, 0]));
-        lift = -0.055 * amount;
-        shift = 0.055 * amount;
-        scale = 1 + 0.04 * amount;
         break;
       }
     }
@@ -1402,7 +1398,7 @@ export function DuetProfilePortrait(props: {
         <CreatureReaction
           state={state}
           visible={visible}
-          reactOnEnter={animateOnEnter}
+          animateIdleOnEnter={animateOnEnter}
           size={size}
           attention
           glance={0}
