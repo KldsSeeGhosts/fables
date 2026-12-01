@@ -70,9 +70,28 @@ it.live("verifies only the dedicated checkout and baseline of the active Duet th
     const timestamp = "2026-11-27T00:00:00.000Z";
     yield* sql`
       INSERT INTO captains (id, name, role, instructions, avatar, primary_thread_id,
-        scoped_project_ids, report_policy, created_at, updated_at)
+        scoped_project_ids, report_policy, created_at, updated_at, coordinator_only, inline_edits_enabled)
       VALUES (${captainId}, 'Maria', '', '', '{}', ${threadId}, '["acme-web"]', 'context',
-        ${timestamp}, ${timestamp})
+        ${timestamp}, ${timestamp}, 1, 1)
+    `;
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_threads (
+        thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+        created_at, updated_at, payload_json
+      ) VALUES (${threadId}, ${projectId}, 'Maria', 'codex', 'full-access', 'default',
+        ${timestamp}, ${timestamp}, '{}')
+    `;
+    const setBinding = (worktreePath: string | null) => sql`
+      UPDATE orchestration_v2_projection_threads
+      SET payload_json = json_set(payload_json, '$.worktreePath', ${worktreePath})
+      WHERE thread_id = ${threadId}
+    `;
+    const emit = (type: string, version: number, payload: object = {}) => sql`
+      INSERT INTO orchestration_events (
+        event_id, aggregate_kind, stream_id, stream_version, event_type, occurred_at,
+        actor_kind, payload_json, metadata_json, application_event_version
+      ) VALUES (${"event-" + version}, 'thread', ${threadId}, ${version}, ${type}, ${timestamp},
+        'server', ${JSON.stringify(payload)}, '{}', 2)
     `;
     const captain = {
       id: captainId,
@@ -118,7 +137,7 @@ it.live("verifies only the dedicated checkout and baseline of the active Duet th
     const receipt = {
       captain,
       project,
-      thread,
+      thread: { ...thread, worktreePath: null },
       worktreePath: checkout,
       branch: thread.branch,
       baseCommit: commitSha,
@@ -135,6 +154,7 @@ it.live("verifies only the dedicated checkout and baseline of the active Duet th
       yield* workspace.verify(captain, { ...thread, worktreePath: null }, project, message),
     ).toEqual({ state: "prepare" });
     expect(yield* workspace.register(receipt)).toBe(true);
+    yield* setBinding(checkout);
     expect(yield* isReserved(checkout)).toBe(true);
     expect(yield* isReserved(root)).toBe(false);
     const verified = {
@@ -144,13 +164,16 @@ it.live("verifies only the dedicated checkout and baseline of the active Duet th
       baseCommit: commitSha,
     };
     expect(yield* workspace.verify(captain, thread, project, message)).toEqual(verified);
+    yield* run(checkout, "switch", "-c", "duet/checkout-v2");
+    const verifiedOnNewBranch = { ...verified, branch: "duet/checkout-v2" };
+    expect(yield* workspace.verify(captain, thread, project, message)).toEqual(verifiedOnNewBranch);
     expect(
       yield* workspace.verify(captain, thread, project, {
         id: continuationId,
         createdBy: "agent",
         creationSource: "mcp",
       }),
-    ).toEqual(verified);
+    ).toEqual(verifiedOnNewBranch);
     for (const untrusted of [
       { ...message, createdBy: "agent" as const },
       { ...message, senderThreadId: ThreadId.make("captain:chorus:0") },
@@ -163,6 +186,9 @@ it.live("verifies only the dedicated checkout and baseline of the active Duet th
       yield* workspace.verify(captain, { ...thread, interactionMode: "plan" }, project, message),
     ).toMatchObject({ state: "unavailable" });
     expect(
+      yield* workspace.verify({ ...captain, coordinatorOnly: false }, thread, project, message),
+    ).toEqual({ state: "disabled" });
+    expect(
       yield* workspace.verify(
         { ...captain, primaryThreadId: ThreadId.make("captain:maria:1") },
         thread,
@@ -174,6 +200,114 @@ it.live("verifies only the dedicated checkout and baseline of the active Duet th
     yield* run(checkout, "add", "label.txt");
     expect((yield* run(root, "diff", "--cached", "--name-only")).stdout).toBe("");
     expect(yield* fs.readFileString(path.join(root, "label.txt"))).toBe("Place order");
+
+    yield* emit("thread.archived", 1);
+    yield* sql`
+      UPDATE orchestration_v2_projection_threads SET archived_at = ${timestamp}
+      WHERE thread_id = ${threadId}
+    `;
+    expect(yield* isReserved(checkout)).toBe(false);
+    expect(yield* workspace.verify(captain, thread, project, message)).toMatchObject({
+      state: "unavailable",
+    });
+    yield* sql`
+      UPDATE orchestration_v2_projection_threads SET archived_at = NULL WHERE thread_id = ${threadId}
+    `;
+    expect(yield* isReserved(checkout)).toBe(false);
+    expect(
+      yield* workspace.verify(captain, thread, project, {
+        id: continuationId,
+        createdBy: "agent",
+        creationSource: "mcp",
+      }),
+    ).toMatchObject({ state: "unavailable" });
+    const occupant = ThreadId.make("fictional-occupant");
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_threads (
+        thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+        created_at, updated_at, payload_json
+      )
+      SELECT ${occupant}, project_id, 'Occupant', default_provider, runtime_mode, interaction_mode,
+        created_at, updated_at, payload_json
+      FROM orchestration_v2_projection_threads WHERE thread_id = ${threadId}
+    `;
+    expect(yield* workspace.verify(captain, thread, project, message)).toEqual({
+      state: "unavailable",
+      reason: "another active thread is attached to the Duet checkout",
+    });
+    expect(yield* isReserved(checkout)).toBe(false);
+    yield* sql`DELETE FROM orchestration_v2_projection_threads WHERE thread_id = ${occupant}`;
+    expect(yield* workspace.verify(captain, thread, project, message)).toEqual(verifiedOnNewBranch);
+
+    for (const disable of [
+      sql`UPDATE captains SET archived_at = ${timestamp} WHERE id = ${captainId}`,
+      sql`UPDATE captains SET inline_edits_enabled = 0 WHERE id = ${captainId}`,
+      sql`UPDATE captains SET coordinator_only = 0 WHERE id = ${captainId}`,
+    ]) {
+      yield* disable;
+      expect(yield* isReserved(checkout)).toBe(false);
+      expect(yield* workspace.verify(captain, thread, project, message)).toMatchObject({
+        state: "unavailable",
+      });
+      yield* setBinding(null);
+      expect(yield* workspace.register({ ...receipt, branch: "duet/checkout-v2" })).toBe(false);
+      yield* setBinding(checkout);
+      yield* sql`
+        UPDATE captains SET archived_at = NULL, coordinator_only = 1, inline_edits_enabled = 1
+        WHERE id = ${captainId}
+      `;
+      expect(yield* isReserved(checkout)).toBe(false);
+      expect(yield* workspace.verify(captain, thread, project, message)).toEqual(
+        verifiedOnNewBranch,
+      );
+      expect(yield* isReserved(checkout)).toBe(true);
+    }
+
+    yield* run(checkout, "reset", "--hard", "HEAD");
+    yield* run(checkout, "switch", "--orphan", "duet/unrelated");
+    yield* run(
+      checkout,
+      "-c",
+      "user.name=Acme",
+      "-c",
+      "user.email=dev@acme.test",
+      "commit",
+      "--allow-empty",
+      "-m",
+      "Unrelated",
+    );
+    expect(yield* workspace.verify(captain, thread, project, message)).toEqual({
+      state: "unavailable",
+      reason: "the checkout no longer contains its recorded baseline",
+    });
+    yield* run(checkout, "switch", "duet/checkout");
+    yield* emit("thread.metadata-updated", 2, { worktreePath: checkout });
+    expect(yield* isReserved(checkout)).toBe(true);
+    yield* emit("thread.metadata-updated", 3, { worktreePath: null });
+    expect(yield* isReserved(checkout)).toBe(false);
+    yield* setBinding(null);
+    expect(yield* workspace.register(receipt)).toBe(true);
+    yield* setBinding(checkout);
+    yield* emit("thread.deleted", 4);
+    yield* sql`
+      UPDATE orchestration_v2_projection_threads SET deleted_at = ${timestamp}
+      WHERE thread_id = ${threadId}
+    `;
+    expect(yield* isReserved(checkout)).toBe(false);
+    yield* setBinding(null);
+    expect(yield* workspace.register(receipt)).toBe(false);
+    yield* sql`
+      UPDATE orchestration_v2_projection_threads SET deleted_at = NULL WHERE thread_id = ${threadId}
+    `;
+    expect(yield* workspace.register(receipt)).toBe(true);
+    yield* setBinding(checkout);
+    yield* sql`UPDATE captains SET primary_thread_id = 'captain:maria:1' WHERE id = ${captainId}`;
+    expect(yield* isReserved(checkout)).toBe(false);
+    yield* sql`UPDATE captains SET primary_thread_id = ${threadId} WHERE id = ${captainId}`;
+
+    yield* setBinding(null);
+    expect(yield* workspace.register(receipt)).toBe(true);
+    yield* setBinding(checkout);
     yield* run(root, "worktree", "remove", "--force", checkout);
     expect(yield* workspace.verify(captain, thread, project, message)).toMatchObject({
       state: "unavailable",

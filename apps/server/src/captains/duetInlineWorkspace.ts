@@ -50,8 +50,8 @@ interface WorkspaceReceipt {
   readonly repositoryRoot: string;
   readonly path: string;
   readonly gitIdentity: string;
-  readonly branch: string;
   readonly baseCommit: string;
+  readonly reserved: 0 | 1;
   readonly continuationId: MessageId | null;
 }
 
@@ -68,7 +68,7 @@ export const makeCheckDuetWorkspaceReservation = Effect.gen(function* () {
       readonly path: string;
     }>`
       SELECT worktree_path AS path FROM duet_inline_workspaces
-      ${owner === undefined ? sql`` : sql`WHERE thread_id <> ${owner}`}
+      WHERE reserved = 1 ${owner === undefined ? sql`` : sql`AND thread_id <> ${owner}`}
     `;
     if (rows.length === 0) return false;
     const candidate = yield* fs.realPath(cwd).pipe(Effect.orElseSucceed(() => path.resolve(cwd)));
@@ -105,8 +105,8 @@ export const makeDuetInlineWorkspace = Effect.gen(function* () {
   const readReceipt = (threadId: DuetInlineThread["id"]) =>
     sql<WorkspaceReceipt>`
       SELECT captain_id AS captainId, project_id AS projectId, repository_root AS repositoryRoot,
-        worktree_path AS path, git_dir_identity AS gitIdentity, branch, base_commit AS baseCommit,
-        continuation_message_id AS continuationId
+        worktree_path AS path, git_dir_identity AS gitIdentity, base_commit AS baseCommit,
+        reserved, continuation_message_id AS continuationId
       FROM duet_inline_workspaces WHERE thread_id = ${threadId}
     `.pipe(Effect.map(([row]) => row));
 
@@ -116,6 +116,9 @@ export const makeDuetInlineWorkspace = Effect.gen(function* () {
     project: Project,
   ) {
     if (
+      captain.kind !== "duet" ||
+      !captain.coordinatorOnly ||
+      captain.inlineEditsEnabled !== true ||
       captain.primaryThreadId !== thread.id ||
       captain.archivedAt !== null ||
       thread.archivedAt !== null ||
@@ -159,7 +162,6 @@ export const makeDuetInlineWorkspace = Effect.gen(function* () {
   const inspect = Effect.fn("DuetInlineWorkspace.inspect")(function* (
     repositoryRoot: string,
     worktreePath: string,
-    branch: string,
   ) {
     const [root, worktree] = yield* Effect.all([
       fs.realPath(repositoryRoot),
@@ -188,7 +190,7 @@ export const makeDuetInlineWorkspace = Effect.gen(function* () {
       projectTop !== root ||
       checkoutTop !== worktree ||
       common !== checkoutCommon ||
-      checkoutBranch !== branch ||
+      !checkoutBranch ||
       identity === undefined
     )
       return undefined;
@@ -196,8 +198,23 @@ export const makeDuetInlineWorkspace = Effect.gen(function* () {
     const linked = yield* Effect.forEach(worktrees.slice(1), (entry) =>
       fs.realPath(entry).pipe(Effect.orElseSucceed(() => entry)),
     );
-    return linked.includes(worktree) ? { root, worktree, identity } : undefined;
+    return linked.includes(worktree)
+      ? { root, worktree, identity, branch: checkoutBranch }
+      : undefined;
   });
+
+  const liveBinding = (captain: Captain, thread: DuetInlineThread, project: Project) => sql`
+    SELECT 1 FROM captains c
+    JOIN orchestration_v2_projection_threads t ON t.thread_id = c.primary_thread_id
+    WHERE c.id = ${captain.id} AND c.kind = 'duet' AND c.archived_at IS NULL
+      AND c.coordinator_only = 1 AND c.inline_edits_enabled = 1
+      AND json_array_length(c.scoped_project_ids) = 1
+      AND json_extract(c.scoped_project_ids, '$[0]') = ${project.id}
+      AND t.thread_id = ${thread.id} AND t.project_id = ${project.id}
+      AND t.archived_at IS NULL AND t.deleted_at IS NULL AND t.interaction_mode <> 'plan'
+      AND json_extract(t.payload_json, '$.linkOrigin') IS NULL
+      AND json_extract(t.payload_json, '$.worktreePath') IS ${thread.worktreePath}
+  `;
 
   const mayPrepare = Effect.fn("DuetInlineWorkspace.mayPrepare")(function* (
     captain: Captain,
@@ -219,24 +236,32 @@ export const makeDuetInlineWorkspace = Effect.gen(function* () {
     readonly continuationId: MessageId | null;
   }) {
     const { captain, thread, project } = input;
-    const workspace = yield* inspect(project.workspaceRoot, input.worktreePath, input.branch);
-    if (workspace === undefined || !(yield* projectAllowsInline(captain, thread, project)))
+    const workspace = yield* inspect(project.workspaceRoot, input.worktreePath);
+    if (
+      workspace?.branch !== input.branch ||
+      thread.worktreePath !== null ||
+      !(yield* projectAllowsInline(captain, thread, project))
+    )
       return false;
     const { commitSha } = yield* git.resolveCommit({ cwd: workspace.worktree, revision: "HEAD" });
     if (input.baseCommit !== commitSha) return false;
-    yield* sql`
+    const rows = yield* sql`
       INSERT INTO duet_inline_workspaces (
-        thread_id, captain_id, project_id, repository_root, worktree_path, git_dir_identity,
-        branch, base_commit, continuation_message_id
-      ) VALUES (${thread.id}, ${captain.id}, ${project.id}, ${workspace.root}, ${workspace.worktree},
-        ${workspace.identity}, ${input.branch}, ${input.baseCommit}, ${input.continuationId})
+        thread_id, captain_id, project_id, repository_root, worktree_path, bound_worktree_path,
+        git_dir_identity, base_commit, continuation_message_id, reserved
+      )
+      SELECT ${thread.id}, ${captain.id}, ${project.id}, ${workspace.root}, ${workspace.worktree},
+        ${input.worktreePath}, ${workspace.identity}, ${input.baseCommit}, ${input.continuationId}, 1
+      WHERE EXISTS (${liveBinding(captain, thread, project)})
       ON CONFLICT(thread_id) DO UPDATE SET
-        project_id = excluded.project_id, repository_root = excluded.repository_root,
+        captain_id = excluded.captain_id, project_id = excluded.project_id,
+        repository_root = excluded.repository_root,
         worktree_path = excluded.worktree_path, git_dir_identity = excluded.git_dir_identity,
-        branch = excluded.branch, base_commit = excluded.base_commit,
-        continuation_message_id = excluded.continuation_message_id
+        bound_worktree_path = excluded.bound_worktree_path, base_commit = excluded.base_commit,
+        continuation_message_id = excluded.continuation_message_id, reserved = 1
+      RETURNING thread_id
     `;
-    return true;
+    return rows.length > 0;
   });
 
   const verify = Effect.fn("DuetInlineWorkspace.verify")(
@@ -246,7 +271,8 @@ export const makeDuetInlineWorkspace = Effect.gen(function* () {
       project: Project | undefined,
       message: DuetInlineMessage | undefined,
     ): Effect.fn.Return<DuetInlineState, GitCommandError | PlatformError | SqlError> {
-      if (captain.inlineEditsEnabled !== true) return { state: "disabled" };
+      if (!captain.coordinatorOnly || captain.inlineEditsEnabled !== true)
+        return { state: "disabled" };
       if (thread?.interactionMode === "plan") return unavailable("this turn is in Plan mode");
       if (
         thread === undefined ||
@@ -258,9 +284,14 @@ export const makeDuetInlineWorkspace = Effect.gen(function* () {
         );
       }
       const receipt = yield* readReceipt(thread.id);
+      const direct = isDirectDuetUserMessage(message);
       if (
-        !isDirectDuetUserMessage(message) &&
-        !(message?.createdBy === "agent" && message.id === receipt?.continuationId)
+        !direct &&
+        !(
+          receipt?.reserved === 1 &&
+          message?.createdBy === "agent" &&
+          message.id === receipt.continuationId
+        )
       ) {
         return unavailable("this is not a direct user turn or its verified workspace continuation");
       }
@@ -272,12 +303,11 @@ export const makeDuetInlineWorkspace = Effect.gen(function* () {
       if (
         receipt === undefined ||
         receipt.captainId !== captain.id ||
-        receipt.projectId !== project.id ||
-        receipt.branch !== thread.branch
+        receipt.projectId !== project.id
       ) {
         return unavailable("this thread's checkout has no matching Duet workspace record");
       }
-      const workspace = yield* inspect(project.workspaceRoot, thread.worktreePath, receipt.branch);
+      const workspace = yield* inspect(project.workspaceRoot, thread.worktreePath);
       if (
         workspace === undefined ||
         workspace.root !== receipt.repositoryRoot ||
@@ -309,10 +339,24 @@ export const makeDuetInlineWorkspace = Effect.gen(function* () {
       );
       if (Option.isSome(occupied))
         return unavailable("another active thread is attached to the Duet checkout");
+      const reservation = yield* sql`
+        UPDATE duet_inline_workspaces SET reserved = 1
+        WHERE thread_id = ${thread.id} AND git_dir_identity = ${workspace.identity}
+          AND base_commit = ${receipt.baseCommit} AND bound_worktree_path = ${thread.worktreePath}
+          AND (${direct ? 1 : 0} = 1 OR (reserved = 1 AND continuation_message_id = ${message?.id ?? null}))
+          AND EXISTS (${liveBinding(captain, thread, project)})
+          AND NOT EXISTS (
+            SELECT 1 FROM duet_inline_workspaces
+            WHERE reserved = 1 AND worktree_path = ${workspace.worktree} AND thread_id <> ${thread.id}
+          )
+        RETURNING thread_id
+      `;
+      if (reservation.length === 0)
+        return unavailable("the thread or Duet no longer holds this workspace");
       return {
         state: "verified",
         path: workspace.worktree,
-        branch: receipt.branch,
+        branch: workspace.branch,
         baseCommit: receipt.baseCommit,
       };
     },

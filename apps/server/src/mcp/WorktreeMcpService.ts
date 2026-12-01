@@ -196,7 +196,10 @@ const make = Effect.gen(function* () {
             .pipe(asOperationFailed("Unable to read the Duet profile"))
         : undefined;
     const inline =
-      captains !== undefined && captain?.kind === "duet" && captain.inlineEditsEnabled === true
+      captains !== undefined &&
+      captain?.kind === "duet" &&
+      captain.coordinatorOnly &&
+      captain.inlineEditsEnabled === true
         ? yield* Effect.gen(function* () {
             const { thread } = projection;
             if (
@@ -439,6 +442,7 @@ const make = Effect.gen(function* () {
               .pipe(asOperationFailed("Unable to recheck the Duet profile"));
             registeredInline =
               current?.inlineEditsEnabled === true &&
+              current.coordinatorOnly &&
               current.id === inline.captain.id &&
               recheck.thread.projectId === project.id &&
               (yield* inline.workspace
@@ -474,6 +478,7 @@ const make = Effect.gen(function* () {
                 : {
                     continuation: {
                       messageId: ids.continuationMessageId,
+                      // Keep agent-written continuation text from inheriting the user's edit authorization.
                       text: inline?.message.text ?? input.continuationPrompt,
                     },
                   }),
