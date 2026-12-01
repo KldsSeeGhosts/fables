@@ -117,6 +117,34 @@ describe("HtmlRender", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  it.effect("stores local file URL images inside the published attachment", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const config = yield* ServerConfig.ServerConfig;
+      const htmlRender = yield* HtmlRender.HtmlRender;
+      const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-html-images-" });
+      const image = path.join(directory, "mobile shot #1.png");
+      yield* fileSystem.writeFile(image, PNG_BYTES);
+      const url = NodeURL.pathToFileURL(image).href;
+      const hosted = "file://server/share/remote.png";
+      const reference = yield* htmlRender.publish({
+        threadId: ThreadId.make("thread-mobile-render"),
+        title: "Mobile render",
+        height: 320,
+        html: `<img src="${url}"><style>body{background-image:url(${url})}</style><img src="${hosted}">`,
+      });
+      const stored = yield* fileSystem.readFileString(
+        path.join(config.attachmentsDir, `${reference.attachmentId}.html`),
+      );
+      const dataUri = `data:image/png;base64,${Base64.encode(PNG_BYTES)}`;
+      expect(stored).toContain(`<img src="${dataUri}">`);
+      expect(stored).toContain(`url(${dataUri})`);
+      expect(stored).toContain(`<img src="${hosted}">`);
+      expect(stored).not.toContain(url);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
   it.effect("rejects viewport height units, which make the fitted frame grow without end", () =>
     Effect.gen(function* () {
       const htmlRender = yield* HtmlRender.HtmlRender;
