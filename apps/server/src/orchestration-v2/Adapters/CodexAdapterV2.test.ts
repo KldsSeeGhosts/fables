@@ -8433,13 +8433,16 @@ describe("CodexAdapterV2 post-settle continuation", () => {
 
   it.effect.each([
     { name: "no completion frame", result: null, fallback: true, stop: false },
+    { name: "sandbox rejection without a process ID", result: null, absent: true, stop: false },
+    { name: "process ID absent on the first list", result: null, absent: true, stop: false },
     {
-      name: "no completion frame after a live listing",
+      name: "a malformed recheck response",
       result: null,
       fallback: true,
       stop: false,
-      initiallyLive: true,
+      failure: "decode",
     },
+    { name: "a timed-out recheck", result: null, fallback: true, stop: false, failure: "timeout" },
     { name: "success during grace", result: 0, fallback: false, stop: false },
     { name: "failure during grace", result: 7, fallback: false, stop: false },
     { name: "result after the fallback", result: 0, fallback: true, stop: false },
@@ -8447,17 +8450,43 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     { name: "turn Stop during grace", result: 0, fallback: true, stop: "turn" },
   ] as const)("reconciles a missing command terminal with $name", (scenario) =>
     Effect.gen(function* () {
-      const { name, result, fallback, stop } = scenario;
-      const initiallyLive = "initiallyLive" in scenario;
+      const { name, result, stop } = scenario;
+      const fallback = "fallback" in scenario && scenario.fallback;
+      const absent = "absent" in scenario && scenario.absent;
+      const failure = "failure" in scenario ? scenario.failure : undefined;
       const listed = yield* Deferred.make<void>();
       const releaseResult = yield* Deferred.make<void>();
       const harness = yield* makeCodexReplayHarness(
         makeCodexReplayTranscript({
           scenario: `codex-bg-missing-terminal-${name.replaceAll(" ", "-")}`,
           entries: [
-            ...backgroundExecTranscript.entries.slice(0, -1),
-            ...(initiallyLive ? backgroundTerminalList(4, ["4242"]) : []),
-            ...backgroundTerminalList(initiallyLive ? 5 : 4, []),
+            ...backgroundExecTranscript.entries.slice(0, -1).map((entry) =>
+              entry.type === "emit_inbound" &&
+              entry.label === "item/started/command" &&
+              name === "sandbox rejection without a process ID"
+                ? {
+                    ...entry,
+                    frame: {
+                      method: "item/started",
+                      params: {
+                        item: { ...backgroundCommandItem("inProgress"), processId: null },
+                        threadId: BG_NATIVE_THREAD,
+                        turnId: BG_NATIVE_TURN,
+                      },
+                    },
+                  }
+                : entry,
+            ),
+            ...(absent ? [] : backgroundTerminalList(4, ["4242"])),
+            ...(failure === undefined
+              ? []
+              : [
+                  backgroundTerminalList(5, [])[0]!,
+                  ...(failure === "decode"
+                    ? [{ type: "emit_inbound" as const, frame: { id: 5, result: {} } }]
+                    : []),
+                ]),
+            ...backgroundTerminalList(absent ? 4 : failure === undefined ? 5 : 6, []),
             ...(result === null
               ? []
               : [
@@ -8508,11 +8537,13 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             ? [event.turnItem]
             : [],
         );
-      if (initiallyLive) {
+      if (!absent) {
         yield* Deferred.await(listed);
         assert.equal(commands().at(-1)?.status, "running");
         assert.lengthOf(harness.continuationRequests, 0);
-        yield* TestClock.adjust("30 seconds");
+        yield* TestClock.adjust(
+          failure === "timeout" ? "70 seconds" : failure === "decode" ? "60 seconds" : "30 seconds",
+        );
         assert.equal(commands().at(-1)?.status, "cancelled");
       }
       yield* harness.until(() => commands().at(-1)?.status === "cancelled");
@@ -8527,7 +8558,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         });
       }
 
-      yield* TestClock.adjust(fallback ? "2 seconds" : "250 millis");
+      yield* TestClock.adjust(fallback || absent ? "2 seconds" : "250 millis");
       assert.lengthOf(harness.continuationRequests, fallback && !stop ? 1 : 0);
       if (result !== null) {
         yield* Deferred.succeed(releaseResult, undefined);
@@ -8545,8 +8576,8 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         harness.terminalEvents().map((event) => event.status),
         ["completed"],
       );
-      assert.lengthOf(harness.continuationRequests, stop ? 0 : 1);
-      if (!stop) {
+      assert.lengthOf(harness.continuationRequests, stop || absent ? 0 : 1);
+      if (!stop && !absent) {
         const [wake] = harness.continuationRequests;
         assert.equal(wake?.delivery, "message_text");
         assert.equal(
