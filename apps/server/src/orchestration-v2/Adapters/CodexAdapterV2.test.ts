@@ -8433,7 +8433,13 @@ describe("CodexAdapterV2 post-settle continuation", () => {
 
   it.effect.each([
     { name: "no completion frame", result: null, fallback: true, stop: false },
-    { name: "sandbox rejection without a process ID", result: null, absent: true, stop: false },
+    {
+      name: "sandbox rejection without a process ID",
+      result: null,
+      absent: true,
+      noProcessId: true,
+      stop: false,
+    },
     { name: "process ID absent on the first list", result: null, absent: true, stop: false },
     {
       name: "a malformed recheck response",
@@ -8463,7 +8469,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             ...backgroundExecTranscript.entries.slice(0, -1).map((entry) =>
               entry.type === "emit_inbound" &&
               entry.label === "item/started/command" &&
-              name === "sandbox rejection without a process ID"
+              "noProcessId" in scenario
                 ? {
                     ...entry,
                     frame: {
@@ -8589,6 +8595,110 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           fallback ? "command ended, exit status unavailable" : `(exit ${result})`,
         );
       }
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
+
+  it.effect("rechecks two settled turns with one terminal listing per native thread", () =>
+    Effect.gen(function* () {
+      const secondTurn = "native-codex-bg-turn-two";
+      const secondItem = "call-codex-bg-command-two";
+      const secondTurnStart = codexReplayPreamble({
+        nativeThreadId: BG_NATIVE_THREAD,
+        nativeTurnId: secondTurn,
+        prompt: BG_PROMPT,
+      })
+        .slice(-3)
+        .map((entry) =>
+          entry.type !== "runtime_exit" && Predicate.isObject(entry.frame) && "id" in entry.frame
+            ? withReplayRequestId(entry, 5)
+            : entry,
+        );
+      const bothListed = yield* Deferred.make<void>();
+      let listings = 0;
+      const harness = yield* makeCodexReplayHarness(
+        makeCodexReplayTranscript({
+          scenario: "codex-bg-two-settled-turns",
+          entries: [
+            ...backgroundExecTranscript.entries.slice(0, -1),
+            ...backgroundTerminalList(4, ["4242"]),
+            ...secondTurnStart,
+            {
+              type: "emit_inbound",
+              frame: {
+                method: "item/started",
+                params: {
+                  item: {
+                    ...backgroundCommandItem("inProgress"),
+                    id: secondItem,
+                    processId: "4243",
+                  },
+                  threadId: BG_NATIVE_THREAD,
+                  turnId: secondTurn,
+                },
+              },
+            },
+            {
+              type: "emit_inbound",
+              frame: {
+                method: "turn/completed",
+                params: {
+                  threadId: BG_NATIVE_THREAD,
+                  turn: makeCodexReplayTurn({ id: secondTurn, status: "completed" }),
+                },
+              },
+            },
+            ...backgroundTerminalList(6, ["4242", "4243"]),
+            ...backgroundTerminalList(7, []),
+          ],
+        }),
+        undefined,
+        undefined,
+        undefined,
+        (entry) =>
+          entry.label === "list-background-terminals" && ++listings === 2
+            ? Deferred.succeed(bothListed, undefined).pipe(Effect.asVoid)
+            : Effect.void,
+      );
+      for (const turn of [1, 2]) {
+        yield* harness.runtime.startTurn(
+          makeCodexTestTurnInput({
+            threadId: harness.threadId,
+            providerThread: harness.providerThread,
+            now: yield* DateTime.now,
+            attemptId: RunAttemptId.make(`attempt-codex-bg-command-${turn}`),
+            text: BG_PROMPT,
+          }),
+        );
+        yield* harness.awaitTerminal(turn);
+      }
+
+      yield* Deferred.await(bothListed);
+      yield* TestClock.adjust("30 seconds");
+      assert.equal(listings, 3);
+      assert.lengthOf(
+        harness.events.filter(
+          (event) =>
+            event.type === "turn_item.updated" &&
+            event.turnItem.type === "command_execution" &&
+            event.turnItem.status === "cancelled",
+        ),
+        2,
+      );
+      yield* TestClock.adjust("1 second");
+      assert.deepEqual(
+        harness.continuationRequests.map((request) => request.notification?.outcome),
+        ["unknown", "unknown"],
+      );
+      assert.isFalse(yield* harness.hasPendingBackgroundWork);
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
@@ -9497,6 +9607,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           (yield* orchestrator.getThreadShell(threadId))?.pendingBackgroundTasks,
           [],
         );
+        yield* TestClock.adjust("2 seconds");
         const completed = yield* commandStatus("completed");
         yield* Deferred.succeed(released, undefined);
         yield* Fiber.join(completed);
