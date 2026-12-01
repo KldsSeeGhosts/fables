@@ -6,6 +6,7 @@ import { Platform, Pressable, useWindowDimensions, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useGT } from "gt-react-native";
 import { useResolveClassNames } from "uniwind";
+import { useDuetTokens } from "../captains/useDuetTokens";
 import { AppText } from "../../components/ui/AppText";
 import { useReduceMotionEnabled } from "../../lib/appState";
 
@@ -14,10 +15,12 @@ import type { useDuetProfileStatus } from "../captains/DuetProfileChrome";
 
 const CREATURE_SIZE = 44;
 const TOP_GAP = 2;
+const statusPillHeight = (fontScale: number) => Math.ceil(28 * fontScale);
 
 export function useDuetConversationHeroHeight() {
   const { fontScale } = useWindowDimensions();
-  return TOP_GAP + CREATURE_SIZE + Math.ceil(42 * fontScale);
+  // Name line, gap, status pill and its shadow.
+  return TOP_GAP + CREATURE_SIZE + Math.ceil(24 * fontScale) + 4 + statusPillHeight(fontScale) + 4;
 }
 
 /** True once the thread's transcript has scrolled away from its top; keyed by scoped thread key. */
@@ -73,6 +76,8 @@ export function DuetConversationHero({
   readonly top: number;
 }) {
   const gt = useGT();
+  const tokens = useDuetTokens();
+  const { fontScale } = useWindowDimensions();
   const height = useDuetConversationHeroHeight();
   const reduceMotion = useReduceMotionEnabled();
   // The name and status would sit on message text, so only the outlined creature stays while
@@ -114,14 +119,19 @@ export function DuetConversationHero({
             <AppText className="text-center font-t3-semibold text-base" numberOfLines={1}>
               {captain.name}
             </AppText>
-            <View className="max-w-full flex-row items-center gap-1.5">
-              <View
-                className="size-[6px] shrink-0 rounded-full"
-                style={{ backgroundColor: status.dot }}
-              />
+            {/* Matches web's hero status pill (CaptainHeroLivePill). */}
+            <View
+              className="mt-1 max-w-full justify-center rounded-full border px-3"
+              style={{
+                height: statusPillHeight(fontScale),
+                backgroundColor: tokens.panelFill,
+                borderColor: tokens.panelBorder,
+                boxShadow: tokens.panelShadow,
+              }}
+            >
               <AppText
-                className="shrink text-center text-xs"
-                style={{ color: status.color }}
+                className="text-center text-sm"
+                style={{ color: tokens.foreground }}
                 numberOfLines={1}
               >
                 {status.label}
