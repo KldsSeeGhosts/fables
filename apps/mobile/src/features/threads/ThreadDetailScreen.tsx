@@ -1726,13 +1726,10 @@ function ThreadDetailBody(
       )}
 
       {props.scrollUnderHeader && heroCaptain !== null ? (
-        // UIKit removes its material when the bar minimizes. Keep the area above the orb's fade covered.
         <View
           pointerEvents="none"
           className="absolute inset-x-0 top-0 bg-screen"
-          style={{
-            height: navigationHeaderHeight < expandedHeaderOverlap ? navigationHeaderHeight : 0,
-          }}
+          style={{ height: navigationHeaderHeight }}
         />
       ) : null}
       {showContent ? (
