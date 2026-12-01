@@ -1083,6 +1083,31 @@ it("does not record a deferred tool called before it was loaded", () => {
   );
 });
 
+it("requires a passing edit and check in the dedicated checkout", () => {
+  const workdir = "/home/user/worktrees/acme-duet";
+  const command = 'npm run set:checkout-label -- "Review order"';
+  const output = "checkout-label.json changed\ncheckout label check passed";
+  const expectEdit = {
+    calls: [
+      {
+        tool: "Bash",
+        args: { workdir, command },
+        success: true as const,
+        output: "checkout label check passed",
+      },
+    ],
+  };
+  const base = { text: "Done", stopReason: "end_turn" };
+  const call = { step: 1, tool: "Bash", input: { workdir, command }, failed: false, output };
+  const passed = (calls: SampleRun["calls"]) =>
+    gradeSample(expectEdit, { ...base, calls }).every((check) => check.pass);
+  assert.isFalse(passed([]));
+  assert.isFalse(passed([{ ...call, failed: true }]));
+  assert.isFalse(passed([{ ...call, output: "checkout-label.json changed" }]));
+  assert.isFalse(passed([{ ...call, input: { workdir: "/home/user/acme", command } }]));
+  assert.isTrue(passed([call]));
+});
+
 it("answers simple mocked commands itself and gives the simulator the sample's history", () => {
   const sample = makeSample(
     childCase,

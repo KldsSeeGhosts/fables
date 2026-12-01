@@ -39,7 +39,10 @@ import * as McpSchema from "effect/ai/McpSchema";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 
 import { taskPrompt } from "../../apps/server/src/mcp/delegatedTaskModes.ts";
-import { formatCaptainBriefing } from "../../apps/server/src/captains/captainTurnContext.ts";
+import {
+  formatCaptainBriefing,
+  formatCaptainLongTermMemoryBlock,
+} from "../../apps/server/src/captains/captainTurnContext.ts";
 import * as McpInvocationContext from "../../apps/server/src/mcp/McpInvocationContext.ts";
 import { advertisedJsonSchema } from "../../apps/server/src/mcp/advertisedJsonSchema.ts";
 import * as Contracts from "@t3tools/contracts";
@@ -216,6 +219,7 @@ const McpToolUseCallWithAlternatives = Schema.Struct({
 const McpToolUseExpectedCall = Schema.Struct({
   ...McpToolUseCallWithAlternatives.fields,
   success: Schema.optional(Schema.Literal(true)),
+  output: Schema.optional(Schema.String),
 });
 type McpToolUseCall = typeof McpToolUseExpectedCall.Type;
 
@@ -372,6 +376,19 @@ export const McpToolUseCase = Schema.Struct({
     captainBriefing: Schema.optional(Schema.Boolean),
     /** Expose the matching role's tools and include its briefing. */
     captainKind: Schema.optional(Contracts.CaptainKind),
+    duetBriefing: Schema.optional(
+      Schema.Struct({
+        notes: Schema.optional(Schema.String),
+        longTermMemory: Schema.optional(Schema.String),
+        localProject: Schema.optional(
+          Schema.Struct({ id: Contracts.ProjectId, title: Schema.String }),
+        ),
+        inlineEdits: Schema.optional(Schema.Boolean),
+        workspace: Schema.optional(
+          Schema.Struct({ path: Schema.String, branch: Schema.String, baseCommit: Schema.String }),
+        ),
+      }),
+    ),
     /** Recent finished Solo projects shown in a Chorus briefing. */
     repeatSoloProjects: Schema.optional(
       Schema.Array(
@@ -404,7 +421,13 @@ export const McpToolUseCase = Schema.Struct({
     mocks: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
     /** Regexes on one part of a shell command. A match wins over the shell simulator. */
     shellMocks: Schema.optional(
-      Schema.Array(Schema.Struct({ match: Schema.String, output: Schema.String })),
+      Schema.Array(
+        Schema.Struct({
+          match: Schema.String,
+          workdir: Schema.optional(Schema.String),
+          output: Schema.String,
+        }),
+      ),
     ),
     /** The thread is a side chat's first turn: T3 puts the parent's digest ahead of `prompt`. */
     sideChat: Schema.optional(
@@ -499,13 +522,21 @@ const coordinatorCaptain = {
   archivedAt: null,
 } satisfies Contracts.Captain;
 
-const coordinatorCaptainBriefing = formatCaptainBriefing({
-  captain: coordinatorCaptain,
-  projects: [],
-  memories: [],
-  agents: "",
-  notes: "",
-});
+const duetCaptainBriefing = (setup: McpToolUseCase["setup"]["duetBriefing"]) => {
+  const projects = setup?.localProject === undefined ? [] : [setup.localProject];
+  return [
+    formatCaptainBriefing({
+      captain: { ...coordinatorCaptain, scopedProjectIds: projects.map(({ id }) => id) },
+      projects,
+      memories: [],
+      agents: "",
+      notes: setup?.notes ?? "",
+    }),
+    formatCaptainLongTermMemoryBlock(setup?.longTermMemory ?? ""),
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+};
 const chorusCaptainBriefing = (
   repeatSoloProjects: ReadonlyArray<{
     readonly id: Contracts.ProjectId;
@@ -1377,7 +1408,7 @@ export const buildMessages = (sample: Sample) => {
     testCase.setup.captainKind === "chorus"
       ? chorusCaptainBriefing(testCase.setup.repeatSoloProjects)
       : testCase.setup.captainKind === "duet" || testCase.setup.captainBriefing === true
-        ? coordinatorCaptainBriefing
+        ? duetCaptainBriefing(testCase.setup.duetBriefing)
         : "",
   ]
     .filter((part) => part !== "")
@@ -2195,10 +2226,18 @@ const shellMocksFor = (sample: Sample, command: string | undefined) => {
 };
 
 /** A shell mock's output, when the command is one simple command that the mock matches. */
-export const mockOutput = (sample: Sample, command: string) =>
+export const mockOutput = (
+  sample: Sample,
+  command: string,
+  workdir = sample.base.environment.cwd,
+) =>
   /&&|\|\||[;|\n]/.test(command.trim())
     ? undefined
-    : shellMocksFor(sample, command).find((mock) => new RegExp(mock.match).test(command))?.output;
+    : shellMocksFor(sample, command).find(
+        (mock) =>
+          (mock.workdir === undefined || mock.workdir === workdir) &&
+          new RegExp(mock.match).test(command),
+      )?.output;
 
 type Config = {
   readonly apiKey: string;
@@ -2213,8 +2252,8 @@ type Config = {
  * Output for a command that needs no simulator: a matching shell mock, else, for a plain command
  * on a launcher T3 returned, agent-device's help or its error for a session not yet started.
  */
-export const cannedOutput = (sample: Sample, command: string) =>
-  mockOutput(sample, command) ??
+export const cannedOutput = (sample: Sample, command: string, workdir?: string) =>
+  mockOutput(sample, command, workdir) ??
   launcherHelp(sample.devices?.launchers ?? [], command) ??
   sample.devices?.sessionError(sample.shell, command);
 
@@ -2225,7 +2264,9 @@ const simulate = Effect.fn("evaluateMcpToolUse.simulate")(function* (
   call: Omit<ShellEntry, "output">,
 ) {
   const command = call.tool === "Bash" && isRecord(call.input) ? call.input.command : undefined;
-  let output = typeof command === "string" ? cannedOutput(sample, command) : undefined;
+  const workdir =
+    isRecord(call.input) && typeof call.input.workdir === "string" ? call.input.workdir : undefined;
+  let output = typeof command === "string" ? cannedOutput(sample, command, workdir) : undefined;
   if (output === undefined) {
     const body = shellRequest(sample, call, config.shellModel);
     const response = isPricedModel(config.shellModel)
@@ -2699,11 +2740,12 @@ export const gradeSample = (
   // `tool` may list alternatives, as in "link_pull_request|watch_pull_request"; counts add up.
   const count = (tool: string) =>
     calls.filter((call) => tool.split("|").includes(call.tool)).length;
-  const found = ({ tool, args = {}, argsAnyOf, success }: McpToolUseCall, among = calls) =>
+  const found = ({ tool, args = {}, argsAnyOf, success, output }: McpToolUseCall, among = calls) =>
     among.some(
       (call) =>
         tool.split("|").includes(call.tool) &&
         (success === undefined || call.failed === false) &&
+        (output === undefined || new RegExp(output).test(call.output ?? "")) &&
         matches(args, call.input) &&
         (argsAnyOf === undefined ||
           argsAnyOf.some((alternative) => matches(alternative, call.input))),

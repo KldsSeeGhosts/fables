@@ -164,7 +164,7 @@ export const formatCaptainBriefing = (input: {
     .join("\n\n");
 };
 
-const formatCaptainLongTermMemoryBlock = (text: string) =>
+export const formatCaptainLongTermMemoryBlock = (text: string) =>
   text.trim() === ""
     ? ""
     : `Long-term memory:
