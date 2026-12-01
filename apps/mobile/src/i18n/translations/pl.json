@@ -85,7 +85,7 @@
   "055560f307e15e30": "Błędna dokumentacja",
   "78344b60f407928e": "Inne",
   "f653846a95cd6e8f": "Rodzaj",
-  "f41ea186c275b56e": "O aplikacji",
+  "59dd8214466eb9f2": "Temat",
   "2f6e4f7cd364da73": "Oczekiwane",
   "9d11c93d4035de3e": "Wystąpiło",
   "c87d0595693704f9": "Zrobił zamiast tego",
@@ -1406,7 +1406,7 @@
   "90adc194b2b0dd10": "Manifest licencji open source ma nieobsługiwany format.",
   "38444760dd2d533d": "Manifest licencji open source zawiera zduplikowany wpis: {key}",
   "3b343f492b261db1": "Zasoby",
-  "f6445a8627bd1674": "Desktop",
+  "f6445a8627bd1674": "Aplikacja desktopowa",
   "473e894125a6ac11": "Narzędzia urządzenia",
   "253dba75f81779d6": "Mobile",
   "2416e6e5fb5efe36": "Serwer",
@@ -1474,6 +1474,7 @@
   "2f77cc3105ddd7f8": "Dostawcy",
   "79b768229c9ef672": "Konserwacja",
   "e1483914168d6b8e": "Powiadomienia",
+  "f41ea186c275b56e": "O aplikacji",
   "7662025844bf543f": "Dodaj środowisko",
   "9ccae4cb1d9ce5a8": "Archiwum",
   "560997ace98edc9f": "Karty nawigacji",
@@ -2064,14 +2065,9 @@
   "2f38f2e60ed18790": "{count, plural, =1 {Pokaż przeglądarkę} other {Pokaż karty przeglądarki ({count})}}",
   "50abaf3c0482c1fb": "Oglądaj i kontroluj karty przeglądarki otwarte w tym wątku",
   "be8cbe3b104ce8c6": {
-    "t": "Branch",
-    "i": 1,
     "d": {
       "b": {
-        "singular": "Jedna karta otwarta",
         "other": {
-          "t": "C2",
-          "i": 2,
           "c": [
             {
               "i": 3,
@@ -2079,11 +2075,16 @@
               "v": "v"
             },
             " otwartych kart"
-          ]
-        }
+          ],
+          "i": 2,
+          "t": "C2"
+        },
+        "singular": "Jedna karta otwarta"
       },
       "t": "b"
-    }
+    },
+    "i": 1,
+    "t": "Branch"
   },
   "4d1f68ef069c7a0b": "Nowa karta",
   "173b21a9e88a8c16": "Oznacz jako zintegrowane",
@@ -2499,9 +2500,9 @@
   "28494052dfb4647a": [
     "Dotknij ",
     {
-      "t": "Text",
+      "c": "+",
       "i": 1,
-      "c": "+"
+      "t": "Text"
     },
     " aby dodać jedno."
   ],
@@ -2556,14 +2557,9 @@
   "763b01de7b957db6": "{count, plural, =1 {Pokaż urządzenie} other {Pokaż urządzenia ({count})}}",
   "1fce83f5af71f632": "Oglądaj i kontroluj urządzenia otwarte w tym wątku",
   "bf40ed08f61a3624": {
-    "t": "Branch",
-    "i": 1,
     "d": {
       "b": {
-        "singular": "Jedno urządzenie otwarte",
         "other": {
-          "t": "C2",
-          "i": 2,
           "c": [
             {
               "i": 3,
@@ -2571,11 +2567,16 @@
               "v": "v"
             },
             " otwartych urządzeń"
-          ]
-        }
+          ],
+          "i": 2,
+          "t": "C2"
+        },
+        "singular": "Jedno urządzenie otwarte"
       },
       "t": "b"
-    }
+    },
+    "i": 1,
+    "t": "Branch"
   },
   "9ecbf9cadd5bbf7f": "Awarie przy uruchamianiu",
   "0bab38399ee6746c": "Dziennik awarii niedostępny",
@@ -2705,8 +2706,6 @@
       "v": "v"
     },
     {
-      "t": "Text",
-      "i": 2,
       "c": [
         " ",
         "z ",
@@ -2715,7 +2714,9 @@
           "k": "_gt_value_3",
           "v": "v"
         }
-      ]
+      ],
+      "i": 2,
+      "t": "Text"
     }
   ],
   "17d363d5ff1f038f": "{seconds, plural, one {Pozostało około {seconds} sekundy} few {Pozostało około {seconds} sekundy} many {Pozostało około {seconds} sekund} other {Pozostało około {seconds} sekund}}",
@@ -3435,66 +3436,66 @@
   "0b68aba89ab9ddaa": "Zobacz commit {sha}, {headline}",
   "434c5d09b87ac637": [
     {
-      "t": "Text",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "Text"
     },
     {
-      "t": "Text",
+      "c": " zatwierdził",
       "i": 3,
-      "c": " zatwierdził"
+      "t": "Text"
     }
   ],
   "e07dc0fde524c9ad": [
     {
-      "t": "Text",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "Text"
     },
     {
-      "t": "Text",
+      "c": " zażądał zmian",
       "i": 3,
-      "c": " zażądał zmian"
+      "t": "Text"
     }
   ],
   "f9d6b1c8a43111e9": [
     {
-      "t": "Text",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "Text"
     },
     {
-      "t": "Text",
+      "c": " skomentował",
       "i": 3,
-      "c": " skomentował"
+      "t": "Text"
     }
   ],
   "f7790ab20fcd9015": [
     {
-      "t": "Text",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "Text"
     },
     {
-      "t": "Text",
+      "c": " rozpoczął dyskusję",
       "i": 3,
-      "c": " rozpoczął dyskusję"
+      "t": "Text"
     }
   ],
   "29f0824614831f53": "Przegląd",
@@ -4390,13 +4391,13 @@
     },
     " ",
     {
-      "t": "Text",
-      "i": 2,
       "c": {
         "i": 3,
         "k": "_gt_value_3",
         "v": "v"
-      }
+      },
+      "i": 2,
+      "t": "Text"
     },
     " ",
     "(",
@@ -4974,13 +4975,9 @@
   "0b24a48355b3f4cf": "Prześlij odpowiedzi",
   "4a498d0b15b91d52": "Wymagane dane od użytkownika",
   "248343b081b5a887": {
-    "t": "Plural",
-    "i": 1,
     "d": {
       "b": {
         "one": {
-          "t": "C2",
-          "i": 2,
           "c": [
             {
               "i": 3,
@@ -4988,11 +4985,11 @@
               "v": "v"
             },
             " pytanie"
-          ]
+          ],
+          "i": 2,
+          "t": "C2"
         },
         "other": {
-          "t": "C2",
-          "i": 2,
           "c": [
             {
               "i": 3,
@@ -5000,11 +4997,15 @@
               "v": "v"
             },
             " pytania"
-          ]
+          ],
+          "i": 2,
+          "t": "C2"
         }
       },
       "t": "p"
-    }
+    },
+    "i": 1,
+    "t": "Plural"
   },
   "545e67cafc32dc6b": "To połączenie nie może przesłać odpowiedzi.",
   "aa5674d75dc47395": "Anulowano klonowanie {name}",
@@ -5159,6 +5160,7 @@
   "e2686c08c1308fb0": "{name}’s library · Markdown",
   "4fd8927b7afc2a92": "Kopiuj wiadomość",
   "36e4b8d2db087296": "Forkuj z tej odpowiedzi",
+  "4c31c24e9cbabe31": "Fork: {title}",
   "9f25f4ea2965cbf9": "Nie udało się potwierdzić forka",
   "e57f98ddc8003b13": "Połącz się ponownie i sprawdź listę wątków przed kolejną próbą.",
   "3b3c6d42d7b877c7": "Utworzono forka",
@@ -5195,6 +5197,8 @@
   "42606de8b5a5e786": "Oczekuje na przekazanie kontekstu",
   "d003061fa3b5a8db": "Brak rozmowy",
   "e0677699664e568d": "Poproś agenta o zbadanie repo, uruchomienie polecenia lub kontynuowanie aktywnego wątku.",
+  "0c15d90f20cb2f51": "Wczytywanie pominiętej aktywności…",
+  "65ae00fc71156f86": "Wczytaj pominiętą aktywność",
   "ded43a280aed9f20": "Otwórz wątek",
   "5097fdc4275cdf52": "Automatyzacja",
   "7635dd64bbbe10ec": "Otwórz automatyzację",
@@ -5705,8 +5709,6 @@
   "5f12a194d158f9b1": "Źródło",
   "65a7507ffde6d3f8": [
     {
-      "t": "Text",
-      "i": 1,
       "c": [
         {
           "i": 2,
@@ -5714,7 +5716,9 @@
           "v": "v"
         },
         "%"
-      ]
+      ],
+      "i": 1,
+      "t": "Text"
     },
     " ",
     "pozostało"
@@ -5814,7 +5818,7 @@
   "be755794314f7b37": "Wejście z cache",
   "5d177ec0d4e89cde": "{share} zaobserwowanego wejścia",
   "1c69c1b0ae721e62": "Wejście bez cache",
-  "032c2af56f844329": "{tokens} zapisów cache",
+  "4ab74446797722c5": "Tokeny zapisane w cache: {tokens}",
   "a35786495a908d4a": "Wyjście",
   "9d2acf4bdab6d880": "w tym {tokens} rozumowania",
   "4a71eca9a6fe0137": "Niewycenione",

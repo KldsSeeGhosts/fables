@@ -85,7 +85,7 @@
   "055560f307e15e30": "Documentação incorreta",
   "78344b60f407928e": "Outros",
   "f653846a95cd6e8f": "Tipo",
-  "f41ea186c275b56e": "Sobre",
+  "59dd8214466eb9f2": "Assunto",
   "2f6e4f7cd364da73": "Resultado esperado",
   "9d11c93d4035de3e": "O que aconteceu",
   "c87d0595693704f9": "Alternativa utilizada",
@@ -1474,6 +1474,7 @@
   "2f77cc3105ddd7f8": "Provedores",
   "79b768229c9ef672": "Manutenção",
   "e1483914168d6b8e": "Notificações",
+  "f41ea186c275b56e": "Sobre",
   "7662025844bf543f": "Adicionar ambiente",
   "9ccae4cb1d9ce5a8": "Arquivados",
   "560997ace98edc9f": "Abas de navegação",
@@ -2064,14 +2065,9 @@
   "2f38f2e60ed18790": "{count, plural, =1 {Ver navegador} one {Ver {count} aba do navegador} other {Ver {count} abas do navegador}}",
   "50abaf3c0482c1fb": "Acompanhe e controle as abas do navegador abertas nesta thread",
   "be8cbe3b104ce8c6": {
-    "t": "Branch",
-    "i": 1,
     "d": {
       "b": {
-        "singular": "Uma aba aberta",
         "other": {
-          "t": "C2",
-          "i": 2,
           "c": [
             {
               "i": 3,
@@ -2079,11 +2075,16 @@
               "v": "v"
             },
             " abas abertas"
-          ]
-        }
+          ],
+          "i": 2,
+          "t": "C2"
+        },
+        "singular": "Uma aba aberta"
       },
       "t": "b"
-    }
+    },
+    "i": 1,
+    "t": "Branch"
   },
   "4d1f68ef069c7a0b": "Nova aba",
   "173b21a9e88a8c16": "Mark integrated",
@@ -2499,9 +2500,9 @@
   "28494052dfb4647a": [
     "Toque em ",
     {
-      "t": "Text",
+      "c": "+",
       "i": 1,
-      "c": "+"
+      "t": "Text"
     },
     " para adicionar um."
   ],
@@ -2556,14 +2557,9 @@
   "763b01de7b957db6": "{count, plural, =1 {Ver dispositivo} one {Ver {count} dispositivo} other {Ver {count} dispositivos}}",
   "1fce83f5af71f632": "Acompanhe e controle os dispositivos abertos nesta thread",
   "bf40ed08f61a3624": {
-    "t": "Branch",
-    "i": 1,
     "d": {
       "b": {
-        "singular": "Um dispositivo aberto",
         "other": {
-          "t": "C2",
-          "i": 2,
           "c": [
             {
               "i": 3,
@@ -2571,11 +2567,16 @@
               "v": "v"
             },
             " dispositivos abertos"
-          ]
-        }
+          ],
+          "i": 2,
+          "t": "C2"
+        },
+        "singular": "Um dispositivo aberto"
       },
       "t": "b"
-    }
+    },
+    "i": 1,
+    "t": "Branch"
   },
   "9ecbf9cadd5bbf7f": "Falhas na inicialização",
   "0bab38399ee6746c": "Log de falhas indisponível",
@@ -2616,7 +2617,7 @@
   "d571d60b694abe9b": "Voltar 15 segundos",
   "2ca561694eb0463f": "Pausar",
   "4ff72c2acc7f6656": "Carregando…",
-  "2172bc45e188ef06": "Executar",
+  "2172bc45e188ef06": "Reproduzir",
   "5cf78d0a83b217d7": "Avançar 15 segundos",
   "393214c42bc1b7a0": "Não foi possível reproduzir este áudio. Tente novamente ou salve-o para abrir em outro app.",
   "3cef81faa5462c62": "Tabela limitada às primeiras 100 linhas e 30 colunas. Código-fonte mostra o restante.",
@@ -2705,8 +2706,6 @@
       "v": "v"
     },
     {
-      "t": "Text",
-      "i": 2,
       "c": [
         " ",
         "de ",
@@ -2715,7 +2714,9 @@
           "k": "_gt_value_3",
           "v": "v"
         }
-      ]
+      ],
+      "i": 2,
+      "t": "Text"
     }
   ],
   "17d363d5ff1f038f": "{seconds, plural, one {Cerca de {seconds} segundo restante} other {Cerca de {seconds} segundos restantes}}",
@@ -3429,66 +3430,66 @@
   "0b68aba89ab9ddaa": "Ver commit {sha}, {headline}",
   "434c5d09b87ac637": [
     {
-      "t": "Text",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "Text"
     },
     {
-      "t": "Text",
+      "c": " aprovou",
       "i": 3,
-      "c": " aprovou"
+      "t": "Text"
     }
   ],
   "e07dc0fde524c9ad": [
     {
-      "t": "Text",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "Text"
     },
     {
-      "t": "Text",
+      "c": " solicitou alterações",
       "i": 3,
-      "c": " solicitou alterações"
+      "t": "Text"
     }
   ],
   "f9d6b1c8a43111e9": [
     {
-      "t": "Text",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "Text"
     },
     {
-      "t": "Text",
+      "c": " comentou",
       "i": 3,
-      "c": " comentou"
+      "t": "Text"
     }
   ],
   "f7790ab20fcd9015": [
     {
-      "t": "Text",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "Text"
     },
     {
-      "t": "Text",
+      "c": " iniciou uma discussão",
       "i": 3,
-      "c": " iniciou uma discussão"
+      "t": "Text"
     }
   ],
   "29f0824614831f53": "Visão geral",
@@ -4383,13 +4384,13 @@
     },
     " ",
     {
-      "t": "Text",
-      "i": 2,
       "c": {
         "i": 3,
         "k": "_gt_value_3",
         "v": "v"
-      }
+      },
+      "i": 2,
+      "t": "Text"
     },
     " ",
     "(",
@@ -4966,13 +4967,9 @@
   "0b24a48355b3f4cf": "Enviar respostas",
   "4a498d0b15b91d52": "Resposta do usuário necessária",
   "248343b081b5a887": {
-    "t": "Plural",
-    "i": 1,
     "d": {
       "b": {
         "one": {
-          "t": "C2",
-          "i": 2,
           "c": [
             {
               "i": 3,
@@ -4980,11 +4977,11 @@
               "v": "v"
             },
             " pergunta"
-          ]
+          ],
+          "i": 2,
+          "t": "C2"
         },
         "other": {
-          "t": "C2",
-          "i": 2,
           "c": [
             {
               "i": 3,
@@ -4992,11 +4989,15 @@
               "v": "v"
             },
             " perguntas"
-          ]
+          ],
+          "i": 2,
+          "t": "C2"
         }
       },
       "t": "p"
-    }
+    },
+    "i": 1,
+    "t": "Plural"
   },
   "545e67cafc32dc6b": "Esta conexão não pode enviar respostas.",
   "aa5674d75dc47395": "Clone de {name} cancelado",
@@ -5151,6 +5152,7 @@
   "e2686c08c1308fb0": "{name}’s library · Markdown",
   "4fd8927b7afc2a92": "Copiar mensagem",
   "36e4b8d2db087296": "Criar fork a partir desta resposta",
+  "4c31c24e9cbabe31": "Fork de {title}",
   "9f25f4ea2965cbf9": "Não foi possível confirmar a ramificação",
   "e57f98ddc8003b13": "Reconecte e verifique a lista de threads antes de tentar novamente.",
   "3b3c6d42d7b877c7": "Ramificação criada",
@@ -5187,6 +5189,8 @@
   "42606de8b5a5e786": "Transferência de contexto pendente",
   "d003061fa3b5a8db": "Nenhuma conversa ainda",
   "e0677699664e568d": "Peça ao agente para inspecionar o repositório, executar um comando ou continuar a thread ativa.",
+  "0c15d90f20cb2f51": "Carregando atividade ignorada…",
+  "65ae00fc71156f86": "Carregar atividade ignorada",
   "ded43a280aed9f20": "Abrir thread",
   "5097fdc4275cdf52": "Automação",
   "7635dd64bbbe10ec": "Abrir automação",
@@ -5697,8 +5701,6 @@
   "5f12a194d158f9b1": "Origem",
   "65a7507ffde6d3f8": [
     {
-      "t": "Text",
-      "i": 1,
       "c": [
         {
           "i": 2,
@@ -5706,7 +5708,9 @@
           "v": "v"
         },
         "%"
-      ]
+      ],
+      "i": 1,
+      "t": "Text"
     },
     " ",
     "restante"
@@ -5806,7 +5810,7 @@
   "be755794314f7b37": "Entrada em cache",
   "5d177ec0d4e89cde": "{share} da entrada observada",
   "1c69c1b0ae721e62": "Entrada sem cache",
-  "032c2af56f844329": "{tokens} gravações de cache",
+  "4ab74446797722c5": "{n, plural, one {{tokens} token gravado em cache} other {{tokens} tokens gravados em cache}}",
   "a35786495a908d4a": "Saída",
   "9d2acf4bdab6d880": "incl. {tokens} de raciocínio",
   "4a71eca9a6fe0137": "Sem preço",

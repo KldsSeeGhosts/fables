@@ -1,3 +1,4 @@
+import type { ThreadHistoryGapSeam } from "@t3tools/client-runtime/state/thread-history-merge";
 import { useGT } from "gt-react-native";
 import { View } from "react-native";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -8,8 +9,10 @@ export interface ThreadFeedHistoryControls {
   readonly loading: boolean;
   readonly error: string | null;
   readonly onLoadEarlier: () => void;
-  /** Loads earlier history down to the entry, in one request. */
+  /** Loads through the entry or opens the page around it when it is far back. */
   readonly onLoadThrough: (entryId: string) => void;
+  readonly gaps?: ReadonlyArray<ThreadHistoryGapSeam>;
+  readonly onLoadGap?: (seamItemId: string) => Promise<unknown>;
   readonly label?: string;
   readonly loadingLabel?: string;
 }

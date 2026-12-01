@@ -30,6 +30,8 @@ interface PreviewPanelShellProps {
   maximized?: boolean;
   inlineSize?: PreviewPanelInlineSize;
   open?: boolean;
+  /** Resolve the return target after unmount, when controls hidden by the panel are visible again. */
+  restoreFocusOnUnmount?: (origin: HTMLElement | null) => HTMLElement | null;
   /** Use a distinct key per surface to keep remembered widths independent. */
   widthStorageKey?: string;
   defaultWidth?: number;
@@ -107,6 +109,7 @@ function PreviewPanelShellFrame(
   const isInline = props.mode === "inline";
   const pane = isInline && props.pane === true;
   const collapsible = isInline && props.open !== undefined;
+  const restoreFocusOnUnmount = props.restoreFocusOnUnmount ?? collapsible;
   const open = props.open ?? true;
   const maximized = props.maximized ?? false;
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -158,7 +161,7 @@ function PreviewPanelShellFrame(
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- on unmount, returns DOM focus to where it came from if removal dropped it on the body
   useLayoutEffect(() => {
     const host = hostRef.current;
-    if (!host || !collapsible) return;
+    if (!host || !restoreFocusOnUnmount) return;
     const focusScope = host.closest<HTMLElement>("[data-layout-pane-id]") ?? host.ownerDocument;
     return () => {
       const heldFocus = holdsPanelFocus(host, pressedToggle.current);
@@ -169,11 +172,15 @@ function PreviewPanelShellFrame(
       queueMicrotask(() => {
         const active = host.ownerDocument.activeElement;
         if (active === host.ownerDocument.body || (toggle !== null && active === toggle)) {
-          returnFocus(host, origin, focusScope);
+          returnFocus(
+            host,
+            typeof restoreFocusOnUnmount === "function" ? restoreFocusOnUnmount(origin) : origin,
+            focusScope,
+          );
         }
       });
     };
-  }, [collapsible, hostRef]);
+  }, [restoreFocusOnUnmount, hostRef]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- moves focus out of the host and sets inert on it before a collapse paints
   useLayoutEffect(() => {
     const host = hostRef.current;

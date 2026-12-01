@@ -85,7 +85,7 @@
   "055560f307e15e30": "Documentação incorreta",
   "78344b60f407928e": "Outros",
   "f653846a95cd6e8f": "Tipo",
-  "f41ea186c275b56e": "Sobre",
+  "59dd8214466eb9f2": "Assunto",
   "2f6e4f7cd364da73": "Resultado esperado",
   "9d11c93d4035de3e": "O que aconteceu",
   "c87d0595693704f9": "Alternativa utilizada",
@@ -2108,13 +2108,13 @@
     "Nova thread em",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     }
   ],
   "dbc0288da29ce1d4": "Pesquisando mensagens…",
@@ -2290,6 +2290,7 @@
   "6ba599e5a409f99d": "Máquina fora deste app",
   "5535e67982c7367c": "VM na nuvem",
   "f48912705512b192": "Linux/WSL",
+  "3689737c892f50dd": "Desktop",
   "a5bfe044d751bffe": "Notebook",
   "d91537cb9c815d62": "Mini PC",
   "102025507f853a25": "Estação de trabalho",
@@ -2398,16 +2399,16 @@
   "363b9991fa23d36b": [
     "Pule a instalação se você já tem o ",
     {
-      "t": "code",
+      "c": "t3",
       "i": 1,
-      "c": "t3"
+      "t": "code"
     },
     ". Se o",
     " ",
     {
-      "t": "code",
+      "c": "t3",
       "i": 2,
-      "c": "t3"
+      "t": "code"
     },
     " não for encontrado após a instalação, adicione ao seu PATH a pasta indicada pelo instalador."
   ],
@@ -2749,13 +2750,13 @@
     " não está instalado em",
     " ",
     {
-      "t": "span",
-      "i": 2,
       "c": {
         "i": 3,
         "k": "_gt_value_3",
         "v": "v"
-      }
+      },
+      "i": 2,
+      "t": "span"
     },
     ", então as solicitações aqui usam seu próprio login do GitHub e o limite de taxa menor dele."
   ],
@@ -2910,9 +2911,9 @@
     },
     " prepara as threads em worktree com comandos próprios de ",
     {
-      "t": "code",
+      "c": "t3.json",
       "i": 2,
-      "c": "t3.json"
+      "t": "code"
     },
     ". Eles são executados na máquina deste ambiente com as suas permissões, fora de qualquer sandbox de agente. Você será perguntado de novo sempre que o texto deles mudar."
   ],
@@ -2984,7 +2985,7 @@
     " is ready. Restart to finish updating."
   ],
   "e10a8766e5d8fadb": "The update is ready. Restart to finish updating.",
-  "2172bc45e188ef06": "Executar",
+  "1537e62d607ddc01": "Executar",
   "5ed80fd96269f7e4": "Testar",
   "4302c12ffe46d49e": "Lint",
   "ec77b26bbc2e556b": "Configurar",
@@ -3292,26 +3293,26 @@
     "Mod is",
     " ",
     {
-      "t": "Kbd",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "Kbd"
     }
   ],
   "f2fc7ee14d385a56": [
     "Release",
     " ",
     {
-      "t": "Kbd",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "Kbd"
     },
     " ",
     "to close"
@@ -3321,30 +3322,30 @@
     "Layout Mod is",
     " ",
     {
-      "t": "Kbd",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "Kbd"
     }
   ],
   "dad4996213950b76": [
     {
-      "t": "span",
+      "c": "Press",
       "i": 1,
-      "c": "Press"
+      "t": "span"
     },
     {
-      "t": "Kbd",
+      "c": "Esc",
       "i": 2,
-      "c": "Esc"
+      "t": "Kbd"
     },
     {
-      "t": "span",
+      "c": "to close",
       "i": 3,
-      "c": "to close"
+      "t": "span"
     }
   ],
   "ff64731b11415e1a": "Off macOS, Ctrl takes the place of ⌘ and Alt+Shift moves focus.",
@@ -3615,13 +3616,13 @@
     "Este agente quer usar as threads de todos os projetos em",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     " ",
     "(",
@@ -3636,13 +3637,13 @@
     "Este agente quer usar as threads de todos os projetos em",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     "."
   ],
@@ -3655,9 +3656,9 @@
     },
     " ",
     {
-      "t": "span",
+      "c": "(name set by the app)",
       "i": 2,
-      "c": "(name set by the app)"
+      "t": "span"
     }
   ],
   "47d3ba1a39016131": "O acesso vai para",
@@ -3668,9 +3669,9 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": [" ", "no computador que abriu esta página"],
       "i": 2,
-      "c": [" ", "no computador que abriu esta página"]
+      "t": "span"
     }
   ],
   "e0740b2e9ec8ebf7": [
@@ -3680,9 +3681,9 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": [" ", "(whoever runs it gets this access)"],
       "i": 2,
-      "c": [" ", "(whoever runs it gets this access)"]
+      "t": "span"
     }
   ],
   "c54cc9c75db9dc58": "Aprove apenas um login que você acabou de iniciar.",
@@ -3691,9 +3692,9 @@
     "Get one from Use Fables in another app (MCP), Settings → Sharing & access, or",
     " ",
     {
-      "t": "code",
+      "c": "t3 auth pairing create",
       "i": 1,
-      "c": "t3 auth pairing create"
+      "t": "code"
     },
     " on this machine."
   ],
@@ -3743,13 +3744,13 @@
     "Host:",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     }
   ],
   "984c25ffcae69300": "Adicionar backend",
@@ -4349,13 +4350,13 @@
     "Mudar para",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     "?"
   ],
@@ -4930,6 +4931,8 @@
   "0e22e485a6f4865c": "Abrir a thread principal",
   "8dc9cb559533afef": "Carregar turnos anteriores",
   "b7a2793bd723a6b5": "Carregando turnos anteriores…",
+  "d149ada86af5b474": "Carregando turnos ignorados…",
+  "10eae1717513e34e": "Carregar turnos ignorados",
   "5b7dfaf95a5da994": "{title} {before} → {after} tokens",
   "9f53a68da14181e5": "Não foi possível carregar o trabalho. Clique para tentar novamente.",
   "2e5c8e3a72fe169b": "Carregando o histórico de trabalho",
@@ -4950,8 +4953,8 @@
       "v": "v"
     },
     {
-      "t": "ArrowRightIcon",
-      "i": 3
+      "i": 3,
+      "t": "ArrowRightIcon"
     },
     {
       "i": 4,
@@ -4968,8 +4971,8 @@
       "v": "v"
     },
     {
-      "t": "ArrowRightIcon",
-      "i": 2
+      "i": 2,
+      "t": "ArrowRightIcon"
     },
     {
       "i": 3,
@@ -5107,22 +5110,22 @@
     "Informe um caminho relativo a",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     "."
   ],
   "dcd203d82cc65b22": [
     "Informe um caminho relativo a ",
     {
-      "t": "code",
+      "c": "o workspace",
       "i": 1,
-      "c": "o workspace"
+      "t": "code"
     },
     "."
   ],
@@ -5292,8 +5295,8 @@
   "4a98174d589dc462": [
     "próxima ",
     {
-      "t": "ScheduledRelativeLabel",
-      "i": 1
+      "i": 1,
+      "t": "ScheduledRelativeLabel"
     }
   ],
   "768f1e16f55ea307": "pausada",
@@ -5313,8 +5316,8 @@
     },
     ", next ",
     {
-      "t": "ScheduledRelativeLabel",
-      "i": 2
+      "i": 2,
+      "t": "ScheduledRelativeLabel"
     }
   ],
   "ae10d34e11064fec": "Controle de versão",
@@ -5399,15 +5402,15 @@
   "5123f0f8e2c1b9fd": "Used / max",
   "2668b03bc0c8e404": "Used",
   "be78e52efeb9149b": "{used} / {max}",
+  "1b16346722b65812": "{timeLeft}% da janela restante",
+  "c29a3a293c3f98c3": "Resets in {duration}",
   "ee3ae58c8b38a425": "{left}% restante",
   "ebb26f93fb83a71b": "{label}: {left}% restante",
-  "1b16346722b65812": "{timeLeft}% da janela restante",
   "21c657cae336b772": "Next reset in {duration}",
-  "c29a3a293c3f98c3": "Resets in {duration}",
   "23622878aeee86d9": "Contas conectadas",
-  "d28c53157c8c0f5f": "{label}: {left}% restante em {accounts} contas",
   "be874cff85323bf2": "+{percent}% in {duration}",
   "78c1d280f021a28f": "De {sources}",
+  "d28c53157c8c0f5f": "{label}: {left}% restante em {accounts} contas",
   "e16b0b9b490c8bc7": "{label}: {value}",
   "d62967ed2aca3b27": [
     "Across ",
@@ -5662,9 +5665,9 @@
   "c0f9321d0e5b50b6": "Abrir a thread do subagente",
   "436773daf874e62f": [
     {
-      "t": "span",
+      "c": "Leu a thread “",
       "i": 1,
-      "c": "Leu a thread “"
+      "t": "span"
     },
     {
       "i": 2,
@@ -5672,16 +5675,16 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": "”",
       "i": 3,
-      "c": "”"
+      "t": "span"
     }
   ],
   "20e8c0c6d9f710cc": [
     {
-      "t": "span",
+      "c": "Falha ao ler a thread “",
       "i": 1,
-      "c": "Falha ao ler a thread “"
+      "t": "span"
     },
     {
       "i": 2,
@@ -5689,16 +5692,16 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": "”",
       "i": 3,
-      "c": "”"
+      "t": "span"
     }
   ],
   "d3e39673276735f7": [
     {
-      "t": "span",
+      "c": "Recusou-se a ler a thread “",
       "i": 1,
-      "c": "Recusou-se a ler a thread “"
+      "t": "span"
     },
     {
       "i": 2,
@@ -5706,16 +5709,16 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": "”",
       "i": 3,
-      "c": "”"
+      "t": "span"
     }
   ],
   "1142cc8cc93ad54b": [
     {
-      "t": "span",
+      "c": "Parou de ler a thread “",
       "i": 1,
-      "c": "Parou de ler a thread “"
+      "t": "span"
     },
     {
       "i": 2,
@@ -5723,16 +5726,16 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": "”",
       "i": 3,
-      "c": "”"
+      "t": "span"
     }
   ],
   "7f1ddce0d74afeb3": [
     {
-      "t": "span",
+      "c": "Lendo a thread “",
       "i": 1,
-      "c": "Lendo a thread “"
+      "t": "span"
     },
     {
       "i": 2,
@@ -5740,9 +5743,9 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": "”",
       "i": 3,
-      "c": "”"
+      "t": "span"
     }
   ],
   "e7f9d87725cdd77a": "Abrir tarefa agendada",
@@ -5767,16 +5770,16 @@
   "e81927b01b8b505c": [
     "Compactando há ",
     {
-      "t": "WorkingTimer",
-      "i": 1
+      "i": 1,
+      "t": "WorkingTimer"
     }
   ],
   "e9b38212eb281365": "Compactando…",
   "eb06160a98c4dd18": [
     "Trabalhando há ",
     {
-      "t": "WorkingTimer",
-      "i": 1
+      "i": 1,
+      "t": "WorkingTimer"
     }
   ],
   "90e4f528f3f30fc2": "Trabalhando...",
@@ -5804,13 +5807,13 @@
   "996f7752fa033da6": [
     "ou execute",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     }
   ],
   "bd44c0152ee276c1": "in {hours}h {minutes}m",
@@ -6161,33 +6164,34 @@
   "d769a69cec09af0b": "Não foi possível iniciar a thread",
   "4c13b543b99e5fac": "Abrir rascunho",
   "b56b6f3eb007642b": "Retry failed.",
-  "2f011c299e8b8542": "Restaure este prompt depois que a pergunta do agente for respondida.",
-  "850da199488a3ccb": "Máquinas guardadas não podem ir em uma resposta",
-  "93e1adec217df51c": "Os arquivos guardados pertencem a outro ambiente",
-  "76397941c373a853": "Restaure este prompt no ambiente que recebeu os arquivos dele.",
-  "8c8ed1f4569eb83a": "O prompt restaurado pode reaparecer nos guardados",
-  "c809a3c353e67a28": "O armazenamento do navegador rejeitou a atualização, então este item ainda pode estar lá após recarregar.",
-  "1a4bc01f0ca772c2": "{names} excedeu o limite de tamanho dos guardados quando este prompt foi salvo.",
-  "bb3b4ad32b596e11": "Não foi possível ler {names} quando este prompt foi salvo.",
-  "7e4a6a2c84d34a80": "{names}: os arquivos guardados são mantidos por 24 horas e este upload expirou. Anexe o arquivo novamente.",
-  "1e3ede33afee71ba": "Alguns anexos não foram restaurados",
-  "98c76143d9aae871": "O item guardado pode voltar",
-  "a7101927759103ad": "O armazenamento do navegador rejeitou a exclusão, então este prompt pode reaparecer após recarregar.",
-  "fb34cb404c4930dc": "Guarde novamente quando o chip carregar.",
-  "cfc4f3582964bf84": "Ainda comprimindo uma imagem colada.",
-  "70b12bc1e1a26abb": "Guarde novamente quando a compressão terminar.",
-  "f6b1ef37f7587664": "Anexe novamente os arquivos soltos ou remova-os antes de guardar",
-  "120167bbfb6d5939": "Aguarde o upload dos arquivos antes de guardar este prompt",
-  "410dded6e21c280d": "Os guardados estão cheios",
-  "1af8d12ac21cb183": "Os guardados comportam {max} prompts. Restaure ou exclua um para abrir espaço; o campo de texto ficou como estava.",
-  "afdf475db3ca2af7": "Não foi possível guardar este prompt",
-  "3f5c37167aa5034f": "O armazenamento do navegador rejeitou a gravação, então o editor de mensagens ficou como estava. Libere dados do site e tente novamente.",
-  "41ba6c0b5c5e8b22": "O prompt guardado não vai sobreviver a uma recarga",
-  "94d7f150b3f7b291": "O armazenamento do navegador não está disponível, então estes guardados ficam só na memória durante esta sessão.",
-  "c3a8f9b1b2e7d588": "As imagens guardadas não foram salvas",
-  "fc3feba263971bce": "O prompt foi guardado, mas o armazenamento do navegador rejeitou as imagens. Elas vão faltar se você recarregar.",
-  "9e36559d0fa0cca8": "As imagens guardadas não foram anexadas",
-  "7a4f60ec9438cac3": "{count, plural, one {Esse prompt foi restaurado ou excluído antes de {count} imagem terminar de ser salva. Anexe-a novamente se ainda precisar dela.} other {Esse prompt foi restaurado ou excluído antes de {count} imagens terminarem de ser salvas. Anexe-as novamente se ainda precisar delas.}}",
+  "2f011c299e8b8542": "Restore this prompt after the agent's question is answered.",
+  "850da199488a3ccb": "Stashed machines can't go in an answer",
+  "93e1adec217df51c": "Stashed files belong to another environment",
+  "76397941c373a853": "Restore this prompt in the environment that received its files.",
+  "8c8ed1f4569eb83a": "Restored prompt may reappear in the stash",
+  "c809a3c353e67a28": "Browser storage rejected the update, so this entry could still be there after a reload.",
+  "1a4bc01f0ca772c2": "{names} exceeded the stash size limit when this prompt was saved.",
+  "bb3b4ad32b596e11": "{names} could not be read when this prompt was saved.",
+  "7e4a6a2c84d34a80": "{names}: stashed files are kept for 24 hours and this upload expired. Attach the file again.",
+  "1e3ede33afee71ba": "Some attachments were not restored",
+  "98c76143d9aae871": "Stash entry may come back",
+  "a7101927759103ad": "Browser storage rejected the delete, so this prompt could reappear after a reload.",
+  "fb34cb404c4930dc": "Stash again once its chip resolves.",
+  "cfc4f3582964bf84": "Still compressing a pasted image.",
+  "70b12bc1e1a26abb": "Stash again once it finishes compressing.",
+  "fe58cbefbe807434": "Retry or remove failed file uploads before stashing this prompt",
+  "f6b1ef37f7587664": "Attach dropped files again or remove them before stashing",
+  "120167bbfb6d5939": "Wait for file uploads before stashing this prompt",
+  "410dded6e21c280d": "Stash is full",
+  "1af8d12ac21cb183": "The stash holds {max} prompts. Restore or delete one to make room; the composer was left as-is.",
+  "afdf475db3ca2af7": "Could not stash this prompt",
+  "3f5c37167aa5034f": "Browser storage rejected the write, so the composer was left as-is. Free up site data and try again.",
+  "41ba6c0b5c5e8b22": "Stashed prompt will not survive a reload",
+  "94d7f150b3f7b291": "Browser storage is unavailable, so this stash is kept in memory only for this session.",
+  "c3a8f9b1b2e7d588": "Stashed images were not saved",
+  "fc3feba263971bce": "The prompt was stashed, but browser storage rejected its images. They will be missing if you reload.",
+  "9e36559d0fa0cca8": "Stashed images did not attach",
+  "7a4f60ec9438cac3": "{count, plural, one {That prompt was restored or deleted before {count} image finished saving. Re-attach it if you still need it.} other {That prompt was restored or deleted before {count} images finished saving. Re-attach them if you still need them.}}",
   "13cf3cd978eef92a": "Manter os anexos nesta máquina",
   "a4ca7da61227002d": "Remova os anexos antes de escolher o roteamento automático e depois anexe-os na máquina selecionada.",
   "512d8afab852df1a": "Não foi possível trocar de máquina",
@@ -6272,6 +6276,7 @@
   "e7f9e31365849b9f": "Este provedor não permite reverter o histórico da conversa. Inicie uma nova thread.",
   "31db4cf2474ef2a6": "Reconecte {environment} antes de reverter checkpoints.",
   "f7d2db726b3a9316": "Interrompa o turno atual antes de reverter checkpoints.",
+  "4c31c24e9cbabe31": "Fork de {title}",
   "91688a74a7e860d1": "Falha ao criar um fork desta resposta.",
   "831fba9edc1a8f8c": "O fork foi criado, mas os dados da thread não chegaram a este cliente. Reconecte e tente abri-la pela barra lateral.",
   "8e1c73b331981bf5": "Os limites de uso não estão disponíveis para este provedor",
@@ -6358,9 +6363,9 @@
     " tunnels.",
     " ",
     {
-      "t": "InlineButton",
+      "c": "Upgrade on T3 Chat",
       "i": 2,
-      "c": "Upgrade on T3 Chat"
+      "t": "InlineButton"
     },
     " ",
     "to Premier for ",
@@ -6373,9 +6378,9 @@
   ],
   "b50f44cd6c5c9bfa": [
     {
-      "t": "a",
+      "c": "Faça upgrade no T3 Chat",
       "i": 1,
-      "c": "Faça upgrade no T3 Chat"
+      "t": "a"
     },
     " ",
     "para ter mais túneis"
@@ -6386,9 +6391,9 @@
     "Confirme no",
     " ",
     {
-      "t": "a",
+      "c": "t3.chat",
       "i": 1,
-      "c": "t3.chat"
+      "t": "a"
     },
     " e selecione Atualizar."
   ],
@@ -6536,26 +6541,26 @@
   "f76ea65218a25f9f": "Verificação SSH necessária",
   "f4aa75eef8d8007d": [
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "asked for a password to connect."
   ],
   "955bf49f6f30ddfc": [
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "asked for verification to connect."
@@ -6892,6 +6897,7 @@
   "574a97115ed3e19c": "mono",
   "eb82d95298ae9eb8": "stereo",
   "b5663fa880773ae3": "{channels} channels",
+  "2172bc45e188ef06": "Executar",
   "2ca561694eb0463f": "Pause",
   "2d7bd59c168a7f86": "Seek audio",
   "4acd198d86a05fe1": "Unmute",
@@ -7009,26 +7015,26 @@
   "944f4dc367eea775": [
     "Caminho tentado",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     }
   ],
   "a27abcd7b5a4b539": [
     "Pasta do workspace:",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     ". Verifique o caminho do link ou localize o arquivo em Arquivos."
   ],
@@ -7453,13 +7459,13 @@
     "Código para aprovar",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     }
   ],
   "0a3433bb53fdd632": "one use",
@@ -7594,13 +7600,13 @@
     "Configurando",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     "."
   ],
@@ -7610,9 +7616,9 @@
     "Fables collects pseudonymous product usage data to improve the app. To opt out, see the",
     " ",
     {
-      "t": "InlineButton",
+      "c": "privacy policy",
       "i": 1,
-      "c": "privacy policy"
+      "t": "InlineButton"
     },
     "."
   ],
@@ -7620,9 +7626,9 @@
     "Consulte a",
     " ",
     {
-      "t": "a",
+      "c": "política de privacidade",
       "i": 1,
-      "c": "política de privacidade"
+      "t": "a"
     },
     "."
   ],
@@ -7680,13 +7686,13 @@
     "Execute",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "neste terminal."
@@ -7702,18 +7708,18 @@
     ". Abra um novo terminal para usar",
     " ",
     {
-      "t": "code",
+      "c": "t3",
       "i": 2,
-      "c": "t3"
+      "t": "code"
     },
     "."
   ],
   "ad72bb102aa39c31": [
     "Use ",
     {
-      "t": "code",
+      "c": "t3",
       "i": 1,
-      "c": "t3"
+      "t": "code"
     },
     " em qualquer terminal. Adiciona uma linha a",
     " ",
@@ -7963,16 +7969,16 @@
     "Copiar o número",
     " ",
     {
-      "t": "Branch",
-      "i": 1,
+      "c": "do PR",
       "d": {
         "b": {
-          "mr": "do MR",
-          "cr": "da solicitação de alteração"
+          "cr": "da solicitação de alteração",
+          "mr": "do MR"
         },
         "t": "b"
       },
-      "c": "do PR"
+      "i": 1,
+      "t": "Branch"
     }
   ],
   "832a8920f622de9b": "Copy checkout command",
@@ -7980,32 +7986,32 @@
     "Reabrir",
     " ",
     {
-      "t": "Branch",
-      "i": 1,
+      "c": "o pull request",
       "d": {
         "b": {
-          "mr": "o merge request",
-          "cr": "a solicitação de alteração"
+          "cr": "a solicitação de alteração",
+          "mr": "o merge request"
         },
         "t": "b"
       },
-      "c": "o pull request"
+      "i": 1,
+      "t": "Branch"
     }
   ],
   "605261b246f7f98e": [
     "Não foi possível carregar a atividade",
     " ",
     {
-      "t": "Branch",
-      "i": 1,
+      "c": "do pull request",
       "d": {
         "b": {
-          "mr": "do merge request",
-          "cr": "da solicitação de alteração"
+          "cr": "da solicitação de alteração",
+          "mr": "do merge request"
         },
         "t": "b"
       },
-      "c": "do pull request"
+      "i": 1,
+      "t": "Branch"
     }
   ],
   "4ce1deae56b7392d": "Este branch está desatualizado em relação a {baseBranch}.",
@@ -8025,8 +8031,6 @@
   "cb116c139cdace98": "Nenhuma verificação informada",
   "d84d09b4818c50b7": [
     {
-      "t": "span",
-      "i": 1,
       "c": [
         {
           "i": 2,
@@ -8039,7 +8043,9 @@
           "k": "_gt_value_3",
           "v": "v"
         }
-      ]
+      ],
+      "i": 1,
+      "t": "span"
     },
     " ",
     "checks"
@@ -8240,9 +8246,9 @@
     },
     " ",
     {
-      "t": "span",
+      "c": "comentou",
       "i": 2,
-      "c": "comentou"
+      "t": "span"
     }
   ],
   "ca612a0074954046": "Verificando...",
@@ -8626,16 +8632,16 @@
     "Vincular",
     " ",
     {
-      "t": "Branch",
-      "i": 1,
+      "c": "o pull request",
       "d": {
         "b": {
-          "mr": "o merge request",
-          "cr": "a solicitação de alteração"
+          "cr": "a solicitação de alteração",
+          "mr": "o merge request"
         },
         "t": "b"
       },
-      "c": "o pull request"
+      "i": 1,
+      "t": "Branch"
     },
     " ",
     "a uma thread"
@@ -8661,24 +8667,24 @@
     },
     " ",
     {
-      "t": "Verb",
-      "i": 2,
       "c": [
         "opened this",
         " ",
         {
-          "t": "Branch",
-          "i": 3,
+          "c": "pull request",
           "d": {
             "b": {
-              "mr": "merge request",
-              "cr": "change request"
+              "cr": "change request",
+              "mr": "merge request"
             },
             "t": "b"
           },
-          "c": "pull request"
+          "i": 3,
+          "t": "Branch"
         }
-      ]
+      ],
+      "i": 2,
+      "t": "Verb"
     }
   ],
   "694518aad1d5c1b2": [
@@ -8689,9 +8695,9 @@
     },
     " ",
     {
-      "t": "Verb",
+      "c": "re-requested review from",
       "i": 2,
-      "c": "re-requested review from"
+      "t": "Verb"
     },
     " ",
     {
@@ -8708,9 +8714,9 @@
     },
     " ",
     {
-      "t": "Verb",
+      "c": "requested review from",
       "i": 2,
-      "c": "requested review from"
+      "t": "Verb"
     },
     " ",
     {
@@ -9620,8 +9626,8 @@
     "Conectado como",
     " ",
     {
-      "t": "RedactedSensitiveText",
-      "i": 1
+      "i": 1,
+      "t": "RedactedSensitiveText"
     },
     "."
   ],
@@ -10032,13 +10038,13 @@
     "Verificado há",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     }
   ],
   "29f0824614831f53": "Overview",
@@ -10046,15 +10052,15 @@
   "f08f4766fa6b9cd5": [
     "Ended ",
     {
-      "t": "RelativeTimeNoWrap",
-      "i": 1
+      "i": 1,
+      "t": "RelativeTimeNoWrap"
     }
   ],
   "61d9316d45b2a915": [
     "Last ",
     {
-      "t": "RelativeTimeNoWrap",
-      "i": 1
+      "i": 1,
+      "t": "RelativeTimeNoWrap"
     }
   ],
   "287b18c47ec92be0": "Conectado como {account} com o token de acesso salvo aqui.",
@@ -10297,16 +10303,16 @@
     "Abra simuladores e emuladores no painel Dispositivo. Hub:",
     " ",
     {
-      "t": "DeviceToolVersions",
-      "i": 1
+      "i": 1,
+      "t": "DeviceToolVersions"
     }
   ],
   "151f86b6dcd56244": [
     "Novas sessões de agente podem abrir e controlar estes dispositivos. agent-device:",
     " ",
     {
-      "t": "DeviceToolVersions",
-      "i": 1
+      "i": 1,
+      "t": "DeviceToolVersions"
     }
   ],
   "1f404c456e5b2a0b": "Perfil em branco",
@@ -10532,9 +10538,9 @@
     "Compartilhe uma thread com um convidado que a acompanha ao vivo no navegador e envia mensagens que você aprova. Requer T3 Connect: entre e vincule esta máquina em",
     " ",
     {
-      "t": "Link",
+      "c": "Compartilhamento",
       "i": 1,
-      "c": "Compartilhamento"
+      "t": "Link"
     },
     ". Desativar encerra todos os links de convidado."
   ],
@@ -10542,9 +10548,9 @@
     "Permite que os agentes daqui trabalhem nas suas outras máquinas, e os delas aqui. Ative em cada máquina e depois vincule-as em",
     " ",
     {
-      "t": "Link",
+      "c": "Conexões",
       "i": 1,
-      "c": "Conexões"
+      "t": "Link"
     },
     ". Enquanto desativado, nada novo começa por um vínculo; as tarefas em execução terminam."
   ],
@@ -10552,17 +10558,17 @@
     "Let the Device panel lease simulators and emulators from your own",
     " ",
     {
-      "t": "InlineButton",
+      "c": "Simlock",
       "i": 1,
-      "c": "Simlock"
+      "t": "InlineButton"
     },
     " ",
     "pool, added in",
     " ",
     {
-      "t": "InlineButton",
+      "c": "Devices",
       "i": 2,
-      "c": "Devices"
+      "t": "InlineButton"
     },
     ". An alpha that may change or break. Fables never installs Simlock."
   ],
@@ -10732,9 +10738,9 @@
     " accounts in Fables.",
     " ",
     {
-      "t": "InlineButton",
+      "c": "More info",
       "i": 2,
-      "c": "More info"
+      "t": "InlineButton"
     }
   ],
   "60825c109306c937": "System alerts when a thread finishes, fails, or needs you.",
@@ -10930,9 +10936,9 @@
   "f206891e124c77b0": [
     "O ",
     {
-      "t": "code",
+      "c": "t3.json",
       "i": 1,
-      "c": "t3.json"
+      "t": "code"
     },
     " deste projeto prepara as threads em worktree com comandos próprios. Eles são executados na máquina deste ambiente com as suas permissões e somente como aprovados aqui: um comando cujo texto muda precisa de aprovação de novo."
   ],
@@ -10996,8 +11002,8 @@
     "Conectado como",
     " ",
     {
-      "t": "RedactedSensitiveText",
-      "i": 1
+      "i": 1,
+      "t": "RedactedSensitiveText"
     }
   ],
   "f507d41f66760d83": "Padrão do provedor",
@@ -11009,13 +11015,13 @@
     "Digite o código",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "no seu navegador."
@@ -11081,13 +11087,13 @@
     "Esta instância usa",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     ", que não está disponível nesta build. A configuração dela é preservada."
   ],
@@ -11361,26 +11367,26 @@
     "Atualizado há",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     }
   ],
   "f717a7cb4715dd3d": [
     "Atualizado",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     }
   ],
   "33822b085993c953": "CPU média",
@@ -11421,9 +11427,9 @@
   "ebd63e7a302c5790": [
     "Identidade: ",
     {
-      "t": "span",
+      "c": "PID + hora de início",
       "i": 1,
-      "c": "PID + hora de início"
+      "t": "span"
     }
   ],
   "e3f32bcf2e8f7f4e": "Bytes lógicos por operação",
@@ -11628,8 +11634,8 @@
   "8273d53bd6a6f665": [
     "Próxima execução ",
     {
-      "t": "ScheduledRelativeLabel",
-      "i": 1
+      "i": 1,
+      "t": "ScheduledRelativeLabel"
     }
   ],
   "f2a687289f3b3c81": "Entregas",
@@ -11647,6 +11653,7 @@
   "5cc9980a293fe634": "Carregando entregas…",
   "a2caf8e617dec086": "Nenhuma requisição ainda.",
   "97528ac911519be9": "A URL aparece depois que você salvar.",
+  "6402ef271989506f": "Trocar",
   "3c09847599f21f92": "Alterar em Compartilhamento e acesso",
   "e5ba045957d50f0e": "Nenhuma thread encontrada.",
   "3099b310230e538b": "Excluir a thread também exclui esta tarefa.",
@@ -12089,23 +12096,23 @@
     "Reserva, controla e transmite dispositivos. Crie um por ambiente com",
     " ",
     {
-      "t": "code",
+      "c": "simlock --gateway token create --role agent",
       "i": 1,
-      "c": "simlock --gateway token create --role agent"
+      "t": "code"
     },
     " ou deixe em branco para adicionar depois. Um token em branco usa o",
     " ",
     {
-      "t": "code",
+      "c": "AGENT_DEVICE_DAEMON_AUTH_TOKEN",
       "i": 2,
-      "c": "AGENT_DEVICE_DAEMON_AUTH_TOKEN"
+      "t": "code"
     },
     " da máquina quando o",
     " ",
     {
-      "t": "code",
+      "c": "AGENT_DEVICE_DAEMON_BASE_URL",
       "i": 3,
-      "c": "AGENT_DEVICE_DAEMON_BASE_URL"
+      "t": "code"
     },
     " dela é este gateway."
   ],
@@ -12113,23 +12120,23 @@
     "Reserva, controla e transmite dispositivos. Crie um com",
     " ",
     {
-      "t": "code",
+      "c": "simlock --gateway token create --role agent",
       "i": 1,
-      "c": "simlock --gateway token create --role agent"
+      "t": "code"
     },
     " ou deixe em branco para adicionar depois. Um token em branco usa o",
     " ",
     {
-      "t": "code",
+      "c": "AGENT_DEVICE_DAEMON_AUTH_TOKEN",
       "i": 2,
-      "c": "AGENT_DEVICE_DAEMON_AUTH_TOKEN"
+      "t": "code"
     },
     " da máquina quando o",
     " ",
     {
-      "t": "code",
+      "c": "AGENT_DEVICE_DAEMON_BASE_URL",
       "i": 3,
-      "c": "AGENT_DEVICE_DAEMON_BASE_URL"
+      "t": "code"
     },
     " dela é este gateway."
   ],
@@ -12316,13 +12323,13 @@
     "Entre com",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "no host do servidor e depois faça uma nova varredura para escolher as contas aqui."
@@ -12331,13 +12338,13 @@
     "Escolha qual login do",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "cada host ",
@@ -12358,8 +12365,8 @@
     },
     " ativa (",
     {
-      "t": "RedactedLogin",
-      "i": 2
+      "i": 2,
+      "t": "RedactedLogin"
     },
     ")"
   ],
@@ -12385,13 +12392,11 @@
   "6e72b298ef439944": "Usar login ativo",
   "720ad3bcd44f1740": [
     {
-      "t": "RedactedLogin",
-      "i": 1
+      "i": 1,
+      "t": "RedactedLogin"
     },
     " ",
     {
-      "t": "span",
-      "i": 2,
       "c": [
         "não pode ser usado: ",
         {
@@ -12399,18 +12404,18 @@
           "k": "_gt_value_3",
           "v": "v"
         }
-      ]
+      ],
+      "i": 2,
+      "t": "span"
     }
   ],
   "4a95a2620a1e282c": [
     {
-      "t": "RedactedLogin",
-      "i": 1
+      "i": 1,
+      "t": "RedactedLogin"
     },
     " ",
     {
-      "t": "span",
-      "i": 2,
       "c": [
         "não pode ser usado: ",
         {
@@ -12419,7 +12424,9 @@
           "v": "v"
         },
         " informa que este login é inválido."
-      ]
+      ],
+      "i": 2,
+      "t": "span"
     }
   ],
   "216ea20c7b110871": [
@@ -12443,8 +12450,8 @@
   "c97e21dd6897fa79": [
     "Conectado como",
     {
-      "t": "RedactedSensitiveText",
-      "i": 1
+      "i": 1,
+      "t": "RedactedSensitiveText"
     }
   ],
   "a9d6996c73500a5c": "Copiar código e abrir o GitHub",
@@ -12511,13 +12518,13 @@
     "Sign in with",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "on the server host to enable change request features."
@@ -12558,25 +12565,25 @@
     "Um token salvo aqui é usado antes de",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "e do login do",
     " ",
     {
-      "t": "code",
-      "i": 3,
       "c": {
         "i": 4,
         "k": "_gt_value_4",
         "v": "v"
-      }
+      },
+      "i": 3,
+      "t": "code"
     },
     ", ",
     "então ",
@@ -12648,13 +12655,13 @@
     ":",
     " ",
     {
-      "t": "strong",
-      "i": 2,
       "c": {
         "i": 3,
         "k": "_gt_value_3",
         "v": "v"
-      }
+      },
+      "i": 2,
+      "t": "strong"
     },
     " ",
     "(",
@@ -12679,8 +12686,6 @@
     "Velocidade:",
     " ",
     {
-      "t": "strong",
-      "i": 1,
       "c": [
         {
           "i": 2,
@@ -12688,7 +12693,9 @@
           "v": "v"
         },
         " s"
-      ]
+      ],
+      "i": 1,
+      "t": "strong"
     },
     " ",
     "/ 30 s"
@@ -12801,26 +12808,26 @@
     " de",
     " ",
     {
-      "t": "code",
-      "i": 2,
       "c": {
         "i": 3,
         "k": "_gt_value_3",
         "v": "v"
-      }
+      },
+      "i": 2,
+      "t": "code"
     }
   ],
   "ae9958ee0d8ed8e8": [
     "Em execução: desativado por",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     }
   ],
   "97585565390197f6": "Descartar",
@@ -12932,7 +12939,7 @@
   "0e3e59f7185ccebb": "Texto",
   "7209a59b76cf3f7c": "Texto atenuado",
   "d931a596ec64c02f": "Borda",
-  "e10c96adbf6581f7": "Campo de entrada",
+  "aee094370640046e": "Campo de entrada",
   "58c50282546cc1d0": "Fundo da barra lateral",
   "af4c158f5758af59": "Controles da barra lateral",
   "cddde869ea4ceb29": "Seleção da barra lateral",
@@ -12990,9 +12997,9 @@
   "c3dd9706be366db1": "Nenhum resultado.",
   "80c5d2d8be69fbeb": [
     {
-      "t": "Kbd",
+      "c": "Esc",
       "i": 1,
-      "c": "Esc"
+      "t": "Kbd"
     },
     " to cancel"
   ],
@@ -13303,6 +13310,7 @@
   "33dce8b452d6acad": "Este ambiente não consegue transcrever áudio: {reason}.",
   "6ebb16ad333af62a": "As notas e os segundos por 30 s usam a {tier} de referência do Handy, não o seu hardware. Selecione idiomas para ver recomendações equilibradas.",
   "c9ee9d988a178ea4": "Filtrar por idioma: {languagesLabel}",
+  "bb6c71994ad014a4": "Pesquisar idiomas",
   "9b8a62bd6a9ddf3b": "Navegar pelos modelos por idioma",
   "42ed5acdcee7fcb4": "Ordenar e filtrar modelos: {sort}, só baixados",
   "6be7a39954a42cbc": "Ordenar e filtrar modelos: {sort}",
@@ -13322,6 +13330,7 @@
   "25607ff5f39ac0ac": "Apple Speech (indisponível)",
   "97ce6c61f0039edd": "Gerenciar OpenRouter",
   "ca50ce902d534122": "Gerenciar chave",
+  "e10c96adbf6581f7": "Entrada",
   "4993d154ece9c92f": "A entrada de voz usa o primeiro microfone conectado desta lista.",
   "501bce0d4bd2b113": "Atalho de ditado",
   "877732dd747fb0ba": "Modo do atalho de ditado",
@@ -13512,6 +13521,7 @@
   "4c70e3e7b3e6c493": "Segredos",
   "79b768229c9ef672": "Manutenção",
   "54b188d65247e42f": "Labs",
+  "f41ea186c275b56e": "Sobre",
   "af4b7734da1d5ce7": "Voz",
   "4ec62c39ca3192bf": "Versões e issues",
   "f2bf529f85e05494": "Compartilhamento",
@@ -13872,9 +13882,9 @@
   "4fca00950ff1db87": "Regenerando título",
   "4ca68ffac8d84488": [
     {
-      "t": "span",
+      "c": "Snoozed until ",
       "i": 1,
-      "c": "Snoozed until "
+      "t": "span"
     },
     {
       "i": 2,
@@ -14123,13 +14133,13 @@
     "Premium",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     }
   ],
   "bfb4ab618c6d793c": "{start} – {end}",
@@ -14251,6 +14261,7 @@
   "37069a5ef57ee9fa": "Custo por hora, por provedor",
   "aa73a1b4208bc912": "Tokens processados por dia, por provedor",
   "5c3c0e3a9f3e4717": "Custo por dia, por provedor",
+  "5142b3a21348886f": "Entrada",
   "0bd41ff995d36a66": "Leitura de cache",
   "3f0dfe0cb15a3272": "Gravação de cache",
   "1c9d860be42b1c02": "Saída",
@@ -14306,13 +14317,13 @@
     "Cada arquivo em",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "define workflows. Uma alteração em qualquer um deles é aplicada sem reiniciar."
@@ -14408,13 +14419,13 @@
     " disse",
     " ",
     {
-      "t": "span",
-      "i": 2,
       "c": {
         "i": 3,
         "k": "_gt_value_3",
         "v": "v"
-      }
+      },
+      "i": 2,
+      "t": "span"
     },
     "."
   ],
@@ -14427,13 +14438,13 @@
     " disse",
     " ",
     {
-      "t": "span",
-      "i": 2,
       "c": {
         "i": 3,
         "k": "_gt_value_3",
         "v": "v"
-      }
+      },
+      "i": 2,
+      "t": "span"
     },
     ": ",
     {
@@ -14446,13 +14457,13 @@
     "Você disse",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     "."
   ],
@@ -14460,13 +14471,13 @@
     "Você disse",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     ": ",
     {
@@ -14522,25 +14533,26 @@
   "f25af5332ffc3734": "Nada aguarda você.",
   "c3f0119b8d6231f8": "Nada em execução.",
   "33028dfc1229eaa6": "Nenhuma execução ainda.",
-  "5459bf696a187c26": "Não foi possível carregar as execuções de workflow",
   "d57c35d43b0f163a": "Esta execução não está aqui",
-  "b9aae2f7cdb1a379": "Nenhuma execução de workflow ainda",
   "45a94c724845ec1d": "Outras",
+  "987dc6b9898eff50": "Execução do fluxo de trabalho",
+  "5459bf696a187c26": "Não foi possível carregar as execuções de workflow",
+  "b9aae2f7cdb1a379": "Nenhuma execução de workflow ainda",
   "8f15f66e545af7c0": "Quais execuções",
   "b6409289e0c9a4dd": "Workflow",
   "035cb02ca1ae4952": "Todos os workflows ({count})",
   "8eeb9cb07d7c59e1": "Tipo de pergunta",
   "e2131cbec8accfe3": "Todos os tipos",
+  "38705c4188d2be27": "Perguntas por tipo",
   "1c635faa2fb45b8b": "Ainda não foi executado.",
   "e4d1316c85ed7066": "Nenhuma pergunta desse tipo aguarda você.",
   "156ff7b625287a1e": "Ocultar puladas",
   "69b985b97ab45e6b": "Mostrar puladas ({count})",
-  "2400254d362de84d": "Carregando execuções de workflow…",
   "cae5c3205c01d062": [
     {
-      "t": "span",
+      "c": "Um arquivo de workflow tem um problema.",
       "i": 1,
-      "c": "Um arquivo de workflow tem um problema."
+      "t": "span"
     },
     " ",
     "A última versão que carregou continua em execução."
@@ -14550,25 +14562,26 @@
     "This environment has no run with that link.",
     " ",
     {
-      "t": "button",
+      "c": "Back to the runs",
       "i": 1,
-      "c": "Back to the runs"
+      "t": "button"
     }
   ],
+  "2400254d362de84d": "Carregando execuções de workflow…",
   "783e616cb0476c17": [
     "A workflow ties agents, code, schedules and questions to you into one run that survives restarts. Write one under",
     " ",
     {
-      "t": "button",
+      "c": "Definitions",
       "i": 1,
-      "c": "Definitions"
+      "t": "button"
     },
     ", or ask an agent to.",
     " ",
     {
-      "t": "a",
+      "c": "Read the guide",
       "i": 2,
-      "c": "Read the guide"
+      "t": "a"
     }
   ],
   "5d8d278ff828102d": "Todos os workflows",
@@ -14578,6 +14591,7 @@
   "c512071143a5ba32": "Esta thread não existe mais.",
   "ed169d23683fb6ac": "Carregando a thread…",
   "4e0f799294f75ebd": "Environment",
+  "cc33fdbe7deb587e": "Selecione uma execução primeiro",
   "290e0ab40b87dc17": "Trilha de navegação de workflows",
   "34ad53646f06ed80": "Os workflows estão desativados",
   "8f6589c9e0ac5d4e": "Nenhum ambiente conectado",
@@ -14590,9 +14604,9 @@
     "Ative-os para este servidor em",
     " ",
     {
-      "t": "Link",
+      "c": "Configurações → Labs",
       "i": 1,
-      "c": "Configurações → Labs"
+      "t": "Link"
     },
     "."
   ],
@@ -14651,13 +14665,13 @@
     " de",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     " não estão no diff carregado."
   ],

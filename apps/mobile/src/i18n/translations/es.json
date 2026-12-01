@@ -85,7 +85,7 @@
   "055560f307e15e30": "Documentación incorrecta",
   "78344b60f407928e": "Otros",
   "f653846a95cd6e8f": "Tipo",
-  "f41ea186c275b56e": "Acerca de",
+  "59dd8214466eb9f2": "Asunto",
   "2f6e4f7cd364da73": "Resultado esperado",
   "9d11c93d4035de3e": "Lo que ocurrió",
   "c87d0595693704f9": "Alternativa utilizada",
@@ -1474,6 +1474,7 @@
   "2f77cc3105ddd7f8": "Proveedores",
   "79b768229c9ef672": "Mantenimiento",
   "e1483914168d6b8e": "Notificaciones",
+  "f41ea186c275b56e": "Acerca de",
   "7662025844bf543f": "Añadir entorno",
   "9ccae4cb1d9ce5a8": "Archivados",
   "560997ace98edc9f": "Pestañas de navegación",
@@ -2064,14 +2065,9 @@
   "2f38f2e60ed18790": "{count, plural, =1 {Ver navegador} one {Ver {count} pestaña del navegador} other {Ver {count} pestañas del navegador}}",
   "50abaf3c0482c1fb": "Mira y controla las pestañas del navegador abiertas en este hilo",
   "be8cbe3b104ce8c6": {
-    "t": "Branch",
-    "i": 1,
     "d": {
       "b": {
-        "singular": "Una pestaña abierta",
         "other": {
-          "t": "C2",
-          "i": 2,
           "c": [
             {
               "i": 3,
@@ -2079,11 +2075,16 @@
               "v": "v"
             },
             " pestañas abiertas"
-          ]
-        }
+          ],
+          "i": 2,
+          "t": "C2"
+        },
+        "singular": "Una pestaña abierta"
       },
       "t": "b"
-    }
+    },
+    "i": 1,
+    "t": "Branch"
   },
   "4d1f68ef069c7a0b": "Nueva pestaña",
   "173b21a9e88a8c16": "Mark integrated",
@@ -2499,9 +2500,9 @@
   "28494052dfb4647a": [
     "Toca ",
     {
-      "t": "Text",
+      "c": "+",
       "i": 1,
-      "c": "+"
+      "t": "Text"
     },
     " para añadir uno."
   ],
@@ -2556,14 +2557,9 @@
   "763b01de7b957db6": "{count, plural, =1 {Ver dispositivo} one {Ver {count} dispositivo} other {Ver {count} dispositivos}}",
   "1fce83f5af71f632": "Mira y controla los dispositivos abiertos en este hilo",
   "bf40ed08f61a3624": {
-    "t": "Branch",
-    "i": 1,
     "d": {
       "b": {
-        "singular": "Un dispositivo abierto",
         "other": {
-          "t": "C2",
-          "i": 2,
           "c": [
             {
               "i": 3,
@@ -2571,11 +2567,16 @@
               "v": "v"
             },
             " dispositivos abiertos"
-          ]
-        }
+          ],
+          "i": 2,
+          "t": "C2"
+        },
+        "singular": "Un dispositivo abierto"
       },
       "t": "b"
-    }
+    },
+    "i": 1,
+    "t": "Branch"
   },
   "9ecbf9cadd5bbf7f": "Fallos al iniciar",
   "0bab38399ee6746c": "Registro de fallos no disponible",
@@ -2705,8 +2706,6 @@
       "v": "v"
     },
     {
-      "t": "Text",
-      "i": 2,
       "c": [
         " ",
         "de ",
@@ -2715,7 +2714,9 @@
           "k": "_gt_value_3",
           "v": "v"
         }
-      ]
+      ],
+      "i": 2,
+      "t": "Text"
     }
   ],
   "17d363d5ff1f038f": "{seconds, plural, one {Queda {seconds} segundo aproximadamente} other {Quedan unos {seconds} segundos}}",
@@ -3429,66 +3430,66 @@
   "0b68aba89ab9ddaa": "Ver el commit {sha}, {headline}",
   "434c5d09b87ac637": [
     {
-      "t": "Text",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "Text"
     },
     {
-      "t": "Text",
+      "c": " aprobó",
       "i": 3,
-      "c": " aprobó"
+      "t": "Text"
     }
   ],
   "e07dc0fde524c9ad": [
     {
-      "t": "Text",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "Text"
     },
     {
-      "t": "Text",
+      "c": " solicitó cambios",
       "i": 3,
-      "c": " solicitó cambios"
+      "t": "Text"
     }
   ],
   "f9d6b1c8a43111e9": [
     {
-      "t": "Text",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "Text"
     },
     {
-      "t": "Text",
+      "c": " comentó",
       "i": 3,
-      "c": " comentó"
+      "t": "Text"
     }
   ],
   "f7790ab20fcd9015": [
     {
-      "t": "Text",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "Text"
     },
     {
-      "t": "Text",
+      "c": " inició una conversación",
       "i": 3,
-      "c": " inició una conversación"
+      "t": "Text"
     }
   ],
   "29f0824614831f53": "Resumen",
@@ -4383,13 +4384,13 @@
     },
     " ",
     {
-      "t": "Text",
-      "i": 2,
       "c": {
         "i": 3,
         "k": "_gt_value_3",
         "v": "v"
-      }
+      },
+      "i": 2,
+      "t": "Text"
     },
     " ",
     "(",
@@ -4965,13 +4966,9 @@
   "0b24a48355b3f4cf": "Enviar respuestas",
   "4a498d0b15b91d52": "Se necesita una respuesta del usuario",
   "248343b081b5a887": {
-    "t": "Plural",
-    "i": 1,
     "d": {
       "b": {
         "one": {
-          "t": "C2",
-          "i": 2,
           "c": [
             {
               "i": 3,
@@ -4979,11 +4976,11 @@
               "v": "v"
             },
             " pregunta"
-          ]
+          ],
+          "i": 2,
+          "t": "C2"
         },
         "other": {
-          "t": "C2",
-          "i": 2,
           "c": [
             {
               "i": 3,
@@ -4991,11 +4988,15 @@
               "v": "v"
             },
             " preguntas"
-          ]
+          ],
+          "i": 2,
+          "t": "C2"
         }
       },
       "t": "p"
-    }
+    },
+    "i": 1,
+    "t": "Plural"
   },
   "545e67cafc32dc6b": "Esta conexión no puede enviar respuestas.",
   "aa5674d75dc47395": "Se canceló la clonación de {name}",
@@ -5150,6 +5151,7 @@
   "e2686c08c1308fb0": "{name}’s library · Markdown",
   "4fd8927b7afc2a92": "Copiar mensaje",
   "36e4b8d2db087296": "Bifurcar desde esta respuesta",
+  "4c31c24e9cbabe31": "Bifurcación de {title}",
   "9f25f4ea2965cbf9": "No se pudo confirmar la bifurcación",
   "e57f98ddc8003b13": "Vuelve a conectarte y revisa la lista de hilos antes de intentarlo de nuevo.",
   "3b3c6d42d7b877c7": "Bifurcación creada",
@@ -5186,6 +5188,8 @@
   "42606de8b5a5e786": "Traspaso de contexto pendiente",
   "d003061fa3b5a8db": "Aún no hay conversación",
   "e0677699664e568d": "Pide al agente que inspeccione el repositorio, ejecute un comando o continúe el hilo activo.",
+  "0c15d90f20cb2f51": "Cargando actividad omitida…",
+  "65ae00fc71156f86": "Cargar actividad omitida",
   "ded43a280aed9f20": "Abrir hilo",
   "5097fdc4275cdf52": "Automatización",
   "7635dd64bbbe10ec": "Abrir automatización",
@@ -5699,8 +5703,6 @@
     "Queda un",
     " ",
     {
-      "t": "Text",
-      "i": 1,
       "c": [
         {
           "i": 2,
@@ -5708,7 +5710,9 @@
           "v": "v"
         },
         " %"
-      ]
+      ],
+      "i": 1,
+      "t": "Text"
     }
   ],
   "6af5e3cf03861f55": [
@@ -5806,7 +5810,7 @@
   "be755794314f7b37": "Entrada en caché",
   "5d177ec0d4e89cde": "{share} de la entrada observada",
   "1c69c1b0ae721e62": "Entrada sin caché",
-  "032c2af56f844329": "{tokens} escrituras de caché",
+  "4ab74446797722c5": "{n, plural, one {{tokens} token escrito en caché} other {{tokens} tokens escritos en caché}}",
   "a35786495a908d4a": "Salida",
   "9d2acf4bdab6d880": "incl. {tokens} de razonamiento",
   "4a71eca9a6fe0137": "Sin precio",

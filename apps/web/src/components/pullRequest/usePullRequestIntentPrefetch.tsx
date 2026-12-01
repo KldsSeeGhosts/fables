@@ -7,8 +7,6 @@ import { useEnvironmentQuery } from "~/state/query";
 
 import { pullRequestPanelReference } from "./usePullRequestDetail";
 
-const INTENT_DELAY_MS = 150;
-
 interface PullRequestIntentTarget {
   readonly environmentId: EnvironmentId;
   readonly projectId: ProjectId;
@@ -16,6 +14,8 @@ interface PullRequestIntentTarget {
   readonly repository: string;
   readonly number: number;
 }
+
+const INTENT_DELAY_MS = 150;
 
 type IntentTargetSetter = (target: PullRequestIntentTarget | null) => void;
 
@@ -54,7 +54,7 @@ function PullRequestIntentReads({
   const listed = target !== null && isListed(target);
   if (target !== null && !listed) setTarget(null);
   const reference =
-    target === null || !listed
+    target === null
       ? null
       : pullRequestPanelReference({ ...target, host: target.host.toLowerCase() });
   useEnvironmentQuery(

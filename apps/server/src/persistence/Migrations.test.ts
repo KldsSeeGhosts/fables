@@ -158,7 +158,8 @@ describe("runMigrations", () => {
         [141, "AgentFeedbackErrorCode"],
         [142, "CaptainPeerMessages"],
         [143, "CaptainPeerRecipient"],
-        [144, "DuetInlineWorkspaces"],
+        [144, "WorkflowOpenedRunReceipts"],
+        [145, "DuetInlineWorkspaces"],
       ]);
       assert.deepEqual(
         yield* sql`SELECT environment_id, last_error FROM peer_environment_links ORDER BY environment_id`,
@@ -209,7 +210,8 @@ describe("runMigrations", () => {
       `;
       assert.deepEqual(yield* runMigrations(), [
         [143, "CaptainPeerRecipient"],
-        [144, "DuetInlineWorkspaces"],
+        [144, "WorkflowOpenedRunReceipts"],
+        [145, "DuetInlineWorkspaces"],
       ]);
       assert.deepEqual(
         yield* sql`SELECT recipient_captain_id, recipient_thread_id FROM captain_peer_messages`,
@@ -252,7 +254,8 @@ describe("runMigrations", () => {
             [141, "AgentFeedbackErrorCode"],
             [142, "CaptainPeerMessages"],
             [143, "CaptainPeerRecipient"],
-            [144, "DuetInlineWorkspaces"],
+            [144, "WorkflowOpenedRunReceipts"],
+            [145, "DuetInlineWorkspaces"],
           ],
         );
         const sql = yield* SqlClient.SqlClient;
@@ -273,7 +276,8 @@ describe("runMigrations", () => {
             [141, "AgentFeedbackErrorCode"],
             [142, "CaptainPeerMessages"],
             [143, "CaptainPeerRecipient"],
-            [144, "DuetInlineWorkspaces"],
+            [144, "WorkflowOpenedRunReceipts"],
+            [145, "DuetInlineWorkspaces"],
           ],
         );
 

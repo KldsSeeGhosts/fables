@@ -730,11 +730,19 @@ function ThreadRouteContent(
     if (!selectedThread) {
       return undefined;
     }
-    if (history.hasMoreHistory || history.error !== null) {
+    // History ordinals restart in each earlier Duet conversation.
+    const gaps = captain ? [] : (history.gaps ?? []);
+    if (history.hasMoreHistory || history.error !== null || gaps.length > 0) {
       return {
         hasMoreHistory: history.hasMoreHistory,
         loading: history.loading,
         error: history.error === null ? null : threadErrorText(history.error, m),
+        gaps,
+        onLoadGap: (gapSeamItemId: string) =>
+          loadEarlierHistory({
+            environmentId: selectedThread.environmentId,
+            input: { threadId: selectedThread.id, gapSeamItemId },
+          }),
         onLoadEarlier: () => {
           void loadEarlierHistory({
             environmentId: selectedThread.environmentId,
@@ -744,7 +752,11 @@ function ThreadRouteContent(
         onLoadThrough: (throughEntryId: string) => {
           void loadEarlierHistory({
             environmentId: selectedThread.environmentId,
-            input: { threadId: selectedThread.id, throughEntryId },
+            input: {
+              threadId: selectedThread.id,
+              throughEntryId,
+              ...(captain ? {} : { detach: true }),
+            },
           });
         },
       };

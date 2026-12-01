@@ -2,8 +2,6 @@ import type { PreviewMiniPlayerFrame } from "../preview/previewMiniPlayerLayout"
 import { DETAILS_CARD_CLEARANCE } from "./chatCanvasLayout";
 
 export const THREAD_DETAILS_CARD_GAP = 12;
-// The docked card is fixed; popovers and find bars use --thread-details-panel-width.
-const THREAD_DETAILS_CARD_WIDTH = 272;
 const THREAD_DETAILS_BOTTOM_GAP = 18;
 
 export interface ThreadDetailsCardMargins {
@@ -44,6 +42,7 @@ export function resolveThreadDetailsCardDensity(
 export function resolveThreadDetailsCardLayout({
   container,
   narrowestWidth = container.width,
+  width,
   lane,
   frame,
   overlapsDetailsCard = false,
@@ -53,6 +52,8 @@ export function resolveThreadDetailsCardLayout({
   container: { width: number; height: number };
   // While a panel animates the container, the card fits only if it fits at both ends.
   narrowestWidth?: number;
+  /** The measured --thread-details-panel-width, which scales with the interface font size. */
+  width: number;
   lane: { padding: number; minChatWidth: number };
   frame: PreviewMiniPlayerFrame | null;
   overlapsDetailsCard?: boolean;
@@ -60,7 +61,6 @@ export function resolveThreadDetailsCardLayout({
   margins?: ThreadDetailsCardMargins;
 }) {
   const gap = margins.laneGap;
-  const width = THREAD_DETAILS_CARD_WIDTH;
   const x = container.width - width - margins.rightInset;
   // The transition ends are sampled once, so a resize mid-animation can leave them
   // wider than the container is now.
