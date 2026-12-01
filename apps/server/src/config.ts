@@ -9,6 +9,7 @@ import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 import type { OtlpEndpointSource } from "@t3tools/contracts";
+import { sweepImageDerivativeCache } from "./assets/ImageDerivativeCache.ts";
 import { sweepStalePendingAttachments } from "./attachmentStore.ts";
 import { markNoCopyOnWrite } from "./noCopyOnWrite.ts";
 import {
@@ -28,6 +29,7 @@ export const telemetryChannel: ReleaseChannel =
   typeof __T3CODE_TELEMETRY_CHANNEL__ === "undefined" ? "dev" : __T3CODE_TELEMETRY_CHANNEL__;
 
 export const DEFAULT_PORT = 3773;
+export const IMAGE_DERIVATIVE_CACHE_DIR = "image-derivatives-v1";
 
 export const RuntimeMode = Schema.Literals(["web", "desktop"]);
 export type RuntimeMode = typeof RuntimeMode.Type;
@@ -214,10 +216,15 @@ export const ensureServerDirectories = Effect.fn(function* (derivedPaths: Server
       ),
     );
 
+  const nowMs = yield* Clock.currentTimeMillis;
   const swept = sweepStalePendingAttachments({
     attachmentsDir: derivedPaths.attachmentsDir,
-    nowMs: yield* Clock.currentTimeMillis,
+    nowMs,
   });
+  yield* sweepImageDerivativeCache(
+    path.join(derivedPaths.stateDir, IMAGE_DERIVATIVE_CACHE_DIR),
+    nowMs,
+  );
   if (swept.deleted > 0) {
     yield* Effect.logInfo("Removed expired attachment uploads.", { deleted: swept.deleted });
   }

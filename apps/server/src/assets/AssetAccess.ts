@@ -1,5 +1,6 @@
-import type { AssetResource } from "@t3tools/contracts";
+import type { AssetCreateUrlInput, AssetResource } from "@t3tools/contracts";
 import {
+  AssetImageSize,
   AssetAttachmentNotFoundError,
   AssetSourceControlMediaUrlValidationError,
   AssetPreviewTypeValidationError,
@@ -64,9 +65,11 @@ import { toHostDrivePath } from "../workspace/hostDrivePath.ts";
 import * as NativeAppIconResolver from "./NativeAppIconResolver.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import { extractIcnsPng } from "./icns.ts";
+import { canResizeImage, readImageDerivative } from "./ImageDerivative.ts";
 import {
   mediaFileRevision,
   openMediaFile,
+  readFileRevision,
   readMediaFileHeader,
   realPathWithoutNativeResolver,
   type OpenMediaFile,
@@ -131,6 +134,8 @@ const isPreviewDependencyPath = (filePath: string, path: Path.Path) =>
   !filePath.split(/[\\/]/).some((segment) => segment.startsWith(".")) &&
   PREVIEW_ASSET_EXTENSIONS.has(path.extname(filePath).toLowerCase());
 
+const ImageVariant = Schema.Struct({ size: AssetImageSize, revision: Schema.String });
+
 const AssetClaimsSchema = Schema.Union([
   Schema.Struct({
     version: Schema.Literal(1),
@@ -146,6 +151,7 @@ const AssetClaimsSchema = Schema.Union([
     kind: Schema.Literal("workspace-file-exact"),
     workspaceRoot: Schema.String,
     relativePath: Schema.String,
+    imageVariant: Schema.optionalKey(ImageVariant),
     expiresAt: Schema.Number,
   }),
   Schema.Struct({
@@ -155,6 +161,7 @@ const AssetClaimsSchema = Schema.Union([
     download: Schema.optionalKey(Schema.Boolean),
     device: Schema.String,
     inode: Schema.String,
+    imageVariant: Schema.optionalKey(ImageVariant),
     expiresAt: Schema.Number,
   }),
   Schema.Struct({
@@ -165,6 +172,7 @@ const AssetClaimsSchema = Schema.Union([
     fileName: Schema.optionalKey(Schema.String),
     mimeType: Schema.optionalKey(Schema.String),
     renderIntent: Schema.optionalKey(Schema.Literal("mcp-app")),
+    imageVariant: Schema.optionalKey(ImageVariant),
     expiresAt: Schema.Number,
   }),
   Schema.Struct({
@@ -224,6 +232,7 @@ export type ResolvedAsset =
       readonly fileName?: string;
       readonly mimeType?: string;
       readonly file?: OpenMediaFile;
+      readonly noStore?: boolean;
       readonly renderIntent?: "mcp-app" | "file-preview";
     }
   | {
@@ -509,6 +518,7 @@ const finalizeWorkspaceFileAsset = Effect.fn("AssetAccess.finalizeWorkspaceFileA
     readonly requestedPath: string;
     readonly resource: AssetResource;
     readonly expiresAt: number;
+    readonly imageSize?: AssetImageSize;
   }) {
     const path = yield* Path.Path;
     const fileSystem = yield* FileSystem.FileSystem;
@@ -605,7 +615,10 @@ const finalizeWorkspaceFileAsset = Effect.fn("AssetAccess.finalizeWorkspaceFileA
         },
         fileName: path.basename(resolved.relativePath),
         imageDimensions,
-        fileRevision: undefined,
+        fileRevision:
+          input.imageSize !== undefined && canResizeImage(canonicalFile)
+            ? ((yield* readFileRevision(canonicalFile)) ?? undefined)
+            : undefined,
       };
     }
     const revisions = yield* WorkspacePreviewRevisions.WorkspacePreviewRevisions;
@@ -628,13 +641,14 @@ const finalizeWorkspaceFileAsset = Effect.fn("AssetAccess.finalizeWorkspaceFileA
   },
 );
 
-export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (input: {
-  readonly resource: AssetResource;
-  readonly workspaceRoot?: string;
-  readonly projectFaviconPath?: string;
-  /** Where a cloned project's checkout stands, while the clone tracker still knows it. */
-  readonly projectCheckout?: "pending" | "cloned";
-}) {
+export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (
+  input: AssetCreateUrlInput & {
+    readonly workspaceRoot?: string;
+    readonly projectFaviconPath?: string;
+    /** Where a cloned project's checkout stands, while the clone tracker still knows it. */
+    readonly projectCheckout?: "pending" | "cloned";
+  },
+) {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const workspacePaths = yield* WorkspacePaths.WorkspacePaths;
@@ -693,9 +707,9 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
         ),
       );
       const finalized = yield* finalizeWorkspaceFileAsset({
+        ...input,
         workspaceRoot,
         requestedPath: input.resource.path,
-        resource: input.resource,
         expiresAt,
       });
       claims = finalized.claims;
@@ -733,9 +747,9 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
         ),
       );
       const finalized = yield* finalizeWorkspaceFileAsset({
+        ...input,
         workspaceRoot,
         requestedPath: input.resource.path,
-        resource: input.resource,
         expiresAt,
       });
       claims = finalized.claims;
@@ -787,6 +801,13 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
         expiresAt,
       };
       fileName = input.resource.fileName ?? path.basename(attachmentPath);
+      if (input.imageSize !== undefined && !download && canResizeImage(attachmentPath)) {
+        fileRevision = (yield* readFileRevision(attachmentPath)) ?? undefined;
+        imageDimensions ??= yield* fileSystem.realPath(attachmentPath).pipe(
+          Effect.flatMap(readImageDimensionsFromHeader),
+          Effect.orElseSucceed(() => null),
+        );
+      }
       break;
     }
     case "project-favicon": {
@@ -985,6 +1006,22 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
       Math.ceil(expiresAt / HTML_ATTACHMENT_TOKEN_BUCKET_MS) * HTML_ATTACHMENT_TOKEN_BUCKET_MS;
     claims = { ...claims, expiresAt };
   }
+  let imageSize: AssetImageSize | undefined;
+  if (input.imageSize !== undefined) {
+    if (
+      fileRevision !== undefined &&
+      (imageDimensions === null ||
+        Math.max(imageDimensions.width, imageDimensions.height) > input.imageSize) &&
+      (claims.kind === "workspace-file-exact" ||
+        (claims.kind === "media-file-exact" &&
+          !claims.download &&
+          canResizeImage(claims.filePath)) ||
+        (claims.kind === "attachment" && !claims.download))
+    ) {
+      imageSize = input.imageSize;
+      claims = { ...claims, imageVariant: { size: imageSize, revision: fileRevision } };
+    }
+  }
   const encodedPayload = base64UrlEncode(encodeAssetClaims(claims));
   const signer = yield* AssetSigner.AssetSigner;
   const signature = yield* signer
@@ -998,8 +1035,36 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
     expiresAt,
     ...(sourcePath !== undefined ? { sourcePath } : {}),
     ...(imageDimensions !== null ? { imageDimensions } : {}),
+    ...(imageSize !== undefined ? { imageSize } : {}),
     ...(fileRevision !== undefined ? { fileRevision } : {}),
   };
+});
+
+const resolveImageVariant = Effect.fn("AssetAccess.resolveImageVariant")(function* (
+  asset: Extract<ResolvedAsset, { kind: "file" }>,
+  variant: typeof ImageVariant.Type | undefined,
+) {
+  if (!variant) return asset;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const file =
+    asset.file ??
+    (yield* fileSystem.realPath(asset.path).pipe(
+      Effect.flatMap((canonical) => openMediaFile(canonical)),
+      Effect.orElseSucceed(() => null),
+    ));
+  if (!file) return null;
+  if (mediaFileRevision(file.info) !== variant.revision) return { ...asset, file, noStore: true };
+
+  const bytes = yield* readImageDerivative(asset.path, file, variant.size).pipe(
+    Effect.orElseSucceed(() => null),
+  );
+  return bytes
+    ? ({
+        kind: "bytes",
+        bytes,
+        mimeType: bytes[0] === 0xff ? "image/jpeg" : "image/png",
+      } satisfies ResolvedAsset)
+    : { ...asset, file };
 });
 
 export const resolveAsset = Effect.fn("AssetAccess.resolveAsset")(function* (
@@ -1040,14 +1105,17 @@ export const resolveAsset = Effect.fn("AssetAccess.resolveAsset")(function* (
       Effect.orElseSucceed(() => Option.none()),
     );
     return Option.isSome(info) && info.value.type === "File"
-      ? ({
-          kind: "file",
-          path: attachmentPath,
-          ...(claims.download ? { download: true } : {}),
-          ...(claims.fileName !== undefined ? { fileName: claims.fileName } : {}),
-          ...(claims.mimeType !== undefined ? { mimeType: claims.mimeType } : {}),
-          ...(claims.renderIntent === "mcp-app" ? { renderIntent: "mcp-app" as const } : {}),
-        } satisfies ResolvedAsset)
+      ? yield* resolveImageVariant(
+          {
+            kind: "file",
+            path: attachmentPath,
+            ...(claims.download ? { download: true } : {}),
+            ...(claims.fileName !== undefined ? { fileName: claims.fileName } : {}),
+            ...(claims.mimeType !== undefined ? { mimeType: claims.mimeType } : {}),
+            ...(claims.renderIntent === "mcp-app" ? { renderIntent: "mcp-app" as const } : {}),
+          },
+          claims.imageVariant,
+        )
       : null;
   }
 
@@ -1142,13 +1210,16 @@ export const resolveAsset = Effect.fn("AssetAccess.resolveAsset")(function* (
       Effect.orElseSucceed(() => null),
     );
     return file
-      ? ({
-          kind: "file",
-          path: canonicalFile,
-          mimeType,
-          file,
-          ...(claims.download ? { download: true, fileName: path.basename(canonicalFile) } : {}),
-        } satisfies ResolvedAsset)
+      ? yield* resolveImageVariant(
+          {
+            kind: "file",
+            path: canonicalFile,
+            mimeType,
+            file,
+            ...(claims.download ? { download: true, fileName: path.basename(canonicalFile) } : {}),
+          },
+          claims.imageVariant,
+        )
       : null;
   }
   if (claims.kind === "workspace-file-exact") {
@@ -1159,7 +1230,7 @@ export const resolveAsset = Effect.fn("AssetAccess.resolveAsset")(function* (
     });
     // Checked again here: a link can be repointed after its URL was issued.
     return exactWorkspaceFile && isWorkspacePreviewEntryPath(exactWorkspaceFile)
-      ? ({ kind: "file", path: exactWorkspaceFile } satisfies ResolvedAsset)
+      ? yield* resolveImageVariant({ kind: "file", path: exactWorkspaceFile }, claims.imageVariant)
       : null;
   }
   if (!isPreviewDependencyPath(decodedPath, path)) return null;

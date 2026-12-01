@@ -1,3 +1,4 @@
+import { EnvironmentId } from "@t3tools/contracts";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { buildExpandedImagePreview, resolveMarkdownMediaPreview } from "./ExpandedImagePreview";
@@ -37,6 +38,26 @@ describe("resolveMarkdownMediaPreview", () => {
 });
 
 describe("buildExpandedImagePreview", () => {
+  it("opens a second URL only for an inline derivative", () => {
+    const variant = {
+      type: "image",
+      id: "derived",
+      name: "shot.png",
+      mimeType: "image/png",
+      sizeBytes: 5000,
+      previewUrl: "https://host/variant.png",
+    } as const;
+    const full = { ...variant, id: "original", previewUrl: "https://host/original.png" };
+    const preview = buildExpandedImagePreview([variant, full], variant.id, undefined, undefined, {
+      environmentId: EnvironmentId.make("host"),
+      isDerivative: (id) => id === variant.id,
+    });
+    expect(preview?.images.map((item) => [item.src, item.loadOriginal])).toEqual([
+      [variant.previewUrl, true],
+      [full.previewUrl, false],
+    ]);
+  });
+
   it("keeps MIME type for stored images without a filename extension", () => {
     const preview = buildExpandedImagePreview(
       [

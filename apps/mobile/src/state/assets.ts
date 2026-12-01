@@ -12,7 +12,7 @@ import {
 import { executeAtomQuery, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { msg, useMessages } from "gt-react-native";
 import { m } from "../i18n/messages";
-import type { AssetResource, EnvironmentId } from "@t3tools/contracts";
+import type { AssetImageSize, AssetResource, EnvironmentId } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -50,6 +50,7 @@ export function useAssetUrlState(
   environmentId: EnvironmentId | null,
   resource: AssetResource | null,
   revision?: string | null,
+  imageSize?: AssetImageSize,
 ): AssetUrlState {
   const fileAccessSession = useEnvironmentQuery(
     environmentId === null ? null : environmentSession.sessionStateAtom(environmentId),
@@ -72,8 +73,15 @@ export function useAssetUrlState(
     blocked !== null || environmentId === null || resource === null
       ? EMPTY_ASSET_URL_ATOM
       : revision === undefined
-        ? assetEnvironment.createUrl({ environmentId, input: { resource } })
-        : revisionedAssetUrl({ environmentId, input: { resource }, revision }),
+        ? assetEnvironment.createUrl({
+            environmentId,
+            input: { resource, ...(imageSize === undefined ? {} : { imageSize }) },
+          })
+        : revisionedAssetUrl({
+            environmentId,
+            input: { resource, ...(imageSize === undefined ? {} : { imageSize }) },
+            revision,
+          }),
   );
   const shared =
     blocked ??
@@ -99,6 +107,7 @@ export function useAssetUrl(
 export function useRefreshAssetUrl(
   environmentId: EnvironmentId | null,
   resource: AssetResource | null,
+  imageSize?: AssetImageSize,
 ): () => Promise<string | null> {
   const connection = usePreparedConnection(environmentId);
   const httpBaseUrl = connection._tag === "Some" ? connection.value.httpBaseUrl : null;
@@ -109,7 +118,10 @@ export function useRefreshAssetUrl(
   return async () => {
     if (environmentId === null || resource === null || httpBaseUrl === null) return null;
     const state = assetUrlStateFromResult(
-      await createUrl({ environmentId, input: { resource } }),
+      await createUrl({
+        environmentId,
+        input: { resource, ...(imageSize === undefined ? {} : { imageSize }) },
+      }),
       httpBaseUrl,
     );
     return state._tag === "Success" ? state.url : null;

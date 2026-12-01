@@ -922,6 +922,7 @@ it.effect("separates host file URLs from readable attachment URLs", () =>
     );
     yield* client[WS_METHODS.assetsCreateUrl]({
       resource: { _tag: "attachment", attachmentId: "image" },
+      imageSize: 400,
     });
     yield* client[WS_METHODS.assetsCreateUrl]({
       resource: { _tag: "native-app-icon", app: { _tag: "app-id", appId: "com.apple.calculator" } },
@@ -933,7 +934,7 @@ it.effect("separates host file URLs from readable attachment URLs", () =>
       { _tag: "native-app-icon", app: { _tag: "app-path", path: "/private/Secret.app" } },
     ] as const) {
       expect(
-        yield* client[WS_METHODS.assetsCreateUrl]({ resource }).pipe(Effect.flip),
+        yield* client[WS_METHODS.assetsCreateUrl]({ resource, imageSize: 400 }).pipe(Effect.flip),
       ).toMatchObject({
         requiredScope: AuthOrchestrationReadScope,
         requiredPermission: AuthFilesystemReadScope,

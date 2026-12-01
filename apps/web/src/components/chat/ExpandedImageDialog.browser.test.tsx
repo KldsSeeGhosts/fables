@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { SnapShotSource } from "@t3tools/contracts";
+import { EnvironmentId, type SnapShotSource } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
 
@@ -20,6 +20,35 @@ const snapShotSource: SnapShotSource = {
 const D2_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1174 920"><rect width="1174" height="920"/></svg>';
 
+vi.mock(import("../../assets/assetUrls"), async (original) => {
+  const assets = await original();
+  return {
+    ...assets,
+    useAssetUrlState: (
+      environmentId: Parameters<typeof assets.useAssetUrlState>[0],
+      resource: Parameters<typeof assets.useAssetUrlState>[1],
+      revision?: string | null,
+      size?: Parameters<typeof assets.useAssetUrlState>[3],
+    ): ReturnType<typeof assets.useAssetUrlState> => {
+      if (resource?._tag === "attachment") {
+        switch (resource.attachmentId) {
+          case "viewer-original":
+            return {
+              _tag: "Success",
+              url: size === undefined ? `data:image/svg+xml,${encodeURIComponent(D2_SVG)}` : PIXEL,
+              expiresAt: 1,
+            };
+          case "viewer-original-loading":
+            return { _tag: "Loading" };
+          case "viewer-original-unavailable":
+            return { _tag: "Failure" };
+        }
+      }
+      return assets.useAssetUrlState(environmentId, resource, revision, size);
+    },
+  };
+});
+
 function ImagePreviewOpener() {
   const [open, setOpen] = useState(false);
   return (
@@ -38,6 +67,41 @@ function ImagePreviewOpener() {
 }
 
 describe("ExpandedImageDialog", () => {
+  it.each([
+    ["viewer-original", `data:image/svg+xml,${encodeURIComponent(D2_SVG)}`],
+    ["viewer-original-loading", PIXEL],
+    ["viewer-original-unavailable", PIXEL],
+  ])("keeps a visible image while resolving %s", async (attachmentId, expectedSrc) => {
+    await using _screen = await render(
+      <ExpandedImageDialog
+        preview={{
+          images: [
+            {
+              name: "Image",
+              src: PIXEL,
+              loadOriginal: true,
+              actionsSource: {
+                kind: "image",
+                name: "Image",
+                src: PIXEL,
+                asset: {
+                  environmentId: EnvironmentId.make("host"),
+                  resource: { _tag: "attachment", attachmentId },
+                },
+              },
+            },
+          ],
+          index: 0,
+        }}
+        onClose={vi.fn()}
+      />,
+      // The dialog reads no route.
+      { router: false },
+    );
+    await expect
+      .element(page.getByRole("img", { name: "Image" }))
+      .toHaveAttribute("src", expectedSrc);
+  });
   it.each([
     { opener: "mouse", focusVisible: false },
     { opener: "keyboard", focusVisible: true },

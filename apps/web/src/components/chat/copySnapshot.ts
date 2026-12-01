@@ -8,12 +8,16 @@ import { m } from "../../i18n/messages";
 
 import { readMediaPng } from "../media/mediaContent";
 
-export async function copySnapshot(src: string, text: string, fragment: string): Promise<void> {
+export async function copySnapshot(
+  src: string | Promise<string>,
+  text: string,
+  fragment: string,
+): Promise<void> {
   if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") {
     throw new Error(m(msg("Snapshot copying requires a secure browser connection.")));
   }
   const formats = {
-    "image/png": readMediaPng(src),
+    "image/png": Promise.resolve(src).then(readMediaPng),
     "text/plain": new Blob([text], { type: "text/plain" }),
     "text/html": new Blob([encodeComposerContextClipboardHtml(text, fragment)], {
       type: "text/html",

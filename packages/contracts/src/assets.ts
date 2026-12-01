@@ -79,8 +79,13 @@ export const AssetResource = Schema.Union([
 ]);
 export type AssetResource = typeof AssetResource.Type;
 
+export const ASSET_IMAGE_SIZES = [400, 800, 1200] as const;
+export const AssetImageSize = Schema.Literals(ASSET_IMAGE_SIZES);
+export type AssetImageSize = typeof AssetImageSize.Type;
+
 export const AssetCreateUrlInput = Schema.Struct({
   resource: AssetResource,
+  imageSize: Schema.optionalKey(AssetImageSize),
 });
 export type AssetCreateUrlInput = typeof AssetCreateUrlInput.Type;
 
@@ -100,6 +105,7 @@ export const AssetCreateUrlResult = Schema.Struct({
     TrimmedNonEmptyString.check(Schema.isMaxLength(ASSET_PATH_MAX_LENGTH)),
   ),
   imageDimensions: Schema.optional(AssetImageDimensions),
+  imageSize: Schema.optionalKey(AssetImageSize),
   /** Changes only when the file's contents or identity change, unlike `relativeUrl`, which is re-signed on every mint. */
   fileRevision: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(256))),
 });

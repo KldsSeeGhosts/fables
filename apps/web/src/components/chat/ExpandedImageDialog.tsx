@@ -208,6 +208,15 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
     imageCount > 0 ? (((preview.index + imageOffset) % imageCount) + imageCount) % imageCount : 0;
   const previewItem = preview.images[index];
   const editedImage = editedImages[index];
+  const original = previewItem?.loadOriginal ? previewItem.actionsSource?.asset : undefined;
+  const originalUrl = useAssetUrlState(original?.environmentId ?? null, original?.resource ?? null);
+  const originalSrc =
+    original !== undefined && originalUrl._tag === "Success"
+      ? originalUrl.url + (previewItem?.srcFragment ?? "")
+      : null;
+  const [readyOriginalSrc, setReadyOriginalSrc] = useState<string | null>(null);
+  const showOriginal =
+    originalSrc !== null && readyOriginalSrc === originalSrc && failedImageSrc !== originalSrc;
   const item =
     previewItem && editedImage
       ? {
@@ -226,7 +235,9 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
               }
             : {}),
         }
-      : previewItem;
+      : previewItem && showOriginal
+        ? { ...previewItem, src: originalSrc }
+        : previewItem;
   const source: MediaActionSource = item?.actionsSource ?? {
     kind: item?.type === "video" ? "video" : "image",
     name: item?.name ?? gt("Media"),
@@ -571,6 +582,18 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
           </div>
           <MediaActions source={actionsSource} showTooltip={false}>
             <div className="max-w-[var(--media-width)]">
+              {originalSrc !== null &&
+              readyOriginalSrc !== originalSrc &&
+              failedImageSrc !== originalSrc ? (
+                <img
+                  key={originalSrc}
+                  src={originalSrc}
+                  alt=""
+                  hidden
+                  onLoad={() => setReadyOriginalSrc(originalSrc)}
+                  onError={() => setFailedImageSrc(originalSrc)}
+                />
+              ) : null}
               {item.type === "video" ? (
                 <ExpandedVideo key={index} item={item} />
               ) : showingAccessibilityDetails ? (

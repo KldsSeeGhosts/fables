@@ -27,6 +27,7 @@ vi.mock("react-native", () => {
       return <View style={props.style}>{props.children}</View>;
     },
     StyleSheet: { absoluteFill: {} },
+    useWindowDimensions: () => ({ width: 390, scale: 2 }),
     View,
   };
 });
@@ -80,7 +81,6 @@ vi.mock("expo-image", () => ({
 }));
 vi.mock("expo/fetch", () => ({ fetch: vi.fn() }));
 vi.mock("react-native-svg", () => ({ parse: vi.fn(), SvgAst: () => null }));
-vi.mock("@t3tools/client-runtime/state/assets", () => ({ MISSING_FILE_ACCESS_MESSAGE: "" }));
 vi.mock("../../components/ui/AppActivityIndicator", () => ({ AppActivityIndicator: () => null }));
 vi.mock("../../components/ui/AppText", () => ({
   AppText: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
@@ -139,6 +139,7 @@ it("keeps the tapped workspace image fragment on its gallery page", async () => 
         </FilePreviewGallery>,
       ),
     );
+    expect(useAssetUrlState).toHaveBeenCalledWith(environmentId, resource, undefined, 800);
     await act(async () => harness.pressable.onPress?.({ nativeEvent: {} }));
     expect(openPreview).toHaveBeenCalledWith(
       expect.objectContaining({

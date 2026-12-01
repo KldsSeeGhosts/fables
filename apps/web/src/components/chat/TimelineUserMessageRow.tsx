@@ -1,3 +1,4 @@
+import { inlineAssetImageSize } from "@t3tools/client-runtime/state/assets";
 import { copySnapshot as copySnapshotToClipboard } from "./copySnapshot";
 import { InlineAudioPreview } from "../files/InlineAudioPreview";
 import { filePreviewKind } from "@t3tools/shared/filePreview";
@@ -69,7 +70,12 @@ import {
 import { Button, InlineButton } from "../ui/button";
 import { FreshSessionRow, HandoffNote, ModelSwitchNote } from "./V2LifecycleRow";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
-import { useAssetUrlRefresh, useAssetUrls, useAssetUrlState } from "../../assets/assetUrls";
+import {
+  useAssetUrlRefresh,
+  useAssetUrlRefresher,
+  useAssetUrlStates,
+  useAssetUrlState,
+} from "../../assets/assetUrls";
 import { AttachmentImage } from "../media/AttachmentImage";
 import { MediaVideoPlayer } from "../media/MediaVideoPlayer";
 import {
@@ -601,17 +607,27 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
     (row.message.senderThreadId === undefined
       ? null
       : scopeThreadRef(ctx.activeThreadEnvironmentId, row.message.senderThreadId));
-  const resources = selectMessageImageResources(row.message.attachments);
-  const previewUrls = useAssetUrls(ctx.activeThreadEnvironmentId, resources);
+  const resources = selectMessageImageResources(row.message.attachments).map((resource) => ({
+    ...resource,
+    disposition: "inline" as const,
+  }));
+  const imageSize = inlineAssetImageSize(Math.min(window.innerWidth, 320), window.devicePixelRatio);
+  const previewAssets = useAssetUrlStates(ctx.activeThreadEnvironmentId, resources, imageSize);
+  const refreshOriginal = useAssetUrlRefresher(ctx.activeThreadEnvironmentId);
   const [projectPreviews] = useState(createMessageAttachmentPreviewProjector);
-  const previewUrlsById = new Map(
+  const previewsById = new Map(
     resources.flatMap((resource, index) => {
-      const url = previewUrls[index];
-      return url ? [[resource.attachmentId, url] as const] : [];
+      const result = previewAssets[index];
+      return result?._tag === "Success" ? [[resource.attachmentId, result] as const] : [];
     }),
   );
-  const messageWithPreviews = projectPreviews(row.message, (attachment) =>
-    previewUrlsById.get(attachment.id),
+  const originalAssets = {
+    environmentId: ctx.activeThreadEnvironmentId,
+    isDerivative: (id: string) => previewsById.get(id)?.imageSize !== undefined,
+  };
+  const messageWithPreviews = projectPreviews(
+    row.message,
+    (attachment) => previewsById.get(attachment.id)?.url,
   );
   const userImages = (messageWithPreviews.attachments ?? []).filter(isImageAttachment);
   const userFiles = (row.message.attachments ?? []).filter(isFileAttachment);
@@ -777,11 +793,14 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
       records: [{ ...record, ...(image.source ? { source: image.source } : {}) }],
     });
     if (!fragment) throw new Error(gt("The snapshot is too large to copy."));
-    await copySnapshotToClipboard(
-      image.previewUrl,
-      formatComposerContextReference(record),
-      fragment,
-    );
+    const resource = resources.find((resource) => resource.attachmentId === id);
+    const src = resource
+      ? refreshOriginal(resource).then((url) => {
+          if (url === null) throw new Error(gt("Snapshot is no longer available."));
+          return url;
+        })
+      : image.previewUrl;
+    await copySnapshotToClipboard(src, formatComposerContextReference(record), fragment);
   };
   const onBodyCopyCapture = (event: React.ClipboardEvent<HTMLDivElement>) => {
     if (resolvedContext.records.length === 0 || !event.clipboardData) return;
@@ -847,7 +866,13 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
           annotationImage={annotationImage}
           attachment={attachment}
           onExpandImage={(image) => {
-            const preview = buildExpandedImagePreview(userImages, image.id, copySnapshot);
+            const preview = buildExpandedImagePreview(
+              userImages,
+              image.id,
+              copySnapshot,
+              undefined,
+              originalAssets,
+            );
             if (preview) onImageExpand(preview);
           }}
           onOpenFile={onFileOpen}
@@ -923,7 +948,13 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
                 className="block h-full w-full cursor-zoom-in"
                 aria-label={gt("Preview {label}", { label: image.name })}
                 onClick={() => {
-                  const preview = buildExpandedImagePreview(regularImages, image.id, copySnapshot);
+                  const preview = buildExpandedImagePreview(
+                    regularImages,
+                    image.id,
+                    copySnapshot,
+                    undefined,
+                    originalAssets,
+                  );
                   if (!preview) return;
                   ctx.onImageExpand(preview);
                 }}
