@@ -54,7 +54,7 @@ import "~/components/ChatView";
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { selectThreadDiffPanelSelection, useDiffPanelStore } from "~/diffPanelStore";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
-import { setTheme } from "~/hooks/useTheme";
+import { setAppearanceMode, setTheme } from "~/hooks/useTheme";
 import stylesheet from "~/index.css?inline";
 import { environmentContextRecord } from "~/lib/composerContextRecords";
 import { startWorkspaceFocus } from "~/lib/workspaceFocus";
@@ -1728,6 +1728,100 @@ it("follows a live Duet rollover in a tab and opens a past conversation explicit
   );
 });
 
+function assertComposerFooterBounds(composer: HTMLElement) {
+  const row = composer
+    .closest('[data-slot="composer-host"]')!
+    .querySelector<HTMLElement>('[data-slot="composer-tray-row"]')!;
+  const controls = [...row.querySelectorAll<HTMLElement>("button, [data-composer-context-control]")]
+    .filter((control) => control.checkVisibility({ checkVisibilityCSS: true }))
+    .map((control) => control.getBoundingClientRect());
+  const bounds = composer.getBoundingClientRect();
+  expect(controls.length).toBeGreaterThanOrEqual(2);
+  expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth + 1);
+  const center = (rect: DOMRect) => (rect.top + rect.bottom) / 2;
+  for (const control of controls) {
+    expect(control.left).toBeGreaterThanOrEqual(bounds.left);
+    expect(control.right).toBeLessThanOrEqual(bounds.right);
+    expect(Math.abs(center(control) - center(controls[0]!))).toBeLessThanOrEqual(1);
+  }
+}
+
+it("keeps the Duet composer footer in bounds and usable at narrow widths", async () => {
+  await using _viewport = await appViewport(800, 900);
+  useLayoutStore.getState().reset();
+  using _layout = { [Symbol.dispose]: () => useLayoutStore.getState().reset() };
+  const branch = "feature/keep-all-composer-footer-controls-visible-at-narrow-window-widths";
+  const thread = { ...threadWithHistory("captain:footer-width:0", 1), branch };
+  const captain = {
+    id: CaptainId.make("footer-width"),
+    primaryThreadId: thread.id,
+    earlierThreadIds: [],
+    name: "Footer test",
+    role: "Coordinator",
+    instructions: "",
+    avatar: { preset: "compass", color: "violet" },
+    scopedProjectIds: [],
+    reportPolicy: "context",
+    coordinatorOnly: false,
+    kind: "duet",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    archivedAt: null,
+  } satisfies Captain;
+  using _environment = installFakeEnvironment([thread], { supportsCaptains: true });
+  using _captains = answerRpc(WS_METHODS.captainsSubscribe, () =>
+    Stream.concat(
+      Stream.succeed({ captains: [captain], documents: [], memories: [] }),
+      Stream.never,
+    ),
+  );
+  appAtomRegistry.reset();
+  using _registry = { [Symbol.dispose]: () => appAtomRegistry.reset() };
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  setTheme("ksg-salon");
+  onTestFinished(() => {
+    setAppearanceMode("system");
+    setTheme("system");
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+  );
+  await router.load();
+  await using screen = await render(<AppRoot router={router} />, {
+    container: appContainer(),
+    router: false,
+  });
+  const editor = screen.getByTestId("composer-editor");
+  await expect.element(editor).toBeVisible();
+  const composer = screen.container.querySelector<HTMLElement>(
+    "[data-chat-composer-main-surface]",
+  )!;
+  const toolbar = page.elementLocator(
+    screen.container.querySelector('[data-slot="composer-tray-row"]')!,
+  );
+  const workspace = toolbar.getByRole("button", { name: `Branch and workspace: ${branch}` });
+  const picker = toolbar.getByRole("button", { name: "GPT-5.4", exact: true });
+  const access = toolbar.getByRole("button", { name: "Permissions: Full access" });
+  await vi.waitFor(() => assertComposerFooterBounds(composer));
+  const branchLabel = workspace.element().querySelector<HTMLElement>("[data-composer-label]")!;
+  expect(branchLabel.clientWidth).toBeLessThan(200);
+  await act(() => (picker.element() as HTMLElement).focus());
+  await userEvent.tab();
+  await expect.element(access).toHaveFocus();
+  await userEvent.keyboard("{ArrowDown}");
+  await expect.element(page.getByRole("menuitemradio", { name: "Full access" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(editor).toHaveFocus();
+  await page.viewport(1050, 900);
+  setAppearanceMode("dark");
+  await screen.getByRole("button", { name: "Toggle right panel" }).click();
+  await expect.element(screen.getByRole("region", { name: "Duet profile" })).toBeVisible();
+  await vi.waitFor(() => assertComposerFooterBounds(composer));
+});
+
 it("fits live HTML to Duet and Chorus panes without widening their messages", async () => {
   await using _viewport = await appViewport(2000, 900);
   useLayoutStore.getState().reset();
@@ -1925,6 +2019,20 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
   root.dataset.htmlPreviewWidth = "full";
   await vi.waitFor(() => regularLayout.assertRenderWidth(regularLayout.availableWidth()));
   regularLayout.assertWidth(45 * rem, 50 * rem);
+
+  for (const [thread, duetLayout] of [
+    [duet, true],
+    [chorus, true],
+    [solo, false],
+    [regular, false],
+  ] as const) {
+    const { canvas } = await openConversation(thread.id, duetLayout);
+    const composer = canvas.querySelector<HTMLElement>("[data-chat-composer-main-surface]")!;
+    for (const width of [800, 700, 1600]) {
+      await page.viewport(width, 900);
+      await vi.waitFor(() => assertComposerFooterBounds(composer));
+    }
+  }
 });
 
 it("opens, swaps and closes Duet Solos beside the chat, or opens one in a full tab", async () => {
@@ -2441,10 +2549,10 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
     expect(bounds.left).toBeGreaterThanOrEqual(strip.left);
     expect(bounds.right).toBeLessThanOrEqual(strip.right);
   }
-  await expect.element(effort.getByText("High", { exact: true })).toBeVisible();
-  await expect.element(access.getByText("Full access", { exact: true })).toBeVisible();
   await page.viewport(1600, 900);
   await expect.element(resize).toHaveAttribute("aria-valuenow", "356");
+  await expect.element(effort.getByText("High", { exact: true })).toBeVisible();
+  await expect.element(access.getByText("Full access", { exact: true })).toBeVisible();
   await effort.click();
   await page.getByRole("menuitemradio", { name: /Low/ }).click();
   await expect.element(effort).toHaveAttribute("aria-label", "Reasoning: Low");

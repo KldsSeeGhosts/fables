@@ -80,6 +80,12 @@ function restingComposerControlsWidth(
   );
 }
 
+export function resolveRestingComposerControlsNaturalWidth(
+  input: RestingComposerControlsMeasurement,
+): number {
+  return restingComposerControlsWidth(input, 0);
+}
+
 export function resolveRestingComposerControlsMinimumWidth(
   input: RestingComposerControlsMeasurement,
 ): number {

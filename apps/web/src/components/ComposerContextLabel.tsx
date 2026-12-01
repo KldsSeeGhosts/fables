@@ -10,7 +10,7 @@ export function ComposerContextLabel({
 }: {
   children: ReactNode;
   displayMode?: "toolbar" | "panel";
-  /** "truncate" keeps a short label until the row compacts its branch too. */
+  /** "truncate" uses the space the composer row budgets for the branch label. */
   compact?: "hide" | "truncate";
 }) {
   const compactable = compact === "hide";
@@ -22,8 +22,8 @@ export function ComposerContextLabel({
         displayMode === "panel"
           ? "flex-1 overflow-x-clip overflow-y-visible text-left"
           : compactable
-            ? "max-w-[240px] transition-[margin-inline-start] duration-180 ease-drawer group-data-[compact]/composer-context:-ms-1.5 group-data-[compact]/composer-context:max-w-0 motion-reduce:transition-none"
-            : "group-data-[compact=branch]/composer-context:max-w-24",
+            ? "max-w-[240px] group-data-[compact]/composer-context:-ms-1.5 group-data-[compact]/composer-context:max-w-0"
+            : "max-w-(--composer-branch-label-width)",
       )}
     >
       <span
