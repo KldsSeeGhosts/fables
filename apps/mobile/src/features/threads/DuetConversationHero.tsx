@@ -6,16 +6,19 @@ import Animated from "react-native-reanimated";
 import { useGT } from "gt-react-native";
 import { AppText } from "../../components/ui/AppText";
 import { useReduceMotionEnabled } from "../../lib/appState";
+import { GlassSurface } from "../../components/ui/GlassSurface";
 
 import { DuetProfilePortrait } from "../captains/DuetCreature";
 import type { useDuetProfileStatus } from "../captains/DuetProfileChrome";
 
-const CREATURE_SIZE = 44;
+// The circle matches the 44pt round header buttons; it backs the creature over any message.
+const CIRCLE_SIZE = 44;
+const CREATURE_SIZE = 32;
 const TOP_GAP = 2;
 
 export function useDuetConversationHeroHeight() {
   const { fontScale } = useWindowDimensions();
-  return TOP_GAP + CREATURE_SIZE + Math.ceil(42 * fontScale);
+  return TOP_GAP + CIRCLE_SIZE + Math.ceil(42 * fontScale);
 }
 
 /** True once the thread's transcript has scrolled away from its top; keyed by scoped thread key. */
@@ -55,7 +58,16 @@ export function DuetConversationHero({
         onPress={onPress}
         className="max-w-[80%] items-center px-3"
       >
-        <View className="items-center">
+        <GlassSurface
+          className="items-center justify-center"
+          style={{
+            width: CIRCLE_SIZE,
+            height: CIRCLE_SIZE,
+            borderRadius: CIRCLE_SIZE / 2,
+            shadowRadius: 10,
+            shadowOffset: { width: 0, height: 4 },
+          }}
+        >
           <DuetProfilePortrait
             key={captain.id}
             captain={captain}
@@ -63,7 +75,7 @@ export function DuetConversationHero({
             size={CREATURE_SIZE}
             animateOnEnter={captain.archivedAt === null}
           />
-        </View>
+        </GlassSurface>
         <Animated.View
           className="mt-0.5 max-w-full items-center px-2"
           style={{
