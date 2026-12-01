@@ -91,6 +91,7 @@ vi.mock("./captainSheetSupport", () => ({ useOpenThreadFromSheet: () => state.op
 vi.mock("../threads/useOpenLinkedThread", () => ({
   useOpenLinkedThreadRead: () => state.openLinkedRead,
 }));
+vi.mock("../threads/useOpenDuetSolo", () => ({ useOpenDuetSolo: () => () => false }));
 
 import { CaptainScratchLineageSection } from "./CaptainScratchLineageSection";
 import { useCaptainScratchLineage } from "./useCaptainScratchLineage";

@@ -8,6 +8,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import type { DuetNeedsYouEntry } from "./duetNavigation";
 import { useOpenLinkedThreadRead } from "../threads/useOpenLinkedThread";
+import { useOpenDuetSolo } from "../threads/useOpenDuetSolo";
 import { useOpenThreadFromSheet } from "./captainSheetSupport";
 import { useAssignmentThreadTargets } from "./useAssignmentThreadTargets";
 import { useDuetTokens } from "./useDuetTokens";
@@ -53,11 +54,13 @@ export function useOpenDuetNeedsYouEntry(
   entry: DuetNeedsYouEntry | undefined,
   viaEnvironmentId: DuetNeedsYouEntry["environmentId"],
   full: boolean,
+  fromConversation = false,
 ) {
   const navigation = useNavigation();
   const selectDetail = useSelectWorkspaceDetail();
   const openFromSheet = useOpenThreadFromSheet();
   const openLinkedRead = useOpenLinkedThreadRead();
+  const openDuetSolo = useOpenDuetSolo();
   const remote =
     entry !== undefined &&
     entry.kind !== "review" &&
@@ -81,6 +84,16 @@ export function useOpenDuetNeedsYouEntry(
       (destination === null && remote !== null
         ? { viaEnvironmentId: entry.environmentId, label: remote.environmentId }
         : undefined);
+    if (
+      fromConversation &&
+      openDuetSolo(
+        linked === undefined ? entry.threadRef : { ...entry.threadRef, linked },
+        entry.title,
+        entry.requestId,
+      )
+    ) {
+      return;
+    }
     if (linked !== undefined) {
       openLinkedRead(entry.threadRef, linked, entry.title, { replace: full });
       return;

@@ -61,6 +61,7 @@ import {
 } from "./captainSheetSupport";
 import { useCaptainAssignments, useCaptainsDirectory } from "./useCaptainsDirectory";
 import { useOpenLinkedThreadRead } from "../threads/useOpenLinkedThread";
+import { useOpenDuetSolo } from "../threads/useOpenDuetSolo";
 import { useAssignmentThreadTargets } from "./useAssignmentThreadTargets";
 import { useCaptainScratchLineage } from "./useCaptainScratchLineage";
 import { useDuetShell } from "./useDuetShell";
@@ -364,8 +365,11 @@ function CaptainTasksList({ route }: StaticScreenProps<CaptainTasksParams>) {
     ? (listed.flatMap(({ captains }) => captains)[0]?.name ?? fallbackTitle)
     : fallbackTitle;
   const openThread = useOpenThreadFromSheet();
+  const openDuetSolo = useOpenDuetSolo();
   const openTask = (row: CaptainTaskRow) => {
-    if (row.target !== null) openThread(row.target.environmentId, row.target.threadId);
+    if (row.target !== null && !openDuetSolo(row.target, row.title)) {
+      openThread(row.target.environmentId, row.target.threadId);
+    }
   };
   const scratchRows = useCaptainScratchLineage(scratchEnvironmentId, scratchThreadId);
   const emptyState = captainTasksEmptyState({
@@ -474,6 +478,7 @@ type TaskGroupProps = {
 function CaptainTaskGroup(props: TaskGroupProps) {
   const { captain, rows, environmentId } = props.group;
   const openLinkedRead = useOpenLinkedThreadRead();
+  const openDuetSolo = useOpenDuetSolo();
   const assignmentTarget = useAssignmentThreadTargets(
     environmentId,
     rows.map((row) => row.target),
@@ -485,6 +490,7 @@ function CaptainTaskGroup(props: TaskGroupProps) {
       props.onOpen(row);
       return;
     }
+    if (openDuetSolo(target, row.title)) return;
     openLinkedRead(target, target.linked, row.title, {
       replace: true,
       source: { environmentId: String(environmentId), threadId: String(captain.primaryThreadId) },

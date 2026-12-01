@@ -33,6 +33,7 @@ import { WorkLogBlock } from "./work-log-layout";
 
 import { useOpenThreadInspector } from "./thread-inspector-navigation";
 import { useOpenLinkedThreadRead } from "./useOpenLinkedThread";
+import { useOpenDuetSolo } from "./useOpenDuetSolo";
 
 type SubagentItem = Extract<OrchestrationV2TurnItem, { type: "subagent" }>;
 type AgentTiming = Pick<OrchestrationV2Subagent, "status" | "startedAt" | "completedAt">;
@@ -116,6 +117,7 @@ export function ThreadSubagentGroup(props: {
   const navigation = useNavigation();
   const openInspector = useOpenThreadInspector();
   const openLinkedRead = useOpenLinkedThreadRead();
+  const openDuetSolo = useOpenDuetSolo();
   const members = props.activities.flatMap(({ projectedItem }) =>
     projectedItem.item.type === "subagent" ? [projectedItem.item] : [],
   );
@@ -163,6 +165,7 @@ export function ThreadSubagentGroup(props: {
         target === null
           ? undefined
           : () => {
+              if (props.duetLayout && openDuetSolo(target, agent.title)) return;
               if (target.linked !== undefined) {
                 openLinkedRead(target, target.linked, agent.title, {
                   source: { environmentId: props.environmentId, threadId: agent.threadId },

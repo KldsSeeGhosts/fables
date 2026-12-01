@@ -31,9 +31,11 @@ import { ThreadWorkflowGroup } from "./ThreadWorkflowGroup";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { subagentThreadTarget, type SubagentThreadTarget } from "./threadAgentsPresentation";
 import { useLinkedThreadReach } from "../../state/linkedThread";
+import { useCaptainOfThread } from "../captains/useCaptainsDirectory";
 
 import { useOpenThreadInspector } from "./thread-inspector-navigation";
 import { useOpenLinkedThreadRead } from "./useOpenLinkedThread";
+import { useOpenDuetSolo } from "./useOpenDuetSolo";
 
 type AgentsTarget = { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
 
@@ -52,8 +54,10 @@ export function useThreadTurnSubagents(target: AgentsTarget | null): ThreadTurnS
 export function ThreadAgentsSheet({ route }: StaticScreenProps<AgentsTarget>) {
   const target = route.params;
   const navigation = useNavigation();
+  const duet = useCaptainOfThread(target.environmentId, target.threadId);
   const openInspector = useOpenThreadInspector();
   const openLinkedRead = useOpenLinkedThreadRead();
+  const openDuetSolo = useOpenDuetSolo();
   const insets = useSafeAreaInsets();
   const gt = useGT();
   const messages = useMessages();
@@ -73,6 +77,7 @@ export function ThreadAgentsSheet({ route }: StaticScreenProps<AgentsTarget>) {
 
   const openChildThread = (child: SubagentThreadTarget, title: string | null = null) => {
     void Haptics.selectionAsync();
+    if (duet !== null && openDuetSolo(child, title)) return;
     if (child.linked !== undefined) {
       openLinkedRead(child, child.linked, title, { source: target, replace: true });
       return;
@@ -137,7 +142,28 @@ export function ThreadAgentsSheet({ route }: StaticScreenProps<AgentsTarget>) {
 
   return (
     <View collapsable={false} className="flex-1 bg-sheet">
-      <SheetHeader title={gt("Agents")} onClose={() => navigation.goBack()} />
+      <SheetHeader
+        title={gt("Agents")}
+        onClose={() => navigation.goBack()}
+        actions={
+          duet === null
+            ? undefined
+            : [
+                {
+                  icon: "person.crop.circle",
+                  accessibilityLabel: gt("{name} profile", { name: duet.name }),
+                  onPress: () =>
+                    navigation.dispatch(
+                      StackActions.replace("CaptainBrief", {
+                        environmentId: target.environmentId,
+                        captainId: duet.id,
+                        conversationThreadId: target.threadId,
+                      }),
+                    ),
+                },
+              ]
+        }
+      />
       <ScreenContent>{content}</ScreenContent>
     </View>
   );

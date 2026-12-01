@@ -122,6 +122,7 @@ function SoloRequest({
     },
     parent.environmentId,
     false,
+    true,
   );
   const hasPermission = useAtomValue(
     threadEnvironment.respondToRequestPermissionAtom(thread.environmentId),

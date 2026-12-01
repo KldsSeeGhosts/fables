@@ -30,6 +30,7 @@ import { useCaptainOfThread } from "../captains/useCaptainsDirectory";
 import { useDuetConversationHeroHeight } from "./DuetConversationHero";
 import { threadHandoffClosesComposer } from "@t3tools/client-runtime/state/peerLinks";
 import { ThreadHandoffCard } from "./ThreadHandoffCard";
+import { ThreadCanvasFade } from "./ThreadCanvasFade";
 import { useFocusEffect, useIsFocused, useNavigation } from "@react-navigation/native";
 import { useAppActive } from "../../lib/appState";
 import {
@@ -1183,6 +1184,11 @@ function ThreadDetailBody(
       ? deviceType !== "duo-unfolded" || (composerOwnsKeyboard && !sidebarSearchActive)
       : !keyboardStateSuspect;
   const estimatedOverlayHeight = composerOverlapHeight;
+  const estimatedContentBottomInset = questionInFlow
+    ? 0
+    : estimatedOverlayHeight +
+      controlInsets.bottom +
+      (showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : FEED_END_GAP);
   const contentInsetEndAdjustment = useSharedValue(estimatedOverlayHeight);
   const onComposerLayout = useCallback(
     (event: LayoutChangeEvent) => {
@@ -1304,12 +1310,13 @@ function ThreadDetailBody(
   const userInputCoverageApplies =
     Platform.OS === "ios" && !duetQuestion && activeUserInputRequestId !== null;
   const questionStatusSpace = useAnimatedStyle(() => ({ height: floatingControlCoverage.value }));
-  const combinedContentInsetEndAdjustment = useSharedValue(estimatedOverlayHeight);
+  const combinedContentInsetEndAdjustment = useSharedValue(estimatedContentBottomInset);
   useAnimatedReaction(
     () =>
       questionInFlow
         ? 0
         : contentInsetEndAdjustment.value +
+          controlInsets.bottom +
           // The feed's last row keeps a gap above the composer; the status row grows from it.
           Math.max(FEED_END_GAP, floatingControlCoverage.value) +
           (userInputCoverageApplies
@@ -1318,7 +1325,7 @@ function ThreadDetailBody(
     (value) => {
       combinedContentInsetEndAdjustment.set(value);
     },
-    [questionInFlow, userInputCoverageApplies],
+    [questionInFlow, controlInsets.bottom, userInputCoverageApplies],
   );
   const composerPopoverLift = useDerivedValue(() =>
     withTiming(
@@ -1720,12 +1727,7 @@ function ThreadDetailBody(
                   }
                   sendingWithKeyboard={sendingWithKeyboard}
                   fitShortFeedToViewport={questionInFlow && !isKeyboardVisible}
-                  contentBottomInset={
-                    questionInFlow
-                      ? 0
-                      : estimatedOverlayHeight +
-                        (showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : FEED_END_GAP)
-                  }
+                  contentBottomInset={estimatedContentBottomInset}
                   topOverlayInset={topOverlayInset}
                   contentMaxWidth={contentMaxWidth}
                   historyControls={props.historyControls}
@@ -1750,13 +1752,10 @@ function ThreadDetailBody(
       )}
 
       {props.scrollUnderHeader && heroCaptain !== null ? (
-        // UIKit removes its material when the bar minimizes. Keep the area above the orb's fade covered.
         <View
           pointerEvents="none"
           className="absolute inset-x-0 top-0 bg-screen"
-          style={{
-            height: navigationHeaderHeight < expandedHeaderOverlap ? navigationHeaderHeight : 0,
-          }}
+          style={{ height: navigationHeaderHeight }}
         />
       ) : null}
       {showContent ? (
@@ -1829,6 +1828,22 @@ function ThreadDetailBody(
                 list's bottom inset, so any padding above the pill/composer
                 pushes the resting content floor up by the same amount. */}
               <View onLayout={handleComposerOverlayLayout} className="w-full">
+                {duet !== null &&
+                statusLines.length > 0 &&
+                showFloatingStatus &&
+                !questionInFlow ? (
+                  <View
+                    pointerEvents="none"
+                    className="absolute inset-x-0"
+                    style={{
+                      top: -FLOATING_WORKING_CONTROL_COVERAGE,
+                      bottom: -controlInsets.bottom,
+                    }}
+                  >
+                    <ThreadCanvasFade height={8} opaqueEdge="bottom" />
+                    <View className="flex-1 bg-screen" />
+                  </View>
+                ) : null}
                 <View className="w-full self-center" style={{ maxWidth: contentMaxWidth }}>
                   {duet && !props.draftMode && contentPresentationKind === "ready" ? (
                     <DuetScrollToEnd

@@ -1,13 +1,11 @@
 import type { Captain } from "@t3tools/contracts";
-import { useId, useState } from "react";
-import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable, useWindowDimensions, View } from "react-native";
 import { useGT } from "gt-react-native";
 import { AppText } from "../../components/ui/AppText";
-import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 
 import { DuetProfilePortrait } from "../captains/DuetCreature";
 import type { useDuetProfileStatus } from "../captains/DuetProfileChrome";
-import { useDuetTokens } from "../captains/useDuetTokens";
+import { ThreadCanvasFade } from "./ThreadCanvasFade";
 
 const CREATURE_SIZE = 44;
 const TOP_GAP = 2;
@@ -30,33 +28,21 @@ export function DuetConversationHero({
   readonly top: number;
 }) {
   const gt = useGT();
-  const { background } = useDuetTokens();
   const height = useDuetConversationHeroHeight();
-  const fadeId = `duet-hero-${useId().replace(/[^A-Za-z0-9_-]/g, "-")}`;
-  const [width, setWidth] = useState(0);
   return (
     <View
       pointerEvents="box-none"
       className="absolute inset-x-0 z-10 items-center"
       style={{ top, height, paddingTop: TOP_GAP }}
-      onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
     >
-      {width > 0 ? (
-        <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width={width} height={height}>
-          <Defs>
-            <LinearGradient id={fadeId} x1="0%" x2="0%" y1="0%" y2="100%">
-              <Stop offset="0%" stopColor={background} stopOpacity={1} />
-              <Stop
-                offset={(height - FADE_HEIGHT) / height}
-                stopColor={background}
-                stopOpacity={1}
-              />
-              <Stop offset="100%" stopColor={background} stopOpacity={0} />
-            </LinearGradient>
-          </Defs>
-          <Rect width={width} height={height} fill={`url(#${fadeId})`} />
-        </Svg>
-      ) : null}
+      <View
+        pointerEvents="none"
+        className="absolute inset-x-0 top-0 bg-screen"
+        style={{ bottom: FADE_HEIGHT }}
+      />
+      <View pointerEvents="none" className="absolute inset-x-0 bottom-0">
+        <ThreadCanvasFade height={FADE_HEIGHT} opaqueEdge="top" />
+      </View>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={gt("{name} profile, {status}", {

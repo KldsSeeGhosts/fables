@@ -57,7 +57,7 @@ export function duetCreatureState(input: {
   return input.latestRun?.status === "failed" ? "failed" : "idle";
 }
 
-/** A Duet's projects, in scope order, for its row's icons and details. Empty scope is every project. */
+/** A Duet's projects in scope order. Empty scope is every project. */
 export type DuetRowProjects<P> =
   | { readonly kind: "all" }
   | { readonly kind: "projects"; readonly projects: ReadonlyArray<P>; readonly total: number };

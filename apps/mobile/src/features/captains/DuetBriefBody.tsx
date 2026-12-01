@@ -52,6 +52,7 @@ import { resolveMarkdownLinkPresentation } from "../../lib/markdownLinks";
 import { openSettings } from "../settings/settings-navigation";
 import { DuetSoloStatus } from "../threads/SubagentRow";
 import { useOpenLinkedThreadRead } from "../threads/useOpenLinkedThread";
+import { useOpenDuetSolo } from "../threads/useOpenDuetSolo";
 import {
   useCaptainDelegations,
   useCaptainFamilies,
@@ -327,6 +328,7 @@ function ProfileSoloRows(props: {
   );
   const openThread = useOpenThreadFromSheet(props.closeSheet);
   const openLinkedRead = useOpenLinkedThreadRead();
+  const openDuetSolo = useOpenDuetSolo();
   return rows.map((row) => {
     const target = resolveTarget(row.target);
     const model = row.thread?.modelSelection ?? row.subagent?.modelSelection;
@@ -366,6 +368,7 @@ function ProfileSoloRows(props: {
           target === null
             ? undefined
             : () => {
+                if (openDuetSolo(target, row.title)) return;
                 if (target.linked) openLinkedRead(target, target.linked, row.title);
                 else openThread(target.environmentId, target.threadId);
               }
