@@ -4860,7 +4860,7 @@ it.layer(
     );
 
     it.effect(
-      "keeps Cursor disabled and skips provider probing when settings use their defaults",
+      "keeps Grok Build disabled and skips provider probing when settings use their defaults",
       () =>
         Effect.gen(function* () {
           const serverSettings = yield* makeMutableServerSettingsService(
@@ -4971,7 +4971,10 @@ it.layer(
             ]);
             assert.strictEqual(cursorProvider?.enabled, false);
             assert.strictEqual(cursorProvider?.status, "disabled");
-            assert.strictEqual(cursorProvider?.message, "Cursor is disabled in T3 Code settings.");
+            assert.strictEqual(
+              cursorProvider?.message,
+              "Grok Build is disabled in T3 Code settings.",
+            );
             const museProvider = providers.find((provider) => provider.driver === "muse");
             assert.strictEqual(museProvider?.enabled, false);
             assert.strictEqual(museProvider?.status, "disabled");
