@@ -535,6 +535,7 @@ export function FoldedMessageHeader(props: {
     <AutomationMessageToggle
       queued={props.queued === true}
       aria-expanded={props.expanded}
+      data-user-message-fold
       data-scroll-anchor-ignore
       onClick={props.onToggle}
     >
@@ -553,7 +554,9 @@ export function FoldedMessageHeader(props: {
         {props.label}
       </span>
       {/* Mentioned macOS paths can be NFD; compose them like the chips in the body. */}
-      <span className="min-w-0 flex-1 truncate">{props.summary.normalize("NFC")}</span>
+      <span className="min-w-0 flex-1 truncate" data-user-message-fold-summary>
+        {props.summary.normalize("NFC")}
+      </span>
       <ChevronDownIcon
         className={cn(
           "size-3.5 shrink-0 text-muted-foreground transition-transform",
@@ -1085,7 +1088,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
             : !mediaOnly &&
                 !fileCardsOnly &&
                 !audioOnly &&
-                "surface-bubble duet-user-bubble in-data-duet-conversation:max-w-[85%] in-data-duet-conversation:rounded-3xl in-data-duet-conversation:rounded-ee-lg in-data-duet-conversation:[--bubble-fill:var(--duet-user-bubble)] in-data-duet-conversation:text-(--on-accent)",
+                "surface-bubble duet-user-bubble in-data-duet-conversation:max-w-[85%] in-data-duet-conversation:rounded-3xl in-data-duet-conversation:rounded-ee-lg",
           (mediaAboveText || row.groupedWithPrevious || steerLabelAbove) &&
             "in-data-duet-conversation:rounded-se-lg",
           !folded &&
@@ -1130,7 +1133,10 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
           >
             {!mediaAboveText && mediaBlock}
             {userAudio.length > 0 ? (
-              <div className={cn("flex max-w-full flex-col gap-1", !audioOnly && "mb-2")}>
+              <div
+                className={cn("flex max-w-full flex-col gap-1", !audioOnly && "mb-2")}
+                data-user-message-attachments
+              >
                 {userAudio.map((file) => (
                   <InlineAudioPreview
                     key={file.id}
@@ -1164,7 +1170,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
               </div>
             ) : null}
             {!fileCardsOnly && (unchippedFiles.length > 0 || unknownAttachments.length > 0) ? (
-              <div className="mb-2 flex flex-col gap-1">
+              <div className="mb-2 flex flex-col gap-1" data-user-message-attachments>
                 {unchippedFiles.map((file) => {
                   const pastedText = file.source?._tag === "pasted-text";
                   const label = userMessageFileLabel(file, m);

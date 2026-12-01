@@ -6,6 +6,7 @@ import { CONTEXT_CHIP_ACCENTS, contextChipColorVariable } from "./lib/contextChi
 import { appAtomRegistry } from "./rpc/atomRegistry";
 
 import {
+  applyThemeColorPreview,
   applyThemePalette,
   canonicalThemePreference,
   contextChipVariables,
@@ -69,6 +70,45 @@ function contrastRatio(first: string, second: string): number {
   const darker = Math.min(luminance(first), luminance(second));
   return (lighter + 0.05) / (darker + 0.05);
 }
+
+it("keeps Duet bubble metadata readable across palettes and translucent accents", () => {
+  const properties = new Map<string, string>();
+  vi.stubGlobal("document", {
+    documentElement: {
+      classList: { toggle: () => {} },
+      dataset: {},
+      style: {
+        setProperty: (name: string, value: string) => properties.set(name, value),
+        removeProperty: (name: string) => properties.delete(name),
+      },
+    },
+  });
+  try {
+    for (const theme of BUILT_IN_THEMES) {
+      for (const appearance of getThemeModes(theme)) {
+        const { messageAction } = getThemeColorsForMode(theme, appearance)!;
+        applyThemePalette(theme.id, appearance);
+        const muted = contrastRatio(properties.get("--on-accent-muted")!, messageAction);
+        const body = contrastRatio(properties.get("--on-accent")!, messageAction);
+        expect(muted, `${theme.id} ${appearance}`).toBeGreaterThanOrEqual(4.5);
+        expect(muted).toBeLessThanOrEqual(body);
+      }
+    }
+
+    applyThemeColorPreview(
+      { ...getStandardThemeColors("light"), canvas: "#ffffff", messageAction: "#00000066" },
+      "light",
+    );
+    expect(contrastRatio(properties.get("--on-accent-muted")!, "#999999")).toBeGreaterThanOrEqual(
+      4.5,
+    );
+
+    applyThemePalette("system", "light");
+    expect(properties.has("--on-accent-muted")).toBe(false);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 describe("theme files", () => {
   it.each([
