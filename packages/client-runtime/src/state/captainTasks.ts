@@ -574,16 +574,23 @@ export function selectDuetSolos(input: {
   };
 }
 
+/** A Solo the Duet is still waiting on. Everything else is history that folds into Lineage. */
+export const isActiveDuetSoloStatus = (status: CaptainTaskStatus) =>
+  status === "working" || status === "needs-input" || status === "scheduled";
+
 export function summarizeDuetSolos(statuses: ReadonlyArray<CaptainTaskStatus>) {
   let working = 0;
   let needsInput = 0;
-  let scheduled = 0;
   for (const status of statuses) {
     if (status === "working") working++;
     if (status === "needs-input") needsInput++;
-    if (status === "scheduled") scheduled++;
   }
-  return { total: statuses.length, active: working + needsInput + scheduled, working, needsInput };
+  return {
+    total: statuses.length,
+    active: statuses.filter(isActiveDuetSoloStatus).length,
+    working,
+    needsInput,
+  };
 }
 
 /**

@@ -50,6 +50,8 @@ export type CaptainBriefParams = {
   readonly conversationThreadId?: string;
   readonly page?: CaptainProfilePage;
   readonly document?: CaptainDocumentName;
+  /** Opens on Lineage, where finished Solos are listed. */
+  readonly lineage?: boolean;
 };
 
 export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParams>) {
@@ -107,7 +109,10 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
   if (page === undefined && captain !== undefined) {
     const closeSheet = () => navigation.goBack();
     return (
-      <ProfileStack.Navigator screenOptions={{ ...stackOptions, headerShown: false }}>
+      <ProfileStack.Navigator
+        initialRouteName={route.params.lineage ? "Lineage" : "Profile"}
+        screenOptions={{ ...stackOptions, headerShown: false }}
+      >
         <ProfileStack.Screen name="Profile">
           {({ navigation: profileNavigation }) => (
             <View className="flex-1" style={{ backgroundColor: tokens.background }}>
@@ -156,7 +161,11 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
                 <DuetProfileRoundButton
                   icon="chevron.left"
                   label={gt("Back")}
-                  onPress={() => profileNavigation.goBack()}
+                  onPress={() =>
+                    profileNavigation.canGoBack()
+                      ? profileNavigation.goBack()
+                      : profileNavigation.dispatch(StackActions.replace("Profile"))
+                  }
                 />
                 <Text
                   accessibilityRole="header"

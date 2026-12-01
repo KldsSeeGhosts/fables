@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
+  summarizeDuetSolos,
+  type CaptainTaskRow,
+  type CaptainTaskStatus,
+} from "@t3tools/client-runtime/state/captain-tasks";
+import {
   deriveWorkflowGroups,
   projectedSubagentsToRuntime,
 } from "@t3tools/client-runtime/state/subagentRuntime";
@@ -17,6 +22,7 @@ import {
   resolveSubagentRowPresentation,
   resolveSubagentStopTarget,
   resolveThreadAgentsPillSegment,
+  threadAgentsSheetList,
   workflowMemberDetail,
   workflowMemberMetadata,
   workflowRail,
@@ -31,6 +37,48 @@ it.each([
   expect(resolveThreadAgentsPillSegment({ solos, turn: null, isDuet: true })).toMatchObject({
     label: String(active),
     accessibilityLabel,
+  });
+});
+
+describe("threadAgentsSheetList", () => {
+  const solo = (key: string, status: CaptainTaskStatus, projected: boolean) =>
+    ({
+      key,
+      title: key,
+      thread: null,
+      target: null,
+      status,
+      detail: null,
+      updatedAtMs: 0,
+      subagent: projected ? ({ id: key, status: "running" } as never) : null,
+    }) satisfies CaptainTaskRow;
+
+  it("lists only the Solos the pill counts, leaving finished ones to Lineage", () => {
+    const rows = [
+      solo("working", "working", true),
+      solo("question", "needs-input", false),
+      solo("queued", "scheduled", false),
+      solo("done", "done", true),
+      solo("ready", "ready", false),
+      solo("failed", "failed", true),
+      solo("stopped", "stopped", false),
+    ];
+    const list = threadAgentsSheetList({ solos: { rows }, turn: null });
+    const pill = resolveThreadAgentsPillSegment({
+      solos: summarizeDuetSolos(rows.map(({ status }) => status)),
+      turn: null,
+      isDuet: true,
+    });
+
+    expect(list.subagents.map(({ id }) => id)).toEqual(["working"]);
+    expect(list.shellRows.map(({ key }) => key)).toEqual(["question", "queued"]);
+    expect(list.finishedSolos).toBe(4);
+    expect(pill?.label).toBe(String(list.subagents.length + list.shellRows.length));
+  });
+
+  it("keeps non-Duet threads' turn agents as they are", () => {
+    const subagents = [{ id: "a", status: "completed" }] as never;
+    expect(threadAgentsSheetList({ solos: null, turn: { subagents } }).subagents).toBe(subagents);
   });
 });
 

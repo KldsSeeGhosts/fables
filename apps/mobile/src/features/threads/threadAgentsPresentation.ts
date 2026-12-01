@@ -13,7 +13,12 @@ import {
 } from "@t3tools/client-runtime/state/subagentRuntime";
 import { REASONING_EFFORT_OPTION_IDS } from "@t3tools/client-runtime/state/thread-execution";
 import {
+  isActiveDuetSoloStatus,
+  type CaptainTaskRow,
+} from "@t3tools/client-runtime/state/captain-tasks";
+import {
   duetOtherTurnSubagents,
+  isDuetOtherAgent,
   resolveSubagentPillSegment,
   type SubagentPillSegment,
   type ThreadTurnSubagents,
@@ -61,6 +66,31 @@ export function resolveThreadAgentsPillSegment(
       msg("Open agents, {agents}", { agents: agents.accessibilityLabel }),
     ),
     accessibilityHint: resolve(msg("Opens this turn's subagents")),
+  };
+}
+
+/**
+ * What the Agents sheet lists. A Duet's Solos list only the rows the pill counts; finished ones
+ * fold into the profile's Lineage.
+ */
+export function threadAgentsSheetList(input: {
+  readonly solos: { readonly rows: ReadonlyArray<CaptainTaskRow> } | null;
+  readonly turn: Pick<ThreadTurnSubagents, "subagents"> | null;
+}) {
+  const otherAgents = input.turn?.subagents ?? [];
+  if (input.solos === null) {
+    return { subagents: otherAgents, shellRows: [], finishedSolos: 0 };
+  }
+  const rows = input.solos.rows.filter(({ status }) => isActiveDuetSoloStatus(status));
+  const projected = rows.flatMap(({ subagent }) => (subagent == null ? [] : [subagent]));
+  const projectedIds = new Set(projected.map((agent) => agent.id));
+  return {
+    subagents: [
+      ...projected,
+      ...otherAgents.filter((agent) => isDuetOtherAgent(agent) && !projectedIds.has(agent.id)),
+    ],
+    shellRows: rows.filter(({ subagent }) => subagent == null),
+    finishedSolos: input.solos.rows.length - rows.length,
   };
 }
 
