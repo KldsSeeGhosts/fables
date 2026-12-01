@@ -73,7 +73,6 @@ import type { DesktopPreviewOverlay } from "~/previewStateStore";
 import type { RightPanelSurface } from "~/rightPanelStore";
 import { cn } from "~/lib/utils";
 import { resolveShortcutCommand, type ShortcutMatchContext } from "~/keybindings";
-import { isModalDialogOpen } from "~/lib/modalDialog";
 import { readLocalApi } from "~/localApi";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { Button } from "~/components/ui/button";
@@ -119,6 +118,7 @@ import {
   surfaceMenuActions,
   surfaceShortcutActionForKey,
   useLauncherElement,
+  isSurfaceLauncherShortcutBlocked,
   useSurfaceLauncherKeys,
   type SurfaceLauncherAction,
 } from "./SurfaceLauncher";
@@ -137,6 +137,7 @@ export interface RightPanelTabsProps {
   mode: PreviewPanelMode;
   maximized?: boolean;
   open?: boolean;
+  restoreFocusOnUnmount?: (origin: HTMLElement | null) => HTMLElement | null;
   keybindings: ResolvedKeybindingsConfig;
   getShortcutContext?: () => ShortcutMatchContext;
   widthStorageKey?: string;
@@ -284,7 +285,8 @@ function PanelTabStrip({
       ref={ref}
       hideScrollbars
       scrollFade
-      className={cn("min-w-0 flex-1", noDrag && "[-webkit-app-region:no-drag]")}
+      className="min-w-0 flex-1"
+      data-drag-region-clipped-no-drag={noDrag ? "" : undefined}
       data-right-panel-tab-list
     >
       <div className="flex h-full w-max min-w-full items-center gap-1">{children}</div>
@@ -350,6 +352,7 @@ function PanelActionsNotch(props: { notched: boolean; hasActions: boolean; child
  */
 function RightPanelEmptyState(props: {
   onClose: (() => void) | undefined;
+  open: boolean;
   onAddBrowser: () => void;
   onAddBrowserInProfile: (profileId: string) => void;
   browserProfiles: ReadonlyArray<{ readonly id: string; readonly name: string }>;
@@ -418,6 +421,7 @@ function RightPanelEmptyState(props: {
   useSurfaceLauncherKeys({
     launcherRef,
     activeRef: paneFocusedRef,
+    enabled: props.open,
     actions,
     onClose: props.onClose,
   });
@@ -428,10 +432,14 @@ function RightPanelEmptyState(props: {
       ref={attachLauncher}
       tabIndex={0}
       aria-label={gt("Open a surface")}
-      data-surface-launcher-keys={actions
-        .filter((action) => action.available)
-        .map((action) => action.shortcut)
-        .join("")}
+      data-surface-launcher-keys={
+        props.open
+          ? actions
+              .filter((action) => action.available)
+              .map((action) => action.shortcut)
+              .join("")
+          : undefined
+      }
       className={cn(
         "scrollbar-gutter-both flex min-h-0 flex-1 items-center-safe justify-center overflow-y-auto px-4 outline-none",
         "pb-(--workspace-topbar-height)",
@@ -502,6 +510,14 @@ function SortableTabList(props: {
   children: ReactNode;
 }) {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  const mounted = useRef(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the document-level pointer sensor can finish after this list unmounts
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const surfaceIds = props.surfaces.map((surface) => surface.id);
   const { onMove, selectedIds } = props;
   const strategy = tabSortingStrategy(
@@ -509,7 +525,7 @@ function SortableTabList(props: {
     selectedIds.length,
   );
   const handleDragEnd = ({ active, over }: DragEndEvent) => {
-    if (!over) return;
+    if (!mounted.current || !over) return;
     const activeId = String(active.id);
     const targetId = String(over.id);
     const movingIds = selectedIds.includes(activeId) ? selectedIds : [activeId];
@@ -521,7 +537,7 @@ function SortableTabList(props: {
       collisionDetection={closestCenter}
       modifiers={TAB_DRAG_MODIFIERS}
       onDragStart={({ active }) => {
-        if (!selectedIds.includes(String(active.id))) props.onClearSelection();
+        if (mounted.current && !selectedIds.includes(String(active.id))) props.onClearSelection();
       }}
       onDragEnd={handleDragEnd}
     >
@@ -935,7 +951,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     setAddSurfaceMenuOpen(false);
   }
 
-  const addSurfaceMenuBlocked = () => !addSurfaceMenuOpen && isModalDialogOpen();
+  const addSurfaceMenuBlocked = () => !addSurfaceMenuOpen && isSurfaceLauncherShortcutBlocked();
   const onNewSurfaceKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing) return;
     const shortcutContext = props.getShortcutContext?.();
@@ -949,7 +965,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     if (addSurfaceMenuBlocked()) return;
     event.preventDefault();
     event.stopPropagation();
-    if (!event.repeat) {
+    if (!event.repeat && !addSurfaceMenuOpen) {
       addSurfaceTriggerRef.current?.focus();
       setAddSurfaceMenuOpen(true);
     }
@@ -970,8 +986,9 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     };
   }, [props.open, canAddPanelSurface]);
 
-  const updateTabScrollState = (viewport: HTMLDivElement) => {
-    const hasOverflow = viewport.scrollWidth - viewport.clientWidth > TAB_SCROLL_EDGE_TOLERANCE;
+  const updateTabScrollState = (viewport: HTMLDivElement, availableWidth: number) => {
+    // The arrows take up space in the strip only while the tabs overflow.
+    const hasOverflow = viewport.scrollWidth - availableWidth > TAB_SCROLL_EDGE_TOLERANCE;
     const canScrollLeft = hasOverflow && viewport.scrollLeft > TAB_SCROLL_EDGE_TOLERANCE;
     const canScrollRight =
       hasOverflow &&
@@ -1220,11 +1237,15 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   const attachTabList = (root: HTMLDivElement | null) => {
     tabListRef.current = root;
     const viewport = tabScrollViewport(root);
-    if (!viewport) return;
+    if (!root || !viewport) return;
 
-    const row = root?.closest<HTMLElement>("[data-right-panel-tabbar]");
+    const row = root.closest<HTMLElement>("[data-right-panel-tabbar]");
     const update = () => {
-      updateTabScrollState(viewport);
+      const arrows = row?.querySelector<HTMLElement>("[data-panel-tab-scroll-arrows]");
+      updateTabScrollState(
+        viewport,
+        viewport.clientWidth + (arrows?.offsetWidth ?? 0) + (arrows ? 4 : 0),
+      );
       const overflow = viewport.scrollWidth > viewport.clientWidth;
       if (row && row.hasAttribute("data-tab-row-overflow") !== overflow) {
         row.toggleAttribute("data-tab-row-overflow", overflow);
@@ -1244,7 +1265,10 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     };
 
     const content = viewport.firstElementChild;
-    const stopObserving = observeResize(content ? [viewport, content] : viewport, update);
+    const stopObserving = observeResize(
+      content ? [root, viewport, content] : [root, viewport],
+      update,
+    );
     viewport.addEventListener("scroll", update, { passive: true });
     viewport.addEventListener("wheel", handleWheel, { passive: false });
     row?.addEventListener("wheel", rowWheel, { passive: false });
@@ -1325,6 +1349,9 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       mode={props.mode}
       {...(props.maximized !== undefined ? { maximized: props.maximized } : {})}
       {...(props.open !== undefined ? { open: props.open } : {})}
+      {...(props.restoreFocusOnUnmount
+        ? { restoreFocusOnUnmount: props.restoreFocusOnUnmount }
+        : {})}
       {...(props.widthStorageKey !== undefined || duetTasksDrawer
         ? { widthStorageKey: props.widthStorageKey ?? "duet-tasks-drawer" }
         : {})}
@@ -1471,6 +1498,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
           {!notched && tabScrollState.hasOverflow ? (
             <div
               className="flex shrink-0 items-center gap-0.5 [-webkit-app-region:no-drag]"
+              data-panel-tab-scroll-arrows
               role="group"
               aria-label={gt("Scroll panel tabs")}
             >
@@ -1549,6 +1577,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         {props.activeSurfaceId === null ? (
           <RightPanelEmptyState
             onClose={props.onClose}
+            open={props.open ?? true}
             onAddBrowser={props.onAddBrowser}
             onAddBrowserInProfile={props.onAddBrowserInProfile}
             browserProfiles={browserProfiles}

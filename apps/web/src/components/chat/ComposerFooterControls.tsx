@@ -65,6 +65,7 @@ export const ComposerFooterModeControls = memo(function ComposerFooterModeContro
                 <ComposerControl
                   ref={permissionsChipRef}
                   data-composer-shortcut="composer.mode"
+                  data-composer-permissions-trigger
                   size={size}
                   aria-label={gt("Permissions: {mode}", { mode: runtimeModeOption.label })}
                 />
@@ -87,7 +88,21 @@ export const ComposerFooterModeControls = memo(function ComposerFooterModeContro
         </TooltipTrigger>
         <TooltipPopup side="top">{permissionsTooltip}</TooltipPopup>
       </Tooltip>
-      <MenuPopup spacing="relaxed" align="start" {...composerFloatingLayerProps}>
+      <MenuPopup
+        spacing="relaxed"
+        align="start"
+        {...composerFloatingLayerProps}
+        onBlur={(event) => {
+          // Base UI can keep the menu open when focus goes back through its trigger.
+          if (
+            event.relatedTarget instanceof Node &&
+            !event.currentTarget.contains(event.relatedTarget) &&
+            !permissionsChipRef.current?.contains(event.relatedTarget)
+          ) {
+            setOpen(false);
+          }
+        }}
+      >
         <ComposerPermissionsSection
           runtimeMode={props.runtimeMode}
           runtimeModeOptions={props.runtimeModeOptions}

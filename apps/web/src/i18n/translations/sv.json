@@ -85,7 +85,7 @@
   "055560f307e15e30": "Fel i dokumentationen",
   "78344b60f407928e": "Övrigt",
   "f653846a95cd6e8f": "Typ",
-  "f41ea186c275b56e": "Om",
+  "59dd8214466eb9f2": "Ämne",
   "2f6e4f7cd364da73": "Förväntat",
   "9d11c93d4035de3e": "Vad som hände",
   "c87d0595693704f9": "Gjorde i stället",
@@ -2108,13 +2108,13 @@
     "Ny tråd i",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     }
   ],
   "dbc0288da29ce1d4": "Söker i meddelanden…",
@@ -2290,6 +2290,7 @@
   "6ba599e5a409f99d": "Datorn finns inte i den här appen",
   "5535e67982c7367c": "Moln-VM",
   "f48912705512b192": "Linux/WSL",
+  "3689737c892f50dd": "Skrivbord",
   "a5bfe044d751bffe": "Bärbar dator",
   "d91537cb9c815d62": "Mini-PC",
   "102025507f853a25": "Arbetsstation",
@@ -2398,16 +2399,16 @@
   "363b9991fa23d36b": [
     "Hoppa över installationen om du redan har ",
     {
-      "t": "code",
+      "c": "t3",
       "i": 1,
-      "c": "t3"
+      "t": "code"
     },
     ". Om",
     " ",
     {
-      "t": "code",
+      "c": "t3",
       "i": 2,
-      "c": "t3"
+      "t": "code"
     },
     " inte hittas efter installationen, lägg till mappen som installationsprogrammet anger i din PATH."
   ],
@@ -2749,13 +2750,13 @@
     " är inte installerad på",
     " ",
     {
-      "t": "span",
-      "i": 2,
       "c": {
         "i": 3,
         "k": "_gt_value_3",
         "v": "v"
-      }
+      },
+      "i": 2,
+      "t": "span"
     },
     ", så begäranden här använder din egen GitHub-inloggning och dess lägre hastighetsgräns."
   ],
@@ -2910,9 +2911,9 @@
     },
     " förbereder worktree-trådar med egna kommandon från ",
     {
-      "t": "code",
+      "c": "t3.json",
       "i": 2,
-      "c": "t3.json"
+      "t": "code"
     },
     ". De körs på den här miljöns dator med dina behörigheter, utanför alla agentsandlådor. Du får frågan igen varje gång deras text ändras."
   ],
@@ -2984,7 +2985,7 @@
     " is ready. Restart to finish updating."
   ],
   "e10a8766e5d8fadb": "The update is ready. Restart to finish updating.",
-  "2172bc45e188ef06": "Spela",
+  "1537e62d607ddc01": "Spela",
   "5ed80fd96269f7e4": "Testa",
   "4302c12ffe46d49e": "Linta",
   "ec77b26bbc2e556b": "Konfigurera",
@@ -3292,26 +3293,26 @@
     "Mod is",
     " ",
     {
-      "t": "Kbd",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "Kbd"
     }
   ],
   "f2fc7ee14d385a56": [
     "Release",
     " ",
     {
-      "t": "Kbd",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "Kbd"
     },
     " ",
     "to close"
@@ -3321,30 +3322,30 @@
     "Layout Mod is",
     " ",
     {
-      "t": "Kbd",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "Kbd"
     }
   ],
   "dad4996213950b76": [
     {
-      "t": "span",
+      "c": "Press",
       "i": 1,
-      "c": "Press"
+      "t": "span"
     },
     {
-      "t": "Kbd",
+      "c": "Esc",
       "i": 2,
-      "c": "Esc"
+      "t": "Kbd"
     },
     {
-      "t": "span",
+      "c": "to close",
       "i": 3,
-      "c": "to close"
+      "t": "span"
     }
   ],
   "ff64731b11415e1a": "Off macOS, Ctrl takes the place of ⌘ and Alt+Shift moves focus.",
@@ -3615,13 +3616,13 @@
     "Den här agenten vill använda trådarna i alla projekt på",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     " ",
     "(",
@@ -3636,13 +3637,13 @@
     "Den här agenten vill använda trådarna i alla projekt på",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     "."
   ],
@@ -3655,9 +3656,9 @@
     },
     " ",
     {
-      "t": "span",
+      "c": "(name set by the app)",
       "i": 2,
-      "c": "(name set by the app)"
+      "t": "span"
     }
   ],
   "47d3ba1a39016131": "Åtkomsten går till",
@@ -3668,9 +3669,9 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": [" ", "på datorn som öppnade den här sidan"],
       "i": 2,
-      "c": [" ", "på datorn som öppnade den här sidan"]
+      "t": "span"
     }
   ],
   "e0740b2e9ec8ebf7": [
@@ -3680,9 +3681,9 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": [" ", "(whoever runs it gets this access)"],
       "i": 2,
-      "c": [" ", "(whoever runs it gets this access)"]
+      "t": "span"
     }
   ],
   "c54cc9c75db9dc58": "Godkänn bara en inloggning som du själv precis har startat.",
@@ -3691,9 +3692,9 @@
     "Get one from Use Fables in another app (MCP), Settings → Sharing & access, or",
     " ",
     {
-      "t": "code",
+      "c": "t3 auth pairing create",
       "i": 1,
-      "c": "t3 auth pairing create"
+      "t": "code"
     },
     " on this machine."
   ],
@@ -3743,13 +3744,13 @@
     "Värd:",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     }
   ],
   "984c25ffcae69300": "Lägg till backend",
@@ -4346,13 +4347,13 @@
     "Byta till",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     "?"
   ],
@@ -4927,6 +4928,8 @@
   "0e22e485a6f4865c": "Öppna överordnad tråd",
   "8dc9cb559533afef": "Läs in tidigare omgångar",
   "b7a2793bd723a6b5": "Läser in tidigare omgångar…",
+  "d149ada86af5b474": "Läser in överhoppade omgångar…",
+  "10eae1717513e34e": "Läs in överhoppade omgångar",
   "5b7dfaf95a5da994": "{title} {before} → {after} token",
   "9f53a68da14181e5": "Kunde inte läsa in arbetet. Klicka för att försöka igen.",
   "2e5c8e3a72fe169b": "Läser in arbetshistorik",
@@ -4947,8 +4950,8 @@
       "v": "v"
     },
     {
-      "t": "ArrowRightIcon",
-      "i": 3
+      "i": 3,
+      "t": "ArrowRightIcon"
     },
     {
       "i": 4,
@@ -4965,8 +4968,8 @@
       "v": "v"
     },
     {
-      "t": "ArrowRightIcon",
-      "i": 2
+      "i": 2,
+      "t": "ArrowRightIcon"
     },
     {
       "i": 3,
@@ -5104,22 +5107,22 @@
     "Ange en sökväg relativt till",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     "."
   ],
   "dcd203d82cc65b22": [
     "Ange en sökväg relativt till ",
     {
-      "t": "code",
+      "c": "arbetsytan",
       "i": 1,
-      "c": "arbetsytan"
+      "t": "code"
     },
     "."
   ],
@@ -5289,8 +5292,8 @@
   "4a98174d589dc462": [
     "nästa ",
     {
-      "t": "ScheduledRelativeLabel",
-      "i": 1
+      "i": 1,
+      "t": "ScheduledRelativeLabel"
     }
   ],
   "768f1e16f55ea307": "pausad",
@@ -5310,8 +5313,8 @@
     },
     ", next ",
     {
-      "t": "ScheduledRelativeLabel",
-      "i": 2
+      "i": 2,
+      "t": "ScheduledRelativeLabel"
     }
   ],
   "ae10d34e11064fec": "Versionshantering",
@@ -5397,15 +5400,16 @@
   "5123f0f8e2c1b9fd": "Used / max",
   "2668b03bc0c8e404": "Used",
   "be78e52efeb9149b": "{used} / {max}",
+  "1b16346722b65812": "{timeLeft} % av fönstret kvar",
+  "728c6cc1431e76c8": "Återställs om {duration} · {time}",
   "ee3ae58c8b38a425": "{left} % kvar",
   "ebb26f93fb83a71b": "{label}: {left} % kvar",
-  "1b16346722b65812": "{timeLeft} % av fönstret kvar",
   "21c657cae336b772": "Next reset in {duration}",
   "c29a3a293c3f98c3": "Resets in {duration}",
   "23622878aeee86d9": "Inloggade konton",
-  "d28c53157c8c0f5f": "{label}: {left} % kvar över {accounts} konton",
-  "be874cff85323bf2": "+{percent}% in {duration}",
+  "ba03873d5356238b": "+{percent} % om {duration} · {time}",
   "78c1d280f021a28f": "Från {sources}",
+  "d28c53157c8c0f5f": "{label}: {left} % kvar över {accounts} konton",
   "e16b0b9b490c8bc7": "{label}: {value}",
   "d62967ed2aca3b27": [
     "Across ",
@@ -5660,9 +5664,9 @@
   "c0f9321d0e5b50b6": "Öppna subagenttråd",
   "436773daf874e62f": [
     {
-      "t": "span",
+      "c": "Läste tråden ”",
       "i": 1,
-      "c": "Läste tråden ”"
+      "t": "span"
     },
     {
       "i": 2,
@@ -5670,16 +5674,16 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": "”",
       "i": 3,
-      "c": "”"
+      "t": "span"
     }
   ],
   "20e8c0c6d9f710cc": [
     {
-      "t": "span",
+      "c": "Kunde inte läsa tråden ”",
       "i": 1,
-      "c": "Kunde inte läsa tråden ”"
+      "t": "span"
     },
     {
       "i": 2,
@@ -5687,16 +5691,16 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": "”",
       "i": 3,
-      "c": "”"
+      "t": "span"
     }
   ],
   "d3e39673276735f7": [
     {
-      "t": "span",
+      "c": "Avböjde att läsa tråden ”",
       "i": 1,
-      "c": "Avböjde att läsa tråden ”"
+      "t": "span"
     },
     {
       "i": 2,
@@ -5704,16 +5708,16 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": "”",
       "i": 3,
-      "c": "”"
+      "t": "span"
     }
   ],
   "1142cc8cc93ad54b": [
     {
-      "t": "span",
+      "c": "Slutade läsa tråden ”",
       "i": 1,
-      "c": "Slutade läsa tråden ”"
+      "t": "span"
     },
     {
       "i": 2,
@@ -5721,16 +5725,16 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": "”",
       "i": 3,
-      "c": "”"
+      "t": "span"
     }
   ],
   "7f1ddce0d74afeb3": [
     {
-      "t": "span",
+      "c": "Läser tråden ”",
       "i": 1,
-      "c": "Läser tråden ”"
+      "t": "span"
     },
     {
       "i": 2,
@@ -5738,9 +5742,9 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": "”",
       "i": 3,
-      "c": "”"
+      "t": "span"
     }
   ],
   "e7f9d87725cdd77a": "Öppna schemalagd uppgift",
@@ -5765,16 +5769,16 @@
   "e81927b01b8b505c": [
     "Har komprimerat i ",
     {
-      "t": "WorkingTimer",
-      "i": 1
+      "i": 1,
+      "t": "WorkingTimer"
     }
   ],
   "e9b38212eb281365": "Komprimerar…",
   "eb06160a98c4dd18": [
     "Har arbetat i ",
     {
-      "t": "WorkingTimer",
-      "i": 1
+      "i": 1,
+      "t": "WorkingTimer"
     }
   ],
   "90e4f528f3f30fc2": "Arbetar...",
@@ -5802,13 +5806,13 @@
   "996f7752fa033da6": [
     "eller kör",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     }
   ],
   "bd44c0152ee276c1": "in {hours}h {minutes}m",
@@ -6159,33 +6163,34 @@
   "d769a69cec09af0b": "Kunde inte starta tråden",
   "4c13b543b99e5fac": "Öppna utkast",
   "b56b6f3eb007642b": "Retry failed.",
-  "2f011c299e8b8542": "Återställ den här prompten när agentens fråga har besvarats.",
-  "850da199488a3ccb": "Undanlagda datorer kan inte ingå i ett svar",
-  "93e1adec217df51c": "Undanlagda filer tillhör en annan miljö",
-  "76397941c373a853": "Återställ den här prompten i miljön som tog emot dess filer.",
-  "8c8ed1f4569eb83a": "Den återställda prompten kan dyka upp bland de undanlagda igen",
-  "c809a3c353e67a28": "Webbläsarens lagring avvisade uppdateringen, så posten kan finnas kvar efter en omladdning.",
-  "1a4bc01f0ca772c2": "{names} överskred storleksgränsen för undanlagda promptar när prompten sparades.",
-  "bb3b4ad32b596e11": "{names} kunde inte läsas när prompten sparades.",
-  "7e4a6a2c84d34a80": "{names}: undanlagda filer behålls i 24 timmar och den här uppladdningen har gått ut. Bifoga filen igen.",
-  "1e3ede33afee71ba": "Vissa bilagor återställdes inte",
-  "98c76143d9aae871": "Den undanlagda prompten kan komma tillbaka",
-  "a7101927759103ad": "Webbläsarens lagring avvisade raderingen, så prompten kan dyka upp igen efter en omladdning.",
-  "fb34cb404c4930dc": "Lägg undan igen när dess etikett har lästs in.",
-  "cfc4f3582964bf84": "Komprimerar fortfarande en inklistrad bild.",
-  "70b12bc1e1a26abb": "Lägg undan igen när komprimeringen är klar.",
-  "f6b1ef37f7587664": "Bifoga släppta filer igen eller ta bort dem innan du lägger undan",
-  "120167bbfb6d5939": "Vänta på filuppladdningarna innan du lägger undan den här prompten",
-  "410dded6e21c280d": "Undanlagringen är full",
-  "1af8d12ac21cb183": "Du kan lägga undan högst {max} promptar. Återställ eller ta bort en för att göra plats; inmatningsfältet lämnades som det var.",
-  "afdf475db3ca2af7": "Kunde inte lägga undan den här prompten",
-  "3f5c37167aa5034f": "Webbläsarens lagring avvisade skrivningen, så inmatningsfältet lämnades som det var. Frigör webbplatsdata och försök igen.",
-  "41ba6c0b5c5e8b22": "Den undanlagda prompten överlever inte en omladdning",
-  "94d7f150b3f7b291": "Webbläsarens lagring är inte tillgänglig, så undanlagda promptar finns bara i minnet under den här sessionen.",
-  "c3a8f9b1b2e7d588": "Undanlagda bilder sparades inte",
-  "fc3feba263971bce": "Prompten lades undan, men webbläsarens lagring avvisade dess bilder. De saknas om du laddar om.",
-  "9e36559d0fa0cca8": "Undanlagda bilder bifogades inte",
-  "7a4f60ec9438cac3": "{count, plural, one {Prompten återställdes eller togs bort innan {count} bild hade sparats. Bifoga den igen om du fortfarande behöver den.} other {Prompten återställdes eller togs bort innan {count} bilder hade sparats. Bifoga dem igen om du fortfarande behöver dem.}}",
+  "2f011c299e8b8542": "Restore this prompt after the agent's question is answered.",
+  "850da199488a3ccb": "Stashed machines can't go in an answer",
+  "93e1adec217df51c": "Stashed files belong to another environment",
+  "76397941c373a853": "Restore this prompt in the environment that received its files.",
+  "8c8ed1f4569eb83a": "Restored prompt may reappear in the stash",
+  "c809a3c353e67a28": "Browser storage rejected the update, so this entry could still be there after a reload.",
+  "1a4bc01f0ca772c2": "{names} exceeded the stash size limit when this prompt was saved.",
+  "bb3b4ad32b596e11": "{names} could not be read when this prompt was saved.",
+  "7e4a6a2c84d34a80": "{names}: stashed files are kept for 24 hours and this upload expired. Attach the file again.",
+  "1e3ede33afee71ba": "Some attachments were not restored",
+  "98c76143d9aae871": "Stash entry may come back",
+  "a7101927759103ad": "Browser storage rejected the delete, so this prompt could reappear after a reload.",
+  "fb34cb404c4930dc": "Stash again once its chip resolves.",
+  "cfc4f3582964bf84": "Still compressing a pasted image.",
+  "70b12bc1e1a26abb": "Stash again once it finishes compressing.",
+  "fe58cbefbe807434": "Retry or remove failed file uploads before stashing this prompt",
+  "f6b1ef37f7587664": "Attach dropped files again or remove them before stashing",
+  "120167bbfb6d5939": "Wait for file uploads before stashing this prompt",
+  "410dded6e21c280d": "Stash is full",
+  "1af8d12ac21cb183": "The stash holds {max} prompts. Restore or delete one to make room; the composer was left as-is.",
+  "afdf475db3ca2af7": "Could not stash this prompt",
+  "3f5c37167aa5034f": "Browser storage rejected the write, so the composer was left as-is. Free up site data and try again.",
+  "41ba6c0b5c5e8b22": "Stashed prompt will not survive a reload",
+  "94d7f150b3f7b291": "Browser storage is unavailable, so this stash is kept in memory only for this session.",
+  "c3a8f9b1b2e7d588": "Stashed images were not saved",
+  "fc3feba263971bce": "The prompt was stashed, but browser storage rejected its images. They will be missing if you reload.",
+  "9e36559d0fa0cca8": "Stashed images did not attach",
+  "7a4f60ec9438cac3": "{count, plural, one {That prompt was restored or deleted before {count} image finished saving. Re-attach it if you still need it.} other {That prompt was restored or deleted before {count} images finished saving. Re-attach them if you still need them.}}",
   "13cf3cd978eef92a": "Behåll bilagorna på den här datorn",
   "a4ca7da61227002d": "Ta bort bilagorna innan du väljer automatisk routning och bifoga dem sedan på den valda datorn.",
   "512d8afab852df1a": "Kunde inte byta dator",
@@ -6270,6 +6275,7 @@
   "e7f9e31365849b9f": "Den här leverantören stöder inte att konversationshistoriken återställs. Starta en ny tråd i stället.",
   "31db4cf2474ef2a6": "Återanslut {environment} innan du återställer kontrollpunkter.",
   "f7d2db726b3a9316": "Avbryt den aktuella omgången innan du återställer kontrollpunkter.",
+  "4c31c24e9cbabe31": "Fork av {title}",
   "91688a74a7e860d1": "Det gick inte att forka det här svaret.",
   "831fba9edc1a8f8c": "Forken skapades, men dess tråddata nådde inte den här klienten. Återanslut och försök öppna den från sidofältet.",
   "8e1c73b331981bf5": "Användningsgränser är inte tillgängliga för den här leverantören",
@@ -6356,9 +6362,9 @@
     " tunnels.",
     " ",
     {
-      "t": "InlineButton",
+      "c": "Upgrade on T3 Chat",
       "i": 2,
-      "c": "Upgrade on T3 Chat"
+      "t": "InlineButton"
     },
     " ",
     "to Premier for ",
@@ -6371,9 +6377,9 @@
   ],
   "b50f44cd6c5c9bfa": [
     {
-      "t": "a",
+      "c": "Uppgradera på T3 Chat",
       "i": 1,
-      "c": "Uppgradera på T3 Chat"
+      "t": "a"
     },
     " ",
     "för fler tunnlar"
@@ -6384,9 +6390,9 @@
     "Bekräfta på",
     " ",
     {
-      "t": "a",
+      "c": "t3.chat",
       "i": 1,
-      "c": "t3.chat"
+      "t": "a"
     },
     " och välj sedan Uppdatera."
   ],
@@ -6534,26 +6540,26 @@
   "f76ea65218a25f9f": "SSH-verifiering krävs",
   "f4aa75eef8d8007d": [
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "asked for a password to connect."
   ],
   "955bf49f6f30ddfc": [
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "asked for verification to connect."
@@ -6890,6 +6896,7 @@
   "574a97115ed3e19c": "mono",
   "eb82d95298ae9eb8": "stereo",
   "b5663fa880773ae3": "{channels} channels",
+  "2172bc45e188ef06": "Spela",
   "2ca561694eb0463f": "Pause",
   "2d7bd59c168a7f86": "Seek audio",
   "4acd198d86a05fe1": "Unmute",
@@ -7007,26 +7014,26 @@
   "944f4dc367eea775": [
     "Försökte med sökvägen",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     }
   ],
   "a27abcd7b5a4b539": [
     "Arbetsytans mapp:",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     ". Kontrollera länkens sökväg eller leta upp filen i Filer."
   ],
@@ -7451,13 +7458,13 @@
     "Kod att godkänna",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     }
   ],
   "0a3433bb53fdd632": "one use",
@@ -7592,13 +7599,13 @@
     "Konfigurerar",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     "."
   ],
@@ -7608,9 +7615,9 @@
     "Fables collects pseudonymous product usage data to improve the app. To opt out, see the",
     " ",
     {
-      "t": "InlineButton",
+      "c": "privacy policy",
       "i": 1,
-      "c": "privacy policy"
+      "t": "InlineButton"
     },
     "."
   ],
@@ -7618,9 +7625,9 @@
     "Se",
     " ",
     {
-      "t": "a",
+      "c": "integritetspolicyn",
       "i": 1,
-      "c": "integritetspolicyn"
+      "t": "a"
     },
     "."
   ],
@@ -7679,13 +7686,13 @@
     "Kör",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "i den här terminalen."
@@ -7701,18 +7708,18 @@
     ". Öppna en ny terminal för att använda",
     " ",
     {
-      "t": "code",
+      "c": "t3",
       "i": 2,
-      "c": "t3"
+      "t": "code"
     },
     "."
   ],
   "ad72bb102aa39c31": [
     "Använd ",
     {
-      "t": "code",
+      "c": "t3",
       "i": 1,
-      "c": "t3"
+      "t": "code"
     },
     " från valfri terminal. Lägger till en rad i",
     " ",
@@ -7964,16 +7971,16 @@
     "numret på",
     " ",
     {
-      "t": "Branch",
-      "i": 1,
+      "c": "PR:en",
       "d": {
         "b": {
-          "mr": "MR:en",
-          "cr": "ändringsbegäran"
+          "cr": "ändringsbegäran",
+          "mr": "MR:en"
         },
         "t": "b"
       },
-      "c": "PR:en"
+      "i": 1,
+      "t": "Branch"
     }
   ],
   "832a8920f622de9b": "Copy checkout command",
@@ -7981,16 +7988,16 @@
     "Öppna",
     " ",
     {
-      "t": "Branch",
-      "i": 1,
+      "c": "pull requesten",
       "d": {
         "b": {
-          "mr": "merge requesten",
-          "cr": "ändringsbegäran"
+          "cr": "ändringsbegäran",
+          "mr": "merge requesten"
         },
         "t": "b"
       },
-      "c": "pull requesten"
+      "i": 1,
+      "t": "Branch"
     },
     " ",
     "igen"
@@ -7999,16 +8006,16 @@
     "Kunde inte läsa in aktivitet för",
     " ",
     {
-      "t": "Branch",
-      "i": 1,
+      "c": "pull requesten",
       "d": {
         "b": {
-          "mr": "merge requesten",
-          "cr": "ändringsbegäran"
+          "cr": "ändringsbegäran",
+          "mr": "merge requesten"
         },
         "t": "b"
       },
-      "c": "pull requesten"
+      "i": 1,
+      "t": "Branch"
     }
   ],
   "4ce1deae56b7392d": "Den här grenen är inaktuell jämfört med {baseBranch}.",
@@ -8028,8 +8035,6 @@
   "cb116c139cdace98": "Inga kontroller rapporterade",
   "d84d09b4818c50b7": [
     {
-      "t": "span",
-      "i": 1,
       "c": [
         {
           "i": 2,
@@ -8042,7 +8047,9 @@
           "k": "_gt_value_3",
           "v": "v"
         }
-      ]
+      ],
+      "i": 1,
+      "t": "span"
     },
     " ",
     "checks"
@@ -8243,9 +8250,9 @@
     },
     " ",
     {
-      "t": "span",
+      "c": "kommenterade",
       "i": 2,
-      "c": "kommenterade"
+      "t": "span"
     }
   ],
   "ca612a0074954046": "Kontrollerar...",
@@ -8629,16 +8636,16 @@
     "Länka",
     " ",
     {
-      "t": "Branch",
-      "i": 1,
+      "c": "pull request",
       "d": {
         "b": {
-          "mr": "merge request",
-          "cr": "ändringsbegäran"
+          "cr": "ändringsbegäran",
+          "mr": "merge request"
         },
         "t": "b"
       },
-      "c": "pull request"
+      "i": 1,
+      "t": "Branch"
     },
     " ",
     "till en tråd"
@@ -8664,24 +8671,24 @@
     },
     " ",
     {
-      "t": "Verb",
-      "i": 2,
       "c": [
         "opened this",
         " ",
         {
-          "t": "Branch",
-          "i": 3,
+          "c": "pull request",
           "d": {
             "b": {
-              "mr": "merge request",
-              "cr": "change request"
+              "cr": "change request",
+              "mr": "merge request"
             },
             "t": "b"
           },
-          "c": "pull request"
+          "i": 3,
+          "t": "Branch"
         }
-      ]
+      ],
+      "i": 2,
+      "t": "Verb"
     }
   ],
   "694518aad1d5c1b2": [
@@ -8692,9 +8699,9 @@
     },
     " ",
     {
-      "t": "Verb",
+      "c": "re-requested review from",
       "i": 2,
-      "c": "re-requested review from"
+      "t": "Verb"
     },
     " ",
     {
@@ -8711,9 +8718,9 @@
     },
     " ",
     {
-      "t": "Verb",
+      "c": "requested review from",
       "i": 2,
-      "c": "requested review from"
+      "t": "Verb"
     },
     " ",
     {
@@ -9623,8 +9630,8 @@
     "Inloggad som",
     " ",
     {
-      "t": "RedactedSensitiveText",
-      "i": 1
+      "i": 1,
+      "t": "RedactedSensitiveText"
     },
     "."
   ],
@@ -10035,13 +10042,13 @@
     "Kontrollerades för",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     " ",
     "sedan"
@@ -10051,15 +10058,15 @@
   "f08f4766fa6b9cd5": [
     "Ended ",
     {
-      "t": "RelativeTimeNoWrap",
-      "i": 1
+      "i": 1,
+      "t": "RelativeTimeNoWrap"
     }
   ],
   "61d9316d45b2a915": [
     "Last ",
     {
-      "t": "RelativeTimeNoWrap",
-      "i": 1
+      "i": 1,
+      "t": "RelativeTimeNoWrap"
     }
   ],
   "287b18c47ec92be0": "Inloggad som {account} med åtkomsttoken som sparats här.",
@@ -10302,16 +10309,16 @@
     "Öppna simulatorer och emulatorer i enhetspanelen. Hub:",
     " ",
     {
-      "t": "DeviceToolVersions",
-      "i": 1
+      "i": 1,
+      "t": "DeviceToolVersions"
     }
   ],
   "151f86b6dcd56244": [
     "Nya agentsessioner kan öppna och styra de här enheterna. agent-device:",
     " ",
     {
-      "t": "DeviceToolVersions",
-      "i": 1
+      "i": 1,
+      "t": "DeviceToolVersions"
     }
   ],
   "1f404c456e5b2a0b": "Tom profil",
@@ -10537,9 +10544,9 @@
     "Dela en tråd med en gäst som följer den live i en webbläsare och skickar meddelanden som du godkänner. Kräver T3 Connect: logga in och länka den här datorn under",
     " ",
     {
-      "t": "Link",
+      "c": "Delning och åtkomst",
       "i": 1,
-      "c": "Delning och åtkomst"
+      "t": "Link"
     },
     ". Om du stänger av det stoppas alla gästlänkar."
   ],
@@ -10547,9 +10554,9 @@
     "Låt agenter här arbeta på dina andra datorer, och deras här. Aktivera det på varje dator och länka dem sedan under",
     " ",
     {
-      "t": "Link",
+      "c": "Anslutningar",
       "i": 1,
-      "c": "Anslutningar"
+      "t": "Link"
     },
     ". När det är av startar inget nytt via en länk; pågående uppgifter slutförs."
   ],
@@ -10557,17 +10564,17 @@
     "Let the Device panel lease simulators and emulators from your own",
     " ",
     {
-      "t": "InlineButton",
+      "c": "Simlock",
       "i": 1,
-      "c": "Simlock"
+      "t": "InlineButton"
     },
     " ",
     "pool, added in",
     " ",
     {
-      "t": "InlineButton",
+      "c": "Devices",
       "i": 2,
-      "c": "Devices"
+      "t": "InlineButton"
     },
     ". An alpha that may change or break. Fables never installs Simlock."
   ],
@@ -10737,9 +10744,9 @@
     " accounts in Fables.",
     " ",
     {
-      "t": "InlineButton",
+      "c": "More info",
       "i": 2,
-      "c": "More info"
+      "t": "InlineButton"
     }
   ],
   "60825c109306c937": "System alerts when a thread finishes, fails, or needs you.",
@@ -10934,9 +10941,9 @@
   "f206891e124c77b0": [
     "Projektets ",
     {
-      "t": "code",
+      "c": "t3.json",
       "i": 1,
-      "c": "t3.json"
+      "t": "code"
     },
     " förbereder worktree-trådar med egna kommandon. De körs på den här miljöns dator med dina behörigheter, och bara så som de godkänts här: ett kommando vars text ändras behöver godkännas igen."
   ],
@@ -11000,8 +11007,8 @@
     "Inloggad som",
     " ",
     {
-      "t": "RedactedSensitiveText",
-      "i": 1
+      "i": 1,
+      "t": "RedactedSensitiveText"
     }
   ],
   "f507d41f66760d83": "Leverantörens standard",
@@ -11013,13 +11020,13 @@
     "Ange koden",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "i din webbläsare."
@@ -11085,13 +11092,13 @@
     "Den här instansen använder",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     ", som inte finns i den här versionen. Dess konfiguration bevaras."
   ],
@@ -11365,13 +11372,13 @@
     "Uppdaterades för",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     " ",
     "sedan"
@@ -11380,13 +11387,13 @@
     "Uppdaterades",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     }
   ],
   "33822b085993c953": "CPU-genomsnitt",
@@ -11427,9 +11434,9 @@
   "ebd63e7a302c5790": [
     "Identitet: ",
     {
-      "t": "span",
+      "c": "PID + starttid",
       "i": 1,
-      "c": "PID + starttid"
+      "t": "span"
     }
   ],
   "e3f32bcf2e8f7f4e": "Logiska byte per åtgärd",
@@ -11634,8 +11641,8 @@
   "8273d53bd6a6f665": [
     "Nästa körning ",
     {
-      "t": "ScheduledRelativeLabel",
-      "i": 1
+      "i": 1,
+      "t": "ScheduledRelativeLabel"
     }
   ],
   "f2a687289f3b3c81": "Leveranser",
@@ -11653,6 +11660,7 @@
   "5cc9980a293fe634": "Läser in leveranser…",
   "a2caf8e617dec086": "Inga begäranden än.",
   "97528ac911519be9": "URL:en visas när du har sparat.",
+  "6402ef271989506f": "Rotera",
   "3c09847599f21f92": "Ändra under Delning och åtkomst",
   "e5ba045957d50f0e": "Inga trådar hittades.",
   "3099b310230e538b": "Om tråden tas bort tas även den här uppgiften bort.",
@@ -12095,23 +12103,23 @@
     "Hyr, styr och strömmar enheter. Skapa en per miljö med",
     " ",
     {
-      "t": "code",
+      "c": "simlock --gateway token create --role agent",
       "i": 1,
-      "c": "simlock --gateway token create --role agent"
+      "t": "code"
     },
     ", eller lämna tomt för att lägga till den senare. En tom token använder datorns",
     " ",
     {
-      "t": "code",
+      "c": "AGENT_DEVICE_DAEMON_AUTH_TOKEN",
       "i": 2,
-      "c": "AGENT_DEVICE_DAEMON_AUTH_TOKEN"
+      "t": "code"
     },
     " när dess",
     " ",
     {
-      "t": "code",
+      "c": "AGENT_DEVICE_DAEMON_BASE_URL",
       "i": 3,
-      "c": "AGENT_DEVICE_DAEMON_BASE_URL"
+      "t": "code"
     },
     " är den här gatewayen."
   ],
@@ -12119,23 +12127,23 @@
     "Hyr, styr och strömmar enheter. Skapa en med",
     " ",
     {
-      "t": "code",
+      "c": "simlock --gateway token create --role agent",
       "i": 1,
-      "c": "simlock --gateway token create --role agent"
+      "t": "code"
     },
     ", eller lämna tomt för att lägga till den senare. En tom token använder datorns",
     " ",
     {
-      "t": "code",
+      "c": "AGENT_DEVICE_DAEMON_AUTH_TOKEN",
       "i": 2,
-      "c": "AGENT_DEVICE_DAEMON_AUTH_TOKEN"
+      "t": "code"
     },
     " när dess",
     " ",
     {
-      "t": "code",
+      "c": "AGENT_DEVICE_DAEMON_BASE_URL",
       "i": 3,
-      "c": "AGENT_DEVICE_DAEMON_BASE_URL"
+      "t": "code"
     },
     " är den här gatewayen."
   ],
@@ -12322,13 +12330,13 @@
     "Logga in med",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "på servervärden och sök sedan igen för att välja konton här."
@@ -12337,13 +12345,13 @@
     "Välj vilken",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     "-",
     "inloggning varje ",
@@ -12364,8 +12372,8 @@
     },
     "-konto (",
     {
-      "t": "RedactedLogin",
-      "i": 2
+      "i": 2,
+      "t": "RedactedLogin"
     },
     ")"
   ],
@@ -12391,13 +12399,11 @@
   "6e72b298ef439944": "Använd aktiv inloggning",
   "720ad3bcd44f1740": [
     {
-      "t": "RedactedLogin",
-      "i": 1
+      "i": 1,
+      "t": "RedactedLogin"
     },
     " ",
     {
-      "t": "span",
-      "i": 2,
       "c": [
         "kan inte användas: ",
         {
@@ -12405,18 +12411,18 @@
           "k": "_gt_value_3",
           "v": "v"
         }
-      ]
+      ],
+      "i": 2,
+      "t": "span"
     }
   ],
   "4a95a2620a1e282c": [
     {
-      "t": "RedactedLogin",
-      "i": 1
+      "i": 1,
+      "t": "RedactedLogin"
     },
     " ",
     {
-      "t": "span",
-      "i": 2,
       "c": [
         "kan inte användas: ",
         {
@@ -12425,7 +12431,9 @@
           "v": "v"
         },
         " rapporterar den här inloggningen som ogiltig."
-      ]
+      ],
+      "i": 2,
+      "t": "span"
     }
   ],
   "216ea20c7b110871": [
@@ -12449,8 +12457,8 @@
   "c97e21dd6897fa79": [
     "Inloggad som",
     {
-      "t": "RedactedSensitiveText",
-      "i": 1
+      "i": 1,
+      "t": "RedactedSensitiveText"
     }
   ],
   "a9d6996c73500a5c": "Kopiera koden och öppna GitHub",
@@ -12517,13 +12525,13 @@
     "Sign in with",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "on the server host to enable change request features."
@@ -12564,25 +12572,25 @@
     "En token som sparas här används före",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "och",
     " ",
     {
-      "t": "code",
-      "i": 3,
       "c": {
         "i": 4,
         "k": "_gt_value_4",
         "v": "v"
-      }
+      },
+      "i": 3,
+      "t": "code"
     },
     "-",
     "inloggningen, så ",
@@ -12654,13 +12662,13 @@
     ":",
     " ",
     {
-      "t": "strong",
-      "i": 2,
       "c": {
         "i": 3,
         "k": "_gt_value_3",
         "v": "v"
-      }
+      },
+      "i": 2,
+      "t": "strong"
     },
     " ",
     "(",
@@ -12685,8 +12693,6 @@
     "Hastighet:",
     " ",
     {
-      "t": "strong",
-      "i": 1,
       "c": [
         {
           "i": 2,
@@ -12694,7 +12700,9 @@
           "v": "v"
         },
         " s"
-      ]
+      ],
+      "i": 1,
+      "t": "strong"
     },
     " ",
     "/ 30 s"
@@ -12807,26 +12815,26 @@
     " från",
     " ",
     {
-      "t": "code",
-      "i": 2,
       "c": {
         "i": 3,
         "k": "_gt_value_3",
         "v": "v"
-      }
+      },
+      "i": 2,
+      "t": "code"
     }
   ],
   "ae9958ee0d8ed8e8": [
     "Körning: inaktiverad från",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     }
   ],
   "97585565390197f6": "Kasta",
@@ -12938,7 +12946,7 @@
   "0e3e59f7185ccebb": "Text",
   "7209a59b76cf3f7c": "Nedtonad text",
   "d931a596ec64c02f": "Kantlinje",
-  "e10c96adbf6581f7": "Inmatning",
+  "aee094370640046e": "Inmatning",
   "58c50282546cc1d0": "Sidofältets bakgrund",
   "af4c158f5758af59": "Sidofältets kontroller",
   "cddde869ea4ceb29": "Sidofältets markering",
@@ -12996,9 +13004,9 @@
   "c3dd9706be366db1": "Inga träffar.",
   "80c5d2d8be69fbeb": [
     {
-      "t": "Kbd",
+      "c": "Esc",
       "i": 1,
-      "c": "Esc"
+      "t": "Kbd"
     },
     " to cancel"
   ],
@@ -13309,6 +13317,7 @@
   "33dce8b452d6acad": "Miljön kan inte transkribera ljud: {reason}.",
   "6ebb16ad333af62a": "Betyg och sekunder per 30 s bygger på Handys referens-{tier}, inte din hårdvara. Välj språk för balanserade rekommendationer.",
   "c9ee9d988a178ea4": "Filtrera efter språk: {languagesLabel}",
+  "bb6c71994ad014a4": "Sök språk",
   "9b8a62bd6a9ddf3b": "Bläddra bland modeller efter språk",
   "42ed5acdcee7fcb4": "Sortera och filtrera modeller: {sort}, endast nedladdade",
   "6be7a39954a42cbc": "Sortera och filtrera modeller: {sort}",
@@ -13328,6 +13337,7 @@
   "25607ff5f39ac0ac": "Apple Speech (inte tillgängligt)",
   "97ce6c61f0039edd": "Hantera OpenRouter",
   "ca50ce902d534122": "Hantera nyckel",
+  "e10c96adbf6581f7": "Inmatning",
   "4993d154ece9c92f": "Röstinmatning använder den första anslutna mikrofonen i listan.",
   "501bce0d4bd2b113": "Kortkommando för diktering",
   "877732dd747fb0ba": "Läge för dikteringskortkommando",
@@ -13518,6 +13528,7 @@
   "4c70e3e7b3e6c493": "Hemligheter",
   "79b768229c9ef672": "Underhåll",
   "54b188d65247e42f": "Labs",
+  "f41ea186c275b56e": "Om",
   "af4b7734da1d5ce7": "Röst",
   "4ec62c39ca3192bf": "Versioner och ärenden",
   "f2bf529f85e05494": "Delning och åtkomst",
@@ -13878,9 +13889,9 @@
   "4fca00950ff1db87": "Genererar om titeln",
   "4ca68ffac8d84488": [
     {
-      "t": "span",
+      "c": "Snoozed until ",
       "i": 1,
-      "c": "Snoozed until "
+      "t": "span"
     },
     {
       "i": 2,
@@ -14129,13 +14140,13 @@
     "Premium",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     }
   ],
   "bfb4ab618c6d793c": "{start} – {end}",
@@ -14257,6 +14268,7 @@
   "37069a5ef57ee9fa": "Kostnad per timme per leverantör",
   "aa73a1b4208bc912": "Bearbetade token per dag per leverantör",
   "5c3c0e3a9f3e4717": "Kostnad per dag per leverantör",
+  "5142b3a21348886f": "Indata",
   "0bd41ff995d36a66": "Cacheläsning",
   "3f0dfe0cb15a3272": "Cacheskrivning",
   "1c9d860be42b1c02": "Utdata",
@@ -14312,13 +14324,13 @@
     "Varje fil i",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "definierar arbetsflöden. En ändring i någon av dem plockas upp utan omstart."
@@ -14414,13 +14426,13 @@
     " svarade",
     " ",
     {
-      "t": "span",
-      "i": 2,
       "c": {
         "i": 3,
         "k": "_gt_value_3",
         "v": "v"
-      }
+      },
+      "i": 2,
+      "t": "span"
     },
     "."
   ],
@@ -14433,13 +14445,13 @@
     " svarade",
     " ",
     {
-      "t": "span",
-      "i": 2,
       "c": {
         "i": 3,
         "k": "_gt_value_3",
         "v": "v"
-      }
+      },
+      "i": 2,
+      "t": "span"
     },
     ": ",
     {
@@ -14452,13 +14464,13 @@
     "Du svarade",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     "."
   ],
@@ -14466,13 +14478,13 @@
     "Du svarade",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     ": ",
     {
@@ -14528,25 +14540,26 @@
   "f25af5332ffc3734": "Inget väntar på dig.",
   "c3f0119b8d6231f8": "Inget körs.",
   "33028dfc1229eaa6": "Inga körningar än.",
-  "5459bf696a187c26": "Kunde inte läsa in arbetsflödeskörningarna",
   "d57c35d43b0f163a": "Den här körningen finns inte här",
   "b9aae2f7cdb1a379": "Inga arbetsflödeskörningar än",
   "45a94c724845ec1d": "Övrigt",
+  "987dc6b9898eff50": "Arbetsflödeskörning",
+  "5459bf696a187c26": "Kunde inte läsa in arbetsflödeskörningarna",
   "8f15f66e545af7c0": "Vilka körningar",
   "b6409289e0c9a4dd": "Arbetsflöde",
   "035cb02ca1ae4952": "Alla arbetsflöden ({count})",
   "8eeb9cb07d7c59e1": "Typ av fråga",
   "e2131cbec8accfe3": "Alla typer",
+  "38705c4188d2be27": "Frågor efter typ",
   "1c635faa2fb45b8b": "Har inte körts än.",
   "e4d1316c85ed7066": "Inga frågor av den här typen väntar på dig.",
   "156ff7b625287a1e": "Dölj överhoppade",
   "69b985b97ab45e6b": "Visa överhoppade ({count})",
-  "2400254d362de84d": "Läser in arbetsflödeskörningar…",
   "cae5c3205c01d062": [
     {
-      "t": "span",
+      "c": "En arbetsflödesfil har ett problem.",
       "i": 1,
-      "c": "En arbetsflödesfil har ett problem."
+      "t": "span"
     },
     " ",
     "Den senaste versionen som gick att läsa in körs vidare."
@@ -14556,27 +14569,28 @@
     "This environment has no run with that link.",
     " ",
     {
-      "t": "button",
+      "c": "Back to the runs",
       "i": 1,
-      "c": "Back to the runs"
+      "t": "button"
     }
   ],
   "783e616cb0476c17": [
     "A workflow ties agents, code, schedules and questions to you into one run that survives restarts. Write one under",
     " ",
     {
-      "t": "button",
+      "c": "Definitions",
       "i": 1,
-      "c": "Definitions"
+      "t": "button"
     },
     ", or ask an agent to.",
     " ",
     {
-      "t": "a",
+      "c": "Read the guide",
       "i": 2,
-      "c": "Read the guide"
+      "t": "a"
     }
   ],
+  "2400254d362de84d": "Läser in arbetsflödeskörningar…",
   "5d8d278ff828102d": "Alla arbetsflöden",
   "3b0f1659172107e4": "Alla typer",
   "39459da07479f482": "Agent",
@@ -14584,6 +14598,7 @@
   "c512071143a5ba32": "Den här tråden finns inte längre.",
   "ed169d23683fb6ac": "Läser in tråden…",
   "4e0f799294f75ebd": "Environment",
+  "cc33fdbe7deb587e": "Välj en körning först",
   "290e0ab40b87dc17": "Brödsmulor för arbetsflöden",
   "34ad53646f06ed80": "Arbetsflöden är avstängda",
   "8f6589c9e0ac5d4e": "Ingen miljö ansluten",
@@ -14596,9 +14611,9 @@
     "Slå på dem för den här servern i",
     " ",
     {
-      "t": "Link",
+      "c": "Inställningar → Labs",
       "i": 1,
-      "c": "Inställningar → Labs"
+      "t": "Link"
     },
     "."
   ],
@@ -14643,13 +14658,13 @@
   ],
   "e2e683ba0b4fa1a6": [
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     " ",
     "rader ",

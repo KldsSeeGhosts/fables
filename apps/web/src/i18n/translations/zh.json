@@ -85,7 +85,7 @@
   "055560f307e15e30": "文档有误",
   "78344b60f407928e": "其他",
   "f653846a95cd6e8f": "类型",
-  "f41ea186c275b56e": "关于",
+  "59dd8214466eb9f2": "主题",
   "2f6e4f7cd364da73": "预期行为",
   "9d11c93d4035de3e": "实际情况",
   "c87d0595693704f9": "替代做法",
@@ -2108,13 +2108,13 @@
     "在",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     " 中新建会话"
   ],
@@ -2293,6 +2293,7 @@
   "6ba599e5a409f99d": "此应用中没有的机器",
   "5535e67982c7367c": "云虚拟机",
   "f48912705512b192": "Linux/WSL",
+  "3689737c892f50dd": "台式机",
   "a5bfe044d751bffe": "笔记本电脑",
   "d91537cb9c815d62": "迷你电脑",
   "102025507f853a25": "工作站",
@@ -2401,16 +2402,16 @@
   "363b9991fa23d36b": [
     "如果已安装 ",
     {
-      "t": "code",
+      "c": "t3",
       "i": 1,
-      "c": "t3"
+      "t": "code"
     },
     "，可跳过安装。如果安装后找不到",
     " ",
     {
-      "t": "code",
+      "c": "t3",
       "i": 2,
-      "c": "t3"
+      "t": "code"
     },
     "，请将安装程序提示的文件夹添加到 PATH。"
   ],
@@ -2753,13 +2754,13 @@
     " 未安装在",
     " ",
     {
-      "t": "span",
-      "i": 2,
       "c": {
         "i": 3,
         "k": "_gt_value_3",
         "v": "v"
-      }
+      },
+      "i": 2,
+      "t": "span"
     },
     " 上，因此这里的请求会使用你自己的 GitHub 登录及其较低的速率限制。"
   ],
@@ -2914,9 +2915,9 @@
     },
     " 使用 ",
     {
-      "t": "code",
+      "c": "t3.json",
       "i": 2,
-      "c": "t3.json"
+      "t": "code"
     },
     " 中自己的命令来准备工作树线程。这些命令在此环境的机器上以你的权限运行，不受任何代理沙盒限制。命令内容每次更改时都会再次询问你。"
   ],
@@ -2988,7 +2989,7 @@
     " is ready. Restart to finish updating."
   ],
   "e10a8766e5d8fadb": "The update is ready. Restart to finish updating.",
-  "2172bc45e188ef06": "运行",
+  "1537e62d607ddc01": "运行",
   "5ed80fd96269f7e4": "测试",
   "4302c12ffe46d49e": "代码检查",
   "ec77b26bbc2e556b": "配置",
@@ -3296,26 +3297,26 @@
     "Mod is",
     " ",
     {
-      "t": "Kbd",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "Kbd"
     }
   ],
   "f2fc7ee14d385a56": [
     "Release",
     " ",
     {
-      "t": "Kbd",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "Kbd"
     },
     " ",
     "to close"
@@ -3325,30 +3326,30 @@
     "Layout Mod is",
     " ",
     {
-      "t": "Kbd",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "Kbd"
     }
   ],
   "dad4996213950b76": [
     {
-      "t": "span",
+      "c": "Press",
       "i": 1,
-      "c": "Press"
+      "t": "span"
     },
     {
-      "t": "Kbd",
+      "c": "Esc",
       "i": 2,
-      "c": "Esc"
+      "t": "Kbd"
     },
     {
-      "t": "span",
+      "c": "to close",
       "i": 3,
-      "c": "to close"
+      "t": "span"
     }
   ],
   "ff64731b11415e1a": "Off macOS, Ctrl takes the place of ⌘ and Alt+Shift moves focus.",
@@ -3619,13 +3620,13 @@
     "此智能体想要使用",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     " ",
     "（",
@@ -3640,13 +3641,13 @@
     "此智能体想要使用",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     " 上所有项目中的会话。"
   ],
@@ -3659,9 +3660,9 @@
     },
     " ",
     {
-      "t": "span",
+      "c": "(name set by the app)",
       "i": 2,
-      "c": "(name set by the app)"
+      "t": "span"
     }
   ],
   "47d3ba1a39016131": "授权给",
@@ -3672,9 +3673,9 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": [" ", "位于打开此页面的计算机上"],
       "i": 2,
-      "c": [" ", "位于打开此页面的计算机上"]
+      "t": "span"
     }
   ],
   "e0740b2e9ec8ebf7": [
@@ -3684,9 +3685,9 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": [" ", "(whoever runs it gets this access)"],
       "i": 2,
-      "c": [" ", "(whoever runs it gets this access)"]
+      "t": "span"
     }
   ],
   "c54cc9c75db9dc58": "请只批准你刚刚发起的登录。",
@@ -3695,9 +3696,9 @@
     "Get one from Use Fables in another app (MCP), Settings → Sharing & access, or",
     " ",
     {
-      "t": "code",
+      "c": "t3 auth pairing create",
       "i": 1,
-      "c": "t3 auth pairing create"
+      "t": "code"
     },
     " on this machine."
   ],
@@ -3747,13 +3748,13 @@
     "主机：",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     }
   ],
   "984c25ffcae69300": "添加后端",
@@ -4350,13 +4351,13 @@
     "切换到",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     "？"
   ],
@@ -4929,6 +4930,8 @@
   "0e22e485a6f4865c": "打开父会话",
   "8dc9cb559533afef": "加载更早的轮次",
   "b7a2793bd723a6b5": "正在加载更早的轮次…",
+  "d149ada86af5b474": "正在加载跳过的轮次…",
+  "10eae1717513e34e": "加载跳过的轮次",
   "5b7dfaf95a5da994": "{title} {before} → {after} token",
   "9f53a68da14181e5": "无法加载工作记录，点击重试。",
   "2e5c8e3a72fe169b": "正在加载工作记录",
@@ -4949,8 +4952,8 @@
       "v": "v"
     },
     {
-      "t": "ArrowRightIcon",
-      "i": 3
+      "i": 3,
+      "t": "ArrowRightIcon"
     },
     {
       "i": 4,
@@ -4967,8 +4970,8 @@
       "v": "v"
     },
     {
-      "t": "ArrowRightIcon",
-      "i": 2
+      "i": 2,
+      "t": "ArrowRightIcon"
     },
     {
       "i": 3,
@@ -5107,22 +5110,22 @@
     "输入相对于",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " 的路径。"
   ],
   "dcd203d82cc65b22": [
     "输入相对于",
     {
-      "t": "code",
+      "c": "工作区",
       "i": 1,
-      "c": "工作区"
+      "t": "code"
     },
     "的路径。"
   ],
@@ -5292,8 +5295,8 @@
   "4a98174d589dc462": [
     "下次 ",
     {
-      "t": "ScheduledRelativeLabel",
-      "i": 1
+      "i": 1,
+      "t": "ScheduledRelativeLabel"
     }
   ],
   "768f1e16f55ea307": "已暂停",
@@ -5313,8 +5316,8 @@
     },
     ", next ",
     {
-      "t": "ScheduledRelativeLabel",
-      "i": 2
+      "i": 2,
+      "t": "ScheduledRelativeLabel"
     }
   ],
   "ae10d34e11064fec": "版本控制",
@@ -5401,15 +5404,16 @@
   "5123f0f8e2c1b9fd": "Used / max",
   "2668b03bc0c8e404": "Used",
   "be78e52efeb9149b": "{used} / {max}",
+  "1b16346722b65812": "窗口剩余 {timeLeft}%",
+  "728c6cc1431e76c8": "{duration} 后重置 · {time}",
   "ee3ae58c8b38a425": "剩余 {left}%",
   "ebb26f93fb83a71b": "{label}：剩余 {left}%",
-  "1b16346722b65812": "窗口剩余 {timeLeft}%",
   "21c657cae336b772": "Next reset in {duration}",
   "c29a3a293c3f98c3": "Resets in {duration}",
   "23622878aeee86d9": "已登录的账号",
-  "d28c53157c8c0f5f": "{label}：{accounts} 个账号共剩余 {left}%",
-  "be874cff85323bf2": "+{percent}% in {duration}",
+  "ba03873d5356238b": "{duration}后 +{percent}% · {time}",
   "78c1d280f021a28f": "来自 {sources}",
+  "d28c53157c8c0f5f": "{label}：{accounts} 个账号共剩余 {left}%",
   "e16b0b9b490c8bc7": "{label}：{value}",
   "d62967ed2aca3b27": [
     "Across ",
@@ -5664,9 +5668,9 @@
   "c0f9321d0e5b50b6": "打开子智能体会话",
   "436773daf874e62f": [
     {
-      "t": "span",
+      "c": "已读取会话“",
       "i": 1,
-      "c": "已读取会话“"
+      "t": "span"
     },
     {
       "i": 2,
@@ -5674,16 +5678,16 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": "”",
       "i": 3,
-      "c": "”"
+      "t": "span"
     }
   ],
   "20e8c0c6d9f710cc": [
     {
-      "t": "span",
+      "c": "读取会话失败：“",
       "i": 1,
-      "c": "读取会话失败：“"
+      "t": "span"
     },
     {
       "i": 2,
@@ -5691,16 +5695,16 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": "”",
       "i": 3,
-      "c": "”"
+      "t": "span"
     }
   ],
   "d3e39673276735f7": [
     {
-      "t": "span",
+      "c": "已拒绝读取会话“",
       "i": 1,
-      "c": "已拒绝读取会话“"
+      "t": "span"
     },
     {
       "i": 2,
@@ -5708,16 +5712,16 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": "”",
       "i": 3,
-      "c": "”"
+      "t": "span"
     }
   ],
   "1142cc8cc93ad54b": [
     {
-      "t": "span",
+      "c": "已停止读取会话“",
       "i": 1,
-      "c": "已停止读取会话“"
+      "t": "span"
     },
     {
       "i": 2,
@@ -5725,16 +5729,16 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": "”",
       "i": 3,
-      "c": "”"
+      "t": "span"
     }
   ],
   "7f1ddce0d74afeb3": [
     {
-      "t": "span",
+      "c": "正在读取会话“",
       "i": 1,
-      "c": "正在读取会话“"
+      "t": "span"
     },
     {
       "i": 2,
@@ -5742,9 +5746,9 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": "”",
       "i": 3,
-      "c": "”"
+      "t": "span"
     }
   ],
   "e7f9d87725cdd77a": "打开计划任务",
@@ -5769,16 +5773,16 @@
   "e81927b01b8b505c": [
     "已压缩 ",
     {
-      "t": "WorkingTimer",
-      "i": 1
+      "i": 1,
+      "t": "WorkingTimer"
     }
   ],
   "e9b38212eb281365": "正在压缩…",
   "eb06160a98c4dd18": [
     "已工作 ",
     {
-      "t": "WorkingTimer",
-      "i": 1
+      "i": 1,
+      "t": "WorkingTimer"
     }
   ],
   "90e4f528f3f30fc2": "运行中",
@@ -5806,13 +5810,13 @@
   "996f7752fa033da6": [
     "或运行 ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     }
   ],
   "bd44c0152ee276c1": "in {hours}h {minutes}m",
@@ -6163,33 +6167,34 @@
   "d769a69cec09af0b": "无法开始会话",
   "4c13b543b99e5fac": "打开草稿",
   "b56b6f3eb007642b": "Retry failed.",
-  "2f011c299e8b8542": "请回答智能体的问题后再恢复此提示词。",
-  "850da199488a3ccb": "暂存的机器无法加入回答",
-  "93e1adec217df51c": "暂存的文件属于另一个环境",
-  "76397941c373a853": "请在收到这些文件的环境中恢复这条提示词。",
-  "8c8ed1f4569eb83a": "已恢复的提示词可能会再次出现在暂存中",
-  "c809a3c353e67a28": "浏览器存储拒绝了这次更新，所以刷新后这条记录可能仍在。",
-  "1a4bc01f0ca772c2": "保存这条提示词时，{names} 超出了暂存大小限制。",
-  "bb3b4ad32b596e11": "保存这条提示词时，无法读取 {names}。",
-  "7e4a6a2c84d34a80": "{names}：暂存的文件只保留 24 小时，这次上传已过期，请重新添加文件。",
-  "1e3ede33afee71ba": "部分附件未能恢复",
-  "98c76143d9aae871": "暂存条目可能会再次出现",
-  "a7101927759103ad": "浏览器存储拒绝了删除操作，所以刷新后这条提示词可能再次出现。",
-  "fb34cb404c4930dc": "标签加载完成后请再次暂存。",
-  "cfc4f3582964bf84": "粘贴的图片仍在压缩。",
-  "70b12bc1e1a26abb": "请在压缩完成后重新暂存。",
-  "f6b1ef37f7587664": "暂存前请重新添加丢失的文件，或将其移除",
-  "120167bbfb6d5939": "请等文件上传完成后再暂存这条提示词",
-  "410dded6e21c280d": "暂存已满",
-  "1af8d12ac21cb183": "暂存最多保存 {max} 条提示词。请恢复或删除一条以腾出空间；输入框保持不变。",
-  "afdf475db3ca2af7": "无法暂存这条提示词",
-  "3f5c37167aa5034f": "浏览器存储拒绝了写入，输入框保持原样。请清理网站数据后重试。",
-  "41ba6c0b5c5e8b22": "刷新后暂存的提示词将会丢失",
-  "94d7f150b3f7b291": "浏览器存储不可用，这次暂存只保存在内存中，关闭页面后就会丢失。",
-  "c3a8f9b1b2e7d588": "暂存的图片未能保存",
-  "fc3feba263971bce": "提示词已暂存，但浏览器存储拒绝了其中的图片，刷新后图片会丢失。",
-  "9e36559d0fa0cca8": "暂存的图片未能附加",
-  "7a4f60ec9438cac3": "{count, plural, other {该提示词在 {count} 张图片保存完成前已被恢复或删除。如仍需要，请重新附加。}}",
+  "2f011c299e8b8542": "Restore this prompt after the agent's question is answered.",
+  "850da199488a3ccb": "Stashed machines can't go in an answer",
+  "93e1adec217df51c": "Stashed files belong to another environment",
+  "76397941c373a853": "Restore this prompt in the environment that received its files.",
+  "8c8ed1f4569eb83a": "Restored prompt may reappear in the stash",
+  "c809a3c353e67a28": "Browser storage rejected the update, so this entry could still be there after a reload.",
+  "1a4bc01f0ca772c2": "{names} exceeded the stash size limit when this prompt was saved.",
+  "bb3b4ad32b596e11": "{names} could not be read when this prompt was saved.",
+  "7e4a6a2c84d34a80": "{names}: stashed files are kept for 24 hours and this upload expired. Attach the file again.",
+  "1e3ede33afee71ba": "Some attachments were not restored",
+  "98c76143d9aae871": "Stash entry may come back",
+  "a7101927759103ad": "Browser storage rejected the delete, so this prompt could reappear after a reload.",
+  "fb34cb404c4930dc": "Stash again once its chip resolves.",
+  "cfc4f3582964bf84": "Still compressing a pasted image.",
+  "70b12bc1e1a26abb": "Stash again once it finishes compressing.",
+  "fe58cbefbe807434": "Retry or remove failed file uploads before stashing this prompt",
+  "f6b1ef37f7587664": "Attach dropped files again or remove them before stashing",
+  "120167bbfb6d5939": "Wait for file uploads before stashing this prompt",
+  "410dded6e21c280d": "Stash is full",
+  "1af8d12ac21cb183": "The stash holds {max} prompts. Restore or delete one to make room; the composer was left as-is.",
+  "afdf475db3ca2af7": "Could not stash this prompt",
+  "3f5c37167aa5034f": "Browser storage rejected the write, so the composer was left as-is. Free up site data and try again.",
+  "41ba6c0b5c5e8b22": "Stashed prompt will not survive a reload",
+  "94d7f150b3f7b291": "Browser storage is unavailable, so this stash is kept in memory only for this session.",
+  "c3a8f9b1b2e7d588": "Stashed images were not saved",
+  "fc3feba263971bce": "The prompt was stashed, but browser storage rejected its images. They will be missing if you reload.",
+  "9e36559d0fa0cca8": "Stashed images did not attach",
+  "7a4f60ec9438cac3": "{count, plural, one {That prompt was restored or deleted before {count} image finished saving. Re-attach it if you still need it.} other {That prompt was restored or deleted before {count} images finished saving. Re-attach them if you still need them.}}",
   "13cf3cd978eef92a": "请把附件留在这台机器上",
   "a4ca7da61227002d": "选择自动分配前请先移除附件，再在选中的机器上重新添加。",
   "512d8afab852df1a": "无法切换机器",
@@ -6274,6 +6279,7 @@
   "e7f9e31365849b9f": "这个提供方不支持回退对话记录。请改为新建会话。",
   "31db4cf2474ef2a6": "请先重新连接 {environment}，再回退检查点。",
   "f7d2db726b3a9316": "请先中断当前这一轮，再回退检查点。",
+  "4c31c24e9cbabe31": "{title} 的分叉",
   "91688a74a7e860d1": "无法从这条回复分叉。",
   "831fba9edc1a8f8c": "分叉已创建，但会话数据没有同步到此客户端。请重新连接，然后从侧边栏打开。",
   "8e1c73b331981bf5": "这个提供方无法查看用量限制",
@@ -6360,9 +6366,9 @@
     " tunnels.",
     " ",
     {
-      "t": "InlineButton",
+      "c": "Upgrade on T3 Chat",
       "i": 2,
-      "c": "Upgrade on T3 Chat"
+      "t": "InlineButton"
     },
     " ",
     "to Premier for ",
@@ -6375,9 +6381,9 @@
   ],
   "b50f44cd6c5c9bfa": [
     {
-      "t": "a",
+      "c": "在 T3 Chat 上升级",
       "i": 1,
-      "c": "在 T3 Chat 上升级"
+      "t": "a"
     },
     " ",
     "以获得更多隧道"
@@ -6388,9 +6394,9 @@
     "请在",
     " ",
     {
-      "t": "a",
+      "c": "t3.chat",
       "i": 1,
-      "c": "t3.chat"
+      "t": "a"
     },
     " 上确认，然后选择“刷新”。"
   ],
@@ -6538,26 +6544,26 @@
   "f76ea65218a25f9f": "需要 SSH 验证",
   "f4aa75eef8d8007d": [
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "asked for a password to connect."
   ],
   "955bf49f6f30ddfc": [
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "asked for verification to connect."
@@ -6894,6 +6900,7 @@
   "574a97115ed3e19c": "mono",
   "eb82d95298ae9eb8": "stereo",
   "b5663fa880773ae3": "{channels} channels",
+  "2172bc45e188ef06": "运行",
   "2ca561694eb0463f": "Pause",
   "2d7bd59c168a7f86": "Seek audio",
   "4acd198d86a05fe1": "Unmute",
@@ -7011,26 +7018,26 @@
   "944f4dc367eea775": [
     "尝试的路径 ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     }
   ],
   "a27abcd7b5a4b539": [
     "工作区文件夹：",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     "。请检查链接的路径，或在“文件”中找到该文件。"
   ],
@@ -7455,13 +7462,13 @@
     "待批准的验证码",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     }
   ],
   "0a3433bb53fdd632": "one use",
@@ -7596,13 +7603,13 @@
     "正在设置",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     "。"
   ],
@@ -7612,9 +7619,9 @@
     "Fables collects pseudonymous product usage data to improve the app. To opt out, see the",
     " ",
     {
-      "t": "InlineButton",
+      "c": "privacy policy",
       "i": 1,
-      "c": "privacy policy"
+      "t": "InlineButton"
     },
     "."
   ],
@@ -7622,9 +7629,9 @@
     "请参阅",
     " ",
     {
-      "t": "a",
+      "c": "隐私政策",
       "i": 1,
-      "c": "隐私政策"
+      "t": "a"
     },
     "。"
   ],
@@ -7683,13 +7690,13 @@
     "在此终端中运行",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "。"
@@ -7705,18 +7712,18 @@
     "。打开新终端即可使用",
     " ",
     {
-      "t": "code",
+      "c": "t3",
       "i": 2,
-      "c": "t3"
+      "t": "code"
     },
     "。"
   ],
   "ad72bb102aa39c31": [
     "在任意终端中使用 ",
     {
-      "t": "code",
+      "c": "t3",
       "i": 1,
-      "c": "t3"
+      "t": "code"
     },
     "。会向",
     " ",
@@ -7966,16 +7973,16 @@
     "复制",
     " ",
     {
-      "t": "Branch",
-      "i": 1,
+      "c": "PR",
       "d": {
         "b": {
-          "mr": "MR",
-          "cr": "change request"
+          "cr": "change request",
+          "mr": "MR"
         },
         "t": "b"
       },
-      "c": "PR"
+      "i": 1,
+      "t": "Branch"
     },
     " ",
     "编号"
@@ -7985,32 +7992,32 @@
     "重新打开",
     " ",
     {
-      "t": "Branch",
-      "i": 1,
+      "c": "PR",
       "d": {
         "b": {
-          "mr": "MR",
-          "cr": "change request"
+          "cr": "change request",
+          "mr": "MR"
         },
         "t": "b"
       },
-      "c": "PR"
+      "i": 1,
+      "t": "Branch"
     }
   ],
   "605261b246f7f98e": [
     "无法加载",
     " ",
     {
-      "t": "Branch",
-      "i": 1,
+      "c": "PR",
       "d": {
         "b": {
-          "mr": "MR",
-          "cr": "change request"
+          "cr": "change request",
+          "mr": "MR"
         },
         "t": "b"
       },
-      "c": "PR"
+      "i": 1,
+      "t": "Branch"
     },
     " ",
     "活动"
@@ -8032,8 +8039,6 @@
   "cb116c139cdace98": "未报告任何检查",
   "d84d09b4818c50b7": [
     {
-      "t": "span",
-      "i": 1,
       "c": [
         {
           "i": 2,
@@ -8046,7 +8051,9 @@
           "k": "_gt_value_3",
           "v": "v"
         }
-      ]
+      ],
+      "i": 1,
+      "t": "span"
     },
     " ",
     "checks"
@@ -8248,9 +8255,9 @@
     },
     " ",
     {
-      "t": "span",
+      "c": "已评论",
       "i": 2,
-      "c": "已评论"
+      "t": "span"
     }
   ],
   "ca612a0074954046": "正在检查…",
@@ -8636,16 +8643,16 @@
     "将",
     " ",
     {
-      "t": "Branch",
-      "i": 1,
+      "c": "PR",
       "d": {
         "b": {
-          "mr": "MR",
-          "cr": "change request"
+          "cr": "change request",
+          "mr": "MR"
         },
         "t": "b"
       },
-      "c": "PR"
+      "i": 1,
+      "t": "Branch"
     },
     " ",
     "关联到会话"
@@ -8671,24 +8678,24 @@
     },
     " ",
     {
-      "t": "Verb",
-      "i": 2,
       "c": [
         "opened this",
         " ",
         {
-          "t": "Branch",
-          "i": 3,
+          "c": "pull request",
           "d": {
             "b": {
-              "mr": "merge request",
-              "cr": "change request"
+              "cr": "change request",
+              "mr": "merge request"
             },
             "t": "b"
           },
-          "c": "pull request"
+          "i": 3,
+          "t": "Branch"
         }
-      ]
+      ],
+      "i": 2,
+      "t": "Verb"
     }
   ],
   "694518aad1d5c1b2": [
@@ -8699,9 +8706,9 @@
     },
     " ",
     {
-      "t": "Verb",
+      "c": "re-requested review from",
       "i": 2,
-      "c": "re-requested review from"
+      "t": "Verb"
     },
     " ",
     {
@@ -8718,9 +8725,9 @@
     },
     " ",
     {
-      "t": "Verb",
+      "c": "requested review from",
       "i": 2,
-      "c": "requested review from"
+      "t": "Verb"
     },
     " ",
     {
@@ -9632,8 +9639,8 @@
     "已登录为",
     " ",
     {
-      "t": "RedactedSensitiveText",
-      "i": 1
+      "i": 1,
+      "t": "RedactedSensitiveText"
     },
     "。"
   ],
@@ -10043,13 +10050,13 @@
   "5db22d69327dcf35": [
     "检查于 ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     "前"
   ],
@@ -10058,15 +10065,15 @@
   "f08f4766fa6b9cd5": [
     "Ended ",
     {
-      "t": "RelativeTimeNoWrap",
-      "i": 1
+      "i": 1,
+      "t": "RelativeTimeNoWrap"
     }
   ],
   "61d9316d45b2a915": [
     "Last ",
     {
-      "t": "RelativeTimeNoWrap",
-      "i": 1
+      "i": 1,
+      "t": "RelativeTimeNoWrap"
     }
   ],
   "287b18c47ec92be0": "已使用此处保存的访问 token 以 {account} 身份登录。",
@@ -10309,16 +10316,16 @@
     "在设备面板中打开模拟器。Hub：",
     " ",
     {
-      "t": "DeviceToolVersions",
-      "i": 1
+      "i": 1,
+      "t": "DeviceToolVersions"
     }
   ],
   "151f86b6dcd56244": [
     "新的智能体会话可以打开并操控这些设备。agent-device：",
     " ",
     {
-      "t": "DeviceToolVersions",
-      "i": 1
+      "i": 1,
+      "t": "DeviceToolVersions"
     }
   ],
   "1f404c456e5b2a0b": "空白浏览器配置",
@@ -10544,9 +10551,9 @@
     "与访客共享会话，访客可在浏览器中实时观看并发送需经你批准的消息。需要 T3 Connect：请登录并在",
     " ",
     {
-      "t": "Link",
+      "c": "共享与访问",
       "i": 1,
-      "c": "共享与访问"
+      "t": "Link"
     },
     "中关联此机器。关闭后会停止所有访客链接。"
   ],
@@ -10554,9 +10561,9 @@
     "让此处的智能体在你的其他机器上工作，也让其他机器的智能体在此处工作。请在每台机器上开启此功能，然后在",
     " ",
     {
-      "t": "Link",
+      "c": "连接",
       "i": 1,
-      "c": "连接"
+      "t": "Link"
     },
     "中关联它们。关闭时，不会通过关联启动新任务；正在运行的任务会继续完成。"
   ],
@@ -10564,17 +10571,17 @@
     "Let the Device panel lease simulators and emulators from your own",
     " ",
     {
-      "t": "InlineButton",
+      "c": "Simlock",
       "i": 1,
-      "c": "Simlock"
+      "t": "InlineButton"
     },
     " ",
     "pool, added in",
     " ",
     {
-      "t": "InlineButton",
+      "c": "Devices",
       "i": 2,
-      "c": "Devices"
+      "t": "InlineButton"
     },
     ". An alpha that may change or break. Fables never installs Simlock."
   ],
@@ -10744,9 +10751,9 @@
     " accounts in Fables.",
     " ",
     {
-      "t": "InlineButton",
+      "c": "More info",
       "i": 2,
-      "c": "More info"
+      "t": "InlineButton"
     }
   ],
   "60825c109306c937": "System alerts when a thread finishes, fails, or needs you.",
@@ -10942,9 +10949,9 @@
   "f206891e124c77b0": [
     "此项目的 ",
     {
-      "t": "code",
+      "c": "t3.json",
       "i": 1,
-      "c": "t3.json"
+      "t": "code"
     },
     " 使用自己的命令来准备工作树线程。这些命令在此环境的机器上以你的权限运行，并且只按此处批准的内容运行：内容发生更改的命令需要重新批准。"
   ],
@@ -11008,8 +11015,8 @@
     "已登录为",
     " ",
     {
-      "t": "RedactedSensitiveText",
-      "i": 1
+      "i": 1,
+      "t": "RedactedSensitiveText"
     }
   ],
   "f507d41f66760d83": "提供方默认",
@@ -11021,13 +11028,13 @@
     "在浏览器中输入代码",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "。"
@@ -11093,13 +11100,13 @@
     "此实例使用",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     "，当前版本不支持。其配置会保留。"
   ],
@@ -11372,13 +11379,13 @@
   "ac524d626057ee8b": [
     "更新于 ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     "前"
   ],
@@ -11386,13 +11393,13 @@
     "更新于",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     }
   ],
   "33822b085993c953": "平均 CPU",
@@ -11433,9 +11440,9 @@
   "ebd63e7a302c5790": [
     "标识：",
     {
-      "t": "span",
+      "c": "PID + 启动时间",
       "i": 1,
-      "c": "PID + 启动时间"
+      "t": "span"
     }
   ],
   "e3f32bcf2e8f7f4e": "按操作统计的逻辑字节数",
@@ -11640,8 +11647,8 @@
   "8273d53bd6a6f665": [
     "下次运行 ",
     {
-      "t": "ScheduledRelativeLabel",
-      "i": 1
+      "i": 1,
+      "t": "ScheduledRelativeLabel"
     }
   ],
   "f2a687289f3b3c81": "投递记录",
@@ -11659,6 +11666,7 @@
   "5cc9980a293fe634": "正在加载投递记录…",
   "a2caf8e617dec086": "暂无请求。",
   "97528ac911519be9": "保存后显示 URL。",
+  "6402ef271989506f": "更换",
   "3c09847599f21f92": "在“共享与访问”中更改",
   "e5ba045957d50f0e": "未找到会话。",
   "3099b310230e538b": "删除会话时也会删除此任务。",
@@ -12100,24 +12108,24 @@
     "用于租用、操控设备并传输画面。请使用",
     " ",
     {
-      "t": "code",
+      "c": "simlock --gateway token create --role agent",
       "i": 1,
-      "c": "simlock --gateway token create --role agent"
+      "t": "code"
     },
     " ",
     "为每个环境创建一个，或留空稍后添加。留空时，将使用机器的",
     " ",
     {
-      "t": "code",
+      "c": "AGENT_DEVICE_DAEMON_AUTH_TOKEN",
       "i": 2,
-      "c": "AGENT_DEVICE_DAEMON_AUTH_TOKEN"
+      "t": "code"
     },
     "（前提是其",
     " ",
     {
-      "t": "code",
+      "c": "AGENT_DEVICE_DAEMON_BASE_URL",
       "i": 3,
-      "c": "AGENT_DEVICE_DAEMON_BASE_URL"
+      "t": "code"
     },
     " ",
     "指向此网关）。"
@@ -12126,24 +12134,24 @@
     "用于租用、操控设备并传输画面。请使用",
     " ",
     {
-      "t": "code",
+      "c": "simlock --gateway token create --role agent",
       "i": 1,
-      "c": "simlock --gateway token create --role agent"
+      "t": "code"
     },
     " ",
     "创建一个，或留空稍后添加。留空时，将使用机器的",
     " ",
     {
-      "t": "code",
+      "c": "AGENT_DEVICE_DAEMON_AUTH_TOKEN",
       "i": 2,
-      "c": "AGENT_DEVICE_DAEMON_AUTH_TOKEN"
+      "t": "code"
     },
     "（前提是其",
     " ",
     {
-      "t": "code",
+      "c": "AGENT_DEVICE_DAEMON_BASE_URL",
       "i": 3,
-      "c": "AGENT_DEVICE_DAEMON_BASE_URL"
+      "t": "code"
     },
     " ",
     "指向此网关）。"
@@ -12331,13 +12339,13 @@
     "在服务器主机上使用",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "登录，然后重新扫描以在此选择账户。"
@@ -12346,13 +12354,13 @@
     "选择",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "登录供每个 ",
@@ -12373,8 +12381,8 @@
     },
     " 账户（",
     {
-      "t": "RedactedLogin",
-      "i": 2
+      "i": 2,
+      "t": "RedactedLogin"
     },
     "）"
   ],
@@ -12400,13 +12408,11 @@
   "6e72b298ef439944": "使用当前登录账户",
   "720ad3bcd44f1740": [
     {
-      "t": "RedactedLogin",
-      "i": 1
+      "i": 1,
+      "t": "RedactedLogin"
     },
     " ",
     {
-      "t": "span",
-      "i": 2,
       "c": [
         "无法使用：",
         {
@@ -12414,18 +12420,18 @@
           "k": "_gt_value_3",
           "v": "v"
         }
-      ]
+      ],
+      "i": 2,
+      "t": "span"
     }
   ],
   "4a95a2620a1e282c": [
     {
-      "t": "RedactedLogin",
-      "i": 1
+      "i": 1,
+      "t": "RedactedLogin"
     },
     " ",
     {
-      "t": "span",
-      "i": 2,
       "c": [
         "无法使用：",
         {
@@ -12434,7 +12440,9 @@
           "v": "v"
         },
         " 报告此登录无效。"
-      ]
+      ],
+      "i": 2,
+      "t": "span"
     }
   ],
   "216ea20c7b110871": [
@@ -12459,8 +12467,8 @@
   "c97e21dd6897fa79": [
     "已登录为",
     {
-      "t": "RedactedSensitiveText",
-      "i": 1
+      "i": 1,
+      "t": "RedactedSensitiveText"
     }
   ],
   "a9d6996c73500a5c": "复制验证码并打开 GitHub",
@@ -12527,13 +12535,13 @@
     "Sign in with",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "on the server host to enable change request features."
@@ -12574,25 +12582,25 @@
     "此处保存的 token 优先于",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "和",
     " ",
     {
-      "t": "code",
-      "i": 3,
       "c": {
         "i": 4,
         "k": "_gt_value_4",
         "v": "v"
-      }
+      },
+      "i": 3,
+      "t": "code"
     },
     " ",
     "登录使用，因此 ",
@@ -12664,13 +12672,13 @@
     "：",
     " ",
     {
-      "t": "strong",
-      "i": 2,
       "c": {
         "i": 3,
         "k": "_gt_value_3",
         "v": "v"
-      }
+      },
+      "i": 2,
+      "t": "strong"
     },
     " ",
     "（错误率 ",
@@ -12695,8 +12703,6 @@
     "速度：",
     " ",
     {
-      "t": "strong",
-      "i": 1,
       "c": [
         {
           "i": 2,
@@ -12704,7 +12710,9 @@
           "v": "v"
         },
         " 秒"
-      ]
+      ],
+      "i": 1,
+      "t": "strong"
     },
     " ",
     "/ 30 秒"
@@ -12817,26 +12825,26 @@
     "，来自",
     " ",
     {
-      "t": "code",
-      "i": 2,
       "c": {
         "i": 3,
         "k": "_gt_value_3",
         "v": "v"
-      }
+      },
+      "i": 2,
+      "t": "code"
     }
   ],
   "ae9958ee0d8ed8e8": [
     "运行：已停用，来源",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     }
   ],
   "97585565390197f6": "放弃",
@@ -12948,7 +12956,7 @@
   "0e3e59f7185ccebb": "文字",
   "7209a59b76cf3f7c": "次要文字",
   "d931a596ec64c02f": "边框",
-  "e10c96adbf6581f7": "输入框",
+  "aee094370640046e": "输入框",
   "58c50282546cc1d0": "侧边栏背景",
   "af4c158f5758af59": "侧边栏控件",
   "cddde869ea4ceb29": "侧边栏选中项",
@@ -13006,9 +13014,9 @@
   "c3dd9706be366db1": "没有匹配结果。",
   "80c5d2d8be69fbeb": [
     {
-      "t": "Kbd",
+      "c": "Esc",
       "i": 1,
-      "c": "Esc"
+      "t": "Kbd"
     },
     " to cancel"
   ],
@@ -13320,6 +13328,7 @@
   "33dce8b452d6acad": "此环境无法转写音频：{reason}。",
   "6ebb16ad333af62a": "等级和每 30 秒耗时基于 Handy 的参考 {tier}，而非你的硬件。选择语言以获取均衡的推荐。",
   "c9ee9d988a178ea4": "按语言筛选：{languagesLabel}",
+  "bb6c71994ad014a4": "搜索语言",
   "9b8a62bd6a9ddf3b": "按语言浏览模型",
   "42ed5acdcee7fcb4": "排序和筛选模型：{sort}，仅已下载",
   "6be7a39954a42cbc": "排序和筛选模型：{sort}",
@@ -13339,6 +13348,7 @@
   "25607ff5f39ac0ac": "Apple Speech（不可用）",
   "97ce6c61f0039edd": "管理 OpenRouter",
   "ca50ce902d534122": "管理密钥",
+  "e10c96adbf6581f7": "输入",
   "4993d154ece9c92f": "语音输入会使用此列表中排在最前且已连接的麦克风。",
   "501bce0d4bd2b113": "听写快捷键",
   "877732dd747fb0ba": "听写快捷键模式",
@@ -13531,6 +13541,7 @@
   "4c70e3e7b3e6c493": "凭据",
   "79b768229c9ef672": "维护",
   "54b188d65247e42f": "实验功能",
+  "f41ea186c275b56e": "关于",
   "af4b7734da1d5ce7": "语音",
   "4ec62c39ca3192bf": "版本控制与 issue",
   "f2bf529f85e05494": "共享与访问",
@@ -13893,9 +13904,9 @@
   "4fca00950ff1db87": "正在重新生成标题",
   "4ca68ffac8d84488": [
     {
-      "t": "span",
+      "c": "Snoozed until ",
       "i": 1,
-      "c": "Snoozed until "
+      "t": "span"
     },
     {
       "i": 2,
@@ -14144,13 +14155,13 @@
     "溢价",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     }
   ],
   "bfb4ab618c6d793c": "{start} – {end}",
@@ -14272,6 +14283,7 @@
   "37069a5ef57ee9fa": "按提供方统计的每小时费用",
   "aa73a1b4208bc912": "按提供方统计的每日处理 token",
   "5c3c0e3a9f3e4717": "按提供方统计的每日费用",
+  "5142b3a21348886f": "输入",
   "0bd41ff995d36a66": "缓存读取",
   "3f0dfe0cb15a3272": "缓存写入",
   "1c9d860be42b1c02": "输出",
@@ -14325,13 +14337,13 @@
   "f47b4c06aeb77c1c": "正在加载工作流文件…",
   "4353bfd401d58f87": [
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "中的每个文件都定义工作流。修改后无需重启即可生效。"
@@ -14425,13 +14437,13 @@
     },
     "的回答：",
     {
-      "t": "span",
-      "i": 2,
       "c": {
         "i": 3,
         "k": "_gt_value_3",
         "v": "v"
-      }
+      },
+      "i": 2,
+      "t": "span"
     }
   ],
   "e7bbf693910057bf": [
@@ -14442,13 +14454,13 @@
     },
     "的回答：",
     {
-      "t": "span",
-      "i": 2,
       "c": {
         "i": 3,
         "k": "_gt_value_3",
         "v": "v"
-      }
+      },
+      "i": 2,
+      "t": "span"
     },
     ": ",
     {
@@ -14460,25 +14472,25 @@
   "a759dccd157d7dae": [
     "你的回答：",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     }
   ],
   "593b425188346781": [
     "你的回答：",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     "：",
     {
@@ -14533,25 +14545,26 @@
   "f25af5332ffc3734": "没有等你处理的内容。",
   "c3f0119b8d6231f8": "没有正在运行的内容。",
   "33028dfc1229eaa6": "还没有运行。",
-  "5459bf696a187c26": "无法加载工作流运行",
   "d57c35d43b0f163a": "此运行不在这里",
   "b9aae2f7cdb1a379": "还没有工作流运行",
   "45a94c724845ec1d": "其他",
+  "987dc6b9898eff50": "工作流运行",
+  "5459bf696a187c26": "无法加载工作流运行",
   "8f15f66e545af7c0": "显示哪些运行",
   "b6409289e0c9a4dd": "工作流",
   "035cb02ca1ae4952": "全部 {count} 个工作流",
   "8eeb9cb07d7c59e1": "问题类型",
   "e2131cbec8accfe3": "所有类型",
+  "38705c4188d2be27": "按类型分类的问题",
   "1c635faa2fb45b8b": "尚未运行过。",
   "e4d1316c85ed7066": "没有此类型的问题在等你。",
   "156ff7b625287a1e": "隐藏已跳过",
   "69b985b97ab45e6b": "显示 {count} 个已跳过",
-  "2400254d362de84d": "正在加载工作流运行…",
   "cae5c3205c01d062": [
     {
-      "t": "span",
+      "c": "有工作流文件存在问题。",
       "i": 1,
-      "c": "有工作流文件存在问题。"
+      "t": "span"
     },
     "上一个可加载的版本会继续运行。"
   ],
@@ -14560,27 +14573,28 @@
     "This environment has no run with that link.",
     " ",
     {
-      "t": "button",
+      "c": "Back to the runs",
       "i": 1,
-      "c": "Back to the runs"
+      "t": "button"
     }
   ],
   "783e616cb0476c17": [
     "A workflow ties agents, code, schedules and questions to you into one run that survives restarts. Write one under",
     " ",
     {
-      "t": "button",
+      "c": "Definitions",
       "i": 1,
-      "c": "Definitions"
+      "t": "button"
     },
     ", or ask an agent to.",
     " ",
     {
-      "t": "a",
+      "c": "Read the guide",
       "i": 2,
-      "c": "Read the guide"
+      "t": "a"
     }
   ],
+  "2400254d362de84d": "正在加载工作流运行…",
   "5d8d278ff828102d": "全部工作流",
   "3b0f1659172107e4": "所有类型",
   "39459da07479f482": "智能体",
@@ -14588,6 +14602,7 @@
   "c512071143a5ba32": "此会话已不存在。",
   "ed169d23683fb6ac": "正在加载会话…",
   "4e0f799294f75ebd": "Environment",
+  "cc33fdbe7deb587e": "请先选择一次运行",
   "290e0ab40b87dc17": "工作流面包屑导航",
   "34ad53646f06ed80": "工作流已关闭",
   "8f6589c9e0ac5d4e": "未连接任何环境",
@@ -14600,9 +14615,9 @@
     "在此服务器的",
     " ",
     {
-      "t": "Link",
+      "c": "设置 → Labs",
       "i": 1,
-      "c": "设置 → Labs"
+      "t": "Link"
     },
     " 中开启。"
   ],
@@ -14647,13 +14662,13 @@
   ],
   "e2e683ba0b4fa1a6": [
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     " ",
     "的第 ",

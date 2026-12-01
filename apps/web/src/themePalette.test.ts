@@ -98,6 +98,7 @@ it("keeps Duet bubble metadata readable across palettes and translucent accents"
     applyThemeColorPreview(
       { ...getStandardThemeColors("light"), canvas: "#ffffff", messageAction: "#00000066" },
       "light",
+      undefined,
     );
     expect(contrastRatio(properties.get("--on-accent-muted")!, "#999999")).toBeGreaterThanOrEqual(
       4.5,

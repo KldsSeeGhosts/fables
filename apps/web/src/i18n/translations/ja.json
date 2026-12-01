@@ -85,7 +85,7 @@
   "055560f307e15e30": "ドキュメントの誤り",
   "78344b60f407928e": "その他",
   "f653846a95cd6e8f": "種類",
-  "f41ea186c275b56e": "情報",
+  "59dd8214466eb9f2": "件名",
   "2f6e4f7cd364da73": "期待した動作",
   "9d11c93d4035de3e": "実際の動作",
   "c87d0595693704f9": "代わりに行ったこと",
@@ -2105,13 +2105,13 @@
   "1fe6afb5ec4534b7": "セットアップが必要です",
   "cd33738b793eb8a6": [
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     " で新しいスレッド"
   ],
@@ -2288,6 +2288,7 @@
   "6ba599e5a409f99d": "このアプリにないマシン",
   "5535e67982c7367c": "クラウド VM",
   "f48912705512b192": "Linux/WSL",
+  "3689737c892f50dd": "デスクトップ",
   "a5bfe044d751bffe": "ノート PC",
   "d91537cb9c815d62": "ミニ PC",
   "102025507f853a25": "ワークステーション",
@@ -2396,16 +2397,16 @@
   "363b9991fa23d36b": [
     "すでに ",
     {
-      "t": "code",
+      "c": "t3",
       "i": 1,
-      "c": "t3"
+      "t": "code"
     },
     " がある場合はインストールを省略できます。インストール後に",
     " ",
     {
-      "t": "code",
+      "c": "t3",
       "i": 2,
-      "c": "t3"
+      "t": "code"
     },
     " が見つからない場合は、インストーラーが示すフォルダーを PATH に追加してください。"
   ],
@@ -2747,13 +2748,13 @@
     " は",
     " ",
     {
-      "t": "span",
-      "i": 2,
       "c": {
         "i": 3,
         "k": "_gt_value_3",
         "v": "v"
-      }
+      },
+      "i": 2,
+      "t": "span"
     },
     " にインストールされていないため、ここでのリクエストにはあなた自身の GitHub ログインと、その低いレート制限が使われます。"
   ],
@@ -2908,9 +2909,9 @@
     },
     " は ",
     {
-      "t": "code",
+      "c": "t3.json",
       "i": 2,
-      "c": "t3.json"
+      "t": "code"
     },
     " にある独自のコマンドでワークツリースレッドを準備します。コマンドはこの環境のマシン上で、あなたの権限で、エージェントのサンドボックスの外で実行されます。コマンドの内容が変わるたびに、もう一度確認されます。"
   ],
@@ -2982,7 +2983,7 @@
     " is ready. Restart to finish updating."
   ],
   "e10a8766e5d8fadb": "The update is ready. Restart to finish updating.",
-  "2172bc45e188ef06": "再生",
+  "1537e62d607ddc01": "再生",
   "5ed80fd96269f7e4": "テスト",
   "4302c12ffe46d49e": "Lint",
   "ec77b26bbc2e556b": "構成",
@@ -3290,26 +3291,26 @@
     "Mod is",
     " ",
     {
-      "t": "Kbd",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "Kbd"
     }
   ],
   "f2fc7ee14d385a56": [
     "Release",
     " ",
     {
-      "t": "Kbd",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "Kbd"
     },
     " ",
     "to close"
@@ -3319,30 +3320,30 @@
     "Layout Mod is",
     " ",
     {
-      "t": "Kbd",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "Kbd"
     }
   ],
   "dad4996213950b76": [
     {
-      "t": "span",
+      "c": "Press",
       "i": 1,
-      "c": "Press"
+      "t": "span"
     },
     {
-      "t": "Kbd",
+      "c": "Esc",
       "i": 2,
-      "c": "Esc"
+      "t": "Kbd"
     },
     {
-      "t": "span",
+      "c": "to close",
       "i": 3,
-      "c": "to close"
+      "t": "span"
     }
   ],
   "ff64731b11415e1a": "Off macOS, Ctrl takes the place of ⌘ and Alt+Shift moves focus.",
@@ -3613,13 +3614,13 @@
     "このエージェントは",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     " ",
     "(",
@@ -3634,13 +3635,13 @@
     "このエージェントは",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     " 上のすべてのプロジェクトのスレッドを使用しようとしています。"
   ],
@@ -3653,9 +3654,9 @@
     },
     " ",
     {
-      "t": "span",
+      "c": "(name set by the app)",
       "i": 2,
-      "c": "(name set by the app)"
+      "t": "span"
     }
   ],
   "47d3ba1a39016131": "アクセス先",
@@ -3666,9 +3667,9 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": [" ", "(このページを開いたコンピューター上)"],
       "i": 2,
-      "c": [" ", "(このページを開いたコンピューター上)"]
+      "t": "span"
     }
   ],
   "e0740b2e9ec8ebf7": [
@@ -3678,9 +3679,9 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": [" ", "(whoever runs it gets this access)"],
       "i": 2,
-      "c": [" ", "(whoever runs it gets this access)"]
+      "t": "span"
     }
   ],
   "c54cc9c75db9dc58": "自分で開始したばかりのサインインだけを承認してください。",
@@ -3689,9 +3690,9 @@
     "Get one from Use Fables in another app (MCP), Settings → Sharing & access, or",
     " ",
     {
-      "t": "code",
+      "c": "t3 auth pairing create",
       "i": 1,
-      "c": "t3 auth pairing create"
+      "t": "code"
     },
     " on this machine."
   ],
@@ -3741,13 +3742,13 @@
     "ホスト:",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     }
   ],
   "984c25ffcae69300": "バックエンドを追加",
@@ -4342,13 +4343,13 @@
   "9f951869aa5d4867": "この接続ではホストのファイルを読み取れません。表示するには、新しいリンクでもう一度ペアリングしてください。",
   "13d83e7c0e44494c": [
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " に切り替えますか？"
   ],
@@ -4919,6 +4920,8 @@
   "0e22e485a6f4865c": "親スレッドを開く",
   "8dc9cb559533afef": "以前のターンを読み込む",
   "b7a2793bd723a6b5": "以前のターンを読み込んでいます…",
+  "d149ada86af5b474": "スキップしたターンを読み込んでいます…",
+  "10eae1717513e34e": "スキップしたターンを読み込む",
   "5b7dfaf95a5da994": "{title} {before} → {after} トークン",
   "9f53a68da14181e5": "作業内容を読み込めませんでした。クリックして再試行してください。",
   "2e5c8e3a72fe169b": "作業履歴を読み込んでいます",
@@ -4939,8 +4942,8 @@
       "v": "v"
     },
     {
-      "t": "ArrowRightIcon",
-      "i": 3
+      "i": 3,
+      "t": "ArrowRightIcon"
     },
     {
       "i": 4,
@@ -4957,8 +4960,8 @@
       "v": "v"
     },
     {
-      "t": "ArrowRightIcon",
-      "i": 2
+      "i": 2,
+      "t": "ArrowRightIcon"
     },
     {
       "i": 3,
@@ -5094,21 +5097,21 @@
   "2e6574ee1fa81515": "プランをワークスペースに保存",
   "730433ae490bb9ae": [
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " からの相対パスを入力してください。"
   ],
   "dcd203d82cc65b22": [
     {
-      "t": "code",
+      "c": "ワークスペース",
       "i": 1,
-      "c": "ワークスペース"
+      "t": "code"
     },
     " からの相対パスを入力してください。"
   ],
@@ -5278,8 +5281,8 @@
   "4a98174d589dc462": [
     "次回 ",
     {
-      "t": "ScheduledRelativeLabel",
-      "i": 1
+      "i": 1,
+      "t": "ScheduledRelativeLabel"
     }
   ],
   "768f1e16f55ea307": "一時停止中",
@@ -5299,8 +5302,8 @@
     },
     ", next ",
     {
-      "t": "ScheduledRelativeLabel",
-      "i": 2
+      "i": 2,
+      "t": "ScheduledRelativeLabel"
     }
   ],
   "ae10d34e11064fec": "バージョン管理",
@@ -5386,15 +5389,16 @@
   "5123f0f8e2c1b9fd": "Used / max",
   "2668b03bc0c8e404": "Used",
   "be78e52efeb9149b": "{used} / {max}",
+  "1b16346722b65812": "期間の残り {timeLeft}%",
+  "728c6cc1431e76c8": "{duration} 後にリセット · {time}",
   "ee3ae58c8b38a425": "残り {left}%",
   "ebb26f93fb83a71b": "{label}: 残り {left}%",
-  "1b16346722b65812": "期間の残り {timeLeft}%",
   "21c657cae336b772": "Next reset in {duration}",
   "c29a3a293c3f98c3": "Resets in {duration}",
   "23622878aeee86d9": "サインイン済みのアカウント",
-  "d28c53157c8c0f5f": "{label}: {accounts} 個のアカウントで残り {left}%",
-  "be874cff85323bf2": "+{percent}% in {duration}",
+  "ba03873d5356238b": "{duration}後に +{percent}% · {time}",
   "78c1d280f021a28f": "取得元: {sources}",
+  "d28c53157c8c0f5f": "{label}: {accounts} 個のアカウントで残り {left}%",
   "e16b0b9b490c8bc7": "{label}: {value}",
   "d62967ed2aca3b27": [
     "Across ",
@@ -5649,9 +5653,9 @@
   "c0f9321d0e5b50b6": "サブエージェントのスレッドを開く",
   "436773daf874e62f": [
     {
-      "t": "span",
+      "c": "スレッド「",
       "i": 1,
-      "c": "スレッド「"
+      "t": "span"
     },
     {
       "i": 2,
@@ -5659,16 +5663,16 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": "」を読み取りました",
       "i": 3,
-      "c": "」を読み取りました"
+      "t": "span"
     }
   ],
   "20e8c0c6d9f710cc": [
     {
-      "t": "span",
+      "c": "スレッド「",
       "i": 1,
-      "c": "スレッド「"
+      "t": "span"
     },
     {
       "i": 2,
@@ -5676,16 +5680,16 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": "」を読み取れませんでした",
       "i": 3,
-      "c": "」を読み取れませんでした"
+      "t": "span"
     }
   ],
   "d3e39673276735f7": [
     {
-      "t": "span",
+      "c": "スレッド「",
       "i": 1,
-      "c": "スレッド「"
+      "t": "span"
     },
     {
       "i": 2,
@@ -5693,16 +5697,16 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": "」の読み取りは拒否されました",
       "i": 3,
-      "c": "」の読み取りは拒否されました"
+      "t": "span"
     }
   ],
   "1142cc8cc93ad54b": [
     {
-      "t": "span",
+      "c": "スレッド「",
       "i": 1,
-      "c": "スレッド「"
+      "t": "span"
     },
     {
       "i": 2,
@@ -5710,16 +5714,16 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": "」の読み取りを中止しました",
       "i": 3,
-      "c": "」の読み取りを中止しました"
+      "t": "span"
     }
   ],
   "7f1ddce0d74afeb3": [
     {
-      "t": "span",
+      "c": "スレッド「",
       "i": 1,
-      "c": "スレッド「"
+      "t": "span"
     },
     {
       "i": 2,
@@ -5727,9 +5731,9 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": "」を読み取っています",
       "i": 3,
-      "c": "」を読み取っています"
+      "t": "span"
     }
   ],
   "e7f9d87725cdd77a": "スケジュール済みタスクを開く",
@@ -5754,16 +5758,16 @@
   "e81927b01b8b505c": [
     "圧縮中 ",
     {
-      "t": "WorkingTimer",
-      "i": 1
+      "i": 1,
+      "t": "WorkingTimer"
     }
   ],
   "e9b38212eb281365": "圧縮しています…",
   "eb06160a98c4dd18": [
     "作業中 ",
     {
-      "t": "WorkingTimer",
-      "i": 1
+      "i": 1,
+      "t": "WorkingTimer"
     }
   ],
   "90e4f528f3f30fc2": "作業中...",
@@ -5791,13 +5795,13 @@
   "996f7752fa033da6": [
     "または次を実行: ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     }
   ],
   "bd44c0152ee276c1": "in {hours}h {minutes}m",
@@ -6147,33 +6151,34 @@
   "d769a69cec09af0b": "スレッドを開始できませんでした",
   "4c13b543b99e5fac": "下書きを開く",
   "b56b6f3eb007642b": "Retry failed.",
-  "2f011c299e8b8542": "エージェントの質問に回答した後で、このプロンプトを復元してください。",
-  "850da199488a3ccb": "退避したマシンは回答に含められません",
-  "93e1adec217df51c": "退避したファイルは別の環境のものです",
-  "76397941c373a853": "ファイルを受け取った環境でこのプロンプトを復元してください。",
-  "8c8ed1f4569eb83a": "復元したプロンプトが退避一覧に再び表示される可能性があります",
-  "c809a3c353e67a28": "ブラウザーのストレージが更新を拒否したため、再読み込み後もこの項目が残っている可能性があります。",
-  "1a4bc01f0ca772c2": "このプロンプトの保存時に、{names} が退避のサイズ上限を超えました。",
-  "bb3b4ad32b596e11": "このプロンプトの保存時に、{names} を読み取れませんでした。",
-  "7e4a6a2c84d34a80": "{names}: 退避したファイルは 24 時間保持されますが、このアップロードは期限切れです。ファイルをもう一度添付してください。",
-  "1e3ede33afee71ba": "一部の添付ファイルは復元されませんでした",
-  "98c76143d9aae871": "退避した項目が戻る可能性があります",
-  "a7101927759103ad": "ブラウザーのストレージが削除を拒否したため、再読み込み後にこのプロンプトが再表示される可能性があります。",
-  "fb34cb404c4930dc": "チップが確定したら、もう一度退避してください。",
-  "cfc4f3582964bf84": "貼り付けた画像をまだ圧縮しています。",
-  "70b12bc1e1a26abb": "圧縮が終わったら、もう一度退避してください。",
-  "f6b1ef37f7587664": "退避する前に、ドロップしたファイルをもう一度添付するか削除してください",
-  "120167bbfb6d5939": "このプロンプトを退避する前に、ファイルのアップロードが終わるまでお待ちください",
-  "410dded6e21c280d": "退避がいっぱいです",
-  "1af8d12ac21cb183": "退避できるプロンプトは {max} 件までです。空きを作るには、どれかを復元するか削除してください。入力欄はそのままにしてあります。",
-  "afdf475db3ca2af7": "このプロンプトを退避できませんでした",
-  "3f5c37167aa5034f": "ブラウザーのストレージが書き込みを拒否したため、入力欄はそのままです。サイトのデータを空けて、もう一度お試しください。",
-  "41ba6c0b5c5e8b22": "退避したプロンプトは再読み込みすると失われます",
-  "94d7f150b3f7b291": "ブラウザーのストレージを利用できないため、この退避はこのセッションの間だけメモリに保持されます。",
-  "c3a8f9b1b2e7d588": "退避した画像は保存されませんでした",
-  "fc3feba263971bce": "プロンプトは退避されましたが、ブラウザーのストレージが画像を拒否しました。再読み込みすると画像は失われます。",
-  "9e36559d0fa0cca8": "退避した画像は添付されませんでした",
-  "7a4f60ec9438cac3": "{count, plural, other {{count} 枚の画像の保存が終わる前に、そのプロンプトは復元または削除されました。まだ必要な場合は添付し直してください。}}",
+  "2f011c299e8b8542": "Restore this prompt after the agent's question is answered.",
+  "850da199488a3ccb": "Stashed machines can't go in an answer",
+  "93e1adec217df51c": "Stashed files belong to another environment",
+  "76397941c373a853": "Restore this prompt in the environment that received its files.",
+  "8c8ed1f4569eb83a": "Restored prompt may reappear in the stash",
+  "c809a3c353e67a28": "Browser storage rejected the update, so this entry could still be there after a reload.",
+  "1a4bc01f0ca772c2": "{names} exceeded the stash size limit when this prompt was saved.",
+  "bb3b4ad32b596e11": "{names} could not be read when this prompt was saved.",
+  "7e4a6a2c84d34a80": "{names}: stashed files are kept for 24 hours and this upload expired. Attach the file again.",
+  "1e3ede33afee71ba": "Some attachments were not restored",
+  "98c76143d9aae871": "Stash entry may come back",
+  "a7101927759103ad": "Browser storage rejected the delete, so this prompt could reappear after a reload.",
+  "fb34cb404c4930dc": "Stash again once its chip resolves.",
+  "cfc4f3582964bf84": "Still compressing a pasted image.",
+  "70b12bc1e1a26abb": "Stash again once it finishes compressing.",
+  "fe58cbefbe807434": "Retry or remove failed file uploads before stashing this prompt",
+  "f6b1ef37f7587664": "Attach dropped files again or remove them before stashing",
+  "120167bbfb6d5939": "Wait for file uploads before stashing this prompt",
+  "410dded6e21c280d": "Stash is full",
+  "1af8d12ac21cb183": "The stash holds {max} prompts. Restore or delete one to make room; the composer was left as-is.",
+  "afdf475db3ca2af7": "Could not stash this prompt",
+  "3f5c37167aa5034f": "Browser storage rejected the write, so the composer was left as-is. Free up site data and try again.",
+  "41ba6c0b5c5e8b22": "Stashed prompt will not survive a reload",
+  "94d7f150b3f7b291": "Browser storage is unavailable, so this stash is kept in memory only for this session.",
+  "c3a8f9b1b2e7d588": "Stashed images were not saved",
+  "fc3feba263971bce": "The prompt was stashed, but browser storage rejected its images. They will be missing if you reload.",
+  "9e36559d0fa0cca8": "Stashed images did not attach",
+  "7a4f60ec9438cac3": "{count, plural, one {That prompt was restored or deleted before {count} image finished saving. Re-attach it if you still need it.} other {That prompt was restored or deleted before {count} images finished saving. Re-attach them if you still need them.}}",
   "13cf3cd978eef92a": "添付ファイルをこのマシンに保持",
   "a4ca7da61227002d": "自動ルーティングを選ぶ前に添付ファイルを削除し、選択したマシンで添付し直してください。",
   "512d8afab852df1a": "マシンを切り替えられませんでした",
@@ -6258,6 +6263,7 @@
   "e7f9e31365849b9f": "このプロバイダーは会話履歴を元に戻す機能をサポートしていません。代わりに新しいスレッドを開始してください。",
   "31db4cf2474ef2a6": "チェックポイントを元に戻す前に {environment} に再接続してください。",
   "f7d2db726b3a9316": "チェックポイントを元に戻す前に、現在のターンを中断してください。",
+  "4c31c24e9cbabe31": "{title} のフォーク",
   "91688a74a7e860d1": "この応答をフォークできませんでした。",
   "831fba9edc1a8f8c": "フォークは作成されましたが、スレッドのデータがこのクライアントに届きませんでした。再接続してから、サイドバーで開いてみてください。",
   "8e1c73b331981bf5": "このプロバイダーでは使用量の上限を利用できません",
@@ -6343,9 +6349,9 @@
     " tunnels.",
     " ",
     {
-      "t": "InlineButton",
+      "c": "Upgrade on T3 Chat",
       "i": 2,
-      "c": "Upgrade on T3 Chat"
+      "t": "InlineButton"
     },
     " ",
     "to Premier for ",
@@ -6358,9 +6364,9 @@
   ],
   "b50f44cd6c5c9bfa": [
     {
-      "t": "a",
+      "c": "T3 Chat でアップグレード",
       "i": 1,
-      "c": "T3 Chat でアップグレード"
+      "t": "a"
     },
     " ",
     "してトンネルを増やす"
@@ -6369,9 +6375,9 @@
   "2b1386a3500f4e07": "この T3 Connect サーバーは T3 Chat のリンクをサポートしていません。",
   "ac298836b1483a1a": [
     {
-      "t": "a",
+      "c": "t3.chat",
       "i": 1,
-      "c": "t3.chat"
+      "t": "a"
     },
     " で確認してから、[更新] を選択してください。"
   ],
@@ -6519,26 +6525,26 @@
   "f76ea65218a25f9f": "SSH の確認が必要です",
   "f4aa75eef8d8007d": [
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "asked for a password to connect."
   ],
   "955bf49f6f30ddfc": [
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "asked for verification to connect."
@@ -6874,6 +6880,7 @@
   "574a97115ed3e19c": "mono",
   "eb82d95298ae9eb8": "stereo",
   "b5663fa880773ae3": "{channels} channels",
+  "2172bc45e188ef06": "再生",
   "2ca561694eb0463f": "Pause",
   "2d7bd59c168a7f86": "Seek audio",
   "4acd198d86a05fe1": "Unmute",
@@ -6991,26 +6998,26 @@
   "944f4dc367eea775": [
     "試行したパス",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     }
   ],
   "a27abcd7b5a4b539": [
     "ワークスペースフォルダー:",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     "。リンクのパスを確認するか、[ファイル] でファイルを探してください。"
   ],
@@ -7435,13 +7442,13 @@
     "承認するコード",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     }
   ],
   "0a3433bb53fdd632": "one use",
@@ -7574,13 +7581,13 @@
   "b46fd1ed29809668": "Welcome to Fables",
   "3cc77f9daa7eeafd": [
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     " をセットアップしています。"
   ],
@@ -7590,17 +7597,17 @@
     "Fables collects pseudonymous product usage data to improve the app. To opt out, see the",
     " ",
     {
-      "t": "InlineButton",
+      "c": "privacy policy",
       "i": 1,
-      "c": "privacy policy"
+      "t": "InlineButton"
     },
     "."
   ],
   "b33f35083757b42c": [
     {
-      "t": "a",
+      "c": "プライバシーポリシー",
       "i": 1,
-      "c": "プライバシーポリシー"
+      "t": "a"
     },
     " をご覧ください。"
   ],
@@ -7656,13 +7663,13 @@
     "このターミナルで",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "を実行してください。"
@@ -7677,17 +7684,17 @@
     " に追加しました。",
     " ",
     {
-      "t": "code",
+      "c": "t3",
       "i": 2,
-      "c": "t3"
+      "t": "code"
     },
     " を使うには新しいターミナルを開いてください。"
   ],
   "ad72bb102aa39c31": [
     {
-      "t": "code",
+      "c": "t3",
       "i": 1,
-      "c": "t3"
+      "t": "code"
     },
     " をどのターミナルからでも使えるようにします。",
     " ",
@@ -7935,47 +7942,47 @@
   "65cf0a561e16428a": "Edit title",
   "25f5b6b352b36e7c": [
     {
-      "t": "Branch",
-      "i": 1,
+      "c": "PR の",
       "d": {
         "b": {
-          "mr": "MR の",
-          "cr": "変更リクエストの"
+          "cr": "変更リクエストの",
+          "mr": "MR の"
         },
         "t": "b"
       },
-      "c": "PR の"
+      "i": 1,
+      "t": "Branch"
     },
     "番号をコピー"
   ],
   "832a8920f622de9b": "Copy checkout command",
   "98035bebbcecd0bf": [
     {
-      "t": "Branch",
-      "i": 1,
+      "c": "プルリクエスト",
       "d": {
         "b": {
-          "mr": "マージリクエスト",
-          "cr": "変更リクエスト"
+          "cr": "変更リクエスト",
+          "mr": "マージリクエスト"
         },
         "t": "b"
       },
-      "c": "プルリクエスト"
+      "i": 1,
+      "t": "Branch"
     },
     "を再オープン"
   ],
   "605261b246f7f98e": [
     {
-      "t": "Branch",
-      "i": 1,
+      "c": "プルリクエスト",
       "d": {
         "b": {
-          "mr": "マージリクエスト",
-          "cr": "変更リクエスト"
+          "cr": "変更リクエスト",
+          "mr": "マージリクエスト"
         },
         "t": "b"
       },
-      "c": "プルリクエスト"
+      "i": 1,
+      "t": "Branch"
     },
     "のアクティビティを読み込めませんでした"
   ],
@@ -7996,8 +8003,6 @@
   "cb116c139cdace98": "報告されたチェックはありません",
   "d84d09b4818c50b7": [
     {
-      "t": "span",
-      "i": 1,
       "c": [
         {
           "i": 2,
@@ -8010,7 +8015,9 @@
           "k": "_gt_value_3",
           "v": "v"
         }
-      ]
+      ],
+      "i": 1,
+      "t": "span"
     },
     " ",
     "checks"
@@ -8211,9 +8218,9 @@
     },
     " ",
     {
-      "t": "span",
+      "c": "がコメントしました",
       "i": 2,
-      "c": "がコメントしました"
+      "t": "span"
     }
   ],
   "ca612a0074954046": "確認しています...",
@@ -8595,16 +8602,16 @@
   "141d12d6b7f3c002": "このスレッドにリンク",
   "beb920ffd1cac72b": [
     {
-      "t": "Branch",
-      "i": 1,
+      "c": "プルリクエスト",
       "d": {
         "b": {
-          "mr": "マージリクエスト",
-          "cr": "変更リクエスト"
+          "cr": "変更リクエスト",
+          "mr": "マージリクエスト"
         },
         "t": "b"
       },
-      "c": "プルリクエスト"
+      "i": 1,
+      "t": "Branch"
     },
     "をスレッドにリンク"
   ],
@@ -8629,24 +8636,24 @@
     },
     " ",
     {
-      "t": "Verb",
-      "i": 2,
       "c": [
         "opened this",
         " ",
         {
-          "t": "Branch",
-          "i": 3,
+          "c": "pull request",
           "d": {
             "b": {
-              "mr": "merge request",
-              "cr": "change request"
+              "cr": "change request",
+              "mr": "merge request"
             },
             "t": "b"
           },
-          "c": "pull request"
+          "i": 3,
+          "t": "Branch"
         }
-      ]
+      ],
+      "i": 2,
+      "t": "Verb"
     }
   ],
   "694518aad1d5c1b2": [
@@ -8657,9 +8664,9 @@
     },
     " ",
     {
-      "t": "Verb",
+      "c": "re-requested review from",
       "i": 2,
-      "c": "re-requested review from"
+      "t": "Verb"
     },
     " ",
     {
@@ -8676,9 +8683,9 @@
     },
     " ",
     {
-      "t": "Verb",
+      "c": "requested review from",
       "i": 2,
-      "c": "requested review from"
+      "t": "Verb"
     },
     " ",
     {
@@ -9582,8 +9589,8 @@
   "4f0fe982520b333d": "ブラウザーでサインインを完了してください。",
   "2c2643bd8741ad26": [
     {
-      "t": "RedactedSensitiveText",
-      "i": 1
+      "i": 1,
+      "t": "RedactedSensitiveText"
     },
     " としてサインインしています。"
   ],
@@ -9991,13 +9998,13 @@
   "c40a1eb48fd35be8": "確認日時は不明",
   "5db22d69327dcf35": [
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     "前に確認"
   ],
@@ -10006,15 +10013,15 @@
   "f08f4766fa6b9cd5": [
     "Ended ",
     {
-      "t": "RelativeTimeNoWrap",
-      "i": 1
+      "i": 1,
+      "t": "RelativeTimeNoWrap"
     }
   ],
   "61d9316d45b2a915": [
     "Last ",
     {
-      "t": "RelativeTimeNoWrap",
-      "i": 1
+      "i": 1,
+      "t": "RelativeTimeNoWrap"
     }
   ],
   "287b18c47ec92be0": "ここに保存されたアクセストークンで {account} としてサインインしています。",
@@ -10257,16 +10264,16 @@
     "デバイスパネルでシミュレーターとエミュレーターを開きます。Hub:",
     " ",
     {
-      "t": "DeviceToolVersions",
-      "i": 1
+      "i": 1,
+      "t": "DeviceToolVersions"
     }
   ],
   "151f86b6dcd56244": [
     "新しいエージェントセッションはこれらのデバイスを開いて操作できます。agent-device:",
     " ",
     {
-      "t": "DeviceToolVersions",
-      "i": 1
+      "i": 1,
+      "t": "DeviceToolVersions"
     }
   ],
   "1f404c456e5b2a0b": "空のプロファイル",
@@ -10492,9 +10499,9 @@
     "スレッドをゲストと共有します。ゲストはブラウザーでライブで閲覧し、あなたが承認したメッセージを送信できます。T3 Connect が必要です。サインインして、",
     " ",
     {
-      "t": "Link",
+      "c": "共有とアクセス",
       "i": 1,
-      "c": "共有とアクセス"
+      "t": "Link"
     },
     " でこのマシンをリンクしてください。オフにするとすべてのゲストリンクが停止します。"
   ],
@@ -10502,9 +10509,9 @@
     "ここのエージェントがあなたの他のマシンで作業し、他のマシンのエージェントがここで作業できるようにします。各マシンでオンにしてから、",
     " ",
     {
-      "t": "Link",
+      "c": "接続",
       "i": 1,
-      "c": "接続"
+      "t": "Link"
     },
     " でリンクしてください。オフの間はリンク経由で新しい処理は開始されませんが、実行中のタスクは完了します。"
   ],
@@ -10512,17 +10519,17 @@
     "Let the Device panel lease simulators and emulators from your own",
     " ",
     {
-      "t": "InlineButton",
+      "c": "Simlock",
       "i": 1,
-      "c": "Simlock"
+      "t": "InlineButton"
     },
     " ",
     "pool, added in",
     " ",
     {
-      "t": "InlineButton",
+      "c": "Devices",
       "i": 2,
-      "c": "Devices"
+      "t": "InlineButton"
     },
     ". An alpha that may change or break. Fables never installs Simlock."
   ],
@@ -10692,9 +10699,9 @@
     " accounts in Fables.",
     " ",
     {
-      "t": "InlineButton",
+      "c": "More info",
       "i": 2,
-      "c": "More info"
+      "t": "InlineButton"
     }
   ],
   "60825c109306c937": "System alerts when a thread finishes, fails, or needs you.",
@@ -10890,9 +10897,9 @@
   "f206891e124c77b0": [
     "このプロジェクトの ",
     {
-      "t": "code",
+      "c": "t3.json",
       "i": 1,
-      "c": "t3.json"
+      "t": "code"
     },
     " は、独自のコマンドでワークツリースレッドを準備します。コマンドはこの環境のマシン上で、あなたの権限で、ここで承認された内容のとおりにのみ実行されます。内容が変わったコマンドは、もう一度承認が必要です。"
   ],
@@ -10956,8 +10963,8 @@
     "サインイン中:",
     " ",
     {
-      "t": "RedactedSensitiveText",
-      "i": 1
+      "i": 1,
+      "t": "RedactedSensitiveText"
     }
   ],
   "f507d41f66760d83": "プロバイダーのデフォルト",
@@ -10969,13 +10976,13 @@
     "ブラウザーでコード",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "を入力してください。"
@@ -11041,13 +11048,13 @@
     "このインスタンスは",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " を使用していますが、このビルドでは利用できません。設定は保持されます。"
   ],
@@ -11319,13 +11326,13 @@
   "f1e633aa8e6549b3": "サンプルを待っています",
   "ac524d626057ee8b": [
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     "前に更新"
   ],
@@ -11333,13 +11340,13 @@
     "更新:",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     }
   ],
   "33822b085993c953": "CPU 平均",
@@ -11380,9 +11387,9 @@
   "ebd63e7a302c5790": [
     "識別子: ",
     {
-      "t": "span",
+      "c": "PID + 開始時刻",
       "i": 1,
-      "c": "PID + 開始時刻"
+      "t": "span"
     }
   ],
   "e3f32bcf2e8f7f4e": "操作別の論理バイト数",
@@ -11587,8 +11594,8 @@
   "8273d53bd6a6f665": [
     "次回の実行: ",
     {
-      "t": "ScheduledRelativeLabel",
-      "i": 1
+      "i": 1,
+      "t": "ScheduledRelativeLabel"
     }
   ],
   "f2a687289f3b3c81": "配信",
@@ -11606,6 +11613,7 @@
   "5cc9980a293fe634": "配信を読み込んでいます…",
   "a2caf8e617dec086": "まだリクエストはありません。",
   "97528ac911519be9": "URL は保存後に表示されます。",
+  "6402ef271989506f": "再生成",
   "3c09847599f21f92": "「共有とアクセス」で変更",
   "e5ba045957d50f0e": "スレッドが見つかりません。",
   "3099b310230e538b": "スレッドを削除すると、このタスクも削除されます。",
@@ -12045,23 +12053,23 @@
     "デバイスの貸し出し、操作、ストリーミングに使います。環境ごとに",
     " ",
     {
-      "t": "code",
+      "c": "simlock --gateway token create --role agent",
       "i": 1,
-      "c": "simlock --gateway token create --role agent"
+      "t": "code"
     },
     " で作成するか、空のままにして後で追加してください。空のトークンの場合、マシンの",
     " ",
     {
-      "t": "code",
+      "c": "AGENT_DEVICE_DAEMON_BASE_URL",
       "i": 3,
-      "c": "AGENT_DEVICE_DAEMON_BASE_URL"
+      "t": "code"
     },
     " がこのゲートウェイであれば",
     " ",
     {
-      "t": "code",
+      "c": "AGENT_DEVICE_DAEMON_AUTH_TOKEN",
       "i": 2,
-      "c": "AGENT_DEVICE_DAEMON_AUTH_TOKEN"
+      "t": "code"
     },
     " を使用します。"
   ],
@@ -12069,23 +12077,23 @@
     "デバイスの貸し出し、操作、ストリーミングに使います。",
     " ",
     {
-      "t": "code",
+      "c": "simlock --gateway token create --role agent",
       "i": 1,
-      "c": "simlock --gateway token create --role agent"
+      "t": "code"
     },
     " で作成するか、空のままにして後で追加してください。空のトークンの場合、マシンの",
     " ",
     {
-      "t": "code",
+      "c": "AGENT_DEVICE_DAEMON_BASE_URL",
       "i": 3,
-      "c": "AGENT_DEVICE_DAEMON_BASE_URL"
+      "t": "code"
     },
     " がこのゲートウェイであれば",
     " ",
     {
-      "t": "code",
+      "c": "AGENT_DEVICE_DAEMON_AUTH_TOKEN",
       "i": 2,
-      "c": "AGENT_DEVICE_DAEMON_AUTH_TOKEN"
+      "t": "code"
     },
     " を使用します。"
   ],
@@ -12272,13 +12280,13 @@
     "サーバーホストで",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "を使ってサインインしてから、再スキャンしてここでアカウントを選択してください。"
@@ -12293,13 +12301,13 @@
     " ホストで使用する",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "のログインを選択するか、ホストをオフにしてください。"
@@ -12314,8 +12322,8 @@
     },
     " アカウント (",
     {
-      "t": "RedactedLogin",
-      "i": 2
+      "i": 2,
+      "t": "RedactedLogin"
     },
     ")"
   ],
@@ -12341,13 +12349,11 @@
   "6e72b298ef439944": "アクティブなログインを使用",
   "720ad3bcd44f1740": [
     {
-      "t": "RedactedLogin",
-      "i": 1
+      "i": 1,
+      "t": "RedactedLogin"
     },
     " ",
     {
-      "t": "span",
-      "i": 2,
       "c": [
         "は使用できません: ",
         {
@@ -12355,18 +12361,18 @@
           "k": "_gt_value_3",
           "v": "v"
         }
-      ]
+      ],
+      "i": 2,
+      "t": "span"
     }
   ],
   "4a95a2620a1e282c": [
     {
-      "t": "RedactedLogin",
-      "i": 1
+      "i": 1,
+      "t": "RedactedLogin"
     },
     " ",
     {
-      "t": "span",
-      "i": 2,
       "c": [
         "は使用できません: ",
         {
@@ -12375,7 +12381,9 @@
           "v": "v"
         },
         " がこのログインを無効と報告しています。"
-      ]
+      ],
+      "i": 2,
+      "t": "span"
     }
   ],
   "216ea20c7b110871": [
@@ -12399,8 +12407,8 @@
   "c97e21dd6897fa79": [
     "サインイン中: ",
     {
-      "t": "RedactedSensitiveText",
-      "i": 1
+      "i": 1,
+      "t": "RedactedSensitiveText"
     }
   ],
   "a9d6996c73500a5c": "コードをコピーして GitHub を開く",
@@ -12466,13 +12474,13 @@
     "Sign in with",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "on the server host to enable change request features."
@@ -12512,25 +12520,25 @@
     "ここに保存したトークンは",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "と",
     " ",
     {
-      "t": "code",
-      "i": 3,
       "c": {
         "i": 4,
         "k": "_gt_value_4",
         "v": "v"
-      }
+      },
+      "i": 3,
+      "t": "code"
     },
     " ",
     "のログインより優先して使用されるため、",
@@ -12602,13 +12610,13 @@
     ":",
     " ",
     {
-      "t": "strong",
-      "i": 2,
       "c": {
         "i": 3,
         "k": "_gt_value_3",
         "v": "v"
-      }
+      },
+      "i": 2,
+      "t": "strong"
     },
     " ",
     "(エラー率 ",
@@ -12633,8 +12641,6 @@
     "速度:",
     " ",
     {
-      "t": "strong",
-      "i": 1,
       "c": [
         {
           "i": 2,
@@ -12642,7 +12648,9 @@
           "v": "v"
         },
         " 秒"
-      ]
+      ],
+      "i": 1,
+      "t": "strong"
     },
     " ",
     "/ 30 秒"
@@ -12755,13 +12763,13 @@
     " (取得元:",
     " ",
     {
-      "t": "code",
-      "i": 2,
       "c": {
         "i": 3,
         "k": "_gt_value_3",
         "v": "v"
-      }
+      },
+      "i": 2,
+      "t": "code"
     },
     ")"
   ],
@@ -12769,13 +12777,13 @@
     "実行: 無効 (設定元:",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     ")"
   ],
@@ -12886,7 +12894,7 @@
   "0e3e59f7185ccebb": "テキスト",
   "7209a59b76cf3f7c": "淡色のテキスト",
   "d931a596ec64c02f": "境界線",
-  "e10c96adbf6581f7": "入力",
+  "aee094370640046e": "入力",
   "58c50282546cc1d0": "サイドバーの背景",
   "af4c158f5758af59": "サイドバーのコントロール",
   "cddde869ea4ceb29": "サイドバーの選択",
@@ -12944,9 +12952,9 @@
   "c3dd9706be366db1": "一致するものはありません。",
   "80c5d2d8be69fbeb": [
     {
-      "t": "Kbd",
+      "c": "Esc",
       "i": 1,
-      "c": "Esc"
+      "t": "Kbd"
     },
     " to cancel"
   ],
@@ -13257,6 +13265,7 @@
   "33dce8b452d6acad": "この環境では音声を文字起こしできません: {reason}。",
   "6ebb16ad333af62a": "評価と 30 秒あたりの秒数は、お使いのハードウェアではなく Handy の参照 {tier} に基づきます。言語を選択すると、バランスの取れた推奨が表示されます。",
   "c9ee9d988a178ea4": "言語で絞り込む: {languagesLabel}",
+  "bb6c71994ad014a4": "言語を検索",
   "9b8a62bd6a9ddf3b": "言語別にモデルを表示",
   "42ed5acdcee7fcb4": "モデルの並べ替えと絞り込み: {sort}、ダウンロード済みのみ",
   "6be7a39954a42cbc": "モデルの並べ替えと絞り込み: {sort}",
@@ -13276,6 +13285,7 @@
   "25607ff5f39ac0ac": "Apple Speech（利用不可）",
   "97ce6c61f0039edd": "OpenRouter を管理",
   "ca50ce902d534122": "キーを管理",
+  "e10c96adbf6581f7": "入力",
   "4993d154ece9c92f": "音声入力には、この一覧で最初に接続されているマイクを使用します。",
   "501bce0d4bd2b113": "音声入力のショートカット",
   "877732dd747fb0ba": "音声入力のショートカットのモード",
@@ -13466,6 +13476,7 @@
   "4c70e3e7b3e6c493": "シークレット",
   "79b768229c9ef672": "メンテナンス",
   "54b188d65247e42f": "試験的機能",
+  "f41ea186c275b56e": "情報",
   "af4b7734da1d5ce7": "音声",
   "4ec62c39ca3192bf": "ソース管理と Issue",
   "f2bf529f85e05494": "共有とアクセス",
@@ -13826,9 +13837,9 @@
   "4fca00950ff1db87": "タイトルを再生成しています",
   "4ca68ffac8d84488": [
     {
-      "t": "span",
+      "c": "Snoozed until ",
       "i": 1,
-      "c": "Snoozed until "
+      "t": "span"
     },
     {
       "i": 2,
@@ -14077,13 +14088,13 @@
     "プレミアム",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     }
   ],
   "bfb4ab618c6d793c": "{start} – {end}",
@@ -14205,6 +14216,7 @@
   "37069a5ef57ee9fa": "プロバイダー別の 1 時間ごとのコスト",
   "aa73a1b4208bc912": "プロバイダー別の 1 日ごとの処理トークン",
   "5c3c0e3a9f3e4717": "プロバイダー別の 1 日ごとのコスト",
+  "5142b3a21348886f": "入力",
   "0bd41ff995d36a66": "キャッシュの読み取り",
   "3f0dfe0cb15a3272": "キャッシュの書き込み",
   "1c9d860be42b1c02": "出力",
@@ -14257,13 +14269,13 @@
   "f47b4c06aeb77c1c": "ワークフローファイルを読み込んでいます…",
   "4353bfd401d58f87": [
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "内のすべてのファイルがワークフローを定義します。変更は再起動なしで反映されます。"
@@ -14357,13 +14369,13 @@
     },
     "の回答: ",
     {
-      "t": "span",
-      "i": 2,
       "c": {
         "i": 3,
         "k": "_gt_value_3",
         "v": "v"
-      }
+      },
+      "i": 2,
+      "t": "span"
     }
   ],
   "e7bbf693910057bf": [
@@ -14374,13 +14386,13 @@
     },
     "の回答: ",
     {
-      "t": "span",
-      "i": 2,
       "c": {
         "i": 3,
         "k": "_gt_value_3",
         "v": "v"
-      }
+      },
+      "i": 2,
+      "t": "span"
     },
     ": ",
     {
@@ -14392,25 +14404,25 @@
   "a759dccd157d7dae": [
     "あなたの回答: ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     }
   ],
   "593b425188346781": [
     "あなたの回答: ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     ": ",
     {
@@ -14465,25 +14477,26 @@
   "f25af5332ffc3734": "対応待ちのものはありません。",
   "c3f0119b8d6231f8": "実行中のものはありません。",
   "33028dfc1229eaa6": "実行はまだありません。",
-  "5459bf696a187c26": "ワークフローの実行を読み込めませんでした",
   "d57c35d43b0f163a": "この実行はここにありません",
   "b9aae2f7cdb1a379": "ワークフローの実行はまだありません",
   "45a94c724845ec1d": "その他",
+  "987dc6b9898eff50": "ワークフローの実行",
+  "5459bf696a187c26": "ワークフローの実行を読み込めませんでした",
   "8f15f66e545af7c0": "表示する実行",
   "b6409289e0c9a4dd": "ワークフロー",
   "035cb02ca1ae4952": "すべてのワークフロー ({count} 件)",
   "8eeb9cb07d7c59e1": "質問の種類",
   "e2131cbec8accfe3": "すべての種類",
+  "38705c4188d2be27": "種類別の質問",
   "1c635faa2fb45b8b": "まだ実行されていません。",
   "e4d1316c85ed7066": "この種類の質問はありません。",
   "156ff7b625287a1e": "スキップ済みを非表示",
   "69b985b97ab45e6b": "スキップ済み {count} 件を表示",
-  "2400254d362de84d": "ワークフローの実行を読み込んでいます…",
   "cae5c3205c01d062": [
     {
-      "t": "span",
+      "c": "ワークフローファイルに問題があります。",
       "i": 1,
-      "c": "ワークフローファイルに問題があります。"
+      "t": "span"
     },
     " ",
     "正常に読み込めた最後のバージョンが引き続き実行されます。"
@@ -14493,27 +14506,28 @@
     "This environment has no run with that link.",
     " ",
     {
-      "t": "button",
+      "c": "Back to the runs",
       "i": 1,
-      "c": "Back to the runs"
+      "t": "button"
     }
   ],
   "783e616cb0476c17": [
     "A workflow ties agents, code, schedules and questions to you into one run that survives restarts. Write one under",
     " ",
     {
-      "t": "button",
+      "c": "Definitions",
       "i": 1,
-      "c": "Definitions"
+      "t": "button"
     },
     ", or ask an agent to.",
     " ",
     {
-      "t": "a",
+      "c": "Read the guide",
       "i": 2,
-      "c": "Read the guide"
+      "t": "a"
     }
   ],
+  "2400254d362de84d": "ワークフローの実行を読み込んでいます…",
   "5d8d278ff828102d": "すべてのワークフロー",
   "3b0f1659172107e4": "すべての種類",
   "39459da07479f482": "エージェント",
@@ -14521,6 +14535,7 @@
   "c512071143a5ba32": "このスレッドはもう存在しません。",
   "ed169d23683fb6ac": "スレッドを読み込んでいます…",
   "4e0f799294f75ebd": "Environment",
+  "cc33fdbe7deb587e": "先に実行を選択してください",
   "290e0ab40b87dc17": "ワークフローのパンくずリスト",
   "34ad53646f06ed80": "ワークフローはオフです",
   "8f6589c9e0ac5d4e": "接続されている環境がありません",
@@ -14533,9 +14548,9 @@
     "このサーバーの",
     " ",
     {
-      "t": "Link",
+      "c": "設定 → Labs",
       "i": 1,
-      "c": "設定 → Labs"
+      "t": "Link"
     },
     " でオンにしてください。"
   ],
@@ -14579,13 +14594,13 @@
   ],
   "e2e683ba0b4fa1a6": [
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     " ",
     "の ",

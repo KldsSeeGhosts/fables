@@ -20,7 +20,7 @@ import type { MessageResolver } from "~/i18n/messages";
 import { msg, T, useGT, useLocale, useMessages, Var } from "gt-react";
 import { BoxIcon, CalendarRangeIcon, GaugeIcon, Minimize2Icon, TimerIcon } from "lucide-react";
 import * as Schema from "effect/Schema";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { usePrimarySettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
@@ -127,6 +127,7 @@ function InstanceRows({
         fill={null}
         tone={null}
         value={gt("Unavailable")}
+        description={[notice]}
         tooltip={<span className="text-foreground">{notice}</span>}
         opensUsage
       />
@@ -397,6 +398,17 @@ function LimitRow({
       ? /^Weekly\s*·\s*(.+)$/i.exec(window.label)?.[1]
       : undefined;
   const reset = resetLabel(window, now, m);
+  const details = [
+    accountLabel || null,
+    pace ? m(PACE_LABEL[pace]) : null,
+    timeLeft !== null ? gt("{timeLeft}% of the window left", { timeLeft }) : null,
+    window.resetsAt && resetsAt > now
+      ? gt("Resets in {duration}", { duration: formatDuration(remainingMs, m) })
+      : null,
+    window.resetsAt && remainingMs > 0
+      ? formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m)
+      : null,
+  ].filter((detail) => detail !== null);
   return (
     <UsageRow
       label={modelLabel ?? window.label}
@@ -407,6 +419,7 @@ function LimitRow({
       tick={timeLeft}
       value={`${left}%`}
       ariaValue={gt("{left}% left", { left })}
+      description={details}
       opensUsage
       trailing={
         reset ? (
@@ -467,6 +480,19 @@ function PoolRow({ window, now }: { readonly window: LimitPoolWindow; readonly n
           time: formatUpcomingTimestamp(resetsAt, timestampFormat, now, undefined, m),
         }
       : null;
+  const details = [
+    window.pace ? m(PACE_LABEL[window.pace]) : null,
+    next && reset
+      ? accounts > 1
+        ? gt("+{percent}% in {duration}", {
+            percent: next.restoresPercent,
+            duration: reset.duration,
+          })
+        : gt("Resets in {duration}", { duration: reset.duration })
+      : null,
+    reset?.time ?? null,
+    sourceLabels.length > 0 ? gt("From {sources}", { sources: sourceLabels.join(", ") }) : null,
+  ].filter((detail) => detail !== null);
   return (
     <UsageRow
       label={window.label}
@@ -483,6 +509,7 @@ function PoolRow({ window, now }: { readonly window: LimitPoolWindow; readonly n
           </span>
         ) : undefined
       }
+      description={details}
       opensUsage
       tooltip={
         <>
@@ -495,27 +522,11 @@ function PoolRow({ window, now }: { readonly window: LimitPoolWindow; readonly n
                 })
               : gt("{label}: {left}% left", { label: window.label, left })}
           </span>
-          {window.pace ? (
-            <span className="text-muted-foreground">{m(PACE_LABEL[window.pace])}</span>
-          ) : null}
-          {next && reset ? (
-            <span className="text-muted-foreground">
-              <span className="block">
-                {accounts > 1
-                  ? gt("+{percent}% in {duration}", {
-                      percent: next.restoresPercent,
-                      duration: reset.duration,
-                    })
-                  : gt("Resets in {duration}", { duration: reset.duration })}
-              </span>
-              <span className="block">{reset.time}</span>
+          {details.map((detail) => (
+            <span key={detail} className="text-muted-foreground">
+              {detail}
             </span>
-          ) : null}
-          {sourceLabels.length > 0 ? (
-            <span className="text-muted-foreground">
-              {gt("From {sources}", { sources: sourceLabels.join(", ") })}
-            </span>
-          ) : null}
+          ))}
         </>
       }
     />
@@ -532,6 +543,7 @@ export function UsageRow({
   tick = null,
   value,
   ariaValue = value,
+  description = [],
   tooltip,
   trailing,
   opensUsage = false,
@@ -545,14 +557,18 @@ export function UsageRow({
   readonly tick?: number | null;
   readonly value: string;
   readonly ariaValue?: string;
+  /** Tooltip details a screen reader announces after the row's name. */
+  readonly description?: readonly string[];
   readonly tooltip: ReactNode;
   readonly trailing?: ReactNode;
   readonly opensUsage?: boolean;
   readonly meterBelow?: boolean;
 }) {
   const gt = useGT();
+  const descriptionId = useId();
   const rowProps = {
     "aria-label": gt("{label}: {value}", { label, value: ariaValue }),
+    "aria-describedby": description.length > 0 ? descriptionId : undefined,
     className: cn(
       "col-span-full grid min-w-0 grid-cols-subgrid items-center gap-x-1.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
       meterBelow && "content-center grid-rows-[auto_0.25rem] gap-y-0.5",
@@ -616,6 +632,11 @@ export function UsageRow({
             </span>
             {fill !== null && trailing ? <span className="shrink-0">{trailing}</span> : null}
           </span>
+          {description.length > 0 ? (
+            <span id={descriptionId} hidden>
+              {description.join(". ")}
+            </span>
+          ) : null}
         </TooltipTrigger>
       </div>
       <TooltipPopup side="left" sideOffset={16}>

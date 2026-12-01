@@ -292,7 +292,7 @@ import { collectInlineContextIds } from "../lib/composerContextReferences";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useKnownTerminalSessions, useThreadRunningTerminalIds } from "../state/terminalSessions";
 import { useEnvironmentQueryRefresh } from "../state/query";
-import { revisionedQuery } from "../state/revisionedQuery";
+import { revisionedQuery } from "@t3tools/client-runtime/state/revisionedQuery";
 import { useEnvironmentScope } from "~/state/session";
 import { primaryServerKeybindingsAtom, serverEnvironment } from "../state/server";
 import { hostEnvironmentIdAtom } from "../state/primaryEnvironment";
@@ -669,17 +669,30 @@ export default function ChatView(props: ChatViewProps) {
     followedFrom: routeKind === "server" ? props.earlierConversationJustEnded : undefined,
   });
   const threadHistoryControls = (() => {
-    if (routeThreadDetailRef !== null && shouldShowLoadEarlierControl(serverThreadHistory)) {
+    // History ordinals restart in each earlier Duet conversation.
+    const gaps = captain ? [] : (serverThreadHistory.gaps ?? []);
+    if (
+      routeThreadDetailRef !== null &&
+      (shouldShowLoadEarlierControl(serverThreadHistory) || gaps.length > 0)
+    ) {
       return {
         hasMoreHistory: serverThreadHistory.hasMoreHistory,
         loading: serverThreadHistory.loading,
         error: serverThreadHistory.error,
+        gaps,
+        onLoadGap: (gapSeamItemId) =>
+          loadEarlierThreadHistory({
+            environmentId: routeThreadDetailRef.environmentId,
+            input: { threadId: routeThreadDetailRef.threadId, gapSeamItemId },
+          }),
         onLoadEarlier: (throughEntryId) => {
           void loadEarlierThreadHistory({
             environmentId: routeThreadDetailRef.environmentId,
             input: {
               threadId: routeThreadDetailRef.threadId,
-              ...(throughEntryId === undefined ? {} : { throughEntryId }),
+              ...(throughEntryId === undefined
+                ? {}
+                : { throughEntryId, ...(captain ? {} : { detach: true }) }),
             },
           });
         },

@@ -2834,6 +2834,10 @@ it("keeps earlier Duet history accessible in a fresh conversation", async () => 
 });
 
 it("a new thread on a branch with changes opens them from thread details", async () => {
+  const style = document.createElement("style");
+  style.textContent = stylesheet;
+  document.head.append(style);
+  using _style = { [Symbol.dispose]: () => style.remove() };
   using _environment = installFakeEnvironment([]);
   using _status = answerRpc(WS_METHODS.subscribeVcsStatus, () =>
     Stream.concat(
@@ -2866,6 +2870,7 @@ it("a new thread on a branch with changes opens them from thread details", async
       worktreePath: "/workspace/render-43905",
     });
 
+  await page.viewport(1400, 900);
   const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${draftId}`] }));
   await router.load();
   await using _app = await render(<AppRoot router={router} />, {

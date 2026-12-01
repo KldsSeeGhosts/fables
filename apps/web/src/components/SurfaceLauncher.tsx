@@ -66,6 +66,7 @@ const LAUNCHER_SHORTCUT_BLOCKING_LAYERS = [
   '[data-slot="autocomplete-popup"]',
 ]
   .map((selector) => `${selector}:is([data-open],[data-ending-style])`)
+  .concat('[data-context-menu="true"]')
   .join(",");
 
 /** The surfaces a launcher offers, in its order, with their letter and one-line hint. */
@@ -366,7 +367,12 @@ function moveLauncherFocus(launcher: HTMLElement | null, event: KeyboardEvent): 
 
 /** Capture shortcuts for the focused launcher pane, preserving typing contexts and handled events;
  * row focus alone is too fragile. */
+export function isSurfaceLauncherShortcutBlocked() {
+  return openLayerMatches(LAUNCHER_SHORTCUT_BLOCKING_LAYERS);
+}
+
 export function useSurfaceLauncherKeys(input: {
+  readonly enabled?: boolean;
   readonly launcherRef: RefObject<HTMLElement | null>;
   readonly activeRef: RefObject<boolean>;
   readonly actions: readonly SurfaceLauncherAction[];
@@ -374,8 +380,8 @@ export function useSurfaceLauncherKeys(input: {
 }): void {
   const { launcherRef, activeRef } = input;
   const handler = useEffectEvent((event: KeyboardEvent) => {
-    if (!activeRef.current) return;
-    if (openLayerMatches(LAUNCHER_SHORTCUT_BLOCKING_LAYERS)) return;
+    if (input.enabled === false || !activeRef.current) return;
+    if (isSurfaceLauncherShortcutBlocked()) return;
     if (moveLauncherFocus(launcherRef.current, event)) {
       event.preventDefault();
       event.stopPropagation();

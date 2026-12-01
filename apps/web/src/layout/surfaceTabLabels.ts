@@ -41,6 +41,8 @@ export function surfaceTabTitle(
   resolve: MessageResolver = m,
 ): string {
   switch (surface.kind) {
+    case "workflow-run":
+      return surface.title;
     case "captain-brief":
       return resolve(msg("Profile", { $context: "Duet or Chorus side panel" }));
     case "diff":

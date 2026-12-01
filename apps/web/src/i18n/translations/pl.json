@@ -85,7 +85,7 @@
   "055560f307e15e30": "Błędna dokumentacja",
   "78344b60f407928e": "Inne",
   "f653846a95cd6e8f": "Rodzaj",
-  "f41ea186c275b56e": "O aplikacji",
+  "59dd8214466eb9f2": "Temat",
   "2f6e4f7cd364da73": "Oczekiwane",
   "9d11c93d4035de3e": "Co się stało",
   "c87d0595693704f9": "Zrobił zamiast tego",
@@ -1406,7 +1406,7 @@
   "90adc194b2b0dd10": "Manifest licencji open-source ma nieobsługiwany format.",
   "38444760dd2d533d": "Manifest licencji open-source zawiera duplikat wpisu: {key}",
   "3b343f492b261db1": "Zasoby",
-  "f6445a8627bd1674": "Pulpit",
+  "f6445a8627bd1674": "Aplikacja desktopowa",
   "473e894125a6ac11": "Narzędzia urządzeń",
   "253dba75f81779d6": "Mobilne",
   "2416e6e5fb5efe36": "Serwer",
@@ -2108,13 +2108,13 @@
     "Nowy wątek w",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     }
   ],
   "dbc0288da29ce1d4": "Przeszukiwanie wiadomości…",
@@ -2290,6 +2290,7 @@
   "6ba599e5a409f99d": "Komputer nie jest w tej aplikacji",
   "5535e67982c7367c": "VM w chmurze",
   "f48912705512b192": "Linux/WSL",
+  "3689737c892f50dd": "Komputer stacjonarny",
   "a5bfe044d751bffe": "Laptop",
   "d91537cb9c815d62": "Mini PC",
   "102025507f853a25": "Stacja robocza",
@@ -2398,16 +2399,16 @@
   "363b9991fa23d36b": [
     "Pomiń instalację, jeśli masz już ",
     {
-      "t": "code",
+      "c": "t3",
       "i": 1,
-      "c": "t3"
+      "t": "code"
     },
     ". Jeśli",
     " ",
     {
-      "t": "code",
+      "c": "t3",
       "i": 2,
-      "c": "t3"
+      "t": "code"
     },
     " nie zostanie znalezione po instalacji, dodaj folder wskazany przez instalator do PATH."
   ],
@@ -2749,13 +2750,13 @@
     " nie jest zainstalowany na",
     " ",
     {
-      "t": "span",
-      "i": 2,
       "c": {
         "i": 3,
         "k": "_gt_value_3",
         "v": "v"
-      }
+      },
+      "i": 2,
+      "t": "span"
     },
     ", więc żądania tutaj używają Twojego własnego loginu GitHub i jego niższego limitu żądań."
   ],
@@ -2910,9 +2911,9 @@
     },
     " konfiguruje wątki worktree własnymi poleceniami z ",
     {
-      "t": "code",
+      "c": "t3.json",
       "i": 2,
-      "c": "t3.json"
+      "t": "code"
     },
     ". Działają one na maszynie tego środowiska z Twoimi uprawnieniami, poza piaskownicą agenta. O każdej zmianie ich tekstu zostaniesz zapytany ponownie."
   ],
@@ -2984,7 +2985,7 @@
     " is ready. Restart to finish updating."
   ],
   "e10a8766e5d8fadb": "The update is ready. Restart to finish updating.",
-  "2172bc45e188ef06": "Uruchom",
+  "1537e62d607ddc01": "Uruchom",
   "5ed80fd96269f7e4": "Testuj",
   "4302c12ffe46d49e": "Lintuj",
   "ec77b26bbc2e556b": "Konfiguruj",
@@ -3292,26 +3293,26 @@
     "Mod is",
     " ",
     {
-      "t": "Kbd",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "Kbd"
     }
   ],
   "f2fc7ee14d385a56": [
     "Release",
     " ",
     {
-      "t": "Kbd",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "Kbd"
     },
     " ",
     "to close"
@@ -3321,30 +3322,30 @@
     "Layout Mod is",
     " ",
     {
-      "t": "Kbd",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "Kbd"
     }
   ],
   "dad4996213950b76": [
     {
-      "t": "span",
+      "c": "Press",
       "i": 1,
-      "c": "Press"
+      "t": "span"
     },
     {
-      "t": "Kbd",
+      "c": "Esc",
       "i": 2,
-      "c": "Esc"
+      "t": "Kbd"
     },
     {
-      "t": "span",
+      "c": "to close",
       "i": 3,
-      "c": "to close"
+      "t": "span"
     }
   ],
   "ff64731b11415e1a": "Off macOS, Ctrl takes the place of ⌘ and Alt+Shift moves focus.",
@@ -3615,13 +3616,13 @@
     "Ten agent chce używać wątków w każdym projekcie na",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     " ",
     "(",
@@ -3636,13 +3637,13 @@
     "Ten agent chce używać wątków w każdym projekcie na",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     "."
   ],
@@ -3655,9 +3656,9 @@
     },
     " ",
     {
-      "t": "span",
+      "c": "(name set by the app)",
       "i": 2,
-      "c": "(name set by the app)"
+      "t": "span"
     }
   ],
   "47d3ba1a39016131": "Dostęp trafia do",
@@ -3668,9 +3669,9 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": [" ", "na komputerze, który otworzył tę stronę"],
       "i": 2,
-      "c": [" ", "na komputerze, który otworzył tę stronę"]
+      "t": "span"
     }
   ],
   "e0740b2e9ec8ebf7": [
@@ -3680,9 +3681,9 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": [" ", "(whoever runs it gets this access)"],
       "i": 2,
-      "c": [" ", "(whoever runs it gets this access)"]
+      "t": "span"
     }
   ],
   "c54cc9c75db9dc58": "Zatwierdzaj tylko logowanie, które właśnie rozpocząłeś.",
@@ -3691,9 +3692,9 @@
     "Get one from Use Fables in another app (MCP), Settings → Sharing & access, or",
     " ",
     {
-      "t": "code",
+      "c": "t3 auth pairing create",
       "i": 1,
-      "c": "t3 auth pairing create"
+      "t": "code"
     },
     " on this machine."
   ],
@@ -3743,13 +3744,13 @@
     "Host:",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     }
   ],
   "984c25ffcae69300": "Dodaj backend",
@@ -4346,13 +4347,13 @@
     "Przełącz na",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     "?"
   ],
@@ -4928,6 +4929,8 @@
   "0e22e485a6f4865c": "Otwórz wątek nadrzędny",
   "8dc9cb559533afef": "Wczytaj wcześniejsze tury",
   "b7a2793bd723a6b5": "Wczytywanie wcześniejszych tur…",
+  "d149ada86af5b474": "Wczytywanie pominiętych tur…",
+  "10eae1717513e34e": "Wczytaj pominięte tury",
   "5b7dfaf95a5da994": "{title} {before} → {after} tokenów",
   "9f53a68da14181e5": "Nie udało się wczytać pracy. Kliknij, aby ponowić.",
   "2e5c8e3a72fe169b": "Wczytywanie historii pracy",
@@ -4948,8 +4951,8 @@
       "v": "v"
     },
     {
-      "t": "ArrowRightIcon",
-      "i": 3
+      "i": 3,
+      "t": "ArrowRightIcon"
     },
     {
       "i": 4,
@@ -4966,8 +4969,8 @@
       "v": "v"
     },
     {
-      "t": "ArrowRightIcon",
-      "i": 2
+      "i": 2,
+      "t": "ArrowRightIcon"
     },
     {
       "i": 3,
@@ -5105,22 +5108,22 @@
     "Podaj ścieżkę względną do",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     "."
   ],
   "dcd203d82cc65b22": [
     "Podaj ścieżkę względną do ",
     {
-      "t": "code",
+      "c": "obszaru roboczego",
       "i": 1,
-      "c": "obszaru roboczego"
+      "t": "code"
     },
     "."
   ],
@@ -5290,8 +5293,8 @@
   "4a98174d589dc462": [
     "następny ",
     {
-      "t": "ScheduledRelativeLabel",
-      "i": 1
+      "i": 1,
+      "t": "ScheduledRelativeLabel"
     }
   ],
   "768f1e16f55ea307": "wstrzymane",
@@ -5311,8 +5314,8 @@
     },
     ", next ",
     {
-      "t": "ScheduledRelativeLabel",
-      "i": 2
+      "i": 2,
+      "t": "ScheduledRelativeLabel"
     }
   ],
   "ae10d34e11064fec": "Kontrola wersji",
@@ -5398,15 +5401,16 @@
   "5123f0f8e2c1b9fd": "Used / max",
   "2668b03bc0c8e404": "Used",
   "be78e52efeb9149b": "{used} / {max}",
+  "1b16346722b65812": "pozostało {timeLeft}% okna",
+  "728c6cc1431e76c8": "Reset za {duration} · {time}",
   "ee3ae58c8b38a425": "pozostało {left}%",
   "ebb26f93fb83a71b": "{label}: pozostało {left}%",
-  "1b16346722b65812": "pozostało {timeLeft}% okna",
   "21c657cae336b772": "Next reset in {duration}",
   "c29a3a293c3f98c3": "Resets in {duration}",
   "23622878aeee86d9": "Zalogowane konta",
-  "d28c53157c8c0f5f": "{label}: pozostało {left}% na {accounts} kontach",
-  "be874cff85323bf2": "+{percent}% in {duration}",
+  "ba03873d5356238b": "+{percent}% w {duration} · {time}",
   "78c1d280f021a28f": "Źródła: {sources}",
+  "d28c53157c8c0f5f": "{label}: pozostało {left}% na {accounts} kontach",
   "e16b0b9b490c8bc7": "{label}: {value}",
   "d62967ed2aca3b27": [
     "Across ",
@@ -5661,9 +5665,9 @@
   "c0f9321d0e5b50b6": "Otwórz wątek subagenta",
   "436773daf874e62f": [
     {
-      "t": "span",
+      "c": "Odczytano wątek “",
       "i": 1,
-      "c": "Odczytano wątek “"
+      "t": "span"
     },
     {
       "i": 2,
@@ -5671,16 +5675,16 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": "”",
       "i": 3,
-      "c": "”"
+      "t": "span"
     }
   ],
   "20e8c0c6d9f710cc": [
     {
-      "t": "span",
+      "c": "Nie udało się odczytać wątku “",
       "i": 1,
-      "c": "Nie udało się odczytać wątku “"
+      "t": "span"
     },
     {
       "i": 2,
@@ -5688,16 +5692,16 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": "”",
       "i": 3,
-      "c": "”"
+      "t": "span"
     }
   ],
   "d3e39673276735f7": [
     {
-      "t": "span",
+      "c": "Odmówiono odczytu wątku “",
       "i": 1,
-      "c": "Odmówiono odczytu wątku “"
+      "t": "span"
     },
     {
       "i": 2,
@@ -5705,16 +5709,16 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": "”",
       "i": 3,
-      "c": "”"
+      "t": "span"
     }
   ],
   "1142cc8cc93ad54b": [
     {
-      "t": "span",
+      "c": "Zatrzymano odczytywanie wątku “",
       "i": 1,
-      "c": "Zatrzymano odczytywanie wątku “"
+      "t": "span"
     },
     {
       "i": 2,
@@ -5722,16 +5726,16 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": "”",
       "i": 3,
-      "c": "”"
+      "t": "span"
     }
   ],
   "7f1ddce0d74afeb3": [
     {
-      "t": "span",
+      "c": "Odczytywanie wątku “",
       "i": 1,
-      "c": "Odczytywanie wątku “"
+      "t": "span"
     },
     {
       "i": 2,
@@ -5739,9 +5743,9 @@
       "v": "v"
     },
     {
-      "t": "span",
+      "c": "”",
       "i": 3,
-      "c": "”"
+      "t": "span"
     }
   ],
   "e7f9d87725cdd77a": "Otwórz zaplanowane zadanie",
@@ -5766,16 +5770,16 @@
   "e81927b01b8b505c": [
     "Kompaktuje od ",
     {
-      "t": "WorkingTimer",
-      "i": 1
+      "i": 1,
+      "t": "WorkingTimer"
     }
   ],
   "e9b38212eb281365": "Kompaktowanie…",
   "eb06160a98c4dd18": [
     "Działa od ",
     {
-      "t": "WorkingTimer",
-      "i": 1
+      "i": 1,
+      "t": "WorkingTimer"
     }
   ],
   "90e4f528f3f30fc2": "Działa...",
@@ -5803,13 +5807,13 @@
   "996f7752fa033da6": [
     "albo uruchom",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     }
   ],
   "bd44c0152ee276c1": "in {hours}h {minutes}m",
@@ -6160,33 +6164,34 @@
   "d769a69cec09af0b": "Nie udało się uruchomić wątku",
   "4c13b543b99e5fac": "Otwórz wersję roboczą",
   "b56b6f3eb007642b": "Retry failed.",
-  "2f011c299e8b8542": "Przywróć ten prompt po udzieleniu odpowiedzi na pytanie agenta.",
-  "850da199488a3ccb": "Odłożonych komputerów nie można użyć w odpowiedzi",
-  "93e1adec217df51c": "Odłożone pliki należą do innego środowiska",
-  "76397941c373a853": "Przywróć ten prompt w środowisku, które otrzymało jego pliki.",
-  "8c8ed1f4569eb83a": "Przywrócony prompt może ponownie pojawić się w schowku",
-  "c809a3c353e67a28": "Pamięć przeglądarki odrzuciła aktualizację, więc ten wpis może nadal tam być po odświeżeniu.",
-  "1a4bc01f0ca772c2": "{names} przekroczyły limit rozmiaru schowka przy zapisie tego promptu.",
-  "bb3b4ad32b596e11": "Nie udało się odczytać {names} przy zapisie tego promptu.",
-  "7e4a6a2c84d34a80": "{names}: odłożone pliki są przechowywane 24 godziny i to przesłanie wygasło. Załącz plik ponownie.",
-  "1e3ede33afee71ba": "Część załączników nie została przywrócona",
-  "98c76143d9aae871": "Wpis w schowku może wrócić",
-  "a7101927759103ad": "Pamięć przeglądarki odrzuciła usunięcie, więc ten prompt może ponownie się pojawić po odświeżeniu.",
-  "fb34cb404c4930dc": "Odłóż ponownie, gdy jego kafelek się rozwiąże.",
-  "cfc4f3582964bf84": "Nadal trwa kompresowanie wklejonego obrazu.",
-  "70b12bc1e1a26abb": "Odłóż ponownie, gdy skończy się kompresować.",
-  "f6b1ef37f7587664": "Załącz ponownie upuszczone pliki albo usuń je przed odłożeniem",
-  "120167bbfb6d5939": "Poczekaj na przesłanie plików przed odłożeniem tego promptu",
-  "410dded6e21c280d": "Schowek jest pełny",
-  "1af8d12ac21cb183": "Schowek mieści maksymalnie {max} promptów. Przywróć lub usuń jeden, aby zrobić miejsce; kompozytor pozostał bez zmian.",
-  "afdf475db3ca2af7": "Nie udało się odłożyć tego promptu",
-  "3f5c37167aa5034f": "Pamięć przeglądarki odrzuciła zapis, więc kompozytor pozostał bez zmian. Zwolnij dane strony i spróbuj ponownie.",
-  "41ba6c0b5c5e8b22": "Odłożony prompt nie przeżyje odświeżenia",
-  "94d7f150b3f7b291": "Pamięć przeglądarki jest niedostępna, więc ten schowek jest przechowywany tylko w pamięci tej sesji.",
-  "c3a8f9b1b2e7d588": "Odłożone obrazy nie zostały zapisane",
-  "fc3feba263971bce": "Prompt został odłożony, ale pamięć przeglądarki odrzuciła jego obrazy. Będą brakować po odświeżeniu.",
-  "9e36559d0fa0cca8": "Odłożone obrazy nie zostały załączone",
-  "7a4f60ec9438cac3": "{count, plural, one {Ten prompt został przywrócony lub usunięty, zanim zapisano {count} obraz. Załącz go ponownie, jeśli nadal jest potrzebny.} few {Ten prompt został przywrócony lub usunięty, zanim zapisano {count} obrazy. Załącz je ponownie, jeśli nadal są potrzebne.} many {Ten prompt został przywrócony lub usunięty, zanim zapisano {count} obrazów. Załącz je ponownie, jeśli nadal są potrzebne.} other {Ten prompt został przywrócony lub usunięty, zanim zapisano {count} obrazów. Załącz je ponownie, jeśli nadal są potrzebne.}}",
+  "2f011c299e8b8542": "Restore this prompt after the agent's question is answered.",
+  "850da199488a3ccb": "Stashed machines can't go in an answer",
+  "93e1adec217df51c": "Stashed files belong to another environment",
+  "76397941c373a853": "Restore this prompt in the environment that received its files.",
+  "8c8ed1f4569eb83a": "Restored prompt may reappear in the stash",
+  "c809a3c353e67a28": "Browser storage rejected the update, so this entry could still be there after a reload.",
+  "1a4bc01f0ca772c2": "{names} exceeded the stash size limit when this prompt was saved.",
+  "bb3b4ad32b596e11": "{names} could not be read when this prompt was saved.",
+  "7e4a6a2c84d34a80": "{names}: stashed files are kept for 24 hours and this upload expired. Attach the file again.",
+  "1e3ede33afee71ba": "Some attachments were not restored",
+  "98c76143d9aae871": "Stash entry may come back",
+  "a7101927759103ad": "Browser storage rejected the delete, so this prompt could reappear after a reload.",
+  "fb34cb404c4930dc": "Stash again once its chip resolves.",
+  "cfc4f3582964bf84": "Still compressing a pasted image.",
+  "70b12bc1e1a26abb": "Stash again once it finishes compressing.",
+  "fe58cbefbe807434": "Retry or remove failed file uploads before stashing this prompt",
+  "f6b1ef37f7587664": "Attach dropped files again or remove them before stashing",
+  "120167bbfb6d5939": "Wait for file uploads before stashing this prompt",
+  "410dded6e21c280d": "Stash is full",
+  "1af8d12ac21cb183": "The stash holds {max} prompts. Restore or delete one to make room; the composer was left as-is.",
+  "afdf475db3ca2af7": "Could not stash this prompt",
+  "3f5c37167aa5034f": "Browser storage rejected the write, so the composer was left as-is. Free up site data and try again.",
+  "41ba6c0b5c5e8b22": "Stashed prompt will not survive a reload",
+  "94d7f150b3f7b291": "Browser storage is unavailable, so this stash is kept in memory only for this session.",
+  "c3a8f9b1b2e7d588": "Stashed images were not saved",
+  "fc3feba263971bce": "The prompt was stashed, but browser storage rejected its images. They will be missing if you reload.",
+  "9e36559d0fa0cca8": "Stashed images did not attach",
+  "7a4f60ec9438cac3": "{count, plural, one {That prompt was restored or deleted before {count} image finished saving. Re-attach it if you still need it.} other {That prompt was restored or deleted before {count} images finished saving. Re-attach them if you still need them.}}",
   "13cf3cd978eef92a": "Zachowaj załączniki na tym komputerze",
   "a4ca7da61227002d": "Usuń załączniki przed wyborem automatycznego routingu, a potem załącz je na wybranym komputerze.",
   "512d8afab852df1a": "Nie udało się przełączyć komputera",
@@ -6271,6 +6276,7 @@
   "e7f9e31365849b9f": "Ten dostawca nie obsługuje przywracania historii rozmowy. Zamiast tego rozpocznij nowy wątek.",
   "31db4cf2474ef2a6": "Połącz ponownie {environment} przed przywracaniem checkpointów.",
   "f7d2db726b3a9316": "Przerwij bieżącą turę przed przywracaniem checkpointów.",
+  "4c31c24e9cbabe31": "Fork: {title}",
   "91688a74a7e860d1": "Nie udało się sforkować tej odpowiedzi.",
   "831fba9edc1a8f8c": "Fork został utworzony, ale jego dane wątku nie dotarły do tego klienta. Połącz się ponownie i spróbuj otworzyć go z paska bocznego.",
   "8e1c73b331981bf5": "Limity użycia są niedostępne dla tego dostawcy",
@@ -6357,9 +6363,9 @@
     " tunnels.",
     " ",
     {
-      "t": "InlineButton",
+      "c": "Upgrade on T3 Chat",
       "i": 2,
-      "c": "Upgrade on T3 Chat"
+      "t": "InlineButton"
     },
     " ",
     "to Premier for ",
@@ -6372,9 +6378,9 @@
   ],
   "b50f44cd6c5c9bfa": [
     {
-      "t": "a",
+      "c": "Ulepsz w T3 Chat",
       "i": 1,
-      "c": "Ulepsz w T3 Chat"
+      "t": "a"
     },
     " ",
     "po więcej tuneli"
@@ -6385,9 +6391,9 @@
     "Potwierdź na",
     " ",
     {
-      "t": "a",
+      "c": "t3.chat",
       "i": 1,
-      "c": "t3.chat"
+      "t": "a"
     },
     ", a potem wybierz Odśwież."
   ],
@@ -6535,26 +6541,26 @@
   "f76ea65218a25f9f": "Wymagana weryfikacja SSH",
   "f4aa75eef8d8007d": [
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "asked for a password to connect."
   ],
   "955bf49f6f30ddfc": [
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "asked for verification to connect."
@@ -6891,6 +6897,7 @@
   "574a97115ed3e19c": "mono",
   "eb82d95298ae9eb8": "stereo",
   "b5663fa880773ae3": "{channels} channels",
+  "2172bc45e188ef06": "Uruchom",
   "2ca561694eb0463f": "Pause",
   "2d7bd59c168a7f86": "Seek audio",
   "4acd198d86a05fe1": "Unmute",
@@ -7008,26 +7015,26 @@
   "944f4dc367eea775": [
     "Próbowana ścieżka",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     }
   ],
   "a27abcd7b5a4b539": [
     "Folder obszaru roboczego:",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     ". Sprawdź ścieżkę linku lub znajdź plik w Plikach."
   ],
@@ -7452,13 +7459,13 @@
     "Kod do zatwierdzenia",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     }
   ],
   "0a3433bb53fdd632": "one use",
@@ -7593,13 +7600,13 @@
     "Konfigurowanie",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     "."
   ],
@@ -7609,9 +7616,9 @@
     "Fables collects pseudonymous product usage data to improve the app. To opt out, see the",
     " ",
     {
-      "t": "InlineButton",
+      "c": "privacy policy",
       "i": 1,
-      "c": "privacy policy"
+      "t": "InlineButton"
     },
     "."
   ],
@@ -7619,9 +7626,9 @@
     "Zobacz",
     " ",
     {
-      "t": "a",
+      "c": "politykę prywatności",
       "i": 1,
-      "c": "politykę prywatności"
+      "t": "a"
     },
     "."
   ],
@@ -7680,13 +7687,13 @@
     "Uruchom",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "w tym terminalu."
@@ -7702,18 +7709,18 @@
     ". Otwórz nowy terminal, aby użyć",
     " ",
     {
-      "t": "code",
+      "c": "t3",
       "i": 2,
-      "c": "t3"
+      "t": "code"
     },
     "."
   ],
   "ad72bb102aa39c31": [
     "Używaj ",
     {
-      "t": "code",
+      "c": "t3",
       "i": 1,
-      "c": "t3"
+      "t": "code"
     },
     " z dowolnego terminala. Dodaje jedną linię do",
     " ",
@@ -7963,16 +7970,16 @@
     "Skopiuj",
     " ",
     {
-      "t": "Branch",
-      "i": 1,
+      "c": "PR",
       "d": {
         "b": {
-          "mr": "MR",
-          "cr": "change request"
+          "cr": "change request",
+          "mr": "MR"
         },
         "t": "b"
       },
-      "c": "PR"
+      "i": 1,
+      "t": "Branch"
     },
     " ",
     "numer"
@@ -7982,32 +7989,32 @@
     "Otwórz ponownie",
     " ",
     {
-      "t": "Branch",
-      "i": 1,
+      "c": "pull request",
       "d": {
         "b": {
-          "mr": "merge request",
-          "cr": "change request"
+          "cr": "change request",
+          "mr": "merge request"
         },
         "t": "b"
       },
-      "c": "pull request"
+      "i": 1,
+      "t": "Branch"
     }
   ],
   "605261b246f7f98e": [
     "Nie udało się wczytać",
     " ",
     {
-      "t": "Branch",
-      "i": 1,
+      "c": "pull request",
       "d": {
         "b": {
-          "mr": "merge request",
-          "cr": "change request"
+          "cr": "change request",
+          "mr": "merge request"
         },
         "t": "b"
       },
-      "c": "pull request"
+      "i": 1,
+      "t": "Branch"
     },
     " ",
     "aktywności"
@@ -8029,8 +8036,6 @@
   "cb116c139cdace98": "Brak zgłoszonych sprawdzeń",
   "d84d09b4818c50b7": [
     {
-      "t": "span",
-      "i": 1,
       "c": [
         {
           "i": 2,
@@ -8043,7 +8048,9 @@
           "k": "_gt_value_3",
           "v": "v"
         }
-      ]
+      ],
+      "i": 1,
+      "t": "span"
     },
     " ",
     "checks"
@@ -8244,9 +8251,9 @@
     },
     " ",
     {
-      "t": "span",
+      "c": "skomentował",
       "i": 2,
-      "c": "skomentował"
+      "t": "span"
     }
   ],
   "ca612a0074954046": "Sprawdzanie...",
@@ -8630,16 +8637,16 @@
     "Powiąż",
     " ",
     {
-      "t": "Branch",
-      "i": 1,
+      "c": "pull request",
       "d": {
         "b": {
-          "mr": "merge request",
-          "cr": "change request"
+          "cr": "change request",
+          "mr": "merge request"
         },
         "t": "b"
       },
-      "c": "pull request"
+      "i": 1,
+      "t": "Branch"
     },
     " ",
     "z wątkiem"
@@ -8665,24 +8672,24 @@
     },
     " ",
     {
-      "t": "Verb",
-      "i": 2,
       "c": [
         "opened this",
         " ",
         {
-          "t": "Branch",
-          "i": 3,
+          "c": "pull request",
           "d": {
             "b": {
-              "mr": "merge request",
-              "cr": "change request"
+              "cr": "change request",
+              "mr": "merge request"
             },
             "t": "b"
           },
-          "c": "pull request"
+          "i": 3,
+          "t": "Branch"
         }
-      ]
+      ],
+      "i": 2,
+      "t": "Verb"
     }
   ],
   "694518aad1d5c1b2": [
@@ -8693,9 +8700,9 @@
     },
     " ",
     {
-      "t": "Verb",
+      "c": "re-requested review from",
       "i": 2,
-      "c": "re-requested review from"
+      "t": "Verb"
     },
     " ",
     {
@@ -8712,9 +8719,9 @@
     },
     " ",
     {
-      "t": "Verb",
+      "c": "requested review from",
       "i": 2,
-      "c": "requested review from"
+      "t": "Verb"
     },
     " ",
     {
@@ -9624,8 +9631,8 @@
     "Zalogowano jako",
     " ",
     {
-      "t": "RedactedSensitiveText",
-      "i": 1
+      "i": 1,
+      "t": "RedactedSensitiveText"
     },
     "."
   ],
@@ -10036,13 +10043,13 @@
     "Sprawdzono",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     " ",
     "temu"
@@ -10052,15 +10059,15 @@
   "f08f4766fa6b9cd5": [
     "Ended ",
     {
-      "t": "RelativeTimeNoWrap",
-      "i": 1
+      "i": 1,
+      "t": "RelativeTimeNoWrap"
     }
   ],
   "61d9316d45b2a915": [
     "Last ",
     {
-      "t": "RelativeTimeNoWrap",
-      "i": 1
+      "i": 1,
+      "t": "RelativeTimeNoWrap"
     }
   ],
   "287b18c47ec92be0": "Zalogowano jako {account} z tokenem dostępu zapisanym tutaj.",
@@ -10303,16 +10310,16 @@
     "Otwórz symulatory i emulatory w panelu urządzeń. Hub:",
     " ",
     {
-      "t": "DeviceToolVersions",
-      "i": 1
+      "i": 1,
+      "t": "DeviceToolVersions"
     }
   ],
   "151f86b6dcd56244": [
     "Nowe sesje agentów mogą otwierać te urządzenia i sterować nimi. agent-device:",
     " ",
     {
-      "t": "DeviceToolVersions",
-      "i": 1
+      "i": 1,
+      "t": "DeviceToolVersions"
     }
   ],
   "1f404c456e5b2a0b": "Pusty profil",
@@ -10538,9 +10545,9 @@
     "Udostępnij wątek gościowi, który ogląda go na żywo w przeglądarce i wysyła wiadomości przez Ciebie zatwierdzane. Wymaga T3 Connect: zaloguj się i powiąż ten komputer w",
     " ",
     {
-      "t": "Link",
+      "c": "Udostępnianie i dostęp",
       "i": 1,
-      "c": "Udostępnianie i dostęp"
+      "t": "Link"
     },
     ". Wyłączenie kończy wszystkie linki gości."
   ],
@@ -10548,9 +10555,9 @@
     "Pozwól agentom tutaj pracować na Twoich innych komputerach i odwrotnie. Włącz to osobno na każdym komputerze, po czym powiąż je w",
     " ",
     {
-      "t": "Link",
+      "c": "Połączenia",
       "i": 1,
-      "c": "Połączenia"
+      "t": "Link"
     },
     ". Dopóki jest wyłączone, przez powiązanie nic nowego się nie uruchamia; działające zadania kończą się."
   ],
@@ -10558,17 +10565,17 @@
     "Let the Device panel lease simulators and emulators from your own",
     " ",
     {
-      "t": "InlineButton",
+      "c": "Simlock",
       "i": 1,
-      "c": "Simlock"
+      "t": "InlineButton"
     },
     " ",
     "pool, added in",
     " ",
     {
-      "t": "InlineButton",
+      "c": "Devices",
       "i": 2,
-      "c": "Devices"
+      "t": "InlineButton"
     },
     ". An alpha that may change or break. Fables never installs Simlock."
   ],
@@ -10738,9 +10745,9 @@
     " accounts in Fables.",
     " ",
     {
-      "t": "InlineButton",
+      "c": "More info",
       "i": 2,
-      "c": "More info"
+      "t": "InlineButton"
     }
   ],
   "60825c109306c937": "System alerts when a thread finishes, fails, or needs you.",
@@ -10935,9 +10942,9 @@
   "f206891e124c77b0": [
     "Projekt konfiguruje wątki worktree w pliku ",
     {
-      "t": "code",
+      "c": "t3.json",
       "i": 1,
-      "c": "t3.json"
+      "t": "code"
     },
     " własnymi poleceniami. Działają one na maszynie tego środowiska z Twoimi uprawnieniami i wyłącznie po zatwierdzeniu tutaj: polecenie, którego tekst się zmieni, wymaga ponownego zatwierdzenia."
   ],
@@ -11001,8 +11008,8 @@
     "Zalogowano jako",
     " ",
     {
-      "t": "RedactedSensitiveText",
-      "i": 1
+      "i": 1,
+      "t": "RedactedSensitiveText"
     }
   ],
   "f507d41f66760d83": "Domyślne dostawcy",
@@ -11014,13 +11021,13 @@
     "Wpisz kod",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "w przeglądarce."
@@ -11086,13 +11093,13 @@
     "Ta instancja używa",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     ", który nie jest dostępny w tym wydaniu. Jego konfiguracja zostaje zachowana."
   ],
@@ -11366,13 +11373,13 @@
     "Zaktualizowano",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     " ",
     "temu"
@@ -11381,13 +11388,13 @@
     "Zaktualizowano",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     }
   ],
   "33822b085993c953": "Średnia CPU",
@@ -11428,9 +11435,9 @@
   "ebd63e7a302c5790": [
     "Tożsamość: ",
     {
-      "t": "span",
+      "c": "PID + start time",
       "i": 1,
-      "c": "PID + start time"
+      "t": "span"
     }
   ],
   "e3f32bcf2e8f7f4e": "Bajty logiczne według operacji",
@@ -11626,7 +11633,7 @@
   "1f8429becfe86d7d": "Dni uruchamiania",
   "76ed8db43b34a910": "Run at",
   "d18454e7695f31b3": "Run every",
-  "988358208ad49792": "{count, plural, one {minuta} few {minuty} many {minut} other {minut}}",
+  "988358208ad49792": "{count, plural, one {minutę} few {minuty} many {minut} other {minut}}",
   "c4927d044b3eecca": "Zapisz zadanie",
   "196658ca8d7106b1": "Utwórz zadanie",
   "5baf27d764acc26d": "Uruchamiaj tylko, gdy wszystkie filtry pasują. Pozostałe żądania są rejestrowane jako odfiltrowane. Oddziel wartości „należy do” przecinkami; wartość nie może zawierać przecinka.",
@@ -11635,8 +11642,8 @@
   "8273d53bd6a6f665": [
     "Następne uruchomienie ",
     {
-      "t": "ScheduledRelativeLabel",
-      "i": 1
+      "i": 1,
+      "t": "ScheduledRelativeLabel"
     }
   ],
   "f2a687289f3b3c81": "Dostawy",
@@ -11654,6 +11661,7 @@
   "5cc9980a293fe634": "Ładowanie dostaw…",
   "a2caf8e617dec086": "Nie ma jeszcze żadnych żądań.",
   "97528ac911519be9": "Adres URL pojawi się po zapisaniu.",
+  "6402ef271989506f": "Zmień",
   "3c09847599f21f92": "Zmień w sekcji Udostępnianie i dostęp",
   "e5ba045957d50f0e": "Nie znaleziono wątków.",
   "3099b310230e538b": "Usunięcie wątku usuwa również to zadanie.",
@@ -12096,23 +12104,23 @@
     "Dzierżawi, steruje i streamuje urządzenia. Utwórz po jednym na środowisko za pomocą",
     " ",
     {
-      "t": "code",
+      "c": "simlock --gateway token create --role agent",
       "i": 1,
-      "c": "simlock --gateway token create --role agent"
+      "t": "code"
     },
     ", albo zostaw puste, aby dodać później. Pusty token używa",
     " ",
     {
-      "t": "code",
+      "c": "AGENT_DEVICE_DAEMON_AUTH_TOKEN",
       "i": 2,
-      "c": "AGENT_DEVICE_DAEMON_AUTH_TOKEN"
+      "t": "code"
     },
     " gdy jego",
     " ",
     {
-      "t": "code",
+      "c": "AGENT_DEVICE_DAEMON_BASE_URL",
       "i": 3,
-      "c": "AGENT_DEVICE_DAEMON_BASE_URL"
+      "t": "code"
     },
     " jest tą bramą."
   ],
@@ -12120,23 +12128,23 @@
     "Dzierżawi, steruje i streamuje urządzenia. Utwórz jeden za pomocą",
     " ",
     {
-      "t": "code",
+      "c": "simlock --gateway token create --role agent",
       "i": 1,
-      "c": "simlock --gateway token create --role agent"
+      "t": "code"
     },
     ", albo zostaw puste, aby dodać później. Pusty token używa",
     " ",
     {
-      "t": "code",
+      "c": "AGENT_DEVICE_DAEMON_AUTH_TOKEN",
       "i": 2,
-      "c": "AGENT_DEVICE_DAEMON_AUTH_TOKEN"
+      "t": "code"
     },
     " gdy jego",
     " ",
     {
-      "t": "code",
+      "c": "AGENT_DEVICE_DAEMON_BASE_URL",
       "i": 3,
-      "c": "AGENT_DEVICE_DAEMON_BASE_URL"
+      "t": "code"
     },
     " jest tą bramą."
   ],
@@ -12281,7 +12289,7 @@
   "c61b630900d66f19": "Included with Fables. No download needed.",
   "e67452f247cc5272": "Wyłącz rozszerzenie",
   "199401965e68b97b": "Usuń pomocnika przechwytywania",
-  "07b142ed9cc5e3f6": "{count, plural, one {godzina} few {godziny} many {godzin} other {godzin}}",
+  "07b142ed9cc5e3f6": "{count, plural, one {godzinę} few {godziny} many {godzin} other {godzin}}",
   "26184a346ce1c1dc": "{count, plural, one {dzień} few {dni} many {dni} other {dni}}",
   "f84c89790e008f96": "Za",
   "5717fb8ba7e64068": "Dzisiaj",
@@ -12323,13 +12331,13 @@
     "Zaloguj się za pomocą",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "na hoście serwera, a następnie przeskanuj ponownie, aby wybrać tu konta."
@@ -12338,13 +12346,13 @@
     "Wybierz, którego",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "loginu używa każdy host ",
@@ -12365,8 +12373,8 @@
     },
     " (",
     {
-      "t": "RedactedLogin",
-      "i": 2
+      "i": 2,
+      "t": "RedactedLogin"
     },
     ")"
   ],
@@ -12392,13 +12400,11 @@
   "6e72b298ef439944": "Użyj aktywnego loginu",
   "720ad3bcd44f1740": [
     {
-      "t": "RedactedLogin",
-      "i": 1
+      "i": 1,
+      "t": "RedactedLogin"
     },
     " ",
     {
-      "t": "span",
-      "i": 2,
       "c": [
         "nie może być użyty: ",
         {
@@ -12406,18 +12412,18 @@
           "k": "_gt_value_3",
           "v": "v"
         }
-      ]
+      ],
+      "i": 2,
+      "t": "span"
     }
   ],
   "4a95a2620a1e282c": [
     {
-      "t": "RedactedLogin",
-      "i": 1
+      "i": 1,
+      "t": "RedactedLogin"
     },
     " ",
     {
-      "t": "span",
-      "i": 2,
       "c": [
         "nie może być użyty: ",
         {
@@ -12426,7 +12432,9 @@
           "v": "v"
         },
         " zgłasza ten login jako nieprawidłowy."
-      ]
+      ],
+      "i": 2,
+      "t": "span"
     }
   ],
   "216ea20c7b110871": [
@@ -12450,8 +12458,8 @@
   "c97e21dd6897fa79": [
     "Zalogowano jako",
     {
-      "t": "RedactedSensitiveText",
-      "i": 1
+      "i": 1,
+      "t": "RedactedSensitiveText"
     }
   ],
   "a9d6996c73500a5c": "Skopiuj kod i otwórz GitHub",
@@ -12518,13 +12526,13 @@
     "Sign in with",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "on the server host to enable change request features."
@@ -12565,25 +12573,25 @@
     "Token zapisany tutaj jest używany przed",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "i",
     " ",
     {
-      "t": "code",
-      "i": 3,
       "c": {
         "i": 4,
         "k": "_gt_value_4",
         "v": "v"
-      }
+      },
+      "i": 3,
+      "t": "code"
     },
     " ",
     "login, więc ",
@@ -12655,13 +12663,13 @@
     ":",
     " ",
     {
-      "t": "strong",
-      "i": 2,
       "c": {
         "i": 3,
         "k": "_gt_value_3",
         "v": "v"
-      }
+      },
+      "i": 2,
+      "t": "strong"
     },
     " ",
     "(",
@@ -12686,8 +12694,6 @@
     "Szybkość:",
     " ",
     {
-      "t": "strong",
-      "i": 1,
       "c": [
         {
           "i": 2,
@@ -12695,7 +12701,9 @@
           "v": "v"
         },
         " s"
-      ]
+      ],
+      "i": 1,
+      "t": "strong"
     },
     " ",
     "/ 30 s"
@@ -12808,26 +12816,26 @@
     " z",
     " ",
     {
-      "t": "code",
-      "i": 2,
       "c": {
         "i": 3,
         "k": "_gt_value_3",
         "v": "v"
-      }
+      },
+      "i": 2,
+      "t": "code"
     }
   ],
   "ae9958ee0d8ed8e8": [
     "Działa: wyłączone z",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     }
   ],
   "97585565390197f6": "Odrzuć",
@@ -12939,7 +12947,7 @@
   "0e3e59f7185ccebb": "Tekst",
   "7209a59b76cf3f7c": "Przygaszony tekst",
   "d931a596ec64c02f": "Obramowanie",
-  "e10c96adbf6581f7": "Pole wejściowe",
+  "aee094370640046e": "Pole wejściowe",
   "58c50282546cc1d0": "Tło paska bocznego",
   "af4c158f5758af59": "Kontrolki paska bocznego",
   "cddde869ea4ceb29": "Zaznaczenie paska bocznego",
@@ -12997,9 +13005,9 @@
   "c3dd9706be366db1": "Brak dopasowań.",
   "80c5d2d8be69fbeb": [
     {
-      "t": "Kbd",
+      "c": "Esc",
       "i": 1,
-      "c": "Esc"
+      "t": "Kbd"
     },
     " to cancel"
   ],
@@ -13310,6 +13318,7 @@
   "33dce8b452d6acad": "To środowisko nie może transkrybować audio: {reason}.",
   "6ebb16ad333af62a": "Oceny i sekundy na 30 s opierają się na warstwie referencyjnej {tier} Handy, a nie na Twoim sprzęcie. Wybierz języki, aby uzyskać zbalansowane rekomendacje.",
   "c9ee9d988a178ea4": "Filtruj według języka: {languagesLabel}",
+  "bb6c71994ad014a4": "Szukaj języków",
   "9b8a62bd6a9ddf3b": "Przeglądaj modele według języka",
   "42ed5acdcee7fcb4": "Sortuj i filtruj modele: {sort}, tylko pobrane",
   "6be7a39954a42cbc": "Sortuj i filtruj modele: {sort}",
@@ -13329,6 +13338,7 @@
   "25607ff5f39ac0ac": "Apple Speech (niedostępne)",
   "97ce6c61f0039edd": "Zarządzaj OpenRouter",
   "ca50ce902d534122": "Zarządzaj kluczem",
+  "e10c96adbf6581f7": "Wejście",
   "4993d154ece9c92f": "Wejście głosowe używa pierwszego połączonego mikrofonu z tej listy.",
   "501bce0d4bd2b113": "Skrót dyktowania",
   "877732dd747fb0ba": "Tryb skrótu dyktowania",
@@ -13519,6 +13529,7 @@
   "4c70e3e7b3e6c493": "Sekrety",
   "79b768229c9ef672": "Konserwacja",
   "54b188d65247e42f": "Laboratorium",
+  "f41ea186c275b56e": "O aplikacji",
   "af4b7734da1d5ce7": "Głos",
   "4ec62c39ca3192bf": "Kontrola wersji i zgłoszenia",
   "f2bf529f85e05494": "Udostępnianie i dostęp",
@@ -13879,9 +13890,9 @@
   "4fca00950ff1db87": "Ponowne generowanie tytułu",
   "4ca68ffac8d84488": [
     {
-      "t": "span",
+      "c": "Snoozed until ",
       "i": 1,
-      "c": "Snoozed until "
+      "t": "span"
     },
     {
       "i": 2,
@@ -14130,13 +14141,13 @@
     "Premium",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     }
   ],
   "bfb4ab618c6d793c": "{start} – {end}",
@@ -14258,6 +14269,7 @@
   "37069a5ef57ee9fa": "Koszt godzinowy według dostawcy",
   "aa73a1b4208bc912": "Dziennie przetworzone tokeny według dostawcy",
   "5c3c0e3a9f3e4717": "Koszt dzienny według dostawcy",
+  "5142b3a21348886f": "Wejście",
   "0bd41ff995d36a66": "Odczyt cache",
   "3f0dfe0cb15a3272": "Zapis cache",
   "1c9d860be42b1c02": "Wyjście",
@@ -14313,13 +14325,13 @@
     "Każdy plik w",
     " ",
     {
-      "t": "code",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "code"
     },
     " ",
     "definiuje workflowy. Zmiana w jednym jest widoczna bez restartu."
@@ -14415,13 +14427,13 @@
     " powiedział",
     " ",
     {
-      "t": "span",
-      "i": 2,
       "c": {
         "i": 3,
         "k": "_gt_value_3",
         "v": "v"
-      }
+      },
+      "i": 2,
+      "t": "span"
     },
     "."
   ],
@@ -14434,13 +14446,13 @@
     " powiedział",
     " ",
     {
-      "t": "span",
-      "i": 2,
       "c": {
         "i": 3,
         "k": "_gt_value_3",
         "v": "v"
-      }
+      },
+      "i": 2,
+      "t": "span"
     },
     ": ",
     {
@@ -14453,13 +14465,13 @@
     "Odpowiedziałeś",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     "."
   ],
@@ -14467,13 +14479,13 @@
     "Odpowiedziałeś",
     " ",
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     ": ",
     {
@@ -14529,25 +14541,26 @@
   "f25af5332ffc3734": "Nic nie czeka na Ciebie.",
   "c3f0119b8d6231f8": "Nic nie działa.",
   "33028dfc1229eaa6": "Nie ma jeszcze uruchomień.",
-  "5459bf696a187c26": "Nie udało się wczytać uruchomień workflowów",
   "d57c35d43b0f163a": "Tego uruchomienia tu nie ma",
   "b9aae2f7cdb1a379": "Nie ma jeszcze uruchomień workflowów",
   "45a94c724845ec1d": "Inne",
+  "987dc6b9898eff50": "Uruchomienie przepływu pracy",
+  "5459bf696a187c26": "Nie udało się wczytać uruchomień workflowów",
   "8f15f66e545af7c0": "Które uruchomienia",
   "b6409289e0c9a4dd": "Workflow",
   "035cb02ca1ae4952": "Wszystkie workflowy ({count})",
   "8eeb9cb07d7c59e1": "Rodzaj pytania",
   "e2131cbec8accfe3": "Wszystkie rodzaje",
+  "38705c4188d2be27": "Pytania według rodzaju",
   "1c635faa2fb45b8b": "Jeszcze się nie uruchomiło.",
   "e4d1316c85ed7066": "Żadne pytania tego rodzaju nie czekają na Ciebie.",
   "156ff7b625287a1e": "Ukryj pominięte",
   "69b985b97ab45e6b": "Pokaż {count} pominiętych",
-  "2400254d362de84d": "Wczytywanie uruchomień workflowów…",
   "cae5c3205c01d062": [
     {
-      "t": "span",
+      "c": "Plik workflowu ma problem.",
       "i": 1,
-      "c": "Plik workflowu ma problem."
+      "t": "span"
     },
     " ",
     "Ostatnia wersja, która działała, nadal działa."
@@ -14557,27 +14570,28 @@
     "To środowisko nie ma uruchomienia z tym linkiem.",
     " ",
     {
-      "t": "button",
+      "c": "Powrót do uruchomień",
       "i": 1,
-      "c": "Powrót do uruchomień"
+      "t": "button"
     }
   ],
   "783e616cb0476c17": [
     "Workflow wiąże agentów, kod, harmonogramy i pytania do Ciebie w jedno uruchomienie, które przeżywa restarty. Napisz go w",
     " ",
     {
-      "t": "button",
+      "c": "Definicjach",
       "i": 1,
-      "c": "Definicjach"
+      "t": "button"
     },
     ", albo poproś agenta.",
     " ",
     {
-      "t": "a",
+      "c": "Przeczytaj przewodnik",
       "i": 2,
-      "c": "Przeczytaj przewodnik"
+      "t": "a"
     }
   ],
+  "2400254d362de84d": "Wczytywanie uruchomień workflowów…",
   "5d8d278ff828102d": "Wszystkie workflowy",
   "3b0f1659172107e4": "Wszystkie rodzaje",
   "39459da07479f482": "Agent",
@@ -14585,6 +14599,7 @@
   "c512071143a5ba32": "Ten wątek już tam nie ma.",
   "ed169d23683fb6ac": "Wczytywanie wątku…",
   "4e0f799294f75ebd": "Environment",
+  "cc33fdbe7deb587e": "Najpierw wybierz uruchomienie",
   "290e0ab40b87dc17": "Okruszek workflowów",
   "34ad53646f06ed80": "Workflowy są wyłączone",
   "8f6589c9e0ac5d4e": "Brak połączonego środowiska",
@@ -14597,9 +14612,9 @@
     "Włącz je dla tego serwera w",
     " ",
     {
-      "t": "Link",
+      "c": "Ustawienia → Laboratorium",
       "i": 1,
-      "c": "Ustawienia → Laboratorium"
+      "t": "Link"
     },
     "."
   ],
@@ -14644,13 +14659,13 @@
   ],
   "e2e683ba0b4fa1a6": [
     {
-      "t": "span",
-      "i": 1,
       "c": {
         "i": 2,
         "k": "_gt_value_2",
         "v": "v"
-      }
+      },
+      "i": 1,
+      "t": "span"
     },
     " ",
     "linie ",
