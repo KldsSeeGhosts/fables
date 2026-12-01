@@ -3117,13 +3117,15 @@ const runSample = Effect.fn("evaluateMcpToolUse.runSample")(function* (
                     ? { structuredContent: Option.getOrElse(decodeJson(output), () => output) }
                     : { isError: true }),
                 };
-              return tool === "Bash"
-                ? {
-                    output,
-                    exit_code: /^Exit code [1-9]/.test(output) ? 1 : 0,
-                    wall_time_seconds: 0,
-                  }
-                : output;
+              if (tool !== "Bash") return output;
+              const session = /^Process running with session ID (\d+)$/m.exec(output)?.[1];
+              return {
+                output,
+                ...(session === undefined
+                  ? { exit_code: /^Exit code [1-9]/.test(output) ? 1 : 0 }
+                  : { session_id: Number(session) }),
+                wall_time_seconds: 0,
+              };
             }),
             runPromise,
           );
