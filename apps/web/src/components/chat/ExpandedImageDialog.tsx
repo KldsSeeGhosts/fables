@@ -17,6 +17,7 @@ import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments"
 import { flushSync } from "react-dom";
 import { PencilIcon } from "lucide-react";
 import { Button } from "../ui/button";
+import { Spinner } from "../ui/spinner";
 
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 import type { ExpandedImageItem, ExpandedImagePreview } from "./ExpandedImagePreview";
@@ -208,6 +209,9 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
     imageCount > 0 ? (((preview.index + imageOffset) % imageCount) + imageCount) % imageCount : 0;
   const previewItem = preview.images[index];
   const editedImage = editedImages[index];
+  const original = previewItem?.loadOriginal ? previewItem.actionsSource?.asset : undefined;
+  const originalUrl = useAssetUrlState(original?.environmentId ?? null, original?.resource ?? null);
+  const loadingOriginal = original !== undefined && originalUrl._tag === "Loading";
   const item =
     previewItem && editedImage
       ? {
@@ -226,7 +230,15 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
               }
             : {}),
         }
-      : previewItem;
+      : previewItem && original
+        ? {
+            ...previewItem,
+            src:
+              originalUrl._tag === "Success"
+                ? originalUrl.url + (previewItem.srcFragment ?? "")
+                : null,
+          }
+        : previewItem;
   const source: MediaActionSource = item?.actionsSource ?? {
     kind: item?.type === "video" ? "video" : "image",
     name: item?.name ?? gt("Media"),
@@ -580,6 +592,10 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
                     className="h-[min(var(--media-height),40rem)] w-[min(var(--media-width),42rem)] transition-opacity duration-140 ease-out starting:opacity-0 rounded-card surface-panel p-4 text-meta leading-5 motion-reduce:transition-none"
                   />
                 ) : null
+              ) : loadingOriginal ? (
+                <div className={EXPANDED_MEDIA_STATE_CLASS_NAME}>
+                  <Spinner size="lg" />
+                </div>
               ) : item.src === null || failedImageSrc === item.src ? (
                 <ExpandedMediaFailure>
                   <p>

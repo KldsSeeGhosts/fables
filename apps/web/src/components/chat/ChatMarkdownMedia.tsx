@@ -1,3 +1,4 @@
+import { inlineAssetImageSize } from "@t3tools/client-runtime/state/assets";
 import { mediaFileReference, mediaUrlReference } from "@t3tools/client-runtime/media-reference";
 import type { AssetResource, EnvironmentId, SOURCE_CONTROL_MEDIA_ASSET } from "@t3tools/contracts";
 import { msg, useGT, useMessages } from "gt-react";
@@ -205,6 +206,8 @@ export function ChatMarkdownImage(props: {
     | undefined;
   readonly actionsSource: MediaActionSource;
   readonly originalUrl?: string | undefined;
+  readonly srcFragment?: string | undefined;
+  readonly loadOriginal?: boolean;
   readonly onImageExpand?: ((preview: ExpandedImagePreview) => void) | undefined;
 }) {
   const gt = useGT();
@@ -222,6 +225,8 @@ export function ChatMarkdownImage(props: {
       src,
       name: props.alt.trim() || "image",
       actionsSource: props.actionsSource,
+      ...(props.loadOriginal ? { loadOriginal: true } : {}),
+      ...(props.srcFragment ? { srcFragment: props.srcFragment } : {}),
       ...(props.originalUrl ? { originalUrl: props.originalUrl } : {}),
     });
   };
@@ -437,6 +442,16 @@ export const ChatMarkdownAssetImage = memo(function ChatMarkdownAssetImage(props
   const resource = props.resource;
   const threadWorkspaceMutationId = use(WorkspaceMutationIdContext);
   const workspaceMutationId = props.workspaceMutationId ?? threadWorkspaceMutationId;
+  const maxHeightRem = props.maxHeightRem ?? 30;
+  const imageSize =
+    props.kind !== "video" &&
+    (resource._tag === "attachment" ||
+      resource._tag === "media-file" ||
+      resource._tag === "workspace-file" ||
+      resource._tag === "draft-workspace-file")
+      ? inlineAssetImageSize(Math.min(window.innerWidth, 480), window.devicePixelRatio)
+      : undefined;
+
   const assetUrl = useAssetUrlState(
     props.environmentId,
     props.pending ? null : resource,
@@ -447,6 +462,7 @@ export const ChatMarkdownAssetImage = memo(function ChatMarkdownAssetImage(props
         resource._tag === "draft-workspace-file")
       ? workspaceMutationId
       : undefined,
+    imageSize,
   );
   const refreshAssetUrl = useAssetUrlRefresh(props.environmentId, resource);
   const fallbackSrc = assetUrl._tag === "Failure" ? props.fallbackSrc : undefined;
@@ -464,7 +480,6 @@ export const ChatMarkdownAssetImage = memo(function ChatMarkdownAssetImage(props
         ? null
         : fallbackSrc + (props.srcFragment ?? "");
   const knownSize = assetUrl._tag === "Success" ? assetUrl.imageDimensions : undefined;
-  const maxHeightRem = props.maxHeightRem ?? 30;
   const unavailable = assetUrl._tag === "Failure" && fallbackSrc === undefined;
   const style =
     props.style ??
@@ -523,6 +538,8 @@ export const ChatMarkdownAssetImage = memo(function ChatMarkdownAssetImage(props
       imageProps={props.imageProps}
       actionsSource={actionsSource}
       originalUrl={props.originalUrl}
+      srcFragment={props.srcFragment}
+      loadOriginal={assetUrl._tag === "Success" && assetUrl.imageSize !== undefined}
       onImageExpand={props.onImageExpand}
     />
   );

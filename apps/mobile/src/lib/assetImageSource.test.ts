@@ -46,6 +46,17 @@ describe("assetImageSource", () => {
     expect(left.cacheKey).not.toBe(right.cacheKey);
   });
 
+  it("uses distinct keys for originals, revisions and sizes", () => {
+    const resource = { _tag: "attachment", attachmentId: "message-image" } as const;
+    const keys = [
+      assetImageCacheKey(environmentId, resource),
+      assetImageCacheKey(environmentId, resource, "rev-1", 400),
+      assetImageCacheKey(environmentId, resource, "rev-1", 800),
+      assetImageCacheKey(environmentId, resource, "rev-2", 800),
+    ];
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
   it("keys host files by the revision the server read, and by URL without one", () => {
     const resource = {
       _tag: "media-file",

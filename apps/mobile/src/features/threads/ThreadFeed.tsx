@@ -114,7 +114,7 @@ import { ComposerContextSheet } from "../../components/ComposerContextSheet";
 import { writeComposerContextClipboard } from "../../lib/composerContextClipboard";
 import type { CodexArtifactTemplate } from "@t3tools/shared/codexArtifactTemplates";
 import { codexArtifactTemplatePresentationLabel } from "@t3tools/shared/codexArtifactTemplatesCopy";
-import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
+import { inlineAssetImageSize, resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
 import {
   executeAtomQuery,
@@ -304,7 +304,7 @@ import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
 import { resolveThreadFeedFixedItemSize } from "./thread-feed-item-size";
 import { ThreadHtmlRender } from "./HtmlRenderWebView";
 import { ThreadMcpApp } from "./McpAppWebView";
-import { assetEnvironment, useAssetUrl, useRefreshAssetUrl } from "../../state/assets";
+import { assetEnvironment, useAssetUrlState, useRefreshAssetUrl } from "../../state/assets";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
 import { readEnvironmentScope, usePreparedConnection } from "../../state/session";
 import { environmentProjects, projectEnvironment } from "../../state/projects";
@@ -626,6 +626,7 @@ function MessageImage(props: {
   readonly maxWidth?: number;
   readonly height?: number;
   readonly accessibilityLabel: string;
+  readonly knownSize?: { readonly width: number; readonly height: number } | undefined;
   readonly handoff?: SentImageHandoff;
   readonly onPress: () => void;
   readonly onLoad?: (size: { readonly width: number; readonly height: number }) => void;
@@ -635,6 +636,7 @@ function MessageImage(props: {
   const [loadedSize, setSize] = useState<{ width: number; height: number } | null>(null);
   // Until it loads, assume a handed-off image is a photo larger than the bubble's caps.
   const size =
+    props.knownSize ??
     loadedSize ??
     (props.handoff ? { width: props.handoff.aspectRatio * 4096, height: 4096 } : null);
   const contentFit = props.maxWidth === undefined ? "cover" : "contain";
@@ -672,7 +674,7 @@ function MessageImage(props: {
         placeholder={props.handoff ? { uri: props.handoff.uri } : undefined}
         placeholderContentFit={contentFit}
         onLoad={(event) => {
-          if (props.maxWidth !== undefined) setSize(event.source);
+          if (props.maxWidth !== undefined && props.knownSize === undefined) setSize(event.source);
           props.onLoad?.(event.source);
         }}
         onError={props.onError}
@@ -689,6 +691,7 @@ function MessageAttachmentImage(props: {
   readonly className: string;
   readonly maxWidth?: number;
   readonly height?: number;
+  readonly displayWidth?: number | undefined;
   readonly handoff?: SentImageHandoff;
   readonly onImageLoad?: (image: SentImageHandoff) => void;
   readonly onPressPreview: (source: FilePreviewSource) => void;
@@ -698,13 +701,25 @@ function MessageAttachmentImage(props: {
   const previewSource = remoteAttachmentImageSource(props.environmentId, props.attachmentId, props);
   const { resource } = previewSource;
   const sourceIdentifier = filePreviewSourceIdentifier(previewSource);
-  const uri = useAssetUrl(props.environmentId, resource);
-  const refreshAssetUrl = useRefreshAssetUrl(props.environmentId, resource);
+  const { width, scale } = useWindowDimensions();
+  const displayWidth = props.maxWidth ?? props.displayWidth ?? Math.min(width, 240);
+  const imageSize = inlineAssetImageSize(
+    Math.min(Math.max(displayWidth, props.height ?? 0), MARKDOWN_IMAGE_MAX_WIDTH),
+    scale,
+  );
+  const asset = useAssetUrlState(props.environmentId, resource, undefined, imageSize);
+  const refreshAssetUrl = useRefreshAssetUrl(props.environmentId, resource, imageSize);
   const retriedImage = useRef(false);
   const { handoff } = props;
   const source =
-    uri !== null
-      ? assetImageSource(props.environmentId, resource, uri)
+    asset._tag === "Success"
+      ? assetImageSource(
+          props.environmentId,
+          resource,
+          asset.url,
+          asset.fileRevision,
+          asset.imageSize,
+        )
       : handoff !== undefined
         ? { uri: handoff.uri }
         : null;
@@ -734,6 +749,7 @@ function MessageAttachmentImage(props: {
         className={props.className}
         maxWidth={props.maxWidth}
         height={props.height}
+        knownSize={asset._tag === "Success" ? asset.imageDimensions : undefined}
         accessibilityLabel={gt("Open {name}", { name: props.name })}
         {...handoffProps(handoff)}
         onPress={() => props.onPressPreview(withGallery({ ...previewSource, sourceIdentifier }))}
@@ -1014,6 +1030,9 @@ function UserMessageMedia(props: {
   const imageProps = (index: number) => ({
     className: "w-full bg-user-bubble-foreground/15",
     maxWidth: collage ? undefined : props.maxWidth,
+    displayWidth: collage
+      ? props.maxWidth * (attachments.length === 3 && index === 0 ? 0.6 : 0.5)
+      : undefined,
     height: !collage
       ? undefined
       : attachments.length === 2 || (attachments.length === 3 && index === 0)
@@ -2743,6 +2762,7 @@ function renderFeedEntry(
                         attachmentId={attachment.uploadedAttachmentId}
                         name={attachment.name}
                         mimeType={attachment.mimeType}
+                        displayWidth={180}
                         className="h-[140px] w-[180px] rounded-[14px]"
                         onPressPreview={props.onPressPreview}
                       />
@@ -2785,6 +2805,7 @@ function renderFeedEntry(
                             attachmentId={attachment.id}
                             name={attachment.name}
                             mimeType={attachment.mimeType}
+                            displayWidth={inlineAttachmentIds.size ? 96 : props.userBubbleMaxWidth}
                             className={
                               inlineAttachmentIds.size
                                 ? "h-24 w-24 rounded-[14px] bg-user-bubble-foreground/15"

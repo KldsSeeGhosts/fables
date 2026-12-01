@@ -1,7 +1,9 @@
 import {
-  type AssetCreateUrlInput,
+  ASSET_IMAGE_SIZES,
+  AssetCreateUrlInput,
   type AssetCreateUrlResult,
   type AssetImageDimensions,
+  AssetImageSize,
   AssetResource,
   EnvironmentId,
   type ProjectCloneSnapshot,
@@ -44,17 +46,23 @@ export class InvalidAssetCollectionKeyError extends Schema.TaggedError<InvalidAs
 }
 
 const decodeAssetCollectionKey = Schema.decodeUnknownSync(
-  Schema.Tuple([EnvironmentId, Schema.Array(AssetResource)]),
+  Schema.Tuple([EnvironmentId, Schema.Array(AssetResource), Schema.NullOr(AssetImageSize)]),
 );
 
 function parseAssetCollectionKey(
   key: string,
-): readonly [EnvironmentId, ReadonlyArray<AssetResource>] {
+): readonly [EnvironmentId, ReadonlyArray<AssetResource>, AssetImageSize | null] {
   try {
     return decodeAssetCollectionKey(JSON.parse(key));
   } catch (cause) {
     throw new InvalidAssetCollectionKeyError({ key, cause });
   }
+}
+
+/** Select the smallest supported long edge that covers the displayed pixels. */
+export function inlineAssetImageSize(displaySize: number, pixelRatio: number): AssetImageSize {
+  const pixels = displaySize * pixelRatio;
+  return ASSET_IMAGE_SIZES.find((size) => size >= pixels) ?? ASSET_IMAGE_SIZES[2];
 }
 
 export function resolveAssetUrl(httpBaseUrl: string, relativeUrl: string): string | null {
@@ -81,6 +89,7 @@ export type AssetUrlState =
       readonly expiresAt: number;
       readonly sourcePath?: string;
       readonly imageDimensions?: AssetImageDimensions;
+      readonly imageSize?: AssetImageSize;
       readonly fileRevision?: string;
     };
 
@@ -127,17 +136,18 @@ export function assetUrlStateFromResult(
     ...(result.value.imageDimensions !== undefined
       ? { imageDimensions: result.value.imageDimensions }
       : {}),
+    ...(result.value.imageSize !== undefined ? { imageSize: result.value.imageSize } : {}),
     ...(result.value.fileRevision !== undefined ? { fileRevision: result.value.fileRevision } : {}),
   };
 }
 
 type AssetUrlTarget = {
   readonly environmentId: EnvironmentId;
-  readonly input: { readonly resource: AssetResource };
+  readonly input: AssetCreateUrlInput;
 };
 
 const decodeRevisionedAssetUrlKey = Schema.decodeUnknownSync(
-  Schema.Tuple([EnvironmentId, AssetResource, Schema.NullOr(Schema.String)]),
+  Schema.Tuple([EnvironmentId, AssetCreateUrlInput, Schema.NullOr(Schema.String)]),
 );
 
 const isSettled = (result: AsyncResult.AsyncResult<unknown, unknown>) =>
@@ -190,9 +200,9 @@ export function makeRevisionedAssetUrlFamily(
     Map<string, AsyncResult.AsyncResult<AssetCreateUrlResult, unknown>>
   >();
   const family = Atom.family((key: string) => {
-    const [environmentId, resource, revision] = decodeRevisionedAssetUrlKey(JSON.parse(key));
-    const resourceKey = JSON.stringify([environmentId, resource]);
-    const query = createUrl({ environmentId, input: { resource } });
+    const [environmentId, input, revision] = decodeRevisionedAssetUrlKey(JSON.parse(key));
+    const resourceKey = JSON.stringify([environmentId, input]);
+    const query = createUrl({ environmentId, input });
     return Atom.transform(
       query,
       (get) => {
@@ -235,7 +245,7 @@ export function makeRevisionedAssetUrlFamily(
     ).pipe(Atom.setIdleTTL(0));
   });
   return (target: AssetUrlTarget & { readonly revision: string | null }) =>
-    family(JSON.stringify([target.environmentId, target.input.resource, target.revision]));
+    family(JSON.stringify([target.environmentId, target.input, target.revision]));
 }
 
 export function createAssetEnvironmentAtoms<R, E>(
@@ -298,13 +308,13 @@ export function createAssetEnvironmentAtoms<R, E>(
       input.resource._tag === "media-file" ? localMediaEnvironment : undefined,
   });
   const createUrlsFamily = Atom.family((key: string) => {
-    const [environmentId, resources] = parseAssetCollectionKey(key);
+    const [environmentId, resources, imageSize] = parseAssetCollectionKey(key);
     return Atom.make((get) =>
       resources.map((resource) =>
         get(
           createUrl({
             environmentId,
-            input: { resource },
+            input: { resource, ...(imageSize === null ? {} : { imageSize }) },
           }),
         ),
       ),
@@ -319,7 +329,11 @@ export function createAssetEnvironmentAtoms<R, E>(
     createUrls: (target: {
       readonly environmentId: EnvironmentId;
       readonly resources: ReadonlyArray<AssetResource>;
-    }) => createUrlsFamily(JSON.stringify([target.environmentId, target.resources])),
+      readonly imageSize?: AssetImageSize;
+    }) =>
+      createUrlsFamily(
+        JSON.stringify([target.environmentId, target.resources, target.imageSize ?? null]),
+      ),
   };
 }
 

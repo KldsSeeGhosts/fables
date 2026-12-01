@@ -1,3 +1,4 @@
+import { inlineAssetImageSize } from "@t3tools/client-runtime/state/assets";
 import { useAtomValue } from "@effect/atom-react";
 import type { AssetResource, EnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -8,7 +9,7 @@ import { T, useGT } from "gt-react-native";
 import { createContext, useContext, useId, useState } from "react";
 import { fetch } from "expo/fetch";
 import { parse, SvgAst, type JsxAST } from "react-native-svg";
-import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions, View, type ViewStyle } from "react-native";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { useFilePreviewGallery } from "../../components/ui/FilePreviewGallery";
@@ -125,7 +126,7 @@ export function ThreadMarkdownImageView(props: {
   const [failure, setFailure] = useState({ uri: props.uri, failed: false });
   if (failure.uri !== props.uri) setFailure({ uri: props.uri, failed: false });
 
-  const sourceSize = decodedSize ?? props.knownSize ?? null;
+  const sourceSize = props.knownSize ?? decodedSize ?? null;
   const displaySize: MarkdownImageDisplaySize | null =
     sourceSize === null || availableWidth <= 0
       ? null
@@ -287,10 +288,21 @@ export function ThreadMarkdownImage(props: {
   const gt = useGT();
   const withGallery = useFilePreviewGallery();
   const workspaceMutationId = useContext(WorkspaceMutationIdContext);
+  const contextWidth = useContext(MarkdownImageAvailableWidthContext);
+  const { width, scale } = useWindowDimensions();
+  const isSvg =
+    (props.resource._tag === "media-file" || props.resource._tag === "draft-workspace-file") &&
+    /\.svg$/i.test(props.resource.path);
+  const imageSize =
+    isSvg || props.resource._tag === "tool-output-image"
+      ? undefined
+      : inlineAssetImageSize(Math.min(contextWidth || width, MARKDOWN_IMAGE_MAX_WIDTH), scale);
+
   const assetUrl = useAssetUrlState(
     props.environmentId,
     props.resource,
     props.resource._tag === "media-file" ? workspaceMutationId : undefined,
+    imageSize,
   );
   const resourceKey =
     props.resource._tag === "attachment"
@@ -310,7 +322,12 @@ export function ThreadMarkdownImage(props: {
       uri={assetUrl._tag === "Success" ? assetUrl.url + (props.srcFragment ?? "") : null}
       cacheKey={
         assetUrl._tag === "Success"
-          ? assetImageCacheKey(props.environmentId, props.resource, assetUrl.fileRevision)
+          ? assetImageCacheKey(
+              props.environmentId,
+              props.resource,
+              assetUrl.fileRevision,
+              assetUrl.imageSize,
+            )
           : undefined
       }
       sourceKey={sourceKey}
@@ -326,12 +343,7 @@ export function ThreadMarkdownImage(props: {
           : undefined
       }
       knownSize={assetUrl._tag === "Success" ? assetUrl.imageDimensions : undefined}
-      format={
-        (props.resource._tag === "media-file" || props.resource._tag === "draft-workspace-file") &&
-        /\.svg$/i.test(props.resource.path)
-          ? "svg"
-          : undefined
-      }
+      format={isSvg ? "svg" : undefined}
       alt={props.alt}
       actionsSource={props.actionsSource}
       onPressPreview={(source) => {

@@ -211,6 +211,7 @@ function useWorkGroupViewedImages(
   const urls = useAssetUrls(
     environmentId,
     viewed.map(({ asset }) => asset.resource),
+    400,
   );
   return viewed.map(({ path, asset }, index) => {
     const url = urls[index];
@@ -222,6 +223,8 @@ function useWorkGroupViewedImages(
       item: {
         src,
         name,
+        loadOriginal: true,
+        srcFragment: asset.srcFragment,
         actionsSource: assetMediaActionsSource({
           environmentId,
           resource: asset.resource,

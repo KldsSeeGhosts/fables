@@ -30,8 +30,19 @@ import {
   ASSET_URL_MAX_IN_FLIGHT,
   createAssetEnvironmentAtoms,
   createProjectFaviconUrlAtomFamily,
+  inlineAssetImageSize,
   makeRevisionedAssetUrlFamily,
 } from "./assets.ts";
+
+it.each([
+  [180, 2, 400],
+  [200, 2, 400],
+  [201, 2, 800],
+  [370, 3, 1200],
+  [480, 3, 1200],
+] as const)("sizes a %ipx image at %ix to a %ipx variant", (width, ratio, size) => {
+  expect(inlineAssetImageSize(width, ratio)).toBe(size);
+});
 
 describe("project favicon URL cache", () => {
   it("does not reuse another environment, workspace, or selected icon's cached URL", () => {

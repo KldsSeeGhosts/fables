@@ -1,6 +1,7 @@
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import {
   SOURCE_CONTROL_MEDIA_ASSET,
+  type AssetImageSize,
   type AssetResource,
   type EnvironmentId,
 } from "@t3tools/contracts";
@@ -15,10 +16,15 @@ export function assetImageCacheKey(
   environmentId: EnvironmentId,
   resource: AssetResource,
   fileRevision?: string,
+  imageSize?: AssetImageSize,
 ): string | undefined {
   switch (resource._tag) {
     case "attachment":
-      return `t3-attachment:${JSON.stringify([environmentId, resource.attachmentId])}`;
+      return `t3-attachment:${JSON.stringify(
+        imageSize === undefined
+          ? [environmentId, resource.attachmentId]
+          : [environmentId, resource.attachmentId, fileRevision, imageSize],
+      )}`;
     case SOURCE_CONTROL_MEDIA_ASSET: {
       const media = sourceControlClients.mediaUrl(resource.url);
       return media?.immutable
@@ -35,6 +41,7 @@ export function assetImageCacheKey(
             resource._tag === "draft-workspace-file" ? resource.cwd : resource.threadId,
             resource.path,
             fileRevision,
+            ...(imageSize === undefined ? [] : [imageSize]),
           ])}`;
     // A tool can replace the image at its index, and nothing cheap identifies its bytes.
     default:
@@ -47,7 +54,8 @@ export function assetImageSource(
   resource: AssetResource,
   uri: string,
   fileRevision?: string,
+  imageSize?: AssetImageSize,
 ): ImageSource {
-  const cacheKey = assetImageCacheKey(environmentId, resource, fileRevision);
+  const cacheKey = assetImageCacheKey(environmentId, resource, fileRevision, imageSize);
   return cacheKey === undefined ? { uri } : { uri, cacheKey };
 }

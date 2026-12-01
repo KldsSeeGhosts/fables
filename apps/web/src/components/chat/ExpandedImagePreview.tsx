@@ -37,6 +37,7 @@ export interface ExpandedImageItem {
   autoPlay?: boolean;
   originalUrl?: string;
   srcFragment?: string;
+  loadOriginal?: boolean;
   actionsSource?: MediaActionSource;
   /** Known for attachments; markdown images only learn their pixel size once loaded. */
   sizeBytes?: number;
@@ -175,6 +176,7 @@ export function buildExpandedImagePreview(
   selectedImageId: string,
   onCopySnapshot?: (id: string) => Promise<void>,
   onSaveImageEdit?: (id: string, file: File) => Promise<EditedImage | null>,
+  originalEnvironmentId?: EnvironmentId,
 ): ExpandedImagePreview | null {
   const selected = images.find((image) => image.id === selectedImageId);
   if (selected?.type === "file" && selected.file && isVideoAttachment(selected)) {
@@ -223,6 +225,26 @@ export function buildExpandedImagePreview(
       name: image.name,
       mimeType: image.mimeType,
       sizeBytes: image.sizeBytes,
+      ...(originalEnvironmentId !== undefined &&
+      !image.src.startsWith("blob:") &&
+      !image.src.startsWith("data:")
+        ? {
+            loadOriginal: true,
+            actionsSource: {
+              kind: "image" as const,
+              name: image.name,
+              src: image.src,
+              asset: {
+                environmentId: originalEnvironmentId,
+                resource: {
+                  _tag: "attachment" as const,
+                  attachmentId: image.id,
+                  disposition: "inline" as const,
+                },
+              },
+            },
+          }
+        : {}),
       ...(onSaveImageEdit && image.file
         ? {
             edit: {

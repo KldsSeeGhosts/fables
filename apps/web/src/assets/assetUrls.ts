@@ -9,7 +9,7 @@ import {
   resolveAssetUrl,
 } from "@t3tools/client-runtime/state/assets";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import { AssetResource, EnvironmentId } from "@t3tools/contracts";
+import { type AssetImageSize, AssetResource, EnvironmentId } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 
 import { assetEnvironment } from "~/state/assets";
@@ -31,6 +31,7 @@ export function useAssetUrlState(
   environmentId: EnvironmentId | null,
   resource: AssetResource | null,
   revision?: string | null,
+  imageSize?: AssetImageSize,
 ): AssetUrlState {
   const blocked = blockedAssetUrlState(
     resource,
@@ -41,8 +42,15 @@ export function useAssetUrlState(
     blocked !== null || environmentId === null || resource === null
       ? EMPTY_ASSET_URL_ATOM
       : revision === undefined
-        ? assetEnvironment.createUrl({ environmentId, input: { resource } })
-        : revisionedAssetUrl({ environmentId, input: { resource }, revision }),
+        ? assetEnvironment.createUrl({
+            environmentId,
+            input: { resource, ...(imageSize === undefined ? {} : { imageSize }) },
+          })
+        : revisionedAssetUrl({
+            environmentId,
+            input: { resource, ...(imageSize === undefined ? {} : { imageSize }) },
+            revision,
+          }),
   );
   if (blocked !== null) return blocked;
   return {
@@ -54,27 +62,37 @@ export function useAssetUrlState(
   };
 }
 
-export function useAssetUrlRefresh(
-  environmentId: EnvironmentId | null,
-  resource: AssetResource | null,
-): () => Promise<string | null> {
+export function useAssetUrlRefresher(environmentId: EnvironmentId | null) {
   const connection = usePreparedConnection(environmentId);
   const httpBaseUrl = connection._tag === "Some" ? connection.value.httpBaseUrl : null;
   const refresh = useAtomQueryRunner(assetEnvironment.createUrl, {
     reportFailure: false,
     refresh: true,
   });
-  return async () => {
+  return async (resource: AssetResource | null, imageSize?: AssetImageSize) => {
     if (environmentId === null || resource === null || httpBaseUrl === null) return null;
-    const result = await refresh({ environmentId, input: { resource } });
+    const result = await refresh({
+      environmentId,
+      input: { resource, ...(imageSize === undefined ? {} : { imageSize }) },
+    });
     if (result._tag === "Failure") throw squashAtomCommandFailure(result);
     return resolveAssetUrl(httpBaseUrl, result.value.relativeUrl);
   };
 }
 
+export function useAssetUrlRefresh(
+  environmentId: EnvironmentId | null,
+  resource: AssetResource | null,
+  imageSize?: AssetImageSize,
+): () => Promise<string | null> {
+  const refresh = useAssetUrlRefresher(environmentId);
+  return () => refresh(resource, imageSize);
+}
+
 export function useAssetUrls(
   environmentId: EnvironmentId,
   resources: ReadonlyArray<AssetResource>,
+  imageSize?: AssetImageSize,
 ): ReadonlyArray<string | null> {
   const preparedConnection = usePreparedConnection(environmentId);
   const { canReadFiles } = useFilesystemReadAccess(environmentId);
@@ -85,6 +103,7 @@ export function useAssetUrls(
     assetEnvironment.createUrls({
       environmentId,
       resources: allowedResources,
+      ...(imageSize === undefined ? {} : { imageSize }),
     }),
   );
   if (preparedConnection._tag === "None") return resources.map(() => null);
