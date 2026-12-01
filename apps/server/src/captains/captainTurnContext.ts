@@ -733,6 +733,18 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
               },
               captain.kind,
             );
+      const deliveredFullBriefing =
+        captain.kind === "chorus" ||
+        plan?.full !== true ||
+        utf8Bytes(
+          joinBriefing([
+            briefing,
+            compactionOpenLoops,
+            routedByChorus,
+            pressure,
+            formatCaptainReports(reports, threadId),
+          ]),
+        ) <= DUET_CONTEXT_MAX_BYTES;
       return {
         text:
           captain.kind === "duet"
@@ -754,7 +766,7 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
           plan === undefined
             ? Effect.void
             : Effect.gen(function* () {
-                yield* Effect.sync(plan.commit);
+                yield* Effect.sync(() => plan.commit(deliveredFullBriefing));
                 // A crash after provider acceptance and before this acknowledgement can replay a routed result.
                 yield* markChorusRoutesDelivered(threadId, chorusRouteUpdates);
               }),

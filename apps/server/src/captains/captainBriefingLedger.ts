@@ -48,10 +48,10 @@ export function makeCaptainBriefingLedger(refreshTurns = CAPTAIN_BRIEFING_REFRES
         previous.hash !== hash ||
         compacted ||
         previous.turnsSince + 1 >= refreshTurns;
-      const commit = () => {
+      const commit = (fullBriefingDelivered = true) => {
         sent.delete(delivery.providerThreadId);
         sent.set(delivery.providerThreadId, {
-          hash,
+          hash: fullBriefingDelivered ? hash : "",
           turnsSince: full ? 0 : previous!.turnsSince + 1,
           usedTokens: delivery.usedTokens,
         });
