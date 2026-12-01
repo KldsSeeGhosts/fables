@@ -76,11 +76,6 @@ import {
 } from "../ui/menu";
 import { toastManager } from "../ui/toast";
 import { useDuetThreadStatus } from "./DuetThreadStatus";
-import {
-  CaptainPeerMenuItem,
-  CaptainPeerUnreadDot,
-  type CaptainPeerMenuAction,
-} from "./CaptainPeerPanel";
 import type { DuetOrbState } from "./duetStatus.logic";
 
 const LAYOUT_MENU_ICONS: Record<string, LucideIcon> = {
@@ -127,7 +122,6 @@ export function CaptainHeaderTitleMenu({
   onPointerDown,
   onAuxClick,
   onContextMenu,
-  notes,
 }: {
   captain: Captain;
   threadRef: ScopedThreadRef;
@@ -136,7 +130,6 @@ export function CaptainHeaderTitleMenu({
   onPointerDown?: ((event: ReactPointerEvent<HTMLElement>) => void) | undefined;
   onAuxClick?: ((event: ReactMouseEvent<HTMLElement>) => void) | undefined;
   onContextMenu: (event: ReactMouseEvent) => void;
-  notes?: CaptainPeerMenuAction | undefined;
 }) {
   const gt = useGT();
   const navigate = useNavigate();
@@ -233,11 +226,7 @@ export function CaptainHeaderTitleMenu({
                 type="button"
                 data-layout-pane-tab={layoutTabId ?? undefined}
                 data-captain-hero-name=""
-                aria-label={
-                  notes?.unread
-                    ? gt("Duet menu for {name}, unread notes", { name: current.name })
-                    : gt("Duet menu for {name}", { name: current.name })
-                }
+                aria-label={gt("Duet menu for {name}", { name: current.name })}
                 onPointerDown={onPointerDown}
                 onAuxClick={onAuxClick}
                 className="flex h-7 max-w-64 min-w-0 items-center gap-1.5 rounded-md ps-2 pe-1.5 text-label text-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
@@ -255,7 +244,6 @@ export function CaptainHeaderTitleMenu({
               {current.name}
             </span>
             <ChevronDownIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-            {notes?.unread ? <CaptainPeerUnreadDot /> : null}
           </MenuTrigger>
           <MenuPopup align="start" width="wide">
             {layoutItems.map((item) => (
@@ -279,7 +267,6 @@ export function CaptainHeaderTitleMenu({
               <StickyNoteIcon aria-hidden />
               <T>Memory</T>
             </MenuItem>
-            {notes ? <CaptainPeerMenuItem {...notes} /> : null}
             <MenuSub>
               <MenuSubTrigger disabled={!canUpdate || pending}>
                 <PaletteIcon aria-hidden />

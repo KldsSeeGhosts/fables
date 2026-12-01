@@ -1859,12 +1859,6 @@ export function createServerEnvironmentAtoms<R, E>(
     captainsLive,
     captainPeerDirectory,
     captainPeerDirectoryAcross,
-    captainPeerMailbox: createEnvironmentRpcQueryAtomFamily(runtime, {
-      label: "environment-data:server:captain-peer:mailbox",
-      tag: WS_METHODS.captainPeerMailbox,
-      idleTtlMs: 0,
-      refreshIntervalMs: 15_000,
-    }),
     captainsLiveAcross,
     captainContinuityLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:captains:continuity",
@@ -2160,18 +2154,6 @@ export function createServerEnvironmentAtoms<R, E>(
     createCaptain: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:captains:create",
       tag: WS_METHODS.captainsCreate,
-    }),
-    sendCaptainPeerMessage: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:server:captain-peer:send",
-      tag: WS_METHODS.captainPeerSend,
-    }),
-    readCaptainPeerMessage: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:server:captain-peer:read",
-      tag: WS_METHODS.captainPeerRead,
-    }),
-    refreshCaptainPeerMessage: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:server:captain-peer:refresh",
-      tag: WS_METHODS.captainPeerRefresh,
     }),
     updateCaptain: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:captains:update",

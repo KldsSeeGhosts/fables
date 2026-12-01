@@ -28,7 +28,6 @@ import { UsageLimitRecoveryCard } from "./UsageLimitRecoveryCard";
 import { CaptainHandoffRecoveryCard } from "../captains/CaptainHandoffRecoveryCard";
 import { useCaptainOfThread } from "../captains/useCaptainsDirectory";
 import { useDuetConversationHeroHeight } from "./DuetConversationHero";
-import { useUnreadCaptainPeerMessages } from "./CaptainPeerControls";
 import { threadHandoffClosesComposer } from "@t3tools/client-runtime/state/peerLinks";
 import { ThreadHandoffCard } from "./ThreadHandoffCard";
 import { ThreadCanvasFade } from "./ThreadCanvasFade";
@@ -500,15 +499,6 @@ function ThreadDetailBody(
   const duet = useCaptainOfThread(
     props.environmentId,
     props.draftMode ? null : props.selectedThread.id,
-  );
-  const unreadNotes = useUnreadCaptainPeerMessages(
-    duet !== null && props.serverConfig?.environment.capabilities.captainPeerMessaging === true
-      ? {
-          environmentId: props.environmentId,
-          threadId: props.selectedThread.id,
-          captainId: duet.id,
-        }
-      : null,
   );
   const messages = useMessages();
   const usesNativeWorkspaceColumns = useNativeWorkspaceColumnsSupported();
@@ -1701,7 +1691,6 @@ function ThreadDetailBody(
                   detailRef={props.selectedThreadDetailRef}
                   workspaceRoot={props.threadCwd}
                   feed={props.selectedThreadFeed}
-                  unreadNotes={unreadNotes}
                   pendingHandoff={props.pendingHandoff}
                   statusLines={statusLines}
                   worktreeSetup={props.worktreeSetup}
@@ -2193,7 +2182,6 @@ function ThreadDetailBody(
                           duet !== null && props.connectionStateLabel === "connected"
                         }
                         duetLayout={duet !== null}
-                        primaryCaptainId={duet?.id}
                         offersSideChat={
                           props.offersSideChat &&
                           !props.draftMode &&

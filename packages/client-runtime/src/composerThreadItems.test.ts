@@ -1,11 +1,8 @@
 import { CaptainId, EnvironmentId, ThreadId, type CaptainPeerContact } from "@t3tools/contracts";
-import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   captainMentionRecord,
-  composerCaptainMentions,
-  editCaptainPeerDraft,
   findCaptainMentionContact,
   matchComposerCaptainItems,
   matchComposerEnvironmentItems,
@@ -15,7 +12,7 @@ import {
 
 const environmentId = EnvironmentId.make("env-composer");
 
-it("keeps same-named captain mentions on separate machines and only recognizes attached chips", () => {
+it("keeps same-named captain mentions on separate machines", () => {
   const fleet = {
     id: CaptainId.make("fleet"),
     name: "Fleet [QA]",
@@ -40,10 +37,6 @@ it("keeps same-named captain mentions on separate machines and only recognizes a
 
   const records = [fleet, remote].map(captainMentionRecord);
   expect(records[0]!.contextId).not.toBe(records[1]!.contextId);
-  expect(composerCaptainMentions("@Fleet [QA] is a plain reference", records)).toEqual([]);
-  const chip = formatComposerContextReference(records[1]!);
-  expect(composerCaptainMentions(`See ${chip}.`, records)).toEqual([records[1]]);
-  expect(composerCaptainMentions(`\`\`\`md\n${chip}\n\`\`\``, records)).toEqual([]);
   const replacement = { ...remote, threadId: ThreadId.make("captain:fleet:1") };
   expect(findCaptainMentionContact([fleet, replacement], remote.environmentId, remote.id)).toEqual(
     replacement,
@@ -55,28 +48,6 @@ it("keeps same-named captain mentions on separate machines and only recognizes a
   }));
   expect(matchComposerCaptainItems(contacts, "", null)).toHaveLength(3);
   expect(matchComposerCaptainItems(contacts, "Release", null)).toHaveLength(4);
-});
-
-it("keeps a retry's message id until the attempted draft text changes", () => {
-  const draft = {
-    id: "original",
-    environmentId,
-    captainId: CaptainId.make("fleet"),
-    label: "@Fleet",
-    intent: "note" as const,
-    text: "First draft",
-    resend: false,
-    attempted: false,
-  };
-  const newId = () => "replacement";
-  expect(editCaptainPeerDraft(draft, "Revised", newId).id).toBe("original");
-  expect(editCaptainPeerDraft({ ...draft, attempted: true }, " First draft ", newId).id).toBe(
-    "original",
-  );
-  expect(editCaptainPeerDraft({ ...draft, attempted: true }, "Revised", newId)).toMatchObject({
-    id: "replacement",
-    attempted: false,
-  });
 });
 
 function shell(

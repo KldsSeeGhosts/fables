@@ -2299,14 +2299,8 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
     text: "The build is ready for review.",
     createdAt: "2026-01-01T00:00:00.000Z",
   } satisfies CaptainPeerMessage;
-  let acknowledged = false;
-  using _mailbox = answerRpc(WS_METHODS.captainPeerMailbox, () =>
-    Effect.succeed({ messages: [{ ...note, status: acknowledged ? "read" : "delivered" }] }),
-  );
-  using _readNote = answerRpc(WS_METHODS.captainPeerRead, ({ id }) => {
-    acknowledged = true;
-    return Effect.succeed({ id, status: "read" });
-  });
+  const mailbox = vi.fn(() => Effect.succeed({ messages: [note] }));
+  using _mailbox = answerRpc(WS_METHODS.captainPeerMailbox, mailbox);
   using _schedules = answerRpc(WS_METHODS.scheduledTasksSubscribe, () =>
     Stream.concat(Stream.succeed({ tasks: [] }), Stream.never),
   );
@@ -2410,20 +2404,15 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
 
   const body = () => document.querySelector<HTMLElement>("[data-chat-composer-body]");
   await vi.waitFor(() => expect(body()).toHaveAttribute("data-composer-duet", "desktop"));
-  const inlineNote = screen.getByText(note.text, { exact: true });
-  await expect.element(inlineNote).toBeVisible();
-  expect(inlineNote.elements()).toHaveLength(1);
-  await expect.element(screen.getByText("From Build on Build Mac")).toBeVisible();
-  await screen.getByRole("button", { name: "Duet menu for Maria, unread notes" }).click();
-  await page.getByRole("menuitem", { name: "Duet notes, unread" }).click();
-  const notesDialog = page.getByRole("dialog", { name: "Duet notes" });
-  await notesDialog.getByRole("button", { name: "Mark read" }).click();
-  await expect.element(notesDialog.getByText("Read", { exact: true })).toBeVisible();
-  await notesDialog.getByRole("button", { name: "Close", exact: true }).first().click();
-  await expect.element(inlineNote).not.toBeInTheDocument();
+  await expect.element(screen.getByText(note.text, { exact: true })).not.toBeInTheDocument();
   await expect
-    .element(screen.getByRole("button", { name: "Duet menu for Maria", exact: true }))
-    .toBeVisible();
+    .element(screen.getByRole("button", { name: "Captain messages" }))
+    .not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "Duet menu for Maria", exact: true }).click();
+  await expect.element(page.getByRole("menuitem", { name: "Memory" })).toBeVisible();
+  await expect.element(page.getByRole("menuitem", { name: "Duet notes" })).not.toBeInTheDocument();
+  await userEvent.keyboard("{Escape}");
+  expect(mailbox).not.toHaveBeenCalled();
   expect(document.querySelector("[data-composer-placeholder]")?.textContent).toContain("Ask Maria");
   // The attachment and send controls flank the editor inside the shell.
   expect(
@@ -2757,10 +2746,6 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
     }),
   );
   await vi.waitFor(() => expect(body()?.hasAttribute("data-composer-duet")).toBe(false));
-  const regularComposer = page.elementLocator(body()!.closest("form")!);
-  await expect
-    .element(regularComposer.getByRole("button", { name: "Duet notes" }))
-    .not.toBeInTheDocument();
   await vi.waitFor(() => {
     const controls = document.querySelector("[data-chat-composer-resting-controls]");
     expect(controls).not.toBeNull();

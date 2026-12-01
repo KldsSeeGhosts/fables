@@ -1,5 +1,4 @@
 import { useAtomSet } from "@effect/atom-react";
-import { useState } from "react";
 import { Platform, View } from "react-native";
 import { useGT, useMessages } from "gt-react-native";
 
@@ -9,7 +8,6 @@ import { useDuetTokens } from "../captains/useDuetTokens";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { DuetConversationHero } from "./DuetConversationHero";
 import { Toolbar } from "../../components/ui/Toolbar";
-import { Menu } from "../../components/ui/Menu";
 import { useDeviceType } from "../../native/native-layout-metrics";
 import { isDuoDevice } from "../../lib/device-type";
 import { NativeStackScreenOptions } from "../../native/StackHeader";
@@ -24,7 +22,6 @@ import { AppBar } from "../../components/ui/AppBar";
 import type { AppBarAction, AppBarMenu } from "../../components/ui/AppBar.types";
 import type { Captain, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useNavigation } from "@react-navigation/native";
-import { CaptainPeerControls, useUnreadCaptainPeerMessages } from "./CaptainPeerControls";
 
 import { duetOverflowMenu } from "../captains/duetConversationMenu";
 import { useCaptainHeaderActions } from "../captains/useCaptainHeaderActions";
@@ -42,9 +39,6 @@ import {
   useThreadGitMenuDefinition,
   type ThreadGitControlsProps,
 } from "./ThreadGitControls";
-
-const UNREAD_ELLIPSIS = require("../../../assets/icons/duet-ellipsis-unread.png");
-const UNREAD_DOT = require("../../../assets/icons/duet-note-unread.png");
 
 export function ThreadHeader(props: {
   readonly title: string;
@@ -129,7 +123,6 @@ export function ThreadHeader(props: {
         thread={thread}
         captain={profile}
         workspaceMenu={workspaceMenu}
-        peerMessagingEnabled={serverConfig?.environment.capabilities.captainPeerMessaging === true}
         onBack={goBack}
         onReturnToThread={props.onReturnToThread}
       />
@@ -172,22 +165,15 @@ function DuetConversationHeader(props: {
   readonly thread: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
   readonly captain: Captain;
   readonly workspaceMenu: AppBarMenu;
-  readonly peerMessagingEnabled: boolean;
   readonly onBack: () => void;
   readonly onReturnToThread?: (() => void) | undefined;
 }) {
   const gt = useGT();
   const navigation = useNavigation();
   const { thread, captain } = props;
-  const threadKey = scopedThreadKey(thread.environmentId, thread.threadId);
-  const setWorkspaceMenu = useAtomSet(duetProfileWorkspaceMenuAtom(threadKey));
-  const notesTarget = props.peerMessagingEnabled ? { ...thread, captainId: captain.id } : null;
-  const hasUnreadNotes = useUnreadCaptainPeerMessages(notesTarget).length > 0;
-  const [notesOpenFor, setNotesOpenFor] = useState<string | null>(null);
-  if (notesOpenFor !== null && (notesTarget === null || notesOpenFor !== threadKey)) {
-    setNotesOpenFor(null);
-  }
-  const openNotes = () => setNotesOpenFor(threadKey);
+  const setWorkspaceMenu = useAtomSet(
+    duetProfileWorkspaceMenuAtom(scopedThreadKey(thread.environmentId, thread.threadId)),
+  );
   const status = useDuetProfileStatus(thread.environmentId, captain);
   const top = useBarInset();
   const hasRightRail = isDuoDevice(useDeviceType());
@@ -241,39 +227,9 @@ function DuetConversationHeader(props: {
       ) : null}
     </View>
   );
-  const overflowLabel = hasUnreadNotes ? gt("More actions, unread notes") : gt("More actions");
-  const overflow =
-    notesTarget === null ? (
-      <DuetProfileRoundButton icon="ellipsis" label={profileLabel} onPress={openProfile} />
-    ) : (
-      <Menu
-        accessibilityLabel={overflowLabel}
-        actions={[
-          { id: "profile", title: gt("Duet profile"), image: "person.crop.circle" },
-          {
-            id: "duet-notes",
-            title: gt("Duet notes"),
-            image: hasUnreadNotes ? "circle.fill" : "square.and.pencil",
-          },
-        ]}
-        onPressAction={({ nativeEvent }) =>
-          nativeEvent.event === "duet-notes" ? openNotes() : openProfile()
-        }
-      >
-        <View
-          className="size-[44px] items-center justify-center rounded-full"
-          style={{ backgroundColor: tokens.card }}
-        >
-          <SymbolView name="ellipsis" size={19} tintColor={tokens.foreground} />
-          {hasUnreadNotes ? (
-            <View
-              className="absolute right-2.5 top-2.5 size-1.5 rounded-full"
-              style={{ backgroundColor: tokens.foreground }}
-            />
-          ) : null}
-        </View>
-      </Menu>
-    );
+  const overflow = (
+    <DuetProfileRoundButton icon="ellipsis" label={profileLabel} onPress={openProfile} />
+  );
   const solosIcon =
     status.count <= 50
       ? `${status.count}.circle${status.attention > 0 ? ".fill" : ""}`
@@ -321,46 +277,17 @@ function DuetConversationHeader(props: {
                 onPress={openProfile}
               />
             )}
-            {notesTarget === null ? (
-              <Toolbar.Button
-                accessibilityLabel={profileLabel}
-                axisBehavior="verticalPreferred"
-                icon="ellipsis"
-                separateBackground={!hasRightRail}
-                onPress={openProfile}
-              />
-            ) : (
-              <Toolbar.Menu
-                accessibilityLabel={overflowLabel}
-                axisBehavior="verticalPreferred"
-                icon={hasUnreadNotes ? { type: "image", source: UNREAD_ELLIPSIS } : "ellipsis"}
-                separateBackground={!hasRightRail}
-              >
-                <Toolbar.MenuAction icon="person.crop.circle" onPress={openProfile}>
-                  {gt("Duet profile")}
-                </Toolbar.MenuAction>
-                <Toolbar.MenuAction
-                  icon={hasUnreadNotes ? { type: "image", source: UNREAD_DOT } : "note.text"}
-                  onPress={openNotes}
-                >
-                  {gt("Duet notes")}
-                </Toolbar.MenuAction>
-              </Toolbar.Menu>
-            )}
+            <Toolbar.Button
+              accessibilityLabel={profileLabel}
+              axisBehavior="verticalPreferred"
+              icon="ellipsis"
+              separateBackground={!hasRightRail}
+              onPress={openProfile}
+            />
           </Toolbar>
         </>
       ) : null}
       <DuetConversationHero captain={captain} status={status} top={top} onPress={openProfile} />
-      {notesTarget ? (
-        <CaptainPeerControls
-          key={threadKey}
-          {...notesTarget}
-          inbox={{
-            open: notesOpenFor === threadKey,
-            onOpenChange: (open) => setNotesOpenFor(open ? threadKey : null),
-          }}
-        />
-      ) : null}
     </>
   );
 }

@@ -326,7 +326,6 @@ import {
 } from "../state/entities";
 import { useEnvironmentShellHasSnapshot } from "../state/shell";
 import { ChatComposer, type ChatComposerHandle } from "./chat/ChatComposer";
-import { CaptainPeerMessageCard, useUnreadCaptainPeerMessages } from "./chat/CaptainPeerPanel";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
 import { ChatHeroGreeting, ChatHeroStarters } from "./chat/ChatHero";
 import { ExpandedImageDialogHost, openExpandedImagePreview } from "./chat/ExpandedImageDialog";
@@ -555,7 +554,6 @@ export default function ChatView(props: ChatViewProps) {
   const isEarlierConversation = useCaptainPrimaryReplacement(routeThreadRef) !== undefined;
   const canOperateThread = canOperateEnvironment;
   const routeThreadKey = scopedThreadKey(routeThreadRef);
-  const backgroundThread = use(BackgroundThreadContext);
   const currentRouteThreadKeyRef = useRef<string | null>(routeThreadKey);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the committed route thread key to a ref that async handlers check before applying results
   useLayoutEffect(() => {
@@ -1473,15 +1471,6 @@ export default function ChatView(props: ChatViewProps) {
   const serverConfig = activeThread
     ? (activeEnvironment?.serverConfig ?? null)
     : (primaryEnvironment?.serverConfig ?? null);
-  const notesTarget =
-    isServerThread &&
-    !backgroundThread &&
-    captain?.archivedAt === null &&
-    captain.primaryThreadId === threadId &&
-    serverConfig?.environment.capabilities.captainPeerMessaging === true
-      ? { ...routeThreadRef, captainId: captain.id }
-      : null;
-  const unreadNotes = useUnreadCaptainPeerMessages(notesTarget);
   const providerEnvironmentId = (activeThread ? activeEnvironment : primaryEnvironment)
     ?.environmentId;
   const gitCwd = activeProject
@@ -1934,7 +1923,6 @@ export default function ChatView(props: ChatViewProps) {
     isServerThread &&
     !embedded &&
     timelineEmpty &&
-    unreadNotes.length === 0 &&
     captainEarlier.expandedCount === 0 &&
     captainEarlier.unexpandedCount === 0 &&
     !isWorking &&
@@ -2000,6 +1988,7 @@ export default function ChatView(props: ChatViewProps) {
     refresh: useEnvironmentQueryRefresh(gitStatusAtom).refresh,
   };
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
+  const backgroundThread = use(BackgroundThreadContext);
   // The details panel's git control takes the commit and push shortcut while it shows, so the
   // hidden "shortcut" control (a second copy of its queries and dialogs) mounts only without it.
   const [panelGitHostsShortcut, setPanelGitHostsShortcut] = useState(false);
@@ -3886,19 +3875,6 @@ export default function ChatView(props: ChatViewProps) {
     !hasQueuedTurns
       ? null
       : timelineFooterContent;
-  const timelineFooterWithNotes =
-    unreadNotes.length === 0 ? (
-      timelineFooter
-    ) : (
-      <>
-        <div className="chat-content-lane flex flex-col gap-2 py-2" data-duet-notes-inline="">
-          {unreadNotes.toReversed().map((note) => (
-            <CaptainPeerMessageCard key={note.id} message={note} />
-          ))}
-        </div>
-        {timelineFooter}
-      </>
-    );
 
   const panelToggleControlProps = {
     threadPanelOpen,
@@ -4007,11 +3983,6 @@ export default function ChatView(props: ChatViewProps) {
               activeThreadId={activeThread.id}
               isServerThread={isServerThread}
               activeThreadTitle={activeThread.title}
-              notes={
-                notesTarget
-                  ? { captainId: notesTarget.captainId, unread: unreadNotes.length > 0 }
-                  : null
-              }
               activeThreadLinkOrigin={activeThreadShell?.linkOrigin?.label ?? null}
               activeProject={activeProject ?? null}
               parentThreadLink={headerParentThreadLink}
@@ -4122,7 +4093,7 @@ export default function ChatView(props: ChatViewProps) {
                     : {})}
                   {...(onOpenWorktreeSetupTerminal ? { onOpenWorktreeSetupTerminal } : {})}
                   isPreparingWorktree={isPreparingWorktree}
-                  footer={timelineFooterWithNotes}
+                  footer={timelineFooter}
                   listRef={legendListRef}
                   runs={serverProjection?.runs ?? []}
                   latestRun={activeActivityRun}
@@ -4395,12 +4366,6 @@ export default function ChatView(props: ChatViewProps) {
                                 freshSessionCommandAvailable ? armFreshSessionStable : undefined
                               }
                               duetName={duetComposer ? captain.name : undefined}
-                              primaryCaptainId={
-                                captain?.archivedAt === null &&
-                                captain.primaryThreadId === activeThreadId
-                                  ? captain.id
-                                  : undefined
-                              }
                               duetQuestionCaptain={duetComposerDesktop ? captain : undefined}
                               onUsageLimitsCommand={
                                 usageLimitsOffered &&

@@ -283,7 +283,7 @@ const make = Effect.gen(function* () {
           if ((rate?.total ?? 0) >= 30 || (rate?.per_thread ?? 0) >= 6) {
             return yield* new CaptainError({
               code: "locked",
-              message: "Too many Duet notes were sent in the last minute. Try again later.",
+              message: "Too many captain messages were sent in the last minute. Try again later.",
             });
           }
           const message: CaptainPeerMessage = {

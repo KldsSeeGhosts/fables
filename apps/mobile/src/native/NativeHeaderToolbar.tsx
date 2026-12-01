@@ -34,7 +34,6 @@ function labelFromChildren(children: ReactNode): string {
 type NativeStackHeaderIcon = NonNullable<
   Extract<NativeStackHeaderItem, { type: "button" }>["icon"]
 >;
-type ToolbarIcon = string | Extract<NativeStackHeaderIcon, { type: "image" }>;
 type NativeStackHeaderAxisBehavior = Extract<
   NativeStackHeaderItem,
   { type: "button" }
@@ -299,7 +298,7 @@ function NativeHeaderToolbarButton(_props: {
   readonly accessibilityLabel?: string;
   readonly axisBehavior?: NativeStackHeaderAxisBehavior;
   readonly disabled?: boolean;
-  readonly icon?: ToolbarIcon;
+  readonly icon?: string | Extract<NativeStackHeaderIcon, { type: "image" }>;
   readonly label?: string;
   readonly onPress?: () => void;
   readonly separateBackground?: boolean;
@@ -317,7 +316,7 @@ function NativeHeaderToolbarMenu(_props: {
   readonly axisBehavior?: NativeStackHeaderAxisBehavior;
   readonly children?: ReactNode;
   readonly disabled?: boolean;
-  readonly icon?: ToolbarIcon;
+  readonly icon?: string;
   readonly identifier?: string;
   readonly inline?: boolean;
   readonly separateBackground?: boolean;
@@ -334,7 +333,7 @@ function NativeHeaderToolbarMenuAction(_props: {
   readonly destructive?: boolean;
   readonly disabled?: boolean;
   readonly discoverabilityLabel?: string;
-  readonly icon?: ToolbarIcon;
+  readonly icon?: string;
   readonly isOn?: boolean;
   readonly onPress?: () => void;
   readonly subtitle?: string;
