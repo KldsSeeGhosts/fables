@@ -1164,6 +1164,10 @@ it.effect("uses mocks per AND segment and stops when a segment fails", () =>
     const denied = yield* run({ command: setter + " && git diff", workdir: "/home/user/app" });
     assert.match(denied, /^Exit code 1/);
     assert.lengthOf(sample.shell, 4);
+    const redirected = "cat AGENTS.md && git status " + "x".repeat(128) + " > output";
+    yield* run({ command: redirected });
+    assert.lengthOf(sample.shell, 5);
+    assert.deepEqual(sample.shell[4]?.input, { command: redirected });
   }),
 );
 

@@ -2331,7 +2331,7 @@ const simpleAndChain = (command: string) => {
   const segments = command.split("&&").map((part) => part.trim());
   return segments.length > 1 &&
     segments.every((part) =>
-      /^(?:[^'"&;|<>(){}$\\\x60\n#]+|"[^"&$\\\x60\n]*"|'[^'&\n]*')+$/.test(part),
+      /^(?:[^'"&;|<>(){}$\\\x60\n#]|"[^"&$\\\x60\n]*"|'[^'&\n]*')+$/.test(part),
     )
     ? segments
     : undefined;
