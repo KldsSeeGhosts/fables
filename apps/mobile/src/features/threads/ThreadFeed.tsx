@@ -153,6 +153,7 @@ import {
   useSyncExternalStore,
   useId,
   type ComponentPropsWithRef,
+  type ComponentRef,
   type Dispatch,
   type ReactNode,
   type RefObject,
@@ -3391,11 +3392,19 @@ function DisclosureRow(props: {
 // instead of at width 0 and again when the new feed's own layout reports the same width.
 let lastSplitViewport: { windowWidth: number; width: number; height: number } | null = null;
 
-/** Tells mobile:metrics' probe the commit that first showed this thread's rows. */
-function PerfContentMark(props: { readonly probe: PerfProbe; readonly thread: string }) {
-  const { probe, thread } = props;
+function PerfContentMark(props: {
+  readonly probe: PerfProbe;
+  readonly thread: string;
+  readonly visible: boolean;
+  readonly landing: RefObject<{ readonly revealedKey: string | null }>;
+}) {
+  const { probe, thread, visible, landing } = props;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reports the first commit with data to the dev-only perf probe
+  useLayoutEffect(() => probe.threadLanding(thread, "data-available"), [probe, thread]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reports the visible commit to the dev-only perf probe
-  useLayoutEffect(() => probe.contentShown(thread), [probe, thread]);
+  useLayoutEffect(() => {
+    if (visible && landing.current.revealedKey !== thread) probe.contentShown(thread);
+  }, [probe, thread, visible, landing]);
   return null;
 }
 
@@ -4097,18 +4106,46 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const feedThreadKey = scopedThreadKey(props.environmentId, props.threadId);
   const [loadedListKey, setLoadedListKey] = useState<string | null>(null);
   const [landedListKey, setLandedListKey] = useState<string | null>(null);
+  const landing = useRef({
+    viewport: null as ComponentRef<typeof View> | null,
+    confirmedKey: null as string | null,
+    revealedKey: null as string | null,
+  });
   // LegendList reports ready, and shows its rows, while rows measured during its initial scroll can
   // still leave it hundreds of points short of the end; isAtEnd stays true through that.
   const settling = props.feed.length > 0 && landedListKey !== feedThreadKey;
   const landingFallback = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const revealLandedViewport = () => {
+    const state = landing.current;
+    if (
+      state.viewport === null ||
+      state.confirmedKey !== feedThreadKey ||
+      state.revealedKey === feedThreadKey
+    )
+      return;
+    state.viewport.setNativeProps({ style: { opacity: 1 } });
+    state.revealedKey = feedThreadKey;
+    perfProbe?.contentShown(feedThreadKey);
+  };
+  const attachFeedViewport = (viewport: ComponentRef<typeof View> | null) => {
+    landing.current.viewport = viewport;
+    // A short list can report ready before React attaches the enclosing view's ref.
+    if (viewport !== null) revealLandedViewport();
+  };
   const reportMetrics = (ready: boolean) => {
     const state = listRef.current?.getState();
     if (!state) return;
-    if (
-      settling &&
-      ready &&
-      (state.distanceFromEnd <= 2 || !state.isFollowingEnd || props.jumpToMessageId)
-    ) {
+    const atConfirmedEnd = settling && ready && state.distanceFromEnd <= 2;
+    if (settling && ready && (atConfirmedEnd || !state.isFollowingEnd || props.jumpToMessageId)) {
+      if (landingFallback.current !== null) {
+        clearTimeout(landingFallback.current);
+        landingFallback.current = null;
+        perfProbe?.threadLanding(feedThreadKey, "landing-confirmed");
+      }
+      if (atConfirmedEnd && !props.jumpToMessageId) {
+        landing.current.confirmedKey = feedThreadKey;
+        revealLandedViewport();
+      }
       setLandedListKey(feedThreadKey);
     }
     // Offset 0 before the first positioning, and the gaps while rows measure in, are not the
@@ -4665,17 +4702,28 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             column resize would re-wrap them first, and the list would place the taller or shorter
             rows at their old offsets until their measurements came back. */}
         <View
+          ref={attachFeedViewport}
+          collapsable={false}
           className="flex-1"
-          style={splitLayout && viewportWidth > 0 ? { width: viewportWidth } : undefined}
+          style={{
+            width: splitLayout && viewportWidth > 0 ? viewportWidth : undefined,
+            opacity: settling ? 0 : 1,
+          }}
         >
-          {perfProbe && !settling && props.feed.length > 0 ? (
-            <PerfContentMark key={feedThreadKey} probe={perfProbe} thread={feedThreadKey} />
+          {perfProbe && props.feed.length > 0 ? (
+            <PerfContentMark
+              key={feedThreadKey}
+              probe={perfProbe}
+              thread={feedThreadKey}
+              visible={!settling}
+              landing={landing}
+            />
           ) : null}
           {/* oxlint-disable-next-line t3code/require-registered-list-scroll -- The iOS-only spread supplies the registered scroll view. */}
           <KeyboardAwareLegendList
             ref={attachList}
             dataKey={feedThreadKey}
-            style={settling ? { flex: 1, opacity: 0 } : { flex: 1 }}
+            style={{ flex: 1 }}
             // RN 0.81+ drops inset-area touches (facebook/react-native#54123), making blank post-send space unscrollable.
             applyWorkaroundForContentInsetHitTestBug
             {...(Platform.OS === "ios"
@@ -4736,10 +4784,18 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             alignItemsAtEnd
             initialScrollAtEnd
             onReady={() => {
+              perfProbe?.threadLanding(feedThreadKey, "list-ready");
               setLoadedListKey(feedThreadKey);
-              reportMetrics(true);
               // Never leave the feed hidden if end following stalls short of the end.
-              landingFallback.current = setTimeout(() => setLandedListKey(feedThreadKey), 1000);
+              if (landingFallback.current !== null) clearTimeout(landingFallback.current);
+              if (landedListKey !== feedThreadKey) {
+                landingFallback.current = setTimeout(() => {
+                  landingFallback.current = null;
+                  perfProbe?.threadLanding(feedThreadKey, "fallback");
+                  setLandedListKey(feedThreadKey);
+                }, 1000);
+              }
+              reportMetrics(true);
             }}
             onLayout={handleMetricsChange}
             onItemSizeChanged={handleItemSizeChanged}
