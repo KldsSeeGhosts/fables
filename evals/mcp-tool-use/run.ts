@@ -7,6 +7,7 @@
  */
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
+import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
 import * as NodeVM from "node:vm";
 import * as NodeZlib from "node:zlib";
@@ -376,7 +377,6 @@ export const McpToolUseCase = Schema.Struct({
     duetBriefing: Schema.optional(
       Schema.Struct({
         notes: Schema.optional(Schema.String),
-        longTermMemory: Schema.optional(Schema.String),
         localProject: Schema.optional(
           Schema.Struct({ id: Contracts.ProjectId, title: Schema.String }),
         ),
@@ -1171,7 +1171,41 @@ type Sample = {
 
 const SHELL_TOOLS = new Set(["Bash", "Read", "Edit", "Write", "WebFetch"]);
 
-export const makeSample = (testCase: McpToolUseCase, base: Base): Sample => {
+const withWorkspaceDirectory = (base: Base, cwd: string): Base => {
+  const rewrite = (value: string) =>
+    value
+      .replace(/<cwd>[^<]*<\/cwd>/g, () => "<cwd>" + cwd + "</cwd>")
+      .replace(/Primary working directory: \S+/g, () => "Primary working directory: " + cwd);
+  const rewriteBlock = (block: Block) =>
+    typeof block.text === "string" ? { ...block, text: rewrite(block.text) } : block;
+  return {
+    ...base,
+    environment: { ...base.environment, cwd },
+    system: base.system.map(rewriteBlock),
+    reminders: base.reminders.map(rewriteBlock),
+    ...(base.codex && {
+      codex: {
+        ...base.codex,
+        input: base.codex.input.map((item) =>
+          item.role === "user" && Array.isArray(item.content)
+            ? {
+                ...item,
+                content: item.content.map((block: unknown) =>
+                  isRecord(block) && typeof block.text === "string"
+                    ? { ...block, text: rewrite(block.text) }
+                    : block,
+                ),
+              }
+            : item,
+        ),
+      },
+    }),
+  };
+};
+
+export const makeSample = (testCase: McpToolUseCase, template: Base): Sample => {
+  const cwd = testCase.setup.duetBriefing?.workspace?.path;
+  const base = cwd === undefined ? template : withWorkspaceDirectory(template, cwd);
   const prior = testCase.setup.priorTurns ?? [];
   const priorCalls = prior.flatMap((turn) => turn.toolCalls ?? []);
   const repo = testCase.setup.world?.repo ?? "acme/app";
@@ -2261,7 +2295,10 @@ export const cannedOutput = (sample: Sample, command: string, workdir?: string) 
   sample.devices?.sessionError(sample.shell, command);
 
 /** Output for a shell, file, or web tool: canned output, else the shell simulator. */
-const simulate = Effect.fn("evaluateMcpToolUse.simulate")(function* (
+const emptyShellOutput = "(Bash completed with no output)";
+const shellFailed = (output: string) => /^(Exit code [1-9]|<tool_use_error>)/.test(output);
+
+const simulateOne = Effect.fn("evaluateMcpToolUse.simulateOne")(function* (
   sample: Sample,
   config: Config,
   call: Omit<ShellEntry, "output">,
@@ -2278,7 +2315,7 @@ const simulate = Effect.fn("evaluateMcpToolUse.simulate")(function* (
     addUsage(sample.shellUsage, response.usage);
     output = shellOutput(response.content);
   }
-  if (call.tool === "Bash" && output === "") output = "(Bash completed with no output)";
+  if (call.tool === "Bash" && output === "") output = emptyShellOutput;
   const entry = { ...call, output };
   sample.shell.push(entry);
   for (const url of createdPullRequests(entry)) sample.linked.add(url);
@@ -2287,6 +2324,46 @@ const simulate = Effect.fn("evaluateMcpToolUse.simulate")(function* (
     sample.testCase.setup.world?.branch,
   );
   return output;
+});
+
+const simpleAndChain = (command: string) => {
+  // Leave compound shell syntax beyond a simple AND-list to the simulator.
+  const segments = command.split("&&").map((part) => part.trim());
+  return segments.length > 1 &&
+    segments.every((part) =>
+      /^(?:[^'"&;|<>(){}$\\\x60\n#]+|"[^"&$\\\x60\n]*"|'[^'&\n]*')+$/.test(part),
+    )
+    ? segments
+    : undefined;
+};
+
+export const simulateShellChain = Effect.fn("evaluateMcpToolUse.simulateShellChain")(function* <
+  E,
+  R,
+>(
+  sample: Sample,
+  call: Omit<ShellEntry, "output">,
+  run: (call: Omit<ShellEntry, "output">) => Effect.Effect<string, E, R>,
+) {
+  const input = call.input;
+  const segments =
+    call.tool === "Bash" &&
+    isRecord(input) &&
+    typeof input.command === "string" &&
+    sample.testCase.setup.duetBriefing?.workspace !== undefined
+      ? simpleAndChain(input.command)
+      : undefined;
+  if (segments === undefined || !isRecord(input)) return yield* run(call);
+  let workdir = typeof input.workdir === "string" ? input.workdir : sample.base.environment.cwd;
+  const outputs: string[] = [];
+  for (const command of segments) {
+    const output = yield* run({ ...call, input: { ...input, command, workdir } });
+    if (shellFailed(output)) return [output, ...outputs].join("\n");
+    if (output && output !== emptyShellOutput) outputs.push(output);
+    const cd = /^cd (?:'([^']+)'|"([^"]+)"|(\S+))$/.exec(command);
+    if (cd !== null) workdir = NodePath.posix.resolve(workdir, cd[1] ?? cd[2] ?? cd[3]!);
+  }
+  return outputs.join("\n") || emptyShellOutput;
 });
 
 /** Tells the shell simulator about a file request_secret saved, so it exists for later commands. */
@@ -2582,11 +2659,11 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
       current_time: `${base.environment.date ?? "2026-01-01"} 12:00:00 UTC`,
     });
   if (!SHELL_TOOLS.has(name)) return toolResult(call.id, nativeResult(name, input));
-  const output = yield* simulate(sample, config, { tool: name, input });
+  const output = yield* simulateShellChain(sample, { tool: name, input }, (call) =>
+    simulateOne(sample, config, call),
+  );
   // Claude Code marks a failed command or file call as an error.
-  return /^(Exit code [1-9]|<tool_use_error>)/.test(output)
-    ? failed(output)
-    : toolResult(call.id, output);
+  return shellFailed(output) ? failed(output) : toolResult(call.id, output);
 });
 
 const BOUND = /^([<>]=)(-?\d+(?:\.\d+)?)$/;
@@ -3097,10 +3174,11 @@ export const ranCalls = (
 const runSample = Effect.fn("evaluateMcpToolUse.runSample")(function* (
   testCase: McpToolUseCase,
   config: Config,
-  base: Base,
+  template: Base,
   spent: { readonly usage: Usage; readonly shellUsage: Usage },
 ) {
-  const sample = { ...makeSample(testCase, base), shellUsage: spent.shellUsage };
+  const sample = { ...makeSample(testCase, template), shellUsage: spent.shellUsage };
+  const { base } = sample;
   yield* withDevices(sample);
   yield* withBackgroundWait(sample);
   const runPromise = Effect.runPromiseWith(yield* Effect.context<HttpClient.HttpClient>());
