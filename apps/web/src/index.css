@@ -1428,11 +1428,6 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   @apply surface-popover;
   --surface-shadow: var(--palette-shadow);
 }
-/* Recent branches keep their regular weight beside the palette title. */
-.command-palette-recent-branch {
-  font-weight: 400;
-}
-
 @utility surface-dialog {
   @apply surface-popover;
   --surface-shadow: var(--dialog-shadow);
@@ -1627,13 +1622,6 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   }
 }
 
-/* Key hints. The popover variant is a step darker for key hints inside
-   floating surfaces. */
-@utility surface-kbd {
-  background: var(--kbd-fill);
-  box-shadow: var(--kbd-shadow);
-}
-
 /* Key-hint contexts. Kbd reads its colors from the nearest container
    that sets these, so a key hint inside a button, field, menu or tooltip
    needs no props. Standalone key hints use Kbd's own defaults. */
@@ -1688,9 +1676,6 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 }
 @utility surface-sidebar-row-active {
   background: var(--sidebar-row-active);
-}
-@utility surface-timeline-divider {
-  background: var(--timeline-divider-fill);
 }
 @utility surface-timeline-inspector {
   background: var(--divider);
@@ -2926,7 +2911,6 @@ html[data-theme-id]:not([data-theme-id=""]):not(.black-chrome) {
   --kbd-lit-foreground: #9f9f9f;
   --badge-neutral: #0000000b;
   --skeleton-fill: #0000000b;
-  --timeline-divider-fill: linear-gradient(180deg, #fdfdfd, #f9f9f9);
   --hairline: #00000009;
   --divider: #00000006;
   --sidebar-toggle: #8d8d8d;
@@ -2952,7 +2936,6 @@ html[data-theme-id]:not([data-theme-id=""]):not(.black-chrome) {
   --settings-icon-fill: #00000004;
   --settings-driver-selected-rim: linear-gradient(180deg, #00000066, #0000001a);
   --settings-inactive-dot: #00000026;
-  --sidebar-settled-title: #7a7a7a;
   --sidebar-settled-meta: var(--dim-foreground);
   --sidebar-settled-label: var(--dim-foreground);
   --provider-mark: #757575;
@@ -3062,7 +3045,6 @@ html[data-theme-id]:not([data-theme-id=""]):not(.black-chrome) {
   --kbd-lit-foreground: #444444;
   --badge-neutral: #ffffff12;
   --skeleton-fill: #ffffff12;
-  --timeline-divider-fill: linear-gradient(180deg, #1b1b1b, #1a1a1a);
   --hairline: #ffffff0f;
   --divider: #ffffff0a;
   --sidebar-toggle: #727272;
@@ -3084,7 +3066,6 @@ html[data-theme-id]:not([data-theme-id=""]):not(.black-chrome) {
   --settings-icon-fill: #ffffff06;
   --settings-driver-selected-rim: linear-gradient(180deg, #ffffff66, #ffffff1a);
   --settings-inactive-dot: #ffffff26;
-  --sidebar-settled-title: #666666;
   --sidebar-settled-meta: #ffffff55;
   --sidebar-settled-label: #666666;
   --provider-mark: #8a8a8a;
@@ -3307,7 +3288,6 @@ html[data-theme-id]:not([data-theme-id=""]) {
      derive them from their roles so nothing stays grey on a tinted pane. */
   --app-scrollbar-thumb: color-mix(in srgb, var(--muted-foreground) 28%, transparent);
   --app-scrollbar-thumb-hover: color-mix(in srgb, var(--muted-foreground) 42%, transparent);
-  --timeline-divider-fill: linear-gradient(var(--card), var(--card));
   --timeline-working-rule: var(--border);
   --detail-separator: var(--border);
   --composer-icon: color-mix(in oklab, var(--muted-foreground) 70%, var(--foreground));
@@ -3318,10 +3298,8 @@ html[data-theme-id]:not([data-theme-id=""]) {
   --search-line-number: var(--dim-foreground);
   /* A theme's action fill leaves no room to dim the hint below its label. */
   --kbd-lit-foreground: var(--primary-foreground);
-  --sidebar-settled-title: color-mix(in oklab, var(--sidebar-muted-foreground) 85%, var(--sidebar));
   --sidebar-settled-label: color-mix(in oklab, var(--sidebar-muted-foreground) 75%, var(--sidebar));
   --sidebar-settled-meta: color-mix(in oklab, var(--sidebar-muted-foreground) 65%, var(--sidebar));
-  --sidebar-settled-pr: color-mix(in oklab, var(--sidebar-muted-foreground) 55%, var(--sidebar));
   /* Error and warning are themeable roles; their tints follow them. */
   --error-tint: color-mix(in srgb, var(--error) 12%, transparent);
   --error-alert-fill: linear-gradient(
@@ -3835,10 +3813,8 @@ html:root[data-theme-id="t3-code-classic"] [data-app-sidebar],
 html:root[data-theme-id="t3-code-classic"].black-chrome [data-chrome-scope] {
   --strong-foreground: var(--foreground);
   --dim-foreground: var(--muted-foreground);
-  --sidebar-settled-title: var(--sidebar-muted-foreground);
   --sidebar-settled-label: var(--sidebar-muted-foreground);
   --sidebar-settled-meta: var(--sidebar-muted-foreground);
-  --sidebar-settled-pr: var(--sidebar-muted-foreground);
   --code-gutter: var(--muted-foreground);
   --search-line-number: var(--muted-foreground);
 }
@@ -4224,12 +4200,6 @@ html:root[data-theme-id="t3-code-classic"].black-chrome [data-app-sidebar] {
       --pill-shadow: var(--composer-pill-shadow, 0 1px 3px #00000011);
     }
   }
-}
-
-:root[data-surface-style="flat"] [data-chat-composer-compact-send] [data-variant="pill"] {
-  --button-pill-fill: var(--composer-pill-fill);
-  --button-pill-rim: var(--composer-pill-rim);
-  --button-pill-shadow: var(--composer-pill-shadow);
 }
 
 /* Flat sliders use solid tracks and thumbs; only keyboard focus adds a ring. */
@@ -6889,20 +6859,18 @@ body {
 }
 
 /* redesign: shell */
-/* Sidebar row status pills and PR numbers (pen wl8Hs). */
+/* Sidebar row status pills. */
 @theme inline {
   --color-badge-quiet: var(--badge-quiet);
 }
 
 :root {
   --badge-quiet: #00000006;
-  --sidebar-settled-pr: #9e9e9e;
 }
 
 :root.dark,
 :root.black-chrome [data-chrome-scope] {
   --badge-quiet: #ffffff0a;
-  --sidebar-settled-pr: #ffffff40;
 }
 
 /* redesign: timeline */

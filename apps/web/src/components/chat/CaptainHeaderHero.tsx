@@ -201,7 +201,6 @@ export function CaptainHeaderTitleMenu({
             kind={current.kind}
             size="row"
             state={avatarState}
-            activity={status.activity}
             celebrate={status.celebrating}
           />
           <input
@@ -239,7 +238,6 @@ export function CaptainHeaderTitleMenu({
               kind={current.kind}
               size="row"
               state={avatarState}
-              activity={status.activity}
               celebrate={status.celebrating}
             />
             <span className="min-w-0 truncate" dir={textDirection(current.name)}>
@@ -387,11 +385,11 @@ function CaptainHeaderLiveStatus({ status }: { status: ReturnType<typeof useDuet
     <>
       {status.liveVisible ? (
         <>
-          {status.liveOutgoing ? (
+          {status.liveOutgoingLabel !== null ? (
             <CaptainHeroLivePill
-              key={`outgoing-${status.liveOutgoing.label}`}
+              key={`outgoing-${status.liveOutgoingLabel}`}
               layer="outgoing"
-              label={status.liveOutgoing.label}
+              label={status.liveOutgoingLabel}
               state={status.state}
             />
           ) : null}
@@ -429,7 +427,6 @@ export function CaptainHeaderHero({
           kind={captain.kind}
           size="hero"
           state={avatarState}
-          activity={status.activity}
           celebrate={status.celebrating}
         />
         <CaptainHeaderLiveStatus status={status} />

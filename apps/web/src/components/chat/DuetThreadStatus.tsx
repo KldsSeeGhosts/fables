@@ -9,7 +9,7 @@ import { useQuietThreadProjection, useQuietThreadShell } from "~/state/entities"
 import {
   advanceDuetLiveStatus,
   initialDuetLiveStatusMachine,
-  resolveDuetActivityStatus,
+  resolveDuetActivityLabel,
   duetTurnFailed,
   resolveDuetOrbState,
   type DuetLiveStatusInput,
@@ -20,8 +20,7 @@ import {
 const hiddenLiveOutput: DuetLiveStatusOutput = {
   visible: false,
   label: "",
-  activity: "idle",
-  outgoing: null,
+  outgoingLabel: null,
   celebrating: false,
 };
 
@@ -76,19 +75,19 @@ function useDuetLiveStatus(
   visible: boolean,
   retainOnHide: boolean,
   label: string,
-  activity: DuetLiveStatusInput["activity"],
+  waiting: boolean,
 ): DuetLiveStatusOutput {
   const [store] = useState<DuetLiveStatusStore>(() => createDuetLiveStatusStore());
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the timer-backed label machine in step with the thread's status input while mounted
   useEffect(() => {
-    store.update({ visible, retainOnHide, label, activity });
-  }, [store, visible, retainOnHide, label, activity]);
+    store.update({ visible, retainOnHide, label, waiting });
+  }, [store, visible, retainOnHide, label, waiting]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases the label machine's timer when the header status unmounts
   useEffect(() => () => store.dispose(), [store]);
   return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
 }
 
-/** What a Duet thread is doing now: orb state, stabilized live label and creature activity. */
+/** A Duet thread's orb state and stabilized live label. */
 export function useDuetThreadStatus(threadRef: ScopedThreadRef) {
   const messages = useMessages();
   const shell = useQuietThreadShell(threadRef);
@@ -122,7 +121,7 @@ export function useDuetThreadStatus(threadRef: ScopedThreadRef) {
       isOrchestrationV2WorkActive(entry.item.status),
     )?.item ?? null;
   const runtimePhase = shell?.runtime?.status ?? null;
-  const desired = resolveDuetActivityStatus(
+  const label = resolveDuetActivityLabel(
     {
       state,
       runtimePhase,
@@ -135,17 +134,15 @@ export function useDuetThreadStatus(threadRef: ScopedThreadRef) {
   const live = useDuetLiveStatus(
     state === "working" || state === "waiting",
     state === "idle",
-    desired.label,
-    desired.activity,
+    label,
+    state === "waiting",
   );
 
   return {
     state,
-    // The creature follows the held label so its motion never outpaces the words beside it.
-    activity: live.visible ? live.activity : desired.activity,
     liveLabel: live.label,
     liveVisible: live.visible,
-    liveOutgoing: live.outgoing,
+    liveOutgoingLabel: live.outgoingLabel,
     celebrating: live.celebrating,
   };
 }

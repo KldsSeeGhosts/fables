@@ -9,20 +9,6 @@ import { m, type MessageResolver } from "../../i18n/messages";
 
 export type DuetOrbState = "idle" | "working" | "waiting" | "failed" | "offline";
 
-/** What a Duet is doing right now, finer than its orb state; the creature and live pill follow it. */
-export type DuetActivity =
-  | "idle"
-  | "thinking"
-  | "reading"
-  | "editing"
-  | "command"
-  | "searching"
-  | "browsing"
-  | "writing"
-  | "delegating"
-  | "waiting"
-  | "offline";
-
 /** A Duet's latest turn ended in error; the next turn clears it. */
 export function duetTurnFailed(latestRun: { readonly status: string } | null | undefined): boolean {
   return latestRun?.status === "failed";
@@ -48,38 +34,27 @@ export function resolveDuetOrbState(input: {
   return input.failed === true ? "failed" : "idle";
 }
 
-export interface DuetStatusTurnItem {
+interface DuetStatusTurnItem {
   readonly type: string;
   readonly title?: string | null;
   readonly input?: unknown;
   readonly toolName?: string | null;
   readonly toolSurface?: string | undefined;
   readonly requestKind?: string | null | undefined;
-  readonly changes?: readonly unknown[] | undefined;
 }
 
-export interface DuetActivityStatus {
-  readonly activity: DuetActivity;
-  readonly label: string;
-}
-
-function activityStatus(activity: DuetActivity, label: string): DuetActivityStatus {
-  return { activity, label };
-}
-
-function readStatus(item: DuetStatusTurnItem, resolve: MessageResolver): DuetActivityStatus {
+function readStatus(item: DuetStatusTurnItem, resolve: MessageResolver): string {
   const paths = collectToolFilePaths({ rawInput: item.input, input: item.input });
-  return paths.length > 1
-    ? activityStatus("reading", resolve(msg("Reading files")))
-    : activityStatus("reading", resolve(msg("Reading a file")));
+  return paths.length > 1 ? resolve(msg("Reading files")) : resolve(msg("Reading a file"));
 }
 
-function dynamicToolStatus(item: DuetStatusTurnItem, resolve: MessageResolver): DuetActivityStatus {
-  if (item.toolSurface === "browser" || item.toolSurface === "computer") {
-    return activityStatus("browsing", resolve(msg("Browsing")));
-  }
-  if (dynamicToolSurface(item.toolName, item.input) === "computer") {
-    return activityStatus("browsing", resolve(msg("Browsing")));
+function dynamicToolStatus(item: DuetStatusTurnItem, resolve: MessageResolver): string {
+  if (
+    item.toolSurface === "browser" ||
+    item.toolSurface === "computer" ||
+    dynamicToolSurface(item.toolName, item.input) === "computer"
+  ) {
+    return resolve(msg("Browsing"));
   }
   const action = classifyToolActivity({
     itemType: item.type,
@@ -93,47 +68,42 @@ function dynamicToolStatus(item: DuetStatusTurnItem, resolve: MessageResolver): 
   });
   switch (action) {
     case "command":
-      return activityStatus("command", resolve(msg("Running a command")));
+      return resolve(msg("Running a command"));
     case "read":
       return readStatus(item, resolve);
     case "file_change":
-      return activityStatus("editing", resolve(msg("Editing files")));
+      return resolve(msg("Editing files"));
     case "search":
-      return activityStatus("searching", resolve(msg("Searching the codebase")));
+      return resolve(msg("Searching the codebase"));
     case "other":
-      return activityStatus("thinking", resolve(msg("Thinking")));
+      return resolve(msg("Thinking"));
   }
 }
 
-function turnItemStatus(item: DuetStatusTurnItem, resolve: MessageResolver): DuetActivityStatus {
+function turnItemStatus(item: DuetStatusTurnItem, resolve: MessageResolver): string {
   switch (item.type) {
     case "assistant_message":
-      return activityStatus("writing", resolve(msg("Writing a response")));
+      return resolve(msg("Writing a response"));
     case "file_change":
-      return activityStatus("editing", resolve(msg("Editing files")));
+      return resolve(msg("Editing files"));
     case "command_execution":
-      return activityStatus("command", resolve(msg("Running a command")));
+      return resolve(msg("Running a command"));
     case "file_search":
-      return activityStatus("searching", resolve(msg("Searching the codebase")));
+      return resolve(msg("Searching the codebase"));
     case "web_search":
-      return activityStatus("searching", resolve(msg("Searching the web")));
+      return resolve(msg("Searching the web"));
     case "subagent":
-      return activityStatus("delegating", resolve(msg("Delegating a task")));
+      return resolve(msg("Delegating a task"));
     case "compaction":
-      return activityStatus("thinking", resolve(msg("Compacting context")));
+      return resolve(msg("Compacting context"));
     case "dynamic_tool":
       return dynamicToolStatus(item, resolve);
-    case "reasoning":
-    case "proposed_plan":
-    case "todo_list":
-      return activityStatus("thinking", resolve(msg("Thinking")));
     default:
-      return activityStatus("thinking", resolve(msg("Thinking")));
+      return resolve(msg("Thinking"));
   }
 }
 
-/** The plain-language activity shown by the hero pill and mirrored in the creature's motion. */
-export function resolveDuetActivityStatus(
+export function resolveDuetActivityLabel(
   input: {
     readonly state: DuetOrbState;
     readonly runtimePhase: string | null;
@@ -142,41 +112,38 @@ export function resolveDuetActivityStatus(
     readonly backgroundTasks: ReadonlyArray<{ readonly kind: string }>;
   },
   resolve: MessageResolver = m,
-): DuetActivityStatus {
-  if (input.state === "offline") return activityStatus("offline", resolve(msg("Offline")));
-  if (input.state === "waiting") return activityStatus("waiting", resolve(msg("Waiting for you")));
+): string {
+  if (input.state === "offline") return resolve(msg("Offline"));
+  if (input.state === "waiting") return resolve(msg("Waiting for you"));
   if (input.state === "idle" || input.state === "failed") {
-    return activityStatus("idle", resolve(msg("Idle")));
+    return resolve(msg("Idle"));
   }
 
   if (input.activeChildren === 1) {
-    return activityStatus("delegating", resolve(msg("Delegating a task")));
+    return resolve(msg("Delegating a task"));
   }
   if (input.activeChildren > 1) {
-    return activityStatus(
-      "delegating",
-      resolve(
-        msg("{count, plural, one {Working on {count} task} other {Working on {count} tasks}}", {
-          count: input.activeChildren,
-        }),
-      ),
+    return resolve(
+      msg("{count, plural, one {Working on {count} task} other {Working on {count} tasks}}", {
+        count: input.activeChildren,
+      }),
     );
   }
   if (input.activeTurnItem !== null) return turnItemStatus(input.activeTurnItem, resolve);
 
   const backgroundTask = input.backgroundTasks[0];
   if (backgroundTask?.kind === "subagent") {
-    return activityStatus("delegating", resolve(msg("Delegating a task")));
+    return resolve(msg("Delegating a task"));
   }
   if (backgroundTask?.kind === "command" || backgroundTask?.kind === "monitor") {
-    return activityStatus("command", resolve(msg("Running a command")));
+    return resolve(msg("Running a command"));
   }
 
-  if (input.runtimePhase === "queued") return activityStatus("thinking", resolve(msg("Queued")));
+  if (input.runtimePhase === "queued") return resolve(msg("Queued"));
   if (input.runtimePhase === "starting" || input.runtimePhase === "preparing") {
-    return activityStatus("thinking", resolve(msg("Starting")));
+    return resolve(msg("Starting"));
   }
-  return activityStatus("thinking", resolve(msg("Thinking")));
+  return resolve(msg("Thinking"));
 }
 
 export const DUET_LIVE_LABEL_HOLD_MS = 1_000;
@@ -189,18 +156,17 @@ export interface DuetLiveStatusInput {
   /** Idle uses a hold so the pill does not flash out and back between runs. */
   readonly retainOnHide: boolean;
   readonly label: string;
-  readonly activity: DuetActivity;
+  readonly waiting: boolean;
 }
 
 interface LiveSnapshot {
   readonly label: string;
-  readonly activity: DuetActivity;
+  readonly waiting: boolean;
   readonly shownAt: number;
 }
 
 interface OutgoingSnapshot {
   readonly label: string;
-  readonly activity: DuetActivity;
   readonly until: number;
 }
 
@@ -221,20 +187,16 @@ export const initialDuetLiveStatusMachine: DuetLiveStatusMachine = {
 export interface DuetLiveStatusOutput {
   readonly visible: boolean;
   readonly label: string;
-  readonly activity: DuetActivity;
-  readonly outgoing: { readonly label: string; readonly activity: DuetActivity } | null;
+  readonly outgoingLabel: string | null;
   readonly celebrating: boolean;
 }
 
-export interface DuetLiveStatusStep {
+interface DuetLiveStatusStep {
   readonly machine: DuetLiveStatusMachine;
   readonly output: DuetLiveStatusOutput;
   /** The next timestamp at which the machine must be advanced, or null when settled. */
   readonly wakeAt: number | null;
 }
-
-const sameDisplayedSnapshot = (left: LiveSnapshot, label: string, activity: DuetActivity) =>
-  left.label === label && left.activity === activity;
 
 /**
  * Advances the pill's hold/cross-fade state. Labels younger than one second stay on screen, hiding
@@ -256,18 +218,14 @@ export function advanceDuetLiveStatus(
     hideRequestedAt = null;
     celebrateUntil = null;
     if (current === null) {
-      current = { label: desired.label, activity: desired.activity, shownAt: now };
-    } else if (!sameDisplayedSnapshot(current, desired.label, desired.activity)) {
-      if (current.label === desired.label) {
-        current = { ...current, activity: desired.activity };
-      } else if (now - current.shownAt >= DUET_LIVE_LABEL_HOLD_MS) {
-        outgoing = {
-          label: current.label,
-          activity: current.activity,
-          until: now + DUET_LIVE_FADE_MS,
-        };
-        current = { label: desired.label, activity: desired.activity, shownAt: now };
+      current = { label: desired.label, waiting: desired.waiting, shownAt: now };
+    } else if (current.label === desired.label) {
+      if (current.waiting !== desired.waiting) {
+        current = { ...current, waiting: desired.waiting };
       }
+    } else if (now - current.shownAt >= DUET_LIVE_LABEL_HOLD_MS) {
+      outgoing = { label: current.label, until: now + DUET_LIVE_FADE_MS };
+      current = { label: desired.label, waiting: desired.waiting, shownAt: now };
     }
   } else if (current !== null) {
     if (!desired.retainOnHide) {
@@ -277,7 +235,7 @@ export function advanceDuetLiveStatus(
     } else {
       const enteringHideHold = hideRequestedAt === null;
       hideRequestedAt ??= now;
-      if (enteringHideHold && current.activity !== "waiting") {
+      if (enteringHideHold && !current.waiting) {
         celebrateUntil ??= now + DUET_LIVE_CELEBRATE_MS;
       }
       if (now - hideRequestedAt >= DUET_LIVE_HIDE_DELAY_MS) {
@@ -306,11 +264,7 @@ export function advanceDuetLiveStatus(
     output: {
       visible,
       label: current?.label ?? desired.label,
-      activity: current?.activity ?? desired.activity,
-      outgoing:
-        visible && outgoing !== null
-          ? { label: outgoing.label, activity: outgoing.activity }
-          : null,
+      outgoingLabel: visible ? (outgoing?.label ?? null) : null,
       celebrating: celebrateUntil !== null,
     },
     wakeAt,
