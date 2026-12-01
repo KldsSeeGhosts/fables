@@ -1124,6 +1124,7 @@ it.effect(
         const service = yield* OrchestratorMcp.OrchestratorMcpService;
         const projections = yield* ProjectionStore.ProjectionStoreV2;
         const sink = yield* EventSink.EventSinkV2;
+        const sql = yield* SqlClient.SqlClient;
         const source = yield* captains.create(
           {
             ...newCaptain("chorus"),
@@ -1133,6 +1134,16 @@ it.effect(
           },
           true,
         );
+        const listLocalRoutes = sql<{
+          readonly messageId: MessageId;
+          readonly runId: RunId;
+          readonly threadId: ThreadId;
+          readonly result: string | null;
+        }>`
+          SELECT message_id AS messageId, run_id AS runId, thread_id AS threadId, result
+          FROM chorus_routes WHERE source_captain_id = ${source.id}
+          ORDER BY sent_at, message_id
+        `;
         const duet = yield* captains.create(newCaptain("routed-duet"));
         const destination = yield* captains.resetConversation({
           captainId: duet.id,
@@ -1241,11 +1252,11 @@ it.effect(
           yield* errorCode(service.sendToDuet(scope, { ...request, duetId: archived.id })),
           "invalid_request",
         );
-        assert.deepEqual(yield* store.listChorusRoutes(source.id), []);
+        assert.deepEqual(yield* listLocalRoutes, []);
 
         const sent = yield* service.sendToDuet(scope, request);
         assert.equal(sent.threadId, destination.primaryThreadId);
-        const [route] = yield* store.listChorusRoutes(source.id);
+        const [route] = yield* listLocalRoutes;
         assert.include(route, {
           runId: sent.runId,
           messageId: sent.messageId,
@@ -1323,7 +1334,7 @@ it.effect(
         assert.include(nextTurn.text, "Routed since your last turn");
         assert.include(nextTurn.text, "The checkout test now passes.");
         assert.notInclude(nextTurn.text, "Implementation details.");
-        assert.equal((yield* store.listChorusRoutes(source.id))[0]?.result, null);
+        assert.equal((yield* listLocalRoutes)[0]?.result, null);
         assert.include(
           (yield* readContext(senderThread, delivery, userTurn)).text,
           "The checkout test now passes.",
@@ -1331,7 +1342,7 @@ it.effect(
         yield* nextTurn.delivered;
 
         assert.equal((yield* service.sendToDuet(scope, request)).runId, sent.runId);
-        assert.deepEqual(yield* store.listChorusRoutes(source.id), []);
+        assert.deepEqual(yield* listLocalRoutes, []);
         assert.notInclude(
           (yield* readContext(senderThread, delivery, userTurn)).text,
           "Routed since your last turn",
@@ -1374,7 +1385,7 @@ it.effect(
           { captainId: destination.id, expectedThreadId: sent.threadId },
           { run: failedRun, failedMessage },
         );
-        const [moved] = yield* store.listChorusRoutes(source.id);
+        const [moved] = yield* listLocalRoutes;
         assert.isDefined(moved);
         assert.equal(moved.threadId, rolled.primaryThreadId);
         assert.equal(moved.messageId, `captain-rollover:${queued.runId}`);
@@ -1390,7 +1401,7 @@ it.effect(
         assert.equal(replayed.messageId, queued.messageId);
         assert.equal(replayed.runId, queued.runId);
         assert.equal(replayed.threadId, queued.threadId);
-        assert.deepEqual(yield* store.listChorusRoutes(source.id), [moved]);
+        assert.deepEqual(yield* listLocalRoutes, [moved]);
         const linkedSender = {
           environmentId: EnvironmentId.make("chorus-host"),
           threadId: ThreadId.make("captain:fleet:3"),
@@ -1514,7 +1525,23 @@ it.effect(
             duetName: "Remote Duet",
           }),
         );
-        yield* Effect.forEach(routes, (route) => store.recordRemoteChorusRoute(source.id, route));
+        // Seed rows from before remote sends switched to durable delivery intents.
+        const sentAt = DateTime.formatIso(yield* DateTime.now);
+        yield* Effect.forEach(
+          routes,
+          (route) =>
+            sql`INSERT INTO chorus_remote_routes ${sql.insert({
+              environment_id: route.environmentId,
+              message_id: route.messageId,
+              source_captain_id: source.id,
+              thread_id: route.threadId,
+              duet_name: route.duetName,
+              run_id: route.runId,
+              status: route.status,
+              last_seen_status: route.status,
+              sent_at: sentAt,
+            })}`,
+        );
         yield* Effect.forEach(routes, (route) => store.updateRemoteChorusRoute(route, null));
         const offline = (yield* store.listChorusRouteUpdates(source.id, 6)).filter(
           (route) => route.remote === 1,
@@ -1540,7 +1567,6 @@ it.effect(
         assert.include(remoteUpdate.text, 'environmentId: "same-id-a"');
         assert.include(remoteUpdate.text, 'environmentId: "same-id-b"');
         yield* remoteUpdate.delivered;
-        yield* store.recordRemoteChorusRoute(source.id, reachable);
         assert.notInclude(
           (yield* readContext(senderThread, delivery, userTurn)).text,
           "Remote checkout test passes.",
