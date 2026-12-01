@@ -8,6 +8,7 @@ import {
   AuthOrchestrationReadScope,
   CaptainId,
   EnvironmentId,
+  ThreadId,
   type CaptainDocumentName,
 } from "@t3tools/contracts";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
@@ -161,11 +162,18 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
                 <DuetProfileRoundButton
                   icon="chevron.left"
                   label={gt("Back")}
-                  onPress={() =>
-                    profileNavigation.canGoBack()
-                      ? profileNavigation.goBack()
-                      : profileNavigation.dispatch(StackActions.replace("Profile"))
-                  }
+                  onPress={() => {
+                    // canGoBack() also counts the parent stack, which would close the sheet.
+                    if (profileNavigation.getState().index > 0) profileNavigation.goBack();
+                    else if (route.params.lineage && route.params.conversationThreadId) {
+                      navigation.dispatch(
+                        StackActions.replace("ThreadAgents", {
+                          environmentId,
+                          threadId: ThreadId.make(route.params.conversationThreadId),
+                        }),
+                      );
+                    } else profileNavigation.dispatch(StackActions.replace("Profile"));
+                  }}
                 />
                 <Text
                   accessibilityRole="header"
