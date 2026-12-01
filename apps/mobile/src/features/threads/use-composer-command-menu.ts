@@ -1,6 +1,7 @@
 import { threadPullRequestKeyOf } from "@t3tools/client-runtime/thread-pull-requests";
 import * as Dialog from "../../components/ui/Dialog";
 import type {
+  CaptainPeerContact,
   EnvironmentId,
   ProjectId,
   ServerProvider,
@@ -76,6 +77,7 @@ import { serverEnvironment } from "../../state/server";
 const idleWorkspaceSnapshotRefreshAtom: Atom.Atom<unknown> = Atom.make<void>(undefined).pipe(
   Atom.withLabel("mobile:provider-workspace-snapshot-refresh:idle"),
 );
+const emptyCaptainContactsAtom = Atom.make<ReadonlyArray<CaptainPeerContact>>([]);
 
 function composerSelectionAtEnd(draftMessage: string): ComposerEditorSelection {
   return { start: draftMessage.length, end: draftMessage.length };
@@ -383,13 +385,11 @@ export function useComposerCommandMenu({
   });
 
   const captainContacts = useAtomValue(
-    serverEnvironment.captainPeerDirectoryAcross(
-      JSON.stringify(
-        offersCaptainPeerMessaging && trigger?.kind === "path" && environmentId !== null
-          ? [environmentId, ...linkedEnvironments.keys()]
-          : [],
-      ),
-    ),
+    offersCaptainPeerMessaging && trigger?.kind === "path" && environmentId !== null
+      ? serverEnvironment.captainPeerDirectoryAcross(
+          JSON.stringify([environmentId, ...linkedEnvironments.keys()]),
+        )
+      : emptyCaptainContactsAtom,
   );
   const items = ((): ComposerCommandItem[] => {
     if (!trigger) return [];
