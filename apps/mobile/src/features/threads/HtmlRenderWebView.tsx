@@ -284,38 +284,37 @@ export function ThreadHtmlRender(props: {
           </Pressable>
         ) : null}
       </View>
-      <View className="overflow-hidden rounded-xl border border-border/60 bg-card">
-        <View style={{ height }}>
-          {uri !== null && !failed ? (
-            <HtmlRenderWebView
-              key={`${uri}:${attempt}`}
-              uri={uri}
-              title={title}
-              nested
-              onContentHeight={setContentHeight}
-              onLoadError={handleLoadError}
-            />
-          ) : failed || asset._tag === "Failure" ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={gt("Reload {title}", { title })}
-              className="flex-1 items-center justify-center"
-              onPress={() => {
-                retried.current = false;
-                setFailed(false);
-                if (uri === null) void refresh().then((next) => next !== null && setUri(next));
-              }}
-            >
-              <Text className="text-sm text-foreground-muted">
-                <T>Page unavailable</T>
-              </Text>
-            </Pressable>
-          ) : (
-            <View className="flex-1 items-center justify-center">
-              <AppActivityIndicator />
-            </View>
-          )}
-        </View>
+      {/* Pages are themed for the thread background, so a card surface here hides their own boxes. */}
+      <View style={{ height }}>
+        {uri !== null && !failed ? (
+          <HtmlRenderWebView
+            key={`${uri}:${attempt}`}
+            uri={uri}
+            title={title}
+            nested
+            onContentHeight={setContentHeight}
+            onLoadError={handleLoadError}
+          />
+        ) : failed || asset._tag === "Failure" ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={gt("Reload {title}", { title })}
+            className="flex-1 items-center justify-center"
+            onPress={() => {
+              retried.current = false;
+              setFailed(false);
+              if (uri === null) void refresh().then((next) => next !== null && setUri(next));
+            }}
+          >
+            <Text className="text-sm text-foreground-muted">
+              <T>Page unavailable</T>
+            </Text>
+          </Pressable>
+        ) : (
+          <View className="flex-1 items-center justify-center">
+            <AppActivityIndicator />
+          </View>
+        )}
       </View>
     </View>
   );

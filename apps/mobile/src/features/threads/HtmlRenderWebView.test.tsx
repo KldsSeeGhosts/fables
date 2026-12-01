@@ -1,3 +1,4 @@
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -11,11 +12,11 @@ const harness = vi.hoisted(() => ({
   preview: null as unknown,
 }));
 
-type Children = { children?: ReactNode };
+type Children = { children?: ReactNode; className?: string };
 
 vi.mock("react-native", () => ({
   Platform: { OS: "ios" },
-  View: ({ children }: Children) => <div>{children}</div>,
+  View: ({ children, className }: Children) => <div className={className}>{children}</div>,
   Pressable: ({ children }: Children) => <div>{children}</div>,
 }));
 vi.mock("react-native-webview", () => ({
@@ -58,9 +59,13 @@ vi.mock("../../native/useOpenPullRequest", () => ({
   },
 }));
 vi.mock("@react-navigation/native", () => ({ useNavigation: () => ({}) }));
+vi.mock("gt-react-native", () => ({
+  T: ({ children }: Children) => children,
+  useGT: () => (text: string) => text,
+}));
 
 import { HTML_RENDER_CONTRAST_SCRIPT } from "../../lib/htmlRenderWebViewScripts";
-import { HtmlRenderWebView } from "./HtmlRenderWebView";
+import { HtmlRenderWebView, ThreadHtmlRender } from "./HtmlRenderWebView";
 
 it("opens a render's issue link the way the thread's own links open", async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -104,6 +109,26 @@ it("opens a tapped render image in the image viewer with the page's other images
 
   const gallery = images.map((image) => ({ kind: "image", uri: image.src, name: image.name }));
   expect(harness.preview).toEqual({ ...gallery[1], gallery });
+  await act(async () => root.unmount());
+});
+
+it("shows an inline render on the thread background, not on a card", async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  await act(async () =>
+    root.render(
+      <ThreadHtmlRender
+        environmentId={"env" as EnvironmentId}
+        threadId={"thread" as ThreadId}
+        render={{ attachmentId: "att-1", title: "Comparison", height: 320 }}
+        frameWidth={360}
+        iconColor="#888"
+      />,
+    ),
+  );
+
+  expect(container.querySelector("[class*='bg-card'], [class*='border']")).toBeNull();
   await act(async () => root.unmount());
 });
 
