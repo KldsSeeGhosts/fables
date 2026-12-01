@@ -14,6 +14,7 @@ import { relativeTime } from "../../lib/time";
 import { useEnvironments } from "../../state/environments";
 import { useLinkedEnvironments } from "../../state/peerLinks";
 import { useOpenLinkedThreadRead } from "../threads/useOpenLinkedThread";
+import { useOpenDuetSolo } from "../threads/useOpenDuetSolo";
 import { useOpenThreadFromSheet } from "./captainSheetSupport";
 import { useDuetTokens } from "./useDuetTokens";
 
@@ -38,35 +39,35 @@ export function CaptainScratchLineageSection(props: {
   );
   const openThread = useOpenThreadFromSheet(props.closeSheet);
   const openLinkedRead = useOpenLinkedThreadRead();
+  const openDuetSolo = useOpenDuetSolo();
   if (rows.length === 0) return null;
   const open = (row: CaptainScratchLineageRow) => {
     const { destination, state } = row.entry;
     const own = presentationById.get(destination.environmentId);
     const label = linked.get(destination.environmentId);
-    if (
+    const throughLink =
       label !== undefined &&
       resolveLinkedThreadOpen({
         environmentId: destination.environmentId,
         viaEnvironmentId: props.environmentId,
         own: own && { connected: own.connection.phase === "connected" },
         linked: true,
-      }) === "linked"
-    ) {
-      openLinkedRead(
-        { environmentId: destination.environmentId, threadId: destination.threadId },
-        { viaEnvironmentId: props.environmentId, label },
-        state.title,
-        {
-          replace: true,
-          source: {
-            environmentId: String(props.environmentId),
-            threadId: String(props.conversationThreadId),
-          },
+      }) === "linked";
+    const target = { environmentId: destination.environmentId, threadId: destination.threadId };
+    if (throughLink) {
+      const linked = { viaEnvironmentId: props.environmentId, label };
+      if (openDuetSolo({ ...target, linked }, state.title)) return;
+      openLinkedRead(target, linked, state.title, {
+        replace: true,
+        source: {
+          environmentId: String(props.environmentId),
+          threadId: String(props.conversationThreadId),
         },
-      );
+      });
       return;
     }
-    openThread(destination.environmentId, destination.threadId);
+    if (!openDuetSolo(target, state.title))
+      openThread(destination.environmentId, destination.threadId);
   };
   return (
     <View className={props.isDuet ? "-mx-2 pb-3" : "pb-3"}>

@@ -6,6 +6,7 @@ import type {
   Router,
   StackNavigationState,
 } from "@react-navigation/native";
+import { isCaptainThreadId, ThreadId } from "@t3tools/contracts";
 import { workspaceRoutesOf } from "../workspace-overlay-routes";
 
 type RootParams = ReactNavigation.RootParamList;
@@ -23,6 +24,37 @@ export type WorkspaceDetailSheet = {
 };
 
 const SELECT_WORKSPACE_DETAIL = "SELECT_WORKSPACE_DETAIL";
+const DRILL_INTO_DUET_THREAD = "DRILL_INTO_DUET_THREAD";
+
+type DuetThreadDestination =
+  | Extract<WorkspaceDetail, { name: "Thread" }>
+  | { readonly name: "LinkedThread"; readonly params: RootParams["LinkedThread"] };
+
+type DrillIntoDuetThreadAction = {
+  readonly type: typeof DRILL_INTO_DUET_THREAD;
+  readonly target: string;
+  readonly payload: { readonly originKey: string; readonly destination: DuetThreadDestination };
+};
+
+export function drillIntoDuetThread(
+  state: Pick<NavigationState, "routes" | "index" | "key">,
+  destination: DuetThreadDestination,
+): DrillIntoDuetThreadAction | undefined {
+  const origin = workspaceRoutesOf(state.routes.slice(0, state.index + 1)).workspace.at(-1);
+  const params = origin?.params as RootParams["Thread"] | undefined;
+  if (
+    origin?.name !== "Thread" ||
+    !params?.threadId ||
+    !isCaptainThreadId(ThreadId.make(params.threadId))
+  ) {
+    return undefined;
+  }
+  return {
+    type: DRILL_INTO_DUET_THREAD,
+    target: state.key,
+    payload: { originKey: origin.key, destination },
+  };
+}
 
 export interface SelectWorkspaceDetailAction {
   readonly type: typeof SELECT_WORKSPACE_DETAIL;
@@ -93,6 +125,21 @@ export function workspaceDetailRouter<Action extends NavigationAction>(
 ): Partial<Router<StackNavigationState<ParamListBase>, Action>> {
   return {
     getStateForAction(state, action, options) {
+      if (action.type === DRILL_INTO_DUET_THREAD) {
+        const { originKey, destination } = (action as unknown as DrillIntoDuetThreadAction).payload;
+        const { workspace } = workspaceRoutesOf(state.routes.slice(0, state.index + 1));
+        if (workspace.at(-1)?.key !== originKey) return state;
+        // Close the profile or agents sheets in the same update that pushes the Solo.
+        return original.getStateForAction(
+          {
+            ...state,
+            routes: state.routes.slice(0, workspace.length),
+            index: workspace.length - 1,
+          },
+          { type: "PUSH", payload: destination } as unknown as Action,
+          options,
+        );
+      }
       if (action.type !== SELECT_WORKSPACE_DETAIL) {
         return original.getStateForAction(state, action, options);
       }

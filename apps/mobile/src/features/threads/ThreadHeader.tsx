@@ -268,7 +268,7 @@ function DuetConversationHeader(props: {
           />
           <Toolbar placement="bottom">
             <Toolbar.Spacer flexible />
-            {hasRightRail && status.count === 0 && status.attention === 0 ? null : (
+            {hasRightRail ? null : (
               <Toolbar.Button
                 accessibilityLabel={solosAccessibilityLabel}
                 axisBehavior="verticalPreferred"
@@ -277,24 +277,13 @@ function DuetConversationHeader(props: {
                 onPress={openProfile}
               />
             )}
-            {/* The Duo's vertical bar stacks bottom items upward, so this one sits on top. */}
-            {hasRightRail ? (
-              <Toolbar.Button
-                accessibilityLabel={profileLabel}
-                axisBehavior="verticalPreferred"
-                icon="ellipsis"
-                onPress={openProfile}
-              />
-            ) : null}
-            {hasRightRail ? null : (
-              <Toolbar.Button
-                accessibilityLabel={profileLabel}
-                axisBehavior="verticalPreferred"
-                icon="ellipsis"
-                separateBackground
-                onPress={openProfile}
-              />
-            )}
+            <Toolbar.Button
+              accessibilityLabel={profileLabel}
+              axisBehavior="verticalPreferred"
+              icon="ellipsis"
+              separateBackground={!hasRightRail}
+              onPress={openProfile}
+            />
           </Toolbar>
         </>
       ) : null}

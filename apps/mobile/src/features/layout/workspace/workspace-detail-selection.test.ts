@@ -1,6 +1,7 @@
 import * as NodeModule from "node:module";
 import { describe, expect, it } from "vite-plus/test";
 import {
+  drillIntoDuetThread,
   selectWorkspaceDetail,
   setNativelyPoppingWorkspaceRoute,
   workspaceDetailLinkAction,
@@ -32,6 +33,10 @@ const options = {
     "Settings",
     "SettingsAppearance",
     "GitOverview",
+    "CaptainBrief",
+    "CaptainTasks",
+    "ThreadAgents",
+    "LinkedThread",
   ],
   routeParamList: {},
   routeGetIdList: {},
@@ -139,3 +144,36 @@ describe("workspaceDetailLinkAction", () => {
     ).toBeUndefined();
   });
 });
+
+it.each([
+  { overlays: [], destination: threadB },
+  { overlays: ["CaptainBrief"], destination: threadB },
+  { overlays: ["CaptainBrief", "CaptainTasks"], destination: threadB },
+  { overlays: ["ThreadAgents"], destination: threadB },
+  {
+    overlays: ["CaptainBrief"],
+    destination: {
+      name: "LinkedThread",
+      params: { environmentId: "linked", threadId: "b", viaEnvironmentId: "env", label: "Remote" },
+    },
+  },
+])(
+  "returns from $destination.name through $overlays to the original Duet",
+  ({ overlays, destination }) => {
+    const duet = select(home(), {
+      name: "Thread",
+      params: { environmentId: "env", threadId: "captain:ye:0" },
+    });
+    const origin = duet.routes[1]!;
+    const before = overlays.reduce((state, name) => push(state, name), duet);
+    const action = drillIntoDuetThread(
+      before,
+      destination as Parameters<typeof drillIntoDuetThread>[1],
+    );
+    expect(action?.target).toBe(before.key);
+    const solo = apply(before, action as unknown as RouterAction);
+
+    expect(solo.routes.map((route) => route.name)).toEqual(["Home", "Thread", destination.name]);
+    expect(apply(solo, StackActions.pop()).routes.at(-1)).toEqual(origin);
+  },
+);
