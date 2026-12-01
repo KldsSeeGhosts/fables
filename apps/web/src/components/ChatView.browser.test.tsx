@@ -1971,7 +1971,7 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
   root.dataset.chatWidth = "comfortable";
   root.dataset.htmlPreviewWidth = "chat";
   const duetLayout = await openConversation(duet.id, true);
-  duetLayout.assertWidth(45 * rem, 50 * rem);
+  duetLayout.assertWidth(50 * rem);
   await vi.waitFor(() => duetLayout.assertRenderWidth(duetLayout.availableWidth()));
   const scroller = duetLayout.frame.element().closest<HTMLElement>(".messages-timeline-scroll")!;
   const overlay = duetLayout.canvas.querySelector<HTMLElement>("[data-chat-composer-overlay]")!;
@@ -2004,13 +2004,13 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
     [regular, false],
   ] as const) {
     const conversation = await openConversation(thread.id, duetLayout);
-    conversation.assertWidth(45 * rem, 50 * rem);
+    conversation.assertWidth(50 * rem);
     if (thread.id === chorus.id) {
       await expect.element(screen.getByRole("button", { name: "Stop generation" })).toBeEnabled();
       expect(conversation.canvas.querySelector("[data-duet-task-status]")).toBeNull();
     }
     await vi.waitFor(() =>
-      conversation.assertRenderWidth(duetLayout ? conversation.availableWidth() : 45 * rem),
+      conversation.assertRenderWidth(duetLayout ? conversation.availableWidth() : 50 * rem),
     );
   }
   const regularLayout = await openConversation(regular.id, false);
@@ -2018,7 +2018,7 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
   await vi.waitFor(() => regularLayout.assertRenderWidth(72 * rem));
   root.dataset.htmlPreviewWidth = "full";
   await vi.waitFor(() => regularLayout.assertRenderWidth(regularLayout.availableWidth()));
-  regularLayout.assertWidth(45 * rem, 50 * rem);
+  regularLayout.assertWidth(50 * rem);
 
   for (const [thread, duetLayout] of [
     [duet, true],

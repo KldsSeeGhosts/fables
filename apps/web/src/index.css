@@ -181,11 +181,9 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --workspace-titlebar-control-size: 1.75rem;
   --workspace-titlebar-control-gap: 0.75rem;
   --workspace-titlebar-scroll-fade-height: 1.5rem;
-  --chat-content-max-width: 45rem;
+  --chat-content-max-width: 50rem;
   --chat-lane-padding: 3rem;
-  /* The composer reaches past a Comfortable text column on both sides, on the
-     same axis, and matches a Wide or Full column. */
-  --chat-composer-max-width: max(var(--chat-content-max-width), 50rem);
+  --chat-composer-max-width: var(--chat-content-max-width);
   --html-preview-max-width: var(--chat-content-max-width);
   /* How far a timeline control's hover fill may reach past the text column:
      a 24px icon button whose 12px glyph sits on the column edge. */
