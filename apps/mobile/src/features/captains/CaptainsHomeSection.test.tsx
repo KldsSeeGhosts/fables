@@ -353,7 +353,7 @@ it("animates eligible Home Duets and cancels motion when the row or app stops be
     expect(withTiming).toHaveBeenCalledTimes(1);
     await act(() => roster.viewport.update(124, 180));
     expect(cancelAnimation).toHaveBeenCalled();
-    expect(activeNativeLoops.size).toBeGreaterThan(0);
+    expect(activeNativeLoops.size).toBe(2);
     expect(withTiming).toHaveBeenCalledTimes(1);
     await act(() => roster.viewport.update(184, 120));
     expect(activeNativeLoops.size).toBe(0);

@@ -15,6 +15,7 @@ import {
   pointOnEllipse,
   rollingWave,
   star4,
+  type CreatureEllipse,
   type CreatureTier,
   type CreatureWave,
   type Point,
@@ -27,7 +28,7 @@ import {
 } from "@t3tools/client-runtime/state/captain-palette";
 import type { Captain } from "@t3tools/contracts";
 import { useIsFocused } from "@react-navigation/native";
-import { use, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { use, useEffect, useId, useRef, type ReactNode } from "react";
 import { Animated, Easing, useAnimatedValue, View } from "react-native";
 import Reanimated, {
   cancelAnimation,
@@ -991,10 +992,21 @@ function layer(size: number) {
   return { position: "absolute", top: 0, left: 0, width: size, height: size } as const;
 }
 
-function nativeLoop(value: Animated.Value, duration: number, easing: (t: number) => number) {
-  return Animated.loop(
-    Animated.timing(value, { toValue: 1, duration, easing, useNativeDriver: true }),
-  );
+function useWorkingLoop(duration: number, enabled = true, easing = Easing.linear) {
+  const value = useAnimatedValue(0, { useNativeDriver: true });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- owns the native animation while its layer is mounted and visible
+  useEffect(() => {
+    if (!enabled) return;
+    const loop = Animated.loop(
+      Animated.timing(value, { toValue: 1, duration, easing, useNativeDriver: true }),
+    );
+    loop.start();
+    return () => {
+      loop.stop();
+      value.setValue(0);
+    };
+  }, [duration, easing, enabled, value]);
+  return value;
 }
 
 /** A wave strip rolling by one period inside its window; the window itself stays put. */
@@ -1056,21 +1068,44 @@ function RollingStrip(props: {
   );
 }
 
+function orbitTransform(progress: Animated.Value, orbit: CreatureEllipse, unit: number) {
+  const stops = orbitStops(orbit);
+  const inputRange = stops.map((stop) => stop.t);
+  return [
+    {
+      translateX: progress.interpolate({
+        inputRange,
+        outputRange: stops.map((stop) => stop.dx * unit),
+      }),
+    },
+    {
+      translateY: progress.interpolate({
+        inputRange,
+        outputRange: stops.map((stop) => stop.dy * unit),
+      }),
+    },
+    {
+      scale: progress.interpolate({
+        inputRange,
+        outputRange: stops.map((stop) => stop.scale),
+      }),
+    },
+  ];
+}
+
 /** One copy of the orbiting pet: in front for the near half of the lap, behind for the far half. */
 function OrbitingPet(props: {
   readonly half: "front" | "back";
   readonly stage: number;
   readonly progress: Animated.Value;
+  readonly transform: ReturnType<typeof orbitTransform>;
   readonly path: string;
   readonly fill: string;
   readonly cutout: string;
   readonly outline: number;
   readonly petSize: number;
-  readonly orbit: (typeof captainCreatures)[DuetEmblem]["pet"]["orbit"];
+  readonly orbit: CreatureEllipse;
 }) {
-  const unit = props.stage / 100;
-  const stops = orbitStops(props.orbit);
-  const inputRange = stops.map((stop) => stop.t);
   const front = props.half === "front";
   return (
     <Animated.View
@@ -1083,26 +1118,7 @@ function OrbitingPet(props: {
             inputRange: [0, 0.5, 0.5001, 1],
             outputRange: front ? [1, 1, 0, 0] : [0, 0, 1, 1],
           }),
-          transform: [
-            {
-              translateX: props.progress.interpolate({
-                inputRange,
-                outputRange: stops.map((stop) => stop.dx * unit),
-              }),
-            },
-            {
-              translateY: props.progress.interpolate({
-                inputRange,
-                outputRange: stops.map((stop) => stop.dy * unit),
-              }),
-            },
-            {
-              scale: props.progress.interpolate({
-                inputRange,
-                outputRange: stops.map((stop) => stop.scale),
-              }),
-            },
-          ],
+          transform: props.transform,
         },
       ]}
     >
@@ -1118,24 +1134,6 @@ function OrbitingPet(props: {
       </Svg>
     </Animated.View>
   );
-}
-
-type Loop = readonly [Animated.Value, number, ((t: number) => number)?];
-
-function useWorkingLoops(list: ReadonlyArray<Loop>) {
-  // A moving creature's loops are fixed for its lifetime; its values are stable refs.
-  const [loops] = useState(list);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the native-driver loops while working and stops them on cleanup
-  useEffect(() => {
-    const running = loops.map(([value, duration, easing]) =>
-      nativeLoop(value, duration, easing ?? Easing.linear),
-    );
-    for (const loop of running) loop.start();
-    return () => {
-      for (const loop of running) loop.stop();
-      for (const [value] of loops) value.setValue(0);
-    };
-  }, [loops]);
 }
 
 /**
@@ -1154,23 +1152,18 @@ function MovingDuet(props: {
   const stage = props.size * metrics.zoom;
   const unit = stage / 100;
   const sea = "sea" in design ? design.sea : null;
-  const wave = useAnimatedValue(0, { useNativeDriver: true });
-  const seaRoll = useAnimatedValue(0, { useNativeDriver: true });
-  const orbit = useAnimatedValue(0, { useNativeDriver: true });
-  const rays = useAnimatedValue(0, { useNativeDriver: true });
-  const cursor = useAnimatedValue(0, { useNativeDriver: true });
-  useWorkingLoops([
-    [wave, CREATURE_MOTION_MS.wave],
-    [seaRoll, CREATURE_MOTION_MS.sea],
-    [orbit, CREATURE_MOTION_MS.orbit],
-    [rays, CREATURE_MOTION_MS.rays, swayEasing],
-    [cursor, CREATURE_MOTION_MS.cursor],
-  ]);
+  const wave = useWorkingLoop(CREATURE_MOTION_MS.wave, design.waves.length > 0);
+  const seaRoll = useWorkingLoop(CREATURE_MOTION_MS.sea, sea !== null);
+  const orbit = useWorkingLoop(CREATURE_MOTION_MS.orbit);
+  const rays = useWorkingLoop(CREATURE_MOTION_MS.rays, art.rays !== null, swayEasing);
+  const cursor = useWorkingLoop(CREATURE_MOTION_MS.cursor, art.cursor !== null);
+  const petTransform = orbitTransform(orbit, design.pet.orbit, unit);
   const pet = (half: "front" | "back") => (
     <OrbitingPet
       half={half}
       stage={stage}
       progress={orbit}
+      transform={petTransform}
       path={design.pet.path}
       fill={art.petColor}
       cutout={colors.cutout}
@@ -1267,16 +1260,10 @@ function MovingChorus(props: { readonly ink: string; readonly size: number }) {
   });
   const { size } = props;
   const unit = size / 100;
-  const comet = useAnimatedValue(0, { useNativeDriver: true });
-  const wave = useAnimatedValue(0, { useNativeDriver: true });
-  const near = useAnimatedValue(0, { useNativeDriver: true });
-  const middle = useAnimatedValue(0, { useNativeDriver: true });
-  useWorkingLoops([
-    [comet, CREATURE_MOTION_MS.comet],
-    [wave, CREATURE_MOTION_MS.wave],
-    [near, CREATURE_MOTION_MS.billowNear, swayEasing],
-    [middle, CREATURE_MOTION_MS.billowMiddle, swayEasing],
-  ]);
+  const comet = useWorkingLoop(CREATURE_MOTION_MS.comet);
+  const wave = useWorkingLoop(CREATURE_MOTION_MS.wave);
+  const near = useWorkingLoop(CREATURE_MOTION_MS.billowNear, true, swayEasing);
+  const middle = useWorkingLoop(CREATURE_MOTION_MS.billowMiddle, true, swayEasing);
   const cloud = (name: (typeof CHORUS_BANKS)[number], motion?: [Animated.Value, number]) => {
     const svg = (
       <Svg width={size} height={size} viewBox="0 0 100 100">
