@@ -15,7 +15,7 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import { AsyncResult } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { useContext, useEffect } from "react";
 
 import { useEnvironmentServerConfig } from "../../state/entities";
@@ -41,6 +41,7 @@ import { cachedCaptainsAtom, cachedCaptainsOf, persistCaptains } from "./captain
 export type { CaptainEnvironment } from "./captainEnvironments";
 
 const NO_SHELLS: ReadonlyArray<EnvironmentThreadShell> = [];
+const noCaptainDirectoryShellsAtom = Atom.make(NO_SHELLS);
 const captainDirectoryShellsAtom = createCaptainDirectoryShellsAtom(
   environmentThreadShells.threadShellsAtom,
 );
@@ -84,11 +85,12 @@ export function useCaptainEnvironments(
  * Assignment summaries from every readable server that tracks them, joined by receipt.
  * Null when none does, so the sheets keep their shell-based rows on older servers.
  */
-export function useCaptainAssignments(): CaptainAssignmentIndex | null {
+export function useCaptainAssignments(enabled = true): CaptainAssignmentIndex | null {
   const { environments } = useEnvironments();
   const readable = useEnvironmentsWithScope(environments, AuthOrchestrationReadScope);
   const supporting = environments.filter(
     (environment) =>
+      enabled &&
       environment.entry.enabled &&
       readable.has(environment.environmentId) &&
       environment.serverConfig?.environment.capabilities.captains === true,
@@ -172,6 +174,10 @@ export function useCaptainsDirectory(options?: {
     shells: environments.length === 0 ? NO_SHELLS : shells,
     showsEnvironment: environments.length > 1,
   };
+}
+
+export function useCaptainDirectoryShells(enabled: boolean) {
+  return useAtomValue(enabled ? captainDirectoryShellsAtom : noCaptainDirectoryShellsAtom);
 }
 
 export function useHiddenCaptainConversationKeys(hide: "all" | "archived"): string {

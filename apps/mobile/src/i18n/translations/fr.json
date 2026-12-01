@@ -5127,6 +5127,7 @@
   "2269639b96d04225": "Impossible de démarrer la tâche",
   "63163a401eaea6cc": "Votre prompt a été conservé dans le brouillon du projet.",
   "9073907c0a93baa1": "Faire défiler jusqu’à la fin",
+  "0dc1c2f85ba6b1ec": "{total, plural, one {{active} active Solo} other {{active} of {total} Solos active}}",
   "ede15a83eedec569": "Tour arrêté ; l’agent est encore en train de s’arrêter",
   "f360accf1ccac178": "Tour arrêté ; le processus de l’agent continue de tourner",
   "72e41eb83e88cefa": "{count, plural, =0 {Il est partagé avec d’autres fils en cours. Arrêtez-les pour le libérer.} one {Il est partagé avec {count} fil en cours. Arrêtez-le pour le libérer.} other {Il est partagé avec {count} fils en cours. Arrêtez-les pour le libérer.}}",

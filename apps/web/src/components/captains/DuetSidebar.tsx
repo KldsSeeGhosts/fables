@@ -84,6 +84,7 @@ import {
   type DuetProfileStatus,
 } from "./DuetProfileCards";
 import { useCaptains } from "./useCaptain";
+import { useDuetSolos } from "./useDuetSolos";
 
 const BADGES = {
   working: [EllipsisIcon, "bg-(--duet-working,var(--primary))"],
@@ -218,12 +219,7 @@ function DuetProfile({
     continuity: null,
     scheduledTasks: null,
   }).profile;
-  const activity = captainThreadActivity(
-    environmentId,
-    { primaryThreadId: current.primaryThreadId, earlierThreadIds: [] },
-    shells,
-  );
-  const workingCount = activity.children.length;
+  const workingCount = useDuetSolos(primaryRef, current)?.working ?? 0;
 
   const status: DuetProfileStatus = unavailable ? "offline" : (selection?.status ?? "unavailable");
   const statusLabel = {

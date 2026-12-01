@@ -87,7 +87,10 @@ import {
   presentPendingBackgroundWork,
   presentProviderGoal,
 } from "@t3tools/client-runtime/state/thread-execution";
-import { resolveSubagentPillSegment } from "@t3tools/client-runtime/state/thread-subagents";
+import {
+  duetOtherTurnSubagents,
+  resolveSubagentPillSegment,
+} from "@t3tools/client-runtime/state/thread-subagents";
 import {
   formatModelSelectionEffort,
   type ProviderSubagentStatus,
@@ -238,6 +241,7 @@ import { ComposerPopoverHost } from "./ComposerPopoverHost";
 import { ThreadFeed, type ThreadFeedHistoryControls } from "./ThreadFeed";
 import { WorkspaceMutationIdProvider } from "./WorkspaceMutationIdProvider";
 import { useThreadTurnSubagents } from "./ThreadAgentsSheet";
+import { useDuetSolos } from "../captains/useDuetSolos";
 import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
 import { useThreadQueuedCount } from "./ThreadQueueControl";
 import { ThreadGuestShareBar } from "./ThreadGuestShareBar";
@@ -609,12 +613,20 @@ function ThreadDetailBody(
   });
   const queuedCount = useThreadQueuedCount(props.selectedThreadDetailRef);
   const turnSubagents = useThreadTurnSubagents(props.selectedThreadDetailRef);
+  const duetSolos = useDuetSolos(props.environmentId, duet);
   const agentsSegment =
-    duet !== null &&
-    turnSubagents?.liveCount === 0 &&
-    !turnSubagents.subagents.some((agent) => agent.workflow !== undefined)
-      ? null
-      : resolveSubagentPillSegment(turnSubagents, messages);
+    duetSolos !== null && duetSolos.active > 0
+      ? {
+          label: `${duetSolos.active}/${duetSolos.total}`,
+          accessibilityLabel: gt(
+            "{total, plural, one {{active} active Solo} other {{active} of {total} Solos active}}",
+            { active: duetSolos.active, total: duetSolos.total },
+          ),
+        }
+      : resolveSubagentPillSegment(
+          duet === null ? turnSubagents : duetOtherTurnSubagents(turnSubagents),
+          messages,
+        );
   const defaultComposerEditorRef = useRef<ComposerEditorHandle>(null);
   const composerEditorRef = props.draftMode?.editorRef ?? defaultComposerEditorRef;
   const isProviderSubagent = isProviderNativeSubagentThread(props.selectedThread.source);

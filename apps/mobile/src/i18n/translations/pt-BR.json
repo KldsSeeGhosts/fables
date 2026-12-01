@@ -5127,6 +5127,7 @@
   "2269639b96d04225": "Não foi possível iniciar a tarefa",
   "63163a401eaea6cc": "Seu prompt foi mantido no rascunho do projeto.",
   "9073907c0a93baa1": "Rolar até o fim",
+  "0dc1c2f85ba6b1ec": "{total, plural, one {{active} active Solo} other {{active} of {total} Solos active}}",
   "ede15a83eedec569": "Turno parado; o agente ainda está encerrando",
   "f360accf1ccac178": "Turno parado; o processo do agente continuou em execução",
   "72e41eb83e88cefa": "{count, plural, =0 {Ele é compartilhado com outras threads em andamento. Pare-as para liberá-lo.} one {Ele é compartilhado com {count} thread em andamento. Pare-a para liberá-lo.} other {Ele é compartilhado com {count} threads em andamento. Pare-as para liberá-lo.}}",

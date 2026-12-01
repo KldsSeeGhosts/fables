@@ -5133,6 +5133,7 @@
   "2269639b96d04225": "Aufgabe konnte nicht gestartet werden",
   "63163a401eaea6cc": "Dein Prompt wurde im Projektentwurf behalten.",
   "9073907c0a93baa1": "Zum Ende scrollen",
+  "0dc1c2f85ba6b1ec": "{total, plural, one {{active} active Solo} other {{active} of {total} Solos active}}",
   "ede15a83eedec569": "Runde gestoppt; der Agent wird noch beendet",
   "f360accf1ccac178": "Runde gestoppt; der Agentenprozess läuft weiter",
   "72e41eb83e88cefa": "{count, plural, =0 {Er wird mit anderen arbeitenden Threads geteilt. Stoppe diese, um ihn freizugeben.} one {Er wird mit {count} arbeitenden Thread geteilt. Stoppe diesen, um ihn freizugeben.} other {Er wird mit {count} arbeitenden Threads geteilt. Stoppe diese, um ihn freizugeben.}}",

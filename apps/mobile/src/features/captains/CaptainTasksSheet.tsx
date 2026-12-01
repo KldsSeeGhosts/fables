@@ -30,6 +30,9 @@ import {
   pageCaptainWorkingTasks,
   toggleExpandedDuetKey,
   type CaptainTaskStatus,
+  captainTaskGroups,
+  type CaptainTaskRange,
+  type CaptainTaskRow,
 } from "@t3tools/client-runtime/state/captain-tasks";
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
@@ -39,11 +42,8 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import {
   captainTasksEmptyState,
-  captainTaskGroups,
   captainTaskLatestFinishMs,
   captainTaskSections,
-  type CaptainTaskRange,
-  type CaptainTaskRow,
 } from "./captainTaskList";
 import { CaptainAssignmentDetails } from "./CaptainAssignmentDetails";
 import { CaptainOrb } from "./CaptainOrb";
@@ -65,6 +65,7 @@ import { useOpenDuetSolo } from "../threads/useOpenDuetSolo";
 import { useAssignmentThreadTargets } from "./useAssignmentThreadTargets";
 import { useCaptainScratchLineage } from "./useCaptainScratchLineage";
 import { useDuetShell } from "./useDuetShell";
+import { useCaptainArchivedShells } from "./useDuetSolos";
 
 export type CaptainTasksParams = {
   readonly environmentId?: string;
@@ -347,14 +348,16 @@ function CaptainTasksList({ route }: StaticScreenProps<CaptainTasksParams>) {
       ? ThreadId.make(route.params.conversationThreadId)
       : null;
   const subagents = useCaptainDelegations(scratchEnvironmentId, scratchThreadId);
+  const archivedShells = useCaptainArchivedShells(range === "all" ? scratchEnvironmentId : null);
   const groups = captainTaskGroups({
     environments: listed,
     assignments,
-    shells: directory.shells,
+    shells: [...archivedShells, ...directory.shells],
     range,
     nowMs,
     captainId: route.params?.captainId,
     includeFailures: isDuet,
+    includeArchived: range === "all",
     lineage:
       scratchEnvironmentId !== null && scratchThreadId !== null
         ? { environmentId: scratchEnvironmentId, threadId: scratchThreadId, subagents }

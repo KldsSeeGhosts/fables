@@ -11,10 +11,9 @@ import {
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
+import { selectDuetSolos, captainTaskGroups } from "@t3tools/client-runtime/state/captain-tasks";
 import {
   assignmentThreadTarget,
-  captainProfileTaskRows,
-  captainTaskGroups,
   captainTaskLatestFinishMs,
   captainTaskSections,
   captainTasksEmptyState,
@@ -191,23 +190,49 @@ describe("captainTaskGroups with assignments", () => {
       execution: "queued",
       settlement: "none",
     } satisfies CaptainAssignmentSummary;
-    const { rows } = captainProfileTaskRows({
+    const settledAt = "2026-11-25T10:00:00.000Z";
+    const settled = task("settled", maria.primaryThreadId, { settledAt });
+    const archived = task("archived", maria.primaryThreadId, {
+      archivedAt: settledAt,
+      runtime: { status: "running" } as EnvironmentThreadShell["runtime"],
+    });
+    const earlier = task("earlier", maria.earlierThreadIds[0]!, { hasPendingUserInput: true });
+    const nested = task("nested", own.id, { hasPendingUserInput: true });
+    const selection = selectDuetSolos({
       captain: maria,
-      shells: [own, linked],
+      shells: [own, linked, settled, archived, earlier, nested],
       lineage: { environmentId, threadId: maria.primaryThreadId, subagents: [] },
       assignments: indexCaptainAssignments([
-        { environmentId, page: { assignments: [pending], nextCursor: null }, connected: true },
+        {
+          environmentId,
+          page: {
+            assignments: [
+              pending,
+              { ...remote, threadId: linked.id, title: linked.title, statusAvailable: true },
+              {
+                ...summary,
+                id: "old-pending",
+                sourceThreadId: maria.earlierThreadIds[0]!,
+                threadId: null,
+              },
+            ],
+            nextCursor: null,
+          },
+          connected: true,
+        },
       ]),
     });
 
-    expect(rows.map(({ title, status }) => [title, status])).toEqual(
+    expect(selection.rows.map(({ title, status }) => [title, status])).toEqual(
       expect.arrayContaining([
         [own.title, "needs-input"],
         [linked.title, "needs-input"],
         [pending.title, "scheduled"],
+        [settled.title, "done"],
+        [archived.title, "stopped"],
       ]),
     );
-    expect(rows).toHaveLength(3);
+    expect(selection).toMatchObject({ active: 3, total: 5, working: 0, needsInput: 2 });
   });
 
   it("uses the Duet's finished delegation when its assignment still says queued", () => {
@@ -247,7 +272,7 @@ describe("captainTaskGroups with assignments", () => {
         { environmentId, page: { assignments: [queued], nextCursor: null }, connected: true },
       ]),
     };
-    const { rows, visible } = captainProfileTaskRows(input);
+    const { rows, visible } = selectDuetSolos(input);
     expect(rows.find(({ key }) => key === child.id)?.status).toBe("ready");
     expect(visible.map(({ title, status }) => [title, status])).toEqual([
       ["Question", "needs-input"],
@@ -288,7 +313,7 @@ describe("captainTaskGroups with assignments", () => {
       statusAvailable: true,
     } satisfies CaptainAssignmentSummary;
     const profile = (connected: boolean) =>
-      captainProfileTaskRows({
+      selectDuetSolos({
         captain: maria,
         shells: [connected ? settled : { ...settled, connectionPhase: "offline" }],
         lineage: { environmentId, threadId: maria.primaryThreadId, subagents: [] },
@@ -307,7 +332,7 @@ describe("captainTaskGroups with assignments", () => {
     expect(profile(true).rows.map(({ title, status }) => [title, status])).toEqual([
       [settled.title, "done"],
     ]);
-    const unsettled = captainProfileTaskRows({
+    const unsettled = selectDuetSolos({
       captain: maria,
       shells: [{ ...settled, settledAt: null }],
       lineage: { environmentId, threadId: maria.primaryThreadId, subagents: [] },

@@ -10,6 +10,7 @@ import {
   selectOlderCaptainRequest,
   withoutStoredChoruses,
 } from "@t3tools/client-runtime/state/captains";
+import { selectDuetSolos } from "@t3tools/client-runtime/state/captain-tasks";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import type { Captain, EnvironmentId, FleetChorusState } from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
@@ -279,8 +280,21 @@ export function CaptainsHomeSection(props: {
           </Text>
         </Pressable>
       </View>
-      {rows.map(({ environment, captain, activity, fleetState }) => {
+      {rows.map(({ environment, captain, activity, fleetState, own }) => {
         const trail = duetRowTrail({ captain, activity });
+        const working =
+          activity.working && activity.attention === 0
+            ? selectDuetSolos({
+                captain,
+                shells: own,
+                assignments,
+                lineage: {
+                  environmentId: environment.environmentId,
+                  threadId: captain.primaryThreadId,
+                  subagents: [],
+                },
+              }).working
+            : 0;
         const state =
           trail.kind === "done" || trail.kind === "failed"
             ? message(threadStatusPillLabel(trail.kind))
@@ -293,11 +307,11 @@ export function CaptainsHomeSection(props: {
                       "{count, plural, one {{count} request waits on you} other {{count} requests wait on you}}",
                       { count: activity.attention },
                     )
-                  : activity.children.length > 0
+                  : working > 0
                     ? gt(
                         "{count, plural, one {Solos on {count} task} other {Solos on {count} tasks}}",
                         {
-                          count: activity.children.length,
+                          count: working,
                         },
                       )
                     : activity.working

@@ -3,7 +3,10 @@ import {
   deriveWorkflowGroups,
   projectedSubagentsToRuntime,
 } from "@t3tools/client-runtime/state/subagentRuntime";
-import type { ThreadTurnSubagents } from "@t3tools/client-runtime/state/thread-subagents";
+import {
+  isDuetOtherAgent,
+  type ThreadTurnSubagents,
+} from "@t3tools/client-runtime/state/thread-subagents";
 import {
   isOrchestrationV2WorkActive,
   type EnvironmentId,
@@ -32,6 +35,8 @@ import { ScreenContent } from "../../components/ui/ScreenContent";
 import { subagentThreadTarget, type SubagentThreadTarget } from "./threadAgentsPresentation";
 import { useLinkedThreadReach } from "../../state/linkedThread";
 import { useCaptainOfThread } from "../captains/useCaptainsDirectory";
+import { ProfileSoloRows } from "../captains/DuetBriefBody";
+import { useDuetSolos } from "../captains/useDuetSolos";
 
 import { useOpenThreadInspector } from "./thread-inspector-navigation";
 import { useOpenLinkedThreadRead } from "./useOpenLinkedThread";
@@ -62,8 +67,22 @@ export function ThreadAgentsSheet({ route }: StaticScreenProps<AgentsTarget>) {
   const gt = useGT();
   const messages = useMessages();
   const turn = useThreadTurnSubagents(target);
-  const subagents = turn?.subagents ?? [];
-  const hasLiveAgent = (turn?.liveCount ?? 0) > 0;
+  const solos = useDuetSolos(target.environmentId, duet);
+  const projectedSolos =
+    solos?.rows.flatMap(({ subagent }) => (subagent == null ? [] : [subagent])) ?? [];
+  const otherAgents = turn?.subagents ?? [];
+  const projectedSoloIds = new Set(projectedSolos.map((agent) => agent.id));
+  const subagents =
+    solos === null
+      ? otherAgents
+      : [
+          ...projectedSolos,
+          ...otherAgents.filter(
+            (agent) => isDuetOtherAgent(agent) && !projectedSoloIds.has(agent.id),
+          ),
+        ];
+  const shellOrAssignmentSolos = solos?.rows.filter(({ subagent }) => subagent == null) ?? [];
+  const hasLiveAgent = subagents.some(({ status }) => isOrchestrationV2WorkActive(status));
   const workflowGroups = useMemo(
     () =>
       new Map(
@@ -108,7 +127,15 @@ export function ThreadAgentsSheet({ route }: StaticScreenProps<AgentsTarget>) {
       contentContainerClassName="px-5 pb-6"
       contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
     >
-      {subagents.length === 0 ? (
+      {shellOrAssignmentSolos.length > 0 ? (
+        <ProfileSoloRows
+          environmentId={target.environmentId}
+          rows={shellOrAssignmentSolos}
+          section={null}
+          hostAvailable
+        />
+      ) : null}
+      {subagents.length === 0 && shellOrAssignmentSolos.length === 0 ? (
         <Text className="pt-6 text-center text-sm text-foreground-muted">
           <T>No agents in this turn.</T>
         </Text>

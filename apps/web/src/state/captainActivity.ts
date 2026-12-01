@@ -18,12 +18,17 @@ import {
   type DuetRowStatus,
 } from "@t3tools/client-runtime/state/captains";
 import {
+  captainLocalTaskStatus,
+  summarizeDuetSolos,
+} from "@t3tools/client-runtime/state/captain-tasks";
+import {
   threadRuntimeIsActive,
   type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/models";
 import { createEnvironmentThreadShellAtoms } from "@t3tools/client-runtime/state/threads";
 import {
   isCaptainThreadId,
+  isProviderNativeSubagentThread,
   type Captain,
   type EnvironmentId,
   type ScopedThreadRef,
@@ -189,7 +194,16 @@ export function captainShelfActivity({
     attention,
     working,
     failed: primary?.latestRun?.status === "failed",
-    childCount: working && attention === 0 ? (children?.length ?? 0) : 0,
+    childCount:
+      working && attention === 0
+        ? summarizeDuetSolos(
+            (children ?? []).flatMap((child) =>
+              isProviderNativeSubagentThread(child.source)
+                ? []
+                : [captainLocalTaskStatus(child, null)],
+            ),
+          ).working
+        : 0,
     leadTitle: lead?.title,
     primaryTask: primary?.goal?.objective ?? primary?.title,
     failurePreview: primary?.runtime?.lastError,

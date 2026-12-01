@@ -1,6 +1,25 @@
+import {
+  captainAssignmentsOf,
+  captainAssignmentState,
+  captainAssignmentTaskStatus,
+  captainDelegatedLocalTasks,
+  captainShells,
+  captainShellsByConversation,
+  isCaptainActivityThread,
+  type CaptainAssignmentCard,
+  type CaptainAssignmentIndex,
+} from "./captains.ts";
+import { threadKey } from "./entities.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import { threadRuntimeIsActive } from "./shell.ts";
-import { isOrchestrationV2WorkActive, type OrchestrationV2Subagent } from "@t3tools/contracts";
+import {
+  isOrchestrationV2WorkActive,
+  isProviderNativeSubagentThread,
+  type Captain,
+  type EnvironmentId,
+  type OrchestrationV2Subagent,
+  type ThreadId,
+} from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
 /** One status vocabulary for a Captain's task, shared by the Tasks drawer, its header and chat. */
@@ -289,7 +308,7 @@ export function foldCaptainFinishedTasks<Row>(
 }
 
 /** The Profile previews the same rows as collapsed Lineage. All tasks holds the history. */
-export function captainProfileTasks<Row>(
+function captainProfileTasks<Row>(
   rows: ReadonlyArray<Row>,
   statusOf: (row: Row) => CaptainTaskStatus,
 ): ReadonlyArray<Row> {
@@ -350,4 +369,309 @@ export function toggleExpandedDuetKey(value: unknown, key: string): ReadonlyArra
   return keys.includes(key)
     ? keys.filter((entry) => entry !== key)
     : normalizeExpandedDuetKeys([...keys, key]);
+}
+
+export type CaptainTaskRange = "today" | "all";
+
+export interface CaptainTaskRow {
+  readonly key: string;
+  readonly title: string;
+  /** Null for an assignment no local shell covers, such as remote work. */
+  readonly thread: EnvironmentThreadShell | null;
+  readonly target: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId } | null;
+  readonly assignment?: CaptainAssignmentCard | undefined;
+  readonly subagent?: OrchestrationV2Subagent | null;
+  readonly status: CaptainTaskStatus;
+  readonly detail: string | null;
+  readonly updatedAtMs: number;
+}
+
+export interface CaptainTaskGroup {
+  readonly environmentId: EnvironmentId;
+  readonly captain: Captain;
+  readonly rows: ReadonlyArray<CaptainTaskRow>;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+interface TaskLineage {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly subagents: ReadonlyArray<OrchestrationV2Subagent>;
+}
+
+/**
+ * Each Captain's delegated tasks, newest activity first. Today keeps open work whatever its age and
+ * outcomes from the last day; Captains with nothing to list are left out. Idle crew threads are
+ * in `shells` only while their conversations' families are mounted (`useCaptainFamilies`).
+ */
+export function captainTaskGroups(input: {
+  readonly environments: ReadonlyArray<{
+    readonly environmentId: EnvironmentId;
+    readonly captains: ReadonlyArray<Captain>;
+  }>;
+  readonly shells: ReadonlyArray<EnvironmentThreadShell>;
+  readonly range: CaptainTaskRange;
+  readonly nowMs: number;
+  readonly captainId?: string | undefined;
+  readonly includeFailures?: boolean;
+  /** Durable assignments from servers that track them; null keeps the shell-only view. */
+  readonly assignments?: CaptainAssignmentIndex | null;
+  readonly lineage?: TaskLineage | undefined;
+  readonly includeArchived?: boolean;
+  readonly assignmentSourceThreadId?: ThreadId;
+}): CaptainTaskGroup[] {
+  const cutoffMs = input.nowMs - DAY_MS;
+  const shellsByConversation = captainShellsByConversation(input.shells);
+  const shellsByRef = new Map(
+    input.shells.map((thread) => [
+      threadKey({ environmentId: thread.environmentId, threadId: thread.id }),
+      thread,
+    ]),
+  );
+  return input.environments.flatMap(({ environmentId, captains }) =>
+    captains.flatMap((captain) => {
+      if (captain.archivedAt !== null) return [];
+      if (input.captainId !== undefined && captain.id !== input.captainId) return [];
+      const lineage = input.lineage?.environmentId === environmentId ? input.lineage : undefined;
+      const subagents = lineage?.subagents ?? [];
+      const ownShells = captainShells(shellsByConversation, environmentId, captain);
+      const projectedRows = captainDelegatedLocalTasks({
+        environmentId,
+        captain,
+        shells: ownShells,
+        subagents,
+        includeArchived: input.includeArchived === true,
+      }).flatMap(({ thread, subagent }): CaptainTaskRow[] => {
+        const threadId = thread?.id ?? subagent?.childThreadId;
+        if (threadId == null) return [];
+        const known = thread ?? shellsByRef.get(threadKey({ environmentId, threadId }));
+        if (
+          known &&
+          (known.deletedAt !== null ||
+            (known.source !== undefined && isProviderNativeSubagentThread(known.source)))
+        )
+          return [];
+        if (known?.archivedAt != null && input.includeArchived !== true) return [];
+        const status = captainLocalTaskStatus(thread, subagent);
+        return [
+          {
+            key: threadId,
+            title: thread?.title ?? subagent?.title ?? threadId,
+            thread,
+            subagent,
+            target: { environmentId, threadId },
+            status,
+            detail: captainTaskDetail({ status, thread, subagent }),
+            updatedAtMs: captainTaskActivityMs({ status, thread, subagent }),
+          },
+        ];
+      });
+      const linkedRows = new Map<string, CaptainTaskRow>();
+      if (
+        lineage !== undefined &&
+        (lineage.threadId === captain.primaryThreadId ||
+          captain.earlierThreadIds.includes(lineage.threadId))
+      ) {
+        for (const subagent of subagents) {
+          const target = subagent.remoteChild;
+          if (
+            subagent.origin !== "app_owned" ||
+            target === undefined ||
+            subagent.threadId !== lineage.threadId
+          )
+            continue;
+          const key = threadKey(target);
+          const thread = shellsByRef.get(key) ?? null;
+          if (
+            thread?.deletedAt != null ||
+            (thread?.archivedAt != null && input.includeArchived !== true)
+          )
+            continue;
+          const status = captainLocalTaskStatus(thread, subagent);
+          linkedRows.set(key, {
+            key,
+            title: target.title ?? subagent.title ?? target.threadId,
+            thread,
+            subagent,
+            target,
+            status,
+            detail: captainTaskDetail({ status, thread, subagent }),
+            updatedAtMs: captainTaskActivityMs({ status, thread, subagent }),
+          });
+        }
+      }
+      for (const thread of ownShells) {
+        if (
+          thread.environmentId === environmentId ||
+          thread.connectionPhase !== "connected" ||
+          thread.deletedAt !== null ||
+          (thread.archivedAt !== null && input.includeArchived !== true) ||
+          !isCaptainActivityThread(environmentId, captain, thread)
+        )
+          continue;
+        const target = { environmentId: thread.environmentId, threadId: thread.id };
+        const key = threadKey(target);
+        if (linkedRows.has(key)) continue;
+        const status = captainLocalTaskStatus(thread, null);
+        linkedRows.set(key, {
+          key,
+          title: thread.title,
+          thread,
+          target,
+          status,
+          detail: captainTaskDetail({ status, thread }),
+          updatedAtMs: captainTaskActivityMs({ status, thread }),
+        });
+      }
+      const rows = withAssignments(
+        [...projectedRows, ...linkedRows.values()],
+        captainAssignmentsOf(input.assignments ?? null, environmentId, captain.id)?.filter(
+          (assignment) =>
+            input.assignmentSourceThreadId === undefined ||
+            assignment.sourceThreadId === input.assignmentSourceThreadId,
+        ) ?? null,
+        lineage?.threadId,
+        shellsByRef,
+        input.includeArchived === true,
+      )
+        .filter(
+          (row) =>
+            input.range === "all" ||
+            (input.includeFailures === true && row.status === "failed") ||
+            captainTaskIsRecent(row.status, row.updatedAtMs, cutoffMs),
+        )
+        .sort(compareCaptainTasks);
+      return rows.length === 0 ? [] : [{ environmentId, captain, rows }];
+    }),
+  );
+}
+
+export function selectDuetSolos(input: {
+  readonly captain: Captain;
+  readonly shells: ReadonlyArray<EnvironmentThreadShell>;
+  readonly assignments: CaptainAssignmentIndex | null;
+  readonly lineage: TaskLineage;
+}) {
+  const { captain, lineage } = input;
+  const rows = captainTaskGroups({
+    ...input,
+    environments: [
+      {
+        environmentId: lineage.environmentId,
+        captains: [{ ...captain, primaryThreadId: lineage.threadId, earlierThreadIds: [] }],
+      },
+    ],
+    assignmentSourceThreadId: lineage.threadId,
+    range: "all",
+    nowMs: 0,
+    includeArchived: true,
+  }).flatMap(({ rows }) => rows);
+  return {
+    rows,
+    visible: captainProfileTasks(rows, (row) => row.status),
+    ...summarizeDuetSolos(rows.map(({ status }) => status)),
+  };
+}
+
+export function summarizeDuetSolos(statuses: ReadonlyArray<CaptainTaskStatus>) {
+  let working = 0;
+  let needsInput = 0;
+  let scheduled = 0;
+  for (const status of statuses) {
+    if (status === "working") working++;
+    if (status === "needs-input") needsInput++;
+    if (status === "scheduled") scheduled++;
+  }
+  return { total: statuses.length, active: working + needsInput + scheduled, working, needsInput };
+}
+
+/**
+ * Overlay assignment states onto the shell rows they match, and add assignments no shell covers.
+ * Offline work stays unknown, never done.
+ */
+function withAssignments(
+  rows: ReadonlyArray<CaptainTaskRow>,
+  assignments: ReadonlyArray<CaptainAssignmentCard> | null,
+  lineageThreadId: ThreadId | undefined,
+  shellsByRef: ReadonlyMap<string, EnvironmentThreadShell>,
+  includeArchived: boolean,
+): CaptainTaskRow[] {
+  if (assignments === null) return [...rows];
+  const byThread = new Map<string, CaptainAssignmentCard>();
+  for (const assignment of assignments) {
+    if (assignment.threadId !== null) {
+      const key = threadKey({
+        environmentId: assignment.environmentId,
+        threadId: assignment.threadId,
+      });
+      const previous = byThread.get(key);
+      if (previous === undefined || assignment.updatedAt >= previous.updatedAt)
+        byThread.set(key, assignment);
+    }
+  }
+  const matched = new Set<string>();
+  const enriched = rows.map((row) => {
+    const assignment = row.target === null ? undefined : byThread.get(threadKey(row.target));
+    if (assignment === undefined) return row;
+    matched.add(assignment.cardKey);
+    const state = captainAssignmentState(assignment);
+    if (
+      row.subagent != null ||
+      row.thread?.archivedAt != null ||
+      (row.thread?.connectionPhase === "connected" &&
+        row.thread.delegatedFrom?.environmentId === assignment.ownerEnvironmentId &&
+        row.thread.delegatedFrom?.threadId === assignment.sourceThreadId &&
+        (row.status !== "done" ||
+          row.thread.settledAt !== null ||
+          state === "destination_accepted" ||
+          state === "unknown")) ||
+      (lineageThreadId !== undefined &&
+        row.thread?.lineage.parentThreadId === lineageThreadId &&
+        (row.thread.latestRun !== null || row.thread.settledAt !== null || row.status !== "done"))
+    )
+      return row;
+    return {
+      ...row,
+      assignment,
+      status: captainAssignmentTaskStatus(state),
+    };
+  });
+  for (const assignment of assignments) {
+    if (matched.has(assignment.cardKey)) continue;
+    const target =
+      assignment.threadId === null
+        ? null
+        : { environmentId: assignment.environmentId, threadId: assignment.threadId };
+    if (target !== null && byThread.get(threadKey(target)) !== assignment) continue;
+    const shell = target === null ? undefined : shellsByRef.get(threadKey(target));
+    if (shell && (shell.deletedAt !== null || (shell.archivedAt !== null && !includeArchived)))
+      continue;
+    const state = captainAssignmentState(assignment);
+    // The parent projection can omit linked Solos. Their launch receipt may still say queued.
+    const thread =
+      (state === "destination_accepted" || state === "unknown") &&
+      shell?.connectionPhase === "connected" &&
+      shell.deletedAt === null &&
+      shell.delegatedFrom?.environmentId === assignment.ownerEnvironmentId &&
+      shell.delegatedFrom.threadId === assignment.sourceThreadId
+        ? shell
+        : null;
+    const status =
+      thread === null ? captainAssignmentTaskStatus(state) : captainLocalTaskStatus(thread, null);
+    enriched.push({
+      key: assignment.cardKey,
+      title: thread?.title ?? assignment.title,
+      thread,
+      target,
+      assignment,
+      status,
+      detail: captainTaskDetail({ status, thread }),
+      updatedAtMs:
+        thread === null
+          ? Date.parse(assignment.updatedAt) || 0
+          : captainTaskActivityMs({ status, thread }),
+    });
+  }
+  return enriched;
 }
