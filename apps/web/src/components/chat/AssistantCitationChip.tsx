@@ -103,14 +103,14 @@ function ResponseCard({
         data-response-card
         aria-label={label}
         // The message's markdown styles colour and underline links; a card is neither.
-        className="block min-w-0 cursor-pointer rounded-lg surface-bubble-quote px-2.5 py-1.5 text-start text-body text-muted-foreground! no-underline! wrap-break-word focus-visible:outline-2 focus-visible:outline-ring"
+        className="block min-w-0 cursor-pointer rounded-lg surface-bubble-quote px-2.5 py-1.5 text-start text-body text-inherit! no-underline! wrap-break-word focus-visible:outline-2 focus-visible:outline-ring"
       >
         {title ? (
-          <span className="block truncate text-meta text-foreground/80" dir="auto">
+          <span className="block truncate text-meta" dir="auto">
             {title}
           </span>
         ) : null}
-        <span className="line-clamp-2" dir={textDirection(citation.text)}>
+        <span className="line-clamp-2 text-current/88" dir={textDirection(citation.text)}>
           {preview}
         </span>
       </Link>
@@ -151,9 +151,7 @@ export function AssistantCitationEmbed({
         ) : (
           <>
             {citation.prefix ? `…${flat(citation.prefix)}` : null}
-            <mark className="rounded-sm bg-foreground/12 px-0.5 text-foreground">
-              {flat(citation.text)}
-            </mark>
+            <mark className="rounded-sm px-0.5">{flat(citation.text)}</mark>
             {citation.suffix ? `${flat(citation.suffix)}…` : null}
           </>
         )
