@@ -208,6 +208,7 @@ import {
   extractDuetConversationFiles,
   type DuetConversationFile,
 } from "../captains/duetConversationFiles";
+import { useDuetShell } from "../captains/useDuetShell";
 import { useDuetTokens } from "../captains/useDuetTokens";
 import { PresentationSource } from "../../components/ui/NativePresentation";
 import { ThreadFeedGlassScrollView, ThreadFeedScrollView } from "./ThreadFeedScrollView";
@@ -3550,7 +3551,12 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   );
   const screenColor = theme["--color-screen"];
   const duetTokens = useDuetTokens();
-  const userBubbleColor = theme[duetLayout ? "--color-primary" : "--color-user-bubble"];
+  const duetShell = useDuetShell();
+  const userBubbleColor = !duetLayout
+    ? theme["--color-user-bubble"]
+    : duetShell
+      ? duetTokens.userBubble
+      : theme["--color-primary"];
   const userBubbleUsesPercentWidth = duoColumns && !duetLayout;
   const openSkillInstructions = (path: string) => {
     void Haptics.selectionAsync();

@@ -1,5 +1,6 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
+import { BUILT_IN_THEMES, getThemeColorsForAppearance } from "@t3tools/shared/themePalettes";
 import { describe, expect, it } from "vite-plus/test";
 
 import { DUET_TOKENS, duetTokensForAppearance } from "./duetTokens";
@@ -7,25 +8,37 @@ import { DUET_TOKENS, duetTokensForAppearance } from "./duetTokens";
 describe("duetTokens", () => {
   it("mirrors the ksg-salon light and dark design values", () => {
     expect(duetTokensForAppearance("light")).toMatchObject({
-      background: "#ffffff",
-      card: "#f6f6f6",
-      cardHover: "#efefef",
-      cardActive: "#ededed",
+      background: "#f8f8f6",
+      card: "#efeee9",
+      cardHover: "#e9e8e3",
+      cardActive: "#e5e4df",
       needsInputText: "#86621f",
       ready: "#1e7d2c",
       working: "#d97757",
       workingText: "#a9502f",
     });
     expect(duetTokensForAppearance("dark")).toMatchObject({
-      background: "#191919",
-      card: "#222222",
-      cardHover: "#282828",
-      cardActive: "#2b2b2b",
+      background: "#0b0b0b",
+      card: "#262626",
+      cardHover: "#2e2e2e",
+      cardActive: "#333333",
       ready: "#57b565",
       working: "#d97757",
       workingText: "#e8957a",
     });
     expect(Object.keys(DUET_TOKENS.light).sort()).toEqual(Object.keys(DUET_TOKENS.dark).sort());
+  });
+
+  it("shares its surfaces with the ksg-salon palette", () => {
+    const theme = BUILT_IN_THEMES.find((candidate) => candidate.id === "ksg-salon")!;
+    for (const appearance of ["light", "dark"] as const) {
+      const colors = getThemeColorsForAppearance(theme, appearance)!;
+      const tokens = duetTokensForAppearance(appearance);
+      expect(tokens.background).toBe(colors.canvas);
+      expect(tokens.foreground).toBe(colors.text);
+      expect(tokens.bubble).toBe(colors.messageSurface);
+      expect(tokens.row).toBe(colors.sidebarRowSelected);
+    }
   });
 
   it("keeps hardcoded hex colors out of every Duet component", () => {
