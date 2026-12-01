@@ -598,7 +598,9 @@ export function IssuesPage() {
       });
       if (isRightPanelShortcutBlockedByContextMenu(command)) return;
       if (
-        (command === "rightPanel.close" || command === "rightPanel.toggle") &&
+        (command === "rightPanel.close" ||
+          command === "rightPanel.toggle" ||
+          command === "tab.close") &&
         document.querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR) !== null
       )
         return;

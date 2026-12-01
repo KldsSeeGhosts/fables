@@ -449,13 +449,13 @@ export function HtmlRenderTimelineRow({
   row: Extract<TimelineRow, { kind: "html-render" }>;
 }) {
   const ctx = use(TimelineRowCtx);
-  const { onAppFullscreenChange } = ctx;
+  const { onAppFullscreenChange, renderHtmlRender } = ctx;
   const onFullscreenChange = (fullscreen: boolean) => onAppFullscreenChange(row.id, fullscreen);
 
   return (
     <div className="html-preview-lane min-w-0 rounded-xl border border-transparent px-1 duet:border-(--duet-hairline)">
-      {ctx.renderHtmlRender ? (
-        ctx.renderHtmlRender(row)
+      {renderHtmlRender ? (
+        <CustomHtmlRenderRow row={row} render={renderHtmlRender} />
       ) : (
         <HtmlRenderFrame
           key={row.htmlRender.attachmentId}
@@ -467,6 +467,16 @@ export function HtmlRenderTimelineRow({
       )}
     </div>
   );
+}
+
+function CustomHtmlRenderRow({
+  row,
+  render,
+}: {
+  row: Extract<TimelineRow, { kind: "html-render" }>;
+  render: NonNullable<import("./timelineRowContext").TimelineRowSharedState["renderHtmlRender"]>;
+}) {
+  return render(row);
 }
 
 export function McpAppTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "mcp-app" }> }) {

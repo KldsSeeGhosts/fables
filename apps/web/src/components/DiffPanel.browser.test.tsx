@@ -397,7 +397,14 @@ it.each([
       </div>
     </RegistryContext.Provider>,
   );
-  await expect.element(screen.getByText(path, { exact: true })).toBeVisible();
+  await vi.waitFor(() => {
+    expect(
+      screen
+        .getByText(path, { exact: true })
+        .elements()
+        .some((element) => element.checkVisibility()),
+    ).toBe(true);
+  });
   const readsBeforeCommit = reads;
   // The commit leaves nothing uncommitted, and status says so.
   context.registry.set(status, dirty(0));

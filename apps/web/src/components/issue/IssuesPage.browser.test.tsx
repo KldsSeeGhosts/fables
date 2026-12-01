@@ -1,3 +1,5 @@
+import "~/index.css";
+
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   EnvironmentId,
@@ -147,6 +149,7 @@ describe("IssuesPage shortcuts", () => {
   });
 
   it("ignores right panel shortcuts while a menu is open", async () => {
+    await page.viewport(1280, 900);
     using _setup = setup();
     using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
     await using screen = await render(<IssuesPage />);
@@ -315,11 +318,12 @@ describe("IssuesPage selection", () => {
   });
 
   it("prefetches a rested-on row's detail under the key its panel reads", async () => {
+    await page.viewport(1280, 900);
     using setupState = setup();
-    const page = issuePage("7", "Selected issue", "next");
+    const firstPage = issuePage("7", "Selected issue", "next");
     const hovered = issuePage("8", "Hovered issue", "next").entries[0]!;
     setupState.registry.set(answers, [
-      [environmentId, { ...page, entries: [...page.entries, hovered] }],
+      [environmentId, { ...firstPage, entries: [...firstPage.entries, hovered] }],
     ]);
     await using screen = await render(
       <RegistryContext value={setupState.registry}>

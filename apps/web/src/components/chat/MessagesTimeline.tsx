@@ -1791,6 +1791,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
           .get(rowId)
           ?.map((seam) => <TimelineHistoryGap key={seam} onLoad={() => onLoadGap(seam)} />)
       : null;
+  const joinsAssistant = (row: MessagesTimelineRow, neighbor: MessagesTimelineRow | undefined) =>
+    duetStream.desktopConversation &&
+    row.kind === "message" &&
+    row.message.role === "assistant" &&
+    neighbor?.kind === "message" &&
+    neighbor.message.role === "assistant" &&
+    row.message.runId === neighbor.message.runId;
   const renderItem = ({ item, index }: { item: MessagesTimelineRow; index: number }) => (
     <TimelineRowCtx value={sharedState}>
       {gapControls(item.id)}
@@ -1815,7 +1822,11 @@ const ConversationTimeline = memo(function ConversationTimeline({
             data-timeline-root="true"
           >
             <AudioPreviewUnmountContext value={onAudioUnmount}>
-              <TimelineRowContent row={item} previous={rows[index - 1]} next={rows[index + 1]} />
+              <TimelineRowContent
+                row={item}
+                joinsPrevious={joinsAssistant(item, rows[index - 1])}
+                joinsNext={joinsAssistant(item, rows[index + 1])}
+              />
             </AudioPreviewUnmountContext>
           </div>
         </div>
@@ -2155,23 +2166,16 @@ function getItemType(item: MessagesTimelineRow) {
 
 const TimelineRowContent = memo(function TimelineRowContent({
   row,
-  previous,
-  next,
+  joinsPrevious,
+  joinsNext,
 }: {
   row: TimelineRow;
-  previous: TimelineRow | undefined;
-  next: TimelineRow | undefined;
+  joinsPrevious: boolean;
+  joinsNext: boolean;
 }) {
   const wakeUpsRail = use(TimelineWakeUpsRailCtx).get(row.id);
   const duetStream = use(DuetStreamContext);
   const duetTimestamp = duetStream.enabled ? duetStream.timestampDividers.get(row.id) : undefined;
-  const joinsAssistant = (neighbor: TimelineRow | undefined) =>
-    duetStream.desktopConversation &&
-    row.kind === "message" &&
-    row.message.role === "assistant" &&
-    neighbor?.kind === "message" &&
-    neighbor.message.role === "assistant" &&
-    row.message.runId === neighbor.message.runId;
   const isExpandedToolGroup = row.kind === "work" && row.isExpandedToolGroup;
   const isWorkLogEvent =
     row.kind === "event" &&
@@ -2225,7 +2229,7 @@ const TimelineRowContent = memo(function TimelineRowContent({
           : null,
         duetStream.desktopConversation &&
           row.kind === "message" &&
-          (row.groupedWithNext || joinsAssistant(next) ? "pb-1!" : "pb-3.5!"),
+          (row.groupedWithNext || joinsNext ? "pb-1!" : "pb-3.5!"),
         wakeUpsRail && "relative ps-6",
       )}
       data-superseded-content={row.superseded || undefined}
@@ -2281,7 +2285,7 @@ const TimelineRowContent = memo(function TimelineRowContent({
         <UserMessageRow row={row} />
       ) : null}
       {row.kind === "message" && row.message.role === "assistant" ? (
-        <AssistantTimelineRow row={row} joinsPrevious={joinsAssistant(previous)} />
+        <AssistantTimelineRow row={row} joinsPrevious={joinsPrevious} />
       ) : null}
       {row.kind === "assistant-meta" ? <AssistantMetaTimelineRow row={row} /> : null}
       {row.kind === "proposed-plan" ? <ProposedPlanTimelineRow row={row} /> : null}

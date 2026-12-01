@@ -181,6 +181,7 @@ describe("ThemeEditorPanel", () => {
       const draft = parseThemeFile({
         version: THEME_FILE_VERSION,
         name: "Draft preview theme",
+        managed: true,
         appearance: seedAppearance,
         colors: { canvas: seedAppearance === "light" ? "#fafafa" : "#101010" },
         syntax: { light: syntax },
@@ -232,6 +233,7 @@ describe("ThemeEditorPanel", () => {
       parseThemeFile({
         version: THEME_FILE_VERSION,
         name: "Merge source",
+        managed: true,
         appearance: "dark",
         colors: { canvas: "#101010" },
         syntax: {
