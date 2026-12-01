@@ -2258,6 +2258,7 @@
   "aabe2b3426eb92f5": "Failed",
   "c3a77d566e73f4d6": "Done",
   "481ce2c9b6b48651": "Ready",
+  "62d9eed692fa7706": "{count, plural, =1 {1 project} other {{count} projects}}",
   "3ed2a64a8d2f50e0": "Approval",
   "065b4e1271737c26": "Question",
   "5b3690095b256cdf": "Offline · last known information",
