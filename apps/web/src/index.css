@@ -2792,7 +2792,7 @@ html[data-theme-id]:not([data-theme-id=""]):not(.black-chrome) {
   --secondary-foreground: var(--foreground);
   --muted: rgb(0 0 0 / 2.5%);
   --muted-foreground: #636363;
-  --placeholder: #747474;
+  --placeholder: #727272;
   --secondary-label: var(--muted-foreground);
   --icon-muted: var(--muted-foreground);
   --message-surface: #fdfdfd;
@@ -2981,8 +2981,8 @@ html[data-theme-id]:not([data-theme-id=""]):not(.black-chrome) {
   --primary-foreground: #111111;
   --secondary: #ffffff0f;
   --muted: #ffffff0a;
-  --muted-foreground: #8a8a8a;
-  --placeholder: #777777;
+  --muted-foreground: #929292;
+  --placeholder: #878787;
   --message-surface: #252525;
   --message-action-hover: #f6f6f6;
   --accent: #ffffff0d;

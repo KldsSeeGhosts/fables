@@ -22,7 +22,7 @@ html:root[data-app-shell="duet"] {
   --duet-chrome-icon: var(--sidebar-muted-foreground);
   --duet-assistant-bubble: var(--message-surface);
   --duet-ready: var(--success-foreground);
-  --duet-ready-text: var(--duet-ready);
+  --duet-ready-text: color-mix(in srgb, var(--duet-ready) 65%, var(--foreground));
   --duet-needs-input: var(--warning-foreground);
   --duet-needs-input-ring: var(--warning);
   --duet-working: var(--ring);
@@ -32,7 +32,7 @@ html:root[data-app-shell="duet"] {
   --duet-quiet-pill-hover-fill: var(--accent);
   --duet-quiet-pill-hover-foreground: var(--accent-foreground);
   --duet-working-text: var(--info-foreground);
-  --duet-needs-input-text: var(--warning-foreground);
+  --duet-needs-input-text: color-mix(in srgb, var(--warning-foreground) 65%, var(--foreground));
   --duet-panel-fill: var(--duet-card-hover);
   --duet-panel-border: var(--border);
   --duet-panel-shadow:
