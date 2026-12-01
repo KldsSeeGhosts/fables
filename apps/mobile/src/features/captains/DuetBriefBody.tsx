@@ -1004,15 +1004,17 @@ export function DuetProfileEditor(props: {
       </View>
       {captain.kind === "duet" ? (
         <View className="gap-2">
-          <ListToggleRow
-            label={gt("Allow small edits")}
-            description={gt(
-              "Lets this Duet make small edits in its own verified worktree for one local Git project.",
-            )}
-            value={inlineEditsEnabled}
-            onValueChange={setInlineEditsEnabled}
-            disabled={!editable}
-          />
+          {captain.coordinatorOnly ? (
+            <ListToggleRow
+              label={gt("Allow small edits")}
+              description={gt(
+                "Lets this coordinating Duet handle small edits in its own verified worktree.",
+              )}
+              value={inlineEditsEnabled}
+              onValueChange={setInlineEditsEnabled}
+              disabled={!editable}
+            />
+          ) : null}
           <DuetCreature captain={{ ...captain, avatar: previewAvatar }} size={72} />
           <Text className="font-t3-medium text-sm">{gt("Creature")}</Text>
           <View className="flex-row flex-wrap gap-2">

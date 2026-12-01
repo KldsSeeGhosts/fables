@@ -474,8 +474,8 @@ export function CaptainEditorDialog({
                       </span>
                       <p className="text-meta text-muted-foreground">
                         <T>
-                          Coordinates Solos and their reports. Solos handle code edits unless you
-                          allow small edits below.
+                          Coordinates Solos and their reports. Turn off to let this Duet edit
+                          directly.
                         </T>
                       </p>
                     </div>
@@ -486,11 +486,13 @@ export function CaptainEditorDialog({
                       onCheckedChange={setCoordinatorOnly}
                     />
                   </div>
-                  <DuetInlineEditsSwitch
-                    checked={inlineEditsEnabled}
-                    disabled={saving}
-                    onChange={setInlineEditsEnabled}
-                  />
+                  {coordinatorOnly ? (
+                    <DuetInlineEditsSwitch
+                      checked={inlineEditsEnabled}
+                      disabled={saving}
+                      onChange={setInlineEditsEnabled}
+                    />
+                  ) : null}
                   <div className="grid gap-2">
                     <span id={`${fieldId}-report-policy`} className="text-label">
                       <T>When a delegated task finishes</T>
@@ -684,8 +686,8 @@ export function CaptainEditorDialog({
                           </span>
                           <p className="text-meta text-muted-foreground">
                             <T>
-                              Coordinates Solos and their reports. Solos handle code edits unless
-                              you allow small edits below.
+                              Coordinates Solos and their reports. Turn off to let this Duet edit
+                              directly.
                             </T>
                           </p>
                         </div>
@@ -696,11 +698,13 @@ export function CaptainEditorDialog({
                           onCheckedChange={setCoordinatorOnly}
                         />
                       </div>
-                      <DuetInlineEditsSwitch
-                        checked={inlineEditsEnabled}
-                        disabled={saving}
-                        onChange={setInlineEditsEnabled}
-                      />
+                      {coordinatorOnly ? (
+                        <DuetInlineEditsSwitch
+                          checked={inlineEditsEnabled}
+                          disabled={saving}
+                          onChange={setInlineEditsEnabled}
+                        />
+                      ) : null}
                       <CaptainScope
                         projects={projects}
                         selected={scopedProjectIds}
@@ -786,9 +790,7 @@ function DuetInlineEditsSwitch({
           <T>Allow small edits</T>
         </span>
         <p className="text-meta text-muted-foreground">
-          <T>
-            Lets this Duet make small edits in its own verified worktree for one local Git project.
-          </T>
+          <T>Lets this coordinating Duet handle small edits in its own verified worktree.</T>
         </p>
       </div>
       <Switch
