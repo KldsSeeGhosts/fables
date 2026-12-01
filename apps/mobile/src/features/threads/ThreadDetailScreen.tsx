@@ -398,7 +398,6 @@ const USAGE_LIMITS_PANEL_MIN_HEIGHT = 44;
 
 function DuetScrollToEnd(props: {
   readonly isAtEnd: Atom.Atom<boolean>;
-  readonly aboveStatus: boolean;
   readonly onPress: () => void;
 }) {
   const gt = useGT();
@@ -411,10 +410,7 @@ function DuetScrollToEnd(props: {
       accessibilityLabel={gt("Scroll to end")}
       onPress={props.onPress}
       className="absolute z-10 size-[44px] items-center justify-center self-center"
-      style={{
-        bottom: "100%",
-        marginBottom: props.aboveStatus ? FLOATING_WORKING_CONTROL_COVERAGE : 0,
-      }}
+      style={{ bottom: "100%" }}
     >
       {({ pressed }) => (
         <View
@@ -1032,6 +1028,7 @@ function ThreadDetailBody(
     agentsSegment !== null ||
     devicePreviewCount > 0 ||
     browserTabCount > 0;
+  const canScrollToEnd = !props.draftMode && contentPresentationKind === "ready";
   const selectedThreadFeed = props.selectedThreadFeed;
   // A palette message result opens the thread at that message: earlier
   // history loads until the message is in the feed, which then scrolls to it.
@@ -1751,13 +1748,6 @@ function ThreadDetailBody(
         <View className="flex-1" />
       )}
 
-      {props.scrollUnderHeader && heroCaptain !== null ? (
-        <View
-          pointerEvents="none"
-          className="absolute inset-x-0 top-0 bg-screen"
-          style={{ height: navigationHeaderHeight }}
-        />
-      ) : null}
       {showContent ? (
         <ThreadBrowserFloat
           key={selectedThreadKey}
@@ -1840,17 +1830,13 @@ function ThreadDetailBody(
                       bottom: -controlInsets.bottom,
                     }}
                   >
-                    <ThreadCanvasFade height={8} opaqueEdge="bottom" />
+                    <ThreadCanvasFade height={8} />
                     <View className="flex-1 bg-screen" />
                   </View>
                 ) : null}
                 <View className="w-full self-center" style={{ maxWidth: contentMaxWidth }}>
-                  {duet && !props.draftMode && contentPresentationKind === "ready" ? (
-                    <DuetScrollToEnd
-                      isAtEnd={isAtEndAtom}
-                      aboveStatus={showFloatingStatus}
-                      onPress={handleScrollToEnd}
-                    />
+                  {duet !== null && !showFloatingStatus && canScrollToEnd ? (
+                    <DuetScrollToEnd isAtEnd={isAtEndAtom} onPress={handleScrollToEnd} />
                   ) : null}
                   <FloatingWorkingControl
                     colorScheme={isDarkMode ? "dark" : "light"}
@@ -1871,9 +1857,8 @@ function ThreadDetailBody(
                         ? { count: browserTabCount, onPress: () => openBrowserPreview() }
                         : null
                     }
-                    canScrollToEnd={
-                      duet === null && !props.draftMode && contentPresentationKind === "ready"
-                    }
+                    canScrollToEnd={canScrollToEnd && (duet === null || showFloatingStatus)}
+                    duetLayout={duet !== null}
                     isAtEndAtom={isAtEndAtom}
                     onScrollToEnd={handleScrollToEnd}
                     agents={agentsSegment}
