@@ -118,6 +118,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --duet-card-hover: color-mix(in srgb, var(--foreground) 7%, var(--background));
   --duet-user-bubble: var(--primary);
   --on-accent: light-dark(#ffffff, #141413);
+  --on-accent-muted: color-mix(in srgb, var(--on-accent) 80%, var(--duet-user-bubble));
   --on-accent-link: var(--on-accent);
   --on-accent-chip-tint: light-dark(#000000, #ffffff);
   --on-accent-chip: color-mix(in srgb, var(--duet-user-bubble), var(--on-accent-chip-tint) 16%);
@@ -6961,6 +6962,21 @@ body {
 }
 
 [data-duet-conversation] .duet-user-bubble {
+  --bubble-fill: var(--duet-user-bubble);
+  color: var(--on-accent);
+
+  & :is([data-user-message-fold], [data-user-message-attachments], [data-user-message-footer]) {
+    --contrast-foreground: var(--on-accent);
+    --contrast-muted-foreground: var(--on-accent-muted);
+    --contrast-dim-foreground: var(--on-accent-muted);
+    --ghost-hover-fill: color-mix(in srgb, var(--on-accent-chip-tint) 8%, transparent);
+    --ring: var(--on-accent);
+  }
+
+  & [data-user-message-fold-summary] {
+    font-weight: 500;
+  }
+
   &
     :is(
       [data-slot="context-chip"],

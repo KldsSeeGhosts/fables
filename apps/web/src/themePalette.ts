@@ -815,13 +815,25 @@ function applyContextChipVariables(root: HTMLElement, colors: ThemeColors): void
   }
 }
 
-function applyAccentBubbleVariables(root: HTMLElement, accent: string): void {
+function applyAccentBubbleVariables(root: HTMLElement, colors: ThemeColors): void {
   const darkInk = { r: 20, g: 20, b: 19 };
-  const background = parseThemeRgbColor(accent, THEME_BLACK_FOREGROUND);
+  const accent = parseThemeColor(colors.messageAction);
+  const canvas = parseThemeRgbColor(colors.canvas, THEME_WHITE_FOREGROUND);
+  const background = accent
+    ? mixThemeRgbColors(canvas, themeOklchToRgb(accent.color, false), accent.alpha)
+    : canvas;
+  const minimumContrast = 4.55;
+  const readableDarkInk =
+    themeContrastRatio(background, darkInk) >= minimumContrast ? darkInk : THEME_BLACK_FOREGROUND;
   const lightInk =
     themeContrastRatio(background, THEME_WHITE_FOREGROUND) >=
-    themeContrastRatio(background, darkInk);
-  root.style.setProperty("--on-accent", lightInk ? "#ffffff" : "#141413");
+    themeContrastRatio(background, readableDarkInk);
+  const ink = lightInk ? THEME_WHITE_FOREGROUND : readableDarkInk;
+  root.style.setProperty("--on-accent", themeRgbToHexColor(ink));
+  root.style.setProperty(
+    "--on-accent-muted",
+    themeRgbToHexColor(readableThemeText(background, ink, 0.2, minimumContrast)),
+  );
   root.style.setProperty("--on-accent-chip-tint", lightInk ? "#000000" : "#ffffff");
 }
 
@@ -1784,7 +1796,7 @@ export function applyThemeColorPreview(
     if (isThemeColor(value)) root.style.setProperty(APP_THEME_VARIABLES[role], value);
   }
   applyContextChipVariables(root, colors);
-  applyAccentBubbleVariables(root, colors.messageAction);
+  applyAccentBubbleVariables(root, colors);
   applyThemeCss(css);
   // A draft has no published wallpaper, so the stored theme's must not show under it.
   applyThemeBackground(undefined);
@@ -1810,7 +1822,7 @@ export function applyThemePalette(theme: ThemePreference, appearance?: ThemeAppe
       root.style.setProperty(APP_THEME_VARIABLES[role], value);
     }
     applyContextChipVariables(root, colors);
-    applyAccentBubbleVariables(root, colors.messageAction);
+    applyAccentBubbleVariables(root, colors);
     return;
   }
 
@@ -1820,6 +1832,7 @@ export function applyThemePalette(theme: ThemePreference, appearance?: ThemeAppe
   }
   applyContextChipVariables(root, getStandardPaintedThemeColors(appearance ?? "light"));
   root.style.removeProperty("--on-accent");
+  root.style.removeProperty("--on-accent-muted");
   root.style.removeProperty("--on-accent-chip-tint");
 }
 
