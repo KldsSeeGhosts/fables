@@ -15,7 +15,10 @@ vi.mock("../../components/ui/AppText", () => ({
   AppText: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }));
 vi.mock("../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));
-vi.mock("./useDuetTokens", () => ({ useDuetTokens: () => ({}) }));
+vi.mock("../../components/ui/Button", () => ({ Button: () => null }));
+vi.mock("../../components/RelativeTime", () => ({ RelativeTime: () => null }));
+vi.mock("../../state/query", () => ({ useEnvironmentQuery: () => ({}) }));
+vi.mock("../../state/server", () => ({ serverEnvironment: {} }));
 
 const state = vi.hoisted(() => ({
   studioConnected: false,
@@ -137,4 +140,26 @@ it("can open an unpaired worker before link names load", async () => {
 it("does not claim the inbox is empty while older results are available", async () => {
   await using view = await mount({ entries: [], partial: true });
   expect(view.text()).not.toContain("Nothing is waiting on you.");
+});
+
+it("opens a result awaiting review in its Duet's tasks", async () => {
+  await using view = await mount({
+    entries: [
+      {
+        kind: "review",
+        key: "review:card",
+        cardKey: "card",
+        title: "Shipped fix",
+        environmentId: home,
+        captainId: CaptainId.make("duet"),
+        updatedAt: "2026-11-29T10:00:00.000Z",
+      },
+    ],
+  });
+  await view.press("Shipped fix");
+  expect(state.navigate).toHaveBeenCalledWith("CaptainTasks", {
+    environmentId: "home",
+    captainId: "duet",
+    assignmentCardKey: "card",
+  });
 });
