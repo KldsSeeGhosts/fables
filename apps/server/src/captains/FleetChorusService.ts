@@ -183,6 +183,7 @@ const make = Effect.gen(function* () {
             const answer = yield* peers
               .call({
                 environmentId: link.environmentId,
+                verifiedLink: resolved.success,
                 tool: chorusHomeTool,
                 arguments: {},
                 limits: { runtimeMode: "approval-required", interactionMode: "default" },

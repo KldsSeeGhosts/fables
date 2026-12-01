@@ -10,6 +10,7 @@ import { makeThreadShellFixture } from "../../test-fixtures";
 import { CaptainsHomeSection } from "./CaptainsHomeSection";
 import { DuetProfilePortrait } from "./DuetCreature";
 import { DuetHomeSection, type DuetHomeRow } from "./DuetHomeSection";
+import { resolveHomeFleetChorus } from "./fleetChorusHome";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -70,17 +71,19 @@ vi.mock("react-native", () => ({
     children,
     accessible,
     accessibilityLabel,
+    disabled,
     onPressIn,
   }: {
     children: ReactNode;
     accessible?: boolean;
     accessibilityLabel: string;
+    disabled?: boolean;
     onPressIn?: () => void;
   }) =>
     accessible === false ? (
       <span>{children}</span>
     ) : (
-      <button aria-label={accessibilityLabel} onMouseDown={onPressIn}>
+      <button aria-label={accessibilityLabel} disabled={disabled} onMouseDown={onPressIn}>
         {children}
       </button>
     ),
@@ -175,7 +178,6 @@ vi.mock("./useDuetShell", () => ({ useDuetShell: () => true }));
 vi.mock("./useDuetTokens", () => ({ useDuetTokens: () => ({}) }));
 vi.mock("./useCaptainsDirectory", () => ({
   useCaptainsDirectory: () => ({ environments: [{ environmentId, captains }], shells: [] }),
-  useFleetChorus: () => null,
   useCaptainAssignments: () => null,
 }));
 
@@ -207,6 +209,7 @@ it("renders every active Duet directly on Home in roster order", async () => {
     await act(() =>
       root.render(
         <CaptainsHomeSection
+          fleet={null}
           hidden={false}
           viewport={createScrollVisibility()}
           environmentId={null}
@@ -220,6 +223,43 @@ it("renders every active Duet directly on Home in roster order", async () => {
       captains.map(({ name }) => `${name}, Offline, All projects`),
     );
     expect(buttons.some((label) => label?.startsWith("All Duets"))).toBe(false);
+  } finally {
+    await act(() => root.unmount());
+  }
+});
+
+it("renders a cached Chorus as offline and disabled before any server answers", async () => {
+  const { fleet } = resolveHomeFleetChorus({
+    candidates: [{ environmentId, enabled: true, fleetChorusCapability: undefined }],
+    cached: new Map([
+      [
+        environmentId,
+        { environmentId, label: "Home", threadId: ThreadId.make("captain:chorus:0") },
+      ],
+    ]),
+    denied: new Set(),
+    live: [],
+  });
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  try {
+    await act(() =>
+      root.render(
+        <CaptainsHomeSection
+          fleet={fleet}
+          hidden={false}
+          viewport={createScrollVisibility()}
+          environmentId={null}
+          projects={[]}
+          selectedThreadKey={null}
+        />,
+      ),
+    );
+    expect(
+      container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Chorus, Home machine offline"]',
+      )?.disabled,
+    ).toBe(true);
   } finally {
     await act(() => root.unmount());
   }

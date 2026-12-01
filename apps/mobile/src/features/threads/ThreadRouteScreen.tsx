@@ -19,6 +19,7 @@ import {
   use,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -43,6 +44,7 @@ import {
   resolveProjectScripts,
 } from "@t3tools/shared/projectScripts";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
+import { perfProbe } from "../development/perf-probe-hooks";
 import { useConnectionsReady } from "../../state/workspace";
 import { useEnvironmentShellReadiness } from "../../state/shell";
 import { restoredNewTaskDraftKey } from "../../state/new-task-draft-key";
@@ -470,6 +472,10 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
     environmentId !== null && threadIdRaw !== null
       ? scopedThreadKey(environmentId, ThreadId.make(threadIdRaw))
       : null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records when the thread route opens for the dev-only perf probe
+  useLayoutEffect(() => {
+    if (routeThreadKey !== null) perfProbe?.threadLanding(routeThreadKey, "route-open");
+  }, [routeThreadKey]);
   const selectedThreadKey =
     selectedThread === null
       ? null

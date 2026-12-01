@@ -81,6 +81,12 @@ describe("resolveCaptainEnvironments", () => {
     expect(environment?.captains.map(({ id }) => id)).toEqual(["ye"]);
   });
 
+  it("keeps cached Duets when read scope arrives before capability", () => {
+    const cached = [captain("ye")];
+    const [environment] = resolve({ readable: true, capability: undefined, cached });
+    expect(environment).toMatchObject({ status: "loading", snapshot: null, captains: cached });
+  });
+
   it("hides cached Home rows until their connection is re-enabled", () => {
     const cached = [captain("ye")];
     expect(

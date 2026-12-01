@@ -141,19 +141,26 @@ it.effect("tells the peer which thread a call is made for", () =>
         threadId: ThreadId.make("import:claude/orc lead"),
         title: "orc lead / opus → fable",
       };
-      const call = (input: { readonly sender?: typeof sender }) =>
+      const call = (
+        input: { readonly sender?: typeof sender },
+        verifiedLink?: PeerLinks.ResolvedPeerLink,
+      ) =>
         client.call({
           environmentId: box.environmentId,
           tool: "sender",
           arguments: {},
           limits: { runtimeMode: "full-access", interactionMode: "default" },
           ...input,
+          ...(verifiedLink === undefined ? {} : { verifiedLink }),
           success: SenderProbe,
         });
-      expect(yield* call({ sender })).toEqual({
+      const probesBefore = yield* Ref.get(b.probes);
+      const verifiedLink = yield* links.resolve(box.environmentId);
+      expect(yield* call({ sender }, verifiedLink)).toEqual({
         senderThread: sender,
         peerEnvironmentId: sender.environmentId,
       });
+      expect(yield* Ref.get(b.probes)).toBe(probesBefore + 1);
       expect(yield* call({})).toEqual({
         senderThread: null,
         peerEnvironmentId: sender.environmentId,

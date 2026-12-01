@@ -82,16 +82,12 @@ export function resolveCaptainEnvironments(input: {
   readonly includeArchived: boolean;
 }): ReadonlyArray<CaptainEnvironment> {
   return input.candidates.flatMap((candidate): CaptainEnvironment[] => {
-    if (!candidate.enabled) return [];
+    if (!candidate.enabled || input.denied.has(candidate.environmentId)) return [];
     const id = candidate.environmentId;
     const cached = input.cached.get(id);
     const supported = input.readable.has(id) && candidate.captainsCapability === true;
-    const awaitingHost =
-      !input.readable.has(id) &&
-      !input.denied.has(id) &&
-      candidate.captainsCapability !== false &&
-      cached !== undefined;
-    if (!supported && !awaitingHost) return [];
+    const canUseCache = candidate.captainsCapability !== false && cached !== undefined;
+    if (!supported && !canUseCache) return [];
     const { status, snapshot } = supported
       ? environmentStatus(input.live.find((entry) => entry.environmentId === id)?.result)
       : { status: "loading" as const, snapshot: null };

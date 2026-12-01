@@ -62,6 +62,11 @@ interface PerfWindow {
   readonly inputs: Array<{ readonly kind: string; readonly at: number }>;
   readonly commits: Array<{ readonly at: number; readonly ms: number }>;
   readonly content: Array<{ readonly thread: string; readonly at: number; frameAt: number | null }>;
+  readonly threadLanding: Array<{
+    readonly thread: string;
+    readonly stage: import("./perf-probe-hooks").ThreadLandingStage;
+    readonly at: number;
+  }>;
   readonly keys: number[];
 }
 let perf: PerfWindow | null = null;
@@ -88,6 +93,9 @@ Object.assign(globalThis, {
       requestAnimationFrame(() => {
         entry.frameAt = performance.now();
       });
+    },
+    threadLanding: (thread: string, stage: import("./perf-probe-hooks").ThreadLandingStage) => {
+      perf?.threadLanding.push({ thread, stage, at: performance.now() });
     },
   },
 });
@@ -373,7 +381,14 @@ Object.assign(globalThis, {
     },
     /** Opens a perf window: inputs, commits, timeline content and frames until `perfStop`. */
     perfStart() {
-      perf = { startedAt: performance.now(), inputs: [], commits: [], content: [], keys: [] };
+      perf = {
+        startedAt: performance.now(),
+        inputs: [],
+        commits: [],
+        content: [],
+        threadLanding: [],
+        keys: [],
+      };
       const counter = globalThis as { __t3RenderCounterStart?: () => boolean };
       counter.__t3RenderCounterStart?.();
       return this.recordStart(false);
