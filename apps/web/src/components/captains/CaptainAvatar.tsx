@@ -3,7 +3,6 @@ import { useId, type CSSProperties, type ReactNode } from "react";
 
 import { cn } from "../../lib/utils";
 import { observeVisibleAnimation } from "../../lib/visibleAnimation";
-import type { DuetActivity } from "../chat/duetStatus.logic";
 import {
   captainCreatures,
   CHORUS_BANKS,
@@ -23,7 +22,6 @@ import {
   type CreatureWave,
   type Point,
 } from "@t3tools/client-runtime/state/captain-creatures";
-import { captainAvatarSizes, type CaptainAvatarSize } from "./captainAvatarData";
 import {
   captainEmblemOf,
   captainPaletteFor,
@@ -35,6 +33,19 @@ import {
   type DuetPalette,
 } from "@t3tools/client-runtime/state/captain-palette";
 import "./CaptainAvatar.css";
+
+/** Each size's frame class and pixel size; 32px and under draw the creature's small tier. */
+const captainAvatarSizes = {
+  row: { frame: "size-4", px: 16 },
+  header: { frame: "size-[18px]", px: 18 },
+  sidebar: { frame: "size-7", px: 28 },
+  picker: { frame: "size-5", px: 20 },
+  hero: { frame: "size-11", px: 44 },
+  profile: { frame: "size-14", px: 56 },
+  portrait: { frame: "size-20", px: 80 },
+} as const;
+
+type CaptainAvatarSize = keyof typeof captainAvatarSizes;
 
 /**
  * `offline` greys the creature for a Duet whose machine is unreachable; `failed` holds after the
@@ -683,7 +694,6 @@ export function CaptainAvatar({
   kind,
   size = "row",
   state = "idle",
-  activity,
   celebrate = false,
   animateOnMount = false,
   className,
@@ -693,8 +703,6 @@ export function CaptainAvatar({
   kind?: CaptainKind | undefined;
   size?: CaptainAvatarSize;
   state?: CaptainAvatarState;
-  /** What the Duet is doing; kept for the live status, the creature's motion follows its state. */
-  activity?: DuetActivity | undefined;
   /** Plays the Done one-shot while settling back to idle. */
   celebrate?: boolean;
   animateOnMount?: boolean;
@@ -715,7 +723,6 @@ export function CaptainAvatar({
       data-captain-pose={pose}
       data-captain-tier={tier}
       data-captain-chorus={kind === "chorus" ? "" : undefined}
-      data-captain-activity={activity}
       data-captain-celebrate={celebrate ? "true" : undefined}
       data-captain-animate-on-mount={animateOnMount ? "true" : undefined}
       data-duet-palette={palette}

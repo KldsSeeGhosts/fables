@@ -2899,6 +2899,43 @@ it.effect("refuses worktree isolation for a task there before launching anything
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
+it.effect("points a projectless linked Chorus delegation to Scratch without launching", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const thread = yield* makeBoxThread;
+      const b = yield* serveBox(thread);
+      const offers = yield* SubscriptionRef.make<
+        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+      >([]);
+      const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
+      const a = yield* makeLaptop(database, offers);
+      yield* linkTo(a.links, b, "approval-required");
+      yield* seedParent(a);
+      const scope = { ...parentScope, thread: parentScope.thread!, chorus: true };
+      const delegate = (projectId?: ProjectId) =>
+        a.remote
+          .delegate(scope, {
+            task: "Run the check on the box.",
+            target: {
+              environmentId: box.environmentId,
+              ...(projectId === undefined ? {} : { projectId }),
+            },
+          })
+          .pipe(Effect.flip);
+
+      const projectless = yield* delegate();
+      expect(projectless.code).toBe("invalid_request");
+      expect(projectless.message).toContain("t3_thread_launch");
+      expect(projectless.message).toContain("scratch: true");
+      const projectWork = yield* delegate(boxProject);
+      expect(projectWork.code).toBe("invalid_request");
+      expect(projectWork.message).toContain('isolation "worktree"');
+      expect(projectWork.message).not.toContain("Scratch");
+      expect(yield* Ref.get(thread.launched)).toBeNull();
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
 it.effect("follows an open task again after the laptop restarts", () =>
   Effect.scoped(
     Effect.gen(function* () {

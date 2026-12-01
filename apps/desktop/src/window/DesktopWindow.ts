@@ -13,7 +13,6 @@ import * as Electron from "electron";
 import { msg } from "gt-i18n";
 
 import {
-  type ClientSettings,
   type DatabaseMigrationProgress,
   type DesktopSnapShotEvent,
   DEFAULT_CLIENT_SETTINGS,
@@ -469,10 +468,7 @@ export const make = Effect.gen(function* () {
     yield* previewManager.getBrowserSession();
     const applicationUrl = getDesktopUrl(environment.isDevelopment);
     const iconPaths = yield* assets.iconPaths;
-    const appIcon = Option.match(
-      yield* clientSettings.get.pipe(Effect.orElseSucceed(() => Option.none<ClientSettings>())),
-      { onNone: () => DEFAULT_CLIENT_SETTINGS.appIcon, onSome: (settings) => settings.appIcon },
-    );
+    const appIcon = yield* DesktopClientSettings.readAppIcon(clientSettings);
     const iconOption = getIconOption(
       iconPaths,
       environment.platform,

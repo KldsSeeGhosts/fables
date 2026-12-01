@@ -11,23 +11,19 @@ describe("duetTokens", () => {
       card: "#f6f6f6",
       cardHover: "#efefef",
       cardActive: "#ededed",
-      track: "#ececec",
       needsInputText: "#86621f",
       ready: "#1e7d2c",
       working: "#d97757",
       workingText: "#a9502f",
-      scrim: "rgba(0, 0, 0, 0.22)",
     });
     expect(duetTokensForAppearance("dark")).toMatchObject({
       background: "#191919",
       card: "#222222",
       cardHover: "#282828",
       cardActive: "#2b2b2b",
-      track: "#2e2e2e",
       ready: "#57b565",
       working: "#d97757",
       workingText: "#e8957a",
-      scrim: "rgba(0, 0, 0, 0.5)",
     });
     expect(Object.keys(DUET_TOKENS.light).sort()).toEqual(Object.keys(DUET_TOKENS.dark).sort());
   });

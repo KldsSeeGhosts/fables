@@ -5,13 +5,6 @@ import { Atom } from "effect/reactivity";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useRightPanelStore } from "../../rightPanelStore";
 
-const tab = Atom.family((key: string) =>
-  Atom.make<string>("brief").pipe(Atom.withLabel(`captain-brief-tab:${key}`)),
-);
-
-/** Legacy brief-panel tab mirror, kept while the drawer replaces the old panel surface. */
-export const captainBriefTabAtom = (threadRef: ScopedThreadRef) => tab(scopedThreadKey(threadRef));
-
 export type CaptainDrawerTab = "today" | "all" | "scheduled";
 
 const drawerTab = Atom.family((key: string) =>
@@ -26,7 +19,7 @@ export const captainDrawerTabAtom = (threadRef: ScopedThreadRef) =>
 
 /** The Duet sidebar opens on the profile; Tasks is a detail view inside it. */
 export type DuetProfileTab = "profile" | "library" | "computer";
-export type DuetSidebarView = DuetProfileTab | "tasks";
+type DuetSidebarView = DuetProfileTab | "tasks";
 
 const sidebarView = Atom.family((key: string) =>
   Atom.make<DuetSidebarView>("profile").pipe(

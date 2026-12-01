@@ -1,4 +1,8 @@
-import { ClientSettingsSchema, type ClientSettings } from "@t3tools/contracts";
+import {
+  ClientSettingsSchema,
+  DEFAULT_CLIENT_SETTINGS,
+  type ClientSettings,
+} from "@t3tools/contracts";
 import { fromLenientJson } from "@t3tools/shared/schemaJson";
 import { resolveSymlinkTarget } from "@t3tools/shared/symlink";
 import * as Context from "effect/Context";
@@ -71,6 +75,12 @@ export class DesktopClientSettings extends Context.Service<
     ) => Effect.Effect<void, DesktopClientSettingsWriteError>;
   }
 >()("@t3tools/desktop/settings/DesktopClientSettings") {}
+
+export const readAppIcon = (settings: DesktopClientSettings["Service"]) =>
+  settings.get.pipe(
+    Effect.orElseSucceed(() => Option.none<ClientSettings>()),
+    Effect.map((value) => Option.getOrUndefined(value)?.appIcon ?? DEFAULT_CLIENT_SETTINGS.appIcon),
+  );
 
 const readClientSettings = (
   fileSystem: FileSystem.FileSystem,

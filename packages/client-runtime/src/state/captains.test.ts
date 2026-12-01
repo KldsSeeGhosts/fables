@@ -20,7 +20,6 @@ import {
   fleetChorusCaptain,
   selectFleetChorus,
   withoutStoredChoruses,
-  captainAttentionTotal,
   assignmentEvidenceAvailability,
   captainAssignmentAttention,
   captainAssignmentState,
@@ -39,7 +38,6 @@ import {
   captainDelegatedLocalTasks,
   captainDocument,
   captainHandoffForThread,
-  captainHandoffRecovery,
   captainHandoffRecoveryCopy,
   captainUnresolvedHandoff,
   captainInboxItems,
@@ -51,7 +49,6 @@ import {
   duetRowStatus,
   isCaptainActivityThread,
   isCaptainRelatedThread,
-  sameCaptainActivity,
 } from "./captains.ts";
 
 it("keeps delivery and settlement distinct and marks offline approvals unknown", () => {
@@ -666,7 +663,6 @@ it("collects pending attention from current Captain conversations and active chi
       updatedAt: earlierAt,
     },
   ]);
-  expect(captainAttentionTotal(environments, shells)).toBe(2);
 });
 
 it("picks the oldest request by creation time even when its thread was updated last", () => {
@@ -753,7 +749,6 @@ it("keeps a pre-reset task's pending request on the Captain after it switches co
       updatedAt: laterAt,
     },
   ]);
-  expect(captainAttentionTotal(environments, shells)).toBe(1);
   const index = captainShellsByConversation(shells);
   const activity = captainThreadActivity(
     environmentId,
@@ -983,32 +978,6 @@ it("finds a named document belonging to the selected Captain", () => {
   expect(captainDocument(null, maria.id, "DIGEST.md")).toBeUndefined();
 });
 
-it("finds pending handoff recovery for a Captain", () => {
-  const recovery = {
-    captainId: maria.id,
-    previousThreadId: maria.earlierThreadIds[0]!,
-    primaryThreadId: maria.primaryThreadId,
-    reason: "manual",
-    state: "failed",
-    regenerationRequired: false,
-    failureCode: "notes_full",
-    failureMessage: "NOTES.md has no room for the handoff.",
-    factsGeneratedAt: earlierAt,
-    attempts: 1,
-    createdAt: earlierAt,
-    updatedAt: laterAt,
-  } as const;
-  const snapshot: CaptainSnapshot = {
-    captains: [],
-    documents: [],
-    memories: [],
-    handoffRecoveries: [recovery],
-  };
-  expect(captainHandoffRecovery(snapshot, maria.id)).toBe(recovery);
-  expect(captainHandoffRecovery(snapshot, CaptainId.make("other"))).toBeUndefined();
-  expect(captainHandoffRecovery(null, maria.id)).toBeUndefined();
-});
-
 it("shows only the unresolved handoff of a Captain's current conversation", () => {
   const base = {
     captainId: maria.id,
@@ -1196,23 +1165,7 @@ it("counts a child's approval once, not again where it rolls up onto the Captain
   ).toMatchObject({ children: [], attention: 0, working: false });
 });
 
-it("keeps activity that renders the same as the previous value", () => {
-  const base = scopeThreadShell(environmentId, v2ThreadShell);
-  const shells = [{ ...base, id: maria.primaryThreadId }];
-  const first = captainThreadActivity(environmentId, maria, shells);
-  expect(sameCaptainActivity(first, captainThreadActivity(environmentId, maria, shells))).toBe(
-    true,
-  );
-  expect(
-    sameCaptainActivity(
-      first,
-      captainThreadActivity(environmentId, maria, [{ ...shells[0]!, hasPendingUserInput: true }]),
-    ),
-  ).toBe(false);
-});
-
 it("moves a Duet from Working to Done until the user opens it", () => {
-  const environments = [{ environmentId, captains: [maria] }];
   const base = scopeThreadShell(environmentId, v2ThreadShell);
   const doneAt = "2026-11-24T10:00:00.000Z";
   const run = {
@@ -1240,7 +1193,6 @@ it("moves a Duet from Working to Done until the user opens it", () => {
   expect(status(finished)).toBe("done");
   // Opening the Duet advances the same server watermark the thread sidebar reads.
   expect(status({ ...finished, lastVisitedAt: doneAt })).toBe("quiet");
-  expect(captainAttentionTotal(environments, [finished])).toBe(0);
   const rolledOver = {
     ...maria,
     primaryThreadId: ThreadId.make("captain:maria:2"),
