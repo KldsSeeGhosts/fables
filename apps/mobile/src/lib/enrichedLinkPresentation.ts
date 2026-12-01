@@ -78,7 +78,8 @@ export function threadChipTargets(
     }
   }
   for (const record of records ?? []) {
-    if (record.kind !== "thread" || !("threadId" in record)) continue;
+    if (record.kind !== "thread" || !("threadId" in record) || record.captain !== undefined)
+      continue;
     const href = formatComposerContextHref("thread", record.contextId);
     targets.set(href, {
       href,

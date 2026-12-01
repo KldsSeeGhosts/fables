@@ -174,6 +174,18 @@ const make = Effect.gen(function* () {
     }
     return shell;
   });
+  const authorizedSource = Effect.fn("CaptainPeerMessages.authorizedSource")(function* (
+    id: ThreadId,
+    actor: Actor,
+  ) {
+    const shell = yield* sourceThread(id);
+    if (
+      actor.kind === "captain" &&
+      (shell.linkOrigin != null || (yield* store.byThread(shell.id)) === undefined)
+    )
+      return yield* missing();
+    return { environmentId, threadId: shell.id, title: shell.title };
+  });
 
   const readMessage = Effect.fn("CaptainPeerMessages.readMessage")(function* (row: {
     readonly message_json: string;
@@ -306,13 +318,7 @@ const make = Effect.gen(function* () {
     input: CaptainPeerSend,
     actor: Actor,
   ) {
-    const shell = yield* sourceThread(input.sourceThreadId);
-    if (
-      actor.kind === "captain" &&
-      (shell.linkOrigin != null || (yield* store.byThread(shell.id)) === undefined)
-    )
-      return yield* missing();
-    const source = { environmentId, threadId: shell.id, title: shell.title };
+    const source = yield* authorizedSource(input.sourceThreadId, actor);
     const target = input.environmentId ?? environmentId;
     const previous = yield* find(input.id);
     if (previous !== undefined) {
@@ -322,15 +328,20 @@ const make = Effect.gen(function* () {
     if (target === environmentId) {
       return yield* store.withProfileLock(
         Effect.gen(function* () {
+          const sender = yield* authorizedSource(input.sourceThreadId, actor);
           const recipient = yield* contact(input.captainId);
           yield* sourceThread(recipient.threadId);
-          return (yield* record(input, source, recipient, "delivered", null)).receipt;
+          return (yield* record(input, sender, recipient, "delivered", null)).receipt;
         }),
       );
     }
 
     const recipient = yield* contact(input.captainId, target);
-    const { receipt, created } = yield* record(input, source, recipient, "sent", null);
+    const { receipt, created } = yield* store.withProfileLock(
+      Effect.flatMap(authorizedSource(input.sourceThreadId, actor), (sender) =>
+        record(input, sender, recipient, "sent", null),
+      ),
+    );
     if (!created) return receipt;
     const response = yield* peer
       .call({

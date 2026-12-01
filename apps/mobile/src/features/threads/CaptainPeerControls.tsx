@@ -9,11 +9,13 @@ import type {
 } from "@t3tools/contracts";
 import { T, useGT } from "gt-react-native";
 import { useState } from "react";
-import { ScrollView, Text, TextInput, View } from "react-native";
+import { TextInput, View } from "react-native";
 
+import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { Sheet } from "../../components/ui/Sheet";
 import { uuidv4 } from "../../lib/uuid";
+import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -157,7 +159,7 @@ export function CaptainPeerControls({
           onClose={() => setOpen(false)}
           dismissDisabled={busy}
         >
-          <ScrollView
+          <NativeScrollView
             contentInsetAdjustmentBehavior="automatic"
             keyboardShouldPersistTaps="handled"
           >
@@ -256,7 +258,7 @@ export function CaptainPeerControls({
                 </Text>
               )}
             </View>
-          </ScrollView>
+          </NativeScrollView>
         </Sheet>
       )}
     </>

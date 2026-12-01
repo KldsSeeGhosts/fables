@@ -1,7 +1,11 @@
 import { assert, it } from "@effect/vitest";
 import {
+  CAPTAIN_PEER_CONTACTS_TOOL,
+  CAPTAIN_PEER_DELIVER_TOOL,
+  CAPTAIN_PEER_RECEIPT_TOOL,
   CaptainId,
   EnvironmentId,
+  OrchestratorMcpFailure,
   ThreadId,
   type Captain,
   type CaptainPeerSend,
@@ -51,24 +55,26 @@ const actor = {
   limits: { runtimeMode: "approval-required", interactionMode: "default" },
 } as const;
 
-const layer = CaptainPeerMessages.layer.pipe(
-  Layer.provideMerge(CaptainStore.layer),
-  Layer.provideMerge(Sqlite.layerMemory),
-  Layer.provide(liveThreadsLayer),
-  Layer.provide(Layer.mock(PeerMcpClient.PeerMcpClient)({})),
-  Layer.provide(
-    Layer.mock(ServerEnvironment.ServerEnvironment)({
-      getEnvironmentId: Effect.succeed(here),
-      getDescriptor: Effect.succeed({
-        environmentId: here,
-        label: "Local",
-        platform: { os: "linux", arch: "x64" },
-        serverVersion: "0.0.0",
-        capabilities: { repositoryIdentity: false },
+const makeLayer = (peer: Partial<PeerMcpClient.PeerMcpClient["Service"]> = {}) =>
+  CaptainPeerMessages.layer.pipe(
+    Layer.provideMerge(CaptainStore.layer),
+    Layer.provideMerge(Sqlite.layerMemory),
+    Layer.provide(liveThreadsLayer),
+    Layer.provide(Layer.mock(PeerMcpClient.PeerMcpClient)(peer)),
+    Layer.provide(
+      Layer.mock(ServerEnvironment.ServerEnvironment)({
+        getEnvironmentId: Effect.succeed(here),
+        getDescriptor: Effect.succeed({
+          environmentId: here,
+          label: "Local",
+          platform: { os: "linux", arch: "x64" },
+          serverVersion: "0.0.0",
+          capabilities: { repositoryIdentity: false },
+        }),
       }),
-    }),
-  ),
-);
+    ),
+  );
+const layer = makeLayer();
 
 it.effect(
   "keeps handoffs Chorus-only, rejects self-sends and shares the recipient's read receipt",
@@ -145,4 +151,59 @@ it.effect("binds linked receipts to their sender and grant and limits repeat del
     );
     assert.equal((yield* service.mailbox(release.primaryThreadId)).messages.length, 6);
   }).pipe(Effect.provide(layer)),
+);
+
+it.effect(
+  "sends to exactly one linked host and checks an uncertain receipt without resending",
+  () =>
+    Effect.gen(function* () {
+      const forwarded: string[] = [];
+      const remoteLayer = makeLayer({
+        call: (call) =>
+          Effect.gen(function* () {
+            assert.equal(call.environmentId, there);
+            forwarded.push(call.tool);
+            if (call.tool === CAPTAIN_PEER_DELIVER_TOOL) {
+              assert.equal(call.sender?.threadId, fleet.primaryThreadId);
+              assert.equal(call.limits.runtimeMode, "approval-required");
+              return yield* new OrchestratorMcpFailure({
+                code: "orchestration_error",
+                message: "The response did not arrive.",
+              });
+            }
+            const response =
+              call.tool === CAPTAIN_PEER_CONTACTS_TOOL
+                ? {
+                    captains: [
+                      {
+                        id: chorus.id,
+                        name: chorus.name,
+                        kind: chorus.kind,
+                        avatar: chorus.avatar,
+                        threadId: chorus.primaryThreadId,
+                        environmentId: there,
+                        environmentLabel: "Linked",
+                      },
+                    ],
+                  }
+                : { receipt: { id: id(200), status: "read" } };
+            return response as typeof call.success.Type;
+          }),
+      });
+      yield* Effect.gen(function* () {
+        const store = yield* CaptainStore.CaptainStore;
+        const service = yield* CaptainPeerMessages.CaptainPeerMessages;
+        yield* store.save(fleet);
+        const input = { ...request(chorus, 200), environmentId: there };
+        assert.equal((yield* service.send(input, actor)).status, "sent");
+        assert.equal((yield* service.send(input, actor)).status, "sent");
+        assert.equal((yield* service.refresh(fleet.primaryThreadId, input.id)).status, "read");
+        assert.deepEqual(forwarded, [
+          CAPTAIN_PEER_CONTACTS_TOOL,
+          CAPTAIN_PEER_DELIVER_TOOL,
+          CAPTAIN_PEER_RECEIPT_TOOL,
+        ]);
+        assert.equal((yield* service.mailbox(fleet.primaryThreadId)).messages[0]?.status, "read");
+      }).pipe(Effect.provide(remoteLayer));
+    }),
 );

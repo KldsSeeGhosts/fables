@@ -823,6 +823,7 @@ export const layer = McpToolAccess.toLayer(
             key: "captain-peer-send",
             state: `captain-peer-send:${Hex.encode(digest)}`,
             message: `Send this ${input.intent} to ${recipient.name} on ${recipient.environmentLabel}?\n\n${input.text}`,
+            verifiedOnly: true,
           });
           if (approval !== "accepted")
             return yield* new OrchestratorMcpFailure({
