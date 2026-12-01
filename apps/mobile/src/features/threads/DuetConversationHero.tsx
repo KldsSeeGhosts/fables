@@ -1,9 +1,13 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { Captain } from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
 import type { ReactNode } from "react";
 import { Platform, Pressable, useWindowDimensions, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { useGT } from "gt-react-native";
 import { useResolveClassNames } from "uniwind";
 import { AppText } from "../../components/ui/AppText";
+import { useReduceMotionEnabled } from "../../lib/appState";
 
 import { DuetProfilePortrait } from "../captains/DuetCreature";
 import type { useDuetProfileStatus } from "../captains/DuetProfileChrome";
@@ -15,6 +19,9 @@ export function useDuetConversationHeroHeight() {
   const { fontScale } = useWindowDimensions();
   return TOP_GAP + CREATURE_SIZE + Math.ceil(42 * fontScale);
 }
+
+/** True once the thread's transcript has scrolled away from its top; keyed by scoped thread key. */
+export const duetHeroScrolledAtom = Atom.family((_threadKey: string) => Atom.make(false));
 
 const HALO_LAYERS = [4, 2, 1] as const;
 
@@ -54,17 +61,23 @@ function Halo({ children }: { readonly children: ReactNode }) {
 
 export function DuetConversationHero({
   captain,
+  threadKey,
   status,
   onPress,
   top,
 }: {
   readonly captain: Captain;
+  readonly threadKey: string;
   readonly status: ReturnType<typeof useDuetProfileStatus>;
   readonly onPress: () => void;
   readonly top: number;
 }) {
   const gt = useGT();
   const height = useDuetConversationHeroHeight();
+  const reduceMotion = useReduceMotionEnabled();
+  // The name and status would sit on message text, so only the outlined creature stays while
+  // scrolled; its own motion still shows when Duet is working.
+  const scrolled = useAtomValue(duetHeroScrolledAtom(threadKey));
   return (
     <View
       pointerEvents="box-none"
@@ -90,7 +103,14 @@ export function DuetConversationHero({
               animateOnEnter={captain.archivedAt === null}
             />
           </View>
-          <View className="mt-0.5 max-w-full items-center px-2">
+          <Animated.View
+            className="mt-0.5 max-w-full items-center px-2"
+            style={{
+              opacity: scrolled ? 0 : 1,
+              transitionProperty: "opacity",
+              transitionDuration: reduceMotion ? 0 : 180,
+            }}
+          >
             <AppText className="text-center font-t3-semibold text-base" numberOfLines={1}>
               {captain.name}
             </AppText>
@@ -107,7 +127,7 @@ export function DuetConversationHero({
                 {status.label}
               </AppText>
             </View>
-          </View>
+          </Animated.View>
         </Halo>
       </Pressable>
     </View>

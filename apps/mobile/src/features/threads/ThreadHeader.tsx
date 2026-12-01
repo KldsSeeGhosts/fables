@@ -287,7 +287,13 @@ function DuetConversationHeader(props: {
           </Toolbar>
         </>
       ) : null}
-      <DuetConversationHero captain={captain} status={status} top={top} onPress={openProfile} />
+      <DuetConversationHero
+        captain={captain}
+        threadKey={scopedThreadKey(thread.environmentId, thread.threadId)}
+        status={status}
+        top={top}
+        onPress={openProfile}
+      />
     </>
   );
 }

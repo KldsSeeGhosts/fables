@@ -136,6 +136,8 @@ import {
 } from "./thread-route-hydration";
 import { failedCreationRouteIsCurrent } from "./failed-creation-route-owner";
 import { ThreadHeader } from "./ThreadHeader";
+import { duetHeroScrolledAtom } from "./DuetConversationHero";
+import { useAtomSet } from "@effect/atom-react";
 import { resumeThread } from "./resume-thread";
 import {
   useAndroidWorkspaceBack,
@@ -635,6 +637,11 @@ function ThreadRouteContent(
     selectedEnvironmentConnection,
   } = useThreadSelection();
   useRememberThreadProject(selectedThreadProject);
+  const setDuetHeroScrolled = useAtomSet(
+    duetHeroScrolledAtom(
+      selectedThread ? scopedThreadKey(selectedThread.environmentId, selectedThread.id) : "",
+    ),
+  );
   const canOperateThread = useEnvironmentScope(
     selectedThread?.environmentId ?? null,
     AuthOrchestrationOperateScope,
@@ -1472,6 +1479,7 @@ function ThreadRouteContent(
           layoutVariant={layout.variant}
           scrollUnderHeader={usesNativeHeaderGlass}
           showDuetHero={!props.inspectorPresentation}
+          onHeaderMaterialVisibilityChange={setDuetHeroScrolled}
           onOpenConnectionEditor={handleOpenConnectionEditor}
           onChangeDraftMessage={composer.onChangeDraftMessage}
           onPickDraftMedia={composer.onPickDraftMedia}
