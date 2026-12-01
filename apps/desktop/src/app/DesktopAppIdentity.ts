@@ -1,4 +1,3 @@
-import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -143,15 +142,7 @@ export const make = Effect.gen(function* () {
       yield* electronApp.setAppUserModelId(environment.appUserModelId);
     }
 
-    const settings = yield* clientSettings.get.pipe(
-      Effect.orElseSucceed(() => Option.none<ClientSettings>()),
-    );
-    yield* applyAppIcon(
-      Option.match(settings, {
-        onNone: () => DEFAULT_CLIENT_SETTINGS.appIcon,
-        onSome: (value) => value.appIcon,
-      }),
-    );
+    yield* applyAppIcon(yield* DesktopClientSettings.readAppIcon(clientSettings));
   }).pipe(Effect.withSpan("desktop.appIdentity.configure"));
 
   return DesktopAppIdentity.of({
