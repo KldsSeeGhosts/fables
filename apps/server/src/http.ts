@@ -181,6 +181,7 @@ export const assetFileResponse = Effect.fn("assetFileResponse")(function* (
     readonly fileName?: string;
     readonly mimeType?: string;
     readonly file?: OpenMediaFile;
+    readonly noStore?: boolean;
     readonly renderIntent?: "mcp-app" | "file-preview";
   },
   rangeHeader?: string,
@@ -235,7 +236,7 @@ export const assetFileResponse = Effect.fn("assetFileResponse")(function* (
   const mediaFile = asset.file;
   const mediaInfo = mediaFile ? yield* statMediaFile(asset.path, mediaFile) : undefined;
   const isMedia = /^(?:audio|video)\//i.test(asset.mimeType ?? "");
-  if (isMedia) {
+  if (isMedia || asset.noStore) {
     // Without file identity, validators cannot guarantee byte equality; attachments must also expire with their URL.
     headers["Cache-Control"] = "private, no-store";
   }

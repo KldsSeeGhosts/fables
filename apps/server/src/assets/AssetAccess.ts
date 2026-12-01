@@ -232,6 +232,7 @@ export type ResolvedAsset =
       readonly fileName?: string;
       readonly mimeType?: string;
       readonly file?: OpenMediaFile;
+      readonly noStore?: boolean;
       readonly renderIntent?: "mcp-app" | "file-preview";
     }
   | {
@@ -1009,6 +1010,8 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (
   if (input.imageSize !== undefined) {
     if (
       fileRevision !== undefined &&
+      (imageDimensions === null ||
+        Math.max(imageDimensions.width, imageDimensions.height) > input.imageSize) &&
       (claims.kind === "workspace-file-exact" ||
         (claims.kind === "media-file-exact" &&
           !claims.download &&
@@ -1049,7 +1052,8 @@ const resolveImageVariant = Effect.fn("AssetAccess.resolveImageVariant")(functio
       Effect.flatMap((canonical) => openMediaFile(canonical)),
       Effect.orElseSucceed(() => null),
     ));
-  if (!file || mediaFileRevision(file.info) !== variant.revision) return null;
+  if (!file) return null;
+  if (mediaFileRevision(file.info) !== variant.revision) return { ...asset, file, noStore: true };
 
   const bytes = yield* readImageDerivative(asset.path, file, variant.size).pipe(
     Effect.orElseSucceed(() => null),

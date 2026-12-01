@@ -25,7 +25,7 @@ import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { HttpClientRequest, HttpClientResponse, HttpServerResponse } from "effect/http";
 import { vi } from "vite-plus/test";
-import { encodeGif, encodePng, MemoryImage } from "image-in-browser";
+import { encodeGif, encodeJpg, encodePng, MemoryImage } from "image-in-browser";
 
 import * as AssetSigner from "./AssetSigner.ts";
 import * as WorkspacePreviewRevisions from "./WorkspacePreviewRevisions.ts";
@@ -217,7 +217,14 @@ describe("AssetAccess", () => {
         screenshot,
         encodePng({ image: new MemoryImage({ width: 1000, height: 800 }) }),
       );
-      expect(yield* read(small.relativeUrl)).toBeNull();
+      const stale = yield* read(small.relativeUrl);
+      expect(stale?.kind).toBe("file");
+      if (stale?.kind !== "file") return;
+      const fallback = HttpServerResponse.toWeb(yield* assetFileResponse(stale));
+      expect(fallback.headers.get("cache-control")).toBe("private, no-store");
+      expect(
+        readImageDimensions(new Uint8Array(yield* Effect.promise(() => fallback.arrayBuffer()))),
+      ).toEqual({ width: 1000, height: 800 });
       const updated = yield* read((yield* mint(400)).relativeUrl);
       expect(updated?.kind === "bytes" && readImageDimensions(updated.bytes)).toEqual({
         width: 400,
@@ -274,6 +281,61 @@ describe("AssetAccess", () => {
           imageSize: 400,
         });
         expect(yield* read(variant.relativeUrl)).toMatchObject({ kind: "file", path: file });
+        if (name === "tiny.png") expect(variant.imageSize).toBeUndefined();
+        if (name === "animated.gif") {
+          const cache = path.join(config.stateDir, ServerConfig.IMAGE_DERIVATIVE_CACHE_DIR);
+          const keys = yield* fs.readDirectory(cache);
+          const entries = yield* Effect.forEach(keys, (key) => fs.readFile(path.join(cache, key)));
+          expect(entries.filter((bytes) => bytes.length === 0)).toHaveLength(1);
+          expect(yield* read(variant.relativeUrl)).toMatchObject({ kind: "file", path: file });
+          expect(yield* fs.readDirectory(cache)).toEqual(keys);
+        }
+      }
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.live("shares simultaneous renders and preserves orientation and alpha", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const workspaceRoot = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
+      const rotated = new MemoryImage({ width: 800, height: 500 });
+      rotated.exifData.imageIfd.orientation = 6;
+      const fixtures = [
+        {
+          name: "rotated.jpg",
+          bytes: encodeJpg({ image: rotated }),
+          mimeType: "image/jpeg",
+          width: 250,
+          height: 400,
+        },
+        {
+          name: "alpha.png",
+          bytes: encodePng({ image: new MemoryImage({ width: 800, height: 500, numChannels: 4 }) }),
+          mimeType: "image/png",
+          width: 400,
+          height: 250,
+        },
+      ];
+      using cacheWrites = vi.spyOn(fs, "writeFile");
+      for (const fixture of fixtures) {
+        const file = path.join(workspaceRoot, fixture.name);
+        yield* fs.writeFile(file, fixture.bytes);
+        const { relativeUrl } = yield* issueAssetUrl({
+          resource: { _tag: "media-file", threadId: ThreadId.make("thread-1"), path: file },
+          imageSize: 400,
+        });
+        const [, token, name] = relativeUrl.slice(ASSET_ROUTE_PREFIX.length).split("/");
+        const read = resolveAsset(token!, name!);
+        cacheWrites.mockClear();
+        const [first, second] = yield* Effect.all([read, read], { concurrency: "unbounded" });
+        expect(cacheWrites).toHaveBeenCalledTimes(1);
+        expect(first).toEqual(second);
+        expect(first).toMatchObject({ kind: "bytes", mimeType: fixture.mimeType });
+        expect(first?.kind === "bytes" && readImageDimensions(first.bytes)).toEqual({
+          width: fixture.width,
+          height: fixture.height,
+        });
       }
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
