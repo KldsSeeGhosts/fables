@@ -20,6 +20,11 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
 import { AppText as Text } from "../../components/ui/AppText";
 import { mobileHtmlRenderTheme } from "../../lib/htmlRenderTheme";
+import {
+  HTML_RENDER_CONTRAST_SCRIPT,
+  HTML_RENDER_LAYOUT_MESSAGE,
+  HTML_RENDER_LAYOUT_SCRIPT,
+} from "../../lib/htmlRenderWebViewScripts";
 import { useOpenPullRequest } from "../../native/useOpenPullRequest";
 import { useAssetUrlState, useRefreshAssetUrl } from "../../state/assets";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
@@ -28,10 +33,6 @@ import { webViewDecelerationRate } from "../../lib/webViewDecelerationRate";
 const ROW_BOTTOM_MARGIN = 8;
 const ACTION_ROW_HEIGHT = 32;
 const FULL_SCREEN_GUTTER = 16;
-
-export function htmlRenderRowHeight(frameHeight: number) {
-  return ACTION_ROW_HEIGHT + frameHeight + ROW_BOTTOM_MARGIN;
-}
 
 function useHtmlRenderTheme() {
   const { themeId, themeAppearance, themeVariables, systemColorsActive } =
@@ -51,24 +52,24 @@ function postTheme(view: WebView<object> | null, theme: HtmlRenderTheme) {
   );
 }
 
-const OVERFLOW_MESSAGE_TYPE = "t3-html-render-overflow";
-
-const OVERFLOW_SCRIPT = `(function(){var last;function report(){var d=document.documentElement,b=document.body;var x=Math.max(d.scrollWidth,b?b.scrollWidth:0)>window.innerWidth+1,y=Math.max(d.scrollHeight,b?b.scrollHeight:0)>window.innerHeight+1,o=x+","+y;if(o===last)return;last=o;window.ReactNativeWebView.postMessage(JSON.stringify({type:${JSON.stringify(OVERFLOW_MESSAGE_TYPE)},x:x,y:y}));}report();if(window.ResizeObserver){var r=new ResizeObserver(report);r.observe(document.documentElement);if(document.body)r.observe(document.body);}window.addEventListener("resize",report);})();true;`;
-
 type Overflow = { readonly x: boolean; readonly y: boolean };
 
 const NO_OVERFLOW: Overflow = { x: false, y: false };
 
-function readOverflowMessage(message: unknown): Overflow | null {
+function readLayoutMessage(message: unknown) {
   return typeof message === "object" &&
     message !== null &&
     "type" in message &&
-    message.type === OVERFLOW_MESSAGE_TYPE &&
+    message.type === HTML_RENDER_LAYOUT_MESSAGE &&
+    "height" in message &&
+    typeof message.height === "number" &&
+    Number.isFinite(message.height) &&
+    message.height > 0 &&
     "x" in message &&
     typeof message.x === "boolean" &&
     "y" in message &&
     typeof message.y === "boolean"
-    ? { x: message.x, y: message.y }
+    ? { height: message.height, x: message.x, y: message.y }
     : null;
 }
 
@@ -98,6 +99,7 @@ export function HtmlRenderWebView(props: {
   readonly uri: string;
   readonly title: string;
   readonly nested: boolean;
+  readonly onContentHeight?: (height: number) => void;
   readonly onLoadError?: () => void;
 }) {
   const theme = useHtmlRenderTheme();
@@ -151,7 +153,7 @@ export function HtmlRenderWebView(props: {
         contentInsetAdjustmentBehavior={props.nested ? "never" : "automatic"}
         bounces={!props.nested}
         showsVerticalScrollIndicator={!props.nested}
-        showsHorizontalScrollIndicator={!props.nested}
+        showsHorizontalScrollIndicator
         scrollEnabled={scrollable}
         decelerationRate={webViewDecelerationRate}
         // Android's patched WebView always keeps horizontal drags. Only pages
@@ -176,9 +178,9 @@ export function HtmlRenderWebView(props: {
         onContentProcessDidTerminate={restart}
         onRenderProcessGone={restart}
         injectedJavaScript={
-          props.nested
-            ? OVERFLOW_SCRIPT + HTML_RENDER_NATIVE_OPEN_IMAGE_SCRIPT
-            : HTML_RENDER_NATIVE_OPEN_IMAGE_SCRIPT
+          HTML_RENDER_CONTRAST_SCRIPT +
+          (props.nested ? HTML_RENDER_LAYOUT_SCRIPT : "") +
+          HTML_RENDER_NATIVE_OPEN_IMAGE_SCRIPT
         }
         onMessage={(event: WebViewMessageEvent) => {
           const message = parseMessage(event.nativeEvent.data);
@@ -187,8 +189,13 @@ export function HtmlRenderWebView(props: {
             setPreview(image);
             return;
           }
-          const next = props.nested ? readOverflowMessage(message) : null;
-          if (next !== null) setOverflow(next);
+          const next = props.nested ? readLayoutMessage(message) : null;
+          if (next !== null) {
+            props.onContentHeight?.(next.height);
+            setOverflow((current) =>
+              current.x === next.x && current.y === next.y ? current : { x: next.x, y: next.y },
+            );
+          }
         }}
       />
       <FilePreviewModal source={preview} onRequestClose={() => setPreview(null)} />
@@ -211,7 +218,8 @@ export function ThreadHtmlRender(props: {
   const gt = useGT();
   const navigation = useNavigation();
   const { attachmentId, title } = props.render;
-  const height = htmlRenderFrameHeight(props.render, props.frameWidth);
+  const [contentHeight, setContentHeight] = useState<number>();
+  const height = htmlRenderFrameHeight(props.render, props.frameWidth, contentHeight);
   const fileName = htmlRenderFileName(title);
   const resource = {
     _tag: "attachment" as const,
@@ -271,35 +279,38 @@ export function ThreadHtmlRender(props: {
           </Pressable>
         ) : null}
       </View>
-      <View style={{ height }}>
-        {uri !== null && !failed ? (
-          <HtmlRenderWebView
-            key={`${uri}:${attempt}`}
-            uri={uri}
-            title={title}
-            nested
-            onLoadError={handleLoadError}
-          />
-        ) : failed || asset._tag === "Failure" ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={gt("Reload {title}", { title })}
-            className="flex-1 items-center justify-center"
-            onPress={() => {
-              retried.current = false;
-              setFailed(false);
-              if (uri === null) void refresh().then((next) => next !== null && setUri(next));
-            }}
-          >
-            <Text className="text-sm text-foreground-muted">
-              <T>Page unavailable</T>
-            </Text>
-          </Pressable>
-        ) : (
-          <View className="flex-1 items-center justify-center">
-            <AppActivityIndicator />
-          </View>
-        )}
+      <View className="overflow-hidden rounded-xl border border-border/60 bg-card">
+        <View style={{ height }}>
+          {uri !== null && !failed ? (
+            <HtmlRenderWebView
+              key={`${uri}:${attempt}`}
+              uri={uri}
+              title={title}
+              nested
+              onContentHeight={setContentHeight}
+              onLoadError={handleLoadError}
+            />
+          ) : failed || asset._tag === "Failure" ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={gt("Reload {title}", { title })}
+              className="flex-1 items-center justify-center"
+              onPress={() => {
+                retried.current = false;
+                setFailed(false);
+                if (uri === null) void refresh().then((next) => next !== null && setUri(next));
+              }}
+            >
+              <Text className="text-sm text-foreground-muted">
+                <T>Page unavailable</T>
+              </Text>
+            </Pressable>
+          ) : (
+            <View className="flex-1 items-center justify-center">
+              <AppActivityIndicator />
+            </View>
+          )}
+        </View>
       </View>
     </View>
   );
