@@ -15,7 +15,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { environmentThreadDetails } from "../../state/threads";
-import { ProjectFavicon } from "../../components/ProjectFavicon";
 import { RelativeTime } from "../../components/RelativeTime";
 import { Menu } from "../../components/ui/Menu";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
@@ -355,60 +354,6 @@ function ChorusMedallion(props: {
   );
 }
 
-const SCOPE_ICON_LIMIT = 3;
-
-/** Up to three project icons, else two and a "+N" tile; every project is one icon. */
-function DuetScopeIcons(props: {
-  readonly environmentId: EnvironmentId;
-  readonly scope: DuetRowProjects<EnvironmentProject>;
-  readonly tokens: DuetTokens;
-}) {
-  const { scope, tokens } = props;
-  const tile = {
-    backgroundColor: tokens.bubble,
-    borderWidth: 1,
-    borderColor: tokens.hairline,
-  };
-  if (scope.kind === "all") {
-    return (
-      <View className="h-4 w-4 items-center justify-center rounded" style={tile}>
-        <SymbolView name="square.grid.2x2" size={10} tintColor={tokens.icon} />
-      </View>
-    );
-  }
-  const shown = scope.projects.slice(
-    0,
-    scope.total > SCOPE_ICON_LIMIT ? SCOPE_ICON_LIMIT - 1 : SCOPE_ICON_LIMIT,
-  );
-  const extra = scope.total - shown.length;
-  return (
-    <View className="flex-row items-center gap-1">
-      {shown.map((project) => (
-        <ProjectFavicon
-          key={project.id}
-          environmentId={props.environmentId}
-          faviconPath={project.faviconPath}
-          projectIcon={project.projectIcon}
-          size={16}
-          projectTitle={project.title}
-          workspaceRoot={project.workspaceRoot}
-        />
-      ))}
-      {extra > 0 ? (
-        <View className="h-4 min-w-4 items-center justify-center rounded px-0.5" style={tile}>
-          <Text
-            allowFontScaling={false}
-            className="font-t3-bold"
-            style={{ fontSize: 9, color: tokens.pillForeground }}
-          >
-            {`+${extra}`}
-          </Text>
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
 const NO_PREVIEW_THREAD = Atom.make(null);
 
 function DuetChannelRow(props: {
@@ -503,7 +448,6 @@ function DuetChannelRow(props: {
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ selected }}
-          // The project icons are visual only, so the label names the scope.
           accessibilityLabel={[
             captain.name,
             statusLabel,
@@ -598,19 +542,16 @@ function DuetChannelRow(props: {
                 )}
               </Pressable>
             </View>
-            <View className="min-w-0 flex-row items-center gap-1.5">
-              <DuetScopeIcons environmentId={props.environmentId} scope={scope} tokens={tokens} />
-              {preview ? (
-                <Text
-                  className="min-w-0 flex-1 text-[13px]"
-                  style={{ color: selected ? tokens.cardMuted : tokens.muted }}
-                  numberOfLines={1}
-                  ellipsizeMode="tail"
-                >
-                  {preview}
-                </Text>
-              ) : null}
-            </View>
+            {preview ? (
+              <Text
+                className="text-[13px]"
+                style={{ color: selected ? tokens.cardMuted : tokens.muted }}
+                numberOfLines={1}
+                ellipsizeMode="tail"
+              >
+                {preview}
+              </Text>
+            ) : null}
           </View>
         </Pressable>
       </Menu>
