@@ -78,11 +78,11 @@ export function useFleetSnapshots(): ReadonlyArray<FleetEnvironmentSnapshot> {
  * Assignment summaries from every readable server that tracks them, joined by receipt.
  * Null when none does, so callers keep their shell-based views on older servers.
  */
-export function useCaptainAssignments(): CaptainAssignmentIndex | null {
+export function useCaptainAssignments(enabled = true): CaptainAssignmentIndex | null {
   const { supporting } = useReadableCaptainEnvironments();
   const live = useAtomValue(
     serverEnvironment.captainAssignmentsLiveAcross(
-      JSON.stringify(supporting.map(({ environmentId }) => environmentId)),
+      JSON.stringify(enabled ? supporting.map(({ environmentId }) => environmentId) : []),
     ),
   );
   return selectCaptainAssignments(live);

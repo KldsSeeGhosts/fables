@@ -8,7 +8,11 @@ import {
   DUET_PALETTE_SWATCH,
   duetAvatar,
 } from "@t3tools/client-runtime/state/captain-palette";
-import { foldCaptainFinishedTasks } from "@t3tools/client-runtime/state/captain-tasks";
+import {
+  foldCaptainFinishedTasks,
+  captainTaskGroups,
+  type CaptainTaskRow,
+} from "@t3tools/client-runtime/state/captain-tasks";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { formatModelSelectionEffort } from "@t3tools/client-runtime/state/thread-execution";
@@ -60,16 +64,12 @@ import {
 } from "./captainSheetSupport";
 import { useCaptainAvatarLabels } from "./captainAvatarLabels";
 import type { CaptainProfilePage } from "./CaptainBriefSheet";
-import {
-  captainProfileTaskRows,
-  captainTaskGroups,
-  captainTaskSections,
-  type CaptainTaskRow,
-} from "./captainTaskList";
+import { captainTaskSections } from "./captainTaskList";
 import { DuetConversationFileCard } from "./DuetConversationFileCard";
 import { extractDuetConversationFiles } from "./duetConversationFiles";
 import { DuetCreature, DuetProfilePortrait } from "./DuetCreature";
 import { useDuetProfileStatus } from "./DuetProfileChrome";
+import { useCaptainArchivedShells, useDuetSolos } from "./useDuetSolos";
 import { CaptainScratchLineageSection } from "./CaptainScratchLineageSection";
 import { useCaptainScratchLineage } from "./useCaptainScratchLineage";
 import { useAssignmentThreadTargets } from "./useAssignmentThreadTargets";
@@ -235,16 +235,9 @@ function ProfileSolos(props: {
   const gt = useGT();
   const navigation = useNavigation();
   const { environmentId, captain } = props;
-  const directory = useCaptainsDirectory({ environmentId });
-  useCaptainFamilies([{ environmentId, captains: [{ ...captain, earlierThreadIds: [] }] }]);
-  const assignments = useCaptainAssignments();
-  const subagents = useCaptainDelegations(environmentId, captain.primaryThreadId);
-  const { rows, visible } = captainProfileTaskRows({
-    captain,
-    shells: directory.shells,
-    assignments,
-    lineage: { environmentId, threadId: captain.primaryThreadId, subagents },
-  });
+  const solos = useDuetSolos(environmentId, captain);
+  const rows = solos?.rows ?? [];
+  const visible = solos?.visible ?? [];
   const sections = captainTaskSections(rows);
   const finished = sections.find(({ kind }) => kind === "finished")?.rows ?? [];
   const needsYou = visible.filter(({ status }) => status === "needs-input");
@@ -288,7 +281,7 @@ function ProfileSolos(props: {
       <ProfileRow
         icon="list.number"
         label={gt("All tasks")}
-        detail={String(rows.length)}
+        detail={String(solos?.total ?? 0)}
         quiet
         onPress={() =>
           navigation.navigate("CaptainTasks", {
@@ -312,7 +305,7 @@ function ProfileSolos(props: {
   );
 }
 
-function ProfileSoloRows(props: {
+export function ProfileSoloRows(props: {
   readonly environmentId: EnvironmentId;
   readonly rows: ReadonlyArray<CaptainTaskRow>;
   /** The heading the rows sit under, if any. */
@@ -418,9 +411,11 @@ export function DuetProfileLineage(props: {
   useCaptainFamilies(groups);
   const assignments = useCaptainAssignments();
   const subagents = useCaptainDelegations(environmentId, captain.primaryThreadId);
+  const archivedShells = useCaptainArchivedShells(props.hostAvailable ? environmentId : null);
   const tasks = captainTaskGroups({
     environments: groups,
-    shells: directory.shells,
+    shells: [...archivedShells, ...directory.shells],
+    includeArchived: true,
     range: "all",
     nowMs: 0,
     assignments,

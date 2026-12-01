@@ -26,7 +26,6 @@ import {
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
 import {
   captainLocalTaskStatus,
-  captainProfileTasks,
   captainTaskActivityMs,
   captainTaskFinishedMs,
   captainWorkingVisibleCount,
@@ -146,6 +145,7 @@ import { openCaptainTasks } from "../captains/captainBriefTab";
 import { useCaptain } from "../captains/useCaptain";
 import { useCaptainScratchLineage } from "../captains/useCaptainScratchLineage";
 import { useDuetThreadTrigger } from "../captains/useDuetThreadTrigger";
+import { useDuetSolos } from "../captains/useDuetSolos";
 import { formatRelativeElapsed } from "../../timestampFormat";
 
 import { Menu, MenuItem, MenuItemLabel, MenuPopup, MenuTrigger } from "../ui/menu";
@@ -907,6 +907,7 @@ function useThreadLineage(props: {
   const ref = scopeThreadRef(props.environmentId, props.threadId);
   const currentCaptain = useCaptain(ref);
   const captain = props.profileCaptain ?? currentCaptain;
+  const solos = useDuetSolos(ref, captain);
   const scratchRows = useCaptainScratchLineage(ref);
   const nowMs = Date.parse(`${useNowMinute(captain !== undefined)}Z`);
   const projection = useQuietThreadProjection(ref)?.projection ?? null;
@@ -1346,7 +1347,7 @@ function useThreadLineage(props: {
     currentProject,
     groups,
     duetSoloSections,
-    profileSolos: [...duetNeedsYouRows, ...duetWorkingRows, ...duetFinishedRows],
+    solos,
     soloMetaByRowKey,
     scratchRows,
     duetId: captain?.id,
@@ -1408,6 +1409,7 @@ export function ThreadRelationshipsPanel(props: {
     currentProject,
     groups,
     duetSoloSections,
+    solos,
     soloMetaByRowKey,
     scratchRows,
     duetId,
@@ -1449,6 +1451,10 @@ export function ThreadRelationshipsPanel(props: {
   const lineageVisible = (props.showLineage ?? true) && currentThread !== undefined && hasRelatives;
   const sideChatsVisible = (props.showSideChats ?? true) && sideChats.length > 0;
   const runningSideChats = sideChats.filter(({ edge }) => edge.status === "running").length;
+  const runningAgents =
+    unlinkedRunningCount +
+    (groups.find((group) => group.id === "active")?.rows.length ?? 0) +
+    (solos?.working ?? 0);
 
   if (!lineageVisible && !sideChatsVisible) {
     return null;
@@ -1825,18 +1831,8 @@ export function ThreadRelationshipsPanel(props: {
           title={gt("Lineage", { $context: "thread details section: parent and child agents" })}
           variant={profile ? "profile" : "card"}
           summary={
-            unlinkedRunningCount +
-              (groups.find((group) => group.id === "active")?.rows.length ?? 0) +
-              (duetSoloSections.find((section) => section.id === "working")?.rows.length ?? 0) >
-            0
-              ? gt("{count} running", {
-                  count:
-                    unlinkedRunningCount +
-                    (groups.find((group) => group.id === "active")?.rows.length ?? 0) +
-                    (duetSoloSections.find((section) => section.id === "working")?.rows.length ??
-                      0),
-                  $context: "running agents",
-                })
+            runningAgents > 0
+              ? gt("{count} running", { count: runningAgents, $context: "running agents" })
               : undefined
           }
           action={
@@ -1999,14 +1995,8 @@ export function DuetProfileLineage(props: {
     lineage.ref,
     props.isCurrent ? null : props.captain.primaryThreadId,
   );
-  const { profileSolos, soloMetaByRowKey } = lineage;
-  const visible = captainProfileTasks(
-    profileSolos,
-    (row) => soloMetaByRowKey.get(lineageRowKey(row))?.status ?? "unknown",
-  );
-  const running = profileSolos.filter(
-    (row) => soloMetaByRowKey.get(lineageRowKey(row))?.status === "working",
-  ).length;
+  const { solos } = lineage;
+  const running = solos?.working ?? 0;
   return (
     <DuetProfileSection
       title={gt("Lineage")}
@@ -2035,47 +2025,35 @@ export function DuetProfileLineage(props: {
           {...openPrimary}
         />
         <p className="px-4 pt-1.5 pb-0.5 text-meta text-muted-foreground">
-          {profileSolos.length > 0 ? gt("Solos") : gt("No Solos yet")}
+          {solos?.total ? gt("Solos") : gt("No Solos yet")}
         </p>
-        {visible.map((row) => {
-          const key = lineageRowKey(row);
-          const status = soloMetaByRowKey.get(key)?.status;
-          const remote = "remote" in row ? row.remote : undefined;
-          const thread =
-            "threadId" in row ? lineage.graph.nodes.get(row.threadId)?.thread : undefined;
-          const agent = "threadId" in row ? lineage.subagentsByThreadId.get(row.threadId) : remote;
-          const title =
-            "threadId" in row
-              ? (lineage.resolvedThreadTitles[row.threadId] ??
-                thread?.title ??
-                agent?.title ??
-                row.threadId)
-              : (row.remote.remoteChild.title ??
-                row.remote.title ??
-                row.remote.remoteChild.threadId);
-          const selection = thread?.modelSelection ?? agent?.modelSelection;
+        {solos?.visible.map(({ key, target, thread, subagent, title, status }) => {
+          const selection = thread?.modelSelection ?? subagent?.modelSelection;
           const providers =
-            remote === undefined
+            target === null || target.environmentId === lineage.ref.environmentId
               ? lineage.providers
-              : lineage.providersByEnvironment.get(remote.remoteChild.environmentId);
+              : lineage.providersByEnvironment.get(target.environmentId);
           const provider = providers?.find(
             ({ instanceId }) =>
               instanceId ===
-              (selection?.instanceId ?? agent?.providerInstanceId ?? thread?.providerInstanceId),
+              (selection?.instanceId ?? subagent?.providerInstanceId ?? thread?.providerInstanceId),
           );
-          const savedModel = selection?.model ?? agent?.model ?? null;
+          const savedModel = selection?.model ?? subagent?.model ?? null;
           const modelSlug =
             provider && savedModel
               ? (resolveSelectableModel(provider.driver, savedModel, provider.models) ?? savedModel)
               : savedModel;
-          const meta = soloMetaByRowKey.get(key);
           return (
             <DuetProfileSolo
               key={key}
               panelRef={lineage.ref}
-              remote={remote}
-              title={title}
-              driver={provider?.driver ?? agent?.driver}
+              target={target}
+              title={
+                target?.threadId === title
+                  ? (lineage.resolvedThreadTitles[target.threadId] ?? title)
+                  : title
+              }
+              driver={provider?.driver ?? subagent?.driver}
               provider={provider}
               status={status}
               meta={
@@ -2089,16 +2067,21 @@ export function DuetProfileLineage(props: {
                   speed={modelSelectionSpeed(selection)}
                 />
               }
-              time={meta ? <SoloTime {...soloTimeInput(meta)} /> : null}
+              time={
+                <SoloTime
+                  status={status}
+                  activityAtMs={captainTaskActivityMs({ status, thread, subagent })}
+                  finishedAtMs={captainTaskFinishedMs({ thread, subagent })}
+                />
+              }
               unavailable={props.unavailable}
-              threadId={"threadId" in row ? row.threadId : null}
             />
           );
         })}
         <DuetProfileRow
           title={<span className="text-meta text-muted-foreground">{gt("All tasks")}</span>}
           icon={<ListChecksIcon aria-hidden className="size-3.5" />}
-          detail={profileSolos.length}
+          detail={solos?.total ?? 0}
           className="min-h-10"
           disabled={props.unavailable}
           onClick={props.onOpenTasks}
@@ -2110,7 +2093,7 @@ export function DuetProfileLineage(props: {
 
 function DuetProfileSolo({
   panelRef,
-  remote,
+  target,
   title,
   driver,
   provider,
@@ -2118,42 +2101,38 @@ function DuetProfileSolo({
   meta,
   time,
   unavailable,
-  threadId,
 }: {
   panelRef: ScopedThreadRef;
-  remote: RemoteSubagent | undefined;
+  target: Pick<ScopedThreadRef, "environmentId" | "threadId"> | null;
   title: string;
   driver: OrchestrationV2Subagent["driver"] | undefined;
   provider: ServerProvider | undefined;
-  status: CaptainTaskStatus | undefined;
+  status: CaptainTaskStatus;
   meta: ReactNode;
   time: ReactNode;
   unavailable: boolean;
-  threadId: ThreadId | null;
 }) {
   const gt = useGT();
-  const machine = useEnvironment(remote?.remoteChild.environmentId ?? null);
+  const remote = target !== null && target.environmentId !== panelRef.environmentId ? target : null;
+  const machine = useEnvironment(remote?.environmentId ?? null);
   const linked = useLinkedThreadOpener(
     panelRef,
-    remote && {
-      environmentId: remote.remoteChild.environmentId,
-      threadId: remote.remoteChild.threadId,
-      label: machine?.label ?? remote.remoteChild.environmentId,
-    },
+    remote === null ? undefined : { ...remote, label: machine?.label ?? remote.environmentId },
     title,
     { offerLinkedPanel: true },
   );
-  const open = useDuetThreadTrigger(panelRef, threadId, remote === undefined ? undefined : linked);
+  const open = useDuetThreadTrigger(
+    panelRef,
+    remote === null ? (target?.threadId ?? null) : null,
+    remote === null ? undefined : linked,
+  );
   const variant =
-    status === undefined && remote && machine?.connection.phase !== "connected"
-      ? "offline"
-      : status === "needs-input"
-        ? "input"
-        : status === "working" || status === "failed" || status === "stopped"
-          ? status
-          : "done";
+    status === "needs-input"
+      ? "input"
+      : status === "working" || status === "failed" || status === "stopped"
+        ? status
+        : "done";
   const label = {
-    offline: gt("Offline", { $context: "Solo row status" }),
     input: gt("Needs you", { $context: "Solo row status" }),
     working: gt("Working", { $context: "Solo row status" }),
     failed: gt("Failed", { $context: "Solo row status" }),
@@ -2182,7 +2161,7 @@ function DuetProfileSolo({
           )}
         </DuetProfileTile>
       }
-      disabled={unavailable || (remote !== undefined && linked === null)}
+      disabled={unavailable || target === null || (remote !== null && linked === null)}
       {...open}
     />
   );

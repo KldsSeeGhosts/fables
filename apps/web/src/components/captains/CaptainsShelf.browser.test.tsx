@@ -3,7 +3,10 @@ import "~/index.css";
 import { RegistryContext } from "@effect/atom-react";
 import { PrimaryConnectionTarget } from "@t3tools/client-runtime/connection";
 import type { EnvironmentShellStatus } from "@t3tools/client-runtime/state/shell";
-import { scopeThreadShell } from "@t3tools/client-runtime/state/models";
+import {
+  scopeThreadShell,
+  type EnvironmentThreadShell,
+} from "@t3tools/client-runtime/state/models";
 import {
   CaptainId,
   EnvironmentId,
@@ -118,6 +121,7 @@ const child = {
   ...primary,
   id: ThreadId.make("child"),
   title: "Fix the login flow",
+  runtime: { ...primary.runtime, status: "running" } as EnvironmentThreadShell["runtime"],
   lineage: {
     rootThreadId: captain.primaryThreadId,
     parentThreadId: captain.primaryThreadId,

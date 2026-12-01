@@ -5108,6 +5108,7 @@
   "2269639b96d04225": "Kunde inte starta uppgiften",
   "63163a401eaea6cc": "Din prompt behölls i projektutkastet.",
   "9073907c0a93baa1": "Rulla till slutet",
+  "0dc1c2f85ba6b1ec": "{total, plural, one {{active} active Solo} other {{active} of {total} Solos active}}",
   "ede15a83eedec569": "Omgången stoppades; agenten håller fortfarande på att stängas av",
   "f360accf1ccac178": "Omgången stoppades; agentprocessen fortsatte att köras",
   "72e41eb83e88cefa": "{count, plural, =0 {Den delas med andra arbetande trådar. Stoppa dem för att frigöra den.} one {Den delas med {count} arbetande tråd. Stoppa den för att frigöra den.} other {Den delas med {count} arbetande trådar. Stoppa dem för att frigöra den.}}",

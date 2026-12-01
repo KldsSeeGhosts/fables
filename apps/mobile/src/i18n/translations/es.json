@@ -5101,6 +5101,7 @@
   "2269639b96d04225": "No se pudo iniciar la tarea",
   "63163a401eaea6cc": "Tu prompt se conservó en el borrador del proyecto.",
   "9073907c0a93baa1": "Desplazarse al final",
+  "0dc1c2f85ba6b1ec": "{total, plural, one {{active} active Solo} other {{active} of {total} Solos active}}",
   "ede15a83eedec569": "Turno detenido; el agente aún se está cerrando",
   "f360accf1ccac178": "Turno detenido; el proceso del agente siguió ejecutándose",
   "72e41eb83e88cefa": "{count, plural, =0 {Se comparte con otros hilos en curso. Detenlos para liberarlo.} one {Se comparte con {count} hilo en curso. Detenlo para liberarlo.} other {Se comparte con {count} hilos en curso. Detenlos para liberarlo.}}",

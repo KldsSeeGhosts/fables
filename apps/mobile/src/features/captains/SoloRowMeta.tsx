@@ -5,7 +5,10 @@ import {
   soloTimeAnchor,
   type SoloTimeInput,
 } from "@t3tools/client-runtime/soloRowMeta";
-import { captainTaskFinishedMs } from "@t3tools/client-runtime/state/captain-tasks";
+import {
+  captainTaskFinishedMs,
+  type CaptainTaskRow,
+} from "@t3tools/client-runtime/state/captain-tasks";
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { useMessages } from "gt-react-native";
 import { View } from "react-native";
@@ -13,7 +16,6 @@ import { View } from "react-native";
 import { RelativeTime } from "../../components/RelativeTime";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { useNowMinuteMs } from "../../lib/clock";
-import type { CaptainTaskRow } from "./captainTaskList";
 
 /** A working row's activity time is its start, a waiting one's its last change. */
 const soloTimeInput = (row: CaptainTaskRow): SoloTimeInput => ({

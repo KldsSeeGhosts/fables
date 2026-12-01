@@ -5110,6 +5110,7 @@
   "2269639b96d04225": "Nie udało się rozpocząć zadania",
   "63163a401eaea6cc": "Twój prompt został zachowany w szkicu projektu.",
   "9073907c0a93baa1": "Przewiń na koniec",
+  "0dc1c2f85ba6b1ec": "{total, plural, one {{active} active Solo} other {{active} of {total} Solos active}}",
   "ede15a83eedec569": "Wymiana zatrzymana; agent jeszcze się wyłącza",
   "f360accf1ccac178": "Wymiana zatrzymana; proces agenta nadal działa",
   "72e41eb83e88cefa": "{count, plural, =0 {Jest współdzielony z innymi działającymi wątkami. Zatrzymaj je, aby go zwolnić.} one {Jest współdzielony z {count} działającym wątkiem. Zatrzymaj ten wątek, aby go zwolnić.} few {Jest współdzielony z {count} działającymi wątkami. Zatrzymaj je, aby go zwolnić.} many {Jest współdzielony z {count} działającymi wątkami. Zatrzymaj je, aby go zwolnić.} other {Jest współdzielony z {count} działającymi wątkami. Zatrzymaj je, aby go zwolnić.}}",

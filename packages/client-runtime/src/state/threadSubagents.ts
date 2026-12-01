@@ -26,6 +26,29 @@ export interface SubagentPillSegment {
   readonly accessibilityLabel: string;
 }
 
+export function isDuetOtherAgent(agent: Subagent): boolean {
+  return (
+    agent.origin !== "app_owned" ||
+    agent.workflow !== undefined ||
+    (agent.childThreadId === null && agent.remoteChild === undefined)
+  );
+}
+
+export function duetOtherTurnSubagents(
+  turn: ThreadTurnSubagents | null,
+): ThreadTurnSubagents | null {
+  if (turn === null) return null;
+  const subagents = turn.subagents.filter(isDuetOtherAgent);
+  const liveCount = subagents.filter((agent) => isActiveSubagentStatus(agent.status)).length;
+  if (liveCount === 0 && !subagents.some((agent) => agent.workflow !== undefined)) return null;
+  return {
+    ...turn,
+    subagents,
+    liveCount,
+    settledCount: subagents.filter((agent) => isTerminalSubagentStatus(agent.status)).length,
+  };
+}
+
 function orderKey(subagent: Subagent): number {
   return DateTime.toEpochMillis(subagent.startedAt ?? subagent.updatedAt);
 }

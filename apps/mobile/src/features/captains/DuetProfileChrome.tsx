@@ -1,5 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import { captainLocalTaskStatus } from "@t3tools/client-runtime/state/captain-tasks";
 import { captainThreadActivity, duetRowStatus } from "@t3tools/client-runtime/state/captains";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { Captain, EnvironmentId } from "@t3tools/contracts";
@@ -14,6 +13,7 @@ import { connectedEnvironmentIdsAtom } from "../../state/presentation";
 import { environmentThreadShells } from "../../state/threads";
 import { duetCreatureState } from "./duetHomeRow";
 import { useDuetTokens } from "./useDuetTokens";
+import { useDuetSolos } from "./useDuetSolos";
 
 const noShells = Atom.make<ReadonlyArray<EnvironmentThreadShell>>([]);
 export const duetProfileWorkspaceMenuAtom = Atom.family((_threadKey: string) =>
@@ -24,7 +24,8 @@ export function useDuetProfileStatus(environmentId: EnvironmentId, captain: Capt
   const gt = useGT();
   const tokens = useDuetTokens();
   const connected = useAtomValue(connectedEnvironmentIdsAtom, (ids) => ids.includes(environmentId));
-  const summary = useAtomValue(
+  const solos = useDuetSolos(environmentId, captain);
+  const row = useAtomValue(
     connected ? environmentThreadShells.threadShellsAtom : noShells,
     (shells) => {
       const activity = captainThreadActivity(
@@ -32,19 +33,12 @@ export function useDuetProfileStatus(environmentId: EnvironmentId, captain: Capt
         { ...captain, earlierThreadIds: [] },
         shells,
       );
-      const solosNeedingInput = activity.children.filter(
-        (thread) => captainLocalTaskStatus(thread, null) === "needs-input",
-      ).length;
-      return `${duetRowStatus(activity)}:${activity.children.length}:${solosNeedingInput}`;
+      return duetRowStatus(activity);
     },
   );
-  const [row, childCount, waitingCount] = summary.split(":") as [
-    ReturnType<typeof duetRowStatus>,
-    string,
-    string,
-  ];
-  const attention = Number(waitingCount);
-  const count = Number(childCount);
+  const attention = solos?.needsInput ?? 0;
+  const count = solos?.active ?? 0;
+  const working = solos?.working ?? 0;
   const state = duetCreatureState({
     offline: !connected,
     kind: row,
@@ -90,10 +84,10 @@ export function useDuetProfileStatus(environmentId: EnvironmentId, captain: Capt
         count,
         attention,
         label:
-          count > 0
+          working > 0
             ? gt(
                 "{count, plural, one {Working on {count} Solo} other {Working on {count} Solos}}",
-                { count },
+                { count: working },
               )
             : gt("Working", { $context: "Duet state" }),
         color: tokens.workingText,

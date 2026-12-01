@@ -54,6 +54,10 @@ vi.mock(import("../../hooks/useNowMinute"), async (original) => {
 vi.mock(import("../captains/useCaptainScratchLineage"), () => ({
   useCaptainScratchLineage: (() => state.scratchRows) as never,
 }));
+vi.mock(import("../captains/captainsDirectory"), async (original) => ({
+  ...(await original()),
+  useCaptainAssignments: () => null,
+}));
 
 vi.mock(import("../captains/useCaptain"), async (original) => ({
   ...(await original()),
@@ -914,7 +918,7 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
       label: "Remote VM",
     },
   });
-  state.captain = { id: "duet", primaryThreadId: captainThreadId };
+  state.captain = { id: "duet", primaryThreadId: captainThreadId, archivedAt: null };
   const captainProjection = {
     ...projection,
     thread: {
@@ -1140,7 +1144,7 @@ it("uses an already connected remote child shell for live approval state", async
   const captainThreadId = ThreadId.make("captain:duet:0");
   const childThreadId = ThreadId.make("remote-child");
   const at = (iso: string) => DateTime.makeUnsafe(iso);
-  state.captain = { id: "duet", primaryThreadId: captainThreadId };
+  state.captain = { id: "duet", primaryThreadId: captainThreadId, archivedAt: null };
   state.projection = {
     ...projection,
     thread: {
@@ -1227,7 +1231,7 @@ it.each([false, true])(
     const remoteEnvironmentId = EnvironmentId.make("remote");
     state.environments = { [remoteEnvironmentId]: { label: "Remote", relayManaged } };
     state.canOperate = false;
-    state.captain = { id: "duet", primaryThreadId: captainThreadId };
+    state.captain = { id: "duet", primaryThreadId: captainThreadId, archivedAt: null };
     state.projection = {
       ...projection,
       thread: {
@@ -1307,7 +1311,7 @@ function setupDuetConversation() {
   setup();
   const projection = makeThreadProjectionFixture();
   const captainThreadId = ThreadId.make("captain:duet:0");
-  state.captain = { id: "duet", primaryThreadId: captainThreadId };
+  state.captain = { id: "duet", primaryThreadId: captainThreadId, archivedAt: null };
   state.projection = {
     ...projection,
     thread: {
