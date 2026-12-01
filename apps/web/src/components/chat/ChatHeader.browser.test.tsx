@@ -145,6 +145,7 @@ function duetHeader(threadId: string, title: string) {
       <div className="h-40">
         <div data-assistant-citation-viewport="true">
           <div className="h-full overflow-auto">
+            <div style={{ blockSize: "var(--timeline-top-inset, 0px)" }} />
             <p>First message</p>
           </div>
         </div>
@@ -644,6 +645,9 @@ it("cross-fades the outgoing and current live status pills at their own widths",
 
     expect(pill("outgoing")).toBeNull();
     expect(pill("current")?.textContent).toBe("Running a command");
+    expect(pill("current")?.querySelector("[data-captain-hero-live-dot]")?.className).toContain(
+      "--duet-working",
+    );
     const pillBox = pill("current")!.getBoundingClientRect();
     const heroBox = hero.getBoundingClientRect();
     expect(pillBox.left + pillBox.width / 2).toBeCloseTo(heroBox.left + heroBox.width / 2, 0);
@@ -653,6 +657,11 @@ it("cross-fades the outgoing and current live status pills at their own widths",
       const firstMessage = screen.getByText("First message").element().getBoundingClientRect();
       expect(status.top).toBeGreaterThan(creature.bottom);
       expect(firstMessage.top).toBeGreaterThan(status.bottom);
+      const viewport = screen.container
+        .querySelector("[data-assistant-citation-viewport]")!
+        .getBoundingClientRect();
+      // Messages scroll on under the floating status instead of clipping above it.
+      expect(viewport.top).toBeLessThan(status.top);
     };
     assertClearance();
     await page.viewport(560, 800);
