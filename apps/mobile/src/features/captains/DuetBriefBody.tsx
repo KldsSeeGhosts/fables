@@ -77,6 +77,7 @@ import {
   useCaptainEnvironments,
 } from "./useCaptainsDirectory";
 import { useDuetTokens } from "./useDuetTokens";
+import { SoloRowTime, SoloSpeedBolt } from "./SoloRowMeta";
 
 function Section(props: {
   readonly title: string;
@@ -115,6 +116,8 @@ function ProfileRow(props: {
   readonly subtitle?: string | undefined;
   readonly expanded?: boolean | undefined;
   readonly timestamp?: string | undefined;
+  /** Replaces the relative timestamp with another time, such as a Solo's run time. */
+  readonly time?: ReactNode;
   readonly quiet?: boolean | undefined;
   readonly status?: ReactNode;
   readonly leading?: ReactNode;
@@ -167,9 +170,9 @@ function ProfileRow(props: {
           {props.detail}
         </Text>
       ) : null}
-      {props.timestamp ? (
+      {props.time || props.timestamp ? (
         <Text className="text-xs" style={{ color: tokens.cardMuted }}>
-          <RelativeTime timestamp={props.timestamp} />
+          {props.time ?? (props.timestamp ? <RelativeTime timestamp={props.timestamp} /> : null)}
         </Text>
       ) : null}
       {props.trailing}
@@ -337,14 +340,17 @@ function ProfileSoloRows(props: {
           ) : undefined
         }
         status={
-          <DuetSoloStatus
-            status={row.status}
-            variant="text"
-            workingLabel={model ? formatModelSlugName(model.model) : undefined}
-          />
+          <>
+            <DuetSoloStatus
+              status={row.status}
+              variant="text"
+              workingLabel={model ? formatModelSlugName(model.model) : undefined}
+            />
+            <SoloSpeedBolt row={row} tint={tokens.cardMuted} />
+          </>
         }
         subtitle={row.detail ?? undefined}
-        timestamp={row.updatedAtMs > 0 ? new Date(row.updatedAtMs).toISOString() : undefined}
+        time={<SoloRowTime row={row} />}
         disabled={!props.hostAvailable && target === null}
         onPress={
           target === null

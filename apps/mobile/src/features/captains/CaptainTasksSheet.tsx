@@ -6,7 +6,6 @@ import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { WorkingStatusShine } from "../../components/WorkingStatusShine";
-import { RelativeTime } from "../../components/RelativeTime";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
@@ -51,6 +50,7 @@ import { CaptainScratchLineageSection } from "./CaptainScratchLineageSection";
 import { DuetCreature } from "./DuetCreature";
 import type { DuetTokens } from "./duetTokens";
 import { useDuetTokens } from "./useDuetTokens";
+import { SoloRowTime, SoloSpeedBolt } from "./SoloRowMeta";
 import { CaptainTaskRing } from "./CaptainTaskRing";
 import {
   CaptainEnvironmentNotices,
@@ -95,6 +95,7 @@ function useRowStatusLabel(row: CaptainTaskRow) {
 }
 
 function TaskRow(props: TaskRowProps) {
+  const tokens = useDuetTokens();
   const status = useRowStatusLabel(props.row);
   const visibility = useScrollRowVisibility(
     props.viewport,
@@ -117,15 +118,16 @@ function TaskRow(props: TaskRowProps) {
           <Text className="min-w-0 flex-1 font-t3-medium text-sm text-foreground" numberOfLines={1}>
             {props.row.title}
           </Text>
-          {props.row.updatedAtMs > 0 ? (
-            <Text className="text-xs text-foreground-muted">
-              <RelativeTime timestamp={new Date(props.row.updatedAtMs).toISOString()} />
-            </Text>
-          ) : null}
+          <Text className="text-xs text-foreground-muted">
+            <SoloRowTime row={props.row} />
+          </Text>
         </View>
-        <Text className="text-xs text-foreground-muted" numberOfLines={1}>
-          {props.row.detail ? `${status} · ${props.row.detail}` : status}
-        </Text>
+        <View className="flex-row items-center gap-1">
+          <Text className="min-w-0 shrink text-xs text-foreground-muted" numberOfLines={1}>
+            {props.row.detail ? `${status} · ${props.row.detail}` : status}
+          </Text>
+          <SoloSpeedBolt row={props.row} tint={tokens.meta} />
+        </View>
       </View>
     </Pressable>
   );
@@ -181,11 +183,9 @@ function DuetTaskRow(props: TaskRowProps & { readonly first: boolean }) {
           >
             {props.row.title}
           </Text>
-          {props.row.updatedAtMs > 0 ? (
-            <Text style={{ fontSize: 12, color: tokens.meta }}>
-              <RelativeTime timestamp={new Date(props.row.updatedAtMs).toISOString()} />
-            </Text>
-          ) : null}
+          <Text style={{ fontSize: 12, color: tokens.meta }}>
+            <SoloRowTime row={props.row} />
+          </Text>
         </View>
         {props.row.status === "working" ? (
           <View className="flex-row items-center">
@@ -196,6 +196,9 @@ function DuetTaskRow(props: TaskRowProps & { readonly first: boolean }) {
             >
               {status}
             </WorkingStatusShine>
+            <View className="ms-1">
+              <SoloSpeedBolt row={props.row} tint={tokens.workingText} />
+            </View>
             {props.row.detail ? (
               <Text
                 className="min-w-0 flex-1"
@@ -207,10 +210,25 @@ function DuetTaskRow(props: TaskRowProps & { readonly first: boolean }) {
             ) : null}
           </View>
         ) : (
-          <Text style={{ fontSize: 13, lineHeight: 18, color: tokens.meta }} numberOfLines={1}>
-            <Text style={{ color: statusColor(props.row.status, tokens) }}>{status}</Text>
-            {props.row.detail ? ` · ${props.row.detail}` : null}
-          </Text>
+          <View className="flex-row items-center">
+            <Text
+              style={{ fontSize: 13, lineHeight: 18, color: statusColor(props.row.status, tokens) }}
+            >
+              {status}
+            </Text>
+            <View className="ms-1">
+              <SoloSpeedBolt row={props.row} tint={tokens.meta} />
+            </View>
+            {props.row.detail ? (
+              <Text
+                className="min-w-0 flex-1"
+                style={{ fontSize: 13, lineHeight: 18, color: tokens.meta }}
+                numberOfLines={1}
+              >
+                {` · ${props.row.detail}`}
+              </Text>
+            ) : null}
+          </View>
         )}
       </View>
       <View className="self-center">
