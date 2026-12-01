@@ -8,6 +8,8 @@ import type {
   ThreadPullRequestLink,
 } from "@t3tools/contracts";
 import {
+  captainMentionRecord,
+  matchComposerCaptainItems,
   type ComposerEnvironmentCandidate,
   matchComposerEnvironmentItems,
   matchComposerThreadItems,
@@ -53,7 +55,7 @@ import {
   formatComposerModelMention,
   rankComposerModelMentions,
 } from "@t3tools/client-runtime/composer-model-mentions";
-import { useAtomRefresh } from "@effect/atom-react";
+import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { msg, useGT, useMessages } from "gt-react-native";
 import { useEffect, useState } from "react";
@@ -69,6 +71,7 @@ import type { ModelOption } from "../../lib/modelOptions";
 import { m, type MessageResolver } from "../../i18n/messages";
 import type { ComposerCommandItem } from "./ComposerCommandPopover";
 import { scoreSlashSkillQuery } from "./composerSlashSkillSearch";
+import { serverEnvironment } from "../../state/server";
 
 const idleWorkspaceSnapshotRefreshAtom: Atom.Atom<unknown> = Atom.make<void>(undefined).pipe(
   Atom.withLabel("mobile:provider-workspace-snapshot-refresh:idle"),
@@ -277,6 +280,7 @@ export function useComposerCommandMenu({
   modelProviders,
   onFreshSession,
   offersSideChat = false,
+  offersCaptainPeerMessaging = false,
 }: {
   readonly draftMessage: string;
   readonly ownerKey: string | null;
@@ -304,6 +308,7 @@ export function useComposerCommandMenu({
   /** Arms a fresh session for the next message; absent where `/clear` is unavailable. */
   readonly onFreshSession?: () => void;
   readonly offersSideChat?: boolean;
+  readonly offersCaptainPeerMessaging?: boolean;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -377,6 +382,15 @@ export function useComposerCommandMenu({
     query: trigger?.kind === "pull-request" ? trigger.query : null,
   });
 
+  const captainContacts = useAtomValue(
+    serverEnvironment.captainPeerDirectoryAcross(
+      JSON.stringify(
+        offersCaptainPeerMessaging && trigger?.kind === "path" && environmentId !== null
+          ? [environmentId, ...linkedEnvironments.keys()]
+          : [],
+      ),
+    ),
+  );
   const items = ((): ComposerCommandItem[] => {
     if (!trigger) return [];
 
@@ -541,6 +555,14 @@ export function useComposerCommandMenu({
     }
 
     if (trigger.kind === "path") {
+      const captainItems = matchComposerCaptainItems(
+        captainContacts,
+        trigger.query,
+        environmentId === null || currentThreadId === null
+          ? null
+          : { environmentId, threadId: currentThreadId },
+        messages,
+      );
       const threadItems = environmentId
         ? matchComposerThreadItems(
             {
@@ -565,7 +587,18 @@ export function useComposerCommandMenu({
           ? buildComposerModelItems(modelOptions, trigger.query, modelProviders)
           : [];
       return [
-        ...threadItems,
+        ...captainItems.map((item) => ({
+          ...item,
+          description: `${item.description} · ${item.captain.environmentLabel}`,
+        })),
+        ...threadItems.filter(
+          (item) =>
+            !captainItems.some(
+              ({ thread }) =>
+                thread.environmentId === item.thread.environmentId &&
+                thread.threadId === item.thread.threadId,
+            ),
+        ),
         ...environmentItems,
         ...modelItems,
         ...pathSearch.entries.map((entry) => {
@@ -623,8 +656,12 @@ export function useComposerCommandMenu({
           candidate.environmentId === item.thread.environmentId &&
           candidate.id === item.thread.threadId,
       );
-      if (!shell) return;
-      const record = threadContextRecord(item.thread, shell.title);
+      const record = item.captain
+        ? captainMentionRecord(item.captain)
+        : shell
+          ? threadContextRecord(item.thread, shell.title)
+          : null;
+      if (record === null) return;
       const existing = getComposerDraftSnapshot(ownerKey).context?.records ?? [];
       const alreadyAttached = existing.some((entry) => entry.contextId === record.contextId);
       if (!alreadyAttached && existing.length >= COMPOSER_CONTEXT_MAX_RECORDS) {

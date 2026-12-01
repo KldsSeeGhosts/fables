@@ -1,6 +1,12 @@
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
 import { imageMimeType } from "@t3tools/shared/image";
 import { videoMimeType } from "@t3tools/shared/video";
+import type { ThreadContextRecord } from "@t3tools/contracts";
+import {
+  captainEmblemOf,
+  captainPaletteFor,
+  DUET_PALETTE_SWATCH,
+} from "@t3tools/client-runtime/state/captain-palette";
 
 import { m, type MessageResolver } from "../i18n/messages";
 
@@ -116,12 +122,21 @@ export function contextChipPresentation(
     readonly name?: string;
     readonly mimeType?: string;
     readonly sectionId?: string;
+    readonly captain?: ThreadContextRecord["captain"];
     readonly pullRequest?: {
       readonly state?: string;
       readonly isDraft?: boolean;
     };
   },
 ): ContextChipPresentation {
+  if (kind === "thread" && record?.captain) {
+    const { captain } = record;
+    return {
+      accent: DUET_PALETTE_SWATCH[captainPaletteFor(captain)].ink,
+      icon:
+        captain.kind === "chorus" ? "captain-chorus" : `captain-${captainEmblemOf(captain.avatar)}`,
+    };
+  }
   const presentationKind =
     kind === "file" &&
     videoMimeType({

@@ -26,6 +26,8 @@ import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/cn";
 import type { ModelOption } from "../../lib/modelOptions";
 import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
+import type { CaptainPeerContact } from "@t3tools/contracts";
+import { DuetCreature } from "../captains/DuetCreature";
 export type ComposerCommandItem =
   | {
       readonly id: string;
@@ -46,6 +48,7 @@ export type ComposerCommandItem =
       readonly id: string;
       readonly type: "thread";
       readonly thread: ScopedThreadRef;
+      readonly captain?: CaptainPeerContact;
       readonly label: string;
       readonly description: string;
     }
@@ -206,6 +209,8 @@ const CommandRow = memo(function CommandRow(props: {
           provider={props.item.option.providerDriver}
           size={16}
         />
+      ) : props.item.type === "thread" && props.item.captain ? (
+        <DuetCreature captain={props.item.captain} size={16} />
       ) : iconName ? (
         <SymbolView
           name={iconName}

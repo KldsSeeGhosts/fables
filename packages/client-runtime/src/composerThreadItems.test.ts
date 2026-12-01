@@ -1,13 +1,48 @@
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { CaptainId, EnvironmentId, ThreadId, type CaptainPeerContact } from "@t3tools/contracts";
+import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  captainMentionRecord,
+  composerCaptainMentions,
+  matchComposerCaptainItems,
   matchComposerEnvironmentItems,
   matchComposerThreadItems,
   type ComposerThreadCandidate,
 } from "./composerThreadItems.ts";
 
 const environmentId = EnvironmentId.make("env-composer");
+
+it("keeps same-named captain mentions on separate machines and only recognizes attached chips", () => {
+  const fleet = {
+    id: CaptainId.make("fleet"),
+    name: "Fleet [QA]",
+    kind: "duet",
+    avatar: { preset: "circle", color: "blue" },
+    environmentId,
+    environmentLabel: "Work PC",
+    threadId: ThreadId.make("captain:fleet:0"),
+  } satisfies CaptainPeerContact;
+  const remote = {
+    ...fleet,
+    environmentId: EnvironmentId.make("env-remote"),
+    environmentLabel: "Build Mac",
+  };
+  const matches = matchComposerCaptainItems([fleet, remote], "Fleet", null);
+  expect(matches.map(({ captain }) => captain.environmentLabel)).toEqual(["Build Mac", "Work PC"]);
+  expect(
+    matchComposerCaptainItems([fleet, remote], "", matches[0]!.thread).map(
+      ({ captain }) => captain.environmentId,
+    ),
+  ).toEqual([environmentId]);
+
+  const records = [fleet, remote].map(captainMentionRecord);
+  expect(records[0]!.contextId).not.toBe(records[1]!.contextId);
+  expect(composerCaptainMentions("@Fleet [QA] is a plain reference", records)).toEqual([]);
+  const chip = formatComposerContextReference(records[1]!);
+  expect(composerCaptainMentions(`See ${chip}.`, records)).toEqual([records[1]]);
+  expect(composerCaptainMentions(`\`\`\`md\n${chip}\n\`\`\``, records)).toEqual([]);
+});
 
 function shell(
   id: string,

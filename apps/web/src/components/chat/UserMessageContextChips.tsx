@@ -344,7 +344,11 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
       canRender: (record) => record.kind === "thread",
       render: (record, context) =>
         record.kind === "thread" ? (
-          <ThreadContextChip record={record} copyMarkdown={context.copyMarkdown} />
+          <ThreadContextChip
+            record={record}
+            copyMarkdown={context.copyMarkdown}
+            fromEnvironmentId={context.environmentId}
+          />
         ) : (
           <UnavailableUserMessageContextChip {...context} />
         ),

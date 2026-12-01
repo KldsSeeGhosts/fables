@@ -49,6 +49,8 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+import { CaptainAvatar } from "../captains/CaptainAvatar";
+import type { CaptainPeerContact } from "@t3tools/contracts";
 import { resolvePullRequestState } from "../pullRequest/pullRequestPresentation";
 
 export type ComposerCommandItem = {
@@ -98,6 +100,7 @@ export type ComposerCommandItem = {
       id: string;
       type: "thread";
       thread: ScopedThreadRef;
+      captain?: CaptainPeerContact;
       updatedAt?: string | undefined;
       label: string;
       description: string;
@@ -168,7 +171,9 @@ function composerCommandItemGroup(
     case "pull-request":
       return { key: "pull-requests", label: resolve(msg("Pull requests")) };
     case "thread":
-      return { key: "threads", label: resolve(msg("Threads")) };
+      return item.captain
+        ? { key: "captains", label: resolve(msg("Captains")) }
+        : { key: "threads", label: resolve(msg("Threads")) };
     case "environment":
       return { key: "environments", label: resolve(msg("Machines")) };
     case "model":
@@ -447,7 +452,11 @@ function ComposerCommandItemIcon(props: {
       );
     }
     case "thread":
-      return <MessagesSquareIcon aria-hidden="true" className={iconClassName} />;
+      return item.captain ? (
+        <CaptainAvatar avatar={item.captain.avatar} kind={item.captain.kind} />
+      ) : (
+        <MessagesSquareIcon aria-hidden="true" className={iconClassName} />
+      );
     case "environment":
       return (
         <EnvironmentMachineIcon kind={item.machine} aria-hidden="true" className={iconClassName} />

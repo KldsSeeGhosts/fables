@@ -2,6 +2,11 @@ import * as NodeFS from "node:fs";
 import * as NodeModule from "node:module";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
+import {
+  captainCreatures,
+  chorusDesign,
+  rollingWave,
+} from "../../../packages/client-runtime/src/state/captainCreatures.ts";
 
 const scriptDirectory = NodePath.dirname(NodeURL.fileURLToPath(import.meta.url));
 const appDirectory = NodePath.resolve(scriptDirectory, "..");
@@ -77,13 +82,32 @@ async function renderIcon(token, svg) {
     .toFile(NodePath.join(outputDirectory, `${token}.png`));
 }
 
-NodeFS.rmSync(outputDirectory, { recursive: true, force: true });
 NodeFS.mkdirSync(outputDirectory, { recursive: true });
 
 for (const name of lucideIcons) {
   await renderIcon(name, await lucideSvg(name));
 }
 await renderIcon("skill", skillSvg);
+
+const petPath = (pet) => {
+  const [x, y] = pet.perch;
+  return `<path d="${pet.path}" transform="translate(${x - 8} ${y - 8}) scale(.8)"/>`;
+};
+const wavePath = (wave) =>
+  `<path d="${rollingWave(wave)}" fill="none" stroke="black" stroke-width="4" stroke-linecap="round"/>`;
+const captainIcons = Object.entries(captainCreatures).map(([emblem, creature]) => ({
+  token: `captain-${emblem}`,
+  body: `<mask id="ink"><path d="${creature.body}" fill="white"/>${creature.waves.map(wavePath).join("")}</mask>
+    <path d="${creature.body}" mask="url(#ink)"/>${petPath(creature.pet)}`,
+}));
+captainIcons.push({
+  token: "captain-chorus",
+  body: `<mask id="ink"><circle cx="50" cy="50" r="45" fill="white"/>${wavePath(chorusDesign.wave)}</mask>
+    <circle cx="50" cy="50" r="45" mask="url(#ink)"/>${petPath(chorusDesign.pet)}`,
+});
+for (const { token, body } of captainIcons) {
+  await renderIcon(token, `<svg viewBox="0 0 100 100" fill="white">${body}</svg>`);
+}
 
 // Provider logos, so a model chip can show what the model menu shows. Native chips take images,
 // not SVG. Logos that swap between black and white per theme take the text color, like the chip;
@@ -157,7 +181,7 @@ for (const { driverKind, svg } of providerLogos) {
   await renderIcon(`provider-${driverKind}`, svg);
 }
 
-const tokens = [...lucideIcons, "skill"].sort();
+const tokens = [...lucideIcons, "skill", ...captainIcons.map(({ token }) => token)].sort();
 const generatedSource = `import type { ImageSourcePropType } from "react-native";\n\nexport const CONTEXT_CHIP_ICON_SOURCES = {\n${tokens
   .map(
     (token) =>

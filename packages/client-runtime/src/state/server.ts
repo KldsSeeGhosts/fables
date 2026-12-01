@@ -1550,6 +1550,25 @@ export function createServerEnvironmentAtoms<R, E>(
     label: "environment-data:server:captains:live",
     tag: WS_METHODS.captainsSubscribe,
   });
+  const captainPeerDirectory = createEnvironmentRpcQueryAtomFamily(runtime, {
+    label: "environment-data:server:captain-peer:directory",
+    tag: WS_METHODS.captainPeerDirectory,
+  });
+  const captainPeerDirectoryAcross = Atom.family((key: string) => {
+    const [source, ...targets] = JSON.parse(key) as EnvironmentId[];
+    const atoms =
+      source === undefined
+        ? []
+        : [
+            captainPeerDirectory({ environmentId: source, input: {} }),
+            ...targets.map((environmentId) =>
+              captainPeerDirectory({ environmentId: source, input: { environmentId } }),
+            ),
+          ];
+    return Atom.make((get) =>
+      atoms.flatMap((atom) => AsyncResult.getOrElse(get(atom), () => null)?.captains ?? []),
+    );
+  });
   const captainsDelegatedTasksPage = createEnvironmentRpcQueryAtomFamily(runtime, {
     label: "environment-data:server:captains:delegated-tasks-page",
     tag: WS_METHODS.captainsDelegatedTasksPage,
@@ -1834,6 +1853,12 @@ export function createServerEnvironmentAtoms<R, E>(
       },
     }),
     captainsLive,
+    captainPeerDirectory,
+    captainPeerDirectoryAcross,
+    captainPeerMailbox: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:captain-peer:mailbox",
+      tag: WS_METHODS.captainPeerMailbox,
+    }),
     captainsLiveAcross,
     captainContinuityLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:captains:continuity",
@@ -2129,6 +2154,18 @@ export function createServerEnvironmentAtoms<R, E>(
     createCaptain: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:captains:create",
       tag: WS_METHODS.captainsCreate,
+    }),
+    sendCaptainPeerMessage: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:captain-peer:send",
+      tag: WS_METHODS.captainPeerSend,
+    }),
+    readCaptainPeerMessage: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:captain-peer:read",
+      tag: WS_METHODS.captainPeerRead,
+    }),
+    refreshCaptainPeerMessage: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:captain-peer:refresh",
+      tag: WS_METHODS.captainPeerRefresh,
     }),
     updateCaptain: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:captains:update",

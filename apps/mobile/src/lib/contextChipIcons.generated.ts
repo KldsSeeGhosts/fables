@@ -2,6 +2,15 @@ import type { ImageSourcePropType } from "react-native";
 
 export const CONTEXT_CHIP_ICON_SOURCES = {
   bot: require("../../assets/context-chip-icons/bot.png"),
+  "captain-chorus": require("../../assets/context-chip-icons/captain-chorus.png"),
+  "captain-heart-wave": require("../../assets/context-chip-icons/captain-heart-wave.png"),
+  "captain-horizon": require("../../assets/context-chip-icons/captain-horizon.png"),
+  "captain-orb": require("../../assets/context-chip-icons/captain-orb.png"),
+  "captain-orbit": require("../../assets/context-chip-icons/captain-orbit.png"),
+  "captain-prism": require("../../assets/context-chip-icons/captain-prism.png"),
+  "captain-sunburst": require("../../assets/context-chip-icons/captain-sunburst.png"),
+  "captain-terminal": require("../../assets/context-chip-icons/captain-terminal.png"),
+  "captain-twin-arcs": require("../../assets/context-chip-icons/captain-twin-arcs.png"),
   "circle-dashed": require("../../assets/context-chip-icons/circle-dashed.png"),
   film: require("../../assets/context-chip-icons/film.png"),
   "git-merge": require("../../assets/context-chip-icons/git-merge.png"),

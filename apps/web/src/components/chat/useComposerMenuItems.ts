@@ -4,6 +4,7 @@ import {
   threadPullRequestKeyOf,
 } from "@t3tools/client-runtime/thread-pull-requests";
 import {
+  matchComposerCaptainItems,
   matchComposerEnvironmentItems,
   matchComposerThreadItems,
 } from "@t3tools/client-runtime/composerThreadItems";
@@ -35,8 +36,13 @@ import {
 } from "@t3tools/client-runtime/providerSkills";
 import { searchProviderSkills } from "../../providerSkillSearch";
 import { useProjects, useVisibleThreadShells } from "~/state/entities";
-import { useEnvironmentIdentities, useEnvironmentMachines } from "~/state/environments";
+import {
+  useEnvironment,
+  useEnvironmentIdentities,
+  useEnvironmentMachines,
+} from "~/state/environments";
 import { offersLinkedEnvironmentsAtom } from "~/state/peerLinks";
+import { serverEnvironment } from "~/state/server";
 import {
   pullRequestEnvironment,
   usePullRequestList,
@@ -142,6 +148,16 @@ export function useComposerMenuItems({
   const settledPullRequestTextQuery =
     pullRequestTextQuery === debouncedPullRequestTextQuery ? pullRequestTextQuery : null;
   const isPathTrigger = composerTriggerKind === "path";
+  const peerMessaging =
+    useEnvironment(environmentId)?.serverConfig?.environment.capabilities.captainPeerMessaging ===
+    true;
+  const captainContacts = useAtomValue(
+    serverEnvironment.captainPeerDirectoryAcross(
+      JSON.stringify(
+        isPathTrigger && peerMessaging ? [environmentId, ...linkedEnvironments.keys()] : [],
+      ),
+    ),
+  );
   // Both `@` and `#` offer thread matches, so subscribe while either menu is open.
   const isThreadTrigger = isPathTrigger || composerTriggerKind === "pull-request";
   const environmentThreadShells = useVisibleThreadShells(isThreadTrigger);
@@ -248,7 +264,17 @@ export function useComposerMenuItems({
   const items = ((): ComposerCommandItem[] => {
     if (!composerTrigger) return [];
     if (composerTrigger.kind === "path") {
+      const captainItems = matchComposerCaptainItems(
+        captainContacts,
+        composerTrigger.query,
+        activeThreadId === null ? null : { environmentId, threadId: activeThreadId },
+        messages,
+      );
       return [
+        ...captainItems.map((item) => ({
+          ...item,
+          environmentLabel: item.captain.environmentLabel,
+        })),
         ...matchComposerThreadItems(
           {
             shells: environmentThreadShells,
@@ -260,7 +286,16 @@ export function useComposerMenuItems({
             describe: describeComposerThread,
           },
           messages,
-        ).map(withThreadAge),
+        )
+          .filter(
+            (item) =>
+              !captainItems.some(
+                ({ thread }) =>
+                  thread.environmentId === item.thread.environmentId &&
+                  thread.threadId === item.thread.threadId,
+              ),
+          )
+          .map(withThreadAge),
         // An answer to an agent's question carries thread links, not machines.
         ...(questionAttachmentTarget === null && offersMachines
           ? matchComposerEnvironmentItems(

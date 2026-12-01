@@ -36,11 +36,9 @@ import {
 import { FleetEnvironmentCapabilities, FleetProjectRecord } from "./fleet.ts";
 import { ProviderInstanceId } from "./providerInstance.ts";
 import { ProviderInteractionMode, RuntimeMode } from "./providerPolicy.ts";
+import { CaptainAvatar, CaptainId, CaptainKind } from "./captainIdentity.ts";
 
-export const CaptainId = TrimmedNonEmptyString.check(Schema.isMaxLength(128)).pipe(
-  Schema.brand("CaptainId"),
-);
-export type CaptainId = typeof CaptainId.Type;
+export * from "./captainIdentity.ts";
 
 export const captainPrimaryThreadId = (id: CaptainId, ordinal: number): ThreadId =>
   ThreadId.make(`captain:${id}:${ordinal}`);
@@ -52,69 +50,8 @@ export const CaptainMemoryId = TrimmedNonEmptyString.check(Schema.isMaxLength(12
 );
 export type CaptainMemoryId = typeof CaptainMemoryId.Type;
 
-const captainAvatarPickerShapeLiterals = [
-  "circle",
-  "cloud",
-  "diamond",
-  "sparkle",
-  "clover",
-  "pebble",
-  "flower",
-  "drop",
-  "pill",
-  "triangle",
-  "pentagon",
-  "gear",
-  "hexagon",
-] as const;
-export const CaptainAvatarPickerShape = Schema.Literals(captainAvatarPickerShapeLiterals);
-export type CaptainAvatarPickerShape = typeof CaptainAvatarPickerShape.Type;
-export const CaptainAvatarShape = Schema.Literals([
-  ...captainAvatarPickerShapeLiterals,
-  "squircle",
-]);
-export type CaptainAvatarShape = typeof CaptainAvatarShape.Type;
-// The icon presets predate shapes and stay readable for Captains saved with them.
-export const CaptainAvatarPreset = Schema.Union([
-  CaptainAvatarShape,
-  Schema.Literals(["compass", "mountain", "terminal", "flag"]),
-]);
-const captainAvatarPickerColorLiterals = [
-  "black",
-  "brown",
-  "red",
-  "tangerine",
-  "orange",
-  "green",
-  "teal",
-  "blue",
-  "purple",
-  "pink",
-  "gray",
-] as const;
-export const CaptainAvatarPickerColor = Schema.Literals(captainAvatarPickerColorLiterals);
-export type CaptainAvatarPickerColor = typeof CaptainAvatarPickerColor.Type;
-export const CaptainAvatarColor = Schema.Literals([
-  ...captainAvatarPickerColorLiterals,
-  "ink",
-  "violet",
-  "emerald",
-  "amber",
-  "rose",
-]);
-export const CaptainAvatar = Schema.Struct({
-  preset: CaptainAvatarPreset,
-  color: CaptainAvatarColor,
-  // Older clients decode color as a closed set and drop this optional palette id.
-  palette: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(32))),
-});
-export type CaptainAvatar = typeof CaptainAvatar.Type;
-
 export const CaptainReportPolicy = Schema.Literals(["react", "context", "ignore"]);
 export type CaptainReportPolicy = typeof CaptainReportPolicy.Type;
-
-export const CaptainKind = Schema.Literals(["duet", "chorus"]);
-export type CaptainKind = typeof CaptainKind.Type;
 
 export const CaptainConversationEndReason = Schema.Literals([
   "manual",

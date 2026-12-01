@@ -141,6 +141,8 @@ import {
   useRetainedContextPayloads,
 } from "./composerContextUndo";
 import { ComposerBanner } from "./ComposerBanner";
+import { captainMentionRecord } from "@t3tools/client-runtime/composerThreadItems";
+import { CaptainPeerPanel } from "./CaptainPeerPanel";
 import { ComposerSurface } from "./ComposerSurface";
 import { CollapsedComposerPromptPreview } from "./CollapsedComposerPromptPreview";
 import { ComposerBannerStack, type ComposerBannerStackItem } from "./ComposerBannerStack";
@@ -2369,8 +2371,12 @@ export function ChatComposer(props: ChatComposerProps) {
     if (item.type === "thread") {
       if (trigger.kind !== "path" && trigger.kind !== "pull-request") return;
       const shell = readThreadShell(item.thread);
-      if (!shell) return;
-      const record = threadContextRecord(item.thread, shell.title);
+      const record = item.captain
+        ? captainMentionRecord(item.captain)
+        : shell
+          ? threadContextRecord(item.thread, shell.title)
+          : null;
+      if (record === null) return;
       const replacement = `${formatInlineContextReference(threadContextReference(record))} `;
       const replacementRangeEnd = extendReplacementRangeForTrailingSpace(
         snapshot.value,
@@ -4113,6 +4119,15 @@ export function ChatComposer(props: ChatComposerProps) {
       <ComposerBanner.Dock>
         <ComposerBannerStack items={shelfItems} />
       </ComposerBanner.Dock>
+      {routeKind === "server" && activeThread !== undefined && activeThreadId !== null ? (
+        <CaptainPeerPanel
+          key={`${environmentId}:${activeThreadId}`}
+          environmentId={environmentId}
+          threadId={activeThreadId}
+          prompt={prompt}
+          threadContexts={composerThreadContexts}
+        />
+      ) : null}
       {showComposerAttachAction ? (
         <ComposerAttachInput
           ref={composerAttachInputRef}

@@ -132,6 +132,7 @@ import { useVoiceInputController } from "../voice-input/useVoiceInputController"
 import { resolveVoiceComposerPresentation } from "../voice-input/voiceInputPresentation";
 import type { ExistingThreadSettingsRouteParams } from "./ThreadSettingsSheet";
 import { perfProbe } from "../development/perf-probe-hooks";
+import { CaptainPeerControls } from "./CaptainPeerControls";
 import {
   useThreadSettingsSheetPresentation,
   type NavigationWithFinishTransitioning,
@@ -478,6 +479,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     modelProviders: props.serverConfig?.providers,
     ...(props.onFreshSession === undefined ? {} : { onFreshSession: props.onFreshSession }),
     offersSideChat: props.offersSideChat === true,
+    offersCaptainPeerMessaging:
+      props.serverConfig?.environment.capabilities.captainPeerMessaging === true,
   });
   const voiceInput = useVoiceInputController({
     ownerKey: composerDraftKey,
@@ -804,6 +807,17 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         style={{ maxWidth: props.contentMaxWidth }}
       >
         {props.draftControls}
+        {!props.isDraft &&
+        props.environmentId !== null &&
+        props.serverConfig?.environment.capabilities.captainPeerMessaging === true ? (
+          <CaptainPeerControls
+            key={`${props.environmentId}:${props.selectedThread.id}`}
+            environmentId={props.environmentId}
+            threadId={props.selectedThread.id}
+            prompt={draftMessage}
+            records={draftContext?.records ?? []}
+          />
+        ) : null}
         {!isSubmissionLocked &&
         composerMenu.trigger &&
         (composerMenu.items.length > 0 || composerMenu.trigger.kind === "pull-request") ? (

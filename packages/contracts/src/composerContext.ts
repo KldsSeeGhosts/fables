@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { CaptainAvatar, CaptainId, CaptainKind } from "./captainIdentity.ts";
 
 import { SnapShotSource } from "./chatAttachment.ts";
 
@@ -215,6 +216,13 @@ export const ThreadContextRecord = Schema.Struct({
   environmentId: EnvironmentId,
   threadId: ThreadId,
   title: ContextLabel,
+  captain: Schema.optionalKey(
+    Schema.Struct({
+      id: CaptainId,
+      kind: CaptainKind,
+      avatar: CaptainAvatar,
+    }),
+  ),
 });
 export type ThreadContextRecord = typeof ThreadContextRecord.Type;
 

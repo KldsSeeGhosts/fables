@@ -492,6 +492,7 @@ function ComposerThreadContextChip(props: { record: ThreadContextRecord }) {
   return (
     <ThreadContextChip
       record={props.record}
+      fromEnvironmentId={environmentId}
       inPromptEditor
       unreadable={
         environmentId !== null &&

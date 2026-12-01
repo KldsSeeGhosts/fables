@@ -1,10 +1,18 @@
 import {
   isListedThreadLineage,
+  isCaptainThreadId,
+  type CaptainPeerContact,
   type EnvironmentId,
   type EnvironmentMachineKind,
   type ScopedThreadRef,
   type ThreadId,
+  type ThreadContextRecord,
 } from "@t3tools/contracts";
+import {
+  collectComposerContextReferences,
+  threadContextRecord,
+  toKindScopedComposerContextId,
+} from "@t3tools/shared/composerContextReferences";
 import { foldSearchQuery, rankSearchItems, scoreThreadSearch } from "@t3tools/shared/paletteSearch";
 
 import type { EnvironmentThreadShell } from "./state/models.ts";
@@ -23,6 +31,65 @@ export interface ComposerThreadItem {
   readonly thread: ScopedThreadRef;
   readonly label: string;
   readonly description: string;
+}
+
+export function matchComposerCaptainItems(
+  contacts: ReadonlyArray<CaptainPeerContact>,
+  query: string,
+  current: ScopedThreadRef | null,
+  resolve: MFunctionType = mFallback,
+): Array<ComposerThreadItem & { readonly captain: CaptainPeerContact }> {
+  const needle = foldSearchQuery(query);
+  return contacts
+    .filter(
+      (contact) =>
+        (contact.environmentId !== current?.environmentId ||
+          contact.threadId !== current.threadId) &&
+        foldSearchQuery(`${contact.name} ${contact.environmentLabel}`).includes(needle),
+    )
+    .sort(
+      (a, b) =>
+        Number(foldSearchQuery(b.name).startsWith(needle)) -
+          Number(foldSearchQuery(a.name).startsWith(needle)) ||
+        a.name.localeCompare(b.name) ||
+        a.environmentLabel.localeCompare(b.environmentLabel),
+    )
+    .slice(0, 8)
+    .map((captain) => ({
+      id: `captain:${captain.environmentId}:${captain.threadId}`,
+      type: "thread",
+      thread: { environmentId: captain.environmentId, threadId: captain.threadId },
+      label: `@${captain.name}`,
+      description: captain.kind === "chorus" ? resolve(msg("Chorus")) : resolve(msg("Duet")),
+      captain,
+    }));
+}
+
+export function captainMentionRecord(contact: CaptainPeerContact): ThreadContextRecord {
+  const ref = { environmentId: contact.environmentId, threadId: contact.threadId };
+  return {
+    ...threadContextRecord(ref, `@${contact.name}`),
+    contextId: toKindScopedComposerContextId("thread", `${ref.environmentId}:${ref.threadId}`),
+    captain: { id: contact.id, avatar: contact.avatar, kind: contact.kind },
+  };
+}
+
+export function composerCaptainMentions(
+  text: string,
+  records: ReadonlyArray<ThreadContextRecord>,
+): Array<ThreadContextRecord & { readonly captain: NonNullable<ThreadContextRecord["captain"]> }> {
+  const references = new Set(
+    collectComposerContextReferences(text)
+      .filter(({ kind }) => kind === "thread")
+      .map(({ contextId }) => contextId),
+  );
+  return records.flatMap((record) =>
+    record.captain !== undefined &&
+    isCaptainThreadId(record.threadId) &&
+    references.has(record.contextId)
+      ? [{ ...record, captain: record.captain }]
+      : [],
+  );
 }
 
 /**
