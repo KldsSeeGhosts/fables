@@ -8,6 +8,7 @@ import {
   AuthOrchestrationReadScope,
   CaptainId,
   EnvironmentId,
+  ThreadId,
   type CaptainDocumentName,
 } from "@t3tools/contracts";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
@@ -50,6 +51,8 @@ export type CaptainBriefParams = {
   readonly conversationThreadId?: string;
   readonly page?: CaptainProfilePage;
   readonly document?: CaptainDocumentName;
+  /** Opens on Lineage, where finished Solos are listed. */
+  readonly lineage?: boolean;
 };
 
 export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParams>) {
@@ -107,7 +110,10 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
   if (page === undefined && captain !== undefined) {
     const closeSheet = () => navigation.goBack();
     return (
-      <ProfileStack.Navigator screenOptions={{ ...stackOptions, headerShown: false }}>
+      <ProfileStack.Navigator
+        initialRouteName={route.params.lineage ? "Lineage" : "Profile"}
+        screenOptions={{ ...stackOptions, headerShown: false }}
+      >
         <ProfileStack.Screen name="Profile">
           {({ navigation: profileNavigation }) => (
             <View className="flex-1" style={{ backgroundColor: tokens.background }}>
@@ -156,7 +162,18 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
                 <DuetProfileRoundButton
                   icon="chevron.left"
                   label={gt("Back")}
-                  onPress={() => profileNavigation.goBack()}
+                  onPress={() => {
+                    // canGoBack() also counts the parent stack, which would close the sheet.
+                    if (profileNavigation.getState().index > 0) profileNavigation.goBack();
+                    else if (route.params.lineage && route.params.conversationThreadId) {
+                      navigation.dispatch(
+                        StackActions.replace("ThreadAgents", {
+                          environmentId,
+                          threadId: ThreadId.make(route.params.conversationThreadId),
+                        }),
+                      );
+                    } else profileNavigation.dispatch(StackActions.replace("Profile"));
+                  }}
                 />
                 <Text
                   accessibilityRole="header"
