@@ -8441,6 +8441,26 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       stop: false,
     },
     { name: "process ID absent on the first list", result: null, absent: true, stop: false },
+    { name: "late result with no observed terminal", result: 0, absent: true, stop: false },
+    {
+      name: "late result after a failed first listing",
+      result: 7,
+      absent: true,
+      initialFailure: true,
+      stop: false,
+    },
+    {
+      name: "late result after Stop without an observed terminal",
+      result: 7,
+      absent: true,
+      stop: "command",
+    },
+    {
+      name: "late result after turn Stop without an observed terminal",
+      result: 0,
+      absent: true,
+      stop: "turn",
+    },
     {
       name: "a malformed recheck response",
       result: null,
@@ -8459,6 +8479,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       const { name, result, stop } = scenario;
       const fallback = "fallback" in scenario && scenario.fallback;
       const absent = "absent" in scenario && scenario.absent;
+      const initialFailure = "initialFailure" in scenario;
       const failure = "failure" in scenario ? scenario.failure : undefined;
       const listed = yield* Deferred.make<void>();
       const releaseResult = yield* Deferred.make<void>();
@@ -8483,7 +8504,18 @@ describe("CodexAdapterV2 post-settle continuation", () => {
                   }
                 : entry,
             ),
-            ...(absent ? [] : backgroundTerminalList(4, ["4242"])),
+            ...(initialFailure
+              ? [
+                  backgroundTerminalList(4, [])[0]!,
+                  {
+                    type: "emit_inbound" as const,
+                    label: "list-background-terminals",
+                    frame: { id: 4, result: {} },
+                  },
+                ]
+              : absent
+                ? []
+                : backgroundTerminalList(4, ["4242"])),
             ...(failure === undefined
               ? []
               : [
@@ -8492,7 +8524,10 @@ describe("CodexAdapterV2 post-settle continuation", () => {
                     ? [{ type: "emit_inbound" as const, frame: { id: 5, result: {} } }]
                     : []),
                 ]),
-            ...backgroundTerminalList(absent ? 4 : failure === undefined ? 5 : 6, []),
+            ...backgroundTerminalList(
+              absent && !initialFailure ? 4 : failure === undefined ? 5 : 6,
+              [],
+            ),
             ...(result === null
               ? []
               : [
@@ -8543,7 +8578,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             ? [event.turnItem]
             : [],
         );
-      if (!absent) {
+      if (!absent || initialFailure) {
         yield* Deferred.await(listed);
         assert.equal(commands().at(-1)?.status, "running");
         assert.lengthOf(harness.continuationRequests, 0);
@@ -8582,8 +8617,9 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         harness.terminalEvents().map((event) => event.status),
         ["completed"],
       );
-      assert.lengthOf(harness.continuationRequests, stop || absent ? 0 : 1);
-      if (!stop && !absent) {
+      const wakes = !stop && (fallback || result !== null);
+      assert.lengthOf(harness.continuationRequests, wakes ? 1 : 0);
+      if (wakes) {
         const [wake] = harness.continuationRequests;
         assert.equal(wake?.delivery, "message_text");
         assert.equal(
@@ -8595,6 +8631,74 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           fallback ? "command ended, exit status unavailable" : `(exit ${result})`,
         );
       }
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
+
+  it.effect("waits for the real command result when terminal listing is unsupported", () =>
+    Effect.gen(function* () {
+      const rejected = yield* Deferred.make<void>();
+      const releaseResult = yield* Deferred.make<void>();
+      const requests: string[] = [];
+      const harness = yield* makeCodexReplayHarness(
+        makeCodexReplayTranscript({
+          scenario: "codex-bg-terminal-list-unsupported",
+          entries: [
+            ...backgroundExecTranscript.entries.slice(0, -1),
+            backgroundTerminalList(4, [])[0]!,
+            {
+              type: "emit_inbound",
+              label: "terminal-list-unsupported",
+              frame: { id: 4, error: { code: -32601, message: "Method not found" } },
+            },
+            { ...backgroundExecTranscript.entries.at(-1)!, afterMs: 0 },
+          ],
+        }),
+        undefined,
+        (method) =>
+          Effect.sync(() => {
+            requests.push(method);
+          }),
+        undefined,
+        (entry) =>
+          entry.label === "terminal-list-unsupported"
+            ? Deferred.succeed(rejected, undefined).pipe(Effect.asVoid)
+            : entry.label === "item/completed/command-late"
+              ? Deferred.await(releaseResult)
+              : Effect.void,
+      );
+      yield* harness.runtime.startTurn(
+        makeCodexTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now: yield* DateTime.now,
+          attemptId: RunAttemptId.make("attempt-codex-bg-terminal-list-unsupported"),
+          text: BG_PROMPT,
+        }),
+      );
+
+      yield* Deferred.await(rejected);
+      yield* TestClock.adjust("60 seconds");
+      assert.lengthOf(
+        requests.filter((method) => method === "thread/backgroundTerminals/list"),
+        1,
+      );
+      assert.isTrue(yield* harness.hasPendingBackgroundWork);
+      assert.lengthOf(harness.continuationRequests, 0);
+
+      yield* Deferred.succeed(releaseResult, undefined);
+      yield* harness.until(() => harness.continuationRequests.length === 1);
+      assert.equal(harness.continuationRequests[0]?.notification?.outcome, "completed");
+      assert.include(harness.continuationRequests[0]?.detail, "(exit 0)");
+      assert.isFalse(yield* harness.hasPendingBackgroundWork);
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
