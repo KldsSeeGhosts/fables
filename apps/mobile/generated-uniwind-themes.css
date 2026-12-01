@@ -3107,9 +3107,9 @@
       --color-card-alt: #232323;
       --color-card-translucent: rgba(23, 23, 23, 0.8);
       --color-thread-canvas: #0b0b0b;
-      --color-thread-selected: #404040;
+      --color-thread-selected: #383838;
       --color-thread-selected-foreground: #f2f1ed;
-      --color-thread-selected-foreground-muted: #adaba3;
+      --color-thread-selected-foreground-muted: #a8a69e;
       --color-thread-hover: #1c1c1c;
       --color-row-hover: #222222;
       --color-composer-panel: rgba(11, 11, 11, 0.92);

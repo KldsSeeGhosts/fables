@@ -482,6 +482,7 @@ export function getMobileThemeColors(
           textMuted: "#8a8a8a",
           mutedForeground: "#8a8a8a",
           secondaryLabel: "#8a8a8a",
+          placeholder: "#8a8a8a",
           iconMuted: "#8a8a8a",
           messageSurface: "#1d1d1d",
           messageAction: "#eeeeee",

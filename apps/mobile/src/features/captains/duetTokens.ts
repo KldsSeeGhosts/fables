@@ -47,7 +47,7 @@ export const DUET_TOKENS = {
     placeholder: "#95938b",
     meta: "#9a9890",
     hairline: "#222222",
-    row: "#404040",
+    row: "#383838",
     card: "#262626",
     cardHover: "#2e2e2e",
     cardActive: "#333333",
