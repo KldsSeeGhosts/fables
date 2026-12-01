@@ -120,8 +120,12 @@ function WorkspaceRootContent() {
   // Settings is a workspace tab too; its list takes the place of the selected tab's.
   const settingsOpen = workspace.settingsOpen;
   const isDuet = useDuetShell();
-  const duetHome =
+  const duetThreads =
     isDuet && !settingsOpen && enabled.includes("threads") && state.selectedTab === "threads";
+  // The folded Duo's vertical bar hosts compose, search and the tabs, so Duet Home keeps them there.
+  // Unfolded, the sidebar draws its own compose and search beside the detail column's bar.
+  const duetRail = duetThreads && deviceType === "duo-folded";
+  const duetHome = duetThreads && !duetRail;
   const headerOnly = use(NativeWorkspaceTabActivityContext)?.headerOnly === true;
   const renderHeaderTitle = () => (
     <WorkspaceRootTitle
@@ -158,6 +162,7 @@ function WorkspaceRootContent() {
             sidebarNavigation,
             enabled.length,
             duetHome,
+            duetRail,
           ]}
           options={{
             title: settingsOpen
@@ -179,8 +184,10 @@ function WorkspaceRootContent() {
             unstable_headerLeftItems: () => [],
             // Beside a detail column the tab bar names the tab and the detail header the page,
             // so the sidebar keeps the brand.
-            headerTitle:
-              sidebarNavigation || (!settingsOpen && workspaceUsesColumns(state.selectedTab))
+            // Duet Home draws its own centered hero beside the rail.
+            headerTitle: duetRail
+              ? ""
+              : sidebarNavigation || (!settingsOpen && workspaceUsesColumns(state.selectedTab))
                 ? renderHeaderTitle
                 : undefined,
           }}

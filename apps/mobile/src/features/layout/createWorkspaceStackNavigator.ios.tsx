@@ -536,8 +536,10 @@ function WorkspaceStackView(props: ViewProps & { readonly nativeColumns: boolean
   const baseRoute = { key: `${props.state.key}:workspace`, name: "Workspace" };
   const visibleRoute = projection.detail.at(-1) ?? primaryRoute;
   const workspacePage = !workspaceUsesColumns(workspace.state.selectedTab, workspace.settingsOpen);
+  // The Duo's vertical bar hosts the native tabs, so Duet Home keeps them there.
   const duetHome =
     isDuet &&
+    (metrics?.verticalBarEdge ?? "none") === "none" &&
     visibleRoute.name === "Home" &&
     !workspace.settingsOpen &&
     workspace.state.selectedTab === "threads";

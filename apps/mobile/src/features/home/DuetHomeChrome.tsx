@@ -7,10 +7,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text, AppTextInput } from "../../components/ui/AppText";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
+import type { AppBarMenu } from "../../components/ui/AppBar.types";
 import { Menu } from "../../components/ui/Menu";
 import { usePaneRole } from "../../components/ui/Pane";
 import { useHardwareBack } from "../../lib/backHandler";
-import { useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
+import { useDeviceType, useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
 import { useCaptainCreateDestinations } from "../captains/CaptainCreateSheet";
 import { useDuetTokens } from "../captains/useDuetTokens";
 import { hasCloudPublicConfig } from "../cloud/publicConfig";
@@ -52,12 +53,15 @@ export function DuetHomeChrome(props: {
   const insets = useSafeAreaInsets();
   const column = useNativeColumnLayoutMetrics();
   const safeArea = column?.safeArea ?? insets;
+  // The folded Duo's vertical bar hosts compose, search and the tabs natively.
+  const nativeRail = useDeviceType() === "duo-folded" && !sidebar;
   const [localSearchOpen, setLocalSearchOpen] = useState(false);
   const searchMode = useWorkspaceTabsSelector((state) => state.tabs.threads.searchMode);
   const searchOpen = searchMode === undefined ? localSearchOpen : searchMode !== "resting";
   const searching = searchOpen || props.query !== "";
   const openSearch = () => {
-    if (!props.visible) return false;
+    // The rail's native search field handles the shortcut.
+    if (!props.visible || nativeRail) return false;
     if (workspace) {
       workspace.dispatch({
         type: "scroll",
@@ -74,29 +78,13 @@ export function DuetHomeChrome(props: {
     props.onQueryChange("");
   };
   useHardwareKeyboardCommand("focusSearch", openSearch);
-  useHardwareBack(searching && props.visible, () => {
+  useHardwareBack(searching && props.visible && !nativeRail, () => {
     closeSearch();
     return true;
   });
+  const duetActions = useDuetHomeActions();
   const actions: Array<{ id: string; title: string; image?: string; run: () => void }> = [
-    {
-      id: "inbox",
-      title: gt("Inbox"),
-      image: "bell.badge",
-      run: () => navigation.navigate("CaptainsInbox"),
-    },
-    {
-      id: "tasks",
-      title: gt("Duet tasks"),
-      image: "list.number",
-      run: () => navigation.navigate("CaptainTasks", {}),
-    },
-    {
-      id: "duets",
-      title: gt("Duets overview"),
-      image: "square.grid.2x2",
-      run: () => navigation.dispatch(StackActions.push("CaptainsOverview")),
-    },
+    ...duetActions,
     ...(sidebar
       ? tabs
           .filter((tab) => tab !== "threads")
@@ -185,7 +173,7 @@ export function DuetHomeChrome(props: {
           {create}
         </View>
       ) : null}
-      {searching ? (
+      {searching && !nativeRail ? (
         <View className="flex-row items-center gap-2 px-3 pb-2">
           <AppTextInput
             accessibilityLabel={searchLabel}
@@ -200,10 +188,13 @@ export function DuetHomeChrome(props: {
         </View>
       ) : null}
       <View className="flex-1">
-        <View className="flex-1" style={sidebar || searching ? undefined : { paddingRight: 58 }}>
+        <View
+          className="flex-1"
+          style={sidebar || searching || nativeRail ? undefined : { paddingRight: 58 }}
+        >
           {props.children}
         </View>
-        {!sidebar && !searching ? (
+        {!sidebar && !searching && !nativeRail ? (
           <>
             <View className="absolute right-2 top-[88px] gap-2">
               {create}
@@ -269,6 +260,74 @@ export function DuetHomeChrome(props: {
       ) : null}
     </View>
   );
+}
+
+function useDuetHomeActions() {
+  const gt = useGT();
+  const navigation = useNavigation();
+  return [
+    {
+      id: "inbox",
+      title: gt("Inbox"),
+      image: "bell.badge",
+      run: () => navigation.navigate("CaptainsInbox"),
+    },
+    {
+      id: "tasks",
+      title: gt("Duet tasks"),
+      image: "list.number",
+      run: () => navigation.navigate("CaptainTasks", {}),
+    },
+    {
+      id: "duets",
+      title: gt("Duets overview"),
+      image: "square.grid.2x2",
+      run: () => navigation.dispatch(StackActions.push("CaptainsOverview")),
+    },
+  ] as const;
+}
+
+/** Duet Home's compose and overflow menus for the Duo's native vertical bar. */
+export function useDuetHomeRailMenus(): { readonly create: AppBarMenu; readonly more: AppBarMenu } {
+  const gt = useGT();
+  const navigation = useNavigation();
+  const { startNewTask } = useAdaptiveWorkspaceLayout();
+  const canCreateDuet = useCaptainCreateDestinations().length > 0;
+  const actions = useDuetHomeActions();
+  return {
+    create: {
+      title: gt("New"),
+      icon: "square.and.pencil",
+      items: [
+        {
+          id: "thread",
+          title: gt("New thread"),
+          icon: "square.and.pencil",
+          onPress: startNewTask,
+        },
+        {
+          id: "duet",
+          title: gt("New Duet"),
+          icon: "person.crop.circle.badge.plus",
+          disabled: !canCreateDuet,
+          onPress: () => navigation.navigate("CaptainCreate"),
+        },
+      ],
+    },
+    more: {
+      title: gt("More actions"),
+      icon: "ellipsis",
+      items: [
+        ...actions.map(({ id, title, image, run }) => ({ id, title, icon: image, onPress: run })),
+        {
+          id: "machines",
+          title: gt("Machines"),
+          icon: "desktopcomputer",
+          onPress: () => openSettings(navigation, "SettingsEnvironments"),
+        },
+      ],
+    },
+  };
 }
 
 function HomeRoundButton(props: {

@@ -22,6 +22,8 @@ import { shouldRestoreNativeSearch } from "./workspace-tabs-state";
 import { useFloatingWorkspaceTabs, useSidebarWorkspaceTabs } from "./useSystemWorkspaceTabBar";
 import { WorkspaceTabToolbarButtons } from "./WorkspaceSectionToolbar";
 import { useWorkspaceCompose } from "./useWorkspaceCompose";
+import { useDuetShell } from "../../captains/useDuetShell";
+import { useDuetHomeRailMenus } from "../../home/DuetHomeChrome";
 
 const SEARCH_LABELS = {
   threads: msg("Search threads"),
@@ -47,6 +49,9 @@ export function WorkspaceToolbar(props: {
   // On the Duo, compose sits in the list's bar when folded and the detail column's when unfolded.
   const nativeToolbarCompose =
     deviceType === "duo-folded" && compose !== null && activeNewTask === null;
+  // Duet Home keeps its New Duet and Duet pages in the folded Duo's bar.
+  const duetMenus = useDuetHomeRailMenus();
+  const duetRail = useDuetShell() && nativeToolbarCompose;
   const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
   const focused = useIsFocused();
   const { layout, togglePrimarySidebar } = useAdaptiveWorkspaceLayout();
@@ -128,7 +133,9 @@ export function WorkspaceToolbar(props: {
     return () => cancelAnimationFrame(frame);
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Moving the search bar to the bottom toolbar restores its focus and query.
   }, [restoreSearch, tabActive, bottomSearch]);
-  const composeButton = nativeToolbarCompose ? (
+  const composeButton = duetRail ? (
+    createNativeHeaderMenu(duetMenus.create)
+  ) : nativeToolbarCompose ? (
     <Toolbar.Button
       identifier="workspace-compose"
       accessibilityLabel={compose?.label}
@@ -199,6 +206,8 @@ export function WorkspaceToolbar(props: {
         </Toolbar>
       ) : (
         <Toolbar placement="right">
+          {duetRail ? createNativeHeaderMenu(duetMenus.more) : null}
+          {duetRail ? <Toolbar.Spacer width={8} /> : null}
           {searchButton}
           {nativeToolbarCompose && foldedSearch ? <Toolbar.Spacer width={8} /> : null}
           {composeButton}

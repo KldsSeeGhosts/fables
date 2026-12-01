@@ -1,11 +1,11 @@
 import { useAtomSet } from "@effect/atom-react";
-import { Platform, Pressable, View } from "react-native";
+import { Platform, View } from "react-native";
 import { useGT, useMessages } from "gt-react-native";
 
 import { AppText } from "../../components/ui/AppText";
 import { useBarInset } from "../../components/ui/useBarInset";
 import { useDuetTokens } from "../captains/useDuetTokens";
-import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
+import { SymbolView } from "../../components/ui/AppSymbol";
 import { DuetConversationHero } from "./DuetConversationHero";
 import { Toolbar } from "../../components/ui/Toolbar";
 import { useDeviceType } from "../../native/native-layout-metrics";
@@ -235,28 +235,6 @@ function DuetConversationHeader(props: {
       ? `${status.count}.circle${status.attention > 0 ? ".fill" : ""}`
       : "person.2";
   const solosTint = status.attention > 0 ? tokens.needsInputText : undefined;
-  // Keep the glyphs at their native positions within the original glass group.
-  const railButton = (
-    icon: AppSymbolName,
-    label: string,
-    iconOffset: number,
-    tintColor?: string,
-  ) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={openProfile}
-      className="items-center justify-center"
-      style={{ width: 44, height: 44 }}
-    >
-      <SymbolView
-        name={icon}
-        size={24}
-        tintColor={tintColor ?? tokens.foreground}
-        style={{ transform: [{ translateY: iconOffset }] }}
-      />
-    </Pressable>
-  );
   return (
     <>
       <AppBar
@@ -289,14 +267,7 @@ function DuetConversationHeader(props: {
           />
           <Toolbar placement="bottom">
             <Toolbar.Spacer flexible />
-            {hasRightRail ? (
-              <Toolbar.Custom axisBehavior="verticalPreferred">
-                <View style={{ gap: 2 }}>
-                  {railButton("ellipsis", profileLabel, -3)}
-                  {railButton(solosIcon as AppSymbolName, solosAccessibilityLabel, 3, solosTint)}
-                </View>
-              </Toolbar.Custom>
-            ) : (
+            {hasRightRail && status.count === 0 && status.attention === 0 ? null : (
               <Toolbar.Button
                 accessibilityLabel={solosAccessibilityLabel}
                 axisBehavior="verticalPreferred"
@@ -305,6 +276,15 @@ function DuetConversationHeader(props: {
                 onPress={openProfile}
               />
             )}
+            {/* The Duo's vertical bar stacks bottom items upward, so this one sits on top. */}
+            {hasRightRail ? (
+              <Toolbar.Button
+                accessibilityLabel={profileLabel}
+                axisBehavior="verticalPreferred"
+                icon="ellipsis"
+                onPress={openProfile}
+              />
+            ) : null}
             {hasRightRail ? null : (
               <Toolbar.Button
                 accessibilityLabel={profileLabel}
