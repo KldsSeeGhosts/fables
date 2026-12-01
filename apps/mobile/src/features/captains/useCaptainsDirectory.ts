@@ -46,7 +46,10 @@ const captainDirectoryShellsAtom = createCaptainDirectoryShellsAtom(
 );
 
 /** Every connected environment that runs Captains, with its live Captains and their status. */
-export function useCaptainEnvironments(environmentId?: EnvironmentId | null) {
+export function useCaptainEnvironments(
+  environmentId?: EnvironmentId | null,
+  options?: { readonly includeArchived?: boolean },
+) {
   const { environments } = useEnvironments();
   const scope = environmentId ?? null;
   const candidates = environments
@@ -54,6 +57,7 @@ export function useCaptainEnvironments(environmentId?: EnvironmentId | null) {
     .map((environment) => ({
       environmentId: environment.environmentId,
       label: environment.label,
+      enabled: environment.entry.enabled,
       captainsCapability: environment.serverConfig?.environment.capabilities.captains,
     }));
   const readable = useEnvironmentsWithScope(environments, AuthOrchestrationReadScope);
@@ -66,7 +70,14 @@ export function useCaptainEnvironments(environmentId?: EnvironmentId | null) {
     ),
   );
   const cached = useAtomValue(cachedCaptainsAtom, cachedCaptainsOf);
-  return resolveCaptainEnvironments({ candidates, readable, denied, live, cached });
+  return resolveCaptainEnvironments({
+    candidates,
+    readable,
+    denied,
+    live,
+    cached,
+    includeArchived: options?.includeArchived ?? false,
+  });
 }
 
 /**
@@ -78,6 +89,7 @@ export function useCaptainAssignments(): CaptainAssignmentIndex | null {
   const readable = useEnvironmentsWithScope(environments, AuthOrchestrationReadScope);
   const supporting = environments.filter(
     (environment) =>
+      environment.entry.enabled &&
       readable.has(environment.environmentId) &&
       environment.serverConfig?.environment.capabilities.captains === true,
   );
@@ -96,6 +108,7 @@ export function useFleetChorusStatus() {
   const readable = useEnvironmentsWithScope(environments, AuthOrchestrationReadScope);
   const supporting = environments.filter(
     (environment) =>
+      environment.entry.enabled &&
       readable.has(environment.environmentId) &&
       environment.serverConfig?.environment.capabilities.fleetChorus === true,
   );
@@ -162,11 +175,11 @@ export function useCaptainsDirectory(options?: {
 }
 
 /**
- * Keys of every active Captain's conversations, newline-joined so an unchanged set compares
+ * Keys of every Captain's conversations, newline-joined so an unchanged set compares
  * equal. Thread lists leave these to the Captains section, as desktop's sidebar does.
  */
 export function useCaptainConversationKeys(): string {
-  const environments = useCaptainEnvironments();
+  const environments = useCaptainEnvironments(null, { includeArchived: true });
   // Home is the only caller, so each live list is saved from one place.
   usePersistLiveCaptains(environments);
   return captainConversationKeys(environments);

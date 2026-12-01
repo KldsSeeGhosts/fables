@@ -18,6 +18,7 @@ export interface CaptainEnvironment {
 export interface CaptainEnvironmentCandidate {
   readonly environmentId: EnvironmentId;
   readonly label: string;
+  readonly enabled: boolean;
   /** The host's Captains capability, or undefined before its config is known. */
   readonly captainsCapability: boolean | undefined;
 }
@@ -46,7 +47,10 @@ export function liveCaptainEnvironments(
   readable: ReadonlySet<EnvironmentId>,
 ): ReadonlyArray<CaptainEnvironmentCandidate> {
   return candidates.filter(
-    (candidate) => readable.has(candidate.environmentId) && candidate.captainsCapability === true,
+    (candidate) =>
+      candidate.enabled &&
+      readable.has(candidate.environmentId) &&
+      candidate.captainsCapability === true,
   );
 }
 
@@ -61,8 +65,10 @@ export function resolveCaptainEnvironments(input: {
   readonly denied: ReadonlySet<EnvironmentId>;
   readonly live: LiveCaptains;
   readonly cached: CachedCaptains;
+  readonly includeArchived: boolean;
 }): ReadonlyArray<CaptainEnvironment> {
   return input.candidates.flatMap((candidate): CaptainEnvironment[] => {
+    if (!candidate.enabled) return [];
     const id = candidate.environmentId;
     const cached = input.cached.get(id);
     const supported = input.readable.has(id) && candidate.captainsCapability === true;
@@ -82,7 +88,9 @@ export function resolveCaptainEnvironments(input: {
         label: candidate.label,
         status,
         snapshot,
-        captains: captains.filter((captain) => captain.archivedAt === null),
+        captains: input.includeArchived
+          ? captains
+          : captains.filter((captain) => captain.archivedAt === null),
       },
     ];
   });

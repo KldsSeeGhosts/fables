@@ -47,8 +47,10 @@ function useReadableCaptainEnvironments() {
   const { environments } = useEnvironments();
   const readable = useEnvironmentsWithScope(environments, AuthOrchestrationReadScope);
   const supporting = environments.filter(
-    ({ environmentId, serverConfig }) =>
-      readable.has(environmentId) && serverConfig?.environment.capabilities.captains === true,
+    ({ entry, environmentId, serverConfig }) =>
+      entry.enabled &&
+      readable.has(environmentId) &&
+      serverConfig?.environment.capabilities.captains === true,
   );
   const key = environmentIdsKey(supporting.map(({ environmentId }) => environmentId));
   return { supporting, key };
@@ -92,8 +94,10 @@ export function useFleetChorusStatus() {
   const { environments } = useEnvironments();
   const readable = useEnvironmentsWithScope(environments, AuthOrchestrationReadScope);
   const fleetEnvironments = environments.filter(
-    ({ environmentId, serverConfig }) =>
-      readable.has(environmentId) && serverConfig?.environment.capabilities.fleetChorus === true,
+    ({ entry, environmentId, serverConfig }) =>
+      entry.enabled &&
+      readable.has(environmentId) &&
+      serverConfig?.environment.capabilities.fleetChorus === true,
   );
   const environmentIds = fleetEnvironments.map(({ environmentId }) => environmentId);
   const key = environmentIdsKey(environmentIds);
