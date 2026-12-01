@@ -1,3 +1,5 @@
+import * as NodeURL from "node:url";
+
 import type { ThreadId } from "@t3tools/contracts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -235,9 +237,10 @@ const IMAGE_MIME_TYPES: Record<string, string> = {
 };
 const IMAGE_EXTENSIONS = Object.keys(IMAGE_MIME_TYPES).join("|");
 const ABSOLUTE_PATH = String.raw`(?:/(?!/)|[a-z]:[\\/])`;
+const LOCAL_IMAGE_PATH = String.raw`(?:file://(?:localhost)?/(?!/)|${ABSOLUTE_PATH})`;
 const LOCAL_IMAGE_PATTERN = new RegExp(
-  String.raw`(["'\x60])(${ABSOLUTE_PATH}(?:(?!\1)[^\r\n]){0,2048}?\.(?:${IMAGE_EXTENSIONS}))(?:(?<=\.svg)#(?:(?!\1)[^\r\n]){0,2048})?\1` +
-    String.raw`|url\(\s*(${ABSOLUTE_PATH}[^\s"'\x60()]{0,2048}?\.(?:${IMAGE_EXTENSIONS}))(?:(?<=\.svg)#[^\s"'\x60()]{0,2048})?\s*\)`,
+  String.raw`(["'\x60])(${LOCAL_IMAGE_PATH}(?:(?!\1)[^\r\n]){0,2048}?\.(?:${IMAGE_EXTENSIONS}))(?:(?<=\.svg)#(?:(?!\1)[^\r\n]){0,2048})?\1` +
+    String.raw`|url\(\s*(${LOCAL_IMAGE_PATH}[^\s"'\x60()]{0,2048}?\.(?:${IMAGE_EXTENSIONS}))(?:(?<=\.svg)#[^\s"'\x60()]{0,2048})?\s*\)`,
   "gid",
 );
 const HTML_TAG_END = String.raw`(?:[^"'<>]|"[^"]*(?:"|$)|'[^']*(?:'|$))*(?:>|$)`;
@@ -280,6 +283,16 @@ const filePathFor = (reference: string) =>
 
 // Try the literal path first so raw filesystem strings keep working, then percent-decode URL paths.
 const filePathCandidatesFor = (reference: string) => {
+  if (/^file:/i.test(reference)) {
+    try {
+      const url = new URL(reference);
+      if (url.host || url.search || url.hash) return [];
+      const local = NodeURL.fileURLToPath(url);
+      return local.includes("\0") || isNetworkPath(local) ? [] : [local];
+    } catch {
+      return [];
+    }
+  }
   const literal = filePathFor(reference);
   const decoded = safeDecodeURIComponent(literal);
   return decoded !== literal && !decoded.includes("\0") && !isNetworkPath(decoded)

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { expect, it, vi } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 const harness = vi.hoisted(() => ({
   openedLinks: [] as string[],
@@ -59,6 +59,7 @@ vi.mock("../../native/useOpenPullRequest", () => ({
 }));
 vi.mock("@react-navigation/native", () => ({ useNavigation: () => ({}) }));
 
+import { HTML_RENDER_CONTRAST_SCRIPT } from "../../lib/htmlRenderWebViewScripts";
 import { HtmlRenderWebView } from "./HtmlRenderWebView";
 
 it("opens a render's issue link the way the thread's own links open", async () => {
@@ -104,4 +105,78 @@ it("opens a tapped render image in the image viewer with the page's other images
   const gallery = images.map((image) => ({ kind: "image", uri: image.src, name: image.name }));
   expect(harness.preview).toEqual({ ...gallery[1], gallery });
   await act(async () => root.unmount());
+});
+
+afterEach(() => {
+  document.getElementById("t3-theme")?.remove();
+  document.documentElement.style.removeProperty("--background");
+  document.body.removeAttribute("style");
+  vi.restoreAllMocks();
+});
+
+const render = new Function("addEventListener", HTML_RENDER_CONTRAST_SCRIPT);
+
+function themeRule(background: string) {
+  const style = document.createElement("style");
+  style.id = "t3-theme";
+  style.textContent = "html{background:var(--background);color:var(--foreground)}";
+  document.head.append(style);
+  document.documentElement.style.setProperty("--background", background);
+  const sheet = style.sheet!;
+  const rule = sheet.cssRules[0] as CSSStyleRule;
+  let paint = "transparent";
+  let pixel = [0, 0, 0, 0];
+  const context = {
+    get fillStyle() {
+      return paint;
+    },
+    set fillStyle(color: string) {
+      paint = color;
+    },
+    clearRect: () => {
+      pixel = [0, 0, 0, 0];
+    },
+    fillRect: () => {
+      const channels = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(paint);
+      if (channels) pixel = [...channels.slice(1).map(Number), 255];
+    },
+    getImageData: () => ({ data: pixel }),
+  };
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+    () => context as unknown as CanvasRenderingContext2D,
+  );
+  return rule;
+}
+
+describe("mobile HTML contrast", () => {
+  it.each([
+    ["rgb(25, 25, 25)", "rgb(244, 244, 245)", "rgb(0, 0, 0)"],
+    ["rgb(244, 244, 245)", "rgb(25, 25, 25)", "rgb(255, 255, 255)"],
+  ])("chooses readable fallback text over a custom body background", (theme, body, color) => {
+    const rule = themeRule(theme);
+    document.body.style.background = body;
+
+    render(vi.fn());
+
+    expect(rule.style.color).toBe(color);
+  });
+
+  it("keeps the theme foreground when the page uses the theme background", () => {
+    const rule = themeRule("rgb(25, 25, 25)");
+    document.body.style.background = "rgb(25, 25, 25)";
+
+    render(vi.fn());
+
+    expect(rule.style.color).toBe("var(--foreground)");
+  });
+
+  it("preserves author text color on a custom background", () => {
+    const rule = themeRule("rgb(25, 25, 25)");
+    document.body.style.cssText = "background: rgb(244, 244, 245); color: rgb(29, 54, 77)";
+
+    render(vi.fn());
+
+    expect(rule.style.color).toBe("rgb(0, 0, 0)");
+    expect(getComputedStyle(document.body).color).toBe("rgb(29, 54, 77)");
+  });
 });
