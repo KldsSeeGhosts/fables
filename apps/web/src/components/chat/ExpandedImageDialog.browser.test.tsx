@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
-import { render } from "../../../test/render";
+import { act, render } from "../../../test/render";
 import { ExpandedImageDialog } from "./ExpandedImageDialog";
 
 const PIXEL =
@@ -351,7 +351,7 @@ describe("ExpandedImageDialog", () => {
         buttons: type === "mouseReleased" ? 0 : 1,
         clickCount: 1,
       });
-    const next = screen.getByRole("button", { name: "Next media" });
+    const next = screen.getByRole("option", { name: "other.png (2/2)" });
     let pointerId = -1;
     svg.addEventListener(
       "gotpointercapture",
@@ -363,7 +363,9 @@ describe("ExpandedImageDialog", () => {
     const strokeCount = () => svg.querySelectorAll(":scope > path").length;
     await mouse("mousePressed", box.left + 10);
     try {
-      await expect.element(next).toBeDisabled();
+      // Activate the thumbnail without moving the captured pointer.
+      await act(() => (next.element() as HTMLButtonElement).click());
+      await expect.element(next).toHaveAttribute("aria-selected", "false");
       if (!moves) {
         // The next native move activates capture. Keep it out of the one-point stroke.
         svg.addEventListener("pointermove", (event) => event.stopPropagation(), { once: true });
@@ -380,12 +382,12 @@ describe("ExpandedImageDialog", () => {
       svg.releasePointerCapture(pointerId);
       await mouse("mouseMoved", box.right + 10);
       await vi.waitFor(() => expect(strokeCount()).toBe(strokes));
-      if (moves) await expect.element(next).toBeDisabled();
-      else await expect.element(next).toBeEnabled();
     } finally {
       await mouse("mouseReleased", box.right + 10);
     }
     expect(strokeCount()).toBe(strokes);
+    await userEvent.click(next);
+    await expect.element(next).toHaveAttribute("aria-selected", String(!moves));
   });
 
   it.each([

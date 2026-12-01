@@ -248,14 +248,21 @@ describe("IssueDetailPanel", () => {
         reference={{ ...reference, tracker: "jira" as never, scope: "SUP", key: "SUP-12" }}
       />,
     );
-    const field = page.getByRole("textbox", { name: "Add a comment" });
-    const send = page.getByRole("button", { name: "Comment", exact: true });
+    const openComposer = page.getByRole("button", { name: "Add a comment", exact: true });
+    const composer = page.getByRole("dialog", { name: "Add a comment" });
+    const field = composer.getByRole("textbox", { name: "Add a comment" });
+    const send = composer.getByRole("button", { name: "Comment", exact: true });
 
-    await page.getByRole("button", { name: "Internal note" }).click();
+    await openComposer.click();
+    await composer.getByRole("button", { name: "Internal note" }).click();
     await page.getByRole("menuitemradio", { name: "Reply to customer" }).click();
     await userEvent.fill(field, "We have shipped a fix.");
     await send.click();
-    await expect.element(page.getByRole("button", { name: "Internal note" })).toBeInTheDocument();
+    await expect.element(composer).not.toBeInTheDocument();
+    await openComposer.click();
+    await expect
+      .element(composer.getByRole("button", { name: "Internal note" }))
+      .toBeInTheDocument();
     await userEvent.fill(field, "Customer confirmed on a call.");
     await send.click();
     await vi.waitFor(() =>
@@ -279,20 +286,25 @@ describe("IssueDetailPanel", () => {
     );
     const body = "The billing portal is available again.";
     await using screen = await render(panel("SUP-12"));
-    const field = screen.getByRole("textbox", { name: "Add a comment" });
-    const send = screen.getByRole("button", { name: "Comment", exact: true });
-    const internal = screen.getByRole("button", { name: "Internal note" });
-    const reply = screen.getByRole("button", { name: "Reply to customer" });
+    const openComposer = screen.getByRole("button", { name: "Add a comment", exact: true });
+    const composer = page.getByRole("dialog", { name: "Add a comment" });
+    const field = composer.getByRole("textbox", { name: "Add a comment" });
+    const send = composer.getByRole("button", { name: "Comment", exact: true });
+    const internal = composer.getByRole("button", { name: "Internal note" });
+    const reply = composer.getByRole("button", { name: "Reply to customer" });
 
+    await openComposer.click();
     await userEvent.fill(field, body);
     await internal.click();
     await page.getByRole("menuitemradio", { name: "Reply to customer" }).click();
 
     await screen.rerender(panel("SUP-13"));
+    await openComposer.click();
     await expect.element(field).toHaveValue("");
     await expect.element(internal).toBeInTheDocument();
 
     await screen.rerender(panel("SUP-12"));
+    await openComposer.click();
     await expect.element(field).toHaveValue(body);
     await expect.element(reply).toBeInTheDocument();
     await send.click();
@@ -300,6 +312,8 @@ describe("IssueDetailPanel", () => {
     await expect.element(field).toHaveValue(body);
 
     await send.click();
+    await expect.element(composer).not.toBeInTheDocument();
+    await openComposer.click();
     await expect.element(field).toHaveValue("");
     await expect.element(internal).toBeInTheDocument();
     expect(state.comment).toHaveBeenLastCalledWith(

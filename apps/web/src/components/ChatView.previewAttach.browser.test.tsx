@@ -6,10 +6,12 @@ import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { AppRoot } from "~/AppRoot";
+import "~/index.css";
 // The route loads ChatView lazily; importing it here keeps its first transform out of the timeout.
 import "~/components/ChatView";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
+import { useLayoutStore } from "~/layout/layoutStore";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { getRouter } from "~/router";
 import {
@@ -17,8 +19,9 @@ import {
   installFakeEnvironment,
   threadWithHistory,
   type FakeDriver,
+  type FakeThread,
 } from "../../test/fakeEnvironment";
-import { render } from "../../test/render";
+import { act, render } from "../../test/render";
 
 // A 1x1 PNG: screenshots go through image intake, which decodes them.
 const PNG_BYTES = Uint8Array.from(
@@ -143,12 +146,34 @@ function setup(recordingRuntimeTabId: string | null = null) {
   desktop.compression = null;
 }
 
-async function openThreadWithBrowser(threadIds: ReadonlyArray<string>) {
+const scenarios = {
+  screenshot: [threadWithHistory("thread-attach-screenshot", 1)],
+  recording: [threadWithHistory("thread-attach-recording", 1)],
+  chatSwitch: [
+    threadWithHistory("thread-capture-origin", 1),
+    threadWithHistory("thread-capture-elsewhere", 1),
+  ],
+  caret: [
+    threadWithHistory("thread-focus-origin", 1),
+    threadWithHistory("thread-focus-elsewhere", 1),
+  ],
+  reattach: [threadWithHistory("thread-reattach", 1)],
+};
+
+async function openThreadWithBrowser(threads: ReadonlyArray<FakeThread>) {
   // Wide enough for the docked right panel, as on a desktop window.
   await page.viewport(1600, 1000);
   await using stack = new AsyncDisposableStack();
-  const threads = threadIds.map((id) => threadWithHistory(id, 1));
-  stack.use(installFakeEnvironment(threads, { acceptCommands: true }));
+  const resetLayout = () => {
+    useLayoutStore.getState().reset();
+    for (const thread of threads) {
+      useRightPanelStore.getState().close(scopeThreadRef(ENVIRONMENT_ID, thread.id));
+    }
+  };
+  resetLayout();
+  stack.defer(resetLayout);
+  // The shell subscription survives app remounts. Publish every fixture in its first snapshot.
+  stack.use(installFakeEnvironment(Object.values(scenarios).flat(), { acceptCommands: true }));
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
@@ -158,10 +183,12 @@ async function openThreadWithBrowser(threadIds: ReadonlyArray<string>) {
   );
   await router.load();
   stack.use(await render(<AppRoot router={router} />, { router: false }));
-  await expect.element(page.getByText(`Answer 0 for ${threadIds[0]}.`)).toBeVisible();
-  useRightPanelStore
-    .getState()
-    .openBrowser(scopeThreadRef(ENVIRONMENT_ID, threads[0]!.id), "tab-1");
+  await expect.element(page.getByText(`Answer 0 for ${threads[0]!.id}.`)).toBeVisible();
+  await act(() =>
+    useRightPanelStore
+      .getState()
+      .openBrowser(scopeThreadRef(ENVIRONMENT_ID, threads[0]!.id), "tab-1"),
+  );
   // Unmounts the app, then the fake environment, as the tests' own bindings did.
   return { app: stack.move(), router, threads };
 }
@@ -202,7 +229,7 @@ it.each(["screenshot", "recording"] as const)(
   "Attach to chat stages a saved %s in the open thread's composer",
   async (kind) => {
     setup(kind === "recording" ? "recording" : null);
-    const { app, threads } = await openThreadWithBrowser([`thread-attach-${kind}`]);
+    const { app, threads } = await openThreadWithBrowser(scenarios[kind]);
     await using _app = app;
     const artifact = await saveCapture(kind);
 
@@ -222,10 +249,7 @@ it.each(["screenshot", "recording"] as const)(
 
 it("Attach to chat leaves another thread's composer alone when the chat changes mid-read", async () => {
   setup();
-  const { router, app, threads } = await openThreadWithBrowser([
-    "thread-capture-origin",
-    "thread-capture-elsewhere",
-  ]);
+  const { router, app, threads } = await openThreadWithBrowser(scenarios.chatSwitch);
   await using _app = app;
   await saveCapture("screenshot");
   let finishRead!: (bytes: Uint8Array) => void;
@@ -249,10 +273,7 @@ it("Attach to chat leaves another thread's composer alone when the chat changes 
 
 it("a screenshot whose intake finishes after a chat switch leaves that chat's caret alone", async () => {
   setup();
-  const { router, app, threads } = await openThreadWithBrowser([
-    "thread-focus-origin",
-    "thread-focus-elsewhere",
-  ]);
+  const { router, app, threads } = await openThreadWithBrowser(scenarios.caret);
   await using _app = app;
   await saveCapture("screenshot");
   let releaseCompression!: () => void;
@@ -288,7 +309,7 @@ it("a screenshot whose intake finishes after a chat switch leaves that chat's ca
 
 it("a saved recording that restores an interrupted attachment counts as attached", async () => {
   setup("recording");
-  const { app, threads } = await openThreadWithBrowser(["thread-reattach"]);
+  const { app, threads } = await openThreadWithBrowser(scenarios.reattach);
   await using _app = app;
   // An interrupted upload left a marker with this recording's name, type and size.
   useComposerDraftStore.getState().addFiles(scopeThreadRef(ENVIRONMENT_ID, threads[0]!.id), [
