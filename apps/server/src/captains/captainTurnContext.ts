@@ -271,7 +271,11 @@ export const formatCaptainBriefing = (input: CaptainBriefingInput, turn: DuetTur
       ),
     ];
     // Preserve live approvals and routing. Drop background evidence from the end first.
-    const sections = (
+    const sections: ReadonlyArray<{
+      text: string;
+      omitted: string;
+      fit?: (available: number) => string;
+    }> = (
       turn.unchanged
         ? [reportSection]
         : [
@@ -296,7 +300,7 @@ export const formatCaptainBriefing = (input: CaptainBriefingInput, turn: DuetTur
     ) {
       const section = sections[index]!;
       const available = DUET_CONTEXT_MAX_BYTES - utf8Bytes(render()) + utf8Bytes(section.text);
-      selected[index] = "fit" in section ? section.fit(available) : section.omitted;
+      selected[index] = section.fit?.(available) ?? section.omitted;
     }
     if (instructionText !== "" && utf8Bytes(render()) > DUET_CONTEXT_MAX_BYTES) {
       instructionText = instructions.fit(
