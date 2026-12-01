@@ -97,8 +97,6 @@ export interface AppBarProps {
    * beside the page; shown even when the page opened with nothing beneath it.
    */
   readonly onBackToList?: () => void;
-  /** iOS: use a labelled toolbar button where UIKit omits the Back label. */
-  readonly labelBackButton?: boolean;
   /** iOS Duo: keep the sidebar toggle in the native rail. */
   readonly sidebarToggleInRail?: boolean;
   /**

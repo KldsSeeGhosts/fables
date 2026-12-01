@@ -210,7 +210,7 @@ import {
 } from "../captains/duetConversationFiles";
 import { useDuetTokens } from "../captains/useDuetTokens";
 import { PresentationSource } from "../../components/ui/NativePresentation";
-import { NativeScrollViewMarker } from "../../native/NativeScrollViewMarker";
+import { ThreadFeedGlassScrollView, ThreadFeedScrollView } from "./ThreadFeedScrollView";
 import Animated, { FadeIn, FadeInDown, type SharedValue } from "react-native-reanimated";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { scopedThreadKey } from "../../lib/scopedEntities";
@@ -1297,31 +1297,6 @@ function MessageAttachmentUnknown(props: { readonly name: string }) {
 
 // LegendList only computes hook visibility when the list has a viewability config.
 const THREAD_MEDIA_VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 0 };
-
-// The composer and overlays beside the feed keep UIKit from finding it on its own, so
-// register it with the screen controller. Header minimization observes this scroll view.
-function ThreadFeedScrollView(props: ComponentPropsWithRef<typeof Animated.ScrollView>) {
-  return (
-    <NativeScrollViewMarker style={{ flex: 1 }}>
-      <Animated.ScrollView {...props} />
-    </NativeScrollViewMarker>
-  );
-}
-
-const THREAD_SCROLL_EDGE_EFFECTS = {
-  top: "soft",
-  bottom: "hidden",
-  left: "hidden",
-  right: "hidden",
-} as const;
-
-function ThreadFeedGlassScrollView(props: ComponentPropsWithRef<typeof Animated.ScrollView>) {
-  return (
-    <NativeScrollViewMarker style={{ flex: 1 }} scrollEdgeEffects={THREAD_SCROLL_EDGE_EFFECTS}>
-      <Animated.ScrollView {...props} />
-    </NativeScrollViewMarker>
-  );
-}
 
 function ThreadMediaVisibility(props: {
   readonly rowId: string;
@@ -4793,7 +4768,6 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             drawDistance={500}
             {...(retainedMediaRowId ? { alwaysRender: { keys: [retainedMediaRowId] } } : {})}
             keyboardShouldPersistTaps="always"
-            keyboardDismissMode="none"
             // Android scrolls a tapped selectable message into view when it takes focus, which reads
             // as a user scroll and drops end following before the keyboard closes.
             scrollsChildToFocus={false}
