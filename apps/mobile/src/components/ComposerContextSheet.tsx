@@ -11,6 +11,7 @@ import type {
   EnvironmentId,
   ProjectId,
   ScopedThreadRef,
+  CaptainId,
 } from "@t3tools/contracts";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
@@ -103,7 +104,7 @@ export function ComposerContextSheet(props: {
   readonly onOpenPullRequest?: () => void;
   readonly skillDescription?: string;
   readonly onOpenSkill?: () => void;
-  readonly onOpenThread?: (thread: ScopedThreadRef) => void;
+  readonly onOpenThread?: (thread: ScopedThreadRef, captainId?: CaptainId) => void;
   readonly environmentId?: EnvironmentId;
   readonly projectId?: ProjectId;
   readonly records?: ReadonlyArray<ComposerContextRecord>;
@@ -394,10 +395,10 @@ export function ComposerContextSheet(props: {
                     label={gt("Open thread")}
                     tone="secondary"
                     onPress={() =>
-                      props.onOpenThread?.({
-                        environmentId: record.environmentId,
-                        threadId: record.threadId,
-                      })
+                      props.onOpenThread?.(
+                        { environmentId: record.environmentId, threadId: record.threadId },
+                        record.captain?.id,
+                      )
                     }
                     fullWidth
                   />

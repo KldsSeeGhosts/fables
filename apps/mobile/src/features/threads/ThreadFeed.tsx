@@ -3084,7 +3084,11 @@ function UserMessageContent(props: UserMessageContentProps) {
       return;
     }
     if (record?.kind === "thread" && "threadId" in record) {
-      openThreadLink(scopeThreadRef(record.environmentId, record.threadId));
+      openThreadLink(
+        scopeThreadRef(record.environmentId, record.threadId),
+        record.title,
+        record.captain?.id,
+      );
       return;
     }
     const document = composerDocumentAttachmentRecord(record);

@@ -17,6 +17,7 @@ import {
   AuthOrchestrationOperateScope,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
+  type CaptainId,
   type ChatAttachment,
   type EnvironmentId,
   type MessageId,
@@ -167,6 +168,7 @@ export interface ThreadComposerProps {
   readonly showDuetConversationActions?: boolean;
   /** A Duet or Chorus conversation: `+`, prompt, voice and send only; model and access move into `+`. */
   readonly duetLayout?: boolean;
+  readonly primaryCaptainId?: CaptainId | undefined;
   readonly serverConfig: T3ServerConfig | null;
   readonly usageLimitSources: UsageLimitSourceSnapshots;
   readonly queueCount: number;
@@ -809,11 +811,13 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         {props.draftControls}
         {!props.isDraft &&
         props.environmentId !== null &&
+        props.primaryCaptainId !== undefined &&
         props.serverConfig?.environment.capabilities.captainPeerMessaging === true ? (
           <CaptainPeerControls
             key={`${props.environmentId}:${props.selectedThread.id}`}
             environmentId={props.environmentId}
             threadId={props.selectedThread.id}
+            captainId={props.primaryCaptainId}
             prompt={draftMessage}
             records={draftContext?.records ?? []}
           />

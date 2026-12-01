@@ -1,10 +1,16 @@
 import { useAtomValue } from "@effect/atom-react";
-import { composerCaptainMentions } from "@t3tools/client-runtime/composerThreadItems";
+import {
+  composerCaptainMentions,
+  editCaptainPeerDraft,
+  findCaptainMentionContact,
+  type CaptainPeerDraft,
+} from "@t3tools/client-runtime/composerThreadItems";
 import type {
+  CaptainId,
+  CaptainPeerMessage,
   CaptainPeerStatus,
   ComposerContextRecord,
   EnvironmentId,
-  ThreadContextRecord,
   ThreadId,
 } from "@t3tools/contracts";
 import { T, useGT } from "gt-react-native";
@@ -37,11 +43,13 @@ function PeerStatus({ status }: { status: CaptainPeerStatus }) {
 export function CaptainPeerControls({
   environmentId,
   threadId,
+  captainId,
   prompt,
   records,
 }: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
+  readonly captainId: CaptainId;
   readonly prompt: string;
   readonly records: ReadonlyArray<ComposerContextRecord>;
 }) {
@@ -50,29 +58,23 @@ export function CaptainPeerControls({
     serverEnvironment.sendCaptainPeerMessage.permissionAtom(environmentId),
   );
   const [open, setOpen] = useState(false);
-  const [target, setTarget] = useState<ThreadContextRecord | null>(null);
-  const [text, setText] = useState("");
+  const [draft, setDraft] = useState<CaptainPeerDraft | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<CaptainPeerStatus | null>(null);
   const directory = useEnvironmentQuery(
-    !open || target === null
+    !open || draft === null
       ? null
       : serverEnvironment.captainPeerDirectory({
           environmentId,
           input:
-            target.environmentId === environmentId ? {} : { environmentId: target.environmentId },
+            draft.environmentId === environmentId ? {} : { environmentId: draft.environmentId },
         }),
   );
   const contact =
-    target === null
+    draft === null
       ? undefined
-      : directory.data?.captains.find(
-          (entry) =>
-            entry.environmentId === target.environmentId &&
-            entry.id === target.captain?.id &&
-            entry.threadId === target.threadId,
-        );
+      : findCaptainMentionContact(directory.data?.captains, draft.environmentId, draft.captainId);
   const mailbox = useEnvironmentQuery(
     open ? serverEnvironment.captainPeerMailbox({ environmentId, input: { threadId } }) : null,
   );
@@ -82,28 +84,44 @@ export function CaptainPeerControls({
   const mentions = composerCaptainMentions(
     prompt,
     records.filter((record) => record.kind === "thread" && "threadId" in record),
-  ).filter((record) => record.environmentId !== environmentId || record.threadId !== threadId);
+  ).filter((record) => record.environmentId !== environmentId || record.captain.id !== captainId);
 
-  const start = (record: ThreadContextRecord | null) => {
-    setTarget(record);
-    setText("");
+  const start = (
+    next: Pick<
+      CaptainPeerDraft,
+      "environmentId" | "captainId" | "label" | "intent" | "text" | "resend"
+    > | null,
+  ) => {
+    setDraft(next === null ? null : { ...next, id: uuidv4(), attempted: false });
     setError(null);
     setOpen(true);
   };
+  const resend = (message: CaptainPeerMessage) =>
+    start({
+      environmentId: message.recipientEnvironmentId,
+      captainId: message.recipientCaptainId,
+      label: `@${message.recipientName}`,
+      intent: message.intent,
+      text: message.text,
+      resend: true,
+    });
+
   const confirm = async () => {
-    if (!canSend || busy || contact === undefined || text.trim() === "") return;
+    if (!canSend || busy || draft === null || contact === undefined || draft.text.trim() === "")
+      return;
+    setDraft({ ...draft, attempted: true });
     setBusy(true);
     setError(null);
     const result = await send({
       environmentId,
       input: {
-        id: uuidv4(),
+        id: draft.id,
         sourceThreadId: threadId,
         recipientThreadId: contact.threadId,
         captainId: contact.id,
         environmentId: contact.environmentId,
-        intent: "note",
-        text: text.trim(),
+        intent: draft.intent,
+        text: draft.text.trim(),
       },
     });
     setBusy(false);
@@ -112,7 +130,7 @@ export function CaptainPeerControls({
       return;
     }
     setStatus(result.value.status);
-    setTarget(null);
+    setDraft(null);
     mailbox.refresh();
   };
   const update = async (id: string, incoming: boolean) => {
@@ -139,7 +157,16 @@ export function CaptainPeerControls({
               <Button
                 tone="text"
                 label={gt("Send to {captain}", { captain: mention.label })}
-                onPress={() => start(mention)}
+                onPress={() =>
+                  start({
+                    environmentId: mention.environmentId,
+                    captainId: mention.captain.id,
+                    label: mention.label,
+                    intent: "note",
+                    text: "",
+                    resend: false,
+                  })
+                }
               />
             </View>
           ))}
@@ -152,9 +179,11 @@ export function CaptainPeerControls({
       {open && (
         <Sheet
           title={
-            target === null
+            draft === null
               ? gt("Captain messages")
-              : gt("Send to {captain}", { captain: target.label })
+              : draft.resend
+                ? gt("Send again to {captain}", { captain: draft.label })
+                : gt("Send to {captain}", { captain: draft.label })
           }
           onClose={() => setOpen(false)}
           dismissDisabled={busy}
@@ -164,7 +193,7 @@ export function CaptainPeerControls({
             keyboardShouldPersistTaps="handled"
           >
             <View className="gap-3 p-4">
-              {target === null ? (
+              {draft === null ? (
                 <>
                   {mailbox.isPending && mailbox.data === null ? (
                     <Text className="text-foreground">
@@ -182,12 +211,17 @@ export function CaptainPeerControls({
                   {mailbox.data?.messages.map((message) => {
                     const incoming =
                       message.recipientEnvironmentId === environmentId &&
-                      message.recipientThreadId === threadId;
+                      message.recipientCaptainId === captainId;
                     return (
                       <View key={message.id} className="gap-1 rounded-lg border border-border p-3">
                         <Text className="text-muted-foreground text-xs">
                           {incoming
-                            ? gt("From {sender}", { sender: message.sourceTitle })
+                            ? message.sourceEnvironmentLabel === undefined
+                              ? gt("From {sender}", { sender: message.sourceTitle })
+                              : gt("From {sender} on {machine}", {
+                                  sender: message.sourceTitle,
+                                  machine: message.sourceEnvironmentLabel,
+                                })
                             : gt("To {recipient}", { recipient: message.recipientName })}
                           {" · "}
                           <PeerStatus status={message.status} />
@@ -214,6 +248,14 @@ export function CaptainPeerControls({
                               onPress={() => void update(message.id, false)}
                             />
                           )}
+                        {canSend && !incoming && message.status === "sent" && (
+                          <Button
+                            tone="text"
+                            label={gt("Send again")}
+                            disabled={busy}
+                            onPress={() => resend(message)}
+                          />
+                        )}
                       </View>
                     );
                   })}
@@ -235,10 +277,18 @@ export function CaptainPeerControls({
                           machine: contact.environmentLabel,
                         })}
                   </Text>
+                  {draft.resend && (
+                    <Text className="text-muted-foreground">
+                      <T>
+                        The first message may already have arrived. Sending again can deliver a
+                        duplicate.
+                      </T>
+                    </Text>
+                  )}
                   <TextInput
                     multiline
-                    value={text}
-                    onChangeText={setText}
+                    value={draft.text}
+                    onChangeText={(text) => setDraft(editCaptainPeerDraft(draft, text, uuidv4))}
                     maxLength={2_000}
                     editable={!busy}
                     accessibilityLabel={gt("Captain message")}
@@ -246,9 +296,9 @@ export function CaptainPeerControls({
                     className="min-h-28 rounded-lg border border-border p-3 text-foreground"
                   />
                   <Button
-                    label={gt("Send note")}
+                    label={draft.resend ? gt("Send again") : gt("Send note")}
                     onPress={() => void confirm()}
-                    disabled={!canSend || busy || contact === undefined || text.trim() === ""}
+                    disabled={!canSend || busy || contact === undefined || draft.text.trim() === ""}
                   />
                 </>
               )}

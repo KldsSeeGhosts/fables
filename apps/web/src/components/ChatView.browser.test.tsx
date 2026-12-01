@@ -2232,6 +2232,7 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   const assigned = { ...primary, subagents: [runningSoloDelegation(primary, solo)] };
   using _environment = installFakeEnvironment([assigned, regular, solo, sideChat], {
     supportsCaptains: true,
+    supportsCaptainPeerMessaging: true,
     supportsServerBrowser: true,
     acceptCommands: true,
     providers: [
@@ -2365,6 +2366,7 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
 
   const body = () => document.querySelector<HTMLElement>("[data-chat-composer-body]");
   await vi.waitFor(() => expect(body()).toHaveAttribute("data-composer-duet", "desktop"));
+  await expect.element(screen.getByRole("button", { name: "Captain messages" })).toBeVisible();
   expect(document.querySelector("[data-composer-placeholder]")?.textContent).toContain("Ask Maria");
   // The attachment and send controls flank the editor inside the shell.
   expect(
@@ -2544,11 +2546,15 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   const model = toolbar.getByRole("button", { name: /^GPT-5\.[45]$/ });
   for (const control of [machine, workspace, model, effort, access]) {
     await expect.element(control).toBeVisible();
-    const bounds = control.element().getBoundingClientRect();
-    const strip = toolbar.element().getBoundingClientRect();
-    expect(bounds.left).toBeGreaterThanOrEqual(strip.left);
-    expect(bounds.right).toBeLessThanOrEqual(strip.right);
   }
+  await vi.waitFor(() => {
+    const strip = toolbar.element().getBoundingClientRect();
+    for (const control of [machine, workspace, model, effort, access]) {
+      const bounds = control.element().getBoundingClientRect();
+      expect(bounds.left).toBeGreaterThanOrEqual(strip.left);
+      expect(bounds.right).toBeLessThanOrEqual(strip.right);
+    }
+  });
   await page.viewport(1600, 900);
   await expect.element(resize).toHaveAttribute("aria-valuenow", "356");
   await expect.element(effort.getByText("High", { exact: true })).toBeVisible();
@@ -2694,6 +2700,10 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
     }),
   );
   await vi.waitFor(() => expect(body()?.hasAttribute("data-composer-duet")).toBe(false));
+  const regularComposer = page.elementLocator(body()!.closest("form")!);
+  await expect
+    .element(regularComposer.getByRole("button", { name: "Captain messages" }))
+    .not.toBeInTheDocument();
   await vi.waitFor(() => {
     const controls = document.querySelector("[data-chat-composer-resting-controls]");
     expect(controls).not.toBeNull();

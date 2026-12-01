@@ -336,9 +336,9 @@ export function ComposerEditor({
                 },
               }
             : {})}
-          onOpenThread={(thread) => {
+          onOpenThread={(thread, captainId) => {
             setSelected(null);
-            openThreadLink(thread);
+            openThreadLink(thread, null, captainId);
           }}
           environmentId={environmentId ?? draft.project?.environmentId}
           projectId={draft.project?.projectId}

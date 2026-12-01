@@ -2,6 +2,8 @@ import {
   isListedThreadLineage,
   isCaptainThreadId,
   type CaptainPeerContact,
+  type CaptainPeerMessage,
+  type CaptainId,
   type EnvironmentId,
   type EnvironmentMachineKind,
   type ScopedThreadRef,
@@ -54,7 +56,7 @@ export function matchComposerCaptainItems(
         a.name.localeCompare(b.name) ||
         a.environmentLabel.localeCompare(b.environmentLabel),
     )
-    .slice(0, 8)
+    .slice(0, needle ? 8 : 3)
     .map((captain) => ({
       id: `captain:${captain.environmentId}:${captain.threadId}`,
       type: "thread",
@@ -63,6 +65,39 @@ export function matchComposerCaptainItems(
       description: captain.kind === "chorus" ? resolve(msg("Chorus")) : resolve(msg("Duet")),
       captain,
     }));
+}
+
+export function findCaptainMentionContact(
+  contacts: ReadonlyArray<CaptainPeerContact> | undefined,
+  environmentId: EnvironmentId,
+  captainId: CaptainId,
+) {
+  return contacts?.find(
+    (contact) => contact.environmentId === environmentId && contact.id === captainId,
+  );
+}
+
+export type CaptainPeerDraft = Pick<CaptainPeerMessage, "id" | "intent" | "text"> & {
+  readonly environmentId: EnvironmentId;
+  readonly captainId: CaptainId;
+  readonly label: string;
+  readonly resend: boolean;
+  readonly attempted: boolean;
+};
+
+export function editCaptainPeerDraft(
+  draft: CaptainPeerDraft,
+  text: string,
+  newId: () => string,
+): CaptainPeerDraft {
+  if (draft.text === text) return draft;
+  return {
+    ...draft,
+    text,
+    ...(draft.attempted && draft.text.trim() !== text.trim()
+      ? { id: newId(), attempted: false }
+      : {}),
+  };
 }
 
 export function captainMentionRecord(contact: CaptainPeerContact): ThreadContextRecord {

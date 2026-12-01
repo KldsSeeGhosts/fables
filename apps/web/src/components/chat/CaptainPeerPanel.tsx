@@ -1,11 +1,18 @@
 import { useAtomValue } from "@effect/atom-react";
 import type {
+  CaptainId,
+  CaptainPeerMessage,
   CaptainPeerStatus,
   EnvironmentId,
   ThreadContextRecord,
   ThreadId,
 } from "@t3tools/contracts";
-import { composerCaptainMentions } from "@t3tools/client-runtime/composerThreadItems";
+import {
+  composerCaptainMentions,
+  editCaptainPeerDraft,
+  findCaptainMentionContact,
+  type CaptainPeerDraft,
+} from "@t3tools/client-runtime/composerThreadItems";
 import { T, useGT } from "gt-react";
 import { useState } from "react";
 
@@ -43,10 +50,11 @@ function PeerStatus({ status }: { status: CaptainPeerStatus }) {
 export function CaptainPeerPanel(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
+  readonly captainId: CaptainId;
   readonly prompt: string;
   readonly threadContexts: ReadonlyArray<ThreadContextRecord>;
 }) {
-  const { environmentId, threadId } = props;
+  const { environmentId, threadId, captainId } = props;
   const gt = useGT();
   const supported =
     useEnvironment(environmentId)?.serverConfig?.environment.capabilities.captainPeerMessaging ===
@@ -55,8 +63,7 @@ export function CaptainPeerPanel(props: {
     serverEnvironment.sendCaptainPeerMessage.permissionAtom(environmentId),
   );
   const [open, setOpen] = useState(false);
-  const [target, setTarget] = useState<ThreadContextRecord | null>(null);
-  const [text, setText] = useState("");
+  const [draft, setDraft] = useState<CaptainPeerDraft | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastStatus, setLastStatus] = useState<{ label: string; status: CaptainPeerStatus } | null>(
@@ -64,23 +71,18 @@ export function CaptainPeerPanel(props: {
   );
 
   const directory = useEnvironmentQuery(
-    !open || target === null
+    !open || draft === null
       ? null
       : serverEnvironment.captainPeerDirectory({
           environmentId,
           input:
-            target.environmentId === environmentId ? {} : { environmentId: target.environmentId },
+            draft.environmentId === environmentId ? {} : { environmentId: draft.environmentId },
         }),
   );
   const contact =
-    target === null
+    draft === null
       ? undefined
-      : directory.data?.captains.find(
-          (entry) =>
-            entry.environmentId === target.environmentId &&
-            entry.id === target.captain?.id &&
-            entry.threadId === target.threadId,
-        );
+      : findCaptainMentionContact(directory.data?.captains, draft.environmentId, draft.captainId);
   const mailbox = useEnvironmentQuery(
     open && supported
       ? serverEnvironment.captainPeerMailbox({ environmentId, input: { threadId } })
@@ -92,31 +94,46 @@ export function CaptainPeerPanel(props: {
     reportFailure: false,
   });
   const mentions = composerCaptainMentions(props.prompt, props.threadContexts).filter(
-    (record) => record.environmentId !== environmentId || record.threadId !== threadId,
+    (record) => record.environmentId !== environmentId || record.captain.id !== captainId,
   );
   if (!supported) return null;
 
-  const start = (record: ThreadContextRecord | null) => {
-    setTarget(record);
-    setText("");
+  const start = (
+    next: Pick<
+      CaptainPeerDraft,
+      "environmentId" | "captainId" | "label" | "intent" | "text" | "resend"
+    > | null,
+  ) => {
+    setDraft(next === null ? null : { ...next, id: randomUUID(), attempted: false });
     setError(null);
     setOpen(true);
   };
+  const resend = (message: CaptainPeerMessage) =>
+    start({
+      environmentId: message.recipientEnvironmentId,
+      captainId: message.recipientCaptainId,
+      label: `@${message.recipientName}`,
+      intent: message.intent,
+      text: message.text,
+      resend: true,
+    });
 
   const confirm = async () => {
-    if (!allowed || busy || contact === undefined || text.trim() === "") return;
+    if (!allowed || busy || draft === null || contact === undefined || draft.text.trim() === "")
+      return;
+    setDraft({ ...draft, attempted: true });
     setBusy(true);
     setError(null);
     const result = await send({
       environmentId,
       input: {
-        id: randomUUID(),
+        id: draft.id,
         sourceThreadId: threadId,
         recipientThreadId: contact.threadId,
         captainId: contact.id,
         environmentId: contact.environmentId,
-        intent: "note",
-        text: text.trim(),
+        intent: draft.intent,
+        text: draft.text.trim(),
       },
     });
     setBusy(false);
@@ -125,8 +142,7 @@ export function CaptainPeerPanel(props: {
       return;
     }
     setLastStatus({ label: `@${contact.name}`, status: result.value.status });
-    setTarget(null);
-    setText("");
+    setDraft(null);
     mailbox.refresh();
   };
 
@@ -156,7 +172,16 @@ export function CaptainPeerPanel(props: {
               key={mention.contextId}
               variant="ghost"
               size="xs"
-              onClick={() => start(mention)}
+              onClick={() =>
+                start({
+                  environmentId: mention.environmentId,
+                  captainId: mention.captain.id,
+                  label: mention.label,
+                  intent: "note",
+                  text: "",
+                  resend: false,
+                })
+              }
             >
               <CaptainAvatar avatar={mention.captain.avatar} kind={mention.captain.kind} />
               {gt("Send to {captain}", { captain: mention.label })}
@@ -180,11 +205,13 @@ export function CaptainPeerPanel(props: {
         <DialogPopup>
           <DialogHeader>
             <DialogTitle>
-              {target === null
+              {draft === null
                 ? gt("Captain messages")
-                : gt("Send to {captain}", { captain: target.label })}
+                : draft.resend
+                  ? gt("Send again to {captain}", { captain: draft.label })
+                  : gt("Send to {captain}", { captain: draft.label })}
             </DialogTitle>
-            {target !== null && (
+            {draft !== null && (
               <DialogDescription>
                 {contact === undefined
                   ? directory.isPending
@@ -196,7 +223,7 @@ export function CaptainPeerPanel(props: {
               </DialogDescription>
             )}
           </DialogHeader>
-          {target === null ? (
+          {draft === null ? (
             <div className="max-h-80 space-y-2 overflow-y-auto">
               {mailbox.isPending && mailbox.data === null ? (
                 <T>Loading messages…</T>
@@ -208,13 +235,18 @@ export function CaptainPeerPanel(props: {
               {mailbox.data?.messages.map((message) => {
                 const incoming =
                   message.recipientEnvironmentId === environmentId &&
-                  message.recipientThreadId === threadId;
+                  message.recipientCaptainId === captainId;
                 return (
                   <article key={message.id} className="rounded-card border border-border px-3 py-2">
                     <div className="flex flex-wrap items-center gap-x-2 text-meta text-muted-foreground">
                       <span>
                         {incoming
-                          ? gt("From {sender}", { sender: message.sourceTitle })
+                          ? message.sourceEnvironmentLabel === undefined
+                            ? gt("From {sender}", { sender: message.sourceTitle })
+                            : gt("From {sender} on {machine}", {
+                                sender: message.sourceTitle,
+                                machine: message.sourceEnvironmentLabel,
+                              })
                           : gt("To {recipient}", { recipient: message.recipientName })}
                       </span>
                       <span>
@@ -249,19 +281,42 @@ export function CaptainPeerPanel(props: {
                     <p className="mt-1 whitespace-pre-wrap wrap-break-word text-body">
                       {message.text}
                     </p>
+                    {allowed && !incoming && message.status === "sent" && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        disabled={busy}
+                        onClick={() => resend(message)}
+                      >
+                        <T>Send again</T>
+                      </Button>
+                    )}
                   </article>
                 );
               })}
             </div>
           ) : (
-            <Textarea
-              aria-label={gt("Captain message")}
-              placeholder={gt("Write a note…")}
-              value={text}
-              maxLength={2_000}
-              onChange={(event) => setText(event.target.value)}
-              disabled={busy}
-            />
+            <>
+              {draft.resend && (
+                <p className="text-body text-muted-foreground">
+                  <T>
+                    The first message may already have arrived. Sending again can deliver a
+                    duplicate.
+                  </T>
+                </p>
+              )}
+              <Textarea
+                aria-label={gt("Captain message")}
+                placeholder={gt("Write a note…")}
+                value={draft.text}
+                maxLength={2_000}
+                onChange={(event) =>
+                  setDraft(editCaptainPeerDraft(draft, event.target.value, randomUUID))
+                }
+                disabled={busy}
+              />
+            </>
           )}
           {error !== null && (
             <p role="alert" className="text-body text-destructive">
@@ -275,9 +330,9 @@ export function CaptainPeerPanel(props: {
               disabled={busy}
               onClick={() => setOpen(false)}
             >
-              {target === null ? gt("Close") : gt("Cancel")}
+              {draft === null ? gt("Close") : gt("Cancel")}
             </Button>
-            {target === null ? (
+            {draft === null ? (
               <Button
                 type="button"
                 variant="secondary"
@@ -289,10 +344,10 @@ export function CaptainPeerPanel(props: {
             ) : (
               <Button
                 type="button"
-                disabled={!allowed || busy || contact === undefined || text.trim() === ""}
+                disabled={!allowed || busy || contact === undefined || draft.text.trim() === ""}
                 onClick={() => void confirm()}
               >
-                <T>Send note</T>
+                {draft.resend ? <T>Send again</T> : <T>Send note</T>}
               </Button>
             )}
           </DialogFooter>

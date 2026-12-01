@@ -1,8 +1,13 @@
 import { resolveLinkedThreadOpen } from "@t3tools/client-runtime/linked-thread";
-import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import { findCaptainMentionContact } from "@t3tools/client-runtime/composerThreadItems";
+import type { CaptainId, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import { useGT } from "gt-react-native";
+import { Alert } from "react-native";
 
 import { useEnvironments } from "../../state/environments";
 import { useLinkedEnvironments } from "../../state/peerLinks";
+import { serverEnvironment } from "../../state/server";
+import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
 import { useOpenLinkedThread, useOpenLinkedThreadRead } from "./useOpenLinkedThread";
 
 /**
@@ -10,11 +15,15 @@ import { useOpenLinkedThread, useOpenLinkedThreadRead } from "./useOpenLinkedThr
  * connected to its environment, else read-only through `viaEnvironmentId`'s link to it.
  */
 export function useOpenThreadLink(viaEnvironmentId: EnvironmentId | null) {
+  const gt = useGT();
   const openThread = useOpenLinkedThread();
   const openLinkedRead = useOpenLinkedThreadRead();
   const linkedEnvironments = useLinkedEnvironments(viaEnvironmentId);
   const { presentationById } = useEnvironments();
-  return (thread: ScopedThreadRef, title: string | null = null) => {
+  const lookupCaptain = useAtomQueryRunner(serverEnvironment.captainPeerDirectory, {
+    refresh: true,
+  });
+  const open = (thread: ScopedThreadRef, title: string | null) => {
     const label = linkedEnvironments.get(thread.environmentId);
     const own = presentationById.get(thread.environmentId);
     if (
@@ -33,6 +42,33 @@ export function useOpenThreadLink(viaEnvironmentId: EnvironmentId | null) {
     openThread({
       environmentId: String(thread.environmentId),
       threadId: String(thread.threadId),
+    });
+  };
+  return (thread: ScopedThreadRef, title: string | null = null, captainId?: CaptainId) => {
+    if (captainId === undefined) {
+      open(thread, title);
+      return;
+    }
+    const via =
+      presentationById.get(thread.environmentId)?.connection.phase !== "connected" &&
+      viaEnvironmentId !== null &&
+      linkedEnvironments.has(thread.environmentId)
+        ? viaEnvironmentId
+        : thread.environmentId;
+    void lookupCaptain({
+      environmentId: via,
+      input: via === thread.environmentId ? {} : { environmentId: thread.environmentId },
+    }).then((result) => {
+      const current = findCaptainMentionContact(
+        result._tag === "Success" ? result.value.captains : undefined,
+        thread.environmentId,
+        captainId,
+      );
+      if (current === undefined) {
+        Alert.alert(gt("This captain's conversation is unavailable."));
+        return;
+      }
+      open({ environmentId: current.environmentId, threadId: current.threadId }, current.name);
     });
   };
 }

@@ -67,7 +67,10 @@ vi.mock("expo-paste-input", () => ({
   TextInputWrapper: ({ children }: { children?: ReactNode }) => children,
 }));
 vi.mock("../features/settings/appearance/AppearancePreferencesProvider", () => ({
-  useAppearancePreferences: () => ({ systemColorsActive: false }),
+  useAppearancePreferences: () => ({
+    systemColorsActive: false,
+    fontFamilies: { regular: "System" },
+  }),
 }));
 // Storage is out of scope here; commits succeed without touching disk.
 vi.mock("../lib/generational-file", () => ({

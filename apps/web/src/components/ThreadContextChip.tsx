@@ -1,4 +1,5 @@
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { findCaptainMentionContact } from "@t3tools/client-runtime/composerThreadItems";
 import type { EnvironmentId, ThreadContextRecord, ProjectId } from "@t3tools/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { MessagesSquareIcon } from "lucide-react";
@@ -12,12 +13,15 @@ import { buildThreadRouteParams } from "~/threadRoutes";
 import { useProject, useThreadShell } from "~/state/entities";
 import { orchestrationEnvironment } from "~/state/orchestration";
 import { useEnvironmentQuery } from "~/state/query";
+import { serverEnvironment } from "~/state/server";
+import { useAtomQueryRunner } from "~/state/use-atom-query-runner";
 import { beginLayoutContentDrag } from "~/layout/layoutDrag";
 import { ContextChip, ContextChipLabel } from "./ContextChip";
 import { ProjectFavicon } from "./ProjectFavicon";
 import { ThreadChipHoverCard } from "./ThreadChipHoverCard";
 import { ThreadHoverCardPopup } from "./ThreadHoverCard";
 import { Tooltip, TooltipTrigger } from "./ui/tooltip";
+import { toastManager } from "./ui/toast";
 import { CaptainAvatar } from "./captains/CaptainAvatar";
 
 export function ThreadContextChip(props: {
@@ -61,6 +65,44 @@ export function ThreadContextChip(props: {
     <MessagesSquareIcon />
   );
   const navigate = useNavigate();
+  const lookupCaptain = useAtomQueryRunner(serverEnvironment.captainPeerDirectory, {
+    refresh: true,
+  });
+  const openCaptain = async (captainId: NonNullable<typeof captain>["id"]) => {
+    const via = from !== null && linkedLabel !== undefined ? from : environmentId;
+    const result = await lookupCaptain({
+      environmentId: via,
+      input: via === environmentId ? {} : { environmentId },
+    });
+    const current = findCaptainMentionContact(
+      result._tag === "Success" ? result.value.captains : undefined,
+      environmentId,
+      captainId,
+    );
+    if (current === undefined) {
+      toastManager.add({ type: "error", title: gt("This captain's conversation is unavailable.") });
+      return;
+    }
+    if (via !== environmentId && linkedLabel !== undefined) {
+      openLinkedThreadRead({
+        panelRef: null,
+        target: {
+          viaEnvironmentId: via,
+          environmentId,
+          threadId: current.threadId,
+          label: linkedLabel,
+          title: current.name,
+        },
+        intent: "main",
+        navigate,
+      });
+      return;
+    }
+    void navigate({
+      to: "/$environmentId/$threadId",
+      params: { environmentId, threadId: current.threadId },
+    });
+  };
   return (
     <Tooltip>
       <TooltipTrigger
@@ -76,23 +118,12 @@ export function ThreadContextChip(props: {
                   props.onClick?.(event);
                   if (event.defaultPrevented) return;
                   if (event.button !== 0) return;
-                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                  if (from !== null && linkedLabel !== undefined) {
+                  if (captain !== undefined) {
                     event.preventDefault();
-                    openLinkedThreadRead({
-                      panelRef: null,
-                      target: {
-                        viaEnvironmentId: from,
-                        environmentId,
-                        threadId,
-                        label: linkedLabel,
-                        title,
-                      },
-                      intent: "main",
-                      navigate,
-                    });
+                    void openCaptain(captain.id);
                     return;
                   }
+                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                   if (shell?.lineage.sideChat !== true) return;
                   // A side chat opens as a tab beside its parent, not as its own page.
                   event.preventDefault();

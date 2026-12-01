@@ -116,6 +116,7 @@ const makeServerConfig = (
   supportsCaptains = false,
   supportsServerBrowser = false,
   supportsThreadStop = false,
+  supportsCaptainPeerMessaging = false,
 ): ServerConfig => ({
   ...decodeServerConfig({
     environment: {
@@ -126,6 +127,7 @@ const makeServerConfig = (
         captains: supportsCaptains,
         serverBrowser: supportsServerBrowser,
         threadStop: supportsThreadStop,
+        captainPeerMessaging: supportsCaptainPeerMessaging,
       },
     },
     auth,
@@ -660,6 +662,7 @@ export function installFakeEnvironment(
     readonly supportsCaptains?: boolean;
     readonly supportsServerBrowser?: boolean;
     readonly supportsThreadStop?: boolean;
+    readonly supportsCaptainPeerMessaging?: boolean;
     readonly keybindings?: ResolvedKeybindingsConfig;
     readonly extraProjects?: ReadonlyArray<Pick<OrchestrationProjectShell, "id" | "title">>;
     /** Commands left unanswered even when accepting, until `rejectPendingCommand`. */
@@ -675,6 +678,7 @@ export function installFakeEnvironment(
       options?.supportsCaptains,
       options?.supportsServerBrowser,
       options?.supportsThreadStop,
+      options?.supportsCaptainPeerMessaging,
     ),
     keybindings: options?.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS,
   };
