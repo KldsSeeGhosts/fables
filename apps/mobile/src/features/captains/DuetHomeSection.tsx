@@ -500,7 +500,20 @@ function DuetChannelRow(props: {
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ selected }}
-          accessibilityLabel={[captain.name, statusLabel, preview].filter(Boolean).join(", ")}
+          // The project icons are visual only, so the label names the scope.
+          accessibilityLabel={[
+            captain.name,
+            statusLabel,
+            scope.kind === "all"
+              ? gt("All projects")
+              : scope.projects.map(({ title }) => title).join(", ") ||
+                gt("{count, plural, =1 {1 project} other {{count} projects}}", {
+                  count: scope.total,
+                }),
+            preview,
+          ]
+            .filter(Boolean)
+            .join(", ")}
           accessibilityActions={
             openRequest ? [{ name: "openRequest", label: requestActionLabel }] : undefined
           }

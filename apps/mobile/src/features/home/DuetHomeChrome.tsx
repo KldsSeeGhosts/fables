@@ -28,6 +28,7 @@ import {
   useWorkspaceTabsSelector,
 } from "../layout/workspace/WorkspaceTabsContext";
 import { openSettings } from "../settings/settings-navigation";
+import { WorkspaceConnectionTitle } from "./WorkspaceConnectionTitle";
 
 const PULL_REQUEST_ICON = require("../../../assets/icons/pull-request.png");
 const ISSUE_ICON = require("../../../assets/icons/issue.png");
@@ -173,6 +174,13 @@ export function DuetHomeChrome(props: {
           {create}
         </View>
       ) : null}
+      {/* Duet Home hides the brand bar, so it shows a reconnecting or offline workspace here. */}
+      <View
+        className="items-center px-3"
+        style={sidebar || nativeRail ? undefined : { paddingRight: 58 }}
+      >
+        <WorkspaceConnectionTitle brand={null} onPress={openMachines} />
+      </View>
       {searching && !nativeRail ? (
         <View className="flex-row items-center gap-2 px-3 pb-2">
           <AppTextInput
