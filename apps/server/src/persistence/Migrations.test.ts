@@ -155,7 +155,7 @@ describe("runMigrations", () => {
       ]);
       assert.deepEqual(yield* runMigrations(), [
         [140, "CaptainAssignmentReviewers"],
-        [141, "CaptainPeerMessages"],
+        [142, "CaptainPeerMessages"],
       ]);
       assert.deepEqual(
         yield* sql`SELECT environment_id, last_error FROM peer_environment_links ORDER BY environment_id`,
@@ -224,7 +224,7 @@ describe("runMigrations", () => {
             [136, "CaptainAssignmentResults"],
             [137, "PeerLinkReachabilityErrors"],
             [140, "CaptainAssignmentReviewers"],
-            [141, "CaptainPeerMessages"],
+            [142, "CaptainPeerMessages"],
           ],
         );
         const sql = yield* SqlClient.SqlClient;
@@ -242,7 +242,7 @@ describe("runMigrations", () => {
             [136, "CaptainAssignmentResults"],
             [137, "PeerLinkReachabilityErrors"],
             [140, "CaptainAssignmentReviewers"],
-            [141, "CaptainPeerMessages"],
+            [142, "CaptainPeerMessages"],
           ],
         );
 
