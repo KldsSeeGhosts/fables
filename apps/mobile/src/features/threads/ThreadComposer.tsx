@@ -818,8 +818,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
             environmentId={props.environmentId}
             threadId={props.selectedThread.id}
             captainId={props.primaryCaptainId}
-            prompt={draftMessage}
-            records={draftContext?.records ?? []}
+            composer={{ prompt: draftMessage, records: draftContext?.records ?? [] }}
           />
         ) : null}
         {!isSubmissionLocked &&

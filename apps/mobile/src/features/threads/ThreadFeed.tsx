@@ -4,6 +4,7 @@ import {
   type ThreadFeedHistoryControls,
 } from "./ThreadFeedPlaceholder";
 import { CollapsibleUserMessageBody } from "./CollapsibleUserMessageBody";
+import { CaptainPeerMessageCard } from "./CaptainPeerControls";
 import { msg, T, useGT, useLocale, useMessages } from "gt-react-native";
 import { m } from "../../i18n/messages";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -19,6 +20,7 @@ import {
   ASSISTANT_CITATION_MAX_TEXT_LENGTH,
   type AssistantCitation,
   type Captain,
+  type CaptainPeerMessage,
 } from "@t3tools/contracts";
 import { useOpenPullRequest } from "../../native/useOpenPullRequest";
 import { useWorkspaceSettledContentWidth } from "../layout/workspace-content-width";
@@ -413,6 +415,7 @@ export interface ThreadFeedProps {
   readonly threadTitle: string;
   readonly workspaceRoot?: string | null;
   readonly feed: ReadonlyArray<ThreadFeedEntry>;
+  readonly unreadNotes?: ReadonlyArray<CaptainPeerMessage>;
   readonly pendingHandoff?: HandoffEndpoints | null;
   /** Thread states that close the feed: background work, then snooze or settle. */
   readonly statusLines?: ReadonlyArray<ThreadStatusLineModel>;
@@ -4211,6 +4214,16 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     workflowOpeningMessageId: workflowOpening?.messageId,
     setupAnchorIndex: props.worktreeSetup || props.preparingWorktree ? setupAnchorIndex : undefined,
   });
+  const feedWithNotes = props.unreadNotes?.length
+    ? [
+        ...groupedFeed,
+        ...[...props.unreadNotes].reverse().map((message) => ({
+          type: "duet-note" as const,
+          id: `duet-note:${message.id}`,
+          message,
+        })),
+      ]
+    : groupedFeed;
   const { contentInsetEndAdjustment } = props;
   const attachList = (list: LegendListRef | null) => {
     listRef.current = list;
@@ -4651,6 +4664,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
 
   const showEmptyState =
     presentedFeed.length === 0 &&
+    !props.unreadNotes?.length &&
     !props.worktreeSetup &&
     props.activeWorkStartedAt === null &&
     props.contentPresentation.kind === "ready";
@@ -4672,7 +4686,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             <PerfContentMark key={feedThreadKey} probe={perfProbe} thread={feedThreadKey} />
           ) : null}
           {/* oxlint-disable-next-line t3code/require-registered-list-scroll -- The iOS-only spread supplies the registered scroll view. */}
-          <KeyboardAwareLegendList
+          <KeyboardAwareLegendList<(typeof feedWithNotes)[number]>
             ref={attachList}
             dataKey={feedThreadKey}
             style={settling ? { flex: 1, opacity: 0 } : { flex: 1 }}
@@ -4697,9 +4711,17 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             maintainScrollAtEnd={jumpReady ? false : THREAD_FEED_MAINTAIN_SCROLL_AT_END}
             maintainScrollAtEndThreshold={THREAD_FEED_MAINTAIN_SCROLL_AT_END_THRESHOLD}
             maintainVisibleContentPosition
-            data={groupedFeed}
+            data={feedWithNotes}
             extraData={listAppearanceData}
-            renderItem={renderItem}
+            renderItem={({ item, index }) =>
+              item.type === "duet-note" ? (
+                <View className="pb-2">
+                  <CaptainPeerMessageCard message={item.message} />
+                </View>
+              ) : (
+                renderItem({ item, index })
+              )
+            }
             viewabilityConfig={THREAD_MEDIA_VIEWABILITY_CONFIG}
             keyExtractor={(entry) => entry.id}
             getItemType={(entry) => {
@@ -4718,7 +4740,9 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                 ? `message:${attribution}`
                 : `message:${entry.message.role}`;
             }}
-            getFixedItemSize={getFixedItemSize}
+            getFixedItemSize={(entry) =>
+              entry.type === "duet-note" ? undefined : getFixedItemSize(entry)
+            }
             drawDistance={500}
             {...(retainedMediaRowId ? { alwaysRender: { keys: [retainedMediaRowId] } } : {})}
             keyboardShouldPersistTaps="always"
