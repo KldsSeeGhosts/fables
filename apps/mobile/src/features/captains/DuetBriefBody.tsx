@@ -234,18 +234,16 @@ function ProfileSolos(props: {
   useCaptainFamilies([{ environmentId, captains: [{ ...captain, earlierThreadIds: [] }] }]);
   const assignments = useCaptainAssignments();
   const subagents = useCaptainDelegations(environmentId, captain.primaryThreadId);
-  const { rows } = captainProfileTaskRows({
+  const { rows, visible } = captainProfileTaskRows({
     captain,
     shells: directory.shells,
     assignments,
     lineage: { environmentId, threadId: captain.primaryThreadId, subagents },
   });
   const sections = captainTaskSections(rows);
-  const running = sections.find(({ kind }) => kind === "running")?.rows ?? [];
   const finished = sections.find(({ kind }) => kind === "finished")?.rows ?? [];
-  const needsYou = running.filter(({ status }) => status === "needs-input");
-  const working = running.filter(({ status }) => status === "working");
-  const other = running.filter(({ status }) => status !== "needs-input" && status !== "working");
+  const needsYou = visible.filter(({ status }) => status === "needs-input");
+  const working = visible.filter(({ status }) => status === "working");
   const [expanded, setExpanded] = useState(false);
   const collapsed = foldCaptainFinishedTasks(finished, (row) => row.status, false);
   const scratch = useCaptainScratchLineage(environmentId, captain.primaryThreadId);
@@ -269,7 +267,6 @@ function ProfileSolos(props: {
       {working.length ? (
         <Section title={gt("Working", { $context: "Duet state" })}>{renderSolos(working)}</Section>
       ) : null}
-      {renderSolos(other)}
       {renderSolos(expanded ? finished : collapsed.visible)}
       {collapsed.folded > 0 ? (
         <ProfileRow

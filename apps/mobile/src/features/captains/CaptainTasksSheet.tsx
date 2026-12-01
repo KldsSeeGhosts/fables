@@ -22,6 +22,7 @@ import { CAPTAIN_TASK_STATUS_LABELS } from "./captainLabels";
 import {
   captainAssignmentState,
   captainAssignmentStateLabel,
+  captainAssignmentTaskStatus,
 } from "@t3tools/client-runtime/state/captains";
 import {
   duetFinishedExpansionKey,
@@ -86,9 +87,11 @@ type TaskRowProps = {
 
 function useRowStatusLabel(row: CaptainTaskRow) {
   const m = useMessages();
-  return row.assignment === undefined
-    ? m(CAPTAIN_TASK_STATUS_LABELS[row.status])
-    : captainAssignmentStateLabel(captainAssignmentState(row.assignment), m);
+  const assignmentState =
+    row.assignment === undefined ? null : captainAssignmentState(row.assignment);
+  return assignmentState !== null && captainAssignmentTaskStatus(assignmentState) === row.status
+    ? captainAssignmentStateLabel(assignmentState, m)
+    : m(CAPTAIN_TASK_STATUS_LABELS[row.status]);
 }
 
 function TaskRow(props: TaskRowProps) {

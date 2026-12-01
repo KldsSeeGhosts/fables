@@ -250,7 +250,7 @@ describe("captainTaskGroups with assignments", () => {
     const profile = (connected: boolean) =>
       captainProfileTaskRows({
         captain: maria,
-        shells: [connected ? settled : { ...settled, connectionPhase: "disconnected" }],
+        shells: [connected ? settled : { ...settled, connectionPhase: "offline" }],
         lineage: { environmentId, threadId: maria.primaryThreadId, subagents: [] },
         assignments: indexCaptainAssignments([
           {
