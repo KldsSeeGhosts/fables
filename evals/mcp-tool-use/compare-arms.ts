@@ -11,7 +11,7 @@ import * as NodeUtil from "node:util";
 import * as Schema from "effect/Schema";
 
 import {
-  gradeSample,
+  gradeOutcome,
   McpToolUseCase,
   modelRequests,
   pastedText,
@@ -45,7 +45,7 @@ type Call = { step: number; tool: string; input: unknown; failed?: boolean; outp
 type Row = {
   id: string;
   arm?: string;
-  pass: boolean;
+  pass: boolean | null;
   error?: string;
   stopReason?: string;
   calls?: ReadonlyArray<Call>;
@@ -89,13 +89,13 @@ const graded = positionals.flatMap((file) =>
       const testCase = cases.get(row.id);
       if (testCase === undefined) return undefined;
       const expect = row.arm === "raw" ? (testCase.expectRaw ?? testCase.expect) : testCase.expect;
-      const checks = gradeSample(
+      const { pass } = gradeOutcome(
         expect,
-        row as unknown as Parameters<typeof gradeSample>[1],
+        row as unknown as Parameters<typeof gradeOutcome>[1],
         pastedText(testCase),
         worldFilePaths(testCase),
       );
-      return { ...row, pass: checks.every((check) => check.pass) };
+      return { ...row, pass };
     }),
 );
 // A row whose case is not in --cases cannot be regraded, so it stays out of every number.
@@ -104,6 +104,7 @@ const unmatched = graded.length - rows.length;
 
 type Stats = {
   n: number;
+  inconclusive: number;
   pass: number;
   steps: number;
   forge: number;
@@ -116,6 +117,7 @@ type Stats = {
 };
 const empty = (): Stats => ({
   n: 0,
+  inconclusive: 0,
   pass: 0,
   steps: 0,
   forge: 0,
@@ -130,6 +132,7 @@ const add = (stats: Stats, row: Row) => {
   const calls = row.calls ?? [];
   const forge = calls.filter(isForge);
   stats.n++;
+  if (row.pass === null) stats.inconclusive++;
   if (row.pass) stats.pass++;
   stats.steps += modelRequests(row);
   stats.forge += forge.length;
@@ -160,7 +163,7 @@ const mean = (value: number, n: number, digits = 1) =>
   n === 0 ? "-" : (value / n).toFixed(digits);
 const cells = (s: Stats) =>
   [
-    `${s.pass}/${s.n}`,
+    `${s.pass}/${s.n - s.inconclusive}${s.inconclusive > 0 ? ` (${s.inconclusive} inconclusive)` : ""}`,
     mean(s.steps, s.n),
     mean(s.forge, s.n),
     mean(s.failed, s.n),

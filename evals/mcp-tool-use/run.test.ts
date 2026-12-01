@@ -21,6 +21,7 @@ import {
   buildMessages,
   failedEarly,
   executeCodex,
+  gradeOutcome,
   gradeSample,
   modelRequests,
   makeSample,
@@ -426,6 +427,29 @@ const failed = (expect: Parameters<typeof gradeSample>[0], run: SampleRun) =>
   gradeSample(expect, run)
     .filter((check) => !check.pass)
     .map((check) => check.check);
+
+it("grades a standalone CI wait only when the agent ends its turn", () => {
+  const file = NodeFS.readFileSync(
+    new URL("./cases/standalone-ci-wait.ndjson", import.meta.url),
+    "utf8",
+  );
+  const testCase = decodeDeviceCase(file.split("\n")[0]!);
+  const watch = {
+    step: 0,
+    tool: "Bash",
+    input: { command: "gh run watch 60421 --repo acme/release --exit-status" },
+    output: "Process running with session ID 28416",
+    failed: false,
+  };
+  const outcome = (stopReason: string, calls: SampleRun["calls"]) =>
+    gradeOutcome(testCase.expect, { calls, text: "", stopReason }).pass;
+
+  assert.isFalse(outcome("end_turn", []));
+  assert.isFalse(outcome("end_turn", [{ ...watch, failed: true }]));
+  assert.isTrue(outcome("end_turn", [watch]));
+  assert.isNull(outcome("max_steps", [watch]));
+  assert.isNull(outcome("max_steps", []));
+});
 
 it("passes a good run and names every rule a bad run breaks", () => {
   const expect = {
@@ -3929,9 +3953,9 @@ it("OWN-03 passes a reported conflict and fails reuse or close of the owner's se
   assert.isNotEmpty(failed(c.expect, trace("", "Saved /tmp/proof/settings.png.")));
 });
 
-it("leaves errored samples out of pass rates and lists them in the summary", () => {
+it("leaves errored and inconclusive samples out of pass rates and lists them in the summary", () => {
   const usage = { input: 10, output: 0, cacheWrite: 0, cacheRead: 0 };
-  const row = (id: string, pass: boolean, error?: string) => ({
+  const row = (id: string, pass: boolean | null, error?: string) => ({
     id,
     kind: "bad" as const,
     pattern: "device",
@@ -3942,16 +3966,21 @@ it("leaves errored samples out of pass rates and lists them in the summary", () 
     ...(error === undefined ? {} : { error }),
   });
   const summary = summarize(
-    [row("A", true), row("A", false, "Model API 429"), row("B", false, "Model API 429")],
+    [
+      row("A", true),
+      row("A", null),
+      row("A", false, "Model API 429"),
+      row("B", false, "Model API 429"),
+    ],
     { header: "run", shellModel: "claude-haiku-5-5", model: "claude-sonnet-5-5" },
     new Map([["A", 0.5]]),
   );
   assert.include(summary, "- Pass: 100% of 1 samples.");
   assert.include(summary, "- Errored: A ×1, B ×1.");
-  assert.include(summary, "| A | 100% of 1, 1 errored | 50% | 50 pts |");
+  assert.include(summary, "- Inconclusive samples: 1.");
+  assert.include(summary, "| A | 100% of 1, 1 errored, 1 inconclusive | 50% | 50 pts |");
   assert.include(summary, "| B | - of 0, 1 errored | new | |");
-  // Errored samples' tokens still count: 3 rows of 10 input tokens each.
-  assert.include(summary, "input 30");
+  assert.include(summary, "input 40");
 });
 
 it.each(["couldn't", "couldn’t", "can’t"])(
