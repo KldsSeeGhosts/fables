@@ -240,7 +240,6 @@ function DuetConversationHeader(props: {
       <AppBar
         title=""
         onBackToList={props.onBack}
-        labelBackButton
         sidebarToggleInRail
         hideBottomBorder
         backInSplitView={
@@ -264,7 +263,13 @@ function DuetConversationHeader(props: {
       {Platform.OS === "ios" ? (
         <>
           <NativeStackScreenOptions
-            options={{ headerTitle: "", unstable_headerSubtitle: undefined }}
+            options={{
+              headerTitle: "",
+              // Keep UIKit's Back item for interactive pops, with the same single-step action.
+              headerBackTitle: gt("Back"),
+              headerBackButtonMenuEnabled: false,
+              unstable_headerSubtitle: undefined,
+            }}
           />
           <Toolbar placement="bottom">
             <Toolbar.Spacer flexible />
