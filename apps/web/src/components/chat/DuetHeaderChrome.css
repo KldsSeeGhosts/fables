@@ -137,15 +137,15 @@
   }
 }
 
-/* The chat normally scrolls under its header. Leave the whole hero clear while scrolling. */
+/* Messages rest below the hero but scroll on under it, like mobile. The viewport stays below the
+   opaque header row; only its top inset (spacer, scroll padding, minimap) clears the hero. */
 [data-chat-header]:has(> [data-captain-header-root]) + * [data-assistant-citation-viewport] {
-  --timeline-top-inset: 0px;
-  --captain-hero-clearance: calc(
+  --timeline-top-inset: calc(
     var(--captain-hero-top) + 2.75rem + 2 * var(--captain-hero-gap) +
       var(--captain-hero-status-height) - var(--workspace-topbar-height)
   );
-  margin-block-start: var(--captain-hero-clearance);
-  block-size: calc(100% - var(--captain-hero-clearance));
+  margin-block-start: 0;
+  block-size: 100%;
 }
 
 [data-captain-header-hero] {
