@@ -3,10 +3,7 @@ import {
   deriveWorkflowGroups,
   projectedSubagentsToRuntime,
 } from "@t3tools/client-runtime/state/subagentRuntime";
-import {
-  isDuetOtherAgent,
-  type ThreadTurnSubagents,
-} from "@t3tools/client-runtime/state/thread-subagents";
+import type { ThreadTurnSubagents } from "@t3tools/client-runtime/state/thread-subagents";
 import {
   isOrchestrationV2WorkActive,
   type EnvironmentId,
@@ -24,6 +21,7 @@ import { useMemo } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { SymbolView } from "../../components/ui/AppSymbol";
 import { SheetHeader } from "../../components/ui/SheetHeader";
 import { AppText as Text } from "../../components/ui/AppText";
 import { environmentThreadDetails } from "../../state/threads";
@@ -32,11 +30,16 @@ import { useVisibleSecondClock } from "./use-visible-second-clock";
 import { SubagentStopButton } from "./SubagentStopButton";
 import { ThreadWorkflowGroup } from "./ThreadWorkflowGroup";
 import { ScreenContent } from "../../components/ui/ScreenContent";
-import { subagentThreadTarget, type SubagentThreadTarget } from "./threadAgentsPresentation";
+import {
+  subagentThreadTarget,
+  threadAgentsSheetList,
+  type SubagentThreadTarget,
+} from "./threadAgentsPresentation";
 import { useLinkedThreadReach } from "../../state/linkedThread";
 import { useCaptainOfThread } from "../captains/useCaptainsDirectory";
 import { ProfileSoloRows } from "../captains/DuetBriefBody";
 import { useDuetSolos } from "../captains/useDuetSolos";
+import { useDuetTokens } from "../captains/useDuetTokens";
 
 import { useOpenThreadInspector } from "./thread-inspector-navigation";
 import { useOpenLinkedThreadRead } from "./useOpenLinkedThread";
@@ -64,24 +67,12 @@ export function ThreadAgentsSheet({ route }: StaticScreenProps<AgentsTarget>) {
   const openLinkedRead = useOpenLinkedThreadRead();
   const openDuetSolo = useOpenDuetSolo();
   const insets = useSafeAreaInsets();
+  const tokens = useDuetTokens();
   const gt = useGT();
   const messages = useMessages();
   const turn = useThreadTurnSubagents(target);
   const solos = useDuetSolos(target.environmentId, duet);
-  const projectedSolos =
-    solos?.rows.flatMap(({ subagent }) => (subagent == null ? [] : [subagent])) ?? [];
-  const otherAgents = turn?.subagents ?? [];
-  const projectedSoloIds = new Set(projectedSolos.map((agent) => agent.id));
-  const subagents =
-    solos === null
-      ? otherAgents
-      : [
-          ...projectedSolos,
-          ...otherAgents.filter(
-            (agent) => isDuetOtherAgent(agent) && !projectedSoloIds.has(agent.id),
-          ),
-        ];
-  const shellOrAssignmentSolos = solos?.rows.filter(({ subagent }) => subagent == null) ?? [];
+  const { subagents, shellRows, finishedSolos } = threadAgentsSheetList({ solos, turn });
   const hasLiveAgent = subagents.some(({ status }) => isOrchestrationV2WorkActive(status));
   const workflowGroups = useMemo(
     () =>
@@ -93,6 +84,18 @@ export function ThreadAgentsSheet({ route }: StaticScreenProps<AgentsTarget>) {
       ),
     [messages, subagents],
   );
+
+  const openProfile = (lineage: boolean) => {
+    if (duet === null) return;
+    navigation.dispatch(
+      StackActions.replace("CaptainBrief", {
+        environmentId: target.environmentId,
+        captainId: duet.id,
+        conversationThreadId: target.threadId,
+        ...(lineage ? { lineage } : {}),
+      }),
+    );
+  };
 
   const openChildThread = (child: SubagentThreadTarget, title: string | null = null) => {
     void Haptics.selectionAsync();
@@ -127,17 +130,17 @@ export function ThreadAgentsSheet({ route }: StaticScreenProps<AgentsTarget>) {
       contentContainerClassName="px-5 pb-6"
       contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
     >
-      {shellOrAssignmentSolos.length > 0 ? (
+      {shellRows.length > 0 ? (
         <ProfileSoloRows
           environmentId={target.environmentId}
-          rows={shellOrAssignmentSolos}
+          rows={shellRows}
           section={null}
           hostAvailable
         />
       ) : null}
-      {subagents.length === 0 && shellOrAssignmentSolos.length === 0 ? (
+      {subagents.length === 0 && shellRows.length === 0 ? (
         <Text className="pt-6 text-center text-sm text-foreground-muted">
-          <T>No agents in this turn.</T>
+          {duet === null ? <T>No agents in this turn.</T> : <T>No Solos are working right now.</T>}
         </Text>
       ) : (
         subagents.map((subagent) => {
@@ -164,6 +167,21 @@ export function ThreadAgentsSheet({ route }: StaticScreenProps<AgentsTarget>) {
           );
         })
       )}
+      {duet !== null && finishedSolos > 0 ? (
+        <Pressable
+          accessibilityRole="link"
+          accessibilityHint={gt("Opens Lineage in the Duet profile")}
+          onPress={() => openProfile(true)}
+          className="flex-row items-center justify-center gap-1 py-4 active:opacity-70"
+        >
+          <Text className="text-sm text-foreground-muted">
+            {gt("{count, plural, one {{count} finished Solo} other {{count} finished Solos}}", {
+              count: finishedSolos,
+            })}
+          </Text>
+          <SymbolView name="chevron.right" size={11} tintColor={tokens.icon} />
+        </Pressable>
+      ) : null}
     </ScrollView>
   );
 
@@ -179,14 +197,7 @@ export function ThreadAgentsSheet({ route }: StaticScreenProps<AgentsTarget>) {
                 {
                   icon: "person.crop.circle",
                   accessibilityLabel: gt("{name} profile", { name: duet.name }),
-                  onPress: () =>
-                    navigation.dispatch(
-                      StackActions.replace("CaptainBrief", {
-                        environmentId: target.environmentId,
-                        captainId: duet.id,
-                        conversationThreadId: target.threadId,
-                      }),
-                    ),
+                  onPress: () => openProfile(false),
                 },
               ]
         }

@@ -43,6 +43,7 @@ import {
 import { useLayoutStore } from "../../layout/layoutStore";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { duetTabHasNeighbor } from "./PanelLayoutControls";
+import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 
 import { CaptainAvatar, type CaptainAvatarState } from "../captains/CaptainAvatar";
@@ -58,6 +59,7 @@ import {
   normalizeCaptainAvatar,
 } from "@t3tools/client-runtime/state/captain-palette";
 import { CaptainResetDialog } from "../captains/CaptainResetButton";
+import { duetStatusDotClass, type DuetProfileStatus } from "../captains/DuetProfileCards";
 import {
   Menu,
   MenuGroup,
@@ -359,22 +361,46 @@ export function CaptainHeaderTitleMenu({
   );
 }
 
+function heroPillStatus(state: DuetOrbState, celebrating: boolean): DuetProfileStatus {
+  switch (state) {
+    case "working":
+      return "working";
+    case "waiting":
+      return "input";
+    case "failed":
+      return "failed";
+    case "offline":
+      return "offline";
+    case "idle":
+      return celebrating ? "done" : "quiet";
+  }
+}
+
 function CaptainHeroLivePill({
   layer,
   label,
   state,
+  celebrating,
 }: {
   layer: "current" | "outgoing";
   label: string;
   state: DuetOrbState;
+  celebrating: boolean;
 }) {
   return (
     <span
       aria-hidden
       data-captain-hero-live={state}
       data-captain-hero-live-label={layer}
-      className="pointer-events-none absolute start-1/2 top-full mt-(--captain-hero-gap) flex h-(--captain-hero-status-height) w-max max-w-[min(18rem,calc(100cqi-1rem))] -translate-x-1/2 items-center justify-center overflow-hidden rounded-full border border-(--duet-panel-border,var(--border)) bg-(--duet-panel-fill,var(--background)) px-3 text-body whitespace-nowrap text-foreground shadow-(--duet-panel-shadow,var(--shadow-md)) rtl:translate-x-1/2"
+      className="pointer-events-none absolute start-1/2 top-full mt-(--captain-hero-gap) flex h-(--captain-hero-status-height) w-max max-w-[min(18rem,calc(100cqi-1rem))] -translate-x-1/2 items-center justify-center overflow-hidden rounded-full border border-(--duet-panel-border,var(--border)) bg-(--duet-panel-fill,var(--background)) gap-1.5 px-3 text-body whitespace-nowrap text-foreground shadow-(--duet-panel-shadow,var(--shadow-md)) rtl:translate-x-1/2"
     >
+      <span
+        data-captain-hero-live-dot=""
+        className={cn(
+          "size-1.5 shrink-0 rounded-full",
+          duetStatusDotClass(heroPillStatus(state, celebrating)),
+        )}
+      />
       <span className="min-w-0 max-w-64 truncate">{label}</span>
     </span>
   );
@@ -391,6 +417,7 @@ function CaptainHeaderLiveStatus({ status }: { status: ReturnType<typeof useDuet
               layer="outgoing"
               label={status.liveOutgoingLabel}
               state={status.state}
+              celebrating={status.celebrating}
             />
           ) : null}
           <CaptainHeroLivePill
@@ -398,6 +425,7 @@ function CaptainHeaderLiveStatus({ status }: { status: ReturnType<typeof useDuet
             layer="current"
             label={status.liveLabel}
             state={status.state}
+            celebrating={status.celebrating}
           />
         </>
       ) : null}

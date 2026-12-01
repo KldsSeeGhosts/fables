@@ -237,7 +237,6 @@ import { COMPOSER_POPOVER_GAP, ComposerPopoverHost } from "./ComposerPopoverHost
 import { ThreadFeed, type ThreadFeedHistoryControls } from "./ThreadFeed";
 import { WorkspaceMutationIdProvider } from "./WorkspaceMutationIdProvider";
 import { useThreadTurnSubagents } from "./ThreadAgentsSheet";
-import { useDuetSolos } from "../captains/useDuetSolos";
 import { resolveThreadAgentsPillSegment } from "./threadAgentsPresentation";
 import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
 import { useThreadQueuedCount } from "./ThreadQueueControl";
@@ -607,9 +606,9 @@ function ThreadDetailBody(
   });
   const queuedCount = useThreadQueuedCount(props.selectedThreadDetailRef);
   const turnSubagents = useThreadTurnSubagents(props.selectedThreadDetailRef);
-  const duetSolos = useDuetSolos(props.environmentId, duet);
+  // A Duet's Solos open from the header's Solos button, so the pill only shows other agents.
   const agentsSegment = resolveThreadAgentsPillSegment(
-    { solos: duetSolos, turn: turnSubagents, isDuet: duet !== null },
+    { turn: turnSubagents, isDuet: duet !== null },
     messages,
   );
   const defaultComposerEditorRef = useRef<ComposerEditorHandle>(null);

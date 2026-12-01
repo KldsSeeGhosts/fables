@@ -1608,17 +1608,20 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   background: var(--bubble-fill);
 }
 
+/* A card inside a message bubble, drawn from the bubble's own ink so it reads on any fill.
+   The shade is black under light ink and white under dark ink, so the tint adds contrast. */
 @utility surface-bubble-quote {
-  @apply surface-well;
-  --bubble-quote-tint: light-dark(rgb(0 0 0 / 10%), rgb(0 0 0 / 36%));
-  background:
-    linear-gradient(var(--bubble-quote-tint), var(--bubble-quote-tint)) padding-box,
-    var(--bubble-fill) padding-box,
-    var(--surface-rim) border-box,
-    var(--bubble-fill) border-box;
+  --bubble-quote-shade: oklch(from currentColor calc(1 - round(l)) 0 0);
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  background: color-mix(in srgb, var(--bubble-quote-shade) 12%, transparent);
 
   &:hover {
-    --bubble-quote-tint: light-dark(rgb(0 0 0 / 14%), rgb(0 0 0 / 50%));
+    background: color-mix(in srgb, var(--bubble-quote-shade) 18%, transparent);
+  }
+
+  & mark {
+    background: color-mix(in srgb, var(--bubble-quote-shade) 16%, transparent);
+    color: inherit;
   }
 }
 
