@@ -1,5 +1,2 @@
-import type { MobileThemeId } from "../../lib/mobileTheme";
-
-export function isDuetShellTheme(themeId: MobileThemeId): boolean {
-  return themeId === "ksg-salon";
-}
+// Fables selects its shell at the app level. Themes select the palette independently.
+export const duetShellEnabled: boolean = true;

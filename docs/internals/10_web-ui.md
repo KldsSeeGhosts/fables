@@ -75,3 +75,30 @@ that calls no hook. Lint misses some bailouts, notably `try` with `finally` and
 compiles every file and fails on any skip. Async handlers rarely need `try`: an
 atom command settles into a result, so cleanup can follow the `await`. `useStableCallback` still
 marks handlers that leave a large component, as described above.
+
+## Duet theme values
+
+Fables uses the Duet shell with every palette. Keep the layout and component
+rules in app code. Built-in web and desktop themes can override these values in
+a theme stylesheet. Published and local themes can use their Custom CSS.
+
+| CSS properties                                                                                                                                   | Default source                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
+| `--duet-card`, `--duet-card-hover`, `--duet-track`                                                                                               | Foreground mixed into the canvas                |
+| `--duet-hairline`, `--duet-panel-border`, `--duet-sidebar-border`                                                                                | Borders from the palette                        |
+| `--duet-row-active`, `--duet-chrome-icon`                                                                                                        | Selected and muted sidebar colors               |
+| `--duet-user-bubble`, `--duet-assistant-bubble`                                                                                                  | Primary action and message surface              |
+| `--duet-ready`, `--duet-needs-input`, `--duet-needs-input-ring`, `--duet-needs-input-text`, `--duet-working`, `--duet-working-text`              | Success, warning, focus, and info colors        |
+| `--duet-meta`, `--duet-link`, `--duet-profile-muted`, `--duet-details-popover-muted`                                                             | Chat link and muted text colors                 |
+| `--duet-quiet-pill-foreground`, `--duet-quiet-pill-hover-fill`, `--duet-quiet-pill-hover-foreground`                                             | Muted text and accent surface                   |
+| `--duet-panel-fill`, `--duet-panel-shadow`, `--duet-composer-fill`, `--duet-overview-fill`                                                       | Card colors and light or dark elevation         |
+| `--duet-details-tray-fill`, `--duet-details-tray-stroke`, `--duet-details-tray-shadow`, `--duet-details-card-fill`, `--duet-details-card-shadow` | Muted and card surfaces, borders, and elevation |
+
+Set the palette's `messageAction` role to change the user bubble color. The app
+calculates readable text and chip contrast from that color. Creature identity
+colors come from each Duet's saved color.
+
+Mobile uses the theme variables from the active appearance, including Android
+Material You. [Duet tokens](../../apps/mobile/src/features/captains/duetTokens.ts)
+map those variables to the components that need native color values. KSG Salon
+keeps its explicit Duet color overrides on web and mobile.

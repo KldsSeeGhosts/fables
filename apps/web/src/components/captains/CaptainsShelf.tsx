@@ -67,7 +67,7 @@ import { useNavigate } from "@tanstack/react-router";
 
 import { contextMenuSourceOf, openContextMenuFromKeyboard } from "../../contextMenuSource";
 import { useDuetNavigation } from "../../hooks/useDuetNavigation";
-import { useDuetShell } from "../../hooks/useDuetShell";
+import { duetShellEnabled } from "../../hooks/duetShell";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { readLocalApi } from "../../localApi";
 import { hasStartupMark, markStartup } from "../../lib/startupTiming";
@@ -630,7 +630,7 @@ function CaptainShelfRow({
 }) {
   const gt = useGT();
   const message = useMessages();
-  const isDuet = useDuetShell();
+  const isDuet = duetShellEnabled;
   const threadRef = scopeThreadRef(environmentId, captain.primaryThreadId);
   const openView = (tab: CaptainDrawerTab) => {
     openCaptainTasks(threadRef, tab);
@@ -1199,7 +1199,7 @@ export function CaptainShelfList({
   navigation?: DuetNavigation | undefined;
 }) {
   const gt = useGT();
-  const isDuet = useDuetShell();
+  const isDuet = duetShellEnabled;
   const attention =
     attentionTotal ??
     rows.reduce(

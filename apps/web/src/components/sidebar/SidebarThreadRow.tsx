@@ -12,7 +12,7 @@ import { contextMenuSourceOf } from "../../contextMenuSource";
 import { requestCustomSnooze } from "../CustomSnoozeDialog";
 import { useSupportsMultiplePullRequests } from "~/hooks/useSupportsMultiplePullRequests";
 import { useDeadlinePassed } from "~/hooks/useDeadline";
-import { useDuetShell } from "~/hooks/useDuetShell";
+import { duetShellEnabled } from "~/hooks/duetShell";
 import { resolveThreadCurrentPullRequestLink } from "@t3tools/client-runtime/thread-pull-requests";
 import { useDraggable } from "@dnd-kit/core";
 import { useSortable } from "@dnd-kit/sortable";
@@ -344,7 +344,7 @@ export function SidebarStatusLabel(props: {
   compact?: boolean;
 }) {
   const messages = useMessages();
-  const isDuet = useDuetShell();
+  const isDuet = duetShellEnabled;
   const status = SIDEBAR_STATUSES[props.kind];
   const duetStatusClassName =
     props.kind === "working" || props.kind === "preparing"
@@ -391,7 +391,7 @@ function SidebarProviderStack(props: {
   providerEntryByInstanceId: ReadonlyMap<string, SidebarProviderEntry>;
   selected?: boolean;
 }) {
-  const isDuet = useDuetShell();
+  const isDuet = duetShellEnabled;
   const stack = resolveThreadProviderStack(props.thread);
   const currentInstanceId = stack[stack.length - 1]!;
   const currentEntry = props.providerEntryByInstanceId.get(currentInstanceId) ?? null;
@@ -927,7 +927,7 @@ const NO_INTENT_PREFETCH = {
 export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowProps) {
   const gt = useGT();
   const messages = useMessages();
-  const isDuet = useDuetShell();
+  const isDuet = duetShellEnabled;
   const fixedDuetRow = isDuet && !props.preview && props.useDefaultDuetLayout !== false;
   const {
     isRenaming,

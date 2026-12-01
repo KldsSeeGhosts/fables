@@ -14,7 +14,7 @@ import { ListSearchToolbar } from "./ListSearchToolbar.android";
 import { IssuesScreen } from "../../issues/IssuesScreen";
 import { selectedIssueKey } from "../../issues/issueParams";
 import { selectedPullRequestKey } from "../../pull-requests/pullRequestSelection";
-import { useDuetShell } from "../../captains/useDuetShell";
+import { duetShellEnabled } from "../../captains/duetShell";
 import { HomeRouteScreen } from "../../home/HomeRouteScreen";
 import { AndroidHomeFabLayout } from "../../home/AndroidHomeFab";
 import { useAdaptiveWorkspaceLayout } from "../adaptive-workspace-context";
@@ -31,7 +31,7 @@ import { WorkspaceAppBarScope } from "../../../components/ui/WorkspaceAppBar.and
 /** The Home route in the sidebar column: the selected tab's list. */
 export function AndroidWorkspaceSidebar() {
   const floatingTabsEnabled = useAndroidFloatingTabs();
-  const isDuet = useDuetShell();
+  const isDuet = duetShellEnabled;
   const controls = useWorkspaceTabControls()!;
   const selectedTab = useWorkspaceTabsSelector((state) => state.selectedTab)!;
   const enabled = useEnabledNavigationTabs();

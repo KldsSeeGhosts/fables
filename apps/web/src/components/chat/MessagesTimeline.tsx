@@ -206,7 +206,7 @@ import { useNowMinute } from "../../hooks/useNowMinute";
 import { useChildThreadInputs, useQuietThreadShell } from "../../state/entities";
 import { useDeadlinePassed } from "../../hooks/useDeadline";
 import { useClientSettings } from "../../hooks/useSettings";
-import { useDuetShell } from "../../hooks/useDuetShell";
+import { duetShellEnabled } from "../../hooks/duetShell";
 import { captainPaletteFor } from "@t3tools/client-runtime/state/captain-palette";
 import { useCaptains } from "../captains/useCaptain";
 import {
@@ -610,7 +610,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   }
   const citationThreadRef = parseScopedThreadKey(routeThreadKey);
   const openPullRequest = useOpenPrLink(citationThreadRef ?? undefined);
-  const isDuetShell = useDuetShell();
+  const isDuetShell = duetShellEnabled;
   const timelineThreadShell = useQuietThreadShell(citationThreadRef);
   const parentThreadId = timelineThreadShell?.lineage.parentThreadId ?? null;
   const captainThreadId =

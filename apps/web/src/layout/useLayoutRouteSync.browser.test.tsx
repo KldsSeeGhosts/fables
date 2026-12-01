@@ -19,8 +19,10 @@ import { usePaneSiblingTabs } from "./PaneTabs";
 import { useLayoutRouteSync } from "./useLayoutRouteSync";
 
 const duetShell = vi.hoisted(() => ({ enabled: true }));
-vi.mock(import("../hooks/useDuetShell"), () => ({
-  useDuetShell: () => duetShell.enabled,
+vi.mock(import("../hooks/duetShell"), () => ({
+  get duetShellEnabled() {
+    return duetShell.enabled;
+  },
 }));
 
 const storageKey = "t3code:layout-state:v2";

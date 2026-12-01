@@ -543,7 +543,7 @@ export function getMobileThemeVariables(
   );
 
   // Web's sunken well: fields and off switch tracks sit below the card instead of matching it.
-  // The Duet shell (ksg-salon) puts every pane and native bar on one surface; controls keep their fills.
+  // KSG Salon uses the canvas color for its panes and native bars.
   const variables =
     themeId === DEFAULT_MOBILE_THEME_ID && appearance === "dark"
       ? {

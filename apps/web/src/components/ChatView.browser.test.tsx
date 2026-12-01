@@ -2754,22 +2754,10 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   expect(body()!.querySelector('[data-chat-composer-actions="left"]')).toBeNull();
   expect(body()!.closest("[data-duet-conversation]")).toBeNull();
   expect(body()!.closest("[data-chat-column]")?.querySelector("[data-layout-new-tab]")).toBeNull();
-  setTheme("system");
-  await vi.waitFor(() => expect(useLayoutStore.getState().singleViewPanes).toBe(false));
-  const regularChat = findLayoutChatForThread(
-    layout(),
-    scopeThreadRef(ENVIRONMENT_ID, regular.id),
-  )!;
-  await screen.getByRole("button", { name: "New tab", exact: true }).click();
-  await expect.element(launcher).toBeVisible();
-  expect(
-    findLayoutChatForThread(layout(), scopeThreadRef(ENVIRONMENT_ID, regular.id))?.pane.id,
-  ).toBe(regularChat.pane.id);
-  expect(
-    findLayoutChatForThread(layout(), scopeThreadRef(ENVIRONMENT_ID, regular.id))?.pane.tabs.some(
-      ({ content }) => content.kind === "launcher",
-    ),
-  ).toBe(true);
+  setTheme("t3-chat");
+  await vi.waitFor(() => expect(document.documentElement.dataset.themeId).toBe("t3-chat"));
+  expect(useLayoutStore.getState().singleViewPanes).toBe(true);
+  expect(body()?.hasAttribute("data-composer-duet")).toBe(false);
 });
 
 it("keeps earlier Duet history accessible in a fresh conversation", async () => {

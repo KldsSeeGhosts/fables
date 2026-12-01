@@ -4,7 +4,7 @@ Chorus is the fleet-wide coordinator for your linked machines. Ask it what's hap
 
 ## Duet navigation
 
-With the KSG Salon theme, the sidebar and the mobile Home screen open on four places: Chorus, **Needs you**, your Duets, and **History and scratch**. Needs you counts each question or approval waiting on you and each Duet result waiting for your review. It also shows how many of your machines are online. That count is separate from what the Duets are doing, so an offline machine never looks like an idle Duet. On mobile, Home lists the newest few items that need you and a short Duet list. **All Duets** opens the rest.
+The sidebar and the mobile Home screen open on four places: Chorus, **Needs you**, your Duets, and **History and scratch**. Needs you counts each question or approval waiting on you and each Duet result waiting for your review. It also shows how many of your machines are online. That count is separate from what the Duets are doing, so an offline machine never looks like an idle Duet. On mobile, Home lists the newest few items that need you and a short Duet list. **All Duets** opens the rest.
 
 Opening a Duet always goes to its current conversation. A link to an earlier conversation still opens that conversation. Ordinary threads, pins, and drafts stay under History and scratch, and **New scratch thread** starts a thread outside any Duet.
 

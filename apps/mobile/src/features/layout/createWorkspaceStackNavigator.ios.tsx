@@ -1,4 +1,4 @@
-import { useDuetShell } from "../captains/useDuetShell";
+import { duetShellEnabled } from "../captains/duetShell";
 import { useGT } from "gt-react-native";
 import {
   createNavigatorFactory,
@@ -281,7 +281,7 @@ function WorkspaceColumns(
   // The unfolded Duo keeps compose in its detail bar.
   const compose = useWorkspaceCompose();
   const detailCompose = deviceType === "duo-unfolded" ? compose?.onPress : undefined;
-  const isDuet = useDuetShell();
+  const isDuet = duetShellEnabled;
   // Pages a hidden tab opens as it's shown belong to the tab, so they appear in place.
   const headerOnly = use(NativeWorkspaceTabActivityContext)?.headerOnly === true;
   const [shownPages, setShownPages] = useState({ headerOnly, keys: new Set<string>() });
@@ -509,7 +509,7 @@ function WorkspaceColumns(
 }
 
 function WorkspaceStackView(props: ViewProps & { readonly nativeColumns: boolean }) {
-  const isDuet = useDuetShell();
+  const isDuet = duetShellEnabled;
   const { layout } = useAdaptiveWorkspaceLayout();
   const deviceType = useDeviceType();
   const workspace = useWorkspaceTabs()!;

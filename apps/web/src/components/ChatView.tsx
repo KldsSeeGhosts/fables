@@ -193,7 +193,7 @@ import { useWorkspaceRevision } from "../hooks/useWorkspaceRevision";
 import { DEFAULT_INTERACTION_MODE, type ChatMessage } from "../types";
 import { buildThreadRouteParams, threadRouteFocusRequest } from "../threadRoutes";
 import { useTheme } from "../hooks/useTheme";
-import { useDuetShell } from "../hooks/useDuetShell";
+import { duetShellEnabled } from "../hooks/duetShell";
 import { copyThreadReference } from "../lib/copyThreadReference";
 import { subscribeSnapShotComposerFocus } from "../lib/desktopSnapShot";
 import { useMediaQuery } from "../hooks/useMediaQuery";
@@ -766,7 +766,7 @@ export default function ChatView(props: ChatViewProps) {
   );
   const citationHistory = useCitedHistory(citationRequest);
   const { resolvedTheme } = useTheme();
-  const duetShell = useDuetShell();
+  const duetShell = duetShellEnabled;
   const detailsCardMargins = duetShell ? DUET_THREAD_DETAILS_CARD_MARGINS : undefined;
   const composerRuntimeMode = useComposerDraftStore(
     (store) => store.getComposerDraft(composerDraftTarget)?.runtimeMode ?? null,

@@ -100,9 +100,9 @@ git grep -n 'canOpenPreferredEditor' -- apps/web/src/components/chat/OpenInPicke
 
 ## KSG Salon, themes, design system, and app icons
 
-Owners: `apps/web/src/themes/ksg-salon.css`, `packages/shared/src/themePalettes.ts`, `apps/web/src/themePalette.ts`, `apps/web/src/index.css`, `apps/mobile/scripts/generate-uniwind-themes.mts`, `apps/mobile/src/lib/mobileTheme*.ts`, `apps/web/public/app-icons/`, `packages/shared/src/appIcons.ts`, `apps/web/src/appIcon.ts`, `apps/web/src/components/design-system/`, and the KSG rules in `oxlint-plugin-t3code/rules/`.
+Owners: `apps/web/src/duetShell.css`, `apps/web/src/themes/ksg-salon.css`, `packages/shared/src/themePalettes.ts`, `apps/web/src/themePalette.ts`, `apps/web/src/index.css`, `apps/mobile/scripts/generate-uniwind-themes.mts`, `apps/mobile/src/lib/mobileTheme*.ts`, `apps/web/public/app-icons/`, `packages/shared/src/appIcons.ts`, `apps/web/src/appIcon.ts`, `apps/web/src/components/design-system/`, and the KSG rules in `oxlint-plugin-t3code/rules/`.
 
-Must survive: `ksg-salon` as the unset default, its light and dark halves, Duet typography and flat pane geometry, one view per Duet pane (no header tabs; same-pane opens reuse the view through `singleViewPanes` in `apps/web/src/layout/layoutStore.ts`, while saved tabs stay for the standard shell), Claude and Cursor bundled themes, T3 Code Classic, theme-aware mobile native bars, selectable app icons, type-role and raw-control lint rules, and generated mobile theme catalogs matching the shared palettes.
+Must survive: `ksg-salon` as the unset default, its light and dark halves, Duet typography, flat pane geometry, and one view per pane across themes (same-pane opens reuse the view through `singleViewPanes` in `apps/web/src/layout/layoutStore.ts`), Claude and Cursor bundled themes, T3 Code Classic, theme-aware mobile native bars, selectable app icons, type-role and raw-control lint rules, and generated mobile theme catalogs matching the shared palettes.
 
 Checks:
 

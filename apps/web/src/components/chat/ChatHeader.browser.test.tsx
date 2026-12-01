@@ -12,8 +12,10 @@ const captainState = vi.hoisted(() => ({ enabled: false }));
 const captainConnection = vi.hoisted(() => ({ disconnected: false }));
 const workingThreads = vi.hoisted(() => new Set<string>());
 const reasoningThreads = vi.hoisted(() => new Set<string>());
-vi.mock(import("../../hooks/useDuetShell"), () => ({
-  useDuetShell: () => duetShell.enabled,
+vi.mock(import("../../hooks/duetShell"), () => ({
+  get duetShellEnabled() {
+    return duetShell.enabled;
+  },
 }));
 vi.mock(import("../../state/environments"), async (importOriginal) => {
   const original = await importOriginal();

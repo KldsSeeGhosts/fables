@@ -1,5 +1,5 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { useDuetShell } from "../../hooks/useDuetShell";
+import { duetShellEnabled } from "../../hooks/duetShell";
 import { m as resolveMessage } from "~/i18n/messages";
 import { useAtomValue } from "@effect/atom-react";
 import { UpstreamNightlySettings } from "./UpstreamNightlySettings";
@@ -901,7 +901,7 @@ export function RestoreDeviceDefaultsButton({ onRestored }: { onRestored?: () =>
 export function GeneralSettingsPanel() {
   const gt = useGT();
   const m = useMessages();
-  const isDuet = useDuetShell();
+  const isDuet = duetShellEnabled;
   const setting = useSearchableSetting();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();

@@ -1,11 +1,10 @@
-import type { MobileThemeAppearance } from "../../lib/mobileTheme";
+import type {
+  MobileThemeAppearance,
+  MobileThemeId,
+  MobileThemeVariables,
+} from "../../lib/mobileTheme";
 
-/**
- * The mobile mirror of web's ksg-salon Duet tokens. Components read this one set rather than
- * inventing local values; keep it in step with apps/web/src/themes/ksg-salon.css.
- * Mobile panes share one surface, so `sidebar` matches `background` here.
- */
-export const DUET_TOKENS = {
+export const SALON_DUET_TOKENS = {
   light: {
     background: "#ffffff",
     sidebar: "#ffffff",
@@ -72,8 +71,46 @@ export const DUET_TOKENS = {
   },
 } as const satisfies Record<MobileThemeAppearance, Record<string, string>>;
 
-export type DuetTokens = Readonly<Record<keyof (typeof DUET_TOKENS)["light"], string>>;
+export type DuetTokens = Readonly<Record<keyof (typeof SALON_DUET_TOKENS)["light"], string>>;
 
-export function duetTokensForAppearance(appearance: MobileThemeAppearance): DuetTokens {
-  return DUET_TOKENS[appearance];
+export function resolveDuetTokens(
+  themeId: MobileThemeId,
+  appearance: MobileThemeAppearance,
+  theme: MobileThemeVariables,
+): DuetTokens {
+  const salon = SALON_DUET_TOKENS[appearance];
+  if (themeId === "ksg-salon") return salon;
+
+  return {
+    ready: salon.ready,
+    creatureWhite: salon.creatureWhite,
+    creatureBlack: salon.creatureBlack,
+    panelShadow: salon.panelShadow,
+    background: theme["--color-screen"],
+    sidebar: theme["--color-drawer"],
+    foreground: theme["--color-foreground"],
+    muted: theme["--color-foreground-muted"],
+    placeholder: theme["--color-placeholder"],
+    meta: theme["--color-foreground-secondary"],
+    hairline: theme["--color-border"],
+    row: theme["--color-thread-selected"],
+    card: theme["--color-grouped-card"],
+    cardHover: theme["--color-thread-hover"],
+    cardActive: theme["--color-thread-selected"],
+    cardMuted: theme["--color-foreground-secondary"],
+    icon: theme["--color-icon-muted"],
+    bubble: theme["--color-user-bubble"],
+    needsInput: theme["--color-warning-foreground"],
+    needsInputRing: theme["--color-warning-foreground"],
+    working: theme["--color-primary"],
+    workingText: theme["--color-primary-text"],
+    needsInputText: theme["--color-warning-foreground"],
+    failed: theme["--color-danger-foreground"],
+    link: theme["--color-md-link"],
+    panelBorder: theme["--color-border"],
+    composer: theme["--color-composer-surface"],
+    codeBackground: theme["--color-md-code-bg"],
+    line: theme["--color-foreground"],
+    badgeForeground: theme["--color-screen"],
+  };
 }

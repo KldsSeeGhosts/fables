@@ -1325,7 +1325,7 @@ const CURSOR_THEME: ThemeDefinition = {
   sidebarArtwork: true,
 };
 
-/** KSG's crisp neutral Duet palette; its type and surface recipes live in the web app's ksg-salon.css. */
+/** KSG's neutral palette. Web Duet color overrides live in ksg-salon.css. */
 const KSG_SALON_THEME: ThemeDefinition = {
   id: "ksg-salon",
   label: "KSG Salon",

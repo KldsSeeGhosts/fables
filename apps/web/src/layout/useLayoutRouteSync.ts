@@ -22,7 +22,7 @@ import {
   type LayoutTabContent,
 } from "./layoutModel";
 import { useLayoutBehavior, type LayoutNewTabPosition } from "./layoutBehavior";
-import { useDuetShell } from "../hooks/useDuetShell";
+import { duetShellEnabled } from "../hooks/duetShell";
 import { arrangeLayoutChange, useLayoutStore, type LayoutNewTabRequest } from "./layoutStore";
 import { followLayoutCompanions } from "./openRules";
 import { layoutChatRoute } from "./useLayoutSettingsSync";
@@ -142,7 +142,7 @@ export function useLayoutRouteSync(
   );
   const newTabRequest = useLayoutStore((state) => state.newTabRequest?.request ?? null);
   const { newTabPosition } = useLayoutBehavior();
-  const duetSingleFocus = useDuetShell();
+  const duetSingleFocus = duetShellEnabled;
   const newTab: RouteNewTab | null =
     newTabRequest === null
       ? null
@@ -220,16 +220,16 @@ export function useLayoutRouteSync(
       );
     }
     if (newTab && content) useLayoutStore.getState().clearNewTabRequest();
-  }, [appModalPaused, duetSingleFocus, request, routeKey]);
+  }, [appModalPaused, request, routeKey]);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Mirror the theme's Duet shell into the layout store, whose non-React actions keep Duet panes to one view.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Configure the layout store so its non-React actions keep Duet panes to one view.
   useLayoutEffect(() => {
     if (useLayoutStore.getState().singleViewPanes !== duetSingleFocus) {
       useLayoutStore.setState({ singleViewPanes: duetSingleFocus });
     }
-  }, [duetSingleFocus]);
+  }, []);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Persist the Duet layout shown after a route, direct tab focus, theme change or reload.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Persist the Duet layout shown after navigation, direct tab focus or reload.
   useLayoutEffect(() => {
     if (shown === derived) return;
     useLayoutStore.getState().commitDerived(derived, shown, pruneInactiveDuetPreviews);

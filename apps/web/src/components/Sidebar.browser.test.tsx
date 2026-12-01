@@ -72,7 +72,11 @@ const chatOfThread = (id: string) =>
       threadRef: scopeThreadRef(EnvironmentId.make("local"), ThreadId.make(id)),
     },
   }) as const;
-vi.mock(import("../hooks/useDuetShell"), () => ({ useDuetShell: () => duetShell.enabled }));
+vi.mock(import("../hooks/duetShell"), () => ({
+  get duetShellEnabled() {
+    return duetShell.enabled;
+  },
+}));
 vi.mock("../state/entities", { spy: true });
 vi.mock("../state/environments", { spy: true });
 vi.mock("../hooks/useHandleNewThread", { spy: true });

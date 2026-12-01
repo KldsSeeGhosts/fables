@@ -36,7 +36,7 @@ import {
 import { useComposerDraftStore } from "../composerDraftStore";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
 import { useScratchProject } from "../hooks/useScratchProject";
-import { useDuetShell } from "../hooks/useDuetShell";
+import { duetShellEnabled } from "../hooks/duetShell";
 import { useScrollingWorkspacesEnabled } from "../hooks/useSettings";
 import { resolveShortcutCommand, shortcutLabelForCommand } from "../keybindings";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -440,7 +440,7 @@ export function LayoutLauncherPane({
   context: ThreadRouteTarget | null;
 }) {
   const gt = useGT();
-  const duet = useDuetShell();
+  const duet = duetShellEnabled;
   const { focused, leadingEdge, trailingEdge } = useLayoutPane();
   const closable = useLayoutStore(
     (state) => tabId !== null && canCloseLayoutTab(state.layout, tabId),

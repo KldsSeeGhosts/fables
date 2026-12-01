@@ -28,6 +28,7 @@ import { Atom, AtomRegistry } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { act, render } from "../../../test/render";
+import { setTheme } from "../../hooks/useTheme";
 import { environmentCatalog } from "../../connection/catalog";
 import { readLocalApi } from "../../localApi";
 import {
@@ -45,10 +46,6 @@ import { useProjects } from "../../state/entities";
 import { environmentShell } from "../../state/shell";
 import { threadEnvironment } from "../../state/threads";
 
-vi.mock(import("../../hooks/useTheme"), async (original) => {
-  const actual = await original();
-  return { ...actual, useTheme: () => ({ ...actual.useTheme(), theme: "ksg-salon" }) };
-});
 vi.mock(import("../../hooks/useNowMinute"), () => ({ useNowMinute: () => "2026-11-24T10:00" }));
 vi.mock("../../localApi", { spy: true });
 vi.mock("../../state/entities", { spy: true });
@@ -223,7 +220,10 @@ async function pointerDrag(start: HTMLElement, distance?: number, button = 0) {
   });
 }
 
-it("lists Duets as plain two-line rows under one Duets section, without tree chrome", async () => {
+it("renders the compact Duet rows in a non-Salon theme", async () => {
+  setTheme("claude");
+  using _theme = { [Symbol.dispose]: () => setTheme("system") };
+  expect(document.documentElement.dataset.themeId).toBe("claude");
   await using screen = await renderList({});
   const header = screen.container.querySelector('[data-sidebar-row="shelf:captains"]');
   expect(header?.textContent).toBe("Duets");

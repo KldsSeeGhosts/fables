@@ -5,7 +5,7 @@ import type { ContextMenuSource } from "@t3tools/contracts";
 import { ChevronDownIcon, SquarePenIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 
-import { useDuetShell } from "~/hooks/useDuetShell";
+import { duetShellEnabled } from "~/hooks/duetShell";
 import { cn } from "~/lib/utils";
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
@@ -53,7 +53,7 @@ export function SidebarProjectFolderHeader(props: {
   ) => void;
 }) {
   const gt = useGT();
-  const isDuet = useDuetShell();
+  const isDuet = duetShellEnabled;
   const m = useMessages();
   const { group, collapsed, hiddenThreads } = props;
   const rowId = sidebarFolderRowId(group.projectKey);

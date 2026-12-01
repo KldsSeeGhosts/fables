@@ -64,7 +64,7 @@ import { useOpenLinkedThreadRead } from "../threads/useOpenLinkedThread";
 import { useOpenDuetSolo } from "../threads/useOpenDuetSolo";
 import { useAssignmentThreadTargets } from "./useAssignmentThreadTargets";
 import { useCaptainScratchLineage } from "./useCaptainScratchLineage";
-import { useDuetShell } from "./useDuetShell";
+import { duetShellEnabled } from "./duetShell";
 import { useCaptainArchivedShells } from "./useDuetSolos";
 
 export type CaptainTasksParams = {
@@ -320,7 +320,7 @@ function CaptainTasksList({ route }: StaticScreenProps<CaptainTasksParams>) {
   const visible = useIsFocused();
   const insets = useSafeAreaInsets();
   const gt = useGT();
-  const isDuet = useDuetShell();
+  const isDuet = duetShellEnabled;
   const m = useMessages();
   const nowMs = useNowMinuteMs();
   const [range, setRange] = useState<CaptainTaskRange>("today");

@@ -15,7 +15,7 @@ import { useT3ProjectFileState } from "../../hooks/useT3ProjectFileScripts";
 import { type EnvMode, type EnvironmentOption } from "../BranchToolbar.logic";
 import { BranchToolbar, type BranchToolbarHandle } from "../BranchToolbar";
 import GitActionsControl from "../GitActionsControl";
-import { useDuetShell } from "../../hooks/useDuetShell";
+import { duetShellEnabled } from "../../hooks/duetShell";
 import ProjectScriptsControl, { type ProjectScriptActionResult } from "../ProjectScriptsControl";
 import { T, useGT } from "gt-react";
 import {
@@ -147,7 +147,7 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
     },
   }));
   const order = useClientSettings(resolveThreadDetailsOrder);
-  const duet = useDuetShell();
+  const duet = duetShellEnabled;
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
   const t3File = useT3ProjectFileState(
     props.environmentId,

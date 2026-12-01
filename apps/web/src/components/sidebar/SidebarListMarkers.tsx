@@ -2,7 +2,7 @@ import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { type ReactNode, useLayoutEffect } from "react";
-import { useDuetShell } from "~/hooks/useDuetShell";
+import { duetShellEnabled } from "~/hooks/duetShell";
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
 import {
@@ -130,7 +130,7 @@ export function SidebarSectionHeader(props: {
       : props.marker === "snoozed-header"
         ? "snoozed"
         : "settled";
-  const isDuet = useDuetShell();
+  const isDuet = duetShellEnabled;
   return (
     <SortableSidebarMarker
       marker={props.marker}

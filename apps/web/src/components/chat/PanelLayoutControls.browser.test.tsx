@@ -19,8 +19,10 @@ vi.mock(import("../../layout/layoutActions"), () => ({
   closeLayoutTabByUser,
 }));
 
-vi.mock(import("../../hooks/useDuetShell"), () => ({
-  useDuetShell: () => true,
+vi.mock(import("../../hooks/duetShell"), () => ({
+  get duetShellEnabled() {
+    return true;
+  },
 }));
 
 import { PanelLayoutControls } from "./PanelLayoutControls";
