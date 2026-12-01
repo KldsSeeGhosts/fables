@@ -645,6 +645,9 @@ it("cross-fades the outgoing and current live status pills at their own widths",
 
     expect(pill("outgoing")).toBeNull();
     expect(pill("current")?.textContent).toBe("Running a command");
+    expect(pill("current")?.querySelector("[data-captain-hero-live-dot]")?.className).toContain(
+      "--duet-working",
+    );
     const pillBox = pill("current")!.getBoundingClientRect();
     const heroBox = hero.getBoundingClientRect();
     expect(pillBox.left + pillBox.width / 2).toBeCloseTo(heroBox.left + heroBox.width / 2, 0);

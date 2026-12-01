@@ -121,7 +121,7 @@ export function DuetConversationHero({
             </AppText>
             {/* Matches web's hero status pill (CaptainHeroLivePill). */}
             <View
-              className="mt-1 max-w-full justify-center rounded-full border px-3"
+              className="mt-1 max-w-full flex-row items-center gap-1.5 rounded-full border px-3"
               style={{
                 height: statusPillHeight(fontScale),
                 backgroundColor: tokens.panelFill,
@@ -129,8 +129,12 @@ export function DuetConversationHero({
                 boxShadow: tokens.panelShadow,
               }}
             >
+              <View
+                className="size-[6px] shrink-0 rounded-full"
+                style={{ backgroundColor: status.dot }}
+              />
               <AppText
-                className="text-center text-sm"
+                className="shrink text-center text-sm"
                 style={{ color: tokens.foreground }}
                 numberOfLines={1}
               >

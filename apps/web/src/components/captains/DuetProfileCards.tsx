@@ -193,6 +193,10 @@ const STATUS_COLORS = {
   failed: ["bg-error-foreground", "text-error-foreground"],
 } satisfies Record<DuetProfileStatus, [string, string]>;
 
+export function duetStatusDotClass(status: DuetProfileStatus): string {
+  return STATUS_COLORS[status][0];
+}
+
 export function DuetProfileStatusLine({
   status,
   children,
