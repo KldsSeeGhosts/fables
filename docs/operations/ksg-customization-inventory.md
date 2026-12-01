@@ -48,6 +48,7 @@ git grep -n 'export function CaptainEarlierConversations' -- apps/web/src/compon
 git grep -n 'export function DuetHeaderTitle' -- apps/web/src/components/chat/DuetHeaderTitle.tsx
 git grep -n 'resolveThreadToolCallVisibility' -- apps/web/src/components/chat/MessagesTimeline.tsx packages/client-runtime/src/toolCallVisibility.ts
 git grep -n 'openDuetProfile' -- apps/web/src/components/chat/useRightPanelActions.ts
+git grep -n 'data-app-shell="duet"' -- apps/web/index.html
 git grep -n 'useDuetSidebarModelHost' -- apps/web/src/components/ChatView.tsx
 ```
 
@@ -55,7 +56,7 @@ git grep -n 'useDuetSidebarModelHost' -- apps/web/src/components/ChatView.tsx
 
 Owners: `apps/mobile/src/features/captains/`, `apps/mobile/src/features/home/DuetThreadsHeader.tsx`, Duet integration in `apps/mobile/src/features/home/HomeScreen.tsx` and `apps/mobile/src/features/threads/ThreadRouteScreen.tsx`, `apps/mobile/src/features/layout/`, `apps/mobile/src/lib/mobileTheme*.ts`, and `apps/mobile/src/persistence/mobile-preferences.ts`.
 
-Must survive: the pinned mobile fleet Chorus row, mobile home-state presentation, the mobile Duet home section, inbox and tasks sheets, conversation orb and creature, adaptive folded and unfolded layouts, one-surface pane treatment in `ksg-salon`, earlier conversation loading above the empty state, approval redirects in earlier conversations, mobile Duet tool-call visibility, the orb staying clear of the composer, and the compact Duet composer that moves model and access into `+`.
+Must survive: the pinned mobile fleet Chorus row, mobile home-state presentation, the mobile Duet home section, inbox and tasks sheets, conversation orb and creature, adaptive folded and unfolded layouts, one-surface pane treatment in every theme, earlier conversation loading above the empty state, approval redirects in earlier conversations, mobile Duet tool-call visibility, the orb staying clear of the composer, and the compact Duet composer that moves model and access into `+`.
 
 Checks:
 
@@ -63,7 +64,7 @@ Checks:
 git grep -n 'CaptainsHomeSection' -- apps/mobile/src/features/home/HomeScreen.tsx
 git grep -n 'useFleetChorus' -- apps/mobile/src/features/captains/useCaptainsDirectory.ts
 git grep -n 'DuetConversationOrb' -- apps/mobile/src/features/threads/ThreadRouteScreen.tsx
-git grep -n 'ksg-salon' -- apps/mobile/src/features/captains/duetShell.ts apps/mobile/src/lib/mobileTheme.ts
+git grep -n 'duetShellEnabled' -- apps/mobile/src/features/captains/duetShell.ts
 git grep -n 'duetToolCallVisibility' -- apps/mobile/src/persistence/mobile-preferences.ts packages/contracts/src/settings.ts
 git grep -n 'duetLayout' -- apps/mobile/src/features/threads/ThreadDetailScreen.tsx
 ```

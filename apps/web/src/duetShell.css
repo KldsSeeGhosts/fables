@@ -146,7 +146,7 @@ html:root[data-app-shell="duet"] {
     --tray-fill: var(--duet-details-tray-fill);
     --tray-stroke: var(--duet-details-tray-stroke);
     --tray-shadow: var(--duet-details-tray-shadow);
-    --composer-fill: var(--duet-details-card-fill);
+    --composer-fill: linear-gradient(var(--duet-details-card-fill), var(--duet-details-card-fill));
     --composer-shadow: var(--duet-details-card-shadow);
     gap: 0;
   }
