@@ -12,6 +12,12 @@ import {
   type SubagentWorkflowGroup,
 } from "@t3tools/client-runtime/state/subagentRuntime";
 import { REASONING_EFFORT_OPTION_IDS } from "@t3tools/client-runtime/state/thread-execution";
+import {
+  duetOtherTurnSubagents,
+  resolveSubagentPillSegment,
+  type SubagentPillSegment,
+  type ThreadTurnSubagents,
+} from "@t3tools/client-runtime/state/thread-subagents";
 import type {
   EnvironmentId,
   OrchestrationV2Subagent,
@@ -22,6 +28,41 @@ import { resolveSelectableModel } from "@t3tools/shared/model";
 import { msg } from "gt-react-native";
 
 import { m, type MessageResolver } from "../../i18n/messages";
+
+export interface ThreadAgentsPillSegment extends SubagentPillSegment {
+  readonly accessibilityHint: string;
+}
+
+export function resolveThreadAgentsPillSegment(
+  input: {
+    readonly solos: { readonly active: number } | null;
+    readonly turn: ThreadTurnSubagents | null;
+    readonly isDuet: boolean;
+  },
+  resolve: MessageResolver = m,
+): ThreadAgentsPillSegment | null {
+  const { solos, turn, isDuet } = input;
+  if (solos !== null && solos.active > 0) {
+    return {
+      label: String(solos.active),
+      accessibilityLabel: resolve(
+        msg("{count, plural, one {{count} active Solo} other {{count} active Solos}}", {
+          count: solos.active,
+        }),
+      ),
+      accessibilityHint: resolve(msg("Opens the list of Solos")),
+    };
+  }
+  const agents = resolveSubagentPillSegment(isDuet ? duetOtherTurnSubagents(turn) : turn, resolve);
+  if (agents === null) return null;
+  return {
+    label: agents.label,
+    accessibilityLabel: resolve(
+      msg("Open agents, {agents}", { agents: agents.accessibilityLabel }),
+    ),
+    accessibilityHint: resolve(msg("Opens this turn's subagents")),
+  };
+}
 
 export type SubagentRowTone = "working" | "completed" | "failed" | "stopped";
 
