@@ -1515,7 +1515,14 @@ function deriveMainTurnFolds(input: {
       ),
     );
     const lastTurnEntry =
-      group.entries.findLast((entry) => !lateSubagentIds.has(entry.id)) ?? lastEntry;
+      group.entries.findLast(
+        (entry) =>
+          !lateSubagentIds.has(entry.id) &&
+          (!isStoppedTurn ||
+            entry.kind !== "event" ||
+            (entry.projectedItem.item.type !== "run_interrupt_request" &&
+              entry.projectedItem.item.type !== "run_interrupt_result")),
+      ) ?? lastEntry;
     const lastEntryEnd = timelineEntryEnd(lastTurnEntry);
     const elapsedMs =
       input.latestRun?.runId === runId && input.latestRun.startedAt && input.latestRun.completedAt
