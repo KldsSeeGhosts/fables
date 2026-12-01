@@ -11,13 +11,13 @@ import {
   type CaptainDocumentName,
 } from "@t3tools/contracts";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { useGT } from "gt-react-native";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
-import { createV5StackNavigator } from "../../native/createV5StackNavigator";
 import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
 import { useEnvironments } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
@@ -39,7 +39,8 @@ import { duetProfileWorkspaceMenuAtom, DuetProfileRoundButton } from "./DuetProf
 import { useCaptainEnvironments } from "./useCaptainsDirectory";
 import { useDuetTokens } from "./useDuetTokens";
 
-const ProfileStack = createV5StackNavigator<{ Profile: undefined; Lineage: undefined }>();
+// This stack installs its own iOS pop-gesture delegate so the profile can draw its headers.
+const ProfileStack = createNativeStackNavigator<{ Profile: undefined; Lineage: undefined }>();
 
 export type CaptainProfilePage = "scheduled" | "library" | "computer" | "edit";
 
