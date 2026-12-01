@@ -28,7 +28,7 @@ const PAGE_RULES =
   "Inline CSS and JS. Embeds images from absolute paths or paths relative to the HTML file. Remote URLs load as-is.";
 
 export const HtmlPreviewTool = Tool.make("html_preview", {
-  description: `Check an HTML page before html_render. Returns PNG, contentHeight, and console output. ${PAGE_RULES} Theme and layout rules are in html_render.`,
+  description: `Check HTML before html_render. Returns PNG, contentHeight, and console output. ${PAGE_RULES} Theme and layout rules are in html_render.`,
   parameters: Schema.Struct({
     path: Schema.optional(HtmlPath),
     html: Schema.optional(Html),
@@ -39,7 +39,7 @@ export const HtmlPreviewTool = Tool.make("html_preview", {
     ),
     appearance: Schema.optional(
       Schema.Literals(["dark", "light"]).annotate({
-        description: "Default dark.",
+        description: "Override viewer mode.",
       }),
     ),
   }),
