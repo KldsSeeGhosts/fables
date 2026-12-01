@@ -1,12 +1,14 @@
+import { markdownToPreview } from "@t3tools/client-runtime/markdown-preview";
 import {
   fleetChorusStateLabel,
   type captainThreadActivity,
 } from "@t3tools/client-runtime/state/captains";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import type { Captain, EnvironmentId, FleetChorusState } from "@t3tools/contracts";
+import { truncate } from "@t3tools/shared/String";
 import type { MenuAction } from "@react-native-menu/menu";
 import { useGT, useMessages } from "gt-react-native";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 
 import { useAtomValue } from "@effect/atom-react";
@@ -441,18 +443,20 @@ function DuetChannelRow(props: {
     latestRun: props.latestRun,
   });
   const { glance, glanceOnce } = useRosterGlance(visible && creatureState === "idle");
-  const preview = useAtomValue(
+  const lastReply = useAtomValue(
     visible && props.hasHistory
       ? environmentThreadDetails.quietThreadAtom(
           scopeThreadRef(props.environmentId, captain.primaryThreadId),
         )
       : NO_PREVIEW_THREAD,
     (thread) =>
-      thread?.projection.messages
-        .findLast((message) => message.role === "assistant" && message.text.trim() !== "")
-        ?.text.trim()
-        .slice(0, 180)
-        .replace(/\s+/g, " "),
+      thread?.projection.messages.findLast(
+        (message) => message.role === "assistant" && message.text.trim() !== "",
+      )?.text,
+  );
+  const preview = useMemo(
+    () => (lastReply === undefined ? "" : truncate(markdownToPreview(lastReply), 180)),
+    [lastReply],
   );
   const statusLabel = {
     attention: gt("Needs you", { $context: "Duet state" }),
@@ -599,8 +603,9 @@ function DuetChannelRow(props: {
               {preview ? (
                 <Text
                   className="min-w-0 flex-1 text-[13px]"
-                  style={{ color: tokens.cardMuted }}
+                  style={{ color: selected ? tokens.cardMuted : tokens.muted }}
                   numberOfLines={1}
+                  ellipsizeMode="tail"
                 >
                   {preview}
                 </Text>
