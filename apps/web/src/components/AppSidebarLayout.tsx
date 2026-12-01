@@ -90,7 +90,7 @@ import { resolveThreadRouteRef } from "../threadRoutes";
 import { CLOSED_SIDEBAR_CONTROLS_SURFACE_CLASS } from "../workspaceTitlebar";
 import { SidebarBrandWidthProbe } from "./sidebar/SidebarChrome";
 import { NavigationHistoryButton } from "./NavigationHistoryButton";
-import { useDuetShell } from "../hooks/useDuetShell";
+import { isDuetShellEnabled } from "../hooks/duetShell";
 
 const MACOS_TRAFFIC_LIGHTS_LEFT_INSET = "var(--desktop-window-controls-inset, 90px)";
 
@@ -350,7 +350,7 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
   const { toggleSidebar } = useSidebar();
   const mobileSidebarSheetMounted = useMobileSidebarSheetMounted();
   const isSidebarVisible = useSidebarVisibility();
-  const isDuet = useDuetShell();
+  const isDuet = isDuetShellEnabled();
   const environmentIdentificationMode = useEnvironmentIdentificationMode();
   const stageBackdropVariant = useSidebarStageBackdropVariant(environmentIdentificationMode);
   const shortcutLabel = shortcutLabelForCommand(keybindings, "sidebar.toggle", {

@@ -52,7 +52,11 @@ vi.mock("./NativeColumnContent.ios", () => ({
 vi.mock("./NativeScrollViewMarker", () => ({
   NativeScrollEdgeEffectsContext: createContext(undefined),
 }));
-vi.mock("../features/captains/useDuetShell", () => ({ useDuetShell: () => false }));
+vi.mock("../features/captains/duetShell", () => ({
+  get duetShellEnabled() {
+    return false;
+  },
+}));
 vi.mock("../features/captains/useDuetTokens", () => ({
   useDuetTokens: () => ({ foreground: "#fff" }),
 }));

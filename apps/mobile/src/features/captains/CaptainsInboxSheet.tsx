@@ -23,7 +23,7 @@ import { CAPTAIN_INBOX_KIND_LABELS } from "./captainLabels";
 import { duetInboxGroups } from "./captainInbox";
 import { CaptainOrb } from "./CaptainOrb";
 import { DuetCreature } from "./DuetCreature";
-import { useDuetShell } from "./useDuetShell";
+import { duetShellEnabled } from "./duetShell";
 import { useDuetTokens } from "./useDuetTokens";
 import { CaptainEnvironmentNotices, useOpenThreadFromSheet } from "./captainSheetSupport";
 import { Button } from "../../components/ui/Button";
@@ -164,7 +164,7 @@ function LegacyCaptainsInboxSheet() {
   const insets = useSafeAreaInsets();
   const gt = useGT();
   const m = useMessages();
-  const isDuet = useDuetShell();
+  const isDuet = duetShellEnabled;
   const tokens = useDuetTokens();
   const { environments, shells } = useCaptainsDirectory();
   const allItems = captainInboxItems(environments, shells);

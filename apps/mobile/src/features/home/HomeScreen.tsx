@@ -113,7 +113,7 @@ import { createScrollVisibility } from "../../lib/scroll-visibility";
 import { STATUS_ROW_VIEWABILITY } from "../threads/thread-list-v2-items";
 import { CaptainsHomeSection } from "../captains/CaptainsHomeSection";
 import { useHomeFleetChorus } from "../captains/useCaptainsDirectory";
-import { useDuetShell } from "../captains/useDuetShell";
+import { duetShellEnabled } from "../captains/duetShell";
 import { DuetThreadsHeader } from "./DuetThreadsHeader";
 import { deriveHomeEmptyState } from "./home-empty-state";
 
@@ -208,7 +208,7 @@ function renderHomeScrollView(props: ScrollViewProps) {
 
 export function HomeScreen(props: HomeScreenProps) {
   const gt = useGT();
-  const isDuet = useDuetShell();
+  const isDuet = duetShellEnabled;
   const fleetChorus = useHomeFleetChorus();
   const rowLayout = useThreadRowLayout();
   const m = useMessages();

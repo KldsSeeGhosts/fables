@@ -2,11 +2,19 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 
-import { DUET_TOKENS, duetTokensForAppearance } from "./duetTokens";
+import { MOBILE_THEME_IDS } from "../../lib/mobileTheme";
+import { getMobileThemeRuntimeVariables } from "../../lib/mobileThemeVariables";
+import { resolveDuetTokens, SALON_DUET_TOKENS } from "./duetTokens";
 
 describe("duetTokens", () => {
   it("mirrors the ksg-salon light and dark design values", () => {
-    expect(duetTokensForAppearance("light")).toMatchObject({
+    expect(
+      resolveDuetTokens(
+        "ksg-salon",
+        "light",
+        getMobileThemeRuntimeVariables("ksg-salon", "light", "ios"),
+      ),
+    ).toMatchObject({
       background: "#ffffff",
       card: "#f6f6f6",
       cardHover: "#efefef",
@@ -16,7 +24,13 @@ describe("duetTokens", () => {
       working: "#d97757",
       workingText: "#a9502f",
     });
-    expect(duetTokensForAppearance("dark")).toMatchObject({
+    expect(
+      resolveDuetTokens(
+        "ksg-salon",
+        "dark",
+        getMobileThemeRuntimeVariables("ksg-salon", "dark", "ios"),
+      ),
+    ).toMatchObject({
       background: "#191919",
       card: "#222222",
       cardHover: "#282828",
@@ -25,8 +39,29 @@ describe("duetTokens", () => {
       working: "#d97757",
       workingText: "#e8957a",
     });
-    expect(Object.keys(DUET_TOKENS.light).sort()).toEqual(Object.keys(DUET_TOKENS.dark).sort());
+    expect(Object.keys(SALON_DUET_TOKENS.light).sort()).toEqual(
+      Object.keys(SALON_DUET_TOKENS.dark).sort(),
+    );
   });
+
+  it.each(MOBILE_THEME_IDS.filter((id) => id !== "ksg-salon"))(
+    "derives Duet colors from the active variables in %s",
+    (themeId) => {
+      for (const appearance of ["light", "dark"] as const) {
+        const theme = getMobileThemeRuntimeVariables(themeId, appearance, "ios");
+        const tokens = resolveDuetTokens(themeId, appearance, theme);
+        expect(tokens).toMatchObject({
+          background: theme["--color-screen"],
+          foreground: theme["--color-foreground"],
+          card: theme["--color-grouped-card"],
+          bubble: theme["--color-user-bubble"],
+          link: theme["--color-md-link"],
+          working: theme["--color-primary"],
+        });
+        expect(Object.values(tokens).every(Boolean)).toBe(true);
+      }
+    },
+  );
 
   it("keeps hardcoded hex colors out of every Duet component", () => {
     const directory = NodePath.resolve(import.meta.dirname);

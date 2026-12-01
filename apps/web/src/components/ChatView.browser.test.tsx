@@ -1,3 +1,4 @@
+import { setDuetShellForTest } from "../../test/duetShell";
 import {
   compileResolvedKeybindingsConfig,
   mergeWithDefaultKeybindings,
@@ -613,6 +614,7 @@ it("floats the docked composer over the conversation in the Duet shell", async (
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
+  setDuetShellForTest(true);
   setTheme("ksg-salon");
   onTestFinished(() => {
     setTheme("system");
@@ -1801,6 +1803,7 @@ it("keeps the Duet composer footer in bounds and usable at narrow widths", async
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
+  setDuetShellForTest(true);
   setTheme("ksg-salon");
   onTestFinished(() => {
     setAppearanceMode("system");
@@ -1910,6 +1913,7 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
+  setDuetShellForTest(true);
   setTheme("ksg-salon");
   const root = document.documentElement;
   const previousChatWidth = root.getAttribute("data-chat-width");
@@ -2118,6 +2122,7 @@ it("opens, swaps and closes Duet Solos beside the chat, or opens one in a full t
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
+  setDuetShellForTest(true);
   setTheme("ksg-salon");
   onTestFinished(() => {
     setTheme("system");
@@ -2381,6 +2386,7 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
+  setDuetShellForTest(true);
   setTheme("ksg-salon");
   onTestFinished(() => {
     setTheme("system");
@@ -2754,22 +2760,10 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   expect(body()!.querySelector('[data-chat-composer-actions="left"]')).toBeNull();
   expect(body()!.closest("[data-duet-conversation]")).toBeNull();
   expect(body()!.closest("[data-chat-column]")?.querySelector("[data-layout-new-tab]")).toBeNull();
-  setTheme("system");
-  await vi.waitFor(() => expect(useLayoutStore.getState().singleViewPanes).toBe(false));
-  const regularChat = findLayoutChatForThread(
-    layout(),
-    scopeThreadRef(ENVIRONMENT_ID, regular.id),
-  )!;
-  await screen.getByRole("button", { name: "New tab", exact: true }).click();
-  await expect.element(launcher).toBeVisible();
-  expect(
-    findLayoutChatForThread(layout(), scopeThreadRef(ENVIRONMENT_ID, regular.id))?.pane.id,
-  ).toBe(regularChat.pane.id);
-  expect(
-    findLayoutChatForThread(layout(), scopeThreadRef(ENVIRONMENT_ID, regular.id))?.pane.tabs.some(
-      ({ content }) => content.kind === "launcher",
-    ),
-  ).toBe(true);
+  setTheme("t3-chat");
+  await vi.waitFor(() => expect(document.documentElement.dataset.themeId).toBe("t3-chat"));
+  expect(useLayoutStore.getState().singleViewPanes).toBe(true);
+  expect(body()?.hasAttribute("data-composer-duet")).toBe(false);
 });
 
 it("keeps earlier Duet history accessible in a fresh conversation", async () => {

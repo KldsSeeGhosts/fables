@@ -16,7 +16,7 @@ import { threadArrangementOpenAtom } from "../../state/thread-order";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { WorkingStatusShine } from "../../components/WorkingStatusShine";
-import { useDuetShell } from "../captains/useDuetShell";
+import { duetShellEnabled } from "../captains/duetShell";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
 import type { ThreadMoveDestination } from "./threadOrder";
 import type {
@@ -474,7 +474,7 @@ function ThreadListV2StatusPill(props: {
   readonly listVisible: boolean;
 }) {
   const m = useMessages();
-  const isDuet = useDuetShell();
+  const isDuet = duetShellEnabled;
   const [rowVisible, setRowVisible] = useState(false);
   useViewabilityAmount((token) => setRowVisible(token.sizeVisible > 0));
   const visible = rowVisible && props.listVisible;
@@ -1125,7 +1125,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
 }) {
   const { width: windowWidth } = useWindowDimensions();
   const metrics = useThreadRowMetrics();
-  const isDuet = useDuetShell();
+  const isDuet = duetShellEnabled;
   const gt = useGT();
   const m = useMessages();
   const {

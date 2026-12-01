@@ -15,7 +15,7 @@ import {
 import { memo, useRef } from "react";
 import { requestWorkspaceContentFocus } from "~/lib/workspaceFocus";
 
-import { useDuetShell } from "../../hooks/useDuetShell";
+import { isDuetShellEnabled } from "../../hooks/duetShell";
 import { shortcutLabelForCommand } from "../../keybindings";
 import { closeLayoutTabByUser, openLayoutNewTab } from "../../layout/layoutActions";
 import { findLayoutTab, type LayoutState, type LayoutTab } from "../../layout/layoutModel";
@@ -177,7 +177,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
   rightPanel = null,
 }: PanelLayoutControlsProps) {
   const gt = useGT();
-  const duet = useDuetShell();
+  const duet = isDuetShellEnabled();
   const mobileSidebarSheetMounted = useMobileSidebarSheetMounted();
   const { split, tabId: layoutTabId } = useLayoutPane();
   const duetConversationTabId = useLayoutStore((state) => {

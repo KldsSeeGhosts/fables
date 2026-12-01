@@ -1,3 +1,4 @@
+import { setDuetShellForTest } from "../../../test/duetShell";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import "~/index.css";
 
@@ -425,6 +426,7 @@ it.each([
 ] as const)(
   "matches the Duet menu and paints a workspace tray in %s %s",
   async (mode, placement) => {
+    setDuetShellForTest(true);
     setTheme("ksg-salon");
     setAppearanceMode(mode);
     try {

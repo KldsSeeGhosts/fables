@@ -70,7 +70,9 @@ vi.mock(import("./captainsDirectory"), async (importOriginal) => ({
   useCaptainAssignments: (() => state.assignments) as never,
 }));
 
-vi.mock(import("../../hooks/useDuetShell"), () => ({ useDuetShell: () => state.duetShell }));
+vi.mock(import("../../hooks/duetShell"), () => ({
+  isDuetShellEnabled: () => state.duetShell,
+}));
 
 vi.mock(import("./useCaptain"), async (importOriginal) => ({
   ...(await importOriginal()),

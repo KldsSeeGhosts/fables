@@ -1,4 +1,4 @@
-/* oxlint-disable shadcn/no-arbitrary-values -- the hairline falls back to --border outside the ksg-salon theme, as quiet-pill does. */
+/* oxlint-disable shadcn/no-arbitrary-values -- the hairline is a Duet theme token. */
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   captainBriefItems,

@@ -7,7 +7,7 @@ import {
   useSafeAreaFrame,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
-import { useDuetShell } from "../features/captains/useDuetShell";
+import { duetShellEnabled } from "../features/captains/duetShell";
 import { NativeColumnLayoutMetricsContext } from "./native-layout-metrics";
 import type { NativeLayoutMetrics } from "../lib/reserved-regions";
 import { NativeLayoutObserver } from "./NativeLayoutObserver";
@@ -27,7 +27,7 @@ export function NativeColumnContent(props: {
 }) {
   const tabActivity = use(NativeWorkspaceTabActivityContext);
   // The Duet shell draws columns flush on one surface, split from the sidebar by a hairline.
-  const duetShell = useDuetShell();
+  const duetShell = duetShellEnabled;
   const shared = use(WorkspaceColumnMetricsContext);
   const [measured, setMeasured] = useState<NativeLayoutMetrics | null>(null);
   const onMetrics = (next: NativeLayoutMetrics) => {

@@ -1,3 +1,4 @@
+import { setDuetShellForTest } from "../../../test/duetShell";
 import { StrictMode, createRef } from "react";
 import { EnvironmentId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
@@ -47,6 +48,7 @@ function setup() {
 }
 
 function salonTheme(appearance: "light" | "dark"): Disposable {
+  setDuetShellForTest(true);
   setTheme("ksg-salon");
   setAppearanceMode(appearance);
   return {

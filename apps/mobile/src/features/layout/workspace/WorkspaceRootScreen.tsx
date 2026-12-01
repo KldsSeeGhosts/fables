@@ -26,7 +26,7 @@ import {
   useNativeColumnLayoutMetrics,
   useNativeLayoutMetrics,
 } from "../../../native/native-layout-metrics";
-import { useDuetShell } from "../../captains/useDuetShell";
+import { duetShellEnabled } from "../../captains/duetShell";
 import { HomeRouteScreen } from "../../home/HomeRouteScreen";
 import { WorkspaceConnectionTitle } from "../../home/WorkspaceConnectionTitle";
 import { useAdaptiveWorkspaceLayout } from "../AdaptiveWorkspaceLayout";
@@ -119,7 +119,7 @@ function WorkspaceRootContent() {
   const { state } = workspace;
   // Settings is a workspace tab too; its list takes the place of the selected tab's.
   const settingsOpen = workspace.settingsOpen;
-  const isDuet = useDuetShell();
+  const isDuet = duetShellEnabled;
   const duetThreads =
     isDuet && !settingsOpen && enabled.includes("threads") && state.selectedTab === "threads";
   // The folded Duo's vertical bar hosts compose, search and the tabs, so Duet Home keeps them there.

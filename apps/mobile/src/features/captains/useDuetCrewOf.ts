@@ -5,7 +5,7 @@ import { Atom } from "effect/reactivity";
 
 import { environmentThreadShells } from "../../state/threads";
 import { useCaptainOfThread } from "./useCaptainsDirectory";
-import { useDuetShell } from "./useDuetShell";
+import { duetShellEnabled } from "./duetShell";
 
 const NO_SHELLS_ATOM = Atom.make<ReadonlyArray<EnvironmentThreadShell>>([]).pipe(
   Atom.withLabel("mobile-duet-crew-of:no-shells"),
@@ -13,12 +13,12 @@ const NO_SHELLS_ATOM = Atom.make<ReadonlyArray<EnvironmentThreadShell>>([]).pipe
 
 /**
  * In the Duet shell, the Duet whose current conversation delegated this thread, so its header
- * can say whose crew it is. Null for every other thread and in other themes.
+ * can say whose crew it is. Null for every other thread.
  */
 export function useDuetCrewOf(
   thread: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId } | null,
 ) {
-  const isDuet = useDuetShell();
+  const isDuet = duetShellEnabled;
   const parent = useAtomValue(
     isDuet && thread !== null ? environmentThreadShells.threadShellsAtom : NO_SHELLS_ATOM,
     (shells) => {

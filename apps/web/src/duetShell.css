@@ -1,0 +1,389 @@
+html:root[data-app-shell="duet"] {
+  --radius-pane: 0px;
+  --font-display: "Source Serif 4 Variable", "New York", "Iowan Old Style", Charter, Georgia, serif;
+  /* The pane is full-bleed in Duet. These are set on :root because the base
+     values derive from each other here, and a descendant override of the
+     header height alone would not recompute the inherited insets. */
+  --workspace-pane-header-height: var(--workspace-chrome-row-height);
+  --workspace-pane-inset-top: 0px;
+  --workspace-pane-inset: 0px;
+  --workspace-sidebar-edge-inset: 0px;
+  --workspace-controls-left: 0.5rem;
+  /* Header controls mirror the sidebar toggle's 8px edge inset. The local value
+     keeps that inset below md, where the shared root still uses window chrome geometry. */
+  --workspace-pane-controls-right: calc(var(--workspace-controls-edge-right) + 0.5rem);
+  --workspace-pane-local-controls-right: var(--workspace-pane-controls-right);
+}
+
+:root {
+  --duet-hairline: var(--border);
+  --duet-row-active: var(--sidebar-row-active);
+  --duet-sidebar-border: var(--sidebar-border);
+  --duet-chrome-icon: var(--sidebar-muted-foreground);
+  --duet-assistant-bubble: var(--message-surface);
+  --duet-ready: var(--success-foreground);
+  --duet-needs-input: var(--warning-foreground);
+  --duet-needs-input-ring: var(--warning);
+  --duet-working: var(--ring);
+  --duet-link: var(--chat-link-foreground);
+  --duet-meta: var(--chat-muted-foreground);
+  --duet-quiet-pill-foreground: var(--muted-foreground);
+  --duet-quiet-pill-hover-fill: var(--accent);
+  --duet-quiet-pill-hover-foreground: var(--accent-foreground);
+  --duet-working-text: var(--info-foreground);
+  --duet-needs-input-text: var(--warning-foreground);
+  --duet-panel-fill: var(--duet-card-hover);
+  --duet-panel-border: var(--border);
+  --duet-panel-shadow:
+    0 1px 2px light-dark(rgb(0 0 0 / 4%), rgb(0 0 0 / 30%)),
+    0 10px 28px -14px light-dark(rgb(0 0 0 / 14%), rgb(0 0 0 / 55%));
+  --duet-details-popover-muted: var(--muted-foreground);
+  --duet-composer-fill: var(--card);
+  --duet-overview-fill: var(--duet-card);
+  --duet-profile-muted: var(--contrast-muted-foreground);
+  --duet-details-tray-fill: var(--muted);
+  --duet-details-tray-stroke: var(--duet-hairline);
+  --duet-details-tray-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+  --duet-details-card-fill: var(--card);
+  --duet-details-card-shadow: var(--duet-details-tray-shadow);
+}
+
+html:root[data-app-shell="duet"] {
+  [data-duet-profile] {
+    --muted-foreground: var(--duet-profile-muted);
+    --contrast-muted-foreground: color-mix(
+      in oklab,
+      color-mix(
+        in oklab,
+        var(--muted-foreground) var(--appearance-contrast-base),
+        var(--background)
+      ),
+      var(--appearance-contrast-target) var(--appearance-contrast-boost)
+    );
+  }
+
+  [data-pane-cut],
+  [data-pane-notch-corner],
+  [data-pane-bar-corner] {
+    display: none;
+  }
+
+  [data-pane-notch]::before,
+  [data-pane-notch]::after,
+  [data-pane-notches-merged]::before {
+    content: none;
+  }
+
+  .pane-surface,
+  [data-slot="sidebar-inset"] {
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .pane-surface::before,
+  .pane-surface::after {
+    inset: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  [data-slot="sidebar-inner"] {
+    border-inline-end: 1px solid var(--duet-sidebar-border);
+  }
+
+  [data-duet-wordmark] {
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  [data-duet-sidebar-nav] svg,
+  [data-duet-sidebar-footer] svg {
+    color: var(--duet-chrome-icon);
+  }
+
+  [data-duet-sidebar-nav] svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  [data-duet-card-title] {
+    font-size: 0.84375rem;
+    line-height: 1.125rem;
+    font-weight: 500;
+  }
+
+  [data-duet-card-title="receded"] {
+    font-weight: 400;
+  }
+
+  [data-duet-live] {
+    font-weight: 400;
+  }
+
+  [data-duet-card-meta] > [role="img"]:first-child svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  /* Docked or floating, the details panel is one card so it stands apart from the conversation. */
+  [data-thread-details-panel="inline"],
+  [data-thread-details-panel="popover"] {
+    @apply surface-popover;
+    --muted-foreground: var(--duet-details-popover-muted);
+    --dim-foreground: var(--duet-details-popover-muted);
+    --contrast-muted-foreground: color-mix(
+      in oklab,
+      color-mix(in oklab, var(--muted-foreground) var(--appearance-contrast-base), var(--popover)),
+      var(--appearance-contrast-target) var(--appearance-contrast-boost)
+    );
+    --contrast-dim-foreground: var(--contrast-muted-foreground);
+    overflow: clip;
+    border-radius: 1rem;
+  }
+
+  .thread-details-stack {
+    --tray-fill: var(--duet-details-tray-fill);
+    --tray-stroke: var(--duet-details-tray-stroke);
+    --tray-shadow: var(--duet-details-tray-shadow);
+    --composer-fill: linear-gradient(var(--duet-details-card-fill), var(--duet-details-card-fill));
+    --composer-shadow: var(--duet-details-card-shadow);
+    gap: 0;
+  }
+
+  .thread-details-stack > [data-thread-details-card] ~ [data-thread-details-card] {
+    padding-block-start: 0.375rem;
+    margin-block-start: 0.375rem;
+  }
+
+  [data-preview-panel-mode] {
+    border-color: var(--duet-hairline);
+    background-color: var(--background);
+  }
+
+  [data-right-panel-tabbar] [data-active-tab] {
+    font-size: 12.5px;
+  }
+
+  /* Connected pane tabs become a flat strip: no notch shape, ears, rim or vertical shift. */
+  @media (width >= 48rem) {
+    [data-slot="sidebar"][data-variant="inset"] ~ [data-slot="sidebar-inset"] {
+      --pane-header-overlap: 0px;
+      --pane-join-shift: 0px;
+
+      [data-chat-header] {
+        background-color: var(--background);
+      }
+
+      [data-pane-notch=""] {
+        padding-inline-start: 0;
+
+        &::before {
+          display: none;
+        }
+      }
+
+      [data-pane-join-layer],
+      [data-pane-join],
+      [data-pane-join-foot],
+      [data-pane-bar-corner] {
+        display: none;
+      }
+
+      [data-pane-notch=""] [data-layout-tab-strip] {
+        padding: 0;
+        margin: 0;
+        pointer-events: auto;
+        mask-image: none;
+      }
+
+      [data-pane-notch=""] [data-layout-tab-strip] .surface-pane-tab,
+      [data-pane-notch=""] [data-layout-tab-strip] [data-active-tab="true"] {
+        border-radius: 0;
+        box-shadow: none;
+      }
+
+      [data-pane-notch=""] [data-layout-tab-strip] [data-active-tab="true"] {
+        background: var(--duet-row-active);
+        color: var(--foreground);
+      }
+    }
+  }
+
+  [data-duet-palette="terracotta"] {
+    --duet-ink-base: #c15f3c;
+    --duet-ink: var(--duet-ink-base);
+  }
+
+  [data-duet-palette="rose"] {
+    --duet-ink-base: #c84a78;
+    --duet-ink: var(--duet-ink-base);
+  }
+
+  [data-duet-palette="cobalt"] {
+    --duet-ink-base: #2f67b3;
+    --duet-ink: var(--duet-ink-base);
+  }
+
+  [data-duet-palette="sage"] {
+    --duet-ink-base: #3f7d4e;
+    --duet-ink: var(--duet-ink-base);
+  }
+
+  [data-duet-palette="ochre"] {
+    --duet-ink-base: #a8761d;
+    --duet-ink: var(--duet-ink-base);
+  }
+
+  [data-duet-palette="plum"] {
+    --duet-ink-base: #7e4fae;
+    --duet-ink: var(--duet-ink-base);
+  }
+
+  [data-duet-palette="coral"] {
+    --duet-ink-base: #d2503f;
+    --duet-ink: var(--duet-ink-base);
+  }
+
+  [data-duet-palette="slate"] {
+    --duet-ink-base: #5b6472;
+    --duet-ink: var(--duet-ink-base);
+  }
+
+  [data-duet-palette="teal"] {
+    --duet-ink-base: #1a7f86;
+    --duet-ink: var(--duet-ink-base);
+  }
+
+  [data-duet-palette="moss"] {
+    --duet-ink-base: #6e7d22;
+    --duet-ink: var(--duet-ink-base);
+  }
+
+  [data-duet-palette="indigo"] {
+    --duet-ink-base: #5b5bd6;
+    --duet-ink: var(--duet-ink-base);
+  }
+
+  [data-duet-palette="berry"] {
+    --duet-ink-base: #a8479e;
+    --duet-ink: var(--duet-ink-base);
+  }
+
+  @variant dark {
+    [data-duet-palette] {
+      --duet-ink: color-mix(in srgb, var(--duet-ink-base) 70%, white);
+    }
+  }
+
+  [data-duet-overview-card] {
+    border: 1px solid var(--duet-hairline);
+    background: var(--duet-overview-fill);
+    box-shadow: none;
+  }
+
+  [data-duet-overview-card]:hover {
+    background: var(--duet-panel-fill);
+  }
+
+  [data-duet-brief-body] {
+    border-inline-start-color: color-mix(in srgb, var(--duet-ink) 45%, transparent);
+  }
+
+  [data-duet-task-status="needs-input"] {
+    color: var(--duet-needs-input-text);
+  }
+
+  [data-duet-task-status="working"] {
+    color: var(--duet-working-text);
+  }
+
+  [data-duet-task-status="ready"] {
+    color: var(--duet-ready);
+  }
+
+  /* In the conversation the composer floats over a static canvas fade. The
+     fade stays outside the measured composer card, so growth still moves the
+     timeline inset rather than covering the last message. */
+  [data-chat-composer-overlay][data-chat-composer-layout="docked"]::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 0;
+    height: calc(100% + 4.5rem);
+    pointer-events: none;
+    background: linear-gradient(
+      to bottom,
+      transparent,
+      color-mix(in srgb, var(--background) 78%, transparent) 58%,
+      var(--background) 86%
+    );
+  }
+
+  [data-chat-composer-overlay][data-chat-composer-layout="docked"] > .chat-composer-lane {
+    position: relative;
+    z-index: 1;
+  }
+
+  [data-chat-composer-overlay][data-chat-composer-layout="docked"] [data-slot="composer-host"] {
+    --tray-fill: transparent;
+    --tray-stroke: transparent;
+    --tray-shadow: none;
+    --composer-fill: var(--duet-composer-fill);
+  }
+
+  [data-chat-composer-overlay][data-chat-composer-layout="docked"] .surface-composer-banner {
+    margin-bottom: 0.5rem;
+    border: 1px solid var(--duet-panel-border);
+    border-radius: 1rem;
+    background: var(--duet-composer-fill);
+    box-shadow: var(--duet-panel-shadow);
+  }
+
+  [data-chat-composer-overlay][data-chat-composer-layout="docked"]
+    [data-chat-composer-main-surface] {
+    border: 1px solid var(--duet-panel-border);
+    background: var(--duet-composer-fill);
+    box-shadow: var(--duet-panel-shadow);
+  }
+
+  [data-chat-composer-overlay][data-chat-composer-layout="docked"]
+    [data-duet-composer]
+    [data-chat-composer-main-surface] {
+    &:focus-within {
+      border-color: var(--duet-composer-focus);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-duet-overview-card] {
+      transition: none;
+    }
+  }
+
+  [data-duet-stream="channel"] .chat-markdown a:not(:where(.duet-user-bubble *)),
+  [data-duet-brief] .chat-markdown a {
+    color: var(--duet-link);
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-decoration-color: color-mix(in srgb, var(--duet-link) 40%, transparent);
+    text-underline-offset: 2px;
+  }
+
+  [data-chat-hero] h1 {
+    line-height: 2rem;
+    font-weight: 500;
+  }
+
+  /* A trailing spacer lifts the centred hero group to about 45% of the canvas. */
+  [data-chat-composer-overlay]:has([data-chat-hero])::after {
+    content: "";
+    flex: 0 1 10%;
+  }
+
+  /* Pills sit 12px under the composer row rather than after its 18px bottom spacer. */
+  [data-chat-composer-overlay] > :has(> * > [data-chat-hero-starters]) {
+    margin-block-start: -6px;
+  }
+}

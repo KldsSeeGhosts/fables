@@ -10,9 +10,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vite-plus/test";
 
 import { DuetCreature, type DuetCreatureState } from "./DuetCreature";
-import { DUET_TOKENS } from "./duetTokens";
+import { SALON_DUET_TOKENS } from "./duetTokens";
 
-const dark = DUET_TOKENS.dark;
+const dark = SALON_DUET_TOKENS.dark;
 const slate = DUET_PALETTE_SWATCH.slate.ink;
 
 const { dom } = vi.hoisted(() => ({
@@ -63,7 +63,7 @@ vi.mock("../../lib/status-motion", () => ({
   useStatusMotionAllowed: () => false,
 }));
 vi.mock("../settings/appearance/AppearancePreferencesProvider", () => ({
-  useAppearancePreferences: () => ({ themeAppearance: "dark" }),
+  useAppearancePreferences: () => ({ themeId: "ksg-salon", themeAppearance: "dark" }),
 }));
 
 const STATES: ReadonlyArray<DuetCreatureState> = [

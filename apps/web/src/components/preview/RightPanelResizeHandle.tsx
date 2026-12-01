@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import type { ResizableWidthHandlers } from "~/hooks/useResizableWidth";
 import { cn } from "~/lib/utils";
-import { useDuetShell } from "~/hooks/useDuetShell";
+import { isDuetShellEnabled } from "~/hooks/duetShell";
 
 interface Props extends Pick<
   ComponentProps<"div">,
@@ -13,7 +13,7 @@ interface Props extends Pick<
 }
 
 export function RightPanelResizeHandle({ handlers, className, label, ...separatorProps }: Props) {
-  const duet = useDuetShell();
+  const duet = isDuetShellEnabled();
   return (
     <div
       role="separator"

@@ -5,8 +5,8 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 
 const duetShell = vi.hoisted(() => ({ enabled: true }));
-vi.mock(import("../../hooks/useDuetShell"), () => ({
-  useDuetShell: () => duetShell.enabled,
+vi.mock(import("../../hooks/duetShell"), () => ({
+  isDuetShellEnabled: () => duetShell.enabled,
 }));
 
 import { render } from "../../../test/render";
