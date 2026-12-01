@@ -2614,7 +2614,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         // Commands settled as cancelled, by turn, while their item/completed may still arrive.
         const unknownOutcomeCommandItemsByTurn = yield* Ref.make(new Map<string, Set<string>>());
         const pendingCommandWakeTurns = new Set<string>();
-        const lateCommandPlacements = yield* Cache.make<string, CodexCommandPlacement>({
+        const lateCommandPlacements = yield* Cache.make<
+          string,
+          CodexCommandPlacement & { readonly wakeOnCompletion: boolean }
+        >({
           capacity: LATE_COMMAND_PLACEMENT_LIMIT,
           lookup: () => Effect.die("Late command placements must already exist."),
         });
@@ -3271,6 +3274,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           }
           for (const tracked of items.values()) {
             if (only !== undefined && !only.has(tracked.id)) continue;
+            if (status !== "cancelled") yield* clearUserStoppedCommand(tracked.id);
             const nodeId = idAllocator.derive.nodeFromProviderItem({
               driver: CODEX_PROVIDER,
               nativeItemId: tracked.id,
@@ -3374,49 +3378,62 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           Effect.timeout("10 seconds"),
         );
 
-        const suppressUnknownCommandWakes = Effect.fn("CodexAdapterV2.suppressUnknownCommandWakes")(
-          function* (nativeTurnId: string) {
-            const unknown = (yield* Ref.get(unknownOutcomeCommandItemsByTurn)).get(nativeTurnId);
-            if (unknown !== undefined) {
-              yield* Ref.update(handledCommandWakesByTurn, (current) =>
-                new Map(current).set(
-                  nativeTurnId,
-                  new Set([...(current.get(nativeTurnId) ?? []), ...unknown]),
-                ),
-              );
-            }
+        const suppressCommandWakes = Effect.fn("CodexAdapterV2.suppressCommandWakes")(function* (
+          nativeTurnId: string,
+        ) {
+          const unknown = (yield* Ref.get(unknownOutcomeCommandItemsByTurn)).get(nativeTurnId);
+          const running = (yield* Ref.get(runningCommandItemsByTurn)).get(nativeTurnId);
+          if (unknown === undefined && running === undefined) return;
+          yield* Ref.update(handledCommandWakesByTurn, (current) =>
+            new Map(current).set(
+              nativeTurnId,
+              new Set([
+                ...(current.get(nativeTurnId) ?? []),
+                ...(running?.keys() ?? []),
+                ...(unknown ?? []),
+              ]),
+            ),
+          );
+          for (const itemId of unknown ?? []) yield* clearUserStoppedCommand(itemId);
+        });
+
+        // All command wake decisions use the terminalization permit.
+        const commandWakeSuppressed = Effect.fnUntraced(function* (
+          nativeTurnId: string,
+          itemId: string,
+        ) {
+          return (
+            (yield* Ref.get(userStoppedCommandItemIds)).has(itemId) ||
+            (yield* Ref.get(interruptingNativeTurns)).has(nativeTurnId)
+          );
+        });
+
+        const claimBackgroundCommandWake = Effect.fn("CodexAdapterV2.claimBackgroundCommandWake")(
+          function* (nativeTurnId: string, itemId: string) {
+            const claimed = yield* Ref.modify(handledCommandWakesByTurn, (current) => {
+              const items = current.get(nativeTurnId);
+              if (items?.has(itemId)) return [false, current] as const;
+              return [
+                true,
+                new Map(current).set(nativeTurnId, new Set(items).add(itemId)),
+              ] as const;
+            });
+            return claimed && !(yield* commandWakeSuppressed(nativeTurnId, itemId));
           },
         );
 
         const offerBackgroundCommandWake = Effect.fn("CodexAdapterV2.offerBackgroundCommandWake")(
           function* (
-            context: ActiveCodexTurnContext,
-            item: Pick<TrackedRunningCommandItem, "id" | "command"> & {
+            placement: Pick<CodexCommandPlacement, "threadId" | "providerThreadId">,
+            item: Pick<TrackedRunningCommandItem, "command"> & {
               readonly exitCode?: number | null | undefined;
               readonly aggregatedOutput?: string | null | undefined;
             },
-            shouldWake = true,
           ) {
-            if (context.subagent !== null || continuationRequests === undefined) return;
-            const { nativeTurnId } = context;
-            const alreadyHandled = yield* Ref.modify(handledCommandWakesByTurn, (current) => {
-              const items = current.get(nativeTurnId);
-              if (items?.has(item.id)) return [true, current] as const;
-              return [
-                false,
-                new Map(current).set(nativeTurnId, new Set(items).add(item.id)),
-              ] as const;
-            });
-            if (
-              alreadyHandled ||
-              !shouldWake ||
-              (yield* Ref.get(userStoppedCommandItemIds)).has(item.id) ||
-              (yield* Ref.get(interruptingNativeTurns)).has(nativeTurnId)
-            )
-              return;
+            if (continuationRequests === undefined) return;
             yield* continuationRequests.offer({
-              threadId: context.projectionThreadId,
-              providerThreadId: context.providerThread.id,
+              threadId: placement.threadId,
+              providerThreadId: placement.providerThreadId,
               driver: CODEX_PROVIDER,
               // Codex starts a new turn from this text, so nothing is buffered.
               delivery: "message_text",
@@ -3522,13 +3539,20 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 const unknown = (yield* Ref.get(unknownOutcomeCommandItemsByTurn)).get(turnId);
                 for (const item of exited) {
                   if (!unknown?.has(item.id)) continue;
+                  const placement = yield* resolveCommandPlacement(context, item.id);
+                  const claimed =
+                    placement.completionWake &&
+                    (yield* claimBackgroundCommandWake(turnId, item.id));
+                  // Instantly rejected commands can disappear without item/completed.
+                  const wakeOnCompletion = claimed && !seenLive.has(item);
                   yield* Cache.set(
                     lateCommandPlacements,
                     lateCommandKey(nativeThreadId, turnId, item.id),
-                    yield* resolveCommandPlacement(context, item.id),
+                    { ...placement, wakeOnCompletion },
                   );
-                  // Instantly rejected commands can also disappear without item/completed.
-                  yield* offerBackgroundCommandWake(context, item, seenLive.has(item));
+                  if (claimed && !wakeOnCompletion) {
+                    yield* offerBackgroundCommandWake(placement, item);
+                  }
                   yield* clearUserStoppedCommand(item.id);
                 }
                 yield* Ref.update(unknownOutcomeCommandItemsByTurn, (current) => {
@@ -6250,7 +6274,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   if (commands !== undefined) {
                     context.closedCommandItemIds = new Set(commands.keys());
                   }
-                  yield* suppressUnknownCommandWakes(context.nativeTurnId);
+                  yield* suppressCommandWakes(context.nativeTurnId);
                   yield* terminalizeRunningCommandItems(
                     context,
                     context.nativeTurnId,
@@ -6459,13 +6483,24 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               const key = lateCommandKey(payload.threadId, payload.turnId, payload.item.id);
               const placement = yield* Cache.getOption(lateCommandPlacements, key);
               if (Option.isSome(placement)) {
+                // The placement owns the wake claim after reconciliation and is consumed once.
                 yield* Cache.invalidate(lateCommandPlacements, key);
                 yield* emitCommandExecutionItem(placement.value, payload.item, true);
+                if (
+                  placement.value.wakeOnCompletion &&
+                  !(yield* commandWakeSuppressed(payload.turnId, payload.item.id))
+                ) {
+                  yield* offerBackgroundCommandWake(placement.value, payload.item);
+                }
+                yield* clearUserStoppedCommand(payload.item.id);
                 return;
               }
             }
             const resolved = yield* resolveItemEventContext(payload.turnId);
             if (resolved === undefined) {
+              if (payload.item.type === "commandExecution") {
+                yield* clearUserStoppedCommand(payload.item.id);
+              }
               return;
             }
             const { context, settled } = resolved;
@@ -6494,7 +6529,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
 
             if (payload.item.type === "commandExecution") {
               // Other tools can retain the context after thread closure.
-              if (context.closedCommandItemIds?.has(payload.item.id)) return;
+              if (context.closedCommandItemIds?.has(payload.item.id)) {
+                yield* clearUserStoppedCommand(payload.item.id);
+                return;
+              }
               const turnDrained = yield* clearRunningCommandItem(payload.turnId, payload.item.id);
               // Its run stopped listening once the command settled, so the result is session-scoped.
               const settledUnknown = yield* Ref.modify(
@@ -6519,7 +6557,12 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               );
               yield* emitCommandExecutionItem(placement, payload.item, settledUnknown);
               if (settled) {
-                yield* offerBackgroundCommandWake(context, payload.item);
+                if (
+                  placement.completionWake &&
+                  (yield* claimBackgroundCommandWake(payload.turnId, payload.item.id))
+                ) {
+                  yield* offerBackgroundCommandWake(placement, payload.item);
+                }
                 if (turnDrained) {
                   yield* releaseSettledTurnIfIdle(payload.turnId);
                 }
@@ -9493,15 +9536,23 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   }
                   return updated;
                 });
-                yield* Ref.update(runningCommandItemsByTurn, (current) => {
-                  const updated = new Map(current);
-                  for (const target of interruptTargets) {
-                    if (settledTurnContexts.includes(target.context)) continue;
-                    updated.delete(target.context.nativeTurnId);
-                  }
-                  return updated;
-                });
-              });
+                const discardedCommandIds = yield* Ref.modify(
+                  runningCommandItemsByTurn,
+                  (current) => {
+                    const updated = new Map(current);
+                    const discarded: string[] = [];
+                    for (const target of interruptTargets) {
+                      if (settledTurnContexts.includes(target.context)) continue;
+                      const turnId = target.context.nativeTurnId;
+                      for (const itemId of updated.get(turnId)?.keys() ?? [])
+                        discarded.push(itemId);
+                      updated.delete(turnId);
+                    }
+                    return [discarded, updated] as const;
+                  },
+                );
+                for (const itemId of discardedCommandIds) yield* clearUserStoppedCommand(itemId);
+              }).pipe(turnTerminalizationPermit.withPermits(1));
 
               const finalizeRemainingInterruptLineage = Effect.gen(function* () {
                 while (true) {
@@ -9670,7 +9721,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                       const context = target.context;
                       if ((yield* Ref.get(settledTurns)).get(context.nativeTurnId) !== context)
                         continue;
-                      yield* suppressUnknownCommandWakes(context.nativeTurnId);
+                      yield* suppressCommandWakes(context.nativeTurnId);
                       yield* terminalizeRunningCommandItems(
                         context,
                         context.nativeTurnId,

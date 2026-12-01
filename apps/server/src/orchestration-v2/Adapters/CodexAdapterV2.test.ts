@@ -8659,7 +8659,9 @@ describe("CodexAdapterV2 post-settle continuation", () => {
               label: "terminal-list-unsupported",
               frame: { id: 4, error: { code: -32601, message: "Method not found" } },
             },
-            { ...backgroundExecTranscript.entries.at(-1)!, afterMs: 0 },
+            ...backgroundExecTranscript.entries
+              .slice(-1)
+              .map((entry) => (entry.type === "emit_inbound" ? { ...entry, afterMs: 0 } : entry)),
           ],
         }),
         undefined,
