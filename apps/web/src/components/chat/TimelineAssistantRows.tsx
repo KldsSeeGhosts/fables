@@ -38,7 +38,7 @@ import { useRightPanelStore } from "../../rightPanelStore";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const DUET_ASSISTANT_BUBBLE =
-  "duet-assistant-bubble in-data-duet-conversation:w-fit in-data-duet-conversation:max-w-[min(86%,38rem)] in-data-duet-conversation:rounded-3xl in-data-duet-conversation:rounded-es-lg in-data-duet-conversation:bg-(--duet-assistant-bubble,var(--muted)) in-data-duet-conversation:px-3.75 in-data-duet-conversation:py-2.5";
+  "duet-assistant-bubble in-data-duet-conversation:w-fit in-data-duet-conversation:max-w-full in-data-duet-conversation:rounded-3xl in-data-duet-conversation:rounded-es-lg in-data-duet-conversation:bg-(--duet-assistant-bubble,var(--muted)) in-data-duet-conversation:px-3.75 in-data-duet-conversation:py-2.5";
 
 export function AssistantTimelineRow({
   row,

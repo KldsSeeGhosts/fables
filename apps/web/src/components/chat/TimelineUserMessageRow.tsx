@@ -1029,7 +1029,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
             : !mediaOnly &&
                 !fileCardsOnly &&
                 !audioOnly &&
-                "surface-bubble duet-user-bubble in-data-duet-conversation:max-w-[min(80%,34rem)] in-data-duet-conversation:rounded-3xl in-data-duet-conversation:rounded-ee-lg in-data-duet-conversation:[--bubble-fill:var(--duet-user-bubble)] in-data-duet-conversation:text-(--on-accent)",
+                "surface-bubble duet-user-bubble in-data-duet-conversation:max-w-[85%] in-data-duet-conversation:rounded-3xl in-data-duet-conversation:rounded-ee-lg in-data-duet-conversation:[--bubble-fill:var(--duet-user-bubble)] in-data-duet-conversation:text-(--on-accent)",
           (mediaAboveText || row.groupedWithPrevious || steerLabelAbove) &&
             "in-data-duet-conversation:rounded-se-lg",
           !folded &&
