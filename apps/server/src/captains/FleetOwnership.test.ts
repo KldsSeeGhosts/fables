@@ -86,6 +86,10 @@ it.effect(
       assert.equal(overlapping?.ownerStatus, "conflict");
       assert.deepEqual(overlapping?.candidateCaptainIds, ["overlap", "overlap-two"]);
       assert.include(
+        (yield* Effect.flip(assertChorusProjectUncovered(store, project, here))).message,
+        `Route this with duet_send to owner on ${here}`,
+      );
+      assert.include(
         (yield* Effect.flip(assertChorusProjectUncovered(store, second, here))).message,
         "Choose an owner before execution",
       );
