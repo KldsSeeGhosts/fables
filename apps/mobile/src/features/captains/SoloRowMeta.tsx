@@ -41,14 +41,22 @@ export function SoloRowTime({ row }: { readonly row: CaptainTaskRow }) {
 }
 
 /** A bolt for a Solo whose model runs in fast mode; nothing otherwise. */
-export function SoloSpeedBolt(props: { readonly row: CaptainTaskRow; readonly tint: string }) {
+export function SoloSpeedBolt(props: {
+  readonly row: CaptainTaskRow;
+  readonly tint: string;
+  readonly className?: string;
+}) {
   const m = useMessages();
   const speed = modelSelectionSpeed(
     props.row.thread?.modelSelection ?? props.row.subagent?.modelSelection,
   );
   if (speed === null) return null;
   return (
-    <View accessible accessibilityLabel={formatModelSpeed(speed, m)} className="shrink-0">
+    <View
+      accessible
+      accessibilityLabel={formatModelSpeed(speed, m)}
+      className={`shrink-0 ${props.className ?? ""}`}
+    >
       <SymbolView name={{ ios: "bolt.fill", android: "bolt" }} size={11} tintColor={props.tint} />
     </View>
   );

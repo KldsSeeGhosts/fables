@@ -196,9 +196,7 @@ function DuetTaskRow(props: TaskRowProps & { readonly first: boolean }) {
             >
               {status}
             </WorkingStatusShine>
-            <View className="ms-1">
-              <SoloSpeedBolt row={props.row} tint={tokens.workingText} />
-            </View>
+            <SoloSpeedBolt row={props.row} tint={tokens.workingText} className="ms-1" />
             {props.row.detail ? (
               <Text
                 className="min-w-0 flex-1"
@@ -216,9 +214,7 @@ function DuetTaskRow(props: TaskRowProps & { readonly first: boolean }) {
             >
               {status}
             </Text>
-            <View className="ms-1">
-              <SoloSpeedBolt row={props.row} tint={tokens.meta} />
-            </View>
+            <SoloSpeedBolt row={props.row} tint={tokens.meta} className="ms-1" />
             {props.row.detail ? (
               <Text
                 className="min-w-0 flex-1"
