@@ -133,7 +133,8 @@ export function SubagentRow(props: {
 export function DuetSoloStatus(props: {
   readonly status: CaptainTaskStatus | "offline";
   readonly variant?: "text";
-  readonly workingLabel?: string | undefined;
+  /** Replaces the status word, such as with the model when a section heading names the status. */
+  readonly label?: string | undefined;
 }) {
   const tokens = useDuetTokens();
   const { label, dot, text } = useDuetSoloStatus(props.status);
@@ -155,7 +156,7 @@ export function DuetSoloStatus(props: {
           numberOfLines={1}
           style={{ fontSize: 12, color: text }}
         >
-          {props.status === "working" ? (props.workingLabel ?? label) : label}
+          {props.label ?? label}
         </Text>
       ) : (
         <Text style={{ fontSize: 12.5, color: text }}>{label}</Text>

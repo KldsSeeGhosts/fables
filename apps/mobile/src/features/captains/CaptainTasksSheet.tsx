@@ -1,3 +1,4 @@
+import { soloStatusNamedBySection, type SoloSection } from "@t3tools/client-runtime/soloRowMeta";
 import { CaptainId, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useIsFocused, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { msg, useGT, useMessages } from "gt-react-native";
@@ -6,7 +7,6 @@ import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { WorkingStatusShine } from "../../components/WorkingStatusShine";
-import { RelativeTime } from "../../components/RelativeTime";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
@@ -51,6 +51,7 @@ import { CaptainScratchLineageSection } from "./CaptainScratchLineageSection";
 import { DuetCreature } from "./DuetCreature";
 import type { DuetTokens } from "./duetTokens";
 import { useDuetTokens } from "./useDuetTokens";
+import { soloRowModelName, SoloRowTime, SoloSpeedBolt } from "./SoloRowMeta";
 import { CaptainTaskRing } from "./CaptainTaskRing";
 import {
   CaptainEnvironmentNotices,
@@ -95,6 +96,7 @@ function useRowStatusLabel(row: CaptainTaskRow) {
 }
 
 function TaskRow(props: TaskRowProps) {
+  const tokens = useDuetTokens();
   const status = useRowStatusLabel(props.row);
   const visibility = useScrollRowVisibility(
     props.viewport,
@@ -117,15 +119,16 @@ function TaskRow(props: TaskRowProps) {
           <Text className="min-w-0 flex-1 font-t3-medium text-sm text-foreground" numberOfLines={1}>
             {props.row.title}
           </Text>
-          {props.row.updatedAtMs > 0 ? (
-            <Text className="text-xs text-foreground-muted">
-              <RelativeTime timestamp={new Date(props.row.updatedAtMs).toISOString()} />
-            </Text>
-          ) : null}
+          <Text className="text-xs text-foreground-muted">
+            <SoloRowTime row={props.row} />
+          </Text>
         </View>
-        <Text className="text-xs text-foreground-muted" numberOfLines={1}>
-          {props.row.detail ? `${status} · ${props.row.detail}` : status}
-        </Text>
+        <View className="flex-row items-center gap-1">
+          <Text className="min-w-0 shrink text-xs text-foreground-muted" numberOfLines={1}>
+            {props.row.detail ? `${status} · ${props.row.detail}` : status}
+          </Text>
+          <SoloSpeedBolt row={props.row} tint={tokens.meta} />
+        </View>
       </View>
     </Pressable>
   );
@@ -146,9 +149,19 @@ function statusColor(status: CaptainTaskStatus, tokens: DuetTokens) {
   }
 }
 
-function DuetTaskRow(props: TaskRowProps & { readonly first: boolean }) {
+function DuetTaskRow(
+  props: TaskRowProps & { readonly first: boolean; readonly section: SoloSection },
+) {
   const tokens = useDuetTokens();
+  const m = useMessages();
   const status = useRowStatusLabel(props.row);
+  // A plain status its section heading already says gives way to the model; a specific
+  // assignment state, such as one in review, stays.
+  const shownStatus =
+    soloStatusNamedBySection(props.row.status, props.section) &&
+    status === m(CAPTAIN_TASK_STATUS_LABELS[props.row.status])
+      ? (soloRowModelName(props.row) ?? status)
+      : status;
   const visibility = useScrollRowVisibility(
     props.viewport,
     props.offset,
@@ -181,11 +194,9 @@ function DuetTaskRow(props: TaskRowProps & { readonly first: boolean }) {
           >
             {props.row.title}
           </Text>
-          {props.row.updatedAtMs > 0 ? (
-            <Text style={{ fontSize: 12, color: tokens.meta }}>
-              <RelativeTime timestamp={new Date(props.row.updatedAtMs).toISOString()} />
-            </Text>
-          ) : null}
+          <Text style={{ fontSize: 12, color: tokens.meta }}>
+            <SoloRowTime row={props.row} />
+          </Text>
         </View>
         {props.row.status === "working" ? (
           <View className="flex-row items-center">
@@ -194,8 +205,9 @@ function DuetTaskRow(props: TaskRowProps & { readonly first: boolean }) {
               style={{ fontSize: 13, lineHeight: 18, color: tokens.workingText }}
               numberOfLines={1}
             >
-              {status}
+              {shownStatus}
             </WorkingStatusShine>
+            <SoloSpeedBolt row={props.row} tint={tokens.workingText} className="ms-1" />
             {props.row.detail ? (
               <Text
                 className="min-w-0 flex-1"
@@ -207,10 +219,23 @@ function DuetTaskRow(props: TaskRowProps & { readonly first: boolean }) {
             ) : null}
           </View>
         ) : (
-          <Text style={{ fontSize: 13, lineHeight: 18, color: tokens.meta }} numberOfLines={1}>
-            <Text style={{ color: statusColor(props.row.status, tokens) }}>{status}</Text>
-            {props.row.detail ? ` · ${props.row.detail}` : null}
-          </Text>
+          <View className="flex-row items-center">
+            <Text
+              style={{ fontSize: 13, lineHeight: 18, color: statusColor(props.row.status, tokens) }}
+            >
+              {shownStatus}
+            </Text>
+            <SoloSpeedBolt row={props.row} tint={tokens.meta} className="ms-1" />
+            {props.row.detail ? (
+              <Text
+                className="min-w-0 flex-1"
+                style={{ fontSize: 13, lineHeight: 18, color: tokens.meta }}
+                numberOfLines={1}
+              >
+                {` · ${props.row.detail}`}
+              </Text>
+            ) : null}
+          </View>
         )}
       </View>
       <View className="self-center">
@@ -616,6 +641,7 @@ function DuetTaskSection(props: {
         <View key={row.key}>
           <DuetTaskRow
             row={row}
+            section={section.kind === "running" ? "working" : "finished"}
             first={index === 0}
             visible={props.visible}
             viewport={props.viewport}
