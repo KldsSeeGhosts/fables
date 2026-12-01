@@ -10,7 +10,7 @@ import * as NodeURL from "node:url";
 import * as NodeUtil from "node:util";
 import * as Schema from "effect/Schema";
 
-import { gradeSample, McpToolUseCase, pastedText, worldFilePaths } from "./run.ts";
+import { gradeOutcome, McpToolUseCase, pastedText, worldFilePaths } from "./run.ts";
 
 const { values, positionals } = NodeUtil.parseArgs({
   allowPositionals: true,
@@ -31,31 +31,54 @@ const cases = new Map(
 );
 
 for (const file of positionals) {
-  const counts = new Map<string, { n: number; was: number; now: number; cut: number }>();
+  const counts = new Map<
+    string,
+    { n: number; was: number; wasGraded: number; now: number; nowGraded: number; cut: number }
+  >();
   for (const line of lines(file)) {
     const row = JSON.parse(line);
     const testCase = cases.get(row.id);
     if (testCase === undefined || row.error !== undefined) continue;
     const expect = row.arm === "raw" ? (testCase.expectRaw ?? testCase.expect) : testCase.expect;
-    const failed = gradeSample(expect, row, pastedText(testCase), worldFilePaths(testCase)).filter(
-      (check) => !check.pass,
+    const { pass, checks } = gradeOutcome(
+      expect,
+      row,
+      pastedText(testCase),
+      worldFilePaths(testCase),
     );
-    const cut = failed.length === 0 && row.stopReason === "failed_early";
-    const pass = failed.length === 0 && !cut;
-    const count = counts.get(row.id) ?? { n: 0, was: 0, now: 0, cut: 0 };
+    const failed = checks.filter((check) => !check.pass);
+    const cut = pass === true && row.stopReason === "failed_early";
+    const count = counts.get(row.id) ?? {
+      n: 0,
+      was: 0,
+      wasGraded: 0,
+      now: 0,
+      nowGraded: 0,
+      cut: 0,
+    };
     count.n++;
     if (row.pass) count.was++;
-    if (pass) count.now++;
+    if (row.pass !== null) count.wasGraded++;
+    if (pass !== null) count.nowGraded++;
+    if (pass && !cut) count.now++;
     if (cut) count.cut++;
     counts.set(row.id, count);
     if (pass !== row.pass || cut)
       console.log(
-        `${row.id}#${count.n} ${row.pass ? "pass" : "FAIL"} → ${cut ? "cut short" : pass ? "pass" : "FAIL"}${failed.length > 0 ? `: ${failed.map((check) => check.check.slice(0, 100)).join(" | ")}` : ""}`,
+        `${row.id}#${count.n} ${label(row.pass)} → ${cut ? "cut short" : label(pass)}${failed.length > 0 ? `: ${failed.map((check) => check.check.slice(0, 100)).join(" | ")}` : ""}`,
       );
   }
   console.log(`\n${file}\n| case | was | now |\n| --- | --- | --- |`);
-  for (const [id, { n, was, now, cut }] of counts)
+  for (const [id, { n, was, wasGraded, now, nowGraded, cut }] of counts)
     console.log(
-      `| ${id} | ${was}/${n} | ${now}/${n}${cut > 0 ? ` (${cut} cut short)` : ""}${was === now ? "" : " *"} |`,
+      `| ${id} | ${countLabel(was, wasGraded, n)} | ${countLabel(now, nowGraded, n)}${cut > 0 ? ` (${cut} cut short)` : ""}${was === now && wasGraded === nowGraded ? "" : " *"} |`,
     );
+}
+
+function label(pass: boolean | null) {
+  return pass === null ? "inconclusive" : pass ? "pass" : "FAIL";
+}
+
+function countLabel(passed: number, graded: number, total: number) {
+  return `${passed}/${graded}${graded < total ? ` (${total - graded} inconclusive)` : ""}`;
 }
