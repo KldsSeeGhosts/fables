@@ -325,19 +325,6 @@ export interface ChorusDeliveryIntent {
   readonly lastConfirmedAt: string | null;
 }
 
-export interface ChorusRoute {
-  readonly messageId: MessageId;
-  readonly runId: RunId;
-  readonly environmentId: EnvironmentId;
-  readonly sourceCaptainId: CaptainId;
-  readonly sourceThreadId: ThreadId;
-  readonly duetId: CaptainId;
-  readonly threadId: ThreadId;
-  readonly sentAt: string;
-  readonly lastSeenStatus: OrchestrationV2RunStatus | "unknown";
-  readonly result: string | null;
-}
-
 type CaptainChange =
   | { readonly captainId: CaptainId; readonly kind: "profile" | "content" }
   | { readonly kind: "fleet" };
@@ -521,20 +508,6 @@ const make = Effect.gen(function* () {
     Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
   );
 
-  const listChorusRoutes = Effect.fn("CaptainStore.listChorusRoutes")(function* (
-    sourceCaptainId: CaptainId,
-  ) {
-    return yield* sql<ChorusRoute>`
-        SELECT message_id AS messageId, run_id AS runId, environment_id AS environmentId,
-          source_captain_id AS sourceCaptainId, source_thread_id AS sourceThreadId,
-          duet_id AS duetId, thread_id AS threadId, sent_at AS sentAt,
-          last_seen_status AS lastSeenStatus, result
-        FROM chorus_routes
-        WHERE source_captain_id = ${sourceCaptainId}
-        ORDER BY sent_at, message_id
-      `;
-  }, Effect.catch(captainUnavailable));
-
   const terminalChorusRouteRun = sql`run.status IN ${sql.in([
     "completed",
     "failed",
@@ -554,7 +527,7 @@ const make = Effect.gen(function* () {
       readonly environmentId: EnvironmentId;
       readonly remote: 0 | 1;
       readonly runId: RunId | null;
-      readonly status: ChorusRoute["lastSeenStatus"];
+      readonly status: RemoteChorusRouteUpdate["status"];
       readonly result: string | null;
       readonly terminal: 0 | 1;
       readonly sentAt: string;
@@ -612,29 +585,6 @@ const make = Effect.gen(function* () {
         ))
       ORDER BY sentAt, messageId, requestId
       LIMIT ${limit}
-    `;
-  }, Effect.catch(captainUnavailable));
-
-  const recordRemoteChorusRoute = Effect.fn("CaptainStore.recordRemoteChorusRoute")(function* (
-    sourceCaptainId: CaptainId,
-    route: {
-      readonly environmentId: EnvironmentId;
-      readonly messageId: MessageId;
-      readonly threadId: ThreadId;
-      readonly runId: RunId;
-      readonly duetName: string;
-      readonly status: OrchestrationV2RunStatus;
-    },
-  ) {
-    const sentAt = DateTime.formatIso(yield* DateTime.now);
-    yield* sql`
-      INSERT INTO chorus_remote_routes (
-        environment_id, message_id, source_captain_id, thread_id, duet_name, run_id,
-        status, last_seen_status, sent_at
-      ) VALUES (
-        ${route.environmentId}, ${route.messageId}, ${sourceCaptainId}, ${route.threadId},
-        ${route.duetName}, ${route.runId}, ${route.status}, ${route.status}, ${sentAt}
-      ) ON CONFLICT DO NOTHING
     `;
   }, Effect.catch(captainUnavailable));
 
@@ -1065,7 +1015,7 @@ const make = Effect.gen(function* () {
         | {
             readonly messageId: MessageId;
             readonly remoteEnvironmentId?: EnvironmentId;
-            readonly status: ChorusRoute["lastSeenStatus"];
+            readonly status: RemoteChorusRouteUpdate["status"];
             readonly terminal: boolean;
           }
       >,
@@ -1923,8 +1873,6 @@ const make = Effect.gen(function* () {
     coveringDuetNames,
     repeatSoloProjects,
     withProfileLock,
-    listChorusRoutes,
-    recordRemoteChorusRoute,
     readChorusDeliveryIntent,
     prepareChorusDelivery,
     maintainChorusDeliveries,
