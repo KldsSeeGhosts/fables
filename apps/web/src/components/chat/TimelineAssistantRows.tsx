@@ -64,10 +64,12 @@ export function AssistantTimelineRow({
     ? extractDuetDocumentCards(linkedText, { includeMedia: duetStream.desktopConversation })
     : { text: linkedText, documents: [] };
   const messageText =
-    extracted.text ||
-    (row.message.streaming || row.suppressEmptyResponse || extracted.documents.length > 0
-      ? ""
-      : gt("(empty response)"));
+    !row.message.streaming &&
+    !row.suppressEmptyResponse &&
+    extracted.documents.length === 0 &&
+    extracted.text.trim().length === 0
+      ? gt("(empty response)")
+      : extracted.text;
   const textRef = useCarriedTextFade(row.message.id, Boolean(row.message.streaming));
   const taskHeaderId = duetChannel ? duetStream.taskHeaders.get(row.id) : undefined;
   const openInlineThread = (event: React.MouseEvent<HTMLDivElement>) => {

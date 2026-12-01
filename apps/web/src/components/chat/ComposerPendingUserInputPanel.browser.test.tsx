@@ -196,3 +196,26 @@ it("submits a typed Duet answer from its inline field", async () => {
   await userEvent.keyboard("{Enter}");
   expect(submit).toHaveBeenCalledExactlyOnceWith("Wait until Monday");
 });
+
+it("holding a digit key toggles its option once", async () => {
+  const onToggleOption = vi.fn();
+  await using screen = await render(
+    <>
+      <button type="button" aria-label="Focused" />
+      {panel(onToggleOption)}
+    </>,
+  );
+  await expect.element(screen.getByText("Incremental")).toBeVisible();
+  const focused = screen.getByLabelText("Focused").element();
+  focused.focus();
+
+  const consumed = [false, true, true].map(
+    (repeat) =>
+      !focused.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "1", repeat, bubbles: true, cancelable: true }),
+      ),
+  );
+
+  expect(onToggleOption.mock.calls).toEqual([["question", "Incremental"]]);
+  expect(consumed).toEqual([true, true, true]);
+});

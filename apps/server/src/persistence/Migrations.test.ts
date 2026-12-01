@@ -155,6 +155,7 @@ describe("runMigrations", () => {
       ]);
       assert.deepEqual(yield* runMigrations(), [
         [140, "CaptainAssignmentReviewers"],
+        [141, "AgentFeedbackErrorCode"],
         [142, "CaptainPeerMessages"],
         [143, "CaptainPeerRecipient"],
       ]);
@@ -244,6 +245,7 @@ describe("runMigrations", () => {
             [136, "CaptainAssignmentResults"],
             [137, "PeerLinkReachabilityErrors"],
             [140, "CaptainAssignmentReviewers"],
+            [141, "AgentFeedbackErrorCode"],
             [142, "CaptainPeerMessages"],
             [143, "CaptainPeerRecipient"],
           ],
@@ -263,6 +265,7 @@ describe("runMigrations", () => {
             [136, "CaptainAssignmentResults"],
             [137, "PeerLinkReachabilityErrors"],
             [140, "CaptainAssignmentReviewers"],
+            [141, "AgentFeedbackErrorCode"],
             [142, "CaptainPeerMessages"],
             [143, "CaptainPeerRecipient"],
           ],

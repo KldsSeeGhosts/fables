@@ -1464,7 +1464,6 @@ it.layer(
     });
 
     it.each([
-      ["grok", "warning"],
       ["cursor", "error"],
       ["muse", "error"],
       ["fx", "warning"],
@@ -4622,7 +4621,8 @@ it.layer(
           decodeServerSettings(
             deepMerge(encodedDefaultServerSettings, {
               providerInstances: {
-                ...disabledDefaultSlots("codex", "claudeAgent", "cursor", "grok", "opencode"),
+                ...disabledDefaultSlots("codex", "claudeAgent", "cursor", "opencode"),
+                grok_work: { driver: "grok", enabled: true, config: { binaryPath: "/opt/grok" } },
                 ghost_main: {
                   driver: "ghostDriver",
                   displayName: "A fork-only driver we don't ship",
@@ -4688,6 +4688,22 @@ it.layer(
           assert.strictEqual(ghost?.availability, "unavailable");
           assert.strictEqual(Object.hasOwn(ghost ?? {}, "setup"), false);
           assert.match(ghost?.unavailableReason ?? "", /ghostDriver/);
+          assert.isFalse(providers.some((provider) => provider.instanceId === "grok"));
+          assert.include(
+            providers.find((provider) => provider.instanceId === "grok_work"),
+            {
+              driver: ProviderDriverKind.make("grok"),
+              enabled: false,
+              availability: "unavailable",
+            },
+          );
+          assert.include(
+            providers.find((provider) => provider.instanceId === "cursor"),
+            {
+              driver: ProviderDriverKind.make("cursor"),
+              displayName: "Grok Build",
+            },
+          );
         }).pipe(Effect.provide(runtimeServices));
       }),
     );
@@ -4844,7 +4860,7 @@ it.layer(
     );
 
     it.effect(
-      "keeps Cursor disabled and skips provider probing when settings use their defaults",
+      "keeps Grok Build disabled and skips provider probing when settings use their defaults",
       () =>
         Effect.gen(function* () {
           const serverSettings = yield* makeMutableServerSettingsService(
@@ -4955,7 +4971,10 @@ it.layer(
             ]);
             assert.strictEqual(cursorProvider?.enabled, false);
             assert.strictEqual(cursorProvider?.status, "disabled");
-            assert.strictEqual(cursorProvider?.message, "Cursor is disabled in T3 Code settings.");
+            assert.strictEqual(
+              cursorProvider?.message,
+              "Grok Build is disabled in T3 Code settings.",
+            );
             const museProvider = providers.find((provider) => provider.driver === "muse");
             assert.strictEqual(museProvider?.enabled, false);
             assert.strictEqual(museProvider?.status, "disabled");

@@ -12,7 +12,8 @@ import {
   PlusIcon,
   XIcon,
 } from "lucide-react";
-import { memo } from "react";
+import { memo, useRef } from "react";
+import { requestWorkspaceContentFocus } from "~/lib/workspaceFocus";
 
 import { useDuetShell } from "../../hooks/useDuetShell";
 import { shortcutLabelForCommand } from "../../keybindings";
@@ -51,6 +52,7 @@ export interface PanelLayoutControlsProps {
 function DuetRightPanelToggle({ control }: { control: RightPanelToggleControl }) {
   const gt = useGT();
   const label = gt("Toggle right panel");
+  const closeFromPanelByPointer = useRef(false);
   return (
     <SharedTooltipTrigger
       render={<span className="flex shrink-0" />}
@@ -65,7 +67,17 @@ function DuetRightPanelToggle({ control }: { control: RightPanelToggleControl })
         type="button"
         aria-label={label}
         aria-pressed={control.open}
-        onClick={control.onToggle}
+        onPointerDown={() => {
+          closeFromPanelByPointer.current =
+            control.open &&
+            document.activeElement?.closest('[data-workspace-area="panel"]') != null;
+        }}
+        onClick={(event) => {
+          const shouldFocusChat = event.detail > 0 && closeFromPanelByPointer.current;
+          closeFromPanelByPointer.current = false;
+          control.onToggle();
+          if (shouldFocusChat) requestWorkspaceContentFocus();
+        }}
         data-duet-header-icon=""
         data-right-panel-toggle=""
         className="shrink-0 [-webkit-app-region:no-drag]"
