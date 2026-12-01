@@ -1694,6 +1694,11 @@ function ThreadDetailBody(
                   onJumpedToMessage={() => finishThreadMessageJump(selectedThreadKey)}
                   contentInsetEndAdjustment={combinedContentInsetEndAdjustment}
                   keyboardOffset={composerKeyboardOffset}
+                  emptyStateKeyboardInset={
+                    duet !== null && keyboardStickyEnabled && composerOwnsKeyboard
+                      ? Math.max(0, liveKeyboardHeight - composerKeyboardOffset)
+                      : 0
+                  }
                   sendingWithKeyboard={sendingWithKeyboard}
                   fitShortFeedToViewport={questionInFlow && !isKeyboardVisible}
                   contentBottomInset={

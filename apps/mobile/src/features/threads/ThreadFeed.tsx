@@ -423,6 +423,7 @@ export interface ThreadFeedProps {
   readonly onJumpedToMessage?: () => void;
   readonly contentInsetEndAdjustment: SharedValue<number>;
   readonly keyboardOffset: number;
+  readonly emptyStateKeyboardInset?: number;
   readonly sendingWithKeyboard?: boolean;
   readonly fitShortFeedToViewport?: boolean;
   readonly contentBottomInset?: number;
@@ -4758,7 +4759,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                 "Ask the agent to inspect the repo, run a command, or continue the active thread.",
               )}
               topInset={topContentInset}
-              bottomInset={bottomContentInset}
+              bottomInset={bottomContentInset + (props.emptyStateKeyboardInset ?? 0)}
               horizontalPadding={horizontalPadding}
               historyControls={emptyHistoryControls}
             />

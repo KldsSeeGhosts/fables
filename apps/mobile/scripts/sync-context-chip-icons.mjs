@@ -5,6 +5,8 @@ import * as NodeURL from "node:url";
 import {
   captainCreatures,
   chorusDesign,
+  CREATURE_METRICS,
+  CREATURE_RAYS,
   rollingWave,
 } from "../../../packages/client-runtime/src/state/captainCreatures.ts";
 
@@ -94,12 +96,23 @@ const petPath = (pet) => {
   return `<path d="${pet.path}" transform="translate(${x - 8} ${y - 8}) scale(.8)"/>`;
 };
 const wavePath = (wave) =>
-  `<path d="${rollingWave(wave)}" fill="none" stroke="black" stroke-width="4" stroke-linecap="round"/>`;
-const captainIcons = Object.entries(captainCreatures).map(([emblem, creature]) => ({
-  token: `captain-${emblem}`,
-  body: `<mask id="ink"><path d="${creature.body}" fill="white"/>${creature.waves.map(wavePath).join("")}</mask>
-    <path d="${creature.body}" mask="url(#ink)"/>${petPath(creature.pet)}`,
-}));
+  `<svg x="${wave.x}" y="${wave.y}" width="${wave.w}" height="${wave.h}">
+    <path d="${rollingWave(wave).d}" fill="none" stroke="black" stroke-width="${CREATURE_METRICS.sm.wave}" stroke-linecap="round"/>
+  </svg>`;
+const captainIcons = Object.entries(captainCreatures).map(([emblem, creature]) => {
+  const rays = creature.rays
+    ? `<path d="${CREATURE_RAYS}" fill="none" stroke="white" stroke-width="${CREATURE_METRICS.sm.ray}" stroke-linecap="round"/>`
+    : "";
+  const { ring } = creature;
+  const orbit = ring
+    ? `<ellipse cx="${ring.cx}" cy="${ring.cy}" rx="${ring.rx}" ry="${ring.ry}" transform="rotate(${ring.tilt} ${ring.cx} ${ring.cy})" fill="none" stroke="white" stroke-width="${CREATURE_METRICS.sm.ring}"/>`
+    : "";
+  return {
+    token: `captain-${emblem}`,
+    body: `<mask id="ink"><path d="${creature.body}" fill="white"/>${creature.waves.map(wavePath).join("")}</mask>
+      ${rays}${orbit}<path d="${creature.body}" mask="url(#ink)"/>${petPath(creature.pet)}`,
+  };
+});
 captainIcons.push({
   token: "captain-chorus",
   body: `<mask id="ink"><circle cx="50" cy="50" r="45" fill="white"/>${wavePath(chorusDesign.wave)}</mask>
