@@ -3215,7 +3215,7 @@ type ResultRow = Pick<McpToolUseCase, "id" | "kind" | "pattern"> & {
   readonly role: string;
   readonly pass: boolean | null;
   /** Set when the sample could not run to the end, even after retries. It is not graded. */
-  readonly error?: string;
+  readonly error?: string | undefined;
   readonly usage: Usage;
   readonly shellUsage: Usage;
 };
