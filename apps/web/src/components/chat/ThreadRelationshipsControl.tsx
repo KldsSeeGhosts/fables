@@ -77,7 +77,11 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { deriveSubagentElapsedMs } from "@t3tools/shared/orchestrationTiming";
-import { modelSelectionSpeed, type SoloTimeInput } from "@t3tools/client-runtime/soloRowMeta";
+import {
+  modelSelectionSpeed,
+  soloSectionFor,
+  type SoloTimeInput,
+} from "@t3tools/client-runtime/soloRowMeta";
 import { groupBy } from "effect/Array";
 import * as DateTime from "effect/DateTime";
 import { useNavigate, useRouter } from "@tanstack/react-router";
@@ -132,7 +136,7 @@ import { orchestrationEnvironment, threadTitlesRead } from "../../state/orchestr
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useEnvironmentQuery } from "../../state/query";
 import { AgentElapsed } from "./AgentElapsed";
-import { SoloMetaParts } from "./SoloRowMeta";
+import { SoloMetaParts, SoloStatusTime, SoloTime } from "./SoloRowMeta";
 import { ThreadRelationshipIcon, threadRelationshipStatusLabel } from "./ThreadRelationshipIcon";
 import { ThreadLineageWorkflowRow } from "./ThreadLineageWorkflowRow";
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
@@ -225,10 +229,24 @@ interface DuetSoloTaskMeta {
   readonly needsApproval: boolean;
 }
 
-/** A working Solo's activity time is its start. */
+/** A finished Solo's outcome word; a failure reads in the destructive color. */
+function SoloStatusWord(props: { status: CaptainTaskStatus; children: ReactNode }) {
+  return (
+    <span
+      className={props.status === "failed" ? "shrink-0 text-destructive-foreground" : "shrink-0"}
+    >
+      {props.children}
+    </span>
+  );
+}
+
+/** "Needs you" does not say a Solo waits on an approval, so that row keeps its word. */
+const duetRowSection = (meta: DuetSoloTaskMeta) =>
+  meta.needsApproval ? null : soloSectionFor(meta.status);
+
 const soloTimeInput = (meta: DuetSoloTaskMeta): SoloTimeInput => ({
   status: meta.status,
-  startedAtMs: meta.activityAtMs,
+  activityAtMs: meta.activityAtMs,
   finishedAtMs: meta.finishedAtMs,
 });
 
@@ -503,6 +521,8 @@ function RemoteSubagentRow(props: {
   readonly provider: ServerProvider | undefined;
   readonly anyInstanceBadge: boolean;
   readonly soloMeta?: DuetSoloTaskMeta | undefined;
+  /** Whether a section heading above already names the row's status. */
+  readonly sectioned: boolean;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -627,12 +647,19 @@ function RemoteSubagentRow(props: {
                 effort={effort}
                 speed={props.soloMeta ? modelSelectionSpeed(modelSelection) : null}
                 compact
-                time={props.soloMeta ? soloTimeInput(props.soloMeta) : undefined}
               />
               {failed && !soloNeedsInput && !soloWorking && !soloOutcome ? null : (
                 <span className={THREAD_DETAILS_PANEL_META_CLASS}>
-                  {soloNeedsInput || soloWorking || soloOutcome ? (
-                    <span className="shrink-0">{soloStatusLabel}</span>
+                  {props.soloMeta && (soloNeedsInput || soloWorking || soloOutcome) ? (
+                    <SoloStatusTime
+                      time={soloTimeInput(props.soloMeta)}
+                      status={
+                        <SoloStatusWord status={props.soloMeta.status}>
+                          {soloStatusLabel}
+                        </SoloStatusWord>
+                      }
+                      section={props.sectioned ? duetRowSection(props.soloMeta) : null}
+                    />
                   ) : timing && deriveSubagentElapsedMs(timing, 0) !== null ? (
                     <AgentElapsed agent={timing} compact />
                   ) : running ? null : (
@@ -1611,12 +1638,17 @@ export function ThreadRelationshipsPanel(props: {
               effort={relationshipEffort}
               speed={soloMeta ? modelSelectionSpeed(relationshipSelection) : null}
               compact
-              time={soloMeta ? soloTimeInput(soloMeta) : undefined}
             />
             {childAgent && (!failed || soloNeedsInput || soloWorking || soloOutcome) ? (
               <span className={`${THREAD_DETAILS_PANEL_META_CLASS} ${trailingVisibilityClass}`}>
-                {soloNeedsInput || soloWorking || soloOutcome ? (
-                  <span className="shrink-0">{soloStatusLabel}</span>
+                {soloMeta && (soloNeedsInput || soloWorking || soloOutcome) ? (
+                  <SoloStatusTime
+                    time={soloTimeInput(soloMeta)}
+                    status={
+                      <SoloStatusWord status={soloMeta.status}>{soloStatusLabel}</SoloStatusWord>
+                    }
+                    section={profile ? null : duetRowSection(soloMeta)}
+                  />
                 ) : agent && deriveSubagentElapsedMs(agent, 0) !== null ? (
                   <AgentElapsed agent={agent} compact />
                 ) : running ? null : (
@@ -1772,6 +1804,7 @@ export function ThreadRelationshipsPanel(props: {
           ?.find((entry) => entry.instanceId === row.remote.providerInstanceId)}
         anyInstanceBadge={hasInstanceBadge(providerEntries)}
         soloMeta={duetParent ? soloMetaByRowKey.get(lineageRowKey(row)) : undefined}
+        sectioned={!profile}
       />
     ) : (
       renderRelationshipRow(row)
@@ -2041,12 +2074,15 @@ export function DuetProfileLineage(props: {
               meta={
                 <SoloMetaParts
                   model={modelSlug ? soloModelLabel(modelSlug, provider) : null}
-                  // The status column leaves this line too narrow for the effort too.
-                  effort={null}
+                  effort={
+                    modelSlug
+                      ? formatSubagentEffort({ modelSlug, modelSelection: selection, provider })
+                      : null
+                  }
                   speed={modelSelectionSpeed(selection)}
-                  time={meta ? soloTimeInput(meta) : undefined}
                 />
               }
+              time={meta ? <SoloTime {...soloTimeInput(meta)} /> : null}
               unavailable={props.unavailable}
               threadId={"threadId" in row ? row.threadId : null}
             />
@@ -2073,6 +2109,7 @@ function DuetProfileSolo({
   provider,
   status,
   meta,
+  time,
   unavailable,
   threadId,
 }: {
@@ -2083,6 +2120,7 @@ function DuetProfileSolo({
   provider: ServerProvider | undefined;
   status: CaptainTaskStatus | undefined;
   meta: ReactNode;
+  time: ReactNode;
   unavailable: boolean;
   threadId: ThreadId | null;
 }) {
@@ -2121,6 +2159,8 @@ function DuetProfileSolo({
       ariaLabel={gt("{title}, {status}. Open Solo", { title, status: label })}
       title={title}
       subtitle={<span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">{meta}</span>}
+      titleDetail={<DuetProfileStatusLine status={variant}>{label}</DuetProfileStatusLine>}
+      subtitleDetail={time}
       icon={
         <DuetProfileTile size="small">
           {driver ? (
@@ -2135,7 +2175,6 @@ function DuetProfileSolo({
           )}
         </DuetProfileTile>
       }
-      detail={<DuetProfileStatusLine status={variant}>{label}</DuetProfileStatusLine>}
       disabled={unavailable || (remote !== undefined && linked === null)}
       {...open}
     />

@@ -21,6 +21,7 @@ import {
   type EnvironmentId,
   type ProjectId,
 } from "@t3tools/contracts";
+import { soloStatusNamedBySection, type SoloSection } from "@t3tools/client-runtime/soloRowMeta";
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { T, useGT } from "gt-react-native";
 import { useState, type ReactNode } from "react";
@@ -77,7 +78,7 @@ import {
   useCaptainEnvironments,
 } from "./useCaptainsDirectory";
 import { useDuetTokens } from "./useDuetTokens";
-import { SoloRowTime, SoloSpeedBolt } from "./SoloRowMeta";
+import { soloRowModelName, SoloRowTime, SoloSpeedBolt } from "./SoloRowMeta";
 
 function Section(props: {
   readonly title: string;
@@ -250,10 +251,11 @@ function ProfileSolos(props: {
   const [expanded, setExpanded] = useState(false);
   const collapsed = foldCaptainFinishedTasks(finished, (row) => row.status, false);
   const scratch = useCaptainScratchLineage(environmentId, captain.primaryThreadId);
-  const renderSolos = (solos: ReadonlyArray<CaptainTaskRow>) => (
+  const renderSolos = (solos: ReadonlyArray<CaptainTaskRow>, section: SoloSection | null) => (
     <ProfileSoloRows
       environmentId={environmentId}
       rows={solos}
+      section={section}
       hostAvailable={props.hostAvailable}
     />
   );
@@ -264,13 +266,15 @@ function ProfileSolos(props: {
       ) : null}
       {needsYou.length ? (
         <Section title={gt("Needs you", { $context: "Duet state" })}>
-          {renderSolos(needsYou)}
+          {renderSolos(needsYou, "needs-you")}
         </Section>
       ) : null}
       {working.length ? (
-        <Section title={gt("Working", { $context: "Duet state" })}>{renderSolos(working)}</Section>
+        <Section title={gt("Working", { $context: "Duet state" })}>
+          {renderSolos(working, "working")}
+        </Section>
       ) : null}
-      {renderSolos(expanded ? finished : collapsed.visible)}
+      {renderSolos(expanded ? finished : collapsed.visible, null)}
       {collapsed.folded > 0 ? (
         <ProfileRow
           icon="checkmark"
@@ -310,6 +314,8 @@ function ProfileSolos(props: {
 function ProfileSoloRows(props: {
   readonly environmentId: EnvironmentId;
   readonly rows: ReadonlyArray<CaptainTaskRow>;
+  /** The heading the rows sit under, if any. */
+  readonly section: SoloSection | null;
   readonly hostAvailable: boolean;
   readonly closeSheet?: (() => void) | undefined;
 }) {
@@ -344,7 +350,11 @@ function ProfileSoloRows(props: {
             <DuetSoloStatus
               status={row.status}
               variant="text"
-              workingLabel={model ? formatModelSlugName(model.model) : undefined}
+              label={
+                row.status === "working" || soloStatusNamedBySection(row.status, props.section)
+                  ? soloRowModelName(row)
+                  : undefined
+              }
             />
             <SoloSpeedBolt row={row} tint={tokens.cardMuted} />
           </>
@@ -449,6 +459,7 @@ export function DuetProfileLineage(props: {
           <ProfileSoloRows
             environmentId={environmentId}
             rows={finished}
+            section="finished"
             hostAvailable={props.hostAvailable}
             closeSheet={props.closeSheet}
           />

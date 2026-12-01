@@ -71,6 +71,10 @@ type ProfileRowProps = Omit<ComponentProps<"button">, "title" | "children"> & {
   icon?: ReactNode;
   title: ReactNode;
   subtitle?: ReactNode;
+  /** Right-aligned on the title line, such as a status. */
+  titleDetail?: ReactNode;
+  /** Right-aligned on the subtitle line, such as a time. */
+  subtitleDetail?: ReactNode;
   detail?: ReactNode;
   className?: string;
   disabled?: boolean;
@@ -84,6 +88,8 @@ export function DuetProfileRow({
   icon,
   title,
   subtitle,
+  titleDetail,
+  subtitleDetail,
   detail,
   className,
   disabled = false,
@@ -97,7 +103,7 @@ export function DuetProfileRow({
   const showChevron = chevron ?? onClick !== undefined;
   const rowClass = cn(
     "relative flex min-h-11 w-full items-center gap-2.5 px-3 py-2 text-start text-foreground",
-    subtitle != null && "min-h-14",
+    (subtitle != null || subtitleDetail != null) && "min-h-14",
     separator &&
       "not-first:before:pointer-events-none not-first:before:absolute not-first:before:inset-x-3 not-first:before:top-0 not-first:before:h-px not-first:before:bg-(--duet-card-line)",
     className,
@@ -108,9 +114,17 @@ export function DuetProfileRow({
         <span className="flex shrink-0 items-center text-muted-foreground">{icon}</span>
       ) : null}
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-label">{title}</span>
-        {subtitle != null ? (
-          <span className="mt-px block text-meta leading-4 text-muted-foreground">{subtitle}</span>
+        <span className="flex min-w-0 items-baseline gap-2">
+          <span className="min-w-0 flex-1 truncate text-label">{title}</span>
+          {titleDetail != null ? (
+            <span className="shrink-0 text-meta text-muted-foreground">{titleDetail}</span>
+          ) : null}
+        </span>
+        {subtitle != null || subtitleDetail != null ? (
+          <span className="mt-px flex min-h-4 min-w-0 items-center gap-2 text-meta leading-4 text-muted-foreground">
+            <span className="min-w-0 flex-1">{subtitle}</span>
+            {subtitleDetail}
+          </span>
         ) : null}
       </span>
       {detail != null ? (

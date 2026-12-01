@@ -57,19 +57,23 @@ export function formatSoloDuration(ms: number, resolve: MFunctionType = mFallbac
 
 export interface SoloTimeInput {
   readonly status: CaptainTaskStatus | undefined;
-  readonly startedAtMs: number | null;
+  /** When a working Solo started, or when one waiting on the user last changed. */
+  readonly activityAtMs: number | null;
   readonly finishedAtMs: number | null;
 }
 
 /**
- * What a Solo row's time counts from: a working Solo's start, or a finished one's finish.
- * Rows waiting on the user, or without a known time, have none.
+ * What a Solo row's time counts from: a working Solo's start, a waiting one's last change, or a
+ * finished one's finish. Rows without a known time have none.
  */
 export function soloTimeAnchor(
   input: SoloTimeInput,
 ): { readonly kind: "elapsed" | "ago"; readonly atMs: number } | null {
   if (input.status === "working") {
-    return input.startedAtMs ? { kind: "elapsed", atMs: input.startedAtMs } : null;
+    return input.activityAtMs ? { kind: "elapsed", atMs: input.activityAtMs } : null;
+  }
+  if (input.status === "needs-input") {
+    return input.activityAtMs ? { kind: "ago", atMs: input.activityAtMs } : null;
   }
   if (
     input.status === "ready" ||
@@ -82,7 +86,7 @@ export function soloTimeAnchor(
   return null;
 }
 
-/** `12m` for a working Solo, `12m ago` for a finished one. */
+/** `12m` for a working Solo, `12m ago` for a waiting or finished one. */
 export function formatSoloTime(
   input: SoloTimeInput,
   nowMs: number,
@@ -99,4 +103,26 @@ export function formatSoloTime(
           $context: "how long ago a Solo finished, such as 12m ago",
         }),
       );
+}
+
+/** A Solo list section whose heading names a status: Needs you, Working (or Running), finished. */
+export type SoloSection = "needs-you" | "working" | "finished";
+
+/** The section a Duet's Lineage files a Solo under. */
+export const soloSectionFor = (status: CaptainTaskStatus | undefined): SoloSection =>
+  status === "needs-input" ? "needs-you" : status === "working" ? "working" : "finished";
+
+/**
+ * Whether the row's section heading already names its status, so the row shows its time in place
+ * of the status word. Failed or stopped rows among finished ones, a waiting row among running
+ * ones, and rows outside any section keep their word.
+ */
+export function soloStatusNamedBySection(
+  status: CaptainTaskStatus | undefined,
+  section: SoloSection | null,
+): boolean {
+  if (section === "needs-you") return status === "needs-input";
+  if (section === "working") return status === "working";
+  if (section === "finished") return status === "ready" || status === "done";
+  return false;
 }

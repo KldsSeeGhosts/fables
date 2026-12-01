@@ -1,3 +1,4 @@
+import { soloStatusNamedBySection, type SoloSection } from "@t3tools/client-runtime/soloRowMeta";
 import { CaptainId, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useIsFocused, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { msg, useGT, useMessages } from "gt-react-native";
@@ -50,7 +51,7 @@ import { CaptainScratchLineageSection } from "./CaptainScratchLineageSection";
 import { DuetCreature } from "./DuetCreature";
 import type { DuetTokens } from "./duetTokens";
 import { useDuetTokens } from "./useDuetTokens";
-import { SoloRowTime, SoloSpeedBolt } from "./SoloRowMeta";
+import { soloRowModelName, SoloRowTime, SoloSpeedBolt } from "./SoloRowMeta";
 import { CaptainTaskRing } from "./CaptainTaskRing";
 import {
   CaptainEnvironmentNotices,
@@ -148,9 +149,19 @@ function statusColor(status: CaptainTaskStatus, tokens: DuetTokens) {
   }
 }
 
-function DuetTaskRow(props: TaskRowProps & { readonly first: boolean }) {
+function DuetTaskRow(
+  props: TaskRowProps & { readonly first: boolean; readonly section: SoloSection },
+) {
   const tokens = useDuetTokens();
+  const m = useMessages();
   const status = useRowStatusLabel(props.row);
+  // A plain status its section heading already says gives way to the model; a specific
+  // assignment state, such as one in review, stays.
+  const shownStatus =
+    soloStatusNamedBySection(props.row.status, props.section) &&
+    status === m(CAPTAIN_TASK_STATUS_LABELS[props.row.status])
+      ? (soloRowModelName(props.row) ?? status)
+      : status;
   const visibility = useScrollRowVisibility(
     props.viewport,
     props.offset,
@@ -194,7 +205,7 @@ function DuetTaskRow(props: TaskRowProps & { readonly first: boolean }) {
               style={{ fontSize: 13, lineHeight: 18, color: tokens.workingText }}
               numberOfLines={1}
             >
-              {status}
+              {shownStatus}
             </WorkingStatusShine>
             <SoloSpeedBolt row={props.row} tint={tokens.workingText} className="ms-1" />
             {props.row.detail ? (
@@ -212,7 +223,7 @@ function DuetTaskRow(props: TaskRowProps & { readonly first: boolean }) {
             <Text
               style={{ fontSize: 13, lineHeight: 18, color: statusColor(props.row.status, tokens) }}
             >
-              {status}
+              {shownStatus}
             </Text>
             <SoloSpeedBolt row={props.row} tint={tokens.meta} className="ms-1" />
             {props.row.detail ? (
@@ -630,6 +641,7 @@ function DuetTaskSection(props: {
         <View key={row.key}>
           <DuetTaskRow
             row={row}
+            section={section.kind === "running" ? "working" : "finished"}
             first={index === 0}
             visible={props.visible}
             viewport={props.viewport}

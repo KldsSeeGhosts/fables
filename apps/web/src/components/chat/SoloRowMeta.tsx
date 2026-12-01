@@ -2,22 +2,39 @@ import { minuteTick } from "@t3tools/client-runtime/clock";
 import {
   formatModelSpeed,
   formatSoloTime,
+  soloStatusNamedBySection,
   soloTimeAnchor,
   type ModelSpeed,
+  type SoloSection,
   type SoloTimeInput,
 } from "@t3tools/client-runtime/soloRowMeta";
 import { useMessages } from "gt-react";
 import { ZapIcon } from "lucide-react";
-import { useSyncExternalStore } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import { UltrafastIcon } from "../Icons";
 
 /** Re-renders on the shared minute tick, so only this label updates, not the list around it. */
-function SoloTime(props: SoloTimeInput) {
+export function SoloTime(props: SoloTimeInput) {
   const m = useMessages();
   const minute = useSyncExternalStore(minuteTick.subscribe, minuteTick.getSnapshot);
+  const time = formatSoloTime(props, Date.parse(`${minute}Z`), m);
+  return time === null ? null : <span className="shrink-0 tabular-nums">{time}</span>;
+}
+
+/**
+ * A Solo row's right-hand slot: its time, led by the status word only when the row's section
+ * heading does not already name that status.
+ */
+export function SoloStatusTime(props: {
+  readonly time: SoloTimeInput;
+  readonly status: ReactNode;
+  readonly section: SoloSection | null;
+}) {
+  const showStatus = !soloStatusNamedBySection(props.time.status, props.section);
   return (
-    <span className="shrink-0 tabular-nums">
-      {formatSoloTime(props, Date.parse(`${minute}Z`), m)}
+    <span className="flex shrink-0 items-center gap-1.5">
+      {showStatus ? props.status : null}
+      <SoloTime {...props.time} />
     </span>
   );
 }
