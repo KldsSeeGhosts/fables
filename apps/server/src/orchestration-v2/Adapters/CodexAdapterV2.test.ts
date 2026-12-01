@@ -8433,7 +8433,8 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     { name: "success during grace", result: 0, fallback: false, stop: false },
     { name: "failure during grace", result: 7, fallback: false, stop: false },
     { name: "result after the fallback", result: 0, fallback: true, stop: false },
-    { name: "user Stop during grace", result: 7, fallback: true, stop: true },
+    { name: "command Stop during grace", result: 7, fallback: true, stop: "command" },
+    { name: "turn Stop during grace", result: 0, fallback: true, stop: "turn" },
   ] as const)(
     "reconciles a missing command terminal with $name",
     ({ name, result, fallback, stop }) =>
@@ -8505,8 +8506,15 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           );
         yield* harness.until(() => commands().at(-1)?.status === "cancelled");
         assert.lengthOf(harness.continuationRequests, 0);
-        assert.isFalse(yield* harness.hasPendingBackgroundWork);
-        if (stop) yield* harness.commandStopWatchers[0]!.onStop(BG_COMMAND_ITEM);
+        assert.isTrue(yield* harness.hasPendingBackgroundWork);
+        if (stop === "command") yield* harness.commandStopWatchers[0]!.onStop(BG_COMMAND_ITEM);
+        if (stop === "turn") {
+          yield* harness.runtime.interruptTurn({
+            providerThread: harness.providerThread,
+            providerTurnId: harness.terminalEvents()[0]!.providerTurnId,
+            requestRuntimeRestart: true,
+          });
+        }
 
         yield* TestClock.adjust(fallback ? "2 seconds" : "250 millis");
         assert.lengthOf(harness.continuationRequests, fallback && !stop ? 1 : 0);
@@ -8521,6 +8529,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         }
         yield* TestClock.adjust("2 seconds");
 
+        assert.isFalse(yield* harness.hasPendingBackgroundWork);
         assert.deepEqual(
           harness.terminalEvents().map((event) => event.status),
           ["completed"],
