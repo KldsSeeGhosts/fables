@@ -222,7 +222,6 @@ function withAssignments(
       (state === "destination_accepted" || state === "unknown") &&
       shell?.connectionPhase === "connected" &&
       shell.deletedAt === null &&
-      shell.settledAt !== null &&
       shell.delegatedFrom?.environmentId === assignment.ownerEnvironmentId &&
       shell.delegatedFrom.threadId === assignment.sourceThreadId
         ? shell

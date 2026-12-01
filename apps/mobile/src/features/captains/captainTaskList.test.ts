@@ -267,6 +267,16 @@ describe("captainTaskGroups with assignments", () => {
     expect(profile(true).rows.map(({ title, status }) => [title, status])).toEqual([
       [settled.title, "done"],
     ]);
+    const unsettled = captainProfileTaskRows({
+      captain: maria,
+      shells: [{ ...settled, settledAt: null }],
+      lineage: { environmentId, threadId: maria.primaryThreadId, subagents: [] },
+      assignments: indexCaptainAssignments([
+        { environmentId, page: { assignments: [stale], nextCursor: null }, connected: true },
+      ]),
+    });
+    expect(unsettled.rows.map(({ status }) => status)).not.toContain("unknown");
+    expect(unsettled.visible).toEqual([]);
     const offline = profile(false);
     expect(offline.rows.map(({ status }) => status)).toEqual(["unknown"]);
     expect(offline.visible).toEqual([]);
