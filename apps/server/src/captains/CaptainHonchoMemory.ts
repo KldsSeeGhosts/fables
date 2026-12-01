@@ -44,7 +44,6 @@ const PREPARED_SESSION_LIMIT = 512;
 const MIRRORED_ITEM_LIMIT = 4096;
 const MIRROR_TIMEOUT = "1500 millis";
 const MEMORY_TIMEOUT = "2 seconds";
-const HONCHO_REPRESENTATION_SESSION_LIMIT = 1_000;
 const USER_PEER_ID = "user";
 
 const HonchoConfig = Schema.Struct({
@@ -60,7 +59,6 @@ const decodeTurnItem = Schema.decodeUnknownEffect(
   Schema.fromJsonString(OrchestrationV2TurnItemJson),
 );
 
-const RepresentationResponse = Schema.Struct({ representation: Schema.String });
 const MessageSearchResponse = Schema.Array(
   Schema.Struct({
     content: Schema.String,
@@ -234,7 +232,6 @@ export class CaptainHonchoMemory extends Context.Service<
   CaptainHonchoMemory,
   {
     readonly enabled: boolean;
-    readonly longTermMemory: (captain: Captain) => Effect.Effect<Option.Option<string>>;
     readonly search: (
       captain: Captain,
       query: string | undefined,
@@ -609,44 +606,6 @@ const make = Effect.gen(function* () {
       );
     };
 
-  const longTermMemory = Effect.fn("CaptainHonchoMemory.longTermMemory")(function* (
-    captain: Captain,
-  ) {
-    if (!enabled()) return Option.none<string>();
-    const peerId = captainHonchoPeerId(captain.id);
-    const captains =
-      captain.kind === "chorus" && Option.isSome(captainStore)
-        ? yield* captainStore.value.snapshot({}).pipe(
-            Effect.map(({ captains }) => captains),
-            Effect.orElseSucceed(() => []),
-          )
-        : [];
-    const sessions = [...captainsByHonchoSession(captains).keys()].slice(
-      0,
-      HONCHO_REPRESENTATION_SESSION_LIMIT,
-    );
-    // Honcho keeps the path peer as the observer for multi-scope reads. The user
-    // observes their own messages across sessions, so filter that representation.
-    const pathPeer = sessions.length === 0 ? peerId : USER_PEER_ID;
-    const body =
-      sessions.length === 0
-        ? { target: USER_PEER_ID, scope: peerId }
-        : { filters: { session_id: { in: sessions } } };
-    return yield* requestJson(
-      "read duet long-term memory",
-      HttpClientRequest.post(endpoint(`/peers/${pathPeer}/representation`)).pipe(
-        HttpClientRequest.bodyJsonUnsafe(body),
-      ),
-      RepresentationResponse,
-    ).pipe(
-      Effect.map(({ representation }) => {
-        const text = representation.trim();
-        return text === "" ? Option.none<string>() : Option.some(text);
-      }),
-      withoutFailure("read duet long-term memory", Option.none<string>(), 404),
-    );
-  });
-
   const search = Effect.fn("CaptainHonchoMemory.search")(function* (
     captain: Captain,
     query: string | undefined,
@@ -733,7 +692,6 @@ const make = Effect.gen(function* () {
     get enabled() {
       return enabled();
     },
-    longTermMemory,
     search,
     searchAcrossDuets,
     drain,

@@ -39,10 +39,7 @@ import * as McpSchema from "effect/ai/McpSchema";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 
 import { taskPrompt } from "../../apps/server/src/mcp/delegatedTaskModes.ts";
-import {
-  formatCaptainBriefing,
-  formatCaptainLongTermMemoryBlock,
-} from "../../apps/server/src/captains/captainTurnContext.ts";
+import { formatCaptainBriefing } from "../../apps/server/src/captains/captainTurnContext.ts";
 import * as McpInvocationContext from "../../apps/server/src/mcp/McpInvocationContext.ts";
 import { advertisedJsonSchema } from "../../apps/server/src/mcp/advertisedJsonSchema.ts";
 import * as Contracts from "@t3tools/contracts";
@@ -524,18 +521,13 @@ const coordinatorCaptain = {
 
 const duetCaptainBriefing = (setup: McpToolUseCase["setup"]["duetBriefing"]) => {
   const projects = setup?.localProject === undefined ? [] : [setup.localProject];
-  return [
-    formatCaptainBriefing({
-      captain: { ...coordinatorCaptain, scopedProjectIds: projects.map(({ id }) => id) },
-      projects,
-      memories: [],
-      agents: "",
-      notes: setup?.notes ?? "",
-    }),
-    formatCaptainLongTermMemoryBlock(setup?.longTermMemory ?? ""),
-  ]
-    .filter(Boolean)
-    .join("\n\n");
+  return formatCaptainBriefing({
+    captain: { ...coordinatorCaptain, scopedProjectIds: projects.map(({ id }) => id) },
+    projects,
+    memories: [],
+    agents: "",
+    notes: setup?.notes ?? "",
+  });
 };
 const chorusCaptainBriefing = (
   repeatSoloProjects: ReadonlyArray<{
