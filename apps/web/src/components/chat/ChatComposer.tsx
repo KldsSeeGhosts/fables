@@ -4078,7 +4078,7 @@ export function ChatComposer(props: ChatComposerProps) {
       }}
       className={cn(
         "mx-auto w-full min-w-0 rounded-[inherit]",
-        !duetDesktop && "max-w-(--chat-content-max-width)",
+        !duetDesktop && "max-w-(--chat-composer-max-width)",
       )}
       data-chat-composer-form="true"
       {...threadContextDropTargetProps()}

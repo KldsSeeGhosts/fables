@@ -1845,13 +1845,16 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
       canvas.clientWidth -
       parseFloat(composerLaneStyle.paddingLeft) -
       parseFloat(composerLaneStyle.paddingRight);
-    const assertWidth = (width: number) => {
+    // The composer may run wider than the text column, but shares its axis.
+    const assertWidth = (width: number, composerWidth = width) => {
       const bounds = composer.getBoundingClientRect();
       const row = lane.getBoundingClientRect();
       const laneStyle = getComputedStyle(lane);
-      expect(bounds.width).toBeCloseTo(width, 0);
-      expect(row.left + parseFloat(laneStyle.paddingLeft)).toBeCloseTo(bounds.left, 0);
-      expect(row.right - parseFloat(laneStyle.paddingRight)).toBeCloseTo(bounds.right, 0);
+      const textLeft = row.left + parseFloat(laneStyle.paddingLeft);
+      const textRight = row.right - parseFloat(laneStyle.paddingRight);
+      expect(textRight - textLeft).toBeCloseTo(width, 0);
+      expect(bounds.width).toBeCloseTo(composerWidth, 0);
+      expect(bounds.left + bounds.right).toBeCloseTo(textLeft + textRight, 0);
       if (duetLayout) {
         const controls = canvas
           .querySelector('[data-slot="composer-tray-row"]')!
@@ -1874,7 +1877,7 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
   root.dataset.chatWidth = "comfortable";
   root.dataset.htmlPreviewWidth = "chat";
   const duetLayout = await openConversation(duet.id, true);
-  duetLayout.assertWidth(45 * rem);
+  duetLayout.assertWidth(45 * rem, 50 * rem);
   await vi.waitFor(() => duetLayout.assertRenderWidth(duetLayout.availableWidth()));
   const scroller = duetLayout.frame.element().closest<HTMLElement>(".messages-timeline-scroll")!;
   const overlay = duetLayout.canvas.querySelector<HTMLElement>("[data-chat-composer-overlay]")!;
@@ -1907,7 +1910,7 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
     [regular, false],
   ] as const) {
     const conversation = await openConversation(thread.id, duetLayout);
-    conversation.assertWidth(45 * rem);
+    conversation.assertWidth(45 * rem, 50 * rem);
     if (thread.id === chorus.id) {
       await expect.element(screen.getByRole("button", { name: "Stop generation" })).toBeEnabled();
       expect(conversation.canvas.querySelector("[data-duet-task-status]")).toBeNull();
@@ -1921,7 +1924,7 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
   await vi.waitFor(() => regularLayout.assertRenderWidth(72 * rem));
   root.dataset.htmlPreviewWidth = "full";
   await vi.waitFor(() => regularLayout.assertRenderWidth(regularLayout.availableWidth()));
-  regularLayout.assertWidth(45 * rem);
+  regularLayout.assertWidth(45 * rem, 50 * rem);
 });
 
 it("opens, swaps and closes Duet Solos beside the chat, or opens one in a full tab", async () => {

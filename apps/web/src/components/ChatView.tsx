@@ -4214,7 +4214,7 @@ export default function ChatView(props: ChatViewProps) {
                 <div
                   data-chat-composer-stack="true"
                   data-sidebar-slide-track="center"
-                  className="group/composer-stack pointer-events-auto relative z-10 mx-auto w-full max-w-(--chat-content-max-width)"
+                  className="group/composer-stack pointer-events-auto relative z-10 mx-auto w-full max-w-(--chat-composer-max-width)"
                 >
                   <div
                     ref={draftHeroComposerAnchorRef}

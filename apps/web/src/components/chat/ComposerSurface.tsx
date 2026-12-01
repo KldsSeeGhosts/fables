@@ -20,7 +20,7 @@ function Shell({
         "@container/composer-surface group/composer-surface relative isolate mx-auto flex w-full flex-col border-0!",
         duet
           ? "rounded-(--duet-composer-radius)"
-          : "max-w-(--chat-content-max-width) rounded-2xl surface-tray after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-[inherit] after:border after:border-(--tray-stroke)",
+          : "max-w-(--chat-composer-max-width) rounded-2xl surface-tray after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-[inherit] after:border after:border-(--tray-stroke)",
         "[--chat-composer-surface:var(--popover)] [--chat-composer-outline:var(--tray-stroke)]",
         className,
       )}
