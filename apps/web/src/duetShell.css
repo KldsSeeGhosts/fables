@@ -22,6 +22,7 @@ html:root[data-app-shell="duet"] {
   --duet-chrome-icon: var(--sidebar-muted-foreground);
   --duet-assistant-bubble: var(--message-surface);
   --duet-ready: var(--success-foreground);
+  --duet-ready-text: var(--duet-ready);
   --duet-needs-input: var(--warning-foreground);
   --duet-needs-input-ring: var(--warning);
   --duet-working: var(--ring);
@@ -299,7 +300,7 @@ html:root[data-app-shell="duet"] {
   }
 
   [data-duet-task-status="ready"] {
-    color: var(--duet-ready);
+    color: var(--duet-ready-text);
   }
 
   /* In the conversation the composer floats over a static canvas fade. The

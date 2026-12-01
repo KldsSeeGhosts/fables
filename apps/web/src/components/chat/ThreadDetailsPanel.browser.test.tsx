@@ -467,7 +467,10 @@ it.each([
       expect(border).toBe(menuStyle.border);
       expect(boxShadow).toBe(menuStyle.boxShadow);
       expect(trayBackground).not.toBe("rgba(0, 0, 0, 0)");
-      expect(background).not.toContain(trayBackground);
+      const card = workspace.element().querySelector(".surface-composer")!;
+      const cardFill = getComputedStyle(card).backgroundImage;
+      expect(cardFill).toContain("linear-gradient");
+      expect(cardFill).not.toContain(trayBackground);
     } finally {
       setTheme("system");
       setAppearanceMode("system");

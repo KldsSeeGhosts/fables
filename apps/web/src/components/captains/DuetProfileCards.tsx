@@ -188,7 +188,7 @@ const STATUS_COLORS = {
   ],
   done: [
     "bg-(--duet-ready,var(--success-foreground))",
-    "text-(--duet-ready,var(--success-foreground))",
+    "text-(--duet-ready-text,var(--success-foreground))",
   ],
   failed: ["bg-error-foreground", "text-error-foreground"],
 } satisfies Record<DuetProfileStatus, [string, string]>;

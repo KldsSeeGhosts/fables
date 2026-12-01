@@ -7,10 +7,14 @@ import { applyThemePalette, getStandardPaintedThemeColors } from "./themePalette
 
 const toRgb = converter("rgb");
 
-function paintedChannels(variable: string, canvas: readonly number[] = [0, 0, 0]): number[] {
+function paintedChannels(
+  variable: string,
+  canvas: readonly number[] = [0, 0, 0],
+  parent: HTMLElement = document.body,
+): number[] {
   const probe = document.createElement("div");
   probe.style.backgroundColor = `var(${variable})`;
-  document.body.append(probe);
+  parent.append(probe);
   try {
     const color = toRgb(getComputedStyle(probe).backgroundColor)!;
     const alpha = color.alpha ?? 1;
@@ -69,20 +73,34 @@ it.each(["system", ...BUILT_IN_THEME_IDS])(
   "paints readable accent bubble links and chips in %s",
   (theme) => {
     const root = document.documentElement;
+    const conversation = document.createElement("div");
+    conversation.dataset.duetConversation = "";
+    const bubble = document.createElement("div");
+    bubble.className = "duet-user-bubble";
+    const markdown = document.createElement("div");
+    markdown.className = "chat-markdown";
+    const link = document.createElement("a");
+    markdown.append(link);
+    bubble.append(markdown);
+    conversation.append(bubble);
+    document.body.append(conversation);
     try {
       for (const appearance of ["light", "dark"] as const) {
         root.classList.toggle("dark", appearance === "dark");
         applyThemePalette(theme, appearance);
-        const bubble = paintedChannels("--duet-user-bubble");
-        const link = paintedChannels("--on-accent-link");
-        expect(link).toEqual(paintedChannels("--on-accent"));
-        expect(contrastRatio(link, bubble), `${appearance} link`).toBeGreaterThanOrEqual(4.5);
+        const color = toRgb(getComputedStyle(link).color)!;
+        const linkInk = [color.r, color.g, color.b].map((channel) => channel * 255);
+        const background = paintedChannels("--bubble-fill", undefined, bubble);
+        expect(contrastRatio(linkInk, background), `${appearance} link`).toBeGreaterThanOrEqual(
+          4.5,
+        );
         expect(
-          contrastRatio(link, paintedChannels("--on-accent-chip")),
+          contrastRatio(linkInk, paintedChannels("--duet-bubble-chip-fill", undefined, bubble)),
           `${appearance} chip`,
         ).toBeGreaterThanOrEqual(4.5);
       }
     } finally {
+      conversation.remove();
       root.classList.remove("dark");
       applyThemePalette("system", "light");
     }
