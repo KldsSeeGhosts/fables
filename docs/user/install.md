@@ -122,8 +122,7 @@ computer.
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Codex               | [Connect with ChatGPT](./providers-codex.md#connect-with-chatgpt), or install [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`. |
 | Claude              | Install [Claude Code](https://claude.com/product/claude-code), then run `claude auth login`.                                                              |
-| Cursor              | Install [Cursor CLI](https://cursor.com/cli), then run `agent login`.                                                                                     |
-| Grok Build          | Install [Grok Build CLI](https://x.ai/cli), then run `grok login`.                                                                                        |
+| Grok Build          | Enable Grok Build and sign in in Settings, or set `CURSOR_API_KEY`. See [Grok Build](./providers-grok.md).                                                |
 | Kiro                | Install [Kiro CLI](https://kiro.dev/docs/cli/), then run `kiro-cli login`.                                                                                |
 | OpenCode            | Install [OpenCode](https://opencode.ai), then run `opencode auth login`.                                                                                  |
 | Antigravity         | Install and sign in with Google from Fables’ provider settings.                                                                                           |
@@ -134,8 +133,7 @@ computer.
 
 Provider CLIs must be on the server's `PATH`. If Fables cannot find one, set its
 **Binary path** in provider settings, especially when using a version manager.
-Cursor's executable is `cursor-agent`, although its login command is
-`agent login`. Codex connected through ChatGPT and Antigravity can use their
+Codex connected through ChatGPT and Antigravity can use their
 managed runtimes without a `PATH` entry.
 
 Fables warns when a provider version has known compatibility problems with your
@@ -154,7 +152,7 @@ only for a tool your mise config requests as `latest` when the provider's binary
 path is a mise shim or under the tool's `installs/<tool>/latest` link; update a
 pinned version, or a path into one version's directory, through mise yourself.
 Update a CLI installed with Nix through Nix.
-Cursor and Antigravity update with Fables. Homebrew and Chocolatey installs
+Antigravity updates with Fables. Homebrew and Chocolatey installs
 compare against the version their package manager offers, which can trail the
 npm release; update Claude installed with Chocolatey through Chocolatey.
 
@@ -185,9 +183,8 @@ T3CODE_CODEX_PROBE_TIMEOUT_MS=60000 T3CODE_CLAUDE_PROBE_TIMEOUT_MS=60000 t3 serv
 | ------------ | -------------------------------------- |
 | Codex        | `T3CODE_CODEX_PROBE_TIMEOUT_MS`        |
 | Claude       | `T3CODE_CLAUDE_PROBE_TIMEOUT_MS`       |
-| Cursor       | `T3CODE_CURSOR_PROBE_TIMEOUT_MS`       |
+| Grok Build   | `T3CODE_CURSOR_PROBE_TIMEOUT_MS`       |
 | Antigravity  | `T3CODE_ANTIGRAVITY_PROBE_TIMEOUT_MS`  |
-| Grok         | `T3CODE_GROK_PROBE_TIMEOUT_MS`         |
 | Kiro         | `T3CODE_KIRO_PROBE_TIMEOUT_MS`         |
 | fx           | `T3CODE_FX_PROBE_TIMEOUT_MS`           |
 | Pi           | `T3CODE_PI_PROBE_TIMEOUT_MS`           |

@@ -4,6 +4,7 @@ import { memo, use } from "react";
 import { DuetStreamContext } from "./DuetTaskContextHeader";
 import { V2LifecycleRow } from "./V2LifecycleRow";
 import { FeedbackRequestCard } from "./FeedbackRequestCard";
+import { HandoffRequestCard } from "./HandoffRequestCard";
 import { LinkRequestCard } from "./LinkRequestCard";
 import { SecretRequestCard } from "./SecretRequestCard";
 
@@ -11,6 +12,13 @@ export function V2EventTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
   const ctx = use(TimelineRowCtx);
   const duet = use(DuetStreamContext).desktopConversation;
   const { item, visibility } = row.projectedItem;
+  const retryRunId =
+    visibility === "local" &&
+    item.type === "run_interrupt_result" &&
+    item.runId !== null &&
+    ctx.retryableWorkspacePreparationRunIds.has(item.runId)
+      ? item.runId
+      : null;
   if (item.type === "subagent") {
     if (duet) {
       return (
@@ -33,6 +41,9 @@ export function V2EventTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
           item={item}
           runs={ctx.runs}
           onOpenThread={ctx.onOpenThread}
+          onRetryWorkspacePreparation={
+            retryRunId === null ? undefined : () => ctx.onRetryWorkspacePreparation?.(retryRunId)
+          }
         />
       </WorkLogBlock>
     );
@@ -55,6 +66,15 @@ export function V2EventTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
       />
     );
   }
+  if (item.type === "handoff_request") {
+    return (
+      <HandoffRequestCard
+        environmentId={ctx.activeThreadEnvironmentId}
+        item={item}
+        visibility={visibility}
+      />
+    );
+  }
   if (item.type === "link_request") {
     return (
       <LinkRequestCard
@@ -71,6 +91,9 @@ export function V2EventTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
       resourceSummary={row.resourceSummary}
       runs={ctx.runs}
       onOpenThread={ctx.onOpenThread}
+      onRetryWorkspacePreparation={
+        retryRunId === null ? undefined : () => ctx.onRetryWorkspacePreparation?.(retryRunId)
+      }
     />
   );
 }

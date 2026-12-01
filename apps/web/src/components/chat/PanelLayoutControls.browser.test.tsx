@@ -1,11 +1,13 @@
 import "~/index.css";
+import { useState } from "react";
+import { getWorkspaceFocusRequestVersion, startWorkspaceFocus } from "../../lib/workspaceFocus";
 
-import { expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 
-import { render } from "../../../test/render";
+import { act, render } from "../../../test/render";
 import type { LayoutState, LayoutTab } from "../../layout/layoutModel";
 import { LayoutPaneContext, type LayoutPaneState } from "../../layout/layoutPaneContext";
 import { useLayoutStore } from "../../layout/layoutStore";
@@ -237,4 +239,68 @@ it("shows no close icon when the only other pane is the Duet's own Tasks panel",
   await using screen = await render(headerControls({ split: true, tabId: "duet-tab" }));
 
   expect(screen.container.querySelector('button[aria-label="Close"]')).toBeNull();
+});
+
+function Workspace() {
+  const [open, setOpen] = useState(true);
+  return (
+    <div>
+      <div data-workspace-area="composer">
+        <input aria-label="Message main thread" />
+      </div>
+      <PanelLayoutControls
+        showThreadPanelControl={false}
+        rightPanel={{ open, shortcutLabel: null, onToggle: () => setOpen(!open) }}
+        threadPanelOpen={false}
+        threadPanelPresentation="inline"
+        threadPanelShortcutLabel={null}
+        onToggleThreadPanel={() => {}}
+      />
+      {open ? (
+        <div data-workspace-area="panel">
+          <input aria-label="Message side chat" />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+describe("PanelLayoutControls right panel toggle", () => {
+  it("focuses the chat composer when a click closes the panel from inside it", async () => {
+    using _focus = {
+      [Symbol.dispose]: startWorkspaceFocus({ subscribe: () => () => {} } as never),
+    };
+    await using screen = await render(<Workspace />);
+    await userEvent.click(screen.getByRole("textbox", { name: "Message side chat" }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Toggle right panel" }));
+
+    await expect
+      .element(screen.getByRole("textbox", { name: "Message main thread" }))
+      .toHaveFocus();
+  });
+
+  it("keeps focus on the toggle when a keyboard close follows a press released off it", async () => {
+    using _focus = {
+      [Symbol.dispose]: startWorkspaceFocus({ subscribe: () => () => {} } as never),
+    };
+    await using screen = await render(<Workspace />);
+    const toggle = screen.getByRole("button", { name: "Toggle right panel" });
+    await userEvent.click(screen.getByRole("textbox", { name: "Message side chat" }));
+    await act(() =>
+      toggle.element().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })),
+    );
+    await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+    await expect.element(toggle).toHaveFocus();
+
+    const focusRequests = getWorkspaceFocusRequestVersion();
+
+    await userEvent.keyboard("{Enter}");
+
+    await expect
+      .element(screen.getByRole("textbox", { name: "Message side chat" }))
+      .not.toBeInTheDocument();
+    expect(getWorkspaceFocusRequestVersion()).toBe(focusRequests);
+    await expect.element(toggle).toHaveFocus();
+  });
 });
