@@ -157,7 +157,7 @@ const ProjectCloneTool = Tool.make("t3_project_clone", {
 const threadLaunchOptions = {
   ...shared,
   description:
-    "Create a top-level thread when the user explicitly asks for one. Chorus may use this for a standalone Scratch thread on a linked machine with `environmentId` and `scratch: true`. Task in `message`. Omit `projectId`, model and modes to inherit yours (outside a thread, pass `projectId` or `scratch`); modes cannot exceed yours. On error or lost reply, reuse `clientRequestId`. For follow-up, use `t3_thread_read` or `t3_thread_wait`. Mention it with its `link`.",
+    "Create a top-level thread when the user explicitly asks for one. For Chorus, this is also the default for user-requested work on a linked machine when neither a project owner nor a project Solo applies. Pass `environmentId` and `scratch: true` without `projectId` or `workspaceStrategy`; the user need not say Scratch or thread. Do not substitute Scratch for an ownership conflict. Task in `message`. Omit `projectId`, model and modes to inherit yours (outside a thread, pass `projectId` or `scratch`); modes cannot exceed yours. Set `clientRequestId` and reuse it on retry. For follow-up, use `t3_thread_read` or `t3_thread_wait`. Mention it with its `link`.",
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     projectId: Schema.optional(ProjectId),
