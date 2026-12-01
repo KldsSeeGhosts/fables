@@ -73,7 +73,7 @@ import { TimelineSystemDivider } from "./TimelineSystemDivider";
 import {
   useAssetUrlRefresh,
   useAssetUrlRefresher,
-  useAssetUrls,
+  useAssetUrlStates,
   useAssetUrlState,
 } from "../../assets/assetUrls";
 import { AttachmentImage } from "../media/AttachmentImage";
@@ -612,17 +612,22 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
     disposition: "inline" as const,
   }));
   const imageSize = inlineAssetImageSize(Math.min(window.innerWidth, 320), window.devicePixelRatio);
-  const previewUrls = useAssetUrls(ctx.activeThreadEnvironmentId, resources, imageSize);
+  const previewAssets = useAssetUrlStates(ctx.activeThreadEnvironmentId, resources, imageSize);
   const refreshOriginal = useAssetUrlRefresher(ctx.activeThreadEnvironmentId);
   const [projectPreviews] = useState(createMessageAttachmentPreviewProjector);
-  const previewUrlsById = new Map(
+  const previewsById = new Map(
     resources.flatMap((resource, index) => {
-      const url = previewUrls[index];
-      return url ? [[resource.attachmentId, url] as const] : [];
+      const result = previewAssets[index];
+      return result?._tag === "Success" ? [[resource.attachmentId, result] as const] : [];
     }),
   );
-  const messageWithPreviews = projectPreviews(row.message, (attachment) =>
-    previewUrlsById.get(attachment.id),
+  const originalAssets = {
+    environmentId: ctx.activeThreadEnvironmentId,
+    isDerivative: (id: string) => previewsById.get(id)?.imageSize !== undefined,
+  };
+  const messageWithPreviews = projectPreviews(
+    row.message,
+    (attachment) => previewsById.get(attachment.id)?.url,
   );
   const userImages = (messageWithPreviews.attachments ?? []).filter(isImageAttachment);
   const userFiles = (row.message.attachments ?? []).filter(isFileAttachment);
@@ -866,7 +871,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
               image.id,
               copySnapshot,
               undefined,
-              ctx.activeThreadEnvironmentId,
+              originalAssets,
             );
             if (preview) onImageExpand(preview);
           }}
@@ -948,7 +953,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
                     image.id,
                     copySnapshot,
                     undefined,
-                    ctx.activeThreadEnvironmentId,
+                    originalAssets,
                   );
                   if (!preview) return;
                   ctx.onImageExpand(preview);

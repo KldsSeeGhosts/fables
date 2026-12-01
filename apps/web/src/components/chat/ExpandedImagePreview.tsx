@@ -176,7 +176,10 @@ export function buildExpandedImagePreview(
   selectedImageId: string,
   onCopySnapshot?: (id: string) => Promise<void>,
   onSaveImageEdit?: (id: string, file: File) => Promise<EditedImage | null>,
-  originalEnvironmentId?: EnvironmentId,
+  originalAssets?: {
+    readonly environmentId: EnvironmentId;
+    readonly isDerivative: (id: string) => boolean;
+  },
 ): ExpandedImagePreview | null {
   const selected = images.find((image) => image.id === selectedImageId);
   if (selected?.type === "file" && selected.file && isVideoAttachment(selected)) {
@@ -225,17 +228,17 @@ export function buildExpandedImagePreview(
       name: image.name,
       mimeType: image.mimeType,
       sizeBytes: image.sizeBytes,
-      ...(originalEnvironmentId !== undefined &&
+      ...(originalAssets !== undefined &&
       !image.src.startsWith("blob:") &&
       !image.src.startsWith("data:")
         ? {
-            loadOriginal: true,
+            loadOriginal: originalAssets.isDerivative(image.id),
             actionsSource: {
               kind: "image" as const,
               name: image.name,
               src: image.src,
               asset: {
-                environmentId: originalEnvironmentId,
+                environmentId: originalAssets.environmentId,
                 resource: {
                   _tag: "attachment" as const,
                   attachmentId: image.id,

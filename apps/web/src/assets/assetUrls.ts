@@ -10,7 +10,6 @@ import {
 } from "@t3tools/client-runtime/state/assets";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { type AssetImageSize, AssetResource, EnvironmentId } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
 
 import { assetEnvironment } from "~/state/assets";
 import { useFilesystemReadAccess } from "~/state/filesystem";
@@ -94,6 +93,16 @@ export function useAssetUrls(
   resources: ReadonlyArray<AssetResource>,
   imageSize?: AssetImageSize,
 ): ReadonlyArray<string | null> {
+  return useAssetUrlStates(environmentId, resources, imageSize).map((state) =>
+    state._tag === "Success" ? state.url : null,
+  );
+}
+
+export function useAssetUrlStates(
+  environmentId: EnvironmentId,
+  resources: ReadonlyArray<AssetResource>,
+  imageSize?: AssetImageSize,
+): ReadonlyArray<AssetUrlState> {
   const preparedConnection = usePreparedConnection(environmentId);
   const { canReadFiles } = useFilesystemReadAccess(environmentId);
   const allowedResources = canReadFiles
@@ -106,23 +115,19 @@ export function useAssetUrls(
       ...(imageSize === undefined ? {} : { imageSize }),
     }),
   );
-  if (preparedConnection._tag === "None") return resources.map(() => null);
-  const urls: Array<string | null> = [];
+  const httpBaseUrl =
+    preparedConnection._tag === "Some" ? preparedConnection.value.httpBaseUrl : null;
   let resultIndex = 0;
+  const states: AssetUrlState[] = [];
   for (const resource of resources) {
     if (!canReadFiles && isFileResource(resource)) {
-      urls.push(null);
+      states.push({ _tag: "Loading" });
       continue;
     }
-    const result = results[resultIndex];
-    resultIndex += 1;
-    urls.push(
-      result && AsyncResult.isSuccess(result)
-        ? resolveAssetUrl(preparedConnection.value.httpBaseUrl, result.value.relativeUrl)
-        : null,
-    );
+    const result = results[resultIndex++];
+    states.push(result ? assetUrlStateFromResult(result, httpBaseUrl) : { _tag: "Loading" });
   }
-  return urls;
+  return states;
 }
 
 function isFileResource(resource: AssetResource): boolean {

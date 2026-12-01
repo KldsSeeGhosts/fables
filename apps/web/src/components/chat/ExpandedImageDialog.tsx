@@ -17,7 +17,6 @@ import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments"
 import { flushSync } from "react-dom";
 import { PencilIcon } from "lucide-react";
 import { Button } from "../ui/button";
-import { Spinner } from "../ui/spinner";
 
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 import type { ExpandedImageItem, ExpandedImagePreview } from "./ExpandedImagePreview";
@@ -211,7 +210,13 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
   const editedImage = editedImages[index];
   const original = previewItem?.loadOriginal ? previewItem.actionsSource?.asset : undefined;
   const originalUrl = useAssetUrlState(original?.environmentId ?? null, original?.resource ?? null);
-  const loadingOriginal = original !== undefined && originalUrl._tag === "Loading";
+  const originalSrc =
+    original !== undefined && originalUrl._tag === "Success"
+      ? originalUrl.url + (previewItem?.srcFragment ?? "")
+      : null;
+  const [readyOriginalSrc, setReadyOriginalSrc] = useState<string | null>(null);
+  const showOriginal =
+    originalSrc !== null && readyOriginalSrc === originalSrc && failedImageSrc !== originalSrc;
   const item =
     previewItem && editedImage
       ? {
@@ -230,14 +235,8 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
               }
             : {}),
         }
-      : previewItem && original
-        ? {
-            ...previewItem,
-            src:
-              originalUrl._tag === "Success"
-                ? originalUrl.url + (previewItem.srcFragment ?? "")
-                : null,
-          }
+      : previewItem && showOriginal
+        ? { ...previewItem, src: originalSrc }
         : previewItem;
   const source: MediaActionSource = item?.actionsSource ?? {
     kind: item?.type === "video" ? "video" : "image",
@@ -583,6 +582,18 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
           </div>
           <MediaActions source={actionsSource} showTooltip={false}>
             <div className="max-w-[var(--media-width)]">
+              {originalSrc !== null &&
+              readyOriginalSrc !== originalSrc &&
+              failedImageSrc !== originalSrc ? (
+                <img
+                  key={originalSrc}
+                  src={originalSrc}
+                  alt=""
+                  hidden
+                  onLoad={() => setReadyOriginalSrc(originalSrc)}
+                  onError={() => setFailedImageSrc(originalSrc)}
+                />
+              ) : null}
               {item.type === "video" ? (
                 <ExpandedVideo key={index} item={item} />
               ) : showingAccessibilityDetails ? (
@@ -592,10 +603,6 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
                     className="h-[min(var(--media-height),40rem)] w-[min(var(--media-width),42rem)] transition-opacity duration-140 ease-out starting:opacity-0 rounded-card surface-panel p-4 text-meta leading-5 motion-reduce:transition-none"
                   />
                 ) : null
-              ) : loadingOriginal ? (
-                <div className={EXPANDED_MEDIA_STATE_CLASS_NAME}>
-                  <Spinner size="lg" />
-                </div>
               ) : item.src === null || failedImageSrc === item.src ? (
                 <ExpandedMediaFailure>
                   <p>

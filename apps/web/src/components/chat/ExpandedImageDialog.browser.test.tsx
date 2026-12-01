@@ -29,14 +29,23 @@ vi.mock(import("../../assets/assetUrls"), async (original) => {
       resource: Parameters<typeof assets.useAssetUrlState>[1],
       revision?: string | null,
       size?: Parameters<typeof assets.useAssetUrlState>[3],
-    ): ReturnType<typeof assets.useAssetUrlState> =>
-      resource?._tag === "attachment" && resource.attachmentId === "viewer-original"
-        ? {
-            _tag: "Success",
-            url: size === undefined ? `data:image/svg+xml,${encodeURIComponent(D2_SVG)}` : PIXEL,
-            expiresAt: 1,
-          }
-        : assets.useAssetUrlState(environmentId, resource, revision, size),
+    ): ReturnType<typeof assets.useAssetUrlState> => {
+      if (resource?._tag === "attachment") {
+        switch (resource.attachmentId) {
+          case "viewer-original":
+            return {
+              _tag: "Success",
+              url: size === undefined ? `data:image/svg+xml,${encodeURIComponent(D2_SVG)}` : PIXEL,
+              expiresAt: 1,
+            };
+          case "viewer-original-loading":
+            return { _tag: "Loading" };
+          case "viewer-original-unavailable":
+            return { _tag: "Failure" };
+        }
+      }
+      return assets.useAssetUrlState(environmentId, resource, revision, size);
+    },
   };
 });
 
@@ -58,7 +67,11 @@ function ImagePreviewOpener() {
 }
 
 describe("ExpandedImageDialog", () => {
-  it("loads the original image for zoom when opened from a derivative", async () => {
+  it.each([
+    ["viewer-original", `data:image/svg+xml,${encodeURIComponent(D2_SVG)}`],
+    ["viewer-original-loading", PIXEL],
+    ["viewer-original-unavailable", PIXEL],
+  ])("keeps a visible image while resolving %s", async (attachmentId, expectedSrc) => {
     await using _screen = await render(
       <ExpandedImageDialog
         preview={{
@@ -73,7 +86,7 @@ describe("ExpandedImageDialog", () => {
                 src: PIXEL,
                 asset: {
                   environmentId: EnvironmentId.make("host"),
-                  resource: { _tag: "attachment", attachmentId: "viewer-original" },
+                  resource: { _tag: "attachment", attachmentId },
                 },
               },
             },
@@ -87,7 +100,7 @@ describe("ExpandedImageDialog", () => {
     );
     await expect
       .element(page.getByRole("img", { name: "Image" }))
-      .toHaveAttribute("src", `data:image/svg+xml,${encodeURIComponent(D2_SVG)}`);
+      .toHaveAttribute("src", expectedSrc);
   });
   it.each([
     { opener: "mouse", focusVisible: false },
