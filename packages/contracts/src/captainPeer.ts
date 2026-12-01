@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { EnvironmentId, IsoDateTime, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
@@ -58,6 +59,10 @@ export const CaptainPeerMessage = Schema.Struct({
   sourceEnvironmentId: EnvironmentId,
   sourceThreadId: ThreadId,
   sourceTitle: Schema.String,
+  sourceEnvironmentLabel: Schema.optionalKey(Schema.String),
+  origin: Schema.Literal("peer-mail").pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed("peer-mail")),
+  ),
   recipientEnvironmentId: EnvironmentId,
   recipientThreadId: ThreadId,
   recipientCaptainId: CaptainId,

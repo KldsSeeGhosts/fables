@@ -156,6 +156,7 @@ describe("runMigrations", () => {
       assert.deepEqual(yield* runMigrations(), [
         [140, "CaptainAssignmentReviewers"],
         [142, "CaptainPeerMessages"],
+        [143, "CaptainPeerRecipient"],
       ]);
       assert.deepEqual(
         yield* sql`SELECT environment_id, last_error FROM peer_environment_links ORDER BY environment_id`,
@@ -193,6 +194,25 @@ describe("runMigrations", () => {
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
+  it.effect("backfills peer mail addressed to an earlier captain thread", () =>
+    Effect.gen(function* () {
+      yield* runMigrations({ toMigrationInclusive: 142 });
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`
+        INSERT INTO captain_peer_messages
+          (id, source_environment_id, source_thread_id, recipient_environment_id,
+            recipient_thread_id, status, created_at, message_json)
+        VALUES ('peer-mail', 'sender', 'captain:sender:0', 'recipient',
+          'captain:release:qa:12', 'delivered', '2026-11-24', '{}')
+      `;
+      assert.deepEqual(yield* runMigrations(), [[143, "CaptainPeerRecipient"]]);
+      assert.deepEqual(
+        yield* sql`SELECT recipient_captain_id, recipient_thread_id FROM captain_peer_messages`,
+        [{ recipient_captain_id: "release:qa", recipient_thread_id: "captain:release:qa:12" }],
+      );
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
   it.effect("upgrades shipped schema 130 through Captain handoff recovery", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -225,6 +245,7 @@ describe("runMigrations", () => {
             [137, "PeerLinkReachabilityErrors"],
             [140, "CaptainAssignmentReviewers"],
             [142, "CaptainPeerMessages"],
+            [143, "CaptainPeerRecipient"],
           ],
         );
         const sql = yield* SqlClient.SqlClient;
@@ -243,6 +264,7 @@ describe("runMigrations", () => {
             [137, "PeerLinkReachabilityErrors"],
             [140, "CaptainAssignmentReviewers"],
             [142, "CaptainPeerMessages"],
+            [143, "CaptainPeerRecipient"],
           ],
         );
 

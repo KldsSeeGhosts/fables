@@ -94,12 +94,13 @@ side lists and revokes it in Sharing & access like any other session, and owns i
 - **Clients read linked threads as standard thread streams.**
   [`PeerThreadRelay`](../../apps/server/src/peer/PeerThreadRelay.ts) proxies the same stream format
   read-only so there is no second transcript schema to maintain.
-- **Captain peer mail does not start a turn.** The workspace owner and existing Chorus work routing
-  do not change. The [mail service](../../apps/server/src/captains/CaptainPeerMessages.ts) sends to
-  one named conversation after an explicit user confirmation. It uses an active full-access peer
-  link for remote delivery because it writes to a pre-existing recipient mailbox, not work owned
-  by the link. The receiving server never forwards mail, and a lost response is unconfirmed, not
-  proof of failure. Checking a receipt does not resend it.
+- **Captain peer mail reaches the recipient's current primary conversation.** The
+  [mail service](../../apps/server/src/captains/CaptainPeerMessages.ts) requires explicit user
+  confirmation and stores inbound mail by captain ID so it survives a conversation rollover.
+  Remote delivery requires a full-access peer link with an environment ID bound at pairing.
+  Re-link older grants before sending peer mail. Delivery neither starts a turn nor forwards the
+  message. An unconfirmed receipt may mean the response was lost, so a confirmed resend can
+  deliver a duplicate.
 
 ## Hosted web is a client
 

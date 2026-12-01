@@ -32,8 +32,11 @@ import * as CaptainStore from "./CaptainStore.ts";
 
 type LinkedSender = {
   readonly sessionId: string;
+  readonly environmentId: EnvironmentId;
+  readonly environmentLabel: string;
   readonly sender: OrchestrationV2LinkedSender;
 };
+type Source = OrchestrationV2LinkedSender & { readonly environmentLabel: string };
 type Actor =
   | { readonly kind: "user" }
   | {
@@ -174,17 +177,24 @@ const make = Effect.gen(function* () {
     }
     return shell;
   });
+  const primary = Effect.fn("CaptainPeerMessages.primary")(function* (id: ThreadId) {
+    const shell = yield* sourceThread(id);
+    const captain = yield* store.byThread(shell.id);
+    if (shell.linkOrigin != null || captain === undefined) return yield* missing();
+    return { shell, captain };
+  });
   const authorizedSource = Effect.fn("CaptainPeerMessages.authorizedSource")(function* (
     id: ThreadId,
-    actor: Actor,
   ) {
-    const shell = yield* sourceThread(id);
-    if (
-      actor.kind === "captain" &&
-      (shell.linkOrigin != null || (yield* store.byThread(shell.id)) === undefined)
-    )
-      return yield* missing();
-    return { environmentId, threadId: shell.id, title: shell.title };
+    const { shell, captain } = yield* primary(id);
+    const { label } = yield* environment.getDescriptor;
+    return {
+      environmentId,
+      environmentLabel: label,
+      threadId: shell.id,
+      title: shell.title,
+      kind: captain.kind,
+    };
   });
 
   const readMessage = Effect.fn("CaptainPeerMessages.readMessage")(function* (row: {
@@ -232,7 +242,7 @@ const make = Effect.gen(function* () {
 
   const record = Effect.fn("CaptainPeerMessages.record")(function* (
     input: CaptainPeerReceive,
-    source: OrchestrationV2LinkedSender,
+    source: Source,
     recipient: CaptainPeerContact,
     status: CaptainPeerReceipt["status"],
     linkSessionId: string | null,
@@ -279,7 +289,9 @@ const make = Effect.gen(function* () {
           const message: CaptainPeerMessage = {
             id: input.id,
             status,
+            origin: "peer-mail",
             sourceEnvironmentId: source.environmentId,
+            sourceEnvironmentLabel: source.environmentLabel,
             sourceThreadId: source.threadId,
             sourceTitle: source.title,
             recipientEnvironmentId: recipient.environmentId,
@@ -291,9 +303,9 @@ const make = Effect.gen(function* () {
             createdAt: DateTime.formatIso(now),
           };
           yield* sql`INSERT INTO captain_peer_messages
-        (id, source_environment_id, source_thread_id, recipient_environment_id, recipient_thread_id, link_session_id, status, created_at, message_json)
+        (id, source_environment_id, source_thread_id, recipient_environment_id, recipient_thread_id, recipient_captain_id, link_session_id, status, created_at, message_json)
         VALUES (${message.id}, ${message.sourceEnvironmentId}, ${message.sourceThreadId},
-          ${message.recipientEnvironmentId}, ${message.recipientThreadId}, ${linkSessionId},
+          ${message.recipientEnvironmentId}, ${message.recipientThreadId}, ${message.recipientCaptainId}, ${linkSessionId},
           ${status}, ${message.createdAt}, ${yield* encodeMessage(message)})`;
           return { receipt: { id: message.id, status }, created: true };
         }),
@@ -318,7 +330,7 @@ const make = Effect.gen(function* () {
     input: CaptainPeerSend,
     actor: Actor,
   ) {
-    const source = yield* authorizedSource(input.sourceThreadId, actor);
+    const source = yield* authorizedSource(input.sourceThreadId);
     const target = input.environmentId ?? environmentId;
     const previous = yield* find(input.id);
     if (previous !== undefined) {
@@ -328,7 +340,7 @@ const make = Effect.gen(function* () {
     if (target === environmentId) {
       return yield* store.withProfileLock(
         Effect.gen(function* () {
-          const sender = yield* authorizedSource(input.sourceThreadId, actor);
+          const sender = yield* authorizedSource(input.sourceThreadId);
           const recipient = yield* contact(input.captainId);
           yield* sourceThread(recipient.threadId);
           return (yield* record(input, sender, recipient, "delivered", null)).receipt;
@@ -337,10 +349,11 @@ const make = Effect.gen(function* () {
     }
 
     const recipient = yield* contact(input.captainId, target);
-    const { receipt, created } = yield* store.withProfileLock(
-      Effect.flatMap(authorizedSource(input.sourceThreadId, actor), (sender) =>
-        record(input, sender, recipient, "sent", null),
-      ),
+    const { sender, receipt, created } = yield* store.withProfileLock(
+      Effect.gen(function* () {
+        const sender = yield* authorizedSource(input.sourceThreadId);
+        return { sender, ...(yield* record(input, sender, recipient, "sent", null)) };
+      }),
     );
     if (!created) return receipt;
     const response = yield* peer
@@ -354,7 +367,8 @@ const make = Effect.gen(function* () {
           intent: input.intent,
           text: input.text,
         },
-        sender: source,
+        sender,
+        senderCaptainKind: sender.kind,
         limits: actor.kind === "user" ? userLimits : actor.limits,
         success: CaptainPeerReceipt,
       })
@@ -374,9 +388,11 @@ const make = Effect.gen(function* () {
 
   const receive = Effect.fn("CaptainPeerMessages.receive")(function* (
     input: CaptainPeerReceive,
-    { sender, sessionId }: LinkedSender,
+    source: LinkedSender,
   ) {
-    if (sender.environmentId === environmentId) return yield* missing();
+    const { sender, sessionId, environmentLabel } = source;
+    if (sender.environmentId === environmentId || sender.environmentId !== source.environmentId)
+      return yield* missing();
     return yield* store.withProfileLock(
       Effect.gen(function* () {
         const existing = yield* find(input.id);
@@ -386,15 +402,23 @@ const make = Effect.gen(function* () {
         }
         const recipient = yield* contact(input.captainId);
         yield* sourceThread(recipient.threadId);
-        return (yield* record(input, sender, recipient, "delivered", sessionId)).receipt;
+        return (yield* record(
+          input,
+          { ...sender, environmentLabel },
+          recipient,
+          "delivered",
+          sessionId,
+        )).receipt;
       }),
     );
   });
 
   const linkedReceipt = Effect.fn("CaptainPeerMessages.linkedReceipt")(function* (
     id: string,
-    { sender, sessionId }: LinkedSender,
+    source: LinkedSender,
   ) {
+    const { sender, sessionId } = source;
+    if (sender.environmentId !== source.environmentId) return null;
     const row = yield* find(id);
     return row?.linkSessionId === sessionId &&
       row.message.sourceEnvironmentId === sender.environmentId &&
@@ -405,11 +429,11 @@ const make = Effect.gen(function* () {
   });
 
   const mailbox = Effect.fn("CaptainPeerMessages.mailbox")(function* (threadId: ThreadId) {
-    yield* sourceThread(threadId);
+    const { captain } = yield* primary(threadId);
     const rows = yield* sql<{ readonly message_json: string; readonly status: string }>`
       SELECT message_json, status FROM captain_peer_messages
       WHERE (source_thread_id = ${threadId} AND source_environment_id = ${environmentId})
-      OR (recipient_thread_id = ${threadId} AND recipient_environment_id = ${environmentId}
+      OR (recipient_captain_id = ${captain.id} AND recipient_environment_id = ${environmentId}
         AND status IN ('delivered', 'read'))
       ORDER BY created_at DESC, id DESC LIMIT 50
     `.pipe(Effect.mapError(unavailable));
@@ -417,22 +441,26 @@ const make = Effect.gen(function* () {
   });
 
   const read = Effect.fn("CaptainPeerMessages.read")(function* (threadId: ThreadId, id: string) {
-    yield* sourceThread(threadId);
-    const row = yield* find(id);
-    if (
-      row?.message.recipientEnvironmentId !== environmentId ||
-      row.message.recipientThreadId !== threadId ||
-      (row.message.status !== "delivered" && row.message.status !== "read")
-    )
-      return yield* missing();
-    return yield* setStatus(id, "read");
+    return yield* store.withProfileLock(
+      Effect.gen(function* () {
+        const { captain } = yield* primary(threadId);
+        const row = yield* find(id);
+        if (
+          row?.message.recipientEnvironmentId !== environmentId ||
+          row.message.recipientCaptainId !== captain.id ||
+          (row.message.status !== "delivered" && row.message.status !== "read")
+        )
+          return yield* missing();
+        return yield* setStatus(id, "read");
+      }),
+    );
   });
 
   const refresh = Effect.fn("CaptainPeerMessages.refresh")(function* (
     threadId: ThreadId,
     id: string,
   ) {
-    const shell = yield* sourceThread(threadId);
+    const sender = yield* authorizedSource(threadId);
     const row = yield* find(id);
     if (
       row?.message.sourceEnvironmentId !== environmentId ||
@@ -451,7 +479,8 @@ const make = Effect.gen(function* () {
         environmentId: message.recipientEnvironmentId,
         tool: CAPTAIN_PEER_RECEIPT_TOOL,
         arguments: { id },
-        sender: { environmentId, threadId, title: shell.title },
+        sender,
+        senderCaptainKind: sender.kind,
         limits: userLimits,
         success: CaptainPeerReceiptResult,
       })

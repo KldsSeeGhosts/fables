@@ -8,6 +8,7 @@ import {
   CaptainSnapshot,
   captainEarlierConversations,
 } from "./captain.ts";
+import { CaptainPeerMessage } from "./captainPeer.ts";
 
 const decodeCaptain = Schema.decodeUnknownSync(Captain);
 const decodeContinuity = Schema.decodeUnknownSync(CaptainContinuityResult);
@@ -29,6 +30,26 @@ it("decodes Captain snapshots both with and without the fleet additions", () => 
   expect(current.fleetProjects).toEqual([]);
   expect(current.fleetEnvironments).toEqual([]);
   expect(decodeLegacySnapshot(encodeCurrentSnapshot(current))).toEqual(legacy);
+});
+
+it("marks stored peer messages as peer mail on decode", () => {
+  const decode = Schema.decodeUnknownSync(CaptainPeerMessage);
+  const legacy = {
+    id: "a61096c7-e114-4c49-8354-30d684739c38",
+    status: "delivered",
+    sourceEnvironmentId: "studio",
+    sourceThreadId: "captain:sender:0",
+    sourceTitle: "Sender",
+    recipientEnvironmentId: "office",
+    recipientThreadId: "captain:release:0",
+    recipientCaptainId: "release",
+    recipientName: "Release",
+    intent: "note",
+    text: "Deploy finished.",
+    createdAt: "2026-11-24T10:00:00.000Z",
+  };
+  expect(decode(legacy).origin).toBe("peer-mail");
+  expect(() => decode({ ...legacy, origin: "user" })).toThrow();
 });
 
 it("decodes continuity metadata without exposing contents or dropping known documents", () => {

@@ -133,8 +133,8 @@ export const layer = McpToolAccess.toLayer(
     const peerOwner = Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;
       if (scope.thread?.subagent === true) return yield* denied();
-      const { threadId } = yield* owner;
-      return { threadId, service: yield* peerService };
+      const { captain, threadId } = yield* owner;
+      return { captain, threadId, service: yield* peerService };
     });
     const linkedPeer = Effect.gen(function* () {
       const { client, thread, linkedEnvironments } =
@@ -153,8 +153,24 @@ export const layer = McpToolAccess.toLayer(
     });
     const linkedPeerSender = Effect.gen(function* () {
       const client = yield* linkedPeer;
-      if (client.senderThread === undefined) return yield* denied();
-      return { sessionId: client.sessionId, sender: client.senderThread };
+      if (
+        client.peerEnvironmentId === undefined ||
+        client.senderThread?.environmentId !== client.peerEnvironmentId ||
+        client.senderCaptainKind === undefined
+      )
+        return yield* new OrchestratorMcpFailure({
+          code: "capability_denied",
+          message:
+            "Captain peer mail requires a verified sending captain on this link. Re-link older environments.",
+        });
+      return {
+        sessionId: client.sessionId,
+        environmentId: client.peerEnvironmentId,
+        environmentLabel: client.label.startsWith(PeerLinks.LINK_CLIENT_NAME_PREFIX)
+          ? client.label.slice(PeerLinks.LINK_CLIENT_NAME_PREFIX.length)
+          : client.label,
+        sender: client.senderThread,
+      };
     });
     const localEnvironment = environment.getDescriptor.pipe(
       Effect.map(({ environmentId, label }) => ({ environmentId, environmentLabel: label })),
@@ -857,13 +873,13 @@ export const layer = McpToolAccess.toLayer(
       ),
       captain_peer_inbox: McpToolAccess.actsAsCaller(() =>
         Effect.gen(function* () {
-          const { threadId, service } = yield* peerOwner;
+          const { captain, threadId, service } = yield* peerOwner;
           const { environmentId } = yield* localEnvironment;
           const { messages } = yield* service.mailbox(threadId).pipe(Effect.mapError(failed));
           return {
             messages: yield* Effect.forEach(messages, (message) =>
               message.recipientEnvironmentId !== environmentId ||
-              message.recipientThreadId !== threadId ||
+              message.recipientCaptainId !== captain.id ||
               message.status !== "delivered"
                 ? Effect.succeed(message)
                 : service.read(threadId, message.id).pipe(

@@ -98,10 +98,14 @@ const refusal = new OrchestratorMcpFailure({
   message: "Thread thread-gone was not found.",
 });
 
+const SenderProbe = Schema.Struct({
+  senderThread: Schema.NullOr(OrchestrationV2LinkedSender),
+  peerEnvironmentId: Schema.NullOr(EnvironmentId),
+});
 const senderToolkit = Toolkit.make(
   Tool.make("sender", {
     description: "Returns the thread this request is made for.",
-    success: Schema.Struct({ senderThread: Schema.NullOr(OrchestrationV2LinkedSender) }),
+    success: SenderProbe,
     dependencies: [McpInvocationContext.McpInvocationContext],
   }),
 );
@@ -112,7 +116,10 @@ it.effect("tells the peer which thread a call is made for", () =>
       const handlers = McpToolAccess.toLayer(senderToolkit, {
         sender: McpToolAccess.reads(() =>
           McpInvocationContext.McpInvocationContext.pipe(
-            Effect.map((scope) => ({ senderThread: scope.client?.senderThread ?? null })),
+            Effect.map((scope) => ({
+              senderThread: scope.client?.senderThread ?? null,
+              peerEnvironmentId: scope.client?.peerEnvironmentId ?? null,
+            })),
           ),
         ),
       });
@@ -137,10 +144,21 @@ it.effect("tells the peer which thread a call is made for", () =>
           arguments: {},
           limits: { runtimeMode: "full-access", interactionMode: "default" },
           ...input,
-          success: Schema.Struct({ senderThread: Schema.NullOr(OrchestrationV2LinkedSender) }),
+          success: SenderProbe,
         });
-      expect(yield* call({ sender })).toEqual({ senderThread: sender });
-      expect(yield* call({})).toEqual({ senderThread: null });
+      expect(yield* call({ sender })).toEqual({
+        senderThread: sender,
+        peerEnvironmentId: sender.environmentId,
+      });
+      expect(yield* call({})).toEqual({
+        senderThread: null,
+        peerEnvironmentId: sender.environmentId,
+      });
+      const otherSender = { ...sender, environmentId: EnvironmentId.make("another-environment") };
+      expect(yield* call({ sender: otherSender })).toEqual({
+        senderThread: otherSender,
+        peerEnvironmentId: sender.environmentId,
+      });
       // A long title is cut to whole characters rather than breaking the call.
       const long = yield* call({ sender: { ...sender, title: "🧵".repeat(5000) } });
       expect(long.senderThread?.title).toBe("🧵".repeat(200));

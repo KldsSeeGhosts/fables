@@ -278,6 +278,13 @@ it.effect(
         threadId: chorus.primaryThreadId,
         title: "Remote Chorus",
       };
+      const peer = {
+        sessionId: "peer",
+        label: "Peer",
+        access: "full-access",
+        linked: true,
+        senderThread,
+      } as const;
       for (const scope of [
         createCaller(captain.primaryThreadId),
         {
@@ -304,12 +311,25 @@ it.effect(
         {
           ...createCaller(),
           linkedEnvironments: false,
+          client: peer,
+        },
+        {
+          ...createCaller(),
+          linkedEnvironments: true,
+          client: { ...peer, senderCaptainKind: "chorus" as const },
+        },
+        {
+          ...createCaller(),
+          linkedEnvironments: true,
+          client: { ...peer, peerEnvironmentId: remoteEnvironmentId },
+        },
+        {
+          ...createCaller(),
+          linkedEnvironments: true,
           client: {
-            sessionId: "peer",
-            label: "Peer",
-            access: "full-access" as const,
-            linked: true,
-            senderThread,
+            ...peer,
+            peerEnvironmentId: environmentId,
+            senderCaptainKind: "chorus" as const,
           },
         },
       ]) {

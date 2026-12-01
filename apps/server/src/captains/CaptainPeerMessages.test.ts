@@ -4,6 +4,7 @@ import {
   CAPTAIN_PEER_DELIVER_TOOL,
   CAPTAIN_PEER_RECEIPT_TOOL,
   CaptainId,
+  captainPrimaryThreadId,
   EnvironmentId,
   OrchestratorMcpFailure,
   ThreadId,
@@ -103,6 +104,15 @@ it.effect(
         )).code,
         "not_found",
       );
+      assert.equal(
+        (yield* Effect.flip(
+          service.send(
+            { ...request(chorus, 3), sourceThreadId: ThreadId.make("ordinary") },
+            { kind: "user" },
+          ),
+        )).code,
+        "not_found",
+      );
       assert.deepEqual((yield* service.mailbox(release.primaryThreadId)).messages, []);
 
       const handoff = request(chorus, 4);
@@ -117,7 +127,23 @@ it.effect(
         "not_found",
       );
       assert.equal((yield* service.mailbox(chorus.primaryThreadId)).messages.length, 1);
-      yield* service.read(chorus.primaryThreadId, handoff.id);
+      const replacement = captainPrimaryThreadId(chorus.id, 1);
+      yield* store.save({
+        ...chorus,
+        primaryThreadId: replacement,
+        earlierThreadIds: [chorus.primaryThreadId],
+      });
+      assert.equal(
+        (yield* Effect.flip(service.read(chorus.primaryThreadId, handoff.id))).code,
+        "not_found",
+      );
+      assert.deepInclude((yield* service.mailbox(replacement)).messages[0], {
+        id: handoff.id,
+        recipientThreadId: chorus.primaryThreadId,
+        origin: "peer-mail",
+        status: "delivered",
+      });
+      yield* service.read(replacement, handoff.id);
       assert.equal((yield* service.refresh(fleet.primaryThreadId, handoff.id)).status, "read");
     }).pipe(Effect.provide(layer)),
 );
@@ -129,10 +155,20 @@ it.effect("binds linked receipts to their sender and grant and limits repeat del
     yield* store.save(release);
     const source = {
       sessionId: "linked-session",
+      environmentId: there,
+      environmentLabel: "Build Mac",
       sender: { environmentId: there, threadId: fleet.primaryThreadId, title: "Fleet" },
     };
     const input = { ...request(release, 100), intent: "note" } as const;
+    assert.equal(
+      (yield* Effect.flip(service.receive(input, { ...source, environmentId: here }))).code,
+      "not_found",
+    );
     assert.equal((yield* service.receive(input, source)).status, "delivered");
+    assert.deepInclude((yield* service.mailbox(release.primaryThreadId)).messages[0], {
+      sourceEnvironmentLabel: "Build Mac",
+      origin: "peer-mail",
+    });
     yield* service.read(release.primaryThreadId, input.id);
     assert.equal((yield* service.receive(input, source)).status, "read");
     assert.isNull(yield* service.linkedReceipt(input.id, { ...source, sessionId: "another-link" }));
@@ -165,6 +201,7 @@ it.effect(
             forwarded.push(call.tool);
             if (call.tool === CAPTAIN_PEER_DELIVER_TOOL) {
               assert.equal(call.sender?.threadId, fleet.primaryThreadId);
+              assert.equal(call.senderCaptainKind, "duet");
               assert.equal(call.limits.runtimeMode, "approval-required");
               return yield* new OrchestratorMcpFailure({
                 code: "orchestration_error",
