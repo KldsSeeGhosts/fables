@@ -253,14 +253,7 @@ export function HomeRouteScreen(props: { readonly selectedThreadKey?: string | n
     </>
   );
   return isDuet ? (
-    <DuetHomeChrome
-      visible={visible}
-      query={searchQuery}
-      onQueryChange={setSearchQuery}
-      machinesOnline={
-        environments.filter(({ connectionState }) => connectionState === "connected").length
-      }
-    >
+    <DuetHomeChrome visible={visible} query={searchQuery} onQueryChange={setSearchQuery}>
       {home}
     </DuetHomeChrome>
   ) : (
