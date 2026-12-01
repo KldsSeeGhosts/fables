@@ -32,7 +32,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import { openMediaFile } from "../assets/MediaFile.ts";
+import { openMediaFile, streamMediaFile } from "../assets/MediaFile.ts";
 import { resolveAttachmentRelativePath } from "../attachmentPaths.ts";
 import { createAttachmentId } from "../attachmentStore.ts";
 import { makeIsServerInternalPath } from "../auth/serverInternalPaths.ts";
@@ -74,7 +74,7 @@ export class HtmlRenderImagesNotFoundError extends Schema.TaggedError<HtmlRender
   { paths: Schema.Array(Schema.String) },
 ) {
   override get message(): string {
-    return `These local images could not be read: ${this.paths.join(", ")}. Use absolute paths to existing image files, or remove them.`;
+    return `These local images could not be read: ${this.paths.join(", ")}. Check the image paths or remove them.`;
   }
 }
 
@@ -238,6 +238,8 @@ const IMAGE_MIME_TYPES: Record<string, string> = {
 const IMAGE_EXTENSIONS = Object.keys(IMAGE_MIME_TYPES).join("|");
 const ABSOLUTE_PATH = String.raw`(?:/(?!/)|[a-z]:[\\/])`;
 const LOCAL_IMAGE_PATH = String.raw`(?:file://(?:localhost)?/(?!/)|${ABSOLUTE_PATH})`;
+const LOCAL_IMAGE_START = new RegExp(`^${LOCAL_IMAGE_PATH}`, "i");
+const IMAGE_PATH_END = new RegExp(`\\.(?:${IMAGE_EXTENSIONS})$|\\.svg(?=#)`, "i");
 const LOCAL_IMAGE_PATTERN = new RegExp(
   String.raw`(["'\x60])(${LOCAL_IMAGE_PATH}(?:(?!\1)[^\r\n]){0,2048}?\.(?:${IMAGE_EXTENSIONS}))(?:(?<=\.svg)#(?:(?!\1)[^\r\n]){0,2048})?\1` +
     String.raw`|url\(\s*(${LOCAL_IMAGE_PATH}[^\s"'\x60()]{0,2048}?\.(?:${IMAGE_EXTENSIONS}))(?:(?<=\.svg)#[^\s"'\x60()]{0,2048})?\s*\)`,
@@ -248,8 +250,89 @@ const HTML_COMMENT_CONTEXT = new RegExp(
   String.raw`<!--(?:-?>|[\s\S]*?(?:--!?>|$))|<(script|style|textarea|title|xmp|iframe|noembed|noframes|noscript)(?=[\s/>])${HTML_TAG_END}[\s\S]*?(?:</\1(?=[\s/>])${HTML_TAG_END}|$)|<plaintext(?=[\s/>])[\s\S]*$|<[a-z!/]${HTML_TAG_END}`,
   "gi",
 );
+const OPEN_TAG = /^<([a-z][^\s/>]*)/i;
+const TAG_ATTRIBUTE = /\s([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/dg;
+const STYLE_CONTENT = new RegExp(
+  String.raw`^<style(?=[\s/>])${HTML_TAG_END}([\s\S]*?)(?:</style(?=[\s/>])|$)`,
+  "id",
+);
+const CSS_IMAGE_URL =
+  /\/\*[\s\S]*?(?:\*\/|$)|(?<![\w-])url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s"'()]+))\s*\)|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/dgi;
+// The URL token can contain commas (for example in a data URL). Trailing commas
+// separate candidates without descriptors.
+const SRCSET_CANDIDATE = /[\t\n\f\r ,]*([^\t\n\f\r ,][^\t\n\f\r ]*)(?:(?<=,)|[^,]*(?:,|$))/dgy;
 
-const findLocalImages = (html: string) => {
+const isRelativeImagePath = (path: string) => !/^(?:[\\/#?]|[a-z][a-z\d+.-]*:)/i.test(path);
+
+interface ImageReference {
+  readonly start: number;
+  readonly end: number;
+  readonly path: string;
+}
+
+const findFileBackedImageReferences = (html: string) => {
+  const references: Array<ImageReference> = [];
+  const add = (start: number, end: number, attribute: boolean) => {
+    const raw = html.slice(start, end);
+    const trimmed = raw.trimStart();
+    start += raw.length - trimmed.length;
+    const url = trimmed.trimEnd();
+    const extension = IMAGE_PATH_END.exec(url);
+    if (!extension || extension.index > 2048) return;
+    const length = extension.index + extension[0].length;
+    const rawPath = url.slice(0, length);
+    const path = attribute ? decodeHtmlAttribute(rawPath, true) : rawPath;
+    if (!isNetworkPath(path) && (LOCAL_IMAGE_START.test(path) || isRelativeImagePath(path))) {
+      references.push({ start, end: start + length, path });
+    }
+  };
+  const addCssUrls = (css: string, offset: number, attribute: boolean) => {
+    for (const url of css.matchAll(CSS_IMAGE_URL)) {
+      const span = url.indices?.[1] ?? url.indices?.[2] ?? url.indices?.[3];
+      if (span) add(offset + span[0], offset + span[1], attribute);
+    }
+  };
+
+  for (const { 0: markup, 1: rawText, index } of html.matchAll(HTML_COMMENT_CONTEXT)) {
+    if (rawText?.toLowerCase() === "style") {
+      const style = STYLE_CONTENT.exec(markup);
+      const start = style?.indices?.[1]?.[0];
+      if (start !== undefined && style?.[1] !== undefined) {
+        addCssUrls(style[1], index + start, false);
+      }
+      continue;
+    }
+    const tag = rawText === undefined ? OPEN_TAG.exec(markup)?.[1]?.toLowerCase() : undefined;
+    if (tag === undefined || tag === "plaintext") continue;
+    const attributesStart = tag.length + 1;
+    for (const attribute of markup.slice(attributesStart).matchAll(TAG_ATTRIBUTE)) {
+      const span = attribute.indices?.[2] ?? attribute.indices?.[3] ?? attribute.indices?.[4];
+      if (!span) continue;
+      const start = index + attributesStart + span[0];
+      const end = index + attributesStart + span[1];
+      const name = attribute[1]?.toLowerCase();
+      if (name === "style") {
+        addCssUrls(html.slice(start, end), start, true);
+      } else if (name === "srcset" && (tag === "img" || tag === "source")) {
+        for (const candidate of html.slice(start, end).matchAll(SRCSET_CANDIDATE)) {
+          const url = candidate[1];
+          const urlStart = candidate.indices?.[1]?.[0];
+          if (url !== undefined && urlStart !== undefined) {
+            add(start + urlStart, start + urlStart + url.replace(/,+$/, "").length, true);
+          }
+        }
+      } else if (
+        (name === "src" && tag === "img") ||
+        (tag === "image" && (name === "href" || name === "xlink:href"))
+      ) {
+        add(start, end, true);
+      }
+    }
+  }
+  return references;
+};
+
+const findAbsoluteImages = (html: string) => {
   const tags = html
     .matchAll(HTML_COMMENT_CONTEXT)
     .filter(([source, rawText]) => !rawText && /^<(?!plaintext(?=[\s/>]))[a-z]/i.test(source));
@@ -273,7 +356,7 @@ const findLocalImages = (html: string) => {
       tag && start >= tag.index && end <= tag.index + tag[0].length
         ? decodeHtmlAttribute(rawPath, true)
         : rawPath;
-    return path !== rawPath && isNetworkPath(path) ? [] : [{ start, end, path }];
+    return isNetworkPath(path) ? [] : [{ start, end, path }];
   });
 };
 
@@ -359,20 +442,52 @@ const afterDoctype = (text: string, from: number) => {
   return -1;
 };
 
-const inlineLocalImages = Effect.fn("HtmlRender.inlineLocalImages")(function* (html: string) {
+const inlineLocalImages = Effect.fn("HtmlRender.inlineLocalImages")(function* (
+  html: string,
+  imageDirectory?: string,
+) {
   const fileSystem = yield* FileSystem.FileSystem;
-  const references = findLocalImages(html);
+  const path = yield* Path.Path;
+  const isServerInternalPath = yield* makeIsServerInternalPath;
+  const absolute = findAbsoluteImages(html);
+  let referenceEnd = 0;
+  const references =
+    imageDirectory === undefined
+      ? absolute
+      : [...findFileBackedImageReferences(html), ...absolute]
+          .sort((left, right) => left.start - right.start)
+          .filter((reference) => {
+            if (reference.start < referenceEnd) return false;
+            referenceEnd = reference.end;
+            return true;
+          });
   const files = yield* Effect.forEach(
     [...new Set(references.map((reference) => reference.path))],
-    (path) =>
+    (reference) =>
       Effect.gen(function* () {
-        for (const candidate of filePathCandidatesFor(path)) {
-          const info = yield* fileSystem.stat(candidate).pipe(Effect.option);
+        const relative = imageDirectory !== undefined && isRelativeImagePath(reference);
+        for (const candidate of filePathCandidatesFor(reference)) {
+          let filePath = candidate;
+          if (relative) {
+            if (!isRelativeImagePath(candidate) || candidate.includes("\0")) continue;
+            const resolved = yield* fileSystem
+              .realPath(path.resolve(imageDirectory, candidate))
+              .pipe(Effect.option);
+            if (
+              Option.isNone(resolved) ||
+              isNetworkPath(resolved.value) ||
+              (yield* isServerInternalPath(resolved.value))
+            ) {
+              continue;
+            }
+            filePath = resolved.value;
+          }
+          const info = yield* fileSystem.stat(filePath).pipe(Effect.option);
           if (Option.isSome(info) && info.value.type === "File") {
-            return { path, filePath: candidate, size: Number(info.value.size) };
+            return { path: reference, filePath, size: Number(info.value.size), relative };
           }
         }
-        return { path, filePath: undefined, size: undefined };
+        return { path: reference, filePath: undefined, size: undefined, relative };
       }),
     { concurrency: 8 },
   );
@@ -403,9 +518,18 @@ const inlineLocalImages = Effect.fn("HtmlRender.inlineLocalImages")(function* (h
     (file) =>
       Effect.gen(function* () {
         if (file.filePath === undefined) return [];
-        const read = yield* fileSystem
-          .stream(file.filePath, { bytesToRead: MAX_IMAGE_BYTES + 1 })
-          .pipe(Stream.mkUint8Array, Effect.option);
+        const filePath = file.filePath;
+        const read = file.relative
+          ? yield* Effect.scoped(
+              Effect.gen(function* () {
+                const opened = yield* openMediaFile(filePath);
+                const stream = opened && streamMediaFile(opened, 0n, BigInt(MAX_IMAGE_BYTES + 1));
+                return stream ? yield* Stream.mkUint8Array(stream) : new Uint8Array();
+              }),
+            ).pipe(Effect.option)
+          : yield* fileSystem
+              .stream(filePath, { bytesToRead: MAX_IMAGE_BYTES + 1 })
+              .pipe(Stream.mkUint8Array, Effect.option);
         if (Option.isNone(read) || !isImageBytes(read.value)) return [];
         const bytes = read.value;
         if (bytes.byteLength > MAX_IMAGE_BYTES) {
@@ -468,7 +592,10 @@ const make = Effect.gen(function* () {
   const previewBrowser = yield* PreviewBrowser.PreviewBrowser;
   const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
   const services = yield* Effect.context<
-    FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
+    | FileSystem.FileSystem
+    | Path.Path
+    | ChildProcessSpawner.ChildProcessSpawner
+    | ServerConfig.ServerConfig
   >();
   const browsers = yield* Semaphore.make(MAX_CONCURRENT_BROWSERS);
   // Keep Chrome sandboxed unless explicitly disabled; root must opt out to run.
@@ -578,15 +705,25 @@ const make = Effect.gen(function* () {
   });
 
   const readSource = (input: HtmlRenderSource) =>
-    "path" in input ? readPageFile(input.path) : Effect.succeed(input.html);
+    "path" in input
+      ? readPageFile(input.path).pipe(
+          Effect.map((html) => ({ html, imageDirectory: path.dirname(input.path) })),
+        )
+      : Effect.succeed({ html: input.html, imageDirectory: undefined });
 
   // The bootstrap goes in first so its head scan never runs over inlined image data.
-  const inline = (html: string) =>
-    inlineLocalImages(injectHtmlRenderBootstrap(html)).pipe(Effect.provideContext(services));
-
-  const prepare = Effect.fn("HtmlRender.prepare")(function* (html: string) {
+  const inline = Effect.fn("HtmlRender.inline")(function* (html: string, imageDirectory?: string) {
     yield* rejectViewportHeight(html);
-    const inlined = yield* inline(html);
+    return yield* inlineLocalImages(injectHtmlRenderBootstrap(html), imageDirectory).pipe(
+      Effect.provideContext(services),
+    );
+  });
+
+  const prepare = Effect.fn("HtmlRender.prepare")(function* (
+    html: string,
+    imageDirectory?: string,
+  ) {
+    const inlined = yield* inline(html, imageDirectory);
     if (inlined.missing.length > 0) {
       return yield* new HtmlRenderImagesNotFoundError({ paths: inlined.missing });
     }
@@ -601,7 +738,7 @@ const make = Effect.gen(function* () {
     },
   ) {
     const source = yield* readSource(input);
-    const html = yield* prepare(source);
+    const html = yield* prepare(source.html, source.imageDirectory);
     // The `-html` id suffix makes the asset route serve it as a sandboxed text/html document.
     const attachmentId = createAttachmentId(input.threadId, "html");
     const filePath =
@@ -632,7 +769,7 @@ const make = Effect.gen(function* () {
           .recordHtmlRender(
             input.threadId,
             {
-              html: source,
+              html: source.html,
               path: "path" in input ? input.path : undefined,
               title: input.title,
               height: input.height,
@@ -666,8 +803,7 @@ const make = Effect.gen(function* () {
     );
     const appearance = input.appearance ?? "dark";
     const source = yield* readSource(input);
-    yield* rejectViewportHeight(source);
-    const inlined = yield* inline(source);
+    const inlined = yield* inline(source.html, source.imageDirectory);
     const executable = yield* previewBrowser.executable;
     const theme = htmlRenderTheme(
       appearance === "light" ? T3_CODE_LIGHT_THEME_COLORS : T3_CODE_DARK_THEME_COLORS,

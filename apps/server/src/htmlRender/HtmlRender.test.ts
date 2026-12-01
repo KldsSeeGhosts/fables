@@ -79,6 +79,7 @@ describe("HtmlRender", () => {
       const kept = [
         "https://example.com/a.png",
         "//cdn.example.com/b.png",
+        "/\\cdn.example.com/b.png",
         "./c.png",
         "data:image/png;base64,AAAA",
       ];
@@ -237,6 +238,41 @@ describe("HtmlRender", () => {
       yield* fileSystem.writeFileString(file, `<!doctype html>${img.repeat(2)}`);
       const oversizedPage = yield* htmlRender.publish(input).pipe(Effect.flip);
       expect(oversizedPage).toBeInstanceOf(HtmlRender.HtmlRenderPageTooLargeError);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect.skipIf(!symlinksSupported)("checks relative image symlinks before inlining", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const config = yield* ServerConfig.ServerConfig;
+      const htmlRender = yield* HtmlRender.HtmlRender;
+      const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-html-page-" });
+      const file = path.join(directory, "page.html");
+      const secret = path.join(directory, "secret");
+      yield* fileSystem.writeFileString(secret, "API_KEY=abc123");
+      yield* fileSystem.symlink(secret, path.join(directory, "renamed.png"));
+      const internal = path.join(config.secretsDir, "internal.png");
+      yield* fileSystem.makeDirectory(config.secretsDir, { recursive: true });
+      yield* fileSystem.writeFile(internal, PNG_BYTES);
+      yield* fileSystem.symlink(internal, path.join(directory, "internal.png"));
+      yield* fileSystem.writeFileString(
+        file,
+        '<!doctype html><img src="renamed.png"><img src="internal.png">',
+      );
+
+      const error = yield* htmlRender
+        .publish({
+          threadId: ThreadId.make("thread-relative-image-links"),
+          path: file,
+          title: "Shots",
+          height: 320,
+        })
+        .pipe(Effect.flip);
+      expect(error).toMatchObject({
+        _tag: "HtmlRenderImagesNotFoundError",
+        paths: ["renamed.png", "internal.png"],
+      });
     }).pipe(Effect.provide(layerTest)),
   );
 
@@ -754,6 +790,35 @@ fs.createReadStream(null, { fd: 3 }).on("end", quit).on("data", (chunk) => {
           });
         }
       }).pipe(Effect.provide(layerHtmlRender(executable)));
+    }),
+  );
+
+  it.live("decodes a relative image and reports a missing one in a file-backed preview", (ctx) =>
+    Effect.gen(function* () {
+      const executable = (yield* HostProcess.Environment)[TEST_BROWSER_ENV];
+      if (!executable) return ctx.skip(`Set ${TEST_BROWSER_ENV} to run this test.`);
+      yield* Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const htmlRender = yield* HtmlRender.HtmlRender;
+        const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-html-page-" });
+        const file = path.join(directory, "page.html");
+        yield* fileSystem.writeFile(
+          path.join(directory, "shot.png"),
+          Buffer.from(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgZGIGAAAOAAfXb+R4AAAAAElFTkSuQmCC",
+            "base64",
+          ),
+        );
+        yield* fileSystem.writeFileString(
+          file,
+          '<!doctype html><img src="shot.png"><img src="missing.png"><script>addEventListener("load", () => console.log("Image width:", document.images[0].naturalWidth));</script>',
+        );
+
+        const preview = yield* htmlRender.preview({ path: file });
+        expect(preview.consoleMessages).toContainEqual({ level: "log", text: "Image width: 1" });
+        expect(preview.missingImages).toEqual(["missing.png"]);
+      }).pipe(Effect.scoped, Effect.provide(layerHtmlRender(executable)));
     }),
   );
 
