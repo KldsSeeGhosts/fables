@@ -573,6 +573,7 @@ function codexSkillMentionText(text: string): string {
   return text.replace(SKILL_MENTION_PATTERN, "$1$$$2");
 }
 
+const BACKGROUND_COMMAND_TERMINAL_RECHECK = "30 seconds";
 const BACKGROUND_COMMAND_RESULT_GRACE = "1 second";
 const BACKGROUND_COMMAND_DETAIL_COMMAND_MAX_LENGTH = 200;
 const BACKGROUND_COMMAND_DETAIL_OUTPUT_TAIL_MAX_LENGTH = 1_000;
@@ -3345,9 +3346,11 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           function* (nativeTurnId: string) {
             const unknown = (yield* Ref.get(unknownOutcomeCommandItemsByTurn)).get(nativeTurnId);
             if (unknown !== undefined) {
-              yield* Ref.update(
-                userStoppedCommandItemIds,
-                (current) => new Set([...current, ...unknown]),
+              yield* Ref.update(handledCommandWakesByTurn, (current) =>
+                new Map(current).set(
+                  nativeTurnId,
+                  new Set([...(current.get(nativeTurnId) ?? []), ...unknown]),
+                ),
               );
             }
           },
@@ -3496,6 +3499,23 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               ),
               Effect.ensuring(Effect.sync(() => pendingCommandWakeTurns.delete(nativeTurnId))),
             );
+          },
+        );
+
+        const watchSettledCommandItems = Effect.fn("CodexAdapterV2.watchSettledCommandItems")(
+          function* (context: ActiveCodexTurnContext, nativeThreadId: string) {
+            const { nativeTurnId } = context;
+            yield* settleExitedCommandItems(nativeThreadId, nativeTurnId);
+            if (context.subagent !== null || continuationRequests === undefined) return;
+            const stillRunning = Ref.get(runningCommandItemsByTurn).pipe(
+              Effect.map((turns) => turns.has(nativeTurnId)),
+            );
+            while (yield* stillRunning) {
+              yield* Effect.sleep(BACKGROUND_COMMAND_TERMINAL_RECHECK);
+              if (yield* stillRunning) {
+                yield* settleExitedCommandItems(nativeThreadId, nativeTurnId);
+              }
+            }
           },
           // Older Codex builds lack the list method; their commands keep today's behaviour.
           Effect.catch((cause) =>
@@ -7878,7 +7898,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 );
                 if (nativeThreadId != null && commands !== undefined && commands.size > 0) {
                   // Fork requests off the notification reader so it can read their responses.
-                  yield* settleExitedCommandItems(nativeThreadId, input.nativeTurnId).pipe(
+                  yield* watchSettledCommandItems(input.context, nativeThreadId).pipe(
                     Effect.forkIn(scope, { startImmediately: true }),
                   );
                 }

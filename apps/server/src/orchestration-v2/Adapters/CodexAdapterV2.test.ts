@@ -8282,10 +8282,10 @@ describe("CodexAdapterV2 post-settle continuation", () => {
   });
 
   // A completed turn asks Codex which retained commands still have a live terminal.
-  const backgroundTerminalLive = (id: number) => [
+  const backgroundTerminalList = (id: number, processIds: readonly string[]) => [
     {
       type: "expect_outbound" as const,
-      label: "list-live-background-terminals",
+      label: "list-background-terminals",
       frame: {
         id,
         method: "thread/backgroundTerminals/list",
@@ -8294,8 +8294,11 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     },
     {
       type: "emit_inbound" as const,
-      label: "list-live-background-terminals",
-      frame: { id, result: { data: [{ processId: "4242" }], nextCursor: null } },
+      label: "list-background-terminals",
+      frame: {
+        id,
+        result: { data: processIds.map((processId) => ({ processId })), nextCursor: null },
+      },
     },
   ];
 
@@ -8430,133 +8433,141 @@ describe("CodexAdapterV2 post-settle continuation", () => {
 
   it.effect.each([
     { name: "no completion frame", result: null, fallback: true, stop: false },
+    {
+      name: "no completion frame after a live listing",
+      result: null,
+      fallback: true,
+      stop: false,
+      initiallyLive: true,
+    },
     { name: "success during grace", result: 0, fallback: false, stop: false },
     { name: "failure during grace", result: 7, fallback: false, stop: false },
     { name: "result after the fallback", result: 0, fallback: true, stop: false },
     { name: "command Stop during grace", result: 7, fallback: true, stop: "command" },
     { name: "turn Stop during grace", result: 0, fallback: true, stop: "turn" },
-  ] as const)(
-    "reconciles a missing command terminal with $name",
-    ({ name, result, fallback, stop }) =>
-      Effect.gen(function* () {
-        const releaseResult = yield* Deferred.make<void>();
-        const harness = yield* makeCodexReplayHarness(
-          makeCodexReplayTranscript({
-            scenario: `codex-bg-missing-terminal-${name.replaceAll(" ", "-")}`,
-            entries: [
-              ...backgroundExecTranscript.entries.slice(0, -1),
-              {
-                type: "expect_outbound",
-                label: "list-background-terminals",
-                frame: {
-                  id: 4,
-                  method: "thread/backgroundTerminals/list",
-                  params: { threadId: BG_NATIVE_THREAD },
-                },
-              },
-              {
-                type: "emit_inbound",
-                label: "list-background-terminals",
-                frame: { id: 4, result: { data: [], nextCursor: null } },
-              },
-              ...(result === null
-                ? []
-                : [
-                    {
-                      type: "emit_inbound" as const,
-                      label: "item/completed/command-late",
-                      frame: {
-                        method: "item/completed",
-                        params: {
-                          item: {
-                            ...backgroundCommandItem("completed"),
-                            status: result === 0 ? "completed" : "failed",
-                            exitCode: result,
-                          },
-                          threadId: BG_NATIVE_THREAD,
-                          turnId: BG_NATIVE_TURN,
+  ] as const)("reconciles a missing command terminal with $name", (scenario) =>
+    Effect.gen(function* () {
+      const { name, result, fallback, stop } = scenario;
+      const initiallyLive = "initiallyLive" in scenario;
+      const listed = yield* Deferred.make<void>();
+      const releaseResult = yield* Deferred.make<void>();
+      const harness = yield* makeCodexReplayHarness(
+        makeCodexReplayTranscript({
+          scenario: `codex-bg-missing-terminal-${name.replaceAll(" ", "-")}`,
+          entries: [
+            ...backgroundExecTranscript.entries.slice(0, -1),
+            ...(initiallyLive ? backgroundTerminalList(4, ["4242"]) : []),
+            ...backgroundTerminalList(initiallyLive ? 5 : 4, []),
+            ...(result === null
+              ? []
+              : [
+                  {
+                    type: "emit_inbound" as const,
+                    label: "item/completed/command-late",
+                    frame: {
+                      method: "item/completed",
+                      params: {
+                        item: {
+                          ...backgroundCommandItem("completed"),
+                          status: result === 0 ? "completed" : "failed",
+                          exitCode: result,
                         },
+                        threadId: BG_NATIVE_THREAD,
+                        turnId: BG_NATIVE_TURN,
                       },
                     },
-                  ]),
-            ],
-          }),
-          undefined,
-          undefined,
-          undefined,
-          (entry) =>
-            entry.label === "item/completed/command-late"
-              ? Deferred.await(releaseResult)
-              : Effect.void,
+                  },
+                ]),
+          ],
+        }),
+        undefined,
+        undefined,
+        undefined,
+        (entry) => {
+          if (entry.label === "list-background-terminals") {
+            return Deferred.succeed(listed, undefined).pipe(Effect.asVoid);
+          }
+          if (entry.label === "item/completed/command-late") {
+            return Deferred.await(releaseResult);
+          }
+          return Effect.void;
+        },
+      );
+      yield* harness.runtime.startTurn(
+        makeCodexTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now: yield* DateTime.now,
+          attemptId: RunAttemptId.make("attempt-codex-bg-missing-terminal"),
+          text: BG_PROMPT,
+        }),
+      );
+      const commands = () =>
+        harness.events.flatMap((event) =>
+          event.type === "turn_item.updated" && event.turnItem.type === "command_execution"
+            ? [event.turnItem]
+            : [],
         );
-        yield* harness.runtime.startTurn(
-          makeCodexTestTurnInput({
-            threadId: harness.threadId,
-            providerThread: harness.providerThread,
-            now: yield* DateTime.now,
-            attemptId: RunAttemptId.make("attempt-codex-bg-missing-terminal"),
-            text: BG_PROMPT,
-          }),
-        );
-        const commands = () =>
-          harness.events.flatMap((event) =>
-            event.type === "turn_item.updated" && event.turnItem.type === "command_execution"
-              ? [event.turnItem]
-              : [],
-          );
-        yield* harness.until(() => commands().at(-1)?.status === "cancelled");
+      if (initiallyLive) {
+        yield* Deferred.await(listed);
+        assert.equal(commands().at(-1)?.status, "running");
         assert.lengthOf(harness.continuationRequests, 0);
-        assert.isTrue(yield* harness.hasPendingBackgroundWork);
-        if (stop === "command") yield* harness.commandStopWatchers[0]!.onStop(BG_COMMAND_ITEM);
-        if (stop === "turn") {
-          yield* harness.runtime.interruptTurn({
-            providerThread: harness.providerThread,
-            providerTurnId: harness.terminalEvents()[0]!.providerTurnId,
-            requestRuntimeRestart: true,
-          });
-        }
+        yield* TestClock.adjust("30 seconds");
+        assert.equal(commands().at(-1)?.status, "cancelled");
+      }
+      yield* harness.until(() => commands().at(-1)?.status === "cancelled");
+      assert.lengthOf(harness.continuationRequests, 0);
+      assert.isTrue(yield* harness.hasPendingBackgroundWork);
+      if (stop === "command") yield* harness.commandStopWatchers[0]!.onStop(BG_COMMAND_ITEM);
+      if (stop === "turn") {
+        yield* harness.runtime.interruptTurn({
+          providerThread: harness.providerThread,
+          providerTurnId: harness.terminalEvents()[0]!.providerTurnId,
+          requestRuntimeRestart: true,
+        });
+      }
 
-        yield* TestClock.adjust(fallback ? "2 seconds" : "250 millis");
-        assert.lengthOf(harness.continuationRequests, fallback && !stop ? 1 : 0);
-        if (result !== null) {
-          yield* Deferred.succeed(releaseResult, undefined);
-          yield* harness.until(() => commands().at(-1)?.exitCode === result);
-          assert.deepInclude(commands().at(-1), {
-            status: result === 0 ? "completed" : "failed",
-            exitCode: result,
-            output: "CODEX_BG_WAKE_DONE\n",
-          });
-        }
-        yield* TestClock.adjust("2 seconds");
+      yield* TestClock.adjust(fallback ? "2 seconds" : "250 millis");
+      assert.lengthOf(harness.continuationRequests, fallback && !stop ? 1 : 0);
+      if (result !== null) {
+        yield* Deferred.succeed(releaseResult, undefined);
+        yield* harness.until(() => commands().at(-1)?.exitCode === result);
+        assert.deepInclude(commands().at(-1), {
+          status: result === 0 ? "completed" : "failed",
+          exitCode: result,
+          output: "CODEX_BG_WAKE_DONE\n",
+        });
+      }
+      yield* TestClock.adjust("2 seconds");
 
-        assert.isFalse(yield* harness.hasPendingBackgroundWork);
-        assert.deepEqual(
-          harness.terminalEvents().map((event) => event.status),
-          ["completed"],
+      assert.isFalse(yield* harness.hasPendingBackgroundWork);
+      assert.deepEqual(
+        harness.terminalEvents().map((event) => event.status),
+        ["completed"],
+      );
+      assert.lengthOf(harness.continuationRequests, stop ? 0 : 1);
+      if (!stop) {
+        const [wake] = harness.continuationRequests;
+        assert.equal(wake?.delivery, "message_text");
+        assert.equal(
+          wake?.notification?.outcome,
+          fallback ? "unknown" : result === 0 ? "completed" : "failed",
         );
-        assert.lengthOf(harness.continuationRequests, stop ? 0 : 1);
-        if (!stop) {
-          const [wake] = harness.continuationRequests;
-          assert.equal(wake?.delivery, "message_text");
-          assert.equal(
-            wake?.notification?.outcome,
-            fallback ? "unknown" : result === 0 ? "completed" : "failed",
-          );
-          assert.include(
-            wake?.detail,
-            fallback ? "command ended, exit status unavailable" : `(exit ${result})`,
-          );
-        }
-      }).pipe(
-        Effect.provide(
-          Layer.mergeAll(
-            IdAllocator.layer,
-            McpProviderSessions.layer,
-            NodeServices.layer,
-            NodeCrypto.layer,
-          ),
+        assert.include(
+          wake?.detail,
+          fallback ? "command ended, exit status unavailable" : `(exit ${result})`,
+        );
+      }
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
         ),
       ),
+    ),
   );
 
   it.effect.each([
@@ -8759,7 +8770,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             ...backgroundExecTranscript.entries.slice(0, -2),
             ...(retainContext ? [monitor("inProgress")] : []),
             backgroundExecTranscript.entries.at(-2)!,
-            ...backgroundTerminalLive(4),
+            ...backgroundTerminalList(4, ["4242"]),
             ...unsubscribe(5),
             ...unsubscribe(6, [notification("thread/closed", { threadId: "unrelated-thread" })]),
             ...unsubscribe(7, [closed]),
@@ -8875,7 +8886,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           scenario: "codex-unload-handoff",
           entries: [
             ...backgroundExecTranscript.entries.slice(0, -1),
-            ...backgroundTerminalLive(4),
+            ...backgroundTerminalList(4, ["4242"]),
             ...unsubscribe(5, subscribed ? "unsubscribed" : "notSubscribed"),
             ...unsubscribe(6, "notSubscribed"),
             ...(subscribed
@@ -8948,7 +8959,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       scenario: `codex-bg-stop-${terminated}`,
       entries: [
         ...backgroundExecTranscript.entries.slice(0, -1),
-        ...backgroundTerminalLive(4),
+        ...backgroundTerminalList(4, ["4242"]),
         {
           type: "expect_outbound",
           label: "terminate-background-command",
