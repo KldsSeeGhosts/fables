@@ -1,5 +1,6 @@
 import {
   AgentToolsListError,
+  CaptainError,
   GitCommandError,
   OrchestrationDispatchCommandError,
 } from "@t3tools/contracts";
@@ -144,6 +145,7 @@ import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts"
 import * as DocumentText from "./provider/DocumentText.ts";
 import * as Captains from "./captains/CaptainService.ts";
 import * as CaptainStore from "./captains/CaptainStore.ts";
+import * as CaptainPeerMessages from "./captains/CaptainPeerMessages.ts";
 import * as ScratchLineage from "./captains/ScratchLineage.ts";
 import * as FleetChorus from "./captains/FleetChorusService.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
@@ -1538,6 +1540,16 @@ export const layerWsRpc = (
       const providerSessionManager = yield* ProviderSessionManager.ProviderSessionManagerV2;
       const captains = yield* Captains.CaptainService;
       const captainStore = yield* CaptainStore.CaptainStore;
+      const peerMessages = yield* Effect.serviceOption(CaptainPeerMessages.CaptainPeerMessages);
+      const captainPeer = Effect.fromOption(peerMessages).pipe(
+        Effect.mapError(
+          () =>
+            new CaptainError({
+              code: "unavailable",
+              message: "Captain peer messaging is unavailable.",
+            }),
+        ),
+      );
       const scratchLineage = yield* ScratchLineage.ScratchLineage;
       const fleetChorus = yield* FleetChorus.FleetChorusService;
       const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
@@ -2515,6 +2527,16 @@ export const layerWsRpc = (
         [WS_METHODS.captainsScratchLineage]: (input) =>
           scratchLineage.subscribe(input, captainStore),
         [WS_METHODS.captainsCreate]: (input) => captains.create(input),
+        [WS_METHODS.captainPeerDirectory]: ({ environmentId }) =>
+          captainPeer.pipe(Effect.flatMap((service) => service.directory(environmentId))),
+        [WS_METHODS.captainPeerMailbox]: ({ threadId }) =>
+          captainPeer.pipe(Effect.flatMap((service) => service.mailbox(threadId))),
+        [WS_METHODS.captainPeerSend]: (input) =>
+          captainPeer.pipe(Effect.flatMap((service) => service.send(input, { kind: "user" }))),
+        [WS_METHODS.captainPeerRead]: ({ threadId, id }) =>
+          captainPeer.pipe(Effect.flatMap((service) => service.read(threadId, id))),
+        [WS_METHODS.captainPeerRefresh]: ({ threadId, id }) =>
+          captainPeer.pipe(Effect.flatMap((service) => service.refresh(threadId, id))),
         [WS_METHODS.captainsUpdate]: (input) => captains.update(input),
         [WS_METHODS.captainsChangeFleetProjectOwnership]: (input) =>
           captains.changeFleetProjectOwnership(input),

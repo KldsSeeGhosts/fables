@@ -300,6 +300,7 @@ export const make = Effect.gen(function* () {
       oneTimeSchedules: true,
       freshContext: true,
       captains: true,
+      captainPeerMessaging: true,
       captainScratchLineage: true,
       fleetChorus: true,
       fleetProjectOwnership: true,

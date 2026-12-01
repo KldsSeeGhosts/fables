@@ -69,6 +69,7 @@ import * as CaptainService from "../captains/CaptainService.ts";
 import * as FleetChorusService from "../captains/FleetChorusService.ts";
 import * as CaptainRolloverWorker from "./CaptainRolloverWorker.ts";
 import * as CaptainStore from "../captains/CaptainStore.ts";
+import * as CaptainPeerMessages from "../captains/CaptainPeerMessages.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as FeedbackStore from "../feedback/FeedbackStore.ts";
@@ -501,6 +502,11 @@ export const layerProduction = Layer.mergeAll(
   layerScheduledTaskProvided,
   layerWorkflowsProvided,
   layerCaptainProvided,
+  CaptainPeerMessages.layer.pipe(
+    Layer.provide(
+      Layer.mergeAll(CaptainStore.layer, layerChorusPeers, layerThreadManagementProvided),
+    ),
+  ),
   layerFleetChorusProvided,
   layerCaptainRolloverWorkerProvided,
   CaptainStore.layer,

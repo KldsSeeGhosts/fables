@@ -464,6 +464,7 @@ import {
   ScheduledTaskMutationResult,
 } from "./scheduledTask.ts";
 import * as Captains from "./captain.ts";
+import * as CaptainPeer from "./captainPeer.ts";
 import { FleetProjectOwnership, FleetProjectOwnershipInput } from "./fleet.ts";
 import { SecretRequestAnswerInput, SecretRequestError } from "./secretRequest.ts";
 import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeedback.ts";
@@ -671,6 +672,11 @@ export const WS_METHODS = {
   captainsRecordAssignmentResult: "captains.recordAssignmentResult",
   captainsFleetChorus: "captains.fleetChorus",
   captainsScratchLineage: "captains.scratchLineage",
+  captainPeerDirectory: "captains.peerDirectory",
+  captainPeerMailbox: "captains.peerMailbox",
+  captainPeerSend: "captains.peerSend",
+  captainPeerRead: "captains.peerRead",
+  captainPeerRefresh: "captains.peerRefresh",
   captainsCreate: "captains.create",
   captainsUpdate: "captains.update",
   captainsChangeFleetProjectOwnership: "captains.changeFleetProjectOwnership",
@@ -2537,6 +2543,33 @@ const WsCaptainsScratchLineageRpc = Rpc.make(WS_METHODS.captainsScratchLineage, 
   stream: true,
 });
 
+const captainPeerError = Schema.Union([Captains.CaptainError, EnvironmentAuthorizationError]);
+const WsCaptainPeerDirectoryRpc = Rpc.make(WS_METHODS.captainPeerDirectory, {
+  payload: CaptainPeer.CaptainPeerDirectoryInput,
+  success: CaptainPeer.CaptainPeerDirectory,
+  error: captainPeerError,
+});
+const WsCaptainPeerMailboxRpc = Rpc.make(WS_METHODS.captainPeerMailbox, {
+  payload: CaptainPeer.CaptainPeerMailboxInput,
+  success: CaptainPeer.CaptainPeerMailbox,
+  error: captainPeerError,
+});
+const WsCaptainPeerSendRpc = Rpc.make(WS_METHODS.captainPeerSend, {
+  payload: CaptainPeer.CaptainPeerSend,
+  success: CaptainPeer.CaptainPeerReceipt,
+  error: captainPeerError,
+});
+const WsCaptainPeerReadRpc = Rpc.make(WS_METHODS.captainPeerRead, {
+  payload: CaptainPeer.CaptainPeerMessageInput,
+  success: CaptainPeer.CaptainPeerReceipt,
+  error: captainPeerError,
+});
+const WsCaptainPeerRefreshRpc = Rpc.make(WS_METHODS.captainPeerRefresh, {
+  payload: CaptainPeer.CaptainPeerMessageInput,
+  success: CaptainPeer.CaptainPeerReceipt,
+  error: captainPeerError,
+});
+
 const WsCaptainsCreateRpc = Rpc.make(WS_METHODS.captainsCreate, {
   payload: Captains.CaptainCreateInput,
   success: Captains.Captain,
@@ -2803,6 +2836,11 @@ export const WsRpcGroup = RpcGroup.make(
   WsCaptainsRecordAssignmentResultRpc,
   WsCaptainsFleetChorusRpc,
   WsCaptainsScratchLineageRpc,
+  WsCaptainPeerDirectoryRpc,
+  WsCaptainPeerMailboxRpc,
+  WsCaptainPeerSendRpc,
+  WsCaptainPeerReadRpc,
+  WsCaptainPeerRefreshRpc,
   WsCaptainsCreateRpc,
   WsCaptainsUpdateRpc,
   WsCaptainsChangeFleetProjectOwnershipRpc,

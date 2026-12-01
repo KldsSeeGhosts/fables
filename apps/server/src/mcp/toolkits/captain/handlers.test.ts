@@ -261,6 +261,69 @@ const callAs =
         Effect.provideService(McpSchema.McpServerClient, client),
       );
 
+it.effect(
+  "refuses direct calls to the peer delivery endpoint without a full active peer grant",
+  () =>
+    Effect.gen(function* () {
+      const mcp = yield* McpServer.McpServer;
+      const request = {
+        id: "a61096c7-e114-4c49-8354-30d684739c38",
+        captainId: captain.id,
+        recipientThreadId: captain.primaryThreadId,
+        intent: "note",
+        text: "A status update.",
+      };
+      const senderThread = {
+        environmentId: remoteEnvironmentId,
+        threadId: chorus.primaryThreadId,
+        title: "Remote Chorus",
+      };
+      for (const scope of [
+        createCaller(captain.primaryThreadId),
+        {
+          ...createCaller(),
+          linkedEnvironments: true,
+          client: {
+            sessionId: "outside",
+            label: "Outside",
+            access: "full-access" as const,
+            senderThread,
+          },
+        },
+        {
+          ...createCaller(),
+          linkedEnvironments: true,
+          client: {
+            sessionId: "peer",
+            label: "Peer",
+            access: "auto" as const,
+            linked: true,
+            senderThread,
+          },
+        },
+        {
+          ...createCaller(),
+          linkedEnvironments: false,
+          client: {
+            sessionId: "peer",
+            label: "Peer",
+            access: "full-access" as const,
+            linked: true,
+            senderThread,
+          },
+        },
+      ]) {
+        const result = yield* callAs(mcp, scope)("captain_peer_deliver", request);
+        expect(result.isError).toBe(true);
+        expect(result.content).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ text: expect.stringContaining("capability_denied") }),
+          ]),
+        );
+      }
+    }).pipe(Effect.provide(layers())),
+);
+
 it.effect("lets only the Chorus use the local cross-Duet read tools", () =>
   Effect.gen(function* () {
     const store = yield* CaptainStore.CaptainStore;

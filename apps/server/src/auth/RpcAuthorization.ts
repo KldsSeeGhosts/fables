@@ -141,6 +141,8 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.captainsAssignmentExecution]: AuthOrchestrationReadScope,
   [WS_METHODS.captainsFleetChorus]: AuthOrchestrationReadScope,
   [WS_METHODS.captainsScratchLineage]: AuthOrchestrationReadScope,
+  [WS_METHODS.captainPeerDirectory]: AuthOrchestrationReadScope,
+  [WS_METHODS.captainPeerMailbox]: AuthOrchestrationReadScope,
   [WS_METHODS.scheduledTasksSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.workflowsSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.workflowsCounts]: AuthOrchestrationReadScope,

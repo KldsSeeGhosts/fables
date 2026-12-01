@@ -7,6 +7,7 @@ import {
   type CaptainAssignmentExecutionInput,
 } from "@t3tools/contracts";
 import * as Duration from "effect/Duration";
+import * as Hex from "effect/encoding/Hex";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -17,6 +18,7 @@ import * as CaptainBriefService from "../../../captains/CaptainBriefService.ts";
 import * as CaptainService from "../../../captains/CaptainService.ts";
 import { captainDigestNewLines } from "../../../captains/captainDigest.ts";
 import * as CaptainHonchoMemory from "../../../captains/CaptainHonchoMemory.ts";
+import * as CaptainPeerMessages from "../../../captains/CaptainPeerMessages.ts";
 import * as CaptainStore from "../../../captains/CaptainStore.ts";
 import { incomingRouteKey, type FleetRouteBinding } from "../../../captains/chorusRouteProtocol.ts";
 import { fleetProjectForRouting } from "../../../captains/fleetProjectProbe.ts";
@@ -25,14 +27,17 @@ import * as ServerEnvironment from "../../../environment/ServerEnvironment.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
+import * as McpClientInput from "../../McpClientInput.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
+import { readCaller } from "../../threadAccess.ts";
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as PeerLinks from "../../../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../../../peer/PeerMcpClient.ts";
 import { CaptainToolkit } from "./tools.ts";
 
 const isMcpFailure = Schema.is(OrchestratorMcpFailure);
+const encodeApprovalInput = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 
 const failed = (error: CaptainError) =>
   new OrchestratorMcpFailure({
@@ -111,6 +116,7 @@ export const layer = McpToolAccess.toLayer(
     const store = yield* Effect.serviceOption(CaptainStore.CaptainStore);
     const briefs = yield* Effect.serviceOption(CaptainBriefService.CaptainBriefService);
     const honcho = yield* Effect.serviceOption(CaptainHonchoMemory.CaptainHonchoMemory);
+    const peerMessages = yield* Effect.serviceOption(CaptainPeerMessages.CaptainPeerMessages);
     const random = yield* SecureRandom.SecureRandom;
     const crypto = yield* Digest.Digest;
     const projects = yield* ProjectService.ProjectService;
@@ -120,6 +126,36 @@ export const layer = McpToolAccess.toLayer(
     const peer = yield* Effect.serviceOption(PeerMcpClient.PeerMcpClient);
     const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
     const owner = callerCaptain(store);
+    const peerService = Effect.gen(function* () {
+      if (Option.isNone(peerMessages)) return yield* duetStateUnavailable();
+      return peerMessages.value;
+    });
+    const peerOwner = Effect.gen(function* () {
+      const scope = yield* McpInvocationContext.McpInvocationContext;
+      if (scope.thread?.subagent === true) return yield* denied();
+      const { threadId } = yield* owner;
+      return { threadId, service: yield* peerService };
+    });
+    const linkedPeer = Effect.gen(function* () {
+      const { client, thread, linkedEnvironments } =
+        yield* McpInvocationContext.McpInvocationContext;
+      if (
+        thread !== undefined ||
+        linkedEnvironments !== true ||
+        client?.linked !== true ||
+        client.access !== "full-access"
+      )
+        return yield* new OrchestratorMcpFailure({
+          code: "capability_denied",
+          message: "Captain peer messages require an active full-access peer link.",
+        });
+      return client;
+    });
+    const linkedPeerSender = Effect.gen(function* () {
+      const client = yield* linkedPeer;
+      if (client.senderThread === undefined) return yield* denied();
+      return { sessionId: client.sessionId, sender: client.senderThread };
+    });
     const localEnvironment = environment.getDescriptor.pipe(
       Effect.map(({ environmentId, label }) => ({ environmentId, environmentLabel: label })),
     );
@@ -741,6 +777,129 @@ export const layer = McpToolAccess.toLayer(
             .readIncomingChorusRoute({ senderSessionId: client.sessionId, messageId })
             .pipe(Effect.mapError(failed));
           return { route };
+        }),
+      ),
+      captain_peer_directory: McpToolAccess.readsAsCaller(({ environmentId }) =>
+        Effect.gen(function* () {
+          const { service } = yield* peerOwner;
+          return yield* service.directory(environmentId).pipe(Effect.mapError(failed));
+        }),
+      ),
+      captain_peer_send: McpToolAccess.actsAsCaller((input) =>
+        Effect.gen(function* () {
+          const { threadId, service } = yield* peerOwner;
+          const { caller, limits, scope } = yield* readCaller();
+          if (
+            caller === undefined ||
+            caller.linkOrigin != null ||
+            !(yield* McpClientInput.supportsVerifiedApproval)
+          )
+            return yield* new OrchestratorMcpFailure({
+              code: "capability_denied",
+              message:
+                "This provider cannot verify the person's send approval. Use Send to captain in chat.",
+            });
+          const recipient = yield* service
+            .contact(input.captainId, input.environmentId)
+            .pipe(Effect.mapError(failed));
+          const rejection = CaptainPeerMessages.validateCaptainPeerRoute({
+            sourceEnvironmentId: scope.environmentId,
+            sourceThreadId: threadId,
+            recipient,
+            intent: input.intent,
+          });
+          if (rejection !== undefined) return yield* failed(rejection);
+          const approvalInput = yield* encodeApprovalInput([
+            threadId,
+            caller.activeRunId,
+            recipient.environmentId,
+            recipient.threadId,
+            input,
+          ]).pipe(Effect.orDie);
+          const digest = yield* crypto
+            .digest(Digest.sha256, new TextEncoder().encode(approvalInput))
+            .pipe(Effect.orDie);
+          const approval = yield* McpClientInput.askApproval({
+            key: "captain-peer-send",
+            state: `captain-peer-send:${Hex.encode(digest)}`,
+            message: `Send this ${input.intent} to ${recipient.name} on ${recipient.environmentLabel}?\n\n${input.text}`,
+          });
+          if (approval !== "accepted")
+            return yield* new OrchestratorMcpFailure({
+              code: "capability_denied",
+              message:
+                approval === "asked"
+                  ? "Waiting for the person's send approval."
+                  : "No verified send approval. No message was sent.",
+            });
+          return yield* service
+            .send(
+              {
+                ...input,
+                id: yield* random.uuidV4(),
+                sourceThreadId: threadId,
+                recipientThreadId: recipient.threadId,
+              },
+              {
+                kind: "captain",
+                limits: {
+                  ...limits,
+                  runtimeMode: McpInvocationContext.runtimeModeWithinCeiling(
+                    limits.runtimeMode,
+                    scope.runtimeModeCeiling,
+                  ),
+                },
+              },
+            )
+            .pipe(Effect.mapError(failed));
+        }),
+      ),
+      captain_peer_inbox: McpToolAccess.actsAsCaller(() =>
+        Effect.gen(function* () {
+          const { threadId, service } = yield* peerOwner;
+          const { environmentId } = yield* localEnvironment;
+          const { messages } = yield* service.mailbox(threadId).pipe(Effect.mapError(failed));
+          return {
+            messages: yield* Effect.forEach(messages, (message) =>
+              message.recipientEnvironmentId !== environmentId ||
+              message.recipientThreadId !== threadId ||
+              message.status !== "delivered"
+                ? Effect.succeed(message)
+                : service.read(threadId, message.id).pipe(
+                    Effect.map(({ status }) => ({ ...message, status })),
+                    Effect.mapError(failed),
+                  ),
+            ),
+          };
+        }),
+      ),
+      captain_peer_status: McpToolAccess.actsAsCaller(({ id }) =>
+        Effect.gen(function* () {
+          const { threadId, service } = yield* peerOwner;
+          return yield* service.refresh(threadId, id).pipe(Effect.mapError(failed));
+        }),
+      ),
+      captain_peer_contacts: McpToolAccess.reads(() =>
+        Effect.gen(function* () {
+          yield* linkedPeer;
+          return yield* (yield* peerService).directory().pipe(Effect.mapError(failed));
+        }),
+      ),
+      captain_peer_deliver: McpToolAccess.writes(
+        (input) =>
+          Effect.gen(function* () {
+            const sender = yield* linkedPeerSender;
+            return yield* (yield* peerService).receive(input, sender).pipe(Effect.mapError(failed));
+          }),
+        { linkedCallers: "allowed" },
+      ),
+      captain_peer_receipt: McpToolAccess.reads(({ id }) =>
+        Effect.gen(function* () {
+          const sender = yield* linkedPeerSender;
+          const receipt = yield* (yield* peerService)
+            .linkedReceipt(id, sender)
+            .pipe(Effect.mapError(failed));
+          return { receipt };
         }),
       ),
       captain_resolve_handoff: McpToolAccess.writes(({ action }) =>
