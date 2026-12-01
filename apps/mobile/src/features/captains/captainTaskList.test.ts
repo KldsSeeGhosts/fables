@@ -170,6 +170,46 @@ describe("captainTaskGroups with assignments", () => {
     { environmentId, page: { assignments: [summary, remote], nextCursor: null }, connected: true },
   ]);
 
+  it("counts linked Solos missing from the parent projection alongside pending assignments", () => {
+    const linked = task("linked", maria.primaryThreadId, {
+      environmentId: remote.environmentId,
+      connectionPhase: "connected",
+      lineage: {
+        rootThreadId: ThreadId.make("linked"),
+        parentThreadId: null,
+        relationshipToParent: null,
+      },
+      delegatedFrom: { environmentId, threadId: maria.primaryThreadId, title: maria.name },
+      hasPendingUserInput: true,
+    });
+    const own = task("local", maria.primaryThreadId, { hasPendingUserInput: true });
+    const pending = {
+      ...summary,
+      threadId: null,
+      title: "Waiting to launch",
+      delivery: "source_queued",
+      execution: "queued",
+      settlement: "none",
+    } satisfies CaptainAssignmentSummary;
+    const { rows } = captainProfileTaskRows({
+      captain: maria,
+      shells: [own, linked],
+      lineage: { environmentId, threadId: maria.primaryThreadId, subagents: [] },
+      assignments: indexCaptainAssignments([
+        { environmentId, page: { assignments: [pending], nextCursor: null }, connected: true },
+      ]),
+    });
+
+    expect(rows.map(({ title, status }) => [title, status])).toEqual(
+      expect.arrayContaining([
+        [own.title, "needs-input"],
+        [linked.title, "needs-input"],
+        [pending.title, "scheduled"],
+      ]),
+    );
+    expect(rows).toHaveLength(3);
+  });
+
   it("uses the Duet's finished delegation when its assignment still says queued", () => {
     const child = task("Build A", maria.primaryThreadId);
     const lineage = {
