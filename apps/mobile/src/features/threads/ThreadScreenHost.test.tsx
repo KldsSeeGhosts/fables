@@ -11,16 +11,17 @@ const screen = vi.hoisted(() => ({
 }));
 
 vi.mock("react-native", () => ({
+  Platform: { OS: "ios" },
   View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 vi.mock("../../components/ui/ScreenContent", () => ({
   ScreenContent: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock("./ThreadDetailScreen", () => ({
-  ThreadDetailScreen: (props: Record<string, unknown>) => {
+  ThreadDetailScreen: (props: ThreadDetailScreenProps) => {
     screen.renders += 1;
-    screen.props = props;
-    return null;
+    screen.props = { ...props };
+    return props.Header ? <props.Header /> : null;
   },
 }));
 

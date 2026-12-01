@@ -1,13 +1,16 @@
 import type { ReactNode, RefObject } from "react";
-import { createContext, useContext, useRef, useState } from "react";
+import { createContext, useContext, useMemo, useRef, useState } from "react";
 import { View, type ViewInstance } from "react-native";
 import type { SharedValue } from "react-native-reanimated";
+
+export const COMPOSER_POPOVER_GAP = 8;
 
 type ComposerPopoverHostValue = {
   readonly hostRef: RefObject<ViewInstance | null>;
   readonly setContent: (content: ReactNode) => void;
   readonly layoutVersion: number;
   readonly popoverHeight: SharedValue<number>;
+  readonly topInset: SharedValue<number>;
 };
 
 const ComposerPopoverHostContext = createContext<ComposerPopoverHostValue | null>(null);
@@ -16,17 +19,22 @@ export function useComposerPopoverHost() {
   return useContext(ComposerPopoverHostContext);
 }
 
-/** Mount inside KeyboardStickyView for Android gestures. Hide explicitly because portal content outlives its subtree. */
+/** Keep the picker in the keyboard window and its scroll view inside the host's touch bounds. */
 export function ComposerPopoverHost(props: {
   readonly hidden: boolean;
   readonly inFlow?: boolean;
   readonly popoverHeight: SharedValue<number>;
+  readonly topInset: SharedValue<number>;
   readonly children: ReactNode;
 }) {
   const hostRef = useRef<ViewInstance>(null);
   const [content, setContent] = useState<ReactNode>(null);
   const [layoutVersion, setLayoutVersion] = useState(0);
-  const value = { hostRef, setContent, layoutVersion, popoverHeight: props.popoverHeight };
+  const { popoverHeight, topInset } = props;
+  const value = useMemo(
+    () => ({ hostRef, setContent, layoutVersion, popoverHeight, topInset }),
+    [layoutVersion, popoverHeight, topInset],
+  );
 
   return (
     <ComposerPopoverHostContext.Provider value={value}>

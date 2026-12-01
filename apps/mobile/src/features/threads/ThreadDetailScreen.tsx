@@ -234,7 +234,7 @@ import {
   ThreadComposer,
   type ThreadComposerProps,
 } from "./ThreadComposer";
-import { ComposerPopoverHost } from "./ComposerPopoverHost";
+import { COMPOSER_POPOVER_GAP, ComposerPopoverHost } from "./ComposerPopoverHost";
 import { ThreadFeed, type ThreadFeedHistoryControls } from "./ThreadFeed";
 import { WorkspaceMutationIdProvider } from "./WorkspaceMutationIdProvider";
 import { useThreadTurnSubagents } from "./ThreadAgentsSheet";
@@ -253,6 +253,7 @@ import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input"
 const EMPTY_USAGE_LIMIT_SOURCES: UsageLimitSourceSnapshots = [];
 
 export interface ThreadDetailScreenProps {
+  readonly Header?: React.ComponentType | undefined;
   readonly draftMode?: {
     /** viewportHeight excludes the composer so draft chrome can resize it without feedback. */
     readonly content: (
@@ -1210,7 +1211,16 @@ function ThreadDetailBody(
   // The question card reads the keyboard frame on the UI thread, in the same frame the sticky
   // view translates, so it gets the full height while the keyboard is closed and never crosses
   // the header while the keyboard moves.
-  const { height: keyboardTranslation } = useReanimatedKeyboardAnimation();
+  const { height: keyboardTranslation, progress: keyboardProgress } =
+    useReanimatedKeyboardAnimation();
+  const composerPopoverTopInset = useDerivedValue(() => {
+    const floatingInset = showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : 0;
+    if (questionInFlow) return floatingInset;
+    const translation = keyboardStickyEnabled
+      ? keyboardTranslation.value + keyboardProgress.value * composerKeyboardOffset
+      : 0;
+    return navigationHeaderHeight + floatingInset - translation;
+  });
   const pendingUserInputMaxHeight = useDerivedValue(() =>
     derivePendingUserInputMaxHeight({
       windowHeight: screenAreaHeight,
@@ -1326,7 +1336,9 @@ function ThreadDetailBody(
   );
   const composerPopoverLift = useDerivedValue(() =>
     withTiming(
-      !composerSlotHidden && composerPopoverHeight.value > 0 ? composerPopoverHeight.value + 8 : 0,
+      !composerSlotHidden && composerPopoverHeight.value > 0
+        ? composerPopoverHeight.value + COMPOSER_POPOVER_GAP
+        : 0,
       { duration: 180, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.System },
     ),
   );
@@ -1642,6 +1654,7 @@ function ThreadDetailBody(
 
   return (
     <View className="flex-1" onLayout={handleScreenLayout}>
+      {props.Header ? <props.Header /> : null}
       <ThreadViewEffects threadRef={props.selectedThreadDetailRef} />
       {!usesNativeWorkspaceColumns ? <NativeLayoutObserver onChange={setScreenMetrics} /> : null}
       {props.draftMode ? (
@@ -1763,20 +1776,22 @@ function ThreadDetailBody(
         <KeyboardStickyView
           enabled={keyboardStickyEnabled}
           pointerEvents="box-none"
-          style={
+          style={[
+            { zIndex: 20 },
             questionInFlow
               ? {
                   marginLeft: controlInsets.left,
                   marginRight: controlInsets.right,
                   marginBottom: controlInsets.bottom,
                 }
-              : { position: "absolute", bottom: 0, left: 0, right: 0, top: 0 }
-          }
+              : { position: "absolute", bottom: 0, left: 0, right: 0, top: 0 },
+          ]}
           offset={{ closed: 0, opened: composerKeyboardOffset }}
         >
           <ComposerPopoverHost
             hidden={composerSlotHidden}
             popoverHeight={composerPopoverHeight}
+            topInset={composerPopoverTopInset}
             inFlow={questionInFlow}
           >
             {/* The fixed sticky host gives this bottom-anchored child a stable

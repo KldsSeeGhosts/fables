@@ -103,6 +103,7 @@ export function FloatingWorkingControl(props: {
   const [previewWidth, setPreviewWidth] = useState(0);
   const agents = props.agents;
   const hasAgents = agents !== null;
+  const capsuleHeight = props.duetLayout && hasAgents && useGlass ? "h-[44px]" : "h-11";
   // Only reserve the scroll button's slot while it is visible.
   const reservedWidth = showScrollToEnd ? (largeScrollTarget ? 44 : CONTROL_HEIGHT) + 32 : 16;
   const availableLabelWidth = Math.max(
@@ -275,7 +276,7 @@ export function FloatingWorkingControl(props: {
           accessibilityHint={gt("Opens this turn's subagents")}
           onPress={props.onOpenAgents}
           onLayout={(event) => setAgentsWidth(settleWidth(event.nativeEvent.layout.width))}
-          className="h-11 flex-row items-center gap-1.5 px-3 active:opacity-70"
+          className={`${capsuleHeight} flex-row items-center gap-1.5 px-3 active:opacity-70`}
         >
           {hasStatus || hasPreview ? <View className="absolute left-0 h-4 w-px bg-border" /> : null}
           <SymbolView name="person.2" size={13} tintColorClassName="accent-foreground" />
@@ -331,7 +332,7 @@ export function FloatingWorkingControl(props: {
             glassEffectStyle="regular"
             isInteractive={capsuleInteractive}
             pointerEvents={capsuleInteractive ? "box-none" : "none"}
-            className="h-11 items-center justify-center overflow-hidden rounded-full"
+            className={`${capsuleHeight} items-center justify-center overflow-hidden rounded-full`}
             style={capsuleStyle}
           >
             {capsuleContent}
