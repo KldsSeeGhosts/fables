@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type {
   CaptainId,
   CaptainPeerMessage,
+  CaptainPeerReceipt,
   CaptainPeerStatus,
   EnvironmentId,
   ThreadContextRecord,
@@ -66,7 +67,7 @@ export function CaptainPeerPanel(props: {
   const [draft, setDraft] = useState<CaptainPeerDraft | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [lastStatus, setLastStatus] = useState<{ label: string; status: CaptainPeerStatus } | null>(
+  const [lastReceipt, setLastReceipt] = useState<(CaptainPeerReceipt & { label: string }) | null>(
     null,
   );
 
@@ -84,10 +85,13 @@ export function CaptainPeerPanel(props: {
       ? undefined
       : findCaptainMentionContact(directory.data?.captains, draft.environmentId, draft.captainId);
   const mailbox = useEnvironmentQuery(
-    open && supported
+    (open || lastReceipt !== null) && supported
       ? serverEnvironment.captainPeerMailbox({ environmentId, input: { threadId } })
       : null,
   );
+  const latestStatus =
+    mailbox.data?.messages.find((message) => message.id === lastReceipt?.id)?.status ??
+    lastReceipt?.status;
   const send = useAtomCommand(serverEnvironment.sendCaptainPeerMessage, { reportFailure: false });
   const read = useAtomCommand(serverEnvironment.readCaptainPeerMessage, { reportFailure: false });
   const refresh = useAtomCommand(serverEnvironment.refreshCaptainPeerMessage, {
@@ -104,6 +108,7 @@ export function CaptainPeerPanel(props: {
       "environmentId" | "captainId" | "label" | "intent" | "text" | "resend"
     > | null,
   ) => {
+    if (next === null && lastReceipt !== null) mailbox.refresh();
     setDraft(next === null ? null : { ...next, id: randomUUID(), attempted: false });
     setError(null);
     setOpen(true);
@@ -141,7 +146,7 @@ export function CaptainPeerPanel(props: {
       setError(captainCommandError(result, gt("Could not send the captain message.")));
       return;
     }
-    setLastStatus({ label: `@${contact.name}`, status: result.value.status });
+    setLastReceipt({ ...result.value, label: `@${contact.name}` });
     setDraft(null);
     mailbox.refresh();
   };
@@ -187,11 +192,11 @@ export function CaptainPeerPanel(props: {
               {gt("Send to {captain}", { captain: mention.label })}
             </Button>
           ))}
-        {lastStatus !== null && (
+        {lastReceipt !== null && latestStatus !== undefined && (
           <span role="status" className="inline-flex gap-2 px-1 text-meta text-muted-foreground">
-            <span>{lastStatus.label}</span>
+            <span>{lastReceipt.label}</span>
             <span>
-              <PeerStatus status={lastStatus.status} />
+              <PeerStatus status={latestStatus} />
             </span>
           </span>
         )}

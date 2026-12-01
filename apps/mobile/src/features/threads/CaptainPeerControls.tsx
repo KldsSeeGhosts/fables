@@ -8,6 +8,7 @@ import {
 import type {
   CaptainId,
   CaptainPeerMessage,
+  CaptainPeerReceipt,
   CaptainPeerStatus,
   ComposerContextRecord,
   EnvironmentId,
@@ -61,7 +62,7 @@ export function CaptainPeerControls({
   const [draft, setDraft] = useState<CaptainPeerDraft | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<CaptainPeerStatus | null>(null);
+  const [lastReceipt, setLastReceipt] = useState<CaptainPeerReceipt | null>(null);
   const directory = useEnvironmentQuery(
     !open || draft === null
       ? null
@@ -76,8 +77,13 @@ export function CaptainPeerControls({
       ? undefined
       : findCaptainMentionContact(directory.data?.captains, draft.environmentId, draft.captainId);
   const mailbox = useEnvironmentQuery(
-    open ? serverEnvironment.captainPeerMailbox({ environmentId, input: { threadId } }) : null,
+    open || lastReceipt !== null
+      ? serverEnvironment.captainPeerMailbox({ environmentId, input: { threadId } })
+      : null,
   );
+  const latestStatus =
+    mailbox.data?.messages.find((message) => message.id === lastReceipt?.id)?.status ??
+    lastReceipt?.status;
   const send = useAtomCommand(serverEnvironment.sendCaptainPeerMessage);
   const read = useAtomCommand(serverEnvironment.readCaptainPeerMessage);
   const refresh = useAtomCommand(serverEnvironment.refreshCaptainPeerMessage);
@@ -92,6 +98,7 @@ export function CaptainPeerControls({
       "environmentId" | "captainId" | "label" | "intent" | "text" | "resend"
     > | null,
   ) => {
+    if (next === null && lastReceipt !== null) mailbox.refresh();
     setDraft(next === null ? null : { ...next, id: uuidv4(), attempted: false });
     setError(null);
     setOpen(true);
@@ -129,7 +136,7 @@ export function CaptainPeerControls({
       setError(gt("Could not send the captain message."));
       return;
     }
-    setStatus(result.value.status);
+    setLastReceipt(result.value);
     setDraft(null);
     mailbox.refresh();
   };
@@ -170,9 +177,9 @@ export function CaptainPeerControls({
               />
             </View>
           ))}
-        {status !== null && (
+        {latestStatus !== undefined && (
           <Text className="text-muted-foreground text-xs" accessibilityLiveRegion="polite">
-            <PeerStatus status={status} />
+            <PeerStatus status={latestStatus} />
           </Text>
         )}
       </View>
