@@ -24,6 +24,7 @@ import { UsageLimitRecoveryCard } from "./UsageLimitRecoveryCard";
 import { CaptainHandoffRecoveryCard } from "../captains/CaptainHandoffRecoveryCard";
 import { useCaptainOfThread } from "../captains/useCaptainsDirectory";
 import { useDuetConversationHeroHeight } from "./DuetConversationHero";
+import { ThreadCanvasFade } from "./ThreadCanvasFade";
 import { useFocusEffect, useIsFocused, useNavigation } from "@react-navigation/native";
 import { useAppActive } from "../../lib/appState";
 import {
@@ -1815,7 +1816,7 @@ function ThreadDetailBody(
                       bottom: -controlInsets.bottom,
                     }}
                   >
-                    <View className="h-2 bg-linear-to-b from-screen/0 to-screen" />
+                    <ThreadCanvasFade height={8} opaqueEdge="bottom" />
                     <View className="flex-1 bg-screen" />
                   </View>
                 ) : null}

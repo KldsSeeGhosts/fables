@@ -5,6 +5,7 @@ import { AppText } from "../../components/ui/AppText";
 
 import { DuetProfilePortrait } from "../captains/DuetCreature";
 import type { useDuetProfileStatus } from "../captains/DuetProfileChrome";
+import { ThreadCanvasFade } from "./ThreadCanvasFade";
 
 const CREATURE_SIZE = 44;
 const TOP_GAP = 2;
@@ -39,11 +40,9 @@ export function DuetConversationHero({
         className="absolute inset-x-0 top-0 bg-screen"
         style={{ bottom: FADE_HEIGHT }}
       />
-      <View
-        pointerEvents="none"
-        className="absolute inset-x-0 bottom-0 bg-linear-to-b from-screen to-screen/0"
-        style={{ height: FADE_HEIGHT }}
-      />
+      <View pointerEvents="none" className="absolute inset-x-0 bottom-0">
+        <ThreadCanvasFade height={FADE_HEIGHT} opaqueEdge="top" />
+      </View>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={gt("{name} profile, {status}", {
