@@ -1105,11 +1105,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
               >
                 <Animated.View
                   key={compactEditor.isExpanded ? "expanded" : "compact"}
-                  className={
-                    props.duetLayout
-                      ? "shrink-0 flex-row items-center"
-                      : "min-w-0 shrink flex-row items-center"
-                  }
+                  className="min-w-0 shrink flex-row items-center"
                   entering={compactEditor.toolbarControlsEntering}
                 >
                   {compactControl}

@@ -241,6 +241,7 @@ function DuetConversationHeader(props: {
         title=""
         onBackToList={props.onBack}
         labelBackButton
+        sidebarToggleInRail
         hideBottomBorder
         backInSplitView={
           props.onReturnToThread

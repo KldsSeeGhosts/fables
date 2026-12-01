@@ -247,7 +247,13 @@ export function AppBar(props: AppBarProps) {
           {splitBack ? <ScreenHeaderButton {...splitBack} /> : null}
           {sidebarToggle ? (
             <ScreenHeaderButton
-              axisBehavior={usesNativeWorkspaceColumns ? "horizontalOnly" : undefined}
+              axisBehavior={
+                usesNativeWorkspaceColumns
+                  ? props.sidebarToggleInRail && isDuoDevice(deviceType)
+                    ? "verticalPreferred"
+                    : "horizontalOnly"
+                  : undefined
+              }
               accessibilityLabel={sidebarToggle.accessibilityLabel}
               icon={sidebarToggle.icon}
               onPress={sidebarToggle.onPress}

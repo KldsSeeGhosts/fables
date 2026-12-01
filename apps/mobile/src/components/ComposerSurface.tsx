@@ -15,10 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAdaptiveWorkspaceLayout } from "../features/layout/AdaptiveWorkspaceLayout";
 import { useSidebarWorkspaceTabs } from "../features/layout/workspace/useSystemWorkspaceTabBar";
 import { useAndroidFloatingTabs } from "../features/settings/appearance/AppearancePreferencesProvider";
-import {
-  COMPACT_EDITOR_SLOT_INSET,
-  compactEditorInsets,
-} from "../features/threads/compactEditorInsets";
+import { compactEditorInsets } from "../features/threads/compactEditorInsets";
 import {
   useDeviceType,
   useDuoBottomBarInset,
@@ -52,7 +49,8 @@ export function useCompactComposerEditor(text: ScaledTextRole, value: string, an
   const [compactWidth, setCompactWidth] = useState(0);
   const contentHeight = contentSize.height;
   const rowWidth = useSharedValue(0);
-  const editorSlot = useSharedValue({ x: 0, width: 0 });
+  const editorX = useSharedValue(0);
+  const editorWidth = useSharedValue(0);
   const inset =
     Platform.OS === "android" ? COLLAPSED_EDITOR_DEFAULT_INSET : collapsedEditorInset(text);
   const minimum = Math.max(INLINE_EDITOR_HEIGHT, Math.ceil(text.lineHeight) + 2 * inset);
@@ -81,8 +79,8 @@ export function useCompactComposerEditor(text: ScaledTextRole, value: string, an
   });
   const editorStyle = useAnimatedStyle(() => {
     const compactInsets = compactEditorInsets({
-      slotX: editorSlot.value.x,
-      slotWidth: editorSlot.value.width,
+      slotX: editorX.value,
+      slotWidth: editorWidth.value,
       rowWidth: rowWidth.value,
       isRTL,
     });
@@ -94,16 +92,12 @@ export function useCompactComposerEditor(text: ScaledTextRole, value: string, an
       position: "absolute",
       overflow: "hidden",
       // The compact slot is unknown until its first layout, so the editor would draw over the + button.
-      opacity: isExpanded || editorSlot.value.width > 0 ? 1 : 0,
+      opacity: isExpanded || editorWidth.value > 0 ? 1 : 0,
       height,
       top: compactBottom * (1 - progress),
       left: compactInsets.left + (EXPANDED_EDITOR_INSET - compactInsets.left) * progress,
       // Snapping the far edge keeps the line from rewrapping while the near edge moves.
       right: isExpanded ? EXPANDED_EDITOR_INSET : compactInsets.right,
-      // The row and its slot can report new dimensions in different layout events.
-      maxWidth: isExpanded
-        ? undefined
-        : Math.max(0, editorSlot.value.width - 2 * COMPACT_EDITOR_SLOT_INSET),
     };
   });
   const containerStyle = useAnimatedStyle(() => ({
@@ -128,9 +122,9 @@ export function useCompactComposerEditor(text: ScaledTextRole, value: string, an
       // The expanded toolbar gives this slot to the model control. Keep the
       // compact geometry for the return transition, rather than recording zero.
       if (!isExpanded) {
-        const { x, width } = event.nativeEvent.layout;
-        editorSlot.set({ x, width });
-        setCompactWidth(Math.max(0, width - 2 * COMPACT_EDITOR_SLOT_INSET));
+        editorX.set(event.nativeEvent.layout.x);
+        editorWidth.set(event.nativeEvent.layout.width);
+        setCompactWidth(Math.max(0, event.nativeEvent.layout.width - 8));
       }
     },
     editorProps: {

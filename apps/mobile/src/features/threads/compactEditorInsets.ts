@@ -1,4 +1,4 @@
-export const COMPACT_EDITOR_SLOT_INSET = 4;
+const COMPACT_EDITOR_SLOT_INSET = 4;
 
 /**
  * Places the floating editor over its slot. Layout x is measured from the left,
