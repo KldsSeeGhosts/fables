@@ -1079,7 +1079,7 @@ it.effect(
         assert.include(context, "Notes are included");
         assert.notInclude(context, "Keep this optional");
         assert.notInclude(context, "Run the tests before reporting.");
-        assert.notInclude(context, "How you work:");
+        assert.notInclude(context, "Every brief states the objective");
         assert.isBelow(context.length, 5_000);
         yield* service.update({ captainId: captain.id, coordinatorOnly: true });
         const coordinated = yield* read(captain.primaryThreadId);

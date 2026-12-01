@@ -14,7 +14,7 @@ const DUET_STARTER_TEMPLATES = [
     label: msg("Project lead"),
     role: msg("Project lead"),
     instructions:
-      "Own the direction of these projects. Keep NOTES.md current with open loops and decisions, hand code changes to Solos, and check in with me before merging, releasing, or changing scope.",
+      "Own the direction of these projects. Keep NOTES.md current with open loops and decisions, follow this Duet's worktree and delegation rules, and check in with me before merging, releasing, or changing scope.",
     starter:
       "Get familiar with {projects}. Summarize where things stand, what is open, and what you would tackle first.",
   },

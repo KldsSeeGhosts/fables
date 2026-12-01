@@ -1,5 +1,6 @@
 import {
   CommandId,
+  isCaptainThreadId,
   type GitCommandError,
   type TaskFolderError,
   MessageId,
@@ -24,6 +25,11 @@ import * as Option from "effect/Option";
 import type * as PlatformError from "effect/PlatformError";
 
 import * as GitWorkflowService from "../git/GitWorkflowService.ts";
+import { CaptainStore } from "../captains/CaptainStore.ts";
+import {
+  isDirectDuetUserMessage,
+  makeDuetInlineWorkspace,
+} from "../captains/duetInlineWorkspace.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
@@ -78,6 +84,8 @@ const make = Effect.gen(function* () {
   const setupScriptRunner = yield* ProjectSetupScriptRunner.ProjectSetupScriptRunner;
   const vcsStatusBroadcaster = yield* VcsStatusBroadcaster.VcsStatusBroadcaster;
   const taskFolders = yield* TaskFolders.TaskFolders;
+  const captains = Option.getOrUndefined(yield* Effect.serviceOption(CaptainStore));
+  const inlineWorkspace = yield* makeDuetInlineWorkspace;
   // The administrator's limit, fixed for the server's life as it is where turns start.
   const maxRuntimeMode = serverSettings.managedPolicy?.limits?.maxRuntimeMode;
 
@@ -181,6 +189,55 @@ const make = Effect.gen(function* () {
 
     const project = yield* loadProject(scope, projection.thread.projectId);
     const projectCwd = project.workspaceRoot;
+    const captain =
+      captains !== undefined && isCaptainThreadId(scope.thread.threadId)
+        ? yield* captains
+            .findPrimary(scope.thread.threadId)
+            .pipe(asOperationFailed("Unable to read the Duet profile"))
+        : undefined;
+    const inline =
+      captains !== undefined && captain?.kind === "duet" && captain.inlineEditsEnabled === true
+        ? yield* Effect.gen(function* () {
+            const { thread } = projection;
+            if (
+              inlineWorkspace === undefined ||
+              thread.interactionMode === "plan" ||
+              scope.thread.subagent === true ||
+              !(yield* inlineWorkspace.mayPrepare(captain, thread, project))
+            ) {
+              return yield* failure(
+                "invalid_request",
+                "This Duet needs an owned, single local Git project and a direct working turn to create its dedicated checkout.",
+              );
+            }
+            const runs = yield* threadManagement
+              .getThreadRecords(thread.id, ["runs"], {
+                runStatuses: ThreadManagementService.ACTIVE_RUN_STATUSES,
+              })
+              .pipe(asOperationFailed("Unable to read the active Duet turn"));
+            const run = ThreadManagementService.latestActiveRun(runs);
+            if (run === undefined || run.providerInstanceId !== scope.thread.providerInstanceId) {
+              return yield* failure(
+                "invalid_request",
+                "A Duet checkout can only be created from the active user turn.",
+              );
+            }
+            const {
+              messages: [message],
+            } = yield* threadManagement
+              .getThreadRecords(thread.id, ["messages"], {
+                messageIds: [run.userMessageId],
+              })
+              .pipe(asOperationFailed("Unable to read the Duet request"));
+            if (message === undefined || !isDirectDuetUserMessage(message)) {
+              return yield* failure(
+                "invalid_request",
+                "A Duet checkout can only be created from a direct user request.",
+              );
+            }
+            return { captain, workspace: inlineWorkspace, message, store: captains };
+          }).pipe(asOperationFailed("Unable to prepare the dedicated Duet checkout"))
+        : undefined;
     // The agent asks, so its thread's modes decide what of the project's own code runs for it:
     // as they are when each piece is about to run, since the fetch in between can take a while.
     const projectCommandsNow = loadThread(scope).pipe(
@@ -193,9 +250,12 @@ const make = Effect.gen(function* () {
 
     // A project that tracks repositories moves into a task folder: its own folder, which need
     // not be a repository, and a worktree of each tracked one.
-    const taskPlan = yield* taskFolders
-      .plan({ projectId: project.id })
-      .pipe(asOperationFailed("Unable to read the project's repositories"));
+    const taskPlan =
+      inline !== undefined
+        ? null
+        : yield* taskFolders
+            .plan({ projectId: project.id })
+            .pipe(asOperationFailed("Unable to read the project's repositories"));
     const projectIsRepository = taskPlan === null || taskPlan.projectIsRepository;
     const localStatus = yield* gitWorkflow
       .localStatus({ cwd: projectCwd })
@@ -262,6 +322,13 @@ const make = Effect.gen(function* () {
         startedFromOrigin = true;
       }
     }
+    const inlineBase =
+      inline === undefined
+        ? undefined
+        : yield* inline.workspace
+            .resolveBase(projectCwd, worktreeBaseRef)
+            .pipe(asOperationFailed("Unable to resolve the dedicated Duet checkout baseline"));
+    worktreeBaseRef = inlineBase ?? worktreeBaseRef;
 
     const ids = yield* handoffIds(scope);
 
@@ -313,6 +380,7 @@ const make = Effect.gen(function* () {
           ).pipe(asOperationFailed("Unable to create the worktree")),
         );
         const worktreePath = worktree.path;
+        let registeredInline = false;
 
         const reportFailed = (logMessage: string) =>
           Effect.catchCause((cause: Cause.Cause<unknown>) => {
@@ -362,6 +430,33 @@ const make = Effect.gen(function* () {
               `Thread '${scope.thread.threadId}' was archived while the worktree was being created; the handoff was rolled back.`,
             );
           }
+          if (inline !== undefined && inlineBase !== undefined) {
+            const current = yield* inline.store
+              .findPrimary(scope.thread.threadId)
+              .pipe(asOperationFailed("Unable to recheck the Duet profile"));
+            registeredInline =
+              current?.inlineEditsEnabled === true &&
+              current.id === inline.captain.id &&
+              recheck.thread.projectId === project.id &&
+              (yield* inline.workspace
+                .register({
+                  captain: current,
+                  thread: recheck.thread,
+                  project,
+                  worktreePath,
+                  branch: worktree.refName,
+                  baseCommit: inlineBase,
+                  continuationId:
+                    input.continuationPrompt === undefined ? null : ids.continuationMessageId,
+                })
+                .pipe(asOperationFailed("Unable to record the dedicated Duet checkout")));
+            if (!registeredInline) {
+              return yield* failure(
+                "invalid_request",
+                "The server could not verify the dedicated Duet checkout.",
+              );
+            }
+          }
           return yield* threadManagement
             .dispatch({
               type: "thread.metadata.update",
@@ -376,7 +471,7 @@ const make = Effect.gen(function* () {
                 : {
                     continuation: {
                       messageId: ids.continuationMessageId,
-                      text: input.continuationPrompt,
+                      text: inline?.message.text ?? input.continuationPrompt,
                     },
                   }),
             })
@@ -395,7 +490,16 @@ const make = Effect.gen(function* () {
         }).pipe(
           // Do not remove on interruption alone; the thread binding may already have committed.
           Effect.onError((cause) =>
-            Cause.hasInterruptsOnly(cause) ? Effect.void : removeCreatedWorktree,
+            Cause.hasInterruptsOnly(cause)
+              ? Effect.void
+              : Effect.gen(function* () {
+                  if (registeredInline && inline !== undefined && inlineBase !== undefined) {
+                    yield* inline.workspace
+                      .release(scope.thread.threadId, inlineBase)
+                      .pipe(Effect.ignore);
+                  }
+                  yield* removeCreatedWorktree;
+                }),
           ),
         );
 
@@ -418,10 +522,10 @@ const make = Effect.gen(function* () {
 
         let setupScript: WorktreeMcpSetupScriptStatus = { status: "skipped" };
         // The saved setup script is the project's code too: below Full access it waits for a person.
+        const runSetupScript = inline === undefined && (input.runSetupScript ?? true);
         const setupWaitsForFullAccess =
-          (input.runSetupScript ?? true) &&
-          (yield* projectCommandsNow) === "agent-below-full-access";
-        if ((input.runSetupScript ?? true) && !setupWaitsForFullAccess) {
+          runSetupScript && (yield* projectCommandsNow) === "agent-below-full-access";
+        if (runSetupScript && !setupWaitsForFullAccess) {
           setupScript = yield* setupScriptRunner
             .runForThread({
               threadId: scope.thread.threadId,

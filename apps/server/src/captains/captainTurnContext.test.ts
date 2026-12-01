@@ -36,14 +36,17 @@ const briefing = (coordinatorOnly: boolean) =>
   });
 
 describe("formatCaptainBriefing", () => {
-  it("includes the coordinator block only when coordinatorOnly is on", () => {
-    expect(briefing(false)).not.toContain("How you work:");
+  it("gives all Duets the workspace rule and preserves the coordinator's report rules", () => {
+    expect(briefing(false)).toContain("Never edit the main checkout");
+    expect(briefing(false)).not.toContain("Every brief states the objective");
     const coordinated = briefing(true);
     expect(coordinated).toContain("How you work:");
     expect(coordinated).toContain('`delegate_task` and `isolation: "worktree"`');
-    expect(coordinated).toContain("`captain_document_write`");
-    expect(coordinated).toContain("pass `repositories` with the ones the Solo edits");
-    expect(coordinated).toContain("never by your checkout's absolute paths");
+    expect(coordinated).toContain("captain_document_write");
+    expect(coordinated).toContain(
+      "Pass `repositories` only when selecting among tracked repositories",
+    );
+    expect(coordinated).toContain("Name repos by folder and files by relative path");
   });
 
   it("keeps a full-size handoff separate from the plan's NOTES.md budget", () => {
@@ -110,6 +113,28 @@ describe("formatCaptainBriefing", () => {
     expect(Buffer.byteLength(unchanged)).toBeLessThanOrEqual(DUET_CONTEXT_MAX_BYTES);
     expect(unchanged).toContain("Recent delegated task reports:");
     expect(unchanged).toContain(route);
+  });
+
+  it("explains an unverified checkout and gives the authorized edit to a Solo", () => {
+    const input = { captain, projects: [], memories: [], agents: "", notes: "" };
+    const unverified = formatCaptainBriefing({
+      ...input,
+      inlineWorkspace: { state: "unavailable", reason: "the Git root changed" },
+    });
+    expect(unverified).toContain("Inline edits are unavailable because the Git root changed.");
+    expect(unverified).toContain("Delegate authorized code edits");
+    expect(unverified).not.toContain("Do a small, clear edit yourself");
+    const verified = formatCaptainBriefing({
+      ...input,
+      inlineWorkspace: {
+        state: "verified",
+        path: "/home/user/worktrees/acme",
+        branch: "duet/acme",
+        baseCommit: "abcdef",
+      },
+    });
+    expect(verified).toContain("Do a small, clear edit yourself");
+    expect(verified).toContain("baseline abcdef");
   });
 
   it("tells the Captain how finished crew reaches it under each report policy", () => {

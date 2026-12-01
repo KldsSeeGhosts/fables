@@ -2600,6 +2600,7 @@ export const layer: Layer.Layer<
                       runningProviderThread.contextUsage?.autoCompactThreshold ?? null,
                   },
                   message,
+                  { ...projection.thread, interactionMode: resolvedRuntimePolicy.interactionMode },
                 );
           const context = [delivery.context, sideChatContext, restartNote, captain?.text ?? ""]
             .filter((part) => part !== "")

@@ -527,6 +527,17 @@ const duetCaptainBriefing = (setup: McpToolUseCase["setup"]["duetBriefing"]) => 
     memories: [],
     agents: "",
     notes: setup?.notes ?? "",
+    ...(setup?.inlineEdits !== true
+      ? {}
+      : {
+          inlineWorkspace:
+            setup.workspace === undefined
+              ? {
+                  state: "unavailable",
+                  reason: "the checkout has no matching Duet workspace record",
+                }
+              : { state: "verified", ...setup.workspace },
+        }),
   });
 };
 const chorusCaptainBriefing = (
