@@ -222,6 +222,56 @@ describe("captainTaskGroups with assignments", () => {
     expect(history?.rows.find(({ key }) => key === child.id)?.status).toBe("ready");
   });
 
+  it("resolves a settled linked Solo even after its delegation leaves the Duet projection", () => {
+    const worker = EnvironmentId.make("worker");
+    const settled = task("settled-solo", maria.primaryThreadId, {
+      environmentId: worker,
+      connectionPhase: "connected",
+      lineage: {
+        rootThreadId: ThreadId.make("settled-solo"),
+        parentThreadId: null,
+        relationshipToParent: null,
+      },
+      delegatedFrom: {
+        environmentId,
+        threadId: maria.primaryThreadId,
+        title: maria.name,
+      },
+      settledAt: "2026-11-25T10:00:00.000Z",
+    });
+    const stale = {
+      ...remote,
+      environmentId: worker,
+      threadId: settled.id,
+      title: settled.title,
+      execution: "queued",
+      statusAvailable: true,
+    } satisfies CaptainAssignmentSummary;
+    const profile = (connected: boolean) =>
+      captainProfileTaskRows({
+        captain: maria,
+        shells: [connected ? settled : { ...settled, connectionPhase: "disconnected" }],
+        lineage: { environmentId, threadId: maria.primaryThreadId, subagents: [] },
+        assignments: indexCaptainAssignments([
+          {
+            environmentId,
+            page: {
+              assignments: [connected ? stale : { ...stale, statusAvailable: false }],
+              nextCursor: null,
+            },
+            connected: true,
+          },
+        ]),
+      });
+
+    expect(profile(true).rows.map(({ title, status }) => [title, status])).toEqual([
+      [settled.title, "done"],
+    ]);
+    const offline = profile(false);
+    expect(offline.rows.map(({ status }) => status)).toEqual(["unknown"]);
+    expect(offline.visible).toEqual([]);
+  });
+
   it("overlays a recorded result and adds offline remote work as unknown, not done", () => {
     const groups = captainTaskGroups({
       environments: [{ environmentId, captains: [maria] }],
