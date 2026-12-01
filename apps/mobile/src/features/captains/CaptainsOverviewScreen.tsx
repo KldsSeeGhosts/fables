@@ -5,9 +5,9 @@ import {
   captainAssignmentAttention,
   captainAssignmentAttentionKey,
   captainInboxItems,
+  captainResultsAwaitingReview,
   fleetChorusStateLabel,
   withCaptainAssignmentInboxItems,
-  type CaptainInboxItem,
 } from "@t3tools/client-runtime/state/captains";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useGT, useLocale, useMessages } from "gt-react-native";
@@ -26,7 +26,6 @@ import { connectedEnvironmentIdsAtom } from "../../state/presentation";
 import { ThreadStatusPill, threadStatusPillLabel } from "../threads/thread-list-v2-items";
 import { useOpenLinkedThreadRead } from "../threads/useOpenLinkedThread";
 import { useCaptainCreateDestinations } from "./CaptainCreateSheet";
-import { CAPTAIN_INBOX_KIND_LABELS, DUET_WAITING_ICONS } from "./captainLabels";
 import { captainOverviewRows, type CaptainOverviewRow } from "./captainOverview";
 import { CaptainOverviewRecap } from "./CaptainOverviewRecap";
 import {
@@ -37,6 +36,8 @@ import {
 } from "./CaptainOverviewTasks";
 import { CaptainEnvironmentNotices } from "./captainSheetSupport";
 import { DuetCreature } from "./DuetCreature";
+import { DuetNeedsYouSection, LaterNeedsYou } from "./DuetNeedsYouSection";
+import { duetNeedsYouQueue, type DuetNeedsYouEntry } from "./duetNavigation";
 import { duetCreatureState, duetRowTrail } from "./duetHomeRow";
 import {
   useCaptainAssignments,
@@ -47,7 +48,7 @@ import {
 type OverviewEntry = (
   | { readonly kind: "heading"; readonly title: string; readonly empty?: string | undefined }
   | { readonly kind: "duet" | "recap"; readonly row: CaptainOverviewRow }
-  | { readonly kind: "inbox"; readonly item: CaptainInboxItem; readonly name: string | undefined }
+  | { readonly kind: "needs-you" }
   | { readonly kind: "task"; readonly task: OverviewTask }
 ) & { readonly key: string };
 
@@ -142,44 +143,6 @@ function DuetRow(props: {
   );
 }
 
-function InboxRow(props: {
-  readonly item: CaptainInboxItem;
-  readonly name: string | undefined;
-  readonly nowMs: number;
-  readonly onOpen: () => void;
-}) {
-  const gt = useGT();
-  const m = useMessages();
-  const { item, name } = props;
-  const kind = m(CAPTAIN_INBOX_KIND_LABELS[item.kind]);
-  const from = item.isChild && name !== undefined ? gt("Delegated by {name}", { name }) : name;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={[kind, item.title, from].filter(Boolean).join(", ")}
-      accessibilityHint={gt("Opens the thread to answer it")}
-      onPress={props.onOpen}
-      className="my-1.5 min-h-[72px] flex-row items-center gap-3 rounded-2xl border border-warning-border bg-warning/10 px-3.5 py-2.5 active:bg-warning/20"
-    >
-      <SymbolView
-        name={DUET_WAITING_ICONS[item.kind]}
-        size={18}
-        tintColorClassName="accent-warning-foreground"
-      />
-      <View className="min-w-0 flex-1 gap-0.5">
-        <Text className="font-t3-medium text-xs text-warning-foreground">{kind}</Text>
-        <Text className="font-t3-medium text-base text-foreground" numberOfLines={2}>
-          {item.title}
-        </Text>
-        <Text className="text-xs text-foreground-muted" numberOfLines={1}>
-          {[from, relativeTime(item.updatedAt, props.nowMs, m)].filter(Boolean).join(" · ")}
-        </Text>
-      </View>
-      <SymbolView name="chevron.right" size={13} tintColorClassName="accent-icon-muted" />
-    </Pressable>
-  );
-}
-
 export function CaptainsOverviewScreen() {
   const gt = useGT();
   const locale = useLocale();
@@ -197,14 +160,20 @@ export function CaptainsOverviewScreen() {
   const active = roster.filter(
     (row) => row.hasCaptainRecord && (row.fleetState === undefined || row.fleetState === "ready"),
   );
-  const shellInbox = captainInboxItems(
-    active.map(({ environment, captain }) => ({
-      environmentId: environment.environmentId,
-      captains: [captain],
-    })),
-    shells,
+  const requests = withCaptainAssignmentInboxItems(
+    captainInboxItems(environments, shells),
+    assignments,
   );
-  const inbox = withCaptainAssignmentInboxItems(shellInbox, assignments);
+  const needsYou = duetNeedsYouQueue(
+    requests,
+    captainResultsAwaitingReview(assignments),
+    Infinity,
+  ).entries;
+  const partial = assignments?.partial ?? new Map();
+  const duetName = (entry: DuetNeedsYouEntry) =>
+    environments
+      .find(({ environmentId }) => environmentId === entry.environmentId)
+      ?.captains.find(({ id }) => id === entry.captainId)?.name;
   const { inFlight, finished } = useCaptainOverviewTasks(active, assignments, visible);
   const settled = environments.every((environment) => environment.status === "ready");
   const now = new Date(nowMs);
@@ -218,12 +187,6 @@ export function CaptainsOverviewScreen() {
   }).format(now);
   const captainKey = (environmentId: EnvironmentId, captainId: string) =>
     JSON.stringify([environmentId, captainId]);
-  const names = new Map(
-    active.map(({ environment, captain }) => [
-      captainKey(environment.environmentId, captain.id),
-      captain.name,
-    ]),
-  );
   const openThread = (environmentId: EnvironmentId, threadId: ThreadId) =>
     navigation.dispatch(StackActions.push("Thread", { environmentId, threadId }));
   const openDuet = (row: CaptainOverviewRow) => {
@@ -257,19 +220,13 @@ export function CaptainsOverviewScreen() {
     })),
     {
       kind: "heading",
-      key: "inbox",
+      key: "needs-you-heading",
       title:
-        inbox.length === 0
+        needsYou.length === 0
           ? gt("Needs you", { $context: "heading for requests waiting on the user" })
-          : gt("Needs you · {count}", { count: inbox.length }),
-      empty: inbox.length === 0 && settled ? gt("Nothing is waiting on you.") : undefined,
+          : gt("Needs you · {count}", { count: needsYou.length }),
     },
-    ...inbox.map((item) => ({
-      kind: "inbox" as const,
-      key: `inbox:${item.kind}:${item.environmentId}:${item.threadRef.threadId}`,
-      item,
-      name: names.get(captainKey(item.environmentId, item.captainId)),
-    })),
+    { kind: "needs-you", key: "needs-you" },
     {
       kind: "heading",
       key: "in-flight",
@@ -308,7 +265,7 @@ export function CaptainsOverviewScreen() {
 
   return (
     <View className="flex-1 bg-screen">
-      <AppBar title={gt("Duets")} onBack={() => navigation.goBack()} />
+      <AppBar title={gt("Duets overview")} onBack={() => navigation.goBack()} />
       <ScreenContent surface="screen">
         <LegendList
           className="flex-1 bg-screen"
@@ -377,16 +334,26 @@ export function CaptainsOverviewScreen() {
                     onOpen={() => openDuet(item.row)}
                   />
                 );
-              case "inbox":
+              case "needs-you":
                 return (
-                  <InboxRow
-                    item={item.item}
-                    name={item.name}
-                    nowMs={nowMs}
-                    onOpen={() =>
-                      openThread(item.item.threadRef.environmentId, item.item.threadRef.threadId)
-                    }
-                  />
+                  <View>
+                    <DuetNeedsYouSection
+                      settled={settled}
+                      entries={needsYou}
+                      partial={partial.size > 0}
+                      duetName={duetName}
+                    />
+                    {[...partial].map(([environmentId, cursor]) => (
+                      <LaterNeedsYou
+                        key={environmentId}
+                        environmentId={environmentId}
+                        cursor={cursor}
+                        live={assignments}
+                        liveRequests={requests}
+                        duetName={duetName}
+                      />
+                    ))}
+                  </View>
                 );
               case "task":
                 return <CaptainOverviewTaskRow task={item.task} nowMs={nowMs} />;

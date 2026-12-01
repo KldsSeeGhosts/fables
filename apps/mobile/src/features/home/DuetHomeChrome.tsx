@@ -275,12 +275,6 @@ function useDuetHomeActions() {
   const navigation = useNavigation();
   return [
     {
-      id: "inbox",
-      title: gt("Inbox"),
-      image: "bell.badge",
-      run: () => navigation.navigate("CaptainsInbox"),
-    },
-    {
       id: "tasks",
       title: gt("Duet tasks"),
       image: "list.number",

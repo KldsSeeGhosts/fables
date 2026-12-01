@@ -1,17 +1,28 @@
-import type { Captain } from "@t3tools/contracts";
+import {
+  laterCaptainNeedsYou,
+  nextCaptainAttentionCursor,
+  type CaptainAssignmentIndex,
+  type CaptainInboxItem,
+} from "@t3tools/client-runtime/state/captains";
+import type { Captain, CaptainAssignmentsPage, EnvironmentId } from "@t3tools/contracts";
 import { useNavigation } from "@react-navigation/native";
 import { useGT } from "gt-react-native";
+import { useState } from "react";
 import { Pressable, View } from "react-native";
 
+import { RelativeTime } from "../../components/RelativeTime";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
+import { Button } from "../../components/ui/Button";
+import { cn } from "../../lib/cn";
+import { useEnvironmentQuery } from "../../state/query";
+import { serverEnvironment } from "../../state/server";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
-import type { DuetNeedsYouEntry } from "./duetNavigation";
+import { duetNeedsYouQueue, type DuetNeedsYouEntry } from "./duetNavigation";
 import { useOpenLinkedThreadRead } from "../threads/useOpenLinkedThread";
 import { useOpenDuetSolo } from "../threads/useOpenDuetSolo";
 import { useOpenThreadFromSheet } from "./captainSheetSupport";
 import { useAssignmentThreadTargets } from "./useAssignmentThreadTargets";
-import { useDuetTokens } from "./useDuetTokens";
 
 const ENTRY_SYMBOL = {
   approval: "exclamationmark.shield",
@@ -19,7 +30,7 @@ const ENTRY_SYMBOL = {
   review: "checkmark.circle",
 } as const;
 
-/** Home's attention queue: what waits on the user, each opening its exact request or result. */
+/** The Duets overview's Needs you list: what waits on the user, each opening its exact request or result. */
 export function DuetNeedsYouSection(props: {
   readonly settled?: boolean;
   readonly entries: ReadonlyArray<DuetNeedsYouEntry>;
@@ -28,14 +39,11 @@ export function DuetNeedsYouSection(props: {
   readonly duetName: (entry: DuetNeedsYouEntry) => Captain["name"] | undefined;
 }) {
   const gt = useGT();
-  const tokens = useDuetTokens();
   return (
-    <View className="pb-1">
+    <View>
       {props.entries.length === 0 ? (
         props.settled === false || props.partial ? null : (
-          <Text className="px-4 pb-2" style={{ fontSize: 13, lineHeight: 18, color: tokens.meta }}>
-            {gt("Nothing is waiting on you.")}
-          </Text>
+          <Text className="text-sm text-foreground-muted">{gt("Nothing is waiting on you.")}</Text>
         )
       ) : (
         props.entries.map((entry) => (
@@ -113,15 +121,15 @@ export function useOpenDuetNeedsYouEntry(
   };
 }
 
-/** One waiting item in the full Needs you list. */
+/** One waiting item in the Duets overview, styled like its other cards. */
 export function DuetNeedsYouRow(props: {
   readonly entry: DuetNeedsYouEntry;
   readonly duet: Captain["name"] | undefined;
 }) {
   const { entry } = props;
   const gt = useGT();
-  const tokens = useDuetTokens();
   const open = useOpenDuetNeedsYouEntry(entry, entry.environmentId, true)!;
+  const request = entry.kind !== "review";
   const kindLabel =
     entry.kind === "approval"
       ? gt("Approval", { $context: "a request waiting for the user's approval" })
@@ -134,26 +142,97 @@ export function DuetNeedsYouRow(props: {
       accessibilityRole="button"
       accessibilityLabel={`${entry.title}, ${detail}`}
       onPress={open}
-      className="mx-2 min-h-11 flex-row items-center gap-3 rounded-[10px] px-2 py-1.5"
-      style={({ pressed }) => ({ backgroundColor: pressed ? tokens.row : undefined })}
+      className={cn(
+        "my-1 min-h-[68px] flex-row items-center gap-3 rounded-2xl border px-3.5 py-2.5",
+        request
+          ? "border-warning-border bg-warning/10 active:bg-warning/20"
+          : "border-border-subtle bg-grouped-card active:bg-subtle",
+      )}
     >
       <SymbolView
         name={ENTRY_SYMBOL[entry.kind]}
-        size={16}
-        tintColor={entry.kind === "review" ? tokens.icon : tokens.needsInputText}
+        size={18}
+        tintColorClassName={request ? "accent-warning-foreground" : "accent-icon-muted"}
       />
-      <View className="min-w-0 flex-1">
+      <View className="min-w-0 flex-1 gap-0.5">
         <Text
-          numberOfLines={1}
-          className="font-t3-medium"
-          style={{ fontSize: 15, lineHeight: 20, color: tokens.foreground }}
+          className={cn(
+            "font-t3-medium text-xs",
+            request ? "text-warning-foreground" : "text-foreground-muted",
+          )}
         >
+          {kindLabel}
+        </Text>
+        <Text className="font-t3-medium text-base text-foreground" numberOfLines={2}>
           {entry.title}
         </Text>
-        <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 18, color: tokens.meta }}>
-          {detail}
+        <Text className="text-xs text-foreground-muted" numberOfLines={1}>
+          {props.duet === undefined ? null : `${props.duet} · `}
+          <RelativeTime timestamp={entry.updatedAt} />
         </Text>
       </View>
+      <SymbolView name="chevron.right" size={13} tintColorClassName="accent-icon-muted" />
     </Pressable>
+  );
+}
+
+/** Waiting items a server left unloaded, paged in on request. */
+export function LaterNeedsYou(props: {
+  readonly environmentId: EnvironmentId;
+  readonly cursor: NonNullable<CaptainAssignmentsPage["nextCursor"]>;
+  readonly live: CaptainAssignmentIndex | null;
+  readonly liveRequests: ReadonlyArray<CaptainInboxItem>;
+  readonly duetName: (entry: DuetNeedsYouEntry) => Captain["name"] | undefined;
+}) {
+  const gt = useGT();
+  const [cursor, setCursor] = useState<typeof props.cursor | null>(null);
+  const [loaded, setLoaded] = useState<ReadonlyArray<CaptainAssignmentsPage>>([]);
+  const query = useEnvironmentQuery(
+    cursor === null
+      ? null
+      : serverEnvironment.captainAssignmentsPage({
+          environmentId: props.environmentId,
+          input: { cursor },
+        }),
+  );
+  const current = cursor === null ? null : query.data;
+  const pages = current === null ? loaded : [...loaded, current];
+  const { requests, reviews } = laterCaptainNeedsYou(
+    props.environmentId,
+    pages,
+    props.live,
+    props.liveRequests,
+  );
+  const entries = duetNeedsYouQueue(requests, reviews, Infinity).entries;
+  const next = nextCaptainAttentionCursor(
+    cursor,
+    cursor === null ? props.cursor : (current?.nextCursor ?? null),
+  );
+  return (
+    <View>
+      {entries.map((entry) => (
+        <DuetNeedsYouRow key={entry.key} entry={entry} duet={props.duetName(entry)} />
+      ))}
+      {next !== null || query.isPending || query.error !== null ? (
+        <View className="flex-row pt-1">
+          <Button
+            size="compact"
+            tone="text"
+            loading={query.isPending}
+            disabled={query.isPending}
+            label={query.error === null ? gt("Show older results") : gt("Try again")}
+            onPress={() => {
+              if (query.error !== null) {
+                query.refresh();
+                return;
+              }
+              if (next === null) return;
+              setLoaded(pages);
+              setCursor(next);
+            }}
+          />
+        </View>
+      ) : null}
+    </View>
   );
 }

@@ -51,32 +51,37 @@ export function useOpenThreadFromSheet(closeSheet?: () => void) {
   };
 }
 
-/** One line for each environment still loading or that failed, so neither reads as empty. */
+/**
+ * One line for the environments still loading and one for those that failed, so neither reads as
+ * empty. Several connections to one machine share a label, so each name appears once.
+ */
 export function CaptainEnvironmentNotices(props: {
   readonly environments: ReadonlyArray<CaptainEnvironment>;
 }) {
   const gt = useGT();
-  const notices = props.environments.filter(({ status }) => status !== "ready");
-  if (notices.length === 0) return null;
   const named = props.environments.length > 1;
+  const labels = (status: CaptainEnvironment["status"]) => [
+    ...new Set(props.environments.filter((entry) => entry.status === status).map((e) => e.label)),
+  ];
+  const loading = labels("loading");
+  const failed = labels("failed");
+  if (loading.length === 0 && failed.length === 0) return null;
   return (
     <View className="gap-1 px-3 pb-2">
-      {notices.map(({ environmentId, label, status }) => (
-        <Text
-          key={environmentId}
-          className={
-            status === "failed" ? "text-xs text-danger-foreground" : "text-xs text-foreground-muted"
-          }
-        >
-          {status === "failed"
-            ? named
-              ? gt("Could not load Duets from {environment}.", { environment: label })
-              : gt("Could not load Duets.")
-            : named
-              ? gt("Loading Duets from {environment}…", { environment: label })
-              : gt("Loading Duets…")}
+      {failed.length === 0 ? null : (
+        <Text className="text-xs text-danger-foreground">
+          {named
+            ? gt("Could not load Duets from {environment}.", { environment: failed.join(", ") })
+            : gt("Could not load Duets.")}
         </Text>
-      ))}
+      )}
+      {loading.length === 0 ? null : (
+        <Text className="text-xs text-foreground-muted">
+          {named
+            ? gt("Loading Duets from {environment}…", { environment: loading.join(", ") })
+            : gt("Loading Duets…")}
+        </Text>
+      )}
     </View>
   );
 }
