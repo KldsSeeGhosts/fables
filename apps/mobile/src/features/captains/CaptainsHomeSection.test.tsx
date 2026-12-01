@@ -251,6 +251,7 @@ function mountRoster() {
     render,
     layoutSection: (y: number, height: number) => place(container.firstElementChild!, y, height),
     labels: () => [...container.querySelectorAll("button")].map((row) => row.ariaLabel),
+    text: (name: string) => button(name).textContent,
     layoutRow: (name: string, y: number, height: number) =>
       place(button(name).parentElement!, y, height),
     press: (name: string) =>
@@ -260,6 +261,45 @@ function mountRoster() {
     },
   };
 }
+
+it("shows the Done status on the row until the reply is visited", async () => {
+  await using roster = mountRoster();
+  const captain = captains[0]!;
+  const row = rosterRow(captain);
+  const completedAt = "2026-11-01T00:00:00.000Z";
+  const latestRun = {
+    runId: RunId.make("duet-reply"),
+    status: "completed" as const,
+    requestedAt: null,
+    startedAt: null,
+    assistantMessageId: null,
+    completedAt,
+  };
+  await roster.render([
+    {
+      ...row,
+      activity: {
+        ...row.activity,
+        primary: makeThreadShellFixture({
+          latestRun,
+          lastVisitedAt: "2026-10-31T00:00:00.000Z",
+        }),
+      },
+    },
+  ]);
+  expect(roster.text(captain.name)).toContain("Done");
+
+  await roster.render([
+    {
+      ...row,
+      activity: {
+        ...row.activity,
+        primary: makeThreadShellFixture({ latestRun, lastVisitedAt: completedAt }),
+      },
+    },
+  ]);
+  expect(roster.text(captain.name)).not.toContain("Done");
+});
 
 it("animates eligible Home Duets and cancels motion when the row or app stops being visible", async () => {
   await using roster = mountRoster();

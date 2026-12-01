@@ -7,10 +7,13 @@ import {
 } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
-import { captainConversationKeys } from "@t3tools/client-runtime/state/captains";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 
-import { liveCaptainEnvironments, resolveCaptainEnvironments } from "./captainEnvironments";
+import {
+  liveCaptainEnvironments,
+  resolveCaptainEnvironments,
+  threadListCaptainConversationKeys,
+} from "./captainEnvironments";
 
 const home = EnvironmentId.make("home");
 
@@ -114,25 +117,33 @@ describe("resolveCaptainEnvironments", () => {
     expect(environment?.snapshot?.captains).toContain(chorus);
   });
 
-  it("excludes archived Duet and Chorus conversations from Threads using live and cached lists", () => {
+  it("hides archived Duet and Chorus conversations in Threads even during search", () => {
     const archivedAt = "2026-11-02T00:00:00.000Z";
     const duet = {
       ...captain("duet", archivedAt),
       earlierThreadIds: [ThreadId.make("captain:duet:0")],
     };
     const chorus = { ...captain("chorus", archivedAt), kind: "chorus" as const };
-    const captains = [duet, chorus];
-    const expected = [chorus.primaryThreadId, ...duet.earlierThreadIds, duet.primaryThreadId].map(
-      (threadId) => threadKey({ environmentId: home, threadId }),
-    );
+    const active = captain("ye");
+    const captains = [duet, chorus, active];
+    const archivedKeys = [
+      chorus.primaryThreadId,
+      ...duet.earlierThreadIds,
+      duet.primaryThreadId,
+    ].map((threadId) => threadKey({ environmentId: home, threadId }));
+    const activeKey = threadKey({ environmentId: home, threadId: active.primaryThreadId });
     for (const source of [
       { readable: true, live: AsyncResult.success(snapshot(captains)) },
       { cached: captains },
-      { cached: [{ ...duet, archivedAt: null }, chorus] },
     ]) {
-      expect(
-        captainConversationKeys(resolve({ ...source, includeArchived: true })).split("\n"),
-      ).toEqual(expected);
+      const environments = resolve({ ...source, includeArchived: true });
+      expect(threadListCaptainConversationKeys(environments, "all").split("\n")).toEqual([
+        ...archivedKeys,
+        activeKey,
+      ]);
+      expect(threadListCaptainConversationKeys(environments, "archived").split("\n")).toEqual(
+        archivedKeys,
+      );
     }
   });
 

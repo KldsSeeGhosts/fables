@@ -1,6 +1,5 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
-  captainConversationKeys,
   captainForEarlierConversation,
   captainForThread,
   captainHandoffForThread,
@@ -33,6 +32,7 @@ import {
 import {
   liveCaptainEnvironments,
   resolveCaptainEnvironments,
+  threadListCaptainConversationKeys,
   type CaptainEnvironment,
 } from "./captainEnvironments";
 import { createCaptainDirectoryShellsAtom } from "./captainShellIndex";
@@ -174,15 +174,10 @@ export function useCaptainsDirectory(options?: {
   };
 }
 
-/**
- * Keys of every Captain's conversations, newline-joined so an unchanged set compares
- * equal. Thread lists leave these to the Captains section, as desktop's sidebar does.
- */
-export function useCaptainConversationKeys(): string {
+export function useHiddenCaptainConversationKeys(hide: "all" | "archived"): string {
   const environments = useCaptainEnvironments(null, { includeArchived: true });
-  // Home is the only caller, so each live list is saved from one place.
   usePersistLiveCaptains(environments);
-  return captainConversationKeys(environments);
+  return threadListCaptainConversationKeys(environments, hide);
 }
 
 /** The active Captain a thread is the conversation of, or null for every other thread. */
