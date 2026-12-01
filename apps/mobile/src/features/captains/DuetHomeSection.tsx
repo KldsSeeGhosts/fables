@@ -471,7 +471,6 @@ function DuetChannelRow(props: {
     offline: tokens.cardMuted,
   }[status];
   const requestActionLabel = gt("Open the oldest request for {name}", { name: captain.name });
-  const showsTime = status === "quiet" || status === "done";
   const badgeTint = {
     approval: "accent-warning-foreground",
     input: "accent-adaptive-indigo-600-300",
@@ -584,7 +583,7 @@ function DuetChannelRow(props: {
                     type="monochrome"
                   />
                 ) : null}
-                {showsTime ? (
+                {status === "quiet" ? (
                   <Text className="text-xs" style={{ color: tokens.cardMuted }}>
                     <RelativeTime timestamp={props.updatedAt} />
                   </Text>

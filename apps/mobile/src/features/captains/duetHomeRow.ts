@@ -57,27 +57,6 @@ export function duetCreatureState(input: {
   return input.latestRun?.status === "failed" ? "failed" : "idle";
 }
 
-/** The second line's scope: one project with its badge, several, or every project. */
-export type DuetRowScope =
-  | { readonly kind: "project"; readonly title: string; readonly badge: string }
-  | { readonly kind: "projects"; readonly count: number }
-  | { readonly kind: "all" };
-
-export function duetRowScope(
-  environmentId: EnvironmentId,
-  captain: Pick<Captain, "scopedProjectIds">,
-  projects: ReadonlyArray<Pick<EnvironmentProject, "environmentId" | "id" | "title">>,
-): DuetRowScope {
-  const ids = captain.scopedProjectIds;
-  if (ids.length === 0) return { kind: "all" };
-  if (ids.length > 1) return { kind: "projects", count: ids.length };
-  const project = projects.find(
-    (candidate) => candidate.environmentId === environmentId && candidate.id === ids[0],
-  );
-  if (project === undefined) return { kind: "projects", count: 1 };
-  return { kind: "project", title: project.title, badge: projectBadge(project.title) };
-}
-
 /** A Duet's projects, in scope order, for its row's icons and details. Empty scope is every project. */
 export type DuetRowProjects<P> =
   | { readonly kind: "all" }
@@ -97,14 +76,6 @@ export function duetRowProjects<P extends Pick<EnvironmentProject, "environmentI
     ),
     total: ids.length,
   };
-}
-
-/** Two letters for the project badge: the initials of a multi-word title, else its first two. */
-export function projectBadge(title: string): string {
-  const words = title.split(/[\s_\-./]+/).filter((word) => word !== "");
-  const letters =
-    words.length > 1 ? `${words[0]![0]}${words[1]![0]}` : (words[0] ?? title).slice(0, 2);
-  return letters.toUpperCase();
 }
 
 export const DUET_HOME_STATUS_RANK = {

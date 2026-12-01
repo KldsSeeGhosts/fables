@@ -1363,7 +1363,7 @@ function ThreadDetailBody(
   const isSplitLayout = layoutVariant !== "compact";
   const contentMaxWidth =
     heroCaptain !== null && isSplitLayout
-      ? 620
+      ? 800
       : Platform.OS === "android"
         ? ANDROID_READING_MAX_WIDTH
         : isSplitLayout
