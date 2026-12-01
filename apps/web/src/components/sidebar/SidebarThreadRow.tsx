@@ -1460,7 +1460,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       >
         <IssueIcon aria-hidden className={cn("size-3 shrink-0", issueStatus?.toneClassName)} />
         <span className="max-w-16 truncate text-meta text-secondary-label tabular-nums">
-          {issueCount === 1 ? firstIssue.displayKey : issueCount}
+          {issueCount === 1 ? firstIssue.displayKey : `+${issueCount}`}
         </span>
       </TooltipTrigger>
       <TooltipPopup
