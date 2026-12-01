@@ -65,7 +65,7 @@ export function DuetSoloRow({
   const visual = status === "unknown" ? null : STATUS[status];
   const label = visual ? m(visual.label) : gt("Loading Solo");
   const className = cn(
-    "flex h-11 w-[min(86%,38rem)] min-w-0 items-center gap-2.5 rounded-[14px] bg-(--duet-card) ps-2 pe-3 text-start [--muted-foreground:var(--duet-details-popover-muted,var(--duet-conversation-muted))]",
+    "my-1 flex h-11 w-[min(86%,38rem)] min-w-0 items-center gap-2.5 rounded-[14px] bg-(--duet-card) ps-2 pe-3 text-start [--muted-foreground:var(--duet-details-popover-muted,var(--duet-conversation-muted))]",
     status === "needs-input" && "inset-ring inset-ring-approval-boundary",
   );
   const content = (
