@@ -5,6 +5,8 @@ const CLI_RUNTIME_EXTERNAL_PREFIXES = [
   "@cursor/sdk",
   // Playwright reads package.json and browsers.json beside its runtime modules.
   "playwright-core",
+  // Inline image workers import the JavaScript codec by its resolved path.
+  "image-in-browser",
   "node-pty",
   "ffi-rs",
   "@yuuang/",

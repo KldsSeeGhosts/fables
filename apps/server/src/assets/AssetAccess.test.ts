@@ -12,6 +12,7 @@ import {
   TurnItemId,
 } from "@t3tools/contracts";
 import { PROJECT_FAVICON_FALLBACK_MARKER } from "@t3tools/shared/projectFavicon";
+import { readImageDimensions } from "@t3tools/shared/imageDimensions";
 import { MCP_APP_MAX_HTML_BYTES } from "@t3tools/shared/mcpApp";
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
@@ -24,6 +25,7 @@ import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { HttpClientRequest, HttpClientResponse, HttpServerResponse } from "effect/http";
 import { vi } from "vite-plus/test";
+import { encodeGif, encodePng, MemoryImage } from "image-in-browser";
 
 import * as AssetSigner from "./AssetSigner.ts";
 import * as WorkspacePreviewRevisions from "./WorkspacePreviewRevisions.ts";
@@ -157,6 +159,125 @@ const layerTest = Layer.mergeAll(
 ).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)));
 
 describe("AssetAccess", () => {
+  it.live("signs image variants and caches each authorized size and file revision", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const config = yield* ServerConfig.ServerConfig;
+      const workspaceRoot = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
+      const screenshot = path.join(workspaceRoot, "screen.png");
+      const cache = path.join(config.stateDir, ServerConfig.IMAGE_DERIVATIVE_CACHE_DIR);
+      const resource = {
+        _tag: "media-file",
+        threadId: ThreadId.make("thread-1"),
+        path: screenshot,
+      } as const;
+      const read = (url: string) => {
+        const [, token, filename] = url.slice(ASSET_ROUTE_PREFIX.length).split("/");
+        return resolveAsset(token!, filename!);
+      };
+      const mint = (imageSize: 400 | 800) => issueAssetUrl({ resource, workspaceRoot, imageSize });
+      yield* fs.writeFile(
+        screenshot,
+        encodePng({ image: new MemoryImage({ width: 600, height: 1000 }) }),
+      );
+      const small = yield* mint(400);
+      const medium = yield* mint(800);
+      expect(small.imageDimensions).toEqual({ width: 600, height: 1000 });
+      expect(small.imageSize).toBe(400);
+      const [prefix, signature] = small.relativeUrl.split(".");
+      const tokenStart = ASSET_ROUTE_PREFIX.length + 1;
+      const unsigned = Buffer.from(prefix!.slice(tokenStart), "base64url").toString("utf8");
+      const tampered = Buffer.from(unsigned.replace('"size":400', '"size":800')).toString(
+        "base64url",
+      );
+      expect(
+        yield* read(
+          `${ASSET_ROUTE_PREFIX}/${tampered}.${signature}.${small.relativeUrl.split(".").at(-1)}`,
+        ),
+      ).toBeNull();
+
+      for (const [variant, width, height] of [
+        [small, 240, 400],
+        [medium, 480, 800],
+      ] as const) {
+        const asset = yield* read(variant.relativeUrl);
+        expect(asset?.kind).toBe("bytes");
+        if (asset?.kind !== "bytes") return;
+        expect(readImageDimensions(asset.bytes)).toEqual({ width, height });
+      }
+      const keys = yield* fs.readDirectory(cache);
+      expect(keys).toHaveLength(2);
+      const original = yield* issueAssetUrl({ resource });
+      expect(yield* read(original.relativeUrl)).toMatchObject({ kind: "file", path: screenshot });
+      expect(yield* read((yield* mint(400)).relativeUrl)).toEqual(yield* read(small.relativeUrl));
+      expect(yield* fs.readDirectory(cache)).toEqual(keys);
+
+      yield* fs.writeFile(
+        screenshot,
+        encodePng({ image: new MemoryImage({ width: 1000, height: 800 }) }),
+      );
+      expect(yield* read(small.relativeUrl)).toBeNull();
+      const updated = yield* read((yield* mint(400)).relativeUrl);
+      expect(updated?.kind === "bytes" && readImageDimensions(updated.bytes)).toEqual({
+        width: 400,
+        height: 320,
+      });
+      expect(yield* fs.readDirectory(cache)).toHaveLength(3);
+      yield* fs.remove(screenshot);
+      expect(yield* read(medium.relativeUrl)).toBeNull();
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.live("resizes attachments and serves small raster, SVG and animated image originals", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const config = yield* ServerConfig.ServerConfig;
+      const attachmentId = "thread-1-attachment";
+      yield* fs.makeDirectory(config.attachmentsDir, { recursive: true });
+      yield* fs.writeFile(
+        path.join(config.attachmentsDir, `${attachmentId}.png`),
+        encodePng({ image: new MemoryImage({ width: 600, height: 1000 }) }),
+      );
+      const attachment = yield* issueAssetUrl({
+        resource: { _tag: "attachment", attachmentId },
+        imageSize: 400,
+      });
+      const read = (url: string) => {
+        const [, token, filename] = url.slice(ASSET_ROUTE_PREFIX.length).split("/");
+        return resolveAsset(token!, filename!);
+      };
+      const derivative = yield* read(attachment.relativeUrl);
+      expect(derivative?.kind === "bytes" && readImageDimensions(derivative.bytes)).toEqual({
+        width: 240,
+        height: 400,
+      });
+      const workspaceRoot = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
+      const animation = new MemoryImage({ width: 600, height: 450 });
+      animation.addFrame(new MemoryImage({ width: 600, height: 450 }));
+      for (const [name, bytes] of [
+        ["tiny.png", encodePng({ image: new MemoryImage({ width: 80, height: 100 }) })],
+        [
+          "vector.svg",
+          new TextEncoder().encode(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="450"/>',
+          ),
+        ],
+        ["animated.gif", encodeGif({ image: animation })],
+      ] as const) {
+        const file = path.join(workspaceRoot, name);
+        yield* fs.writeFile(file, bytes);
+        const variant = yield* issueAssetUrl({
+          resource: { _tag: "workspace-file", threadId: ThreadId.make("thread-1"), path: name },
+          workspaceRoot,
+          imageSize: 400,
+        });
+        expect(yield* read(variant.relativeUrl)).toMatchObject({ kind: "file", path: file });
+      }
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
   describe("readMcpAppHtml", () => {
     it.effect("accepts snapshots at the stored HTML byte limit", () =>
       Effect.gen(function* () {
