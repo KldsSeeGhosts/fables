@@ -28,16 +28,8 @@ import {
   workflowRail,
 } from "./threadAgentsPresentation";
 
-it.each([
-  [2, "2 active Solos"],
-  [1, "1 active Solo"],
-])("shows %i active Solos regardless of the Duet's history", (active, accessibilityLabel) => {
-  const solos = { active, total: 395 };
-
-  expect(resolveThreadAgentsPillSegment({ solos, turn: null, isDuet: true })).toMatchObject({
-    label: String(active),
-    accessibilityLabel,
-  });
+it("leaves a Duet's Solos to the header's Solos button", () => {
+  expect(resolveThreadAgentsPillSegment({ turn: null, isDuet: true })).toBeNull();
 });
 
 describe("threadAgentsSheetList", () => {
@@ -64,16 +56,12 @@ describe("threadAgentsSheetList", () => {
       solo("stopped", "stopped", false),
     ];
     const list = threadAgentsSheetList({ solos: { rows }, turn: null });
-    const pill = resolveThreadAgentsPillSegment({
-      solos: summarizeDuetSolos(rows.map(({ status }) => status)),
-      turn: null,
-      isDuet: true,
-    });
+    const { active } = summarizeDuetSolos(rows.map(({ status }) => status));
 
     expect(list.subagents.map(({ id }) => id)).toEqual(["working"]);
     expect(list.shellRows.map(({ key }) => key)).toEqual(["question", "queued"]);
     expect(list.finishedSolos).toBe(4);
-    expect(pill?.label).toBe(String(list.subagents.length + list.shellRows.length));
+    expect(active).toBe(list.subagents.length + list.shellRows.length);
   });
 
   it("keeps non-Duet threads' turn agents as they are", () => {

@@ -1,5 +1,5 @@
 import { useAtomSet } from "@effect/atom-react";
-import { Platform, View } from "react-native";
+import { Keyboard, Platform, View } from "react-native";
 import { useGT, useMessages } from "gt-react-native";
 
 import { AppText } from "../../components/ui/AppText";
@@ -197,12 +197,24 @@ function DuetConversationHeader(props: {
       conversationThreadId: String(thread.threadId),
     });
   };
+  // The Solos count opens the active Solos; the profile stays one tap away behind "•••".
+  const openSolos = () => {
+    if (status.count === 0) {
+      openProfile();
+      return;
+    }
+    Keyboard.dismiss();
+    navigation.navigate("ThreadAgents", {
+      environmentId: thread.environmentId,
+      threadId: thread.threadId,
+    });
+  };
   const solos = (
     <View className="relative">
       <DuetProfileRoundButton
         icon="person.2"
         label={solosAccessibilityLabel}
-        onPress={openProfile}
+        onPress={openSolos}
         content={
           <View className="flex-row items-center gap-0.5">
             <SymbolView name="person.2" size={13} tintColor={tokens.foreground} />
@@ -273,13 +285,13 @@ function DuetConversationHeader(props: {
           />
           <Toolbar placement="bottom">
             <Toolbar.Spacer flexible />
-            {hasRightRail ? null : (
+            {hasRightRail && status.count === 0 ? null : (
               <Toolbar.Button
                 accessibilityLabel={solosAccessibilityLabel}
                 axisBehavior="verticalPreferred"
                 icon={solosIcon}
                 tintColor={solosTint}
-                onPress={openProfile}
+                onPress={openSolos}
               />
             )}
             <Toolbar.Button
