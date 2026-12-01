@@ -1,5 +1,6 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
+import { BUILT_IN_THEMES, getThemeColorsForAppearance } from "@t3tools/shared/themePalettes";
 import { describe, expect, it } from "vite-plus/test";
 
 import { MOBILE_THEME_IDS } from "../../lib/mobileTheme";

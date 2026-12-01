@@ -1,19 +1,35 @@
 import { BUILT_IN_THEMES } from "@t3tools/shared/themePalettes";
-import type {
-  MobileThemeAppearance,
-  MobileThemeId,
-  MobileThemeVariables,
+import {
+  flattenThemeColor,
+  themeColorWithContrast,
+  type MobileThemeAppearance,
+  type MobileThemeId,
+  type MobileThemeVariables,
 } from "../../lib/mobileTheme";
 
-export type DuetTokens = Readonly<ReturnType<typeof defaultDuetTokens>>;
+export type DuetTokens = Readonly<ReturnType<typeof resolveDuetTokens>>;
 
 export function resolveDuetTokens(
   themeId: MobileThemeId,
   appearance: MobileThemeAppearance,
   theme: MobileThemeVariables,
-): DuetTokens {
+) {
   const overrides = BUILT_IN_THEMES.find((theme) => theme.id === themeId)?.mobile?.duet;
-  return { ...defaultDuetTokens(appearance, theme), ...overrides?.[appearance] };
+  const tokens = { ...defaultDuetTokens(appearance, theme), ...overrides?.[appearance] };
+  const sidebar = flattenThemeColor(tokens.sidebar, tokens.background);
+  const row = flattenThemeColor(tokens.row, sidebar);
+  const card = flattenThemeColor(tokens.card, tokens.background);
+  const cardActive = flattenThemeColor(tokens.cardActive, tokens.background);
+  const statusSurfaces = [tokens.background, sidebar, row, card];
+  return {
+    ...tokens,
+    cardMuted: themeColorWithContrast(tokens.cardMuted, [...statusSurfaces, cardActive]),
+    readyText: themeColorWithContrast(tokens.ready, statusSurfaces),
+    failedText: themeColorWithContrast(tokens.failed, statusSurfaces),
+    workingText: themeColorWithContrast(tokens.workingText, statusSurfaces),
+    needsInputText: themeColorWithContrast(tokens.needsInputText, statusSurfaces),
+    badgeForeground: themeColorWithContrast(tokens.badgeForeground, tokens.needsInput),
+  };
 }
 
 function defaultDuetTokens(appearance: MobileThemeAppearance, theme: MobileThemeVariables) {

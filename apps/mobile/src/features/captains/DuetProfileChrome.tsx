@@ -100,7 +100,7 @@ export function useDuetProfileStatus(environmentId: EnvironmentId, captain: Capt
         count,
         attention,
         label: gt("Done", { $context: "Duet state" }),
-        color: tokens.ready,
+        color: tokens.readyText,
         dot: tokens.ready,
         badge: "checkmark",
       } as const;
@@ -110,7 +110,7 @@ export function useDuetProfileStatus(environmentId: EnvironmentId, captain: Capt
         count,
         attention,
         label: gt("Failed", { $context: "Duet state" }),
-        color: tokens.failed,
+        color: tokens.failedText,
         dot: tokens.failed,
         badge: "xmark",
       } as const;

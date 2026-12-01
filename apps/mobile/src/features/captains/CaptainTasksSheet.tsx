@@ -143,9 +143,9 @@ function statusColor(status: CaptainTaskStatus, tokens: DuetTokens) {
     case "working":
       return tokens.workingText;
     case "ready":
-      return tokens.ready;
+      return tokens.readyText;
     case "failed":
-      return tokens.failed;
+      return tokens.failedText;
     default:
       return tokens.meta;
   }

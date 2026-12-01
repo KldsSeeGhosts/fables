@@ -414,8 +414,8 @@ function DuetChannelRow(props: {
   const statusColor = {
     attention: tokens.needsInputText,
     working: tokens.workingText,
-    failed: tokens.failed,
-    done: tokens.ready,
+    failed: tokens.failedText,
+    done: tokens.readyText,
     quiet: tokens.cardMuted,
     offline: tokens.cardMuted,
   }[status];
