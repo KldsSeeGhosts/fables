@@ -1,3 +1,4 @@
+import { captainConversationKeys } from "@t3tools/client-runtime/state/captains";
 import type { Captain, CaptainSnapshot, EnvironmentId } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
@@ -21,6 +22,19 @@ export interface CaptainEnvironmentCandidate {
   readonly enabled: boolean;
   /** The host's Captains capability, or undefined before its config is known. */
   readonly captainsCapability: boolean | undefined;
+}
+
+export function threadListCaptainConversationKeys(
+  environments: ReadonlyArray<CaptainEnvironment>,
+  hide: "all" | "archived",
+): string {
+  if (hide === "all") return captainConversationKeys(environments);
+  return captainConversationKeys(
+    environments.map(({ environmentId, captains }) => ({
+      environmentId,
+      captains: captains.filter((captain) => captain.archivedAt !== null),
+    })),
+  );
 }
 
 type LiveCaptains = ReadonlyArray<{

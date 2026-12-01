@@ -606,7 +606,10 @@ const make = Effect.gen(function* () {
       if (chorusSolo && (isolation !== "worktree" || target.projectId === undefined)) {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
-          message: 'A linked Chorus Solo requires isolation "worktree" and target.projectId.',
+          message:
+            target.projectId === undefined
+              ? 'A linked Chorus Solo requires isolation "worktree" and target.projectId. If the user asked for work on the linked machine outside any project, use t3_thread_launch with environmentId and scratch: true. Do not use Scratch for project work.'
+              : 'A linked Chorus Solo requires isolation "worktree" and target.projectId.',
         });
       }
       if (!chorusSolo && duetProjectId === undefined && isolation === "worktree") {

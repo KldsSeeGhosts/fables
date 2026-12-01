@@ -114,9 +114,10 @@ describe("formatCaptainBriefing", () => {
       ],
     });
 
-    expect(text).toContain('use `delegate_task` with `isolation: "worktree"`');
-    expect(text).toContain("never use `t3_thread_launch` or `create_threads`");
-    expect(text).toContain("pass the project's exact id as `target.projectId`");
+    expect(text).toContain(
+      'use `delegate_task` with `isolation: "worktree"` and the exact `target.projectId`',
+    );
+    expect(text).toContain("Never use a top-level thread for a Solo");
     expect(text).toContain("finished a Solo in the last 30 days");
     expect(text).toContain(
       "offer the user the choice of widening an existing Duet's scope or creating a dedicated Duet",

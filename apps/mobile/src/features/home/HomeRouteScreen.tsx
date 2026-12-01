@@ -47,7 +47,7 @@ import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspace
 import { WorkspaceListEmptyDetail } from "../layout/workspace/WorkspaceListEmptyDetail";
 import { WorkspaceListHeader } from "../layout/workspace/WorkspaceListHeader";
 import { withoutCaptainConversations } from "../captains/captainShellIndex";
-import { useCaptainConversationKeys } from "../captains/useCaptainsDirectory";
+import { useHiddenCaptainConversationKeys } from "../captains/useCaptainsDirectory";
 import { buildHomeListFilterMenuItems, homeListFilterEnvironments } from "./home-list-filter-menu";
 
 export function HomeRouteScreen(props: { readonly selectedThreadKey?: string | null } = {}) {
@@ -65,7 +65,6 @@ export function HomeRouteScreen(props: { readonly selectedThreadKey?: string | n
   const launchingThreads = useLaunchingThreads(
     useAtomValueWhileVisible(steadyNavigationThreadShellsAtom, visible),
   );
-  const captainConversationKeys = useCaptainConversationKeys();
   const { environments: workspaceEnvironments, state: catalogState } = useWorkspaceState();
   const { savedConnectionsById } = useSavedRemoteConnections();
   const navigation = useNavigation();
@@ -80,11 +79,10 @@ export function HomeRouteScreen(props: { readonly selectedThreadKey?: string | n
     else if (workspace) workspace.dispatch({ type: "query", query, tab: "threads" });
     else setLocalSearchQuery(query);
   };
-  // Captain conversations list in the Captains section; a search still finds them.
-  const threads =
-    searchQuery.trim() === ""
-      ? withoutCaptainConversations(launchingThreads, captainConversationKeys)
-      : launchingThreads;
+  const hiddenCaptainConversationKeys = useHiddenCaptainConversationKeys(
+    searchQuery.trim() === "" ? "all" : "archived",
+  );
+  const threads = withoutCaptainConversations(launchingThreads, hiddenCaptainConversationKeys);
   // Split layouts keep the query; only the stacked layout opens the thread over the list.
   // Android's search field keeps its own open state, which a cleared query would leave open.
   const clearsSearchOnOpen = Platform.OS !== "android" && !layout.usesSplitView;

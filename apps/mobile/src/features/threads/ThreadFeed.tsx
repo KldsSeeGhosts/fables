@@ -3482,8 +3482,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   });
   const contentWidth = Math.max(0, usableViewportWidth - contentHorizontalPadding * 2);
   const duetLayout = props.duet != null;
-  const userBubbleMaxWidth = contentWidth * (duetLayout ? 0.8 : 0.85);
-  const assistantBubbleMaxWidth = contentWidth * (duetLayout ? 0.88 : 0.86);
+  const userBubbleMaxWidth = contentWidth * 0.85;
+  const assistantBubbleMaxWidth = duetLayout ? contentWidth : contentWidth * 0.86;
   const markdownContentWidth = Math.max(0, contentWidth - ASSISTANT_ROW_HORIZONTAL_PADDING * 2);
   const reviewCommentBubbleWidth = Math.min(Math.max(280, contentWidth * 0.85), contentWidth);
   const barInset = useBarInset();

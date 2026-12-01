@@ -139,12 +139,6 @@ export const FleetProjectCapabilityRequirement = Schema.Struct({
 });
 export type FleetProjectCapabilityRequirement = typeof FleetProjectCapabilityRequirement.Type;
 
-export const FleetCapabilityCheck = Schema.Struct({
-  ok: Schema.Boolean,
-  reasons: Schema.Array(Schema.String),
-});
-export type FleetCapabilityCheck = typeof FleetCapabilityCheck.Type;
-
 export const fleetProjectIdForProject = (
   environmentId: EnvironmentId,
   projectId: ProjectId,

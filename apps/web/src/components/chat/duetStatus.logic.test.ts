@@ -7,7 +7,7 @@ import {
   DUET_LIVE_HIDE_DELAY_MS,
   DUET_LIVE_LABEL_HOLD_MS,
   initialDuetLiveStatusMachine,
-  resolveDuetActivityStatus,
+  resolveDuetActivityLabel,
   duetTurnFailed,
   resolveDuetOrbState,
   type DuetLiveStatusInput,
@@ -81,7 +81,7 @@ describe("resolveDuetOrbState", () => {
   });
 });
 
-describe("resolveDuetActivityStatus", () => {
+describe("resolveDuetActivityLabel", () => {
   const base = {
     state: "working",
     runtimePhase: "running",
@@ -94,7 +94,6 @@ describe("resolveDuetActivityStatus", () => {
     {
       name: "reads one file",
       item: { type: "dynamic_tool", toolName: "Read", input: { filePath: "a.ts" } },
-      activity: "reading",
       label: "Reading a file",
     },
     {
@@ -104,78 +103,65 @@ describe("resolveDuetActivityStatus", () => {
         toolName: "Read",
         input: { filePath: "a.ts", locations: [{ filePath: "b.ts" }] },
       },
-      activity: "reading",
       label: "Reading files",
     },
     {
       name: "edits files",
       item: { type: "file_change" },
-      activity: "editing",
       label: "Editing files",
     },
     {
       name: "runs a command",
       item: { type: "command_execution", input: "pnpm test" },
-      activity: "command",
       label: "Running a command",
     },
     {
       name: "searches the codebase",
       item: { type: "file_search" },
-      activity: "searching",
       label: "Searching the codebase",
     },
     {
       name: "searches the web",
       item: { type: "web_search" },
-      activity: "searching",
       label: "Searching the web",
     },
     {
       name: "browses a browser surface",
       item: { type: "dynamic_tool", toolName: "browser", toolSurface: "browser" },
-      activity: "browsing",
       label: "Browsing",
     },
     {
       name: "writes a response",
       item: { type: "assistant_message" },
-      activity: "writing",
       label: "Writing a response",
     },
     {
       name: "delegates a task item",
       item: { type: "subagent" },
-      activity: "delegating",
       label: "Delegating a task",
     },
     {
       name: "compacts context",
       item: { type: "compaction" },
-      activity: "thinking",
       label: "Compacting context",
     },
     {
       name: "thinks during reasoning",
       item: { type: "reasoning" },
-      activity: "thinking",
       label: "Thinking",
     },
-  ])("maps $name", ({ item, activity, label }) => {
-    expect(resolveDuetActivityStatus({ ...base, activeTurnItem: item })).toEqual({
-      activity,
-      label,
-    });
+  ])("maps $name", ({ item, label }) => {
+    expect(resolveDuetActivityLabel({ ...base, activeTurnItem: item })).toBe(label);
   });
 
   it("counts active delegated tasks before turn items", () => {
     expect(
-      resolveDuetActivityStatus({
+      resolveDuetActivityLabel({
         ...base,
         activeChildren: 3,
         activeTurnItem: { type: "command_execution", input: "pnpm test" },
       }),
-    ).toEqual({ activity: "delegating", label: "Working on 3 tasks" });
+    ).toBe("Working on 3 tasks");
   });
 
   it.each([
@@ -184,25 +170,13 @@ describe("resolveDuetActivityStatus", () => {
     { runtimePhase: "queued", label: "Queued" },
     { runtimePhase: "running", label: "Thinking" },
   ])("uses the $runtimePhase runtime fallback", ({ runtimePhase, label }) => {
-    expect(resolveDuetActivityStatus({ ...base, runtimePhase })).toEqual({
-      activity: "thinking",
-      label,
-    });
+    expect(resolveDuetActivityLabel({ ...base, runtimePhase })).toBe(label);
   });
 
   it("maps waiting, offline, and idle states", () => {
-    expect(resolveDuetActivityStatus({ ...base, state: "waiting" })).toEqual({
-      activity: "waiting",
-      label: "Waiting for you",
-    });
-    expect(resolveDuetActivityStatus({ ...base, state: "offline" })).toEqual({
-      activity: "offline",
-      label: "Offline",
-    });
-    expect(resolveDuetActivityStatus({ ...base, state: "idle" })).toEqual({
-      activity: "idle",
-      label: "Idle",
-    });
+    expect(resolveDuetActivityLabel({ ...base, state: "waiting" })).toBe("Waiting for you");
+    expect(resolveDuetActivityLabel({ ...base, state: "offline" })).toBe("Offline");
+    expect(resolveDuetActivityLabel({ ...base, state: "idle" })).toBe("Idle");
   });
 });
 
@@ -211,7 +185,7 @@ describe("advanceDuetLiveStatus", () => {
     visible: true,
     retainOnHide: false,
     label: "Thinking",
-    activity: "thinking",
+    waiting: false,
     ...overrides,
   });
   const advance = (machine: DuetLiveStatusMachine, desired: DuetLiveStatusInput, now: number) =>
@@ -222,8 +196,7 @@ describe("advanceDuetLiveStatus", () => {
     expect(step.output).toEqual({
       visible: true,
       label: "Thinking",
-      activity: "thinking",
-      outgoing: null,
+      outgoingLabel: null,
       celebrating: false,
     });
     expect(step.wakeAt).toBeNull();
@@ -231,11 +204,7 @@ describe("advanceDuetLiveStatus", () => {
 
   it("holds a young label instead of flashing a replacement", () => {
     const first = advance(initialDuetLiveStatusMachine, input(), 1_000);
-    const held = advance(
-      first.machine,
-      input({ label: "Reading a file", activity: "reading" }),
-      1_999,
-    );
+    const held = advance(first.machine, input({ label: "Reading a file" }), 1_999);
     expect(held.output.label).toBe("Thinking");
     expect(held.wakeAt).toBe(1_000 + DUET_LIVE_LABEL_HOLD_MS);
   });
@@ -244,25 +213,25 @@ describe("advanceDuetLiveStatus", () => {
     const first = advance(initialDuetLiveStatusMachine, input(), 1_000);
     const replaced = advance(
       first.machine,
-      input({ label: "Reading a file", activity: "reading" }),
+      input({ label: "Reading a file" }),
       1_000 + DUET_LIVE_LABEL_HOLD_MS,
     );
     expect(replaced.output.label).toBe("Reading a file");
-    expect(replaced.output.outgoing).toEqual({ label: "Thinking", activity: "thinking" });
+    expect(replaced.output.outgoingLabel).toBe("Thinking");
     expect(replaced.wakeAt).toBe(2_000 + DUET_LIVE_FADE_MS);
 
     const settled = advance(
       replaced.machine,
-      input({ label: "Reading a file", activity: "reading" }),
+      input({ label: "Reading a file" }),
       2_000 + DUET_LIVE_FADE_MS,
     );
-    expect(settled.output.outgoing).toBeNull();
+    expect(settled.output.outgoingLabel).toBeNull();
     expect(settled.wakeAt).toBeNull();
   });
 
   it("waits before hiding after work finishes and celebrates once", () => {
     const working = advance(initialDuetLiveStatusMachine, input(), 1_000);
-    const idle = input({ visible: false, retainOnHide: true, label: "Idle", activity: "idle" });
+    const idle = input({ visible: false, retainOnHide: true, label: "Idle", waiting: false });
     const held = advance(working.machine, idle, 2_000);
     expect(held.output.visible).toBe(true);
     expect(held.output.label).toBe("Thinking");
@@ -285,17 +254,17 @@ describe("advanceDuetLiveStatus", () => {
     let machine = initialDuetLiveStatusMachine;
     machine = advanceDuetLiveStatus(
       machine,
-      { visible: true, retainOnHide: false, label: "Waiting for you", activity: "waiting" },
+      { visible: true, retainOnHide: false, label: "Waiting for you", waiting: true },
       1_000,
     ).machine;
     machine = advanceDuetLiveStatus(
       machine,
-      { visible: false, retainOnHide: true, label: "Idle", activity: "idle" },
+      { visible: false, retainOnHide: true, label: "Idle", waiting: false },
       1_100,
     ).machine;
     const later = advanceDuetLiveStatus(
       machine,
-      { visible: false, retainOnHide: true, label: "Idle", activity: "idle" },
+      { visible: false, retainOnHide: true, label: "Idle", waiting: false },
       1_200,
     );
     expect(later.output.celebrating).toBe(false);
@@ -305,7 +274,7 @@ describe("advanceDuetLiveStatus", () => {
     const working = advance(initialDuetLiveStatusMachine, input(), 1_000);
     const offline = advance(
       working.machine,
-      input({ visible: false, retainOnHide: false, label: "Offline", activity: "offline" }),
+      input({ visible: false, retainOnHide: false, label: "Offline" }),
       2_000,
     );
     expect(offline.output.visible).toBe(false);

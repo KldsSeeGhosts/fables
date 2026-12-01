@@ -70,7 +70,6 @@ import { useDuetNavigation } from "../../hooks/useDuetNavigation";
 import { useDuetShell } from "../../hooks/useDuetShell";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { readLocalApi } from "../../localApi";
-import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { hasStartupMark, markStartup } from "../../lib/startupTiming";
 import { cn } from "../../lib/utils";
 import {
@@ -100,7 +99,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CaptainAvatar } from "./CaptainAvatar";
 import { captainPaletteFor } from "@t3tools/client-runtime/state/captain-palette";
 import { CaptainTaskRing } from "./CaptainTaskRing";
-import { captainBriefTabAtom, openCaptainTasks, type CaptainDrawerTab } from "./captainBriefTab";
+import { openCaptainTasks, type CaptainDrawerTab } from "./captainBriefTab";
 import { CaptainProfileDialogs, useCaptainProfile } from "./CaptainBriefPanel";
 import { CaptainEditorDialog } from "./CaptainEditorDialog";
 import {
@@ -634,7 +633,6 @@ function CaptainShelfRow({
   const isDuet = useDuetShell();
   const threadRef = scopeThreadRef(environmentId, captain.primaryThreadId);
   const openView = (tab: CaptainDrawerTab) => {
-    appAtomRegistry.set(captainBriefTabAtom(threadRef), "brief");
     openCaptainTasks(threadRef, tab);
     onOpen(threadRef);
   };

@@ -298,6 +298,18 @@ function capCheckpointItemFiles(item: OrchestrationV2TurnItem): OrchestrationV2T
   return item.type === "checkpoint" ? capCheckpointFiles(item) : item;
 }
 
+function projectSubagentText(
+  item: Extract<OrchestrationV2TurnItem, { readonly type: "subagent" }>,
+  maxBytes: number,
+) {
+  return {
+    ...item,
+    prompt: truncateDetail(item.prompt, maxBytes) ?? "",
+    progress: truncateDetail(item.progress, maxBytes),
+    result: item.result === null ? null : (truncateDetail(item.result, maxBytes) ?? null),
+  };
+}
+
 export function projectTurnItemForWire(item: OrchestrationV2TurnItem): OrchestrationV2TurnItem {
   switch (item.type) {
     case "checkpoint":
@@ -335,12 +347,7 @@ export function projectTurnItemForWire(item: OrchestrationV2TurnItem): Orchestra
       return counts === null ? projected : { ...projected, ...counts };
     }
     case "subagent":
-      return {
-        ...item,
-        prompt: truncateDetail(item.prompt) ?? "",
-        progress: truncateDetail(item.progress),
-        result: item.result === null ? null : (truncateDetail(item.result) ?? null),
-      };
+      return projectSubagentText(item, MAX_DETAIL_STRING_BYTES);
     case "dynamic_tool": {
       const { output: rawOutput, ...projected } = item;
       const output = compactDynamicToolOutput(rawOutput);
@@ -421,13 +428,7 @@ export function projectTurnItemForDetail(item: OrchestrationV2TurnItem): Orchest
         output: boundToolOutput(item.output),
       };
     case "subagent":
-      return {
-        ...item,
-        prompt: truncateDetail(item.prompt, MAX_ON_DEMAND_BYTES) ?? "",
-        progress: truncateDetail(item.progress, MAX_ON_DEMAND_BYTES),
-        result:
-          item.result === null ? null : (truncateDetail(item.result, MAX_ON_DEMAND_BYTES) ?? null),
-      };
+      return projectSubagentText(item, MAX_ON_DEMAND_BYTES);
     case "file_change":
       return {
         ...projectTurnItemForWire(item),

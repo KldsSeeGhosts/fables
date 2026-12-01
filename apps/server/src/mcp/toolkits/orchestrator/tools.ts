@@ -88,7 +88,7 @@ const OrchestratorCapabilitiesTool = Tool.make("orchestrator_capabilities", {
 
 const DelegateTaskTool = Tool.make("delegate_task", {
   description:
-    "Start one child with only `task`. No secrets. `isolation:'worktree'` uses a separate checkout. `repositories` selects Git folders. Keep `taskId` for `task_status` and `task_cancel`.",
+    "Start one child with only `task`. No secrets. `isolation:'worktree'` uses a separate checkout. `repositories` selects Git folders. Chorus uses this for an uncovered project with `target.projectId` and worktree isolation. For user-requested work on a linked machine without a project, Chorus uses `t3_thread_launch` with `environmentId` and `scratch: true` instead. Keep `taskId` for `task_status` and `task_cancel`.",
   parameters: OrchestratorMcpDelegateTaskInput,
   success: OrchestratorMcpDelegateTaskResult,
   failure: OrchestratorMcpFailure,

@@ -901,7 +901,7 @@ const serveScratchBox = Effect.gen(function* () {
 });
 
 it.effect(
-  "tracks exactly the linked Captain conversation that launched standalone Scratch work",
+  "launches ownerless work as linked Scratch and keeps its initiating Captain and receipt",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -912,9 +912,9 @@ it.effect(
         const launchArgs = {
           environmentId: box.environmentId,
           scratch: true,
-          title: "Scratch probe",
+          title: "CLI maintenance",
           modelSelection: scratchModel,
-          message: "Reply with scratch-ok.",
+          message: "Disable the machine-local Acme CLI override.",
           clientRequestId: "original",
         };
         const launch = (threadId: ThreadId, fields: Record<string, unknown> = {}) =>
@@ -1001,7 +1001,7 @@ it.effect(
               environmentId: box.environmentId,
               threadId: first.threadId,
             },
-            "Scratch probe",
+            "CLI maintenance",
           ),
         );
         expect((yield* Queue.take(updates)).entries).toMatchObject([
@@ -1082,6 +1082,9 @@ it.effect(
 
         const duplicate = yield* launch(chorusThread);
         expect(yield* decode(duplicate.structuredContent)).toEqual(first);
+        expect(yield* b.sql`SELECT count(*) AS count FROM captain_scratch_launch_receipts`).toEqual(
+          [{ count: 1 }],
+        );
         expect(failureOf(yield* launch(chorusThread, { message: "Changed prompt" }))).toMatchObject(
           {
             code: "invalid_request",
@@ -1133,7 +1136,7 @@ it.effect(
         expect(offline.entries).toMatchObject([
           {
             destination: { threadId: first.threadId, label: box.label, link: first.link },
-            state: { title: "Scratch probe" },
+            state: { title: "CLI maintenance" },
             statusAvailable: false,
           },
         ]);
