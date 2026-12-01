@@ -254,91 +254,78 @@ html:root[data-theme-id="ksg-salon"] {
     --duet-ink-base: #c15f3c;
     --duet-ink: #c15f3c;
     --duet-tint: #fbe4da;
-    --duet-bubble: #fdceba;
   }
 
   [data-duet-palette="rose"] {
     --duet-ink-base: #c84a78;
     --duet-ink: #c84a78;
     --duet-tint: #fce4ec;
-    --duet-bubble: #f6c3d6;
   }
 
   [data-duet-palette="cobalt"] {
     --duet-ink-base: #2f67b3;
     --duet-ink: #2f67b3;
     --duet-tint: #e1ecf9;
-    --duet-bubble: #b5d3f6;
   }
 
   [data-duet-palette="sage"] {
     --duet-ink-base: #3f7d4e;
     --duet-ink: #3f7d4e;
     --duet-tint: #e2efe4;
-    --duet-bubble: #c6e4cc;
   }
 
   [data-duet-palette="ochre"] {
     --duet-ink-base: #a8761d;
     --duet-ink: #a8761d;
     --duet-tint: #f7edd6;
-    --duet-bubble: #f3dca8;
   }
 
   [data-duet-palette="plum"] {
     --duet-ink-base: #7e4fae;
     --duet-ink: #7e4fae;
     --duet-tint: #eee4f7;
-    --duet-bubble: #dccbf2;
   }
 
   [data-duet-palette="coral"] {
     --duet-ink-base: #d2503f;
     --duet-ink: #d2503f;
     --duet-tint: #fde3df;
-    --duet-bubble: #f8c5bd;
   }
 
   [data-duet-palette="slate"] {
     --duet-ink-base: #5b6472;
     --duet-ink: #5b6472;
     --duet-tint: #e8eaee;
-    --duet-bubble: #d8dde4;
   }
 
   [data-duet-palette="teal"] {
     --duet-ink-base: #1a7f86;
     --duet-ink: #1a7f86;
     --duet-tint: #dcefef;
-    --duet-bubble: #b4dcdf;
   }
 
   [data-duet-palette="moss"] {
     --duet-ink-base: #6e7d22;
     --duet-ink: #6e7d22;
     --duet-tint: #eef0d8;
-    --duet-bubble: #dde2b3;
   }
 
   [data-duet-palette="indigo"] {
     --duet-ink-base: #5b5bd6;
     --duet-ink: #5b5bd6;
     --duet-tint: #e7e7fb;
-    --duet-bubble: #cbcbf5;
   }
 
   [data-duet-palette="berry"] {
     --duet-ink-base: #a8479e;
     --duet-ink: #a8479e;
     --duet-tint: #f8e3f5;
-    --duet-bubble: #ecc4e6;
   }
 
   @variant dark {
     [data-duet-palette] {
       --duet-ink: color-mix(in srgb, var(--duet-ink-base) 70%, white);
       --duet-tint: color-mix(in srgb, var(--duet-ink-base) 22%, #1f1f1f);
-      --duet-bubble: color-mix(in srgb, var(--duet-ink-base) 26%, #252525);
     }
   }
 
@@ -451,25 +438,5 @@ html:root[data-theme-id="ksg-salon"] {
   /* Pills sit 12px under the composer row rather than after its 18px bottom spacer. */
   [data-chat-composer-overlay] > :has(> * > [data-chat-hero-starters]) {
     margin-block-start: -6px;
-  }
-
-  [data-duet-task-highlight="true"] {
-    animation: duet-task-highlight 1s ease-out;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    [data-duet-task-highlight="true"] {
-      animation: none;
-    }
-  }
-}
-
-@keyframes duet-task-highlight {
-  from {
-    background-color: var(--duet-tint, var(--duet-assistant-bubble));
-  }
-
-  to {
-    background-color: transparent;
   }
 }
