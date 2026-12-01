@@ -16,10 +16,23 @@ import {
   nextWorkflowSelection,
   resolveSubagentRowPresentation,
   resolveSubagentStopTarget,
+  resolveThreadAgentsPillSegment,
   workflowMemberDetail,
   workflowMemberMetadata,
   workflowRail,
 } from "./threadAgentsPresentation";
+
+it.each([
+  [2, "2 active Solos"],
+  [1, "1 active Solo"],
+])("shows %i active Solos regardless of the Duet's history", (active, accessibilityLabel) => {
+  const solos = { active, total: 395 };
+
+  expect(resolveThreadAgentsPillSegment({ solos, turn: null, isDuet: true })).toMatchObject({
+    label: String(active),
+    accessibilityLabel,
+  });
+});
 
 const base = {
   title: null,

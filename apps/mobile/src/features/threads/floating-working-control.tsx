@@ -1,5 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { SubagentPillSegment } from "@t3tools/client-runtime/state/thread-subagents";
 import type { Atom } from "effect/reactivity";
 import { GlassContainer, GlassView } from "expo-glass-effect";
 import { useGT } from "gt-react-native";
@@ -26,6 +25,7 @@ import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../native/native-glass";
 import { BrowserPreviewButton } from "../browser/browser-preview-button";
 import { DevicePreviewButton } from "../devices/device-preview-button";
 import type { FloatingStatusAction, FloatingWorkingStatus } from "./floating-working-status";
+import type { ThreadAgentsPillSegment } from "./threadAgentsPresentation";
 import { ShimmeringWorkContent } from "./thread-work-log";
 
 const CONTROL_HEIGHT = 38.5;
@@ -70,7 +70,7 @@ export function FloatingWorkingControl(props: {
   readonly canScrollToEnd: boolean;
   readonly isAtEndAtom: Atom.Atom<boolean>;
   readonly onScrollToEnd: () => void;
-  readonly agents: SubagentPillSegment | null;
+  readonly agents: ThreadAgentsPillSegment | null;
   readonly onOpenAgents: () => void;
   readonly queuedCount: number;
   readonly onOpenQueue: () => void;
@@ -268,8 +268,8 @@ export function FloatingWorkingControl(props: {
       {agents !== null ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={gt("Open agents, {agents}", { agents: agents.accessibilityLabel })}
-          accessibilityHint={gt("Opens this turn's subagents")}
+          accessibilityLabel={agents.accessibilityLabel}
+          accessibilityHint={agents.accessibilityHint}
           onPress={props.onOpenAgents}
           onLayout={(event) => setAgentsWidth(settleWidth(event.nativeEvent.layout.width))}
           className="h-11 flex-row items-center gap-1.5 px-3 active:opacity-70"
