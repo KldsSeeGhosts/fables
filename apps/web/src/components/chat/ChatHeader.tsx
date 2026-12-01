@@ -1,5 +1,6 @@
 import {
   AuthOrchestrationOperateScope,
+  type CaptainId,
   type EnvironmentId,
   type ScopedThreadRef,
   type ThreadId,
@@ -76,6 +77,7 @@ import { useProject, useQuietThreadShell } from "../../state/entities";
 import { useLayoutStore } from "../../layout/layoutStore";
 import { useDuetShell } from "../../hooks/useDuetShell";
 import { CaptainHeaderHero, CaptainHeaderTitleMenu } from "./CaptainHeaderHero";
+import { CaptainPeerMenu, CaptainPeerPanel } from "./CaptainPeerPanel";
 import { DuetHeaderTitle, type HiddenTerminalChip } from "./DuetHeaderTitle";
 export type { HiddenTerminalChip } from "./DuetHeaderTitle";
 
@@ -83,6 +85,7 @@ interface ChatHeaderProps {
   activeThreadEnvironmentId: EnvironmentId;
   activeThreadId: ThreadId;
   activeThreadTitle: string;
+  notes?: { readonly captainId: CaptainId; readonly unread: boolean } | null;
   activeThreadLinkOrigin?: string | null | undefined;
   isServerThread: boolean;
   activeProject: EnvironmentProject | null;
@@ -115,6 +118,7 @@ export const ChatHeader = memo(function ChatHeader({
   activeThreadEnvironmentId,
   activeThreadId,
   activeThreadTitle,
+  notes = null,
   activeThreadLinkOrigin,
   isServerThread,
   activeProject,
@@ -151,6 +155,15 @@ export const ChatHeader = memo(function ChatHeader({
   const activeProjectCwd = activeProject?.workspaceRoot ?? null;
   const activeThreadRef = scopeThreadRef(activeThreadEnvironmentId, activeThreadId);
   const captain = useCaptain(isServerThread ? activeThreadRef : null);
+  const captainComponentKey = `${activeThreadEnvironmentId}:${activeThreadId}`;
+  const [notesThreadKey, setNotesThreadKey] = useState<string | null>(null);
+  if (notesThreadKey !== null && (notes === null || notesThreadKey !== captainComponentKey)) {
+    setNotesThreadKey(null);
+  }
+  const notesMenuAction =
+    notes === null
+      ? undefined
+      : { unread: notes.unread, onOpen: () => setNotesThreadKey(captainComponentKey) };
   const activeThreadShell = useQuietThreadShell(activeThreadRef);
   const captainEnvironment = useEnvironment(
     captain === null || duet ? null : activeThreadEnvironmentId,
@@ -370,7 +383,6 @@ export const ChatHeader = memo(function ChatHeader({
   const tabless = duet;
   const openCaptainThread = (threadId: ThreadId) => onOpenThread(threadId);
   const captainHero = duet && isServerThread && captain != null;
-  const captainComponentKey = `${activeThreadEnvironmentId}:${activeThreadId}`;
   return (
     <div
       className="flex min-w-0 flex-1 self-stretch"
@@ -406,6 +418,7 @@ export const ChatHeader = memo(function ChatHeader({
                     onPointerDown={handleTabPointerDown}
                     onAuxClick={handleTabAuxClick}
                     onContextMenu={handleHeaderContextMenu}
+                    notes={notesMenuAction}
                   />
                 ) : null
               }
@@ -603,6 +616,7 @@ export const ChatHeader = memo(function ChatHeader({
                 </SharedTooltipTrigger>
               ) : null}
             </PaneNotch>
+            {notesMenuAction ? <CaptainPeerMenu {...notesMenuAction} /> : null}
             {captain && !duet ? (
               <CaptainHeaderActions
                 captain={captain}
@@ -614,6 +628,17 @@ export const ChatHeader = memo(function ChatHeader({
           </>
         )}
       </div>
+      {notes ? (
+        <CaptainPeerPanel
+          key={`notes:${captainComponentKey}`}
+          {...activeThreadRef}
+          captainId={notes.captainId}
+          inbox={{
+            open: notesThreadKey === captainComponentKey,
+            onOpenChange: (open) => setNotesThreadKey(open ? captainComponentKey : null),
+          }}
+        />
+      ) : null}
     </div>
   );
 });

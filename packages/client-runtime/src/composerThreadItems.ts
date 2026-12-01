@@ -77,6 +77,30 @@ export function findCaptainMentionContact(
   );
 }
 
+export function isIncomingCaptainPeerMessage(
+  message: CaptainPeerMessage,
+  environmentId: EnvironmentId,
+  captainId: CaptainId,
+) {
+  return (
+    message.recipientEnvironmentId === environmentId && message.recipientCaptainId === captainId
+  );
+}
+
+export function unreadCaptainPeerMessages(
+  messages: ReadonlyArray<CaptainPeerMessage> | undefined,
+  environmentId: EnvironmentId,
+  captainId: CaptainId,
+) {
+  return (
+    messages?.filter(
+      (message) =>
+        message.status === "delivered" &&
+        isIncomingCaptainPeerMessage(message, environmentId, captainId),
+    ) ?? []
+  );
+}
+
 export type CaptainPeerDraft = Pick<CaptainPeerMessage, "id" | "intent" | "text"> & {
   readonly environmentId: EnvironmentId;
   readonly captainId: CaptainId;

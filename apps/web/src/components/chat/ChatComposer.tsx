@@ -4182,8 +4182,7 @@ export function ChatComposer(props: ChatComposerProps) {
           environmentId={environmentId}
           threadId={activeThreadId}
           captainId={props.primaryCaptainId}
-          prompt={prompt}
-          threadContexts={composerThreadContexts}
+          composer={{ prompt, threadContexts: composerThreadContexts }}
         />
       ) : null}
       {showComposerAttachAction ? (

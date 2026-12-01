@@ -1862,6 +1862,8 @@ export function createServerEnvironmentAtoms<R, E>(
     captainPeerMailbox: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:captain-peer:mailbox",
       tag: WS_METHODS.captainPeerMailbox,
+      idleTtlMs: 0,
+      refreshIntervalMs: 15_000,
     }),
     captainsLiveAcross,
     captainContinuityLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
