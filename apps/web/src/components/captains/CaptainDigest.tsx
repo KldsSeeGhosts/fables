@@ -5,7 +5,7 @@ import { T, useGT } from "gt-react";
 import { SunriseIcon } from "lucide-react";
 import { useId, useState } from "react";
 
-import { duetShellEnabled } from "../../hooks/duetShell";
+import { isDuetShellEnabled } from "../../hooks/duetShell";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
@@ -37,7 +37,7 @@ export function CaptainMorningBriefControl({
   task: ScheduledTask | undefined;
 }) {
   const gt = useGT();
-  const isDuet = duetShellEnabled;
+  const isDuet = isDuetShellEnabled();
   const timeId = useId();
   const morningBrief = useCaptainMorningBrief(environmentId);
   const canRun = useAtomValue(serverEnvironment.runScheduledTaskNow.permissionAtom(environmentId));

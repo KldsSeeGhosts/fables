@@ -111,7 +111,7 @@ import {
 } from "../motion/gesture";
 import { useClientSettings } from "../hooks/useSettings";
 import { useMediaQuery } from "../hooks/useMediaQuery";
-import { duetShellEnabled } from "../hooks/duetShell";
+import { isDuetShellEnabled } from "../hooks/duetShell";
 import { layoutPageTabTitle, surfaceTabTitle, terminalTabTitle } from "./surfaceTabLabels";
 
 const EMPTY_TABS: readonly LayoutTab[] = [];
@@ -1163,7 +1163,7 @@ export function usePaneSiblingTabs(
     paneId === null ? null : (findLayoutPane(state.layout, paneId)?.pane ?? null),
   );
   // Duet headers list no sibling tabs; kept tabs stay in the layout for the standard shell.
-  const duet = duetShellEnabled;
+  const duet = isDuetShellEnabled();
   return (() => {
     if (duet || !pane || tabId === null || pane.tabs.length < 2) {
       return { before: EMPTY_TABS, after: EMPTY_TABS };
@@ -1525,7 +1525,7 @@ export function LayoutTabCloseButton({ tabId, title }: { tabId: string; title: s
 export function LayoutNewTabButton({ tabId }: { tabId: string | null }) {
   const gt = useGT();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
-  const duet = duetShellEnabled;
+  const duet = isDuetShellEnabled();
   const shortcut = shortcutLabelForCommand(keybindings, "tab.new");
   // A Duet pane shows one view, so there is no same-pane tab to add.
   if (duet) return null;

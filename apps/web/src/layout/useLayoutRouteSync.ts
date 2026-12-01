@@ -22,7 +22,7 @@ import {
   type LayoutTabContent,
 } from "./layoutModel";
 import { useLayoutBehavior, type LayoutNewTabPosition } from "./layoutBehavior";
-import { duetShellEnabled } from "../hooks/duetShell";
+import { isDuetShellEnabled } from "../hooks/duetShell";
 import { arrangeLayoutChange, useLayoutStore, type LayoutNewTabRequest } from "./layoutStore";
 import { followLayoutCompanions } from "./openRules";
 import { layoutChatRoute } from "./useLayoutSettingsSync";
@@ -142,7 +142,7 @@ export function useLayoutRouteSync(
   );
   const newTabRequest = useLayoutStore((state) => state.newTabRequest?.request ?? null);
   const { newTabPosition } = useLayoutBehavior();
-  const duetSingleFocus = duetShellEnabled;
+  const duetSingleFocus = isDuetShellEnabled();
   const newTab: RouteNewTab | null =
     newTabRequest === null
       ? null
@@ -220,14 +220,14 @@ export function useLayoutRouteSync(
       );
     }
     if (newTab && content) useLayoutStore.getState().clearNewTabRequest();
-  }, [appModalPaused, request, routeKey]);
+  }, [appModalPaused, duetSingleFocus, request, routeKey]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Configure the layout store so its non-React actions keep Duet panes to one view.
   useLayoutEffect(() => {
     if (useLayoutStore.getState().singleViewPanes !== duetSingleFocus) {
       useLayoutStore.setState({ singleViewPanes: duetSingleFocus });
     }
-  }, []);
+  }, [duetSingleFocus]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Persist the Duet layout shown after navigation, direct tab focus or reload.
   useLayoutEffect(() => {

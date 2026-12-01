@@ -1,6 +1,7 @@
 import { beforeEach } from "vite-plus/test";
 import { commands } from "vite-plus/test/browser";
 
+import { setDuetShellForTest } from "./duetShell";
 import { initializeI18n } from "../src/i18n/initializeI18n";
 
 declare module "vite-plus/test/browser" {
@@ -19,10 +20,12 @@ declare module "vite-plus/test/browser" {
 // that mount without it are covered too. Before each test, not after: a timed-out test keeps
 // running and can move the mouse after its own afterEach.
 beforeEach(async () => {
+  setDuetShellForTest(false);
   await commands.resetPointer();
 });
 
-// Layout tests measure the stock look; without a stored theme this fork boots into KSG Salon.
+// Fixtures opt into the Duet shell independently from their theme. The stock palette keeps
+// existing layout measurements reproducible.
 // Module isolation does not clear storage shared by the test browser's iframes.
 window.localStorage.clear();
 window.sessionStorage.clear();

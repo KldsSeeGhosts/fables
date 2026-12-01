@@ -130,7 +130,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "./
 import { stackedThreadToast, toastManager } from "./ui/toast";
 import { LinkedThreadPane } from "./chat/LinkedThreadPane";
 import { DuetTaskDrawerHeader } from "./captains/DuetTaskDrawerHeader";
-import { duetShellEnabled } from "../hooks/duetShell";
+import { isDuetShellEnabled } from "../hooks/duetShell";
 import { captainForThread } from "@t3tools/client-runtime/state/captains";
 import { useCaptains } from "./captains/useCaptain";
 import SideThreadPane from "./chat/SideThreadPane";
@@ -733,7 +733,7 @@ function ThreadSurfaceContent({
   const terminal = useTerminalSurfaceActions(threadRef, surface, context);
   const shortcutLabels = useTerminalShortcutLabels();
   const shell = context.serverThread;
-  const isDuetShell = duetShellEnabled;
+  const isDuetShell = isDuetShellEnabled();
   const [sideThreadActionsHost, setSideThreadActionsHost] = useState<HTMLDivElement | null>(null);
   const captainsQuery = useCaptains(
     isDuetShell && isCaptainThreadId(threadRef.threadId) ? threadRef.environmentId : null,

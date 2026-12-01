@@ -13,9 +13,7 @@ vi.mock(import("./useScopedSettings"), async (original) => ({
   useUpdateScopedSettings: (() => vi.fn()) as never,
 }));
 vi.mock(import("../../hooks/duetShell"), () => ({
-  get duetShellEnabled() {
-    return state.duetShell;
-  },
+  isDuetShellEnabled: () => state.duetShell,
 }));
 
 it.each([

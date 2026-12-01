@@ -1,3 +1,4 @@
+import { setDuetShellForTest } from "../../test/duetShell";
 import {
   compileResolvedKeybindingsConfig,
   mergeWithDefaultKeybindings,
@@ -613,6 +614,7 @@ it("floats the docked composer over the conversation in the Duet shell", async (
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
+  setDuetShellForTest(true);
   setTheme("ksg-salon");
   onTestFinished(() => {
     setTheme("system");
@@ -1801,6 +1803,7 @@ it("keeps the Duet composer footer in bounds and usable at narrow widths", async
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
+  setDuetShellForTest(true);
   setTheme("ksg-salon");
   onTestFinished(() => {
     setAppearanceMode("system");
@@ -1910,6 +1913,7 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
+  setDuetShellForTest(true);
   setTheme("ksg-salon");
   const root = document.documentElement;
   const previousChatWidth = root.getAttribute("data-chat-width");
@@ -2118,6 +2122,7 @@ it("opens, swaps and closes Duet Solos beside the chat, or opens one in a full t
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
+  setDuetShellForTest(true);
   setTheme("ksg-salon");
   onTestFinished(() => {
     setTheme("system");
@@ -2381,6 +2386,7 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
+  setDuetShellForTest(true);
   setTheme("ksg-salon");
   onTestFinished(() => {
     setTheme("system");

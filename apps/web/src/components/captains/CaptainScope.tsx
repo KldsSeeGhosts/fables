@@ -2,7 +2,7 @@ import type { ProjectId } from "@t3tools/contracts";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { T, Var } from "gt-react";
 
-import { duetShellEnabled } from "../../hooks/duetShell";
+import { isDuetShellEnabled } from "../../hooks/duetShell";
 import { Checkbox } from "../ui/checkbox";
 
 export function CaptainScope({
@@ -16,7 +16,7 @@ export function CaptainScope({
   disabled: boolean;
   onChange: (projectIds: ReadonlyArray<ProjectId>) => void;
 }) {
-  const isDuet = duetShellEnabled;
+  const isDuet = isDuetShellEnabled();
   const available = projects.filter(
     (project) =>
       !project.isScratch && (project.archivedAt === null || selected.includes(project.id)),

@@ -10,7 +10,7 @@ import {
 } from "./canvasStore";
 import { selectThreadPanelOpen, useRightPanelStore } from "../../rightPanelStore";
 import { observeResize } from "../../lib/observeResize";
-import { duetShellEnabled } from "../../hooks/duetShell";
+import { isDuetShellEnabled } from "../../hooks/duetShell";
 import { DUET_THREAD_DETAILS_CARD_MARGINS } from "./threadDetailsCardLayout";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 
@@ -72,7 +72,7 @@ export function ChatCanvas({
   composerOverlayElement: HTMLElement | null;
   detailsCardTopInset?: number;
 }) {
-  const duet = duetShellEnabled;
+  const duet = isDuetShellEnabled();
   const elementRef = useRef<HTMLDivElement | null>(null);
   const widthProbeRef = useRef<HTMLDivElement | null>(null);
   const htmlPreviewWidthProbeRef = useRef<HTMLDivElement | null>(null);

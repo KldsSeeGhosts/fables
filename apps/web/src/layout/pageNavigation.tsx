@@ -13,7 +13,7 @@ import {
   type LayoutTabDestination,
 } from "./layoutModel";
 import { useLayoutStore } from "./layoutStore";
-import { duetShellEnabled } from "../hooks/duetShell";
+import { isDuetShellEnabled } from "../hooks/duetShell";
 import { readIssueListPreferences } from "../components/issue/issueListPreferences";
 import { readPullRequestListPreferences } from "../components/pullRequest/pullRequestListPreferences";
 
@@ -98,7 +98,7 @@ export function openLayoutPage(
 
 export function useOpenLayoutPage() {
   const navigate = useNavigate();
-  const passive = duetShellEnabled;
+  const passive = isDuetShellEnabled();
   return (
     kind: LayoutPageContent["kind"],
     destination?: LayoutTabDestination,

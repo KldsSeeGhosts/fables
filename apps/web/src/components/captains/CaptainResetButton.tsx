@@ -10,7 +10,7 @@ import { T, useGT } from "gt-react";
 import { AlertTriangleIcon } from "lucide-react";
 import { useState } from "react";
 
-import { duetShellEnabled } from "../../hooks/duetShell";
+import { isDuetShellEnabled } from "../../hooks/duetShell";
 import { useQuietThreadProjection } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -72,7 +72,7 @@ export function CaptainResetDialog({
   onClose: () => void;
 }) {
   const gt = useGT();
-  const isDuet = duetShellEnabled;
+  const isDuet = isDuetShellEnabled();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const allowed = useAtomValue(

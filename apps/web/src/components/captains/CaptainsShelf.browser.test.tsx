@@ -25,8 +25,10 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { Atom, AtomRegistry } from "effect/reactivity";
+import type { ReactNode } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
+import { setDuetShellForTest } from "../../../test/duetShell";
 import { act, render } from "../../../test/render";
 import { setTheme } from "../../hooks/useTheme";
 import { environmentCatalog } from "../../connection/catalog";
@@ -145,6 +147,11 @@ function captainNamed(id: string, name: string): Captain {
   };
 }
 
+function renderDuet(ui: ReactNode) {
+  setDuetShellForTest(true);
+  return render(ui);
+}
+
 function renderList(
   row: Partial<Parameters<typeof CaptainShelfList>[0]["rows"][number]>,
   options: {
@@ -154,7 +161,7 @@ function renderList(
 ) {
   window.localStorage.removeItem(duetOrderStorageKey);
   vi.mocked(useProjects).mockReturnValue(options.projects ?? []);
-  return render(
+  return renderDuet(
     <ul>
       <CaptainShelfList
         rows={
@@ -362,7 +369,7 @@ it("opens the Duets page from the section label, which counts Duets needing inpu
   const onOpenOverview = vi.fn();
   window.localStorage.removeItem(duetOrderStorageKey);
   vi.mocked(useProjects).mockReturnValue([]);
-  await using screen = await render(
+  await using screen = await renderDuet(
     <ul>
       <CaptainShelfList
         rows={[{ environmentId, captain, attention: 1, working: false, primary }]}
@@ -713,7 +720,7 @@ it("waits for fresh Chorus and linked Solo shells after reconnecting", async () 
   using _registry = { [Symbol.dispose]: () => registry.dispose() };
   registry.mount(shellStatuses(linked));
   registry.mount(snapshots(linked));
-  await using screen = await render(
+  await using screen = await renderDuet(
     <RegistryContext.Provider value={registry}>
       <ul>
         <CaptainShelfList
@@ -954,7 +961,7 @@ function renderNavigation(navigation: Parameters<typeof CaptainShelfList>[0]["na
     { captain: captain, attention: 2, primary },
     { captain: chorus, attention: 0, fleetState: "ready" as const },
   ].map((row) => ({ working: false, ...row, environmentId }));
-  return render(
+  return renderDuet(
     <ul>
       <CaptainShelfList
         rows={rows}
@@ -1074,7 +1081,7 @@ it("shows a Chorus that needs input, or whose home is offline, as a medallion ba
       />
     </ul>
   );
-  await using screen = await render(list("ready"));
+  await using screen = await renderDuet(list("ready"));
   const waiting = screen.getByRole("button", { name: "Chorus, Input" });
   await expect.element(waiting).toBeVisible();
   expect(
@@ -1107,7 +1114,7 @@ it("pins a needs-you pill while a waiting Duet is scrolled out of view", async (
     attention: 0,
     working: false,
   }));
-  await using screen = await render(
+  await using screen = await renderDuet(
     <div data-testid="scroller" style={{ height: "200px", overflowY: "auto" }}>
       <ul>
         <CaptainShelfList
@@ -1222,7 +1229,7 @@ it("keeps the deep-linked thread selected and its draft when Duet navigation tur
       />
     </ul>
   );
-  await using screen = await render(list({ assignments: null, reviews: [] }));
+  await using screen = await renderDuet(list({ assignments: null, reviews: [] }));
   const selected = () => screen.container.querySelector('[aria-current="page"]')?.textContent;
   expect(selected()).toContain("Maria");
   await screen.rerender(list(undefined));

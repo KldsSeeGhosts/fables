@@ -73,9 +73,7 @@ const chatOfThread = (id: string) =>
     },
   }) as const;
 vi.mock(import("../hooks/duetShell"), () => ({
-  get duetShellEnabled() {
-    return duetShell.enabled;
-  },
+  isDuetShellEnabled: () => duetShell.enabled,
 }));
 vi.mock("../state/entities", { spy: true });
 vi.mock("../state/environments", { spy: true });

@@ -11,7 +11,7 @@ import { memo } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
-import { duetShellEnabled } from "../../hooks/duetShell";
+import { isDuetShellEnabled } from "../../hooks/duetShell";
 import { cn } from "../../lib/utils";
 import { observeResize } from "../../lib/observeResize";
 import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
@@ -120,7 +120,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   const environmentIdentificationMode = useEnvironmentIdentificationMode();
   const backdropVariant = useSidebarStageBackdropVariant(environmentIdentificationMode);
   const gt = useGT();
-  const isDuet = duetShellEnabled;
+  const isDuet = isDuetShellEnabled();
 
   return (
     // The sidebar's share of the window chrome row, not a padded SidebarHeader.
@@ -434,7 +434,7 @@ const DuetSidebarUtilityMenu = memo(function DuetSidebarUtilityMenu() {
 });
 
 export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
-  const isDuet = duetShellEnabled;
+  const isDuet = isDuetShellEnabled();
   const content = isDuet ? <DuetSidebarUtilityMenu /> : <SidebarUtilityMenu />;
   return isDuet ? (
     <div data-sidebar="footer" className="flex flex-col">

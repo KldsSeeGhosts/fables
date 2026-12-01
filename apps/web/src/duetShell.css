@@ -1,4 +1,4 @@
-html:root {
+html:root[data-app-shell="duet"] {
   --radius-pane: 0px;
   --font-display: "Source Serif 4 Variable", "New York", "Iowan Old Style", Charter, Georgia, serif;
   /* The pane is full-bleed in Duet. These are set on :root because the base
@@ -13,7 +13,9 @@ html:root {
      keeps that inset below md, where the shared root still uses window chrome geometry. */
   --workspace-pane-controls-right: calc(var(--workspace-controls-edge-right) + 0.5rem);
   --workspace-pane-local-controls-right: var(--workspace-pane-controls-right);
+}
 
+:root {
   --duet-hairline: var(--border);
   --duet-row-active: var(--sidebar-row-active);
   --duet-sidebar-border: var(--sidebar-border);
@@ -46,7 +48,7 @@ html:root {
   --duet-details-card-shadow: var(--duet-details-tray-shadow);
 }
 
-html:root {
+html:root[data-app-shell="duet"] {
   [data-duet-profile] {
     --muted-foreground: var(--duet-profile-muted);
     --contrast-muted-foreground: color-mix(

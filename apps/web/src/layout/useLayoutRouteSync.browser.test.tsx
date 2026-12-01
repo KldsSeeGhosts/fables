@@ -20,9 +20,7 @@ import { useLayoutRouteSync } from "./useLayoutRouteSync";
 
 const duetShell = vi.hoisted(() => ({ enabled: true }));
 vi.mock(import("../hooks/duetShell"), () => ({
-  get duetShellEnabled() {
-    return duetShell.enabled;
-  },
+  isDuetShellEnabled: () => duetShell.enabled,
 }));
 
 const storageKey = "t3code:layout-state:v2";

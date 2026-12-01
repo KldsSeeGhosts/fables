@@ -1,3 +1,4 @@
+import { setDuetShellForTest } from "../../../test/duetShell";
 import { resolveTimelineIsAtEnd } from "./MessagesTimeline.logic";
 import { injectHtmlRenderBootstrap } from "@t3tools/shared/htmlRender";
 import { HtmlRenderDocument } from "../files/BrowserDocumentFrame";
@@ -4061,6 +4062,7 @@ describe("MessagesTimeline work rows", () => {
 });
 
 it("renders a Captain conversation as a Duet channel stream", async () => {
+  setDuetShellForTest(true);
   setTheme("ksg-salon");
   environmentQuery.data = { captains: [], documents: [], memories: [] };
   onTestFinished(() => {

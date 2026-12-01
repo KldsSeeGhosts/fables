@@ -71,9 +71,7 @@ vi.mock(import("./captainsDirectory"), async (importOriginal) => ({
 }));
 
 vi.mock(import("../../hooks/duetShell"), () => ({
-  get duetShellEnabled() {
-    return state.duetShell;
-  },
+  isDuetShellEnabled: () => state.duetShell,
 }));
 
 vi.mock(import("./useCaptain"), async (importOriginal) => ({

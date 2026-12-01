@@ -2,7 +2,7 @@ import { useGT } from "gt-react";
 import { useRef, useState, type ReactNode, type Ref } from "react";
 
 import { isElectron } from "../../env";
-import { duetShellEnabled } from "../../hooks/duetShell";
+import { isDuetShellEnabled } from "../../hooks/duetShell";
 import { useLayoutPane } from "../../layout/layoutPaneContext";
 import { observeResize } from "../../lib/observeResize";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
@@ -92,7 +92,7 @@ export function ChatPaneHeaderControls({
   children: ReactNode;
 }) {
   const { split, trailingEdge } = useLayoutPane();
-  const duet = duetShellEnabled;
+  const duet = isDuetShellEnabled();
   return (
     <div
       ref={measureRef}

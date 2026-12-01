@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { duetShellEnabled } from "~/hooks/duetShell";
+import { isDuetShellEnabled } from "~/hooks/duetShell";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { cn } from "~/lib/utils";
 
@@ -12,7 +12,7 @@ export function WorkingStatusShine({
   readonly className?: string | undefined;
   readonly children: ReactNode;
 }) {
-  const duet = duetShellEnabled;
+  const duet = isDuetShellEnabled();
   if (!duet) return <span className={className}>{children}</span>;
   return (
     <span ref={observeVisibleAnimation} className={cn("working-status-shine", className)}>
