@@ -31,7 +31,7 @@ import { useAppearancePreferences } from "../settings/appearance/AppearancePrefe
 import { webViewDecelerationRate } from "../../lib/webViewDecelerationRate";
 
 const ROW_BOTTOM_MARGIN = 8;
-const ACTION_ROW_HEIGHT = 32;
+const ACTION_ROW_HEIGHT = 44;
 const FULL_SCREEN_GUTTER = 16;
 
 function useHtmlRenderTheme() {
@@ -256,8 +256,8 @@ export function ThreadHtmlRender(props: {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={gt("Open {title}", { title })}
-            hitSlop={8}
-            className="h-7 w-7 items-center justify-center rounded-full border border-border/60 bg-card/80"
+            className="items-center justify-center"
+            style={{ width: ACTION_ROW_HEIGHT, height: ACTION_ROW_HEIGHT }}
             onPress={() =>
               navigation.navigate("ThreadAttachment", {
                 environmentId: String(props.environmentId),
@@ -270,12 +270,17 @@ export function ThreadHtmlRender(props: {
               })
             }
           >
-            <SymbolView
-              name="arrow.up.left.and.arrow.down.right"
-              size={12}
-              tintColor={props.iconColor}
-              type="monochrome"
-            />
+            <View
+              pointerEvents="none"
+              className="h-7 w-7 items-center justify-center rounded-full border border-border/60 bg-card/80"
+            >
+              <SymbolView
+                name="arrow.up.left.and.arrow.down.right"
+                size={12}
+                tintColor={props.iconColor}
+                type="monochrome"
+              />
+            </View>
           </Pressable>
         ) : null}
       </View>
