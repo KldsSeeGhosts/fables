@@ -1,20 +1,34 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { Captain } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import { Pressable, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useGT } from "gt-react-native";
 import { AppText } from "../../components/ui/AppText";
 import { useReduceMotionEnabled } from "../../lib/appState";
-import { GlassSurface } from "../../components/ui/GlassSurface";
 
 import { DuetProfilePortrait } from "../captains/DuetCreature";
 import type { useDuetProfileStatus } from "../captains/DuetProfileChrome";
+import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 
 // The circle matches the 44pt round header buttons; it backs the creature over any message.
 const CIRCLE_SIZE = 44;
 const CREATURE_SIZE = 32;
 const TOP_GAP = 2;
+
+// A near-opaque static disc, not live glass, so message text never shows through behind the creature.
+const CIRCLE_STYLE = {
+  light: {
+    backgroundColor: "rgba(238, 238, 237, 0.97)",
+    borderColor: "rgba(0, 0, 0, 0.16)",
+    shadowOpacity: 0.12,
+  },
+  dark: {
+    backgroundColor: "rgba(72, 72, 72, 0.96)",
+    borderColor: "rgba(255, 255, 255, 0.1)",
+    shadowOpacity: 0.5,
+  },
+} as const;
 
 export function useDuetConversationHeroHeight() {
   const { fontScale } = useWindowDimensions();
@@ -43,6 +57,8 @@ export function DuetConversationHero({
   // The name and status would sit on message text, so only the creature stays while scrolled;
   // its own motion still shows when Duet is working.
   const scrolled = useAtomValue(duetHeroScrolledAtom(threadKey));
+  const { themeAppearance } = useAppearancePreferences();
+  const circle = CIRCLE_STYLE[themeAppearance === "dark" ? "dark" : "light"];
   return (
     <View
       pointerEvents="box-none"
@@ -58,13 +74,16 @@ export function DuetConversationHero({
         onPress={onPress}
         className="max-w-[80%] items-center px-3"
       >
-        <GlassSurface
+        <View
           className="items-center justify-center"
           style={{
+            ...circle,
             width: CIRCLE_SIZE,
             height: CIRCLE_SIZE,
             borderRadius: CIRCLE_SIZE / 2,
-            shadowRadius: 10,
+            borderWidth: StyleSheet.hairlineWidth,
+            shadowColor: "#000000",
+            shadowRadius: 8,
             shadowOffset: { width: 0, height: 4 },
           }}
         >
@@ -75,7 +94,7 @@ export function DuetConversationHero({
             size={CREATURE_SIZE}
             animateOnEnter={captain.archivedAt === null}
           />
-        </GlassSurface>
+        </View>
         <Animated.View
           className="mt-0.5 max-w-full items-center px-2"
           style={{
