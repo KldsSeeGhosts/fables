@@ -62,7 +62,7 @@ function ContextStrip({ className, ...props }: ComponentProps<"div">) {
       // the left, so the first chip's icon (after its 1px border and 8px padding) sits on the text line.
       className={cn(
         "group/composer-context relative flex h-7.5 min-w-0 items-center gap-1 ps-1.25 pe-2 py-1 text-meta text-muted-foreground",
-        "in-data-duet-conversation:px-2.5 in-data-duet-conversation:@max-lg/composer-surface:h-auto in-data-duet-conversation:@max-lg/composer-surface:flex-wrap in-data-duet-conversation:@max-lg/composer-surface:gap-y-0",
+        "overflow-x-auto scrollbar-none in-data-duet-conversation:px-2.5",
         className,
       )}
       {...props}

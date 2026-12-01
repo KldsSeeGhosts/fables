@@ -1,6 +1,10 @@
 export function contextStripGroupWidth(group: HTMLElement): number {
-  if ((Number.parseFloat(getComputedStyle(group).flexGrow) || 0) === 0) return group.offsetWidth;
-  const gap = Number.parseFloat(getComputedStyle(group).columnGap) || 0;
+  const groupStyle = getComputedStyle(group);
+  if (groupStyle.position === "absolute" || groupStyle.position === "fixed") return 0;
+  if (groupStyle.display !== "contents" && Number(groupStyle.flexGrow) === 0) {
+    return group.offsetWidth;
+  }
+  const gap = Number.parseFloat(groupStyle.columnGap) || 0;
   let width = 0;
   let counted = 0;
   for (const child of group.children) {

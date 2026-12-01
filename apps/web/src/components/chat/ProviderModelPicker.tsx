@@ -35,7 +35,7 @@ import { takeOpenTarget, useComposerMenuProps } from "./composerEventScope";
 import { shortcutLabelForCommand } from "../../keybindings";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { SharedTooltipTrigger, useSharedTooltip } from "../ui/shared-tooltip";
 
 /** Holds the page still behind the open picker; its lifetime is the popup element's. */
 function lockBackgroundScroll(popup: HTMLElement | null) {
@@ -116,6 +116,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   triggerVariant?: "toolbar" | "settings";
   triggerLabel?: string;
   triggerAriaLabel?: string;
+  triggerIconOnly?: boolean;
   /** Extra controls under the model list, such as the model's traits in settings. */
   popupFooter?: ReactNode;
   onOpenChange?: (open: boolean) => void;
@@ -287,6 +288,10 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
       {shortcutLabel ? <Kbd>{shortcutLabel}</Kbd> : null}
     </span>
   );
+  const compactTriggerTooltip = useSharedTooltip(
+    { render: () => triggerTooltipContent, contentKey: triggerTooltipContent },
+    props.triggerIconOnly === true && !props.disabled,
+  );
 
   const triggerText = props.triggerLabel ?? multipleLabel ?? triggerTitle;
   const triggerTextProps = {
@@ -369,6 +374,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
             variant={props.triggerVariant ?? "toolbar"}
             data-chat-provider-model-picker="true"
             data-composer-shortcut={props.triggerShortcuts}
+            {...compactTriggerTooltip}
             onClick={(event) => {
               if (!isMenuOpen || !docked) return;
               const target = takeOpenTarget(triggerRef.current);

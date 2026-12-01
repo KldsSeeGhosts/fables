@@ -4508,15 +4508,15 @@ export default function ChatView(props: ChatViewProps) {
                                 availableEnvironments={logicalProjectEnvironments}
                                 environmentUnavailable={activeEnvironmentUnavailableState !== null}
                                 afterBranch={
-                                  <div ref={setComposerStashHost} className="flex shrink-0" />
+                                  <div
+                                    ref={setComposerStashHost}
+                                    className="flex shrink-0 empty:hidden"
+                                  />
                                 }
                                 trailing={
                                   <div
                                     ref={setComposerTrayControlsHost}
-                                    className={cn(
-                                      "ms-auto flex min-w-0 flex-1 justify-end",
-                                      duetComposerDesktop && "@max-lg/composer-surface:basis-full",
-                                    )}
+                                    className="ms-auto flex min-w-0 flex-1 justify-end"
                                   />
                                 }
                               />

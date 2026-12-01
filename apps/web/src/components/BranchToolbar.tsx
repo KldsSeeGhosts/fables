@@ -33,7 +33,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { flushSync } from "react-dom";
 
 import { useComposerDraftStore, type DraftId } from "../composerDraftStore";
 import {
@@ -102,6 +101,7 @@ import { measureRestingComposerControls } from "./chat/restingComposerControlsMe
 import { contextStripGroupWidth } from "./contextStripMeasurement";
 import {
   resolveRestingComposerControlsMinimumWidth,
+  resolveRestingComposerControlsNaturalWidth,
   resolveRestingComposerControlsNarrowestWidth,
 } from "./composerFooterLayout";
 import { NoProjectChip } from "./chat/NoProjectChip";
@@ -301,7 +301,9 @@ const WorkspaceMenu = memo(function WorkspaceMenu({
           <MenuTrigger
             render={<ComposerControl size="xs" />}
             data-pressed={open ? "" : undefined}
-            className={branch ? "min-w-0 max-w-full" : envModeLocked ? "ps-2 pe-0.5" : "ps-2"}
+            className={
+              branch ? "min-w-13 max-w-full shrink" : envModeLocked ? "ps-2 pe-0.5" : "ps-2"
+            }
             aria-label={
               branch
                 ? gt("Branch and workspace: {branch}", { branch: branch.label })
@@ -1087,10 +1089,9 @@ const RunContextSelector = memo(function RunContextSelector({
   );
 });
 
-const COMPOSER_CONTEXT_MOTION_DURATION_MS = 180;
-const COMPOSER_CONTEXT_MOTION_EASING = "cubic-bezier(0.32, 0.72, 0, 1)";
 const COMPOSER_CONTEXT_LABEL_SELECTOR = "[data-composer-label]";
 const RESTING_CONTROLS_SELECTOR = '[data-chat-composer-resting-controls="true"]';
+const MIN_PREFERRED_BRANCH_LABEL_WIDTH = 48;
 
 function flexGap(element: HTMLElement | null): number {
   while (element && getComputedStyle(element).display === "contents") {
@@ -1112,45 +1113,8 @@ function labelTextWidth(label: HTMLElement, range: Range): number {
   return Number.isFinite(maxWidth) ? Math.min(width, maxWidth) : width;
 }
 
-function animateLabelWidths(
-  previousRects: ReadonlyMap<HTMLElement, DOMRect>,
-  animations: Map<HTMLElement, Animation>,
-) {
-  for (const animation of animations.values()) animation.cancel();
-  animations.clear();
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-  for (const [label, previousRect] of previousRects) {
-    if (!label.isConnected) continue;
-    const nextWidth = label.getBoundingClientRect().width;
-    if (Math.abs(previousRect.width - nextWidth) < 0.5) continue;
-
-    const animation = label.animate(
-      [
-        { width: `${previousRect.width}px`, maxWidth: `${previousRect.width}px` },
-        { width: `${nextWidth}px`, maxWidth: `${nextWidth}px` },
-      ],
-      {
-        duration: COMPOSER_CONTEXT_MOTION_DURATION_MS,
-        easing: COMPOSER_CONTEXT_MOTION_EASING,
-        fill: "backwards",
-      },
-    );
-    animations.set(label, animation);
-    animation.addEventListener(
-      "finish",
-      () => {
-        if (animations.get(label) === animation) animations.delete(label);
-      },
-      { once: true },
-    );
-  }
-}
-
 /**
- * How far the strip collapses: labels to icons, then the branch. The strip is measured when
- * it, a control group or a hosted control resizes, when its text or children
- * change, and when fonts load, which covers everything the widths depend on.
+ * The branch can give up label width before the other chips switch to icons.
  */
 function useStripCompaction(): readonly [
   attach: (element: HTMLDivElement | null) => (() => void) | undefined,
@@ -1160,9 +1124,6 @@ function useStripCompaction(): readonly [
 
   const attach = (current: HTMLDivElement | null) => {
     if (!current) return;
-    let measured = false;
-    const labelAnimations = new Map<HTMLElement, Animation>();
-
     const measure = () => {
       // Hidden tabs retain stage layout but must keep their last label mode.
       if (!current.checkVisibility()) return;
@@ -1176,23 +1137,24 @@ function useStripCompaction(): readonly [
         (Number.parseFloat(stripStyle.paddingInlineStart) || 0) -
         (Number.parseFloat(stripStyle.paddingInlineEnd) || 0);
       const stripGap = Number.parseFloat(stripStyle.columnGap) || 0;
-      const wraps = stripStyle.flexWrap === "wrap";
       let needed = 0;
       let labelsNeeded = 0;
+      let controlsLabelWidth = 0;
       let groups = 0;
       for (const child of current.children) {
         if (!(child instanceof HTMLElement)) continue;
         const controls = child.querySelector<HTMLElement>(RESTING_CONTROLS_SELECTOR);
-        if (controls && wraps) {
-          // In a narrow Duet these controls have their own row.
-          child.style.removeProperty("min-width");
-          continue;
-        }
         const controlsMeasurement = controls ? measureRestingComposerControls(controls) : null;
         if (controlsMeasurement) {
           child.style.minWidth = `${resolveRestingComposerControlsMinimumWidth(controlsMeasurement)}px`;
           groups += 1;
-          needed += resolveRestingComposerControlsNarrowestWidth(controlsMeasurement, "none");
+          const narrowest = resolveRestingComposerControlsNarrowestWidth(
+            controlsMeasurement,
+            "none",
+          );
+          needed += narrowest;
+          controlsLabelWidth =
+            resolveRestingComposerControlsNaturalWidth(controlsMeasurement) - narrowest;
           labelsNeeded += resolveRestingComposerControlsNarrowestWidth(
             controlsMeasurement,
             "labels",
@@ -1208,34 +1170,34 @@ function useStripCompaction(): readonly [
       needed += stripGap * Math.max(0, groups - 1);
       labelsNeeded += stripGap * Math.max(0, groups - 1);
       const range = document.createRange();
+      let branchWidth = 0;
       for (const label of current.querySelectorAll<HTMLElement>(COMPOSER_CONTEXT_LABEL_SELECTOR)) {
         const textWidth = labelTextWidth(label, range);
         const renderedWidth =
           label.getBoundingClientRect().width +
           (Number.parseFloat(getComputedStyle(label).marginInlineStart) || 0);
         const missingWidth = Math.max(0, textWidth - renderedWidth);
+        if (label.dataset.composerLabel === "truncate") branchWidth = textWidth;
         needed += missingWidth;
         labelsNeeded +=
           label.dataset.composerLabel === "hide"
             ? -renderedWidth - flexGap(label.parentElement)
             : missingWidth;
       }
+      // Set aside the width of the context chips and the full model, effort, and access controls.
+      const branchBudget = Math.max(
+        MIN_PREFERRED_BRANCH_LABEL_WIDTH,
+        available - (needed - branchWidth) - controlsLabelWidth,
+      );
+      const branchTruncation = Math.max(0, branchWidth - branchBudget);
+      current.style.setProperty("--composer-branch-label-width", `${branchBudget}px`);
       const nextCompaction = resolveContextStripCompaction({
         current: compact,
-        neededWidth: needed,
-        labelsNeededWidth: labelsNeeded,
+        neededWidth: needed - branchTruncation,
+        labelsNeededWidth: labelsNeeded - branchTruncation,
         availableWidth: available,
       });
-      const firstMeasure = !measured;
-      measured = true;
-      if (nextCompaction === compact) return;
-      const previousRects = new Map(
-        Array.from(current.querySelectorAll<HTMLElement>(COMPOSER_CONTEXT_LABEL_SELECTOR)).map(
-          (label) => [label, label.getBoundingClientRect()] as const,
-        ),
-      );
-      flushSync(() => setCompaction(nextCompaction));
-      if (!firstMeasure) animateLabelWidths(previousRects, labelAnimations);
+      if (nextCompaction !== compact) setCompaction(nextCompaction);
     };
 
     let stopResize = () => {};
@@ -1267,7 +1229,6 @@ function useStripCompaction(): readonly [
       stopResize();
       mutations.disconnect();
       document.fonts.removeEventListener("loadingdone", measure);
-      for (const animation of labelAnimations.values()) animation.cancel();
     };
   };
 
