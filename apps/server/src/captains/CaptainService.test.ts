@@ -37,7 +37,7 @@ import * as CaptainHandoff from "./captainHandoff.ts";
 import * as CaptainService from "./CaptainService.ts";
 import * as CaptainStore from "./CaptainStore.ts";
 import { captainDelegationProject, makeCaptainCanWake } from "./captainDelegation.ts";
-import { makeReadCaptainTurnContext } from "./captainTurnContext.ts";
+import { DUET_CONTEXT_MAX_BYTES, makeReadCaptainTurnContext } from "./captainTurnContext.ts";
 
 const scratch = ProjectId.make("scratch");
 const project = ProjectId.make("project");
@@ -1080,7 +1080,9 @@ it.effect(
         assert.notInclude(context, "Keep this optional");
         assert.notInclude(context, "Run the tests before reporting.");
         assert.notInclude(context, "Every brief states the objective");
-        assert.isBelow(context.length, 5_000);
+        assert.include(context, "Do your project work directly");
+        assert.notInclude(context, "Never edit the main checkout");
+        assert.isAtMost(Buffer.byteLength(context), DUET_CONTEXT_MAX_BYTES);
         yield* service.update({ captainId: captain.id, coordinatorOnly: true });
         const coordinated = yield* read(captain.primaryThreadId);
         assert.include(coordinated, "How you work:");
@@ -1436,11 +1438,11 @@ it.effect("surfaces reports from conversations before a reset on the current con
         expectedThreadId: captain.primaryThreadId,
       });
       const readContext = yield* makeReadCaptainTurnContext;
-      const read = () =>
-        readContext({
-          id: next.primaryThreadId,
-          lineage: { parentThreadId: null, relationshipToParent: null },
-        }).pipe(Effect.map(({ text }) => text));
+      const primaryThread = {
+        id: next.primaryThreadId,
+        lineage: { parentThreadId: null, relationshipToParent: null },
+      };
+      const read = () => readContext(primaryThread).pipe(Effect.map(({ text }) => text));
       yield* sql`
         INSERT INTO orchestration_v2_projection_threads (
           thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
@@ -1477,6 +1479,35 @@ it.effect("surfaces reports from conversations before a reset on the current con
       assert.include(included, "before-reset result");
       assert.include(included, "after-reset result");
       assert.include(included, "current result");
+
+      yield* service.update({
+        captainId: captain.id,
+        coordinatorOnly: true,
+        instructions: "Read release checks. " + "語".repeat(3000),
+      });
+      const store = yield* CaptainStore.CaptainStore;
+      const notes = yield* store.document(next, "NOTES.md");
+      yield* service.updateDocument({
+        captainId: captain.id,
+        name: "NOTES.md",
+        content: "Current release status. " + "語".repeat(3000),
+        expectedRevision: notes.revision,
+      });
+      const delivery = {
+        providerThreadId: "provider-under-pressure",
+        usedTokens: 90_000,
+        maxTokens: 100_000,
+      };
+      const full = yield* readContext(primaryThread, delivery);
+      assert.include(full.text, "Read release checks.");
+      assert.include(full.text, "Context check: this conversation is 90% full.");
+      assert.include(full.text, "Recent reports omitted.");
+      assert.isAtMost(Buffer.byteLength(full.text), DUET_CONTEXT_MAX_BYTES);
+      yield* full.delivered;
+      const nextTurn = yield* readContext(primaryThread, delivery);
+      assert.include(nextTurn.text, "unchanged since they were last given");
+      assert.include(nextTurn.text, "after-reset result");
+      assert.notInclude(nextTurn.text, "Read release checks.");
     }).pipe(Effect.provide(layer));
   }),
 );

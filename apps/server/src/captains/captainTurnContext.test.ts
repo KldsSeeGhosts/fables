@@ -36,10 +36,13 @@ const briefing = (coordinatorOnly: boolean) =>
   });
 
 describe("formatCaptainBriefing", () => {
-  it("gives all Duets the workspace rule and preserves the coordinator's report rules", () => {
-    expect(briefing(false)).toContain("Never edit the main checkout");
+  it("allows direct editing for noncoordinators and preserves coordinator rules", () => {
+    expect(briefing(false)).toContain("Do your project work directly");
+    expect(briefing(false)).not.toContain("Never edit the main checkout");
+    expect(briefing(false)).not.toContain("Inline edits are off");
     expect(briefing(false)).not.toContain("Every brief states the objective");
     const coordinated = briefing(true);
+    expect(coordinated).toContain("Never edit the main checkout");
     expect(coordinated).toContain("How you work:");
     expect(coordinated).toContain('`delegate_task` and `isolation: "worktree"`');
     expect(coordinated).toContain("captain_document_write");
@@ -47,6 +50,36 @@ describe("formatCaptainBriefing", () => {
       "Pass `repositories` only when selecting among tracked repositories",
     );
     expect(coordinated).toContain("Name repos by folder and files by relative path");
+  });
+
+  it("keeps UTF-8 prefixes of oversized one-line instructions and notes", () => {
+    const line = "語".repeat(3000);
+    const input = {
+      captain: { ...captain, instructions: line },
+      projects: [],
+      memories: [],
+      agents: "",
+      notes: line,
+    };
+    const text = formatCaptainBriefing(input);
+    expect(text).toMatch(/Instructions:\n語+\nInstructions details omitted\. Use captain_read/);
+    expect(text).toMatch(/NOTES\.md:\n語+\nNOTES\.md details omitted/);
+    const pressured = formatCaptainBriefing(
+      {
+        ...input,
+        captain: { ...input.captain, coordinatorOnly: true },
+      },
+      {
+        openLoops: "Pending approval for deploy [request: fictional-approval-1].",
+        pressure: "Context check: this conversation is 80% full.",
+      },
+    );
+    expect(pressured).toMatch(/Instructions:\n語+\nInstructions details omitted/);
+    expect(pressured).toMatch(/NOTES\.md:\n語+\nNOTES\.md details omitted/);
+    for (const rendered of [text, pressured]) {
+      expect(Buffer.byteLength(rendered)).toBeLessThanOrEqual(DUET_CONTEXT_MAX_BYTES);
+      expect(rendered).not.toContain("�");
+    }
   });
 
   it("keeps a full-size handoff separate from the plan's NOTES.md budget", () => {
@@ -116,7 +149,13 @@ describe("formatCaptainBriefing", () => {
   });
 
   it("explains an unverified checkout and gives the authorized edit to a Solo", () => {
-    const input = { captain, projects: [], memories: [], agents: "", notes: "" };
+    const input = {
+      captain: { ...captain, coordinatorOnly: true },
+      projects: [],
+      memories: [],
+      agents: "",
+      notes: "",
+    };
     const unverified = formatCaptainBriefing({
       ...input,
       inlineWorkspace: { state: "unavailable", reason: "the Git root changed" },
