@@ -1,8 +1,8 @@
 import { CaptainId, ProjectId, ThreadId, type Captain } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { CAPTAIN_HANDOFF_MAX_LENGTH } from "./captainHandoff.ts";
 import {
+  DUET_CONTEXT_MAX_BYTES,
   formatCaptainBriefing,
   formatCaptainContextPressure,
   formatCaptainCrewRules,
@@ -71,14 +71,45 @@ describe("formatCaptainBriefing", () => {
       agents: "",
       notes,
     });
-    const handoffBlock = text
-      .split("Conversation handoff:\n", 2)[1]
-      ?.split("\n\nUse captain_document_read", 1)[0];
+    expect(text).toContain("Conversation handoff details omitted");
+    expect(text).not.toContain("h".repeat(2_000));
+  });
 
-    expect(handoffBlock).toBeDefined();
-    expect(handoffBlock!.length).toBeLessThanOrEqual(CAPTAIN_HANDOFF_MAX_LENGTH + 1);
-    expect(handoffBlock).toContain("…");
-    expect(handoffBlock).not.toContain("h".repeat(2_000));
+  it("drops lower priority sections first while keeping whole instructions, approvals and route lines", () => {
+    const instructions = "Before publishing, ask the current release owner for approval.";
+    const route = "This turn was routed by Chorus Atlas. Answer the user in this Duet thread.";
+    const openLoops = "Pending approval for deploy [request: fictional-approval-1].";
+    const notes = `# Current goal\n- Fix checkout.\n${("語".repeat(50) + "\n").repeat(16)}`;
+    const reports = Array.from({ length: 6 }, (_, index) => ({
+      id: `task-${index}`,
+      title: "Fictional report",
+      result: "🗂".repeat(130),
+    }));
+    const input = {
+      captain: { ...captain, coordinatorOnly: true, instructions },
+      agents: ("Run the focused tests. " + "x".repeat(90) + "\n").repeat(14),
+      memories: [],
+      projects: [{ id: "acme-web", title: "Acme web" }],
+      notes,
+    };
+    const text = formatCaptainBriefing(input, { routedByChorus: route, openLoops, reports });
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(DUET_CONTEXT_MAX_BYTES);
+    expect(text).toContain(instructions);
+    expect(text).toContain("- Fix checkout.");
+    expect(text).toContain(route);
+    expect(text).toContain(openLoops);
+    expect(text).toContain("Recent reports omitted. Task IDs: task-0");
+    const withoutReports = formatCaptainBriefing(input, { routedByChorus: route, openLoops });
+    expect(withoutReports).toContain("Scoped local projects:");
+    expect(withoutReports).not.toContain("omitted");
+    const unchanged = formatCaptainBriefing(input, {
+      unchanged: true,
+      routedByChorus: route,
+      reports,
+    });
+    expect(Buffer.byteLength(unchanged)).toBeLessThanOrEqual(DUET_CONTEXT_MAX_BYTES);
+    expect(unchanged).toContain("Recent delegated task reports:");
+    expect(unchanged).toContain(route);
   });
 
   it("tells the Captain how finished crew reaches it under each report policy", () => {
