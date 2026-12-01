@@ -145,6 +145,101 @@ describe("HtmlRender", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  it.effect("embeds relative image references only when publishing from a file", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const config = yield* ServerConfig.ServerConfig;
+      const htmlRender = yield* HtmlRender.HtmlRender;
+      const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-html-page-" });
+      const pageDir = path.join(directory, "report");
+      const shots = path.join(pageDir, "shots");
+      yield* fileSystem.makeDirectory(shots, { recursive: true });
+      yield* fileSystem.writeFile(path.join(shots, "wide shot.png"), PNG_BYTES);
+      yield* fileSystem.writeFile(path.join(directory, "shared.png"), PNG_BYTES);
+      yield* fileSystem.writeFileString(path.join(shots, "logo.svg"), "<svg/>");
+      const file = path.join(pageDir, "page.html");
+      const kept = [
+        '<img src="//example.test/remote.png">',
+        '<img src="&#47;&#47;example.test/remote.png">',
+        '<img src="https://example.test/remote.png">',
+        '<img src="file://example.test/share/remote.png">',
+        '<a href="missing.png" title="missing.png">Link</a>',
+        '<!-- <img src="missing.png"> -->',
+        "<script>const text = '<img src=\"missing.png\">';</script>",
+      ];
+      const source = [
+        "<!doctype html>",
+        '<img loading="lazy" src="shots/wide%20shot.png">',
+        '<picture><source srcset="./shots/wide%20shot.png 2x, ../shared.png 1x, data:image/png;base64,AAAA 3x"><img src=../shared.png></picture>',
+        '<style>main{background:url("shots/wide%20shot.png")}</style>',
+        '<main style="background:url(../shared.png)"></main>',
+        '<svg><image href="shots/logo.svg#mark"/></svg>',
+        ...kept,
+      ].join("\n");
+      yield* fileSystem.writeFileString(file, source);
+      const input = {
+        threadId: ThreadId.make("thread-relative-images"),
+        title: "Shots",
+        height: 320,
+      };
+
+      const reference = yield* htmlRender.publish({ ...input, path: file });
+      const stored = yield* fileSystem.readFileString(
+        path.join(config.attachmentsDir, `${reference.attachmentId}.html`),
+      );
+      const png = `data:image/png;base64,${Base64.encode(PNG_BYTES)}`;
+      const svg = `data:image/svg+xml;base64,${Base64.encode("<svg/>")}`;
+      expect(stored).toContain(`<img loading="lazy" src="${png}">`);
+      expect(stored).toContain(`srcset="${png} 2x, ${png} 1x, data:image/png;base64,AAAA 3x"`);
+      expect(stored).toContain(`<img src=${png}>`);
+      expect(stored).toContain(`url("${png}")`);
+      expect(stored).toContain(`url(${png})`);
+      expect(stored).toContain(`<image href="${svg}#mark"/>`);
+      for (const markup of kept) expect(stored).toContain(markup);
+
+      const prepared = yield* htmlRender.prepare(source);
+      expect(prepared).toContain('<img loading="lazy" src="shots/wide%20shot.png">');
+      expect(prepared).toContain('srcset="./shots/wide%20shot.png 2x, ../shared.png 1x,');
+      expect(prepared).toContain('url("shots/wide%20shot.png")');
+      expect(prepared).toContain('<image href="shots/logo.svg#mark"/>');
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("reports missing relative images and applies the existing image and page limits", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const htmlRender = yield* HtmlRender.HtmlRender;
+      const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-html-page-" });
+      const file = path.join(directory, "page.html");
+      const image = path.join(directory, "shot.png");
+      const input = {
+        path: file,
+        threadId: ThreadId.make("thread-relative-image-errors"),
+        title: "Shots",
+        height: 320,
+      };
+      const img = '<img src="./shot.png">';
+      yield* fileSystem.writeFileString(file, `<!doctype html>${img}`);
+      const missing = yield* htmlRender.publish(input).pipe(Effect.flip);
+      expect(missing).toMatchObject({
+        _tag: "HtmlRenderImagesNotFoundError",
+        paths: ["./shot.png"],
+      });
+
+      yield* fileSystem.writeFile(image, PNG_BYTES);
+      yield* fileSystem.truncate(image, 10 * 1024 * 1024 + 1);
+      const tooLarge = yield* htmlRender.publish(input).pipe(Effect.flip);
+      expect(tooLarge).toBeInstanceOf(HtmlRender.HtmlRenderImageTooLargeError);
+
+      yield* fileSystem.truncate(image, 10 * 1024 * 1024);
+      yield* fileSystem.writeFileString(file, `<!doctype html>${img.repeat(2)}`);
+      const oversizedPage = yield* htmlRender.publish(input).pipe(Effect.flip);
+      expect(oversizedPage).toBeInstanceOf(HtmlRender.HtmlRenderPageTooLargeError);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
   it.effect("rejects viewport height units, which make the fitted frame grow without end", () =>
     Effect.gen(function* () {
       const htmlRender = yield* HtmlRender.HtmlRender;
