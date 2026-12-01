@@ -1,13 +1,7 @@
 import { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import {
-  duetCreatureState,
-  duetRowProjects,
-  duetRowScope,
-  duetRowTrail,
-  projectBadge,
-} from "./duetHomeRow";
+import { duetCreatureState, duetRowProjects, duetRowTrail } from "./duetHomeRow";
 
 const thread = (overrides: Record<string, unknown> = {}) => ({
   hasPendingApprovals: false,
@@ -140,34 +134,6 @@ describe("duetRowTrail", () => {
         activity: { primary: thread({ latestRun: replied }), children: [], ...quiet },
       }),
     ).toEqual({ kind: "quiet", at: "2026-11-25T11:58:00.000Z" });
-  });
-});
-
-describe("duetRowScope", () => {
-  const environmentId = EnvironmentId.make("home");
-  const projects = [
-    { environmentId, id: ProjectId.make("p1"), title: "ksgcode" },
-    { environmentId, id: ProjectId.make("p2"), title: "Comfy Studio" },
-  ];
-  it("names one scoped project with its badge, counts several, and reads empty as all", () => {
-    expect(
-      duetRowScope(environmentId, { scopedProjectIds: [ProjectId.make("p2")] }, projects),
-    ).toEqual({
-      kind: "project",
-      title: "Comfy Studio",
-      badge: "CS",
-    });
-    expect(
-      duetRowScope(
-        environmentId,
-        { scopedProjectIds: [ProjectId.make("p1"), ProjectId.make("p2")] },
-        projects,
-      ),
-    ).toEqual({ kind: "projects", count: 2 });
-    expect(duetRowScope(environmentId, { scopedProjectIds: [] }, projects)).toEqual({
-      kind: "all",
-    });
-    expect(projectBadge("ksgcode")).toBe("KS");
   });
 });
 
