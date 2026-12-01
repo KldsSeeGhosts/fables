@@ -290,15 +290,11 @@ describe("PreviewView", () => {
     });
     await expect.element(float).toBeVisible();
     await userEvent.click(float);
-    await expect
-      .element(page.getByRole("button", { name: "Close floating preview" }))
-      .toBeVisible();
+    await expect.element(float).toHaveAttribute("aria-pressed", "false");
     expect(usePreviewMiniPlayerStore.getState().byThreadKey).not.toEqual({});
 
     await act(() => useLayoutStore.setState({ layout: createLayoutState() }));
-    await expect
-      .element(page.getByRole("button", { name: "Close floating preview" }))
-      .not.toBeInTheDocument();
+    await expect.element(float).not.toBeInTheDocument();
   });
 
   it.each(["mailto:alice@example.com", "http://"])(
@@ -430,6 +426,10 @@ describe("PreviewView", () => {
 
   it("floats in one click while the panel shows a tab that was floated before", async () => {
     setup();
+    useLayoutStore.getState().openTab({
+      kind: "chat",
+      target: { kind: "server", threadRef: TEST_THREAD_REF },
+    });
     usePreviewMiniPlayerStore.getState().open(TEST_THREAD_REF, browserMiniPlayerSource("tab-1"));
     await using _screen = await render(view());
     const float = page.getByRole("button", { name: "Float preview over chat" });

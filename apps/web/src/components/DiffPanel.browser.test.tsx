@@ -636,11 +636,10 @@ it("opens a tool call diff expanded and uses the path its agent recorded", async
     </RegistryContext.Provider>,
   );
   // A narrow header shows the redesign's basename, which carries the full path.
-  await userEvent.click(screen.getByText("a.ts", { exact: true }));
   await expect
     .element(screen.getByRole("button", { name: "Collapse src/a.ts", exact: true }))
     .toHaveAttribute("aria-expanded", "true");
-  await userEvent.click(screen.getByText("src/a.ts", { exact: true }));
+  await userEvent.click(screen.getByText("a.ts", { exact: true }));
   await vi.waitFor(() =>
     expect(
       selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, context.threadRef),

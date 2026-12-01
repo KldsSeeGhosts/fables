@@ -469,7 +469,7 @@ function ThemeImportBody({
     if (!conflicts) return;
     const resolved: ThemeDefinition[] = [];
     const failures: string[] = [];
-    const fileName = staged.length === 1 ? staged[0]!.fileName : null;
+    const fileName = staged.length === 1 && pending.themes.length === 1 ? jsonSource : null;
     const preferredName =
       conflicts.length === 1 && fileName
         ? humanizeThemeName(fileName.replace(/\.[^.]+$/, ""))

@@ -188,7 +188,7 @@ function WorkingTimer({ createdAt, clock = false }: { createdAt: string; clock?:
 
 const compactWorkEntryHeight = 24;
 const expandedWorkEntryHeight = 28;
-const workGroupOverflowAllowance = 2 * compactWorkEntryHeight;
+const workGroupOverflowAllowance = 3 * expandedWorkEntryHeight;
 
 // The thumbnail strip below the group is its own virtualized row, so the gallery an expanded
 // entry opens is built from the same entries rather than from the strip's mounted images.

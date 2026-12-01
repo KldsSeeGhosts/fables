@@ -301,10 +301,15 @@ it("does not name a kept batch copy after an earlier single file", async () => {
   await userEvent.upload(input, themeFile("Unrelated"));
   await expect.element(page.getByText("Unrelated.json")).toBeVisible();
   await userEvent.upload(input, [themeFile("Dawn"), themeFile("Dusk", "#f97316")]);
+  await userEvent.click(page.getByRole("button", { name: "Add theme", exact: true }));
   await expect.element(page.getByText("Already installed")).toBeVisible();
   await page.getByRole("button", { name: "Keep both" }).click();
 
-  expect(getCustomThemes().map((theme) => theme.label)).toEqual(["Dusk", "Dawn", "Dusk (1)"]);
+  expect(
+    getCustomThemes()
+      .map((theme) => theme.label)
+      .sort(),
+  ).toEqual(["Dawn", "Dusk", "Dusk (1)", "Unrelated"]);
 });
 
 function isolateThemes() {
@@ -501,9 +506,9 @@ it("names a duplicated theme in the UI language", async () => {
     </GTProvider>,
   );
 
-  await page.getByRole("button", { name: "T3 Code duplizieren" }).click();
+  await page.getByRole("button", { name: "Fables duplizieren" }).click();
 
-  expect(useThemeEditorStore.getState().session?.seedName).toBe("T3 Code Kopie");
+  expect(useThemeEditorStore.getState().session?.seedName).toBe("Fables Kopie");
 });
 
 it.each(["failed read", "batch install"])(

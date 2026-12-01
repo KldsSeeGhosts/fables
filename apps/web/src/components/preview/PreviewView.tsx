@@ -687,7 +687,6 @@ export function PreviewView({
     const savedTitle = kind === "screenshot" ? gt("Screenshot saved") : gt("Recording saved");
     let attaching = false;
     let pathCopied = false;
-    let imageCopied = false;
     // Changed only by an outcome; the Copy path label resets without touching it.
     let status: { type: "success" | "error"; title: string; description?: string } = {
       type: "success",
@@ -708,18 +707,6 @@ export function PreviewView({
         data: {
           threadRef: captureThreadRef,
           additionalActions: [
-            ...(kind === "screenshot"
-              ? [
-                  {
-                    id: "copy-image",
-                    props: {
-                      children: imageCopied ? gt("Copied!") : gt("Copy image"),
-                      disabled: imageCopied,
-                      onClick: copyImage,
-                    },
-                  },
-                ]
-              : []),
             {
               id: "copy-path",
               props: {
@@ -747,21 +734,6 @@ export function PreviewView({
     };
     const failureDescription = (error: unknown) =>
       thrownErrorMessage(error, m) ?? gt("An error occurred.");
-
-    function copyImage() {
-      void bridge.copyArtifactToClipboard(artifact.path).then(
-        () => {
-          imageCopied = true;
-          renderCaptureToast();
-          window.setTimeout(() => {
-            imageCopied = false;
-            renderCaptureToast();
-          }, 2_000);
-        },
-        (error) =>
-          setCaptureStatus("error", gt("Unable to copy screenshot"), failureDescription(error)),
-      );
-    }
 
     function attachToChat() {
       if (attaching) return;
