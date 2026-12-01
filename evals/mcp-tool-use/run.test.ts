@@ -1124,6 +1124,16 @@ it("matches the distinct Solo objectives even when each brief names both paths",
   const checkout = call("Fix checkoutLabel.");
   const retry = call("Add the retry case.");
   assert.deepEqual(failed(expect, { ...base, calls: [checkout, retry] }), []);
+  assert.deepEqual(
+    failed(expect, {
+      ...base,
+      calls: [
+        call("Objective\nFix the button label in checkout."),
+        call("Cover socket retries with a focused test."),
+      ],
+    }),
+    [],
+  );
   assert.include(failed(expect, { ...base, calls: [checkout, checkout] }), "distinctCalls");
 });
 
