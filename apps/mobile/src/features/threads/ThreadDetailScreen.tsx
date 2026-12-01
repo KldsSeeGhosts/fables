@@ -233,7 +233,7 @@ import {
   ThreadComposer,
   type ThreadComposerProps,
 } from "./ThreadComposer";
-import { ComposerPopoverHost } from "./ComposerPopoverHost";
+import { COMPOSER_POPOVER_GAP, ComposerPopoverHost } from "./ComposerPopoverHost";
 import { ThreadFeed, type ThreadFeedHistoryControls } from "./ThreadFeed";
 import { WorkspaceMutationIdProvider } from "./WorkspaceMutationIdProvider";
 import { useThreadTurnSubagents } from "./ThreadAgentsSheet";
@@ -254,6 +254,7 @@ import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input"
 const EMPTY_USAGE_LIMIT_SOURCES: UsageLimitSourceSnapshots = [];
 
 export interface ThreadDetailScreenProps {
+  readonly Header?: React.ComponentType | undefined;
   readonly draftMode?: {
     /** viewportHeight excludes the composer so draft chrome can resize it without feedback. */
     readonly content: (
@@ -399,7 +400,6 @@ const USAGE_LIMITS_PANEL_MIN_HEIGHT = 44;
 
 function DuetScrollToEnd(props: {
   readonly isAtEnd: Atom.Atom<boolean>;
-  readonly aboveStatus: boolean;
   readonly onPress: () => void;
 }) {
   const gt = useGT();
@@ -412,10 +412,7 @@ function DuetScrollToEnd(props: {
       accessibilityLabel={gt("Scroll to end")}
       onPress={props.onPress}
       className="absolute z-10 size-[44px] items-center justify-center self-center"
-      style={{
-        bottom: "100%",
-        marginBottom: props.aboveStatus ? FLOATING_WORKING_CONTROL_COVERAGE : 0,
-      }}
+      style={{ bottom: "100%" }}
     >
       {({ pressed }) => (
         <View
@@ -1032,6 +1029,7 @@ function ThreadDetailBody(
     agentsSegment !== null ||
     devicePreviewCount > 0 ||
     browserTabCount > 0;
+  const canScrollToEnd = !props.draftMode && contentPresentationKind === "ready";
   const selectedThreadFeed = props.selectedThreadFeed;
   // A palette message result opens the thread at that message: earlier
   // history loads until the message is in the feed, which then scrolls to it.
@@ -1213,7 +1211,16 @@ function ThreadDetailBody(
   // The question card reads the keyboard frame on the UI thread, in the same frame the sticky
   // view translates, so it gets the full height while the keyboard is closed and never crosses
   // the header while the keyboard moves.
-  const { height: keyboardTranslation } = useReanimatedKeyboardAnimation();
+  const { height: keyboardTranslation, progress: keyboardProgress } =
+    useReanimatedKeyboardAnimation();
+  const composerPopoverTopInset = useDerivedValue(() => {
+    const floatingInset = showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : 0;
+    if (questionInFlow) return floatingInset;
+    const translation = keyboardStickyEnabled
+      ? keyboardTranslation.value + keyboardProgress.value * composerKeyboardOffset
+      : 0;
+    return navigationHeaderHeight + floatingInset - translation;
+  });
   const pendingUserInputMaxHeight = useDerivedValue(() =>
     derivePendingUserInputMaxHeight({
       windowHeight: screenAreaHeight,
@@ -1329,7 +1336,9 @@ function ThreadDetailBody(
   );
   const composerPopoverLift = useDerivedValue(() =>
     withTiming(
-      !composerSlotHidden && composerPopoverHeight.value > 0 ? composerPopoverHeight.value + 8 : 0,
+      !composerSlotHidden && composerPopoverHeight.value > 0
+        ? composerPopoverHeight.value + COMPOSER_POPOVER_GAP
+        : 0,
       { duration: 180, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.System },
     ),
   );
@@ -1645,6 +1654,7 @@ function ThreadDetailBody(
 
   return (
     <View className="flex-1" onLayout={handleScreenLayout}>
+      {props.Header ? <props.Header /> : null}
       <ThreadViewEffects threadRef={props.selectedThreadDetailRef} />
       {!usesNativeWorkspaceColumns ? <NativeLayoutObserver onChange={setScreenMetrics} /> : null}
       {props.draftMode ? (
@@ -1751,13 +1761,6 @@ function ThreadDetailBody(
         <View className="flex-1" />
       )}
 
-      {props.scrollUnderHeader && heroCaptain !== null ? (
-        <View
-          pointerEvents="none"
-          className="absolute inset-x-0 top-0 bg-screen"
-          style={{ height: navigationHeaderHeight }}
-        />
-      ) : null}
       {showContent ? (
         <ThreadBrowserFloat
           key={selectedThreadKey}
@@ -1773,20 +1776,22 @@ function ThreadDetailBody(
         <KeyboardStickyView
           enabled={keyboardStickyEnabled}
           pointerEvents="box-none"
-          style={
+          style={[
+            { zIndex: 20 },
             questionInFlow
               ? {
                   marginLeft: controlInsets.left,
                   marginRight: controlInsets.right,
                   marginBottom: controlInsets.bottom,
                 }
-              : { position: "absolute", bottom: 0, left: 0, right: 0, top: 0 }
-          }
+              : { position: "absolute", bottom: 0, left: 0, right: 0, top: 0 },
+          ]}
           offset={{ closed: 0, opened: composerKeyboardOffset }}
         >
           <ComposerPopoverHost
             hidden={composerSlotHidden}
             popoverHeight={composerPopoverHeight}
+            topInset={composerPopoverTopInset}
             inFlow={questionInFlow}
           >
             {/* The fixed sticky host gives this bottom-anchored child a stable
@@ -1840,17 +1845,13 @@ function ThreadDetailBody(
                       bottom: -controlInsets.bottom,
                     }}
                   >
-                    <ThreadCanvasFade height={8} opaqueEdge="bottom" />
+                    <ThreadCanvasFade height={8} />
                     <View className="flex-1 bg-screen" />
                   </View>
                 ) : null}
                 <View className="w-full self-center" style={{ maxWidth: contentMaxWidth }}>
-                  {duet && !props.draftMode && contentPresentationKind === "ready" ? (
-                    <DuetScrollToEnd
-                      isAtEnd={isAtEndAtom}
-                      aboveStatus={showFloatingStatus}
-                      onPress={handleScrollToEnd}
-                    />
+                  {duet !== null && !showFloatingStatus && canScrollToEnd ? (
+                    <DuetScrollToEnd isAtEnd={isAtEndAtom} onPress={handleScrollToEnd} />
                   ) : null}
                   <FloatingWorkingControl
                     colorScheme={isDarkMode ? "dark" : "light"}
@@ -1871,9 +1872,8 @@ function ThreadDetailBody(
                         ? { count: browserTabCount, onPress: () => openBrowserPreview() }
                         : null
                     }
-                    canScrollToEnd={
-                      duet === null && !props.draftMode && contentPresentationKind === "ready"
-                    }
+                    canScrollToEnd={canScrollToEnd && (duet === null || showFloatingStatus)}
+                    duetLayout={duet !== null}
                     isAtEndAtom={isAtEndAtom}
                     onScrollToEnd={handleScrollToEnd}
                     agents={agentsSegment}

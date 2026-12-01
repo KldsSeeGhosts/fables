@@ -6,7 +6,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { ThreadDetailScreen, type ThreadDetailScreenProps } from "./ThreadDetailScreen";
@@ -39,6 +39,7 @@ function createThreadScreenStore() {
   const listeners = new Set<() => void>();
   return {
     getSnapshot: () => current,
+    getHeader: () => current?.header ?? null,
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => {
@@ -111,17 +112,30 @@ function shallowEqual(previous: object, next: object): boolean {
 
 const ThreadScreenContext = createContext<ReturnType<typeof createThreadScreenStore> | null>(null);
 
+function ThreadScreenHeader() {
+  const store = useContext(ThreadScreenContext)!;
+  return useSyncExternalStore(store.subscribe, store.getHeader);
+}
+
 function ThreadScreenOutlet() {
   const store = useContext(ThreadScreenContext)!;
   const content = useSyncExternalStore(store.subscribe, store.getSnapshot);
   if (content === null) return null;
   const screenProps = "props" in content ? content.props : null;
   const fallback = "fallback" in content ? content.fallback : null;
+  const headerInBody = Platform.OS === "ios" && screenProps !== null;
   return (
     <>
-      {content.header}
+      {headerInBody ? null : content.header}
       <ScreenContent surface="canvas">
-        {screenProps === null ? fallback : <ThreadDetailScreen {...screenProps} />}
+        {screenProps === null ? (
+          fallback
+        ) : (
+          <ThreadDetailScreen
+            {...screenProps}
+            Header={headerInBody ? ThreadScreenHeader : undefined}
+          />
+        )}
       </ScreenContent>
     </>
   );

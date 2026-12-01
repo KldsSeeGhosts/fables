@@ -68,6 +68,7 @@ export function FloatingWorkingControl(props: {
   readonly devicePreview: { readonly count: number; readonly onPress: () => void } | null;
   readonly browserPreview: { readonly count: number; readonly onPress: () => void } | null;
   readonly canScrollToEnd: boolean;
+  readonly duetLayout: boolean;
   readonly isAtEndAtom: Atom.Atom<boolean>;
   readonly onScrollToEnd: () => void;
   readonly agents: ThreadAgentsPillSegment | null;
@@ -79,6 +80,8 @@ export function FloatingWorkingControl(props: {
   const gt = useGT();
   const isAtEnd = useAtomValue(props.isAtEndAtom);
   const showScrollToEnd = props.canScrollToEnd && !isAtEnd;
+  const largeScrollTarget = props.duetLayout && showScrollToEnd;
+  const scrollButtonSize = largeScrollTarget ? "size-[44px]" : "h-11 w-11";
   const { width: windowWidth } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
   const [overlayWidth, setOverlayWidth] = useState(windowWidth);
@@ -100,8 +103,9 @@ export function FloatingWorkingControl(props: {
   const [previewWidth, setPreviewWidth] = useState(0);
   const agents = props.agents;
   const hasAgents = agents !== null;
+  const capsuleHeight = props.duetLayout && hasAgents && useGlass ? "h-[44px]" : "h-11";
   // Only reserve the scroll button's slot while it is visible.
-  const reservedWidth = showScrollToEnd ? CONTROL_HEIGHT + 32 : 16;
+  const reservedWidth = showScrollToEnd ? (largeScrollTarget ? 44 : CONTROL_HEIGHT) + 32 : 16;
   const availableLabelWidth = Math.max(
     0,
     Math.min(overlayWidth, windowWidth) -
@@ -272,7 +276,7 @@ export function FloatingWorkingControl(props: {
           accessibilityHint={agents.accessibilityHint}
           onPress={props.onOpenAgents}
           onLayout={(event) => setAgentsWidth(settleWidth(event.nativeEvent.layout.width))}
-          className="h-11 flex-row items-center gap-1.5 px-3 active:opacity-70"
+          className={`${capsuleHeight} flex-row items-center gap-1.5 px-3 active:opacity-70`}
         >
           {hasStatus || hasPreview ? <View className="absolute left-0 h-4 w-px bg-border" /> : null}
           <SymbolView name="person.2" size={13} tintColorClassName="accent-foreground" />
@@ -328,7 +332,7 @@ export function FloatingWorkingControl(props: {
             glassEffectStyle="regular"
             isInteractive={capsuleInteractive}
             pointerEvents={capsuleInteractive ? "box-none" : "none"}
-            className="h-11 items-center justify-center overflow-hidden rounded-full"
+            className={`${capsuleHeight} items-center justify-center overflow-hidden rounded-full`}
             style={capsuleStyle}
           >
             {capsuleContent}
@@ -341,11 +345,15 @@ export function FloatingWorkingControl(props: {
             pointerEvents={showScrollToEnd ? "auto" : "none"}
             accessibilityElementsHidden={!showScrollToEnd}
             importantForAccessibility={showScrollToEnd ? "auto" : "no-hide-descendants"}
-            className="h-11 w-11 items-center justify-center overflow-hidden rounded-full"
+            className={`${scrollButtonSize} items-center justify-center overflow-hidden rounded-full`}
             style={arrowTransformStyle}
           >
             <Animated.View style={arrowContentStyle}>
-              <ScrollToEndButton disabled={!showScrollToEnd} onPress={props.onScrollToEnd} />
+              <ScrollToEndButton
+                sizeClassName={scrollButtonSize}
+                disabled={!showScrollToEnd}
+                onPress={props.onScrollToEnd}
+              />
             </Animated.View>
           </AnimatedGlassView>
         </UniwindGlassContainer>
@@ -367,7 +375,7 @@ export function FloatingWorkingControl(props: {
           >
             <ControlPill
               accessibilityLabel={gt("Scroll to end")}
-              className="h-11 w-11 border border-border bg-glass-fallback shadow-md shadow-black/10"
+              className={`${scrollButtonSize} border border-border bg-glass-fallback shadow-md shadow-black/10`}
               disabled={!showScrollToEnd}
               icon={{ ios: "chevron.down", android: "keyboard_arrow_down" }}
               onPress={props.onScrollToEnd}
@@ -559,12 +567,16 @@ function StatusLabelRow(props: {
   );
 }
 
-function ScrollToEndButton(props: { readonly disabled?: boolean; readonly onPress: () => void }) {
+function ScrollToEndButton(props: {
+  readonly disabled?: boolean;
+  readonly onPress: () => void;
+  readonly sizeClassName?: string;
+}) {
   const gt = useGT();
   return (
     <ControlPill
       accessibilityLabel={gt("Scroll to end")}
-      className="h-11 w-11 bg-transparent"
+      className={`${props.sizeClassName ?? "h-11 w-11"} bg-transparent`}
       disabled={props.disabled}
       icon={{ ios: "chevron.down", android: "keyboard_arrow_down" }}
       onPress={props.onPress}

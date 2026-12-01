@@ -4175,8 +4175,10 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   };
   const handleMetricsChange = () => reportMetrics(loadedListKey === feedThreadKey);
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    // The empty state rests below the top, but leaves nothing under the header.
     reportHeaderMaterialVisibility(
-      event.nativeEvent.contentOffset.y + (usesNativeAutomaticInsets ? barInset : 0) > 6,
+      props.feed.length > 0 &&
+        event.nativeEvent.contentOffset.y + (usesNativeAutomaticInsets ? anchorTopInset : 0) > 6,
     );
     handleMetricsChange();
   };
