@@ -7,12 +7,10 @@ import {
 } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
+import { captainConversationKeys } from "@t3tools/client-runtime/state/captains";
+import { threadKey } from "@t3tools/client-runtime/state/entities";
 
-import {
-  liveCaptainEnvironments,
-  resolveCaptainEnvironments,
-  type CaptainEnvironmentCandidate,
-} from "./captainEnvironments";
+import { liveCaptainEnvironments, resolveCaptainEnvironments } from "./captainEnvironments";
 
 const home = EnvironmentId.make("home");
 
@@ -39,26 +37,29 @@ const snapshot = (captains: ReadonlyArray<Captain>): CaptainSnapshot => ({
   memories: [],
 });
 
-const candidate = (
-  captainsCapability: boolean | undefined,
-): ReadonlyArray<CaptainEnvironmentCandidate> => [
-  { environmentId: home, label: "Home", captainsCapability },
+const candidate = (captainsCapability: boolean | undefined, enabled = true) => [
+  { environmentId: home, label: "Home", captainsCapability, enabled },
 ];
 
 const resolve = (input: {
   readonly capability?: boolean | undefined;
   readonly readable?: boolean;
   readonly denied?: boolean;
+  readonly enabled?: boolean;
+  readonly includeArchived?: boolean;
   readonly live?: AsyncResult.AsyncResult<CaptainSnapshot, unknown>;
   readonly cached?: ReadonlyArray<Captain>;
-}) =>
-  resolveCaptainEnvironments({
-    candidates: candidate("capability" in input ? input.capability : true),
+}) => {
+  const state = {
+    candidates: candidate("capability" in input ? input.capability : true, input.enabled),
     readable: new Set(input.readable ? [home] : []),
     denied: new Set(input.denied ? [home] : []),
     live: input.live ? [{ environmentId: home, result: input.live }] : [],
     cached: new Map(input.cached ? [[home, input.cached]] : []),
-  });
+    includeArchived: input.includeArchived ?? false,
+  };
+  return resolveCaptainEnvironments(state);
+};
 
 describe("resolveCaptainEnvironments", () => {
   it("draws cached Captains before the host has answered, so launch starts in the Duet shell", () => {
@@ -75,6 +76,21 @@ describe("resolveCaptainEnvironments", () => {
       cached: [captain("ye"), captain("old", "2026-11-02T00:00:00.000Z")],
     });
     expect(environment?.captains.map(({ id }) => id)).toEqual(["ye"]);
+  });
+
+  it("hides cached Home rows until their connection is re-enabled", () => {
+    const cached = [captain("ye")];
+    expect(
+      resolve({ enabled: false, readable: true, cached }).flatMap(({ captains }) => captains),
+    ).toEqual([]);
+    expect(resolve({ enabled: true, readable: true, cached })[0]?.captains).toEqual(cached);
+  });
+
+  it("omits a disabled connection from Inbox and Tasks instead of reporting it as loading", () => {
+    const cached = [captain("ye")];
+    expect(resolve({ enabled: false, cached }).map(({ status }) => status)).toEqual([]);
+    expect(resolve({ enabled: true, cached }).map(({ status }) => status)).toEqual(["loading"]);
+    expect(liveCaptainEnvironments(candidate(true, false), new Set([home]))).toEqual([]);
   });
 
   it("replaces the cached list once the live one arrives", () => {
@@ -96,6 +112,28 @@ describe("resolveCaptainEnvironments", () => {
     });
     expect(environment?.captains).toEqual([]);
     expect(environment?.snapshot?.captains).toContain(chorus);
+  });
+
+  it("excludes archived Duet and Chorus conversations from Threads using live and cached lists", () => {
+    const archivedAt = "2026-11-02T00:00:00.000Z";
+    const duet = {
+      ...captain("duet", archivedAt),
+      earlierThreadIds: [ThreadId.make("captain:duet:0")],
+    };
+    const chorus = { ...captain("chorus", archivedAt), kind: "chorus" as const };
+    const captains = [duet, chorus];
+    const expected = [chorus.primaryThreadId, ...duet.earlierThreadIds, duet.primaryThreadId].map(
+      (threadId) => threadKey({ environmentId: home, threadId }),
+    );
+    for (const source of [
+      { readable: true, live: AsyncResult.success(snapshot(captains)) },
+      { cached: captains },
+      { cached: [{ ...duet, archivedAt: null }, chorus] },
+    ]) {
+      expect(
+        captainConversationKeys(resolve({ ...source, includeArchived: true })).split("\n"),
+      ).toEqual(expected);
+    }
   });
 
   it("drops cached Captains when the host denies reading them or does not run Captains", () => {
