@@ -15,7 +15,6 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import { AsyncResult } from "effect/reactivity";
 import { useContext, useEffect } from "react";
 
 import { useEnvironmentServerConfig } from "../../state/entities";
@@ -36,7 +35,13 @@ import {
   type CaptainEnvironment,
 } from "./captainEnvironments";
 import { createCaptainDirectoryShellsAtom } from "./captainShellIndex";
-import { cachedCaptainsAtom, cachedCaptainsOf, persistCaptains } from "./captainsCache";
+import {
+  cachedCaptainsAtom,
+  cachedChorusHomesAtom,
+  persistCaptains,
+  persistChorusHomes,
+} from "./captainsCache";
+import { resolveHomeFleetChorus } from "./fleetChorusHome";
 
 export type { CaptainEnvironment } from "./captainEnvironments";
 
@@ -69,7 +74,7 @@ export function useCaptainEnvironments(
       ),
     ),
   );
-  const cached = useAtomValue(cachedCaptainsAtom, cachedCaptainsOf);
+  const cached = useAtomValue(cachedCaptainsAtom);
   return resolveCaptainEnvironments({
     candidates,
     readable,
@@ -101,32 +106,29 @@ export function useCaptainAssignments(): CaptainAssignmentIndex | null {
   return selectCaptainAssignments(live);
 }
 
-/** The one fleet Chorus projection, chosen from connected servers that understand it. */
-export function useFleetChorusStatus() {
-  const registry = useContext(RegistryContext);
+function useLiveFleetChorus() {
   const { environments } = useEnvironments();
   const readable = useEnvironmentsWithScope(environments, AuthOrchestrationReadScope);
-  const supporting = environments.filter(
-    (environment) =>
-      environment.entry.enabled &&
-      readable.has(environment.environmentId) &&
-      environment.serverConfig?.environment.capabilities.fleetChorus === true,
-  );
-  const environmentIds = supporting.map(({ environmentId }) => environmentId);
+  const environmentIds = environments
+    .filter(
+      ({ entry, environmentId, serverConfig }) =>
+        entry.enabled &&
+        readable.has(environmentId) &&
+        serverConfig?.environment.capabilities.fleetChorus === true,
+    )
+    .map(({ environmentId }) => environmentId);
   const live = useAtomValue(
     serverEnvironment.fleetChorusLiveAcross(JSON.stringify(environmentIds)),
   );
-  const fleet = selectFleetChorus(
-    live.map(({ environmentId, result }) => ({
-      environmentId,
-      connected:
-        supporting.find((environment) => environment.environmentId === environmentId)?.connection
-          .phase === "connected",
-      status: AsyncResult.getOrElse(result, () => null),
-    })),
-  );
+  return { environments, environmentIds, live };
+}
+
+/** The one fleet Chorus projection, chosen from connected servers that understand it. */
+export function useFleetChorusStatus() {
+  const registry = useContext(RegistryContext);
+  const { environmentIds, live } = useLiveFleetChorus();
   return {
-    fleet,
+    fleet: selectFleetChorus(live),
     refresh: () => {
       for (const environmentId of environmentIds) {
         registry.refresh(serverEnvironment.fleetChorusLive({ environmentId, input: {} }));
@@ -137,6 +139,25 @@ export function useFleetChorusStatus() {
 
 export function useFleetChorus(): FleetChorusView | null {
   return useFleetChorusStatus().fleet;
+}
+
+export function useHomeFleetChorus() {
+  const { environments, live } = useLiveFleetChorus();
+  const denied = useEnvironmentsDenyingScope(environments, AuthOrchestrationReadScope);
+  const cached = useAtomValue(cachedChorusHomesAtom);
+  const { fleet, changes } = resolveHomeFleetChorus({
+    candidates: environments.map(({ entry, environmentId, serverConfig }) => ({
+      environmentId,
+      enabled: entry.enabled,
+      fleetChorusCapability: serverConfig?.environment.capabilities.fleetChorus,
+    })),
+    denied,
+    live,
+    cached,
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- persists verified homes and removes invalid homes from the on-device cache
+  useEffect(() => persistChorusHomes(changes), [changes]);
+  return fleet;
 }
 
 // Snapshots already handed to the cache; an unchanged live list keeps its snapshot object.

@@ -1633,17 +1633,39 @@ export function createServerEnvironmentAtoms<R, E>(
       sources.map(({ environmentId, atom }) => ({ environmentId, result: get(atom) })),
     ).pipe(Atom.withLabel(`environment-data:server:captains:live-across:${environmentIdsKey}`));
   });
-  const fleetChorusLive = createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+  const fleetChorusLiveWithSession = createEnvironmentSubscriptionAtomFamily(runtime, {
     label: "environment-data:server:captains:fleet-chorus",
-    tag: WS_METHODS.captainsFleetChorus,
+    subscribe: (input: EnvironmentRpcInput<typeof WS_METHODS.captainsFleetChorus>) =>
+      subscribeDynamicWithSession(WS_METHODS.captainsFleetChorus, () => Effect.succeed(input)),
   });
+  const fleetChorusLiveByEnvironment = Atom.family((environmentId: EnvironmentId) =>
+    fleetChorusLiveWithSession({ environmentId, input: {} }).pipe(
+      Atom.mapResult(([, status]) => status),
+    ),
+  );
+  const fleetChorusLive = ({ environmentId }: Parameters<typeof fleetChorusLiveWithSession>[0]) =>
+    fleetChorusLiveByEnvironment(environmentId);
   const fleetChorusLiveAcross = Atom.family((environmentIdsKey: string) => {
     const sources = (JSON.parse(environmentIdsKey) as EnvironmentId[]).map((environmentId) => ({
       environmentId,
-      atom: fleetChorusLive({ environmentId, input: {} }),
+      atom: fleetChorusLiveWithSession({ environmentId, input: {} }),
+      connection: environmentConnectionAtom(runtime, environmentId),
     }));
     return Atom.make((get) =>
-      sources.map(({ environmentId, atom }) => ({ environmentId, result: get(atom) })),
+      sources.map(({ environmentId, atom, connection }) => {
+        const result = get(atom);
+        const value = AsyncResult.getOrElse(result, () => null);
+        const current = AsyncResult.getOrElse(get(connection), () => null);
+        return {
+          environmentId,
+          status: value?.[1] ?? null,
+          connected:
+            value !== null &&
+            AsyncResult.isSuccess(result) &&
+            current?.[0].phase === "connected" &&
+            Option.getOrNull(current[1]) === value[0],
+        };
+      }),
     ).pipe(
       Atom.withLabel(`environment-data:server:captains:fleet-chorus-across:${environmentIdsKey}`),
     );

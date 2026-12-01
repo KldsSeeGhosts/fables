@@ -112,6 +112,7 @@ import { ThreadListFilters } from "./ThreadListFilters";
 import { createScrollVisibility } from "../../lib/scroll-visibility";
 import { STATUS_ROW_VIEWABILITY } from "../threads/thread-list-v2-items";
 import { CaptainsHomeSection } from "../captains/CaptainsHomeSection";
+import { useHomeFleetChorus } from "../captains/useCaptainsDirectory";
 import { useDuetShell } from "../captains/useDuetShell";
 import { DuetThreadsHeader } from "./DuetThreadsHeader";
 import { deriveHomeEmptyState } from "./home-empty-state";
@@ -208,6 +209,7 @@ function renderHomeScrollView(props: ScrollViewProps) {
 export function HomeScreen(props: HomeScreenProps) {
   const gt = useGT();
   const isDuet = useDuetShell();
+  const fleetChorus = useHomeFleetChorus();
   const rowLayout = useThreadRowLayout();
   const m = useMessages();
   const usesNativeWorkspaceColumns = useNativeWorkspaceColumnsSupported();
@@ -674,7 +676,7 @@ export function HomeScreen(props: HomeScreenProps) {
         "this environment");
   const emptyState = deriveHomeEmptyState(props.catalogState, props.projects.length, m);
 
-  if (!hasAnyThreads && (!isDuet || !props.catalogState.hasConnections)) {
+  if (!hasAnyThreads && fleetChorus === null && (!isDuet || !props.catalogState.hasConnections)) {
     return (
       <View className={containerClassName}>
         <ScreenContent surface={sidebarSurface ? "drawer" : "screen"}>
@@ -747,6 +749,7 @@ export function HomeScreen(props: HomeScreenProps) {
         />
       ) : null}
       <CaptainsHomeSection
+        fleet={fleetChorus}
         viewport={captainViewport}
         hidden={hasSearchQuery || (!isDuet && v2ScopedProjectGroup !== null)}
         environmentId={isDuet ? null : props.selectedEnvironmentId}

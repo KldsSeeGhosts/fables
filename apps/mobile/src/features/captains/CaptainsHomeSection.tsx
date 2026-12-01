@@ -9,6 +9,7 @@ import {
   fleetChorusStateLabel,
   selectOlderCaptainRequest,
   withoutStoredChoruses,
+  type FleetChorusView,
 } from "@t3tools/client-runtime/state/captains";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import type { Captain, EnvironmentId, FleetChorusState } from "@t3tools/contracts";
@@ -29,11 +30,7 @@ import { CaptainOrb } from "./CaptainOrb";
 import { orderCaptainHomeRows } from "./captainHomeOrder";
 import { captainShells, captainShellsByConversation } from "./captainShellIndex";
 import { DuetHomeSection, duetWaitingKey, type DuetRowWaiting } from "./DuetHomeSection";
-import {
-  useCaptainAssignments,
-  useCaptainsDirectory,
-  useFleetChorus,
-} from "./useCaptainsDirectory";
+import { useCaptainAssignments, useCaptainsDirectory } from "./useCaptainsDirectory";
 import { threadStatusPillLabel } from "../threads/thread-list-v2-items";
 import { useOpenLinkedThreadRead } from "../threads/useOpenLinkedThread";
 import { duetRowTrail } from "./duetHomeRow";
@@ -54,6 +51,7 @@ type CaptainHomeRow = {
 /** Captains above the thread list: who is working, who waits on you, and the way to each. */
 export function CaptainsHomeSection(props: {
   readonly hidden: boolean;
+  readonly fleet: FleetChorusView | null;
   readonly viewport: ScrollVisibility;
   readonly environmentId: EnvironmentId | null;
   readonly projects: ReadonlyArray<EnvironmentProject>;
@@ -71,7 +69,7 @@ export function CaptainsHomeSection(props: {
   const { environments, shells, showsEnvironment } = useCaptainsDirectory({
     visible: visible && !props.hidden,
   });
-  const fleet = useFleetChorus();
+  const { fleet } = props;
   const openLinkedThreadRead = useOpenLinkedThreadRead();
   const assignments = useCaptainAssignments();
   if (props.hidden) return null;
