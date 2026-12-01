@@ -4366,12 +4366,6 @@ export default function ChatView(props: ChatViewProps) {
                                 freshSessionCommandAvailable ? armFreshSessionStable : undefined
                               }
                               duetName={duetComposer ? captain.name : undefined}
-                              primaryCaptainId={
-                                captain?.archivedAt === null &&
-                                captain.primaryThreadId === activeThreadId
-                                  ? captain.id
-                                  : undefined
-                              }
                               duetQuestionCaptain={duetComposerDesktop ? captain : undefined}
                               onUsageLimitsCommand={
                                 usageLimitsOffered &&

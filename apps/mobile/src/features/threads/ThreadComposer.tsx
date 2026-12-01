@@ -17,7 +17,6 @@ import {
   AuthOrchestrationOperateScope,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
-  type CaptainId,
   type EnvironmentId,
   type MessageId,
   type ModelSelection,
@@ -133,7 +132,6 @@ import { useVoiceInputController } from "../voice-input/useVoiceInputController"
 import { resolveVoiceComposerPresentation } from "../voice-input/voiceInputPresentation";
 import type { ExistingThreadSettingsRouteParams } from "./ThreadSettingsSheet";
 import { perfProbe } from "../development/perf-probe-hooks";
-import { CaptainPeerControls } from "./CaptainPeerControls";
 import {
   useThreadSettingsSheetPresentation,
   type NavigationWithFinishTransitioning,
@@ -168,7 +166,6 @@ export interface ThreadComposerProps {
   readonly showDuetConversationActions?: boolean;
   /** A Duet or Chorus conversation: `+`, prompt, voice and send only; model and access move into `+`. */
   readonly duetLayout?: boolean;
-  readonly primaryCaptainId?: CaptainId | undefined;
   readonly serverConfig: T3ServerConfig | null;
   readonly usageLimitSources: UsageLimitSourceSnapshots;
   readonly queueCount: number;
@@ -809,19 +806,6 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         style={{ maxWidth: props.contentMaxWidth }}
       >
         {props.draftControls}
-        {!props.isDraft &&
-        props.environmentId !== null &&
-        props.primaryCaptainId !== undefined &&
-        props.serverConfig?.environment.capabilities.captainPeerMessaging === true ? (
-          <CaptainPeerControls
-            key={`${props.environmentId}:${props.selectedThread.id}`}
-            environmentId={props.environmentId}
-            threadId={props.selectedThread.id}
-            captainId={props.primaryCaptainId}
-            prompt={draftMessage}
-            records={draftContext?.records ?? []}
-          />
-        ) : null}
         {!isSubmissionLocked &&
         composerMenu.trigger &&
         (composerMenu.items.length > 0 || composerMenu.trigger.kind === "pull-request") ? (

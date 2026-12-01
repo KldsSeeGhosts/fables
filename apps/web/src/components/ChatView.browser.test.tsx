@@ -10,6 +10,7 @@ import {
   AgentSessionImportProjectChangedError,
   CaptainId,
   type Captain,
+  type CaptainPeerMessage,
   EnvironmentId,
   IssueTrackerKind,
   ORCHESTRATION_V2_WS_METHODS,
@@ -2282,6 +2283,24 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
       Stream.concat(Stream.never),
     ),
   );
+  const note = {
+    id: "5bc35318-8211-41b3-8501-a07be85297f7",
+    origin: "peer-mail",
+    status: "delivered",
+    sourceEnvironmentId: EnvironmentId.make("other-environment"),
+    sourceEnvironmentLabel: "Build Mac",
+    sourceThreadId: ThreadId.make("captain:build:0"),
+    sourceTitle: "Build",
+    recipientEnvironmentId: ENVIRONMENT_ID,
+    recipientThreadId: primary.id,
+    recipientCaptainId: captain.id,
+    recipientName: captain.name,
+    intent: "note",
+    text: "The build is ready for review.",
+    createdAt: "2026-01-01T00:00:00.000Z",
+  } satisfies CaptainPeerMessage;
+  const mailbox = vi.fn(() => Effect.succeed({ messages: [note] }));
+  using _mailbox = answerRpc(WS_METHODS.captainPeerMailbox, mailbox);
   using _schedules = answerRpc(WS_METHODS.scheduledTasksSubscribe, () =>
     Stream.concat(Stream.succeed({ tasks: [] }), Stream.never),
   );
@@ -2385,7 +2404,15 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
 
   const body = () => document.querySelector<HTMLElement>("[data-chat-composer-body]");
   await vi.waitFor(() => expect(body()).toHaveAttribute("data-composer-duet", "desktop"));
-  await expect.element(screen.getByRole("button", { name: "Captain messages" })).toBeVisible();
+  await expect.element(screen.getByText(note.text, { exact: true })).not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("button", { name: "Captain messages" }))
+    .not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "Duet menu for Maria", exact: true }).click();
+  await expect.element(page.getByRole("menuitem", { name: "Memory" })).toBeVisible();
+  await expect.element(page.getByRole("menuitem", { name: "Duet notes" })).not.toBeInTheDocument();
+  await userEvent.keyboard("{Escape}");
+  expect(mailbox).not.toHaveBeenCalled();
   expect(document.querySelector("[data-composer-placeholder]")?.textContent).toContain("Ask Maria");
   // The attachment and send controls flank the editor inside the shell.
   expect(
@@ -2719,10 +2746,6 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
     }),
   );
   await vi.waitFor(() => expect(body()?.hasAttribute("data-composer-duet")).toBe(false));
-  const regularComposer = page.elementLocator(body()!.closest("form")!);
-  await expect
-    .element(regularComposer.getByRole("button", { name: "Captain messages" }))
-    .not.toBeInTheDocument();
   await vi.waitFor(() => {
     const controls = document.querySelector("[data-chat-composer-resting-controls]");
     expect(controls).not.toBeNull();

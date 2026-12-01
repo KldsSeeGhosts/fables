@@ -1,4 +1,4 @@
-import type { Captain, CaptainId } from "@t3tools/contracts";
+import type { Captain } from "@t3tools/contracts";
 import { copySnapshot } from "./copySnapshot";
 import { VoiceInputSetup } from "./VoiceInputSetup";
 import { useComposerTypingGuard } from "./useComposerTypingGuard";
@@ -143,7 +143,6 @@ import {
 } from "./composerContextUndo";
 import { ComposerBanner } from "./ComposerBanner";
 import { captainMentionRecord } from "@t3tools/client-runtime/composerThreadItems";
-import { CaptainPeerPanel } from "./CaptainPeerPanel";
 import { ComposerSurface } from "./ComposerSurface";
 import { CollapsedComposerPromptPreview } from "./CollapsedComposerPromptPreview";
 import { ComposerBannerStack, type ComposerBannerStackItem } from "./ComposerBannerStack";
@@ -503,7 +502,6 @@ export interface ChatComposerProps {
   onFreshSession?: (() => void) | undefined;
   /** A Duet or Chorus conversation's name, displayed in its addressed prompt. */
   duetName?: string | undefined;
-  primaryCaptainId?: CaptainId | undefined;
   duetQuestionCaptain?: Pick<Captain, "name" | "avatar" | "kind"> | undefined;
   environmentUnavailable: {
     readonly label: string;
@@ -4173,19 +4171,6 @@ export function ChatComposer(props: ChatComposerProps) {
       <ComposerBanner.Dock>
         <ComposerBannerStack items={shelfItems} />
       </ComposerBanner.Dock>
-      {routeKind === "server" &&
-      activeThread !== undefined &&
-      activeThreadId !== null &&
-      props.primaryCaptainId !== undefined ? (
-        <CaptainPeerPanel
-          key={`${environmentId}:${activeThreadId}`}
-          environmentId={environmentId}
-          threadId={activeThreadId}
-          captainId={props.primaryCaptainId}
-          prompt={prompt}
-          threadContexts={composerThreadContexts}
-        />
-      ) : null}
       {showComposerAttachAction ? (
         <ComposerAttachInput
           ref={composerAttachInputRef}

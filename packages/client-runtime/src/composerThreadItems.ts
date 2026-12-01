@@ -1,8 +1,6 @@
 import {
   isListedThreadLineage,
-  isCaptainThreadId,
   type CaptainPeerContact,
-  type CaptainPeerMessage,
   type CaptainId,
   type EnvironmentId,
   type EnvironmentMachineKind,
@@ -11,7 +9,6 @@ import {
   type ThreadContextRecord,
 } from "@t3tools/contracts";
 import {
-  collectComposerContextReferences,
   threadContextRecord,
   toKindScopedComposerContextId,
 } from "@t3tools/shared/composerContextReferences";
@@ -77,29 +74,6 @@ export function findCaptainMentionContact(
   );
 }
 
-export type CaptainPeerDraft = Pick<CaptainPeerMessage, "id" | "intent" | "text"> & {
-  readonly environmentId: EnvironmentId;
-  readonly captainId: CaptainId;
-  readonly label: string;
-  readonly resend: boolean;
-  readonly attempted: boolean;
-};
-
-export function editCaptainPeerDraft(
-  draft: CaptainPeerDraft,
-  text: string,
-  newId: () => string,
-): CaptainPeerDraft {
-  if (draft.text === text) return draft;
-  return {
-    ...draft,
-    text,
-    ...(draft.attempted && draft.text.trim() !== text.trim()
-      ? { id: newId(), attempted: false }
-      : {}),
-  };
-}
-
 export function captainMentionRecord(contact: CaptainPeerContact): ThreadContextRecord {
   const ref = { environmentId: contact.environmentId, threadId: contact.threadId };
   return {
@@ -107,24 +81,6 @@ export function captainMentionRecord(contact: CaptainPeerContact): ThreadContext
     contextId: toKindScopedComposerContextId("thread", `${ref.environmentId}:${ref.threadId}`),
     captain: { id: contact.id, avatar: contact.avatar, kind: contact.kind },
   };
-}
-
-export function composerCaptainMentions(
-  text: string,
-  records: ReadonlyArray<ThreadContextRecord>,
-): Array<ThreadContextRecord & { readonly captain: NonNullable<ThreadContextRecord["captain"]> }> {
-  const references = new Set(
-    collectComposerContextReferences(text)
-      .filter(({ kind }) => kind === "thread")
-      .map(({ contextId }) => contextId),
-  );
-  return records.flatMap((record) =>
-    record.captain !== undefined &&
-    isCaptainThreadId(record.threadId) &&
-    references.has(record.contextId)
-      ? [{ ...record, captain: record.captain }]
-      : [],
-  );
 }
 
 /**

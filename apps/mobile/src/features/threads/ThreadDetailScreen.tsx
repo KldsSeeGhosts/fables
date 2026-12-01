@@ -2182,7 +2182,6 @@ function ThreadDetailBody(
                           duet !== null && props.connectionStateLabel === "connected"
                         }
                         duetLayout={duet !== null}
-                        primaryCaptainId={duet?.id}
                         offersSideChat={
                           props.offersSideChat &&
                           !props.draftMode &&
