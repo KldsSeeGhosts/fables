@@ -409,9 +409,6 @@ export function parseAssignmentLanding(branch: string, base: string, landed: str
     : null;
 }
 
-export const captainHandoffRecovery = (snapshot: CaptainSnapshot | null, captainId: CaptainId) =>
-  snapshot?.handoffRecoveries?.find((recovery) => recovery.captainId === captainId);
-
 /**
  * The reset handoff that still needs the user for a Captain's current conversation. Recovered
  * and abandoned handoffs, older conversations' records, and older servers all return undefined.
@@ -679,14 +676,6 @@ export function captainThreadActivity(
 
 export type CaptainActivity = ReturnType<typeof captainThreadActivity>;
 
-/** Activity that renders the same, so a selector can keep its previous value. */
-export const sameCaptainActivity = (a: CaptainActivity, b: CaptainActivity) =>
-  a.primary === b.primary &&
-  a.attention === b.attention &&
-  a.working === b.working &&
-  a.children.length === b.children.length &&
-  a.children.every((thread, index) => thread === b.children[index]);
-
 type DuetStatusThread = Pick<
   EnvironmentThreadShell,
   "hasPendingApprovals" | "hasPendingUserInput" | "pendingSubagentRequest"
@@ -888,17 +877,16 @@ function* captainAttentionThreads(
 ) {
   const primaryThreads = new Map<string, CaptainId>();
   // Every conversation's crew reports to the Captain's current primary, so a reset never hides a waiting task.
-  const crewParents = new Map<string, { captainId: CaptainId; captainKey: string }>();
+  const crewParents = new Map<string, CaptainId>();
   for (const { environmentId, captains } of environments) {
     for (const captain of captains) {
       if (captain.archivedAt !== null) continue;
-      const captainKey = threadKey({ environmentId, threadId: captain.primaryThreadId });
-      primaryThreads.set(captainKey, captain.id);
+      primaryThreads.set(
+        threadKey({ environmentId, threadId: captain.primaryThreadId }),
+        captain.id,
+      );
       for (const threadId of [captain.primaryThreadId, ...(captain.earlierThreadIds ?? [])]) {
-        crewParents.set(threadKey({ environmentId, threadId }), {
-          captainId: captain.id,
-          captainKey,
-        });
+        crewParents.set(threadKey({ environmentId, threadId }), captain.id);
       }
     }
   }
@@ -912,12 +900,10 @@ function* captainAttentionThreads(
 
     const { environmentId, id, lineage } = thread;
     const threadRef = scopeThreadRef(environmentId, id);
-    const primaryKey = threadKey(threadRef);
-    const primaryCaptain = primaryThreads.get(primaryKey);
+    const primaryCaptain = primaryThreads.get(threadKey(threadRef));
     if (primaryCaptain !== undefined) {
       yield {
         captainId: primaryCaptain,
-        captainKey: primaryKey,
         thread,
         threadRef,
         isChild: false,
@@ -927,11 +913,11 @@ function* captainAttentionThreads(
       lineage.relationshipToParent === "subagent" &&
       lineage.parentThreadId !== null
     ) {
-      const parent = crewParents.get(
+      const captainId = crewParents.get(
         threadKey({ environmentId, threadId: lineage.parentThreadId }),
       );
-      if (parent !== undefined) {
-        yield { ...parent, thread, threadRef, isChild: true };
+      if (captainId !== undefined) {
+        yield { captainId, thread, threadRef, isChild: true };
       }
     }
   }
@@ -965,18 +951,6 @@ export function captainInboxItems(
   return items.sort(
     (a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.title.localeCompare(b.title),
   );
-}
-
-/** Count each Captain with pending attention once, even across several conversations. */
-export function captainAttentionTotal(
-  environments: ReadonlyArray<CaptainEnvironment>,
-  shells: ReadonlyArray<EnvironmentThreadShell>,
-): number {
-  const captains = new Set<string>();
-  for (const { captainKey } of captainAttentionThreads(environments, shells)) {
-    captains.add(captainKey);
-  }
-  return captains.size;
 }
 
 export interface CaptainDelegatedLocalTask {
