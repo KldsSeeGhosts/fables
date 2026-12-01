@@ -76,7 +76,7 @@ compiles every file and fails on any skip. Async handlers rarely need `try`: an
 atom command settles into a result, so cleanup can follow the `await`. `useStableCallback` still
 marks handlers that leave a large component, as described above.
 
-## Duet theme values
+## Duet token contract
 
 Fables uses the Duet shell with every palette. Keep the layout and component
 rules in app code. Built-in web and desktop themes can override these values in
@@ -94,11 +94,13 @@ a theme stylesheet. Published and local themes can use their Custom CSS.
 | `--duet-panel-fill`, `--duet-panel-shadow`, `--duet-composer-fill`, `--duet-overview-fill`                                                       | Card colors and light or dark elevation         |
 | `--duet-details-tray-fill`, `--duet-details-tray-stroke`, `--duet-details-tray-shadow`, `--duet-details-card-fill`, `--duet-details-card-shadow` | Muted and card surfaces, borders, and elevation |
 
-Set the palette's `messageAction` role to change the user bubble color. The app
-calculates readable text and chip contrast from that color. Creature identity
+The user bubble defaults to the palette's `messageAction` role. When overriding
+`--duet-user-bubble`, pair it with `--duet-user-bubble-foreground` and
+`--duet-user-bubble-chip-tint` so text stays readable on the bubble and its chips. Creature identity
 colors come from each Duet's saved color.
 
 Mobile uses the theme variables from the active appearance, including Android
 Material You. [Duet tokens](../../apps/mobile/src/features/captains/duetTokens.ts)
 map those variables to the components that need native color values. KSG Salon
-keeps its explicit Duet color overrides on web and mobile.
+defines its mobile overrides in the shared palette. The active palette's
+overrides layer over the defaults.

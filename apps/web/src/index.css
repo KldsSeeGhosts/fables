@@ -118,10 +118,11 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --duet-card: color-mix(in srgb, var(--foreground) 4%, var(--background));
   --duet-card-hover: color-mix(in srgb, var(--foreground) 7%, var(--background));
   --duet-user-bubble: var(--primary);
-  --on-accent: light-dark(#ffffff, #141413);
-  --on-accent-muted: color-mix(in srgb, var(--on-accent) 80%, var(--duet-user-bubble));
+  --duet-user-bubble-foreground: var(--primary-foreground);
+  --duet-user-bubble-chip-tint: light-dark(#000000, #ffffff);
+  --on-accent: var(--duet-user-bubble-foreground);
   --on-accent-link: var(--on-accent);
-  --on-accent-chip-tint: light-dark(#000000, #ffffff);
+  --on-accent-chip-tint: var(--duet-user-bubble-chip-tint);
   --on-accent-chip: color-mix(in srgb, var(--duet-user-bubble), var(--on-accent-chip-tint) 16%);
   --chat-link-foreground: var(--info-foreground);
   --chat-muted-foreground: var(--contrast-muted-foreground);
@@ -6947,8 +6948,8 @@ body {
 
   & :is([data-user-message-fold], [data-user-message-attachments], [data-user-message-footer]) {
     --contrast-foreground: var(--on-accent);
-    --contrast-muted-foreground: var(--on-accent-muted);
-    --contrast-dim-foreground: var(--on-accent-muted);
+    --contrast-muted-foreground: var(--on-accent);
+    --contrast-dim-foreground: var(--on-accent);
     --ghost-hover-fill: color-mix(in srgb, var(--on-accent-chip-tint) 8%, transparent);
     --ring: var(--on-accent);
   }

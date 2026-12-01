@@ -4,7 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { MOBILE_THEME_IDS } from "../../lib/mobileTheme";
 import { getMobileThemeRuntimeVariables } from "../../lib/mobileThemeVariables";
-import { resolveDuetTokens, SALON_DUET_TOKENS } from "./duetTokens";
+import { resolveDuetTokens } from "./duetTokens";
 
 describe("duetTokens", () => {
   it("mirrors the ksg-salon light and dark design values", () => {
@@ -15,10 +15,11 @@ describe("duetTokens", () => {
         getMobileThemeRuntimeVariables("ksg-salon", "light", "ios"),
       ),
     ).toMatchObject({
-      background: "#ffffff",
-      card: "#f6f6f6",
-      cardHover: "#efefef",
-      cardActive: "#ededed",
+      background: "#f8f8f6",
+      card: "#efeee9",
+      cardHover: "#e9e8e3",
+      cardActive: "#e5e4df",
+      userBubble: "#ba5936",
       needsInputText: "#86621f",
       ready: "#1e7d2c",
       working: "#d97757",
@@ -31,17 +32,15 @@ describe("duetTokens", () => {
         getMobileThemeRuntimeVariables("ksg-salon", "dark", "ios"),
       ),
     ).toMatchObject({
-      background: "#191919",
-      card: "#222222",
-      cardHover: "#282828",
-      cardActive: "#2b2b2b",
+      background: "#0b0b0b",
+      card: "#262626",
+      cardHover: "#2e2e2e",
+      cardActive: "#333333",
+      userBubble: "#562412",
       ready: "#57b565",
       working: "#d97757",
       workingText: "#e8957a",
     });
-    expect(Object.keys(SALON_DUET_TOKENS.light).sort()).toEqual(
-      Object.keys(SALON_DUET_TOKENS.dark).sort(),
-    );
   });
 
   it.each(MOBILE_THEME_IDS.filter((id) => id !== "ksg-salon"))(
@@ -55,6 +54,7 @@ describe("duetTokens", () => {
           foreground: theme["--color-foreground"],
           card: theme["--color-grouped-card"],
           bubble: theme["--color-user-bubble"],
+          userBubble: theme["--color-primary"],
           link: theme["--color-md-link"],
           working: theme["--color-primary"],
         });
@@ -62,6 +62,19 @@ describe("duetTokens", () => {
       }
     },
   );
+
+  it("shares its surfaces with the ksg-salon palette", () => {
+    const theme = BUILT_IN_THEMES.find((candidate) => candidate.id === "ksg-salon")!;
+    for (const appearance of ["light", "dark"] as const) {
+      const colors = getThemeColorsForAppearance(theme, appearance)!;
+      const variables = getMobileThemeRuntimeVariables("ksg-salon", appearance, "ios");
+      const tokens = resolveDuetTokens("ksg-salon", appearance, variables);
+      expect(tokens.background).toBe(colors.canvas);
+      expect(tokens.foreground).toBe(colors.text);
+      expect(tokens.bubble).toBe(colors.messageSurface);
+      expect(tokens.row).toBe(colors.sidebarRowSelected);
+    }
+  });
 
   it("keeps hardcoded hex colors out of every Duet component", () => {
     const directory = NodePath.resolve(import.meta.dirname);
