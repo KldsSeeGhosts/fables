@@ -5401,13 +5401,12 @@
   "2668b03bc0c8e404": "Used",
   "be78e52efeb9149b": "{used} / {max}",
   "1b16346722b65812": "{timeLeft} % de la fenêtre restant",
-  "728c6cc1431e76c8": "Réinitialisation dans {duration} · {time}",
+  "c29a3a293c3f98c3": "Resets in {duration}",
   "ee3ae58c8b38a425": "{left} % restant",
   "ebb26f93fb83a71b": "{label} : {left} % restant",
   "21c657cae336b772": "Next reset in {duration}",
-  "c29a3a293c3f98c3": "Resets in {duration}",
   "23622878aeee86d9": "Comptes connectés",
-  "ba03873d5356238b": "+{percent} % dans {duration} · {time}",
+  "be874cff85323bf2": "+{percent}% in {duration}",
   "78c1d280f021a28f": "Depuis {sources}",
   "d28c53157c8c0f5f": "{label} : {left} % restants sur {accounts} comptes",
   "e16b0b9b490c8bc7": "{label} : {value}",
@@ -14532,10 +14531,10 @@
   "c3f0119b8d6231f8": "Rien n’est en cours.",
   "33028dfc1229eaa6": "Aucune exécution pour l’instant.",
   "d57c35d43b0f163a": "Cette exécution n’est pas ici",
-  "b9aae2f7cdb1a379": "Aucune exécution de workflow pour l’instant",
   "45a94c724845ec1d": "Autres",
   "987dc6b9898eff50": "Exécution du workflow",
   "5459bf696a187c26": "Impossible de charger les exécutions de workflow",
+  "b9aae2f7cdb1a379": "Aucune exécution de workflow pour l’instant",
   "8f15f66e545af7c0": "Quelles exécutions",
   "b6409289e0c9a4dd": "Workflow",
   "035cb02ca1ae4952": "Les {count} workflows",
@@ -14565,6 +14564,7 @@
       "t": "button"
     }
   ],
+  "2400254d362de84d": "Chargement des exécutions de workflow…",
   "783e616cb0476c17": [
     "A workflow ties agents, code, schedules and questions to you into one run that survives restarts. Write one under",
     " ",
@@ -14581,7 +14581,6 @@
       "t": "a"
     }
   ],
-  "2400254d362de84d": "Chargement des exécutions de workflow…",
   "5d8d278ff828102d": "Tous les workflows",
   "3b0f1659172107e4": "Tous les types",
   "39459da07479f482": "Agent",

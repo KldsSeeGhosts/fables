@@ -5400,13 +5400,12 @@
   "2668b03bc0c8e404": "Used",
   "be78e52efeb9149b": "{used} / {max}",
   "1b16346722b65812": "Queda un {timeLeft}% de la ventana",
-  "728c6cc1431e76c8": "Se restablece en {duration} · {time}",
+  "c29a3a293c3f98c3": "Resets in {duration}",
   "ee3ae58c8b38a425": "{left} % restante",
   "ebb26f93fb83a71b": "{label}: {left} % restante",
   "21c657cae336b772": "Next reset in {duration}",
-  "c29a3a293c3f98c3": "Resets in {duration}",
   "23622878aeee86d9": "Cuentas con sesión iniciada",
-  "ba03873d5356238b": "+{percent} % en {duration} · {time}",
+  "be874cff85323bf2": "+{percent}% in {duration}",
   "78c1d280f021a28f": "De {sources}",
   "d28c53157c8c0f5f": "{label}: queda un {left} % entre {accounts} cuentas",
   "e16b0b9b490c8bc7": "{label}: {value}",
@@ -14528,10 +14527,10 @@
   "c3f0119b8d6231f8": "No hay nada en ejecución.",
   "33028dfc1229eaa6": "Aún no hay ejecuciones.",
   "d57c35d43b0f163a": "Esta ejecución no está aquí",
-  "b9aae2f7cdb1a379": "Aún no hay ejecuciones de flujos de trabajo",
   "45a94c724845ec1d": "Otras",
   "987dc6b9898eff50": "Ejecución del flujo de trabajo",
   "5459bf696a187c26": "No se pudieron cargar las ejecuciones de flujos de trabajo",
+  "b9aae2f7cdb1a379": "Aún no hay ejecuciones de flujos de trabajo",
   "8f15f66e545af7c0": "Qué ejecuciones",
   "b6409289e0c9a4dd": "Flujo de trabajo",
   "035cb02ca1ae4952": "Los {count} flujos de trabajo",
@@ -14561,6 +14560,7 @@
       "t": "button"
     }
   ],
+  "2400254d362de84d": "Cargando ejecuciones de flujos de trabajo…",
   "783e616cb0476c17": [
     "A workflow ties agents, code, schedules and questions to you into one run that survives restarts. Write one under",
     " ",
@@ -14577,7 +14577,6 @@
       "t": "a"
     }
   ],
-  "2400254d362de84d": "Cargando ejecuciones de flujos de trabajo…",
   "5d8d278ff828102d": "Todos los flujos de trabajo",
   "3b0f1659172107e4": "Todos los tipos",
   "39459da07479f482": "Agente",

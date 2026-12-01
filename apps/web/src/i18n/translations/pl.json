@@ -5402,13 +5402,12 @@
   "2668b03bc0c8e404": "Used",
   "be78e52efeb9149b": "{used} / {max}",
   "1b16346722b65812": "pozostało {timeLeft}% okna",
-  "728c6cc1431e76c8": "Reset za {duration} · {time}",
+  "c29a3a293c3f98c3": "Resets in {duration}",
   "ee3ae58c8b38a425": "pozostało {left}%",
   "ebb26f93fb83a71b": "{label}: pozostało {left}%",
   "21c657cae336b772": "Next reset in {duration}",
-  "c29a3a293c3f98c3": "Resets in {duration}",
   "23622878aeee86d9": "Zalogowane konta",
-  "ba03873d5356238b": "+{percent}% w {duration} · {time}",
+  "be874cff85323bf2": "+{percent}% in {duration}",
   "78c1d280f021a28f": "Źródła: {sources}",
   "d28c53157c8c0f5f": "{label}: pozostało {left}% na {accounts} kontach",
   "e16b0b9b490c8bc7": "{label}: {value}",
@@ -14542,10 +14541,10 @@
   "c3f0119b8d6231f8": "Nic nie działa.",
   "33028dfc1229eaa6": "Nie ma jeszcze uruchomień.",
   "d57c35d43b0f163a": "Tego uruchomienia tu nie ma",
-  "b9aae2f7cdb1a379": "Nie ma jeszcze uruchomień workflowów",
   "45a94c724845ec1d": "Inne",
   "987dc6b9898eff50": "Uruchomienie przepływu pracy",
   "5459bf696a187c26": "Nie udało się wczytać uruchomień workflowów",
+  "b9aae2f7cdb1a379": "Nie ma jeszcze uruchomień workflowów",
   "8f15f66e545af7c0": "Które uruchomienia",
   "b6409289e0c9a4dd": "Workflow",
   "035cb02ca1ae4952": "Wszystkie workflowy ({count})",
@@ -14575,6 +14574,7 @@
       "t": "button"
     }
   ],
+  "2400254d362de84d": "Wczytywanie uruchomień workflowów…",
   "783e616cb0476c17": [
     "Workflow wiąże agentów, kod, harmonogramy i pytania do Ciebie w jedno uruchomienie, które przeżywa restarty. Napisz go w",
     " ",
@@ -14591,7 +14591,6 @@
       "t": "a"
     }
   ],
-  "2400254d362de84d": "Wczytywanie uruchomień workflowów…",
   "5d8d278ff828102d": "Wszystkie workflowy",
   "3b0f1659172107e4": "Wszystkie rodzaje",
   "39459da07479f482": "Agent",

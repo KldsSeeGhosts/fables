@@ -48,6 +48,7 @@ import {
   readEnvironmentServerConfigLoaded,
   readThreadShell,
   useDelegatedUnderParent,
+  useListedAncestorThreadKey,
   useProjects,
   useQuietThreadShells,
   useServerConfigs,
@@ -686,7 +687,8 @@ describe("sidebar settle and advance", () => {
     vi.mocked(useProjects).mockReturnValue([local, linked]);
     vi.mocked(useQuietThreadShells).mockReturnValue([first, parent, next, child]);
     vi.mocked(useDelegatedUnderParent).mockReturnValue(new Set([threadKey(childRef)]));
-    vi.mocked(useThreadRouteTarget).mockReset();
+    vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef: childRef });
+    vi.mocked(useListedAncestorThreadKey).mockReturnValue(scopedThreadKey(parentRef));
     vi.mocked(readEnvironmentServerConfigLoaded).mockReturnValue(true);
     let childShell = child;
     vi.mocked(readThreadShell).mockImplementation((ref) =>
@@ -701,6 +703,8 @@ describe("sidebar settle and advance", () => {
       vi.mocked(useProjects).mockReset();
       vi.mocked(useQuietThreadShells).mockReset();
       vi.mocked(useDelegatedUnderParent).mockReset();
+      vi.mocked(useListedAncestorThreadKey).mockReset();
+      vi.mocked(useThreadRouteTarget).mockReset();
       vi.mocked(readEnvironmentServerConfigLoaded).mockReset();
       vi.mocked(readThreadShell).mockReset();
       vi.mocked(useOrchestrationCommand).mockReset();

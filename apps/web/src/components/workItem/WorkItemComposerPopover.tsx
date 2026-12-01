@@ -2,6 +2,7 @@ import { MessageSquareIcon, XIcon } from "lucide-react";
 import { useGT } from "gt-react";
 import type { ReactNode, RefObject } from "react";
 
+import { OpenPopupRegistration } from "../ui/open-popups";
 import { Button } from "../ui/button";
 import { Popover, PopoverClose, PopoverPopup, PopoverTrigger } from "../ui/popover";
 
@@ -31,6 +32,7 @@ export function WorkItemComposerPopover({
 }) {
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
+      {open ? <OpenPopupRegistration /> : null}
       <PopoverTrigger render={<Button size="icon" variant="floating" />} aria-label={triggerLabel}>
         <MessageSquareIcon className="size-4" />
         {badge}

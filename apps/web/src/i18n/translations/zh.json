@@ -5405,13 +5405,12 @@
   "2668b03bc0c8e404": "Used",
   "be78e52efeb9149b": "{used} / {max}",
   "1b16346722b65812": "窗口剩余 {timeLeft}%",
-  "728c6cc1431e76c8": "{duration} 后重置 · {time}",
+  "c29a3a293c3f98c3": "Resets in {duration}",
   "ee3ae58c8b38a425": "剩余 {left}%",
   "ebb26f93fb83a71b": "{label}：剩余 {left}%",
   "21c657cae336b772": "Next reset in {duration}",
-  "c29a3a293c3f98c3": "Resets in {duration}",
   "23622878aeee86d9": "已登录的账号",
-  "ba03873d5356238b": "{duration}后 +{percent}% · {time}",
+  "be874cff85323bf2": "+{percent}% in {duration}",
   "78c1d280f021a28f": "来自 {sources}",
   "d28c53157c8c0f5f": "{label}：{accounts} 个账号共剩余 {left}%",
   "e16b0b9b490c8bc7": "{label}：{value}",
@@ -14546,10 +14545,10 @@
   "c3f0119b8d6231f8": "没有正在运行的内容。",
   "33028dfc1229eaa6": "还没有运行。",
   "d57c35d43b0f163a": "此运行不在这里",
-  "b9aae2f7cdb1a379": "还没有工作流运行",
   "45a94c724845ec1d": "其他",
   "987dc6b9898eff50": "工作流运行",
   "5459bf696a187c26": "无法加载工作流运行",
+  "b9aae2f7cdb1a379": "还没有工作流运行",
   "8f15f66e545af7c0": "显示哪些运行",
   "b6409289e0c9a4dd": "工作流",
   "035cb02ca1ae4952": "全部 {count} 个工作流",
@@ -14578,6 +14577,7 @@
       "t": "button"
     }
   ],
+  "2400254d362de84d": "正在加载工作流运行…",
   "783e616cb0476c17": [
     "A workflow ties agents, code, schedules and questions to you into one run that survives restarts. Write one under",
     " ",
@@ -14594,7 +14594,6 @@
       "t": "a"
     }
   ],
-  "2400254d362de84d": "正在加载工作流运行…",
   "5d8d278ff828102d": "全部工作流",
   "3b0f1659172107e4": "所有类型",
   "39459da07479f482": "智能体",

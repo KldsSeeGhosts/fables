@@ -5401,13 +5401,12 @@
   "2668b03bc0c8e404": "Used",
   "be78e52efeb9149b": "{used} / {max}",
   "1b16346722b65812": "{timeLeft} % av fönstret kvar",
-  "728c6cc1431e76c8": "Återställs om {duration} · {time}",
+  "c29a3a293c3f98c3": "Resets in {duration}",
   "ee3ae58c8b38a425": "{left} % kvar",
   "ebb26f93fb83a71b": "{label}: {left} % kvar",
   "21c657cae336b772": "Next reset in {duration}",
-  "c29a3a293c3f98c3": "Resets in {duration}",
   "23622878aeee86d9": "Inloggade konton",
-  "ba03873d5356238b": "+{percent} % om {duration} · {time}",
+  "be874cff85323bf2": "+{percent}% in {duration}",
   "78c1d280f021a28f": "Från {sources}",
   "d28c53157c8c0f5f": "{label}: {left} % kvar över {accounts} konton",
   "e16b0b9b490c8bc7": "{label}: {value}",
@@ -14541,10 +14540,10 @@
   "c3f0119b8d6231f8": "Inget körs.",
   "33028dfc1229eaa6": "Inga körningar än.",
   "d57c35d43b0f163a": "Den här körningen finns inte här",
-  "b9aae2f7cdb1a379": "Inga arbetsflödeskörningar än",
   "45a94c724845ec1d": "Övrigt",
   "987dc6b9898eff50": "Arbetsflödeskörning",
   "5459bf696a187c26": "Kunde inte läsa in arbetsflödeskörningarna",
+  "b9aae2f7cdb1a379": "Inga arbetsflödeskörningar än",
   "8f15f66e545af7c0": "Vilka körningar",
   "b6409289e0c9a4dd": "Arbetsflöde",
   "035cb02ca1ae4952": "Alla arbetsflöden ({count})",
@@ -14574,6 +14573,7 @@
       "t": "button"
     }
   ],
+  "2400254d362de84d": "Läser in arbetsflödeskörningar…",
   "783e616cb0476c17": [
     "A workflow ties agents, code, schedules and questions to you into one run that survives restarts. Write one under",
     " ",
@@ -14590,7 +14590,6 @@
       "t": "a"
     }
   ],
-  "2400254d362de84d": "Läser in arbetsflödeskörningar…",
   "5d8d278ff828102d": "Alla arbetsflöden",
   "3b0f1659172107e4": "Alla typer",
   "39459da07479f482": "Agent",

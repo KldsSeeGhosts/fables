@@ -15,7 +15,7 @@ interface PullRequestIntentTarget {
   readonly number: number;
 }
 
-const INTENT_DELAY_MS = 160;
+const INTENT_DELAY_MS = 150;
 
 type IntentTargetSetter = (target: PullRequestIntentTarget | null) => void;
 

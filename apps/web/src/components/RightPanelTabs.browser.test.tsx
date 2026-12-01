@@ -232,7 +232,8 @@ it("shows scroll arrows only when the panel tabs and add button cannot fit", asy
   await using screen = await render(
     <RightPanelTabs
       {...(panel(DIFF_SURFACE).props as RightPanelTabsProps)}
-      mode="embedded"
+      mode="inline"
+      maximized
       surfaces={[DIFF_SURFACE, ...files]}
     >
       {null}
@@ -560,7 +561,17 @@ describe("add surface launcher", () => {
         open
         surfaces={[]}
         activeSurfaceId={null}
-        keybindings={DEFAULT_RESOLVED_KEYBINDINGS}
+        keybindings={compileResolvedKeybindingsConfig([
+          { key: "mod+t", command: "rightPanel.new", when: "rightPanelOpen && !terminalFocus" },
+        ])}
+        getShortcutContext={() => ({
+          terminalFocus: false,
+          terminalOpen: false,
+          previewFocus: false,
+          previewOpen: false,
+          isWeb: true,
+          isDesktop: false,
+        })}
         onAddFiles={onAddFiles}
       >
         {null}

@@ -227,7 +227,7 @@ export function ChatCanvas({
           <div
             ref={detailsCardWidthProbeRef}
             aria-hidden
-            className="pointer-events-none invisible absolute h-0 w-(--thread-details-panel-width)"
+            className="pointer-events-none invisible absolute h-0 w-[17rem]"
           />
           {children}
         </div>

@@ -413,7 +413,7 @@ describe("workspace card beside chat", () => {
       resolveThreadDetailsCardLayout({
         container: { width, height: 900 },
         narrowestWidth,
-        width: 280,
+        width: 272,
         lane: { padding: 48, minChatWidth: 640 },
         frame: null,
       });
