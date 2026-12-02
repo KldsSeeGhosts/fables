@@ -1130,7 +1130,11 @@ export interface NativeMarkdownPrepared {
 }
 
 interface CachedPreparedEntry extends NativeMarkdownPrepared {
-  readonly fileEmbedLabel: ((href: string, standalone: boolean) => string | null) | null;
+  /** The label the output depends on (`undefined` when none was given), or `null` when it depends on none. */
+  readonly fileEmbedLabel:
+    | ((href: string, standalone: boolean) => string | null)
+    | null
+    | undefined;
 }
 
 const STREAMING_PREFIX_CACHE_LIMIT = 32;
@@ -1266,7 +1270,7 @@ function prepareNativeMarkdownUncached(
         markdown: output,
         fileHrefs: EMPTY_FILE_HREFS,
         linkUrls: extractMarkdownLinkUrls(output),
-        fileEmbedLabel: null,
+        fileEmbedLabel: fileEmbedLabel || !transformed.includes("![") ? null : undefined,
       };
     }
   }
@@ -1311,7 +1315,7 @@ function mergePreparedEntries(
     markdown: prefix.markdown + suffix.markdown,
     fileHrefs,
     linkUrls,
-    fileEmbedLabel: prefix.fileEmbedLabel ?? suffix.fileEmbedLabel,
+    fileEmbedLabel: prefix.fileEmbedLabel !== null ? prefix.fileEmbedLabel : suffix.fileEmbedLabel,
   };
 }
 

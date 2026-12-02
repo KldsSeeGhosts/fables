@@ -137,6 +137,24 @@ describe("prepareNativeMarkdown streaming prefix cache", () => {
     }
   });
 
+  it("does not reuse an unlabeled render's image output for a caller that labels file embeds", () => {
+    const document = "See ![doc](files/cache-a.pdf)";
+    const streamed = "![doc](files/cache-b.pdf)\n\nTail";
+    prepareNativeMarkdown(document, ENRICHED_INLINE_FILE_LINK_REGEX);
+    prepareNativeMarkdown(streamed, ENRICHED_INLINE_FILE_LINK_REGEX);
+
+    for (const markdown of [document, `${streamed} more`]) {
+      const actual = prepareNativeMarkdown(
+        markdown,
+        ENRICHED_INLINE_FILE_LINK_REGEX,
+        fileEmbedLabel,
+      );
+      const expected = referenceMultiPass(markdown, fileEmbedLabel);
+      expect(actual.markdown).toBe(expected.markdown);
+      expect([...actual.fileHrefs]).toEqual([...expected.fileHrefs]);
+    }
+  });
+
   it("cuts remark parse calls and total parsed characters across a multi-chunk stream", () => {
     const paragraphs = [
       "Opening paragraph explaining the hitch in `apps/mobile/src/native/EnrichedMarkdownText.tsx` and why streaming feels jerky on longer formatted replies.",
