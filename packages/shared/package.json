@@ -215,6 +215,10 @@
       "types": "./src/String.ts",
       "import": "./src/String.ts"
     },
+    "./markdownPreview": {
+      "types": "./src/markdownPreview.ts",
+      "import": "./src/markdownPreview.ts"
+    },
     "./projectScripts": {
       "types": "./src/projectScripts.ts",
       "import": "./src/projectScripts.ts"

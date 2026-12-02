@@ -409,8 +409,9 @@ function DuetChannelRow(props: {
     latestRun: props.latestRun,
   });
   const { glance, glanceOnce } = useRosterGlance(visible && creatureState === "idle");
+  const hasServerPreview = captain.lastAssistantExcerpt !== undefined;
   const preview = useAtomValueWhileVisible(
-    !offline && props.hasHistory
+    !hasServerPreview && !offline && props.hasHistory
       ? duetPreviewAtom(
           threadKey({ environmentId: props.environmentId, threadId: captain.primaryThreadId }),
         )
@@ -418,6 +419,7 @@ function DuetChannelRow(props: {
     visible,
     { hiddenInitialValue: "" },
   );
+  const displayedPreview = captain.lastAssistantExcerpt ?? preview;
   const statusLabel = {
     attention: gt("Needs you", { $context: "Duet state" }),
     working: gt("Working", { $context: "Duet state" }),
@@ -472,7 +474,7 @@ function DuetChannelRow(props: {
                 gt("{count, plural, =1 {1 project} other {{count} projects}}", {
                   count: scope.total,
                 }),
-            preview,
+            displayedPreview,
           ]
             .filter(Boolean)
             .join(", ")}
@@ -557,14 +559,14 @@ function DuetChannelRow(props: {
                 )}
               </Pressable>
             </View>
-            {preview ? (
+            {displayedPreview ? (
               <Text
                 className="text-[13px]"
                 style={{ color: selected ? tokens.cardMuted : tokens.muted }}
                 numberOfLines={1}
                 ellipsizeMode="tail"
               >
-                {preview}
+                {displayedPreview}
               </Text>
             ) : null}
           </View>
