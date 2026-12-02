@@ -280,7 +280,7 @@ const make = Effect.gen(function* () {
       }),
     );
     if (!owner) return yield* Deferred.await(shared);
-    yield* Effect.forkScoped(
+    yield* Effect.forkDetach(
       Effect.gen(function* () {
         const result = yield* Effect.exit(runPeerRefresh());
         yield* Ref.set(refreshInFlight, null);
@@ -305,14 +305,15 @@ const make = Effect.gen(function* () {
     const existing = yield* Ref.get(current);
     if (existing !== null) return existing;
     const { status, refresh: background } = yield* publishCached();
-    yield* background.pipe(Effect.forkScoped);
+    yield* Effect.forkDetach(background);
     return status;
   });
 
   const subscribe = Stream.unwrap(
     Effect.gen(function* () {
       const subscription = yield* PubSub.subscribe(changes);
-      const first = yield* status;
+      const { status: first, refresh: background } = yield* publishCached();
+      yield* Effect.forkDetach(background);
       return Stream.concat(
         Stream.succeed(first),
         Stream.fromSubscription(subscription).pipe(

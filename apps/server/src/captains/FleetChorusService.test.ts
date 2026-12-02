@@ -287,7 +287,10 @@ it.effect("publishes cached Chorus state before a slow peer and shares the probe
     yield* remote.setPeerStarted(Deferred.succeed(started, undefined));
     yield* Effect.gen(function* () {
       const service = yield* FleetChorusService.FleetChorusService;
-      const first = yield* service.status;
+      const first = yield* service.subscribe.pipe(
+        Stream.runHead,
+        Effect.flatMap(Effect.fromOption),
+      );
       assert.equal(first.state, "ready");
       assert.equal(first.home?.threadId, chorusThreadId);
       yield* Deferred.await(started);
