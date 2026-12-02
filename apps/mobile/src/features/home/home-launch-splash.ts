@@ -67,9 +67,13 @@ export function useLaunchSplashHomeRowsPending(): boolean {
 export function splashCanHide(input: {
   readonly preferencesReady: boolean;
   readonly shellCachesRead: boolean;
+  readonly firstUsableHostReady: boolean;
   readonly homeRowsPending: boolean;
   readonly waitEnded: boolean;
 }): boolean {
   if (!input.preferencesReady) return false;
-  return input.waitEnded || (input.shellCachesRead && !input.homeRowsPending);
+  return (
+    input.waitEnded ||
+    ((input.shellCachesRead || input.firstUsableHostReady) && !input.homeRowsPending)
+  );
 }

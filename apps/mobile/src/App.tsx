@@ -54,7 +54,7 @@ import { DEFAULT_LOCALE } from "./i18n/locales";
 import { appAtomRegistry } from "./state/atom-registry";
 import { subscribeComposerDraftModelReconciliation } from "./state/use-composer-drafts";
 import { environmentThreadShells, threadEnvironment } from "./state/threads";
-import { environmentShell, shellCachesReadAtom } from "./state/shell";
+import { environmentShell, firstUsableHostReadyAtom, shellCachesReadAtom } from "./state/shell";
 import { captainsCacheReadAtom } from "./features/captains/captainsCache";
 import { OverlayPortalHost } from "./components/ui/OverlayPortal";
 import { shouldHandleAppLink, restoreDraftLinkState } from "./lib/appLinking";
@@ -234,6 +234,7 @@ const SPLASH_WAIT_MS = 1_500;
 function SplashScreenCoordinator() {
   const { isReady } = useAppearancePreferences();
   const shellsRead = useAtomValue(shellCachesReadAtom);
+  const firstUsableHostReady = useAtomValue(firstUsableHostReadyAtom);
   // Cached Captains decide which Home rows are Duets, so they belong to the same read.
   const captainsRead = useAtomValue(captainsCacheReadAtom);
   const shellCachesRead = shellsRead && captainsRead;
@@ -252,6 +253,7 @@ function SplashScreenCoordinator() {
     const canHide = splashCanHide({
       preferencesReady: isReady,
       shellCachesRead,
+      firstUsableHostReady,
       // Home holds the splash in a layout effect of the commit that gives it rows. That can be
       // this commit, after this render read the store.
       homeRowsPending: homeRowsPending || launchSplashHomeRowsPending(),
@@ -262,7 +264,7 @@ function SplashScreenCoordinator() {
     settleLaunchSplashHomeRows();
     void SplashScreen.hide();
     markStartup("splash-hide-requested");
-  }, [isReady, shellCachesRead, homeRowsPending, waitEnded]);
+  }, [isReady, shellCachesRead, firstUsableHostReady, homeRowsPending, waitEnded]);
 
   return null;
 }

@@ -47,6 +47,15 @@ export const shellCachesReadAtom = Atom.make((get) => {
   return allRead;
 }).pipe(Atom.withLabel("mobile-shell-caches-read"));
 
+/** True once one enabled environment has a cached or live shell to populate Home. */
+export const firstUsableHostReadyAtom = Atom.make((get) => {
+  const catalog = get(environmentCatalog.catalogValueAtom);
+  if (!catalog.isReady) return false;
+  return enabledEnvironmentIds(catalog).some(
+    (environmentId) => get(environmentShell.stateValueAtom(environmentId)).status !== "empty",
+  );
+}).pipe(Atom.withLabel("mobile-first-usable-host-ready"));
+
 export function useEnvironmentShellReadiness(environmentId: EnvironmentId | null) {
   const atom =
     environmentId === null
