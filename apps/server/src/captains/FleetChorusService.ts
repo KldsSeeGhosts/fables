@@ -66,6 +66,10 @@ const make = Effect.gen(function* () {
   const reconcileLock = yield* Semaphore.make(1);
   const refreshStartLock = yield* Semaphore.make(1);
   const refreshInFlight = yield* Ref.make<Deferred.Deferred<FleetChorusStatus, never> | null>(null);
+  // Cached emissions reuse each peer's last probe result so they never undo offline or too_old.
+  const probedReachability = yield* Ref.make<ReadonlyMap<EnvironmentId, HomeClaim["reachability"]>>(
+    new Map(),
+  );
 
   const publish = Effect.fn("FleetChorusService.publish")(function* (status: FleetChorusStatus) {
     const previous = yield* Ref.get(current);
@@ -158,6 +162,7 @@ const make = Effect.gen(function* () {
       }).pipe(Effect.orElseSucceed(() => [[], []] as const));
       const learnedByEnvironment = new Map(learned.map((row) => [row.environmentId, row]));
       if (!probePeers) {
+        const probed = yield* Ref.get(probedReachability);
         claims.push(
           ...names.flatMap((link) => {
             const stored = learnedByEnvironment.get(link.environmentId);
@@ -168,7 +173,7 @@ const make = Effect.gen(function* () {
                     environmentId: link.environmentId,
                     label: link.label,
                     threadId: stored.threadId,
-                    reachability: "ready" as const,
+                    reachability: probed.get(link.environmentId) ?? "ready",
                   },
                 ];
           }),
@@ -229,6 +234,14 @@ const make = Effect.gen(function* () {
                 : null;
             }).pipe(Effect.orElseSucceed(() => null)),
           { concurrency: 4 },
+        );
+        yield* Ref.set(
+          probedReachability,
+          new Map(
+            checked.flatMap((claim) =>
+              claim === null ? [] : [[claim.environmentId, claim.reachability] as const],
+            ),
+          ),
         );
         claims.push(...checked.filter((claim) => claim !== null));
       }

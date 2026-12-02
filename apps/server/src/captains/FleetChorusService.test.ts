@@ -335,6 +335,34 @@ it.effect("publishes offline after a cached home probe settles with failure", ()
   }),
 );
 
+it.effect("keeps a probed offline home offline while a new subscriber re-probes it", () =>
+  Effect.gen(function* () {
+    const remote = fixture({
+      chorusHome: false,
+      linksEnabled: true,
+      learnedThreadId: chorusThreadId,
+    });
+    yield* remote.setPeerOffline(true);
+    yield* Effect.gen(function* () {
+      const service = yield* FleetChorusService.FleetChorusService;
+      assert.equal((yield* service.refresh).state, "offline");
+      const gate = yield* Deferred.make<void>();
+      const started = yield* Deferred.make<void>();
+      yield* remote.setPeerWait(Deferred.await(gate));
+      yield* remote.setPeerStarted(Deferred.succeed(started, undefined));
+
+      const reopened = yield* service.subscribe.pipe(
+        Stream.runHead,
+        Effect.flatMap(Effect.fromOption),
+      );
+      yield* Deferred.await(started);
+      assert.equal(reopened.state, "offline");
+      assert.equal((yield* service.status).state, "offline");
+      yield* Deferred.succeed(gate, undefined);
+    }).pipe(Effect.provide(remote.layer));
+  }),
+);
+
 it.effect("distinguishes an unknown home, an old home, and a home still setting up", () =>
   Effect.gen(function* () {
     const scenarios = [
