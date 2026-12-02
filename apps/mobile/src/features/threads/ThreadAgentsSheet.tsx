@@ -36,7 +36,7 @@ import {
   type SubagentThreadTarget,
 } from "./threadAgentsPresentation";
 import { useLinkedThreadReach } from "../../state/linkedThread";
-import { useCaptainOfThread } from "../captains/useCaptainsDirectory";
+import { useCaptainConversationOfThread } from "../captains/useCaptainsDirectory";
 import { ProfileSoloRows } from "../captains/DuetBriefBody";
 import { useDuetSolos } from "../captains/useDuetSolos";
 import { useDuetTokens } from "../captains/useDuetTokens";
@@ -62,7 +62,8 @@ export function useThreadTurnSubagents(target: AgentsTarget | null): ThreadTurnS
 export function ThreadAgentsSheet({ route }: StaticScreenProps<AgentsTarget>) {
   const target = route.params;
   const navigation = useNavigation();
-  const duet = useCaptainOfThread(target.environmentId, target.threadId);
+  const captain = useCaptainConversationOfThread(target.environmentId, target.threadId);
+  const duet = captain?.archivedAt === null ? captain : null;
   const openInspector = useOpenThreadInspector();
   const openLinkedRead = useOpenLinkedThreadRead();
   const openDuetSolo = useOpenDuetSolo();
@@ -71,7 +72,7 @@ export function ThreadAgentsSheet({ route }: StaticScreenProps<AgentsTarget>) {
   const gt = useGT();
   const messages = useMessages();
   const turn = useThreadTurnSubagents(target);
-  const solos = useDuetSolos(target.environmentId, duet);
+  const solos = useDuetSolos(target.environmentId, duet, target.threadId);
   const { subagents, shellRows, finishedSolos } = threadAgentsSheetList({ solos, turn });
   const hasLiveAgent = subagents.some(({ status }) => isOrchestrationV2WorkActive(status));
   const workflowGroups = useMemo(

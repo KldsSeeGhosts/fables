@@ -10,6 +10,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 
 import {
+  captainConversationForHeader,
   liveCaptainEnvironments,
   resolveCaptainEnvironments,
   threadListCaptainConversationKeys,
@@ -169,4 +170,17 @@ describe("liveCaptainEnvironments", () => {
     expect(liveCaptainEnvironments(candidate(undefined), new Set([home]))).toHaveLength(0);
     expect(liveCaptainEnvironments(candidate(true), new Set())).toHaveLength(0);
   });
+});
+
+it("shows the conversation hero for Duets and Chorus history but keeps other threads' headers", () => {
+  const earlier = ThreadId.make("captain:chorus:0");
+  const duet = captain("duet");
+  const chorus = { ...captain("chorus"), kind: "chorus" as const, earlierThreadIds: [earlier] };
+  const archived = captain("archived", "2026-11-02T00:00:00.000Z");
+  const captains = [duet, chorus, archived];
+  expect(captainConversationForHeader(captains, duet.primaryThreadId)).toBe(duet);
+  expect(captainConversationForHeader(captains, earlier)).toBe(chorus);
+  expect(captainConversationForHeader(captains, archived.primaryThreadId)).toBe(archived);
+  expect(captainConversationForHeader(captains, ThreadId.make("solo:chorus"))).toBeNull();
+  expect(captainConversationForHeader(captains, ThreadId.make("ordinary"))).toBeNull();
 });

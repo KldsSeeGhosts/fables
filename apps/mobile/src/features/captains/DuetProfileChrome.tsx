@@ -1,5 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
-import { captainThreadActivity, duetRowStatus } from "@t3tools/client-runtime/state/captains";
+import {
+  captainThreadActivity,
+  duetRowStatus,
+  type DuetRowStatus,
+} from "@t3tools/client-runtime/state/captains";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { Captain, EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
@@ -11,7 +15,6 @@ import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import type { AppBarMenu } from "../../components/ui/AppBar.types";
 import { connectedEnvironmentIdsAtom } from "../../state/presentation";
 import { environmentThreadShells } from "../../state/threads";
-import { duetCreatureState } from "./duetHomeRow";
 import { useDuetTokens } from "./useDuetTokens";
 import { useDuetSolos } from "./useDuetSolos";
 
@@ -22,7 +25,6 @@ export const duetProfileWorkspaceMenuAtom = Atom.family((_threadKey: string) =>
 
 export function useDuetProfileStatus(environmentId: EnvironmentId, captain: Captain) {
   const gt = useGT();
-  const tokens = useDuetTokens();
   const connected = useAtomValue(connectedEnvironmentIdsAtom, (ids) => ids.includes(environmentId));
   const solos = useDuetSolos(environmentId, captain);
   const row = useAtomValue(
@@ -36,43 +38,49 @@ export function useDuetProfileStatus(environmentId: EnvironmentId, captain: Capt
       return duetRowStatus(activity);
     },
   );
-  const attention = solos?.needsInput ?? 0;
-  const count = solos?.active ?? 0;
+  const kind = !connected ? "offline" : captain.archivedAt !== null ? "archived" : row;
   const working = solos?.working ?? 0;
-  const state = duetCreatureState({
-    offline: !connected,
-    kind: row,
-    latestRun: row === "failed" ? { status: "failed" } : null,
-  });
-  if (!connected) {
-    return {
-      state,
-      count,
-      attention,
-      label: gt("Offline · last known information"),
-      color: tokens.cardMuted,
-      dot: tokens.icon,
-      badge: "wifi.slash",
-    } as const;
-  }
-  if (captain.archivedAt !== null) {
-    return {
-      state: "idle",
-      count: 0,
-      attention: 0,
-      label: gt("Archived"),
-      color: tokens.cardMuted,
-      dot: tokens.icon,
-      badge: null,
-    } as const;
-  }
-  switch (row) {
+  const workingLabel =
+    working > 0
+      ? gt("{count, plural, one {Working on {count} Solo} other {Working on {count} Solos}}", {
+          count: working,
+        })
+      : null;
+  const status = useDuetStatusAppearance(kind, workingLabel);
+  return {
+    ...status,
+    count: kind === "archived" ? 0 : (solos?.active ?? 0),
+    attention: kind === "archived" ? 0 : (solos?.needsInput ?? 0),
+  };
+}
+
+export function useDuetStatusAppearance(
+  kind: DuetRowStatus | "archived" | "offline",
+  workingLabel: string | null,
+) {
+  const gt = useGT();
+  const tokens = useDuetTokens();
+  switch (kind) {
+    case "offline":
+      return {
+        state: "offline",
+        label: gt("Offline · last known information"),
+        color: tokens.cardMuted,
+        dot: tokens.icon,
+        badge: "wifi.slash",
+      } as const;
+    case "archived":
+      return {
+        state: "idle",
+        label: gt("Archived"),
+        color: tokens.cardMuted,
+        dot: tokens.icon,
+        badge: null,
+      } as const;
     case "approval":
     case "input":
       return {
-        state,
-        count,
-        attention,
+        state: "waiting",
         label: gt("Needs you", { $context: "Duet state" }),
         color: tokens.needsInputText,
         dot: tokens.needsInput,
@@ -80,25 +88,15 @@ export function useDuetProfileStatus(environmentId: EnvironmentId, captain: Capt
       } as const;
     case "working":
       return {
-        state,
-        count,
-        attention,
-        label:
-          working > 0
-            ? gt(
-                "{count, plural, one {Working on {count} Solo} other {Working on {count} Solos}}",
-                { count: working },
-              )
-            : gt("Working", { $context: "Duet state" }),
+        state: "working",
+        label: workingLabel ?? gt("Working", { $context: "Duet state" }),
         color: tokens.workingText,
         dot: tokens.working,
         badge: "ellipsis",
       } as const;
     case "done":
       return {
-        state,
-        count,
-        attention,
+        state: "idle",
         label: gt("Done", { $context: "Duet state" }),
         color: tokens.readyText,
         dot: tokens.ready,
@@ -106,9 +104,7 @@ export function useDuetProfileStatus(environmentId: EnvironmentId, captain: Capt
       } as const;
     case "failed":
       return {
-        state,
-        count,
-        attention,
+        state: "failed",
         label: gt("Failed", { $context: "Duet state" }),
         color: tokens.failedText,
         dot: tokens.failed,
@@ -116,9 +112,7 @@ export function useDuetProfileStatus(environmentId: EnvironmentId, captain: Capt
       } as const;
     case "quiet":
       return {
-        state,
-        count,
-        attention,
+        state: "idle",
         label: gt("Ready", { $context: "Duet state" }),
         color: tokens.cardMuted,
         dot: tokens.icon,

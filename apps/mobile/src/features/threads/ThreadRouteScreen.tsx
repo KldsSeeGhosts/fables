@@ -105,7 +105,11 @@ import { useSelectedThreadGitState } from "../../state/use-selected-thread-git-s
 import { useSelectedThreadRequests } from "../../state/use-selected-thread-requests";
 import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
 import { useThreadComposerState } from "../../state/use-thread-composer-state";
-import { useCaptainOfThread, useCaptainPrimaryReplacement } from "../captains/useCaptainsDirectory";
+import {
+  useCaptainConversationOfThread,
+  useCaptainOfThread,
+  useCaptainPrimaryReplacement,
+} from "../captains/useCaptainsDirectory";
 import {
   useCaptainEarlierConversations,
   useCaptainThreadRouteRollover,
@@ -667,6 +671,10 @@ function ThreadRouteContent(
   const captain = useCaptainOfThread(
     selectedThreadDetailRef?.environmentId ?? null,
     selectedThreadDetailRef?.threadId ?? null,
+  );
+  const conversationCaptain = useCaptainConversationOfThread(
+    selectedThread?.environmentId ?? null,
+    selectedThread?.id ?? null,
   );
   const captainEarlier = useCaptainEarlierConversations({
     threadRef: selectedThreadDetailRef,
@@ -1416,6 +1424,7 @@ function ThreadRouteContent(
                 inspectorMode={inspectorMode}
                 onOpenFilesInspector={handleOpenFilesInspector}
                 onReturnToThread={props.onReturnToThread}
+                conversationCaptain={conversationCaptain}
                 thread={{
                   environmentId: selectedThread.environmentId,
                   threadId: selectedThread.id,
@@ -1496,7 +1505,7 @@ function ThreadRouteContent(
           dispatchingMessageId={composer.dispatchingQueuedMessageId}
           layoutVariant={layout.variant}
           scrollUnderHeader={usesNativeHeaderGlass}
-          showDuetHero={!props.inspectorPresentation}
+          showDuetHero={!props.inspectorPresentation && conversationCaptain !== null}
           onHeaderMaterialVisibilityChange={setDuetHeroScrolled}
           onOpenConnectionEditor={handleOpenConnectionEditor}
           onChangeDraftMessage={composer.onChangeDraftMessage}

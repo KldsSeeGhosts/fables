@@ -1,5 +1,5 @@
 import { captainConversationKeys } from "@t3tools/client-runtime/state/captains";
-import type { Captain, CaptainSnapshot, EnvironmentId } from "@t3tools/contracts";
+import type { Captain, CaptainSnapshot, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
 
@@ -22,6 +22,17 @@ export interface CaptainEnvironmentCandidate {
   readonly enabled: boolean;
   /** The host's Captains capability, or undefined before its config is known. */
   readonly captainsCapability: boolean | undefined;
+}
+
+export function captainConversationForHeader(
+  captains: ReadonlyArray<Captain>,
+  threadId: ThreadId,
+): Captain | null {
+  return (
+    captains.find((captain) => captain.primaryThreadId === threadId) ??
+    captains.find((captain) => captain.earlierThreadIds.includes(threadId)) ??
+    null
+  );
 }
 
 export function threadListCaptainConversationKeys(

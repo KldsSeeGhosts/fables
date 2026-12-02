@@ -16,7 +16,7 @@ import {
 } from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { Atom } from "effect/reactivity";
-import { useContext, useEffect } from "react";
+import { useContext, useEffect, useMemo } from "react";
 
 import { useEnvironmentServerConfig } from "../../state/entities";
 import { useEnvironments } from "../../state/environments";
@@ -30,6 +30,7 @@ import {
   useEnvironmentsWithScope,
 } from "../../state/session";
 import {
+  captainConversationForHeader,
   liveCaptainEnvironments,
   resolveCaptainEnvironments,
   threadListCaptainConversationKeys,
@@ -202,6 +203,19 @@ export function useCaptainDirectoryShells(enabled: boolean) {
   return useAtomValue(enabled ? captainDirectoryShellsAtom : noCaptainDirectoryShellsAtom);
 }
 
+export function useCaptainDirectoryShellSelection<A>(
+  enabled: boolean,
+  select: (shells: ReadonlyArray<EnvironmentThreadShell>) => A,
+  same: (previous: A, next: A) => boolean,
+) {
+  const source = enabled ? captainDirectoryShellsAtom : noCaptainDirectoryShellsAtom;
+  const selection = useMemo(
+    () => Atom.map(source, select).pipe(Atom.withEquality(same)),
+    [source, select, same],
+  );
+  return useAtomValue(selection);
+}
+
 export function useHiddenCaptainConversationKeys(hide: "all" | "archived"): string {
   const environments = useCaptainEnvironments(null, { includeArchived: true });
   usePersistLiveCaptains(environments);
@@ -224,6 +238,16 @@ export function useCaptainOfThread(environmentId: EnvironmentId | null, threadId
   const query = useThreadCaptains(environmentId, threadId);
   const captain = threadId === null ? undefined : captainForThread(query.data, threadId);
   return captain === undefined || captain.archivedAt !== null ? null : captain;
+}
+
+/** The Captain shown in the conversation header, including earlier and archived conversations. */
+export function useCaptainConversationOfThread(
+  environmentId: EnvironmentId | null,
+  threadId: ThreadId | null,
+) {
+  const { data } = useThreadCaptains(environmentId, threadId);
+  if (threadId === null) return null;
+  return captainConversationForHeader(data?.captains ?? [], threadId);
 }
 
 /** The active Captain an earlier conversation, from before a reset, belongs to. */

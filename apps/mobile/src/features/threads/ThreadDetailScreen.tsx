@@ -582,9 +582,8 @@ function ThreadDetailBody(
   const windowHeight = useWindowDimensions().height;
   const navigationHeaderHeight = useBarOverlap();
   const expandedHeaderOverlap = useExpandedBarOverlap(navigationHeaderHeight);
-  const heroCaptain = props.showDuetHero ? duet : null;
   const heroHeight = useDuetConversationHeroHeight();
-  const topOverlayInset = heroCaptain === null ? 0 : heroHeight;
+  const topOverlayInset = props.showDuetHero ? heroHeight : 0;
   const promptTopInset =
     (props.scrollUnderHeader ? expandedHeaderOverlap : navigationHeaderHeight) + topOverlayInset;
   const [screenMetrics, setScreenMetrics] = useState<NativeLayoutMetrics | null>(null);
@@ -1400,7 +1399,7 @@ function ThreadDetailBody(
   const layoutVariant = props.layoutVariant ?? "compact";
   const isSplitLayout = layoutVariant !== "compact";
   const contentMaxWidth =
-    heroCaptain !== null && isSplitLayout
+    props.showDuetHero && duet !== null && isSplitLayout
       ? 800
       : Platform.OS === "android"
         ? ANDROID_READING_MAX_WIDTH
