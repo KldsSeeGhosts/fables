@@ -5,6 +5,7 @@ import { createLaunchSplashHomeRows, splashCanHide } from "./home-launch-splash"
 const launched = {
   preferencesReady: true,
   shellCachesRead: true,
+  firstUsableHostReady: false,
   homeRowsPending: false,
   waitEnded: false,
 };
@@ -24,6 +25,11 @@ it.each([
     name: "waits for the cached shells when Home has no rows yet",
     input: { ...launched, shellCachesRead: false },
     hides: false,
+  },
+  {
+    name: "hides after the first usable host is ready",
+    input: { ...launched, shellCachesRead: false, firstUsableHostReady: true },
+    hides: true,
   },
   {
     name: "stops waiting for rows at the limit",

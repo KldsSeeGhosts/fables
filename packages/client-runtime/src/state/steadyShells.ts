@@ -12,7 +12,7 @@ import type { EnvironmentShellState, EnvironmentShellStatus } from "./shell.ts";
  * gets its server data at its own time, and a list that follows each one moves once per
  * environment; within this time they move together.
  */
-const STEADY_SHELL_RELEASE_WINDOW_MS = 2_000;
+const STEADY_SHELL_RELEASE_WINDOW_MS = 500;
 
 export interface SteadyShellInput {
   readonly environmentId: EnvironmentId;
@@ -80,7 +80,10 @@ export function stepSteadyShells(
       input.status === "live" || current === undefined ? input.rowActions : current.rowActions,
   });
   const keep = (input: SteadyShellInput, next: SteadyShell, current: SteadyShell | undefined) => {
-    othersOweRows ||= input.status === "synchronizing" && input.connecting && !next.caughtUp;
+    // A host with no cached shell has no rows to batch with the live host. A failed or still
+    // unopened secondary therefore never holds the first host's rows.
+    othersOweRows ||=
+      input.status === "synchronizing" && input.connecting && !next.caughtUp && next.shown !== null;
     const same =
       current !== undefined &&
       current.shown === next.shown &&

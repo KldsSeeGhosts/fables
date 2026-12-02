@@ -195,6 +195,44 @@ it.effect("creates one primary thread, validates scope, and falls back to Scratc
   }),
 );
 
+it.effect("includes a bounded plain-text assistant excerpt in Captain snapshots", () =>
+  Effect.gen(function* () {
+    const { layer } = fixture();
+    yield* Effect.gen(function* () {
+      const service = yield* CaptainService.CaptainService;
+      const store = yield* CaptainStore.CaptainStore;
+      const sql = yield* SqlClient.SqlClient;
+      const captain = yield* service.create(input);
+      const at = "2026-11-24T10:00:00.000Z";
+      yield* sql`
+        INSERT INTO orchestration_v2_projection_messages (
+          message_id, thread_id, role, streaming, created_at, updated_at, payload_json
+        ) VALUES ('assistant-earlier', ${captain.primaryThreadId}, 'assistant', 0, ${at}, ${at},
+          ${JSON.stringify({ text: "Earlier reply" })})
+      `;
+      yield* sql`
+        INSERT INTO orchestration_v2_projection_messages (
+          message_id, thread_id, role, streaming, created_at, updated_at, payload_json
+        ) VALUES ('assistant-latest', ${captain.primaryThreadId}, 'assistant', 0, '2026-11-24T10:01:00.000Z',
+          '2026-11-24T10:01:00.000Z',
+          ${JSON.stringify({ text: "**Latest reply** with [the migration](https://example.test/migration)" })})
+      `;
+      const snapshot = yield* store.snapshot({ captainId: captain.id });
+      assert.equal(snapshot.captains[0]?.lastAssistantExcerpt, "Latest reply with the migration");
+
+      yield* sql`
+        INSERT INTO orchestration_v2_projection_messages (
+          message_id, thread_id, role, streaming, created_at, updated_at, payload_json
+        ) VALUES ('assistant-long', ${captain.primaryThreadId}, 'assistant', 0, '2026-11-24T10:02:00.000Z',
+          '2026-11-24T10:02:00.000Z', ${JSON.stringify({ text: "x".repeat(500) })})
+      `;
+      const bounded = (yield* store.snapshot({ captainId: captain.id })).captains[0]
+        ?.lastAssistantExcerpt;
+      assert.isAtMost(bounded?.length ?? 0, 180);
+    }).pipe(Effect.provide(layer));
+  }),
+);
+
 it.effect("round-trips coordinatorOnly and decodes rows that omit it as false", () =>
   Effect.gen(function* () {
     const { layer } = fixture();

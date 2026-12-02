@@ -53,6 +53,8 @@ import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
 import type * as Statement from "effect/sql/Statement";
+import { markdownToPreview } from "@t3tools/shared/markdownPreview";
+import { truncate } from "@t3tools/shared/String";
 import { formatCaptainHandoff, upsertCaptainHandoffSection } from "./captainHandoff.ts";
 
 const CaptainRow = Schema.Struct({
@@ -100,6 +102,12 @@ const decodeCaptain: (input: unknown) => Effect.Effect<Captain, Schema.SchemaErr
 const encodeCaptain = Schema.encodeEffect(CaptainRow);
 const decodeDocument = Schema.decodeUnknownEffect(CaptainDocument);
 const decodeMemory = Schema.decodeUnknownEffect(MemoryRow);
+
+const assistantExcerpt = (text: string | null) => {
+  if (text === null) return undefined;
+  const preview = markdownToPreview(text);
+  return preview === "" ? undefined : truncate(preview, 177);
+};
 
 const decodeFleetCapabilities = Schema.decodeUnknownEffect(
   Schema.fromJsonString(FleetExecutionCapabilities),
@@ -1734,10 +1742,37 @@ const make = Effect.gen(function* () {
       if (captainId === undefined) {
         return yield* transact(
           Effect.gen(function* () {
-            const captains = yield* Effect.forEach(
+            const decodedCaptains = yield* Effect.forEach(
               yield* sql`${profiles} ORDER BY created_at, id`,
               (row) => decodeCaptain(row),
             );
+            const excerpts = yield* sql<{
+              readonly captainId: CaptainId;
+              readonly text: string | null;
+            }>`
+              SELECT c.id AS captainId,
+                (
+                  SELECT json_extract(m.payload_json, '$.text')
+                  FROM orchestration_v2_projection_messages AS m
+                  WHERE m.thread_id = c.primary_thread_id
+                    AND m.role = 'assistant'
+                    AND m.streaming = 0
+                    AND json_valid(m.payload_json)
+                    AND trim(COALESCE(json_extract(m.payload_json, '$.text'), '')) <> ''
+                  ORDER BY m.created_at DESC, m.message_id DESC
+                  LIMIT 1
+                ) AS text
+              FROM captains AS c
+            `;
+            const excerptByCaptain = new Map(
+              excerpts.map((row) => [row.captainId, assistantExcerpt(row.text)]),
+            );
+            const captains = decodedCaptains.map((captain) => {
+              const excerpt = excerptByCaptain.get(captain.id);
+              return excerpt === undefined
+                ? captain
+                : { ...captain, lastAssistantExcerpt: excerpt };
+            });
             return {
               captains,
               documents: [],
@@ -1762,13 +1797,29 @@ const make = Effect.gen(function* () {
               fleetEnvironments: [],
             };
           }
+          const [excerptRow] = yield* sql<{
+            readonly text: string | null;
+          }>`
+            SELECT json_extract(m.payload_json, '$.text') AS text
+            FROM orchestration_v2_projection_messages AS m
+            WHERE m.thread_id = ${captain.primaryThreadId}
+              AND m.role = 'assistant'
+              AND m.streaming = 0
+              AND json_valid(m.payload_json)
+              AND trim(COALESCE(json_extract(m.payload_json, '$.text'), '')) <> ''
+            ORDER BY m.created_at DESC, m.message_id DESC
+            LIMIT 1
+          `;
+          const excerpt = assistantExcerpt(excerptRow?.text ?? null);
+          const snapshotCaptain =
+            excerpt === undefined ? captain : { ...captain, lastAssistantExcerpt: excerpt };
           const storedDocuments = yield* Effect.forEach(
             yield* sql`${documents} WHERE captain_id = ${captainId}`,
             (row) => decodeDocument(row),
           );
           const byName = new Map(storedDocuments.map((doc) => [doc.name, doc]));
           return {
-            captains: [captain],
+            captains: [snapshotCaptain],
             documents: CaptainDocumentName.literals.map(
               (name) =>
                 byName.get(name) ?? {

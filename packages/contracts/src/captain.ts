@@ -156,6 +156,8 @@ export const Captain = Schema.Struct({
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
   archivedAt: Schema.NullOr(IsoDateTime),
+  // Optional so clients can read snapshots from servers before bounded assistant excerpts.
+  lastAssistantExcerpt: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(180))),
 });
 export type Captain = typeof Captain.Type;
 

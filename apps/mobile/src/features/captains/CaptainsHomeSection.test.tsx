@@ -35,9 +35,10 @@ const { nativeMotion, activeNativeLoops, withTiming, cancelAnimation, svg } = vi
     ({ children }: { children?: ReactNode }) =>
       createElement(tag, {}, children),
 }));
-const { formatPreview, selectDetail } = vi.hoisted(() => ({
+const { formatPreview, selectDetail, quietThreadReads } = vi.hoisted(() => ({
   formatPreview: vi.fn<(markdown: string) => string>(),
   selectDetail: vi.fn(),
+  quietThreadReads: { value: 0 },
 }));
 
 vi.mock("@t3tools/client-runtime/markdown-preview", async (importOriginal) => {
@@ -185,7 +186,10 @@ const quietThread = Atom.family((threadId: ThreadId) =>
 );
 vi.mock("../../state/threads", () => ({
   environmentThreadDetails: {
-    quietThreadAtom: ({ threadId }: { threadId: ThreadId }) => quietThread(threadId),
+    quietThreadAtom: ({ threadId }: { threadId: ThreadId }) => {
+      quietThreadReads.value += 1;
+      return quietThread(threadId);
+    },
   },
 }));
 vi.mock("../../state/environments", () => ({
@@ -346,6 +350,7 @@ function mountRoster() {
   const button = (name: string) => container.querySelector(`button[aria-label^="${name},"]`)!;
   withTiming.mockClear();
   cancelAnimation.mockClear();
+  quietThreadReads.value = 0;
   return {
     registry,
     viewport,
@@ -392,6 +397,34 @@ function threadSnapshot(captain: Captain, text: string): EnvironmentThreadStruct
     },
   };
 }
+
+it("uses a server assistant excerpt without subscribing to the thread detail", async () => {
+  await using roster = mountRoster();
+  formatPreview.mockClear();
+  const captain = { ...captains[0]!, lastAssistantExcerpt: "Server excerpt" };
+  const row = {
+    ...rosterRow(captain),
+    activity: {
+      ...rosterRow(captain).activity,
+      primary: makeThreadShellFixture({
+        id: captain.primaryThreadId,
+        environmentId,
+        visibleItemCount: 1,
+      }),
+    },
+  };
+
+  await roster.render([row]);
+  await act(() => {
+    roster.layoutSection(0, 480);
+    roster.layoutRow(captain.name, 0, 60);
+    roster.viewport.layout(480, 0);
+  });
+
+  expect(roster.text(captain.name)).toContain("Server excerpt");
+  expect(quietThreadReads.value).toBe(0);
+  expect(formatPreview).toHaveBeenCalledTimes(0);
+});
 
 it("keeps warm excerpts in the first Home commit and formats only replies changed while covered", async () => {
   await using roster = mountRoster();
