@@ -1,9 +1,8 @@
 import { msg } from "gt-react";
 import {
-  classifyToolActivity,
-  collectToolFilePaths,
-  dynamicToolSurface,
-} from "@t3tools/shared/toolActivity";
+  duetActivityMessage,
+  type DuetActivity,
+} from "@t3tools/client-runtime/state/duet-activity";
 
 import { m, type MessageResolver } from "../../i18n/messages";
 
@@ -34,116 +33,14 @@ export function resolveDuetOrbState(input: {
   return input.failed === true ? "failed" : "idle";
 }
 
-interface DuetStatusTurnItem {
-  readonly type: string;
-  readonly title?: string | null;
-  readonly input?: unknown;
-  readonly toolName?: string | null;
-  readonly toolSurface?: string | undefined;
-  readonly requestKind?: string | null | undefined;
-}
-
-function readStatus(item: DuetStatusTurnItem, resolve: MessageResolver): string {
-  const paths = collectToolFilePaths({ rawInput: item.input, input: item.input });
-  return paths.length > 1 ? resolve(msg("Reading files")) : resolve(msg("Reading a file"));
-}
-
-function dynamicToolStatus(item: DuetStatusTurnItem, resolve: MessageResolver): string {
-  if (
-    item.toolSurface === "browser" ||
-    item.toolSurface === "computer" ||
-    dynamicToolSurface(item.toolName, item.input) === "computer"
-  ) {
-    return resolve(msg("Browsing"));
-  }
-  const action = classifyToolActivity({
-    itemType: item.type,
-    requestKind: item.requestKind,
-    title: item.title ?? undefined,
-    data: {
-      toolName: item.toolName ?? undefined,
-      rawInput: item.input,
-      input: item.input,
-    },
-  });
-  switch (action) {
-    case "command":
-      return resolve(msg("Running a command"));
-    case "read":
-      return readStatus(item, resolve);
-    case "file_change":
-      return resolve(msg("Editing files"));
-    case "search":
-      return resolve(msg("Searching the codebase"));
-    case "other":
-      return resolve(msg("Thinking"));
-  }
-}
-
-function turnItemStatus(item: DuetStatusTurnItem, resolve: MessageResolver): string {
-  switch (item.type) {
-    case "assistant_message":
-      return resolve(msg("Writing a response"));
-    case "file_change":
-      return resolve(msg("Editing files"));
-    case "command_execution":
-      return resolve(msg("Running a command"));
-    case "file_search":
-      return resolve(msg("Searching the codebase"));
-    case "web_search":
-      return resolve(msg("Searching the web"));
-    case "subagent":
-      return resolve(msg("Delegating a task"));
-    case "compaction":
-      return resolve(msg("Compacting context"));
-    case "dynamic_tool":
-      return dynamicToolStatus(item, resolve);
-    default:
-      return resolve(msg("Thinking"));
-  }
-}
-
 export function resolveDuetActivityLabel(
-  input: {
-    readonly state: DuetOrbState;
-    readonly runtimePhase: string | null;
-    readonly activeTurnItem: DuetStatusTurnItem | null;
-    readonly activeChildren: number;
-    readonly backgroundTasks: ReadonlyArray<{ readonly kind: string }>;
-  },
+  input: DuetActivity & { readonly state: DuetOrbState },
   resolve: MessageResolver = m,
 ): string {
   if (input.state === "offline") return resolve(msg("Offline"));
   if (input.state === "waiting") return resolve(msg("Waiting for you"));
-  if (input.state === "idle" || input.state === "failed") {
-    return resolve(msg("Idle"));
-  }
-
-  if (input.activeChildren === 1) {
-    return resolve(msg("Delegating a task"));
-  }
-  if (input.activeChildren > 1) {
-    return resolve(
-      msg("{count, plural, one {Working on {count} task} other {Working on {count} tasks}}", {
-        count: input.activeChildren,
-      }),
-    );
-  }
-  if (input.activeTurnItem !== null) return turnItemStatus(input.activeTurnItem, resolve);
-
-  const backgroundTask = input.backgroundTasks[0];
-  if (backgroundTask?.kind === "subagent") {
-    return resolve(msg("Delegating a task"));
-  }
-  if (backgroundTask?.kind === "command" || backgroundTask?.kind === "monitor") {
-    return resolve(msg("Running a command"));
-  }
-
-  if (input.runtimePhase === "queued") return resolve(msg("Queued"));
-  if (input.runtimePhase === "starting" || input.runtimePhase === "preparing") {
-    return resolve(msg("Starting"));
-  }
-  return resolve(msg("Thinking"));
+  if (input.state === "idle" || input.state === "failed") return resolve(msg("Idle"));
+  return resolve(duetActivityMessage(input));
 }
 
 export const DUET_LIVE_LABEL_HOLD_MS = 1_000;

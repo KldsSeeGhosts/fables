@@ -399,6 +399,10 @@
       "types": "./src/state/usageProgress.ts",
       "default": "./src/state/usageProgress.ts"
     },
+    "./state/duet-activity": {
+      "types": "./src/state/duetActivity.ts",
+      "default": "./src/state/duetActivity.ts"
+    },
     "./state/captains": {
       "types": "./src/state/captains.ts",
       "default": "./src/state/captains.ts"
