@@ -65,6 +65,7 @@ import * as ThreadLaunchService from "./ThreadLaunchService.ts";
 import * as ThreadForkService from "./ThreadForkService.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
 import * as CaptainBriefService from "../captains/CaptainBriefService.ts";
+import * as CaptainExcerptWorker from "../captains/CaptainExcerptWorker.ts";
 import * as CaptainHonchoMemory from "../captains/CaptainHonchoMemory.ts";
 import * as CaptainService from "../captains/CaptainService.ts";
 import * as FleetChorusService from "../captains/FleetChorusService.ts";
@@ -192,6 +193,9 @@ const layerRunExecutionServiceProvided = RunExecutionService.layer.pipe(
 );
 
 const layerCaptainHonchoMemoryProvided = CaptainHonchoMemory.layer.pipe(
+  Layer.provide(Layer.merge(CaptainStore.layer, layerEventSink)),
+);
+const layerCaptainExcerptWorkerProvided = CaptainExcerptWorker.layer.pipe(
   Layer.provide(Layer.merge(CaptainStore.layer, layerEventSink)),
 );
 
@@ -516,6 +520,7 @@ export const layerProduction = Layer.mergeAll(
   layerCaptainRolloverWorkerProvided,
   CaptainStore.layer,
   layerCaptainHonchoMemoryProvided,
+  layerCaptainExcerptWorkerProvided,
   layerScratchThreadPromotionProvided,
   layerSecretRequestsProvided,
   layerFeedbackStoreProvided,
