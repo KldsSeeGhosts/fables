@@ -123,6 +123,10 @@ function presentation(
     : undefined;
 }
 
+const EMPTY_LINKS: ReadonlyMap<string, MarkdownLinkCustomization> = new Map();
+const EMPTY_LINK_VARIANTS: NonNullable<MarkdownStyle["linkVariants"]> = {};
+const EMPTY_LINK_PILL_CONTENT: Record<string, LinkPillContent> = {};
+
 export function useEnrichedLinkVariants(
   urls: ReadonlyArray<string>,
   props: SelectableMarkdownTextProps,
@@ -132,7 +136,8 @@ export function useEnrichedLinkVariants(
   const accentInk = textStyle.accentChipBackground ? textStyle.color : undefined;
   const theme = useUniwindTheme();
   const { fontFamilies } = useAppearancePreferences();
-  const links = useMemo(() => {
+  const links = useMemo<ReadonlyMap<string, MarkdownLinkCustomization>>(() => {
+    if (urls.length === 0) return EMPTY_LINKS;
     const byUrl = new Map<string, MarkdownLinkCustomization>();
     for (const url of urls) {
       if (byUrl.has(url)) continue;
@@ -146,7 +151,7 @@ export function useEnrichedLinkVariants(
         : presentation(url, { linkCustomization, skills, models, textStyle });
       if (value) byUrl.set(url, value);
     }
-    return byUrl;
+    return byUrl.size === 0 ? EMPTY_LINKS : byUrl;
   }, [urls, linkCustomization, skills, models, textStyle, fileHrefs, fileEmbedLabel]);
   const chipForegrounds = useMemo(
     () =>
@@ -182,51 +187,57 @@ export function useEnrichedLinkVariants(
   );
   // A link that shows its own text wraps with its icon in front; a pill is one unbreakable box,
   // so only links that swap in a short label become pills.
+  const mediumFontFamily = fontFamilies.medium;
   const linkVariants = useMemo<MarkdownStyle["linkVariants"]>(
     () =>
-      Object.fromEntries(
-        [...links].map(([url, link]) => {
-          const chipForeground = chipForegrounds.get(url);
-          const icon = icons.get(url);
-          const inlineIconUri = link.label === undefined && icon?.iconUri;
-          const filled =
-            textStyle.accentChipBackground !== undefined &&
-            (link.label !== undefined || mediaKindFromPath(url) === "image");
-          return [
-            enrichedLinkVariantPattern(url),
-            {
-              ...(inlineIconUri
-                ? { inlineIcon: { iconUri: inlineIconUri, iconTintColor: icon.iconTintColor } }
-                : link.label !== undefined
-                  ? {
-                      pill: {
-                        borderColor: "transparent",
-                        borderWidth: 0,
-                        borderRadius: 6,
-                        paddingHorizontal: 5,
-                        paddingVertical: 2,
-                      },
-                    }
-                  : {}),
-              fontFamily:
-                filled || chipForeground
-                  ? fontFamilies.medium
-                  : (textStyle.linkFontFamily ?? textStyle.fontFamily),
-              color: chipForeground ?? link.color ?? textStyle.fileTextColor,
-              underline: textStyle.linkUnderline ?? false,
-              backgroundColor: filled ? textStyle.accentChipBackground : "transparent",
-            },
-          ];
-        }),
-      ),
-    [chipForegrounds, fontFamilies, icons, links, textStyle],
+      links.size === 0
+        ? EMPTY_LINK_VARIANTS
+        : Object.fromEntries(
+            [...links].map(([url, link]) => {
+              const chipForeground = chipForegrounds.get(url);
+              const icon = icons.get(url);
+              const inlineIconUri = link.label === undefined && icon?.iconUri;
+              const filled =
+                textStyle.accentChipBackground !== undefined &&
+                (link.label !== undefined || mediaKindFromPath(url) === "image");
+              return [
+                enrichedLinkVariantPattern(url),
+                {
+                  ...(inlineIconUri
+                    ? { inlineIcon: { iconUri: inlineIconUri, iconTintColor: icon.iconTintColor } }
+                    : link.label !== undefined
+                      ? {
+                          pill: {
+                            borderColor: "transparent",
+                            borderWidth: 0,
+                            borderRadius: 6,
+                            paddingHorizontal: 5,
+                            paddingVertical: 2,
+                          },
+                        }
+                      : {}),
+                  fontFamily:
+                    filled || chipForeground
+                      ? mediumFontFamily
+                      : (textStyle.linkFontFamily ?? textStyle.fontFamily),
+                  color: chipForeground ?? link.color ?? textStyle.fileTextColor,
+                  underline: textStyle.linkUnderline ?? false,
+                  backgroundColor: filled ? textStyle.accentChipBackground : "transparent",
+                },
+              ];
+            }),
+          ),
+    [chipForegrounds, mediumFontFamily, icons, links, textStyle],
   );
-  const linkPillContent = useMemo<Record<string, LinkPillContent>>(
-    () =>
-      Object.fromEntries(
-        [...links].map(([url, link]) => [url, { label: link.label, ...icons.get(url) }]),
-      ),
-    [icons, links],
-  );
+  // Native LinkRenderer reads linkPillContent only for pill variants (links with a replacement label).
+  const linkPillContent = useMemo<Record<string, LinkPillContent>>(() => {
+    const entries: Array<[string, LinkPillContent]> = [];
+    for (const [url, link] of links) {
+      if (link.label !== undefined) {
+        entries.push([url, { label: link.label, ...icons.get(url) }]);
+      }
+    }
+    return entries.length === 0 ? EMPTY_LINK_PILL_CONTENT : Object.fromEntries(entries);
+  }, [icons, links]);
   return { linkVariants, linkPillContent };
 }

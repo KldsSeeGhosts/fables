@@ -633,8 +633,8 @@ export function markdownWithFileEmbeds(
   markdown: string,
   label: (href: string, standalone: boolean) => string | null,
 ): { markdown: string; fileHrefs: ReadonlySet<string> } {
+  if (!markdown.includes("![")) return { markdown, fileHrefs: EMPTY_FILE_HREFS };
   const fileHrefs = new Set<string>();
-  if (!markdown.includes("![")) return { markdown, fileHrefs };
   const root = parser.parse(markdown);
   const topLevelBlocks = new Set<MarkdownNode>(root.children);
   const definitions = new Map<string, string>();
@@ -671,7 +671,10 @@ export function markdownWithFileEmbeds(
       );
   };
   visit(root);
-  return { markdown: applyMarkdownEdits(markdown, edits), fileHrefs };
+  return {
+    markdown: applyMarkdownEdits(markdown, edits),
+    fileHrefs: fileHrefs.size === 0 ? EMPTY_FILE_HREFS : fileHrefs,
+  };
 }
 
 const DIRECTION_MARK = { ltr: "‎", rtl: "‏" } as const;
@@ -739,4 +742,635 @@ export function markdownWithTextDirection(markdown: string): string {
     mark(block);
   }
   return applyMarkdownEdits(markdown, edits);
+}
+
+const EMPTY_FILE_HREFS: ReadonlySet<string> = new Set();
+const EMPTY_LINK_URLS: ReadonlyArray<string> = [];
+
+interface OffsetRange {
+  readonly start: number;
+  readonly end: number;
+}
+
+function unescapeMarkdownDestination(raw: string): string {
+  return decodeHtmlEntities(raw.replace(/\\([!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])/g, "$1"));
+}
+
+function normalizeLinkReferenceLabel(label: string): string {
+  return label.trim().replace(/\s+/g, " ").toUpperCase();
+}
+
+function isEscaped(text: string, index: number): boolean {
+  let backslashes = 0;
+  while (index - 1 - backslashes >= 0 && text[index - 1 - backslashes] === "\\") {
+    backslashes += 1;
+  }
+  return backslashes % 2 === 1;
+}
+
+function ignoredLinkRanges(source: string): OffsetRange[] {
+  const ranges: OffsetRange[] = [];
+  let index = 0;
+  let fenceChar: "`" | "~" | null = null;
+  let fenceLen = 0;
+  let fenceStart = -1;
+
+  // Scan fenced code blocks first so inline backticks inside fences cannot leak out.
+  while (index < source.length) {
+    const lineStart = index;
+    let lineEnd = index;
+    while (lineEnd < source.length && source[lineEnd] !== "\n" && source[lineEnd] !== "\r") {
+      lineEnd += 1;
+    }
+    const line = source.slice(lineStart, lineEnd);
+    let nextIndex = lineEnd;
+    if (nextIndex < source.length) {
+      nextIndex += source[nextIndex] === "\r" && source[nextIndex + 1] === "\n" ? 2 : 1;
+    }
+
+    const stripped = line.replace(/^(?:[ \t]*>[ \t]?)+/, "");
+    if (fenceChar === null) {
+      const open = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(stripped);
+      if (open && (open[1]![0] === "~" || !open[2]!.includes("`"))) {
+        fenceChar = open[1]![0] as "`" | "~";
+        fenceLen = open[1]!.length;
+        fenceStart = lineStart;
+      }
+    } else {
+      const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(stripped);
+      if (close && close[1]![0] === fenceChar && close[1]!.length >= fenceLen) {
+        ranges.push({ start: fenceStart, end: nextIndex });
+        fenceChar = null;
+        fenceLen = 0;
+        fenceStart = -1;
+      }
+    }
+    index = nextIndex;
+  }
+  if (fenceChar !== null && fenceStart >= 0) {
+    ranges.push({ start: fenceStart, end: source.length });
+  }
+
+  // Mask inline code spans and HTML comments outside fenced blocks.
+  const fencedCount = ranges.length;
+  let fenceIdx = 0;
+  let cursor = 0;
+  while (cursor < source.length) {
+    while (fenceIdx < fencedCount && ranges[fenceIdx]!.end <= cursor) fenceIdx += 1;
+    if (fenceIdx < fencedCount && cursor >= ranges[fenceIdx]!.start) {
+      cursor = ranges[fenceIdx]!.end;
+      continue;
+    }
+    const limit = fenceIdx < fencedCount ? ranges[fenceIdx]!.start : source.length;
+    if (source.startsWith("<!--", cursor)) {
+      const closeComment = source.indexOf("-->", cursor + 4);
+      if (closeComment !== -1 && closeComment + 3 <= limit) {
+        ranges.push({ start: cursor, end: closeComment + 3 });
+        cursor = closeComment + 3;
+        continue;
+      }
+    }
+    if (source[cursor] === "`" && !isEscaped(source, cursor)) {
+      let tickEnd = cursor;
+      while (tickEnd < limit && source[tickEnd] === "`") tickEnd += 1;
+      const tickCount = tickEnd - cursor;
+      let search = tickEnd;
+      let foundClose = -1;
+      while (search < limit) {
+        const nextTick = source.indexOf("`", search);
+        if (nextTick === -1 || nextTick >= limit) break;
+        let closeEnd = nextTick;
+        while (closeEnd < limit && source[closeEnd] === "`") closeEnd += 1;
+        if (closeEnd - nextTick === tickCount) {
+          foundClose = closeEnd;
+          break;
+        }
+        search = closeEnd;
+      }
+      if (foundClose !== -1) {
+        ranges.push({ start: cursor, end: foundClose });
+        cursor = foundClose;
+        continue;
+      }
+      cursor = tickEnd;
+      continue;
+    }
+    cursor += 1;
+  }
+  if (ranges.length > 1) {
+    ranges.sort((a, b) => a.start - b.start);
+  }
+  return ranges;
+}
+
+function rangeContaining(ranges: readonly OffsetRange[], index: number): OffsetRange | undefined {
+  let lo = 0;
+  let hi = ranges.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const range = ranges[mid]!;
+    if (index < range.start) hi = mid - 1;
+    else if (index >= range.end) lo = mid + 1;
+    else return range;
+  }
+  return undefined;
+}
+
+function readLinkDestination(
+  source: string,
+  openParen: number,
+): { readonly url: string; readonly end: number } | null {
+  let pos = openParen + 1;
+  while (pos < source.length && /[ \t\r\n]/.test(source[pos]!)) pos += 1;
+  if (pos >= source.length) return null;
+  if (source[pos] === ")") return null;
+  if (source[pos] === "<") {
+    const start = pos + 1;
+    pos = start;
+    while (pos < source.length) {
+      const ch = source[pos]!;
+      if (ch === "\\" && pos + 1 < source.length) {
+        pos += 2;
+        continue;
+      }
+      if (ch === "\n" || ch === "\r" || ch === "<") return null;
+      if (ch === ">") {
+        const raw = source.slice(start, pos);
+        let close = pos + 1;
+        while (close < source.length && /[ \t\r\n]/.test(source[close]!)) close += 1;
+        // Skip optional title before closing paren.
+        if (close < source.length && source[close] !== ")") {
+          const quote = source[close]!;
+          if (quote === '"' || quote === "'" || quote === "(") {
+            const endQuote = quote === "(" ? ")" : quote;
+            close += 1;
+            while (close < source.length && source[close] !== endQuote) {
+              close += source[close] === "\\" ? 2 : 1;
+            }
+            if (close < source.length) close += 1;
+            while (close < source.length && /[ \t\r\n]/.test(source[close]!)) close += 1;
+          }
+        }
+        if (source[close] !== ")") return null;
+        return { url: unescapeMarkdownDestination(raw), end: close + 1 };
+      }
+      pos += 1;
+    }
+    return null;
+  }
+  const start = pos;
+  let parenDepth = 0;
+  while (pos < source.length) {
+    const ch = source[pos]!;
+    if (ch === "\\" && pos + 1 < source.length) {
+      pos += 2;
+      continue;
+    }
+    if (/[ \t\r\n]/.test(ch)) break;
+    if (ch === "(") {
+      parenDepth += 1;
+    } else if (ch === ")") {
+      if (parenDepth === 0) break;
+      parenDepth -= 1;
+    }
+    pos += 1;
+  }
+  const raw = source.slice(start, pos);
+  let close = pos;
+  while (close < source.length && /[ \t\r\n]/.test(source[close]!)) close += 1;
+  if (close < source.length && source[close] !== ")") {
+    const quote = source[close]!;
+    if (quote === '"' || quote === "'" || quote === "(") {
+      const endQuote = quote === "(" ? ")" : quote;
+      close += 1;
+      while (close < source.length && source[close] !== endQuote) {
+        close += source[close] === "\\" ? 2 : 1;
+      }
+      if (close < source.length) close += 1;
+      while (close < source.length && /[ \t\r\n]/.test(source[close]!)) close += 1;
+    }
+  }
+  if (source[close] !== ")" || !raw) return null;
+  return { url: unescapeMarkdownDestination(raw), end: close + 1 };
+}
+
+function trimGfmBareUrl(raw: string): string {
+  let url = raw;
+  while (url.length > 0) {
+    const trimmed = url.replace(/[?!.,:*_~]+$/, "");
+    if (trimmed !== url) {
+      url = trimmed;
+      continue;
+    }
+    if (url.endsWith(")")) {
+      let open = 0;
+      let close = 0;
+      for (const ch of url) {
+        if (ch === "(") open += 1;
+        else if (ch === ")") close += 1;
+      }
+      if (close > open) {
+        url = url.slice(0, -1);
+        continue;
+      }
+    }
+    if (url.endsWith(";")) {
+      const entity = /&[a-zA-Z0-9]+;$/.exec(url);
+      if (entity) {
+        url = url.slice(0, -entity[0].length);
+        continue;
+      }
+    }
+    break;
+  }
+  return url;
+}
+
+/**
+ * Extracts link destinations synchronously from native-ready Markdown so link styles,
+ * pill content, and iOS link context menus commit alongside `markdown` rather than in
+ * a post-commit `onLinksChange` follow-up pass.
+ */
+export function extractMarkdownLinkUrls(markdown: string): ReadonlyArray<string> {
+  if (
+    !markdown.includes("](") &&
+    !markdown.includes("<") &&
+    !markdown.includes("]:") &&
+    !/https?:\/\/|www\./i.test(markdown)
+  ) {
+    return EMPTY_LINK_URLS;
+  }
+  const [, source] = splitLeadingBom(markdown);
+  const ignored = ignoredLinkRanges(source);
+  const definitions = new Map<string, string>();
+  const definitionRanges: OffsetRange[] = [];
+
+  if (source.includes("]:")) {
+    const defPattern = /^[ \t>]{0,3}\[([^\]\r\n]+)\]:[ \t]*(?:<([^>\r\n]+)>|([^\s]+))/gm;
+    for (const match of source.matchAll(defPattern)) {
+      const start = match.index;
+      if (rangeContaining(ignored, start)) continue;
+      const key = normalizeLinkReferenceLabel(match[1]!);
+      const dest = unescapeMarkdownDestination(match[2] ?? match[3] ?? "");
+      if (key && dest && !definitions.has(key)) definitions.set(key, dest);
+      definitionRanges.push({ start, end: start + match[0].length });
+    }
+  }
+
+  const urls = new Set<string>();
+  const consumed: OffsetRange[] = [...ignored, ...definitionRanges];
+  const recordUrl = (url: string, start: number, end: number) => {
+    if (url) urls.add(url);
+    consumed.push({ start, end });
+  };
+
+  // Scan bracketed links (inline and reference) while respecting nested brackets and images.
+  let pos = 0;
+  while (pos < source.length) {
+    const skip = rangeContaining(ignored, pos);
+    if (skip) {
+      pos = skip.end;
+      continue;
+    }
+    if (source[pos] === "[" && !isEscaped(source, pos)) {
+      const isImageLink = bangBefore(source, pos);
+      let depth = 1;
+      let cursor = pos + 1;
+      while (cursor < source.length && depth > 0) {
+        const innerSkip = rangeContaining(ignored, cursor);
+        if (innerSkip) {
+          cursor = innerSkip.end;
+          continue;
+        }
+        const ch = source[cursor]!;
+        if (ch === "\\" && cursor + 1 < source.length) {
+          cursor += 2;
+          continue;
+        }
+        if (ch === "[") depth += 1;
+        else if (ch === "]") depth -= 1;
+        cursor += 1;
+      }
+      if (depth === 0) {
+        const closeBracket = cursor - 1;
+        if (!isImageLink) {
+          if (source[closeBracket + 1] === "(") {
+            const parsed = readLinkDestination(source, closeBracket + 1);
+            if (parsed) {
+              recordUrl(parsed.url, closeBracket + 1, parsed.end);
+              pos = parsed.end;
+              continue;
+            }
+          } else if (definitions.size > 0) {
+            if (source[closeBracket + 1] === "[") {
+              const closeRef = source.indexOf("]", closeBracket + 2);
+              if (closeRef !== -1 && !source.slice(closeBracket + 2, closeRef).includes("\n")) {
+                const refRaw = source.slice(closeBracket + 2, closeRef);
+                const key = normalizeLinkReferenceLabel(
+                  refRaw || source.slice(pos + 1, closeBracket),
+                );
+                const resolved = definitions.get(key);
+                if (resolved) {
+                  recordUrl(resolved, pos, closeRef + 1);
+                  pos = closeRef + 1;
+                  continue;
+                }
+              }
+            } else {
+              const key = normalizeLinkReferenceLabel(source.slice(pos + 1, closeBracket));
+              const resolved = definitions.get(key);
+              if (resolved) {
+                recordUrl(resolved, pos, closeBracket + 1);
+                pos = closeBracket + 1;
+                continue;
+              }
+            }
+          }
+        }
+      }
+    }
+    pos += 1;
+  }
+
+  if (consumed.length > 1) consumed.sort((a, b) => a.start - b.start);
+
+  // Angle-bracket autolinks: <scheme:...>
+  if (source.includes("<")) {
+    const autolinkPattern = /<([A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]+)>/g;
+    for (const match of source.matchAll(autolinkPattern)) {
+      const start = match.index;
+      if (rangeContaining(consumed, start)) continue;
+      recordUrl(match[1]!, start, start + match[0].length);
+    }
+    if (consumed.length > 1) consumed.sort((a, b) => a.start - b.start);
+  }
+
+  // GFM bare URLs: https?://... or www....
+  if (/https?:\/\/|www\./i.test(source)) {
+    const barePattern = /(?:^|[\s(*_~])((?:https?:\/\/|www\.)[^\s<>]+)/gi;
+    for (const match of source.matchAll(barePattern)) {
+      const fullMatch = match[0];
+      const candidate = match[1]!;
+      const start = match.index + (fullMatch.length - candidate.length);
+      if (rangeContaining(consumed, start)) continue;
+      const trimmed = trimGfmBareUrl(candidate);
+      if (!trimmed) continue;
+      const url = /^www\./i.test(trimmed) ? `http://${trimmed}` : trimmed;
+      urls.add(url);
+    }
+  }
+
+  return urls.size === 0 ? EMPTY_LINK_URLS : [...urls];
+}
+
+export interface NativeMarkdownPrepared {
+  readonly markdown: string;
+  readonly fileHrefs: ReadonlySet<string>;
+  readonly linkUrls: ReadonlyArray<string>;
+}
+
+interface CachedPreparedEntry extends NativeMarkdownPrepared {
+  readonly fileEmbedLabel: ((href: string, standalone: boolean) => string | null) | null;
+}
+
+const STREAMING_PREFIX_CACHE_LIMIT = 32;
+const EXACT_DOCUMENT_CACHE_LIMIT = 16;
+const streamingPrefixCache = new Map<string, CachedPreparedEntry>();
+const exactDocumentCache = new Map<string, CachedPreparedEntry>();
+
+function touchCache<K, V>(cache: Map<K, V>, key: K, value: V, limit: number) {
+  if (cache.has(key)) cache.delete(key);
+  cache.set(key, value);
+  if (cache.size > limit) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+}
+
+function getCachedEntry(
+  cache: Map<string, CachedPreparedEntry>,
+  key: string,
+  fileEmbedLabel: ((href: string, standalone: boolean) => string | null) | undefined,
+): CachedPreparedEntry | undefined {
+  const entry = cache.get(key);
+  if (!entry) return undefined;
+  if (entry.fileEmbedLabel !== null && entry.fileEmbedLabel !== fileEmbedLabel) return undefined;
+  cache.delete(key);
+  cache.set(key, entry);
+  return entry;
+}
+
+function findSafeStreamingSplitIndex(markdown: string): number {
+  // Reference definitions can resolve links anywhere in the document.
+  if (markdown.includes("]:")) return -1;
+  const hasRtl = hasRightToLeftLetter(markdown) || markdown.includes("&#");
+  let index = 0;
+  let fenceChar: "`" | "~" | null = null;
+  let fenceLen = 0;
+  let rawHtmlClose: RegExp | null = null;
+  let inListBlock = false;
+  let sawBlankSinceText = false;
+  let lastSafeSplit = -1;
+
+  while (index < markdown.length) {
+    const lineStart = index;
+    let lineEnd = index;
+    while (lineEnd < markdown.length && markdown[lineEnd] !== "\n" && markdown[lineEnd] !== "\r") {
+      lineEnd += 1;
+    }
+    const line = markdown.slice(lineStart, lineEnd);
+    let nextIndex = lineEnd;
+    if (nextIndex < markdown.length) {
+      nextIndex += markdown[nextIndex] === "\r" && markdown[nextIndex + 1] === "\n" ? 2 : 1;
+    }
+
+    if (fenceChar !== null) {
+      const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
+      if (close && close[1]![0] === fenceChar && close[1]!.length >= fenceLen) {
+        fenceChar = null;
+        fenceLen = 0;
+      }
+      sawBlankSinceText = false;
+      index = nextIndex;
+      continue;
+    }
+
+    if (rawHtmlClose !== null) {
+      if (rawHtmlClose.test(line)) rawHtmlClose = null;
+      sawBlankSinceText = false;
+      index = nextIndex;
+      continue;
+    }
+
+    const isBlank = /^[ \t]*$/.test(line);
+    if (isBlank) {
+      if (lineStart > 0) sawBlankSinceText = true;
+      index = nextIndex;
+      continue;
+    }
+
+    const startsIndented = /^[ \t]/.test(line);
+    const startsList = /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/.test(line);
+    if (sawBlankSinceText && !startsIndented && !(hasRtl && inListBlock && startsList)) {
+      lastSafeSplit = lineStart;
+    }
+    sawBlankSinceText = false;
+
+    if (startsList) {
+      inListBlock = true;
+    } else if (!startsIndented) {
+      inListBlock = false;
+    }
+
+    const openFence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (openFence && (openFence[1]![0] === "~" || !openFence[2]!.includes("`"))) {
+      fenceChar = openFence[1]![0] as "`" | "~";
+      fenceLen = openFence[1]!.length;
+      index = nextIndex;
+      continue;
+    }
+
+    // Track CommonMark HTML block types 1-5 that can span across blank lines.
+    if (/^ {0,3}<!--/.test(line) && !line.includes("-->")) {
+      rawHtmlClose = /-->/;
+    } else if (/^ {0,3}<\?/.test(line) && !line.includes("?>")) {
+      rawHtmlClose = /\?>/;
+    } else if (/^ {0,3}<!\[CDATA\[/.test(line) && !line.includes("]]>")) {
+      rawHtmlClose = /\]\]>/;
+    } else if (/^ {0,3}<![A-Z]/.test(line) && !line.includes(">")) {
+      rawHtmlClose = />/;
+    } else if (
+      /^ {0,3}<(?:pre|script|style|textarea)(?:[\s>]|$)/i.test(line) &&
+      !/<\/(?:pre|script|style|textarea)>/i.test(line)
+    ) {
+      rawHtmlClose = /<\/(?:pre|script|style|textarea)>/i;
+    }
+
+    index = nextIndex;
+  }
+
+  return lastSafeSplit;
+}
+
+function prepareNativeMarkdownUncached(
+  markdown: string,
+  fileLink: RegExp,
+  fileEmbedLabel?: (href: string, standalone: boolean) => string | null,
+): CachedPreparedEntry {
+  const parsed = markdownForNativeParsing(markdown);
+  if (!fileEmbedLabel || !parsed.includes("![")) {
+    const transformed = transformNativeMarkdown(parsed, fileLink, true);
+    if (!fileEmbedLabel || !transformed.includes("![")) {
+      const output = markdownWithTextDirection(transformed);
+      return {
+        markdown: output,
+        fileHrefs: EMPTY_FILE_HREFS,
+        linkUrls: extractMarkdownLinkUrls(output),
+        fileEmbedLabel: null,
+      };
+    }
+  }
+  const content = markdownWithInlineFileLinks(parsed, fileLink);
+  const files = markdownWithFileEmbeds(content, fileEmbedLabel);
+  const output = markdownWithTextDirection(markdownWithTableBreaks(files.markdown));
+  return {
+    markdown: output,
+    fileHrefs: files.fileHrefs,
+    linkUrls: extractMarkdownLinkUrls(output),
+    fileEmbedLabel,
+  };
+}
+
+function mergePreparedEntries(
+  prefix: CachedPreparedEntry,
+  suffix: CachedPreparedEntry,
+): CachedPreparedEntry {
+  const fileHrefs =
+    prefix.fileHrefs.size === 0
+      ? suffix.fileHrefs
+      : suffix.fileHrefs.size === 0
+        ? prefix.fileHrefs
+        : new Set([...prefix.fileHrefs, ...suffix.fileHrefs]);
+  let linkUrls: ReadonlyArray<string>;
+  if (prefix.linkUrls.length === 0) {
+    linkUrls = suffix.linkUrls;
+  } else if (suffix.linkUrls.length === 0) {
+    linkUrls = prefix.linkUrls;
+  } else {
+    const merged = new Set(prefix.linkUrls);
+    let added = false;
+    for (const url of suffix.linkUrls) {
+      if (!merged.has(url)) {
+        merged.add(url);
+        added = true;
+      }
+    }
+    linkUrls = added ? [...merged] : prefix.linkUrls;
+  }
+  return {
+    markdown: prefix.markdown + suffix.markdown,
+    fileHrefs,
+    linkUrls,
+    fileEmbedLabel: prefix.fileEmbedLabel ?? suffix.fileEmbedLabel,
+  };
+}
+
+function prepareStreamingPrefix(
+  prefix: string,
+  fileLink: RegExp,
+  fileLinkKey: string,
+  fileEmbedLabel?: (href: string, standalone: boolean) => string | null,
+): CachedPreparedEntry {
+  const cacheKey = `${fileLinkKey}\0${prefix}`;
+  const cached = getCachedEntry(streamingPrefixCache, cacheKey, fileEmbedLabel);
+  if (cached) return cached;
+
+  const nestedSplit = findSafeStreamingSplitIndex(prefix);
+  const computed =
+    nestedSplit > 0
+      ? mergePreparedEntries(
+          prepareStreamingPrefix(
+            prefix.slice(0, nestedSplit),
+            fileLink,
+            fileLinkKey,
+            fileEmbedLabel,
+          ),
+          prepareNativeMarkdownUncached(prefix.slice(nestedSplit), fileLink, fileEmbedLabel),
+        )
+      : prepareNativeMarkdownUncached(prefix, fileLink, fileEmbedLabel);
+
+  touchCache(streamingPrefixCache, cacheKey, computed, STREAMING_PREFIX_CACHE_LIMIT);
+  return computed;
+}
+
+/**
+ * Prepares Markdown for `react-native-enriched-markdown` in one pipeline, reusing
+ * completed top-level blocks across streaming ticks and extracting link URLs synchronously.
+ */
+export function prepareNativeMarkdown(
+  markdown: string,
+  fileLink: RegExp,
+  fileEmbedLabel?: (href: string, standalone: boolean) => string | null,
+): NativeMarkdownPrepared {
+  const fileLinkKey = `${fileLink.source}\0${fileLink.flags}`;
+  const exactKey = `${fileLinkKey}\0${markdown}`;
+  const exactHit = getCachedEntry(exactDocumentCache, exactKey, fileEmbedLabel);
+  if (exactHit) return exactHit;
+
+  const splitIndex = findSafeStreamingSplitIndex(markdown);
+  const prepared =
+    splitIndex > 0
+      ? mergePreparedEntries(
+          prepareStreamingPrefix(
+            markdown.slice(0, splitIndex),
+            fileLink,
+            fileLinkKey,
+            fileEmbedLabel,
+          ),
+          prepareNativeMarkdownUncached(markdown.slice(splitIndex), fileLink, fileEmbedLabel),
+        )
+      : prepareNativeMarkdownUncached(markdown, fileLink, fileEmbedLabel);
+
+  touchCache(exactDocumentCache, exactKey, prepared, EXACT_DOCUMENT_CACHE_LIMIT);
+  return prepared;
 }
