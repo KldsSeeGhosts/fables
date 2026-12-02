@@ -150,7 +150,7 @@ describe("DesktopRemoteUpdates", () => {
         const updates = yield* DesktopUpdates.DesktopUpdates;
         harness.emit("update-available", { version: "1.2.4" });
         yield* settle;
-        yield* updates.download.pipe(Effect.forkScoped);
+        const download = yield* Effect.forkChild(updates.download);
         yield* settle;
         assert.equal((yield* updates.getState).status, "downloading");
 
@@ -159,6 +159,7 @@ describe("DesktopRemoteUpdates", () => {
         const acknowledgement = reports.find((report) => report.requestId === "req-ack");
         assert.equal(acknowledgement?.state.status, "downloading");
         assert.isUndefined(acknowledgement?.outcome);
+        yield* Fiber.interrupt(download);
       }),
     );
   });
