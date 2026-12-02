@@ -8,6 +8,7 @@ import {
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
@@ -63,7 +64,10 @@ const make = Effect.gen(function* () {
   const changes = yield* PubSub.unbounded<FleetChorusStatus>();
   const current = yield* Ref.make<FleetChorusStatus | null>(null);
   const reconcileLock = yield* Semaphore.make(1);
-  const refreshLock = yield* Semaphore.make(1);
+  const refreshStartLock = yield* Semaphore.make(1);
+  const refreshInFlight = yield* Ref.make<Deferred.Deferred<unknown, FleetChorusStatus> | null>(
+    null,
+  );
 
   const publish = Effect.fn("FleetChorusService.publish")(function* (status: FleetChorusStatus) {
     const previous = yield* Ref.get(current);
@@ -130,7 +134,9 @@ const make = Effect.gen(function* () {
     reconcileLock.withPermits(1),
   );
 
-  const computeStatus = Effect.fn("FleetChorusService.computeStatus")(function* () {
+  const computeStatus = Effect.fn("FleetChorusService.computeStatus")(function* (
+    probePeers: boolean,
+  ) {
     yield* ensureHome();
     const now = DateTime.formatIso(yield* DateTime.now);
     const server = yield* settings.getSettings.pipe(Effect.orElseSucceed(() => null));
@@ -153,63 +159,81 @@ const make = Effect.gen(function* () {
         concurrency: 2,
       }).pipe(Effect.orElseSucceed(() => [[], []] as const));
       const learnedByEnvironment = new Map(learned.map((row) => [row.environmentId, row]));
-      const checked = yield* Effect.forEach(
-        names,
-        (link) =>
-          Effect.gen(function* () {
+      if (!probePeers) {
+        claims.push(
+          ...names.flatMap((link) => {
             const stored = learnedByEnvironment.get(link.environmentId);
-            const resolved = yield* links
-              .resolve(link.environmentId)
-              .pipe(Effect.timeout(PEER_LOOKUP_TIMEOUT), Effect.result);
-            const unavailable = (reachability: "offline" | "too_old"): HomeClaim | null =>
-              stored === undefined
-                ? null
-                : {
+            return stored === undefined
+              ? []
+              : [
+                  {
                     environmentId: link.environmentId,
                     label: link.label,
                     threadId: stored.threadId,
-                    reachability,
-                  };
-            if (Result.isFailure(resolved)) {
-              return unavailable(
-                "_tag" in resolved.failure &&
-                  resolved.failure._tag === "PeerLinkError" &&
-                  resolved.failure.reason === "incompatible"
-                  ? "too_old"
-                  : "offline",
-              );
-            }
-            if (resolved.success.capabilities.fleetChorus !== true) return unavailable("too_old");
-            const answer = yield* peers
-              .call({
-                environmentId: link.environmentId,
-                verifiedLink: resolved.success,
-                tool: chorusHomeTool,
-                arguments: {},
-                limits: { runtimeMode: "approval-required", interactionMode: "default" },
-                success: ChorusHomeResult,
-              })
-              .pipe(Effect.timeout(PEER_LOOKUP_TIMEOUT), Effect.option);
-            if (answer._tag === "None") return unavailable("offline");
-            const claim = answer.value.home ? { threadId: answer.value.threadId } : null;
-            if (
-              (stored !== undefined) !== (claim !== null) ||
-              stored?.threadId !== claim?.threadId
-            ) {
-              yield* links.recordChorusHome(link.environmentId, claim);
-            }
-            return claim !== null
-              ? {
+                    reachability: "ready" as const,
+                  },
+                ];
+          }),
+        );
+      } else {
+        const checked = yield* Effect.forEach(
+          names,
+          (link) =>
+            Effect.gen(function* () {
+              const stored = learnedByEnvironment.get(link.environmentId);
+              const resolved = yield* links
+                .resolve(link.environmentId)
+                .pipe(Effect.timeout(PEER_LOOKUP_TIMEOUT), Effect.result);
+              const unavailable = (reachability: "offline" | "too_old"): HomeClaim | null =>
+                stored === undefined
+                  ? null
+                  : {
+                      environmentId: link.environmentId,
+                      label: link.label,
+                      threadId: stored.threadId,
+                      reachability,
+                    };
+              if (Result.isFailure(resolved)) {
+                return unavailable(
+                  "_tag" in resolved.failure &&
+                    resolved.failure._tag === "PeerLinkError" &&
+                    resolved.failure.reason === "incompatible"
+                    ? "too_old"
+                    : "offline",
+                );
+              }
+              if (resolved.success.capabilities.fleetChorus !== true) return unavailable("too_old");
+              const answer = yield* peers
+                .call({
                   environmentId: link.environmentId,
-                  label: link.label,
-                  threadId: claim.threadId,
-                  reachability: "ready" as const,
-                }
-              : null;
-          }).pipe(Effect.orElseSucceed(() => null)),
-        { concurrency: 4 },
-      );
-      claims.push(...checked.filter((claim) => claim !== null));
+                  verifiedLink: resolved.success,
+                  tool: chorusHomeTool,
+                  arguments: {},
+                  limits: { runtimeMode: "approval-required", interactionMode: "default" },
+                  success: ChorusHomeResult,
+                })
+                .pipe(Effect.timeout(PEER_LOOKUP_TIMEOUT), Effect.option);
+              if (answer._tag === "None") return unavailable("offline");
+              const claim = answer.value.home ? { threadId: answer.value.threadId } : null;
+              if (
+                (stored !== undefined) !== (claim !== null) ||
+                stored?.threadId !== claim?.threadId
+              ) {
+                yield* links.recordChorusHome(link.environmentId, claim);
+              }
+              return claim !== null
+                ? {
+                    environmentId: link.environmentId,
+                    label: link.label,
+                    threadId: claim.threadId,
+                    reachability: "ready" as const,
+                  }
+                : null;
+            }).pipe(Effect.orElseSucceed(() => null)),
+          { concurrency: 4 },
+        );
+        claims.push(...checked.filter((claim) => claim !== null));
+      }
     }
 
     const preferred =
@@ -241,19 +265,54 @@ const make = Effect.gen(function* () {
     } satisfies FleetChorusStatus;
   });
 
+  const runPeerRefresh = Effect.fn("FleetChorusService.runPeerRefresh")(function* () {
+    return yield* computeStatus(true).pipe(Effect.flatMap((status) => publish(status)));
+  });
+
+  const peerRefresh = Effect.fn("FleetChorusService.peerRefresh")(function* () {
+    const deferred = yield* Deferred.make<unknown, FleetChorusStatus>();
+    const [shared, owner] = yield* refreshStartLock.withPermits(1)(
+      Effect.gen(function* () {
+        const existing = yield* Ref.get(refreshInFlight);
+        if (existing !== null) return [existing, false] as const;
+        yield* Ref.set(refreshInFlight, deferred);
+        return [deferred, true] as const;
+      }),
+    );
+    if (!owner) return yield* Deferred.await(shared);
+    yield* Effect.forkScoped(
+      Effect.gen(function* () {
+        const result = yield* Effect.exit(runPeerRefresh());
+        yield* Ref.set(refreshInFlight, null);
+        yield* Deferred.done(deferred, result);
+      }),
+    );
+    return yield* Deferred.await(deferred);
+  });
+
+  const publishCached = Effect.fn("FleetChorusService.publishCached")(function* () {
+    const status = yield* computeStatus(false).pipe(Effect.flatMap((next) => publish(next)));
+    return { status, refresh: peerRefresh() };
+  });
+
   const refresh = Effect.fn("FleetChorusService.refresh")(function* () {
-    return yield* computeStatus().pipe(Effect.flatMap((status) => publish(status)));
-  }, refreshLock.withPermits(1));
+    const { status, refresh: background } = yield* publishCached();
+    yield* background;
+    return yield* Ref.get(current).pipe(Effect.map((latest) => latest ?? status));
+  });
 
   const status = Effect.gen(function* () {
     const existing = yield* Ref.get(current);
-    return existing ?? (yield* refresh());
+    if (existing !== null) return existing;
+    const { status, refresh: background } = yield* publishCached();
+    yield* background.pipe(Effect.forkScoped);
+    return status;
   });
 
   const subscribe = Stream.unwrap(
     Effect.gen(function* () {
       const subscription = yield* PubSub.subscribe(changes);
-      const first = yield* refresh();
+      const first = yield* status;
       return Stream.concat(
         Stream.succeed(first),
         Stream.fromSubscription(subscription).pipe(

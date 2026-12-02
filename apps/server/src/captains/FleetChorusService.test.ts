@@ -12,7 +12,9 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Deferred from "effect/Deferred";
 import * as Stream from "effect/Stream";
+import * as Fiber from "effect/Fiber";
 
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
@@ -70,6 +72,9 @@ function fixture(input: {
   const recorded: Array<{ environmentId: EnvironmentIdType; threadId: ThreadId | null }> = [];
   let storedChorus = input.storedChorus;
   let peerFailure = false;
+  let peerWait: Effect.Effect<void> = Effect.void;
+  let peerStarted: Effect.Effect<void> = Effect.void;
+  let peerCalls = 0;
   let settings = {
     ...DEFAULT_SERVER_SETTINGS,
     chorusHome: input.chorusHome,
@@ -136,12 +141,16 @@ function fixture(input: {
     Layer.mock(PeerMcpClient.PeerMcpClient)({
       call: () =>
         Effect.suspend(() =>
-          peerFailure
-            ? Effect.fail(new Error("unreachable") as never)
-            : Effect.succeed({
-                home: input.peerClaimsHome ?? true,
-                threadId: input.peerThreadId === undefined ? chorusThreadId : input.peerThreadId,
-              }),
+          Effect.gen(function* () {
+            peerCalls += 1;
+            yield* peerStarted;
+            yield* peerWait;
+            if (peerFailure) return yield* Effect.fail(new Error("unreachable") as never);
+            return {
+              home: input.peerClaimsHome ?? true,
+              threadId: input.peerThreadId === undefined ? chorusThreadId : input.peerThreadId,
+            };
+          }),
         ),
     }),
     Layer.mock(ServerEnvironment.ServerEnvironment)({
@@ -155,6 +164,9 @@ function fixture(input: {
     archives,
     unarchives,
     recorded,
+    get peerCalls() {
+      return peerCalls;
+    },
     setHome: (chorusHome: boolean) =>
       Effect.sync(() => {
         settings = { ...settings, chorusHome };
@@ -162,6 +174,14 @@ function fixture(input: {
     setPeerOffline: (offline: boolean) =>
       Effect.sync(() => {
         peerFailure = offline;
+      }),
+    setPeerWait: (wait: Effect.Effect<void>) =>
+      Effect.sync(() => {
+        peerWait = wait;
+      }),
+    setPeerStarted: (started: Effect.Effect<void>) =>
+      Effect.sync(() => {
+        peerStarted = started;
       }),
   };
 }
@@ -243,14 +263,71 @@ it.effect("rechecks a learned home when the client reconnects or refreshes", () 
     });
     yield* Effect.gen(function* () {
       const service = yield* FleetChorusService.FleetChorusService;
-      const open = service.subscribe.pipe(Stream.runHead, Effect.flatMap(Effect.fromOption));
-      assert.equal((yield* open).state, "ready");
+      assert.equal((yield* service.refresh).state, "ready");
       yield* remote.setPeerOffline(true);
-      const offline = yield* open;
+      const offline = yield* service.refresh;
       assert.equal(offline.state, "offline");
       assert.equal(offline.home?.threadId, chorusThreadId);
       yield* remote.setPeerOffline(false);
-      assert.equal((yield* open).state, "ready");
+      assert.equal((yield* service.refresh).state, "ready");
+    }).pipe(Effect.provide(remote.layer));
+  }),
+);
+
+it.effect("publishes cached Chorus state before a slow peer and shares the probe", () =>
+  Effect.gen(function* () {
+    const remote = fixture({
+      chorusHome: false,
+      linksEnabled: true,
+      learnedThreadId: chorusThreadId,
+    });
+    const gate = yield* Deferred.make<void>();
+    const started = yield* Deferred.make<void>();
+    yield* remote.setPeerWait(Deferred.await(gate));
+    yield* remote.setPeerStarted(Deferred.succeed(started, undefined));
+    yield* Effect.gen(function* () {
+      const service = yield* FleetChorusService.FleetChorusService;
+      const first = yield* service.status;
+      assert.equal(first.state, "ready");
+      assert.equal(first.home?.threadId, chorusThreadId);
+      yield* Deferred.await(started);
+      assert.equal(remote.peerCalls, 1);
+
+      const firstRefresh = yield* service.refresh.pipe(Effect.forkScoped);
+      const secondRefresh = yield* service.refresh.pipe(Effect.forkScoped);
+      yield* Effect.yieldNow;
+      assert.equal(remote.peerCalls, 1);
+      yield* Deferred.succeed(gate, undefined);
+      assert.equal((yield* Fiber.join(firstRefresh)).state, "ready");
+      assert.equal((yield* Fiber.join(secondRefresh)).state, "ready");
+      assert.equal(remote.peerCalls, 1);
+    }).pipe(Effect.provide(remote.layer));
+  }),
+);
+
+it.effect("publishes offline after a cached home probe settles with failure", () =>
+  Effect.gen(function* () {
+    const remote = fixture({
+      chorusHome: false,
+      linksEnabled: true,
+      learnedThreadId: chorusThreadId,
+    });
+    const gate = yield* Deferred.make<void>();
+    const started = yield* Deferred.make<void>();
+    yield* remote.setPeerWait(Deferred.await(gate));
+    yield* remote.setPeerStarted(Deferred.succeed(started, undefined));
+    yield* remote.setPeerOffline(true);
+    yield* Effect.gen(function* () {
+      const service = yield* FleetChorusService.FleetChorusService;
+      const initial = yield* service.status;
+      assert.equal(initial.state, "ready");
+      const settled = yield* service.refresh.pipe(Effect.forkScoped);
+      yield* Deferred.await(started);
+      assert.equal(remote.peerCalls, 1);
+      yield* Deferred.succeed(gate, undefined);
+      const offline = yield* Fiber.join(settled);
+      assert.equal(offline.state, "offline");
+      assert.equal(offline.home?.threadId, chorusThreadId);
     }).pipe(Effect.provide(remote.layer));
   }),
 );
