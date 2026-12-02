@@ -3699,6 +3699,7 @@ describe("OrchestratorMcpService provider resolution", () => {
       };
       const dependencies = Layer.mergeAll(
         Layer.mock(CaptainStore.CaptainStore)({
+          withProfileLock: (effect) => effect,
           findPrimary: () =>
             Effect.succeed({
               primaryThreadId: duetThreadId,
