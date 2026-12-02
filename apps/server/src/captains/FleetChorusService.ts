@@ -65,9 +65,7 @@ const make = Effect.gen(function* () {
   const current = yield* Ref.make<FleetChorusStatus | null>(null);
   const reconcileLock = yield* Semaphore.make(1);
   const refreshStartLock = yield* Semaphore.make(1);
-  const refreshInFlight = yield* Ref.make<Deferred.Deferred<unknown, FleetChorusStatus> | null>(
-    null,
-  );
+  const refreshInFlight = yield* Ref.make<Deferred.Deferred<FleetChorusStatus, never> | null>(null);
 
   const publish = Effect.fn("FleetChorusService.publish")(function* (status: FleetChorusStatus) {
     const previous = yield* Ref.get(current);
@@ -270,7 +268,7 @@ const make = Effect.gen(function* () {
   });
 
   const peerRefresh = Effect.fn("FleetChorusService.peerRefresh")(function* () {
-    const deferred = yield* Deferred.make<unknown, FleetChorusStatus>();
+    const deferred = yield* Deferred.make<FleetChorusStatus>();
     const [shared, owner] = yield* refreshStartLock.withPermits(1)(
       Effect.gen(function* () {
         const existing = yield* Ref.get(refreshInFlight);
