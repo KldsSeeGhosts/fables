@@ -694,6 +694,50 @@ describe("DesktopUpdates", () => {
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });
 
+  it.effect("fails a download with no progress for five minutes and permits retry", () =>
+    Effect.gen(function* () {
+      let downloads = 0;
+      const harness = makeHarness({
+        downloadUpdate: Effect.suspend(() => {
+          downloads += 1;
+          return downloads === 1 ? Effect.never : Effect.void;
+        }),
+      });
+
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const updates = yield* DesktopUpdates.DesktopUpdates;
+          yield* updates.configure;
+          harness.emit("update-available", { version: "1.2.4" });
+          yield* flushCallbacks;
+
+          const download = yield* updates.download.pipe(Effect.forkScoped);
+          yield* flushCallbacks;
+          harness.emit("download-progress", { percent: 30 });
+          yield* flushCallbacks;
+          yield* TestClock.adjust("4 minutes");
+          harness.emit("download-progress", { percent: 31 });
+          yield* flushCallbacks;
+          yield* TestClock.adjust("4 minutes");
+          assert.equal((yield* updates.getState).status, "downloading");
+
+          yield* TestClock.adjust("1 minute");
+          const result = yield* Fiber.join(download);
+          assert.isFalse(result.completed);
+          const state = yield* updates.getState;
+          assert.equal(state.status, "available");
+          assert.equal(state.errorContext, "download");
+          assert.equal(state.message, "The update download stopped making progress.");
+          assert.isTrue(state.canRetry);
+
+          const retry = yield* updates.download;
+          assert.isTrue(retry.completed);
+          assert.equal(harness.downloadCount(), 2);
+        }),
+      ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+    }),
+  );
+
   it.effect("restores download state and permits retry after interruption", () =>
     Effect.gen(function* () {
       const actionStarted = yield* Deferred.make<void>();

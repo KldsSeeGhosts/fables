@@ -6,6 +6,7 @@ import {
   type ServerSelfUpdateResult,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -19,6 +20,8 @@ import * as ServerConfig from "../config.ts";
 import * as DesktopTelemetryReceiver from "../resourceTelemetry/DesktopTelemetryReceiver.ts";
 
 const DESKTOP_UPDATE_TIMEOUT = Duration.minutes(20);
+// The desktop acknowledges each request at once, so silence means its main process is not running.
+const DESKTOP_UPDATE_ACK_TIMEOUT = Duration.minutes(1);
 const DESKTOP_INSTALL_TIMEOUT = Duration.minutes(2);
 
 function desktopUpdateProgressStage(
@@ -88,8 +91,20 @@ export const make = Effect.fn("desktopUpdate.desktopAppUpdate.make")(function* (
             ),
           );
 
+    const acknowledged = yield* Deferred.make<void>();
+    const awaitAcknowledgement = Deferred.await(acknowledged).pipe(
+      Effect.timeout(DESKTOP_UPDATE_ACK_TIMEOUT),
+      Effect.catchTags({
+        TimeoutError: () =>
+          failWith(
+            "The desktop app on this machine is not responding. Quit and reopen it there, then retry.",
+          ),
+      }),
+      Effect.andThen(Effect.never),
+    );
     const terminal = yield* changes.pipe(
       Stream.filter((report) => report.requestId === requestId),
+      Stream.tap(() => Deferred.succeed(acknowledged, undefined)),
       Stream.mapEffect(
         (report): Effect.Effect<Option.Option<DesktopUpdateStatusReport>, ServerSelfUpdateError> =>
           report.outcome === undefined
@@ -105,6 +120,7 @@ export const make = Effect.fn("desktopUpdate.desktopAppUpdate.make")(function* (
         }),
       ),
       Stream.runHead,
+      Effect.raceFirst(awaitAcknowledgement),
     );
     if (Option.isNone(terminal)) {
       return yield* failWith("The desktop app stopped reporting its update.");
