@@ -8,7 +8,12 @@ import type {
   HostPressureSevereSince,
   HostResourcesSnapshot,
 } from "@t3tools/contracts";
-import { CALM_HOST_PRESSURE, HOST_PRESSURE_KINDS, ThreadId } from "@t3tools/contracts";
+import {
+  CALM_HOST_PRESSURE,
+  HOST_PRESSURE_KINDS,
+  ThreadId,
+  worstHostPressureLevel,
+} from "@t3tools/contracts";
 import * as AgentScope from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Cache from "effect/Cache";
@@ -36,6 +41,23 @@ export class HostResources extends Context.Service<
     readonly readPressure: Effect.Effect<HostPressure>;
   }
 >()("t3/resourceTelemetry/HostResources") {}
+
+export const readPlacementLoad = Effect.fn("HostResources.readPlacementLoad")(function* () {
+  const host = yield* HostResources;
+  const [resources, pressure] = yield* Effect.all([host.read, host.readPressure], {
+    concurrency: "unbounded",
+  });
+  const { sampledAt, cpuCount, cpuUtilization, availableMemoryBytes, totalMemoryBytes } = resources;
+  return {
+    // Compare clocks only on the machine that took the sample.
+    ageMs: DateTime.toEpochMillis(yield* DateTime.now) - sampledAt,
+    cpuCount,
+    cpuUtilization,
+    availableMemoryBytes,
+    totalMemoryBytes,
+    pressure: worstHostPressureLevel(pressure),
+  };
+});
 
 // Linux CPU list syntax, as in Cpus_allowed_list: "0-3,8,10-11".
 function parseCpuList(list: string): ReadonlySet<number> | null {

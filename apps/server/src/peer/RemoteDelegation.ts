@@ -5,6 +5,7 @@ import {
   type EnvironmentId,
   type FleetExecutionCapabilities,
   type LinkedAssignmentResult,
+  type ModelSelection,
   NodeId,
   OrchestratorMcpCapabilitiesInput,
   OrchestratorMcpCapabilitiesResult,
@@ -19,12 +20,15 @@ import {
   type OrchestrationV2Subagent,
   type ProjectId,
   type ProviderInstanceId,
+  type ProviderInteractionMode,
   ProviderDriverKind,
   repositoryGroupingKeyOf,
   type RunId,
+  type RuntimeMode,
   ThreadId,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -43,6 +47,7 @@ import { withExecutedModelNote } from "@t3tools/provider-core/server/subagentPro
 import { derive } from "@t3tools/provider-core/server/IdAllocator";
 
 import { captainDelegationProject, soloRepositoryMatch } from "../captains/captainDelegation.ts";
+import { formatCaptainCrewRules } from "../captains/captainTurnContext.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import {
   DuetSoloLaunchArguments,
@@ -70,6 +75,7 @@ import * as PeerMcpClient from "./PeerMcpClient.ts";
 import * as CaptainStore from "../captains/CaptainStore.ts";
 import { fleetProjectForRouting } from "../captains/fleetProjectProbe.ts";
 import * as DuetSoloJournal from "./DuetSoloJournal.ts";
+import * as HostResources from "../resourceTelemetry/HostResources.ts";
 import { ThreadLaunchResult } from "../captains/scratchLineageProtocol.ts";
 import {
   DuetSoloReceiptResult,
@@ -102,6 +108,51 @@ export const FollowRetrySchedule = Context.Reference<Schedule.Schedule<unknown>>
 
 type ThreadScope = McpInvocationContext.McpThreadInvocationScope;
 const decodeDuetSoloLaunchArguments = Schema.decodeEffect(DuetSoloLaunchArguments);
+type SoloArguments = typeof DuetSoloLaunchArguments.Type;
+type SoloPreflight = typeof DuetSoloToolkit.tools.duet_solo_preflight.successSchema.Type;
+export type SoloLaunchSite = {
+  readonly baseRevision: string;
+  readonly modelSelection: ModelSelection;
+  readonly driverKind: ProviderDriverKind;
+  readonly runtimeMode: RuntimeMode;
+  readonly interactionMode: ProviderInteractionMode;
+};
+type SoloPlacement = {
+  readonly localEligible: boolean;
+  readonly local: Effect.Effect<NodeId, OrchestratorMcpFailure>;
+  readonly remote?: SoloLaunchSite;
+};
+const localSoloCommandId = (threadId: ThreadId, key: string) =>
+  CommandId.make(
+    `command:mcp:${encodeURIComponent(threadId)}:duet-solo-local:${encodeURIComponent(key)}`,
+  );
+const soloRequestLock = (captain: Captain, key: string) => `request:${captain.id}:${key}`;
+
+// Use the draft balancer's idle-core × available-memory score. Pressure and recent
+// assignments matter here because peers can accept several requests between samples.
+function placementScore(
+  load: Omit<SoloPreflight, "projectId">,
+  elapsedMs: number,
+  pending: number,
+) {
+  if (
+    load.ageMs < 0 ||
+    load.ageMs + elapsedMs > 15_000 ||
+    load.cpuUtilization === null ||
+    load.cpuCount <= 0 ||
+    load.totalMemoryBytes <= 0
+  )
+    return null;
+  const memory = load.availableMemoryBytes / load.totalMemoryBytes;
+  if (load.cpuUtilization >= 0.95 || memory <= 0.05 || load.pressure === "severe") return 0;
+  return (
+    (load.cpuCount *
+      (1 - load.cpuUtilization) *
+      Math.min(1, memory) *
+      (load.pressure === "elevated" ? 0.5 : 1)) /
+    (1 + 2 * pending)
+  );
+}
 
 /** `orchestrator_capabilities` there. Its toolkit imports this module, so it is described here. */
 const RemoteCapabilitiesTool = Tool.make("orchestrator_capabilities", {
@@ -129,6 +180,32 @@ export class RemoteDelegation extends Context.Service<
       },
       scopedDuet?: Captain,
     ) => Effect.Effect<{ readonly taskId: NodeId }, OrchestratorMcpFailure>;
+    readonly placeDuetSolo: (
+      scope: ThreadScope,
+      input: OrchestratorMcpDelegateTaskInput,
+      placement: {
+        readonly captain: Captain;
+        readonly projectId: ProjectId;
+        readonly parentRunId: RunId;
+        readonly parentNodeId: NodeId;
+        readonly parentTitle: string;
+        readonly key: string;
+        readonly legacyCommandId: CommandId;
+        readonly prepare: (
+          commandId: CommandId,
+        ) => Effect.Effect<SoloPlacement, OrchestratorMcpFailure>;
+        readonly restore: <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
+      },
+    ) => Effect.Effect<
+      { readonly taskId: NodeId; readonly remote: boolean },
+      OrchestratorMcpFailure
+    >;
+    readonly withPinnedLocalSolo: (
+      scope: ThreadScope,
+      captain: Captain,
+      key: string,
+      launch: Effect.Effect<NodeId, OrchestratorMcpFailure>,
+    ) => Effect.Effect<NodeId, OrchestratorMcpFailure>;
     /**
      * A `t3_thread_send` there that started or queued a run on the thread of
      * one of this thread's tasks that has its result: like a follow-up to a
@@ -193,6 +270,7 @@ const make = Effect.gen(function* () {
   const crypto = yield* Digest.Digest;
   const links = yield* PeerLinks.PeerLinks;
   const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
+  const hostResources = yield* Effect.serviceOption(HostResources.HostResources);
   const captainStore = yield* Effect.serviceOption(CaptainStore.CaptainStore);
   const threads = yield* ThreadManagement.ThreadManagementService;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
@@ -205,6 +283,7 @@ const make = Effect.gen(function* () {
   );
   // Followers live as long as this service, so shutting down stops them.
   const followers = yield* Scope.Scope;
+  const reservations = new Map<CommandId, { environmentId: EnvironmentId; expiresAt: number }>();
 
   // One follower runs per open task and holds what it read across a wait of
   // up to FOLLOW_WAIT_MS, so it reads its own task, never the parent's whole
@@ -567,6 +646,381 @@ const make = Effect.gen(function* () {
       message: `The linked Solo's launch is unconfirmed. Retry with the original arguments and clientRequestId ${JSON.stringify(key)} to check its receipt.`,
     });
 
+  const recoverSolo = Effect.fn("RemoteDelegation.recoverSolo")(function* (
+    scope: ThreadScope,
+    captain: Captain,
+    key: string,
+    fingerprint: string,
+  ) {
+    const existing = yield* soloJournal.findIntent(captain.id, key);
+    if (existing === undefined) return null;
+    if (existing.fingerprint !== fingerprint) return yield* soloPayloadChanged;
+    const { intent } = yield* soloJournal.getIntent(existing.commandId);
+    if (intent.sender.threadId !== scope.thread.threadId) {
+      return yield* new OrchestratorMcpFailure({
+        code: "parent_not_active",
+        message: "This linked Solo belongs to an earlier Duet conversation.",
+      });
+    }
+    if (existing.status === "refused") {
+      return yield* new OrchestratorMcpFailure({
+        code: "invalid_request",
+        message: "The linked Solo launch was refused. Use a new clientRequestId to launch it.",
+      });
+    }
+    const recovered = yield* soloJournal.withLock(
+      existing.commandId,
+      reconcileSolo(existing.commandId),
+    );
+    return recovered ?? (yield* unconfirmedSolo(key));
+  });
+
+  const sendSolo = Effect.fn("RemoteDelegation.sendSolo")(function* (
+    scope: ThreadScope,
+    {
+      captain,
+      projectId,
+      key,
+      fingerprint,
+      commandId,
+      environmentId,
+      parentRunId,
+      parentNodeId,
+      parentTitle,
+      lineage,
+      completionWake,
+      title,
+    }: {
+      readonly captain: Captain;
+      readonly projectId: ProjectId;
+      readonly key: string;
+      readonly fingerprint: string;
+      readonly commandId: CommandId;
+      readonly environmentId: EnvironmentId;
+      readonly parentRunId: RunId;
+      readonly parentNodeId: NodeId;
+      readonly parentTitle: string;
+      readonly lineage?: DuetSoloJournal.SoloIntent["lineage"];
+      readonly completionWake: DuetSoloJournal.SoloIntent["completionWake"];
+      readonly title?: string | undefined;
+    },
+    args: SoloArguments,
+  ) {
+    const intent: DuetSoloJournal.SoloIntent = {
+      sender: { environmentId: hereId, threadId: scope.thread.threadId, title: parentTitle },
+      environmentId,
+      sourceProjectId: projectId,
+      parentRunId,
+      parentNodeId,
+      task: args.message,
+      ...(title === undefined ? {} : { title }),
+      launchTitle: args.title,
+      completionWake,
+      ...(lineage === undefined ? {} : { lineage }),
+      ...(args.automaticPlacement === undefined ? {} : { automaticPlacement: true as const }),
+      lookup: {
+        clientRequestId: yield* PeerForwarding.scopedRequestId(
+          crypto,
+          scope.thread.threadId,
+          `delegate:${scope.thread.threadId}:${key}`,
+        ),
+        fingerprint: yield* soloFingerprint(
+          crypto,
+          lineage === undefined ? args : { ...args, lineage },
+        ),
+        receiptId: yield* random.uuidV4(),
+      },
+    };
+    return yield* soloJournal.withLock(
+      commandId,
+      Effect.gen(function* () {
+        yield* soloJournal.saveIntent(
+          captain.id,
+          key,
+          commandId,
+          fingerprint,
+          intent,
+          args.automaticPlacement !== undefined,
+        );
+        const forwardedScope = { ...scope, duetSoloProjectId: projectId };
+        const launch = {
+          ...args,
+          clientRequestId: intent.lookup.clientRequestId,
+          receiptId: intent.lookup.receiptId,
+        };
+        const launched = yield* (
+          lineage === undefined
+            ? forwarding.call(
+                forwardedScope,
+                DuetSoloToolkit.tools.duet_solo_launch_durable,
+                environmentId,
+                launch,
+              )
+            : forwarding.call(
+                forwardedScope,
+                DuetSoloToolkit.tools.duet_solo_restart,
+                environmentId,
+                { ...launch, lineage },
+              )
+        ).pipe(
+          Effect.timeoutOrElse({
+            duration: "30 seconds",
+            orElse: () => Effect.fail(unconfirmedSolo(key)),
+          }),
+          Effect.result,
+        );
+        if (launched._tag === "Success")
+          return yield* recordSolo(commandId, intent, launched.success);
+        const failure = launched.failure;
+        const refusal = PeerMcpClient.PeerCallRefusal.is(failure) ? failure : undefined;
+        if (
+          refusal?.reason === "before_tool" ||
+          refusal?.reason === "unsupported_tool" ||
+          (refusal?.reason === "tool_error" && failure.code !== "orchestration_error")
+        ) {
+          yield* soloJournal.updateIntent(commandId, { status: "refused" });
+          if (refusal?.reason === "unsupported_tool") {
+            return yield* new OrchestratorMcpFailure({
+              code: "invalid_request",
+              message: "Upgrade the linked machine before delegating a scoped Duet Solo there.",
+            });
+          }
+          return yield* failure;
+        }
+        const recovered = yield* reconcileSolo(commandId);
+        return recovered ?? (yield* unconfirmedSolo(key));
+      }),
+    );
+  });
+
+  const placeDuetSolo: RemoteDelegation["Service"]["placeDuetSolo"] = Effect.fn(
+    "RemoteDelegation.placeDuetSolo",
+  )(function* (scope, input, placement) {
+    const { captain, projectId, key, restore } = placement;
+    const { clientRequestId: _key, timeoutMs: _timeout, ...requested } = input;
+    const fingerprint = yield* soloFingerprint(crypto, {
+      placement: "automatic",
+      ...requested,
+      sourceProjectId: projectId,
+    });
+    const localCommandId = localSoloCommandId(scope.thread.threadId, key);
+    return yield* soloJournal.withLock(
+      soloRequestLock(captain, key),
+      Effect.gen(function* () {
+        const recovered = yield* restore(recoverSolo(scope, captain, key, fingerprint));
+        if (recovered !== null) return { ...recovered, remote: true };
+        for (const commandId of [localCommandId, placement.legacyCommandId]) {
+          if (yield* threads.hasReceipt(commandId)) {
+            return { taskId: derive.delegatedTaskNode({ commandId }), remote: false };
+          }
+        }
+        const { local, localEligible, remote } = yield* restore(placement.prepare(localCommandId));
+        if (remote === undefined || !(yield* links.enabled) || Option.isNone(captainStore))
+          return { taskId: yield* local, remote: false };
+        const candidates = yield* links.names().pipe(Effect.orElseSucceed(() => []));
+        if (candidates.length === 0) return { taskId: yield* local, remote: false };
+        const owner = yield* restore(
+          captainStore.value.reconcileFleetProjects(hereId).pipe(
+            Effect.andThen(captainStore.value.listFleetProjects(hereId, projectId)),
+            Effect.map(([project]) => project),
+            Effect.timeout("5 seconds"),
+            Effect.orElseSucceed(() => undefined),
+          ),
+        );
+        const required = input.target?.requiredCapabilities;
+        if (
+          owner?.ownerStatus !== "active" ||
+          owner.owner?.environmentId !== hereId ||
+          owner.owner.captainId !== captain.id ||
+          owner.projectId !== projectId ||
+          (required?.fleetProjectId !== undefined &&
+            required.fleetProjectId !== owner.fleetProjectId)
+        )
+          return { taskId: yield* local, remote: false };
+        const project = yield* projects.getById(projectId).pipe(Effect.orElseSucceed(Option.none));
+        if (Option.isNone(project) || project.value.deletedAt !== null)
+          return { taskId: yield* local, remote: false };
+        const repository = yield* restore(
+          soloRepositoryMatch(project.value.workspaceRoot, repositoryIdentities, path).pipe(
+            Effect.timeout("3 seconds"),
+            Effect.orElseSucceed(() => undefined),
+          ),
+        );
+        if (repository === undefined || repository.repositoryScope !== undefined)
+          return { taskId: yield* local, remote: false };
+
+        const preflight = {
+          repositoryKey: repository.repositoryKey,
+          verifiedBaseRevision: remote.baseRevision,
+          automaticPlacement: {
+            sourceProjectId: projectId,
+            ...(required?.fleetProjectId === undefined
+              ? {}
+              : { fleetProjectId: required.fleetProjectId }),
+            driverKind: remote.driverKind,
+            ...(required?.iosSimulatorSdk === true ? { iosSimulatorSdk: true } : {}),
+          },
+          modelSelection: remote.modelSelection,
+          runtimeMode: remote.runtimeMode,
+          interactionMode: remote.interactionMode,
+        };
+        const probeStartedAt = yield* Clock.currentTimeMillis;
+        const [localLoad, peers] = yield* restore(
+          Effect.all(
+            [
+              !localEligible || Option.isNone(hostResources)
+                ? Effect.succeed(null)
+                : HostResources.readPlacementLoad().pipe(
+                    Effect.provideService(HostResources.HostResources, hostResources.value),
+                    Effect.timeout("5 seconds"),
+                    Effect.orElseSucceed(() => null),
+                  ),
+              Effect.forEach(
+                candidates,
+                ({ environmentId }) =>
+                  Effect.gen(function* () {
+                    if (environmentId === hereId) return null;
+                    const {
+                      descriptor: { platform },
+                      link,
+                    } = yield* links.resolve(environmentId);
+                    const neededAccess = AuthMcpClientAccess.literals.indexOf(
+                      required?.minimumAccess ?? remote.runtimeMode,
+                    );
+                    const runAccess = AuthMcpClientAccess.literals.indexOf(remote.runtimeMode);
+                    if (
+                      link.access === "read-only" ||
+                      AuthMcpClientAccess.literals.indexOf(link.access) <
+                        Math.max(neededAccess, runAccess) ||
+                      runAccess < neededAccess ||
+                      (required?.os !== undefined && platform.os !== required.os) ||
+                      (required?.arch !== undefined && platform.arch !== required.arch) ||
+                      (required?.machine !== undefined && platform.machine !== required.machine) ||
+                      (required?.wsl !== undefined && platform.wsl !== required.wsl) ||
+                      (required?.iosSimulatorSdk === true && platform.os !== "darwin")
+                    )
+                      return null;
+                    const load = yield* forwarding.call(
+                      { ...scope, duetSoloProjectId: projectId },
+                      DuetSoloToolkit.tools.duet_solo_preflight,
+                      environmentId,
+                      preflight,
+                    );
+                    return { environmentId, load };
+                  }).pipe(
+                    Effect.timeout("5 seconds"),
+                    Effect.catch((error) =>
+                      Effect.logDebug("Excluded linked Duet Solo host", {
+                        environmentId,
+                        reason: "code" in error ? error.code : error._tag,
+                      }).pipe(Effect.as(null)),
+                    ),
+                  ),
+                { concurrency: "unbounded" },
+              ),
+            ],
+            { concurrency: "unbounded" },
+          ),
+        );
+
+        const now = yield* Clock.currentTimeMillis;
+        const counts = new Map<EnvironmentId, number>();
+        for (const [id, reservation] of reservations) {
+          if (reservation.expiresAt <= now) reservations.delete(id);
+          else
+            counts.set(reservation.environmentId, (counts.get(reservation.environmentId) ?? 0) + 1);
+        }
+        const score = (environmentId: EnvironmentId, load: Omit<SoloPreflight, "projectId">) =>
+          placementScore(load, now - probeStartedAt, counts.get(environmentId) ?? 0);
+        const localScore = localLoad === null ? null : score(hereId, localLoad);
+        const winner =
+          localEligible && localScore === null
+            ? undefined
+            : peers
+                .flatMap((candidate) => {
+                  if (candidate === null) return [];
+                  const value = score(candidate.environmentId, candidate.load);
+                  return value === null || value <= (localScore ?? 0)
+                    ? []
+                    : [{ ...candidate, value }];
+                })
+                .toSorted(
+                  (a, b) => b.value - a.value || a.environmentId.localeCompare(b.environmentId),
+                )[0];
+        const environmentId = winner?.environmentId ?? hereId;
+        const commandId =
+          winner === undefined
+            ? localCommandId
+            : CommandId.make(
+                `command:mcp:${encodeURIComponent(scope.thread.threadId)}:duet-solo:${encodeURIComponent(environmentId)}:${encodeURIComponent(key)}`,
+              );
+        if (winner !== undefined || localEligible) {
+          reservations.set(commandId, { environmentId, expiresAt: now + 20_000 });
+        }
+        yield* Effect.annotateCurrentSpan({
+          "solo.environmentId": environmentId,
+          "solo.placement":
+            winner === undefined ? (localEligible ? "local" : "no_eligible_host") : "linked",
+        });
+        if (winner === undefined) return { taskId: yield* local, remote: false };
+        const args = yield* decodeDuetSoloLaunchArguments({
+          ...preflight,
+          title: input.title ?? placement.parentTitle,
+          message: taskPrompt({
+            ...input,
+            task: `${formatCaptainCrewRules(captain, "")}\n\n${input.task}`,
+          }),
+          isolation: "worktree",
+          verifiedProjectId: winner.load.projectId,
+        }).pipe(
+          Effect.mapError(
+            () =>
+              new OrchestratorMcpFailure({
+                code: "invalid_request",
+                message: "The linked Solo launch arguments exceed the supported limits.",
+              }),
+          ),
+        );
+        return {
+          ...(yield* restore(
+            sendSolo(
+              scope,
+              {
+                ...placement,
+                commandId,
+                environmentId,
+                fingerprint,
+                title: input.title,
+                completionWake: input.mode === "wait" ? "settled_only" : "always",
+              },
+              args,
+            ),
+          )),
+          remote: true,
+        };
+      }),
+    );
+  });
+
+  const withPinnedLocalSolo: RemoteDelegation["Service"]["withPinnedLocalSolo"] = Effect.fn(
+    "RemoteDelegation.withPinnedLocalSolo",
+  )(function* (scope, captain, key, launch) {
+    return yield* soloJournal.withLock(
+      soloRequestLock(captain, key),
+      Effect.gen(function* () {
+        const previous = yield* soloJournal.findIntent(captain.id, key);
+        if (
+          (previous !== undefined &&
+            (yield* soloJournal.getIntent(previous.commandId)).intent.automaticPlacement ===
+              true) ||
+          (yield* threads.hasReceipt(localSoloCommandId(scope.thread.threadId, key)))
+        )
+          return yield* soloPayloadChanged;
+        return yield* launch;
+      }),
+    );
+  });
+
   const delegate: RemoteDelegation["Service"]["delegate"] = Effect.fn("RemoteDelegation.delegate")(
     function* (scope, input, scopedDuet) {
       const parent = yield* threads.getThreadRecords(scope.thread.threadId, ["runs"]).pipe(
@@ -630,31 +1084,11 @@ const make = Effect.gen(function* () {
         duetProjectId === undefined
           ? undefined
           : yield* soloFingerprint(crypto, { ...requested, sourceProjectId: duetProjectId });
-      const checkExistingSolo = Effect.fnUntraced(function* () {
-        if (scopedDuet === undefined || fingerprint === undefined) return null;
-        const existing = yield* soloJournal.findIntent(scopedDuet.id, key);
-        if (existing === undefined) return null;
-        if (existing.fingerprint !== fingerprint) return yield* soloPayloadChanged;
-        const { intent } = yield* soloJournal.getIntent(existing.commandId);
-        if (intent.sender.threadId !== scope.thread.threadId) {
-          return yield* new OrchestratorMcpFailure({
-            code: "parent_not_active",
-            message: "This linked Solo belongs to an earlier Duet conversation.",
-          });
-        }
-        if (existing.status === "refused") {
-          return yield* new OrchestratorMcpFailure({
-            code: "invalid_request",
-            message: "The linked Solo launch was refused. Use a new clientRequestId to launch it.",
-          });
-        }
-        const recovered = yield* soloJournal.withLock(
-          existing.commandId,
-          reconcileSolo(existing.commandId),
-        );
-        return recovered ?? (yield* unconfirmedSolo(key));
-      });
-      const retry = yield* checkExistingSolo();
+      const checkExistingSolo =
+        scopedDuet === undefined || fingerprint === undefined
+          ? Effect.succeed(null)
+          : recoverSolo(scope, scopedDuet, key, fingerprint);
+      const retry = yield* checkExistingSolo;
       if (retry !== null) return retry;
       const lineage =
         input.restartFromClientRequestId === undefined
@@ -837,10 +1271,12 @@ const make = Effect.gen(function* () {
       };
       if (scopedDuet !== undefined && duetProjectId !== undefined && fingerprint !== undefined) {
         return yield* soloJournal.withLock(
-          `request:${scopedDuet.id}:${key}`,
+          soloRequestLock(scopedDuet, key),
           Effect.gen(function* () {
-            const retry = yield* checkExistingSolo();
+            const retry = yield* checkExistingSolo;
             if (retry !== null) return retry;
+            if (yield* threads.hasReceipt(localSoloCommandId(scope.thread.threadId, key)))
+              return yield* soloPayloadChanged;
             const { task: legacy } = yield* readTask(
               scope.thread.threadId,
               derive.delegatedTaskNode({ commandId }),
@@ -851,7 +1287,7 @@ const make = Effect.gen(function* () {
                 message: "This Solo predates argument verification. Open its existing task.",
               });
             }
-            const { clientRequestId, ...resolved } = launchArgs;
+            const { clientRequestId: _clientRequestId, ...resolved } = launchArgs;
             const args = yield* decodeDuetSoloLaunchArguments({
               ...resolved,
               ...repositoryMatch,
@@ -870,86 +1306,23 @@ const make = Effect.gen(function* () {
                   }),
               ),
             );
-            const intent: DuetSoloJournal.SoloIntent = {
-              sender: {
-                environmentId: hereId,
-                threadId: scope.thread.threadId,
-                title: parent.thread.title,
+            return yield* sendSolo(
+              scope,
+              {
+                captain: scopedDuet,
+                projectId: duetProjectId,
+                key,
+                commandId,
+                fingerprint,
+                lineage,
+                environmentId: target.environmentId,
+                parentRunId: parentRun.id,
+                parentNodeId,
+                parentTitle: parent.thread.title,
+                title: input.title,
+                completionWake: input.mode === "wait" ? "settled_only" : "always",
               },
-              environmentId: target.environmentId,
-              sourceProjectId: duetProjectId,
-              parentRunId: parentRun.id,
-              parentNodeId,
-              task,
-              ...(input.title === undefined ? {} : { title: input.title }),
-              launchTitle: args.title,
-              completionWake: input.mode === "wait" ? "settled_only" : "always",
-              ...(lineage === undefined ? {} : { lineage }),
-              lookup: {
-                clientRequestId: yield* PeerForwarding.scopedRequestId(
-                  crypto,
-                  scope.thread.threadId,
-                  clientRequestId,
-                ),
-                fingerprint: yield* soloFingerprint(
-                  crypto,
-                  lineage === undefined ? args : { ...args, lineage },
-                ),
-                receiptId: yield* random.uuidV4(),
-              },
-            };
-            return yield* soloJournal.withLock(
-              commandId,
-              Effect.gen(function* () {
-                yield* soloJournal.saveIntent(scopedDuet.id, key, commandId, fingerprint, intent);
-                const forwardedScope = { ...scope, duetSoloProjectId: duetProjectId };
-                const launch = {
-                  ...args,
-                  clientRequestId: intent.lookup.clientRequestId,
-                  receiptId: intent.lookup.receiptId,
-                };
-                const launched = yield* (
-                  lineage === undefined
-                    ? forwarding.call(
-                        forwardedScope,
-                        DuetSoloToolkit.tools.duet_solo_launch_durable,
-                        intent.environmentId,
-                        launch,
-                      )
-                    : forwarding.call(
-                        forwardedScope,
-                        DuetSoloToolkit.tools.duet_solo_restart,
-                        intent.environmentId,
-                        { ...launch, lineage },
-                      )
-                ).pipe(
-                  Effect.timeoutOrElse({
-                    duration: "30 seconds",
-                    orElse: () => Effect.fail(unconfirmedSolo(key)),
-                  }),
-                  Effect.result,
-                );
-                if (launched._tag === "Success")
-                  return yield* recordSolo(commandId, intent, launched.success);
-                const failure = launched.failure;
-                const refusal = PeerMcpClient.PeerCallRefusal.is(failure) ? failure : undefined;
-                if (
-                  refusal?.reason === "before_tool" ||
-                  refusal?.reason === "unsupported_tool" ||
-                  (refusal?.reason === "tool_error" && failure.code !== "orchestration_error")
-                ) {
-                  yield* soloJournal.updateIntent(commandId, { status: "refused" });
-                  if (refusal?.reason === "unsupported_tool")
-                    return yield* new OrchestratorMcpFailure({
-                      code: "invalid_request",
-                      message:
-                        "Upgrade the linked machine before delegating a scoped Duet Solo there.",
-                    });
-                  return yield* failure;
-                }
-                const recovered = yield* reconcileSolo(commandId);
-                return recovered ?? (yield* unconfirmedSolo(key));
-              }),
+              args,
             );
           }),
         );
@@ -1740,7 +2113,15 @@ const make = Effect.gen(function* () {
       }).pipe(Effect.ignoreCause({ log: true })),
     );
 
-  return RemoteDelegation.of({ delegate, followUp, cancel, runStatus, start });
+  return RemoteDelegation.of({
+    delegate,
+    placeDuetSolo,
+    withPinnedLocalSolo,
+    followUp,
+    cancel,
+    runStatus,
+    start,
+  });
 });
 
 /** A defect, logged, as a failure, so a retry covers it. */

@@ -2,6 +2,9 @@ import { McpAttachmentInput } from "../attachment/input.ts";
 import {
   AssignmentRestartLineage,
   clampedPositiveInt,
+  FleetProjectId,
+  HostPressureLevel,
+  ProviderDriverKind,
   NonNegativeInt,
   ModelSelection,
   TrimmedNonEmptyString,
@@ -60,11 +63,14 @@ import {
 } from "../../../captains/scratchLineageProtocol.ts";
 
 import * as DuetSoloJournal from "../../../peer/DuetSoloJournal.ts";
+import * as HostResources from "../../../resourceTelemetry/HostResources.ts";
+import * as TaskFolders from "../../../workspace/TaskFolders.ts";
 import {
   DuetSoloReceiptId,
   DuetSoloReceiptInput,
   DuetSoloReceiptResult,
   duetSoloReceiptTool,
+  duetSoloPreflightTool,
   durableDuetSoloTool,
   restartDuetSoloTool,
   legacyDuetSoloTool,
@@ -232,6 +238,14 @@ export const DuetSoloLaunchArguments = Schema.Struct({
   repositoryScope: Schema.optionalKey(TrimmedNonEmptyString),
   verifiedProjectId: Schema.optionalKey(ProjectId),
   verifiedBaseRevision: Schema.optionalKey(TrimmedNonEmptyString),
+  automaticPlacement: Schema.optionalKey(
+    Schema.Struct({
+      sourceProjectId: ProjectId,
+      fleetProjectId: Schema.optionalKey(FleetProjectId),
+      driverKind: ProviderDriverKind,
+      iosSimulatorSdk: Schema.optionalKey(Schema.Boolean),
+    }),
+  ),
   title: scratchFields.title,
   modelSelection: ModelSelection,
   runtimeMode: scratchFields.runtimeMode,
@@ -240,6 +254,48 @@ export const DuetSoloLaunchArguments = Schema.Struct({
   isolation: OrchestratorMcpDelegateTaskInput.fields.isolation,
   repositories: OrchestratorMcpDelegateTaskInput.fields.repositories,
 });
+const DuetSoloPreflightTool = Tool.make(duetSoloPreflightTool, {
+  ...shared,
+  description: "Verify a linked Duet Solo's exact execution and read current host load.",
+  parameters: DuetSoloLaunchArguments.mapFields(
+    ({
+      repositoryKey,
+      verifiedBaseRevision,
+      automaticPlacement,
+      modelSelection,
+      runtimeMode,
+      interactionMode,
+    }) => ({
+      repositoryKey,
+      verifiedBaseRevision,
+      automaticPlacement,
+      modelSelection,
+      runtimeMode,
+      interactionMode,
+    }),
+  ),
+  success: Schema.Struct({
+    projectId: ProjectId,
+    ageMs: Schema.Int,
+    cpuCount: NonNegativeInt,
+    cpuUtilization: Schema.NullOr(
+      Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+    ),
+    availableMemoryBytes: NonNegativeInt,
+    totalMemoryBytes: NonNegativeInt,
+    pressure: HostPressureLevel,
+  }),
+  dependencies: [
+    ...threadLaunchOptions.dependencies,
+    RepositoryIdentityResolver.RepositoryIdentityResolver,
+    ProviderAdapterRegistry.ProviderAdapterRegistryV2,
+    Path.Path,
+    HostResources.HostResources,
+    TaskFolders.TaskFolders,
+  ],
+})
+  .annotate(Tool.Readonly, true)
+  .annotate(McpInvocationContext.ListedWhen, () => false);
 const duetSoloLaunchOptions = {
   ...threadLaunchOptions,
   description: "Launch a scoped Duet's Solo in its verified linked project.",
@@ -252,6 +308,7 @@ const duetSoloLaunchOptions = {
     RepositoryIdentityResolver.RepositoryIdentityResolver,
     ProviderAdapterRegistry.ProviderAdapterRegistryV2,
     Path.Path,
+    TaskFolders.TaskFolders,
     DuetSoloJournal.DuetSoloJournal,
   ],
 };
@@ -363,6 +420,7 @@ export const ProjectToolkit = Toolkit.make(
 );
 
 export const DuetSoloToolkit = Toolkit.make(
+  DuetSoloPreflightTool,
   DuetSoloLaunchTool,
   DurableDuetSoloLaunchTool,
   RestartDuetSoloTool,

@@ -46,4 +46,6 @@ Ask the Duet that owns the project to delegate a Solo to the linked machine. Reg
 
 Ask for worktree isolation to give the Solo a separate checkout from the linked project's current commit. The link's access level still limits the Solo. Its task belongs to the Duet conversation that started it, including after the Duet starts a new conversation.
 
+If you don't name a machine, a scoped Duet can place a new worktree Solo on a linked host with more available capacity. Fables only moves the work if it can verify the same repository, base commit, provider instance, model, options and execution modes there. Work that names additional repositories or needs a custom worktree layout stays local unless you explicitly choose a host. Name a host to pin the placement and use structured requirements when the work needs a particular machine or SDK. If a launch is unconfirmed, retry with the original request ID and arguments so Fables checks the same host.
+
 Update both servers to enable this. If a checkout still uses an old URL after a GitHub repository rename, update its `origin` to the current repository URL. For a checkout of Fables itself, the current URL is `https://github.com/KldsSeeGhosts/fables.git`. GitHub redirects can keep fetch working while the saved URL identifies a different repository to Fables.

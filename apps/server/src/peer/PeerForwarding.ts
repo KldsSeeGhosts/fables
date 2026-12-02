@@ -1,5 +1,6 @@
 import {
   durableDuetSoloTool,
+  duetSoloPreflightTool,
   legacyDuetSoloTool,
   restartDuetSoloTool,
 } from "./duetSoloProtocol.ts";
@@ -188,7 +189,8 @@ const make = Effect.gen(function* () {
       const { caller, limits: callerLimits } = yield* forwardingCaller(scope);
       const chorus = McpInvocationContext.chorusOnly(scope);
       const durableSolo = toolName === durableDuetSoloTool || toolName === restartDuetSoloTool;
-      const duetSolo = durableSolo || toolName === legacyDuetSoloTool;
+      const duetSolo =
+        durableSolo || toolName === legacyDuetSoloTool || toolName === duetSoloPreflightTool;
       const limits = duetSolo
         ? {
             ...callerLimits,

@@ -71,6 +71,9 @@ import {
 } from "../../threadAccess.ts";
 import { assertSameLink } from "../../linkOrigin.ts";
 import * as DuetSoloJournal from "../../../peer/DuetSoloJournal.ts";
+import { soloDenied, soloSender } from "../../../peer/duetSoloProtocol.ts";
+import * as HostResources from "../../../resourceTelemetry/HostResources.ts";
+import * as TaskFolders from "../../../workspace/TaskFolders.ts";
 import { DuetSoloToolkit, ProjectToolkit } from "./tools.ts";
 
 const isAboveCeilingError = Schema.is(OrchestratorRuntimeModeAboveCeilingError);
@@ -248,8 +251,14 @@ const withSavedProjectSettingsAfterCreate = withSavedProjectSettings.pipe(
 
 type ThreadLaunchParameters = typeof ProjectToolkit.tools.t3_thread_launch.parametersSchema.Type;
 
-const performLaunch = Effect.fn("ProjectMcp.performLaunch")(function* (
-  solo: "chorus" | { readonly duetAdapters: ReadonlyArray<ProviderInstanceId> } | undefined,
+const prepareLaunch = Effect.fn("ProjectMcp.prepareLaunch")(function* (
+  solo:
+    | "chorus"
+    | {
+        readonly duetAdapters: ReadonlyArray<ProviderInstanceId>;
+        readonly exactOptions: boolean;
+      }
+    | undefined,
   input: ThreadLaunchParameters,
   { runtimeMode, interactionMode, linkOrigin }: McpToolAccess.StartedModes,
   trustedCommandId?: CommandId,
@@ -488,6 +497,7 @@ const performLaunch = Effect.fn("ProjectMcp.performLaunch")(function* (
         provider,
         model,
         requestedSelection.options,
+        typeof solo === "object" && solo.exactOptions,
       );
       return options === undefined || options === requestedSelection.options
         ? requestedSelection
@@ -653,24 +663,32 @@ const performLaunch = Effect.fn("ProjectMcp.performLaunch")(function* (
       return unavailable();
     }),
   );
-  const result = yield* chorusStore === undefined
-    ? launch
-    : chorusStore.withProfileLock(
-        assertChorusProjectUncovered(chorusStore, projectId, scope.environmentId).pipe(
-          Effect.andThen(launch),
-        ),
-      );
-  const thread = result.projection.thread;
-  const run = result.projection.runs.find((run) => run.userMessageId === messageId);
-  return {
-    threadId: thread.id,
-    link: McpInvocationContext.threadLinkFor(scope, thread.id, thread.title),
-    projectId: thread.projectId,
-    modelSelection: thread.modelSelection,
-    runId: run?.id ?? null,
-    status: run?.status ?? null,
-  };
+  return (
+    chorusStore === undefined
+      ? launch
+      : chorusStore.withProfileLock(
+          assertChorusProjectUncovered(chorusStore, projectId, scope.environmentId).pipe(
+            Effect.andThen(launch),
+          ),
+        )
+  ).pipe(
+    Effect.map((result) => {
+      const thread = result.projection.thread;
+      const run = result.projection.runs.find((run) => run.userMessageId === messageId);
+      return {
+        threadId: thread.id,
+        link: McpInvocationContext.threadLinkFor(scope, thread.id, thread.title),
+        projectId: thread.projectId,
+        modelSelection: thread.modelSelection,
+        runId: run?.id ?? null,
+        status: run?.status ?? null,
+      };
+    }),
+  );
 });
+
+const performLaunch = (...args: Parameters<typeof prepareLaunch>) =>
+  prepareLaunch(...args).pipe(Effect.flatten);
 
 const launchThread = (requiresChorus: boolean) =>
   McpToolAccess.startsThreads(
@@ -704,6 +722,200 @@ const launchThread = (requiresChorus: boolean) =>
               ? Effect.void
               : assertChorusUsesDelegateTask(scope),
   );
+
+type DuetSoloParameters = typeof DuetSoloToolkit.tools.duet_solo_launch.parametersSchema.Type;
+
+const resolveDuetSoloProject = Effect.fn("ProjectMcp.resolveDuetSoloProject")(function* (
+  scope: McpInvocationContext.McpInvocationScope,
+  args: Pick<
+    DuetSoloParameters,
+    | "repositoryKey"
+    | "repositoryScope"
+    | "verifiedProjectId"
+    | "verifiedBaseRevision"
+    | "automaticPlacement"
+    | "isolation"
+    | "repositories"
+  >,
+) {
+  const { repositoryKey, repositoryScope, verifiedProjectId, automaticPlacement } = args;
+  const isolation = args.isolation ?? "worktree";
+  if (args.repositories !== undefined && isolation !== "worktree") {
+    return yield* new OrchestratorMcpFailure({
+      code: "invalid_request",
+      message: 'Repositories apply only with isolation "worktree". No Solo was created.',
+    });
+  }
+  if (repositoryScope !== undefined && isolation === "worktree") {
+    return yield* new OrchestratorMcpFailure({
+      code: "invalid_request",
+      message:
+        "A linked worktree would widen this nested workspace to the repository root. No Solo was created.",
+    });
+  }
+  const resolver = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
+  const path = yield* Path.Path;
+  const projects = yield* Project.ProjectService;
+  const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
+  const listed = yield* projects.listShells().pipe(Effect.mapError(unavailable));
+  const matches = yield* Effect.filter(
+    listed,
+    (project) => {
+      if (
+        automaticPlacement === undefined &&
+        verifiedProjectId !== undefined &&
+        project.id !== verifiedProjectId
+      )
+        return Effect.succeed(false);
+      return soloRepositoryMatch(project.workspaceRoot, resolver, path).pipe(
+        Effect.map((match) =>
+          repositoryKey === undefined
+            ? verifiedProjectId !== undefined && isolation !== "worktree" && match === undefined
+            : match?.repositoryKey === repositoryKey && match.repositoryScope === repositoryScope,
+        ),
+      );
+    },
+    { concurrency: 4 },
+  );
+  const project = matches.length === 1 ? matches[0] : undefined;
+  if (
+    project === undefined ||
+    (verifiedProjectId !== undefined && project.id !== verifiedProjectId) ||
+    (yield* folders.isScratchProject(project.id))
+  ) {
+    return yield* new OrchestratorMcpFailure({
+      code: "invalid_request",
+      message:
+        matches.length > 1
+          ? `Several projects on the linked machine match ${repositoryKey}. Register only one counterpart for this repository.`
+          : `No registered Git project on the linked machine matches ${repositoryKey}. Register its checkout and verify both Git remotes.`,
+    });
+  }
+  if (automaticPlacement !== undefined) {
+    const sender = soloSender(scope);
+    if (sender === undefined) return yield* soloDenied;
+    const unavailableWorkspace = new OrchestratorMcpFailure({
+      code: "invalid_request",
+      message: "Automatic placement requires a plain worktree in the matching Duet project.",
+    });
+    if (
+      isolation !== "worktree" ||
+      args.repositories !== undefined ||
+      repositoryKey === undefined ||
+      args.verifiedBaseRevision === undefined ||
+      !EXACT_COMMIT_SHA.test(args.verifiedBaseRevision)
+    )
+      return yield* unavailableWorkspace;
+    const captains = yield* Effect.serviceOption(CaptainStore.CaptainStore);
+    if (Option.isNone(captains)) return yield* unavailableWorkspace;
+    const taskFolders = yield* TaskFolders.TaskFolders;
+    const [fleet, covering, plan, sdk] = yield* Effect.all(
+      [
+        captains.value
+          .listFleetProjects(scope.environmentId, project.id)
+          .pipe(Effect.map(([project]) => project)),
+        captains.value.coveringDuetNames(project.id),
+        taskFolders.plan({ projectId: project.id }),
+        automaticPlacement.iosSimulatorSdk === true
+          ? readFleetProjectProbe(captains.value, scope.environmentId, {
+              verifyIosSimulatorSdk: true,
+            }).pipe(Effect.map(({ iosSimulatorSdk }) => iosSimulatorSdk))
+          : Effect.succeed(null),
+      ],
+      { concurrency: "unbounded" },
+    ).pipe(Effect.mapError(() => unavailableWorkspace));
+    const replica = fleet?.replicaOf;
+    if (
+      plan !== null ||
+      (automaticPlacement.iosSimulatorSdk === true && sdk === null) ||
+      (automaticPlacement.fleetProjectId !== undefined &&
+        fleet?.fleetProjectId !== automaticPlacement.fleetProjectId) ||
+      (replica != null
+        ? replica.environmentId !== sender.environmentId ||
+          replica.projectId !== automaticPlacement.sourceProjectId
+        : (fleet !== undefined && fleet.ownerStatus !== "unassigned") || covering.length > 0)
+    )
+      return yield* unavailableWorkspace;
+  }
+  return project;
+});
+
+const duetLaunchProviders = Effect.fn("ProjectMcp.duetLaunchProviders")(function* (
+  selection: ModelSelection,
+  placement: DuetSoloParameters["automaticPlacement"],
+) {
+  const adapters = yield* ProviderAdapterRegistry.ProviderAdapterRegistryV2;
+  if (placement !== undefined) {
+    const providers = yield* (yield* ProviderRegistry.ProviderRegistry).getProviders;
+    if (
+      !providers.some(
+        (provider) =>
+          provider.instanceId === selection.instanceId && provider.driver === placement.driverKind,
+      )
+    )
+      return yield* new OrchestratorMcpFailure({
+        code: "provider_unavailable",
+        message: "The exact provider instance and driver are not registered here.",
+      });
+  }
+  return { duetAdapters: yield* adapters.list(), exactOptions: placement !== undefined };
+});
+
+const preflightDuetSolo = Effect.fn("ProjectMcp.preflightDuetSolo")(function* (
+  input: typeof DuetSoloToolkit.tools.duet_solo_preflight.parametersSchema.Type,
+  modes: McpToolAccess.StartedModes,
+) {
+  const context = yield* readCaller();
+  if (
+    soloSender(context.scope) === undefined ||
+    input.automaticPlacement === undefined ||
+    input.verifiedBaseRevision === undefined
+  )
+    return yield* soloDenied;
+  const project = yield* resolveDuetSoloProject(context.scope, input);
+  const providers = yield* duetLaunchProviders(input.modelSelection, input.automaticPlacement);
+  const [load] = yield* Effect.all(
+    [
+      HostResources.readPlacementLoad(),
+      prepareLaunch(
+        providers,
+        {
+          title: project.title,
+          projectId: project.id,
+          modelSelection: input.modelSelection,
+          runtimeMode: input.runtimeMode,
+          interactionMode: input.interactionMode,
+          verifiedBaseRevision: input.verifiedBaseRevision,
+          workspaceStrategy: {
+            type: "worktree",
+            baseRef: input.verifiedBaseRevision,
+            startFromOrigin: false,
+          },
+        },
+        modes,
+      ),
+      context.threads
+        .isProviderInstanceEnabledForProject({
+          projectId: project.id,
+          instanceId: input.modelSelection.instanceId,
+        })
+        .pipe(
+          Effect.flatMap((enabled) =>
+            enabled
+              ? Effect.void
+              : Effect.fail(
+                  new OrchestratorMcpFailure({
+                    code: "provider_unavailable",
+                    message: "This provider instance is disabled for the linked project.",
+                  }),
+                ),
+          ),
+        ),
+    ],
+    { concurrency: "unbounded" },
+  );
+  return { projectId: project.id, ...load };
+});
 
 const launchDuetSolo = Effect.fn("ProjectMcp.launchDuetSolo")(function* (
   input: typeof DuetSoloToolkit.tools.duet_solo_launch.parametersSchema.Type & {
@@ -747,14 +959,7 @@ const launchDuetSolo = Effect.fn("ProjectMcp.launchDuetSolo")(function* (
             message: "This Solo predates argument verification. Open its existing thread.",
           });
         }
-        const {
-          repositoryKey,
-          repositoryScope,
-          verifiedProjectId,
-          isolation = "worktree",
-          repositories,
-          ...args
-        } = argsToLaunch;
+        const { isolation = "worktree", repositories } = argsToLaunch;
         if (
           lineage !== undefined &&
           (isolation !== "worktree" ||
@@ -765,56 +970,19 @@ const launchDuetSolo = Effect.fn("ProjectMcp.launchDuetSolo")(function* (
             message: "A linked Solo restart requires a fresh worktree on a different host.",
           });
         }
-        if (repositories !== undefined && isolation !== "worktree") {
-          return yield* new OrchestratorMcpFailure({
-            code: "invalid_request",
-            message: 'Repositories apply only with isolation "worktree". No Solo was created.',
-          });
-        }
-        if (repositoryScope !== undefined && isolation === "worktree") {
-          return yield* new OrchestratorMcpFailure({
-            code: "invalid_request",
-            message:
-              "A linked worktree would widen this nested workspace to the repository root. No Solo was created.",
-          });
-        }
-        const resolver = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
-        const path = yield* Path.Path;
-        const projects = yield* Project.ProjectService;
-        const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
-        const listed = yield* projects.listShells().pipe(Effect.mapError(unavailable));
-        const matches = yield* Effect.filter(
-          listed,
-          (project) => {
-            if (verifiedProjectId !== undefined && project.id !== verifiedProjectId) {
-              return Effect.succeed(false);
-            }
-            return soloRepositoryMatch(project.workspaceRoot, resolver, path).pipe(
-              Effect.map((match) =>
-                repositoryKey === undefined
-                  ? verifiedProjectId !== undefined &&
-                    isolation !== "worktree" &&
-                    match === undefined
-                  : match?.repositoryKey === repositoryKey &&
-                    match.repositoryScope === repositoryScope,
-              ),
-            );
-          },
-          { concurrency: 4 },
-        );
-        const project = matches.length === 1 ? matches[0] : undefined;
-        if (project === undefined || (yield* folders.isScratchProject(project.id))) {
-          return yield* new OrchestratorMcpFailure({
-            code: "invalid_request",
-            message:
-              matches.length > 1
-                ? `Several projects on the linked machine match ${repositoryKey}. Register only one counterpart for this repository.`
-                : `No registered Git project on the linked machine matches ${repositoryKey}. Register its checkout and verify both Git remotes.`,
-          });
-        }
-        const adapters = yield* ProviderAdapterRegistry.ProviderAdapterRegistryV2;
+        const project = yield* resolveDuetSoloProject(context.scope, argsToLaunch);
+        const {
+          repositoryKey: _key,
+          repositoryScope: _scope,
+          verifiedProjectId: _project,
+          automaticPlacement: _placement,
+          isolation: _isolation,
+          repositories: _repositories,
+          ...args
+        } = argsToLaunch;
+        const providers = yield* duetLaunchProviders(args.modelSelection, _placement);
         return yield* performLaunch(
-          { duetAdapters: yield* adapters.list() },
+          providers,
           {
             ...args,
             clientRequestId,
@@ -840,6 +1008,11 @@ const launchDuetSolo = Effect.fn("ProjectMcp.launchDuetSolo")(function* (
 });
 
 export const layerDuetSolo = McpToolAccess.toLayer(DuetSoloToolkit, {
+  duet_solo_preflight: McpToolAccess.startsThreads(
+    (input: typeof DuetSoloToolkit.tools.duet_solo_preflight.parametersSchema.Type) => input,
+    preflightDuetSolo,
+    "stamped",
+  ),
   duet_solo_launch: McpToolAccess.startsThreads(
     (input: typeof DuetSoloToolkit.tools.duet_solo_launch.parametersSchema.Type) => input,
     launchDuetSolo,

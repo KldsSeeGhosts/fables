@@ -3,6 +3,7 @@ import { NodeHttpServer } from "@effect/platform-node";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
+  CALM_HOST_PRESSURE,
   type Captain,
   CaptainId,
   CommandId,
@@ -57,9 +58,11 @@ import * as CaptainStore from "../captains/CaptainStore.ts";
 import * as DuetSoloJournal from "./DuetSoloJournal.ts";
 import {
   DuetSoloReceiptResult,
+  duetSoloPreflightTool,
   duetSoloReceiptTool,
   durableDuetSoloTool,
 } from "./duetSoloProtocol.ts";
+import * as HostResources from "../resourceTelemetry/HostResources.ts";
 import { DuetSoloToolkit, ProjectToolkit } from "../mcp/toolkits/project/tools.ts";
 import * as PeerMcpClient from "./PeerMcpClient.ts";
 import * as ServerConfig from "../config.ts";
@@ -889,6 +892,40 @@ const adapter = {
   openSession: () => Effect.die("No provider process needed"),
 } as ProviderAdapter.ProviderAdapterV2["Service"];
 
+const placementResources = (cpuUtilization: Effect.Effect<number>, ageMs = Effect.succeed(0)) =>
+  Layer.mock(HostResources.HostResources)({
+    read: Effect.gen(function* () {
+      const cpu = yield* cpuUtilization;
+      return {
+        cpuCount: 8,
+        cpuUtilization: cpu,
+        totalMemoryBytes: 16_000_000_000,
+        availableMemoryBytes: 12_000_000_000,
+        sampledAt: DateTime.toEpochMillis(yield* DateTime.now) - (yield* ageMs),
+      };
+    }),
+    readPressure: Effect.succeed(CALM_HOST_PRESSURE),
+  });
+
+const sourcePlacementProvider: ServerProvider = {
+  ...boxClaude,
+  models: boxClaude.models.map((model) => ({
+    ...model,
+    capabilities: {
+      optionDescriptors: [{ id: "cyberAccessProgram", label: "Test option", type: "boolean" }],
+    },
+  })),
+};
+
+const seedFleetCheckout = (sql: SqlClient.SqlClient, id: ProjectId, cwd: string) =>
+  sql`
+    INSERT INTO projection_projects (
+      project_id, title, has_custom_title, workspace_root, scripts_json, created_at, updated_at
+    ) VALUES (
+      ${id}, ${id}, 0, ${cwd}, '[]', '2026-11-24T10:00:00.000Z', '2026-11-24T10:00:00.000Z'
+    )
+  `;
+
 /**
  * The laptop: a real orchestrator (in-memory SQLite) whose parent thread has
  * a live run, the real orchestrator toolkit, and RemoteDelegation. Built in
@@ -904,17 +941,36 @@ const makeLaptop = (
   kept?: Context.Context<Layer.Success<ReturnType<typeof layerLinkingEnvironment>>>,
   /** Runs as each follow attempt here starts, on its follower's fiber. */
   beforeFollow: Effect.Effect<void, Orchestrator.OrchestratorV2Error> = Effect.void,
+  auto?: { readonly baseRevision: string; readonly cpu: Ref.Ref<number> },
 ) =>
   Effect.gen(function* () {
     const linking = kept ?? (yield* layerLinkingEnvironment(laptop).pipe(Layer.build));
     const layerDatabase = Layer.succeedContext(database);
     const layerCaptains = CaptainStore.layer.pipe(Layer.provide(layerDatabase));
+    const mockProjects = Layer.mock(ProjectService.ProjectService)({
+      getById: (id) =>
+        Effect.succeedSome({
+          id,
+          title: id,
+          workspaceRoot: id === duetProject ? "/home/me/duet" : "/home/me/app",
+          repositoryIdentity: null,
+          defaultModelSelection: null,
+          scripts: [],
+          createdAt: "2026-11-24T10:00:00.000Z",
+          updatedAt: "2026-11-24T10:00:00.000Z",
+          deletedAt: null,
+        } satisfies Project),
+    });
     const layerOrchestrator = Layer.mergeAll(
       layerDatabase,
       ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layer), Layer.provide(layerDatabase)),
       ProviderReplayHarness.layerWithRegistry(
         { name: "remote-delegation-laptop" },
-        ProviderAdapterRegistry.layerFromAdapters([adapter]),
+        ProviderAdapterRegistry.layerFromAdapters(
+          auto === undefined
+            ? [adapter]
+            : [adapter, { ...adapter, instanceId: boxClaude.instanceId, driver: boxClaude.driver }],
+        ),
         { databaseLayer: layerDatabase, runEffectWorker: false },
       ),
     ).pipe(
@@ -927,7 +983,20 @@ const makeLaptop = (
     );
     const layerThreads = ThreadManagement.layer.pipe(
       Layer.provide(CommandReceiptStore.layer.pipe(Layer.provide(layerDatabase))),
-      Layer.provideMerge(Layer.merge(layerOrchestrator, ServerSettings.layerTest())),
+      Layer.provideMerge(
+        Layer.merge(
+          layerOrchestrator,
+          ServerSettings.layerTest(
+            auto === undefined
+              ? {}
+              : {
+                  providerInstances: {
+                    [boxClaude.instanceId]: { driver: boxClaude.driver, enabled: true },
+                  },
+                },
+          ),
+        ),
+      ),
     );
     const layerHere = McpHttpServer.layerOrchestratorToolkit.pipe(
       Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
@@ -948,16 +1017,9 @@ const makeLaptop = (
           ),
           Layer.provideMerge(PeerForwarding.layer),
           Layer.provide(DuetSoloJournal.layer.pipe(Layer.provide(layerDatabase))),
+          Layer.provide(mockProjects),
           Layer.provide(
-            Layer.mock(ProjectService.ProjectService)({
-              // A cold enrichment cache: the project itself reports no identity yet.
-              getById: (id) =>
-                Effect.succeedSome({
-                  workspaceRoot: id === duetProject ? "/home/me/duet" : "/home/me/app",
-                  repositoryIdentity: null,
-                  deletedAt: null,
-                } as never),
-            }),
+            placementResources(auto === undefined ? Effect.succeed(0) : Ref.get(auto.cpu)),
           ),
           Layer.provide(
             Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({
@@ -990,15 +1052,34 @@ const makeLaptop = (
       Layer.provide(NodeServices.layer),
       Layer.provideMerge(layerThreads),
       Layer.provide(
-        Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
+        Layer.mock(ProviderRegistry.ProviderRegistry)({
+          getProviders: Effect.succeed(auto === undefined ? [] : [sourcePlacementProvider]),
+          refreshInstance: () => Effect.succeed([]),
+          refreshWorkspaceSnapshot: () => Effect.succeed([]),
+        }),
       ),
-      Layer.provide(Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({})),
+      Layer.provide(
+        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+          list: () => Effect.succeed(auto === undefined ? [] : [boxClaude.instanceId]),
+        }),
+      ),
       Layer.provide(Layer.mock(ScheduledTaskService.ScheduledTaskService)({})),
-      Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
+      Layer.provide(mockProjects),
       Layer.provide(Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({})),
       Layer.provide(Layer.mock(SecretRequests.SecretRequests)({})),
-      Layer.provide(Layer.mock(ThreadLaunch.ThreadLaunchService)({})),
-      Layer.provide(Layer.merge(layerNoTaskFolders, Layer.mock(GitVcsDriver.GitVcsDriver)({}))),
+      Layer.provide(
+        Layer.mock(ThreadLaunch.ThreadLaunchService)({
+          prepareRun: () => Effect.void,
+        }),
+      ),
+      Layer.provide(
+        Layer.merge(
+          layerNoTaskFolders,
+          Layer.mock(GitVcsDriver.GitVcsDriver)({
+            resolveCommit: () => Effect.succeed({ commitSha: auto!.baseRevision }),
+          }),
+        ),
+      ),
       Layer.fresh,
     );
     const here = yield* Layer.build(layerHere);
@@ -1234,6 +1315,7 @@ const seedScopedDuet = Effect.fnUntraced(function* (
     avatar: { preset: "compass", color: "violet" },
     scopedProjectIds: [duetProject],
     coordinatorOnly: true,
+    inlineEditsEnabled: false,
     reportPolicy: "react",
     createdAt: "2026-11-24T00:00:00.000Z",
     updatedAt: "2026-11-24T00:00:00.000Z",
@@ -1301,6 +1383,10 @@ const serveSoloBoxOn = Effect.fnUntraced(function* (descriptor: ExecutionEnviron
   const database = Layer.succeedContext(
     yield* Layer.build(Layer.fresh(SqlitePersistence.layerMemory)),
   );
+  yield* SqlClient.SqlClient.pipe(
+    Effect.flatMap((sql) => seedFleetCheckout(sql, match.id, match.workspaceRoot)),
+    Effect.provide(database),
+  );
   const receipts = CommandReceiptStore.layer.pipe(Layer.provide(database));
   const adapters = ProviderAdapterRegistry.layerFromAdapters([
     { ...adapter, instanceId: model.instanceId, driver: boxClaude.driver },
@@ -1317,8 +1403,12 @@ const serveSoloBoxOn = Effect.fnUntraced(function* (descriptor: ExecutionEnviron
     Layer.provide(Layer.mergeAll(replay, receipts, settings)),
   );
   const launchCount = yield* Ref.make(0);
+  const loadAgeMs = yield* Ref.make(0);
+  const providers = yield* Ref.make<ReadonlyArray<ServerProvider>>([boxClaude]);
   const layerServices = Layer.mergeAll(
     projects,
+    CaptainStore.layer.pipe(Layer.provide(database)),
+    placementResources(Effect.succeed(0.25), Ref.get(loadAgeMs)),
     settings,
     Layer.succeed(GitVcsDriver.GitVcsDriver, git),
     Layer.mock(GitWorkflow.GitWorkflowService)({
@@ -1349,7 +1439,7 @@ const serveSoloBoxOn = Effect.fnUntraced(function* (descriptor: ExecutionEnviron
       isScratchProject: () => Effect.succeed(false),
       folderForThread: () => Effect.succeedNone,
     }),
-    Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([boxClaude]) }),
+    Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Ref.get(providers) }),
     Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({ get: () => Effect.succeed(null) }),
     Layer.mock(CheckpointStore.CheckpointStore)({ isGitRepository: () => Effect.succeed(true) }),
     Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({
@@ -1403,10 +1493,17 @@ const serveSoloBoxOn = Effect.fnUntraced(function* (descriptor: ExecutionEnviron
     nestedMatch,
     secondMatch,
     registrations,
+    loadAgeMs,
+    providers,
     launchCount,
     threads: Context.get(services, ThreadManagement.ThreadManagementService),
     sink: Context.get(services, EventSink.EventSinkV2),
     sql: Context.get(services, SqlClient.SqlClient),
+    advanceHead: git.execute({
+      operation: "linked-solo-test",
+      cwd: workspace,
+      args: ["commit", "--allow-empty", "-m", "Different base"],
+    }),
     head: (cwd: string) =>
       git
         .execute({ operation: "linked-solo-head", cwd, args: ["rev-parse", "HEAD"] })
@@ -1432,20 +1529,19 @@ const makeSoloLaptop = Effect.fnUntraced(function* (
   intercept: (
     peer: PeerMcpClient.PeerMcpClient["Service"],
   ) => PeerMcpClient.PeerMcpClient["Service"] = (peer) => peer,
+  auto?: { readonly baseRevision: string; readonly cpu: Ref.Ref<number> },
 ) {
   const linking = yield* Layer.build(layerLinkingEnvironment(laptop));
   const peer = Context.get(linking, PeerMcpClient.PeerMcpClient);
+  const linked = Context.add(linking, PeerMcpClient.PeerMcpClient, intercept(peer));
   const database = yield* Layer.build(SqlitePersistence.layerMemory);
   const offers = yield* SubscriptionRef.make<
     ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
   >([]);
-  const source = yield* makeLaptop(
-    database,
-    offers,
-    Context.add(linking, PeerMcpClient.PeerMcpClient, intercept(peer)),
-  );
+  const source = yield* makeLaptop(database, offers, linked, Effect.void, auto);
   const profile = yield* seedScopedDuet(source);
-  return { source, peer, profile };
+  if (auto !== undefined) yield* seedFleetCheckout(source.sql, duetProject, "/home/me/duet");
+  return { source, peer, profile, database, offers, linking: linked };
 });
 
 const scopedSolo = (
@@ -1474,6 +1570,206 @@ const soloFailure = (result: McpSchema.CallToolResult) => {
   const text = result.content[0];
   return result.isError === true && text?.type === "text" ? JSON.parse(text.text) : undefined;
 };
+
+const automaticSoloTarget = {
+  projectId: duetProject,
+  providerInstanceId: boxClaude.instanceId,
+  model: "claude-sonnet-4-6",
+};
+const automaticSolo = (
+  source: TestLaptop,
+  key: string,
+  overrides: Record<string, unknown> = {},
+  scope = duetScope,
+) =>
+  scopedSolo(
+    source,
+    {
+      clientRequestId: key,
+      runtimeMode: "auto-accept-edits",
+      target: automaticSoloTarget,
+      ...overrides,
+    },
+    scope,
+  );
+
+const soloTask = (result: McpSchema.CallToolResult) => {
+  expect(result.isError, JSON.stringify(result.content)).toBe(false);
+  return result.structuredContent as {
+    taskId: NodeId;
+    childThreadId: ThreadId | null;
+    remoteChild?: { environmentId: string; threadId: ThreadId } | null;
+  };
+};
+
+it.live("places a scoped Duet burst on both hosts and leaves explicit and shared work local", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const destination = yield* serveSoloBox;
+      const cpu = yield* Ref.make(0.6);
+      const baseRevision = yield* destination.head(destination.workspace);
+      const preflights = yield* Ref.make<ReadonlyArray<Record<string, unknown>>>([]);
+      const { source } = yield* makeSoloLaptop(
+        (peer) => ({
+          call: (input) =>
+            (input.tool === duetSoloPreflightTool
+              ? Ref.update(preflights, (calls) => [...calls, input.arguments])
+              : Effect.void
+            ).pipe(Effect.andThen(peer.call(input))),
+        }),
+        { baseRevision, cpu },
+      );
+      yield* linkTo(source.links, destination.peer, "auto");
+      const burst = yield* Effect.all(
+        [automaticSolo(source, "burst-one"), automaticSolo(source, "burst-two")],
+        { concurrency: "unbounded" },
+      );
+      const tasks = burst.map(soloTask);
+      expect(
+        tasks.filter((task) => task.remoteChild?.environmentId === box.environmentId),
+      ).toHaveLength(1);
+      expect(tasks.filter((task) => task.childThreadId !== null)).toHaveLength(1);
+      const localIndex = tasks.findIndex((task) => task.childThreadId !== null);
+      yield* Ref.set(cpu, 0.99);
+      expect(
+        soloTask(
+          yield* automaticSolo(
+            source,
+            localIndex === 0 ? "burst-one" : "burst-two",
+            {},
+            { ...duetScope, requestNamespace: "provider-session:resumed-duet" },
+          ),
+        ).taskId,
+      ).toBe(tasks[localIndex]!.taskId);
+      expect(
+        soloTask(
+          yield* automaticSolo(source, "pinned-local", {
+            target: { ...automaticSoloTarget, environmentId: laptop.environmentId },
+          }),
+        ).childThreadId,
+      ).not.toBeNull();
+      expect(
+        soloTask(yield* automaticSolo(source, "shared", { isolation: "shared" })).childThreadId,
+      ).not.toBeNull();
+      const probes = yield* Ref.get(preflights);
+      expect(probes).toHaveLength(2);
+      expect(
+        probes.every(
+          (probe) => !("message" in probe) && probe.verifiedBaseRevision === baseRevision,
+        ),
+      ).toBe(true);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.live("excludes peers whose exact options, project, access or samples cannot be verified", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const destination = yield* serveSoloBox;
+      const cpu = yield* Ref.make(0.99);
+      const baseRevision = yield* destination.head(destination.workspace);
+      const { source } = yield* makeSoloLaptop(undefined, { baseRevision, cpu });
+      yield* linkTo(source.links, destination.peer, "read-only");
+      expect(soloTask(yield* automaticSolo(source, "read-only")).childThreadId).not.toBeNull();
+      yield* linkTo(source.links, destination.peer, "auto");
+      expect(
+        soloTask(
+          yield* automaticSolo(source, "incompatible-option", {
+            target: { ...automaticSoloTarget, options: { cyberAccessProgram: true } },
+          }),
+        ).childThreadId,
+      ).not.toBeNull();
+      yield* Ref.update(destination.registrations, (entries) => [
+        ...entries,
+        destination.secondMatch,
+      ]);
+      expect(
+        soloTask(yield* automaticSolo(source, "ambiguous-project")).childThreadId,
+      ).not.toBeNull();
+      yield* Ref.update(destination.registrations, (entries) =>
+        entries.filter((project) => project.id !== destination.secondMatch.id),
+      );
+      yield* Ref.set(destination.providers, []);
+      expect(
+        soloTask(yield* automaticSolo(source, "missing-provider")).childThreadId,
+      ).not.toBeNull();
+      yield* Ref.set(destination.providers, [boxClaude]);
+      yield* Ref.set(destination.loadAgeMs, 30_000);
+      expect(soloTask(yield* automaticSolo(source, "stale")).childThreadId).not.toBeNull();
+      yield* Ref.set(destination.loadAgeMs, 0);
+      expect(
+        soloFailure(
+          yield* automaticSolo(source, "no-sdk", {
+            target: { ...automaticSoloTarget, requiredCapabilities: { iosSimulatorSdk: true } },
+          }),
+        ),
+      ).toMatchObject({ code: "provider_unavailable" });
+      yield* destination.advanceHead;
+      expect(
+        soloTask(yield* automaticSolo(source, "different-commit")).childThreadId,
+      ).not.toBeNull();
+      expect(yield* Ref.get(destination.launchCount)).toBe(0);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.live("recovers automatic placement after restart without resending an ambiguous launch", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const destination = yield* serveSoloBox;
+      const cpu = yield* Ref.make(0.99);
+      const baseRevision = yield* destination.head(destination.workspace);
+      const canRead = yield* Ref.make(false);
+      const launches = yield* Ref.make(0);
+      const lost = new OrchestratorMcpFailure({
+        code: "orchestration_error",
+        message: "Reply lost.",
+      });
+      const { source, database, offers, linking } = yield* makeSoloLaptop(
+        (peer) => ({
+          call: (input) =>
+            input.tool === durableDuetSoloTool
+              ? Ref.update(launches, (count) => count + 1).pipe(
+                  Effect.andThen(peer.call(input)),
+                  Effect.andThen(Effect.fail(lost)),
+                )
+              : input.tool === duetSoloReceiptTool
+                ? Ref.get(canRead).pipe(
+                    Effect.flatMap((read) => (read ? peer.call(input) : Effect.fail(lost))),
+                  )
+                : peer.call(input),
+        }),
+        { baseRevision, cpu },
+      );
+      yield* linkTo(source.links, destination.peer, "auto");
+      expect(soloFailure(yield* automaticSolo(source, "uncertain"))).toMatchObject({
+        message: expect.stringContaining("unconfirmed"),
+      });
+      expect(
+        soloFailure(
+          yield* automaticSolo(source, "uncertain", {
+            target: { ...automaticSoloTarget, environmentId: laptop.environmentId },
+          }),
+        ),
+      ).toMatchObject({ code: "invalid_request" });
+      yield* Ref.set(cpu, 0);
+      expect(soloFailure(yield* automaticSolo(source, "uncertain"))).toMatchObject({
+        message: expect.stringContaining("unconfirmed"),
+      });
+      yield* Ref.set(canRead, true);
+      const after = yield* makeLaptop(database, offers, linking, Effect.void, {
+        baseRevision,
+        cpu,
+      });
+      const recovered = soloTask(yield* automaticSolo(after, "uncertain"));
+      expect(recovered.remoteChild?.environmentId).toBe(box.environmentId);
+      expect(yield* Ref.get(launches)).toBe(1);
+      expect(
+        (yield* after.threads.getThreadRecords(duetThread, ["subagents"])).subagents,
+      ).toHaveLength(1);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
 
 it.live(
   "persists a linked Solo's typed result on the Duet host after the worker goes offline",

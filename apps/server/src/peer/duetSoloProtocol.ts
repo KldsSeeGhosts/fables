@@ -22,6 +22,7 @@ export const legacyDuetSoloTool = "duet_solo_launch";
 export const durableDuetSoloTool = "duet_solo_launch_durable";
 export const restartDuetSoloTool = "duet_solo_restart";
 export const duetSoloReceiptTool = "duet_solo_receipt";
+export const duetSoloPreflightTool = "duet_solo_preflight";
 
 export const soloLineageJson = Schema.fromJsonString(AssignmentRestartLineage);
 

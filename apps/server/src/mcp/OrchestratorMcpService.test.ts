@@ -3755,7 +3755,13 @@ describe("OrchestratorMcpService provider resolution", () => {
             }),
         }),
         Layer.mock(SecretRequests.SecretRequests)({}),
-        Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+        Layer.mock(RemoteDelegation.RemoteDelegation)({
+          placeDuetSolo: (_scope, _input, placement) =>
+            placement.restore(placement.prepare(placement.legacyCommandId)).pipe(
+              Effect.flatMap(({ local }) => local),
+              Effect.map((taskId) => ({ taskId, remote: false })),
+            ),
+        }),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
         ServerSettings.layerTest(),
       );

@@ -45,6 +45,7 @@ const Intent = Schema.Struct({
   completionWake: Schema.Literals(["always", "settled_only"]),
   lookup: DuetSoloReceiptInput,
   lineage: Schema.optionalKey(AssignmentRestartLineage),
+  automaticPlacement: Schema.optionalKey(Schema.Literal(true)),
 });
 const intentJson = Schema.fromJsonString(Intent);
 export type SoloIntent = typeof Intent.Type;
@@ -94,6 +95,7 @@ const make = Effect.gen(function* () {
       commandId: CommandId,
       fingerprint: string,
       intent: SoloIntent,
+      requireFleetOwner = false,
     ) {
       const json = yield* encodeIntent(intent);
       const [inserted] = yield* sql`
@@ -105,6 +107,12 @@ const make = Effect.gen(function* () {
       WHERE id = ${captainId} AND kind = 'duet' AND archived_at IS NULL
         AND primary_thread_id = ${intent.sender.threadId}
         AND EXISTS (SELECT 1 FROM json_each(scoped_project_ids) WHERE value = ${intent.sourceProjectId})
+        AND (${requireFleetOwner ? 1 : 0} = 0 OR EXISTS (
+          SELECT 1 FROM fleet_project_ownership
+          WHERE project_id = ${intent.sourceProjectId} AND owner_captain_id = captains.id
+            AND owner_environment_id = ${intent.sender.environmentId}
+            AND authority_environment_id IS NULL
+        ))
       RETURNING command_id
     `;
       if (inserted === undefined)
