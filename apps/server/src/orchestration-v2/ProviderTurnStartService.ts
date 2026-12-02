@@ -1,4 +1,5 @@
 import {
+  DUET_CONTEXT_MAX_BYTES,
   makeReadCaptainTurnContext,
   mayCarryCaptainContext,
 } from "../captains/captainTurnContext.ts";
@@ -1592,6 +1593,9 @@ export const layer: Layer.Layer<
               modelContextWindow,
               userText: restartNote === "" ? userText : `${restartNote}\n\n${userText}`,
               attachments: providerMessage.attachments,
+              additionalContextBytes: mayCarryCaptainContext(projection.thread)
+                ? DUET_CONTEXT_MAX_BYTES
+                : 0,
               providerThread: budgetProviderThread,
               nativeContextEstimate:
                 budgetProviderThread.contextUsage?.usedTokens === undefined
@@ -2596,6 +2600,7 @@ export const layer: Layer.Layer<
                       runningProviderThread.contextUsage?.autoCompactThreshold ?? null,
                   },
                   message,
+                  { ...projection.thread, interactionMode: resolvedRuntimePolicy.interactionMode },
                 );
           const context = [delivery.context, sideChatContext, restartNote, captain?.text ?? ""]
             .filter((part) => part !== "")

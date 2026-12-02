@@ -109,6 +109,9 @@ export function CaptainEditorDialog({
     captain?.reportPolicy ?? "react",
   );
   const [coordinatorOnly, setCoordinatorOnly] = useState(captain?.coordinatorOnly ?? true);
+  const [inlineEditsEnabled, setInlineEditsEnabled] = useState(
+    captain?.inlineEditsEnabled ?? false,
+  );
   const [scopedProjectIds, setScope] = useState<ReadonlyArray<ProjectId>>(
     captain?.scopedProjectIds ?? [],
   );
@@ -138,6 +141,7 @@ export function CaptainEditorDialog({
       avatar,
       scopedProjectIds: isChorus ? [] : scopedProjectIds,
       coordinatorOnly: isChorus ? true : coordinatorOnly,
+      inlineEditsEnabled: !isChorus && inlineEditsEnabled,
       reportPolicy: isChorus ? ("react" as const) : reportPolicy,
     };
     setError(null);
@@ -470,8 +474,8 @@ export function CaptainEditorDialog({
                       </span>
                       <p className="text-meta text-muted-foreground">
                         <T>
-                          Answers quick questions itself and hands anything that edits code to Solos
-                          in their own worktrees.
+                          Coordinates Solos and their reports. Turn off to let this Duet edit
+                          directly.
                         </T>
                       </p>
                     </div>
@@ -482,6 +486,13 @@ export function CaptainEditorDialog({
                       onCheckedChange={setCoordinatorOnly}
                     />
                   </div>
+                  {coordinatorOnly ? (
+                    <DuetInlineEditsSwitch
+                      checked={inlineEditsEnabled}
+                      disabled={saving}
+                      onChange={setInlineEditsEnabled}
+                    />
+                  ) : null}
                   <div className="grid gap-2">
                     <span id={`${fieldId}-report-policy`} className="text-label">
                       <T>When a delegated task finishes</T>
@@ -675,8 +686,8 @@ export function CaptainEditorDialog({
                           </span>
                           <p className="text-meta text-muted-foreground">
                             <T>
-                              Answers quick questions itself and hands anything that edits code to
-                              Solos in their own worktrees.
+                              Coordinates Solos and their reports. Turn off to let this Duet edit
+                              directly.
                             </T>
                           </p>
                         </div>
@@ -687,6 +698,13 @@ export function CaptainEditorDialog({
                           onCheckedChange={setCoordinatorOnly}
                         />
                       </div>
+                      {coordinatorOnly ? (
+                        <DuetInlineEditsSwitch
+                          checked={inlineEditsEnabled}
+                          disabled={saving}
+                          onChange={setInlineEditsEnabled}
+                        />
+                      ) : null}
                       <CaptainScope
                         projects={projects}
                         selected={scopedProjectIds}
@@ -752,6 +770,36 @@ export function CaptainEditorDialog({
         </div>
       </DialogPopup>
     </Dialog>
+  );
+}
+
+function DuetInlineEditsSwitch({
+  checked,
+  disabled,
+  onChange,
+}: {
+  readonly checked: boolean;
+  readonly disabled: boolean;
+  readonly onChange: (checked: boolean) => void;
+}) {
+  const gt = useGT();
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <div className="grid gap-1">
+        <span className="text-label">
+          <T>Allow small edits</T>
+        </span>
+        <p className="text-meta text-muted-foreground">
+          <T>Lets this coordinating Duet handle small edits in its own verified worktree.</T>
+        </p>
+      </div>
+      <Switch
+        aria-label={gt("Allow small edits")}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={onChange}
+      />
+    </div>
   );
 }
 

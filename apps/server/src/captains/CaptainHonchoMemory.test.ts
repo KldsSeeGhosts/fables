@@ -29,7 +29,6 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
-import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Queue from "effect/Queue";
@@ -319,6 +318,8 @@ const fixture = <R = never, E = never>(
         updatedAt: timestamp,
       }),
     listMemories: () => Effect.succeed([]),
+    activeDuetRoster: () => Effect.succeed({ duets: [], total: 0 }),
+    repeatSoloProjects: () => Effect.succeed([]),
     readCaptainHandoff: () => Effect.undefined,
   });
   const layer = CaptainHonchoMemory.layer.pipe(
@@ -432,7 +433,6 @@ it.effect("uses a quiet config opt-out and logs missing or invalid config by sev
           status: "disabled",
           results: [],
         });
-        assert.isTrue(Option.isNone(yield* service.longTermMemory(captain)));
       }).pipe(
         Effect.provide(layer),
         Effect.withLogger(Logger.make(({ logLevel }) => levels.push(logLevel))),
@@ -817,10 +817,8 @@ it.effect("reports a cross-Duet search failure without failing the caller", () =
   }).pipe(Effect.provide(layer));
 });
 
-it.effect("aborts a stalled body within the deadline for turn context and search", () =>
+it.effect("aborts a stalled body within the deadline for scoped search", () =>
   Effect.gen(function* () {
-    const started = yield* Deferred.make<void>();
-    const ended = yield* Deferred.make<void>();
     const searchStarted = yield* Deferred.make<void>();
     const searchEnded = yield* Deferred.make<void>();
     const crossStarted = yield* Deferred.make<void>();
@@ -835,148 +833,78 @@ it.effect("aborts a stalled body within the deadline for turn context and search
             ? stalledResponse(crossStarted, crossEnded)(request, signal)
             : stalledResponse(searchStarted, searchEnded)(request, signal);
         }
-        return stalledResponse(started, ended)(request, signal);
+        return Effect.die("Only scoped search should call Honcho");
       },
     });
     yield* Effect.gen(function* () {
       const service = yield* CaptainHonchoMemory.CaptainHonchoMemory;
-      const read = yield* makeReadCaptainTurnContext;
-      const context = yield* read(primaryThread).pipe(Effect.forkChild);
       const search = yield* service.search(captain, "facts").pipe(Effect.forkChild);
       const crossSearch = yield* service
         .searchAcrossDuets([captain], "facts")
         .pipe(Effect.forkChild);
       yield* TestClock.adjust("750 millis");
-      yield* Deferred.await(started);
       yield* Deferred.await(searchStarted);
       yield* Deferred.await(crossStarted);
       yield* TestClock.adjust("1250 millis");
-      assert.notInclude((yield* Fiber.join(context)).text, "Long-term memory");
       assert.deepStrictEqual(yield* Fiber.join(search), []);
       assert.deepStrictEqual(yield* Fiber.join(crossSearch), { status: "failed", results: [] });
-      yield* Deferred.await(ended);
       yield* Deferred.await(searchEnded);
       yield* Deferred.await(crossEnded);
     }).pipe(Effect.provide(layer));
   }),
 );
 
-it.effect("propagates interruption from long-term memory and search", () =>
+it.effect("propagates interruption from scoped search", () =>
   Effect.gen(function* () {
-    for (const operation of ["longTermMemory", "search"] as const) {
-      const started = yield* Deferred.make<void>();
-      const ended = yield* Deferred.make<void>();
-      const warnings: unknown[] = [];
-      const { layer } = fixture({ response: stalledResponse(started, ended) });
-      yield* Effect.gen(function* () {
-        const service = yield* CaptainHonchoMemory.CaptainHonchoMemory;
-        const task =
-          operation === "search"
-            ? service.search(captain, "facts").pipe(Effect.asVoid)
-            : service.longTermMemory(captain).pipe(Effect.asVoid);
-        const fiber = yield* Effect.forkChild(task);
-        yield* Deferred.await(started);
-        yield* Fiber.interrupt(fiber);
-        const exit = yield* Fiber.await(fiber);
-        assert.isTrue(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause));
-        yield* Deferred.await(ended);
-      }).pipe(
-        Effect.provide(layer),
-        Effect.withLogger(Logger.make(({ message }) => warnings.push(message))),
-      );
-      assert.deepStrictEqual(warnings, []);
-    }
+    const started = yield* Deferred.make<void>();
+    const ended = yield* Deferred.make<void>();
+    const warnings: unknown[] = [];
+    const { layer } = fixture({ response: stalledResponse(started, ended) });
+    yield* Effect.gen(function* () {
+      const service = yield* CaptainHonchoMemory.CaptainHonchoMemory;
+      const fiber = yield* Effect.forkChild(service.search(captain, "facts"));
+      yield* Deferred.await(started);
+      yield* Fiber.interrupt(fiber);
+      const exit = yield* Fiber.await(fiber);
+      assert.isTrue(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause));
+      yield* Deferred.await(ended);
+    }).pipe(
+      Effect.provide(layer),
+      Effect.withLogger(Logger.make(({ message }) => warnings.push(message))),
+    );
+    assert.deepStrictEqual(warnings, []);
   }),
 );
 
-it.effect("reads the user representation for only local Captain sessions", () => {
+it.effect("does not fetch or inject Honcho recall for Duet and Chorus turns", () => {
   const { layer, requests } = fixture({
-    captains: [chorusCaptain, captain, secondCaptain],
-    response: (request) =>
-      Effect.succeed(
-        request.url.endsWith("/peers/user/representation")
-          ? Response.json({ representation: "Cross-Duet user conclusions" })
-          : Response.json({}, { status: 404 }),
-      ),
+    captains: [captain, chorusCaptain],
+    response: () => Effect.succeed(Response.json({ representation: "Older Honcho conclusions" })),
   });
   return Effect.gen(function* () {
     const service = yield* CaptainHonchoMemory.CaptainHonchoMemory;
-    assert.deepStrictEqual(
-      yield* service.longTermMemory(chorusCaptain),
-      Option.some("Cross-Duet user conclusions"),
-    );
-    assert.lengthOf(requests, 1);
-    assert.deepStrictEqual(JSON.parse(requests[0]!.body), {
-      filters: {
-        session_id: {
-          in: [
-            "conversation_captain_3achorus_3a0",
-            "conversation_captain_3amaria_3a0",
-            "conversation_captain_3ajordan_3a0",
-            "conversation_captain_3amaria_3aold",
-          ],
-        },
-      },
-    });
+    assert.isTrue(service.enabled);
+    const read = yield* makeReadCaptainTurnContext;
+    for (const entry of [captain, chorusCaptain]) {
+      const thread = { ...primaryThread, id: entry.primaryThreadId };
+      const first = yield* read(thread, { providerThreadId: entry.id, usedTokens: 2_000 });
+      yield* first.delivered;
+      const compacted = yield* read(thread, { providerThreadId: entry.id, usedTokens: 1_000 });
+      for (const context of [first, compacted]) {
+        assert.include(context.text, entry.name);
+        assert.notInclude(context.text, "Long-term memory");
+        assert.notInclude(context.text, "Older Honcho conclusions");
+      }
+    }
+    assert.lengthOf(requests, 0);
   }).pipe(Effect.provide(layer));
 });
 
-it.effect(
-  "caps briefing recall, refreshes after compaction and keeps it out of crew context",
-  () => {
-    let status = 200;
-    const { layer, requests } = fixture({
-      response: () =>
-        Effect.succeed(Response.json({ representation: "x".repeat(5_000) }, { status })),
-    });
-    return Effect.gen(function* () {
-      const read = yield* makeReadCaptainTurnContext;
-      const readPrimary = (usedTokens: number) =>
-        read(primaryThread, { providerThreadId: "provider-thread", usedTokens });
-      const first = yield* readPrimary(2_000);
-      const block = first.text.split("\n\n").find((part) => part.startsWith("Long-term memory:"));
-      assert.isDefined(block);
-      assert.isAtMost(block!.length, 4_020);
-      assert.deepStrictEqual(JSON.parse(requests[0]!.body), {
-        target: "user",
-        scope: "duet_maria",
-      });
-      yield* first.delivered;
-
-      const unchanged = yield* readPrimary(2_200);
-      assert.notInclude(unchanged.text, "Long-term memory");
-      yield* unchanged.delivered;
-
-      const compacted = yield* readPrimary(1_700);
-      assert.include(compacted.text, block!);
-      yield* compacted.delivered;
-
-      status = 500;
-      const failed = yield* readPrimary(1_000);
-      assert.notInclude(failed.text, "Long-term memory");
-      yield* failed.delivered;
-
-      status = 200;
-      const recovered = yield* readPrimary(1_200);
-      assert.include(recovered.text, block!);
-      yield* recovered.delivered;
-
-      const crew = yield* read({
-        id: ThreadId.make("crew"),
-        lineage: { parentThreadId: captain.primaryThreadId, relationshipToParent: "subagent" },
-      });
-      assert.notInclude(crew.text, "Long-term memory");
-      assert.lengthOf(requests, 5);
-    }).pipe(Effect.provide(layer));
-  },
-);
-
-it.effect("treats missing representation and search scopes as empty, without a warning", () => {
+it.effect("treats missing search scopes as empty, without a warning", () => {
   const { layer } = fixture({ response: () => Effect.succeed(Response.json({}, { status: 404 })) });
   const warnings: unknown[] = [];
   return Effect.gen(function* () {
     const service = yield* CaptainHonchoMemory.CaptainHonchoMemory;
-    assert.isTrue(Option.isNone(yield* service.longTermMemory(captain)));
     assert.deepStrictEqual(yield* service.search(captain, "pnpm"), []);
     assert.deepStrictEqual(warnings, []);
     assert.deepStrictEqual(yield* service.searchAcrossDuets([captain], "pnpm"), {
@@ -1068,7 +996,7 @@ it.effect("does not expose authorization in log records, trace spans or errors",
 
   return Effect.gen(function* () {
     const service = yield* CaptainHonchoMemory.CaptainHonchoMemory;
-    const read = yield* Effect.exit(service.longTermMemory(captain));
+    const read = yield* Effect.exit(service.search(captain, "facts"));
     assert.isTrue(Exit.isSuccess(read));
     failure = "http";
     const search = yield* Effect.exit(service.search(captain, "facts"));

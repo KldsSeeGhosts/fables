@@ -36,6 +36,7 @@ import { RelativeTime } from "../../components/RelativeTime";
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
 import type { AppBarMenu, AppBarMenuItem } from "../../components/ui/AppBar.types";
 import { Button } from "../../components/ui/Button";
+import { ListToggleRow } from "../../components/ui/ListToggleRow";
 import { ProviderIcon } from "../../components/ProviderIcon";
 import * as Dialog from "../../components/ui/Dialog";
 import { scopedThreadKey } from "../../lib/scopedEntities";
@@ -931,6 +932,7 @@ export function DuetProfileEditor(props: {
   const [name, setName] = useState(captain.name);
   const [role, setRole] = useState(captain.role);
   const [instructions, setInstructions] = useState(captain.instructions);
+  const [inlineEditsEnabled, setInlineEditsEnabled] = useState(captain.inlineEditsEnabled ?? false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const update = useAtomCommand(serverEnvironment.updateCaptain, { reportFailure: false });
@@ -945,6 +947,9 @@ export function DuetProfileEditor(props: {
         ...(name.trim() !== captain.name ? { name: name.trim() } : {}),
         ...(role.trim() !== captain.role ? { role: role.trim() } : {}),
         ...(instructions !== captain.instructions ? { instructions } : {}),
+        ...(captain.kind === "duet" && inlineEditsEnabled !== (captain.inlineEditsEnabled ?? false)
+          ? { inlineEditsEnabled }
+          : {}),
         ...(emblem !== captainEmblemOf(captain.avatar) || palette !== captainPaletteFor(captain)
           ? { avatar: previewAvatar }
           : {}),
@@ -999,6 +1004,17 @@ export function DuetProfileEditor(props: {
       </View>
       {captain.kind === "duet" ? (
         <View className="gap-2">
+          {captain.coordinatorOnly ? (
+            <ListToggleRow
+              label={gt("Allow small edits")}
+              description={gt(
+                "Lets this coordinating Duet handle small edits in its own verified worktree.",
+              )}
+              value={inlineEditsEnabled}
+              onValueChange={setInlineEditsEnabled}
+              disabled={!editable}
+            />
+          ) : null}
           <DuetCreature captain={{ ...captain, avatar: previewAvatar }} size={72} />
           <Text className="font-t3-medium text-sm">{gt("Creature")}</Text>
           <View className="flex-row flex-wrap gap-2">

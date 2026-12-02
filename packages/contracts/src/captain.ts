@@ -146,6 +146,7 @@ export const Captain = Schema.Struct({
   ...CaptainProfile.fields,
   // Absent from servers older than the coordinator setting.
   coordinatorOnly: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+  inlineEditsEnabled: Schema.optionalKey(Schema.Boolean),
   // Absent from servers older than Chorus.
   kind: CaptainKind.pipe(Schema.withDecodingDefaultKey(Effect.succeed("duet"))),
   id: CaptainId,
@@ -450,6 +451,7 @@ export const CaptainKey = Schema.Struct({ captainId: CaptainId });
 export const CaptainCreateInput = Schema.Struct({
   ...CaptainProfile.fields,
   coordinatorOnly: Schema.optional(Schema.Boolean),
+  inlineEditsEnabled: Schema.optionalKey(Schema.Boolean),
   kind: Schema.optional(CaptainKind),
   captainId: CaptainId,
   modelSelection: ModelSelection,
@@ -468,6 +470,7 @@ export const CaptainUpdateInput = Schema.Struct({
   scopedProjectIds: Schema.optional(CaptainProfile.fields.scopedProjectIds),
   reportPolicy: Schema.optional(CaptainReportPolicy),
   coordinatorOnly: Schema.optional(Schema.Boolean),
+  inlineEditsEnabled: Schema.optionalKey(Schema.Boolean),
 });
 export type CaptainUpdateInput = typeof CaptainUpdateInput.Type;
 

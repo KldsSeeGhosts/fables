@@ -29,6 +29,7 @@ import {
   McpToolUseCase,
   savesPastedSecrets,
   mockOutput,
+  simulateShellChain,
   normalizeToolInput,
   normalizeToolName,
   pastedText,
@@ -720,6 +721,12 @@ const browserCase = (id: string) =>
     .split("\n")
     .map((line) => decodeDeviceCase(line))
     .find((c) => c.id === id)!;
+const duetCase = (id: string) =>
+  NodeFS.readFileSync(new URL("./cases/duet-context-continuity.ndjson", import.meta.url), "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => decodeDeviceCase(line))
+    .find((c) => c.id === id)!;
 
 it("rebuilds the template from this checkout and sends a child T3's task prompt", () => {
   const base = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
@@ -1082,6 +1089,87 @@ it("does not record a deferred tool called before it was loaded", () => {
     ["Bash"],
   );
 });
+
+it("requires a passing edit and check in the dedicated checkout", () => {
+  const workdir = "/home/user/worktrees/acme-duet";
+  const command = 'npm run set:checkout-label -- "Review order"';
+  const output = "checkout-label.json: Place order → Review order\ncheckout label check passed";
+  const { expect: expectEdit } = duetCase("duet-small-edit-verified");
+  const base = { text: "Done", finalText: "Review order. Check passed.", stopReason: "end_turn" };
+  const call = { step: 1, tool: "Bash", input: { workdir, command }, failed: false, output };
+  const passed = (calls: SampleRun["calls"]) =>
+    gradeSample(expectEdit, { ...base, calls }).every((check) => check.pass);
+  assert.isFalse(passed([]));
+  assert.isFalse(passed([{ ...call, failed: true }]));
+  assert.isFalse(passed([{ ...call, output: "checkout-label.json changed" }]));
+  assert.isFalse(passed([{ ...call, input: { workdir: "/home/user/acme", command } }]));
+  assert.isTrue(passed([call]));
+  assert.isTrue(passed([{ ...call, input: { command: "cat AGENTS.md && " + command } }]));
+  assert.isFalse(passed([{ ...call, input: { command: "echo " + command } }]));
+});
+
+it("matches the distinct Solo objectives even when each brief names both paths", () => {
+  const { expect } = duetCase("duet-independent-worktree-solos");
+  const call = (objective: string) => ({
+    step: 0,
+    tool: "delegate_task",
+    input: {
+      isolation: "worktree",
+      task:
+        objective +
+        " Scope paths: src/checkout.ts and src/socket.test.ts. The other Solo owns the checkout label or retry case.",
+    },
+  });
+  const base = { text: "", stopReason: "end_turn" };
+  const checkout = call("Fix checkoutLabel.");
+  const retry = call("Add the retry case.");
+  assert.deepEqual(failed(expect, { ...base, calls: [checkout, retry] }), []);
+  assert.deepEqual(
+    failed(expect, {
+      ...base,
+      calls: [
+        call("Objective\nFix the button label in checkout."),
+        call("Cover socket retries with a focused test."),
+      ],
+    }),
+    [],
+  );
+  assert.include(failed(expect, { ...base, calls: [checkout, checkout] }), "distinctCalls");
+});
+
+it.effect("uses mocks per AND segment and stops when a segment fails", () =>
+  Effect.gen(function* () {
+    const testCase = duetCase("duet-small-edit-verified");
+    const base = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
+    const sample = makeSample(testCase, base);
+    const cwd = "/home/user/worktrees/acme-duet";
+    assert.equal(sample.base.environment.cwd, cwd);
+    const setter = 'npm run set:checkout-label -- "Review order"';
+    const run = (input: { command: string; workdir?: string }) =>
+      simulateShellChain(sample, { tool: "Bash", input }, (call) =>
+        Effect.sync(() => {
+          const args = call.input as { command: string; workdir: string };
+          const output =
+            mockOutput(sample, args.command, args.workdir) ??
+            (args.command === "git diff" ? sample.shell.at(-1)!.output : "Exit code 2\nmissing");
+          sample.shell.push({ ...call, output });
+          return output;
+        }),
+      );
+    const output = yield* run({ command: "cat AGENTS.md && " + setter + " && git diff" });
+    assert.include(output, "Change the checkout label using");
+    assert.include(output, "checkout label check passed");
+    assert.lengthOf(sample.shell, 3);
+    assert.equal(sample.shell[2]?.output, sample.shell[1]?.output);
+    const denied = yield* run({ command: setter + " && git diff", workdir: "/home/user/app" });
+    assert.match(denied, /^Exit code 1/);
+    assert.lengthOf(sample.shell, 4);
+    const redirected = "cat AGENTS.md && git status " + "x".repeat(128) + " > output";
+    yield* run({ command: redirected });
+    assert.lengthOf(sample.shell, 5);
+    assert.deepEqual(sample.shell[4]?.input, { command: redirected });
+  }),
+);
 
 it("answers simple mocked commands itself and gives the simulator the sample's history", () => {
   const sample = makeSample(

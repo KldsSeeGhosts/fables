@@ -113,6 +113,7 @@ export function handoffBudget(input: {
   readonly providerThread: OrchestrationV2ProviderThread;
   readonly nativeContextEstimate: number;
   readonly modelContextWindow?: number | undefined;
+  readonly additionalContextBytes?: number | undefined;
 }): number {
   const usage = input.providerThread.contextUsage;
   const window = Math.min(
@@ -122,7 +123,9 @@ export function handoffBudget(input: {
   );
   const native = usage?.usedTokens ?? input.nativeContextEstimate;
   const current =
-    Buffer.byteLength(JSON.stringify(input.userText)) + attachmentTokenAllowance(input.attachments);
+    Buffer.byteLength(JSON.stringify(input.userText)) +
+    attachmentTokenAllowance(input.attachments) +
+    (input.additionalContextBytes ?? 0);
   // Small windows would otherwise reserve all of themselves for work.
   const workReserve = Math.min(Math.max(16_000, Math.ceil(window / 4)), Math.ceil(window / 2));
   return Math.max(

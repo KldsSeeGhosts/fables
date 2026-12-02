@@ -34,6 +34,16 @@ Cases are JSON lines in `cases/`, one file per area. The case schema in `run.ts`
 
 Check that the case builds with `--dry-run --case <id>`. Then run it on the text before your fix, where it must fail, and on the text after, where it must pass.
 
+## Duet context continuity
+
+`cases/duet-context-continuity.ndjson` exercises ambiguous UI feedback, stale notes, peer text, scoped recall, deciding when to do work inline, and Chorus routing to the owning Duet. The runner renders the real briefing from fictional records. The inline edit case requires a successful command in the dedicated checkout whose canned result shows the exact edit and passing check. The shell never edits local files. The fixture represents the context of a reset, without resetting a real provider session.
+
+```sh
+pnpm mcp-tool-use --cases mcp-tool-use/cases/duet-context-continuity.ndjson --model opencode-go/deepseek-v4.1-flash --shell-model gpt-6.1-terra --samples 5 --out runs/duet-continuity
+```
+
+Use `--case` to check one case and `--baseline runs/<earlier>/results.jsonl` for the comparison. The models use the configured proxy, so its rates determine the cost. The run records agent and shell tokens.
+
 ## Chorus read cases
 
 `cases/chorus-reads.ndjson` uses synthetic Duet records to test [Fables issue #8](https://github.com/KldsSeeGhosts/fables/issues/8). The Chorus must look up local scopes and digests, read the right Duet's document, and attribute recalled facts to their owners. Sending a message, delegating work, or writing Duet state fails these cases. A normal Duet reading its own notes is the control.

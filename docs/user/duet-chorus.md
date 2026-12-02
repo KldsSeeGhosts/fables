@@ -20,6 +20,8 @@ In the Duet shell, **New tab** in the conversation header opens the standard lau
 
 On a phone, the profile stays in the Brief sheet, and **+ → Model and access** opens the conversation settings. Solos and ordinary threads keep the full composer.
 
+With **Delegate the work** off, the Duet can edit directly in its current workspace. With it on, turn on **Allow small edits** to let a Duet that owns one local Git project handle small changes in a dedicated worktree. The first eligible edit can create the worktree and continue there. If the server cannot verify the worktree, the Duet explains why and delegates authorized edits to a Solo.
+
 ## Choose the Chorus home
 
 One machine owns Chorus. In **Settings → Labs**, select the machine you want to host it and turn on **Chorus home**. Pick an always-on machine that you keep up to date. Fables creates Chorus there automatically and uses the same conversation after restarts. The row shows that setup is in progress while it waits for a model.

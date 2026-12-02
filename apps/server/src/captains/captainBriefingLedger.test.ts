@@ -25,6 +25,15 @@ describe("makeCaptainBriefingLedger", () => {
     expect(ledger.plan(turn("a"), "profile").full).toBe(true);
   });
 
+  it("refreshes a briefing after reports displaced part of it", () => {
+    const ledger = makeCaptainBriefingLedger();
+    ledger.plan(turn("a", 5_000), "profile").commit(false);
+    expect(ledger.plan(turn("a", 6_000), "profile")).toMatchObject({
+      full: true,
+      compacted: false,
+    });
+  });
+
   it("sends it again after the provider compacts its context", () => {
     const ledger = makeCaptainBriefingLedger();
     ledger.plan(turn("a", 50_000), "profile").commit();

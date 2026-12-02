@@ -2261,6 +2261,8 @@
   "b77a2b4d9abda043": "工作区",
   "ad095a37f818d67e": "Linked machines",
   "7a614de3775b0581": "Role",
+  "7c45464359fcd167": "Allow small edits",
+  "fb484ef5829bb558": "Lets this coordinating Duet handle small edits in its own verified worktree.",
   "d2d44d1496fa3112": "Color",
   "4418c7b5ebdd31ab": "Chorus recaps can be incomplete when a linked machine is offline or running an older version.",
   "0035166920d5c726": "Routing to a Duet on another machine requires a full-access link. A confirmed route can show an unknown status while that machine is offline. Routed results appear the next time you message Chorus.",

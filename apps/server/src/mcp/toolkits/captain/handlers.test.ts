@@ -140,7 +140,6 @@ const client = McpSchema.McpServerClient.of({
 
 const honchoRecall = Layer.mock(CaptainHonchoMemory.CaptainHonchoMemory)({
   enabled: true,
-  longTermMemory: () => Effect.succeedNone,
   search: () => Effect.succeed(["Uses pnpm"]),
   searchAcrossDuets: () => Effect.succeed({ status: "ok" as const, results: [] }),
   drain: Effect.void,
@@ -1218,7 +1217,6 @@ it.effect("merges Chorus local and Honcho memories with labels, dedupe, and the 
   }> = [];
   const honcho = Layer.mock(CaptainHonchoMemory.CaptainHonchoMemory)({
     enabled: true,
-    longTermMemory: () => Effect.succeedNone,
     search: () => Effect.succeed([]),
     searchAcrossDuets: (captains, query) =>
       Effect.sync(() => {
@@ -1305,7 +1303,6 @@ it.effect("merges Chorus local and Honcho memories with labels, dedupe, and the 
 it.effect("returns local Chorus memories with a note when Honcho fails or is unconfigured", () => {
   const failingHoncho = Layer.mock(CaptainHonchoMemory.CaptainHonchoMemory)({
     enabled: true,
-    longTermMemory: () => Effect.succeedNone,
     search: () => Effect.succeed([]),
     searchAcrossDuets: () => Effect.succeed({ status: "failed" as const, results: [] }),
     drain: Effect.void,
@@ -1313,7 +1310,6 @@ it.effect("returns local Chorus memories with a note when Honcho fails or is unc
   let disabledCrossCalls = 0;
   const disabledHoncho = Layer.mock(CaptainHonchoMemory.CaptainHonchoMemory)({
     enabled: false,
-    longTermMemory: () => Effect.die("Honcho is disabled"),
     search: () => Effect.die("Honcho is disabled"),
     searchAcrossDuets: () =>
       Effect.sync(() => {
@@ -1365,7 +1361,6 @@ it.effect("keeps a normal Duet on its scoped Honcho search", () => {
   let scopedCalls = 0;
   const honcho = Layer.mock(CaptainHonchoMemory.CaptainHonchoMemory)({
     enabled: true,
-    longTermMemory: () => Effect.succeedNone,
     search: (duet, query) =>
       Effect.sync(() => {
         scopedCalls++;
@@ -1567,7 +1562,6 @@ it.effect(
     );
     const offHoncho = Layer.succeed(CaptainHonchoMemory.CaptainHonchoMemory, {
       enabled: false,
-      longTermMemory: () => Effect.die("Honcho is disabled"),
       search: () => Effect.die("Honcho is disabled"),
       searchAcrossDuets: () => Effect.die("Honcho is disabled"),
       drain: Effect.void,

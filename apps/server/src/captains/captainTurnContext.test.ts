@@ -1,8 +1,8 @@
 import { CaptainId, ProjectId, ThreadId, type Captain } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { CAPTAIN_HANDOFF_MAX_LENGTH } from "./captainHandoff.ts";
 import {
+  DUET_CONTEXT_MAX_BYTES,
   formatCaptainBriefing,
   formatCaptainContextPressure,
   formatCaptainCrewRules,
@@ -36,14 +36,50 @@ const briefing = (coordinatorOnly: boolean) =>
   });
 
 describe("formatCaptainBriefing", () => {
-  it("includes the coordinator block only when coordinatorOnly is on", () => {
-    expect(briefing(false)).not.toContain("How you work:");
+  it("allows direct editing for noncoordinators and preserves coordinator rules", () => {
+    expect(briefing(false)).toContain("Do your project work directly");
+    expect(briefing(false)).not.toContain("Never edit the main checkout");
+    expect(briefing(false)).not.toContain("Inline edits are off");
+    expect(briefing(false)).not.toContain("Every brief states the objective");
     const coordinated = briefing(true);
+    expect(coordinated).toContain("Never edit the main checkout");
     expect(coordinated).toContain("How you work:");
     expect(coordinated).toContain('`delegate_task` and `isolation: "worktree"`');
-    expect(coordinated).toContain("`captain_document_write`");
-    expect(coordinated).toContain("pass `repositories` with the ones the Solo edits");
-    expect(coordinated).toContain("never by your checkout's absolute paths");
+    expect(coordinated).toContain("captain_document_write");
+    expect(coordinated).toContain(
+      "Pass `repositories` only when selecting among tracked repositories",
+    );
+    expect(coordinated).toContain("Name repos by folder and files by relative path");
+  });
+
+  it("keeps UTF-8 prefixes of oversized one-line instructions and notes", () => {
+    const line = "語".repeat(3000);
+    const input = {
+      captain: { ...captain, instructions: line },
+      projects: [],
+      memories: [],
+      agents: "",
+      notes: line,
+    };
+    const text = formatCaptainBriefing(input);
+    expect(text).toMatch(/Instructions:\n語+\nInstructions details omitted\. Use captain_read/);
+    expect(text).toMatch(/NOTES\.md:\n語+\nNOTES\.md details omitted/);
+    const pressured = formatCaptainBriefing(
+      {
+        ...input,
+        captain: { ...input.captain, coordinatorOnly: true },
+      },
+      {
+        openLoops: "Pending approval for deploy [request: fictional-approval-1].",
+        pressure: "Context check: this conversation is 80% full.",
+      },
+    );
+    expect(pressured).toMatch(/Instructions:\n語+\nInstructions details omitted/);
+    expect(pressured).toMatch(/NOTES\.md:\n語+\nNOTES\.md details omitted/);
+    for (const rendered of [text, pressured]) {
+      expect(Buffer.byteLength(rendered)).toBeLessThanOrEqual(DUET_CONTEXT_MAX_BYTES);
+      expect(rendered).not.toContain("�");
+    }
   });
 
   it("keeps a full-size handoff separate from the plan's NOTES.md budget", () => {
@@ -71,14 +107,73 @@ describe("formatCaptainBriefing", () => {
       agents: "",
       notes,
     });
-    const handoffBlock = text
-      .split("Conversation handoff:\n", 2)[1]
-      ?.split("\n\nUse captain_document_read", 1)[0];
+    expect(text).toContain("Conversation handoff details omitted");
+    expect(text).not.toContain("h".repeat(2_000));
+  });
 
-    expect(handoffBlock).toBeDefined();
-    expect(handoffBlock!.length).toBeLessThanOrEqual(CAPTAIN_HANDOFF_MAX_LENGTH + 1);
-    expect(handoffBlock).toContain("…");
-    expect(handoffBlock).not.toContain("h".repeat(2_000));
+  it("drops lower priority sections first while keeping whole instructions, approvals and route lines", () => {
+    const instructions = "Before publishing, ask the current release owner for approval.";
+    const route = "This turn was routed by Chorus Atlas. Answer the user in this Duet thread.";
+    const openLoops = "Pending approval for deploy [request: fictional-approval-1].";
+    const notes = `# Current goal\n- Fix checkout.\n${("語".repeat(50) + "\n").repeat(16)}`;
+    const reports = Array.from({ length: 6 }, (_, index) => ({
+      id: `task-${index}`,
+      title: "Fictional report",
+      result: "🗂".repeat(130),
+    }));
+    const input = {
+      captain: { ...captain, coordinatorOnly: true, instructions },
+      agents: ("Run the focused tests. " + "x".repeat(90) + "\n").repeat(14),
+      memories: [],
+      projects: [{ id: "acme-web", title: "Acme web" }],
+      notes,
+    };
+    const text = formatCaptainBriefing(input, { routedByChorus: route, openLoops, reports });
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(DUET_CONTEXT_MAX_BYTES);
+    expect(text).toContain(instructions);
+    expect(text).toContain("- Fix checkout.");
+    expect(text).toContain(route);
+    expect(text).toContain(openLoops);
+    expect(text).toContain("Recent reports omitted. Task IDs: task-0");
+    const withoutReports = formatCaptainBriefing(input, { routedByChorus: route, openLoops });
+    expect(withoutReports).toContain("Scoped local projects:");
+    expect(withoutReports).not.toContain("omitted");
+    const unchanged = formatCaptainBriefing(input, {
+      unchanged: true,
+      routedByChorus: route,
+      reports,
+    });
+    expect(Buffer.byteLength(unchanged)).toBeLessThanOrEqual(DUET_CONTEXT_MAX_BYTES);
+    expect(unchanged).toContain("Recent delegated task reports:");
+    expect(unchanged).toContain(route);
+  });
+
+  it("explains an unverified checkout and gives the authorized edit to a Solo", () => {
+    const input = {
+      captain: { ...captain, coordinatorOnly: true },
+      projects: [],
+      memories: [],
+      agents: "",
+      notes: "",
+    };
+    const unverified = formatCaptainBriefing({
+      ...input,
+      inlineWorkspace: { state: "unavailable", reason: "the Git root changed" },
+    });
+    expect(unverified).toContain("Inline edits are unavailable because the Git root changed.");
+    expect(unverified).toContain("Delegate authorized code edits");
+    expect(unverified).not.toContain("Do a small, clear edit yourself");
+    const verified = formatCaptainBriefing({
+      ...input,
+      inlineWorkspace: {
+        state: "verified",
+        path: "/home/user/worktrees/acme",
+        branch: "duet/acme",
+        baseCommit: "abcdef",
+      },
+    });
+    expect(verified).toContain("Do a small, clear edit yourself");
+    expect(verified).toContain("baseline abcdef");
   });
 
   it("tells the Captain how finished crew reaches it under each report policy", () => {

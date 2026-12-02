@@ -159,6 +159,8 @@ describe("runMigrations", () => {
         [142, "CaptainPeerMessages"],
         [143, "CaptainPeerRecipient"],
         [144, "WorkflowOpenedRunReceipts"],
+        [145, "DuetInlineWorkspaces"],
+        [146, "DuetWorkspaceReservations"],
       ]);
       assert.deepEqual(
         yield* sql`SELECT environment_id, last_error FROM peer_environment_links ORDER BY environment_id`,
@@ -210,6 +212,8 @@ describe("runMigrations", () => {
       assert.deepEqual(yield* runMigrations(), [
         [143, "CaptainPeerRecipient"],
         [144, "WorkflowOpenedRunReceipts"],
+        [145, "DuetInlineWorkspaces"],
+        [146, "DuetWorkspaceReservations"],
       ]);
       assert.deepEqual(
         yield* sql`SELECT recipient_captain_id, recipient_thread_id FROM captain_peer_messages`,
@@ -253,6 +257,8 @@ describe("runMigrations", () => {
             [142, "CaptainPeerMessages"],
             [143, "CaptainPeerRecipient"],
             [144, "WorkflowOpenedRunReceipts"],
+            [145, "DuetInlineWorkspaces"],
+            [146, "DuetWorkspaceReservations"],
           ],
         );
         const sql = yield* SqlClient.SqlClient;
@@ -274,6 +280,8 @@ describe("runMigrations", () => {
             [142, "CaptainPeerMessages"],
             [143, "CaptainPeerRecipient"],
             [144, "WorkflowOpenedRunReceipts"],
+            [145, "DuetInlineWorkspaces"],
+            [146, "DuetWorkspaceReservations"],
           ],
         );
 

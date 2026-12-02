@@ -131,6 +131,7 @@ import * as Stream from "effect/Stream";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as CaptainStore from "../captains/CaptainStore.ts";
 import { makeCaptainCanWake } from "../captains/captainDelegation.ts";
+import { makeCheckDuetWorkspaceReservation } from "../captains/duetInlineWorkspace.ts";
 import { RecordAcceptedDuetSolo } from "../peer/duetSoloProtocol.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import {
@@ -1787,6 +1788,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  const isReservedDuetWorkspace = yield* makeCheckDuetWorkspaceReservation;
   const providerAdapters = yield* ProviderAdapterRegistryV2;
   const continuationRequests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
   const providerSessions = yield* ProviderSessionManagerV2;
@@ -1862,6 +1864,23 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             }),
         ),
       );
+
+  const assertDuetWorkspaceAvailable = Effect.fn("OrchestratorV2.assertDuetWorkspaceAvailable")(
+    function* (
+      command: Pick<OrchestrationV2ServerCommand, "commandId" | "type">,
+      worktreePath: string | null | undefined,
+      owner?: ThreadId,
+    ) {
+      if (worktreePath == null) return;
+      if (yield* isReservedDuetWorkspace(worktreePath, owner).pipe(mapDispatchError(command))) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: "This checkout belongs to a Duet. Choose a separate worktree.",
+        });
+      }
+    },
+  );
 
   const mapDelegatedCompletionError = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     effect.pipe(
@@ -4315,6 +4334,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
       });
     }
+    yield* assertDuetWorkspaceAvailable(command, command.worktreePath);
 
     const now = yield* DateTime.now;
     const emitEvent = emit(events, command);
@@ -4787,6 +4807,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         commandType: command.type,
         cause: `Thread ${command.threadId} worktree changed before the metadata update could be applied.`,
       });
+    }
+    if (command.type === "thread.metadata.update") {
+      yield* assertDuetWorkspaceAvailable(command, command.worktreePath, thread.id);
     }
     if (
       command.type === "thread.metadata.update" &&
@@ -6486,6 +6509,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         createdAt: now,
       })
       .pipe(mapDispatchError(command));
+    yield* assertDuetWorkspaceAvailable(command, targetThread.worktreePath);
 
     yield* emitEvent({
       type: "thread.created",
@@ -10504,6 +10528,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           : { branch: null, worktreePath: null }),
         ...(command.projectId === undefined ? {} : { projectId: command.projectId }),
       };
+      yield* assertDuetWorkspaceAvailable(command, childThread.worktreePath);
       const task: OrchestrationV2Subagent = {
         id: taskNodeId,
         threadId: command.parentThreadId,
