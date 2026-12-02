@@ -149,10 +149,16 @@ describe("captainLocalTaskStatus", () => {
     ).toBe("working");
   });
 
-  it("treats a settled child as done and otherwise follows the parent's record", () => {
+  it("preserves failed outcomes when the child is settled", () => {
+    const settled = { ...idle, settledAt: "2026-11-25" };
+    expect(captainLocalTaskStatus(settled, { status: "completed" })).toBe("done");
+    expect(captainLocalTaskStatus(settled, { status: "failed" })).toBe("failed");
     expect(
-      captainLocalTaskStatus({ ...idle, settledAt: "2026-11-25" }, { status: "completed" }),
-    ).toBe("done");
+      captainLocalTaskStatus({ ...withRun("failed"), settledAt: settled.settledAt }, null),
+    ).toBe("failed");
+  });
+
+  it("uses the parent's record when the child has no newer run", () => {
     expect(captainLocalTaskStatus(idle, { status: "failed" })).toBe("failed");
     expect(captainLocalTaskStatus(null, { status: "running" })).toBe("working");
     expect(captainLocalTaskStatus(withRun("completed"), null)).toBe("ready");
@@ -316,17 +322,15 @@ describe("foldCaptainFinishedTasks", () => {
     { id: "b", status: "failed" },
     { id: "c", status: "stopped" },
   ] as const;
-  const statusOf = (row: (typeof rows)[number]) => row.status;
-
-  it("keeps failures visible while collapsed", () => {
-    expect(foldCaptainFinishedTasks(rows, statusOf, false)).toEqual({
-      visible: [rows[1]],
-      folded: 2,
+  it("folds failures with other finished outcomes while collapsed", () => {
+    expect(foldCaptainFinishedTasks(rows, false)).toEqual({
+      visible: [],
+      folded: 3,
     });
   });
 
   it("shows every row when expanded", () => {
-    expect(foldCaptainFinishedTasks(rows, statusOf, true)).toEqual({ visible: rows, folded: 0 });
+    expect(foldCaptainFinishedTasks(rows, true)).toEqual({ visible: rows, folded: 0 });
   });
 });
 

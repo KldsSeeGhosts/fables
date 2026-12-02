@@ -11,7 +11,11 @@ import {
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
-import { selectDuetSolos, captainTaskGroups } from "@t3tools/client-runtime/state/captain-tasks";
+import {
+  captainTaskGroups,
+  foldCaptainFinishedTasks,
+  selectDuetSolos,
+} from "@t3tools/client-runtime/state/captain-tasks";
 import {
   assignmentThreadTarget,
   captainTaskLatestFinishMs,
@@ -285,6 +289,80 @@ describe("captainTaskGroups with assignments", () => {
       nowMs,
     });
     expect(history?.rows.find(({ key }) => key === child.id)?.status).toBe("ready");
+  });
+
+  it("folds old local and remote failures into history while keeping live requests and work", () => {
+    const old = "2026-11-20T09:00:00.000Z";
+    const localFailure = {
+      updatedAt: old,
+      latestRun: { status: "failed", completedAt: old } as EnvironmentThreadShell["latestRun"],
+    };
+    const settledRemote = {
+      ...remote,
+      title: "Remote integration failed",
+      execution: "completed",
+      settlement: "integration_failed",
+      statusAvailable: true,
+      updatedAt: old,
+    } satisfies CaptainAssignmentSummary;
+    const unlinkedRemote = {
+      ...remote,
+      id: "route:unlinked",
+      receiptKey: "route:unlinked",
+      title: "Remote launch failed",
+      threadId: null,
+      delivery: "rejected",
+      execution: "failed",
+      updatedAt: old,
+    } satisfies CaptainAssignmentSummary;
+    const input = {
+      captain: maria,
+      shells: [
+        task("Local execution failed", maria.primaryThreadId, {
+          ...localFailure,
+          settledAt: "2026-11-21T09:00:00.000Z",
+        }),
+        task("Approve retry", maria.primaryThreadId, {
+          ...localFailure,
+          hasPendingApprovals: true,
+        }),
+        task("Working", maria.primaryThreadId, {
+          updatedAt: old,
+          runtime: { status: "running" } as EnvironmentThreadShell["runtime"],
+        }),
+      ],
+      lineage: { environmentId, threadId: maria.primaryThreadId, subagents: [] },
+      assignments: indexCaptainAssignments([
+        {
+          environmentId,
+          page: { assignments: [settledRemote, unlinkedRemote], nextCursor: null },
+          connected: true,
+        },
+      ]),
+    };
+    const solos = selectDuetSolos(input);
+    expect(solos.visible.map(({ title, status }) => [title, status])).toEqual([
+      ["Approve retry", "needs-input"],
+      ["Working", "working"],
+    ]);
+    expect(solos).toMatchObject({ total: 5, active: 2, working: 1, needsInput: 1 });
+
+    const finished = captainTaskSections(solos.rows).find(({ kind }) => kind === "finished")!.rows;
+    expect(foldCaptainFinishedTasks(finished, false)).toEqual({
+      visible: [],
+      folded: 3,
+    });
+    expect(foldCaptainFinishedTasks(finished, true).visible).toEqual(finished);
+    const [history] = captainTaskGroups({
+      ...input,
+      environments: [{ environmentId, captains: [maria] }],
+      range: "all",
+      nowMs,
+    });
+    expect(history?.rows).toHaveLength(solos.total);
+    expect(
+      history?.rows.filter(({ status }) => status === "failed").map(({ title }) => title),
+    ).toEqual(["Local execution failed", "Remote integration failed", "Remote launch failed"]);
   });
 
   it("resolves a settled linked Solo even after its delegation leaves the Duet projection", () => {

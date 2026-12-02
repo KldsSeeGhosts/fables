@@ -15,9 +15,8 @@ import { scopedThreadKey } from "../../lib/scopedEntities";
 import {
   DuetProfileRoundButton,
   duetProfileWorkspaceMenuAtom,
-  useDuetProfileStatus,
 } from "../captains/DuetProfileChrome";
-import { useCaptainOfThread } from "../captains/useCaptainsDirectory";
+import { useDuetSoloCounts } from "../captains/useDuetSolos";
 import { AppBar } from "../../components/ui/AppBar";
 import type { AppBarAction, AppBarMenu } from "../../components/ui/AppBar.types";
 import type { Captain, EnvironmentId, ThreadId } from "@t3tools/contracts";
@@ -49,7 +48,7 @@ export function ThreadHeader(props: {
   readonly hasThreadCwd: boolean;
   readonly inspectorMode: ThreadInspectorMode | null;
   readonly onOpenFilesInspector: () => void;
-  /** A Captain's conversation adds its Brief and Tasks. */
+  readonly conversationCaptain?: Captain | null;
   readonly thread?: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
 }) {
   const gt = useGT();
@@ -60,11 +59,9 @@ export function ThreadHeader(props: {
   const gitMenu = useThreadGitMenuDefinition(props.gitControls);
   const terminalMenu = threadTerminalMenu(props.gitControls, m);
   const filesVisible = props.inspectorMode === "files" && panes.auxiliaryPaneVisible;
-  const profile = useCaptainOfThread(
-    props.thread?.environmentId ?? null,
-    props.thread?.threadId ?? null,
-  );
-  const captain = useCaptainHeaderActions(profile === null ? (props.thread ?? null) : null);
+  const profile = props.conversationCaptain ?? null;
+  const isPrimaryConversation = profile?.primaryThreadId === props.thread?.threadId;
+  const captain = useCaptainHeaderActions(isPrimaryConversation ? null : (props.thread ?? null));
   const captainActions = captain.actions;
   const fileActions: AppBarAction[] = props.hasThreadCwd
     ? [
@@ -123,6 +120,7 @@ export function ThreadHeader(props: {
         thread={thread}
         captain={profile}
         workspaceMenu={workspaceMenu}
+        actions={captainActions}
         onBack={goBack}
         onReturnToThread={props.onReturnToThread}
       />
@@ -165,6 +163,7 @@ function DuetConversationHeader(props: {
   readonly thread: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
   readonly captain: Captain;
   readonly workspaceMenu: AppBarMenu;
+  readonly actions: ReadonlyArray<AppBarAction>;
   readonly onBack: () => void;
   readonly onReturnToThread?: (() => void) | undefined;
 }) {
@@ -174,19 +173,23 @@ function DuetConversationHeader(props: {
   const setWorkspaceMenu = useAtomSet(
     duetProfileWorkspaceMenuAtom(scopedThreadKey(thread.environmentId, thread.threadId)),
   );
-  const status = useDuetProfileStatus(thread.environmentId, captain);
+  const {
+    active: soloCount,
+    needsInput: solosNeedingInput,
+    working: workingSolos,
+  } = useDuetSoloCounts(thread, captain);
   const top = useBarInset();
   const hasRightRail = isDuoDevice(useDeviceType());
   const tokens = useDuetTokens();
   const profileLabel = gt("{name} profile", { name: captain.name });
   const solosLabel = gt("{count, plural, one {{count} active Solo} other {{count} active Solos}}", {
-    count: status.count,
+    count: soloCount,
   });
   const solosAccessibilityLabel =
-    status.attention > 0
+    solosNeedingInput > 0
       ? gt("{solos}, {count, plural, one {{count} needs you} other {{count} need you}}", {
           solos: solosLabel,
-          count: status.attention,
+          count: solosNeedingInput,
         })
       : solosLabel;
   const openProfile = () => {
@@ -199,7 +202,7 @@ function DuetConversationHeader(props: {
   };
   // The Solos count opens the active Solos; the profile stays one tap away behind "•••".
   const openSolos = () => {
-    if (status.count === 0) {
+    if (soloCount === 0) {
       openProfile();
       return;
     }
@@ -218,11 +221,11 @@ function DuetConversationHeader(props: {
         content={
           <View className="flex-row items-center gap-0.5">
             <SymbolView name="person.2" size={13} tintColor={tokens.foreground} />
-            <AppText className="font-t3-semibold text-xs">{status.count}</AppText>
+            <AppText className="font-t3-semibold text-xs">{soloCount}</AppText>
           </View>
         }
       />
-      {status.attention > 0 ? (
+      {solosNeedingInput > 0 ? (
         <View
           pointerEvents="none"
           className="absolute -right-0.5 -top-0.5 min-w-4 items-center rounded-full px-0.5"
@@ -233,7 +236,7 @@ function DuetConversationHeader(props: {
             className="font-t3-bold text-[10px]"
             style={{ color: tokens.badgeForeground }}
           >
-            {status.attention}
+            {solosNeedingInput}
           </AppText>
         </View>
       ) : null}
@@ -243,16 +246,15 @@ function DuetConversationHeader(props: {
     <DuetProfileRoundButton icon="ellipsis" label={profileLabel} onPress={openProfile} />
   );
   const solosIcon =
-    status.count <= 50
-      ? `${status.count}.circle${status.attention > 0 ? ".fill" : ""}`
-      : "person.2";
-  const solosTint = status.attention > 0 ? tokens.needsInputText : undefined;
+    soloCount <= 50 ? `${soloCount}.circle${solosNeedingInput > 0 ? ".fill" : ""}` : "person.2";
+  const solosTint = solosNeedingInput > 0 ? tokens.needsInputText : undefined;
   return (
     <>
       <AppBar
         title=""
         onBackToList={props.onBack}
         sidebarToggleInRail
+        actions={props.actions}
         hideBottomBorder
         backInSplitView={
           props.onReturnToThread
@@ -285,7 +287,7 @@ function DuetConversationHeader(props: {
           />
           <Toolbar placement="bottom">
             <Toolbar.Spacer flexible />
-            {hasRightRail && status.count === 0 ? null : (
+            {hasRightRail && soloCount === 0 ? null : (
               <Toolbar.Button
                 accessibilityLabel={solosAccessibilityLabel}
                 axisBehavior="verticalPreferred"
@@ -306,8 +308,9 @@ function DuetConversationHeader(props: {
       ) : null}
       <DuetConversationHero
         captain={captain}
-        threadKey={scopedThreadKey(thread.environmentId, thread.threadId)}
-        status={status}
+        thread={thread}
+        workingSolos={workingSolos}
+        solosNeedingInput={solosNeedingInput}
         top={top}
         onPress={openProfile}
       />

@@ -973,8 +973,8 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
       ),
       remoteTask(
         "finished-capped",
-        "Capped success",
-        "completed",
+        "Capped failure",
+        "failed",
         "2026-11-24T07:00:00.000Z",
         "2026-11-24T08:00:00.000Z",
       ),
@@ -1041,12 +1041,10 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
     await expect
       .element(profile.getByRole("button", { name: /Old active Solo, Working/ }))
       .toBeVisible();
-    await expect
-      .element(profile.getByRole("button", { name: /Stale failure, Failed/ }))
-      .toBeVisible();
+    await expect.element(profile.getByText("Stale failure")).not.toBeInTheDocument();
     await expect.element(profile.getByText("Stale success")).not.toBeInTheDocument();
     await expect.element(profile.getByText("Newest success")).not.toBeInTheDocument();
-    await profile.getByRole("button", { name: /All tasks/ }).click();
+    await profile.getByRole("button", { name: "All tasks 5" }).click();
     expect(openTasks).toHaveBeenCalledOnce();
   }
   state.projection = captainProjection;
@@ -1063,7 +1061,7 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
 
   await expect.element(screen.getByText("Needs you", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("Working", { exact: true }).first()).toBeVisible();
-  const finishedToggle = screen.getByRole("button", { name: /4 finished/ });
+  const finishedToggle = screen.getByRole("button", { name: /3 finished/ });
   await expect.element(finishedToggle).toHaveAttribute("aria-expanded", "false");
   expect(finishedToggle.element().textContent).toContain("latest 1h ago");
   await expect.element(screen.getByRole("button", { name: /Old question/ })).toBeVisible();
@@ -1080,9 +1078,12 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
   await screen.rerender(renderPanel());
   await expect.element(screen.getByRole("button", { name: /Old active Solo/ })).toBeVisible();
   await expect.element(screen.getByRole("button", { name: "Show 1 more" })).not.toBeInTheDocument();
-  // Collapsed, the failure stays in view and the other outcomes fold away.
-  await expect.element(screen.getByRole("button", { name: /Middle failure/ })).toBeVisible();
-  await expect.element(screen.getByRole("button", { name: /Stale failure/ })).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: /Middle failure/ }))
+    .not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("button", { name: /Stale failure/ }))
+    .not.toBeInTheDocument();
   await expect.element(screen.getByText("Newest success", { exact: true })).not.toBeInTheDocument();
   await expect
     .element(screen.getByRole("button", { name: "View Solo history" }))
@@ -1111,12 +1112,12 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
   const outcomeTitles = [...section.querySelectorAll("li button")].map(
     (button) => button.textContent ?? "",
   );
-  expect(outcomeTitles).toHaveLength(4);
+  expect(outcomeTitles).toHaveLength(3);
   expect(outcomeTitles[0]).toContain("Newest success");
   expect(outcomeTitles[1]).toContain("Middle failure");
   expect(outcomeTitles[2]).toContain("Oldest kept stop");
-  expect(outcomeTitles[3]).toContain("Stale failure");
-  await expect.element(screen.getByText("Capped success", { exact: true })).not.toBeInTheDocument();
+  await expect.element(screen.getByText("Capped failure", { exact: true })).not.toBeInTheDocument();
+  await expect.element(screen.getByText("Stale failure", { exact: true })).not.toBeInTheDocument();
   await expect
     .element(screen.getByText("Incomplete outcome", { exact: true }))
     .not.toBeInTheDocument();

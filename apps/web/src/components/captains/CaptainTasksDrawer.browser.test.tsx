@@ -852,10 +852,30 @@ it("shows durable assignment states, including remote work the shells cannot see
     settlement: "none",
     statusAvailable: false,
   } satisfies CaptainAssignmentSummary;
+  const old = "2000-01-15T12:00:00.000Z";
+  const unlinkedFailure = {
+    ...remote,
+    id: "route:rejected",
+    receiptKey: "route:rejected",
+    threadId: null,
+    title: "Rejected remote Solo",
+    delivery: "rejected",
+    execution: "failed",
+    updatedAt: old,
+  } satisfies CaptainAssignmentSummary;
+  state.subagents = [
+    {
+      ...delegatedTask("failed", "Could not finish"),
+      title: "Old local Solo",
+      childThreadId: ThreadId.make("old-local"),
+      completedAt: DateTime.makeUnsafe(old),
+      updatedAt: DateTime.makeUnsafe(old),
+    },
+  ];
   state.assignments = indexCaptainAssignments([
     {
       environmentId,
-      page: { assignments: [summary, remote], nextCursor: null },
+      page: { assignments: [summary, remote, unlinkedFailure], nextCursor: null },
       connected: true,
     },
   ]);
@@ -869,4 +889,18 @@ it("shows durable assignment states, including remote work the shells cannot see
   await expect.element(screen.getByText("Offline, status unknown")).toBeVisible();
   expect(screen.container.textContent).not.toContain("Ready for you");
   expect(screen.container.textContent).not.toContain("Resolved");
+  await expect.element(screen.getByText("Rejected remote Solo")).not.toBeInTheDocument();
+  await expect.element(screen.getByText("Old local Solo")).not.toBeInTheDocument();
+
+  await screen.getByRole("tab", { name: "All" }).click();
+  const historyGroup = screen.getByRole("button", { name: /2000/, expanded: false });
+  await expect.element(historyGroup).toBeVisible();
+  expect(historyGroup.element().textContent).toContain("·2");
+  await historyGroup.click();
+  await expect
+    .element(screen.getByRole("button", { name: /Old local Solo.*Failed/ }))
+    .toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: /Rejected remote Solo.*Failed/ }))
+    .toBeVisible();
 });

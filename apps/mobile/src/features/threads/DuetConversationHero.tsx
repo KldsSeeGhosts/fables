@@ -1,16 +1,28 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { Captain } from "@t3tools/contracts";
+import type { Captain, ScopedThreadRef } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated from "react-native-reanimated";
-import { useGT } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import { AppText } from "../../components/ui/AppText";
 import { useReduceMotionEnabled } from "../../lib/appState";
+import { scopedThreadKey } from "../../lib/scopedEntities";
+import { connectedEnvironmentIdsAtom } from "../../state/presentation";
+import { environmentThreadDetails, environmentThreadShells } from "../../state/threads";
 
 import { DuetProfilePortrait } from "../captains/DuetCreature";
-import type { useDuetProfileStatus } from "../captains/DuetProfileChrome";
+import { useDuetStatusAppearance } from "../captains/DuetProfileChrome";
 import { useDuetTokens } from "../captains/useDuetTokens";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
+import {
+  createDuetConversationActivityAtom,
+  resolveDuetConversationStatus,
+} from "./duetConversationStatus";
+
+const duetConversationActivityAtom = createDuetConversationActivityAtom({
+  ...environmentThreadDetails,
+  quietThreadShellAtom: environmentThreadShells.quietThreadShellAtom,
+});
 
 // The circle matches the 44pt round header buttons; it backs the creature over any message.
 const CIRCLE_SIZE = 44;
@@ -43,25 +55,45 @@ export const duetHeroScrolledAtom = Atom.family((_threadKey: string) => Atom.mak
 
 export function DuetConversationHero({
   captain,
-  threadKey,
-  status,
+  thread,
+  workingSolos,
+  solosNeedingInput,
   onPress,
   top,
 }: {
   readonly captain: Captain;
-  readonly threadKey: string;
-  readonly status: ReturnType<typeof useDuetProfileStatus>;
+  readonly thread: ScopedThreadRef;
+  readonly workingSolos: number;
+  readonly solosNeedingInput: number;
   readonly onPress: () => void;
   readonly top: number;
 }) {
   const gt = useGT();
+  const messages = useMessages();
+  const connected = useAtomValue(connectedEnvironmentIdsAtom, (ids) =>
+    ids.includes(thread.environmentId),
+  );
+  const activity = useAtomValue(duetConversationActivityAtom(thread));
+  const { kind, activity: workingMessage } = resolveDuetConversationStatus({
+    thread: activity,
+    connected,
+    captainArchived: captain.archivedAt !== null,
+    workingSolos,
+    solosNeedingInput,
+  });
+  const status = useDuetStatusAppearance(
+    kind,
+    workingMessage === null ? null : messages(workingMessage),
+  );
   const tokens = useDuetTokens();
   const { fontScale } = useWindowDimensions();
   const height = useDuetConversationHeroHeight();
   const reduceMotion = useReduceMotionEnabled();
   // The name and status would sit on message text, so only the creature stays while scrolled;
   // its own motion still shows when Duet is working.
-  const scrolled = useAtomValue(duetHeroScrolledAtom(threadKey));
+  const scrolled = useAtomValue(
+    duetHeroScrolledAtom(scopedThreadKey(thread.environmentId, thread.threadId)),
+  );
   const { themeAppearance } = useAppearancePreferences();
   const circle = CIRCLE_STYLE[themeAppearance === "dark" ? "dark" : "light"];
   return (
