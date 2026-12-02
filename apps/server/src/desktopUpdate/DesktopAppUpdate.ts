@@ -96,9 +96,18 @@ export const make = Effect.fn("desktopUpdate.desktopAppUpdate.make")(function* (
       Effect.timeout(DESKTOP_UPDATE_ACK_TIMEOUT),
       Effect.catchTags({
         TimeoutError: () =>
-          failWith(
-            "The desktop app on this machine is not responding. Quit and reopen it there, then retry.",
-          ),
+          receiver
+            .cancelDesktopUpdate(requestId)
+            .pipe(
+              Effect.ignore,
+              Effect.andThen(
+                Effect.fail(
+                  failWith(
+                    "The desktop app on this machine is not responding. Quit and reopen it there, then retry.",
+                  ),
+                ),
+              ),
+            ),
       }),
       Effect.andThen(Effect.never),
     );

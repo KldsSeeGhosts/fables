@@ -83,6 +83,7 @@ const makeHarness = Effect.fn("test.make_desktop_app_update_harness")(function* 
       : { desktopTelemetryControlFd: 5 }),
   };
   const reportsForRun = options.reports ?? (() => []);
+  const cancelledRequestIds: string[] = [];
   const changes = Stream.unwrap(
     Deferred.await(requestIdDeferred).pipe(
       Effect.map((requestId) => {
@@ -98,6 +99,10 @@ const makeHarness = Effect.fn("test.make_desktop_app_update_harness")(function* 
         DesktopTelemetryReceiver.layerTest({
           requestDesktopUpdate: (requestId) =>
             Deferred.succeed(requestIdDeferred, requestId).pipe(Effect.asVoid),
+          cancelDesktopUpdate: (requestId) =>
+            Effect.sync(() => {
+              cancelledRequestIds.push(requestId);
+            }),
           desktopUpdates: Effect.succeed({
             latest: Option.none<DesktopUpdateStatusReport>(),
             changes,
@@ -107,7 +112,7 @@ const makeHarness = Effect.fn("test.make_desktop_app_update_harness")(function* 
       ),
     ),
   );
-  return { service };
+  return { service, cancelledRequestIds };
 });
 
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("desktop app update", (it) => {
@@ -247,7 +252,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("desktop app upda
 
   it.effect("fails fast when the desktop never acknowledges the request", () =>
     Effect.gen(function* () {
-      const { service } = yield* makeHarness({ reports: () => [], keepOpen: true });
+      const { service, cancelledRequestIds } = yield* makeHarness({
+        reports: () => [],
+        keepOpen: true,
+      });
       const run = yield* Effect.forkChild(
         service.run(() => Effect.void),
         {
@@ -259,6 +267,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("desktop app upda
       expect((yield* Fiber.join(run).pipe(Effect.flip)).reason).toBe(
         "The desktop app on this machine is not responding. Quit and reopen it there, then retry.",
       );
+      expect(cancelledRequestIds).toHaveLength(1);
     }),
   );
 
