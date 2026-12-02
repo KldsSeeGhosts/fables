@@ -127,6 +127,8 @@ export interface DeviceOperations {
   ) => Effect.Effect<string, DeviceOperationError | DeviceBootError | DeviceHostUnavailableError>;
   /** Prepares the stream of a device that is already booted. */
   readonly attach: (device: HostDevice) => Effect.Effect<void, DeviceOperationError>;
+  /** Lets the hub retire capture state after a holder ends a simulator boot. */
+  readonly awaitIdleShutdown?: (deviceId: string) => Effect.Effect<boolean>;
   readonly shutdown: (device: {
     readonly id: string;
     readonly platform: DevicePlatform;
@@ -189,6 +191,22 @@ export interface DeviceHostAgentReady extends DeviceHostReady {
   readonly agentDevice: AgentDeviceEndpoint | null;
 }
 
+/**
+ * Simulators a host booted bound to a holder process. Releasing a holder powers off only the
+ * boot it started, never a later boot of the same device; see `SimulatorHolder.ts`.
+ */
+export interface HeldBoot {
+  readonly deviceId: string;
+  readonly bootId: string;
+  /** Asks this holder to exit. False when it did not acknowledge release. */
+  readonly release: Effect.Effect<boolean>;
+}
+
+export interface HeldBoots {
+  /** A holder that does not answer is left alone. */
+  readonly held: Effect.Effect<ReadonlyArray<HeldBoot>>;
+}
+
 export class DeviceHost extends Context.Service<
   DeviceHost,
   {
@@ -213,5 +231,6 @@ export class DeviceHost extends Context.Service<
     readonly stopAgent: Effect.Effect<void>;
     /** Stops helpers. Devices themselves keep running; the user owns those. */
     readonly stop: Effect.Effect<void>;
+    readonly heldBoots?: HeldBoots;
   }
 >()("t3/device/DeviceHost") {}

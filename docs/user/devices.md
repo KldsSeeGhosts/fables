@@ -10,6 +10,7 @@ Open the right panel in a project thread and choose **Device** (first-time setup
 - Click, drag, and type directly on the live screen; use the toolbar for Home, Back, Recents, rotate, power off, **3D view** (and fold/unfold on foldables), **Tools**, or **Float device over chat**.
 - **Tools drawer**: Inspect the foreground app, toggle dark mode, text size, accessibility overlays, mock location, app permissions, iOS VoiceOver / test push notifications, and Android orientation / network toggles.
 - Closing a tab stops streaming without powering off the device. Turn off **Settings → Devices → Use devices** to stop helper processes.
+- An iOS Simulator that T3 Code started on this machine powers off 15 minutes after no thread, viewer, or agent command is using it. Xcode or other tools using that simulator don't keep it on. Simulators you started yourself, or that were already running, stay on. If your Xcode doesn't support this, simulators stay on.
 
 ## Host prerequisites
 
