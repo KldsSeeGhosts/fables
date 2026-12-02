@@ -16,6 +16,7 @@ const CACHE_SCHEMA_VERSION = 1;
 const StoredCaptains = Schema.Struct({
   schemaVersion: Schema.Literal(CACHE_SCHEMA_VERSION),
   environmentId: EnvironmentId,
+  // Captain carries the optional server-computed assistant excerpt through this cache.
   captains: Schema.Array(Captain),
 });
 const StoredChorusHome = Schema.Struct({
