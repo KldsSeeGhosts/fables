@@ -62,6 +62,7 @@ const reactTests = [
   "src/features/threads/HtmlRenderWebView.test.tsx",
   "src/features/threads/NewTaskDraftRouteScreen.test.tsx",
   "src/native/NativeHeaderToolbar.test.tsx",
+  "src/native/EnrichedMarkdownText.test.tsx",
   "src/components/ComposerEditor.android.test.tsx",
   "src/components/ComposerEditor.ios.test.tsx",
   "src/native/T3ComposerEditor.android.test.tsx",

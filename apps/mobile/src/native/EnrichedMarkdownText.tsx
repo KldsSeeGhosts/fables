@@ -4,14 +4,7 @@ import {
   formatComposerContextHref,
   formatComposerContextReference,
 } from "@t3tools/shared/composerContextReferences";
-import {
-  markdownForNativeRendering,
-  markdownWithFileEmbeds,
-  markdownForNativeParsing,
-  markdownWithInlineFileLinks,
-  markdownWithTableBreaks,
-  markdownWithTextDirection,
-} from "../lib/markdownDocument";
+import { prepareNativeMarkdown } from "../lib/markdownDocument";
 import { useGT } from "gt-react-native";
 import { isValidElement, useMemo, useState, type ReactElement, type ReactNode } from "react";
 import { Platform, Share, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -22,6 +15,7 @@ import {
   type MarkdownImageBlock,
   type MarkdownLinkOccurrence,
   type MarkdownStyle,
+  type StreamingConfig,
   type TextSelectionMenuConfig,
 } from "react-native-enriched-markdown";
 import { codeFenceRenderer } from "./codeBlockMarkdown";
@@ -236,6 +230,12 @@ function codeBlockElement(
   return undefined;
 }
 
+const EMPTY_URLS: ReadonlyArray<string> = [];
+const EMPTY_FILE_HREFS: ReadonlySet<string> = new Set();
+const EMPTY_LINK_CONTEXT_MENU_ITEMS: Record<string, never> = {};
+// Keep streaming arrivals immediate while enabling native render pacing and layout measurement reuse.
+const STREAMING_CONFIG: StreamingConfig = { animation: "none", smooth: false };
+
 export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
   const { renderImage, resolveImageSource, fileEmbedLabel } = props;
   const gt = useGT();
@@ -273,32 +273,37 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
     }),
     [gt],
   );
-  const { markdown, fileHrefs } = useMemo(() => {
-    if (!fileEmbedLabel) {
-      return {
-        markdown: markdownWithTextDirection(
-          markdownForNativeRendering(props.markdown, ENRICHED_INLINE_FILE_LINK_REGEX),
-        ),
-        fileHrefs: new Set<string>(),
-      };
-    }
-    const content = markdownWithInlineFileLinks(
-      markdownForNativeParsing(props.markdown),
-      ENRICHED_INLINE_FILE_LINK_REGEX,
-    );
-    const files = markdownWithFileEmbeds(content, fileEmbedLabel);
-    return {
-      ...files,
-      markdown: markdownWithTextDirection(markdownWithTableBreaks(files.markdown)),
-    };
-  }, [props.markdown, fileEmbedLabel]);
-  const [parsedLinkUrls, setParsedLinkUrls] = useState<ReadonlyArray<string>>([]);
+  const prepared = useMemo(
+    () => prepareNativeMarkdown(props.markdown, ENRICHED_INLINE_FILE_LINK_REGEX, fileEmbedLabel),
+    [props.markdown, fileEmbedLabel],
+  );
+  const { markdown } = prepared;
+  const fileHrefsKey = prepared.fileHrefs.size === 0 ? "" : [...prepared.fileHrefs].join("\0");
+  const fileHrefs = useMemo<ReadonlySet<string>>(
+    () => (fileHrefsKey ? new Set(fileHrefsKey.split("\0")) : EMPTY_FILE_HREFS),
+    [fileHrefsKey],
+  );
+  const syncLinkUrlKey = prepared.linkUrls.join("\0");
+  const syncLinkUrlSet = useMemo<ReadonlySet<string>>(
+    () => (syncLinkUrlKey ? new Set(syncLinkUrlKey.split("\0")) : EMPTY_FILE_HREFS),
+    [syncLinkUrlKey],
+  );
+  // Keep onLinksChange only as a fallback for links native parsed beyond the synchronous pass,
+  // avoiding post-commit style/pill updates with unchanged markdown that recreate native segments.
+  const [fallbackLinkUrls, setFallbackLinkUrls] = useState<ReadonlyArray<string>>(EMPTY_URLS);
   const onLinksChange = (links: MarkdownLinkOccurrence[]) => {
-    const urls = [...new Set(links.map((link) => link.url))];
-    setParsedLinkUrls((previous) =>
-      previous.length === urls.length && previous.every((url, index) => url === urls[index])
+    const missing: string[] = [];
+    for (const link of links) {
+      if (!syncLinkUrlSet.has(link.url) && !missing.includes(link.url)) {
+        missing.push(link.url);
+      }
+    }
+    setFallbackLinkUrls((previous) =>
+      previous.length === missing.length && previous.every((url, index) => url === missing[index])
         ? previous
-        : urls,
+        : missing.length === 0
+          ? EMPTY_URLS
+          : missing,
     );
   };
   const textLinkRegex = useMemo(
@@ -310,13 +315,16 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
   const textLinkKey = useMemo(
     () =>
       textLinkRegex
-        ? [...new Set(markdown.match(new RegExp(textLinkRegex.source, "gu")) ?? [])].join("\n")
+        ? [...new Set(markdown.match(new RegExp(textLinkRegex.source, "gu")) ?? [])].join("\0")
         : "",
     [markdown, textLinkRegex],
   );
-  const linkUrls = textLinkKey
-    ? [...new Set([...parsedLinkUrls, ...textLinkKey.split("\n")])]
-    : parsedLinkUrls;
+  const fallbackLinkKey = fallbackLinkUrls.join("\0");
+  const linkUrlKey = [syncLinkUrlKey, fallbackLinkKey, textLinkKey].filter(Boolean).join("\0");
+  const linkUrls = useMemo<ReadonlyArray<string>>(
+    () => (linkUrlKey ? [...new Set(linkUrlKey.split("\0"))] : EMPTY_URLS),
+    [linkUrlKey],
+  );
   const { linkVariants, linkPillContent } = useEnrichedLinkVariants(linkUrls, props, fileHrefs);
   const linkRecognition = useMemo(() => ({ text: textLinkRegex ?? undefined }), [textLinkRegex]);
   const [activeMenu, setActiveMenu] = useState<{
@@ -352,27 +360,29 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
   };
   const linkContextMenuItems =
     Platform.OS === "ios" && (fileContextMenu || props.onLinkPress || props.onImagePress)
-      ? Object.fromEntries(
-          linkUrls.map((url) => {
-            const menu = modelContextMenu(url) ??
-              fileContextMenu?.(url) ?? {
-                title: url,
-                actions: [
-                  { id: "enriched-open-link", title: gt("Open link") },
-                  { id: "enriched-copy-link", title: gt("Copy link") },
-                  { id: "enriched-share-link", title: gt("Share link") },
-                ],
-              };
-            return [
-              enrichedLinkVariantPattern(url),
-              menu.actions.map((action) => ({
-                text: action.title,
-                disabled: "disabled" in action && action.disabled,
-                onPress: () => performMenuAction(url, action.id),
-              })),
-            ];
-          }),
-        )
+      ? linkUrls.length === 0
+        ? EMPTY_LINK_CONTEXT_MENU_ITEMS
+        : Object.fromEntries(
+            linkUrls.map((url) => {
+              const menu = modelContextMenu(url) ??
+                fileContextMenu?.(url) ?? {
+                  title: url,
+                  actions: [
+                    { id: "enriched-open-link", title: gt("Open link") },
+                    { id: "enriched-copy-link", title: gt("Copy link") },
+                    { id: "enriched-share-link", title: gt("Share link") },
+                  ],
+                };
+              return [
+                enrichedLinkVariantPattern(url),
+                menu.actions.map((action) => ({
+                  text: action.title,
+                  disabled: "disabled" in action && action.disabled,
+                  onPress: () => performMenuAction(url, action.id),
+                })),
+              ];
+            }),
+          )
       : undefined;
   const selectionClipboard = useMemo(() => {
     const fragment = decodeComposerContextFragment(props.contextClipboardFragment);
@@ -466,6 +476,8 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
       >
         <EnrichedMarkdownText
           markdown={markdown}
+          streaming={props.streaming}
+          streamingConfig={STREAMING_CONFIG}
           markdownStyle={markdownStyle}
           writingDirection={props.writingDirection}
           onLinksChange={onLinksChange}

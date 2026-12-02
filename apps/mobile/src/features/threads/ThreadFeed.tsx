@@ -1410,6 +1410,7 @@ function ArtifactTemplateCard(props: {
 
 const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   readonly markdown: string;
+  readonly streaming?: boolean;
   readonly environmentId: EnvironmentId;
   readonly citationThreadId?: AssistantCitation["threadId"];
   readonly citationMessageId?: AssistantCitation["messageId"];
@@ -1457,20 +1458,28 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   const threadIcons = useThreadChipIcons(props.environmentId, liveMarkdown);
   const withGallery = useFilePreviewGallery();
   const onImagePress = props.linkHandlers.onImagePress;
+  const baseLinkCustomization = props.linkHandlers.linkCustomization;
+  const linkCustomization = useMemo(
+    () =>
+      threadIcons.size === 0
+        ? baseLinkCustomization
+        : (href: string) => withChipIcon(baseLinkCustomization?.(href), threadIcons.get(href)),
+    [baseLinkCustomization, threadIcons],
+  );
   const linkHandlers: MarkdownLinkHandlers = {
     ...props.linkHandlers,
     ...(onImagePress ? { onImagePress: (href: string) => onImagePress(href, withGallery) } : {}),
     onLinkPress: (href) => props.linkHandlers.onLinkPress(href, props.reply),
     onFileContextMenuAction: (href, actionId) =>
       props.linkHandlers.onFileContextMenuAction(href, actionId, props.reply),
-    linkCustomization: (href) =>
-      withChipIcon(props.linkHandlers.linkCustomization?.(href), threadIcons.get(href)),
+    linkCustomization,
   };
 
   return (
     <>
       <AssistantMarkdownBlocks
         markdown={liveMarkdown}
+        streaming={props.streaming}
         onCiteText={
           props.onCiteAssistantText &&
           citationThreadId !== undefined &&
@@ -1537,6 +1546,7 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
 // Folds split first, so an artifact card inside a fold stays inside it.
 function AssistantMarkdownBlocks(props: {
   readonly markdown: string;
+  readonly streaming?: boolean;
   readonly citationPath?: string;
   readonly onCiteText?: (text: string, path: string) => void;
   /** The reply's reference definitions, passed down by the enclosing fold. */
@@ -1564,6 +1574,7 @@ function AssistantMarkdownBlocks(props: {
     };
   }, [m, props.markdown, props.definitions]);
   return blocks.map((block, blockIndex) => {
+    const isLastBlock = blockIndex === blocks.length - 1;
     if (block.kind === "details") {
       return (
         <MarkdownDetailsFold
@@ -1574,6 +1585,7 @@ function AssistantMarkdownBlocks(props: {
           <AssistantMarkdownBlocks
             {...props}
             markdown={block.body}
+            streaming={Boolean(props.streaming) && isLastBlock}
             definitions={definitions}
             citationPath={`${props.citationPath ?? ""}${blockIndex}/`}
           />
@@ -1592,12 +1604,14 @@ function AssistantMarkdownBlocks(props: {
         );
       }
       if (segment.markdown.trim().length === 0) return null;
+      const isLastSegment = segmentIndex === block.segments.length - 1;
       return (
         <SelectableMarkdownText
           key={`markdown:${offset}`}
           markdown={renderCodexInlineDirectivesAsMarkdown(
             withReferenceDefinitions(segment.markdown, definitions),
           )}
+          streaming={Boolean(props.streaming) && isLastBlock && isLastSegment}
           skills={props.skills}
           models={props.models}
           textStyle={props.markdownStyles.nativeTextStyle}
@@ -2967,6 +2981,7 @@ function renderFeedEntry(
             >
               <AssistantMarkdownContent
                 markdown={prose}
+                streaming={message.streaming}
                 environmentId={props.environmentId}
                 citationThreadId={props.threadId}
                 citationMessageId={message.id}
