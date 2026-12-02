@@ -339,11 +339,9 @@ function DuetSoloSection(props: {
   );
 }
 
-/** Finished Solos fold behind one summary line, remembered per Duet; failures stay in view. */
 function DuetFinishedSection(props: {
   readonly duetKey: string;
   readonly rows: ReadonlyArray<LineageRow>;
-  readonly soloMetaByRowKey: ReadonlyMap<string, DuetSoloTaskMeta>;
   readonly latestFinishedMs: number | null;
   readonly nowMs: number;
   readonly renderRow: (row: LineageRow) => ReactNode;
@@ -357,11 +355,7 @@ function DuetFinishedSection(props: {
     Schema.Unknown,
   );
   const expanded = normalizeExpandedDuetKeys(storedKeys).includes(props.duetKey);
-  const { visible } = foldCaptainFinishedTasks(
-    props.rows,
-    (row) => props.soloMetaByRowKey.get(lineageRowKey(row))?.status ?? "done",
-    expanded,
-  );
+  const { visible } = foldCaptainFinishedTasks(props.rows, expanded);
   return (
     <div className="not-first:mt-1.5">
       <ThreadDetailsControl
@@ -899,7 +893,6 @@ function DelegatedFromRow(props: {
 function useThreadLineage(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
-  readonly presentation?: "profile";
   readonly profileCaptain?: Captain;
 }) {
   const gt = useGT();
@@ -1148,18 +1141,14 @@ function useThreadLineage(props: {
     } else if (meta.status === "working") {
       duetWorkingRows.push(row);
     } else if (
-      meta.status === "ready" ||
-      meta.status === "done" ||
-      meta.status === "failed" ||
-      meta.status === "stopped"
-    ) {
-      if (
-        props.presentation === "profile" ||
+      (meta.status === "ready" ||
+        meta.status === "done" ||
         meta.status === "failed" ||
-        (meta.finishedAtMs !== null &&
-          meta.finishedAtMs >= nowMs - DUET_RECENTLY_FINISHED_WINDOW_MS)
-      )
-        duetFinishedRows.push(row);
+        meta.status === "stopped") &&
+      meta.finishedAtMs !== null &&
+      meta.finishedAtMs >= nowMs - DUET_RECENTLY_FINISHED_WINDOW_MS
+    ) {
+      duetFinishedRows.push(row);
     }
   };
   if (captain === undefined) {
@@ -1190,11 +1179,7 @@ function useThreadLineage(props: {
           {
             id: "recently-finished",
             label: gt("Recently finished"),
-            rows: duetFinishedRows.filter(
-              (row, index) =>
-                index < DUET_RECENTLY_FINISHED_LIMIT ||
-                soloMetaByRowKey.get(lineageRowKey(row))?.status === "failed",
-            ),
+            rows: duetFinishedRows.slice(0, DUET_RECENTLY_FINISHED_LIMIT),
           },
         ].filter((section) => section.rows.length > 0);
   const groups: ReadonlyArray<{
@@ -1822,7 +1807,12 @@ export function ThreadRelationshipsPanel(props: {
     ) : (
       renderRelationshipRow(row)
     );
-  const previewSolos = profile ? duetSoloSections.flatMap(({ rows }) => rows).slice(0, 3) : [];
+  const previewSolos = profile
+    ? duetSoloSections
+        .filter(({ id }) => id !== "recently-finished")
+        .flatMap(({ rows }) => rows)
+        .slice(0, 3)
+    : [];
 
   return (
     <TooltipProvider>
@@ -1895,7 +1885,6 @@ export function ThreadRelationshipsPanel(props: {
                   key={`${scopedThreadKey(ref)}:${section.id}`}
                   duetKey={duetFinishedExpansionKey(ref.environmentId, duetId)}
                   rows={section.rows}
-                  soloMetaByRowKey={soloMetaByRowKey}
                   latestFinishedMs={
                     soloMetaByRowKey.get(lineageRowKey(section.rows[0]!))?.finishedAtMs ?? null
                   }
@@ -1988,7 +1977,6 @@ export function DuetProfileLineage(props: {
   const lineage = useThreadLineage({
     environmentId: props.environmentId,
     threadId: props.threadId,
-    presentation: "profile",
     profileCaptain: props.captain,
   });
   const openPrimary = useDuetThreadTrigger(

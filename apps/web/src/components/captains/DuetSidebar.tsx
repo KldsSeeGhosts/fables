@@ -1,5 +1,5 @@
 import { Tabs } from "@base-ui/react/tabs";
-import { useAtom } from "@effect/atom-react";
+import { useAtom, useAtomSet } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   captainForEarlierConversation,
@@ -72,7 +72,7 @@ import { useSidebar } from "../ui/sidebar";
 import { CaptainAvatar } from "./CaptainAvatar";
 import { CaptainProfileDialogs, useCaptainProfile } from "./CaptainBriefPanel";
 import { CaptainTasksDrawer } from "./CaptainTasksDrawer";
-import { duetSidebarViewAtom, type DuetProfileTab } from "./captainBriefTab";
+import { captainDrawerTabAtom, duetSidebarViewAtom, type DuetProfileTab } from "./captainBriefTab";
 import { useCaptainEnvironments, useFleetChorus } from "./captainsDirectory";
 import { DuetComputerTab } from "./DuetComputerTab";
 import { DuetLibraryTab } from "./DuetLibraryTab";
@@ -195,6 +195,7 @@ function DuetProfile({
 }) {
   const gt = useGT();
   const navigate = useNavigate();
+  const setTasksTab = useAtomSet(captainDrawerTabAtom(threadRef));
   const { environmentId } = threadRef;
   const environment = useEnvironment(environmentId);
   const canRead = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
@@ -392,7 +393,10 @@ function DuetProfile({
                     status={status}
                     statusLabel={statusLabel}
                     unavailable={unavailable}
-                    onOpenTasks={() => setView("tasks")}
+                    onOpenTasks={() => {
+                      setTasksTab("all");
+                      setView("tasks");
+                    }}
                   />
                   <ThreadAutomationsPanel
                     environmentId={environmentId}
