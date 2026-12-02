@@ -72,6 +72,7 @@ export type CaptainTasksParams = {
   readonly captainId?: string;
   /** The conversation the sheet opened from, whose linked Scratch work it lists. */
   readonly conversationThreadId?: string;
+  readonly initialRange?: CaptainTaskRange;
   readonly assignmentCardKey?: string;
 };
 
@@ -323,7 +324,7 @@ function CaptainTasksList({ route }: StaticScreenProps<CaptainTasksParams>) {
   const isDuet = duetShellEnabled;
   const m = useMessages();
   const nowMs = useNowMinuteMs();
-  const [range, setRange] = useState<CaptainTaskRange>("today");
+  const [range, setRange] = useState<CaptainTaskRange>(route.params?.initialRange ?? "today");
   const [viewport] = useState(createScrollVisibility);
   const directory = useCaptainsDirectory();
   const environments = directory.environments.filter(
@@ -600,11 +601,7 @@ function DuetTaskSection(props: {
     section.kind === "running"
       ? pageCaptainWorkingTasks(section.rows, (row) => row.status, extra)
       : {
-          visible: foldCaptainFinishedTasks(
-            section.rows,
-            (row) => row.status,
-            props.finishedExpanded,
-          ).visible,
+          visible: foldCaptainFinishedTasks(section.rows, props.finishedExpanded).visible,
           hiddenCount: 0,
         };
   const latestMs = section.kind === "finished" ? captainTaskLatestFinishMs(section.rows) : null;

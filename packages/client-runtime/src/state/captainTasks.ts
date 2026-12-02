@@ -124,10 +124,7 @@ export function captainOverviewTaskIsInFlight(task: OrchestrationV2Subagent): bo
   return isOrchestrationV2WorkActive(task.status) || captainSubagentTaskStatus(task) === "unknown";
 }
 
-/**
- * Status of a local task. The child's shell is live, so its requests and runs win; a settled shell
- * is done; otherwise the parent's record of the delegation decides.
- */
+/** The child's live requests take priority. Settlement closes the work and preserves a failure. */
 export function captainLocalTaskStatus(
   thread: TaskThread | null | undefined,
   subagent:
@@ -138,8 +135,13 @@ export function captainLocalTaskStatus(
 ): CaptainTaskStatus {
   const live = captainThreadTaskStatus(thread);
   if (live === "needs-input" || live === "working") return live;
-  if (thread?.settledAt != null) return "done";
-  if (subagent && !captainChildRunSupersedesDelegation(thread, subagent)) {
+  const followsDelegation =
+    subagent != null && !captainChildRunSupersedesDelegation(thread, subagent);
+  if (thread?.settledAt != null) {
+    const outcome = followsDelegation ? subagent.status : thread.latestRun?.status;
+    return outcome === "failed" ? "failed" : "done";
+  }
+  if (followsDelegation) {
     // Archive freezes the child. A still-open parent record is stale there, while its terminal
     // outcome remains useful when the archived shell has no run detail of its own.
     if (
@@ -293,39 +295,21 @@ export const compareCaptainTasks = (
   b: { readonly updatedAtMs: number },
 ) => b.updatedAtMs - a.updatedAtMs;
 
-/**
- * How a Duet folds its finished Solos behind one summary line. Failures stay pinned in view so
- * collapsing never hides work that needs a look; the rest show only when expanded.
- */
 export function foldCaptainFinishedTasks<Row>(
   rows: ReadonlyArray<Row>,
-  statusOf: (row: Row) => CaptainTaskStatus,
   expanded: boolean,
 ): { readonly visible: ReadonlyArray<Row>; readonly folded: number } {
-  if (expanded) return { visible: rows, folded: 0 };
-  const visible = rows.filter((row) => statusOf(row) === "failed");
-  return { visible, folded: rows.length - visible.length };
+  return expanded ? { visible: rows, folded: 0 } : { visible: [], folded: rows.length };
 }
 
-/** The Profile previews the same rows as collapsed Lineage. All tasks holds the history. */
-function captainProfileTasks<Row>(
-  rows: ReadonlyArray<Row>,
-  statusOf: (row: Row) => CaptainTaskStatus,
-): ReadonlyArray<Row> {
-  const needsInput: Row[] = [];
-  const working: Row[] = [];
-  const finished: Row[] = [];
+function captainProfileTasks(rows: ReadonlyArray<CaptainTaskRow>): ReadonlyArray<CaptainTaskRow> {
+  const needsInput: CaptainTaskRow[] = [];
+  const working: CaptainTaskRow[] = [];
   for (const row of rows) {
-    const status = statusOf(row);
-    if (status === "needs-input") needsInput.push(row);
-    else if (status === "working") working.push(row);
-    else finished.push(row);
+    if (row.status === "needs-input") needsInput.push(row);
+    else if (row.status === "working") working.push(row);
   }
-  return [
-    ...needsInput,
-    ...working,
-    ...foldCaptainFinishedTasks(finished, statusOf, false).visible,
-  ];
+  return [...needsInput, ...working];
 }
 
 /** Working Solos shown before "Show more"; one leftover row is shown rather than hidden. */
@@ -569,7 +553,7 @@ export function selectDuetSolos(input: {
   }).flatMap(({ rows }) => rows);
   return {
     rows,
-    visible: captainProfileTasks(rows, (row) => row.status),
+    visible: captainProfileTasks(rows),
     ...summarizeDuetSolos(rows.map(({ status }) => status)),
   };
 }

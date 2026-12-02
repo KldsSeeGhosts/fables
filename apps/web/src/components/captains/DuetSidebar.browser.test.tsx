@@ -110,7 +110,7 @@ import { appAtomRegistry, AppAtomRegistryProvider } from "../../rpc/atomRegistry
 import { publishThreadChatBridge } from "../../layout/threadSurfaceBridge";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { duetSidebarViewAtom } from "./captainBriefTab";
+import { captainDrawerTabAtom, duetSidebarViewAtom } from "./captainBriefTab";
 import { DuetSidebar } from "./DuetSidebar";
 
 const environmentId = EnvironmentId.make("environment");
@@ -236,6 +236,8 @@ it("opens a shared workspace image from the Library", async () => {
 
 it("navigates to Tasks inside the sidebar and back to the profile", async () => {
   using fixture = setup(duet.primaryThreadId);
+  const tasksTab = captainDrawerTabAtom(fixture.threadRef);
+  appAtomRegistry.set(tasksTab, "today");
   await using _screen = await render(
     <AppAtomRegistryProvider>
       <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
@@ -246,6 +248,7 @@ it("navigates to Tasks inside the sidebar and back to the profile", async () => 
     .getByRole("button", { name: /^All tasks/ })
     .click();
   await expect.element(page.getByRole("region", { name: "Tasks drawer" })).toBeVisible();
+  expect(appAtomRegistry.get(tasksTab)).toBe("all");
   await expect.element(page.getByRole("region", { name: "Duet profile" })).not.toBeInTheDocument();
   await page.getByRole("button", { name: "Back to profile" }).click();
   await expect.element(page.getByRole("region", { name: "Duet profile" })).toBeVisible();

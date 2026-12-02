@@ -244,7 +244,7 @@ function ProfileSolos(props: {
   const needsYou = visible.filter(({ status }) => status === "needs-input");
   const working = visible.filter(({ status }) => status === "working");
   const [expanded, setExpanded] = useState(false);
-  const collapsed = foldCaptainFinishedTasks(finished, (row) => row.status, false);
+  const collapsed = foldCaptainFinishedTasks(finished, false);
   const scratch = useCaptainScratchLineage(environmentId, captain.primaryThreadId);
   const renderSolos = (solos: ReadonlyArray<CaptainTaskRow>, section: SoloSection | null) => (
     <ProfileSoloRows
@@ -289,6 +289,7 @@ function ProfileSolos(props: {
             environmentId: String(environmentId),
             captainId: String(captain.id),
             conversationThreadId: String(captain.primaryThreadId),
+            initialRange: "all",
           })
         }
       />
