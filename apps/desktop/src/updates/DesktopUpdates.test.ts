@@ -722,6 +722,7 @@ describe("DesktopUpdates", () => {
           assert.equal((yield* updates.getState).status, "downloading");
 
           yield* TestClock.adjust("1 minute");
+          assert.isDefined(download.pollUnsafe());
           const result = yield* Fiber.join(download);
           assert.isFalse(result.completed);
           const state = yield* updates.getState;
