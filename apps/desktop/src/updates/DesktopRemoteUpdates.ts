@@ -205,6 +205,8 @@ export const listen: Effect.Effect<
           requestId: request.requestId,
           channel: request.channel,
         });
+        // The server fails a request this process never acknowledges, so answer before any wait.
+        yield* publishReport(yield* updates.getState, undefined, request.requestId);
         // A switch saves its track first, so the step machine never sees the old track's offer.
         // The saved track is the user's intent and stays even if this request fails: a track saved
         // toward Stable never offers an older build outside a guarded switch.

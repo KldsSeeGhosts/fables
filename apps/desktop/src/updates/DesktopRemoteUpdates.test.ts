@@ -142,6 +142,28 @@ describe("DesktopRemoteUpdates", () => {
     );
   });
 
+  it.effect("acknowledges a request while a background download is still running", () => {
+    const harness = makeHarness({ downloadUpdate: Effect.never });
+
+    return runRemoteUpdatesTest(harness, ({ reports, requests }) =>
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        harness.emit("update-available", { version: "1.2.4" });
+        yield* settle;
+        const download = yield* Effect.forkChild(updates.download);
+        yield* settle;
+        assert.equal((yield* updates.getState).status, "downloading");
+
+        yield* Queue.offer(requests, request("req-ack"));
+        yield* settle;
+        const acknowledgement = reports.find((report) => report.requestId === "req-ack");
+        assert.equal(acknowledgement?.state.status, "downloading");
+        assert.isUndefined(acknowledgement?.outcome);
+        yield* Fiber.interrupt(download);
+      }),
+    );
+  });
+
   it.effect("does not renew the preparation lease when a retry recovers its token", () => {
     const harness = makeHarness();
 

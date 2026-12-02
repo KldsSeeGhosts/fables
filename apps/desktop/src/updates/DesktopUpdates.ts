@@ -65,6 +65,7 @@ const CHANNEL_CHANGE_RETRIES = 30;
 const AUTO_UPDATE_STARTUP_DELAY = "15 seconds";
 const AUTO_UPDATE_POLL_INTERVAL = "4 hours";
 const UPDATE_CHECK_WAIT = Duration.seconds(90);
+const DOWNLOAD_STALL_TIMEOUT = Duration.minutes(5);
 
 type UpdateAction = "check" | "download" | "install" | "install-recovery" | "channel";
 
@@ -169,6 +170,15 @@ export class DesktopUpdateUnexpectedActionError extends Schema.TaggedError<Deskt
 ) {
   override get message(): string {
     return `Desktop update ${this.action} action failed unexpectedly.`;
+  }
+}
+
+export class DesktopUpdateDownloadStalledError extends Schema.TaggedError<DesktopUpdateDownloadStalledError>()(
+  "DesktopUpdateDownloadStalledError",
+  {},
+) {
+  override get message(): string {
+    return "The update download stopped making progress.";
   }
 }
 
@@ -405,6 +415,7 @@ export const make = Effect.gen(function* () {
     ReadonlyArray<DesktopBackendPool.DesktopBackendInstance>
   >([]);
   const finishedUpdateActions = yield* PubSub.unbounded<UpdateAction>();
+  const downloadProgressSignals = yield* PubSub.sliding<void>(1);
   const updaterConfiguredRef = yield* Ref.make(false);
   const lastLoggedDownloadMilestoneRef = yield* Ref.make(-1);
   const notAppliedVersionRef = yield* Ref.make(Option.none<string>());
@@ -714,10 +725,36 @@ export const make = Effect.gen(function* () {
         isArm64HostRunningIntelBuild(environment.runtimeInfo),
       );
       yield* logUpdaterInfo("downloading update");
-      yield* electronUpdater.downloadUpdate;
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const progress = yield* PubSub.subscribe(downloadProgressSignals);
+          const stalled = Effect.forever(
+            PubSub.take(progress).pipe(Effect.timeout(DOWNLOAD_STALL_TIMEOUT)),
+          ).pipe(
+            Effect.catchTags({
+              TimeoutError: () => Effect.fail(new DesktopUpdateDownloadStalledError()),
+            }),
+          );
+          yield* Effect.raceFirst(electronUpdater.downloadUpdate, stalled);
+        }),
+      );
       return { accepted: true, completed: true };
     }).pipe(
       Effect.catchTags({
+        DesktopUpdateDownloadStalledError: Effect.fn("desktop.updates.handleDownloadStall")(
+          function* (error) {
+            yield* updateState((current) =>
+              current.status === "downloading"
+                ? reduceDesktopUpdateStateOnDownloadFailure(current, error.message)
+                : current,
+            );
+            yield* logUpdaterError(error.message, {
+              errorTag: error._tag,
+              stallTimeoutMs: Duration.toMillis(DOWNLOAD_STALL_TIMEOUT),
+            });
+            return { accepted: true, completed: false };
+          },
+        ),
         ElectronUpdaterDownloadUpdateError: Effect.fn("desktop.updates.handleDownloadFailure")(
           function* (error) {
             const cause = describeUpdateErrorCause(error.cause);
@@ -1236,6 +1273,7 @@ export const make = Effect.gen(function* () {
     yield* decodeDownloadProgressInfo(raw).pipe(
       Effect.flatMap(
         Effect.fn("desktop.updates.applyDownloadProgress")(function* (progress) {
+          yield* PubSub.publish(downloadProgressSignals, undefined);
           const state = yield* Ref.get(updateStateRef);
           const percent = Math.floor(progress.percent);
           if (shouldBroadcastDownloadProgress(state, progress.percent) || state.message !== null) {
