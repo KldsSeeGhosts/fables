@@ -199,6 +199,7 @@ const fixture = Effect.fn("fixture")(function* (
     readonly launchers?: DeviceService.AgentDeviceLaunchers;
     readonly onAgentReady?: Effect.Effect<void>;
     readonly heldBoots?: DeviceHost.HeldBoots;
+    readonly hubResponse?: (path: string) => Effect.Effect<Response> | undefined;
   } = {},
 ) {
   const settings = yield* Ref.make(DEFAULT_SERVER_SETTINGS);
@@ -227,6 +228,10 @@ const fixture = Effect.fn("fixture")(function* (
   const http = HttpClient.make((request) =>
     Effect.gen(function* () {
       requests.push(request.url);
+      const customResponse = options.hubResponse?.(new URL(request.url).pathname);
+      if (customResponse) {
+        return HttpClientResponse.fromWeb(request, yield* customResponse);
+      }
       if (request.url === "http://agent.test/rpc") {
         if (request.body._tag !== "Uint8Array") throw new Error("Missing close body");
         const body = decodeJson(new TextDecoder().decode(request.body.body));
@@ -2738,17 +2743,24 @@ describe("idle power-off of held simulators", () => {
     const held = new Set(initiallyHeld);
     const released: string[] = [];
     const heldBoots: DeviceHost.HeldBoots = {
-      held: Effect.sync(() => [...held]),
-      release: (deviceId) =>
-        Effect.sync(() => {
-          released.push(deviceId);
-          return held.delete(deviceId);
-        }),
+      held: Effect.sync(() =>
+        [...held].map((deviceId) => ({
+          deviceId,
+          bootId: deviceId,
+          release: Effect.sync(() => {
+            released.push(deviceId);
+            return held.delete(deviceId);
+          }),
+        })),
+      ),
     };
     return { heldBoots, released };
   };
 
-  const heldFixture = (initiallyHeld: ReadonlyArray<string>) =>
+  const heldFixture = (
+    initiallyHeld: ReadonlyArray<string>,
+    onPlatformAvailability?: Effect.Effect<void>,
+  ) =>
     Effect.gen(function* () {
       const holders = fakeHolders(initiallyHeld);
       const context = yield* fixture(
@@ -2760,6 +2772,7 @@ describe("idle power-off of held simulators", () => {
         undefined,
         {
           heldBoots: holders.heldBoots,
+          ...(onPlatformAvailability ? { onPlatformAvailability } : {}),
         },
       );
       context.devices.push(heldSimulator);
@@ -2809,6 +2822,114 @@ describe("idle power-off of held simulators", () => {
       expect(released).toEqual([]);
       yield* TestClock.adjust("2 minutes");
       expect(released).toEqual(["held-sim"]);
+    }),
+  );
+
+  it.effect("leaves a simulator on while its next open is still in progress", () =>
+    Effect.gen(function* () {
+      const started = yield* Deferred.make<void>();
+      const proceed = yield* Deferred.make<void>();
+      const { service, released } = yield* heldFixture(
+        ["held-sim"],
+        Deferred.succeed(started, undefined).pipe(Effect.andThen(Deferred.await(proceed))),
+      );
+      const open = yield* service
+        .open({
+          threadId: ThreadId.make("opening held device"),
+          deviceId: heldSimulator.id,
+          platform: "ios",
+        })
+        .pipe(Effect.forkScoped);
+      yield* Deferred.await(started);
+      yield* TestClock.adjust("16 minutes");
+      expect(released).toEqual([]);
+      yield* Deferred.succeed(proceed, undefined);
+      yield* Fiber.join(open);
+    }),
+  );
+
+  it.effect("reopens a timed-out simulator with a fresh serve-sim capture", () =>
+    Effect.gen(function* () {
+      let booted = true;
+      let held = true;
+      let capture: number | null = null;
+      let generation = 0;
+      let statusReads = 0;
+      const device = {
+        ...heldSimulator,
+        id: DeviceId.make("11111111-1111-4111-8111-111111111111"),
+      };
+      const holders: DeviceHost.HeldBoots = {
+        held: Effect.sync(() =>
+          held
+            ? [
+                {
+                  deviceId: device.id,
+                  bootId: "first boot",
+                  release: Effect.sync(() => {
+                    held = false;
+                    booted = false;
+                    return true;
+                  }),
+                },
+              ]
+            : [],
+        ),
+      };
+      const { service, requests } = yield* fixture(
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        {
+          heldBoots: holders,
+          hubResponse: (path) =>
+            Effect.sync(() => {
+              switch (path) {
+                case "/api/devices":
+                  return Response.json({ simulators: [{ ...device, booted }], emulators: [] });
+                case "/vendor/serve-sim/grid/api/status":
+                  if (++statusReads === 2 && !booted) capture = null;
+                  return Response.json({
+                    statuses: [
+                      {
+                        device: device.id,
+                        state: booted ? "Booted" : "Shutdown",
+                        helper: capture,
+                      },
+                    ],
+                  });
+                case "/api/devices/boot":
+                  booted = true;
+                  return Response.json({ ok: true, id: device.id });
+                case "/vendor/serve-sim/grid/api/start":
+                  capture ??= ++generation;
+                  return Response.json({ ok: true });
+                default:
+                  throw new Error(`Unexpected hub path: ${path}`);
+              }
+            }),
+        },
+      );
+      yield* service.configure({ enabled: true });
+      const input = {
+        threadId: ThreadId.make("idle-capture-recovery"),
+        deviceId: device.id,
+        platform: "ios" as const,
+      };
+      yield* service.open(input);
+      expect(capture).toBe(1);
+      yield* service.close(input);
+      yield* TestClock.adjust("930 seconds");
+      expect(booted).toBe(false);
+      expect(statusReads).toBe(1);
+      const reopen = yield* service.open(input).pipe(Effect.forkScoped);
+      yield* TestClock.adjust("1 second");
+      yield* Fiber.join(reopen);
+      expect(capture).toBe(2);
+      expect(requests.some((url) => url.endsWith("/shutdown"))).toBe(false);
     }),
   );
 

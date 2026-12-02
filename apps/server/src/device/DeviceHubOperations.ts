@@ -7,6 +7,7 @@ import {
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http";
 
@@ -53,6 +54,11 @@ const HubActionResult = Schema.Struct({
   error: Schema.optional(Schema.String),
   errors: Schema.optional(
     Schema.Array(Schema.Struct({ message: Schema.String, error: Schema.optional(Schema.String) })),
+  ),
+});
+const GridStatus = Schema.Struct({
+  statuses: Schema.Array(
+    Schema.Struct({ device: Schema.String, state: Schema.String, helper: Schema.Unknown }),
   ),
 });
 
@@ -306,6 +312,31 @@ export const makeDeviceHubOperations = (options: {
       ? attachIosStream(device.id, "open").pipe(Effect.asVoid)
       : Effect.void;
 
+  // The status read makes serve-sim retire cached capture once it observes the device off.
+  // Its booted-device cache can outlive the simulator shutdown by five seconds.
+  const awaitIdleShutdown = Effect.fn("DeviceHubOperations.awaitIdleShutdown")(function* (
+    id: string,
+  ) {
+    const stopped = fetchJson(
+      HttpClientRequest.get(`${origin}${vendorPrefix("ios")}/grid/api/status`),
+      GridStatus,
+    ).pipe(
+      Effect.map(({ statuses }) =>
+        statuses.some(
+          ({ device, state, helper }) =>
+            device.toUpperCase() === id.toUpperCase() && state === "Shutdown" && helper === null,
+        ),
+      ),
+      Effect.timeout("5 seconds"),
+      Effect.orElseSucceed(() => false),
+    );
+    return yield* stopped.pipe(
+      Effect.repeat({ until: (off) => off, schedule: Schedule.spaced("1 second") }),
+      Effect.timeoutOption("20 seconds"),
+      Effect.map(Option.getOrElse(() => false)),
+    );
+  });
+
   // The hub rejects a shutdown once `adb emu kill` has no serial left, as on a retry after an
   // exit that outlasted the request. Like the hub, count an emulator as off once adb no longer
   // lists its serial in any state.
@@ -426,5 +457,5 @@ export const makeDeviceHubOperations = (options: {
         Effect.withSpan("DeviceHubOperations.screenshot"),
       );
 
-  return { list, boot, attach, shutdown, screenshot };
+  return { list, boot, attach, awaitIdleShutdown, shutdown, screenshot };
 };

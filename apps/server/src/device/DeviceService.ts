@@ -396,15 +396,23 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
 
   const lastActivity = new WeakMap<DeviceSession, number>();
   const viewers = new Map<string, number>();
+  const openingHeldDevices = new Map<string, number>();
+  const finishUse = (uses: Map<string, number>, key: string) => {
+    const remaining = (uses.get(key) ?? 1) - 1;
+    if (remaining > 0) uses.set(key, remaining);
+    else uses.delete(key);
+  };
   const viewKey = (hostId: DeviceHostId, deviceId: DeviceId) => JSON.stringify([hostId, deviceId]);
 
   /** When each held simulator was last in use. Unknown after a restart, which starts a fresh window. */
-  const heldBootActivity = new Map<string, number>();
+  const heldBootActivity = new Map<string, { readonly bootId: string; readonly since: number }>();
+  const pendingIdleShutdowns = new Map<string, Semaphore.Semaphore>();
   const touchHeldBoot = (hostId: DeviceHostId, deviceId: DeviceId) =>
     Clock.currentTimeMillis.pipe(
       Effect.map((now) => {
         const key = viewKey(hostId, deviceId);
-        if (heldBootActivity.has(key)) heldBootActivity.set(key, now);
+        const activity = heldBootActivity.get(key);
+        if (activity) heldBootActivity.set(key, { ...activity, since: now });
       }),
     );
 
@@ -430,19 +438,14 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
   const view: DeviceService["Service"]["view"] = Effect.fn("DeviceService.view")(
     function* (hostId, deviceId) {
       const key = viewKey(hostId, deviceId);
-      yield* Effect.acquireRelease(
+      const view = Effect.acquireRelease(
         Effect.sync(() => viewers.set(key, (viewers.get(key) ?? 0) + 1)),
         () =>
           recordActivity(hostId, deviceId).pipe(
-            Effect.andThen(
-              Effect.sync(() => {
-                const remaining = (viewers.get(key) ?? 1) - 1;
-                if (remaining > 0) viewers.set(key, remaining);
-                else viewers.delete(key);
-              }),
-            ),
+            Effect.andThen(Effect.sync(() => finishUse(viewers, key))),
           ),
       );
+      yield* hosts.get(hostId)?.heldBoots ? lifecycleLock.withPermit(view) : view;
     },
   );
 
@@ -904,12 +907,59 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
     }
   });
 
+  const markDeviceStopped = (hostId: DeviceHostId, deviceId: DeviceId) =>
+    publish((state) => ({
+      ...state,
+      devices: state.devices.map((device) =>
+        device.hostId === hostId && device.id === deviceId ? { ...device, booted: false } : device,
+      ),
+    }));
+
+  const settleIdleShutdown = Effect.fn("DeviceService.settleIdleShutdown")(function* (
+    ready: DeviceReadiness,
+    deviceId: DeviceId,
+    opening = false,
+  ) {
+    const key = viewKey(ready.hostId, deviceId);
+    const pending = pendingIdleShutdowns.get(key);
+    if (!pending) return;
+    yield* pending.withPermit(
+      Effect.gen(function* () {
+        if (pendingIdleShutdowns.get(key) !== pending) return;
+        const stopped = yield* ready.devices.awaitIdleShutdown?.(deviceId) ?? Effect.succeed(false);
+        if (stopped) {
+          yield* markDeviceStopped(ready.hostId, deviceId);
+          pendingIdleShutdowns.delete(key);
+        } else if (opening) {
+          yield* Effect.logWarning("The hub could not confirm an idle simulator shut down", {
+            hostId: ready.hostId,
+            deviceId,
+          });
+          pendingIdleShutdowns.delete(key);
+        }
+      }),
+    );
+  });
+
   const open: DeviceService["Service"]["open"] = Effect.fn("DeviceService.open")(
+    // Keep the device in use until the open publishes its session or fails.
     function* (input, context) {
       const host = yield* resolveHost(input.hostId);
-      yield* touchHeldBoot(host.id, input.deviceId);
+      if (host.heldBoots && input.platform === "ios") {
+        const key = viewKey(host.id, input.deviceId);
+        yield* lifecycleLock.withPermit(
+          Effect.acquireRelease(
+            Effect.sync(() => openingHeldDevices.set(key, (openingHeldDevices.get(key) ?? 0) + 1)),
+            () =>
+              touchHeldBoot(host.id, input.deviceId).pipe(
+                Effect.andThen(Effect.sync(() => finishUse(openingHeldDevices, key))),
+              ),
+          ),
+        );
+      }
       yield* ensurePlatform(host, input.platform);
       const ready = yield* readiness(host.id);
+      yield* settleIdleShutdown(ready, input.deviceId, true);
       let state = yield* refresh(ready);
       let device = findDevice(state, host.id, input.deviceId);
       if (!device) {
@@ -1026,6 +1076,7 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
         }),
       );
     },
+    Effect.scoped,
   );
 
   const refreshAfterShutdown = (ready: DeviceReadiness) =>
@@ -1041,14 +1092,7 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
     platform: DevicePlatform,
   ) {
     yield* ready.devices.shutdown({ id: deviceId, platform });
-    yield* publish((state) => ({
-      ...state,
-      devices: state.devices.map((device) =>
-        device.hostId === ready.hostId && device.id === deviceId
-          ? { ...device, booted: false }
-          : device,
-      ),
-    }));
+    yield* markDeviceStopped(ready.hostId, deviceId);
   });
 
   const closeSessions = Effect.fn("DeviceService.closeSessions")(function* (
@@ -1121,6 +1165,7 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
           }
         }
         const releasedAt = DateTime.formatIso(yield* DateTime.now);
+        for (const session of ending) yield* touchHeldBoot(session.hostId, session.deviceId);
         yield* publish((current) => ({
           ...current,
           sessions: current.sessions.filter((session) => !ending.includes(session)),
@@ -1177,6 +1222,7 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
 
   const heldBootInUse = (state: DeviceServiceState, hostId: DeviceHostId, deviceId: DeviceId) =>
     viewers.has(viewKey(hostId, deviceId)) ||
+    openingHeldDevices.has(viewKey(hostId, deviceId)) ||
     state.sessions.some((session) => session.hostId === hostId && session.deviceId === deviceId);
 
   // Power-off only releases the holder, which ends the boot it started and no later one.
@@ -1186,31 +1232,36 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
       const heldBoots = host.heldBoots;
       if (!heldBoots) continue;
       for (const held of yield* heldBoots.held) {
-        const deviceId = DeviceId.make(held);
+        const deviceId = DeviceId.make(held.deviceId);
         const key = viewKey(host.id, deviceId);
         live.add(key);
         const now = yield* Clock.currentTimeMillis;
-        const since = heldBootActivity.get(key);
+        const activity = heldBootActivity.get(key);
         if (
-          since === undefined ||
+          activity?.bootId !== held.bootId ||
           heldBootInUse((yield* SynchronizedRef.get(stateRef)).state, host.id, deviceId)
         ) {
-          heldBootActivity.set(key, now);
+          heldBootActivity.set(key, { bootId: held.bootId, since: now });
           continue;
         }
-        if (now - since < HELD_BOOT_IDLE_MILLIS) continue;
-        // Opens publish under this lock and mark the device first, so one that started keeps it on.
+        if (now - activity.since < HELD_BOOT_IDLE_MILLIS) continue;
         const released = yield* lifecycleLock.withPermit(
           Effect.gen(function* () {
             const { state } = yield* SynchronizedRef.get(stateRef);
-            if (heldBootInUse(state, host.id, deviceId) || heldBootActivity.get(key) !== since)
+            if (heldBootInUse(state, host.id, deviceId) || heldBootActivity.get(key) !== activity)
               return false;
-            return yield* heldBoots.release(deviceId);
-          }),
+            if (!(yield* held.release)) return false;
+            heldBootActivity.delete(key);
+            pendingIdleShutdowns.set(key, yield* Semaphore.make(1));
+            return true;
+          }).pipe(Effect.uninterruptible),
         );
         if (released) {
-          heldBootActivity.delete(key);
           yield* Effect.logInfo("Powered off an idle simulator", { hostId: host.id, deviceId });
+          yield* currentReadiness(host.id).pipe(
+            Effect.flatMap((ready) => (ready ? settleIdleShutdown(ready, deviceId) : Effect.void)),
+            Effect.forkScoped,
+          );
         }
       }
     }
@@ -1252,8 +1303,10 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
         if (!finished) {
           const now = yield* Clock.currentTimeMillis;
           const activity = yield* launchers.lastActivity?.(launcher) ?? Effect.undefined;
-          if (Math.max(Date.parse(owner.openedAt), activity ?? 0) > now - DEVICE_IDLE_MILLIS)
+          if (Math.max(Date.parse(owner.openedAt), activity ?? 0) > now - DEVICE_IDLE_MILLIS) {
+            yield* touchHeldBoot(owner.hostId, owner.deviceId);
             return true;
+          }
         }
         if ((yield* release(launcher)) === false) {
           const host = hosts.get(owner.hostId);
@@ -1266,6 +1319,7 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
           yield* endSession(name, owner.deviceId);
         }
         yield* forget(name);
+        yield* touchHeldBoot(owner.hostId, owner.deviceId);
         const releasedAt = DateTime.formatIso(yield* DateTime.now);
         yield* publish((current) => ({
           ...current,
@@ -1421,6 +1475,7 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
           );
           yield* ready.releaseAgentSession(name, claim.deviceId);
         }
+        yield* touchHeldBoot(claim.hostId, claim.deviceId);
         yield* publish((current) => ({
           ...current,
           sessions: current.sessions.filter((session) => session !== claim),

@@ -8,7 +8,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
-import type { DeviceOperations, DeviceHostReady, HeldBoots } from "./DeviceHost.ts";
+import type { DeviceOperations, DeviceHostReady, HeldBoot, HeldBoots } from "./DeviceHost.ts";
 import { SIMULATOR_HOLDER_SOURCE } from "./simulatorHolderSource.ts";
 
 // Timed power-off must never run `simctl shutdown <udid>`: by the time an idle timer fires, the
@@ -18,6 +18,7 @@ const BUILD_TIMEOUT_MS = 120_000;
 const HOLD_TIMEOUT_MS = 150_000;
 const CONTROL_TIMEOUT_MS = 2_000;
 const UDID = /^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$/i;
+const TOKEN = /^[0-9a-f]{64}$/;
 
 const HolderRecord = Schema.Struct({
   udid: Schema.String,
@@ -68,6 +69,7 @@ const tcpControl: HolderControl = (port, line) =>
       reply += chunk.toString("utf8");
       const end = reply.indexOf("\n");
       if (end !== -1) settle(reply.slice(0, end));
+      else if (reply.length > 64) settle(null);
     });
     socket.on("error", () => settle(null));
     socket.on("close", () => settle(reply.trim() || null));
@@ -147,11 +149,20 @@ export const makeSimulatorHolders = Effect.fn("SimulatorHolder.make")(function* 
     ),
   );
 
-  const recordPath = (udid: string) => path.join(options.recordDir, `${udid}.json`);
-
-  const readRecord = (udid: string) =>
-    fs.readFileString(recordPath(udid)).pipe(
-      Effect.map((raw) => decodeRecord(raw).pipe(Option.filter((record) => record.udid === udid))),
+  const readRecord = (file: string, udid: string) =>
+    fs.readFileString(file).pipe(
+      Effect.map((raw) =>
+        decodeRecord(raw).pipe(
+          Option.filter(
+            (record) =>
+              record.udid === udid &&
+              TOKEN.test(record.token) &&
+              record.pid > 1 &&
+              record.port > 0 &&
+              record.port <= 65_535,
+          ),
+        ),
+      ),
       Effect.orElseSucceed(() => Option.none<typeof HolderRecord.Type>()),
     );
 
@@ -184,39 +195,42 @@ export const makeSimulatorHolders = Effect.fn("SimulatorHolder.make")(function* 
     const entries = yield* fs
       .readDirectory(options.recordDir)
       .pipe(Effect.orElseSucceed(() => [] as Array<string>));
-    const udids = entries.flatMap((entry) => {
-      const udid = entry.endsWith(".json") ? entry.slice(0, -".json".length) : "";
-      return UDID.test(udid) ? [udid] : [];
-    });
     const reachable = yield* Effect.forEach(
-      udids,
-      (udid) =>
+      entries,
+      (entry) =>
         Effect.gen(function* () {
-          const record = yield* readRecord(udid);
-          if (Option.isNone(record)) return [];
-          const reply = yield* control(record.value.port, `${record.value.token} ping`);
-          if (reply === `ok ${udid}`) return [udid];
+          if (!entry.endsWith(".json")) return;
+          const [udid, nonce, extra] = entry.slice(0, -".json".length).split(".");
+          if (
+            !udid ||
+            !UDID.test(udid) ||
+            extra !== undefined ||
+            (nonce !== undefined && !UDID.test(nonce))
+          )
+            return;
+          const file = path.join(options.recordDir, entry);
+          const record = yield* readRecord(file, udid);
+          if (Option.isNone(record)) return;
+          const { pid, port, token: secret } = record.value;
+          const reply = yield* control(port, `${secret} ping`);
+          if (reply === `ok ${udid}`) {
+            return {
+              deviceId: udid,
+              bootId: secret,
+              release: control(port, `${secret} release`).pipe(
+                Effect.map((response) => response === "releasing"),
+              ),
+            } satisfies HeldBoot;
+          }
           // A crashed holder leaves its record; its boot already ended with it.
-          if (!(yield* isAlive(record.value.pid)))
-            yield* fs.remove(recordPath(udid), { force: true }).pipe(Effect.ignore);
-          return [];
+          if (!(yield* isAlive(pid))) yield* fs.remove(file, { force: true }).pipe(Effect.ignore);
         }),
       { concurrency: 4 },
     );
-    return reachable.flat();
+    return reachable.filter((holder) => holder !== undefined);
   }).pipe(Effect.withSpan("SimulatorHolder.held"));
 
-  const release: SimulatorHolders["release"] = Effect.fn("SimulatorHolder.release")(
-    function* (udid) {
-      if (!UDID.test(udid)) return false;
-      const record = yield* readRecord(udid);
-      if (Option.isNone(record)) return false;
-      const reply = yield* control(record.value.port, `${record.value.token} release`);
-      return reply === "releasing";
-    },
-  );
-
-  return { boot, held, release } satisfies SimulatorHolders;
+  return { boot, held } satisfies SimulatorHolders;
 });
 
 /**

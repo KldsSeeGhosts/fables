@@ -1009,7 +1009,7 @@ export const make = Effect.fn("LocalDeviceHost.make")(function* () {
     current,
     stopAgent,
     stop,
-    ...(holders ? { heldBoots: { held: holders.held, release: holders.release } } : {}),
+    ...(holders ? { heldBoots: { held: holders.held } } : {}),
   };
   return host;
 });

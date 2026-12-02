@@ -9,6 +9,8 @@ import type { DeviceOperations, HostDevice } from "./DeviceHost.ts";
 import { makeSimulatorHolders, withHeldSimulatorBoots } from "./SimulatorHolder.ts";
 
 const UDID = "B5222AD0-A7F2-44D9-9510-0508C666323A";
+const NONCE = "A8FCBDA8-97EE-4B40-99E6-8EE6E40DF1B8";
+const SECRET = "a".repeat(64);
 
 const holderFixture = Effect.fn("holderFixture")(function* (behavior: {
   readonly compiles?: boolean;
@@ -44,18 +46,20 @@ const holderFixture = Effect.fn("holderFixture")(function* (behavior: {
       }),
     isAlive: () => Effect.succeed(behavior.alive ?? false),
   });
-  const writeRecord = (udid: string, port: number) =>
+  const recordPath = (udid: string, nonce?: string) =>
+    path.join(root, "records", `${nonce ? `${udid}.${nonce}` : udid}.json`);
+  const writeRecord = (udid: string, port: number, token = SECRET, nonce?: string) =>
     fs
       .makeDirectory(path.join(root, "records"), { recursive: true })
       .pipe(
         Effect.andThen(
           fs.writeFileString(
-            path.join(root, "records", `${udid}.json`),
-            JSON.stringify({ udid, pid: 4242, port, token: "secret" }),
+            recordPath(udid, nonce),
+            JSON.stringify({ udid, pid: 4242, port, token }),
           ),
         ),
       );
-  const recordExists = (udid: string) => fs.exists(path.join(root, "records", `${udid}.json`));
+  const recordExists = (udid: string, nonce?: string) => fs.exists(recordPath(udid, nonce));
   return { holders, commands, sent, writeRecord, recordExists };
 });
 
@@ -153,19 +157,15 @@ describe("SimulatorHolder", () => {
 
   it.effect("lists and releases only holders that answer, without any UDID shutdown", () =>
     Effect.gen(function* () {
-      const other = "8A1E64A0-0000-4000-8000-000000000001";
       const { holders, sent, commands, writeRecord, recordExists } = yield* holderFixture({
-        replies: { "secret ping": `ok ${UDID}`, "secret release": "releasing" },
+        replies: { [`${SECRET} ping`]: `ok ${UDID}`, [`${SECRET} release`]: "releasing" },
       });
-      yield* writeRecord(UDID, 50_001);
-      expect(yield* holders.held).toEqual([UDID]);
-      expect(yield* holders.release(UDID)).toBe(true);
-      expect(sent.at(-1)).toEqual({ port: 50_001, line: "secret release" });
-      // No record: nothing to release, and nothing is sent.
-      const before = sent.length;
-      expect(yield* holders.release(other)).toBe(false);
-      expect(sent).toHaveLength(before);
-      expect(yield* recordExists(UDID)).toBe(true);
+      yield* writeRecord(UDID, 50_001, SECRET, NONCE);
+      const held = yield* holders.held;
+      expect(held.map(({ deviceId }) => deviceId)).toEqual([UDID]);
+      expect(yield* held[0]!.release).toBe(true);
+      expect(sent.at(-1)).toEqual({ port: 50_001, line: `${SECRET} release` });
+      expect(yield* recordExists(UDID, NONCE)).toBe(true);
       expect(usedSimctlShutdown(commands)).toBe(false);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
@@ -181,7 +181,19 @@ describe("SimulatorHolder", () => {
       yield* silent.writeRecord(UDID, 50_003);
       expect(yield* silent.holders.held).toEqual([]);
       expect(yield* silent.recordExists(UDID)).toBe(true);
-      expect(yield* silent.holders.release(UDID)).toBe(false);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("does not release a replacement for a holder observed earlier", () =>
+    Effect.gen(function* () {
+      const { holders, sent, writeRecord } = yield* holderFixture({
+        replies: { [`${SECRET} ping`]: `ok ${UDID}`, [`${SECRET} release`]: "releasing" },
+      });
+      yield* writeRecord(UDID, 50_001);
+      const [held] = yield* holders.held;
+      yield* writeRecord(UDID, 50_002, "b".repeat(64));
+      yield* held!.release;
+      expect(sent.at(-1)).toEqual({ port: 50_001, line: `${SECRET} release` });
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 });

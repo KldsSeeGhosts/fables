@@ -11,12 +11,14 @@ export const SIMULATOR_HOLDER_SOURCE = String.raw`// Fables simulator holder. Se
 #import <fcntl.h>
 #import <mach-o/dyld.h>
 #import <netinet/in.h>
+#import <poll.h>
 #import <signal.h>
 #import <spawn.h>
 #import <stdio.h>
 #import <string.h>
 #import <sys/socket.h>
 #import <sys/stat.h>
+#import <time.h>
 #import <unistd.h>
 
 extern char **environ;
@@ -85,13 +87,17 @@ __attribute__((noreturn)) static void finish(void) {
 }
 
 static void answer(int client) {
-  struct timeval timeout = {2, 0};
-  setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof timeout);
   int on = 1;
   setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
+  struct pollfd ready = {.fd = client, .events = POLLIN};
+  uint64_t deadline = clock_gettime_nsec_np(CLOCK_MONOTONIC) + 2 * NSEC_PER_SEC;
   char line[256];
   size_t used = 0;
   while (used < sizeof line - 1) {
+    uint64_t now = clock_gettime_nsec_np(CLOCK_MONOTONIC);
+    if (now >= deadline) break;
+    int remaining = (int)((deadline - now + NSEC_PER_MSEC - 1) / NSEC_PER_MSEC);
+    if (poll(&ready, 1, remaining) <= 0) break;
     ssize_t got = read(client, line + used, sizeof line - 1 - used);
     if (got <= 0) break;
     used += (size_t)got;
@@ -99,7 +105,11 @@ static void answer(int client) {
   }
   line[used] = 0;
   char *end = strchr(line, '\n');
-  if (end) *end = 0;
+  if (!end) {
+    close(client);
+    return;
+  }
+  *end = 0;
   char *space = strchr(line, ' ');
   const char *expected = token.UTF8String;
   if (!space || (size_t)(space - line) != strlen(expected) ||
@@ -131,7 +141,9 @@ static BOOL writeRecord(NSString *dir, int port) {
   }
                                                  options:0
                                                    error:nil];
-  NSString *path = [dir stringByAppendingPathComponent:[heldUdid stringByAppendingString:@".json"]];
+  // Each boot owns a separate record, even if an earlier holder is still exiting.
+  NSString *path = [dir stringByAppendingPathComponent:
+      [NSString stringWithFormat:@"%@.%@.json", heldUdid, NSUUID.UUID.UUIDString]];
   NSString *temporary = [path stringByAppendingFormat:@".%d.tmp", getpid()];
   int fd = open(temporary.fileSystemRepresentation, O_WRONLY | O_CREAT | O_EXCL, 0600);
   if (fd < 0) return NO;
@@ -198,8 +210,10 @@ static int serve(NSString *udid, NSString *dir) {
   dispatch_source_t accepts =
       dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, listener, 0, dispatch_get_main_queue());
   dispatch_source_set_event_handler(accepts, ^{
-    int client = accept(listener, NULL, NULL);
-    if (client >= 0) answer(client);
+    @autoreleasepool {
+      int client = accept(listener, NULL, NULL);
+      if (client >= 0) answer(client);
+    }
   });
   dispatch_resume(accepts);
 
@@ -209,8 +223,10 @@ static int serve(NSString *udid, NSString *dir) {
   dispatch_source_set_timer(watch, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC),
                             2 * NSEC_PER_SEC, NSEC_PER_SEC / 4);
   dispatch_source_set_event_handler(watch, ^{
-    unsigned long long state = [device state];
-    if (state != StateBooted && state != StateBooting) finish();
+    @autoreleasepool {
+      unsigned long long state = [device state];
+      if (state != StateBooted && state != StateBooting) finish();
+    }
   });
   dispatch_resume(watch);
   dispatch_main();
@@ -234,8 +250,11 @@ static int hold(const char *udid, const char *dir) {
   char *arguments[] = {executable, "serve", (char *)udid, (char *)dir, NULL};
   pid_t pid;
   int spawned = posix_spawn(&pid, executable, &actions, &attributes, arguments, environ);
+  posix_spawnattr_destroy(&attributes);
+  posix_spawn_file_actions_destroy(&actions);
   close(fds[1]);
   if (spawned != 0) {
+    close(fds[0]);
     report(STDOUT_FILENO, @"error", @"Could not start the holder");
     return 70;
   }
@@ -243,6 +262,8 @@ static int hold(const char *udid, const char *dir) {
   char line[4096];
   NSData *json = input && fgets(line, sizeof line, input) ? [NSData dataWithBytes:line length:strlen(line)]
                                                           : nil;
+  if (input) fclose(input);
+  else close(fds[0]);
   NSDictionary *result = json ? [NSJSONSerialization JSONObjectWithData:json options:0 error:nil] : nil;
   if (![result isKindOfClass:NSDictionary.class]) {
     report(STDOUT_FILENO, @"error", @"The holder exited before booting");
