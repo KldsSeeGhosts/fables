@@ -482,6 +482,7 @@ export function getMobileThemeColors(
           textMuted: "#8a8a8a",
           mutedForeground: "#8a8a8a",
           secondaryLabel: "#8a8a8a",
+          placeholder: "#8a8a8a",
           iconMuted: "#8a8a8a",
           messageSurface: "#1d1d1d",
           messageAction: "#eeeeee",
@@ -543,7 +544,6 @@ export function getMobileThemeVariables(
   );
 
   // Web's sunken well: fields and off switch tracks sit below the card instead of matching it.
-  // The Duet shell (ksg-salon) puts every pane and native bar on one surface; controls keep their fills.
   const variables =
     themeId === DEFAULT_MOBILE_THEME_ID && appearance === "dark"
       ? {
@@ -551,7 +551,7 @@ export function getMobileThemeVariables(
           "--color-input": T3_CODE_DARK_WELL,
           "--color-switch-inactive-track": T3_CODE_DARK_WELL,
         }
-      : themeId === "ksg-salon"
+      : BUILT_IN_THEMES.find((theme) => theme.id === themeId)?.mobile?.chromeUsesCanvas
         ? {
             ...baseVariables,
             "--color-header": baseVariables["--color-screen"],

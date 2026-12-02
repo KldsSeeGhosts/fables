@@ -1,3 +1,4 @@
+import { setDuetShellForTest } from "../../../test/duetShell";
 import "~/index.css";
 import { useState } from "react";
 import { getWorkspaceFocusRequestVersion, startWorkspaceFocus } from "../../lib/workspaceFocus";
@@ -19,8 +20,8 @@ vi.mock(import("../../layout/layoutActions"), () => ({
   closeLayoutTabByUser,
 }));
 
-vi.mock(import("../../hooks/useDuetShell"), () => ({
-  useDuetShell: () => true,
+vi.mock(import("../../hooks/duetShell"), () => ({
+  isDuetShellEnabled: () => true,
 }));
 
 import { PanelLayoutControls } from "./PanelLayoutControls";
@@ -122,6 +123,7 @@ function headerControls(
 
 function duetTheme(): Disposable {
   const previous = document.documentElement.getAttribute("data-theme-id");
+  setDuetShellForTest(true);
   document.documentElement.setAttribute("data-theme-id", "ksg-salon");
   return {
     [Symbol.dispose]: () => {

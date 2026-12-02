@@ -1,3 +1,4 @@
+import { setDuetShellForTest } from "../../../test/duetShell";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import "~/index.css";
 
@@ -425,6 +426,7 @@ it.each([
 ] as const)(
   "matches the Duet menu and paints a workspace tray in %s %s",
   async (mode, placement) => {
+    setDuetShellForTest(true);
     setTheme("ksg-salon");
     setAppearanceMode(mode);
     try {
@@ -465,7 +467,10 @@ it.each([
       expect(border).toBe(menuStyle.border);
       expect(boxShadow).toBe(menuStyle.boxShadow);
       expect(trayBackground).not.toBe("rgba(0, 0, 0, 0)");
-      expect(background).not.toContain(trayBackground);
+      const card = workspace.element().querySelector(".surface-composer")!;
+      const cardFill = getComputedStyle(card).backgroundImage;
+      expect(cardFill).toContain("linear-gradient");
+      expect(cardFill).not.toContain(trayBackground);
     } finally {
       setTheme("system");
       setAppearanceMode("system");

@@ -1,7 +1,9 @@
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
-vi.mock(import("../../hooks/useDuetShell"), () => ({ useDuetShell: () => true }));
+vi.mock(import("../../hooks/duetShell"), () => ({
+  isDuetShellEnabled: () => true,
+}));
 vi.mock(import("../../state/environments"), async (importOriginal) => ({
   ...(await importOriginal()),
   usePullRequestsSupported: () => true,

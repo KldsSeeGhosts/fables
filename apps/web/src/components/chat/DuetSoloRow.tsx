@@ -13,7 +13,7 @@ const WORKING = {
 };
 const DONE = {
   label: msg("Done", { $context: "Solo row status" }),
-  text: "text-(--duet-ready,var(--success-foreground))",
+  text: "text-(--duet-ready-text,var(--success-foreground))",
   dot: "bg-(--duet-ready,var(--success))",
 };
 const STATUS = {

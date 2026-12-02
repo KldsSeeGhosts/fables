@@ -1,5 +1,5 @@
 import { markStartup } from "../../../lib/startupTiming";
-import { useDuetShell } from "../../captains/useDuetShell";
+import { duetShellEnabled } from "../../captains/duetShell";
 import { useDuetTokens } from "../../captains/useDuetTokens";
 import { useGT, useMessages } from "gt-react-native";
 import {
@@ -193,7 +193,7 @@ export function WorkspaceNativeTabs(props: {
     workspaceUsesColumns(workspace.state.selectedTab, workspace.settingsOpen) &&
     !panes.primarySidebarVisible;
   const { colors } = useControlTheme();
-  const isDuet = useDuetShell();
+  const isDuet = duetShellEnabled;
   const duetTokens = useDuetTokens();
   const selectedTab = workspace.state.selectedTab;
   const selectedSlot = workspace.settingsOpen ? -1 : primaryTabs.indexOf(selectedTab);

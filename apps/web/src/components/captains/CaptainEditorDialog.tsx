@@ -15,7 +15,7 @@ import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { useGT, useMessages, T } from "gt-react";
 import { useId, useRef, useState } from "react";
 
-import { useDuetShell } from "../../hooks/useDuetShell";
+import { isDuetShellEnabled } from "../../hooks/duetShell";
 import { resolveProjectDefaultProviderModelSelection } from "../../providerInstances";
 import { useProjects } from "../../state/entities";
 import { useEnvironment } from "../../state/environments";
@@ -89,7 +89,7 @@ export function CaptainEditorDialog({
 }) {
   const gt = useGT();
   const templates = duetStarterTemplates(useMessages());
-  const isDuet = useDuetShell();
+  const isDuet = isDuetShellEnabled();
   const fieldId = useId();
   const roleInputRef = useRef<HTMLInputElement>(null);
   const [environmentId, setEnvironmentId] = useState(destination.id);

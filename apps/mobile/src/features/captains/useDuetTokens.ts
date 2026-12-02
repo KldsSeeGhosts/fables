@@ -1,6 +1,7 @@
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
-import { duetTokensForAppearance, type DuetTokens } from "./duetTokens";
+import { resolveDuetTokens, type DuetTokens } from "./duetTokens";
 
 export function useDuetTokens(): DuetTokens {
-  return duetTokensForAppearance(useAppearancePreferences().themeAppearance);
+  const { themeId, themeAppearance, themeVariables } = useAppearancePreferences();
+  return resolveDuetTokens(themeId, themeAppearance, themeVariables);
 }

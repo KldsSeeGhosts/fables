@@ -1,6 +1,7 @@
 /* Clerk injects its component styles into the clerk layer (clerkAppearance.cssLayerName). */
 @layer theme, base, clerk, components, utilities;
 @import "tailwindcss";
+@import "./duetShell.css";
 @import "./themes/ksg-salon.css";
 
 /* Light, black chrome (html.black-chrome) renders [data-chrome-scope] surfaces
@@ -8,7 +9,7 @@
    the variants keep their original specificity against theme overrides. */
 @custom-variant dark (&:is(.dark, .dark *, :where(.black-chrome [data-chrome-scope], .black-chrome [data-chrome-scope] *)));
 @custom-variant light (&:not(.dark, .dark *):not(:where(.black-chrome [data-chrome-scope], .black-chrome [data-chrome-scope] *)));
-@custom-variant duet (&:where(html[data-theme-id="ksg-salon"] *));
+@custom-variant duet (&:where(html[data-app-shell="duet"] *));
 /* Window Controls Overlay: active when Electron exposes native titlebar control geometry. */
 @custom-variant wco (&:is(.wco, .wco *));
 /* The design system catalog sets data-focus-preview to show a control's focus
@@ -117,11 +118,9 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --duet-card: color-mix(in srgb, var(--foreground) 4%, var(--background));
   --duet-card-hover: color-mix(in srgb, var(--foreground) 7%, var(--background));
   --duet-user-bubble: var(--primary);
-  --on-accent: light-dark(#ffffff, #141413);
+  --on-accent: var(--primary-foreground);
   --on-accent-muted: color-mix(in srgb, var(--on-accent) 80%, var(--duet-user-bubble));
-  --on-accent-link: var(--on-accent);
   --on-accent-chip-tint: light-dark(#000000, #ffffff);
-  --on-accent-chip: color-mix(in srgb, var(--duet-user-bubble), var(--on-accent-chip-tint) 16%);
   --chat-link-foreground: var(--info-foreground);
   --chat-muted-foreground: var(--contrast-muted-foreground);
   --duet-track: color-mix(in srgb, var(--foreground) 8%, var(--background));
@@ -2796,7 +2795,7 @@ html[data-theme-id]:not([data-theme-id=""]):not(.black-chrome) {
   --secondary-foreground: var(--foreground);
   --muted: rgb(0 0 0 / 2.5%);
   --muted-foreground: #636363;
-  --placeholder: #747474;
+  --placeholder: #727272;
   --secondary-label: var(--muted-foreground);
   --icon-muted: var(--muted-foreground);
   --message-surface: #fdfdfd;
@@ -2985,8 +2984,8 @@ html[data-theme-id]:not([data-theme-id=""]):not(.black-chrome) {
   --primary-foreground: #111111;
   --secondary: #ffffff0f;
   --muted: #ffffff0a;
-  --muted-foreground: #8a8a8a;
-  --placeholder: #777777;
+  --muted-foreground: #929292;
+  --placeholder: #878787;
   --message-surface: #252525;
   --message-action-hover: #f6f6f6;
   --accent: #ffffff0d;
@@ -6913,12 +6912,12 @@ body {
 }
 
 [data-duet-conversation] .duet-user-bubble .chat-markdown {
-  --chat-muted-foreground: var(--on-accent);
-  color: var(--on-accent);
+  --chat-muted-foreground: var(--duet-bubble-ink);
+  color: var(--duet-bubble-ink);
 }
 
 [data-duet-conversation] .duet-user-bubble .chat-markdown a {
-  color: var(--on-accent-link);
+  color: var(--duet-bubble-ink);
   font-weight: 500;
   text-decoration: underline 1px currentcolor;
   text-underline-offset: 2px;
@@ -6945,14 +6944,18 @@ body {
 
 [data-duet-conversation] .duet-user-bubble {
   --bubble-fill: var(--duet-user-bubble);
-  color: var(--on-accent);
+  --duet-bubble-ink: var(--duet-user-bubble-foreground, var(--on-accent));
+  --duet-bubble-muted-ink: var(--duet-user-bubble-foreground, var(--on-accent-muted));
+  --duet-bubble-chip-tint: var(--duet-user-bubble-chip-tint, var(--on-accent-chip-tint));
+  --duet-bubble-chip-fill: color-mix(in srgb, var(--bubble-fill), var(--duet-bubble-chip-tint) 16%);
+  color: var(--duet-bubble-ink);
 
   & :is([data-user-message-fold], [data-user-message-attachments], [data-user-message-footer]) {
-    --contrast-foreground: var(--on-accent);
-    --contrast-muted-foreground: var(--on-accent-muted);
-    --contrast-dim-foreground: var(--on-accent-muted);
-    --ghost-hover-fill: color-mix(in srgb, var(--on-accent-chip-tint) 8%, transparent);
-    --ring: var(--on-accent);
+    --contrast-foreground: var(--duet-bubble-ink);
+    --contrast-muted-foreground: var(--duet-bubble-muted-ink);
+    --contrast-dim-foreground: var(--duet-bubble-muted-ink);
+    --ghost-hover-fill: color-mix(in srgb, var(--duet-bubble-chip-tint) 8%, transparent);
+    --ring: var(--duet-bubble-ink);
   }
 
   & [data-user-message-fold-summary] {
@@ -6967,15 +6970,15 @@ body {
       [data-markdown-image-destination]
     ),
   & .chat-markdown :not(pre) > code {
-    --context-chip-message-ink: var(--on-accent);
-    background-color: var(--on-accent-chip);
-    color: var(--on-accent);
+    --context-chip-message-ink: var(--duet-bubble-ink);
+    background-color: var(--duet-bubble-chip-fill);
+    color: var(--duet-bubble-ink);
     border-radius: 5px;
     padding-inline: 5px;
   }
 
   & :is([data-slot="context-chip"], .chat-markdown-file-link) svg {
-    color: var(--on-accent) !important;
+    color: var(--duet-bubble-ink) !important;
   }
 }
 

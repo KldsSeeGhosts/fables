@@ -22,7 +22,11 @@ vi.mock("@t3tools/client-runtime/state/captains", () => ({
 vi.mock("../../state/threads", () => ({
   environmentThreadShells: { threadShellsAtom: "shells" },
 }));
-vi.mock("./useDuetShell", () => ({ useDuetShell: () => state.isDuet }));
+vi.mock("./duetShell", () => ({
+  get duetShellEnabled() {
+    return state.isDuet;
+  },
+}));
 // The real lookups are the client runtime's exact ownership selectors over the Captains snapshot.
 vi.mock("./useCaptainsDirectory", async () => {
   const { captainForThread, captainForEarlierConversation } = await vi.importActual<

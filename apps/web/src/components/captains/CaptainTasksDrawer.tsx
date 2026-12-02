@@ -98,7 +98,7 @@ const DAY_MS = 24 * 60 * 60_000;
 const statusColor: Record<CaptainTaskStatus, string> = {
   "needs-input": "var(--duet-needs-input-text, #9f7832)",
   working: "var(--duet-working-text, #d97757)",
-  ready: "var(--duet-ready, #1e7d2c)",
+  ready: "var(--duet-ready-text, #1e7d2c)",
   failed: "var(--destructive-foreground)",
   stopped: "var(--duet-meta, #838383)",
   scheduled: "var(--duet-meta, #838383)",

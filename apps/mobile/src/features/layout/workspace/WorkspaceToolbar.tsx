@@ -22,7 +22,7 @@ import { shouldRestoreNativeSearch } from "./workspace-tabs-state";
 import { useFloatingWorkspaceTabs, useSidebarWorkspaceTabs } from "./useSystemWorkspaceTabBar";
 import { WorkspaceTabToolbarButtons } from "./WorkspaceSectionToolbar";
 import { useWorkspaceCompose } from "./useWorkspaceCompose";
-import { useDuetShell } from "../../captains/useDuetShell";
+import { duetShellEnabled } from "../../captains/duetShell";
 import { useDuetHomeRailMenus } from "../../home/DuetHomeChrome";
 
 const SEARCH_LABELS = {
@@ -51,7 +51,7 @@ export function WorkspaceToolbar(props: {
     deviceType === "duo-folded" && compose !== null && activeNewTask === null;
   // Duet Home keeps its New Duet and Duet pages in the folded Duo's bar.
   const duetMenus = useDuetHomeRailMenus();
-  const duetRail = useDuetShell() && nativeToolbarCompose;
+  const duetRail = duetShellEnabled && nativeToolbarCompose;
   const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
   const focused = useIsFocused();
   const { layout, togglePrimarySidebar } = useAdaptiveWorkspaceLayout();

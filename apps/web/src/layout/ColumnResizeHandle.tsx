@@ -29,7 +29,7 @@ import {
 } from "./layoutModel";
 import { getLayoutBehavior } from "./layoutBehavior";
 import { saveLayoutNow, useLayoutStore } from "./layoutStore";
-import { useDuetShell } from "../hooks/useDuetShell";
+import { isDuetShellEnabled } from "../hooks/duetShell";
 import { useResizeDrag } from "../hooks/useResizeDrag";
 
 /** Handles fill the gap between panes (the chrome gutter), centered on the boundary. */
@@ -243,7 +243,7 @@ export function LayoutResizeHandles({
   onProfileResize: (width: number) => void;
 }) {
   const gt = useGT();
-  const duet = useDuetShell();
+  const duet = isDuetShellEnabled();
   const columnHandleSize = duet ? "6px" : HANDLE_SIZE;
   const [drag, setDrag] = useState<ActiveDrag | null>(null);
   const [keyboardHandle, setKeyboardHandle] = useState<string | null>(null);

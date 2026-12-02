@@ -35,7 +35,7 @@ import { useCaptainAssignments, useCaptainsDirectory } from "./useCaptainsDirect
 import { threadStatusPillLabel } from "../threads/thread-list-v2-items";
 import { useOpenLinkedThreadRead } from "../threads/useOpenLinkedThread";
 import { duetRowTrail } from "./duetHomeRow";
-import { useDuetShell } from "./useDuetShell";
+import { duetShellEnabled } from "./duetShell";
 import { useDuetNavigation } from "./useDuetNavigation";
 import { duetNeedsYouQueue } from "./duetNavigation";
 import { useEnvironments } from "../../state/environments";
@@ -60,7 +60,7 @@ export function CaptainsHomeSection(props: {
 }) {
   const gt = useGT();
   const message = useMessages();
-  const isDuet = useDuetShell();
+  const isDuet = duetShellEnabled;
   const duetNavigation = useDuetNavigation();
   const { presentationById } = useEnvironments();
   const navigation = useNavigation();

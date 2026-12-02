@@ -9,7 +9,7 @@ import { Atom } from "effect/reactivity";
 import type { AppBarAction } from "../../components/ui/AppBar.types";
 import { environmentThreadShells } from "../../state/threads";
 import { useCaptainOfEarlierConversation, useCaptainOfThread } from "./useCaptainsDirectory";
-import { useDuetShell } from "./useDuetShell";
+import { duetShellEnabled } from "./duetShell";
 
 const NO_SHELLS_ATOM = Atom.make<ReadonlyArray<EnvironmentThreadShell>>([]).pipe(
   Atom.withLabel("mobile-captain-header:no-shells"),
@@ -26,7 +26,7 @@ export function useCaptainHeaderActions(
   thread: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId } | null,
 ): { readonly actions: ReadonlyArray<AppBarAction>; readonly current: boolean } {
   const gt = useGT();
-  const isDuet = useDuetShell();
+  const isDuet = duetShellEnabled;
   const navigation = useNavigation();
   const captain = useCaptainOfThread(thread?.environmentId ?? null, thread?.threadId ?? null);
   const earlierOf = useCaptainOfEarlierConversation(

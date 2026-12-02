@@ -2,7 +2,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
-import { useDuetShell } from "../../hooks/useDuetShell";
+import { isDuetShellEnabled } from "../../hooks/duetShell";
 import { CaptainAvatar } from "../captains/CaptainAvatar";
 import { useCaptain } from "../captains/useCaptain";
 import { Button } from "../ui/button";
@@ -87,7 +87,7 @@ export function ChatHeroGreeting({
   const gt = useGT();
   const greeting = useTimeOfDayGreeting();
   const captain = useCaptain(threadRef);
-  const duet = useDuetShell();
+  const duet = isDuetShellEnabled();
   return (
     // Duet pulls the 24px lane padding in so the title sits 12px above the composer.
     <div
@@ -130,7 +130,7 @@ export function ChatHeroStarters({
   onPick: (prompt: string) => void;
 }) {
   const gt = useGT();
-  const duet = useDuetShell();
+  const duet = isDuetShellEnabled();
   const starters = useChatHeroStarters(captain);
   return (
     <div

@@ -1,5 +1,5 @@
 import { T, useGT, msg, useMessages } from "gt-react-native";
-import { useDuetShell } from "../captains/useDuetShell";
+import { duetShellEnabled } from "../captains/duetShell";
 import { Button } from "../../components/ui/Button";
 import {
   type AgentFeedbackMode,
@@ -221,7 +221,7 @@ export function WorkingSectionSettings() {
   const preferences = useAtomValue(mobilePreferencesAtom);
   const workingShelfEnabled =
     AsyncResult.isSuccess(preferences) && preferences.value.workingShelfEnabled !== false;
-  const isDuet = useDuetShell();
+  const isDuet = duetShellEnabled;
   const duetNavigationEnabled =
     AsyncResult.isSuccess(preferences) && preferences.value.duetNavigationEnabled !== false;
 

@@ -1,3 +1,4 @@
+import { setDuetShellForTest } from "../../test/duetShell";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
@@ -221,6 +222,7 @@ it("shows the delegated Solo's context in its docked tab and after a split", asy
   const { innerWidth, innerHeight } = window;
   await page.viewport(1400, 900);
   await using _viewport = { [Symbol.asyncDispose]: () => page.viewport(innerWidth, innerHeight) };
+  setDuetShellForTest(true);
   setTheme("ksg-salon");
   using _theme = { [Symbol.dispose]: () => setTheme("system") };
   const parentId = captainPrimaryThreadId(CaptainId.make("solo-context-duet"), 1);

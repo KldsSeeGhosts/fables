@@ -258,7 +258,7 @@ function Workspace({ threadRef, connected }: { threadRef: ScopedThreadRef; conne
             title={gt("Changes")}
             detail={
               <span className="flex gap-2 tabular-nums">
-                <span className="text-(--duet-ready,var(--success-foreground))">
+                <span className="text-(--duet-ready-text,var(--success-foreground))">
                   +{git.workingTree.insertions}
                 </span>
                 <span className="text-error-foreground">−{git.workingTree.deletions}</span>

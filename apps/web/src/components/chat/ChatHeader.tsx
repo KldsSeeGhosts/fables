@@ -74,7 +74,7 @@ import {
 } from "../../layout/PaneTabs";
 import { useProject, useQuietThreadShell } from "../../state/entities";
 import { useLayoutStore } from "../../layout/layoutStore";
-import { useDuetShell } from "../../hooks/useDuetShell";
+import { isDuetShellEnabled } from "../../hooks/duetShell";
 import { CaptainHeaderHero, CaptainHeaderTitleMenu } from "./CaptainHeaderHero";
 import { DuetHeaderTitle, type HiddenTerminalChip } from "./DuetHeaderTitle";
 export type { HiddenTerminalChip } from "./DuetHeaderTitle";
@@ -130,7 +130,7 @@ export const ChatHeader = memo(function ChatHeader({
   const gt = useGT();
   const messages = useMessages();
   const { tabId: layoutTabId } = useLayoutPane();
-  const duet = useDuetShell();
+  const duet = isDuetShellEnabled();
   // Drag the tab out of its notch to split (pen T5Hy0Q).
   const handleTabPointerDown = (event: React.PointerEvent) => {
     if (layoutTabId !== null) beginLayoutTabDrag(event, layoutTabId);

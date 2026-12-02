@@ -12,8 +12,8 @@ vi.mock(import("./useScopedSettings"), async (original) => ({
   useScopedSettings: (() => DEFAULT_UNIFIED_SETTINGS) as never,
   useUpdateScopedSettings: (() => vi.fn()) as never,
 }));
-vi.mock(import("../../hooks/useDuetShell"), () => ({
-  useDuetShell: () => state.duetShell,
+vi.mock(import("../../hooks/duetShell"), () => ({
+  isDuetShellEnabled: () => state.duetShell,
 }));
 
 it.each([

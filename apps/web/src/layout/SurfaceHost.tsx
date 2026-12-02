@@ -20,7 +20,7 @@ import { holdSurfaceFocusOrigin } from "../lib/workspaceFocus";
 import { SidebarInset } from "../components/ui/sidebar";
 import { StatusDot } from "../components/ui/status-dot";
 import { useMediaQuery } from "../hooks/useMediaQuery";
-import { useDuetShell } from "../hooks/useDuetShell";
+import { isDuetShellEnabled } from "../hooks/duetShell";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { useScrollingWorkspacesEnabled } from "../hooks/useSettings";
 import { cn } from "../lib/utils";
@@ -594,7 +594,7 @@ function useSurfacePlacement(
 ) {
   const overviewPhase = useOverviewPhase();
   const workspaceStack = useWorkspaceStack();
-  const duet = useDuetShell();
+  const duet = isDuetShellEnabled();
   const halfPaneGap = duet ? "0px" : HALF_PANE_GAP;
   const halfPaneGapPx = duet ? 0 : HALF_PANE_GAP_PX;
   const viewport = { width: viewportWidth, whenNoRoom, ...(duet ? { duetProfileWidth } : {}) };

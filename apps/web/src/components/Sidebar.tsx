@@ -163,7 +163,7 @@ import { registerSettleAndAdvance } from "../settleAndAdvance";
 import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib/chatThreadActions";
 import { useClientSettings } from "../hooks/useSettings";
 import { useDuetNavigation } from "../hooks/useDuetNavigation";
-import { useDuetShell } from "../hooks/useDuetShell";
+import { isDuetShellEnabled } from "../hooks/duetShell";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { useNowMinute } from "../hooks/useNowMinute";
@@ -1062,7 +1062,7 @@ function revealSidebarShelf(header: HTMLElement) {
 
 export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReveal }) {
   const gt = useGT();
-  const isDuet = useDuetShell();
+  const isDuet = isDuetShellEnabled();
   const duetNavigation = useDuetNavigation();
   const messages = useMessages();
   const {

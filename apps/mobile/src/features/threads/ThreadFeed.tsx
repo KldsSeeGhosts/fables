@@ -1693,9 +1693,10 @@ function useMarkdownStyles(userBubbleColor: string, duetLayout: boolean): Markdo
         linkUnderline: true,
         ...(accent ? { accentChipBackground: accent.chipBackground } : {}),
         inlineCodeColor: accent?.foreground ?? markdownUserInlineCodeText,
-        codeColor: markdownUserCodeText,
-        codeBackgroundColor: markdownUserCodeBg,
-        codeBlockBackgroundColor: markdownUserFenceBg,
+        codeColor: duetLayout ? markdownUserBodyColor : markdownUserCodeText,
+        codeBackgroundColor: duetLayout && accent ? accent.chipBackground : markdownUserCodeBg,
+        codeBlockBackgroundColor:
+          duetLayout && accent ? accent.chipBackground : markdownUserFenceBg,
         fileTextColor: markdownUserBodyColor,
         quoteMarkerColor: markdownUserBodyColor,
         dividerColor: markdownUserBodyColor,
@@ -1745,7 +1746,7 @@ function AgentMessageFoldHeader(props: {
   readonly expanded: boolean;
   readonly onToggle: () => void;
   readonly iconSubtleColor: ColorValue;
-  readonly duetLayout?: boolean;
+  readonly bubbleForeground?: string;
 }) {
   const senderShell = useQuietThreadShell(
     props.senderThreadId ? scopeThreadRef(props.environmentId, props.senderThreadId) : null,
@@ -1773,17 +1774,18 @@ function AgentMessageFoldHeader(props: {
         name="bubble.left.and.bubble.right"
         size={14}
         weight="medium"
-        tintColorClassName={
-          props.duetLayout ? "accent-primary-foreground" : "accent-user-bubble-foreground-muted"
-        }
+        {...(props.bubbleForeground
+          ? { tintColor: props.bubbleForeground }
+          : { tintColorClassName: "accent-user-bubble-foreground-muted" })}
         type="monochrome"
       />
       <Text
         numberOfLines={1}
         className={cn(
           "max-w-[50%] shrink-0 font-t3-medium text-sm",
-          props.duetLayout ? "text-primary-foreground" : "text-user-bubble-foreground-muted",
+          !props.bubbleForeground && "text-user-bubble-foreground-muted",
         )}
+        style={{ color: props.bubbleForeground }}
       >
         {label}
       </Text>
@@ -1791,8 +1793,9 @@ function AgentMessageFoldHeader(props: {
         numberOfLines={1}
         className={cn(
           "min-w-0 shrink text-sm",
-          props.duetLayout ? "text-primary-foreground" : "text-user-bubble-foreground",
+          !props.bubbleForeground && "text-user-bubble-foreground",
         )}
+        style={{ color: props.bubbleForeground }}
       >
         {props.summary}
       </Text>
@@ -1800,7 +1803,7 @@ function AgentMessageFoldHeader(props: {
         expanded={props.expanded}
         collapsedDirection="down"
         size={11}
-        tintColor={props.iconSubtleColor}
+        tintColor={props.bubbleForeground ?? props.iconSubtleColor}
       />
     </Pressable>
   );
@@ -2709,7 +2712,9 @@ function renderFeedEntry(
               {presentation.attribution === "guest" ? <GuestBubbleTint /> : null}
               {foldRowId !== null ? (
                 <AgentMessageFoldHeader
-                  duetLayout={props.duetLayout}
+                  bubbleForeground={
+                    props.duetLayout ? markdownStyles.user.nativeTextStyle.color : undefined
+                  }
                   environmentId={senderRef?.environmentId ?? props.environmentId}
                   senderThreadId={senderRef?.threadId}
                   {...(message.linkedSender ? { senderTitle: message.linkedSender.title } : {})}
@@ -3552,7 +3557,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   );
   const screenColor = theme["--color-screen"];
   const duetTokens = useDuetTokens();
-  const userBubbleColor = theme[duetLayout ? "--color-primary" : "--color-user-bubble"];
+  const userBubbleColor = duetLayout ? duetTokens.userBubble : theme["--color-user-bubble"];
   const userBubbleUsesPercentWidth = duoColumns && !duetLayout;
   const openSkillInstructions = (path: string) => {
     void Haptics.selectionAsync();

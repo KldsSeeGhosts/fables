@@ -174,7 +174,11 @@ vi.mock("./CaptainOrb", () => ({ CaptainOrb: () => null }));
 vi.mock("./CaptainTaskRing", () => ({ CaptainTaskRing: () => null }));
 vi.mock("./DuetNeedsYouSection", () => ({ useOpenDuetNeedsYouEntry: () => vi.fn() }));
 vi.mock("./useDuetNavigation", () => ({ useDuetNavigation: () => true }));
-vi.mock("./useDuetShell", () => ({ useDuetShell: () => true }));
+vi.mock("./duetShell", () => ({
+  get duetShellEnabled() {
+    return true;
+  },
+}));
 vi.mock("./useDuetTokens", () => ({ useDuetTokens: () => ({}) }));
 vi.mock("./useCaptainsDirectory", () => ({
   useCaptainsDirectory: () => ({ environments: [{ environmentId, captains }], shells: [] }),

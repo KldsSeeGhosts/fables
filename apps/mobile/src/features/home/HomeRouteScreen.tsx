@@ -6,7 +6,7 @@ import { useNavigation } from "@react-navigation/native";
 import { useMemo, useState } from "react";
 import { Platform } from "react-native";
 import { usePaneRole } from "../../components/ui/Pane";
-import { useDuetShell } from "../captains/useDuetShell";
+import { duetShellEnabled } from "../captains/duetShell";
 import { DuetHomeChrome } from "./DuetHomeChrome";
 import { useGT, useMessages } from "gt-react-native";
 
@@ -52,7 +52,7 @@ import { buildHomeListFilterMenuItems, homeListFilterEnvironments } from "./home
 
 export function HomeRouteScreen(props: { readonly selectedThreadKey?: string | null } = {}) {
   const gt = useGT();
-  const isDuet = useDuetShell();
+  const isDuet = duetShellEnabled;
   const sidebar = usePaneRole() === "sidebar";
   const m = useMessages();
   const nativePrimaryColumn = use(NativePrimaryColumnContext);

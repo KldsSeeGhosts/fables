@@ -48,6 +48,7 @@ git grep -n 'export function CaptainEarlierConversations' -- apps/web/src/compon
 git grep -n 'export function DuetHeaderTitle' -- apps/web/src/components/chat/DuetHeaderTitle.tsx
 git grep -n 'resolveThreadToolCallVisibility' -- apps/web/src/components/chat/MessagesTimeline.tsx packages/client-runtime/src/toolCallVisibility.ts
 git grep -n 'openDuetProfile' -- apps/web/src/components/chat/useRightPanelActions.ts
+git grep -n 'data-app-shell="duet"' -- apps/web/index.html
 git grep -n 'useDuetSidebarModelHost' -- apps/web/src/components/ChatView.tsx
 ```
 
@@ -55,7 +56,7 @@ git grep -n 'useDuetSidebarModelHost' -- apps/web/src/components/ChatView.tsx
 
 Owners: `apps/mobile/src/features/captains/`, `apps/mobile/src/features/home/DuetThreadsHeader.tsx`, Duet integration in `apps/mobile/src/features/home/HomeScreen.tsx` and `apps/mobile/src/features/threads/ThreadRouteScreen.tsx`, `apps/mobile/src/features/layout/`, `apps/mobile/src/lib/mobileTheme*.ts`, and `apps/mobile/src/persistence/mobile-preferences.ts`.
 
-Must survive: the pinned mobile fleet Chorus row, mobile home-state presentation, the mobile Duet home section, inbox and tasks sheets, conversation orb and creature, adaptive folded and unfolded layouts, one-surface pane treatment in `ksg-salon`, earlier conversation loading above the empty state, approval redirects in earlier conversations, mobile Duet tool-call visibility, the orb staying clear of the composer, and the compact Duet composer that moves model and access into `+`.
+Must survive: the pinned mobile fleet Chorus row, mobile home-state presentation, the mobile Duet home section, inbox and tasks sheets, conversation orb and creature, adaptive folded and unfolded layouts, one-surface pane treatment in every theme, earlier conversation loading above the empty state, approval redirects in earlier conversations, mobile Duet tool-call visibility, the orb staying clear of the composer, and the compact Duet composer that moves model and access into `+`.
 
 Checks:
 
@@ -63,7 +64,7 @@ Checks:
 git grep -n 'CaptainsHomeSection' -- apps/mobile/src/features/home/HomeScreen.tsx
 git grep -n 'useFleetChorus' -- apps/mobile/src/features/captains/useCaptainsDirectory.ts
 git grep -n 'DuetConversationOrb' -- apps/mobile/src/features/threads/ThreadRouteScreen.tsx
-git grep -n 'ksg-salon' -- apps/mobile/src/features/captains/duetShell.ts apps/mobile/src/lib/mobileTheme.ts
+git grep -n 'duetShellEnabled' -- apps/mobile/src/features/captains/duetShell.ts
 git grep -n 'duetToolCallVisibility' -- apps/mobile/src/persistence/mobile-preferences.ts packages/contracts/src/settings.ts
 git grep -n 'duetLayout' -- apps/mobile/src/features/threads/ThreadDetailScreen.tsx
 ```
@@ -100,9 +101,9 @@ git grep -n 'canOpenPreferredEditor' -- apps/web/src/components/chat/OpenInPicke
 
 ## KSG Salon, themes, design system, and app icons
 
-Owners: `apps/web/src/themes/ksg-salon.css`, `packages/shared/src/themePalettes.ts`, `apps/web/src/themePalette.ts`, `apps/web/src/index.css`, `apps/mobile/scripts/generate-uniwind-themes.mts`, `apps/mobile/src/lib/mobileTheme*.ts`, `apps/web/public/app-icons/`, `packages/shared/src/appIcons.ts`, `apps/web/src/appIcon.ts`, `apps/web/src/components/design-system/`, and the KSG rules in `oxlint-plugin-t3code/rules/`.
+Owners: `apps/web/src/duetShell.css`, `apps/web/src/themes/ksg-salon.css`, `packages/shared/src/themePalettes.ts`, `apps/web/src/themePalette.ts`, `apps/web/src/index.css`, `apps/mobile/scripts/generate-uniwind-themes.mts`, `apps/mobile/src/lib/mobileTheme*.ts`, `apps/web/public/app-icons/`, `packages/shared/src/appIcons.ts`, `apps/web/src/appIcon.ts`, `apps/web/src/components/design-system/`, and the KSG rules in `oxlint-plugin-t3code/rules/`.
 
-Must survive: `ksg-salon` as the unset default, its light and dark halves, Duet typography and flat pane geometry, one view per Duet pane (no header tabs; same-pane opens reuse the view through `singleViewPanes` in `apps/web/src/layout/layoutStore.ts`, while saved tabs stay for the standard shell), Claude and Cursor bundled themes, T3 Code Classic, theme-aware mobile native bars, selectable app icons, type-role and raw-control lint rules, and generated mobile theme catalogs matching the shared palettes.
+Must survive: `ksg-salon` as the unset default, its light and dark halves, Duet typography, flat pane geometry, and one view per pane across themes (same-pane opens reuse the view through `singleViewPanes` in `apps/web/src/layout/layoutStore.ts`), Claude and Cursor bundled themes, T3 Code Classic, theme-aware mobile native bars, selectable app icons, type-role and raw-control lint rules, and generated mobile theme catalogs matching the shared palettes.
 
 Checks:
 

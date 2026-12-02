@@ -9,10 +9,12 @@ import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vite-plus/test";
 
+import { getMobileThemeRuntimeVariables } from "../../lib/mobileThemeVariables";
 import { DuetCreature, type DuetCreatureState } from "./DuetCreature";
-import { DUET_TOKENS } from "./duetTokens";
+import { resolveDuetTokens } from "./duetTokens";
 
-const dark = DUET_TOKENS.dark;
+const themeVariables = getMobileThemeRuntimeVariables("ksg-salon", "dark", "ios");
+const dark = resolveDuetTokens("ksg-salon", "dark", themeVariables);
 const slate = DUET_PALETTE_SWATCH.slate.ink;
 
 const { dom } = vi.hoisted(() => ({
@@ -63,7 +65,11 @@ vi.mock("../../lib/status-motion", () => ({
   useStatusMotionAllowed: () => false,
 }));
 vi.mock("../settings/appearance/AppearancePreferencesProvider", () => ({
-  useAppearancePreferences: () => ({ themeAppearance: "dark" }),
+  useAppearancePreferences: () => ({
+    themeId: "ksg-salon",
+    themeAppearance: "dark",
+    themeVariables,
+  }),
 }));
 
 const STATES: ReadonlyArray<DuetCreatureState> = [

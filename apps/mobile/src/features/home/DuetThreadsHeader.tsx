@@ -15,7 +15,7 @@ const on = (selected: boolean) => (selected ? ("on" as const) : ("off" as const)
 
 /**
  * The Duet shell's Threads heading. Its filter icon holds the environment and project filters
- * that other themes show as pills above the list.
+ * in one menu.
  */
 export function DuetThreadsHeader(props: {
   readonly filter: {
