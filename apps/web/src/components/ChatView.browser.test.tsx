@@ -4,6 +4,7 @@ import {
   mergeWithDefaultKeybindings,
 } from "@t3tools/shared/keybindings";
 import { createModelCapabilities } from "@t3tools/shared/model";
+import { injectHtmlRenderBootstrap } from "@t3tools/shared/htmlRender";
 import "~/index.css";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -1850,7 +1851,7 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
   useLayoutStore.getState().reset();
   using _layout = { [Symbol.dispose]: () => useLayoutStore.getState().reset() };
   const duet = threadWithHistory("captain:chat-width-duet:0", 1);
-  const chorus = threadWithHistory("captain:chat-width-chorus:0", 1);
+  const chorus = threadWithHistory("captain:chat-width-chorus:0", 12);
   const solo = { ...threadWithHistory("chat-width-solo", 1), delegatedSoloOf: duet.id };
   const regular = threadWithHistory("chat-width-regular", 1);
   const captains = (["duet", "chorus"] as const).map(
@@ -1874,17 +1875,20 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
   );
   using _environment = installFakeEnvironment(
     [duet, chorus, solo, regular].map((thread) => {
-      const [prompt, reply] = thread.items;
-      if (!prompt || reply?.type !== "assistant_message")
-        throw new Error("Expected a fixture turn.");
+      const reply = thread.items.at(-1);
+      if (reply?.type !== "assistant_message") throw new Error("Expected a fixture turn.");
       return {
         ...thread,
         runs:
           thread.id === duet.id || thread.id === chorus.id
-            ? thread.runs.map((run) => ({ ...run, status: "running" as const, completedAt: null }))
+            ? thread.runs.map((run) =>
+                run.id === reply.runId
+                  ? { ...run, status: "running" as const, completedAt: null }
+                  : run,
+              )
             : thread.runs,
         items: [
-          prompt,
+          ...thread.items.slice(0, -1),
           {
             ...reply,
             id: TurnItemId.make(`${thread.id}-html`),
@@ -1901,8 +1905,11 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
     }),
     { supportsCaptains: true },
   );
+  const report = injectHtmlRenderBootstrap('<div style="height:420px">Live report</div>');
+  const reportUrl = URL.createObjectURL(new Blob([report], { type: "text/html" }));
+  using _reportUrl = { [Symbol.dispose]: () => URL.revokeObjectURL(reportUrl) };
   using _assets = answerRpc(WS_METHODS.assetsCreateUrl, () =>
-    Effect.succeed({ relativeUrl: "/api/assets/fake/report.html", expiresAt: 4_102_444_800_000 }),
+    Effect.succeed({ relativeUrl: reportUrl, expiresAt: 4_102_444_800_000 }),
   );
   using _captains = answerRpc(WS_METHODS.captainsSubscribe, () =>
     Stream.concat(Stream.succeed({ captains, documents: [], memories: [] }), Stream.never),
@@ -1945,7 +1952,8 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
         params: { environmentId: ENVIRONMENT_ID, threadId },
       });
     });
-    const answer = screen.getByText(`Answer 0 for ${threadId}.`, { exact: true });
+    const turn = threadId === chorus.id ? chorus.runs.length - 1 : 0;
+    const answer = screen.getByText(`Answer ${turn} for ${threadId}.`, { exact: true });
     await expect.element(answer).toBeVisible();
     const frame = screen.getByTitle("Wide report");
     await expect.element(frame).toBeInTheDocument();
@@ -1963,6 +1971,7 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
       canvas.clientWidth -
       parseFloat(composerLaneStyle.paddingLeft) -
       parseFloat(composerLaneStyle.paddingRight);
+    const wideDuetHtmlWidth = () => canvas.clientWidth - 2 * Math.max(4.5 * rem, 72) - rem;
     // The composer may run wider than the text column, but shares its axis.
     const assertWidth = (width: number, composerWidth = width) => {
       const bounds = composer.getBoundingClientRect();
@@ -1989,14 +1998,22 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
       expect(bounds.width).toBeCloseTo(width - 10, 0);
       expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth);
     };
-    return { answer, canvas, frame, availableWidth, assertWidth, assertRenderWidth };
+    return {
+      answer,
+      canvas,
+      frame,
+      availableWidth,
+      wideDuetHtmlWidth,
+      assertWidth,
+      assertRenderWidth,
+    };
   };
 
   root.dataset.chatWidth = "comfortable";
   root.dataset.htmlPreviewWidth = "chat";
   const duetLayout = await openConversation(duet.id, true);
   duetLayout.assertWidth(50 * rem);
-  await vi.waitFor(() => duetLayout.assertRenderWidth(duetLayout.availableWidth()));
+  await vi.waitFor(() => duetLayout.assertRenderWidth(duetLayout.wideDuetHtmlWidth()));
   const scroller = duetLayout.frame.element().closest<HTMLElement>(".messages-timeline-scroll")!;
   const overlay = duetLayout.canvas.querySelector<HTMLElement>("[data-chat-composer-overlay]")!;
   scroller.scrollTop = scroller.scrollHeight;
@@ -2013,15 +2030,58 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
   await page.viewport(2000, 900);
   await vi.waitFor(() => {
     duetLayout.assertWidth(72 * rem);
-    duetLayout.assertRenderWidth(duetLayout.availableWidth());
+    duetLayout.assertRenderWidth(duetLayout.wideDuetHtmlWidth());
   });
   root.dataset.chatWidth = "full";
   await vi.waitFor(() => {
     expect(duetLayout.availableWidth()).toBeGreaterThan(72 * rem);
     duetLayout.assertWidth(duetLayout.availableWidth());
+    duetLayout.assertRenderWidth(duetLayout.wideDuetHtmlWidth());
   });
 
   root.dataset.chatWidth = "comfortable";
+  const profileLayout = await openConversation(chorus.id, true);
+  await screen.getByRole("button", { name: "Toggle right panel" }).click();
+  const profile = screen.getByRole("region", { name: "Chorus profile" });
+  await expect.element(profile).toBeVisible();
+  const previewRow = profileLayout.frame.element().closest<HTMLElement>(".html-preview-lane")!;
+  const profileScroller = previewRow.closest<HTMLElement>(".messages-timeline-scroll")!;
+  const minimap = screen.getByTestId("timeline-minimap");
+  const assertProfileBounds = () => {
+    const canvas = profileLayout.canvas.getBoundingClientRect();
+    const preview = previewRow.getBoundingClientRect();
+    const scroll = profileScroller.getBoundingClientRect();
+    const scrollbarGutter = (profileScroller.offsetWidth - profileScroller.clientWidth) / 2;
+    const marks = [...minimap.element().querySelectorAll<HTMLElement>("[data-minimap-strip]")];
+    const hitArea = minimap.getByRole("button", { name: /^Jump to message/ }).element();
+    expect(marks.length).toBeGreaterThan(1);
+    expect(profileScroller.scrollHeight).toBeGreaterThan(profileScroller.clientHeight);
+    expect(scrollbarGutter).toBeGreaterThan(0);
+    expect(preview.left).toBeGreaterThan(hitArea.getBoundingClientRect().right);
+    for (const mark of marks) {
+      expect(preview.left).toBeGreaterThan(mark.getBoundingClientRect().left + mark.offsetWidth);
+    }
+    expect(preview.right).toBeLessThan(scroll.right - scrollbarGutter);
+    expect(preview.right).toBeLessThan(profile.element().getBoundingClientRect().left);
+    expect(preview.left - canvas.left).toBeCloseTo(canvas.right - preview.right, 0);
+  };
+  await vi.waitFor(assertProfileBounds);
+  profileLayout.assertWidth(50 * rem);
+
+  await page.viewport(1050, 900);
+  await vi.waitFor(() => {
+    expect(previewRow.clientWidth).toBeLessThan(600);
+    assertProfileBounds();
+  });
+  const expand = screen.getByRole("button", { name: "Open full screen" });
+  const expanded = page.getByRole("dialog", { name: "Expanded Wide report preview" });
+  await expand.click();
+  await expect.element(expanded.getByTitle("Wide report")).toBeVisible();
+  await expanded.getByRole("button", { name: "Close" }).click();
+  await expect.element(expanded).not.toBeInTheDocument();
+
+  await screen.getByRole("button", { name: "Toggle right panel" }).click();
+  await page.viewport(2000, 900);
   for (const [thread, duetLayout] of [
     [chorus, true],
     [solo, false],
@@ -2034,7 +2094,7 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
       expect(conversation.canvas.querySelector("[data-duet-task-status]")).toBeNull();
     }
     await vi.waitFor(() =>
-      conversation.assertRenderWidth(duetLayout ? conversation.availableWidth() : 50 * rem),
+      conversation.assertRenderWidth(duetLayout ? conversation.wideDuetHtmlWidth() : 50 * rem),
     );
   }
   const regularLayout = await openConversation(regular.id, false);

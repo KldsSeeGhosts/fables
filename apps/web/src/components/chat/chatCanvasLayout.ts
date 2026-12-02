@@ -27,6 +27,7 @@ export function resolveChatCanvasLayout({
   padding = 48,
   maxChatWidth = 768,
   maxHtmlPreviewWidth = maxChatWidth,
+  htmlPreviewGutter = 0,
   minChatWidth = 640,
   composerHeight = 0,
   detailsCard = null,
@@ -37,6 +38,7 @@ export function resolveChatCanvasLayout({
   padding?: number;
   maxChatWidth?: number;
   maxHtmlPreviewWidth?: number;
+  htmlPreviewGutter?: number;
   minChatWidth?: number;
   composerHeight?: number;
   detailsCard?: PreviewMiniPlayerObstacles["detailsCard"];
@@ -178,19 +180,22 @@ export function resolveChatCanvasLayout({
     frame.x + frame.width > detailsCard.left &&
     frame.y < detailsCard.bottom,
   );
-  // A wider HTML preview stays centered on the chat column while that fits, and
-  // clear of the details card and a mini player the chat column sits beside.
-  const laneEnd = frame ? Math.min(laneRight, frame.x - GAP) : laneRight;
-  const htmlPreviewWidth = overlapsChat ? 0 : Math.min(maxHtmlPreviewWidth, laneEnd - padding);
-  const htmlPreview =
-    htmlPreviewWidth > chat.width
-      ? {
-          left: Math.max(
-            padding,
-            Math.min(chat.left + (chat.width - htmlPreviewWidth) / 2, laneEnd - htmlPreviewWidth),
-          ),
-          width: htmlPreviewWidth,
-        }
-      : { left: chat.left, width: chat.width };
+  // Center the HTML preview on chat as space permits, clear of the pane edges,
+  // the details card and a mini player the chat column sits beside.
+  const htmlStart = Math.max(padding, htmlPreviewGutter);
+  const htmlEnd = Math.min(
+    laneRight,
+    container.width - htmlStart,
+    frame && !overlapsChat ? frame.x - GAP : container.width,
+  );
+  const preferredHtmlWidth = overlapsChat ? chat.width : Math.max(chat.width, maxHtmlPreviewWidth);
+  const htmlWidth = Math.max(0, Math.min(preferredHtmlWidth, htmlEnd - htmlStart));
+  const htmlPreview = {
+    left: Math.max(
+      htmlStart,
+      Math.min(chat.left + (chat.width - htmlWidth) / 2, htmlEnd - htmlWidth),
+    ),
+    width: htmlWidth,
+  };
   return { chat, htmlPreview, frame, overlapsChat, overlapsDetailsCard };
 }

@@ -22,6 +22,7 @@ export interface ChatCanvasMeasurements {
   readonly padding: number;
   readonly maxChatWidth: number;
   readonly maxHtmlPreviewWidth: number;
+  readonly htmlPreviewGutter: number;
   readonly minChatWidth: number;
   readonly detailsCardWidth: number;
   readonly composerHeight: number;
@@ -52,6 +53,7 @@ const INITIAL_MEASUREMENTS: ChatCanvasMeasurements = {
   padding: 48,
   maxChatWidth: 768,
   maxHtmlPreviewWidth: 768,
+  htmlPreviewGutter: 0,
   minChatWidth: 640,
   detailsCardWidth: 272,
   composerHeight: 0,
@@ -70,6 +72,7 @@ const sameMeasurements = (a: ChatCanvasMeasurements, b: ChatCanvasMeasurements) 
   a.padding === b.padding &&
   a.maxChatWidth === b.maxChatWidth &&
   a.maxHtmlPreviewWidth === b.maxHtmlPreviewWidth &&
+  a.htmlPreviewGutter === b.htmlPreviewGutter &&
   a.minChatWidth === b.minChatWidth &&
   a.detailsCardWidth === b.detailsCardWidth &&
   a.composerHeight === b.composerHeight &&
@@ -172,6 +175,7 @@ export function resolveChatCanvasModel({
     padding: measurements.padding,
     maxChatWidth: measurements.maxChatWidth,
     maxHtmlPreviewWidth: measurements.maxHtmlPreviewWidth,
+    htmlPreviewGutter: measurements.htmlPreviewGutter,
     minChatWidth: measurements.minChatWidth,
     composerHeight: measurements.composerHeight,
     detailsCard,
@@ -220,11 +224,14 @@ export function chatCanvasDrawnKey({
   detailsCardPlacement,
 }: ChatCanvasModel): string {
   const { frame, chat, htmlPreview } = layout;
+  const htmlPreviewOffset = htmlPreview.left - chat.left;
   return [
     measurements.timelineGutter,
     chat.insetStart,
     chat.insetEnd,
-    htmlPreview.width > chat.width ? `${htmlPreview.left},${htmlPreview.width}` : "-",
+    htmlPreviewOffset !== 0 || htmlPreview.width !== chat.width
+      ? `${htmlPreviewOffset},${htmlPreview.width}`
+      : "-",
     layout.overlapsChat,
     layout.overlapsDetailsCard,
     frame ? `${frame.x},${frame.y},${frame.width},${frame.height},${container.width}` : "-",

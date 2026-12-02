@@ -364,6 +364,10 @@ describe("html preview lane", () => {
     expect(result.chat).toEqual(wide(1600, { detailsCard }, 736).chat);
     expect(result.htmlPreview).toEqual({ left: 124, width: 1152 });
     expect(wide(1600, { detailsCard }, 1600).htmlPreview).toEqual({ left: 48, width: 1228 });
+    expect(wide(1600, { detailsCard, htmlPreviewGutter: 80 }, 1600).htmlPreview).toEqual({
+      left: 80,
+      width: 1196,
+    });
   });
   it("stops short of a mini player beside the chat and matches chat under one over it", () => {
     const beside = wide(1900, { preview: { ...preview, position: { x: 1500, y: 600 } } });

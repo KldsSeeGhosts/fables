@@ -141,6 +141,7 @@ export function ChatCanvas({
       const canvasBounds = element.getBoundingClientRect();
       const findBarBounds = findBar?.getBoundingClientRect();
       const styles = getComputedStyle(probe);
+      const htmlPreviewStyles = getComputedStyle(htmlPreviewProbe);
       store.getState().setMeasurements(
         {
           findBar:
@@ -156,7 +157,8 @@ export function ChatCanvas({
           height: element.clientHeight,
           padding: Number.parseFloat(styles.paddingLeft),
           maxChatWidth: Number.parseFloat(styles.width),
-          maxHtmlPreviewWidth: Number.parseFloat(getComputedStyle(htmlPreviewProbe).width),
+          maxHtmlPreviewWidth: Number.parseFloat(htmlPreviewStyles.width),
+          htmlPreviewGutter: Number.parseFloat(htmlPreviewStyles.paddingInlineStart),
           minChatWidth: Number.parseFloat(styles.minWidth),
           detailsCardWidth: Number.parseFloat(getComputedStyle(detailsCardProbe).width),
           composerHeight: composerOverlayElement?.getBoundingClientRect().height ?? 0,
@@ -189,10 +191,11 @@ export function ChatCanvas({
     detailsCardPlacement: model.detailsCardPlacement,
   };
   const { layout } = context;
+  const htmlPreviewOffset = layout.htmlPreview.left - layout.chat.left;
   const htmlPreviewLane =
-    layout.htmlPreview.width > layout.chat.width
+    htmlPreviewOffset !== 0 || layout.htmlPreview.width !== layout.chat.width
       ? {
-          "--html-preview-lane-offset": `${layout.htmlPreview.left - layout.chat.left}px`,
+          "--html-preview-lane-offset": `${htmlPreviewOffset}px`,
           "--html-preview-lane-width": `${layout.htmlPreview.width}px`,
         }
       : null;
@@ -222,7 +225,7 @@ export function ChatCanvas({
           <div
             ref={htmlPreviewWidthProbeRef}
             aria-hidden
-            className="pointer-events-none invisible absolute h-0 w-(--html-preview-max-width) in-data-duet-conversation:w-full"
+            className="pointer-events-none invisible absolute h-0 w-(--html-preview-max-width) in-data-duet-conversation:w-full in-data-duet-conversation:ps-(--html-preview-gutter)"
           />
           <div
             ref={detailsCardWidthProbeRef}

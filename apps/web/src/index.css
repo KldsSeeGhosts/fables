@@ -185,6 +185,9 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --chat-lane-padding: 3rem;
   --chat-composer-max-width: var(--chat-content-max-width);
   --html-preview-max-width: var(--chat-content-max-width);
+  --timeline-minimap-width: 4.5rem;
+  /* The minimap hit area can reach 72px at smaller font sizes. Scale the gutter down in narrow panes. */
+  --html-preview-gutter: min(12%, calc(max(var(--timeline-minimap-width), 72px) + 0.5rem));
   /* How far a timeline control's hover fill may reach past the text column:
      a 24px icon button whose 12px glyph sits on the column edge. */
   --chat-lane-reach: 0.375rem;
@@ -2572,7 +2575,7 @@ html[data-theme-id]:not([data-theme-id=""]):not(.black-chrome) {
     max-width: calc(var(--chat-content-max-width) + 2 * var(--chat-lane-reach));
   }
 
-  /* ChatCanvas sets these only while HTML previews run wider than the chat column. */
+  /* ChatCanvas sets these when HTML previews use different bounds from the chat column. */
   .html-preview-lane {
     width: var(--html-preview-lane-width, auto);
     margin-inline-start: var(--html-preview-lane-offset, 0px);
@@ -6476,8 +6479,8 @@ body {
   --chat-content-max-width: 100%;
 }
 
-/* HTML preview width setting. ChatCanvas measures this and never lays a
-   preview out narrower than the chat column. */
+/* Regular and embedded chats use the HTML preview width setting. Desktop Duet
+   and Chorus previews use the available pane width with extra room at the edges. */
 :root[data-html-preview-width="wide"] {
   --html-preview-max-width: 72rem;
 }
