@@ -1,9 +1,20 @@
-import { CaptainId, EnvironmentId, RunId, ThreadId, type Captain } from "@t3tools/contracts";
-import { act, createElement, useState, type ReactNode } from "react";
+import { RegistryContext } from "@effect/atom-react";
+import type { EnvironmentThreadStructure } from "@t3tools/client-runtime/state/models";
+import {
+  CaptainId,
+  EnvironmentId,
+  MessageId,
+  RunId,
+  ThreadId,
+  type Captain,
+} from "@t3tools/contracts";
+import { Atom, AtomRegistry } from "effect/reactivity";
+import { act, createElement, Profiler, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import type { LayoutChangeEvent } from "react-native";
 import { expect, it, vi } from "vite-plus/test";
 
+import { v2Projection } from "../../../../../packages/client-runtime/src/state/orchestrationV2TestFixtures";
 import { createScrollVisibility } from "../../lib/scroll-visibility";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { makeThreadShellFixture } from "../../test-fixtures";
@@ -24,6 +35,16 @@ const { nativeMotion, activeNativeLoops, withTiming, cancelAnimation, svg } = vi
     ({ children }: { children?: ReactNode }) =>
       createElement(tag, {}, children),
 }));
+const { formatPreview, selectDetail } = vi.hoisted(() => ({
+  formatPreview: vi.fn<(markdown: string) => string>(),
+  selectDetail: vi.fn(),
+}));
+
+vi.mock("@t3tools/client-runtime/markdown-preview", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@t3tools/client-runtime/markdown-preview")>();
+  formatPreview.mockImplementation(actual.markdownToPreview);
+  return { markdownToPreview: formatPreview };
+});
 
 function value<T>(initial: T) {
   let current = initial;
@@ -72,18 +93,25 @@ vi.mock("react-native", () => ({
     accessible,
     accessibilityLabel,
     disabled,
+    onPress,
     onPressIn,
   }: {
     children: ReactNode;
     accessible?: boolean;
     accessibilityLabel: string;
     disabled?: boolean;
+    onPress?: () => void;
     onPressIn?: () => void;
   }) =>
     accessible === false ? (
       <span>{children}</span>
     ) : (
-      <button aria-label={accessibilityLabel} disabled={disabled} onMouseDown={onPressIn}>
+      <button
+        aria-label={accessibilityLabel}
+        disabled={disabled}
+        onClick={onPress}
+        onMouseDown={onPressIn}
+      >
         {children}
       </button>
     ),
@@ -149,11 +177,17 @@ vi.mock("../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));
 vi.mock("../../components/ProjectFavicon", () => ({ ProjectFavicon: () => null }));
 vi.mock("../../components/RelativeTime", () => ({ RelativeTime: () => null }));
 vi.mock("../../components/WorkingStatusShine", () => ({ WorkingStatusShine: () => null }));
-vi.mock("../../state/threads", async () => {
-  const { Atom } = await import("effect/reactivity");
-  const thread = Atom.make(null);
-  return { environmentThreadDetails: { quietThreadAtom: () => thread } };
-});
+const threadSnapshots = Atom.family((_threadId: ThreadId) =>
+  Atom.make<EnvironmentThreadStructure | null>(null).pipe(Atom.keepAlive),
+);
+const quietThread = Atom.family((threadId: ThreadId) =>
+  Atom.map(threadSnapshots(threadId), (snapshot) => snapshot).pipe(Atom.setIdleTTL(0)),
+);
+vi.mock("../../state/threads", () => ({
+  environmentThreadDetails: {
+    quietThreadAtom: ({ threadId }: { threadId: ThreadId }) => quietThread(threadId),
+  },
+}));
 vi.mock("../../state/environments", () => ({
   useEnvironments: () => ({ presentationById: new Map() }),
 }));
@@ -161,9 +195,12 @@ vi.mock("@react-navigation/native", () => ({
   useIsFocused: () => true,
   useNavigation: () => ({}),
 }));
-vi.mock("../home/home-route-visibility", () => ({ useHomeRouteVisible: () => true }));
+vi.mock("../home/home-route-visibility", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../home/home-route-visibility")>()),
+  useHomeRouteVisible: () => true,
+}));
 vi.mock("../layout/workspace/useSelectWorkspaceDetail", () => ({
-  useSelectWorkspaceDetail: () => vi.fn(),
+  useSelectWorkspaceDetail: () => selectDetail,
 }));
 vi.mock("../threads/thread-list-v2-items", () => ({
   ThreadStatusPill: () => null,
@@ -280,21 +317,26 @@ function rosterRow(captain: Captain, working = false): DuetHomeRow {
 function mountRoster() {
   const container = document.createElement("div");
   const root = createRoot(container);
+  const registry = AtomRegistry.make();
   const viewport = createScrollVisibility();
-  const render = (rows: ReadonlyArray<DuetHomeRow>, visible = true) =>
+  const render = (rows: ReadonlyArray<DuetHomeRow>, visible = true, onRender?: () => void) =>
     act(() =>
       root.render(
-        <DuetHomeSection
-          rows={rows}
-          visible={visible}
-          viewport={viewport}
-          hasCachedDuets={false}
-          navigation={{ byDuet: new Map() }}
-          showsEnvironment={false}
-          projects={[]}
-          selectedThreadKey={null}
-          onOpenFleet={() => {}}
-        />,
+        <RegistryContext.Provider value={registry}>
+          <Profiler id="roster" onRender={onRender ?? (() => {})}>
+            <DuetHomeSection
+              rows={rows}
+              visible={visible}
+              viewport={viewport}
+              hasCachedDuets={false}
+              navigation={{ byDuet: new Map() }}
+              showsEnvironment={false}
+              projects={[]}
+              selectedThreadKey={null}
+              onOpenFleet={() => {}}
+            />
+          </Profiler>
+        </RegistryContext.Provider>,
       ),
     );
   const place = (element: Element, y: number, height: number) =>
@@ -305,20 +347,124 @@ function mountRoster() {
   withTiming.mockClear();
   cancelAnimation.mockClear();
   return {
+    registry,
     viewport,
     render,
     layoutSection: (y: number, height: number) => place(container.firstElementChild!, y, height),
     labels: () => [...container.querySelectorAll("button")].map((row) => row.ariaLabel),
     text: (name: string) => button(name).textContent,
+    open: (name: string) => button(name).dispatchEvent(new MouseEvent("click", { bubbles: true })),
     layoutRow: (name: string, y: number, height: number) =>
       place(button(name).parentElement!, y, height),
     press: (name: string) =>
       button(name).dispatchEvent(new MouseEvent("mousedown", { bubbles: true })),
     async [Symbol.asyncDispose]() {
       await act(() => root.unmount());
+      registry.dispose();
     },
   };
 }
+
+function threadSnapshot(captain: Captain, text: string): EnvironmentThreadStructure {
+  const { updatedAt } = v2Projection;
+  const threadId = captain.primaryThreadId;
+  return {
+    environmentId,
+    projection: {
+      ...v2Projection,
+      thread: { ...v2Projection.thread, id: threadId },
+      messages: [
+        {
+          id: MessageId.make("reply"),
+          threadId,
+          runId: null,
+          nodeId: null,
+          role: "assistant",
+          createdBy: "agent",
+          creationSource: "provider",
+          text,
+          attachments: [],
+          streaming: false,
+          createdAt: updatedAt,
+          updatedAt,
+        },
+      ],
+    },
+  };
+}
+
+it("keeps warm excerpts in the first Home commit and formats only replies changed while covered", async () => {
+  await using roster = mountRoster();
+  formatPreview.mockClear();
+  selectDetail.mockClear();
+  const rows = captains.map((captain) => {
+    const row = rosterRow(captain);
+    const threadId = captain.primaryThreadId;
+    roster.registry.set(
+      threadSnapshots(threadId),
+      threadSnapshot(captain, `**Reply for ${captain.name}**`),
+    );
+    return {
+      ...row,
+      activity: {
+        ...row.activity,
+        primary: makeThreadShellFixture({ id: threadId, environmentId, visibleItemCount: 1 }),
+      },
+    };
+  });
+  const populated = () => roster.labels().filter((label) => label?.includes("Reply")).length;
+  await roster.render(rows);
+  expect(populated()).toBe(0);
+  expect(formatPreview).toHaveBeenCalledTimes(0);
+  await act(() => {
+    roster.layoutSection(0, 480);
+    rows.forEach(({ captain }, index) => roster.layoutRow(captain.name, index * 60, 60));
+    roster.viewport.layout(480, 0);
+  });
+  expect(populated()).toBe(8);
+  expect(formatPreview).toHaveBeenCalledTimes(8);
+
+  const updated = captains[0]!;
+  await roster.render(rows, false);
+  const covered = populated();
+  await act(() => {
+    roster.registry.set(
+      threadSnapshots(updated.primaryThreadId),
+      threadSnapshot(updated, "**Reply received in chat**"),
+    );
+  });
+  expect(formatPreview).toHaveBeenCalledTimes(8);
+  const commits: Array<{ count: number; updated: string | null }> = [];
+  await roster.render(rows, true, () => {
+    commits.push({ count: populated(), updated: roster.text(updated.name) });
+  });
+  expect(covered).toBe(8);
+  expect(commits[0]).toEqual({
+    count: 8,
+    updated: expect.stringContaining("Reply received in chat"),
+  });
+  expect(formatPreview).toHaveBeenCalledTimes(9);
+  await act(() => roster.open(updated.name));
+  expect(selectDetail).toHaveBeenCalledExactlyOnceWith({
+    name: "Thread",
+    params: { environmentId, threadId: updated.primaryThreadId },
+  });
+
+  await roster.render(rows.map((row) => ({ ...row, activityUnknown: true })));
+  expect(populated()).toBe(0);
+  expect(roster.labels()).toContain(`${updated.name}, Offline, All projects`);
+  await act(() => {
+    roster.registry.set(
+      threadSnapshots(updated.primaryThreadId),
+      threadSnapshot(updated, "**Reply received during reconnect**"),
+    );
+  });
+  expect(formatPreview).toHaveBeenCalledTimes(9);
+  await roster.render(rows);
+  expect(populated()).toBe(8);
+  expect(roster.text(updated.name)).toContain("Reply received during reconnect");
+  expect(formatPreview).toHaveBeenCalledTimes(10);
+});
 
 it("shows the Done status on the row until the reply is visited", async () => {
   await using roster = mountRoster();

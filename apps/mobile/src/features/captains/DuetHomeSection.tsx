@@ -3,17 +3,21 @@ import {
   fleetChorusStateLabel,
   type captainThreadActivity,
 } from "@t3tools/client-runtime/state/captains";
+import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
-import type { Captain, EnvironmentId, FleetChorusState } from "@t3tools/contracts";
+import type {
+  Captain,
+  EnvironmentId,
+  FleetChorusState,
+  OrchestrationV2ConversationMessage,
+} from "@t3tools/contracts";
 import { truncate } from "@t3tools/shared/String";
 import type { MenuAction } from "@react-native-menu/menu";
 import { useGT, useMessages } from "gt-react-native";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Pressable, View } from "react-native";
 
-import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { environmentThreadDetails } from "../../state/threads";
 import { RelativeTime } from "../../components/RelativeTime";
 import { Menu } from "../../components/ui/Menu";
@@ -22,6 +26,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { useScrollRowVisibility, type ScrollVisibility } from "../../lib/scroll-visibility";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { markStartup } from "../../lib/startupTiming";
+import { useAtomValueWhileVisible } from "../home/home-route-visibility";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { threadStatusPillLabel } from "../threads/thread-list-v2-items";
 import { CaptainTaskRing } from "./CaptainTaskRing";
@@ -354,7 +359,23 @@ function ChorusMedallion(props: {
   );
 }
 
-const NO_PREVIEW_THREAD = Atom.make(null);
+const NO_PREVIEW = Atom.make("");
+const previewsByMessage = new WeakMap<OrchestrationV2ConversationMessage, string>();
+const duetPreviewAtom = Atom.family((key: string) =>
+  Atom.make((get) => {
+    // Let a hidden row keep its excerpt without retaining the detail atom and its projection.
+    const thread = get(environmentThreadDetails.quietThreadAtom(parseThreadKey(key)));
+    const message = thread?.projection.messages.findLast(
+      (candidate) => candidate.role === "assistant" && candidate.text.trim() !== "",
+    );
+    if (message === undefined) return "";
+    const cached = previewsByMessage.get(message);
+    if (cached !== undefined) return cached;
+    const preview = truncate(markdownToPreview(message.text), 180);
+    previewsByMessage.set(message, preview);
+    return preview;
+  }).pipe(Atom.setIdleTTL(0)),
+);
 
 function DuetChannelRow(props: {
   readonly viewport: ScrollVisibility;
@@ -388,20 +409,14 @@ function DuetChannelRow(props: {
     latestRun: props.latestRun,
   });
   const { glance, glanceOnce } = useRosterGlance(visible && creatureState === "idle");
-  const lastReply = useAtomValue(
-    visible && props.hasHistory
-      ? environmentThreadDetails.quietThreadAtom(
-          scopeThreadRef(props.environmentId, captain.primaryThreadId),
+  const preview = useAtomValueWhileVisible(
+    !offline && props.hasHistory
+      ? duetPreviewAtom(
+          threadKey({ environmentId: props.environmentId, threadId: captain.primaryThreadId }),
         )
-      : NO_PREVIEW_THREAD,
-    (thread) =>
-      thread?.projection.messages.findLast(
-        (message) => message.role === "assistant" && message.text.trim() !== "",
-      )?.text,
-  );
-  const preview = useMemo(
-    () => (lastReply === undefined ? "" : truncate(markdownToPreview(lastReply), 180)),
-    [lastReply],
+      : NO_PREVIEW,
+    visible,
+    { hiddenInitialValue: "" },
   );
   const statusLabel = {
     attention: gt("Needs you", { $context: "Duet state" }),

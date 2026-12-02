@@ -81,13 +81,22 @@ export function useHomeRouteVisible(): boolean {
   return visible ?? navigation.isFocused();
 }
 
-export function useAtomValueWhileVisible<A>(atom: Atom.Atom<A>, visible: boolean): A {
+export function useAtomValueWhileVisible<A>(
+  atom: Atom.Atom<A>,
+  visible: boolean,
+  options?: { readonly hiddenInitialValue: A },
+): A {
   const registry = useContext(RegistryContext);
-  const held = useRef<{ readonly value: A } | null>(null);
+  const held = useRef<{ readonly atom: Atom.Atom<A>; readonly value: A } | null>(null);
   const subscribe = (onChange: () => void) =>
     visible ? registry.subscribe(atom, onChange) : () => undefined;
   return useSyncExternalStore(subscribe, () => {
-    if (visible || held.current === null) held.current = { value: registry.get(atom) };
+    if (visible || held.current?.atom !== atom) {
+      held.current = {
+        atom,
+        value: !visible && options !== undefined ? options.hiddenInitialValue : registry.get(atom),
+      };
+    }
     return held.current.value;
   });
 }
