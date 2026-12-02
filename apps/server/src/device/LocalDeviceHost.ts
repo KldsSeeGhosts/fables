@@ -41,6 +41,7 @@ import { releaseAgentDeviceSession } from "./AgentDeviceTarget.ts";
 import * as DeviceHost from "./DeviceHost.ts";
 import { makeDeviceHubOperations } from "./DeviceHubOperations.ts";
 import { deviceHubNodeArgs } from "./deviceHubNodeArgs.ts";
+import { makeSimulatorHolders, withHeldSimulatorBoots } from "./SimulatorHolder.ts";
 import {
   agentDeviceStateDir,
   type DeviceToolPaths,
@@ -928,12 +929,21 @@ export const make = Effect.fn("LocalDeviceHost.make")(function* () {
       Effect.catch((cause) => Effect.succeed({ stdout: "", stderr: String(cause), code: 127 })),
     );
 
-  const toReady = (running: RunningHost): DeviceHost.DeviceHostReady => ({
-    hub: {
-      origin: running.hub.origin,
-      token: running.hub.token,
-    } satisfies DeviceHost.DeviceHubEndpoint,
-    devices: makeDeviceHubOperations({
+  const holders =
+    hostPlatform === "darwin"
+      ? yield* makeSimulatorHolders({
+          hostId,
+          toolsDir: path.join(config.baseDir, "tools"),
+          recordDir: path.join(config.stateDir, "device", "sim-holder"),
+          run,
+        }).pipe(
+          Effect.provideService(FileSystem.FileSystem, fs),
+          Effect.provideService(Path.Path, path),
+        )
+      : undefined;
+
+  const toReady = (running: RunningHost): DeviceHost.DeviceHostReady => {
+    const operations = makeDeviceHubOperations({
       hostId,
       origin: running.hub.origin,
       token: running.hub.token,
@@ -942,14 +952,21 @@ export const make = Effect.fn("LocalDeviceHost.make")(function* () {
       platformAvailable: (platform) =>
         platformAvailability(platform).pipe(Effect.map((availability) => availability.available)),
       avdsAvailable: currentSdk.pipe(Effect.map((sdk) => sdk.emulator)),
-    }),
-    nodePath: running.hub.nodePath,
-    run,
-    helpers: running.helpers,
-    ...(running.agentDevice
-      ? { releaseAgentSession: releaseAgentDeviceSession(httpClient, running.agentDevice) }
-      : {}),
-  });
+    });
+    return {
+      hub: {
+        origin: running.hub.origin,
+        token: running.hub.token,
+      } satisfies DeviceHost.DeviceHubEndpoint,
+      devices: holders ? withHeldSimulatorBoots(operations, holders) : operations,
+      nodePath: running.hub.nodePath,
+      run,
+      helpers: running.helpers,
+      ...(running.agentDevice
+        ? { releaseAgentSession: releaseAgentDeviceSession(httpClient, running.agentDevice) }
+        : {}),
+    };
+  };
 
   const current: DeviceHost.DeviceHost["Service"]["current"] = Ref.get(runningRef).pipe(
     Effect.map((running) => (running ? toReady(running) : null)),
@@ -992,6 +1009,7 @@ export const make = Effect.fn("LocalDeviceHost.make")(function* () {
     current,
     stopAgent,
     stop,
+    ...(holders ? { heldBoots: { held: holders.held, release: holders.release } } : {}),
   };
   return host;
 });

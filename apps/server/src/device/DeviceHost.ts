@@ -189,6 +189,17 @@ export interface DeviceHostAgentReady extends DeviceHostReady {
   readonly agentDevice: AgentDeviceEndpoint | null;
 }
 
+/**
+ * Simulators a host booted bound to a holder process. Releasing a holder powers off only the
+ * boot it started, never a later boot of the same device; see `SimulatorHolder.ts`.
+ */
+export interface HeldBoots {
+  /** Device ids whose holder answers now; one that does not is left alone. */
+  readonly held: Effect.Effect<ReadonlyArray<string>>;
+  /** Asks the device's holder to exit. False when no holder answered. */
+  readonly release: (deviceId: string) => Effect.Effect<boolean>;
+}
+
 export class DeviceHost extends Context.Service<
   DeviceHost,
   {
@@ -213,5 +224,6 @@ export class DeviceHost extends Context.Service<
     readonly stopAgent: Effect.Effect<void>;
     /** Stops helpers. Devices themselves keep running; the user owns those. */
     readonly stop: Effect.Effect<void>;
+    readonly heldBoots?: HeldBoots;
   }
 >()("t3/device/DeviceHost") {}

@@ -92,6 +92,8 @@ import * as LocalDeviceHost from "./LocalDeviceHost.ts";
 export const DEVICE_HUB_ROUTE_PREFIX = "/api/device-hub";
 
 const DEVICE_IDLE_MILLIS = 10 * 60_000;
+/** A held simulator powers off this long after its last claim, viewer or command. */
+const HELD_BOOT_IDLE_MILLIS = 15 * 60_000;
 const DEVICE_LEASE_CHECK = "30 seconds";
 
 const isSshCommandError = Schema.is(SshCommandError);
@@ -396,6 +398,16 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
   const viewers = new Map<string, number>();
   const viewKey = (hostId: DeviceHostId, deviceId: DeviceId) => JSON.stringify([hostId, deviceId]);
 
+  /** When each held simulator was last in use. Unknown after a restart, which starts a fresh window. */
+  const heldBootActivity = new Map<string, number>();
+  const touchHeldBoot = (hostId: DeviceHostId, deviceId: DeviceId) =>
+    Clock.currentTimeMillis.pipe(
+      Effect.map((now) => {
+        const key = viewKey(hostId, deviceId);
+        if (heldBootActivity.has(key)) heldBootActivity.set(key, now);
+      }),
+    );
+
   const recordActivity = Effect.fn("DeviceService.recordActivity")(function* (
     hostId: DeviceHostId,
     deviceId: DeviceId,
@@ -412,6 +424,7 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
         lastActivity.set(session, now);
       }
     }
+    yield* touchHeldBoot(hostId, deviceId);
   });
 
   const view: DeviceService["Service"]["view"] = Effect.fn("DeviceService.view")(
@@ -894,6 +907,7 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
   const open: DeviceService["Service"]["open"] = Effect.fn("DeviceService.open")(
     function* (input, context) {
       const host = yield* resolveHost(input.hostId);
+      yield* touchHeldBoot(host.id, input.deviceId);
       yield* ensurePlatform(host, input.platform);
       const ready = yield* readiness(host.id);
       let state = yield* refresh(ready);
@@ -1160,8 +1174,52 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
       );
     }
   });
+
+  const heldBootInUse = (state: DeviceServiceState, hostId: DeviceHostId, deviceId: DeviceId) =>
+    viewers.has(viewKey(hostId, deviceId)) ||
+    state.sessions.some((session) => session.hostId === hostId && session.deviceId === deviceId);
+
+  // Power-off only releases the holder, which ends the boot it started and no later one.
+  const powerOffIdleHeldBoots = Effect.fn("DeviceService.powerOffIdleHeldBoots")(function* () {
+    const live = new Set<string>();
+    for (const host of hosts.values()) {
+      const heldBoots = host.heldBoots;
+      if (!heldBoots) continue;
+      for (const held of yield* heldBoots.held) {
+        const deviceId = DeviceId.make(held);
+        const key = viewKey(host.id, deviceId);
+        live.add(key);
+        const now = yield* Clock.currentTimeMillis;
+        const since = heldBootActivity.get(key);
+        if (
+          since === undefined ||
+          heldBootInUse((yield* SynchronizedRef.get(stateRef)).state, host.id, deviceId)
+        ) {
+          heldBootActivity.set(key, now);
+          continue;
+        }
+        if (now - since < HELD_BOOT_IDLE_MILLIS) continue;
+        // Opens publish under this lock and mark the device first, so one that started keeps it on.
+        const released = yield* lifecycleLock.withPermit(
+          Effect.gen(function* () {
+            const { state } = yield* SynchronizedRef.get(stateRef);
+            if (heldBootInUse(state, host.id, deviceId) || heldBootActivity.get(key) !== since)
+              return false;
+            return yield* heldBoots.release(deviceId);
+          }),
+        );
+        if (released) {
+          heldBootActivity.delete(key);
+          yield* Effect.logInfo("Powered off an idle simulator", { hostId: host.id, deviceId });
+        }
+      }
+    }
+    for (const key of heldBootActivity.keys()) if (!live.has(key)) heldBootActivity.delete(key);
+  });
+
   yield* Effect.sleep(DEVICE_LEASE_CHECK).pipe(
     Effect.andThen(expireIdleLeases()),
+    Effect.andThen(powerOffIdleHeldBoots()),
     Effect.forever,
     Effect.forkScoped,
   );

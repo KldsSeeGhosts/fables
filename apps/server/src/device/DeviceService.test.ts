@@ -198,6 +198,7 @@ const fixture = Effect.fn("fixture")(function* (
     readonly onPlatformAvailability?: Effect.Effect<void>;
     readonly launchers?: DeviceService.AgentDeviceLaunchers;
     readonly onAgentReady?: Effect.Effect<void>;
+    readonly heldBoots?: DeviceHost.HeldBoots;
   } = {},
 ) {
   const settings = yield* Ref.make(DEFAULT_SERVER_SETTINGS);
@@ -415,6 +416,7 @@ const fixture = Effect.fn("fixture")(function* (
     stop: Effect.sync(() => {
       starts.push("stop");
     }),
+    ...(options.heldBoots ? { heldBoots: options.heldBoots } : {}),
   };
   const service = yield* DeviceService.makeWithHosts(
     new Map([[host.id, host]]),
@@ -2718,5 +2720,115 @@ describe("locating a device id across hosts", () => {
         ).toEqual(Option.none());
       }),
     ),
+  );
+});
+
+describe("idle power-off of held simulators", () => {
+  const heldSimulator = {
+    id: DeviceId.make("held-sim"),
+    name: "iPhone",
+    platform: "ios" as const,
+    version: "26",
+    booted: true,
+    physical: false,
+  };
+
+  // A holder that answers while its boot is up; releasing it is the only way to power off.
+  const fakeHolders = (initiallyHeld: ReadonlyArray<string>) => {
+    const held = new Set(initiallyHeld);
+    const released: string[] = [];
+    const heldBoots: DeviceHost.HeldBoots = {
+      held: Effect.sync(() => [...held]),
+      release: (deviceId) =>
+        Effect.sync(() => {
+          released.push(deviceId);
+          return held.delete(deviceId);
+        }),
+    };
+    return { heldBoots, released };
+  };
+
+  const heldFixture = (initiallyHeld: ReadonlyArray<string>) =>
+    Effect.gen(function* () {
+      const holders = fakeHolders(initiallyHeld);
+      const context = yield* fixture(
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        {
+          heldBoots: holders.heldBoots,
+        },
+      );
+      context.devices.push(heldSimulator);
+      yield* context.service.configure({ enabled: true, agentAccessEnabled: true });
+      return { ...context, ...holders };
+    });
+
+  it.effect(
+    "powers off 15 minutes after the last claim and viewer end, by releasing the holder",
+    () =>
+      Effect.gen(function* () {
+        const { service, released, requests, closedSessions } = yield* heldFixture(["held-sim"]);
+        const threadId = ThreadId.make("held claim");
+        const session = yield* service.open({
+          threadId,
+          deviceId: heldSimulator.id,
+          platform: "ios",
+        });
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            yield* service.view(session.hostId, session.deviceId);
+            yield* TestClock.adjust("40 minutes");
+            expect(released).toEqual([]);
+          }),
+        );
+        yield* service.close({ threadId, deviceId: session.deviceId });
+        expect(closedSessions).toHaveLength(1);
+        yield* TestClock.adjust("14 minutes");
+        expect(released).toEqual([]);
+        yield* TestClock.adjust("2 minutes");
+        expect(released).toEqual(["held-sim"]);
+        yield* TestClock.adjust("30 minutes");
+        expect(released).toEqual(["held-sim"]);
+        // Timed power-off never asks the hub (and so simctl) to shut the UDID down.
+        expect(requests.some((url) => url.endsWith("/shutdown"))).toBe(false);
+      }),
+  );
+
+  it.effect("restarts the window when the device is reopened before it powers off", () =>
+    Effect.gen(function* () {
+      const { service, released } = yield* heldFixture(["held-sim"]);
+      yield* TestClock.adjust("10 minutes");
+      const threadId = ThreadId.make("returning");
+      yield* service.open({ threadId, deviceId: heldSimulator.id, platform: "ios" });
+      yield* service.close({ threadId, deviceId: heldSimulator.id });
+      yield* TestClock.adjust("14 minutes");
+      expect(released).toEqual([]);
+      yield* TestClock.adjust("2 minutes");
+      expect(released).toEqual(["held-sim"]);
+    }),
+  );
+
+  it.effect(
+    "gives a holder found after a restart a fresh window and ignores unreachable ones",
+    () =>
+      Effect.gen(function* () {
+        // As after a server restart: the holder outlived the old server and has no claims.
+        const { released, requests } = yield* heldFixture(["held-sim"]);
+        yield* TestClock.adjust("15 minutes");
+        expect(released).toEqual([]);
+        yield* TestClock.adjust("1 minute");
+        expect(released).toEqual(["held-sim"]);
+
+        const unreachable = yield* heldFixture([]);
+        yield* TestClock.adjust("1 hour");
+        expect(unreachable.released).toEqual([]);
+        expect(
+          [...requests, ...unreachable.requests].some((url) => url.endsWith("/shutdown")),
+        ).toBe(false);
+      }),
   );
 });
