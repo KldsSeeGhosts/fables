@@ -137,7 +137,7 @@ export function WorkflowsPage() {
     const target = { environmentId: fileEnvironmentId, filePath: path, workspaceRoot: undefined };
     void api.contextMenu
       .show(
-        [{ id: COPY_PATH, label: gt("Copy path") }, ...fileMenu.buildItems(target)],
+        [{ id: COPY_PATH, label: gt`Copy path` }, ...fileMenu.buildItems(target)],
         {
           x: event.clientX,
           y: event.clientY,
@@ -292,7 +292,7 @@ export function WorkflowsPage() {
         >
           <SettingsPaneHeader transparent trailingEdge={!paneOpen}>
             <SettingsTabNotch
-              title={gt("Workflows")}
+              title={gt`Workflows`}
               icon={<WorkflowIcon aria-hidden className="size-3.5 shrink-0 text-foreground" />}
             >
               {editing ? (
@@ -317,7 +317,7 @@ export function WorkflowsPage() {
                     >
                       <SelectTrigger
                         size="sm"
-                        aria-label={gt("Environment", { $context: "a Fables server to pick" })}
+                        aria-label={gt({ context: "a Fables server to pick" })`Environment`}
                       >
                         <SelectValue>
                           {away ??
@@ -355,13 +355,13 @@ export function WorkflowsPage() {
                       size="icon-sm"
                       variant="ghost-muted"
                       data-right-panel-toggle=""
-                      aria-label={gt("Toggle right panel")}
+                      aria-label={gt`Toggle right panel`}
                       aria-pressed={runPanelOpen}
                       title={
                         runPanelAvailable
                           ? (shortcutLabelForCommand(keybindings, "rightPanel.toggle") ??
-                            gt("Toggle right panel"))
-                          : gt("Select a run first")
+                            gt`Toggle right panel`)
+                          : gt`Select a run first`
                       }
                       disabled={!runPanelAvailable}
                       onClick={toggleRunPanel}
@@ -382,7 +382,7 @@ export function WorkflowsPage() {
           >
             {editing ? (
               <div className="flex shrink-0 items-center gap-3 border-b border-divider px-4 py-2">
-                <WorkspaceBreadcrumb ariaLabel={gt("Workflows breadcrumb")} className="flex-1">
+                <WorkspaceBreadcrumb ariaLabel={gt`Workflows breadcrumb`} className="flex-1">
                   <WorkspaceBreadcrumbItem>
                     <InlineButton
                       tone="muted"
@@ -453,14 +453,12 @@ export function WorkflowsPage() {
               </Suspense>
             ) : away !== null ? (
               <WorkflowsEmpty
-                title={gt("{name} is not connected", { name: away })}
-                description={gt(
-                  "Its workflows show again when it reconnects. Pick another environment to see its runs.",
-                )}
+                title={gt`${{ name: away }} is not connected`}
+                description={gt`Its workflows show again when it reconnects. Pick another environment to see its runs.`}
               />
             ) : turnedOff ? (
               <WorkflowsEmpty
-                title={gt("Workflows are off")}
+                title={gt`Workflows are off`}
                 description={
                   <T>
                     Turn them on for this server in{" "}
@@ -473,8 +471,8 @@ export function WorkflowsPage() {
               />
             ) : environmentId === null ? (
               <WorkflowsEmpty
-                title={gt("No environment connected")}
-                description={gt("Connect an environment to see its workflow runs.")}
+                title={gt`No environment connected`}
+                description={gt`Connect an environment to see its workflow runs.`}
               />
             ) : (
               <WorkflowRunsView
@@ -506,7 +504,7 @@ export function WorkflowsPage() {
             restoreFocusOnUnmount={restorePaneFocus}
             widthStorageKey="t3code:workflow-pane-width"
           >
-            <aside aria-label={gt("Beside the run")} className="flex min-h-0 flex-1 flex-col">
+            <aside aria-label={gt`Beside the run`} className="flex min-h-0 flex-1 flex-col">
               <WorkflowPane
                 electron={isElectron}
                 environmentId={environmentId}

@@ -50,7 +50,7 @@ function TitleButton({
     <button
       type="button"
       data-layout-pane-tab={layoutTabId ?? undefined}
-      aria-label={gt("Thread actions for {title}", { title })}
+      aria-label={gt`Thread actions for ${{ title }}`}
       onPointerDown={onPointerDown}
       onAuxClick={onAuxClick}
       onDoubleClick={onDoubleClick}
@@ -189,7 +189,7 @@ export function DuetHeaderTitle({
           <input
             autoFocus
             dir="auto"
-            aria-label={gt("Thread title")}
+            aria-label={gt`Thread title`}
             className="min-w-24 max-w-full bg-transparent text-body outline-none [field-sizing:content]"
             defaultValue={renamingTitle}
             onBlur={onRenameBlur}

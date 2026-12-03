@@ -7,8 +7,8 @@ import type {
   FleetProjectRecord,
   ProjectId,
 } from "@t3tools/contracts";
-import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import { mFallback, msg, plural, part } from "gt-i18n";
+import type { M } from "gt-i18n";
 
 /** One connected environment's live Captain snapshot, or null before it loads. */
 export interface FleetEnvironmentSnapshot {
@@ -222,43 +222,33 @@ export function isStaleFleetRevision(error: unknown): boolean {
   );
 }
 
-export function fleetOwnerSummary(view: FleetOwnerView, resolve: MFunctionType = mFallback) {
+export function fleetOwnerSummary(view: FleetOwnerView, resolve: M = mFallback) {
   switch (view.kind) {
     case "owned":
       return view.environmentLabel === null
         ? view.name === null
           ? resolve(msg("Owned by a Duet"))
-          : resolve(msg("Owned by {owner}", { owner: view.name }))
+          : resolve(msg`Owned by ${{ owner: view.name }}`)
         : view.name === null
-          ? resolve(msg("Owned by a Duet on {environment}", { environment: view.environmentLabel }))
+          ? resolve(msg`Owned by a Duet on ${{ environment: view.environmentLabel }}`)
           : resolve(
-              msg("Owned by {owner} on {environment}", {
-                owner: view.name,
-                environment: view.environmentLabel,
-              }),
+              msg`Owned by ${{ owner: view.name }} on ${{ environment: view.environmentLabel }}`,
             );
     case "unavailable":
       return view.name === null
         ? resolve(msg("Unavailable: its owner Duet was archived or removed"))
-        : resolve(msg("Unavailable: {owner} was archived or removed", { owner: view.name }));
+        : resolve(msg`Unavailable: ${{ owner: view.name }} was archived or removed`);
     case "unassigned":
-      return resolve(msg("Unassigned", { $context: "project has no owning Duet" }));
+      return resolve(msg({ context: "project has no owning Duet" })`Unassigned`);
     case "conflict":
       return resolve(
-        msg("Conflict: {count, plural, other {{count} Duets cover this project}}", {
-          count: view.candidates.length,
-        }),
+        msg`Conflict: ${plural({ count: view.candidates.length }, { other: part`${{ count: view.candidates.length }} Duets cover this project` })}`,
       );
     case "replica":
       return view.title === null
-        ? resolve(
-            msg("Replica of a project on {environment}", { environment: view.environmentLabel }),
-          )
+        ? resolve(msg`Replica of a project on ${{ environment: view.environmentLabel }}`)
         : resolve(
-            msg("Replica of {project} on {environment}", {
-              project: view.title,
-              environment: view.environmentLabel,
-            }),
+            msg`Replica of ${{ project: view.title }} on ${{ environment: view.environmentLabel }}`,
           );
   }
 }
@@ -273,11 +263,11 @@ const OS_LABELS: Record<FleetExecutionCapabilities["platform"]["os"], string> = 
 /** OS and architecture as one name, like "macOS arm64" or "Linux x64 (WSL)". */
 export function fleetPlatformLabel(
   platform: FleetExecutionCapabilities["platform"],
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ) {
   const os = OS_LABELS[platform.os] || resolve(msg("Unknown OS"));
   const arch = platform.arch === "other" ? "" : ` ${platform.arch}`;
   return platform.wsl === true
-    ? resolve(msg("{platform} (WSL)", { platform: `${os}${arch}` }))
+    ? resolve(msg`${{ platform: `${os}${arch}` }} (WSL)`)
     : `${os}${arch}`;
 }

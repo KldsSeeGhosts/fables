@@ -16,7 +16,7 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import type { Captain, EnvironmentId, FleetChorusState } from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { StackActions, useNavigation } from "@react-navigation/native";
-import { useGT, useMessages } from "gt-react-native";
+import { useGT, useMessages, plural, part as gtPart } from "gt-react-native";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 
@@ -168,12 +168,12 @@ export function CaptainsHomeSection(props: {
   const overview = (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={gt("Duets overview")}
+      accessibilityLabel={gt`Duets overview`}
       onPress={openOverview}
       className="mx-4 min-h-11 flex-row items-center gap-2 rounded-lg active:bg-subtle"
     >
       <SymbolView name="square.grid.2x2" size={14} tintColorClassName="accent-icon-muted" />
-      <Text className="font-t3-medium text-sm text-foreground">{gt("Duets overview")}</Text>
+      <Text className="font-t3-medium text-sm text-foreground">{gt`Duets overview`}</Text>
       <SymbolView name="chevron.right" size={12} tintColorClassName="accent-icon-muted" />
     </Pressable>
   );
@@ -232,18 +232,16 @@ export function CaptainsHomeSection(props: {
       <View className="flex-row items-center gap-2 px-2 pb-1">
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={gt("Duets overview")}
+          accessibilityLabel={gt`Duets overview`}
           onPress={openOverview}
           className="min-h-11 min-w-0 flex-1 flex-row items-center gap-1.5"
         >
-          <Text className="font-t3-medium text-xs text-foreground-muted">{gt("Duets")}</Text>
+          <Text className="font-t3-medium text-xs text-foreground-muted">{gt`Duets`}</Text>
           <SymbolView name="chevron.right" size={10} tintColorClassName="accent-icon-muted" />
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={
-            waiting > 0 ? gt("Inbox, {count} waiting", { count: waiting }) : gt("Inbox")
-          }
+          accessibilityLabel={waiting > 0 ? gt`Inbox, ${{ count: waiting }} waiting` : gt`Inbox`}
           hitSlop={6}
           onPress={() => navigation.navigate("CaptainsInbox")}
           className={cn(
@@ -262,19 +260,19 @@ export function CaptainsHomeSection(props: {
               waiting > 0 ? "text-warning-foreground" : "text-foreground-muted",
             )}
           >
-            {waiting > 0 ? String(waiting) : gt("Inbox")}
+            {waiting > 0 ? String(waiting) : gt`Inbox`}
           </Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={gt("Duet tasks")}
+          accessibilityLabel={gt`Duet tasks`}
           hitSlop={6}
           onPress={() => navigation.navigate("CaptainTasks", {})}
           className="flex-row items-center gap-1 rounded-full bg-subtle px-2.5 py-1"
         >
           <SymbolView name="list.number" size={12} tintColorClassName="accent-icon-muted" />
           <Text className="font-t3-medium text-xs text-foreground-muted">
-            {gt("Tasks", { $context: "noun, a Duet's delegated tasks" })}
+            {gt({ context: "noun, a Duet's delegated tasks" })`Tasks`}
           </Text>
         </Pressable>
       </View>
@@ -299,21 +297,13 @@ export function CaptainsHomeSection(props: {
             : fleetState !== undefined
               ? fleetChorusStateLabel(fleetState, message)
               : captain.archivedAt !== null
-                ? gt("Archived")
+                ? gt`Archived`
                 : activity.attention > 0
-                  ? gt(
-                      "{count, plural, one {{count} request waits on you} other {{count} requests wait on you}}",
-                      { count: activity.attention },
-                    )
+                  ? gt`${plural({ count: activity.attention }, { one: gtPart`${{ count: activity.attention }} request waits on you`, other: gtPart`${{ count: activity.attention }} requests wait on you` })}`
                   : working > 0
-                    ? gt(
-                        "{count, plural, one {Solos on {count} task} other {Solos on {count} tasks}}",
-                        {
-                          count: working,
-                        },
-                      )
+                    ? gt`${plural({ count: working }, { one: gtPart`Solos on ${{ count: working }} task`, other: gtPart`Solos on ${{ count: working }} tasks` })}`
                     : activity.working
-                      ? gt("Working", { $context: "Duet state" })
+                      ? gt({ context: "Duet state" })`Working`
                       : captain.role.trim() || null;
         const detail =
           showsEnvironment && fleetState === undefined

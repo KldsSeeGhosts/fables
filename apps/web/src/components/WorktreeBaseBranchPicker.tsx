@@ -1,5 +1,5 @@
 import { trimAsciiWhitespace, type EnvironmentId } from "@t3tools/contracts";
-import { useGT, useMessages } from "gt-react";
+import { useGT, useMessages, plural, part } from "gt-react";
 import { ChevronDownIcon, GitBranchIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -42,6 +42,10 @@ export function WorktreeBaseBranchPicker({
   const messages = useMessages();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  if (disabled && open) {
+    setOpen(false);
+    setQuery("");
+  }
   const refreshLocalStatusForPicker = useAtomCommand(vcsEnvironment.refreshLocalStatusForPicker, {
     reportFailure: false,
   });
@@ -89,20 +93,22 @@ export function WorktreeBaseBranchPicker({
     branchByName.get(name)?.isRemote ? "Remote" : "Local",
   );
   const hasNextPage = branches.data?.nextCursor != null;
+  const shown = branches.refs.length;
+  const total = branches.data?.totalCount ?? 0;
   const statusText =
     branches.error ??
     (branches.isLoadingFirstPage
-      ? gt("Loading refs...")
+      ? gt`Loading refs...`
       : branches.isFetchingNextPage
-        ? gt("Loading more refs...")
+        ? gt`Loading more refs...`
         : hasNextPage
-          ? gt(
-              "{total, plural, one {Showing {shown} of {total} refs} other {Showing {shown} of {total} refs}}",
+          ? gt`${plural(
+              { total },
               {
-                shown: branches.refs.length,
-                total: String(branches.data?.totalCount),
+                one: part`Showing ${{ shown }} of ${{ total }} refs`,
+                other: part`Showing ${{ shown }} of ${{ total }} refs`,
               },
-            )
+            )}`
           : null);
   const handleOpenChange = (next: boolean) => {
     setOpen(next);
@@ -118,7 +124,7 @@ export function WorktreeBaseBranchPicker({
       value={value || null}
       query={query}
       onQueryChange={setQuery}
-      open={open && !disabled}
+      open={open}
       onOpenChange={handleOpenChange}
       onSelectItem={(name) => {
         onValueChange(name);

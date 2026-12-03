@@ -1002,7 +1002,7 @@ function PaneStripScrollButton({ entry, side }: { entry: PaneStrip; side: "start
       ref={(node) => attachScrollButton(entry, side, node)}
       variant="floating"
       size="icon-xs"
-      aria-label={side === "start" ? gt("Previous tabs") : gt("Next tabs")}
+      aria-label={side === "start" ? gt`Previous tabs` : gt`Next tabs`}
       data-strip-scroll-button={side}
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => scrollStripByStep(entry, side)}
@@ -1506,7 +1506,7 @@ export function LayoutTabCloseButton({ tabId, title }: { tabId: string; title: s
           <ContentButton
             variant="tab-close"
             type="button"
-            aria-label={gt("Close {title}", { title })}
+            aria-label={gt`Close ${{ title }}`}
             className="absolute start-2.25 top-1/2 -translate-y-1/2"
             data-tab-close=""
             onClick={() => closeLayoutTabByUser(tabId)}
@@ -1516,7 +1516,7 @@ export function LayoutTabCloseButton({ tabId, title }: { tabId: string; title: s
         <XIcon aria-hidden className="size-3" />
       </TooltipTrigger>
       <TooltipPopup side="bottom">
-        {shortcut ? gt("Close tab ({shortcut})", { shortcut }) : gt("Close tab")}
+        {shortcut ? gt`Close tab (${{ shortcut }})` : gt`Close tab`}
       </TooltipPopup>
     </Tooltip>
   );
@@ -1538,7 +1538,7 @@ export function LayoutNewTabButton({ tabId }: { tabId: string | null }) {
             size="icon-xs"
             data-pane-notch-add=""
             data-layout-new-tab=""
-            aria-label={gt("New tab")}
+            aria-label={gt`New tab`}
             onPointerDown={(event) =>
               beginLayoutContentDrag(event, {
                 kind: "new-tab",
@@ -1555,7 +1555,7 @@ export function LayoutNewTabButton({ tabId }: { tabId: string | null }) {
         <PlusIcon />
       </TooltipTrigger>
       <TooltipPopup side="bottom">
-        {shortcut ? gt("New tab ({shortcut})", { shortcut }) : gt("New tab")}
+        {shortcut ? gt`New tab (${{ shortcut }})` : gt`New tab`}
       </TooltipPopup>
     </Tooltip>
   );
@@ -1768,8 +1768,8 @@ export function useLayoutTabLabel(tab: LayoutTab): {
   if (tab.content.kind === "launcher") {
     return {
       icon: <SquareDashedIcon aria-hidden className="size-3.5 shrink-0" />,
-      title: gt("New tab"),
-      tooltip: gt("New tab"),
+      title: gt`New tab`,
+      tooltip: gt`New tab`,
     };
   }
   if (tab.content.kind === "surface") {
@@ -1777,7 +1777,7 @@ export function useLayoutTabLabel(tab: LayoutTab): {
     const threadTerminal = tab.content.surfaceId === THREAD_TERMINAL_SURFACE_ID;
     const threadTitle =
       thread?.title ??
-      (surfaceDraft ? gt("New thread") : null) ??
+      (surfaceDraft ? gt`New thread` : null) ??
       (threadless
         ? (project?.title ??
           (isThreadlessHomeRef(surfaceThreadRef) &&
@@ -1791,7 +1791,7 @@ export function useLayoutTabLabel(tab: LayoutTab): {
         surfaceTabTitle(surface, preview, terminal?.state.summary?.label, messages))
       : terminalRef
         ? terminalTabTitle(activeTerminalId, terminal?.state.summary?.label, messages)
-        : gt("Surface", { $context: "a side panel tab with no known kind" });
+        : gt({ context: "a side panel tab with no known kind" })`Surface`;
     const root =
       thread?.worktreePath ?? surfaceDraft?.worktreePath ?? project?.workspaceRoot ?? home;
     const path =
@@ -1811,12 +1811,12 @@ export function useLayoutTabLabel(tab: LayoutTab): {
     const status =
       terminalRef || surface?.kind === "terminal"
         ? terminalRunning
-          ? gt("Process running")
+          ? gt`Process running`
           : terminal && resolveTerminalActivityStatus(terminal.state) === "failed"
-            ? gt("Last command failed")
-            : gt("Idle", { $context: "terminal status" })
+            ? gt`Last command failed`
+            : gt({ context: "terminal status" })`Idle`
         : null;
-    const browserLabel = gt("Browser");
+    const browserLabel = gt`Browser`;
     return {
       icon: threadTerminal ? (
         <SquareTerminal aria-hidden className="size-3.5 shrink-0" />
@@ -1839,7 +1839,7 @@ export function useLayoutTabLabel(tab: LayoutTab): {
         .join("\n"),
     };
   }
-  const title = thread?.title ?? gt("New thread");
+  const title = thread?.title ?? gt`New thread`;
   if (tab.ghostOf) {
     return {
       icon: <GitForkIcon aria-hidden className="size-3.5 shrink-0" />,
@@ -1869,7 +1869,7 @@ export function ghostTabTooltip(
 ): string {
   return [
     title,
-    parentTitle ? resolve(msg("Opened from {title}", { title: parentTitle })) : null,
+    parentTitle ? resolve(msg`Opened from ${{ title: parentTitle }}`) : null,
     resolve(msg("Double-click to keep open")),
   ]
     .filter(Boolean)

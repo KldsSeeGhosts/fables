@@ -122,15 +122,12 @@ export function QuestionAttachments(props: {
       .then(({ error, rejected }) => {
         const problems = [
           ...(error ? [error] : []),
-          ...(rejected > 0 ? [gt("Too many attachments.")] : []),
+          ...(rejected > 0 ? [gt`Too many attachments.`] : []),
         ];
-        if (problems.length) Dialog.alert(gt("Could not paste image"), problems.join("\n\n"));
+        if (problems.length) Dialog.alert(gt`Could not paste image`, problems.join("\n\n"));
       })
       .catch((error) =>
-        Dialog.alert(
-          gt("Could not paste image"),
-          errorDisplayMessage(error, m) ?? gt("Try again."),
-        ),
+        Dialog.alert(gt`Could not paste image`, errorDisplayMessage(error, m) ?? gt`Try again.`),
       )
       .finally(preparation.finish);
   });
@@ -156,17 +153,17 @@ export function QuestionAttachments(props: {
         append: (attachments) => append(key, attachments),
       });
       if (result.error || result.rejected > 0)
-        Dialog.alert(gt("Could not attach file"), result.error ?? gt("Too many attachments."));
+        Dialog.alert(gt`Could not attach file`, result.error ?? gt`Too many attachments.`);
     });
     if (AsyncResult.isFailure(picked)) {
       const error = squashAtomCommandFailure(picked);
-      Dialog.alert(gt("Could not attach file"), errorDisplayMessage(error, m) ?? gt("Try again."));
+      Dialog.alert(gt`Could not attach file`, errorDisplayMessage(error, m) ?? gt`Try again.`);
     }
   };
   return (
     <View className="gap-2">
       {props.duetLayout ? (
-        <AppText style={{ fontSize: 13, color: tokens.cardMuted }}>{gt("Your answer")}</AppText>
+        <AppText style={{ fontSize: 13, color: tokens.cardMuted }}>{gt`Your answer`}</AppText>
       ) : null}
       <View
         className={
@@ -195,8 +192,8 @@ export function QuestionAttachments(props: {
               focusedRef.current = false;
               onInputFocusChange?.(false);
             }}
-            accessibilityLabel={props.duetLayout ? gt("Your answer") : undefined}
-            placeholder={props.duetLayout ? gt("Something else…") : gt("Or type a custom answer")}
+            accessibilityLabel={props.duetLayout ? gt`Your answer` : undefined}
+            placeholder={props.duetLayout ? gt`Something else…` : gt`Or type a custom answer`}
             className={
               props.duetLayout
                 ? "min-h-[44px] rounded-xl border-0 bg-transparent px-2 py-2"

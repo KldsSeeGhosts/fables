@@ -1,4 +1,4 @@
-import { msg } from "gt-i18n";
+import { msg, plural, part, type Msg } from "gt-i18n";
 import {
   classifyToolActivity,
   collectToolFilePaths,
@@ -81,12 +81,10 @@ export interface DuetActivity {
   readonly backgroundTasks: ReadonlyArray<{ readonly kind: string }>;
 }
 
-export function duetActivityMessage(input: DuetActivity): string {
+export function duetActivityMessage(input: DuetActivity): string | Msg {
   if (input.activeChildren === 1) return msg("Delegating a task");
   if (input.activeChildren > 1) {
-    return msg("{count, plural, one {Working on {count} task} other {Working on {count} tasks}}", {
-      count: input.activeChildren,
-    });
+    return msg`${plural({ count: input.activeChildren }, { one: part`Working on ${{ count: input.activeChildren }} task`, other: part`Working on ${{ count: input.activeChildren }} tasks` })}`;
   }
   if (input.activeTurnItem !== null) return turnItemStatus(input.activeTurnItem);
 

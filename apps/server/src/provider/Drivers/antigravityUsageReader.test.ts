@@ -489,6 +489,7 @@ describe("readAntigravityUsage", () => {
             "gemini-default",
             "gemini-pro-orchestrator-neon",
             "gemini-4-hydrogen-orchestrator",
+            "gemini-pro-orchestrator-argon",
             "gemini-pro-orchestrator-g1-pro",
             "gemini-pro-orchestrator",
             "gemini-3.8-flash-n",
@@ -509,11 +510,16 @@ describe("readAntigravityUsage", () => {
             20,
             new Uint8Array(protoBytes(9, [...protoNumber(1, 1537), ...protoNumber(2, 30)])),
           ]);
+          // Orchestrator (Argon), model ID 1681, with no name in the metadata.
+          yield* db.run("INSERT INTO steps VALUES (?, ?)", [
+            21,
+            new Uint8Array(protoBytes(9, [...protoNumber(1, 1681), ...protoNumber(2, 31)])),
+          ]);
           for (const [offset, id] of [1525, 1527].entries()) {
             yield* db.run("INSERT INTO steps VALUES (?, ?)", [
-              21 + offset,
+              22 + offset,
               new Uint8Array(
-                protoBytes(9, [...protoNumber(1, id), ...protoNumber(2, 31 + offset)]),
+                protoBytes(9, [...protoNumber(1, id), ...protoNumber(2, 32 + offset)]),
               ),
             ]);
           }
@@ -531,12 +537,14 @@ describe("readAntigravityUsage", () => {
           ["gemini-default", "gemini/gemini-default"],
           ["gemini-pro-orchestrator-neon", "gemini/gemini-4-neon"],
           ["gemini-4-hydrogen-orchestrator", "gemini/gemini-4-hydrogen"],
+          ["gemini-pro-orchestrator-argon", "gemini/gemini-4-argon"],
           ["gemini-pro-orchestrator-g1-pro", "gemini/gemini-4-argon"],
           ["gemini-pro-orchestrator", "gemini/gemini-4-carbon"],
           ["gemini-3.8-flash-n", "gemini/gemini-3.8-flash"],
           ["gemini-4-argon-r", "gemini/gemini-4-argon"],
           ["gemini-4-argon-trial", "gemini/gemini-4-argon"],
           ["gemini-pro-orchestrator-neon", "gemini/gemini-4-neon"],
+          ["gemini-pro-orchestrator-argon", "gemini/gemini-4-argon"],
           ["gemini-4-hydrogen", "gemini/gemini-4-hydrogen"],
           ["gemini-4-hydrogen", "gemini/gemini-4-hydrogen"],
         ],

@@ -64,7 +64,7 @@ export function SettingsTabNotch({
             {children}
           </div>
           {tabId !== null ? (
-            <LayoutTabCloseButton tabId={tabId} title={title ?? gt("Settings")} />
+            <LayoutTabCloseButton tabId={tabId} title={title ?? gt`Settings`} />
           ) : null}
         </span>
         {siblingTabs.after.map((tab) => (

@@ -75,11 +75,9 @@ export function EnvironmentRoutesList({
     const address = connectionRouteAddress(route);
     const confirmed = await requestConfirmDialog(
       address === null
-        ? gt("Remove {route} route?", { route: connectionRouteLabelText(route, messages) })
-        : gt("Remove {route} route?\n{address}", {
-            route: connectionRouteLabelText(route, messages),
-            address,
-          }),
+        ? gt`Remove ${{ route: connectionRouteLabelText(route, messages) }} route?`
+        : gt`Remove ${{ route: connectionRouteLabelText(route, messages) }} route?
+${{ address }}`,
       { variant: "destructive" },
     );
     if (confirmed !== true) return;
@@ -111,11 +109,7 @@ export function EnvironmentRoutesList({
         onDragEnd={handleDragEnd}
       >
         <SortableContext items={order} strategy={verticalListSortingStrategy}>
-          <ol
-            aria-label={gt("Routes to {environment}, preferred first", {
-              environment: environment.label,
-            })}
-          >
+          <ol aria-label={gt`Routes to ${{ environment: environment.label }}, preferred first`}>
             {routes.map((route, index) => (
               <SortableRouteRow
                 key={connectionRouteId(route.target)}
@@ -201,7 +195,7 @@ function SortableRouteRow({
               {address}
             </TooltipTrigger>
             <TooltipPopup side="top">
-              {isLearned(route) ? gt("Found automatically") : address}
+              {isLearned(route) ? gt`Found automatically` : address}
             </TooltipPopup>
           </Tooltip>
         ) : null}
@@ -217,7 +211,7 @@ function SortableRouteRow({
         ref={setActivatorNodeRef}
         {...attributes}
         {...listeners}
-        aria-label={gt("Reorder {route}, position {position}", { route: label, position })}
+        aria-label={gt`Reorder ${{ route: label }}, position ${{ position }}`}
         className="cursor-grab touch-none active:cursor-grabbing"
       >
         <GripVerticalIcon className="size-3.5" />
@@ -229,7 +223,7 @@ function SortableRouteRow({
               type="button"
               variant="ghost-muted"
               size="icon-xs"
-              aria-label={gt("Remove {route} route", { route: label })}
+              aria-label={gt`Remove ${{ route: label }} route`}
               onClick={onRemove}
             />
           }

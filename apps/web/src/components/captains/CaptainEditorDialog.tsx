@@ -180,18 +180,18 @@ export function CaptainEditorDialog({
     if (result === null) {
       setError(
         kind === "chorus"
-          ? gt("Configure a model on this environment before creating a Chorus.")
-          : gt("Configure a model on this environment before creating a Duet."),
+          ? gt`Configure a model on this environment before creating a Chorus.`
+          : gt`Configure a model on this environment before creating a Duet.`,
       );
     } else if (result._tag === "Failure") {
       setError(
         captainCommandError(
           result,
-          kind === "chorus" ? gt("Could not save Chorus.") : gt("Could not save Duet."),
+          kind === "chorus" ? gt`Could not save Chorus.` : gt`Could not save Duet.`,
         ),
       );
     } else if (captain === undefined && isChorus && result.value.kind !== "chorus") {
-      setError(gt("This machine created a Duet. Update it before creating a Chorus."));
+      setError(gt`This machine created a Duet. Update it before creating a Chorus.`);
     } else {
       if (onboarding) {
         useComposerDraftStore
@@ -244,7 +244,7 @@ export function CaptainEditorDialog({
           <DialogPanel>
             {captain !== undefined ? (
               <ToggleGroup
-                aria-label={gt("Duet customization section")}
+                aria-label={gt`Duet customization section`}
                 value={[section]}
                 onValueChange={(value) => {
                   if (value[0] === "profile" || value[0] === "memory") setSection(value[0]);
@@ -271,11 +271,11 @@ export function CaptainEditorDialog({
                     />
                     <Input
                       id={`${fieldId}-name`}
-                      aria-label={gt("Name")}
+                      aria-label={gt`Name`}
                       required
                       autoFocus
                       maxLength={80}
-                      placeholder={gt("Name your Duet")}
+                      placeholder={gt`Name your Duet`}
                       value={name}
                       disabled={saving}
                       onChange={(event) => setName(event.target.value)}
@@ -285,7 +285,7 @@ export function CaptainEditorDialog({
                     <div className="grid gap-1.5">
                       <span className="text-label">{isDuet ? <T>Creature</T> : <T>Emblem</T>}</span>
                       <ToggleGroup
-                        aria-label={gt("Avatar emblem")}
+                        aria-label={gt`Avatar emblem`}
                         variant="default"
                         size="compact"
                         detached
@@ -319,7 +319,7 @@ export function CaptainEditorDialog({
                         <T>Color</T>
                       </span>
                       <ToggleGroup
-                        aria-label={gt("Avatar color")}
+                        aria-label={gt`Avatar color`}
                         variant="default"
                         size="compact"
                         detached
@@ -390,7 +390,7 @@ export function CaptainEditorDialog({
                       ref={roleInputRef}
                       id={`${fieldId}-role`}
                       maxLength={120}
-                      placeholder={gt("e.g. Release manager")}
+                      placeholder={gt`e.g. Release manager`}
                       value={role}
                       disabled={saving}
                       onChange={(event) => setRole(event.target.value)}
@@ -404,9 +404,7 @@ export function CaptainEditorDialog({
                       id={`${fieldId}-instructions`}
                       rows={5}
                       maxLength={16_000}
-                      placeholder={gt(
-                        "What this Duet is responsible for, how it should work, and when to check in with you.",
-                      )}
+                      placeholder={gt`What this Duet is responsible for, how it should work, and when to check in with you.`}
                       value={instructions}
                       disabled={saving}
                       onChange={(event) => setInstructions(event.target.value)}
@@ -455,7 +453,7 @@ export function CaptainEditorDialog({
                     ) : (
                       <div className="grid gap-1.5">
                         <div className="text-label">
-                          {gt("Run on: {environment}", { environment: destination.label })}
+                          {gt`Run on: ${{ environment: destination.label }}`}
                         </div>
                         <EnvironmentLifetimeNote environmentId={environmentId} />
                       </div>
@@ -480,7 +478,7 @@ export function CaptainEditorDialog({
                       </p>
                     </div>
                     <Switch
-                      aria-label={gt("Delegate the work")}
+                      aria-label={gt`Delegate the work`}
                       checked={coordinatorOnly}
                       disabled={saving}
                       onCheckedChange={setCoordinatorOnly}
@@ -544,7 +542,7 @@ export function CaptainEditorDialog({
                   ) : captain === undefined ? (
                     <div className="grid gap-1.5">
                       <div className="text-label">
-                        {gt("Run on: {environment}", { environment: destination.label })}
+                        {gt`Run on: ${{ environment: destination.label }}`}
                       </div>
                       <EnvironmentLifetimeNote environmentId={environmentId} />
                     </div>
@@ -569,7 +567,7 @@ export function CaptainEditorDialog({
                           required
                           autoFocus={initialFocus !== "role"}
                           maxLength={80}
-                          placeholder={gt("e.g. Atlas")}
+                          placeholder={gt`e.g. Atlas`}
                           value={name}
                           disabled={saving}
                           onChange={(event) => setName(event.target.value)}
@@ -586,7 +584,7 @@ export function CaptainEditorDialog({
                           ref={roleInputRef}
                           id={`${fieldId}-role`}
                           maxLength={120}
-                          placeholder={gt("e.g. Release manager")}
+                          placeholder={gt`e.g. Release manager`}
                           value={role}
                           disabled={saving}
                           onChange={(event) => setRole(event.target.value)}
@@ -598,7 +596,7 @@ export function CaptainEditorDialog({
                     <div className="grid gap-1.5">
                       <span className="text-label">{isDuet ? <T>Creature</T> : <T>Emblem</T>}</span>
                       <ToggleGroup
-                        aria-label={gt("Avatar emblem")}
+                        aria-label={gt`Avatar emblem`}
                         variant="default"
                         size="compact"
                         detached
@@ -632,7 +630,7 @@ export function CaptainEditorDialog({
                         <T>Color</T>
                       </span>
                       <ToggleGroup
-                        aria-label={gt("Avatar color")}
+                        aria-label={gt`Avatar color`}
                         variant="default"
                         size="compact"
                         detached
@@ -669,9 +667,7 @@ export function CaptainEditorDialog({
                       id={`${fieldId}-instructions`}
                       rows={5}
                       maxLength={16_000}
-                      placeholder={gt(
-                        "What this Duet is responsible for, how it should work, and when to check in with you.",
-                      )}
+                      placeholder={gt`What this Duet is responsible for, how it should work, and when to check in with you.`}
                       value={instructions}
                       disabled={saving}
                       onChange={(event) => setInstructions(event.target.value)}
@@ -692,7 +688,7 @@ export function CaptainEditorDialog({
                           </p>
                         </div>
                         <Switch
-                          aria-label={gt("Delegate the work")}
+                          aria-label={gt`Delegate the work`}
                           checked={coordinatorOnly}
                           disabled={saving}
                           onCheckedChange={setCoordinatorOnly}
@@ -794,7 +790,7 @@ function DuetInlineEditsSwitch({
         </p>
       </div>
       <Switch
-        aria-label={gt("Allow small edits")}
+        aria-label={gt`Allow small edits`}
         checked={checked}
         disabled={disabled}
         onCheckedChange={onChange}

@@ -47,14 +47,14 @@ function AnswerField({
   return (
     <div className="grid gap-1">
       <label htmlFor={id} className="ps-0.5 text-meta text-muted-foreground">
-        {gt("Your answer")}
+        {gt`Your answer`}
       </label>
       <div className="flex h-10 items-center gap-2 rounded-xl bg-(--duet-card) ps-3 pe-1">
         <input
           {...props}
           id={id}
           className="min-w-0 flex-1 bg-transparent text-body text-foreground placeholder:text-dim-foreground focus-visible:outline-2 focus-visible:outline-ring"
-          placeholder={props.placeholder ?? gt("Something else…")}
+          placeholder={props.placeholder ?? gt`Something else…`}
           onKeyDown={(event) => {
             if (event.key !== "Enter" || event.nativeEvent.isComposing || !onSend) return;
             event.preventDefault();
@@ -63,7 +63,7 @@ function AnswerField({
         />
         {onSend ? (
           <Pill tone="primary" className="min-h-7.5" disabled={sendDisabled} onClick={onSend}>
-            {gt("Send", { $context: "button to send an answer" })}
+            {gt({ context: "button to send an answer" })`Send`}
           </Pill>
         ) : null}
       </div>

@@ -22,7 +22,7 @@ import type {
   FleetChorusHome,
   ScopedThreadRef,
 } from "@t3tools/contracts";
-import { T, useGT, useLocale, useMessages } from "gt-react";
+import { T, useGT, useLocale, useMessages, plural, part } from "gt-react";
 import { GitForkIcon, MessageCircleQuestionIcon, PlusIcon, ShieldAlertIcon } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
 
@@ -183,14 +183,12 @@ function CaptainInboxCard({
   };
   const [icon, label] =
     item.kind === "approval"
-      ? [<ShieldAlertIcon key="icon" />, gt("Approval requested")]
+      ? [<ShieldAlertIcon key="icon" />, gt`Approval requested`]
       : item.kind === "input"
-        ? [<MessageCircleQuestionIcon key="icon" />, gt("Question waiting")]
-        : [<GitForkIcon key="icon" />, gt("Delegation request")];
+        ? [<MessageCircleQuestionIcon key="icon" />, gt`Question waiting`]
+        : [<GitForkIcon key="icon" />, gt`Delegation request`];
   return (
-    <ApprovalBoundaryCard.Root
-      aria-label={gt("{kind}: {title}", { kind: label, title: item.title })}
-    >
+    <ApprovalBoundaryCard.Root aria-label={gt`${{ kind: label }}: ${{ title: item.title }}`}>
       <ApprovalBoundaryCard.Header
         icon={icon}
         attribution={
@@ -214,9 +212,7 @@ function CaptainInboxCard({
       <ApprovalBoundaryCard.Title>{item.title}</ApprovalBoundaryCard.Title>
       {item.isChild ? (
         <ApprovalBoundaryCard.Detail>
-          {gt("Delegated by {name}", {
-            name: captain?.name ?? gt("a Duet"),
-          })}
+          {gt`Delegated by ${{ name: captain?.name ?? gt`a Duet` }}`}
         </ApprovalBoundaryCard.Detail>
       ) : null}
       <ApprovalBoundaryCard.Actions>
@@ -288,14 +284,14 @@ function DuetOverviewCard({
   const status =
     latestTask?.title ??
     (attention > 0
-      ? gt("A request is waiting in conversation")
+      ? gt`A request is waiting in conversation`
       : working
-        ? gt("Working in conversation")
+        ? gt`Working in conversation`
         : rowStatus === "done"
-          ? gt("Finished a reply you haven't seen")
+          ? gt`Finished a reply you haven't seen`
           : rowStatus === "failed"
             ? null
-            : gt("No active work"));
+            : gt`No active work`);
   const state = resolveDuetOrbState({
     connected: environment === null || environment.connection.phase === "connected",
     attention: attention + waitingCount,
@@ -311,8 +307,8 @@ function DuetOverviewCard({
         data-duet-overview-card=""
         aria-label={
           replyLabel !== null
-            ? gt("Open {name}, {status}", { name: captain.name, status: replyLabel })
-            : gt("Open {name}", { name: captain.name })
+            ? gt`Open ${{ name: captain.name }}, ${{ status: replyLabel }}`
+            : gt`Open ${{ name: captain.name }}`
         }
         onClick={onOpen}
         className="h-full w-full"
@@ -358,12 +354,12 @@ function DuetOverviewCard({
                 ) : null}
                 {runningCount > 0 ? (
                   <span className="text-(--duet-working-text) tabular-nums">
-                    {gt("{count} running", { count: runningCount })}
+                    {gt`${{ count: runningCount }} running`}
                   </span>
                 ) : null}
                 {waitingCount > 0 ? (
                   <span className="text-(--duet-needs-input-text) tabular-nums">
-                    {gt("{count} waiting", { count: waitingCount })}
+                    {gt`${{ count: waitingCount }} waiting`}
                   </span>
                 ) : null}
               </span>
@@ -500,16 +496,12 @@ export function CaptainsInbox({
           </Text>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1 text-meta text-muted-foreground">
             <span className="tabular-nums">
-              {gt("{count, plural, one {{count} Duet} other {{count} Duets}}", {
-                count: duets.length,
-              })}
+              {gt`${plural({ count: duets.length }, { one: part`${{ count: duets.length }} Duet`, other: part`${{ count: duets.length }} Duets` })}`}
             </span>
             <span className="tabular-nums">
               {partial.size > 0
-                ? gt("{count}+ need you", { count: attentionCount })
-                : gt("{count, plural, one {{count} needs you} other {{count} need you}}", {
-                    count: attentionCount,
-                  })}
+                ? gt`${{ count: attentionCount }}+ need you`
+                : gt`${plural({ count: attentionCount }, { one: part`${{ count: attentionCount }} needs you`, other: part`${{ count: attentionCount }} need you` })}`}
             </span>
           </div>
         </div>

@@ -1,7 +1,8 @@
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, PullRequestDetail, PullRequestRef } from "@t3tools/contracts";
-import { msg, T, useGT } from "gt-react";
-import { useState } from "react";
+import { msg, T, useGT, select } from "gt-react";
+import { type RefObject, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 
 import { m } from "~/i18n/messages";
@@ -37,17 +38,22 @@ export function PullRequestTitleEditor({
   const update = useAtomCommand(pullRequestEnvironment.update, { reportFailure: false });
   const gt = useGT();
   const [titleSaving, setTitleSaving] = useState(false);
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const closeTitleEditor = () => {
+    flushSync(() => onValueChange(null));
+    editButtonRef.current?.focus({ preventScroll: true });
+  };
 
   const saveTitle = async (next: string) => {
     const title = next.trim();
     if (!canWriteSourceControl || titleSaving) return;
     if (title.length === 0 || title === detail.title) {
-      onValueChange(null);
+      closeTitleEditor();
       return;
     }
     setTitleSaving(true);
     // The new title shows while the host takes it, so the editor closes at once.
-    onValueChange(null);
+    closeTitleEditor();
     const result = await update({ environmentId, input: { ...reference, title } });
     setTitleSaving(false);
     if (result._tag === "Failure") {
@@ -65,18 +71,14 @@ export function PullRequestTitleEditor({
 
   return (
     <WorkItemTitleEditor
+      editButtonRef={editButtonRef}
       title={detail.title}
       canEdit={canEditPullRequestChangeRequest(detail)}
       draft={titleDraft}
       onDraftChange={onValueChange}
       saving={titleSaving}
       canSave={canWriteSourceControl}
-      label={gt(
-        "{term, select, mr {Merge request} cr {Change request} other {Pull request}} title",
-        {
-          term: changeRequestTermKind(sourceControlClients.get(detail.provider).changeRequest),
-        },
-      )}
+      label={gt`${select({ term: changeRequestTermKind(sourceControlClients.get(detail.provider).changeRequest) }, { mr: "Merge request", cr: "Change request", other: "Pull request" })} title`}
       onSave={(next) => void saveTitle(next)}
     />
   );
@@ -87,6 +89,7 @@ export function PullRequestTitleEditor({
  * the field that renames it in place while `draft` holds text.
  */
 export function WorkItemTitleEditor({
+  editButtonRef,
   title,
   canEdit,
   draft,
@@ -96,6 +99,7 @@ export function WorkItemTitleEditor({
   label,
   onSave,
 }: {
+  editButtonRef?: RefObject<HTMLButtonElement | null> | undefined;
   title: string;
   canEdit: boolean;
   draft: string | null;
@@ -106,6 +110,12 @@ export function WorkItemTitleEditor({
   onSave: (draft: string) => void;
 }) {
   const gt = useGT();
+  const localEditButtonRef = useRef<HTMLButtonElement>(null);
+  const buttonRef = editButtonRef ?? localEditButtonRef;
+  const closeTitleEditor = () => {
+    flushSync(() => onDraftChange(null));
+    buttonRef.current?.focus({ preventScroll: true });
+  };
   if (draft === null) {
     return (
       <PullRequestDetailTitleRow className="group gap-1">
@@ -121,7 +131,8 @@ export function WorkItemTitleEditor({
         </Tooltip>
         {canEdit ? (
           <PullRequestEditButton
-            aria-label={gt("Edit title")}
+            ref={buttonRef}
+            aria-label={gt`Edit title`}
             onClick={() => onDraftChange(title)}
           />
         ) : null}
@@ -129,7 +140,17 @@ export function WorkItemTitleEditor({
     );
   }
   return (
-    <div className="space-y-2">
+    <div
+      className="space-y-2"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || event.nativeEvent.isComposing || event.keyCode === 229) {
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        closeTitleEditor();
+      }}
+    >
       <Input
         autoFocus
         size="sm"
@@ -142,15 +163,11 @@ export function WorkItemTitleEditor({
           if (event.key === "Enter") {
             event.preventDefault();
             onSave(draft);
-          } else if (event.key === "Escape") {
-            event.preventDefault();
-            event.stopPropagation();
-            onDraftChange(null);
           }
         }}
       />
       <div className="flex justify-end gap-2">
-        <Button size="xs" variant="ghost" disabled={saving} onClick={() => onDraftChange(null)}>
+        <Button size="xs" variant="ghost" disabled={saving} onClick={closeTitleEditor}>
           <T>Cancel</T>
         </Button>
         <Button
@@ -159,7 +176,7 @@ export function WorkItemTitleEditor({
           disabled={!canSave || saving || draft.trim().length === 0}
           onClick={() => onSave(draft)}
         >
-          {saving ? gt("Saving...") : gt("Save")}
+          {saving ? gt`Saving...` : gt`Save`}
         </Button>
       </div>
     </div>

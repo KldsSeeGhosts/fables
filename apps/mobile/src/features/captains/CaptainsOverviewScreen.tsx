@@ -76,7 +76,7 @@ function DuetRow(props: {
   const status = !showsActivity
     ? reachability
     : trail.kind === "working"
-      ? gt("Working", { $context: "Duet state" })
+      ? gt({ context: "Duet state" })`Working`
       : trail.kind === "quiet"
         ? relativeTime(trail.at, nowMs, m)
         : m(threadStatusPillLabel(trail.kind));
@@ -178,8 +178,7 @@ export function CaptainsOverviewScreen() {
   const settled = environments.every((environment) => environment.status === "ready");
   const now = new Date(nowMs);
   const hour = now.getHours();
-  const greeting =
-    hour < 12 ? gt("Good morning") : hour < 18 ? gt("Good afternoon") : gt("Good evening");
+  const greeting = hour < 12 ? gt`Good morning` : hour < 18 ? gt`Good afternoon` : gt`Good evening`;
   const date = new Intl.DateTimeFormat(locale, {
     weekday: "long",
     month: "long",
@@ -210,8 +209,8 @@ export function CaptainsOverviewScreen() {
     {
       kind: "heading",
       key: "duets",
-      title: gt("Duets"),
-      empty: roster.length === 0 && settled ? gt("No Duets yet.") : undefined,
+      title: gt`Duets`,
+      empty: roster.length === 0 && settled ? gt`No Duets yet.` : undefined,
     },
     ...roster.map((row) => ({
       kind: "duet" as const,
@@ -223,15 +222,15 @@ export function CaptainsOverviewScreen() {
       key: "needs-you-heading",
       title:
         needsYou.length === 0
-          ? gt("Needs you", { $context: "heading for requests waiting on the user" })
-          : gt("Needs you · {count}", { count: needsYou.length }),
+          ? gt({ context: "heading for requests waiting on the user" })`Needs you`
+          : gt`Needs you · ${{ count: needsYou.length }}`,
     },
     { kind: "needs-you", key: "needs-you" },
     {
       kind: "heading",
       key: "in-flight",
-      title: gt("In flight", { $context: "heading for delegated work in progress" }),
-      empty: inFlight.length === 0 && settled ? gt("No delegated work is running.") : undefined,
+      title: gt({ context: "heading for delegated work in progress" })`In flight`,
+      empty: inFlight.length === 0 && settled ? gt`No delegated work is running.` : undefined,
     },
     ...inFlight.map((task) => ({
       kind: "task" as const,
@@ -241,9 +240,9 @@ export function CaptainsOverviewScreen() {
     {
       kind: "heading",
       key: "finished",
-      title: gt("Recently finished"),
+      title: gt`Recently finished`,
       empty:
-        finished.length === 0 && settled ? gt("No delegated tasks finished recently.") : undefined,
+        finished.length === 0 && settled ? gt`No delegated tasks finished recently.` : undefined,
     },
     ...finished.map((task) => ({
       kind: "task" as const,
@@ -253,8 +252,8 @@ export function CaptainsOverviewScreen() {
     {
       kind: "heading",
       key: "recaps",
-      title: gt("Recaps", { $context: "heading for Duets' digests" }),
-      empty: active.length === 0 && settled ? gt("No recap yet") : undefined,
+      title: gt({ context: "heading for Duets' digests" })`Recaps`,
+      empty: active.length === 0 && settled ? gt`No recap yet` : undefined,
     },
     ...active.map((row) => ({
       kind: "recap" as const,
@@ -265,7 +264,7 @@ export function CaptainsOverviewScreen() {
 
   return (
     <View className="flex-1 bg-screen">
-      <AppBar title={gt("Duets overview")} onBack={() => navigation.goBack()} />
+      <AppBar title={gt`Duets overview`} onBack={() => navigation.goBack()} />
       <ScreenContent surface="screen">
         <LegendList
           className="flex-1 bg-screen"
@@ -293,7 +292,7 @@ export function CaptainsOverviewScreen() {
               </Text>
               {canCreate ? (
                 <Button
-                  label={gt("New Duet")}
+                  label={gt`New Duet`}
                   icon="plus"
                   onPress={() => navigation.navigate("CaptainCreate")}
                 />

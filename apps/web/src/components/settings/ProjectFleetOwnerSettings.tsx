@@ -23,11 +23,11 @@ export function ProjectFleetOwnerSettings({
   );
   if (tracked.length === 0) return null;
   return (
-    <SettingsSection title={gt("Owner", { $context: "the Duet that owns a project" })}>
+    <SettingsSection title={gt({ context: "the Duet that owns a project" })`Owner`}>
       {tracked.map((member) => (
         <SettingsRow
           key={member.physicalProjectKey}
-          title={member.environmentLabel ?? gt("Environment")}
+          title={member.environmentLabel ?? gt`Environment`}
           description={
             <FleetProjectOwnerDetails
               environmentId={member.environmentId}

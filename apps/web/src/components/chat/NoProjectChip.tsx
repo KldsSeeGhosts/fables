@@ -11,7 +11,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
  */
 export function NoProjectChip({ started = false }: { readonly started?: boolean }) {
   const gt = useGT();
-  const noProjectLabel = gt("No project");
+  const noProjectLabel = gt`No project`;
   if (started) {
     return (
       <Tooltip>

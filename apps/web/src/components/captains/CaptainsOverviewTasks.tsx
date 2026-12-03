@@ -147,7 +147,7 @@ function OverviewRemoteSubagentRow({
   const gt = useGT();
   const messages = useMessages();
   const child = task.remoteChild;
-  const title = task.title ?? child?.title ?? child?.label ?? gt("Subagent");
+  const title = task.title ?? child?.title ?? child?.label ?? gt`Subagent`;
   const opener = useLinkedThreadOpener(parent, child, title);
   if (!child) return null;
   const status = captainSubagentTaskStatus(task);
@@ -182,7 +182,7 @@ function OverviewFinishedLocalRow({
   return (
     <OverviewTaskRow
       status={status}
-      title={task.title ?? gt("Subagent")}
+      title={task.title ?? gt`Subagent`}
       captainName={captainName}
       elapsed={elapsedAt(captainTaskActivityMs({ status, subagent: task }), nowMs, messages)}
       detail={captainTaskDetail({ status, subagent: task })}

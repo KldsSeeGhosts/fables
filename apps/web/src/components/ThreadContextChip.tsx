@@ -80,7 +80,7 @@ export function ThreadContextChip(props: {
       captainId,
     );
     if (current === undefined) {
-      toastManager.add({ type: "error", title: gt("This captain's conversation is unavailable.") });
+      toastManager.add({ type: "error", title: gt`This captain's conversation is unavailable.` });
       return;
     }
     if (via !== environmentId && linkedLabel !== undefined) {
@@ -137,7 +137,7 @@ export function ThreadContextChip(props: {
                 draggable={false}
               />
             }
-            aria-label={captain ? title : gt("Thread, {title}", { title })}
+            aria-label={captain ? title : gt`Thread, ${{ title }}`}
             onPointerDown={(event) => {
               if (props.inPromptEditor) return;
               beginLayoutContentDrag(event, {

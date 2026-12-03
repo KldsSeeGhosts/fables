@@ -208,7 +208,7 @@ export function CaptainHeaderTitleMenu({
           <input
             autoFocus
             dir="auto"
-            aria-label={gt("Duet name")}
+            aria-label={gt`Duet name`}
             maxLength={80}
             defaultValue={current.name}
             className="min-w-20 max-w-full bg-transparent text-body text-foreground outline-none [field-sizing:content]"
@@ -228,7 +228,7 @@ export function CaptainHeaderTitleMenu({
                 type="button"
                 data-layout-pane-tab={layoutTabId ?? undefined}
                 data-captain-hero-name=""
-                aria-label={gt("Duet menu for {name}", { name: current.name })}
+                aria-label={gt`Duet menu for ${{ name: current.name }}`}
                 onPointerDown={onPointerDown}
                 onAuxClick={onAuxClick}
                 className="flex h-7 max-w-64 min-w-0 items-center gap-1.5 rounded-md ps-2 pe-1.5 text-label text-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"

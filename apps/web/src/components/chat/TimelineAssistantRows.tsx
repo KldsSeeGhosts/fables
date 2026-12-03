@@ -68,7 +68,7 @@ export function AssistantTimelineRow({
     !row.suppressEmptyResponse &&
     extracted.documents.length === 0 &&
     extracted.text.trim().length === 0
-      ? gt("(empty response)")
+      ? gt`(empty response)`
       : extracted.text;
   const textRef = useCarriedTextFade(row.message.id, Boolean(row.message.streaming));
   const taskHeaderId = duetChannel ? duetStream.taskHeaders.get(row.id) : undefined;
@@ -255,7 +255,7 @@ function AssistantForkButton({
               () => setBusy(false),
             );
           }}
-          aria-label={gt("Fork from this response")}
+          aria-label={gt`Fork from this response`}
         />
       }
       label={
@@ -378,7 +378,7 @@ function AssistantReplyButton({ message, itemId }: { message: ChatMessage; itemI
           size="xs"
           variant="ghost-muted"
           onClick={reply}
-          aria-label={gt("Reply to this response")}
+          aria-label={gt`Reply to this response`}
         />
       }
       label={
@@ -438,6 +438,13 @@ export function ProposedPlanTimelineRow({
         cwd={ctx.markdownCwd}
         workspaceRoot={ctx.workspaceRoot}
         findActive={ctx.findActive}
+        citationSource={{
+          messageId: MessageId.make(row.id),
+          ...(ctx.threadRef ? { threadRef: ctx.threadRef } : {}),
+          itemKey: row.id,
+          request: ctx.citationRequest,
+          listRef: ctx.listRef,
+        }}
       />
     </div>
   );

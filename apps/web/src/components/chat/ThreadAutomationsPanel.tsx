@@ -143,7 +143,7 @@ export function ThreadAutomationsPanel(props: {
     });
     setBusyTaskId(null);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      reportFailure(gt("Could not update automation"), squashAtomCommandFailure(result));
+      reportFailure(gt`Could not update automation`, squashAtomCommandFailure(result));
     }
   };
 
@@ -161,7 +161,7 @@ export function ThreadAutomationsPanel(props: {
     });
     setBusyTaskId(null);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      reportFailure(gt("Could not run automation"), squashAtomCommandFailure(result));
+      reportFailure(gt`Could not run automation`, squashAtomCommandFailure(result));
     }
   };
 
@@ -173,40 +173,35 @@ export function ThreadAutomationsPanel(props: {
   if (profile) {
     return (
       <DuetProfileSection
-        title={gt("Scheduled tasks")}
+        title={gt`Scheduled tasks`}
         detail={
           <Button
             variant="ghost"
             size="xs"
-            aria-label={gt("Manage scheduled tasks")}
+            aria-label={gt`Manage scheduled tasks`}
             aria-disabled={props.unavailable || undefined}
             disabled={props.unavailable}
             onClick={openSettings}
           >
             <PlusIcon aria-hidden className="size-3" />
-            {gt("New", { $context: "scheduled task action" })}
+            {gt({ context: "scheduled task action" })`New`}
           </Button>
         }
       >
         <DuetProfileCard data-thread-automations-panel>
           {props.unavailable ? (
-            <DuetProfileNote role="status">
-              {gt("Scheduled tasks are unavailable.")}
-            </DuetProfileNote>
+            <DuetProfileNote role="status">{gt`Scheduled tasks are unavailable.`}</DuetProfileNote>
           ) : tasksQuery.error !== null ? (
             <DuetProfileNote role="status">
-              {gt("Could not load automations: {error}", { error: tasksQuery.error })}
+              {gt`Could not load automations: ${{ error: tasksQuery.error }}`}
             </DuetProfileNote>
           ) : tasksQuery.data === null ? (
-            <DuetProfileNote role="status">{gt("Loading scheduled tasks…")}</DuetProfileNote>
+            <DuetProfileNote role="status">{gt`Loading scheduled tasks…`}</DuetProfileNote>
           ) : boundTasks.length === 0 ? (
             <DuetProfileNote>
               {props.profileName
-                ? gt(
-                    'Nothing scheduled. Ask {name} to do something on a schedule, like "every weekday at 8".',
-                    { name: props.profileName },
-                  )
-                : gt("Nothing scheduled for this conversation.")}
+                ? gt`Nothing scheduled. Ask ${{ name: props.profileName }} to do something on a schedule, like "every weekday at 8".`
+                : gt`Nothing scheduled for this conversation.`}
             </DuetProfileNote>
           ) : (
             boundTasks.map((task) => {
@@ -220,13 +215,11 @@ export function ThreadAutomationsPanel(props: {
               const subtitle =
                 task.blockedByPolicy ??
                 (!task.enabled ? (
-                  gt("{schedule} · Paused", { schedule })
+                  gt`${{ schedule }} · Paused`
                 ) : task.lastRunStatus === "running" ? (
-                  gt("{schedule} · Running", { schedule })
+                  gt`${{ schedule }} · Running`
                 ) : task.lastRunStatus === "failed" ? (
-                  <span className="text-error-foreground">
-                    {gt("{schedule} · Failed", { schedule })}
-                  </span>
+                  <span className="text-error-foreground">{gt`${{ schedule }} · Failed`}</span>
                 ) : (
                   schedule
                 ));
@@ -242,8 +235,8 @@ export function ThreadAutomationsPanel(props: {
                     chevron={false}
                     ariaLabel={
                       canOperate
-                        ? gt("Edit {title}", { title: task.title })
-                        : gt("View {title}", { title: task.title })
+                        ? gt`Edit ${{ title: task.title }}`
+                        : gt`View ${{ title: task.title }}`
                     }
                     onClick={() =>
                       void navigate({
@@ -261,8 +254,8 @@ export function ThreadAutomationsPanel(props: {
                       disabled={!canOperate || busyTaskId !== null}
                       aria-label={
                         task.enabled
-                          ? gt("Pause {title}", { title: task.title })
-                          : gt("Resume {title}", { title: task.title })
+                          ? gt`Pause ${{ title: task.title }}`
+                          : gt`Resume ${{ title: task.title }}`
                       }
                       onCheckedChange={(enabled) => void toggleEnabled(task, enabled)}
                     />
@@ -284,7 +277,7 @@ export function ThreadAutomationsPanel(props: {
             <ThreadDetailsControl
               className="min-w-0 flex-1"
               multiline
-              aria-label={gt("Edit {title}", { title: task.title })}
+              aria-label={gt`Edit ${{ title: task.title }}`}
               onClick={() =>
                 void navigate({
                   to: "/settings/scheduled-tasks",
@@ -310,7 +303,7 @@ export function ThreadAutomationsPanel(props: {
             {task.schedule.type !== "webhook" ? (
               <ThreadDetailsControl
                 part="icon"
-                aria-label={gt("Run {title} now", { title: task.title })}
+                aria-label={gt`Run ${{ title: task.title }} now`}
                 disabled={!canOperate || busyTaskId !== null || task.lastRunStatus === "running"}
                 onClick={() => void runNow(task)}
               >
@@ -323,8 +316,8 @@ export function ThreadAutomationsPanel(props: {
               disabled={!canOperate || busyTaskId !== null}
               aria-label={
                 task.enabled
-                  ? gt("Pause {title}", { title: task.title })
-                  : gt("Resume {title}", { title: task.title })
+                  ? gt`Pause ${{ title: task.title }}`
+                  : gt`Resume ${{ title: task.title }}`
               }
               onCheckedChange={(enabled) => void toggleEnabled(task, enabled)}
             />
@@ -343,7 +336,7 @@ export function ThreadAutomationsPanel(props: {
 
   return (
     <ThreadDetailsSection
-      title={gt("Automations")}
+      title={gt`Automations`}
       summary={
         boundTasks.length ? (
           nextRun ? (
@@ -358,7 +351,7 @@ export function ThreadAutomationsPanel(props: {
       action={
         <ThreadDetailsControl
           part="icon"
-          aria-label={gt("Manage scheduled tasks")}
+          aria-label={gt`Manage scheduled tasks`}
           onClick={openSettings}
         >
           <Settings2Icon />

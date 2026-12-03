@@ -64,7 +64,7 @@ function RecapSchedule({ row }: { readonly row: CaptainOverviewRow }) {
       environmentId,
       input: {
         id,
-        title: gt("Recap for {name}", { name: captain.name }),
+        title: gt`Recap for ${{ name: captain.name }}`,
         prompt: "Generate the recap.",
         enabled: shownEnabled,
         schedule: {
@@ -86,7 +86,7 @@ function RecapSchedule({ row }: { readonly row: CaptainOverviewRow }) {
     setPending(null);
     if (result._tag === "Failure") {
       const failure = squashAtomCommandFailure(result);
-      setError(failure instanceof Error ? failure.message : gt("Could not save the recap."));
+      setError(failure instanceof Error ? failure.message : gt`Could not save the recap.`);
     }
   };
   const run = async () => {
@@ -97,15 +97,15 @@ function RecapSchedule({ row }: { readonly row: CaptainOverviewRow }) {
     setPending(null);
     if (result._tag === "Failure") {
       const failure = squashAtomCommandFailure(result);
-      setError(failure instanceof Error ? failure.message : gt("Could not run the recap."));
+      setError(failure instanceof Error ? failure.message : gt`Could not run the recap.`);
     }
   };
   if (tasks.error !== null || tasks.data === null) {
     return (
       <View className="flex-row flex-wrap items-center gap-2">
-        <Text className="text-sm text-foreground-muted">{tasks.error ?? gt("Loading tasks…")}</Text>
+        <Text className="text-sm text-foreground-muted">{tasks.error ?? gt`Loading tasks…`}</Text>
         {tasks.error === null ? null : (
-          <Button label={gt("Retry")} tone="text" onPress={tasks.refresh} />
+          <Button label={gt`Retry`} tone="text" onPress={tasks.refresh} />
         )}
       </View>
     );
@@ -115,19 +115,19 @@ function RecapSchedule({ row }: { readonly row: CaptainOverviewRow }) {
     <View className="gap-2 rounded-xl border border-border-subtle p-3">
       <View className="flex-row items-center justify-between gap-3">
         <Text className="min-w-0 flex-1 font-t3-medium text-sm text-foreground">
-          {gt("Enable recap")}
+          {gt`Enable recap`}
         </Text>
         <Switch
-          accessibilityLabel={gt("Enable recap")}
+          accessibilityLabel={gt`Enable recap`}
           value={shownEnabled}
           disabled={!editable || pending !== null}
           onValueChange={setEnabled}
         />
       </View>
       <View className="flex-row items-center gap-3">
-        <Text className="min-w-0 flex-1 text-sm text-foreground-muted">{gt("Recap time")}</Text>
+        <Text className="min-w-0 flex-1 text-sm text-foreground-muted">{gt`Recap time`}</Text>
         <TextInput
-          accessibilityLabel={gt("Recap time")}
+          accessibilityLabel={gt`Recap time`}
           className="min-h-11 min-w-20 rounded-lg bg-subtle px-3 text-foreground"
           value={shownTime}
           editable={editable && pending === null}
@@ -137,14 +137,12 @@ function RecapSchedule({ row }: { readonly row: CaptainOverviewRow }) {
         />
       </View>
       {validTime ? null : (
-        <Text className="text-xs text-danger-foreground">
-          {gt("Enter a time in HH:MM format.")}
-        </Text>
+        <Text className="text-xs text-danger-foreground">{gt`Enter a time in HH:MM format.`}</Text>
       )}
       <View className="flex-row flex-wrap gap-2">
         {editable ? (
           <Button
-            label={gt("Save")}
+            label={gt`Save`}
             disabled={!validTime || pending !== null || (time === null && enabled === null)}
             loading={pending === "save"}
             onPress={() => void save()}
@@ -152,7 +150,7 @@ function RecapSchedule({ row }: { readonly row: CaptainOverviewRow }) {
         ) : null}
         {task === undefined ? null : (
           <Button
-            label={gt("Run now")}
+            label={gt`Run now`}
             disabled={!canRun || pending !== null}
             loading={pending === "run"}
             onPress={() => void run()}
@@ -220,7 +218,7 @@ export function CaptainOverviewRecap(props: {
       <View className="flex-row items-center gap-1">
         <Pressable
           accessibilityRole="button"
-          accessibilityHint={gt("Opens the Duet conversation")}
+          accessibilityHint={gt`Opens the Duet conversation`}
           className="min-h-11 min-w-0 flex-1 flex-row items-center gap-2.5 active:opacity-70"
           onPress={props.onOpen}
         >
@@ -242,7 +240,7 @@ export function CaptainOverviewRecap(props: {
         {canRead ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={gt("Refresh recap for {name}", { name: captain.name })}
+            accessibilityLabel={gt`Refresh recap for ${{ name: captain.name }}`}
             accessibilityState={{ busy: loading }}
             disabled={loading}
             onPress={live.refresh}
@@ -265,14 +263,14 @@ export function CaptainOverviewRecap(props: {
       ) : (
         <Text className="text-sm text-foreground-muted">
           {!canRead
-            ? gt("You cannot read Duets in this environment.")
+            ? gt`You cannot read Duets in this environment.`
             : live.error !== null
-              ? gt("The recap could not be loaded.")
+              ? gt`The recap could not be loaded.`
               : live.data === null
-                ? gt("Loading the recap…")
+                ? gt`Loading the recap…`
                 : content === ""
-                  ? gt("No recap yet")
-                  : gt("Nothing new since the last recap.")}
+                  ? gt`No recap yet`
+                  : gt`Nothing new since the last recap.`}
         </Text>
       )}
       {live.error !== null || live.data === null ? null : (
@@ -281,7 +279,7 @@ export function CaptainOverviewRecap(props: {
             <Button
               tone="text"
               size="compact"
-              label={expanded ? gt("Show fewer") : gt("Show {count} more", { count: hiddenCount })}
+              label={expanded ? gt`Show fewer` : gt`Show ${{ count: hiddenCount }} more`}
               onPress={() => setExpanded((open) => !open)}
             />
           ) : null}
@@ -289,7 +287,7 @@ export function CaptainOverviewRecap(props: {
             <Button
               tone="text"
               size="compact"
-              label={restOpen ? gt("Hide the rest of the digest") : gt("Rest of the digest")}
+              label={restOpen ? gt`Hide the rest of the digest` : gt`Rest of the digest`}
               onPress={() => setRestOpen((open) => !open)}
             />
           )}
@@ -297,7 +295,7 @@ export function CaptainOverviewRecap(props: {
             <Button
               tone="text"
               size="compact"
-              label={scheduleOpen ? gt("Hide recap schedule") : gt("Recap schedule")}
+              label={scheduleOpen ? gt`Hide recap schedule` : gt`Recap schedule`}
               onPress={() => setScheduleOpen((open) => !open)}
             />
           ) : null}

@@ -42,7 +42,7 @@ clone runs in the background: you can write your first prompt, and sending waits
 are in place. A toast tracks progress and lets you cancel; if the clone fails, retry it from the
 toast or from the banner above the composer. When the host refuses the machine's SSH key, Fables
 clones over HTTPS with Git's credentials for that host instead, and the project's remote uses the
-HTTPS URL.
+HTTPS URL. If GitHub HTTPS authentication fails, Fables tries SSH.
 
 To lay clones out like [ghq](https://github.com/x-motemen/ghq), turn on **Clone into host folders**
 under **Settings → Threads** (or **Source control** on mobile). Clones then default to

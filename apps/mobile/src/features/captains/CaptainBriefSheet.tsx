@@ -90,22 +90,22 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
     navigation.dispatch(StackActions.push("CaptainBrief", { ...route.params, page: next }));
   const title =
     page === "scheduled"
-      ? gt("Scheduled tasks")
+      ? gt`Scheduled tasks`
       : page === "library"
-        ? gt("Library", { $context: "Duet profile tab" })
+        ? gt({ context: "Duet profile tab" })`Library`
         : page === "computer"
-          ? gt("Computer", { $context: "Duet profile tab" })
+          ? gt({ context: "Duet profile tab" })`Computer`
           : page === "edit"
-            ? gt("Edit profile")
-            : gt("Profile", { $context: "noun, a Duet's profile" });
+            ? gt`Edit profile`
+            : gt({ context: "noun, a Duet's profile" })`Profile`;
   const unavailable = readDenied
-    ? gt("You cannot read Duets in this environment.")
+    ? gt`You cannot read Duets in this environment.`
     : !hostAvailable
-      ? gt("This host is unavailable.")
+      ? gt`This host is unavailable.`
       : live.error !== null && live.data === null
         ? live.error
         : live.data !== null && captain === undefined
-          ? gt("This Duet no longer exists.")
+          ? gt`This Duet no longer exists.`
           : null;
   if (page === undefined && captain !== undefined) {
     const closeSheet = () => navigation.goBack();
@@ -118,10 +118,10 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
           {({ navigation: profileNavigation }) => (
             <View className="flex-1" style={{ backgroundColor: tokens.background }}>
               <View className="min-h-[54px] flex-row items-center justify-between px-3 pt-1">
-                <DuetProfileRoundButton icon="xmark" label={gt("Close")} onPress={closeSheet} />
+                <DuetProfileRoundButton icon="xmark" label={gt`Close`} onPress={closeSheet} />
                 <DuetProfileRoundButton
                   icon="bell.badge"
-                  label={gt("Notifications")}
+                  label={gt`Notifications`}
                   onPress={() => openSettings(navigation, "SettingsNotifications")}
                 />
               </View>
@@ -161,7 +161,7 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
               <View className="min-h-[54px] flex-row items-center gap-3 px-3 pt-1">
                 <DuetProfileRoundButton
                   icon="chevron.left"
-                  label={gt("Back")}
+                  label={gt`Back`}
                   onPress={() => {
                     // canGoBack() also counts the parent stack, which would close the sheet.
                     if (profileNavigation.getState().index > 0) profileNavigation.goBack();
@@ -179,7 +179,7 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
                   accessibilityRole="header"
                   className="flex-1 text-center font-t3-semibold text-base"
                 >
-                  {gt("Lineage")}
+                  {gt`Lineage`}
                 </Text>
                 <View className="w-[44px]" />
               </View>
@@ -209,7 +209,7 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
       <View className="min-h-[60px] flex-row items-center gap-3 px-3 pt-2">
         <DuetProfileRoundButton
           icon={page === undefined ? "xmark" : "chevron.left"}
-          label={page === undefined ? gt("Close") : gt("Back")}
+          label={page === undefined ? gt`Close` : gt`Back`}
           onPress={() => navigation.goBack()}
         />
         <View className="min-w-0 flex-1">
@@ -231,7 +231,7 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
       >
         {captain === undefined ? (
           <Text className="py-8 text-center text-sm text-foreground-muted">
-            {unavailable ?? gt("Loading the brief…")}
+            {unavailable ?? gt`Loading the brief…`}
           </Text>
         ) : page === "scheduled" ? (
           <DuetBriefAutomations

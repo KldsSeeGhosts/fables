@@ -80,14 +80,12 @@ function RecoveryActions({
     setBusy(false);
     if (result._tag === "Failure") {
       Dialog.alert(
-        action === "retry"
-          ? gt("Could not retry the handoff.")
-          : gt("Could not abandon the handoff."),
+        action === "retry" ? gt`Could not retry the handoff.` : gt`Could not abandon the handoff.`,
         String(squashAtomCommandFailure(result)),
       );
     } else if (action === "retry" && result.value.state === "failed") {
       Dialog.alert(
-        gt("Retry did not finish the handoff."),
+        gt`Retry did not finish the handoff.`,
         captainHandoffRecoveryCopy(result.value, messages).description,
       );
     }
@@ -141,20 +139,20 @@ function RecoveryActions({
       </View>
       <View className="flex-row flex-wrap justify-end gap-2">
         <Button
-          label={gt("Previous conversation")}
+          label={gt`Previous conversation`}
           tone="text"
           size="compact"
           onPress={openPrevious}
         />
         <Button
-          label={gt("Abandon")}
+          label={gt`Abandon`}
           tone="secondary"
           size="compact"
           disabled={!allowed || busy}
           onPress={abandon}
         />
         <Button
-          label={gt("Retry")}
+          label={gt`Retry`}
           tone="secondary"
           size="compact"
           disabled={!allowed || busy}

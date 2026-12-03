@@ -1,7 +1,7 @@
 import { soloStatusNamedBySection, type SoloSection } from "@t3tools/client-runtime/soloRowMeta";
 import { CaptainId, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useIsFocused, useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import { msg, useGT, useMessages } from "gt-react-native";
+import { msg, useGT, useMessages, type Msg } from "gt-react-native";
 import { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -77,9 +77,12 @@ export type CaptainTasksParams = {
 };
 
 const RANGES = [
-  { value: "today", label: msg("Today", { $context: "tab, tasks from the last day" }) },
-  { value: "all", label: msg("All", { $context: "tab, every delegated task" }) },
-] as const satisfies ReadonlyArray<{ readonly value: CaptainTaskRange; readonly label: string }>;
+  { value: "today", label: msg({ context: "tab, tasks from the last day" })`Today` },
+  { value: "all", label: msg({ context: "tab, every delegated task" })`All` },
+] as const satisfies ReadonlyArray<{
+  readonly value: CaptainTaskRange;
+  readonly label: string | Msg;
+}>;
 
 type TaskRowProps = {
   readonly row: CaptainTaskRow;
@@ -292,7 +295,7 @@ function CaptainResultSheet({
   return (
     <View collapsable={false} className="flex-1 bg-sheet">
       <SheetHeader
-        title={assignment?.title ?? gt("Result to review")}
+        title={assignment?.title ?? gt`Result to review`}
         onClose={() => navigation.goBack()}
       />
       <ScreenContent>
@@ -307,7 +310,7 @@ function CaptainResultSheet({
             <CaptainAssignmentDetails assignment={assignment} inset={16} initiallyOpen />
           ) : (
             <Text className="px-4 text-sm text-foreground-muted">
-              {gt("This result is unavailable.")}
+              {gt`This result is unavailable.`}
             </Text>
           )}
         </ScrollView>
@@ -364,7 +367,7 @@ function CaptainTasksList({ route }: StaticScreenProps<CaptainTasksParams>) {
         ? { environmentId: scratchEnvironmentId, threadId: scratchThreadId, subagents }
         : undefined,
   });
-  const fallbackTitle = gt("Duet tasks");
+  const fallbackTitle = gt`Duet tasks`;
   const title = single
     ? (listed.flatMap(({ captains }) => captains)[0]?.name ?? fallbackTitle)
     : fallbackTitle;
@@ -384,17 +387,17 @@ function CaptainTasksList({ route }: StaticScreenProps<CaptainTasksParams>) {
   });
   const emptyText =
     emptyState === "loading"
-      ? gt("Loading tasks…")
+      ? gt`Loading tasks…`
       : emptyState === "today"
-        ? gt("Nothing delegated today.")
+        ? gt`Nothing delegated today.`
         : emptyState === "all"
-          ? gt("No delegated tasks yet.")
+          ? gt`No delegated tasks yet.`
           : null;
   return (
     <View collapsable={false} className="flex-1 bg-sheet">
       <SheetHeader
         title={title}
-        subtitle={isDuet && single ? gt("Solo tasks") : undefined}
+        subtitle={isDuet && single ? gt`Solo tasks` : undefined}
         onClose={() => navigation.goBack()}
       />
       <ScreenContent>
@@ -422,7 +425,7 @@ function CaptainTasksList({ route }: StaticScreenProps<CaptainTasksParams>) {
           <CaptainEnvironmentNotices environments={environments} />
           {families === "failed" ? (
             <Text className="px-3 pb-2 text-xs text-danger-foreground">
-              {gt("Some finished tasks could not load.")}
+              {gt`Some finished tasks could not load.`}
             </Text>
           ) : null}
           {scratchEnvironmentId !== null && scratchThreadId !== null ? (
@@ -605,7 +608,7 @@ function DuetTaskSection(props: {
           hiddenCount: 0,
         };
   const latestMs = section.kind === "finished" ? captainTaskLatestFinishMs(section.rows) : null;
-  const finishedLabel = gt("Finished · {count}", { count: section.rows.length });
+  const finishedLabel = gt`Finished · ${{ count: section.rows.length }}`;
   return (
     <View onLayout={layout.onLayout}>
       {section.kind === "finished" && props.onToggleFinished !== undefined ? (
@@ -624,10 +627,9 @@ function DuetTaskSection(props: {
           </Text>
           {latestMs !== null ? (
             <Text style={{ fontSize: 12, color: tokens.meta }}>
-              {gt("latest {elapsed}", {
-                elapsed: relativeTime(new Date(latestMs).toISOString(), props.nowMs, m),
-                $context: "when the most recent Solo task finished",
-              })}
+              {gt({
+                context: "when the most recent Solo task finished",
+              })`latest ${{ elapsed: relativeTime(new Date(latestMs).toISOString(), props.nowMs, m) }}`}
             </Text>
           ) : null}
           <SymbolView
@@ -639,7 +641,7 @@ function DuetTaskSection(props: {
       ) : (
         <DuetSectionHeading>
           {section.kind === "running"
-            ? gt("Running · {count}", { count: section.rows.length })
+            ? gt`Running · ${{ count: section.rows.length }}`
             : finishedLabel}
         </DuetSectionHeading>
       )}
@@ -666,7 +668,7 @@ function DuetTaskSection(props: {
           className="py-2.5 pl-4 pr-2.5"
         >
           <Text style={{ fontSize: 13, color: tokens.muted }}>
-            {gt("Show {count} more", { count: hiddenRunning })}
+            {gt`Show ${{ count: hiddenRunning }} more`}
           </Text>
         </Pressable>
       ) : null}

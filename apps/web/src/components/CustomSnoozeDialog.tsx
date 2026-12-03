@@ -98,15 +98,15 @@ function formatReturnTime(wake: Date, now: Date, resolve: MessageResolver): stri
   const dayOffset = Math.round(
     (new Date(wake).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000,
   );
-  if (dayOffset === 0) return resolve(msg("Returns today at {time}", { time }));
-  if (dayOffset === 1) return resolve(msg("Returns tomorrow at {time}", { time }));
+  if (dayOffset === 0) return resolve(msg`Returns today at ${{ time }}`);
+  if (dayOffset === 1) return resolve(msg`Returns tomorrow at ${{ time }}`);
   const day = wake.toLocaleDateString(undefined, {
     weekday: "short",
     month: "short",
     day: "numeric",
     ...(wake.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
   });
-  return resolve(msg("Returns on {day} at {time}", { day, time }));
+  return resolve(msg`Returns on ${{ day }} at ${{ time }}`);
 }
 
 /** The current time, refreshed each minute while mounted so a live label never goes stale. */
@@ -154,8 +154,8 @@ function CustomSnoozeDialog() {
             if (!snoozedUntil) {
               setError(
                 mode === "date"
-                  ? gt("Choose a valid date and time in the future.")
-                  : gt("Enter a positive duration."),
+                  ? gt`Choose a valid date and time in the future.`
+                  : gt`Enter a positive duration.`,
               );
               return;
             }
@@ -173,7 +173,7 @@ function CustomSnoozeDialog() {
           <DialogPanel>
             <div className="flex flex-col gap-4">
               <ToggleGroup
-                aria-label={gt("Schedule type")}
+                aria-label={gt`Schedule type`}
                 className="w-full *:flex-1"
                 value={[mode]}
                 onValueChange={(next) => {
@@ -214,7 +214,7 @@ function CustomSnoozeDialog() {
                           })}
                           <CalendarIcon className="size-4 text-muted-foreground" />
                         </PopoverTrigger>
-                        <PopoverPopup align="start" aria-label={gt("Choose snooze date")}>
+                        <PopoverPopup align="start" aria-label={gt`Choose snooze date`}>
                           <Calendar
                             mode="single"
                             required
@@ -292,7 +292,7 @@ function CustomSnoozeDialog() {
                       />
                       {wakeAt
                         ? formatReturnTime(new Date(wakeAt), now, messages)
-                        : gt("Set a duration longer than zero.")}
+                        : gt`Set a duration longer than zero.`}
                     </p>
                   </div>
                 )}

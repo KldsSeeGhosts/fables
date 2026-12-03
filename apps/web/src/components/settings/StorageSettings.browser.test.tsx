@@ -1,12 +1,9 @@
 import { act, fakeTimers, render, type Screen } from "../../../test/render";
 import { RegistryProvider } from "@effect/atom-react";
 import { DEFAULT_SERVER_SETTINGS, type StorageCleanupReport } from "@t3tools/contracts";
-import { getTranslationsSnapshot, GTProvider } from "gt-react";
 import { type ReactNode } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
-
-import { initializeI18n } from "~/i18n/initializeI18n";
 
 import "~/index.css";
 
@@ -103,8 +100,6 @@ vi.mock(import("../ui/toast"), async (original) => {
 import { StorageCleanupSections, WorktreeCleanupSection } from "./StorageSettings";
 
 function setup() {
-  // GTProvider leaves its locale in a cookie; this sets it back to English.
-  initializeI18n(() => {});
   state.settings = {
     ...DEFAULT_SERVER_SETTINGS,
     storageCleanup: {
@@ -192,12 +187,7 @@ it.each([
   async ({ locale, custom, one, other }) => {
     setup();
     setRetentionValues([1], [8]);
-    const translations = await getTranslationsSnapshot(locale);
-    await using screen = await render(
-      <GTProvider locale={locale} translations={translations}>
-        {panel()}
-      </GTProvider>,
-    );
+    await using screen = await render(panel(), { locale });
 
     await screen
       .getByRole("combobox")
@@ -221,6 +211,7 @@ it("saves a newly enabled retention rule only once its age is committed", async 
   await userEvent.keyboard("{Enter}");
   expect(saves()).toEqual([{ browserArtifactsAfterDays: 30 }]);
   await expect.element(ruleSelect(screen)).toHaveTextContent("Custom");
+  await expect.element(daysInput(screen)).toHaveFocus();
 });
 
 it("discards a retention draft on Escape, on leaving it untouched, or when switched back off", async () => {

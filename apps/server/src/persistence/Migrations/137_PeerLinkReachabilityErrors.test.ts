@@ -39,7 +39,9 @@ layer("137_PeerLinkReachabilityErrors", (it) => {
         `;
       }
 
-      assert.deepStrictEqual(yield* runMigrations(), [[137, "PeerLinkReachabilityErrors"]]);
+      assert.deepStrictEqual(yield* runMigrations({ toMigrationInclusive: 137 }), [
+        [137, "PeerLinkReachabilityErrors"],
+      ]);
       assert.deepStrictEqual(
         yield* sql`SELECT run_id, thread_id, result_json, revision FROM captain_assignment_results`,
         [{ run_id: "run", thread_id: "thread", result_json: "{}", revision: 1 }],

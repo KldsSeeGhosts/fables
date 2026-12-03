@@ -1,5 +1,5 @@
-import { EnvironmentId, SourceControlProviderKind } from "@t3tools/contracts";
-import { getTranslationsSnapshot, GTProvider } from "gt-react";
+import { EnvironmentId } from "@t3tools/contracts";
+import { SourceControlProviderKind } from "@t3tools/contracts";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import * as Option from "effect/Option";
 import { expect, it, vi } from "vite-plus/test";
@@ -45,27 +45,25 @@ it("announces the account only while its name is revealed", async () => {
 });
 
 it("names the source control provider switch in the UI language", async () => {
-  const translations = await getTranslationsSnapshot("de");
   await using screen = await render(
-    <GTProvider locale="de" translations={translations}>
-      <DiscoveryItemRow
-        item={{
-          kind: SourceControlProviderKind.make("github"),
-          label: "GitHub",
-          status: "available",
-          version: Option.none(),
-          installHint: "Install GitHub CLI",
+    <DiscoveryItemRow
+      item={{
+        kind: SourceControlProviderKind.make("github"),
+        label: "GitHub",
+        status: "available",
+        version: Option.none(),
+        installHint: "Install GitHub CLI",
+        detail: Option.none(),
+        auth: {
+          status: "authenticated",
+          account: Option.some("demo-user"),
+          host: Option.some("github.com"),
           detail: Option.none(),
-          auth: {
-            status: "authenticated",
-            account: Option.some("demo-user"),
-            host: Option.some("github.com"),
-            detail: Option.none(),
-          },
-        }}
-        offered={{ checked: true, disabled: false, onChange: vi.fn() }}
-      />
-    </GTProvider>,
+        },
+      }}
+      offered={{ checked: true, disabled: false, onChange: vi.fn() }}
+    />,
+    { locale: "de" },
   );
   await expect
     .element(screen.getByRole("switch"))

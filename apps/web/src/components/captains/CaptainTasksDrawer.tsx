@@ -417,7 +417,7 @@ function LocalTaskCard({
     <TaskCardLayout
       status={row.status}
       assignment={row.assignment}
-      title={row.title ?? gt("Subagent")}
+      title={row.title ?? gt`Subagent`}
       elapsed={compactElapsed(row.activityAtMs, nowMs, messages)}
       detail={row.detail}
       preview={
@@ -466,7 +466,7 @@ function RemoteTaskCard({
   const gt = useGT();
   const messages = useMessages();
   const child = row.task.remoteChild;
-  const title = row.title ?? gt("Subagent");
+  const title = row.title ?? gt`Subagent`;
   const linked = useLinkedThreadOpener(parent, child, title, { offerLinkedPanel: true });
   const openProps = useDuetThreadTrigger(parent, null, linked);
   if (!child) return null;
@@ -494,7 +494,7 @@ function AssignmentTaskCard({
   const gt = useGT();
   const messages = useMessages();
   const { assignment } = row;
-  const title = row.title ?? gt("Subagent");
+  const title = row.title ?? gt`Subagent`;
   const local = assignment.environmentId === parent.environmentId;
   const linked = useLinkedThreadOpener(
     parent,
@@ -559,7 +559,7 @@ function ScheduledRoutineRow({
   const act = async (action: "run" | "toggle" | "delete") => {
     if (pendingAction !== null) return;
     if (action === "delete") {
-      const message = `${gt('Delete "{title}"?', { title: task.title })}\n${gt("This cannot be undone.")}`;
+      const message = `${gt`Delete "${{ title: task.title }}"?`}\n${gt`This cannot be undone.`}`;
       const confirmed =
         (await requestConfirmDialog(message, { variant: "destructive" })) ??
         window.confirm(message);
@@ -578,10 +578,10 @@ function ScheduledRoutineRow({
         type: "error",
         title:
           action === "run"
-            ? gt("Could not run the routine.")
+            ? gt`Could not run the routine.`
             : action === "toggle"
-              ? gt("Could not update the routine.")
-              : gt("Could not delete the routine."),
+              ? gt`Could not update the routine.`
+              : gt`Could not delete the routine.`,
         description: String(squashAtomCommandFailure(result)),
       });
     }
@@ -596,7 +596,7 @@ function ScheduledRoutineRow({
       <span className="shrink-0 text-[12px] text-muted-foreground">
         {task.enabled
           ? scheduleLabel(task.schedule, timestampFormat, undefined, task.nextRunAt, messages)
-          : gt("Paused")}
+          : gt`Paused`}
       </span>
       <Menu>
         <MenuTrigger
@@ -605,7 +605,7 @@ function ScheduledRoutineRow({
               variant="ghost"
               size="icon-xs"
               disabled={pending}
-              aria-label={gt("Actions for {title}", { title: task.title })}
+              aria-label={gt`Actions for ${{ title: task.title }}`}
             />
           }
         >
@@ -758,7 +758,7 @@ export function CaptainTasksDrawer({
       <div className="flex h-full flex-col bg-background dark:bg-[#1f1f1f]">
         {hideDrawerHeader ? null : (
           <DrawerHeader
-            title={gt("Tasks")}
+            title={gt`Tasks`}
             onClose={onClose}
             onBack={onBack}
             addSurfaceButton={addSurfaceButton}
@@ -834,7 +834,7 @@ export function CaptainTasksDrawer({
     });
     setAddingTask(false);
     if (result._tag === "Success") setTaskText("");
-    else toastManager.add({ type: "error", title: gt("Could not add the task.") });
+    else toastManager.add({ type: "error", title: gt`Could not add the task.` });
   };
 
   const todayKey = dayKey(nowMs);
@@ -852,9 +852,9 @@ export function CaptainTasksDrawer({
       const ageDays = Math.floor((startOfDay(nowMs) - startOfDay(rowTime(date))) / DAY_MS);
       const label =
         key === todayKey
-          ? gt("Today", { $context: "Duet task group" })
+          ? gt({ context: "Duet task group" })`Today`
           : ageDays === 1
-            ? gt("Yesterday", { $context: "Duet task group" })
+            ? gt({ context: "Duet task group" })`Yesterday`
             : ageDays < 7
               ? date.toLocaleDateString(undefined, { weekday: "long" })
               : date.toLocaleDateString(undefined, {
@@ -879,7 +879,7 @@ export function CaptainTasksDrawer({
     >
       {hideDrawerHeader ? null : (
         <DrawerHeader
-          title={gt("Tasks in #{channel}", { channel: captain.name })}
+          title={gt`Tasks in #${{ channel: captain.name }}`}
           onClose={onClose}
           onBack={onBack}
           addSurfaceButton={addSurfaceButton}
@@ -887,7 +887,7 @@ export function CaptainTasksDrawer({
       )}
       <div
         role="tablist"
-        aria-label={gt("Duet task views")}
+        aria-label={gt`Duet task views`}
         className={cn(
           "flex h-[26px] shrink-0 items-center gap-0.5 px-4",
           hideDrawerHeader ? "mt-3" : "mt-1",
@@ -910,10 +910,10 @@ export function CaptainTasksDrawer({
             onClick={() => setTab(entry)}
           >
             {entry === "today"
-              ? gt("Today", { $context: "Duet tasks drawer tab" })
+              ? gt({ context: "Duet tasks drawer tab" })`Today`
               : entry === "all"
-                ? gt("All", { $context: "Duet tasks drawer tab" })
-                : gt("Scheduled", { $context: "Duet tasks drawer tab" })}
+                ? gt({ context: "Duet tasks drawer tab" })`All`
+                : gt({ context: "Duet tasks drawer tab" })`Scheduled`}
           </button>
         ))}
       </div>
@@ -1079,8 +1079,8 @@ export function CaptainTasksDrawer({
           value={taskText}
           disabled={parentShell === null || captain.archivedAt !== null}
           readOnly={addingTask}
-          aria-label={gt("Add a task...")}
-          placeholder={gt("Add a task...")}
+          aria-label={gt`Add a task...`}
+          placeholder={gt`Add a task...`}
           className="h-9 w-full rounded-full border border-transparent bg-[#f9f9f9] px-3 text-[13px] outline-none placeholder:text-muted-foreground focus:border-[#e0e0e0] dark:bg-[#262626] duet:rounded-[10px] duet:bg-black/[0.035] duet:focus:border-transparent duet:focus:ring-1 duet:focus:ring-(--duet-hairline) dark:duet:bg-white/[0.045]"
           onChange={(event) => setTaskText(event.target.value)}
           onKeyDown={(event) => {
@@ -1112,7 +1112,7 @@ function BackToProfileButton({ onBack }: { readonly onBack: () => void }) {
       variant="ghost"
       size="icon-xs"
       className="-ms-1.5 size-7 [-webkit-app-region:no-drag]"
-      aria-label={gt("Back to profile")}
+      aria-label={gt`Back to profile`}
       onClick={onBack}
     >
       <ChevronLeftIcon />
@@ -1151,7 +1151,7 @@ function DrawerHeader({
           variant="ghost"
           size="icon-xs"
           className="size-7"
-          aria-label={gt("Close tasks")}
+          aria-label={gt`Close tasks`}
           onClick={onClose}
         >
           <XIcon />

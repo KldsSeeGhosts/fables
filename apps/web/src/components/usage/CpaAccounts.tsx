@@ -22,18 +22,18 @@ function Account({
           <p className="break-all text-label">
             <RedactedSensitiveText
               value={account.label ?? account.email ?? account.id}
-              ariaLabel={gt("Reveal CPA account")}
-              revealTooltip={gt("Show account")}
-              hideTooltip={gt("Hide account")}
+              ariaLabel={gt`Reveal CPA account`}
+              revealTooltip={gt`Show account`}
+              hideTooltip={gt`Hide account`}
             />
           </p>
           {account.fileName && account.fileName !== account.label ? (
             <p className="break-all text-meta text-muted-foreground">
               <RedactedSensitiveText
                 value={account.fileName}
-                ariaLabel={gt("Reveal auth filename")}
-                revealTooltip={gt("Show auth filename")}
-                hideTooltip={gt("Hide auth filename")}
+                ariaLabel={gt`Reveal auth filename`}
+                revealTooltip={gt`Show auth filename`}
+                hideTooltip={gt`Hide auth filename`}
               />
             </p>
           ) : null}
@@ -111,7 +111,7 @@ function Group({
           variant="secondary"
           size="xs"
           aria-expanded={expanded}
-          aria-label={expanded ? gt("Hide accounts") : gt("Show accounts")}
+          aria-label={expanded ? gt`Hide accounts` : gt`Show accounts`}
           onClick={() => setExpanded(!expanded)}
         >
           {expanded ? <T>Hide accounts</T> : <T>Show accounts</T>}

@@ -36,7 +36,7 @@ export function CaptainsInboxSheet() {
   const settled = environments.every(({ status }) => status === "ready");
   return (
     <View collapsable={false} className="flex-1 bg-sheet">
-      <SheetHeader title={gt("Inbox")} onClose={() => navigation.goBack()} />
+      <SheetHeader title={gt`Inbox`} onClose={() => navigation.goBack()} />
       <ScreenContent>
         <ScrollView
           nestedScrollEnabled
@@ -49,7 +49,7 @@ export function CaptainsInboxSheet() {
           {items.length === 0 ? (
             settled ? (
               <Text className="px-5 py-8 text-center text-sm text-foreground-muted">
-                {gt("Nothing waits on you.")}
+                {gt`Nothing waits on you.`}
               </Text>
             ) : null
           ) : (
@@ -58,7 +58,7 @@ export function CaptainsInboxSheet() {
               const kind = m(CAPTAIN_INBOX_KIND_LABELS[item.kind]);
               const from = captain
                 ? item.isChild
-                  ? gt("Solo for {name}", { name: captain.name })
+                  ? gt`Solo for ${{ name: captain.name }}`
                   : captain.name
                 : null;
               return (
@@ -66,7 +66,7 @@ export function CaptainsInboxSheet() {
                   key={`${item.kind}:${item.threadRef.environmentId}:${item.threadRef.threadId}`}
                   accessibilityRole="button"
                   accessibilityLabel={[kind, item.title, from].filter(Boolean).join(", ")}
-                  accessibilityHint={gt("Opens the thread to answer it")}
+                  accessibilityHint={gt`Opens the thread to answer it`}
                   onPress={() => open(item)}
                   className="mb-2 gap-1.5 rounded-2xl border border-border-subtle bg-grouped-card px-3.5 py-3 active:bg-subtle"
                 >

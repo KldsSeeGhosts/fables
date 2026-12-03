@@ -26,16 +26,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { msg, useGT, useMessages } from "gt-react";
-import {
-  Children,
-  memo,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ComponentProps,
-  type ReactNode,
-} from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+
+import { Children, type ComponentProps, type ReactNode } from "react";
 
 import { type ComposerSlashCommand, type ComposerTriggerKind } from "../../composer-logic";
 import { useNowMinute } from "../../hooks/useNowMinute";
@@ -155,13 +148,13 @@ function composerCommandItemGroup(
       if (source === "personal") {
         return {
           key: "skills:personal",
-          label: resolve(msg("Personal", { $context: "skill source group" })),
+          label: resolve(msg({ context: "skill source group" })`Personal`),
         };
       }
       if (source === "repo" || source === "project") {
         return {
           key: "skills:project",
-          label: resolve(msg("Project", { $context: "skill source group" })),
+          label: resolve(msg({ context: "skill source group" })`Project`),
         };
       }
       if (source === "app") return { key: "skills:app", label: resolve(msg("Plugins")) };
@@ -214,6 +207,13 @@ const SLASH_COMMAND_ICONS: Record<ComposerSlashCommand, LucideIcon> = {
 
 const HIDDEN_BY_MODAL = '[aria-hidden="true"], [inert]';
 
+function isOwnFocusTarget(list: HTMLElement, listId: string, node: EventTarget | null) {
+  return (
+    node instanceof Element &&
+    (list.contains(node) || node.closest(`[aria-controls="${CSS.escape(listId)}"]`) !== null)
+  );
+}
+
 export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
   listId: string;
   items: ComposerCommandItem[];
@@ -236,6 +236,7 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
     props.triggerKind === "pull-request" &&
     !groups.some((group) => group.key === "pull-requests");
   const highlightScrollTopRef = useRef<number | null>(null);
+  const previousActiveItemIdRef = useRef(props.activeItemId);
   const [descriptionDismissed, setDescriptionDismissed] = useState(false);
   const [highlightedItemId, setHighlightedItemId] = useState(props.activeItemId);
   if (highlightedItemId !== props.activeItemId) {
@@ -254,14 +255,24 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
       el?.closest('[data-slot="scroll-area-viewport"]')?.scrollTop ?? null;
   }, [props.activeItemId]);
 
+  // Passive so the editor has published aria-controls for the new highlight in its own layout effect.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a highlight that arrives while focus is elsewhere keeps its tooltip closed
+  useEffect(() => {
+    const list = listRef.current;
+    const arrived = previousActiveItemIdRef.current === null;
+    previousActiveItemIdRef.current = props.activeItemId;
+    if (!arrived || !props.activeItemId || !list) return;
+    if (!isOwnFocusTarget(list, props.listId, list.ownerDocument.activeElement)) {
+      setDescriptionDismissed(true);
+    }
+  }, [props.activeItemId, props.listId]);
+
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a modal or outside focus must close the portaled tooltip too
   useEffect(() => {
     const list = listRef.current;
     if (!list) return;
     const doc = list.ownerDocument;
-    const owner = `[aria-controls="${CSS.escape(props.listId)}"]`;
-    const isOwn = (node: EventTarget | null) =>
-      node instanceof Element && (list.contains(node) || node.closest(owner) !== null);
+    const isOwn = (node: EventTarget | null) => isOwnFocusTarget(list, props.listId, node);
     const ac = new AbortController();
     const onFocusIn = (event: FocusEvent) => {
       if (!isOwn(event.target) || list.closest(HIDDEN_BY_MODAL)) return;
@@ -326,13 +337,13 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
           >
             {pullRequestsPending ? (
               <CommandGroup>
-                <CommandGroupLabel>{gt("Pull requests")}</CommandGroupLabel>
+                <CommandGroupLabel>{gt`Pull requests`}</CommandGroupLabel>
                 <div
                   role="status"
                   className="flex min-h-8 items-center gap-2 px-2 text-meta text-dim-foreground"
                 >
                   <Spinner aria-hidden className="size-[15px] shrink-0" />
-                  <span className="min-w-0 truncate">{gt("Loading pull requests...")}</span>
+                  <span className="min-w-0 truncate">{gt`Loading pull requests...`}</span>
                 </div>
               </CommandGroup>
             ) : null}
@@ -348,6 +359,7 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
                     triggerKind={props.triggerKind}
                     resolvedTheme={props.resolvedTheme}
                     isActive={props.activeItemId === item.id}
+                    onDescriptionDismissedChange={setDescriptionDismissed}
                     onHighlight={props.onHighlightedItemChange}
                     onSelect={props.onSelect}
                   />
@@ -377,16 +389,16 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
               <span className="min-w-0 truncate">
                 {props.isLoading
                   ? props.triggerKind === "skill" || props.triggerKind === "slash-command"
-                    ? gt("Searching workspace skills...")
+                    ? gt`Searching workspace skills...`
                     : props.triggerKind === "pull-request"
-                      ? gt("Finding pull request...")
-                      : gt("Searching workspace files...")
+                      ? gt`Finding pull request...`
+                      : gt`Searching workspace files...`
                   : (props.emptyStateText ??
                     (props.triggerKind === "skill"
-                      ? gt("No skills found. Try / to browse provider commands.")
+                      ? gt`No skills found. Try / to browse provider commands.`
                       : props.triggerKind === "path"
-                        ? gt("No matching files or folders.")
-                        : gt("No matching command.")))}
+                        ? gt`No matching files or folders.`
+                        : gt`No matching command.`))}
               </span>
             </div>
           </div>
@@ -402,18 +414,18 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
                         <ArrowDownIcon />
                       </>,
                     ],
-                    label: gt("Navigate"),
+                    label: gt`Navigate`,
                   },
                   {
                     keys: [<CornerDownLeftIcon key="enter" />],
                     label:
                       props.triggerKind === "slash-command"
-                        ? gt("Run", { $context: "verb, runs the highlighted command" })
-                        : gt("Insert", { $context: "verb, inserts the highlighted item" }),
+                        ? gt({ context: "verb, runs the highlighted command" })`Run`
+                        : gt({ context: "verb, inserts the highlighted item" })`Insert`,
                   },
-                  { keys: ["esc"], label: gt("Close") },
+                  { keys: ["esc"], label: gt`Close` },
                 ]
-              : [{ keys: ["esc"], label: gt("Close") }]
+              : [{ keys: ["esc"], label: gt`Close` }]
           }
         />
       </ComposerMenuSurface>
@@ -526,6 +538,7 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
   resolvedTheme: "light" | "dark";
   isActive: boolean;
   descriptionDismissed: boolean;
+  onDescriptionDismissedChange: (dismissed: boolean) => void;
   onHighlight: (itemId: string | null) => void;
   onSelect: (item: ComposerCommandItem) => void;
 }) {
@@ -553,6 +566,12 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
       active={props.isActive}
       onMouseMove={() => {
         if (!props.isActive) props.onHighlight(props.item.id);
+      }}
+      onMouseEnter={() => {
+        if (props.isActive) props.onDescriptionDismissedChange(false);
+      }}
+      onMouseLeave={() => {
+        if (props.isActive) props.onDescriptionDismissedChange(true);
       }}
       onClick={() => {
         props.onSelect(props.item);

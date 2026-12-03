@@ -51,14 +51,14 @@ export interface PanelLayoutControlsProps {
 /** The right sidebar toggle in Duet's header chrome. */
 function DuetRightPanelToggle({ control }: { control: RightPanelToggleControl }) {
   const gt = useGT();
-  const label = gt("Toggle right panel");
+  const label = gt`Toggle right panel`;
   const closeFromPanelByPointer = useRef(false);
   return (
     <SharedTooltipTrigger
       render={<span className="flex shrink-0" />}
       label={
         control.shortcutLabel
-          ? gt("Toggle right panel ({shortcut})", { shortcut: control.shortcutLabel })
+          ? gt`Toggle right panel (${{ shortcut: control.shortcutLabel }})`
           : label
       }
       side="bottom"
@@ -92,11 +92,11 @@ function DuetClosePaneControl({ tabId }: { tabId: string }) {
   const gt = useGT();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const shortcut = shortcutLabelForCommand(keybindings, "tab.close");
-  const label = gt("Close");
+  const label = gt`Close`;
   return (
     <SharedTooltipTrigger
       render={<span className="flex shrink-0" />}
-      label={shortcut ? gt("Close ({shortcut})", { shortcut }) : label}
+      label={shortcut ? gt`Close (${{ shortcut }})` : label}
       side="bottom"
     >
       <button
@@ -120,12 +120,12 @@ function DuetNewTabControl({ tabId }: { tabId: string }) {
   return (
     <SharedTooltipTrigger
       render={<span className="flex shrink-0" />}
-      label={shortcut ? gt("New tab ({shortcut})", { shortcut }) : gt("New tab")}
+      label={shortcut ? gt`New tab (${{ shortcut }})` : gt`New tab`}
       side="bottom"
     >
       <button
         type="button"
-        aria-label={gt("New tab")}
+        aria-label={gt`New tab`}
         onClick={() => {
           useLayoutStore.getState().focusTab(tabId);
           openLayoutNewTab();
@@ -202,7 +202,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
       aria-expanded={threadPanelOpen}
       onClick={threadPanelPresentation === "popover" ? undefined : onToggleThreadPanel}
       disabled={disabledReason !== null}
-      aria-label={gt("Toggle thread details panel")}
+      aria-label={gt`Toggle thread details panel`}
       data-duet-header-icon=""
       className="shrink-0 [-webkit-app-region:no-drag]"
     >
@@ -214,7 +214,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
       aria-expanded={threadPanelOpen}
       onClick={threadPanelPresentation === "popover" ? undefined : onToggleThreadPanel}
       disabled={disabledReason !== null}
-      aria-label={gt("Toggle thread details panel")}
+      aria-label={gt`Toggle thread details panel`}
       variant="ghost"
       size="icon-sm"
     >
@@ -227,8 +227,8 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
       label={
         disabledReason ??
         (threadPanelShortcutLabel
-          ? gt("Toggle thread details ({shortcut})", { shortcut: threadPanelShortcutLabel })
-          : gt("Toggle thread details"))
+          ? gt`Toggle thread details (${{ shortcut: threadPanelShortcutLabel }})`
+          : gt`Toggle thread details`)
       }
       side="bottom"
     >
@@ -265,11 +265,11 @@ export const RightPanelMaximizeControl = memo(function RightPanelMaximizeControl
   const gt = useGT();
   const mobileSidebarSheetMounted = useMobileSidebarSheetMounted();
   if (mobileSidebarSheetMounted) return null;
-  const label = maximized ? gt("Restore panel size") : gt("Maximize panel");
+  const label = maximized ? gt`Restore panel size` : gt`Maximize panel`;
   const tooltipLabel = shortcutLabel
     ? maximized
-      ? gt("Restore panel size ({shortcut})", { shortcut: shortcutLabel })
-      : gt("Maximize panel ({shortcut})", { shortcut: shortcutLabel })
+      ? gt`Restore panel size (${{ shortcut: shortcutLabel }})`
+      : gt`Maximize panel (${{ shortcut: shortcutLabel }})`
     : label;
   return (
     <SharedTooltipTrigger

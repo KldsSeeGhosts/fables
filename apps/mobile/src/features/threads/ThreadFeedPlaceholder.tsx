@@ -61,11 +61,11 @@ export function ThreadFeedLoadEarlierControl(props: ThreadFeedHistoryControls) {
           <Button
             label={
               props.loading
-                ? (props.loadingLabel ?? gt("Loading earlier activity…"))
-                : (props.label ?? gt("Load earlier activity"))
+                ? (props.loadingLabel ?? gt`Loading earlier activity…`)
+                : (props.label ?? gt`Load earlier activity`)
             }
             tone="secondary"
-            accessibilityLabel={props.label ?? gt("Load earlier activity")}
+            accessibilityLabel={props.label ?? gt`Load earlier activity`}
             disabled={props.loading}
             onPress={props.onLoadEarlier}
             icon="chevron.up"

@@ -22,9 +22,14 @@ const alertVariants = cva("relative text-foreground", {
   defaultVariants: {
     density: "default",
     edge: "none",
+    size: "default",
     variant: "default",
   },
   variants: {
+    size: {
+      default: "",
+      compact: "px-3 py-2 text-xs [&_[data-slot=alert-description]]:gap-2",
+    },
     density: {
       default: "rounded-lg px-3.5 py-3 text-body",
       strip: "rounded-none px-3 py-2 text-meta",
@@ -74,6 +79,7 @@ function Alert({
   variant,
   density,
   edge,
+  size,
   controlAlignment = "center",
   children,
   ...props
@@ -102,7 +108,7 @@ function Alert({
 
   return (
     <div
-      className={cn(alertVariants({ variant, density, edge }), className)}
+      className={cn(alertVariants({ variant, density, edge, size }), className)}
       data-density={density ?? "default"}
       data-slot="alert"
       data-variant={variant ?? "default"}

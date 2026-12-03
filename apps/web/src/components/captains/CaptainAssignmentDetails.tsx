@@ -84,13 +84,13 @@ function useAssignmentRecording(
       stale
         ? {
             type: "warning",
-            title: gt("This result changed before your review was saved"),
-            description: gt("The latest result is shown now. Review it and try again."),
+            title: gt`This result changed before your review was saved`,
+            description: gt`The latest result is shown now. Review it and try again.`,
           }
         : {
             type: "error",
-            title: gt("Could not record the review"),
-            description: error instanceof Error ? error.message : gt("An error occurred."),
+            title: gt`Could not record the review`,
+            description: error instanceof Error ? error.message : gt`An error occurred.`,
           },
     );
     return false;
@@ -185,16 +185,16 @@ function ReviewControls({
               size="sm"
               autoFocus
               spellCheck={false}
-              aria-label={gt("Target branch")}
-              placeholder={gt("Target branch")}
+              aria-label={gt`Target branch`}
+              placeholder={gt`Target branch`}
               value={targetBranch}
               onChange={(event) => setTargetBranch(event.target.value)}
             />
             <Input
               size="sm"
               spellCheck={false}
-              aria-label={gt("Base commit")}
-              placeholder={gt("Base commit")}
+              aria-label={gt`Base commit`}
+              placeholder={gt`Base commit`}
               value={baseCommit}
               onChange={(event) => setBaseCommit(event.target.value)}
             />
@@ -202,8 +202,8 @@ function ReviewControls({
               size="sm"
               value={commit}
               spellCheck={false}
-              aria-label={gt("Integration commit")}
-              placeholder={gt("Full commit hash that landed")}
+              aria-label={gt`Integration commit`}
+              placeholder={gt`Full commit hash that landed`}
               onChange={(event) => setCommit(event.target.value)}
             />
           </div>
@@ -220,10 +220,10 @@ function Evidence({ record }: { readonly record: ExecutionRecord }) {
   const gt = useGT();
   const { result } = record;
   const pushLabel = {
-    not_attempted: gt("Not pushed"),
-    succeeded: gt("Pushed"),
-    failed: gt("Push failed"),
-    unknown: gt("Push unknown"),
+    not_attempted: gt`Not pushed`,
+    succeeded: gt`Pushed`,
+    failed: gt`Push failed`,
+    unknown: gt`Push unknown`,
   }[result.push];
   return (
     <>
@@ -232,10 +232,10 @@ function Evidence({ record }: { readonly record: ExecutionRecord }) {
           <li key={`${evidence.kind}:${evidence.id}`} className="flex min-w-0 items-center gap-1.5">
             <Badge variant="outline" size="sm">
               {evidence.kind === "commit"
-                ? gt("Commit")
+                ? gt`Commit`
                 : evidence.kind === "diff"
-                  ? gt("Diff")
-                  : gt("Artifact")}
+                  ? gt`Diff`
+                  : gt`Artifact`}
             </Badge>
             <span className="min-w-0 truncate font-mono">
               {evidence.kind === "commit" ? shortCommit(evidence.id) : evidence.id}
@@ -263,10 +263,10 @@ function Evidence({ record }: { readonly record: ExecutionRecord }) {
                 }
               >
                 {test.outcome === "passed"
-                  ? gt("Passed", { $context: "test outcome" })
+                  ? gt({ context: "test outcome" })`Passed`
                   : test.outcome === "failed"
-                    ? gt("Failed", { $context: "test outcome" })
-                    : gt("Not run", { $context: "test outcome" })}
+                    ? gt({ context: "test outcome" })`Failed`
+                    : gt({ context: "test outcome" })`Not run`}
               </Badge>
               <span className="min-w-0 truncate font-mono">{test.command}</span>
             </li>
@@ -281,7 +281,7 @@ function Evidence({ record }: { readonly record: ExecutionRecord }) {
         <Badge
           size="sm"
           variant={result.push === "failed" ? "warning" : "secondary"}
-          aria-label={gt("Push: {state}", { state: pushLabel })}
+          aria-label={gt`Push: ${{ state: pushLabel }}`}
         >
           {pushLabel}
         </Badge>
@@ -289,26 +289,26 @@ function Evidence({ record }: { readonly record: ExecutionRecord }) {
           <Badge
             size="sm"
             variant={record.review === "approved" ? "success" : "warning"}
-            aria-label={gt("Review decision")}
+            aria-label={gt`Review decision`}
           >
             {record.review === "approved"
-              ? gt("Approved", { $context: "review decision" })
+              ? gt({ context: "review decision" })`Approved`
               : record.review === "changes_requested"
-                ? gt("Changes requested")
+                ? gt`Changes requested`
                 : record.review === "discarded"
-                  ? gt("Discarded", { $context: "review decision" })
-                  : gt("Review reopened")}
+                  ? gt({ context: "review decision" })`Discarded`
+                  : gt`Review reopened`}
           </Badge>
         )}
         {record.integration?.commit != null ? (
           <Badge size="sm" variant="merged">
-            {gt("Integrated in {commit}", { commit: shortCommit(record.integration.commit) })}
+            {gt`Integrated in ${{ commit: shortCommit(record.integration.commit) }}`}
           </Badge>
         ) : record.integration === null ? null : (
           <Badge size="sm" variant="error">
             {record.integration.outcome === "conflicted"
-              ? gt("Integration conflicted")
-              : gt("Integration failed")}
+              ? gt`Integration conflicted`
+              : gt`Integration failed`}
           </Badge>
         )}
       </span>
@@ -363,9 +363,7 @@ function ExecutionDetails({
         <span className="truncate">{project?.title ?? execution.projectId}</span>
         <span className="truncate">{host?.label ?? assignment.environmentId}</span>
         {baseCommit === null ? null : (
-          <span className="font-mono">
-            {gt("from {commit}", { commit: shortCommit(baseCommit) })}
-          </span>
+          <span className="font-mono">{gt`from ${{ commit: shortCommit(baseCommit) }}`}</span>
         )}
       </span>
       {execution.record === null ? (
@@ -404,7 +402,7 @@ export function CaptainAssignmentDetails({
         size="micro"
         variant="ghost-muted"
         aria-expanded={open}
-        aria-label={gt("Result for {title}", { title: assignment.title })}
+        aria-label={gt`Result for ${{ title: assignment.title }}`}
         onClick={() => setOpen((value) => !value)}
       >
         {open ? <T>Hide result</T> : <T>Result</T>}

@@ -35,7 +35,7 @@ export function UpstreamNightlySettings() {
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: gt("Could not copy merge prompt"),
+          title: gt`Could not copy merge prompt`,
           description: error.message,
         }),
       ),
@@ -43,14 +43,14 @@ export function UpstreamNightlySettings() {
 
   const isBehind = status === "behind" && latest !== null && !query.error;
   const lastCheckedTooltip = latest
-    ? gt("Last checked {time}", {
+    ? gt`Last checked ${{
         time: new Date(latest.checkedAt).toLocaleTimeString([], {
           hour: "numeric",
           minute: "2-digit",
         }),
-      })
+      }}`
     : null;
-  const refreshTooltip = lastCheckedTooltip ?? gt("Check upstream");
+  const refreshTooltip = lastCheckedTooltip ?? gt`Check upstream`;
 
   return (
     <SettingsRow
@@ -150,7 +150,7 @@ export function UpstreamNightlySettings() {
                   <Button
                     size="icon-sm"
                     variant="secondary"
-                    aria-label={query.isPending ? gt("Checking upstream…") : gt("Check upstream")}
+                    aria-label={query.isPending ? gt`Checking upstream…` : gt`Check upstream`}
                     disabled={query.isPending}
                     onClick={query.refresh}
                   >

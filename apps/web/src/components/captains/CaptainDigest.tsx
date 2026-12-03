@@ -63,7 +63,7 @@ export function CaptainMorningBriefControl({
     });
     setPending(false);
     if (result?._tag === "Failure")
-      setError(captainCommandError(result, gt("Could not save the recap.")));
+      setError(captainCommandError(result, gt`Could not save the recap.`));
     else {
       setTime(null);
       setEnabled(null);
@@ -77,7 +77,7 @@ export function CaptainMorningBriefControl({
     const result = await runNow({ environmentId, input: { id: task.id } });
     setPending(false);
     if (result._tag === "Failure")
-      setError(captainCommandError(result, gt("Could not run the recap.")));
+      setError(captainCommandError(result, gt`Could not run the recap.`));
   };
 
   const dirty = time !== null || enabled !== null;
@@ -92,7 +92,7 @@ export function CaptainMorningBriefControl({
           </Text>
         </div>
         <Switch
-          aria-label={gt("Enable recap")}
+          aria-label={gt`Enable recap`}
           checked={shownEnabled}
           disabled={!canSave || pending}
           onCheckedChange={(checked) => setEnabled(checked)}
@@ -101,7 +101,7 @@ export function CaptainMorningBriefControl({
       <div className="mt-2 flex min-w-0 items-center gap-2 ps-7">
         <Input
           id={timeId}
-          aria-label={gt("Recap time")}
+          aria-label={gt`Recap time`}
           type="time"
           nativeInput
           size="sm"

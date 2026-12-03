@@ -16,14 +16,14 @@ export function CaptainReportPolicyPicker({
 }) {
   const gt = useGT();
   const labels = {
-    react: gt("Wake the Duet"),
-    context: gt("Include on its next turn"),
-    ignore: gt("Don’t report back"),
+    react: gt`Wake the Duet`,
+    context: gt`Include on its next turn`,
+    ignore: gt`Don’t report back`,
   };
   const descriptions = {
-    react: gt("A delegated task report can start a Duet turn."),
-    context: gt("Recent reports are included on the next Duet turn."),
-    ignore: gt("Reports stay in the delegated task’s history."),
+    react: gt`A delegated task report can start a Duet turn.`,
+    context: gt`Recent reports are included on the next Duet turn.`,
+    ignore: gt`Reports stay in the delegated task’s history.`,
   };
   return (
     <RadioGroup

@@ -8,10 +8,10 @@ import type {
 } from "@t3tools/contracts";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import {
+  visibleThreadPullRequests,
   pullRequestListLines,
   resolveThreadPullRequestChains,
   threadPullRequestKeyOf,
-  visibleThreadPullRequests,
 } from "@t3tools/client-runtime/thread-pull-requests";
 import { T, useMessages, Var } from "gt-react";
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
@@ -137,7 +137,7 @@ function ThreadDetailsPrRows({
   const restCount = visibleLinks.length - 1;
   const currentKey = threadPullRequestKeyOf(currentLink);
   const rest = expanded
-    ? pullRequestListLines(resolveThreadPullRequestChains(visibleLinks))
+    ? pullRequestListLines(resolveThreadPullRequestChains(links))
         .map((line) => line.link)
         .filter((link) => threadPullRequestKeyOf(link) !== currentKey)
     : [];

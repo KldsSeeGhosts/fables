@@ -52,19 +52,19 @@ export function DuetThreadsHeader(props: {
     <View className="mt-2 min-h-[44px] flex-row items-center px-4">
       {filter === null ? (
         <Text className="font-t3-medium text-sm" style={{ color: tokens.cardMuted }}>
-          {gt("Threads", { $context: "screen title, list of chat threads" })}
+          {gt({ context: "screen title, list of chat threads" })`Threads`}
         </Text>
       ) : (
         <Menu
-          title={gt("Filter threads")}
+          title={gt`Filter threads`}
           actions={[
             {
               id: "environment",
-              title: gt("Environment", { $context: "filter menu heading" }),
+              title: gt({ context: "filter menu heading" })`Environment`,
               subactions: [
                 {
                   id: "environment:all",
-                  title: gt("All environments"),
+                  title: gt`All environments`,
                   state: on(filter.selectedEnvironmentId === null),
                 },
                 ...filter.environments.map((environment, index) => ({
@@ -76,11 +76,11 @@ export function DuetThreadsHeader(props: {
             },
             {
               id: "project",
-              title: gt("Project", { $context: "filter menu heading" }),
+              title: gt({ context: "filter menu heading" })`Project`,
               subactions: [
                 {
                   id: "project:all",
-                  title: gt("All projects"),
+                  title: gt`All projects`,
                   state: on(filter.selectedProjectKey === null),
                 },
                 ...filter.projects.map((project, index) => ({
@@ -90,13 +90,13 @@ export function DuetThreadsHeader(props: {
                 })),
               ],
             },
-            ...(filtered ? [{ id: "reset", title: gt("Reset thread filters") }] : []),
+            ...(filtered ? [{ id: "reset", title: gt`Reset thread filters` }] : []),
           ]}
           onPressAction={({ nativeEvent }) => select(nativeEvent.event)}
         >
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={gt("Filter threads")}
+            accessibilityLabel={gt`Filter threads`}
             accessibilityState={{ selected: filtered }}
             className="min-h-[44px] flex-row items-center gap-1.5"
           >
@@ -105,11 +105,11 @@ export function DuetThreadsHeader(props: {
               style={{ color: tokens.cardMuted }}
               numberOfLines={1}
             >
-              {gt("Threads · {project}", {
+              {gt`Threads · ${{
                 project:
                   filter.projects.find(({ key }) => key === filter.selectedProjectKey)?.label ??
-                  gt("All projects"),
-              })}
+                  gt`All projects`,
+              }}`}
             </Text>
             <SymbolView
               name={

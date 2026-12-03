@@ -469,7 +469,7 @@ function terminalContextMenuItems(options: {
       disabled: !hasSelection,
     })),
     { id: "paste", label: m(msg("Paste")), ...(options.readOnly ? { disabled: true } : {}) },
-    { id: "select-all", label: m(msg("Select all", { $context: "select all terminal text" })) },
+    { id: "select-all", label: m(msg({ context: "select all terminal text" })`Select all`) },
     { id: "scroll-to-bottom", label: m(msg("Jump to latest")) },
   ];
 }
@@ -1295,9 +1295,7 @@ function TerminalSessionViewport({
         if (cancelled) return;
         const message =
           thrownErrorMessage(error, m) ?? m(msg("Unable to initialize libghostty-vt"));
-        mount.textContent = m(
-          msg("{message}. Close and reopen the terminal to retry.", { message }),
-        );
+        mount.textContent = m(msg`${{ message }}. Close and reopen the terminal to retry.`);
       });
 
     return () => {
@@ -1443,7 +1441,7 @@ function TerminalSplitPanes({
                 ? "border-t first:border-t-0"
                 : "border-l first:border-l-0"
             } ${terminalId === activeTerminalId ? "border-strong-foreground/30" : "border-border"}`}
-            onPointerDown={() => {
+            onPointerDownCapture={() => {
               if (terminalId !== activeTerminalId) {
                 onActiveTerminalChange(terminalId);
               }
@@ -1455,7 +1453,7 @@ function TerminalSplitPanes({
                 threadRef={threadRef}
                 threadId={threadId}
                 terminalId={terminalId}
-                terminalLabel={terminalLabelById.get(terminalId) ?? gt("Terminal")}
+                terminalLabel={terminalLabelById.get(terminalId) ?? gt`Terminal`}
                 cwd={terminalLaunchLocation.cwd}
                 {...(terminalLaunchLocation.worktreePath !== undefined
                   ? { worktreePath: terminalLaunchLocation.worktreePath }
@@ -1527,7 +1525,7 @@ function TerminalTabStrip({
         data-layout-pane-tab={tabId ?? undefined}
         className="flex shrink-0 items-center gap-1"
         role="tablist"
-        aria-label={gt("Terminals")}
+        aria-label={gt`Terminals`}
       >
         {children}
       </div>
@@ -1538,7 +1536,7 @@ function TerminalTabStrip({
       <div
         className="flex h-full w-max min-w-full items-center gap-1"
         role="tablist"
-        aria-label={gt("Terminals")}
+        aria-label={gt`Terminals`}
       >
         {children}
       </div>
@@ -1617,7 +1615,7 @@ export default function ThreadTerminalDrawer({
   const gt = useGT();
   const messages = useMessages();
   const canOperateTerminal = useEnvironmentScope(threadRef.environmentId, AuthTerminalOperateScope);
-  const terminalArea = workspaceAreaProps("terminal", 5, gt("Terminal"));
+  const terminalArea = workspaceAreaProps("terminal", 5, gt`Terminal`);
   const isPanel = mode === "panel";
   const fillsContainer = mode !== "drawer";
   const terminalOwner = mode === "panel" ? "right-panel" : "drawer";
@@ -1775,8 +1773,8 @@ export default function ThreadTerminalDrawer({
       ...(runtimeEnv ? { runtimeEnv } : {}),
     };
   const newTerminalActionLabel = newShortcutLabel
-    ? gt("New Terminal ({shortcut})", { shortcut: newShortcutLabel })
-    : gt("New Terminal");
+    ? gt`New Terminal (${{ shortcut: newShortcutLabel }})`
+    : gt`New Terminal`;
   const onNewTerminalAction = () => {
     if (!canOperateTerminal) return;
     onNewTerminal();
@@ -2064,7 +2062,7 @@ export default function ThreadTerminalDrawer({
                   const isActive = terminalId === resolvedActiveTerminalId;
                   // Split siblings of the active tab are on screen too.
                   const isOnScreen = isSplitView && groupIndex === resolvedActiveGroupIndex;
-                  const terminalLabel = terminalLabelById.get(terminalId) ?? gt("Terminal");
+                  const terminalLabel = terminalLabelById.get(terminalId) ?? gt`Terminal`;
                   const status = terminalStatusById?.get(terminalId) ?? "idle";
                   const statusLabel = terminalActivityStatusLabel(status, messages);
                   const tabTitle = terminalTabTitle(terminalId, terminalLabel, messages);
@@ -2072,24 +2070,21 @@ export default function ThreadTerminalDrawer({
                     terminalGroup.terminalIds.length < 2
                       ? null
                       : terminalGroup.splitDirection === "vertical"
-                        ? gt("Stacked", { $context: "terminals split vertically" })
-                        : gt("Side by side", { $context: "terminals split horizontally" });
+                        ? gt({ context: "terminals split vertically" })`Stacked`
+                        : gt({ context: "terminals split horizontally" })`Side by side`;
                   const tooltip = [
                     terminalLabel,
                     threadTitle,
                     terminalLaunchLocationsById?.get(terminalId)?.cwd ?? worktreePath ?? cwd,
-                    statusLabel ?? gt("Idle", { $context: "terminal status" }),
+                    statusLabel ?? gt({ context: "terminal status" })`Idle`,
                     splitLabel,
                   ]
                     .filter(Boolean)
                     .join("\n");
                   const closeTerminalLabel =
                     isActive && closeShortcutLabel
-                      ? gt("Close {terminal} ({shortcut})", {
-                          terminal: terminalLabel,
-                          shortcut: closeShortcutLabel,
-                        })
-                      : gt("Close {terminal}", { terminal: terminalLabel });
+                      ? gt`Close ${{ terminal: terminalLabel }} (${{ shortcut: closeShortcutLabel }})`
+                      : gt`Close ${{ terminal: terminalLabel }}`;
                   return (
                     <div
                       key={terminalId}

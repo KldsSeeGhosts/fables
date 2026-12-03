@@ -27,7 +27,7 @@ import {
 } from "@t3tools/contracts";
 import { soloStatusNamedBySection, type SoloSection } from "@t3tools/client-runtime/soloRowMeta";
 import { formatModelSlugName } from "@t3tools/shared/model";
-import { T, useGT } from "gt-react-native";
+import { T, useGT, plural, part } from "gt-react-native";
 import { useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
@@ -257,15 +257,15 @@ function ProfileSolos(props: {
   return (
     <View>
       {rows.length === 0 ? (
-        <Text className="px-3 py-3 text-sm text-foreground-muted">{gt("No Solos yet")}</Text>
+        <Text className="px-3 py-3 text-sm text-foreground-muted">{gt`No Solos yet`}</Text>
       ) : null}
       {needsYou.length ? (
-        <Section title={gt("Needs you", { $context: "Duet state" })}>
+        <Section title={gt({ context: "Duet state" })`Needs you`}>
           {renderSolos(needsYou, "needs-you")}
         </Section>
       ) : null}
       {working.length ? (
-        <Section title={gt("Working", { $context: "Duet state" })}>
+        <Section title={gt({ context: "Duet state" })`Working`}>
           {renderSolos(working, "working")}
         </Section>
       ) : null}
@@ -273,7 +273,7 @@ function ProfileSolos(props: {
       {collapsed.folded > 0 ? (
         <ProfileRow
           icon="checkmark"
-          label={gt("Finished · {count}", { count: collapsed.folded })}
+          label={gt`Finished · ${{ count: collapsed.folded }}`}
           quiet
           expanded={expanded}
           onPress={() => setExpanded(!expanded)}
@@ -281,7 +281,7 @@ function ProfileSolos(props: {
       ) : null}
       <ProfileRow
         icon="list.number"
-        label={gt("All tasks")}
+        label={gt`All tasks`}
         detail={String(solos?.total ?? 0)}
         quiet
         onPress={() =>
@@ -295,11 +295,8 @@ function ProfileSolos(props: {
       />
       <ProfileRow
         icon="arrow.clockwise"
-        label={gt("Lineage")}
-        detail={gt("{earlier} earlier · {scratch} Scratch", {
-          earlier: captain.earlierThreadIds.length,
-          scratch: scratch.length,
-        })}
+        label={gt`Lineage`}
+        detail={gt`${{ earlier: captain.earlierThreadIds.length }} earlier · ${{ scratch: scratch.length }} Scratch`}
         quiet
         onPress={props.onOpenLineage}
       />
@@ -391,7 +388,7 @@ function DuetLineageConversation(props: {
       current={props.current}
       leading={<DuetCreature captain={captain} size={34} state={props.state ?? "idle"} />}
       label={shell?.title ?? props.fallbackTitle}
-      subtitle={props.current ? gt("Current conversation") : undefined}
+      subtitle={props.current ? gt`Current conversation` : undefined}
       timestamp={shell?.updatedAt}
       onPress={() => open(environmentId, threadId)}
     />
@@ -428,7 +425,7 @@ export function DuetProfileLineage(props: {
   const scratch = useCaptainScratchLineage(environmentId, captain.primaryThreadId);
   return (
     <>
-      <Section title={gt("Conversations")}>
+      <Section title={gt`Conversations`}>
         <DuetLineageConversation
           {...props}
           threadId={captain.primaryThreadId}
@@ -441,9 +438,7 @@ export function DuetProfileLineage(props: {
             {...props}
             key={threadId}
             threadId={threadId}
-            fallbackTitle={gt("Earlier conversation {number}", {
-              number: captain.earlierThreadIds.length - index,
-            })}
+            fallbackTitle={gt`Earlier conversation ${{ number: captain.earlierThreadIds.length - index }}`}
           />
         ))}
       </Section>
@@ -455,7 +450,7 @@ export function DuetProfileLineage(props: {
         closeSheet={props.closeSheet}
       />
       {finished.length ? (
-        <Section title={gt("Finished Solos")}>
+        <Section title={gt`Finished Solos`}>
           <ProfileSoloRows
             environmentId={environmentId}
             rows={finished}
@@ -483,7 +478,7 @@ function ProfileFleet() {
   const machines = [...new Set(fleet.map((row) => row.environmentId))];
   const online = (id: EnvironmentId) => presentationById.get(id)?.connection.phase === "connected";
   return (
-    <Section title={gt("Fleet")}>
+    <Section title={gt`Fleet`}>
       <ProfileCard>
         {fleet.map(({ captain, machine, environmentId }, index) => (
           <ProfileRow
@@ -497,17 +492,14 @@ function ProfileFleet() {
                 state={online(environmentId) ? "idle" : "offline"}
               />
             }
-            detail={online(environmentId) ? gt("Online") : gt("Offline")}
+            detail={online(environmentId) ? gt`Online` : gt`Offline`}
             separated={index > 0}
             onPress={() => openThread(environmentId, captain.primaryThreadId)}
           />
         ))}
         <ProfileRow
           icon="desktopcomputer"
-          label={gt("{online} of {total} machines online", {
-            online: machines.filter(online).length,
-            total: machines.length,
-          })}
+          label={gt`${{ online: machines.filter(online).length }} of ${{ total: machines.length }} machines online`}
           separated={fleet.length > 0}
           onPress={() => openSettings(navigation, "SettingsEnvironments")}
         />
@@ -539,7 +531,7 @@ export function DuetBriefBody(props: {
   const modelLabel = model
     ? (provider?.models.find((entry) => entry.slug === model.model)?.name ??
       formatModelSlugName(model.model))
-    : gt("Unavailable");
+    : gt`Unavailable`;
   const effort = model ? formatModelSelectionEffort(model, provider?.models) : null;
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const scheduledTasks = useEnvironmentQuery(
@@ -548,7 +540,7 @@ export function DuetBriefBody(props: {
   const enabledCount = scheduledTasks?.tasks.filter(
     (task) => task.threadId === captain.primaryThreadId && task.enabled,
   ).length;
-  const role = captain.role.trim() || (captain.kind === "chorus" ? gt("Fleet coordinator") : "");
+  const role = captain.role.trim() || (captain.kind === "chorus" ? gt`Fleet coordinator` : "");
   return (
     <>
       <View className="items-center gap-0.5 pb-3">
@@ -578,7 +570,7 @@ export function DuetBriefBody(props: {
           </Text>
           {props.machine && captain.kind !== "chorus" ? (
             <Text className="text-sm" style={{ color: tokens.cardMuted }}>
-              {gt("· {machine}", { machine: props.machine })}
+              {gt`· ${{ machine: props.machine }}`}
             </Text>
           ) : null}
         </View>
@@ -594,31 +586,27 @@ export function DuetBriefBody(props: {
         hostAvailable={hostAvailable}
         onOpenLineage={props.onOpenLineage}
       />
-      <Section title={gt("Manage Duet")}>
+      <Section title={gt`Manage Duet`}>
         <ProfileRow
           icon="clock"
-          label={gt("Scheduled tasks")}
-          detail={
-            enabledCount === undefined ? undefined : gt("{count} on", { count: enabledCount })
-          }
+          label={gt`Scheduled tasks`}
+          detail={enabledCount === undefined ? undefined : gt`${{ count: enabledCount }} on`}
           disabled={!hostAvailable}
           onPress={() => props.onOpenPage("scheduled")}
         />
         <ProfileRow
           icon="doc.text"
-          label={gt("Library", { $context: "Duet profile tab" })}
+          label={gt({ context: "Duet profile tab" })`Library`}
           detail={
             props.documentCount === null
               ? undefined
-              : gt("{count, plural, one {{count} file} other {{count} files}}", {
-                  count: props.documentCount,
-                })
+              : gt`${plural({ count: props.documentCount }, { one: part`${{ count: props.documentCount }} file`, other: part`${{ count: props.documentCount }} files` })}`
           }
           onPress={() => props.onOpenPage("library")}
         />
         <ProfileRow
           icon="desktopcomputer"
-          label={gt("Computer", { $context: "Duet profile tab" })}
+          label={gt({ context: "Duet profile tab" })`Computer`}
           detail={props.machine}
           onPress={() => props.onOpenPage("computer")}
         />
@@ -626,12 +614,12 @@ export function DuetBriefBody(props: {
         {props.editable ? (
           <ProfileRow
             icon="slider.horizontal.3"
-            label={gt("Edit profile")}
+            label={gt`Edit profile`}
             onPress={() => props.onOpenPage("edit")}
           />
         ) : null}
       </Section>
-      <Section title={gt("Model")}>
+      <Section title={gt`Model`}>
         <ProfileRow
           label={modelLabel}
           detail={effort ?? undefined}
@@ -678,11 +666,9 @@ export function DuetNewConversationButton(props: {
   const openThread = useOpenThreadFromSheet();
   const startNewConversation = () =>
     Dialog.confirm({
-      title: gt("Start a new conversation?"),
-      message: gt(
-        "A new conversation will keep this Duet’s documents, memories and scheduled tasks. You can still open the earlier conversation.",
-      ),
-      confirmText: gt("New conversation"),
+      title: gt`Start a new conversation?`,
+      message: gt`A new conversation will keep this Duet’s documents, memories and scheduled tasks. You can still open the earlier conversation.`,
+      confirmText: gt`New conversation`,
       onConfirm: () => {
         void reset({
           environmentId,
@@ -691,7 +677,7 @@ export function DuetNewConversationButton(props: {
           if (result._tag === "Success") openThread(environmentId, result.value.primaryThreadId);
           else
             Dialog.alert(
-              gt("Could not reset conversation."),
+              gt`Could not reset conversation.`,
               String(squashAtomCommandFailure(result)),
             );
         });
@@ -702,13 +688,13 @@ export function DuetNewConversationButton(props: {
     <View className="items-center px-4 pb-1 pt-2" style={{ backgroundColor: tokens.background }}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={gt("New conversation")}
+        accessibilityLabel={gt`New conversation`}
         onPress={startNewConversation}
         className="min-h-[44px] flex-row items-center gap-2 rounded-full px-4"
         style={({ pressed }) => ({ backgroundColor: pressed ? tokens.cardHover : tokens.card })}
       >
         <SymbolView name="plus.bubble" size={20} tintColor={tokens.cardMuted} />
-        <Text className="font-t3-semibold text-sm">{gt("New conversation")}</Text>
+        <Text className="font-t3-semibold text-sm">{gt`New conversation`}</Text>
       </Pressable>
     </View>
   );
@@ -762,19 +748,19 @@ export function DuetProfileLibrary(props: {
   return (
     <>
       {show("AGENTS.md") ? (
-        <Section title={gt("Instructions", { $context: "Duet document" })}>
-          {props.instructions ?? empty(gt("No instructions yet."))}
+        <Section title={gt({ context: "Duet document" })`Instructions`}>
+          {props.instructions ?? empty(gt`No instructions yet.`)}
         </Section>
       ) : null}
       {show("NOTES.md") ? (
-        <Section title={gt("Notes", { $context: "Duet document" })}>
-          {props.notes ?? empty(gt("No notes yet."))}
+        <Section title={gt({ context: "Duet document" })`Notes`}>
+          {props.notes ?? empty(gt`No notes yet.`)}
         </Section>
       ) : null}
       {props.document === undefined ? (
-        <Section title={gt("Memories", { $context: "Duet document" })}>
+        <Section title={gt({ context: "Duet document" })`Memories`}>
           {props.memories.length === 0
-            ? empty(gt("No essential memories yet."))
+            ? empty(gt`No essential memories yet.`)
             : props.memories.map((memory) => (
                 <Text key={memory.id} className="py-1 text-sm">
                   {memory.text}
@@ -783,25 +769,23 @@ export function DuetProfileLibrary(props: {
         </Section>
       ) : null}
       {show("CREW.md") && props.crew ? (
-        <Section title={gt("Crew", { $context: "Duet document" })}>{props.crew}</Section>
+        <Section title={gt({ context: "Duet document" })`Crew`}>{props.crew}</Section>
       ) : null}
       {show("DIGEST.md") ? (
-        <Section title={gt("Digest", { $context: "Duet document" })}>
-          {props.digest ?? empty(gt("Nothing new yet."))}
+        <Section title={gt({ context: "Duet document" })`Digest`}>
+          {props.digest ?? empty(gt`Nothing new yet.`)}
         </Section>
       ) : null}
       {props.document === undefined ? (
         <>
-          <Section title={gt("Files")} detail={gt("From this conversation")}>
+          <Section title={gt`Files`} detail={gt`From this conversation`}>
             {files.length === 0
-              ? empty(gt("Files {name} shares appear here.", { name: props.name }))
+              ? empty(gt`Files ${{ name: props.name }} shares appear here.`)
               : files.map((file) => (
                   <DuetConversationFileCard
                     key={file.href}
                     name={file.name}
-                    detail={gt("Document · {extension}", {
-                      extension: file.extension.toUpperCase(),
-                    })}
+                    detail={gt`Document · ${{ extension: file.extension.toUpperCase() }}`}
                     onOpen={() =>
                       navigation.navigate("ThreadFile", {
                         environmentId: String(environmentId),
@@ -814,14 +798,12 @@ export function DuetProfileLibrary(props: {
                 ))}
           </Section>
           {captain.earlierThreadIds.length === 0 ? null : (
-            <Section title={gt("Conversations")}>
+            <Section title={gt`Conversations`}>
               <ProfileCard>
                 {[...captain.earlierThreadIds].reverse().map((threadId, index) => (
                   <ProfileRow
                     key={threadId}
-                    label={gt("Earlier conversation {number}", {
-                      number: captain.earlierThreadIds.length - index,
-                    })}
+                    label={gt`Earlier conversation ${{ number: captain.earlierThreadIds.length - index }}`}
                     onPress={() => openThread(environmentId, threadId)}
                     separated={index > 0}
                   />
@@ -866,22 +848,22 @@ export function DuetProfileComputer(props: {
   };
   return (
     <>
-      <Section title={gt("Machine")}>
+      <Section title={gt`Machine`}>
         <ProfileCard>
           <ProfileRow
             icon="desktopcomputer"
-            label={props.machine ?? gt("Machine")}
-            detail={props.hostAvailable ? gt("Online") : gt("Offline")}
+            label={props.machine ?? gt`Machine`}
+            detail={props.hostAvailable ? gt`Online` : gt`Offline`}
             onPress={() => openSettings(navigation, "SettingsEnvironments")}
           />
         </ProfileCard>
       </Section>
-      <Section title={gt("Workspace")}>
+      <Section title={gt`Workspace`}>
         <ProfileCard>
           {shell?.branch ? (
             <ProfileRow
               icon="arrow.triangle.branch"
-              label={gt("Branch", { $context: "field label" })}
+              label={gt({ context: "field label" })`Branch`}
               detail={shell.branch}
             />
           ) : null}
@@ -889,7 +871,7 @@ export function DuetProfileComputer(props: {
         </ProfileCard>
       </Section>
       {props.captain.kind === "chorus" ? (
-        <Section title={gt("Linked machines")}>
+        <Section title={gt`Linked machines`}>
           <Text className="text-sm text-foreground-muted">
             <T>
               Chorus recaps can be incomplete when a linked machine is offline or running an older
@@ -962,16 +944,16 @@ export function DuetProfileEditor(props: {
       if (navigation.isFocused()) navigation.goBack();
     } else {
       const failure = squashAtomCommandFailure(result);
-      setError(failure instanceof Error ? failure.message : gt("Could not save Duet."));
+      setError(failure instanceof Error ? failure.message : gt`Could not save Duet.`);
     }
   };
   const editable = props.editable && !saving;
   return (
     <View className="gap-4 pb-4 pt-2">
       <View className="gap-1.5">
-        <Text className="font-t3-medium text-sm">{gt("Name")}</Text>
+        <Text className="font-t3-medium text-sm">{gt`Name`}</Text>
         <TextInput
-          accessibilityLabel={gt("Name")}
+          accessibilityLabel={gt`Name`}
           value={name}
           onChangeText={setName}
           maxLength={80}
@@ -979,9 +961,9 @@ export function DuetProfileEditor(props: {
         />
       </View>
       <View className="gap-1.5">
-        <Text className="font-t3-medium text-sm">{gt("Role")}</Text>
+        <Text className="font-t3-medium text-sm">{gt`Role`}</Text>
         <TextInput
-          accessibilityLabel={gt("Role")}
+          accessibilityLabel={gt`Role`}
           value={role}
           onChangeText={setRole}
           maxLength={120}
@@ -990,10 +972,10 @@ export function DuetProfileEditor(props: {
       </View>
       <View className="gap-1.5">
         <Text className="font-t3-medium text-sm">
-          {gt("Instructions", { $context: "Duet document" })}
+          {gt({ context: "Duet document" })`Instructions`}
         </Text>
         <TextInput
-          accessibilityLabel={gt("Instructions", { $context: "Duet document" })}
+          accessibilityLabel={gt({ context: "Duet document" })`Instructions`}
           multiline
           value={instructions}
           onChangeText={setInstructions}
@@ -1007,17 +989,15 @@ export function DuetProfileEditor(props: {
         <View className="gap-2">
           {captain.coordinatorOnly ? (
             <ListToggleRow
-              label={gt("Allow small edits")}
-              description={gt(
-                "Lets this coordinating Duet handle small edits in its own verified worktree.",
-              )}
+              label={gt`Allow small edits`}
+              description={gt`Lets this coordinating Duet handle small edits in its own verified worktree.`}
               value={inlineEditsEnabled}
               onValueChange={setInlineEditsEnabled}
               disabled={!editable}
             />
           ) : null}
           <DuetCreature captain={{ ...captain, avatar: previewAvatar }} size={72} />
-          <Text className="font-t3-medium text-sm">{gt("Creature")}</Text>
+          <Text className="font-t3-medium text-sm">{gt`Creature`}</Text>
           <View className="flex-row flex-wrap gap-2">
             {DUET_EMBLEM_ORDER.map((entry) => (
               <Pressable
@@ -1037,7 +1017,7 @@ export function DuetProfileEditor(props: {
               </Pressable>
             ))}
           </View>
-          <Text className="font-t3-medium text-sm">{gt("Color", { $context: "Duet avatar" })}</Text>
+          <Text className="font-t3-medium text-sm">{gt({ context: "Duet avatar" })`Color`}</Text>
           <View className="flex-row flex-wrap gap-2">
             {DUET_PALETTE_ORDER.map((entry) => (
               <Pressable
@@ -1063,7 +1043,7 @@ export function DuetProfileEditor(props: {
       ) : null}
       {projects.length > 0 ? (
         <View className="gap-2">
-          <Text className="font-t3-medium text-sm">{gt("Projects")}</Text>
+          <Text className="font-t3-medium text-sm">{gt`Projects`}</Text>
           <ProfileCard>
             {projects.map((project, index) => {
               const selected = projectIds.includes(project.id);
@@ -1092,7 +1072,7 @@ export function DuetProfileEditor(props: {
             })}
           </ProfileCard>
           {projectIds.length === 0 ? (
-            <Text className="text-xs text-foreground-muted">{gt("All projects")}</Text>
+            <Text className="text-xs text-foreground-muted">{gt`All projects`}</Text>
           ) : null}
         </View>
       ) : null}
@@ -1102,7 +1082,7 @@ export function DuetProfileEditor(props: {
         </Text>
       ) : null}
       <Button
-        label={gt("Save")}
+        label={gt`Save`}
         tone="primary"
         disabled={!editable || !name.trim()}
         onPress={() => void submit()}

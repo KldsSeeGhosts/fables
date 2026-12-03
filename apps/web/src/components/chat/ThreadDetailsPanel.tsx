@@ -391,7 +391,7 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
                 <>
                   {Object.values(show).some(Boolean) || visible.usage || visible.context ? (
                     <section
-                      aria-label={gt("Workspace")}
+                      aria-label={gt`Workspace`}
                       data-thread-details-card
                       className="surface-tray rounded-pane p-1"
                     >

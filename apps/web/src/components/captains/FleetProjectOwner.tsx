@@ -65,7 +65,7 @@ export function FleetProjectOwnerDetails(props: FleetProjectOwnerProps) {
           {fleetOwnerSummary(view, m)}
         </span>
         <Badge variant="outline" size="sm">
-          {gt("Revision {revision}", { revision: record.revision })}
+          {gt`Revision ${{ revision: record.revision }}`}
         </Badge>
       </span>
       {view.kind === "unavailable" ? (
@@ -74,23 +74,19 @@ export function FleetProjectOwnerDetails(props: FleetProjectOwnerProps) {
         </span>
       ) : view.kind === "conflict" ? (
         <span>
-          {gt("{duets} all cover this project. Choose one owner before Chorus routes work here.", {
-            duets: view.candidates.join(", "),
-          })}
+          {gt`${{ duets: view.candidates.join(", ") }} all cover this project. Choose one owner before Chorus routes work here.`}
         </span>
       ) : null}
       {replicas.length > 0 ? (
         <span className="truncate">
-          {gt("Replicas: {replicas}", {
+          {gt`Replicas: ${{
             replicas: replicas
-              .map((replica) =>
-                gt("{project} on {environment}", {
-                  project: replica.title,
-                  environment: replica.environmentLabel,
-                }),
+              .map(
+                (replica) =>
+                  gt`${{ project: replica.title }} on ${{ environment: replica.environmentLabel }}`,
               )
               .join(", "),
-          })}
+          }}`}
         </span>
       ) : null}
     </span>
@@ -129,7 +125,7 @@ export function FleetProjectOwnerActions(props: FleetProjectOwnerProps) {
   const project = record.title;
   const nextRevision = record.revision + 1;
   const nameOf = (owner: FleetProjectOwnerRef | null) =>
-    ownerLabel(props.fleet, owner) ?? gt("its previous Duet");
+    ownerLabel(props.fleet, owner) ?? gt`its previous Duet`;
 
   const run = async (
     input: FleetProjectOwnershipInput,
@@ -159,13 +155,13 @@ export function FleetProjectOwnerActions(props: FleetProjectOwnerProps) {
       stale
         ? {
             type: "warning",
-            title: gt("Ownership changed before this was saved"),
-            description: gt("The latest owner is shown now. Review it and try again."),
+            title: gt`Ownership changed before this was saved`,
+            description: gt`The latest owner is shown now. Review it and try again.`,
           }
         : {
             type: "error",
-            title: gt("Could not change project ownership"),
-            description: error instanceof Error ? error.message : gt("An error occurred."),
+            title: gt`Could not change project ownership`,
+            description: error instanceof Error ? error.message : gt`An error occurred.`,
           },
     );
   };
@@ -174,11 +170,8 @@ export function FleetProjectOwnerActions(props: FleetProjectOwnerProps) {
     const reviewer = nameOf(fleetTransferReviewer(record, to));
     void run(
       { _tag: "assign", projectId: record.projectId, expectedRevision: record.revision, owner: to },
-      gt(
-        "Make {owner} the owner of {project}? New work for it routes to {owner}. Work already running keeps going. The receipt names {reviewer} to review it under revision {revision}.",
-        { owner: label, project, reviewer, revision: nextRevision },
-      ),
-      gt("Transfer", { $context: "verb, transfers project ownership" }),
+      gt`Make ${{ owner: label }} the owner of ${{ project }}? New work for it routes to ${{ owner: label }}. Work already running keeps going. The receipt names ${{ reviewer }} to review it under revision ${{ revision: nextRevision }}.`,
+      gt({ context: "verb, transfers project ownership" })`Transfer`,
     );
   };
 
@@ -191,11 +184,8 @@ export function FleetProjectOwnerActions(props: FleetProjectOwnerProps) {
         expectedRevision: record.revision,
         owner: null,
       },
-      gt(
-        "Unassign {project}? No Duet owns it, so Chorus may start Solos for one-off work in it. Work already running keeps going. The receipt names {reviewer} to review it under revision {revision}.",
-        { project, reviewer, revision: nextRevision },
-      ),
-      gt("Unassign", { $context: "verb, removes the owning Duet" }),
+      gt`Unassign ${{ project }}? No Duet owns it, so Chorus may start Solos for one-off work in it. Work already running keeps going. The receipt names ${{ reviewer }} to review it under revision ${{ revision: nextRevision }}.`,
+      gt({ context: "verb, removes the owning Duet" })`Unassign`,
       true,
     );
   };
@@ -208,11 +198,8 @@ export function FleetProjectOwnerActions(props: FleetProjectOwnerProps) {
         expectedRevision: record.revision,
         replicaOf: { environmentId: authority.environmentId, projectId: authority.projectId },
       },
-      gt(
-        "Link {project} as a replica of {authority} on {environment}? The owner of {authority} decides work here, and ownership changes happen on {environment}. Work already running here keeps going.",
-        { project, authority: authority.title, environment: authority.environmentLabel },
-      ),
-      gt("Link replica"),
+      gt`Link ${{ project }} as a replica of ${{ authority: authority.title }} on ${{ environment: authority.environmentLabel }}? The owner of ${{ authority: authority.title }} decides work here, and ownership changes happen on ${{ environment: authority.environmentLabel }}. Work already running here keeps going.`,
+      gt`Link replica`,
     );
 
   const detach = (record: FleetProjectRecord) =>
@@ -223,11 +210,8 @@ export function FleetProjectOwnerActions(props: FleetProjectOwnerProps) {
         expectedRevision: record.revision,
         replicaOf: null,
       },
-      gt(
-        "Detach {project} from its authority project? It becomes its own fleet project with no owner. Work already running keeps going.",
-        { project },
-      ),
-      gt("Detach", { $context: "verb, detaches a project replica" }),
+      gt`Detach ${{ project }} from its authority project? It becomes its own fleet project with no owner. Work already running keeps going.`,
+      gt({ context: "verb, detaches a project replica" })`Detach`,
       true,
     );
 
@@ -258,7 +242,7 @@ export function FleetProjectOwnerActions(props: FleetProjectOwnerProps) {
             size="xs"
             variant="secondary"
             disabled={busy}
-            aria-label={gt("Change the owner of {project}", { project })}
+            aria-label={gt`Change the owner of ${{ project }}`}
           />
         }
       >
@@ -275,10 +259,7 @@ export function FleetProjectOwnerActions(props: FleetProjectOwnerProps) {
               const label =
                 candidate.environmentLabel === null
                   ? candidate.name
-                  : gt("{owner} on {environment}", {
-                      owner: candidate.name,
-                      environment: candidate.environmentLabel,
-                    });
+                  : gt`${{ owner: candidate.name }} on ${{ environment: candidate.environmentLabel }}`;
               return (
                 <MenuItem
                   key={`${candidate.owner.environmentId}:${candidate.owner.captainId}`}
@@ -300,10 +281,7 @@ export function FleetProjectOwnerActions(props: FleetProjectOwnerProps) {
                 key={`${authority.environmentId}:${authority.projectId}`}
                 onClick={() => linkReplica(record, authority)}
               >
-                {gt("{project} on {environment}", {
-                  project: authority.title,
-                  environment: authority.environmentLabel,
-                })}
+                {gt`${{ project: authority.title }} on ${{ environment: authority.environmentLabel }}`}
               </MenuItem>
             ))}
           </MenuGroup>

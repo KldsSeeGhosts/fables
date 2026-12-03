@@ -23,7 +23,7 @@ export function duetOverflowMenu(
       : [
           {
             id: "run-on",
-            title: resolve(msg("Run on", { $context: "the machine a Duet runs on" })),
+            title: resolve(msg({ context: "the machine a Duet runs on" })`Run on`),
             subtitle: input.environmentLabel,
             icon: "desktopcomputer",
             disabled: true,

@@ -20,7 +20,7 @@ function Group({
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded }}
-        accessibilityLabel={expanded ? gt("Hide accounts") : gt("Show accounts")}
+        accessibilityLabel={expanded ? gt`Hide accounts` : gt`Show accounts`}
         className="min-h-11 justify-center gap-1"
         onPress={() => setExpanded(!expanded)}
       >

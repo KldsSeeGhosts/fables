@@ -198,7 +198,7 @@ function DelegationRow(props: {
     reach.isLinked,
   );
   const status = captainSubagentTaskStatus(subagent);
-  const title = subagent.title ?? subagent.remoteChild?.title ?? gt("Subagent");
+  const title = subagent.title ?? subagent.remoteChild?.title ?? gt`Subagent`;
   return (
     <TaskRow
       name={captain.name}

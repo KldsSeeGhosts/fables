@@ -44,7 +44,7 @@ import {
 } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import * as Schema from "effect/Schema";
-import { T, useGT, useMessages, Var } from "gt-react";
+import { T, useGT, useMessages, Var, plural, part as gtPart } from "gt-react";
 import {
   ClockIcon,
   EllipsisIcon,
@@ -205,7 +205,7 @@ function DuetScopeIcons({
 }) {
   const gt = useGT();
   if (total === 0) {
-    const all = gt("All workspace");
+    const all = gt`All workspace`;
     return (
       <ScopeIconTooltip label={all}>
         <span role="img" aria-label={all} className={scopeTile}>
@@ -228,12 +228,7 @@ function DuetScopeIcons({
       {extra > 0 ? (
         <span
           role="img"
-          aria-label={gt(
-            "{count, plural, one {{count} more project} other {{count} more projects}}",
-            {
-              count: extra,
-            },
-          )}
+          aria-label={gt`${plural({ count: extra }, { one: gtPart`${{ count: extra }} more project`, other: gtPart`${{ count: extra }} more projects` })}`}
           className={cn(scopeTile, "w-auto min-w-3.5 px-0.5")}
         >
           +{extra}
@@ -335,20 +330,20 @@ function DuetChannelRow({
   const requestStatus =
     requestKind === undefined ? undefined : message(SIDEBAR_STATUSES[requestKind].label);
   const rowStatus =
-    waiting && !isChorus ? gt("Needs you", { $context: "Duet status" }) : (requestStatus ?? status);
+    waiting && !isChorus ? gt({ context: "Duet status" })`Needs you` : (requestStatus ?? status);
   const projectCount = captain.scopedProjectIds.length;
   const scope =
     fleetState !== undefined
       ? fleetChorusStateLabel(fleetState, message)
       : projectCount === 0
-        ? gt("All workspace")
+        ? gt`All workspace`
         : projectCount === 1
-          ? (scoped[0]?.title ?? gt("1 project"))
-          : gt("{count} projects", { count: projectCount });
+          ? (scoped[0]?.title ?? gt`1 project`)
+          : gt`${{ count: projectCount }} projects`;
   const liveTitle = [oldestRequest?.title, leadTitle, isChorus ? undefined : primaryTask].find(
     (title) => title && title !== name,
   );
-  const lead = busy && childCount > 0 ? gt("{count} running", { count: childCount }) : null;
+  const lead = busy && childCount > 0 ? gt`${{ count: childCount }} running` : null;
   const role = captain.role.trim();
   const details = (
     archived
@@ -362,10 +357,10 @@ function DuetChannelRow({
   ).filter((part): part is string => !!part);
   const accessibleLabel =
     fleetState !== undefined && fleetState !== "ready"
-      ? gt("{name}, {status}", { name, status: scope })
+      ? gt`${{ name }}, ${{ status: scope }}`
       : details.length === 0
-        ? gt("{name}, {status}", { name, status: rowStatus })
-        : gt("{name}, {status}, {detail}", { name, status: rowStatus, detail: details.join(", ") });
+        ? gt`${{ name }}, ${{ status: rowStatus }}`
+        : gt`${{ name }}, ${{ status: rowStatus }}, ${{ detail: details.join(", ") }}`;
   const statusColor = waiting
     ? "text-(--duet-needs-input-text)"
     : busy
@@ -510,10 +505,7 @@ function DuetChannelRow({
                   <div className="flex min-w-0 items-center gap-2">
                     <FoldersIcon aria-hidden className="size-3 shrink-0" />
                     <span className="min-w-0 truncate">
-                      {gt(
-                        "{count, plural, one {{count} more project} other {{count} more projects}}",
-                        { count: projectCount - scoped.length },
-                      )}
+                      {gt`${plural({ count: projectCount - scoped.length }, { one: gtPart`${{ count: projectCount - scoped.length }} more project`, other: gtPart`${{ count: projectCount - scoped.length }} more projects` })}`}
                     </span>
                   </div>
                 ) : null}
@@ -542,10 +534,7 @@ function DuetChannelRow({
               <div className="flex min-w-0 items-center gap-2">
                 <ListTodoIcon aria-hidden className="size-3 shrink-0" />
                 <span className="min-w-0 truncate">
-                  {gt(
-                    "{count, plural, one {{count} background task} other {{count} background tasks}}",
-                    { count: backgroundTasks },
-                  )}
+                  {gt`${plural({ count: backgroundTasks }, { one: gtPart`${{ count: backgroundTasks }} background task`, other: gtPart`${{ count: backgroundTasks }} background tasks` })}`}
                 </span>
               </div>
             ) : null}
@@ -649,28 +638,28 @@ function CaptainShelfRow({
       const clicked = await settlePromise(() =>
         api.contextMenu.show(
           [
-            { id: "open-tasks", label: gt("Open Tasks") },
-            { id: "memory", label: gt("Memory") },
+            { id: "open-tasks", label: gt`Open Tasks` },
+            { id: "memory", label: gt`Memory` },
             {
               id: "customize",
-              label: current.kind === "chorus" ? gt("Customize Chorus") : gt("Customize Duet"),
+              label: current.kind === "chorus" ? gt`Customize Chorus` : gt`Customize Duet`,
               disabled: !canUpdate,
               separatorBefore: true,
             },
             ...(current.kind === "chorus"
               ? []
               : [
-                  { id: "move-up" as const, label: gt("Move up"), disabled: !canMoveUp },
-                  { id: "move-down" as const, label: gt("Move down"), disabled: !canMoveDown },
+                  { id: "move-up" as const, label: gt`Move up`, disabled: !canMoveUp },
+                  { id: "move-down" as const, label: gt`Move down`, disabled: !canMoveDown },
                 ]),
             {
               id: "archive",
-              label: archived ? gt("Restore") : gt("Archive"),
+              label: archived ? gt`Restore` : gt`Archive`,
               disabled: pending || !profile.canArchive,
             },
             {
               id: "delete",
-              label: gt("Delete"),
+              label: gt`Delete`,
               destructive: true,
               disabled: pending || !profile.canDelete,
               separatorBefore: true,
@@ -706,15 +695,15 @@ function CaptainShelfRow({
     })();
   };
   const status = archived
-    ? gt("Archived")
+    ? gt`Archived`
     : activityUnknown
       ? fleetState === undefined
-        ? gt("Offline", { $context: "Duet status: its machine is unreachable" })
-        : gt("Activity unknown")
+        ? gt({ context: "Duet status: its machine is unreachable" })`Offline`
+        : gt`Activity unknown`
       : activity.status === "working"
-        ? gt("Working", { $context: "Duet status" })
+        ? gt({ context: "Duet status" })`Working`
         : activity.status === "quiet"
-          ? gt("Ready")
+          ? gt`Ready`
           : message(SIDEBAR_STATUSES[activity.status].label);
   const reachability = fleetState === undefined ? null : fleetChorusStateLabel(fleetState, message);
   const rowStatus = fleetState === "ready" ? status : (reachability ?? status);
@@ -733,7 +722,7 @@ function CaptainShelfRow({
     <Menu>
       <MenuTrigger
         render={<Button size="icon-xs" variant="ghost" />}
-        aria-label={gt("Actions for {name}", { name: current.name })}
+        aria-label={gt`Actions for ${{ name: current.name }}`}
       >
         <EllipsisIcon />
       </MenuTrigger>
@@ -839,8 +828,8 @@ function CaptainShelfRow({
         aria-current={selected ? "page" : undefined}
         aria-label={
           fleetState === "ready" && reachability !== null
-            ? gt("{name}, {status}, {detail}", { name: current.name, status, detail: reachability })
-            : gt("{name}, {status}", { name: current.name, status: rowStatus })
+            ? gt`${{ name: current.name }}, ${{ status }}, ${{ detail: reachability }}`
+            : gt`${{ name: current.name }}, ${{ status: rowStatus }}`
         }
         aria-disabled={fleetState !== undefined && fleetState !== "ready" ? true : undefined}
         onClick={() => onOpen(threadRef)}
@@ -922,12 +911,7 @@ function CaptainShelfAttention({
     <DuetLiveCount
       tone="needs-input"
       count={attention}
-      label={gt(
-        "{count, plural, one {{count} Duet needs input} other {{count} Duets need input}}",
-        {
-          count: attention,
-        },
-      )}
+      label={gt`${plural({ count: attention }, { one: gtPart`${{ count: attention }} Duet needs input`, other: gtPart`${{ count: attention }} Duets need input` })}`}
     />
   ) : null;
 }
@@ -979,11 +963,11 @@ function ChorusMedallion({
   const status = !ready
     ? fleetChorusStateLabel(fleetState, message)
     : activityUnknown && !waiting
-      ? gt("Activity unknown")
+      ? gt`Activity unknown`
       : kind === "working"
-        ? gt("Working", { $context: "Duet status" })
+        ? gt({ context: "Duet status" })`Working`
         : kind === "quiet"
-          ? gt("Ready")
+          ? gt`Ready`
           : message(SIDEBAR_STATUSES[kind].label);
   const StatusIcon = kind === "quiet" ? null : SIDEBAR_STATUSES[kind].Icon;
   const badge = !ready ? (
@@ -1029,7 +1013,7 @@ function ChorusMedallion({
                 type="button"
                 data-chorus-medallion=""
                 aria-current={selected ? "page" : undefined}
-                aria-label={gt("{name}, {status}", { name: captain.name, status })}
+                aria-label={gt`${{ name: captain.name }}, ${{ status }}`}
                 aria-disabled={ready ? undefined : true}
                 onClick={onOpen}
                 className="flex min-w-20 cursor-pointer flex-col items-center gap-1 rounded-lg px-3 pt-2 pb-1.5 outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-[current=page]:bg-(--duet-row-active)"
@@ -1123,7 +1107,7 @@ function DuetRequestButton({
     <button
       type="button"
       data-duet-open-request={item.kind}
-      aria-label={gt("Open the oldest request for {name}", { name: captain.name })}
+      aria-label={gt`Open the oldest request for ${{ name: captain.name }}`}
       onClick={() => {
         if (linked?.mode === "linked") linked.open("main");
         else onOpen(item.threadRef, item.requestId);
@@ -1151,7 +1135,7 @@ function DuetHiddenWaitingPill({ count, onReveal }: { count: number; onReveal: (
           className="pointer-events-auto flex h-6 cursor-pointer items-center gap-1.5 rounded-full border border-(--duet-hairline) bg-sidebar px-2.5 text-meta text-(--duet-needs-input-text) shadow-sm outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         >
           <span aria-hidden className="size-1.5 rounded-full bg-(--duet-needs-input-ring)" />
-          {gt("{count} needs you", { count })}
+          {gt`${{ count }} needs you`}
         </button>
       </div>
     </div>
@@ -1396,19 +1380,16 @@ export function CaptainShelfList({
     orderedRows.find((row) => duetRowKey(row.environmentId, row.captain) === id)?.captain.name ??
     "";
   const duetDragAnnouncements: Announcements = {
-    onDragStart: ({ active }) => gt("Picked up {name}.", { name: duetName(active.id) }),
+    onDragStart: ({ active }) => gt`Picked up ${{ name: duetName(active.id) }}.`,
     onDragOver: ({ active, over }) =>
       over
-        ? gt("{name} is over {target}.", { name: duetName(active.id), target: duetName(over.id) })
+        ? gt`${{ name: duetName(active.id) }} is over ${{ target: duetName(over.id) }}.`
         : undefined,
     onDragEnd: ({ active, over }) =>
       over
-        ? gt("{name} was moved to {target}.", {
-            name: duetName(active.id),
-            target: duetName(over.id),
-          })
-        : gt("{name} was dropped.", { name: duetName(active.id) }),
-    onDragCancel: ({ active }) => gt("Moving {name} was cancelled.", { name: duetName(active.id) }),
+        ? gt`${{ name: duetName(active.id) }} was moved to ${{ target: duetName(over.id) }}.`
+        : gt`${{ name: duetName(active.id) }} was dropped.`,
+    onDragCancel: ({ active }) => gt`Moving ${{ name: duetName(active.id) }} was cancelled.`,
   };
   const handleDuetDragEnd = (event: DragEndEvent) => {
     if (event.over === null || event.active.id === event.over.id) return;
@@ -1431,8 +1412,8 @@ export function CaptainShelfList({
             partial={fleetPartial}
             label={
               fleetPartial
-                ? gt("{count}+ waiting on you", { count: fleetWaiting })
-                : gt("{count} waiting on you", { count: fleetWaiting })
+                ? gt`${{ count: fleetWaiting }}+ waiting on you`
+                : gt`${{ count: fleetWaiting }} waiting on you`
             }
           />
         ) : null
@@ -1559,7 +1540,7 @@ export function CaptainShelfList({
         )}
         {onCreate ? (
           <span className="flex items-center opacity-60 focus-within:opacity-100 group-hover/captains-label:opacity-100">
-            <SidebarHeaderIconButton size="label" label={gt("New Duet")} onClick={onCreate}>
+            <SidebarHeaderIconButton size="label" label={gt`New Duet`} onClick={onCreate}>
               <PlusIcon />
             </SidebarHeaderIconButton>
           </span>

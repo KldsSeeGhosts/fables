@@ -1,4 +1,4 @@
-import { msg, T, useGT, useMessages } from "gt-react-native";
+import { msg, T, useGT, useMessages, type Msg } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
 import type { DuetToolCallVisibility, ToolCallVisibility } from "@t3tools/contracts/settings";
 import { AsyncResult } from "effect/reactivity";
@@ -12,21 +12,21 @@ import { SettingsSection } from "../../components/SettingsSection";
 
 const TOOL_CALL_VISIBILITY_OPTIONS: ReadonlyArray<{
   readonly value: ToolCallVisibility;
-  readonly label: string;
+  readonly label: string | Msg;
 }> = [
   { value: "showAll", label: msg("Show all") },
   { value: "hideSuccessful", label: msg("Hide successful") },
   { value: "hideAll", label: msg("Hide all") },
-  { value: "zen", label: msg("Zen", { $context: "tool call visibility: only final answers" }) },
+  { value: "zen", label: msg({ context: "tool call visibility: only final answers" })`Zen` },
 ];
 
 const DUET_TOOL_CALL_VISIBILITY_OPTIONS: ReadonlyArray<{
   readonly value: DuetToolCallVisibility;
-  readonly label: string;
+  readonly label: string | Msg;
 }> = [
   {
     value: "inherit",
-    label: msg("Same as other threads", { $context: "tool call visibility setting" }),
+    label: msg({ context: "tool call visibility setting" })`Same as other threads`,
   },
   ...TOOL_CALL_VISIBILITY_OPTIONS,
 ];
@@ -42,14 +42,12 @@ export function ToolCallsAppearanceSection() {
   const duetSelected = AsyncResult.isSuccess(preferences)
     ? (preferences.value.duetToolCallVisibility ?? "inherit")
     : null;
-  const duetTitle = gt("In Duets", { $context: "tool call visibility setting" });
-  const duetDescription = gt(
-    "Choose a different tool-call view for a Duet's current and earlier conversations. Solo and other subagent threads keep the main setting.",
-  );
+  const duetTitle = gt({ context: "tool call visibility setting" })`In Duets`;
+  const duetDescription = gt`Choose a different tool-call view for a Duet's current and earlier conversations. Solo and other subagent threads keep the main setting.`;
 
   return (
     <View className="gap-3">
-      <SettingsSection title={gt("Tool calls in chat")}>
+      <SettingsSection title={gt`Tool calls in chat`}>
         {TOOL_CALL_VISIBILITY_OPTIONS.map((option, index) => (
           <ListChoiceRow
             key={option.value}

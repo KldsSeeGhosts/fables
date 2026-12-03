@@ -6,7 +6,7 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import type { M } from "gt-i18n";
 
 export type CaptainScratchStatus =
   | "needs-approval"
@@ -62,7 +62,7 @@ export function captainScratchStatus(
 
 export function captainScratchStatusLabel(
   status: CaptainScratchStatus,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): string {
   switch (status) {
     case "needs-approval":
@@ -72,17 +72,17 @@ export function captainScratchStatusLabel(
     case "working":
       return resolve(msg("Working"));
     case "idle":
-      return resolve(msg("Idle", { $context: "agent status" }));
+      return resolve(msg({ context: "agent status" })`Idle`);
     case "done":
-      return resolve(msg("Done", { $context: "agent status" }));
+      return resolve(msg({ context: "agent status" })`Done`);
     case "failed":
-      return resolve(msg("Failed", { $context: "agent status" }));
+      return resolve(msg({ context: "agent status" })`Failed`);
     case "stopped":
-      return resolve(msg("Stopped", { $context: "agent status" }));
+      return resolve(msg({ context: "agent status" })`Stopped`);
     case "archived":
-      return resolve(msg("Archived", { $context: "thread status" }));
+      return resolve(msg({ context: "thread status" })`Archived`);
     case "deleted":
-      return resolve(msg("Deleted", { $context: "thread status" }));
+      return resolve(msg({ context: "thread status" })`Deleted`);
   }
 }
 

@@ -15,13 +15,13 @@ import { isOrchestrationV2WorkActive, type ScopedThreadRef } from "@t3tools/cont
 import { derivePendingBackgroundWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
 import { Atom } from "effect/reactivity";
-import { msg } from "gt-react-native";
+import { mFallback, msg, plural, part, type Msg } from "gt-react-native";
 
 export type DuetConversationStatusKind = DuetRowStatus | "archived" | "offline";
 
 type ConversationActivity = {
   readonly kind: Exclude<DuetConversationStatusKind, "offline">;
-  readonly activity: string | null;
+  readonly activity: string | Msg | null;
   readonly activeChildren: number;
 };
 
@@ -120,8 +120,11 @@ export function createDuetConversationActivityAtom(input: {
       Atom.withEquality<ConversationActivity>(
         (previous, next) =>
           previous.kind === next.kind &&
-          previous.activity === next.activity &&
-          previous.activeChildren === next.activeChildren,
+          previous.activeChildren === next.activeChildren &&
+          (previous.activity === next.activity ||
+            (previous.activity !== null &&
+              next.activity !== null &&
+              mFallback(previous.activity) === mFallback(next.activity))),
       ),
     );
   });
@@ -134,7 +137,7 @@ export function resolveDuetConversationStatus(input: {
   readonly captainArchived: boolean;
   readonly workingSolos: number;
   readonly solosNeedingInput: number;
-}): { readonly kind: DuetConversationStatusKind; readonly activity: string | null } {
+}): { readonly kind: DuetConversationStatusKind; readonly activity: string | Msg | null } {
   if (!input.connected) return { kind: "offline", activity: null };
   if (input.captainArchived || input.thread.kind === "archived")
     return { kind: "archived", activity: null };
@@ -146,12 +149,7 @@ export function resolveDuetConversationStatus(input: {
   if (workingSolos > 0 && workingSolos >= thread.activeChildren) {
     return {
       kind: "working",
-      activity: msg(
-        "{count, plural, one {Working on {count} Solo} other {Working on {count} Solos}}",
-        {
-          count: workingSolos,
-        },
-      ),
+      activity: msg`${plural({ count: workingSolos }, { one: part`Working on ${{ count: workingSolos }} Solo`, other: part`Working on ${{ count: workingSolos }} Solos` })}`,
     };
   }
   return thread;

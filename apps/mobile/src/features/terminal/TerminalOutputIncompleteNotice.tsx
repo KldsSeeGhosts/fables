@@ -18,10 +18,10 @@ export function TerminalOutputIncompleteNotice(props: { readonly notice: Notice 
         icon="exclamationmark.triangle"
         message={
           notice.skippedBytes > 0 && !notice.hasUncountedOutput
-            ? gt("Skipped {size} of output to keep up", { size: formatBytes(notice.skippedBytes) })
-            : gt("Some output may be missing because the terminal fell behind")
+            ? gt`Skipped ${{ size: formatBytes(notice.skippedBytes) }} of output to keep up`
+            : gt`Some output may be missing because the terminal fell behind`
         }
-        dismissLabel={gt("Dismiss")}
+        dismissLabel={gt`Dismiss`}
         onDismiss={() => setDismissedId(notice.id)}
       />
     </View>

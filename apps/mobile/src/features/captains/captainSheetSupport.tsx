@@ -71,15 +71,15 @@ export function CaptainEnvironmentNotices(props: {
       {failed.length === 0 ? null : (
         <Text className="text-xs text-danger-foreground">
           {named
-            ? gt("Could not load Duets from {environment}.", { environment: failed.join(", ") })
-            : gt("Could not load Duets.")}
+            ? gt`Could not load Duets from ${{ environment: failed.join(", ") }}.`
+            : gt`Could not load Duets.`}
         </Text>
       )}
       {loading.length === 0 ? null : (
         <Text className="text-xs text-foreground-muted">
           {named
-            ? gt("Loading Duets from {environment}…", { environment: loading.join(", ") })
-            : gt("Loading Duets…")}
+            ? gt`Loading Duets from ${{ environment: loading.join(", ") }}…`
+            : gt`Loading Duets…`}
         </Text>
       )}
     </View>

@@ -1,6 +1,6 @@
 /* oxlint-disable t3code/no-styled-raw-controls -- Captain menu rows use compact Duet row geometry inside a popover rather than standalone button chrome. */
 import type { Captain, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
-import { T, useGT } from "gt-react";
+import { T, useGT, plural, part } from "gt-react";
 import { useNavigate } from "@tanstack/react-router";
 import {
   ArchiveIcon,
@@ -110,22 +110,20 @@ export function CaptainHeaderActions({
         {trigger ? (
           <PopoverTrigger
             render={trigger}
-            aria-label={gt("Duet details and actions")}
-            title={gt("Duet details and actions")}
+            aria-label={gt`Duet details and actions`}
+            title={gt`Duet details and actions`}
           />
         ) : (
           <PopoverTrigger
             render={defaultTrigger}
-            aria-label={gt("Duet details and actions")}
-            title={gt("Duet details and actions")}
+            aria-label={gt`Duet details and actions`}
+            title={gt`Duet details and actions`}
           >
             <FolderIcon />
             {scopeName ? (
               <span className="max-w-28 truncate">{scopeName}</span>
             ) : scopeCount > 0 ? (
-              gt("{count, plural, one {{count} project} other {{count} projects}}", {
-                count: scopeCount,
-              })
+              gt`${plural({ count: scopeCount }, { one: part`${{ count: scopeCount }} project`, other: part`${{ count: scopeCount }} projects` })}`
             ) : (
               <T>No scope</T>
             )}

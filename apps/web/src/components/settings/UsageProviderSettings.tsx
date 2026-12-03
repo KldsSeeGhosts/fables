@@ -53,10 +53,8 @@ export function UsageProviderSettings({
           <div className="py-8">
             <SettingsEmptyState
               icon={<GaugeIcon />}
-              title={gt("No usage providers configured.")}
-              description={gt(
-                "Add a CPA Manager or CLIProxyAPI hub to show pooled account limits next to your providers.",
-              )}
+              title={gt`No usage providers configured.`}
+              description={gt`Add a CPA Manager or CLIProxyAPI hub to show pooled account limits next to your providers.`}
             />
           </div>
         ) : (
@@ -64,10 +62,10 @@ export function UsageProviderSettings({
             const label = source.label?.trim() || source.url;
             const providerName =
               source.kind === "http"
-                ? gt("HTTP quota source")
+                ? gt`HTTP quota source`
                 : source.kind === "cpa-manager"
-                  ? gt("CPA Manager")
-                  : gt("CLI Proxy");
+                  ? gt`CPA Manager`
+                  : gt`CLI Proxy`;
             return (
               <SettingsRow
                 key={id}

@@ -22,7 +22,7 @@ import {
   type ThreadPendingUserInput,
 } from "@t3tools/client-runtime/state/thread-requests";
 import { Atom } from "effect/reactivity";
-import { T, useGT, useMessages } from "gt-react-native";
+import { T, useGT, useMessages, plural, part as gtPart } from "gt-react-native";
 import { useRef, useState } from "react";
 import { ScrollView, TextInput, View } from "react-native";
 import Animated, { useAnimatedStyle, type DerivedValue } from "react-native-reanimated";
@@ -78,7 +78,7 @@ export function SoloRequestStrip({
                 accessibilityLiveRegion="polite"
                 className="px-2.5 py-1 font-sans text-xs text-foreground-muted"
               >
-                {gt("Couldn't load requests from {name}.", { name: card.title })}
+                {gt`Couldn't load requests from ${{ name: card.title }}.`}
               </AppText>
             ) : (
               <SoloRequest key={key} captainId={captainId} parent={parent} card={card} />
@@ -146,7 +146,7 @@ function SoloRequest({
       setResponseStatus("idle");
       if (!isAtomCommandInterrupted(result)) {
         const failure = squashAtomCommandFailure(result);
-        setError(failure instanceof Error ? failure.message : gt("Couldn't send the response."));
+        setError(failure instanceof Error ? failure.message : gt`Couldn't send the response.`);
       }
     }
     return result;
@@ -159,11 +159,11 @@ function SoloRequest({
   const options =
     card.state === "approval"
       ? (card.approval.options ?? [
-          { decision: "accept" as const, label: gt("Allow once") },
-          { decision: "acceptForSession" as const, label: gt("Allow session") },
+          { decision: "accept" as const, label: gt`Allow once` },
+          { decision: "acceptForSession" as const, label: gt`Allow session` },
           {
             decision: "decline" as const,
-            label: gt("Decline", { $context: "verb, rejects the approval request" }),
+            label: gt({ context: "verb, rejects the approval request" })`Decline`,
           },
         ])
       : [];
@@ -200,19 +200,16 @@ function SoloRequest({
           style={{ color: tokens.cardMuted, fontSize: 13 }}
         >
           {question
-            ? gt("{name} asks", { name: card.title })
+            ? gt`${{ name: card.title }} asks`
             : request.kind === "command"
-              ? gt("{name} wants to run a command", { name: card.title })
-              : gt("{name} · {request}", {
-                  name: card.title,
-                  request: m(SOLO_REQUEST_KIND_LABEL[request.kind]),
-                })}
+              ? gt`${{ name: card.title }} wants to run a command`
+              : gt`${{ name: card.title }} · ${{ request: m(SOLO_REQUEST_KIND_LABEL[request.kind]) }}`}
         </AppText>
         <DuetRequestPill
           tone="ghost"
           compact
-          label={gt("Open Solo")}
-          accessibilityLabel={gt("Open Solo {name}", { name: card.title })}
+          label={gt`Open Solo`}
+          accessibilityLabel={gt`Open Solo ${{ name: card.title }}`}
           onPress={() => open?.()}
           disabled={!open}
         />
@@ -350,10 +347,7 @@ function RequestText({
       {expanded && hiddenLength > 0 ? (
         <>
           <AppText className="font-sans text-xs text-warning-foreground">
-            {gt(
-              "{count, plural, one {… {hidden} character in the middle is not shown.} other {… {hidden} characters in the middle are not shown.}} The text ends with:",
-              { count: hiddenLength, hidden: hiddenLength.toLocaleString() },
-            )}
+            {gt`${plural({ count: hiddenLength }, { one: gtPart`… ${{ hidden: hiddenLength.toLocaleString() }} character in the middle is not shown.`, other: gtPart`… ${{ hidden: hiddenLength.toLocaleString() }} characters in the middle are not shown.` })} The text ends with:`}
           </AppText>
           <AppText className="font-mono text-xs text-foreground-secondary">
             {tail.map((part) => part.text).join("")}
@@ -364,7 +358,7 @@ function RequestText({
         <DuetRequestPill
           tone="ghost"
           compact
-          label={expanded ? gt("Show less") : gt("Show more")}
+          label={expanded ? gt`Show less` : gt`Show more`}
           expanded={expanded}
           onPress={() => setExpanded(!expanded)}
         />
@@ -450,17 +444,15 @@ function QuestionFields({
                 {item.allowCustomAnswer !== false ? (
                   <View className="gap-1 pt-1">
                     <AppText style={{ color: tokens.cardMuted, fontSize: 13 }}>
-                      {gt("Your answer")}
+                      {gt`Your answer`}
                     </AppText>
                     <View
                       className="min-h-[44px] flex-row items-center rounded-xl px-1"
                       style={{ backgroundColor: tokens.card }}
                     >
                       <TextInput
-                        accessibilityLabel={gt("Custom answer for question {number}", {
-                          number: index + 1,
-                        })}
-                        placeholder={gt("Something else…")}
+                        accessibilityLabel={gt`Custom answer for question ${{ number: index + 1 }}`}
+                        placeholder={gt`Something else…`}
                         placeholderTextColor={tokens.placeholder}
                         className="min-h-[44px] min-w-0 flex-1 px-2 font-sans text-foreground"
                         style={{ fontSize: 15.5 }}
@@ -481,7 +473,7 @@ function QuestionFields({
                         <DuetRequestPill
                           compact
                           tone="primary"
-                          label={gt("Send", { $context: "verb, sends the answer" })}
+                          label={gt({ context: "verb, sends the answer" })`Send`}
                           disabled={disabled || answers === null}
                           onPress={submit}
                         />
@@ -498,7 +490,7 @@ function QuestionFields({
         <View className="items-end">
           <DuetRequestPill
             tone="primary"
-            label={gt("Send answer")}
+            label={gt`Send answer`}
             disabled={disabled || answers === null}
             onPress={submit}
           />

@@ -57,7 +57,7 @@ export function useCaptainMorningBrief(environmentId: EnvironmentId | null) {
         environmentId,
         input: {
           id: captainMorningBriefTaskId(captain.id),
-          title: gt("Recap for {name}", { name: captain.name }),
+          title: gt`Recap for ${{ name: captain.name }}`,
           prompt: MORNING_BRIEF_PROMPT,
           enabled,
           schedule: {

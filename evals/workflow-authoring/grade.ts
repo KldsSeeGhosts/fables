@@ -18,6 +18,9 @@ import WorkflowRunTagsMigration from "../../apps/server/src/persistence/Migratio
 import WorkflowMailSenderMigration from "../../apps/server/src/persistence/Migrations/121_WorkflowMailSender.ts";
 import WorkflowPoolsMigration from "../../apps/server/src/persistence/Migrations/122_WorkflowPools.ts";
 import WorkflowRunSubjectMigration from "../../apps/server/src/persistence/Migrations/123_WorkflowRunSubject.ts";
+import WorkflowOpenedRunReceiptsMigration from "../../apps/server/src/persistence/Migrations/144_WorkflowOpenedRunReceipts.ts";
+import WorkflowRunTagIndexMigration from "../../apps/server/src/persistence/Migrations/147_WorkflowRunTagIndex.ts";
+import WorkflowRunReferenceLookupMigration from "../../apps/server/src/persistence/Migrations/149_WorkflowRunReferenceLookup.ts";
 import type { WorkflowDefinition } from "../../apps/server/src/workflows/workflow.ts";
 import {
   type AgentResult,
@@ -81,12 +84,16 @@ const world = Effect.fn("gradeWorkflow.world")(function* (
   const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-workflow-eval-" });
   const database = NodeSqliteClient.layer({ filename: path.join(directory, "state.sqlite") });
   yield* Effect.provide(
-    Effect.andThen(WorkflowsMigration, WorkflowSkippedRunsMigration).pipe(
+    WorkflowsMigration.pipe(
+      Effect.andThen(WorkflowSkippedRunsMigration),
       Effect.andThen(WorkflowRunIndexesMigration),
       Effect.andThen(WorkflowRunTagsMigration),
       Effect.andThen(WorkflowMailSenderMigration),
       Effect.andThen(WorkflowPoolsMigration),
       Effect.andThen(WorkflowRunSubjectMigration),
+      Effect.andThen(WorkflowOpenedRunReceiptsMigration),
+      Effect.andThen(WorkflowRunTagIndexMigration),
+      Effect.andThen(WorkflowRunReferenceLookupMigration),
     ),
     database,
   );

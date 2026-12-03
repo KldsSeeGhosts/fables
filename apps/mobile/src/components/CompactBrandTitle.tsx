@@ -43,9 +43,7 @@ export function CompactBrandTitle(
     return (
       <View
         aria-level={1}
-        accessibilityLabel={
-          props.accessibilityLabel ?? gt("{product}, Threads", { product: WORDMARK })
-        }
+        accessibilityLabel={props.accessibilityLabel ?? gt`${{ product: WORDMARK }}, Threads`}
         accessible
         role="heading"
         className={props.fit ? "min-w-0 flex-1 flex-row items-center" : "flex-row items-center"}
@@ -75,9 +73,7 @@ export function CompactBrandTitle(
         props.fit && showStage ? (event) => setFullWidth(event.nativeEvent.layout.width) : undefined
       }
       aria-level={1}
-      accessibilityLabel={
-        props.accessibilityLabel ?? gt("{product}, Threads", { product: WORDMARK })
-      }
+      accessibilityLabel={props.accessibilityLabel ?? gt`${{ product: WORDMARK }}, Threads`}
       accessible
       role="heading"
       className="flex-row items-center gap-1.5"

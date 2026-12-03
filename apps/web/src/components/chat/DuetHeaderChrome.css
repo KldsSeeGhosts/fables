@@ -98,7 +98,7 @@
 @variant light {
   .group:hover [data-duet-resize-line],
   .group:active [data-duet-resize-line],
-  .group/resize-column:hover [data-duet-resize-line],
+  [class~="group/resize-column"]:hover [data-duet-resize-line],
   [data-duet-resize-line][data-active] {
     background: #d4d4d4;
   }
@@ -107,7 +107,7 @@
 @variant dark {
   .group:hover [data-duet-resize-line],
   .group:active [data-duet-resize-line],
-  .group/resize-column:hover [data-duet-resize-line],
+  [class~="group/resize-column"]:hover [data-duet-resize-line],
   [data-duet-resize-line][data-active] {
     background: #3a3a3a;
   }

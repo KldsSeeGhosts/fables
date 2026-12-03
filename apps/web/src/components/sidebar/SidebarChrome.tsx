@@ -79,7 +79,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
   return (
     <Link
       data-app-brand=""
-      aria-label={gt("Fables home")}
+      aria-label={gt`Fables home`}
       className={cn(
         "pointer-events-auto relative z-10 hidden h-7 w-fit min-w-0 shrink-0 items-center overflow-hidden rounded-md outline-hidden ring-ring [-webkit-app-region:no-drag] focus-visible:ring-2 focus-visible:ring-inset md:flex",
         onBackdrop ? "text-white light:text-foreground" : "text-foreground",
@@ -139,7 +139,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
         <SidebarTrigger
           variant={backdropVariant ? "media-navigation" : "ghost"}
           className="relative top-auto translate-y-0"
-          aria-label={gt("Toggle main sidebar")}
+          aria-label={gt`Toggle main sidebar`}
         />
       </div>
       {isDuet ? (
@@ -164,8 +164,8 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
             variant="ghost"
             data-duet-sidebar-nav=""
             className="order-4 [-webkit-app-region:no-drag]"
-            aria-label={gt("Search")}
-            title={gt("Search")}
+            aria-label={gt`Search`}
+            title={gt`Search`}
             onClick={() => onSearch?.()}
           >
             <SearchIcon className="size-3.5" />
@@ -295,13 +295,13 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
             <div className="flex gap-1">
               <SidebarUtilityItem
                 icon={<SettingsIcon className="size-4" />}
-                label={gt("Settings")}
+                label={gt`Settings`}
                 onClick={handleSettingsClick}
               />
               {pullRequestsSupported ? (
                 <SidebarUtilityItem
                   icon={<PullRequestGlyph.pullRequest className="size-4" />}
-                  label={gt("Pull requests")}
+                  label={gt`Pull requests`}
                   onClick={handlePullRequestsClick}
                   onPointerDown={(event) =>
                     beginLayoutContentDrag(event, { kind: "pull-requests" })
@@ -311,7 +311,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
               {issuesSupported ? (
                 <SidebarUtilityItem
                   icon={<IssueGlyph.issue className="size-4" />}
-                  label={gt("Issues", { $context: "sidebar link to the list of issues" })}
+                  label={gt({ context: "sidebar link to the list of issues" })`Issues`}
                   onClick={handleIssuesClick}
                   onPointerDown={(event) => beginLayoutContentDrag(event, { kind: "issues" })}
                 />
@@ -319,14 +319,14 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
               {workflowsReachable ? (
                 <SidebarUtilityItem
                   icon={<WorkflowIcon className="size-4" />}
-                  label={gt("Workflows")}
+                  label={gt`Workflows`}
                   onClick={handleWorkflowsClick}
                   onPointerDown={(event) => beginLayoutContentDrag(event, { kind: "workflows" })}
                 />
               ) : null}
               <SidebarUtilityItem
                 icon={<ChartNoAxesColumnIcon className="size-4" />}
-                label={gt("Usage")}
+                label={gt`Usage`}
                 onClick={handleUsageClick}
               />
             </div>
@@ -362,7 +362,7 @@ const DuetSidebarUtilityMenu = memo(function DuetSidebarUtilityMenu() {
           <SidebarUtilityItem
             size="header"
             icon={<ArrowLeftIcon className="size-4" />}
-            label={gt("Back")}
+            label={gt`Back`}
             onClick={() => {
               closeMobileSidebar();
               void navigateToMainApp();
@@ -372,7 +372,7 @@ const DuetSidebarUtilityMenu = memo(function DuetSidebarUtilityMenu() {
         <SidebarUtilityItem
           size="header"
           icon={<SettingsIcon className="size-4" />}
-          label={gt("Settings")}
+          label={gt`Settings`}
           onClick={() => {
             closeMobileSidebar();
             void navigate({ to: "/settings", search: { pane: undefined } });
@@ -382,7 +382,7 @@ const DuetSidebarUtilityMenu = memo(function DuetSidebarUtilityMenu() {
           <SidebarUtilityItem
             size="header"
             icon={<PullRequestGlyph.pullRequest className="size-4" />}
-            label={gt("Pull requests")}
+            label={gt`Pull requests`}
             onClick={() => {
               closeMobileSidebar();
               void openLayoutPage("pull-requests");
@@ -394,7 +394,7 @@ const DuetSidebarUtilityMenu = memo(function DuetSidebarUtilityMenu() {
           <SidebarUtilityItem
             size="header"
             icon={<IssueGlyph.issue className="size-4" />}
-            label={gt("Issues", { $context: "sidebar link to the list of issues" })}
+            label={gt({ context: "sidebar link to the list of issues" })`Issues`}
             onClick={() => {
               closeMobileSidebar();
               void openLayoutPage("issues");
@@ -406,7 +406,7 @@ const DuetSidebarUtilityMenu = memo(function DuetSidebarUtilityMenu() {
           <SidebarUtilityItem
             size="header"
             icon={<WorkflowIcon className="size-4" />}
-            label={gt("Workflows")}
+            label={gt`Workflows`}
             onClick={() => {
               closeMobileSidebar();
               void openLayoutPage("workflows");
@@ -417,7 +417,7 @@ const DuetSidebarUtilityMenu = memo(function DuetSidebarUtilityMenu() {
         <SidebarUtilityItem
           size="header"
           icon={<ChartNoAxesColumnIcon className="size-4" />}
-          label={gt("Usage")}
+          label={gt`Usage`}
           onClick={() => {
             closeMobileSidebar();
             void navigate({ to: "/usage" });

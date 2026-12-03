@@ -31,7 +31,7 @@ export function SidebarUpstreamUpdatePill({
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: gt("Could not copy merge prompt"),
+          title: gt`Could not copy merge prompt`,
           description: error.message,
         }),
       ),
@@ -39,7 +39,7 @@ export function SidebarUpstreamUpdatePill({
 
   if (update === null || run !== null) return null;
 
-  const label = gt("Upstream nightly {version} available", { version: update.latestVersion });
+  const label = gt`Upstream nightly ${{ version: update.latestVersion }} available`;
 
   return (
     <SidebarMenuItem className="ml-auto shrink-0 [&+*]:ml-0">

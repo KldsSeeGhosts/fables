@@ -1,6 +1,6 @@
 import type { Captain, EnvironmentId } from "@t3tools/contracts";
 import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import type { M } from "gt-i18n";
 
 import type { EnvironmentProject } from "./state/models.ts";
 
@@ -48,7 +48,7 @@ const DUET_STARTER_TEMPLATES = [
 
 export type DuetStarterTemplateId = (typeof DUET_STARTER_TEMPLATES)[number]["id"];
 
-export function duetStarterTemplates(resolve: MFunctionType = mFallback) {
+export function duetStarterTemplates(resolve: M = mFallback) {
   return DUET_STARTER_TEMPLATES.map(({ id, label, role, instructions }) => ({
     id,
     label: resolve(label),

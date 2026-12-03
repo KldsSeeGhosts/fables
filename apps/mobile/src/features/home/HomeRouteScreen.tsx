@@ -177,13 +177,13 @@ export function HomeRouteScreen(props: { readonly selectedThreadKey?: string | n
     <>
       {isDuet ? null : (
         <WorkspaceListHeader
-          accessibilityLabel={gt("Fables, Threads")}
+          accessibilityLabel={gt`Fables, Threads`}
           onOpenEnvironments={() => openSettings(navigation, "SettingsEnvironments")}
           search={{
             value: searchQuery,
             onChangeText: setSearchQuery,
-            placeholder: gt("Search", { $context: "search field placeholder" }),
-            accessibilityLabel: gt("Search threads"),
+            placeholder: gt({ context: "search field placeholder" })`Search`,
+            accessibilityLabel: gt`Search threads`,
           }}
           filter={{
             customized: selectedEnvironmentId !== null || selectedProjectKey !== null,

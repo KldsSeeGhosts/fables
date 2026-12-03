@@ -66,12 +66,12 @@ function localStatusLabel(
   resolve: MessageResolver,
 ) {
   const seconds = restartSecondsLeft(run, now);
-  if (seconds !== null) return resolve(msg("restarts in {seconds}s", { seconds }));
+  if (seconds !== null) return resolve(msg`restarts in ${{ seconds }}s`);
   if (run.phase === "installing") return resolve(msg("restarting"));
   if (local?.status === "downloading") {
     return local.percent === null
       ? resolve(msg("downloading"))
-      : resolve(msg("downloading {percent}%", { percent: Math.floor(local.percent) }));
+      : resolve(msg`downloading ${{ percent: Math.floor(local.percent) }}%`);
   }
   return resolve(msg("restarts after the servers"));
 }
@@ -104,7 +104,7 @@ export function SidebarUpdateCapsule({
   const restartSeconds = restartSecondsLeft(run, now);
 
   const actionLabel =
-    view.action === "later" ? gt("Later") : view.action === "retry" ? gt("Retry") : gt("Dismiss");
+    view.action === "later" ? gt`Later` : view.action === "retry" ? gt`Retry` : gt`Dismiss`;
   const runAction = () => {
     if (view.action === "later") postponeUpdateRestart();
     else if (view.action === "retry") {
@@ -161,7 +161,7 @@ export function SidebarUpdateCapsule({
               "rounded-full text-caption tabular-nums ring-1 ring-current/22 ring-inset",
           )}
         >
-          {restartSeconds !== null ? m(msg("{seconds}s", { seconds: restartSeconds })) : icon}
+          {restartSeconds !== null ? m(msg`${{ seconds: restartSeconds }}s`) : icon}
         </span>
       </div>
       <PopoverPopup side="top" align="end" padding="compact" width="sm">

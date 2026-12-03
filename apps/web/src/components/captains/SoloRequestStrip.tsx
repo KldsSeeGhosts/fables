@@ -68,7 +68,7 @@ export function SoloRequestStrip({
   if (cards.length === 0) return null;
   return (
     <section
-      aria-label={gt("Solo requests")}
+      aria-label={gt`Solo requests`}
       className={cn(
         "flex max-h-[min(22rem,36dvh)] flex-col overflow-y-auto overscroll-contain",
         duet ? "mb-2 gap-2 p-0.5" : "gap-1.5 px-2.5 pt-2",
@@ -82,7 +82,7 @@ export function SoloRequestStrip({
         ]);
         return card.state === "stream-unavailable" ? (
           <p key={key} role="status" className="px-2.5 py-1 text-caption text-muted-foreground">
-            {gt("Couldn't load requests from {name}.", { name: card.title })}
+            {gt`Couldn't load requests from ${{ name: card.title }}.`}
           </p>
         ) : (
           <SoloRequest key={key} parent={parent} card={card} duet={duet} />
@@ -134,7 +134,7 @@ function SoloRequest({
       setResponseStatus("idle");
       if (!isAtomCommandInterrupted(result)) {
         const failure = squashAtomCommandFailure(result);
-        setError(failure instanceof Error ? failure.message : gt("Couldn't send the response."));
+        setError(failure instanceof Error ? failure.message : gt`Couldn't send the response.`);
       }
     }
     return result;
@@ -162,7 +162,7 @@ function SoloRequest({
       : undefined;
   return (
     <article
-      aria-label={gt("{kind} from {title}", { kind: requestLabel, title: card.title })}
+      aria-label={gt`${{ kind: requestLabel }} from ${{ title: card.title }}`}
       data-duet-request={
         duet ? (request.kind === "user_input" ? "question" : "approval") : undefined
       }
@@ -191,13 +191,13 @@ function SoloRequest({
           <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
             {request.kind === "user_input" ? (
               <span className="text-meta text-muted-foreground">
-                {gt("{name} asks", { name: card.title })}
+                {gt`${{ name: card.title }} asks`}
               </span>
             ) : (
               <>
                 <span className="min-w-0 truncate text-label text-foreground">{card.title}</span>
                 <span className="text-meta text-muted-foreground">
-                  {request.kind === "command" ? gt("wants to run a command") : requestLabel}
+                  {request.kind === "command" ? gt`wants to run a command` : requestLabel}
                 </span>
               </>
             )}
@@ -460,7 +460,7 @@ function QuestionFields({
               {item.allowCustomAnswer !== false ? (
                 <SoloAnswerField
                   duet={duet}
-                  aria-label={gt("Custom answer for question {number}", { number: index + 1 })}
+                  aria-label={gt`Custom answer for question ${{ number: index + 1 }}`}
                   disabled={disabled}
                   value={drafts[item.id]?.customAnswer ?? ""}
                   onSend={inlineSend ? submit : undefined}
@@ -515,6 +515,6 @@ function SoloAnswerField({
   return duet ? (
     <ComposerRequestCard.AnswerField {...props} onSend={onSend} sendDisabled={sendDisabled} />
   ) : (
-    <Input {...props} placeholder={gt("Type an answer")} />
+    <Input {...props} placeholder={gt`Type an answer`} />
   );
 }

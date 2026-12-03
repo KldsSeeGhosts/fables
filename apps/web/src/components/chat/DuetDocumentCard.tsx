@@ -36,10 +36,10 @@ function DocumentAction({
   const gt = useGT();
   const desktop = use(DuetStreamContext).desktopConversation;
   const download = document.action === "download";
-  const label = download ? gt("Download") : gt("Open");
+  const label = download ? gt`Download` : gt`Open`;
   const actionLabel = download
-    ? gt("Download {title}", { title: document.title })
-    : gt("Open {title}", { title: document.title });
+    ? gt`Download ${{ title: document.title }}`
+    : gt`Open ${{ title: document.title }}`;
   const extension = document.extension.toUpperCase();
   if (!desktop) {
     return (
@@ -50,7 +50,7 @@ function DocumentAction({
         <span className="min-w-0 flex-1">
           <span className="block truncate text-body text-foreground">{document.title}</span>
           <span className="block text-meta text-muted-foreground">
-            {gt("Document · {extension}", { extension })}
+            {gt`Document · ${{ extension }}`}
           </span>
         </span>
         <Button
@@ -67,10 +67,10 @@ function DocumentAction({
   }
 
   const detail = captainName
-    ? gt("{name}'s library · Markdown", { name: captainName })
+    ? gt`${{ name: captainName }}'s library · Markdown`
     : soloTitle
-      ? gt("From {title} · {extension}", { title: soloTitle, extension })
-      : gt("Document · {extension}", { extension });
+      ? gt`From ${{ title: soloTitle }} · ${{ extension }}`
+      : gt`Document · ${{ extension }}`;
   const FileIcon = /^(?:png|jpe?g|gif|webp|avif|svg)$/i.test(document.extension)
     ? ImageIcon
     : FileTextIcon;

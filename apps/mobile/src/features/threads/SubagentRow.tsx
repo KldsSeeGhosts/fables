@@ -171,45 +171,45 @@ function useDuetSoloStatus(status: CaptainTaskStatus | "offline") {
   switch (status) {
     case "working":
       return {
-        label: gt("Working", { $context: "Solo row status" }),
+        label: gt({ context: "Solo row status" })`Working`,
         dot: tokens.working,
         text: tokens.workingText,
       };
     case "needs-input":
       return {
-        label: gt("Needs you", { $context: "Solo row status" }),
+        label: gt({ context: "Solo row status" })`Needs you`,
         dot: tokens.needsInput,
         text: tokens.needsInputText,
       };
     case "ready":
     case "done":
       return {
-        label: gt("Done", { $context: "Solo row status" }),
+        label: gt({ context: "Solo row status" })`Done`,
         dot: tokens.ready,
         text: tokens.ready,
       };
     case "failed":
       return {
-        label: gt("Failed", { $context: "Solo row status" }),
+        label: gt({ context: "Solo row status" })`Failed`,
         dot: tokens.failed,
         text: tokens.failed,
       };
     case "offline":
       return {
-        label: gt("Offline", { $context: "Solo row status" }),
+        label: gt({ context: "Solo row status" })`Offline`,
         dot: tokens.icon,
         text: tokens.cardMuted,
       };
     case "stopped":
       return {
-        label: gt("Stopped", { $context: "Solo row status" }),
+        label: gt({ context: "Solo row status" })`Stopped`,
         dot: tokens.icon,
         text: tokens.cardMuted,
       };
     case "scheduled":
     case "unknown":
       return {
-        label: gt("Pending", { $context: "Solo row status" }),
+        label: gt({ context: "Solo row status" })`Pending`,
         dot: tokens.icon,
         text: tokens.cardMuted,
       };
@@ -250,10 +250,7 @@ function DuetSoloRow(props: {
   const title =
     remote === undefined
       ? props.title
-      : gt("{title} on {machine}", {
-          title: props.title,
-          machine: remote.label,
-        });
+      : gt`${{ title: props.title }} on ${{ machine: remote.label }}`;
   const content = (
     <>
       <View
@@ -291,7 +288,7 @@ function DuetSoloRow(props: {
   return props.onOpen ? (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={gt("{title}, {status}. Open Solo", { title, status: statusLabel })}
+      accessibilityLabel={gt`${{ title }}, ${{ status: statusLabel }}. Open Solo`}
       onPress={props.onOpen}
       className={rowClass}
       style={({ pressed }) => ({
@@ -358,7 +355,7 @@ function SubagentMetadata(props: {
     },
     messages,
   );
-  const branchLabel = messages(msg("Branch", { $context: "field label" }));
+  const branchLabel = messages(msg({ context: "field label" })`Branch`);
   const effort = formatSubagentEffort({ modelSlug, modelSelection: selection, provider });
   return (
     <View className="min-w-0 flex-row items-center gap-1.5">

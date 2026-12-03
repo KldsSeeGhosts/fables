@@ -1,6 +1,6 @@
 import type { ModelSelection } from "@t3tools/contracts";
 import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import type { M } from "gt-i18n";
 import type { CaptainTaskStatus } from "./state/captainTasks.ts";
 
 export type ModelSpeed = "fast" | "ultrafast";
@@ -21,37 +21,32 @@ export function modelSelectionSpeed(
   return null;
 }
 
-export function formatModelSpeed(speed: ModelSpeed, resolve: MFunctionType = mFallback): string {
+export function formatModelSpeed(speed: ModelSpeed, resolve: M = mFallback): string {
   return speed === "ultrafast"
-    ? resolve(msg("Ultrafast", { $context: "model speed" }))
-    : resolve(msg("Fast", { $context: "model speed" }));
+    ? resolve(msg({ context: "model speed" })`Ultrafast`)
+    : resolve(msg({ context: "model speed" })`Fast`);
 }
 
 /** Minute-granularity duration: `<1m`, `12m`, `1h 5m`, `3d`. */
-export function formatSoloDuration(ms: number, resolve: MFunctionType = mFallback): string {
+export function formatSoloDuration(ms: number, resolve: M = mFallback): string {
   const minutes = Math.floor(Math.max(0, ms) / 60_000);
-  if (minutes < 1)
-    return resolve(msg("<1m", { $context: "compact elapsed time, under one minute" }));
+  if (minutes < 1) return resolve(msg({ context: "compact elapsed time, under one minute" })`<1m`);
   if (minutes < 60) {
-    return resolve(
-      msg("{count}m", { count: String(minutes), $context: "compact elapsed minutes" }),
-    );
+    return resolve(msg({ context: "compact elapsed minutes" })`${{ count: String(minutes) }}m`);
   }
   const hours = Math.floor(minutes / 60);
   if (hours < 24) {
     const rest = minutes % 60;
     return rest === 0
-      ? resolve(msg("{count}h", { count: String(hours), $context: "compact elapsed hours" }))
+      ? resolve(msg({ context: "compact elapsed hours" })`${{ count: String(hours) }}h`)
       : resolve(
-          msg("{hours}h {minutes}m", {
-            hours: String(hours),
-            minutes: String(rest),
-            $context: "compact elapsed hours and minutes",
-          }),
+          msg({
+            context: "compact elapsed hours and minutes",
+          })`${{ hours: String(hours) }}h ${{ minutes: String(rest) }}m`,
         );
   }
   return resolve(
-    msg("{count}d", { count: String(Math.floor(hours / 24)), $context: "compact elapsed days" }),
+    msg({ context: "compact elapsed days" })`${{ count: String(Math.floor(hours / 24)) }}d`,
   );
 }
 
@@ -90,7 +85,7 @@ export function soloTimeAnchor(
 export function formatSoloTime(
   input: SoloTimeInput,
   nowMs: number,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): string | null {
   const anchor = soloTimeAnchor(input);
   if (anchor === null) return null;
@@ -98,10 +93,9 @@ export function formatSoloTime(
   return anchor.kind === "elapsed"
     ? duration
     : resolve(
-        msg("{time} ago", {
-          time: duration,
-          $context: "how long ago a Solo finished, such as 12m ago",
-        }),
+        msg({
+          context: "how long ago a Solo finished, such as 12m ago",
+        })`${{ time: duration }} ago`,
       );
 }
 

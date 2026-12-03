@@ -79,14 +79,14 @@ function ReviewControls(props: {
               size="compact"
               tone="primary"
               disabled={busy}
-              label={gt("Mark integrated")}
+              label={gt`Mark integrated`}
               onPress={() => setIntegrating((open) => !open)}
             />
             <Button
               size="compact"
               tone="text"
               disabled={busy}
-              label={gt("Reopen review")}
+              label={gt`Reopen review`}
               onPress={() => review("reopened")}
             />
           </>
@@ -96,14 +96,14 @@ function ReviewControls(props: {
               size="compact"
               tone="primary"
               disabled={busy}
-              label={gt("Mark reviewed")}
+              label={gt`Mark reviewed`}
               onPress={() => review("approved")}
             />
             {record.review === "changes_requested" ? null : (
               <Button
                 size="compact"
                 disabled={busy}
-                label={gt("Request changes")}
+                label={gt`Request changes`}
                 onPress={() => review("changes_requested")}
               />
             )}
@@ -113,8 +113,8 @@ function ReviewControls(props: {
       {integrating ? (
         <View className="items-start gap-2">
           <TextInput
-            accessibilityLabel={gt("Target branch")}
-            placeholder={gt("Target branch")}
+            accessibilityLabel={gt`Target branch`}
+            placeholder={gt`Target branch`}
             value={targetBranch}
             onChangeText={setTargetBranch}
             autoCapitalize="none"
@@ -124,8 +124,8 @@ function ReviewControls(props: {
             className="min-h-10 w-full rounded-lg border border-border bg-grouped-card px-3 py-2 font-mono text-sm text-foreground"
           />
           <TextInput
-            accessibilityLabel={gt("Base commit")}
-            placeholder={gt("Base commit")}
+            accessibilityLabel={gt`Base commit`}
+            placeholder={gt`Base commit`}
             value={baseCommit}
             onChangeText={setBaseCommit}
             autoCapitalize="none"
@@ -134,8 +134,8 @@ function ReviewControls(props: {
             className="min-h-10 w-full rounded-lg border border-border bg-grouped-card px-3 py-2 font-mono text-sm text-foreground"
           />
           <TextInput
-            accessibilityLabel={gt("Integration commit")}
-            placeholder={gt("Full commit hash that landed")}
+            accessibilityLabel={gt`Integration commit`}
+            placeholder={gt`Full commit hash that landed`}
             value={commit}
             onChangeText={setCommit}
             autoCapitalize="none"
@@ -148,7 +148,7 @@ function ReviewControls(props: {
             size="compact"
             tone="primary"
             disabled={busy || landing === null}
-            label={gt("Save")}
+            label={gt`Save`}
             onPress={() => void integrate()}
           />
         </View>
@@ -161,29 +161,29 @@ function Evidence(props: { readonly record: ExecutionRecord }) {
   const gt = useGT();
   const { result, review, integration } = props.record;
   const push = {
-    not_attempted: gt("Not pushed"),
-    succeeded: gt("Pushed"),
-    failed: gt("Push failed"),
-    unknown: gt("Push unknown"),
+    not_attempted: gt`Not pushed`,
+    succeeded: gt`Pushed`,
+    failed: gt`Push failed`,
+    unknown: gt`Push unknown`,
   }[result.push];
   const facts = [
     push,
     review === "approved"
-      ? gt("Approved", { $context: "review decision" })
+      ? gt({ context: "review decision" })`Approved`
       : review === "changes_requested"
-        ? gt("Changes requested")
+        ? gt`Changes requested`
         : review === "reopened"
-          ? gt("Review reopened")
+          ? gt`Review reopened`
           : review === "discarded"
-            ? gt("Discarded", { $context: "review decision" })
+            ? gt({ context: "review decision" })`Discarded`
             : null,
     integration?.commit != null
-      ? gt("Integrated in {commit}", { commit: shortCommit(integration.commit) })
+      ? gt`Integrated in ${{ commit: shortCommit(integration.commit) }}`
       : integration === null
         ? null
         : integration.outcome === "conflicted"
-          ? gt("Integration conflicted")
-          : gt("Integration failed"),
+          ? gt`Integration conflicted`
+          : gt`Integration failed`,
   ].filter((fact): fact is string => fact !== null);
   return (
     <>
@@ -195,19 +195,19 @@ function Evidence(props: { readonly record: ExecutionRecord }) {
         >
           {`${
             evidence.kind === "commit"
-              ? gt("Commit")
+              ? gt`Commit`
               : evidence.kind === "diff"
-                ? gt("Diff")
-                : gt("Artifact")
+                ? gt`Diff`
+                : gt`Artifact`
           } ${evidence.kind === "commit" ? shortCommit(evidence.id) : evidence.id}${
             assignmentEvidenceAvailability(evidence) === "unavailable"
-              ? ` · ${gt("Not captured")}`
+              ? ` · ${gt`Not captured`}`
               : ""
           }`}
         </Text>
       ))}
       {result.tests.length === 0 ? (
-        <Text className="text-xs text-foreground-muted">{gt("No tests recorded.")}</Text>
+        <Text className="text-xs text-foreground-muted">{gt`No tests recorded.`}</Text>
       ) : (
         result.tests.map((test) => (
           <Text key={test.command} className="text-xs text-foreground-muted" numberOfLines={1}>
@@ -221,10 +221,10 @@ function Evidence(props: { readonly record: ExecutionRecord }) {
               }
             >
               {test.outcome === "passed"
-                ? gt("Passed", { $context: "test outcome" })
+                ? gt({ context: "test outcome" })`Passed`
                 : test.outcome === "failed"
-                  ? gt("Failed", { $context: "test outcome" })
-                  : gt("Not run", { $context: "test outcome" })}
+                  ? gt({ context: "test outcome" })`Failed`
+                  : gt({ context: "test outcome" })`Not run`}
             </Text>
             {` ${test.command}`}
           </Text>
@@ -293,11 +293,11 @@ function ExecutionDetails(props: {
     if (isStaleAssignmentRevision(error)) {
       refresh();
       Dialog.alert(
-        gt("This result changed before your review was saved"),
-        gt("The latest result is shown now. Review it and try again."),
+        gt`This result changed before your review was saved`,
+        gt`The latest result is shown now. Review it and try again.`,
       );
     } else {
-      Dialog.alert(gt("Could not record the review"), String(error));
+      Dialog.alert(gt`Could not record the review`, String(error));
     }
     return false;
   };
@@ -307,8 +307,8 @@ function ExecutionDetails(props: {
       <Text className="text-xs text-foreground-muted">
         {query.error ??
           (assignment.statusAvailable
-            ? gt("Loading result…")
-            : gt("The machine running this work is offline."))}
+            ? gt`Loading result…`
+            : gt`The machine running this work is offline.`)}
       </Text>
     );
   }
@@ -323,13 +323,13 @@ function ExecutionDetails(props: {
         {[
           project?.title ?? data.projectId,
           host ?? environmentId,
-          baseCommit === null ? null : gt("from {commit}", { commit: shortCommit(baseCommit) }),
+          baseCommit === null ? null : gt`from ${{ commit: shortCommit(baseCommit) }}`,
         ]
           .filter((part): part is string => part !== null)
           .join(" · ")}
       </Text>
       {data.record === null ? (
-        <Text className="text-xs text-foreground-muted">{gt("No result recorded yet.")}</Text>
+        <Text className="text-xs text-foreground-muted">{gt`No result recorded yet.`}</Text>
       ) : (
         <>
           <Evidence record={data.record} />
@@ -355,12 +355,12 @@ export function CaptainAssignmentDetails(props: {
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        accessibilityLabel={gt("Result for {title}", { title: props.assignment.title })}
+        accessibilityLabel={gt`Result for ${{ title: props.assignment.title }}`}
         onPress={() => setOpen((value) => !value)}
         className="self-start py-1"
       >
         <Text className="font-t3-medium text-xs text-primary-text">
-          {open ? gt("Hide result") : gt("Result")}
+          {open ? gt`Hide result` : gt`Result`}
         </Text>
       </Pressable>
       {open ? (

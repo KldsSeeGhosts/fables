@@ -63,11 +63,11 @@ function Freshness({ updatedAt, now }: { updatedAt: string; now: Date }) {
         }
       >
         {kind === "today" ? (
-          gt("Today at {time}", {
+          gt`Today at ${{
             time: new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(
               day,
             ),
-          })
+          }}`
         ) : kind === "yesterday" ? (
           <T>Yesterday</T>
         ) : (
@@ -130,7 +130,7 @@ function MorningBrief({
             aria-controls={listId}
             onClick={() => setExpanded((open) => !open)}
           >
-            {expanded ? <T>Show fewer</T> : gt("Show {count} more", { count: hiddenCount })}
+            {expanded ? <T>Show fewer</T> : gt`Show ${{ count: hiddenCount }} more`}
           </Button>
         ) : null}
         {rest !== "" ? (
@@ -160,7 +160,7 @@ function MorningBrief({
           <div className="-ms-2 w-fit min-w-0 max-w-full">
             <ContentButton
               variant="inset-row-multiline"
-              aria-label={gt("Open {name}'s conversation", { name: captain.name })}
+              aria-label={gt`Open ${{ name: captain.name }}'s conversation`}
               onClick={() => onOpenCaptain(environmentId, captain)}
             >
               <CaptainAvatar
@@ -308,7 +308,7 @@ function MissingBriefPill({
       variant="quiet-pill"
       size="sm"
       data-duet-brief-missing-duet=""
-      aria-label={gt("Set up the recap for {name}", { name: captain.name })}
+      aria-label={gt`Set up the recap for ${{ name: captain.name }}`}
       onClick={() => {
         openCaptainTasks(scopeThreadRef(environmentId, captain.primaryThreadId), "scheduled");
         onOpenCaptain(environmentId, captain);

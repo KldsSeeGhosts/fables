@@ -14,7 +14,7 @@ export function DuetConversationFileCard(props: {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={gt("Open {name}", { name: props.name })}
+      accessibilityLabel={gt`Open ${{ name: props.name }}`}
       accessibilityHint={props.detail}
       onPress={props.onOpen}
       className="min-h-[64px] w-full flex-row items-center gap-[12px] rounded-2xl px-[12px] py-2"

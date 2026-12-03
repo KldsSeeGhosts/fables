@@ -39,13 +39,13 @@ function useDocumentCopy(name: CaptainDocumentName): string {
   const gt = useGT();
   switch (name) {
     case "AGENTS.md":
-      return gt("Working instructions the Duet receives at the start of each conversation.");
+      return gt`Working instructions the Duet receives at the start of each conversation.`;
     case "NOTES.md":
-      return gt("Long-term notes the Duet receives at the start of each conversation.");
+      return gt`Long-term notes the Duet receives at the start of each conversation.`;
     case "CREW.md":
-      return gt("Rules passed to every task this Duet delegates.");
+      return gt`Rules passed to every task this Duet delegates.`;
     case "DIGEST.md":
-      return gt("Recaps of what this Duet has done.");
+      return gt`Recaps of what this Duet has done.`;
   }
 }
 
@@ -72,7 +72,7 @@ function DocumentRow({
         <span className="block text-meta text-muted-foreground">{copy}</span>
       </span>
       <span className="shrink-0 text-meta text-muted-foreground">
-        {empty ? gt("Empty") : gt("Edit")}
+        {empty ? gt`Empty` : gt`Edit`}
       </span>
     </ContentButton>
   );
@@ -123,7 +123,7 @@ function DocumentEditor({
     if (result._tag === "Failure") {
       const failure = squashAtomCommandFailure(result);
       if (isCaptainError(failure) && failure.code === "conflict") setServerConflict(true);
-      else setError(captainCommandError(result, gt("Could not save the document.")));
+      else setError(captainCommandError(result, gt`Could not save the document.`));
       return;
     }
     onBack();
@@ -135,7 +135,7 @@ function DocumentEditor({
         <Button
           variant="ghost"
           size="icon-xs"
-          aria-label={gt("Back to documents")}
+          aria-label={gt`Back to documents`}
           disabled={saving}
           onClick={onBack}
         >

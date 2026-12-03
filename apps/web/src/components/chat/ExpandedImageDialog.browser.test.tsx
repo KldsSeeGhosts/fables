@@ -1,11 +1,14 @@
 import { useState } from "react";
-import { EnvironmentId, type SnapShotSource } from "@t3tools/contracts";
+import type { SnapShotSource } from "@t3tools/contracts";
+import { compileResolvedKeybindingsConfig } from "@t3tools/shared/keybindings";
+import { EnvironmentId } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { act, render } from "../../../test/render";
 import { ExpandedImageDialog } from "./ExpandedImageDialog";
+import { useChatShortcuts } from "./useChatShortcuts";
 
 const PIXEL =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
@@ -49,8 +52,32 @@ vi.mock(import("../../assets/assetUrls"), async (original) => {
   };
 });
 
-function ImagePreviewOpener() {
+const escapeStopsThread = compileResolvedKeybindingsConfig([
+  { key: "escape", command: "thread.stop" },
+]);
+
+function ImagePreviewOpener({ onStop }: { onStop?: () => void }) {
   const [open, setOpen] = useState(false);
+  useChatShortcuts({
+    enabled: onStop !== undefined,
+    keybindings: escapeStopsThread,
+    scriptKeybindings: [],
+    getShortcutContext: () => ({
+      terminalFocus: false,
+      terminalOpen: false,
+      previewFocus: false,
+      previewOpen: false,
+      isWeb: true,
+      isDesktop: false,
+      modelPickerOpen: false,
+    }),
+    threadFindActive: false,
+    composerRef: { current: null },
+    branchToolbarRef: { current: null },
+    closeThreadFind: () => {},
+    commands: { "thread.stop": () => onStop?.() },
+    fallback: () => undefined,
+  });
   return (
     <>
       <button type="button" onClick={() => setOpen(true)}>
@@ -67,6 +94,22 @@ function ImagePreviewOpener() {
 }
 
 describe("ExpandedImageDialog", () => {
+  it("closes the preview before Escape can stop the thread", async () => {
+    const onStop = vi.fn();
+    await using screen = await render(<ImagePreviewOpener onStop={onStop} />, { router: false });
+    const opener = screen.getByRole("button", { name: "Open preview" });
+
+    await userEvent.click(opener);
+    await expect.element(page.getByRole("button", { name: "Close image preview" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+
+    expect(onStop).not.toHaveBeenCalled();
+    await expect.element(opener).toHaveFocus();
+
+    await userEvent.keyboard("{Escape}");
+    expect(onStop).toHaveBeenCalledOnce();
+  });
+
   it.each([
     ["viewer-original", `data:image/svg+xml,${encodeURIComponent(D2_SVG)}`],
     ["viewer-original-loading", PIXEL],
@@ -371,6 +414,7 @@ describe("ExpandedImageDialog", () => {
     await userEvent.keyboard("{Enter}");
     await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
     await expect.element(done).not.toBeInTheDocument();
+    await expect.element(page.getByRole("button", { name: "Draw on image" })).toHaveFocus();
   });
 
   it.each([

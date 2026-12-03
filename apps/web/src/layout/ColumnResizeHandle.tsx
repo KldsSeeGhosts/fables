@@ -186,7 +186,7 @@ function DuetProfileResizeHandle({
       ref={ref}
       role="separator"
       aria-orientation="vertical"
-      aria-label={gt("Resize panel")}
+      aria-label={gt`Resize panel`}
       aria-valuenow={Math.round(width)}
       aria-valuemin={Math.round(bounds.min)}
       aria-valuemax={Math.round(bounds.max)}
@@ -457,7 +457,7 @@ export function LayoutResizeHandles({
           key={`pane:${pane.id}`}
           role="separator"
           aria-orientation="horizontal"
-          aria-label={gt("Resize pane")}
+          aria-label={gt`Resize pane`}
           aria-valuenow={Math.round(pane.size * 100)}
           tabIndex={0}
           className="absolute z-30 cursor-row-resize touch-none select-none outline-none [-webkit-app-region:no-drag]"
@@ -537,7 +537,7 @@ export function LayoutResizeHandles({
         key={`column:${column.id}`}
         role="separator"
         aria-orientation="vertical"
-        aria-label={gt("Resize column")}
+        aria-label={gt`Resize column`}
         aria-valuenow={Math.round(width * 100)}
         tabIndex={0}
         className="group/resize-column absolute inset-y-0 z-30 cursor-col-resize touch-none select-none outline-none [-webkit-app-region:no-drag]"
@@ -621,8 +621,8 @@ function ResizeFeedback({ drag, stripWidth }: { drag: ResizeGuide; stripWidth: n
           icon={<MoveHorizontalIcon className="size-3.25" />}
           label={
             drag.snapped === 1
-              ? gt("Full width", { $context: "column size while resizing" })
-              : gt("{size} width", { size })
+              ? gt({ context: "column size while resizing" })`Full width`
+              : gt`${{ size }} width`
           }
         />
       </div>
@@ -646,8 +646,8 @@ function ResizeFeedback({ drag, stripWidth }: { drag: ResizeGuide; stripWidth: n
         icon={<MoveVerticalIcon className="size-3.25" />}
         label={
           drag.snapped === 1
-            ? gt("Full height", { $context: "pane size while resizing" })
-            : gt("{size} height", { size })
+            ? gt({ context: "pane size while resizing" })`Full height`
+            : gt`${{ size }} height`
         }
       />
     </div>

@@ -7,21 +7,21 @@ export function useCaptainTaskStatusLabel(status: CaptainTaskStatus): string {
   const gt = useGT();
   switch (status) {
     case "needs-input":
-      return gt("Needs input", { $context: "delegated task status" });
+      return gt({ context: "delegated task status" })`Needs input`;
     case "working":
-      return gt("Working", { $context: "delegated task status" });
+      return gt({ context: "delegated task status" })`Working`;
     case "ready":
-      return gt("Ready for you", { $context: "delegated task status" });
+      return gt({ context: "delegated task status" })`Ready for you`;
     case "failed":
-      return gt("Failed", { $context: "delegated task status" });
+      return gt({ context: "delegated task status" })`Failed`;
     case "stopped":
-      return gt("Stopped", { $context: "delegated task status" });
+      return gt({ context: "delegated task status" })`Stopped`;
     case "scheduled":
-      return gt("Scheduled", { $context: "delegated task status" });
+      return gt({ context: "delegated task status" })`Scheduled`;
     case "done":
-      return gt("Resolved", { $context: "delegated task status" });
+      return gt({ context: "delegated task status" })`Resolved`;
     case "unknown":
-      return gt("Status unavailable", { $context: "delegated task status" });
+      return gt({ context: "delegated task status" })`Status unavailable`;
   }
 }
 

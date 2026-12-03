@@ -37,7 +37,7 @@ git grep -n -E '"CaptainKind"|"ChorusRoutes"|"RemoteChorusRoutes"' -- apps/serve
 
 Owners: `apps/web/src/components/captains/`, `apps/web/src/components/chat/Captain*`, `apps/web/src/components/chat/Duet*`, `apps/web/src/components/chat/duet*`, `apps/web/src/hooks/useDuetShell.ts`, `apps/web/src/routes/_chat.captains.tsx`, and the Captain entries in `apps/web/src/components/Sidebar.tsx` and the command palette.
 
-Must survive: the pinned fleet Chorus row, Chorus editing without creation or archive controls, home conflict warnings, the Captains shelf and inbox, Captain editor, tasks drawer, Recaps with machine and Duet grouping, details cards, Duet header chrome and status, earlier conversation stitching in the timeline, approval redirects from ended conversations, Duet-specific tool-call visibility, the right-panel launcher in Captain tasks, the profile-first right sidebar that the right-panel toggle opens for Duet and Chorus conversations (Tasks is a view inside it; Thread Details never repeats the profile), and the compact Duet composer whose model and access controls portal into that profile.
+Must survive: the pinned fleet Chorus row, Chorus editing without creation or archive controls, home conflict warnings, the Captains shelf and inbox, Captain editor, tasks drawer, Recaps with machine and Duet grouping, details cards, Duet header chrome and status, earlier conversation stitching in the timeline, approval redirects from ended conversations, Duet-specific tool-call visibility, the right-panel launcher in Captain tasks, the profile-first right sidebar that the right-panel toggle opens for Duet and Chorus conversations (Tasks is a view inside it; Thread Details never repeats the profile), and the compact Duet composer with model and access controls below the writing row on web.
 
 Checks:
 
@@ -49,21 +49,24 @@ git grep -n 'export function DuetHeaderTitle' -- apps/web/src/components/chat/Du
 git grep -n 'resolveThreadToolCallVisibility' -- apps/web/src/components/chat/MessagesTimeline.tsx packages/client-runtime/src/toolCallVisibility.ts
 git grep -n 'openDuetProfile' -- apps/web/src/components/chat/useRightPanelActions.ts
 git grep -n 'data-app-shell="duet"' -- apps/web/index.html
-git grep -n 'useDuetSidebarModelHost' -- apps/web/src/components/ChatView.tsx
+git grep -n 'duetName={duetComposer' -- apps/web/src/components/ChatView.tsx
+git grep -n 'data-composer-duet={duetDesktop' -- apps/web/src/components/chat/ChatComposer.tsx
 ```
 
 ## Mobile Duet shell and adaptive layout
 
 Owners: `apps/mobile/src/features/captains/`, `apps/mobile/src/features/home/DuetThreadsHeader.tsx`, Duet integration in `apps/mobile/src/features/home/HomeScreen.tsx` and `apps/mobile/src/features/threads/ThreadRouteScreen.tsx`, `apps/mobile/src/features/layout/`, `apps/mobile/src/lib/mobileTheme*.ts`, and `apps/mobile/src/persistence/mobile-preferences.ts`.
 
-Must survive: the pinned mobile fleet Chorus row, mobile home-state presentation, the mobile Duet home section, inbox and tasks sheets, conversation orb and creature, adaptive folded and unfolded layouts, one-surface pane treatment in every theme, earlier conversation loading above the empty state, approval redirects in earlier conversations, mobile Duet tool-call visibility, the orb staying clear of the composer, and the compact Duet composer that moves model and access into `+`.
+Must survive: the pinned mobile fleet Chorus row, mobile home-state presentation, the mobile Duet home section, inbox and tasks sheets, conversation hero and creature, adaptive folded and unfolded layouts, one-surface pane treatment in every theme, earlier conversation loading above the empty state, approval redirects in earlier conversations, mobile Duet tool-call visibility, the hero staying clear of the composer, and the compact Duet composer that moves model and access into `+`.
 
 Checks:
 
 ```sh
 git grep -n 'CaptainsHomeSection' -- apps/mobile/src/features/home/HomeScreen.tsx
 git grep -n 'useFleetChorus' -- apps/mobile/src/features/captains/useCaptainsDirectory.ts
-git grep -n 'DuetConversationOrb' -- apps/mobile/src/features/threads/ThreadRouteScreen.tsx
+git grep -n 'showDuetHero' -- apps/mobile/src/features/threads/ThreadRouteScreen.tsx
+git grep -n '<DuetConversationHero' -- apps/mobile/src/features/threads/ThreadHeader.tsx
+git grep -n '<DuetProfilePortrait' -- apps/mobile/src/features/threads/DuetConversationHero.tsx
 git grep -n 'duetShellEnabled' -- apps/mobile/src/features/captains/duetShell.ts
 git grep -n 'duetToolCallVisibility' -- apps/mobile/src/persistence/mobile-preferences.ts packages/contracts/src/settings.ts
 git grep -n 'duetLayout' -- apps/mobile/src/features/threads/ThreadDetailScreen.tsx
@@ -205,7 +208,7 @@ git grep -n 'kidsseeghosts\|0db5bfe2-75db-4fa0-a957-e2ef19fac1d8' -- apps/mobile
 
 ## Migration renumbering
 
-KSG databases already recorded Captain migrations `112` through `115` and Chorus migrations `125` through `127`. Newly integrated upstream migrations with IDs `112` or higher must move forward by four in the filename, manifest ID, and manifest import. In the 5258 baseline this means upstream `112` through `119` are KSG `116` through `123`. Keep all previously shipped migration IDs and files intact.
+KSG databases already recorded Captain migrations `112` through `115` and Chorus migrations `125` through `127`. Keep all previously shipped migration IDs and files intact. For each new upstream migration that precedes or collides with a shipped KSG ID, use the next free ID above the highest shipped KSG migration in the filename, manifest ID, and manifest import. Reuse the shipped KSG entry if it already contains the same migration.
 
 Checks:
 

@@ -19,6 +19,12 @@ import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
 
 import { migrationManifest, runMigrations } from "./Migrations.ts";
 
+const nightlyIndexes = [
+  [147, "WorkflowRunTagIndex"],
+  [148, "PullRequestThreadIndex"],
+  [149, "WorkflowRunReferenceLookup"],
+] as const;
+
 const v2Migrations = migrationManifest.filter(([id]) => id >= 55);
 const newerMigrationId = Math.max(...migrationManifest.map(([id]) => id)) + 1;
 
@@ -161,6 +167,7 @@ describe("runMigrations", () => {
         [144, "WorkflowOpenedRunReceipts"],
         [145, "DuetInlineWorkspaces"],
         [146, "DuetWorkspaceReservations"],
+        ...nightlyIndexes,
       ]);
       assert.deepEqual(
         yield* sql`SELECT environment_id, last_error FROM peer_environment_links ORDER BY environment_id`,
@@ -214,6 +221,7 @@ describe("runMigrations", () => {
         [144, "WorkflowOpenedRunReceipts"],
         [145, "DuetInlineWorkspaces"],
         [146, "DuetWorkspaceReservations"],
+        ...nightlyIndexes,
       ]);
       assert.deepEqual(
         yield* sql`SELECT recipient_captain_id, recipient_thread_id FROM captain_peer_messages`,
@@ -259,6 +267,7 @@ describe("runMigrations", () => {
             [144, "WorkflowOpenedRunReceipts"],
             [145, "DuetInlineWorkspaces"],
             [146, "DuetWorkspaceReservations"],
+            ...nightlyIndexes,
           ],
         );
         const sql = yield* SqlClient.SqlClient;
@@ -282,6 +291,7 @@ describe("runMigrations", () => {
             [144, "WorkflowOpenedRunReceipts"],
             [145, "DuetInlineWorkspaces"],
             [146, "DuetWorkspaceReservations"],
+            ...nightlyIndexes,
           ],
         );
 
@@ -340,6 +350,59 @@ describe("runMigrations", () => {
         assert.deepEqual(yield* history, upgradedHistory);
       }).pipe(Effect.provide(NodeSqliteClient.layer({ filename })));
     }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect.each(["fresh", "shipped"] as const)(
+    "installs the nightly indexes on a %s database",
+    (database) =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        if (database === "shipped") {
+          yield* runMigrations({ toMigrationInclusive: 146 });
+          assert.deepStrictEqual((yield* history).at(-1), [146, "DuetWorkspaceReservations"]);
+        }
+        const historicLedger =
+          database === "shipped"
+            ? yield* sql`SELECT * FROM effect_sql_migrations ORDER BY migration_id`
+            : [];
+
+        const applied = yield* runMigrations();
+        assert.deepStrictEqual(
+          applied,
+          database === "shipped" ? [...nightlyIndexes] : migrationManifest,
+        );
+        assert.deepStrictEqual(yield* history, migrationManifest);
+        if (database === "shipped") {
+          assert.deepStrictEqual(
+            yield* sql`SELECT * FROM effect_sql_migrations WHERE migration_id <= 146 ORDER BY migration_id`,
+            historicLedger,
+          );
+        }
+        assert.deepStrictEqual(
+          yield* sql`
+            SELECT name, tbl_name FROM sqlite_master
+            WHERE type = 'index' AND name IN (
+              'orchestration_v2_projection_threads_pull_requests_idx',
+              'workflow_run_references_key',
+              'workflow_run_references_url',
+              'workflow_runs_status_tags'
+            )
+            ORDER BY name
+          `,
+          [
+            {
+              name: "orchestration_v2_projection_threads_pull_requests_idx",
+              tbl_name: "orchestration_v2_projection_threads",
+            },
+            { name: "workflow_run_references_key", tbl_name: "workflow_run_references" },
+            { name: "workflow_run_references_url", tbl_name: "workflow_run_references" },
+            { name: "workflow_runs_status_tags", tbl_name: "workflow_runs" },
+          ],
+        );
+        yield* sql`PRAGMA query_only = ON`;
+        assert.deepStrictEqual(yield* runMigrations(), []);
+        assert.deepStrictEqual(yield* history, migrationManifest);
+      }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
   it.effect("refuses to start when another migration took a V2 id", () =>

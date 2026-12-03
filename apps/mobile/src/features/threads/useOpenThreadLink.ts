@@ -65,7 +65,7 @@ export function useOpenThreadLink(viaEnvironmentId: EnvironmentId | null) {
         captainId,
       );
       if (current === undefined) {
-        Alert.alert(gt("This captain's conversation is unavailable."));
+        Alert.alert(gt`This captain's conversation is unavailable.`);
         return;
       }
       open({ environmentId: current.environmentId, threadId: current.threadId }, current.name);

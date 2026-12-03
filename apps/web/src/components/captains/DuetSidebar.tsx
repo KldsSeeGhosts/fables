@@ -27,7 +27,7 @@ import {
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { useNavigate } from "@tanstack/react-router";
 import { AsyncResult } from "effect/reactivity";
-import { T, useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages, plural, part } from "gt-react";
 import {
   BellIcon,
   CheckIcon,
@@ -136,7 +136,7 @@ function DuetProfilePanel({
   const close = hideClose ? null : (
     <>
       {panelTabSlots?.addSurfaceButton}
-      <Button variant="ghost" size="icon-pill" aria-label={gt("Close")} onClick={onClose}>
+      <Button variant="ghost" size="icon-pill" aria-label={gt`Close`} onClick={onClose}>
         <ChevronsRightIcon />
       </Button>
     </>
@@ -224,35 +224,33 @@ function DuetProfile({
 
   const status: DuetProfileStatus = unavailable ? "offline" : (selection?.status ?? "unavailable");
   const statusLabel = {
-    archived: gt("Archived", { $context: "Duet status" }),
-    unavailable: gt("Unavailable", { $context: "Duet status" }),
-    offline: gt("Offline", { $context: "Duet status" }),
-    quiet: gt("Ready", { $context: "Duet status" }),
-    working: gt("Working", { $context: "Duet status" }),
-    approval: gt("Needs you", { $context: "Duet status" }),
-    input: gt("Needs you", { $context: "Duet status" }),
-    done: gt("Done", { $context: "Duet status" }),
-    failed: gt("Failed", { $context: "Duet status" }),
-    stopped: gt("Stopped", { $context: "Duet status" }),
+    archived: gt({ context: "Duet status" })`Archived`,
+    unavailable: gt({ context: "Duet status" })`Unavailable`,
+    offline: gt({ context: "Duet status" })`Offline`,
+    quiet: gt({ context: "Duet status" })`Ready`,
+    working: gt({ context: "Duet status" })`Working`,
+    approval: gt({ context: "Duet status" })`Needs you`,
+    input: gt({ context: "Duet status" })`Needs you`,
+    done: gt({ context: "Duet status" })`Done`,
+    failed: gt({ context: "Duet status" })`Failed`,
+    stopped: gt({ context: "Duet status" })`Stopped`,
   }[status];
   const profileStatus = unavailable
     ? // oxlint-disable-next-line t3code/no-dot-separated-text -- The offline status explains the retained data.
-      gt("Offline · last known information")
+      gt`Offline · last known information`
     : status === "working" && workingCount > 0
-      ? gt("{count, plural, one {Working on {count} Solo} other {Working on {count} Solos}}", {
-          count: workingCount,
-        })
+      ? gt`${plural({ count: workingCount }, { one: part`Working on ${{ count: workingCount }} Solo`, other: part`Working on ${{ count: workingCount }} Solos` })}`
       : statusLabel;
-  const role = current.role.trim() || (isChorus ? gt("Fleet coordinator") : "");
+  const role = current.role.trim() || (isChorus ? gt`Fleet coordinator` : "");
   const badge = status in BADGES ? BADGES[status as keyof typeof BADGES] : null;
   const BadgeIcon = badge?.[0] ?? EllipsisIcon;
-  const customize = isChorus ? gt("Customize Chorus") : gt("Customize Duet");
+  const customize = isChorus ? gt`Customize Chorus` : gt`Customize Duet`;
   const tabLabels = {
-    profile: gt("Details", { $context: "Duet profile tab" }),
-    library: gt("Library", { $context: "Duet profile tab" }),
-    computer: gt("Computer", { $context: "Duet profile tab" }),
+    profile: gt({ context: "Duet profile tab" })`Details`,
+    library: gt({ context: "Duet profile tab" })`Library`,
+    computer: gt({ context: "Duet profile tab" })`Computer`,
   };
-  const regionLabel = isChorus ? gt("Chorus profile") : gt("Duet profile");
+  const regionLabel = isChorus ? gt`Chorus profile` : gt`Duet profile`;
   const roleClass =
     "mt-0.5 max-w-full break-words rounded-item px-2 text-meta text-muted-foreground";
 
@@ -347,14 +345,14 @@ function DuetProfile({
                 onClick={() => profile.edit("profile", "role")}
                 dir="auto"
               >
-                {role || gt("Add a role")}
+                {role || gt`Add a role`}
               </button>
             ) : role ? (
               <p className={roleClass} dir="auto">
                 {role}
               </p>
             ) : null}
-            {isCurrent ? null : <p className={roleClass}>{gt("Earlier conversation")}</p>}
+            {isCurrent ? null : <p className={roleClass}>{gt`Earlier conversation`}</p>}
           </div>
           <Tabs.Root value={view} onValueChange={(value: DuetProfileTab) => setView(value)}>
             <Tabs.List
@@ -447,7 +445,7 @@ function ChorusStatus({ fallback, machine }: { fallback: string; machine: string
   if (fleet !== null && fleet.status.state !== "ready")
     return fleetChorusStateLabel(fleet.status.state, m);
   // oxlint-disable-next-line t3code/no-dot-separated-text -- The Chorus status names its home machine.
-  return machine ? gt("Ready · home on {machine}", { machine }) : fallback;
+  return machine ? gt`Ready · home on ${{ machine }}` : fallback;
 }
 
 function ProfileModel({
@@ -514,7 +512,7 @@ function ProfileModel({
       title={
         <span className="flex items-center gap-2">
           <span className="truncate">
-            {model?.name ?? (selection ? formatModelSlugName(selection.model) : gt("Unavailable"))}
+            {model?.name ?? (selection ? formatModelSlugName(selection.model) : gt`Unavailable`)}
           </span>
           {effort ? <span className="shrink-0 text-muted-foreground">{effort}</span> : null}
         </span>
@@ -524,12 +522,12 @@ function ProfileModel({
     />
   );
   return (
-    <DuetProfileSection title={gt("Model")}>
+    <DuetProfileSection title={gt`Model`}>
       <DuetProfileCard>
         {disabled || !selection || !configured.length ? (
           <SharedTooltipTrigger
             render={<span className="block" />}
-            label={gt("Change the model from the current conversation with operating access.")}
+            label={gt`Change the model from the current conversation with operating access.`}
           >
             {row}
           </SharedTooltipTrigger>
@@ -581,18 +579,18 @@ function ProfileNotifications({ unavailable }: { unavailable: boolean }) {
   const navigate = useNavigate();
   const mode = useClientSettings((settings) => settings.notificationMode);
   const label = {
-    "notifications-and-sound": gt("Banner and sound"),
-    notifications: gt("Banner only"),
-    sound: gt("Sound only"),
-    off: gt("Off", { $context: "notification mode" }),
+    "notifications-and-sound": gt`Banner and sound`,
+    notifications: gt`Banner only`,
+    sound: gt`Sound only`,
+    off: gt({ context: "notification mode" })`Off`,
   }[mode];
   return (
-    <DuetProfileSection title={gt("Notifications")}>
+    <DuetProfileSection title={gt`Notifications`}>
       <DuetProfileCard>
         <DuetProfileRow
           icon={<BellIcon aria-hidden className="size-4" />}
           title={label}
-          subtitle={gt("For every Duet when it finishes or needs you")}
+          subtitle={gt`For every Duet when it finishes or needs you`}
           disabled={unavailable}
           onClick={() => void navigate({ to: "/settings/general", hash: "notifications" })}
         />
@@ -616,10 +614,10 @@ function ProfileProjects({
       project.environmentId === environmentId && captain.scopedProjectIds.includes(project.id),
   );
   return (
-    <DuetProfileSection title={gt("Projects")}>
+    <DuetProfileSection title={gt`Projects`}>
       <DuetProfileCard>
         {captain.scopedProjectIds.length === 0 ? (
-          <DuetProfileRow title={gt("All projects")} />
+          <DuetProfileRow title={gt`All projects`} />
         ) : (
           projects.map((project) => (
             <ProfileProjectRow key={project.id} project={project} unavailable={unavailable} />
@@ -676,7 +674,7 @@ function ProfileFleet({ unavailable }: { unavailable: boolean }) {
   );
   const online = [...machines.values()].filter(Boolean).length;
   return (
-    <DuetProfileSection title={gt("Fleet")}>
+    <DuetProfileSection title={gt`Fleet`}>
       <DuetProfileCard>
         {rows.map(({ machine, captain }) => (
           <ProfileFleetRow
@@ -689,7 +687,7 @@ function ProfileFleet({ unavailable }: { unavailable: boolean }) {
           />
         ))}
         <DuetProfileRow
-          title={gt("{online} of {total} machines online", { online, total: machines.size })}
+          title={gt`${{ online }} of ${{ total: machines.size }} machines online`}
           disabled={unavailable}
           onClick={() => void navigate({ to: "/settings/connections" })}
         />
@@ -724,10 +722,10 @@ function ProfileFleetRow({
         ? "working"
         : "quiet";
   const label = {
-    offline: gt("Offline"),
-    input: gt("Needs you"),
-    working: gt("Working"),
-    quiet: gt("Ready"),
+    offline: gt`Offline`,
+    input: gt`Needs you`,
+    working: gt`Working`,
+    quiet: gt`Ready`,
   }[status];
   return (
     <DuetProfileRow

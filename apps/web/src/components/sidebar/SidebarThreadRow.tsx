@@ -78,7 +78,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { msg, T, useGT, useMessages, Var, plural, part, n, type Msg } from "gt-react";
 
 import type { MessageResolver } from "../../i18n/messages";
 
@@ -188,7 +188,7 @@ export type SidebarProviderEntry = Pick<
 function compactSidebarTimeLabel(timestamp: string, nowMs: number, resolve: MessageResolver) {
   const parts = formatRelativeTime(timestamp, nowMs, resolve);
   if (parts === null) return "";
-  return parts.suffix === null ? resolve(msg("now", { $context: "relative time" })) : parts.value;
+  return parts.suffix === null ? resolve(msg({ context: "relative time" })`now`) : parts.value;
 }
 
 function PendingSyncLabel() {
@@ -251,19 +251,21 @@ function WorkingDurationLabel(props: { environmentId: EnvironmentId; startedMs: 
 
 function terminalProcessLabel(count: number, resolve: MessageResolver): string {
   return resolve(
-    msg("{count, plural, one {{count} process running} other {{count} processes running}}", {
-      count,
-    }),
+    msg`${plural({ count }, { one: part`${{ count }} process running`, other: part`${{ count }} processes running` })}`,
   );
 }
 
 // Main's status glyphs and plain labels also serve the redesign's extra shelves.
 export const SIDEBAR_STATUSES: Record<
   SidebarV2TopStatusKind,
-  { readonly label: string; readonly Icon: typeof CircleDashedIcon; readonly className: string }
+  {
+    readonly label: string | Msg;
+    readonly Icon: typeof CircleDashedIcon;
+    readonly className: string;
+  }
 > = {
   working: {
-    label: msg("Working", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Working`,
     Icon: CircleDashedIcon,
     className: "text-info-foreground",
   },
@@ -273,42 +275,42 @@ export const SIDEBAR_STATUSES: Record<
     className: "text-info-foreground",
   },
   waiting: {
-    label: msg("Waiting", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Waiting`,
     Icon: CircleDotDashedIcon,
     className: "text-muted-foreground",
   },
   approval: {
-    label: msg("Approval", { $context: "thread status: needs approval" }),
+    label: msg({ context: "thread status: needs approval" })`Approval`,
     Icon: ShieldQuestionIcon,
     className: "text-warning-foreground",
   },
   input: {
-    label: msg("Input", { $context: "thread status: needs user input" }),
+    label: msg({ context: "thread status: needs user input" })`Input`,
     Icon: MessageCircleQuestionIcon,
     className: "text-(--sidebar-status-input)",
   },
   request: {
-    label: msg("Request", { $context: "thread status: guest request" }),
+    label: msg({ context: "thread status: guest request" })`Request`,
     Icon: UserRoundIcon,
     className: "text-guest-foreground",
   },
   limited: {
-    label: msg("Limited", { $context: "thread status: usage limited" }),
+    label: msg({ context: "thread status: usage limited" })`Limited`,
     Icon: CircleAlertIcon,
     className: "text-warning-foreground",
   },
   failed: {
-    label: msg("Failed", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Failed`,
     Icon: CircleAlertIcon,
     className: "text-error-foreground",
   },
   woke: {
-    label: msg("Woke", { $context: "thread status: woke from snooze" }),
+    label: msg({ context: "thread status: woke from snooze" })`Woke`,
     Icon: AlarmClockIcon,
     className: "text-warning-foreground",
   },
   done: {
-    label: msg("Done", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Done`,
     Icon: CircleCheckIcon,
     className: "text-success-foreground",
   },
@@ -318,9 +320,7 @@ function SidebarWokeLabel(props: { onDismiss: (event: ReactMouseEvent) => void }
   const gt = useGT();
   return (
     <SharedTooltipTrigger
-      render={
-        <InlineButton aria-label={gt("Dismiss Woke notification")} onClick={props.onDismiss} />
-      }
+      render={<InlineButton aria-label={gt`Dismiss Woke notification`} onClick={props.onDismiss} />}
       label={
         <>
           <T>Dismiss Woke notification</T>
@@ -612,8 +612,8 @@ function SidebarThreadTooltip({
           <CircleAlertIcon className="size-3 shrink-0 stroke-current" />
           <div className="min-w-0 truncate">
             {thread.runtime.lastErrorClass === "usage_limit"
-              ? gt("Usage limit reached")
-              : gt("Error occurred")}
+              ? gt`Usage limit reached`
+              : gt`Error occurred`}
           </div>
         </div>
       ) : null}
@@ -644,7 +644,7 @@ function SnoozeMenuButton(props: {
             render={
               <button
                 type="button"
-                aria-label={gt("Snooze thread")}
+                aria-label={gt`Snooze thread`}
                 onClick={(event) => event.stopPropagation()}
                 onDoubleClick={(event) => event.stopPropagation()}
                 className={cn(
@@ -876,6 +876,7 @@ function ThreadRenameInput(props: {
   onTitleChange: (title: string) => void;
   onCommit: () => void;
   onCancel: () => void;
+  className?: string | undefined;
 }) {
   // Enter and Escape blur the input as it unmounts; that blur must not commit again.
   const settledRef = useRef(false);
@@ -898,7 +899,7 @@ function ThreadRenameInput(props: {
       autoFocus
       value={props.title}
       dir="auto"
-      aria-label={gt("Thread title")}
+      aria-label={gt`Thread title`}
       onChange={(event) => props.onTitleChange(event.target.value)}
       onFocus={(event) => event.currentTarget.select()}
       onKeyDown={handleKeyDown}
@@ -907,7 +908,10 @@ function ThreadRenameInput(props: {
       }}
       onClick={(event) => event.stopPropagation()}
       onDoubleClick={(event) => event.stopPropagation()}
-      className="-ms-1 min-w-0 flex-1 rounded-control bg-transparent px-1 text-body leading-5 font-medium text-strong-foreground outline-none"
+      className={cn(
+        "min-w-0 flex-1 rounded-control bg-transparent px-1 text-body leading-5 font-medium text-strong-foreground outline-none",
+        props.className,
+      )}
     />
   );
 }
@@ -1066,21 +1070,21 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   });
   const topStatusLabel =
     topStatus === "working" && thread.goal?.status === "active"
-      ? gt("Goal", { $context: "thread status: working on a goal" })
+      ? gt({ context: "thread status: working on a goal" })`Goal`
       : topStatus === "waiting" &&
           thread.runtime?.status === "running" &&
           thread.blockedOnThreadWait === true
-        ? gt("Waiting", { $context: "thread status" })
+        ? gt({ context: "thread status" })`Waiting`
         : topStatus
           ? messages(SIDEBAR_STATUSES[topStatus].label)
           : null;
   const connectionLabel =
     status === "connecting"
-      ? gt("Connecting")
+      ? gt`Connecting`
       : status === "reconnecting"
-        ? gt("Reconnecting")
+        ? gt`Reconnecting`
         : status === "offline"
-          ? gt("Offline")
+          ? gt`Offline`
           : null;
   const isWokeStatus = connectionLabel === null && topStatus === "woke";
 
@@ -1336,6 +1340,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         onTitleChange={onRenameTitleChange}
         onCommit={() => onCommitRename(threadRef, renamingTitle)}
         onCancel={onCancelRename}
+        className={variant === "card" ? undefined : "-ms-1"}
       />
     ) : (
       <span
@@ -1445,15 +1450,15 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const issueLabel =
     issueCount === 1 && firstIssue
       ? issueStatus
-        ? gt("Issue {key}: {title}, {state}", {
-            key: firstIssue.displayKey,
-            title: firstIssue.title,
-            state: issueStatus.label,
-          })
-        : gt("Issue {key}: {title}", { key: firstIssue.displayKey, title: firstIssue.title })
-      : gt("{count, plural, one {{count} linked issue} other {{count} linked issues}}", {
-          count: issueCount,
-        });
+        ? gt`Issue ${{ key: firstIssue.displayKey }}: ${{ title: firstIssue.title }}, ${{ state: issueStatus.label }}`
+        : gt`Issue ${{ key: firstIssue.displayKey }}: ${{ title: firstIssue.title }}`
+      : gt`${plural(
+          { count: issueCount },
+          {
+            one: part`${{ count: issueCount }} linked issue`,
+            other: part`${{ count: issueCount }} linked issues`,
+          },
+        )}`;
   const issueBadge = firstIssue ? (
     <Tooltip>
       <TooltipTrigger
@@ -1510,7 +1515,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       render={
         <span
           role="img"
-          aria-label={gt("Unsent draft")}
+          aria-label={gt`Unsent draft`}
           data-testid={`sidebar-draft-indicator-${thread.id}`}
           className="inline-flex shrink-0 items-center"
         />
@@ -1533,7 +1538,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         render={
           <button
             type="button"
-            aria-label={gt("Unpin thread")}
+            aria-label={gt`Unpin thread`}
             onClick={handleUnpinClick}
             className="group/unpin inline-flex cursor-pointer items-center rounded-sm text-dim-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           />
@@ -1554,11 +1559,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         />
       </SharedTooltipTrigger>
     ) : (
-      <PinIcon
-        aria-label={gt("Pinned")}
-        role="img"
-        className="size-3 shrink-0 text-dim-foreground"
-      />
+      <PinIcon aria-label={gt`Pinned`} role="img" className="size-3 shrink-0 text-dim-foreground" />
     )
   ) : null;
 
@@ -1712,10 +1713,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const runningSubagents = thread.pendingBackgroundTasks.filter(
     (task) => task.kind === "subagent",
   ).length;
-  const subagentsLabel = gt(
-    "{count, plural, one {# subagent running} other {# subagents running}}",
+  const subagentsLabel = gt`${plural(
     { count: runningSubagents },
-  );
+    {
+      one: part`${n} subagent running`,
+      other: part`${n} subagents running`,
+    },
+  )}`;
   const subagentsBadge =
     runningSubagents > 0 ? (
       <SharedTooltipTrigger
@@ -2082,7 +2086,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       render={
                         <button
                           type="button"
-                          aria-label={gt("Wake thread now")}
+                          aria-label={gt`Wake thread now`}
                           onClick={handleUnsnoozeClick}
                           onPointerDown={handleActionPointerDown}
                           className={cn(
@@ -2109,7 +2113,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     render={
                       <button
                         type="button"
-                        aria-label={gt("Un-settle thread")}
+                        aria-label={gt`Un-settle thread`}
                         onClick={handleUnsettleClick}
                         onPointerDown={handleActionPointerDown}
                         className={cn(
@@ -2152,7 +2156,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         render={
                           <button
                             type="button"
-                            aria-label={gt("Settle thread")}
+                            aria-label={gt`Settle thread`}
                             onClick={handleSettleClick}
                             onPointerDown={handleActionPointerDown}
                             className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-2 text-meta text-muted-foreground hover:surface-ghost-hover hover:text-foreground"
@@ -2332,7 +2336,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         render={
                           <button
                             type="button"
-                            aria-label={gt("Discard draft")}
+                            aria-label={gt`Discard draft`}
                             onClick={handleDiscardDraftClick}
                             className={cn(
                               "inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-badge bg-transparent text-muted-foreground outline-none transition-colors hover:surface-ghost-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
@@ -2364,7 +2368,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         render={
                           <button
                             type="button"
-                            aria-label={gt("Settle thread")}
+                            aria-label={gt`Settle thread`}
                             onClick={handleSettleClick}
                             onPointerDown={handleActionPointerDown}
                             className="-me-1.5 inline-flex h-5 shrink-0 cursor-pointer items-center gap-1 rounded-badge bg-transparent px-1.5 text-muted-foreground outline-none transition-colors hover:surface-ghost-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"

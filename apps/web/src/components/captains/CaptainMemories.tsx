@@ -58,7 +58,7 @@ export function CaptainMemories({
     });
     setPending(false);
     if (result._tag === "Failure") {
-      setError(captainCommandError(result, gt("Could not save memory.")));
+      setError(captainCommandError(result, gt`Could not save memory.`));
     } else if (close) {
       setEdit(null);
     }
@@ -71,7 +71,7 @@ export function CaptainMemories({
     const result = await remove({ environmentId, input: { captainId, id } });
     setPending(false);
     if (result._tag === "Failure")
-      setError(captainCommandError(result, gt("Could not delete memory.")));
+      setError(captainCommandError(result, gt`Could not delete memory.`));
     else if (edit?.id === id) setEdit(null);
   };
 
@@ -101,8 +101,8 @@ export function CaptainMemories({
               <Button
                 variant="ghost"
                 size="icon-xs"
-                title={gt("Toggle essential")}
-                aria-label={gt("Toggle essential")}
+                title={gt`Toggle essential`}
+                aria-label={gt`Toggle essential`}
                 aria-pressed={memory.essential}
                 disabled={pending || !canEdit}
                 onClick={() => void save({ ...memory, essential: !memory.essential }, false)}
@@ -113,8 +113,8 @@ export function CaptainMemories({
                 variant="ghost"
                 size="icon-xs"
                 disabled={pending || !canEdit}
-                aria-label={gt("Edit memory")}
-                title={gt("Edit memory")}
+                aria-label={gt`Edit memory`}
+                title={gt`Edit memory`}
                 onClick={() => setEdit(memory)}
               >
                 <PencilIcon />
@@ -123,8 +123,8 @@ export function CaptainMemories({
                 variant="ghost"
                 size="icon-xs"
                 disabled={pending || !canDelete}
-                aria-label={gt("Delete memory")}
-                title={gt("Delete memory")}
+                aria-label={gt`Delete memory`}
+                title={gt`Delete memory`}
                 onClick={() => void forget(memory.id)}
               >
                 <Trash2Icon />

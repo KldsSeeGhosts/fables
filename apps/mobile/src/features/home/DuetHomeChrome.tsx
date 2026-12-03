@@ -87,14 +87,14 @@ export function DuetHomeChrome(props: {
   const systemTabBar = useSystemWorkspaceTabBar();
   const settingsAction = {
     id: "settings",
-    title: gt("Settings"),
+    title: gt`Settings`,
     image: "gearshape",
     run: () => selectTab("settings"),
   };
   const actions: Array<{ id: string; title: string; image?: string; run: () => void }> = sidebar
     ? [
         ...duetActions,
-        { id: "machines", title: gt("Machines"), image: "desktopcomputer", run: openMachines },
+        { id: "machines", title: gt`Machines`, image: "desktopcomputer", run: openMachines },
         ...(systemTabBar
           ? []
           : [
@@ -109,8 +109,8 @@ export function DuetHomeChrome(props: {
             ]),
       ]
     : [...duetActions, settingsAction];
-  const newLabel = gt("New");
-  const searchLabel = gt("Search threads");
+  const newLabel = gt`New`;
+  const searchLabel = gt`Search threads`;
   const create = (
     <Menu
       accessible
@@ -118,10 +118,10 @@ export function DuetHomeChrome(props: {
       accessibilityLabel={newLabel}
       title={newLabel}
       actions={[
-        { id: "thread", title: gt("New thread"), image: "square.and.pencil" },
+        { id: "thread", title: gt`New thread`, image: "square.and.pencil" },
         {
           id: "duet",
-          title: gt("New Duet"),
+          title: gt`New Duet`,
           image: "person.crop.circle.badge.plus",
           attributes: { disabled: !canCreateDuet },
         },
@@ -137,7 +137,7 @@ export function DuetHomeChrome(props: {
   const search = (
     <HomeRoundButton icon="magnifyingglass" label={searchLabel} onPress={openSearch} />
   );
-  const profileLabel = sidebar ? gt("More actions") : gt("Profile and settings");
+  const profileLabel = sidebar ? gt`More actions` : gt`Profile and settings`;
   const profile = (
     <Menu
       accessible
@@ -165,7 +165,7 @@ export function DuetHomeChrome(props: {
         <View className="flex-row items-center gap-2 px-3 py-1">
           <HomeRoundButton
             icon="sidebar.left"
-            label={gt("Toggle sidebar")}
+            label={gt`Toggle sidebar`}
             onPress={togglePrimarySidebar}
           />
           <View className="flex-1" />
@@ -192,7 +192,7 @@ export function DuetHomeChrome(props: {
             onChangeText={props.onQueryChange}
             className="min-h-[44px] flex-1 py-1"
           />
-          <HomeRoundButton icon="xmark" label={gt("Close search")} onPress={closeSearch} />
+          <HomeRoundButton icon="xmark" label={gt`Close search`} onPress={closeSearch} />
         </View>
       ) : null}
       <View className="flex-1">
@@ -231,11 +231,7 @@ export function DuetHomeChrome(props: {
                   onPress={() => selectTab(tab)}
                 />
               ))}
-              <HomeRoundButton
-                icon="desktopcomputer"
-                label={gt("Machines")}
-                onPress={openMachines}
-              />
+              <HomeRoundButton icon="desktopcomputer" label={gt`Machines`} onPress={openMachines} />
               {profile}
             </View>
           </>
@@ -251,13 +247,13 @@ function useDuetHomeActions() {
   return [
     {
       id: "tasks",
-      title: gt("Duet tasks"),
+      title: gt`Duet tasks`,
       image: "list.number",
       run: () => navigation.navigate("CaptainTasks", {}),
     },
     {
       id: "duets",
-      title: gt("Duets overview"),
+      title: gt`Duets overview`,
       image: "square.grid.2x2",
       run: () => navigation.dispatch(StackActions.push("CaptainsOverview")),
     },
@@ -273,18 +269,18 @@ export function useDuetHomeRailMenus(): { readonly create: AppBarMenu; readonly 
   const actions = useDuetHomeActions();
   return {
     create: {
-      title: gt("New"),
+      title: gt`New`,
       icon: "square.and.pencil",
       items: [
         {
           id: "thread",
-          title: gt("New thread"),
+          title: gt`New thread`,
           icon: "square.and.pencil",
           onPress: startNewTask,
         },
         {
           id: "duet",
-          title: gt("New Duet"),
+          title: gt`New Duet`,
           icon: "person.crop.circle.badge.plus",
           disabled: !canCreateDuet,
           onPress: () => navigation.navigate("CaptainCreate"),
@@ -292,13 +288,13 @@ export function useDuetHomeRailMenus(): { readonly create: AppBarMenu; readonly 
       ],
     },
     more: {
-      title: gt("More actions"),
+      title: gt`More actions`,
       icon: "ellipsis",
       items: [
         ...actions.map(({ id, title, image, run }) => ({ id, title, icon: image, onPress: run })),
         {
           id: "machines",
-          title: gt("Machines"),
+          title: gt`Machines`,
           icon: "desktopcomputer",
           onPress: () => openSettings(navigation, "SettingsEnvironments"),
         },

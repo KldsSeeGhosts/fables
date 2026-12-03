@@ -59,7 +59,7 @@ export function useCaptainProfile({
     const result = await update({ environmentId, input: { captainId: captain.id, ...changes } });
     setPending(false);
     if (result._tag === "Failure") {
-      const message = captainCommandError(result, gt("Could not update Duet."));
+      const message = captainCommandError(result, gt`Could not update Duet.`);
       setError(message);
       return message;
     }
@@ -77,7 +77,7 @@ export function useCaptainProfile({
     });
     setPending(false);
     if (result._tag === "Failure")
-      setError(captainCommandError(result, gt("Could not update Duet.")));
+      setError(captainCommandError(result, gt`Could not update Duet.`));
     else setApplied(result.value);
   };
 
@@ -88,7 +88,7 @@ export function useCaptainProfile({
     const result = await deleteCaptain({ environmentId, input: { captainId: captain.id } });
     setPending(false);
     if (result._tag === "Failure")
-      setError(captainCommandError(result, gt("Could not delete Duet.")));
+      setError(captainCommandError(result, gt`Could not delete Duet.`));
     else onDelete();
   };
 

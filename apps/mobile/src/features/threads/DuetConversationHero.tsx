@@ -104,10 +104,7 @@ export function DuetConversationHero({
     >
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={gt("{name} profile, {status}", {
-          name: captain.name,
-          status: status.label,
-        })}
+        accessibilityLabel={gt`${{ name: captain.name }} profile, ${{ status: status.label }}`}
         onPress={onPress}
         className="max-w-[80%] items-center px-3"
       >

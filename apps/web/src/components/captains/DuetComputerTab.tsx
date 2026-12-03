@@ -4,7 +4,7 @@ import {
   type HostPressureLevel,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
-import { useGT } from "gt-react";
+import { useGT, plural, part } from "gt-react";
 import {
   CodeXmlIcon,
   CpuIcon,
@@ -54,7 +54,7 @@ export function DuetComputerTab({ threadRef }: { threadRef: ScopedThreadRef }) {
   const machine = environment?.label ?? environmentId;
   const platform = environment?.serverConfig?.environment.platform;
   const connecting = phase === "connecting" || phase === "reconnecting";
-  const label = load.connected ? gt("Online") : connecting ? gt("Connecting") : gt("Offline");
+  const label = load.connected ? gt`Online` : connecting ? gt`Connecting` : gt`Offline`;
   const cpus = load.snapshot?.cpuCount;
   const os =
     platform?.os === "darwin"
@@ -68,12 +68,12 @@ export function DuetComputerTab({ threadRef }: { threadRef: ScopedThreadRef }) {
     cpus === undefined
       ? os
       : os
-        ? gt("{os} · {count, plural, one {{count} CPU} other {{count} CPUs}}", { os, count: cpus })
-        : gt("{count, plural, one {{count} CPU} other {{count} CPUs}}", { count: cpus });
+        ? gt`${{ os }} · ${plural({ count: cpus }, { one: part`${{ count: cpus }} CPU`, other: part`${{ count: cpus }} CPUs` })}`
+        : gt`${plural({ count: cpus }, { one: part`${{ count: cpus }} CPU`, other: part`${{ count: cpus }} CPUs` })}`;
   const MachineIcon = platform?.machine === "laptop" ? LaptopIcon : MonitorIcon;
   return (
     <>
-      <DuetProfileSection title={gt("Machine")}>
+      <DuetProfileSection title={gt`Machine`}>
         <DuetProfileCard>
           <DuetProfileRow
             className="min-h-[60px]"
@@ -88,9 +88,7 @@ export function DuetComputerTab({ threadRef }: { threadRef: ScopedThreadRef }) {
                 status={load.connected ? "done" : connecting ? "working" : "offline"}
               >
                 <span className="text-muted-foreground">
-                  {machineInfo
-                    ? gt("{status} · {machineInfo}", { status: label, machineInfo })
-                    : label}
+                  {machineInfo ? gt`${{ status: label }} · ${{ machineInfo }}` : label}
                 </span>
               </DuetProfileStatusLine>
             }
@@ -127,30 +125,29 @@ function MachineLoad({
   const diskTotal = snapshot?.diskTotalBytes ?? null;
   const rows = [
     {
-      label: gt("CPU", { $context: "machine load row label" }),
+      label: gt({ context: "machine load row label" })`CPU`,
       icon: CpuIcon,
       pressure: pressure && worstHostPressureLevel({ ...pressure, memory: "none", disk: "none" }),
       fill: cpu,
-      value: cpu === null ? gt("Unavailable") : `${Math.round(cpu * 100)}%`,
+      value: cpu === null ? gt`Unavailable` : `${Math.round(cpu * 100)}%`,
     },
     {
-      label: gt("Memory", { $context: "machine load row label" }),
+      label: gt({ context: "machine load row label" })`Memory`,
       icon: MemoryStickIcon,
       pressure: pressure?.memory,
       fill:
         snapshot && snapshot.totalMemoryBytes > 0 ? memoryUsed / snapshot.totalMemoryBytes : null,
-      value: snapshot ? memoryUsage(memoryUsed, snapshot.totalMemoryBytes) : gt("Unavailable"),
+      value: snapshot ? memoryUsage(memoryUsed, snapshot.totalMemoryBytes) : gt`Unavailable`,
     },
     {
-      label: gt("Disk", { $context: "machine load row label" }),
+      label: gt({ context: "machine load row label" })`Disk`,
       icon: HardDriveIcon,
       pressure: pressure?.disk,
       fill:
         diskFree !== null && diskTotal !== null && diskTotal > 0
           ? (diskTotal - diskFree) / diskTotal
           : null,
-      value:
-        diskFree === null ? gt("Unavailable") : gt("{free} free", { free: formatBytes(diskFree) }),
+      value: diskFree === null ? gt`Unavailable` : gt`${{ free: formatBytes(diskFree) }} free`,
     },
   ] satisfies ReadonlyArray<{
     label: string;
@@ -164,20 +161,18 @@ function MachineLoad({
     rows.find((row) => row.pressure === "elevated");
   return (
     <DuetProfileSection
-      title={gt("Load")}
+      title={gt`Load`}
       detail={
-        connected && snapshot && worst
-          ? gt("{resource} is under pressure", { resource: worst.label })
-          : null
+        connected && snapshot && worst ? gt`${{ resource: worst.label }} is under pressure` : null
       }
     >
       <DuetProfileCard>
         {!connected ? (
           <DuetProfileNote>
-            {gt("Live load is unavailable while {machine} is offline.", { machine })}
+            {gt`Live load is unavailable while ${{ machine }} is offline.`}
           </DuetProfileNote>
         ) : snapshot === null ? (
-          <DuetProfileNote role="status">{gt("Waiting for a live load sample…")}</DuetProfileNote>
+          <DuetProfileNote role="status">{gt`Waiting for a live load sample…`}</DuetProfileNote>
         ) : (
           <div className="py-1.5">
             {rows.map(({ label, icon: Icon, fill, value, pressure }) => (
@@ -232,18 +227,18 @@ function Workspace({ threadRef, connected }: { threadRef: ScopedThreadRef; conne
   const openBranch = bridge?.openWorkspaceBranch;
   const icon = "size-4";
   return (
-    <DuetProfileSection title={gt("Workspace")}>
+    <DuetProfileSection title={gt`Workspace`}>
       <DuetProfileCard>
         <DuetProfileRow
           icon={<GitBranchIcon aria-hidden className={icon} />}
-          title={gt("Branch")}
-          subtitle={thread.branch ?? gt("Unavailable")}
+          title={gt`Branch`}
+          subtitle={thread.branch ?? gt`Unavailable`}
           onClick={openBranch}
           disabled={!connected}
         />
         <DuetProfileRow
           icon={<FolderTreeIcon aria-hidden className={icon} />}
-          title={thread.worktreePath ? basenameOfPath(thread.worktreePath) : gt("Current checkout")}
+          title={thread.worktreePath ? basenameOfPath(thread.worktreePath) : gt`Current checkout`}
           subtitle={
             <span className="font-mono text-caption">
               <MiddleTruncate value={path} />
@@ -255,7 +250,7 @@ function Workspace({ threadRef, connected }: { threadRef: ScopedThreadRef; conne
         {git?.isRepo ? (
           <DuetProfileRow
             icon={<GitCompareArrowsIcon aria-hidden className={icon} />}
-            title={gt("Changes")}
+            title={gt`Changes`}
             detail={
               <span className="flex gap-2 tabular-nums">
                 <span className="text-(--duet-ready-text,var(--success-foreground))">
@@ -274,7 +269,7 @@ function Workspace({ threadRef, connected }: { threadRef: ScopedThreadRef; conne
         {bridge && editor ? (
           <DuetProfileRow
             icon={<CodeXmlIcon aria-hidden className={icon} />}
-            title={gt("Open in")}
+            title={gt`Open in`}
             detail={editorLabelForPlatform(editor, navigator.platform)}
             disabled={!connected}
             onClick={openDetails}
@@ -285,9 +280,7 @@ function Workspace({ threadRef, connected }: { threadRef: ScopedThreadRef; conne
             className="min-h-10"
             icon={<SlidersHorizontalIcon aria-hidden className={icon} />}
             title={
-              <span className="text-meta text-muted-foreground">
-                {gt("All workspace controls")}
-              </span>
+              <span className="text-meta text-muted-foreground">{gt`All workspace controls`}</span>
             }
             disabled={!connected}
             onClick={openDetails}

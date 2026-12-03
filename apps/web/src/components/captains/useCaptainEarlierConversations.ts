@@ -23,11 +23,11 @@ function endReasonDetail(
 ): string | undefined {
   switch (reason) {
     case "context_overflow":
-      return gt("context full");
+      return gt`context full`;
     case "compaction_failed":
-      return gt("compaction failed");
+      return gt`compaction failed`;
     case "threshold":
-      return gt("context threshold reached");
+      return gt`context threshold reached`;
     case "manual":
       return undefined;
   }
@@ -101,7 +101,7 @@ export function useCaptainEarlierConversations(input: {
         id: `captain-earlier-divider:${conversation.threadId}`,
         kind: "conversation-divider",
         createdAt: lastEntry?.createdAt ?? "1970-01-01T00:00:00.000Z",
-        label: gt("Earlier conversation"),
+        label: gt`Earlier conversation`,
         ...(detail === undefined ? {} : { detail }),
       });
     }

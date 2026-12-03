@@ -18,8 +18,10 @@ import {
   UserPlusIcon,
   XIcon,
 } from "lucide-react";
-import { Branch, T, useGT, useMessages, Var } from "gt-react";
+import { T, useGT, useMessages, Var, plural, part, select } from "gt-react";
+
 import { useEffect, useState, type ReactNode } from "react";
+import { Select } from "gt-react";
 
 import { cn } from "~/lib/utils";
 import { readLocalApi } from "~/localApi";
@@ -139,10 +141,10 @@ function CommitChecksPill({ checks }: { checks: NonNullable<PullRequestCommit["c
       <span className="sr-only">
         {" "}
         {checks.state === "passing"
-          ? gt("checks passed")
+          ? gt`checks passed`
           : checks.state === "failing"
-            ? gt("checks, some failing")
-            : gt("checks, some still running")}
+            ? gt`checks, some failing`
+            : gt`checks, some still running`}
       </span>
     </Badge>
   );
@@ -177,11 +179,11 @@ function ReviewRailBody({
         aria-label={
           subject === "description"
             ? expanded
-              ? gt("Hide description")
-              : gt("Show description")
+              ? gt`Hide description`
+              : gt`Show description`
             : expanded
-              ? gt("Hide review text")
-              : gt("Show review text")
+              ? gt`Hide review text`
+              : gt`Show review text`
         }
         className="w-full min-w-0 gap-1 text-left"
       >
@@ -267,9 +269,9 @@ function RailEntry({
             </Var>{" "}
             <Verb>
               opened this{" "}
-              <Branch branch={term} mr="merge request" cr="change request">
+              <Select value={term} mr="merge request" cr="change request">
                 pull request
-              </Branch>
+              </Select>
             </Verb>
           </T>
         </RailRow>
@@ -282,10 +284,7 @@ function RailEntry({
           markerClassName="text-merged-foreground"
         >
           <span className="font-medium text-foreground">
-            {gt(
-              "{term, select, mr {Merge request} cr {Change request} other {Pull request}} merged",
-              { term },
-            )}
+            {gt`${select({ term }, { mr: "Merge request", cr: "Change request", other: "Pull request" })} merged`}
           </span>
         </RailRow>
       );
@@ -297,10 +296,7 @@ function RailEntry({
           markerClassName="text-error-foreground"
         >
           <span className="font-medium text-foreground">
-            {gt(
-              "{term, select, mr {Merge request} cr {Change request} other {Pull request}} closed",
-              { term },
-            )}
+            {gt`${select({ term }, { mr: "Merge request", cr: "Change request", other: "Pull request" })} closed`}
           </span>
         </RailRow>
       );
@@ -314,7 +310,7 @@ function RailEntry({
           </RailMarker>
           <button
             type="button"
-            aria-label={gt("View commit {sha}", { sha: commit.oid })}
+            aria-label={gt`View commit ${{ sha: commit.oid }}`}
             onClick={() => onOpenCommit(commit.oid)}
             className="group flex min-h-6 w-full min-w-0 cursor-pointer items-center gap-2 rounded-row text-left text-body outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
@@ -325,7 +321,7 @@ function RailEntry({
                 defaultOpen ? "whitespace-normal break-words" : "truncate",
               )}
             >
-              {commit.messageHeadline || gt("Untitled commit")}
+              {commit.messageHeadline || gt`Untitled commit`}
             </span>
             <code className="shrink-0 font-mono text-meta text-muted-foreground">
               {commit.oid.slice(0, 7)}
@@ -391,9 +387,7 @@ function RailEntry({
                 label={pullRequestReviewOutcomeStaleLabel(entry.outcome, resolve)}
               >
                 {verb}
-                {stale ? (
-                  <span className="sr-only">{gt(", before the latest commits")}</span>
-                ) : null}
+                {stale ? <span className="sr-only">{gt`, before the latest commits`}</span> : null}
               </SharedTooltipTrigger>
             </h2>
             {body && onAddToChat ? (
@@ -402,7 +396,7 @@ function RailEntry({
                   <Button
                     size="icon-xs"
                     variant="ghost-muted"
-                    aria-label={gt("Add to chat")}
+                    aria-label={gt`Add to chat`}
                     onClick={() => onAddToChat({ kind: "comment", comment: entry.comment })}
                   />
                 }
@@ -419,7 +413,7 @@ function RailEntry({
               <Button
                 size="icon-xs"
                 variant="ghost-muted"
-                aria-label={gt("Open review on host")}
+                aria-label={gt`Open review on host`}
                 onClick={() => void readLocalApi()?.shell.openExternal(reviewUrl)}
               >
                 <ExternalLinkIcon className="size-3" />
@@ -456,9 +450,7 @@ function RailEntry({
                   </span>
                 </span>
                 <span className="shrink-0">
-                  {gt("{count, plural, one {{count} thread} other {{count} threads}}", {
-                    count: entry.threads.length,
-                  })}
+                  {gt`${plural({ count: entry.threads.length }, { one: part`${{ count: entry.threads.length }} thread`, other: part`${{ count: entry.threads.length }} threads` })}`}
                 </span>
                 <span className="flex-1" />
                 {unresolved > 0 ? (
@@ -531,7 +523,7 @@ function NewSinceDivider({ lastSeen }: { lastSeen: number }) {
       : "";
   return (
     <li
-      aria-label={gt("New since you looked {time}", { time: relativeLabel })}
+      aria-label={gt`New since you looked ${{ time: relativeLabel }}`}
       className="relative z-10 flex items-center gap-2 pb-3.5"
     >
       <span aria-hidden className="h-px flex-1 bg-info/40" />

@@ -43,7 +43,7 @@ export function DuetNeedsYouSection(props: {
     <View>
       {props.entries.length === 0 ? (
         props.settled === false || props.partial ? null : (
-          <Text className="text-sm text-foreground-muted">{gt("Nothing is waiting on you.")}</Text>
+          <Text className="text-sm text-foreground-muted">{gt`Nothing is waiting on you.`}</Text>
         )
       ) : (
         props.entries.map((entry) => (
@@ -132,10 +132,10 @@ export function DuetNeedsYouRow(props: {
   const request = entry.kind !== "review";
   const kindLabel =
     entry.kind === "approval"
-      ? gt("Approval", { $context: "a request waiting for the user's approval" })
+      ? gt({ context: "a request waiting for the user's approval" })`Approval`
       : entry.kind === "input"
-        ? gt("Question", { $context: "a question waiting for the user's answer" })
-        : gt("Result to review");
+        ? gt({ context: "a question waiting for the user's answer" })`Question`
+        : gt`Result to review`;
   const detail = props.duet === undefined ? kindLabel : `${kindLabel} · ${props.duet}`;
   return (
     <Pressable
@@ -220,7 +220,7 @@ export function LaterNeedsYou(props: {
             tone="text"
             loading={query.isPending}
             disabled={query.isPending}
-            label={query.error === null ? gt("Show older results") : gt("Try again")}
+            label={query.error === null ? gt`Show older results` : gt`Try again`}
             onPress={() => {
               if (query.error !== null) {
                 query.refresh();

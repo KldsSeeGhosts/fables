@@ -12,7 +12,7 @@ import { Text } from "../ui/text";
 export function useTimeOfDayGreeting() {
   const gt = useGT();
   const hour = new Date(`${useNowMinute()}Z`).getHours();
-  return hour < 12 ? gt("Good morning") : hour < 18 ? gt("Good afternoon") : gt("Good evening");
+  return hour < 12 ? gt`Good morning` : hour < 18 ? gt`Good afternoon` : gt`Good evening`;
 }
 
 /** The terracotta spark above an empty conversation. Static, so it never repaints. */
@@ -50,28 +50,28 @@ function useChatHeroStarters(captain: boolean): ReadonlyArray<ChatHeroStarter> {
   const gt = useGT();
   return captain
     ? [
-        { label: gt("Prepare recap"), prompt: gt("Prepare my recap.") },
+        { label: gt`Prepare recap`, prompt: gt`Prepare my recap.` },
         {
-          label: gt("Summarize in-flight tasks"),
-          prompt: gt("Summarize the tasks you have in flight and what each one is waiting on."),
+          label: gt`Summarize in-flight tasks`,
+          prompt: gt`Summarize the tasks you have in flight and what each one is waiting on.`,
         },
         {
-          label: gt("Check open PRs"),
-          prompt: gt("Check my open pull requests and tell me which ones need my attention."),
+          label: gt`Check open PRs`,
+          prompt: gt`Check my open pull requests and tell me which ones need my attention.`,
         },
       ]
     : [
         {
-          label: gt("Review uncommitted changes"),
-          prompt: gt("Review my uncommitted changes and point out anything risky."),
+          label: gt`Review uncommitted changes`,
+          prompt: gt`Review my uncommitted changes and point out anything risky.`,
         },
         {
-          label: gt("Explain this codebase"),
-          prompt: gt("Explain how this codebase is organized and where its main entry points are."),
+          label: gt`Explain this codebase`,
+          prompt: gt`Explain how this codebase is organized and where its main entry points are.`,
         },
         {
-          label: gt("Run checks & fix errors"),
-          prompt: gt("Run the project's checks and fix any errors you find."),
+          label: gt`Run checks & fix errors`,
+          prompt: gt`Run the project's checks and fix any errors you find.`,
         },
       ];
 }
@@ -114,7 +114,7 @@ export function ChatHeroGreeting({
         </Text>
       ) : projectTitle ? (
         <Text variant="body" tone="muted" render={<p className="text-balance" />}>
-          {gt("What should we build in {project}?", { project: projectTitle })}
+          {gt`What should we build in ${{ project: projectTitle }}?`}
         </Text>
       ) : null}
     </div>
@@ -135,7 +135,7 @@ export function ChatHeroStarters({
   return (
     <div
       role="group"
-      aria-label={gt("Suggested prompts")}
+      aria-label={gt`Suggested prompts`}
       data-chat-hero-starters=""
       className="flex flex-wrap items-center justify-center gap-2"
     >

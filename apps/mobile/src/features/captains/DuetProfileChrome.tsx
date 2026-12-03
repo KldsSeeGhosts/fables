@@ -7,7 +7,7 @@ import {
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { Captain, EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import { useGT } from "gt-react-native";
+import { useGT, plural, part } from "gt-react-native";
 import type { ReactNode } from "react";
 import { Pressable } from "react-native";
 
@@ -42,9 +42,7 @@ export function useDuetProfileStatus(environmentId: EnvironmentId, captain: Capt
   const working = solos?.working ?? 0;
   const workingLabel =
     working > 0
-      ? gt("{count, plural, one {Working on {count} Solo} other {Working on {count} Solos}}", {
-          count: working,
-        })
+      ? gt`${plural({ count: working }, { one: part`Working on ${{ count: working }} Solo`, other: part`Working on ${{ count: working }} Solos` })}`
       : null;
   const status = useDuetStatusAppearance(kind, workingLabel);
   return {
@@ -64,7 +62,7 @@ export function useDuetStatusAppearance(
     case "offline":
       return {
         state: "offline",
-        label: gt("Offline · last known information"),
+        label: gt`Offline · last known information`,
         color: tokens.cardMuted,
         dot: tokens.icon,
         badge: "wifi.slash",
@@ -72,7 +70,7 @@ export function useDuetStatusAppearance(
     case "archived":
       return {
         state: "idle",
-        label: gt("Archived"),
+        label: gt`Archived`,
         color: tokens.cardMuted,
         dot: tokens.icon,
         badge: null,
@@ -81,7 +79,7 @@ export function useDuetStatusAppearance(
     case "input":
       return {
         state: "waiting",
-        label: gt("Needs you", { $context: "Duet state" }),
+        label: gt({ context: "Duet state" })`Needs you`,
         color: tokens.needsInputText,
         dot: tokens.needsInput,
         badge: "exclamationmark.circle",
@@ -89,7 +87,7 @@ export function useDuetStatusAppearance(
     case "working":
       return {
         state: "working",
-        label: workingLabel ?? gt("Working", { $context: "Duet state" }),
+        label: workingLabel ?? gt({ context: "Duet state" })`Working`,
         color: tokens.workingText,
         dot: tokens.working,
         badge: "ellipsis",
@@ -97,7 +95,7 @@ export function useDuetStatusAppearance(
     case "done":
       return {
         state: "idle",
-        label: gt("Done", { $context: "Duet state" }),
+        label: gt({ context: "Duet state" })`Done`,
         color: tokens.readyText,
         dot: tokens.ready,
         badge: "checkmark",
@@ -105,7 +103,7 @@ export function useDuetStatusAppearance(
     case "failed":
       return {
         state: "failed",
-        label: gt("Failed", { $context: "Duet state" }),
+        label: gt({ context: "Duet state" })`Failed`,
         color: tokens.failedText,
         dot: tokens.failed,
         badge: "xmark",
@@ -113,7 +111,7 @@ export function useDuetStatusAppearance(
     case "quiet":
       return {
         state: "idle",
-        label: gt("Ready", { $context: "Duet state" }),
+        label: gt({ context: "Duet state" })`Ready`,
         color: tokens.cardMuted,
         dot: tokens.icon,
         badge: null,

@@ -8,7 +8,7 @@ import {
   ChevronsDownUpIcon,
   ChevronsUpDownIcon,
 } from "lucide-react";
-import { T, useGT } from "gt-react";
+import { T, useGT, plural, part } from "gt-react";
 
 import { updateClientSettings } from "~/hooks/useSettings";
 import { Button } from "../ui/button";
@@ -102,7 +102,7 @@ export function DiffViewControls({
                   type="button"
                   size="icon-sm"
                   variant="ghost"
-                  aria-label={refresh.refreshing ? gt("Refreshing diff") : gt("Refresh diff")}
+                  aria-label={refresh.refreshing ? gt`Refreshing diff` : gt`Refresh diff`}
                   onClick={refresh.onRefresh}
                 />
               }
@@ -110,7 +110,7 @@ export function DiffViewControls({
               <RefreshIcon size="sm" refreshing={refresh.refreshing} />
             </TooltipTrigger>
             <TooltipPopup side="top">
-              {refresh.refreshing ? gt("Refreshing diff…") : gt("Refresh diff")}
+              {refresh.refreshing ? gt`Refreshing diff…` : gt`Refresh diff`}
             </TooltipPopup>
           </Tooltip>
         )}
@@ -122,7 +122,7 @@ export function DiffViewControls({
                   type="button"
                   size="icon-sm"
                   variant="ghost"
-                  aria-label={allFilesCollapsed ? gt("Expand all files") : gt("Collapse all files")}
+                  aria-label={allFilesCollapsed ? gt`Expand all files` : gt`Collapse all files`}
                   onClick={onToggleAllFiles}
                 />
               }
@@ -134,7 +134,7 @@ export function DiffViewControls({
               )}
             </TooltipTrigger>
             <TooltipPopup side="top">
-              {allFilesCollapsed ? gt("Expand all files") : gt("Collapse all files")}
+              {allFilesCollapsed ? gt`Expand all files` : gt`Collapse all files`}
             </TooltipPopup>
           </Tooltip>
         )}
@@ -144,9 +144,7 @@ export function DiffViewControls({
           <TooltipTrigger
             render={
               <Toggle
-                aria-label={
-                  diffLayout === "split" ? gt("Stacked diff view") : gt("Split diff view")
-                }
+                aria-label={diffLayout === "split" ? gt`Stacked diff view` : gt`Split diff view`}
                 variant="ghost"
                 size="sm"
                 pressed={diffLayout === "split"}
@@ -157,7 +155,7 @@ export function DiffViewControls({
             <Columns2Icon className="size-3.5" />
           </TooltipTrigger>
           <TooltipPopup side="top">
-            {diffLayout === "split" ? gt("Stacked view") : gt("Split view")}
+            {diffLayout === "split" ? gt`Stacked view` : gt`Split view`}
           </TooltipPopup>
         </Tooltip>
       </div>
@@ -167,7 +165,7 @@ export function DiffViewControls({
             render={
               <Toggle
                 aria-label={
-                  wordWrap ? gt("Disable diff line wrapping") : gt("Enable diff line wrapping")
+                  wordWrap ? gt`Disable diff line wrapping` : gt`Enable diff line wrapping`
                 }
                 variant="ghost"
                 size="sm"
@@ -179,7 +177,7 @@ export function DiffViewControls({
             <TextWrapIcon className="size-3.5" />
           </TooltipTrigger>
           <TooltipPopup side="top">
-            {wordWrap ? gt("Disable line wrapping") : gt("Enable line wrapping")}
+            {wordWrap ? gt`Disable line wrapping` : gt`Enable line wrapping`}
           </TooltipPopup>
         </Tooltip>
         <Tooltip>
@@ -187,7 +185,7 @@ export function DiffViewControls({
             render={
               <Toggle
                 aria-label={
-                  ignoreWhitespace ? gt("Show whitespace changes") : gt("Hide whitespace changes")
+                  ignoreWhitespace ? gt`Show whitespace changes` : gt`Hide whitespace changes`
                 }
                 variant="ghost"
                 size="sm"
@@ -199,7 +197,7 @@ export function DiffViewControls({
             <PilcrowIcon className="size-3.5" />
           </TooltipTrigger>
           <TooltipPopup side="top">
-            {ignoreWhitespace ? gt("Show whitespace changes") : gt("Hide whitespace changes")}
+            {ignoreWhitespace ? gt`Show whitespace changes` : gt`Hide whitespace changes`}
           </TooltipPopup>
         </Tooltip>
         {testFileCount > 0 && onHideTestFilesChange && (
@@ -207,7 +205,7 @@ export function DiffViewControls({
             <TooltipTrigger
               render={
                 <Toggle
-                  aria-label={gt("Hide test files")}
+                  aria-label={gt`Hide test files`}
                   variant="ghost"
                   size="sm"
                   pressed={hideTestFiles}
@@ -219,11 +217,8 @@ export function DiffViewControls({
             </TooltipTrigger>
             <TooltipPopup side="top">
               {hideTestFiles
-                ? gt(
-                    "{count, plural, one {Show {count} hidden test file} other {Show {count} hidden test files}}",
-                    { count: testFileCount },
-                  )
-                : gt("Hide test files")}
+                ? gt`${plural({ count: testFileCount }, { one: part`Show ${{ count: testFileCount }} hidden test file`, other: part`Show ${{ count: testFileCount }} hidden test files` })}`
+                : gt`Hide test files`}
             </TooltipPopup>
           </Tooltip>
         )}
@@ -233,7 +228,7 @@ export function DiffViewControls({
             <TooltipTrigger
               render={
                 <Toggle
-                  aria-label={fileTreeOpen ? gt("Hide file tree") : gt("Show file tree")}
+                  aria-label={fileTreeOpen ? gt`Hide file tree` : gt`Show file tree`}
                   variant="ghost"
                   size="sm"
                   pressed={fileTreeOpen}
@@ -244,7 +239,7 @@ export function DiffViewControls({
               <FolderTreeIcon className="size-3.5" />
             </TooltipTrigger>
             <TooltipPopup side="top">
-              {fileTreeOpen ? gt("Hide file tree") : gt("Show file tree")}
+              {fileTreeOpen ? gt`Hide file tree` : gt`Show file tree`}
             </TooltipPopup>
           </Tooltip>
         )}
@@ -253,24 +248,24 @@ export function DiffViewControls({
         <DropdownMenu>
           <DropdownMenuTrigger
             render={<Button size="icon-sm" variant="ghost" />}
-            aria-label={gt("More diff actions")}
+            aria-label={gt`More diff actions`}
           >
             <EllipsisIcon className="size-3.5" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             {refresh && (
               <DropdownMenuItem disabled={refresh.refreshing} onClick={refresh.onRefresh}>
-                {gt("Refresh diff")}
+                {gt`Refresh diff`}
               </DropdownMenuItem>
             )}
             {hasFiles && (
               <DropdownMenuItem onClick={onToggleAllFiles}>
-                {allFilesCollapsed ? gt("Expand all files") : gt("Collapse all files")}
+                {allFilesCollapsed ? gt`Expand all files` : gt`Collapse all files`}
               </DropdownMenuItem>
             )}
             <DropdownMenuRadioGroup value={diffLayout} onValueChange={setDiffLayout}>
-              <DropdownMenuRadioItem value="stacked">{gt("Stacked view")}</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="split">{gt("Split view")}</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="stacked">{gt`Stacked view`}</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="split">{gt`Split view`}</DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
             <DropdownMenuSeparator />
             <DropdownMenuCheckboxItem
@@ -290,7 +285,7 @@ export function DiffViewControls({
                 checked={hideTestFiles}
                 onCheckedChange={(checked) => onHideTestFilesChange(Boolean(checked))}
               >
-                {gt("Hide test files")}
+                {gt`Hide test files`}
               </DropdownMenuCheckboxItem>
             )}
             {hasFiles && (

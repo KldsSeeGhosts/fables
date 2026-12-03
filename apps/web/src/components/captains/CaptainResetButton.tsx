@@ -6,7 +6,7 @@ import {
   type EnvironmentId,
   type ThreadId,
 } from "@t3tools/contracts";
-import { T, useGT } from "gt-react";
+import { T, useGT, plural, part } from "gt-react";
 import { AlertTriangleIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -46,14 +46,8 @@ function RunningTasksWarning({
       <AlertTriangleIcon aria-hidden />
       <AlertDescription>
         {captain.reportPolicy === "ignore"
-          ? gt(
-              "{count, plural, =1 {A delegated task is still running. It keeps running after the reset.} other {{count} delegated tasks are still running. They keep running after the reset.}}",
-              { count },
-            )
-          : gt(
-              "{count, plural, =1 {A delegated task is still running. Its report will show on the new conversation’s next turn.} other {{count} delegated tasks are still running. Their reports will show on the new conversation’s next turn.}}",
-              { count },
-            )}
+          ? gt`${plural({ count }, { "=1": "A delegated task is still running. It keeps running after the reset.", other: part`${{ count }} delegated tasks are still running. They keep running after the reset.` })}`
+          : gt`${plural({ count }, { "=1": "A delegated task is still running. Its report will show on the new conversation’s next turn.", other: part`${{ count }} delegated tasks are still running. Their reports will show on the new conversation’s next turn.` })}`}
       </AlertDescription>
     </Alert>
   );
@@ -95,7 +89,7 @@ export function CaptainResetDialog({
     });
     setSaving(false);
     if (result._tag === "Failure") {
-      setError(captainCommandError(result, gt("Could not reset conversation.")));
+      setError(captainCommandError(result, gt`Could not reset conversation.`));
     } else {
       onClose();
       onReset(result.value.primaryThreadId);

@@ -8,6 +8,9 @@ import { useRightPanelStore } from "../rightPanelStore";
 
 const AREA_SELECTOR = "[data-workspace-area]";
 const PANE_SELECTOR = "[data-layout-tab-id]";
+// Excludes non-modal notifications and non-dialog popups; recovery focuses only open dialogs.
+const DIALOG_SELECTOR =
+  '[role="dialog"]:not([aria-modal="false"]), [role="alertdialog"]:not([aria-modal="false"]), [aria-modal="true"], dialog[open]';
 const FOCUS_BOUNDARY_SELECTOR =
   '[role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog[open], [data-slot$="-popup"]:not([data-slot="tooltip-popup"]):not([role="tooltip"])';
 const FOCUSABLE_SELECTOR =
@@ -479,6 +482,7 @@ export function createWorkspaceFocusController(doc: Document) {
   const recover = (event: FocusEvent) => {
     const lost = event.target;
     if (!(lost instanceof HTMLElement) || event.relatedTarget) return;
+    const dialog = lost.closest<HTMLElement>(DIALOG_SELECTOR);
     const lostArea = workspaceArea(lost);
     const lostAreaKey = lostArea ? workspaceAreaKey(lostArea) : undefined;
     // Focus lost inside the timeline goes back to that pane's composer, as on main.
@@ -529,9 +533,13 @@ export function createWorkspaceFocusController(doc: Document) {
                 undefined,
               )
           : undefined;
+      const restoreDialogOrContent = () => {
+        if (dialog && isWorkspaceElementVisible(dialog)) dialog.focus({ preventScroll: true });
+        if (doc.activeElement !== dialog) focus("content");
+      };
       if (remounted) remounted.focus({ preventScroll: true });
       else if (toComposer) {
-        if (!focus("composer", true, undefined, tabId)) focus("content");
+        if (!focus("composer", true, undefined, tabId)) restoreDialogOrContent();
       } else if (neighbour) {
         neighbour.focus({ preventScroll: true });
       } else {
@@ -541,7 +549,7 @@ export function createWorkspaceFocusController(doc: Document) {
                 workspaceAreaKey(candidate) === lostAreaKey && isWorkspaceElementVisible(candidate),
             )
           : undefined;
-        if (!area || !focusArea(area, true, true, true)) focus("content");
+        if (!area || !focusArea(area, true, true, true)) restoreDialogOrContent();
       }
     });
   };

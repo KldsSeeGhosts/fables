@@ -59,7 +59,7 @@ export function DuetTaskDrawerHeader({
   const childRef = scopeThreadRef(parentThreadRef.environmentId, childThreadId);
   const shell = useQuietThreadShell(childRef);
   const statusLabel = useCaptainTaskStatusLabel(captainThreadTaskStatus(shell));
-  const title = shell?.title.trim() || gt("Task", { $context: "Duet delegated task" });
+  const title = shell?.title.trim() || gt({ context: "Duet delegated task" })`Task`;
   const subtitleParts = [statusLabel, shell?.branch].filter(
     (part): part is string => typeof part === "string" && part.length > 0,
   );
@@ -82,7 +82,7 @@ export function DuetTaskDrawerHeader({
           variant="ghost"
           size="icon-xs"
           className="[-webkit-app-region:no-drag]"
-          aria-label={gt("Back to tasks")}
+          aria-label={gt`Back to tasks`}
           onClick={() => {
             useRightPanelStore.getState().open(parentThreadRef, "captain-brief");
             onBack();
@@ -102,7 +102,7 @@ export function DuetTaskDrawerHeader({
           <Menu>
             <MenuTrigger
               render={
-                <Button variant="ghost" size="icon-xs" aria-label={gt("Thread actions")}>
+                <Button variant="ghost" size="icon-xs" aria-label={gt`Thread actions`}>
                   <EllipsisVerticalIcon />
                 </Button>
               }
@@ -116,7 +116,7 @@ export function DuetTaskDrawerHeader({
               </MenuItem>
             </MenuPopup>
           </Menu>
-          <Button variant="ghost" size="icon-xs" aria-label={gt("Close panel")} onClick={onClose}>
+          <Button variant="ghost" size="icon-xs" aria-label={gt`Close panel`} onClick={onClose}>
             <XIcon />
           </Button>
         </div>
@@ -127,7 +127,7 @@ export function DuetTaskDrawerHeader({
           className="cursor-pointer text-[12px] text-(--duet-link) outline-none hover:underline focus-visible:underline"
           onClick={() => showTaskInChannel(childThreadId)}
         >
-          {channelName ? gt("Show in #{channel}", { channel: channelName }) : gt("Show in channel")}
+          {channelName ? gt`Show in #${{ channel: channelName }}` : gt`Show in channel`}
         </button>
       </div>
       <div className="min-h-0 flex-1">{children}</div>

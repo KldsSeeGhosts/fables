@@ -15,12 +15,12 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
 
 const NAVIGATION_HISTORY_BUTTONS = {
   back: {
-    label: msg("Back", { $context: "browser navigation" }),
+    label: msg({ context: "browser navigation" })`Back`,
     command: "navigation.back",
     Icon: ArrowLeftIcon,
   },
   forward: {
-    label: msg("Forward", { $context: "browser navigation" }),
+    label: msg({ context: "browser navigation" })`Forward`,
     command: "navigation.forward",
     Icon: ArrowRightIcon,
   },
@@ -63,7 +63,7 @@ export function NavigationHistoryButton({
         <Icon className="size-4 text-sidebar-toggle" strokeWidth={2.25} />
       </TooltipTrigger>
       <TooltipPopup side="bottom">
-        {shortcutLabel ? gt("{label} ({shortcut})", { label, shortcut: shortcutLabel }) : label}
+        {shortcutLabel ? gt`${{ label }} (${{ shortcut: shortcutLabel }})` : label}
       </TooltipPopup>
     </Tooltip>
   );

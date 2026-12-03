@@ -44,15 +44,15 @@ export function DuetBriefAutomations(props: {
     <View className="gap-1">
       {!hostAvailable || tasks.error !== null ? (
         <Text style={{ fontSize: 14, lineHeight: 20, color: tokens.muted }}>
-          {gt("Scheduled tasks are unavailable.")}
+          {gt`Scheduled tasks are unavailable.`}
         </Text>
       ) : tasks.data === null ? (
         <Text style={{ fontSize: 14, lineHeight: 20, color: tokens.muted }}>
-          {gt("Loading scheduled tasks…")}
+          {gt`Loading scheduled tasks…`}
         </Text>
       ) : bound.length === 0 ? (
         <Text style={{ fontSize: 14, lineHeight: 21, color: tokens.muted }}>
-          {gt("Nothing scheduled for this conversation.")}
+          {gt`Nothing scheduled for this conversation.`}
         </Text>
       ) : (
         bound.map((task) => {
@@ -72,12 +72,9 @@ export function DuetBriefAutomations(props: {
                 >
                   {task.blockedByPolicy ??
                     (!task.enabled
-                      ? gt("{schedule} · Paused", { schedule })
+                      ? gt`${{ schedule }} · Paused`
                       : task.nextRunAt
-                        ? gt("{schedule} · {nextRun}", {
-                            schedule,
-                            nextRun: formatNextScheduledTaskRun(task.nextRunAt, now, m),
-                          })
+                        ? gt`${{ schedule }} · ${{ nextRun: formatNextScheduledTaskRun(task.nextRunAt, now, m) }}`
                         : schedule)}
                 </Text>
               </View>
@@ -92,7 +89,7 @@ export function DuetBriefAutomations(props: {
         style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
       >
         <Text className="font-t3-medium" style={{ fontSize: 14, color: tokens.foreground }}>
-          {gt("Manage in Settings")}
+          {gt`Manage in Settings`}
         </Text>
       </Pressable>
     </View>

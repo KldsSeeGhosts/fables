@@ -33,7 +33,7 @@ export function CaptainsWorkspace() {
       <div className="pane-mobile-chrome flex min-h-0 min-w-0 flex-1 flex-col">
         <SettingsPaneHeader transparent>
           <SettingsTabNotch
-            title={gt("Duets")}
+            title={gt`Duets`}
             icon={<CompassIcon aria-hidden className="size-3.5 shrink-0 text-foreground" />}
           >
             <h1 className="truncate">

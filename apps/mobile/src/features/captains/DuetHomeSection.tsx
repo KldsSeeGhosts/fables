@@ -13,7 +13,7 @@ import type {
 } from "@t3tools/contracts";
 import { truncate } from "@t3tools/shared/String";
 import type { MenuAction } from "@react-native-menu/menu";
-import { useGT, useMessages } from "gt-react-native";
+import { useGT, useMessages, plural, part } from "gt-react-native";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 
@@ -59,7 +59,7 @@ function useTrailLabel() {
   const m = useMessages();
   return (trail: DuetRowTrail) =>
     trail.kind === "working"
-      ? gt("Working", { $context: "Duet state" })
+      ? gt({ context: "Duet state" })`Working`
       : trail.kind === "quiet"
         ? null
         : m(threadStatusPillLabel(trail.kind));
@@ -268,10 +268,10 @@ function ChorusMedallion(props: {
   const status = !ready
     ? fleetChorusStateLabel(row.fleetState!, message)
     : row.activityUnknown
-      ? gt("Activity unknown")
-      : (trailLabel(kind === "quiet" ? trail : { kind }) ?? gt("Ready"));
+      ? gt`Activity unknown`
+      : (trailLabel(kind === "quiet" ? trail : { kind }) ?? gt`Ready`);
   const count = props.waiting?.requests ?? 0;
-  const requestActionLabel = gt("Open the oldest request for {name}", { name: row.captain.name });
+  const requestActionLabel = gt`Open the oldest request for ${{ name: row.captain.name }}`;
   const badgeColor =
     kind === "working"
       ? tokens.working
@@ -421,12 +421,12 @@ function DuetChannelRow(props: {
   );
   const displayedPreview = captain.lastAssistantExcerpt ?? preview;
   const statusLabel = {
-    attention: gt("Needs you", { $context: "Duet state" }),
-    working: gt("Working", { $context: "Duet state" }),
-    failed: gt("Failed", { $context: "Duet state" }),
-    done: gt("Done", { $context: "Duet state" }),
-    quiet: gt("Ready", { $context: "Duet state" }),
-    offline: gt("Offline"),
+    attention: gt({ context: "Duet state" })`Needs you`,
+    working: gt({ context: "Duet state" })`Working`,
+    failed: gt({ context: "Duet state" })`Failed`,
+    done: gt({ context: "Duet state" })`Done`,
+    quiet: gt({ context: "Duet state" })`Ready`,
+    offline: gt`Offline`,
   }[status];
   const statusColor = {
     attention: tokens.needsInputText,
@@ -436,7 +436,7 @@ function DuetChannelRow(props: {
     quiet: tokens.cardMuted,
     offline: tokens.cardMuted,
   }[status];
-  const requestActionLabel = gt("Open the oldest request for {name}", { name: captain.name });
+  const requestActionLabel = gt`Open the oldest request for ${{ name: captain.name }}`;
   const badgeTint = {
     approval: "accent-warning-foreground",
     input: "accent-adaptive-indigo-600-300",
@@ -445,7 +445,7 @@ function DuetChannelRow(props: {
   };
   const details: MenuAction[] = [
     ...(scope.kind === "all"
-      ? [{ id: "all", title: gt("All projects"), image: "square.grid.2x2" }]
+      ? [{ id: "all", title: gt`All projects`, image: "square.grid.2x2" }]
       : scope.projects.map((project) => ({
           id: `project:${project.id}`,
           title: project.title,
@@ -469,11 +469,9 @@ function DuetChannelRow(props: {
             captain.name,
             statusLabel,
             scope.kind === "all"
-              ? gt("All projects")
+              ? gt`All projects`
               : scope.projects.map(({ title }) => title).join(", ") ||
-                gt("{count, plural, =1 {1 project} other {{count} projects}}", {
-                  count: scope.total,
-                }),
+                gt`${plural({ count: scope.total }, { "=1": "1 project", other: part`${{ count: scope.total }} projects` })}`,
             displayedPreview,
           ]
             .filter(Boolean)

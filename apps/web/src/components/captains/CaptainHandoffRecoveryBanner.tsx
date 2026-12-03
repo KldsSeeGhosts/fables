@@ -66,13 +66,13 @@ function HandoffRecoveryActions({
         type: "error",
         title:
           action === "retry"
-            ? captainCommandError(result, gt("Could not retry the handoff."))
-            : captainCommandError(result, gt("Could not abandon the handoff.")),
+            ? captainCommandError(result, gt`Could not retry the handoff.`)
+            : captainCommandError(result, gt`Could not abandon the handoff.`),
       });
     } else if (action === "retry" && result.value.state === "failed") {
       toastManager.add({
         type: "warning",
-        title: gt("Retry did not finish the handoff."),
+        title: gt`Retry did not finish the handoff.`,
         description: captainHandoffRecoveryCopy(result.value, messages).description,
       });
     }

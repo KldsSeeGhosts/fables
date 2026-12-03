@@ -9,7 +9,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
 export function PullRequestPrivateMark({ className }: { className?: string }) {
   const gt = useGT();
-  const label = gt("Private");
+  const label = gt`Private`;
   return (
     <Tooltip>
       <TooltipTrigger
@@ -26,7 +26,7 @@ export function PullRequestPrivateBadge() {
     <Badge size="sm" variant="outline">
       <span className="flex items-center gap-1 text-muted-foreground">
         <LockIcon className="size-3.5" />
-        {gt("Private")}
+        {gt`Private`}
       </span>
     </Badge>
   );

@@ -62,7 +62,7 @@ export function LayoutPageBody({ content }: { content: LayoutPageContent }) {
               variant="ghost"
               onClick={() => void navigate({ href: layoutPageHref(content) })}
             >
-              {content.kind === "settings" ? gt("Open settings") : gt("Open usage")}
+              {content.kind === "settings" ? gt`Open settings` : gt`Open usage`}
             </Button>
           </div>
         )}

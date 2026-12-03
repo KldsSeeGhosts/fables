@@ -25,16 +25,14 @@ export function TerminalOutputIncompleteNotice({
       <TriangleAlertIcon />
       <AlertDescription>
         {notice.skippedBytes > 0 && !notice.hasUncountedOutput
-          ? gt("Skipped {size} of output to keep up", {
-              size: formatBytes(notice.skippedBytes),
-            })
-          : gt("Some output may be missing because the terminal fell behind")}
+          ? gt`Skipped ${{ size: formatBytes(notice.skippedBytes) }} of output to keep up`
+          : gt`Some output may be missing because the terminal fell behind`}
       </AlertDescription>
       <AlertAction>
         <Button
           size="icon-xs"
           variant="ghost-muted"
-          aria-label={gt("Dismiss")}
+          aria-label={gt`Dismiss`}
           onClick={() => setDismissedId(notice.id)}
         >
           <XIcon />

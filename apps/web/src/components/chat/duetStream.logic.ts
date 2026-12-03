@@ -60,10 +60,10 @@ export function formatDuetTimestampDivider(
   if (Number.isNaN(date.getTime())) return "";
   const time = formatShortTimestamp(isoDate, timestampFormat);
   const now = new Date(nowMs);
-  if (sameCalendarDay(date, now)) return resolve(msg("Today {time}", { time }));
+  if (sameCalendarDay(date, now)) return resolve(msg`Today ${{ time }}`);
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
-  if (sameCalendarDay(date, yesterday)) return resolve(msg("Yesterday {time}", { time }));
+  if (sameCalendarDay(date, yesterday)) return resolve(msg`Yesterday ${{ time }}`);
   const sameYear = date.getFullYear() === now.getFullYear();
   const day = new Intl.DateTimeFormat(undefined, {
     month: "short",

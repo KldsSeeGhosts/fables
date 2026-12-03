@@ -30,7 +30,7 @@ import {
   RefreshCwIcon,
 } from "lucide-react";
 import * as Schema from "effect/Schema";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { msg, T, useGT, useMessages, Var, plural, part, select, type Msg } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
 import { m, type MessageResolver } from "~/i18n/messages";
@@ -231,9 +231,9 @@ function CommentLocation({
   );
 }
 
-const REVIEW_STATE_LABELS: Partial<Record<string, string>> = {
-  commented: msg("Commented", { $context: "review state" }),
-  pending: msg("Pending", { $context: "review state" }),
+const REVIEW_STATE_LABELS: Partial<Record<string, string | Msg>> = {
+  commented: msg({ context: "review state" })`Commented`,
+  pending: msg({ context: "review state" })`Pending`,
 };
 
 function reviewStateLabel(state: string, resolve: MessageResolver): string {
@@ -244,6 +244,7 @@ function reviewStateLabel(state: string, resolve: MessageResolver): string {
 }
 
 interface CommentEditing {
+  readonly viewKey: string;
   readonly cwd: string;
   readonly environmentId: EnvironmentId;
   readonly completionScope: PullRequestCompletionScope | null;
@@ -276,7 +277,7 @@ function CommentBody({
         environmentId={editing.environmentId}
         completionScope={editing.completionScope}
         threadRef={editing.threadRef}
-        label={gt("Edit comment")}
+        label={gt`Edit comment`}
         saving={editing.saving}
         onSave={(body) => editing.onSave(comment, body)}
         onCancel={() => editing.onEdit(null)}
@@ -288,6 +289,7 @@ function CommentBody({
       <PullRequestCommentBody
         key={comment.id}
         revealCount={revealCount}
+        expandedKey={`${editing.viewKey}:${comment.id}`}
         className="min-w-0 flex-1"
         text={comment.body}
         cwd={editing.cwd}
@@ -296,7 +298,7 @@ function CommentBody({
       />
       {editing.canEdit(comment) ? (
         <PullRequestEditButton
-          aria-label={gt("Edit comment")}
+          aria-label={gt`Edit comment`}
           onClick={() => editing.onEdit(comment)}
         />
       ) : null}
@@ -470,7 +472,7 @@ export function PullRequestSummaryTab({
 }) {
   const gt = useGT();
   const resolve = useMessages();
-  const fixFindingLabel = requestedFixFindingLabel ?? gt("Fix in a thread");
+  const fixFindingLabel = requestedFixFindingLabel ?? gt`Fix in a thread`;
   const terminology = sourceControlClients.get(detail.provider).changeRequest;
   const [shown, setShown] = useState({ url: detail.url, count: COMMENT_PAGE });
   const shownConversations = shown.url === detail.url ? shown.count : COMMENT_PAGE;
@@ -561,13 +563,7 @@ export function PullRequestSummaryTab({
         className="w-full"
         onClick={() => setShown({ url: detail.url, count: shownConversations + COMMENT_PAGE })}
       >
-        {gt(
-          "{count, plural, one {Show {shown} more conversation ({count} hidden)} other {Show {shown} more conversations ({count} hidden)}}",
-          {
-            count: hiddenConversationCount,
-            shown: Math.min(hiddenConversationCount, COMMENT_PAGE),
-          },
-        )}
+        {gt`${plural({ count: hiddenConversationCount }, { one: part`Show ${{ shown: Math.min(hiddenConversationCount, COMMENT_PAGE) }} more conversation (${{ count: hiddenConversationCount }} hidden)`, other: part`Show ${{ shown: Math.min(hiddenConversationCount, COMMENT_PAGE) }} more conversations (${{ count: hiddenConversationCount }} hidden)` })}`}
       </Button>
     ) : null;
   const replyToThread = useAtomCommand(pullRequestEnvironment.replyToThread, {
@@ -718,6 +714,7 @@ export function PullRequestSummaryTab({
 
   const completionScope = pullRequestCompletionScope(detail, environmentId, reference);
   const commentEditing: CommentEditing = {
+    viewKey: JSON.stringify([environmentId, reference.projectId, detail.url, threadRef]),
     cwd: detail.workspaceRoot,
     environmentId,
     completionScope,
@@ -814,7 +811,7 @@ export function PullRequestSummaryTab({
                   <HammerIcon className="size-3 self-center" />
                   <span>
                     {pendingFinding === pullRequestFindingKey(finding)
-                      ? gt("Preparing...")
+                      ? gt`Preparing...`
                       : fixFindingLabel}
                   </span>
                 </span>
@@ -876,7 +873,7 @@ export function PullRequestSummaryTab({
           stateLabel={
             comment.reviewState
               ? reviewStateLabel(comment.reviewState, resolve).toLowerCase()
-              : gt("reviewed", { $context: "review state, lowercase, follows the reviewer's name" })
+              : gt({ context: "review state, lowercase, follows the reviewer's name" })`reviewed`
           }
           preview={body === null ? null : pullRequestBodyPreview(body)}
           action={
@@ -897,7 +894,7 @@ export function PullRequestSummaryTab({
                   }
                   label={
                     pendingFinding === pullRequestFindingKey(finding)
-                      ? gt("Preparing...")
+                      ? gt`Preparing...`
                       : fixFindingLabel
                   }
                 >
@@ -930,6 +927,7 @@ export function PullRequestSummaryTab({
       // Named with the pull request too: a thread id is the host's own.
       key={`${detail.url}:${thread.id}:${thread.comments.some((comment) => matchesLink(comment.url)) ? linked?.count : 0}`}
       standalone
+      commentExpansionScope={commentEditing.viewKey}
       revealAnchor={linkedAnchor}
       thread={thread}
       workspaceRoot={detail.workspaceRoot}
@@ -994,16 +992,14 @@ export function PullRequestSummaryTab({
       <span className="flex flex-col items-end gap-0.5">
         {[
           changeRequestCount > 0
-            ? gt("{count, plural, one {{count} change request} other {{count} change requests}}", {
-                count: changeRequestCount,
-                $context: "reviews that requested changes",
-              })
+            ? gt({
+                context: "reviews that requested changes",
+              })`${plural({ count: changeRequestCount }, { one: part`${{ count: changeRequestCount }} change request`, other: part`${{ count: changeRequestCount }} change requests` })}`
             : null,
           unresolvedCount > 0
-            ? gt("{count, plural, one {{count} unresolved} other {{count} unresolved}}", {
-                count: unresolvedCount,
-                $context: "review threads",
-              })
+            ? gt({
+                context: "review threads",
+              })`${plural({ count: unresolvedCount }, { one: part`${{ count: unresolvedCount }} unresolved`, other: part`${{ count: unresolvedCount }} unresolved` })}`
             : null,
         ]
           .filter(Boolean)
@@ -1032,6 +1028,7 @@ export function PullRequestSummaryTab({
         <PullRequestResolvedThreadRow
           key={`${detail.url}:thread:${item.id}:${itemMatchesLink(item) ? linked?.count : 0}`}
           defaultOpen={itemMatchesLink(item)}
+          openKey={`${commentEditing.viewKey}:${item.kind}:${item.id}`}
           path={item.thread.path}
           line={item.thread.line}
           outdated={item.thread.isOutdated}
@@ -1113,7 +1110,7 @@ export function PullRequestSummaryTab({
 
         <PullRequestSection
           key={`description:${detail.url}`}
-          title={gt("Description")}
+          title={gt`Description`}
           keepMounted
           revealCount={descriptionReveals}
         >
@@ -1126,14 +1123,8 @@ export function PullRequestSummaryTab({
                 environmentId={environmentId}
                 completionScope={completionScope}
                 threadRef={threadRef}
-                label={gt(
-                  "{term, select, mr {Merge request} cr {Change request} other {Pull request}} description",
-                  { term: changeRequestTermKind(terminology) },
-                )}
-                placeholder={gt(
-                  "Describe this {term, select, mr {merge request} cr {change request} other {pull request}}",
-                  { term: changeRequestTermKind(terminology) },
-                )}
+                label={gt`${select({ term: changeRequestTermKind(terminology) }, { mr: "Merge request", cr: "Change request", other: "Pull request" })} description`}
+                placeholder={gt`Describe this ${select({ term: changeRequestTermKind(terminology) }, { mr: "merge request", cr: "change request", other: "pull request" })}`}
                 saving={descriptionSaving}
                 onSave={(body) => void saveBody(body)}
                 onCancel={() => setBodyScope(null)}
@@ -1147,7 +1138,7 @@ export function PullRequestSummaryTab({
                   revealCount={descriptionReveals}
                   className="min-w-0 flex-1"
                   text={
-                    description.trim().length > 0 ? description : gt("_No description provided._")
+                    description.trim().length > 0 ? description : gt`_No description provided._`
                   }
                   cwd={detail.workspaceRoot}
                   environmentId={environmentId}
@@ -1156,7 +1147,7 @@ export function PullRequestSummaryTab({
                 />
                 {canEditDescription ? (
                   <PullRequestEditButton
-                    aria-label={gt("Edit description")}
+                    aria-label={gt`Edit description`}
                     onClick={() => setBodyScope({ url: detail.url, body: description })}
                   />
                 ) : null}
@@ -1169,7 +1160,7 @@ export function PullRequestSummaryTab({
             facts={[
               detail.labels.length > 0 || detail.capabilities.labels === true
                 ? {
-                    name: gt("Labels"),
+                    name: gt`Labels`,
                     values: detail.labels.map((label) => ({
                       key: label.name,
                       node: (
@@ -1187,7 +1178,7 @@ export function PullRequestSummaryTab({
                           environmentId={environmentId}
                           reference={reference}
                           allowed={detail.viewerPermissions.labels !== false}
-                          text={detail.labels.length === 0 ? gt("Add labels") : undefined}
+                          text={detail.labels.length === 0 ? gt`Add labels` : undefined}
                         />
                       ) : undefined,
                     emptyText: null,
@@ -1200,7 +1191,7 @@ export function PullRequestSummaryTab({
         {attachments.length > 0 ? (
           <PullRequestSection
             key={`attachments:${detail.url}`}
-            title={gt("Attachments")}
+            title={gt`Attachments`}
             count={attachments.length}
           >
             <ScrollArea
@@ -1235,7 +1226,7 @@ export function PullRequestSummaryTab({
 
         <PullRequestSection
           key={`conversation:${detail.url}`}
-          title={gt("Conversation")}
+          title={gt`Conversation`}
           revealCount={linked?.url === detail.url ? linked.count : 0}
           count={
             activityPending || activityError
@@ -1248,14 +1239,12 @@ export function PullRequestSummaryTab({
               <Menu>
                 <MenuTrigger
                   render={<Button size="xs" variant="ghost-muted" />}
-                  aria-label={gt("Filter comments")}
+                  aria-label={gt`Filter comments`}
                 >
                   <ListFilterIcon aria-hidden className="size-3" />
                   {filteredOutCount > 0
-                    ? gt("{count, plural, one {{count} hidden} other {{count} hidden}}", {
-                        count: filteredOutCount,
-                      })
-                    : gt("Filter", { $context: "noun, filter menu" })}
+                    ? gt`${plural({ count: filteredOutCount }, { one: part`${{ count: filteredOutCount }} hidden`, other: part`${{ count: filteredOutCount }} hidden` })}`
+                    : gt({ context: "noun, filter menu" })`Filter`}
                 </MenuTrigger>
                 <MenuPopup align="end">
                   <MenuGroup>
@@ -1286,15 +1275,15 @@ export function PullRequestSummaryTab({
                 variant="ghost-muted"
                 aria-label={
                   commentOrder === "newest"
-                    ? gt("Show oldest comments first")
-                    : gt("Show newest comments first")
+                    ? gt`Show oldest comments first`
+                    : gt`Show newest comments first`
                 }
                 onClick={() =>
                   setCommentOrder((value) => (value === "newest" ? "oldest" : "newest"))
                 }
               >
                 <ArrowDownUpIcon aria-hidden className="size-3" />
-                {commentOrder === "newest" ? gt("Newest first") : gt("Oldest first")}
+                {commentOrder === "newest" ? gt`Newest first` : gt`Oldest first`}
               </Button>
             </div>
           }
@@ -1317,10 +1306,7 @@ export function PullRequestSummaryTab({
             <>
               {detail.commentsTruncated ? (
                 <p className="mb-2 rounded-md border border-warning/30 bg-warning-surface px-2 py-1.5 text-meta">
-                  {gt(
-                    "{count, plural, one {This conversation is only partially loaded. {count} comment is loaded; open it on the host to read the rest.} other {This conversation is only partially loaded. {count} comments are loaded; open it on the host to read the rest.}}",
-                    { count: commentCount },
-                  )}
+                  {gt`${plural({ count: commentCount }, { one: part`This conversation is only partially loaded. ${{ count: commentCount }} comment is loaded; open it on the host to read the rest.`, other: part`This conversation is only partially loaded. ${{ count: commentCount }} comments are loaded; open it on the host to read the rest.` })}`}
                 </p>
               ) : null}
               {items.length === 0 ? (
@@ -1338,10 +1324,7 @@ export function PullRequestSummaryTab({
                             {entry.openThreadCount > 0 ? (
                               <span className="inline-flex items-center gap-1.5">
                                 <CornerDownRightIcon aria-hidden className="size-3.5" />
-                                {gt(
-                                  "{count, plural, one {{count} thread below} other {{count} threads below}}",
-                                  { count: entry.openThreadCount },
-                                )}
+                                {gt`${plural({ count: entry.openThreadCount }, { one: part`${{ count: entry.openThreadCount }} thread below`, other: part`${{ count: entry.openThreadCount }} threads below` })}`}
                               </span>
                             ) : null}
                             {entry.reRequestedAt ? (
@@ -1364,11 +1347,8 @@ export function PullRequestSummaryTab({
                   {filteredItems.length === 0 && filteredOutCount > 0 ? (
                     <p className="py-2 text-meta text-muted-foreground">
                       {filteredOutCount === 1
-                        ? gt("The only comment is hidden by the filter.")
-                        : gt(
-                            "{count, plural, one {All {count} comments are hidden by the filter.} other {All {count} comments are hidden by the filter.}}",
-                            { count: filteredOutCount },
-                          )}
+                        ? gt`The only comment is hidden by the filter.`
+                        : gt`${plural({ count: filteredOutCount }, { one: part`All ${{ count: filteredOutCount }} comments are hidden by the filter.`, other: part`All ${{ count: filteredOutCount }} comments are hidden by the filter.` })}`}
                     </p>
                   ) : null}
                   {commentOrder === "oldest" ? showOldestCommentsButton : null}

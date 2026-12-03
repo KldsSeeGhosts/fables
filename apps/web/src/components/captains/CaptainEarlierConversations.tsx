@@ -22,7 +22,7 @@ function EarlierConversation({
     <li>
       <ContentButton variant="inset-row-multiline" onClick={() => onOpen(threadId)}>
         <span className="min-w-0 flex-1 truncate text-body">
-          {thread?.title ?? gt("Conversation {number}", { number })}
+          {thread?.title ?? gt`Conversation ${{ number }}`}
         </span>
         {thread ? (
           <time className="text-micro text-muted-foreground" dateTime={thread.createdAt}>

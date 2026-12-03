@@ -45,7 +45,7 @@ export function useCaptainHeaderActions(
   if (captain === null) {
     if (earlierOf === null) return NO_ACTIONS;
     const earlierTasks: AppBarAction = {
-      accessibilityLabel: gt("Duet tasks"),
+      accessibilityLabel: gt`Duet tasks`,
       icon: "list.number",
       separateBackground: false,
       onPress: () =>
@@ -61,15 +61,15 @@ export function useCaptainHeaderActions(
   const tasksParams = { ...params, conversationThreadId: String(thread.threadId) };
   const brief: AppBarAction = {
     accessibilityLabel: isDuet
-      ? gt("{name} profile", { name: captain.name })
-      : gt("{name} brief", { name: captain.name }),
+      ? gt`${{ name: captain.name }} profile`
+      : gt`${{ name: captain.name }} brief`,
     icon: isDuet ? "person.crop.circle" : "doc.text",
     separateBackground: false,
     onPress: () => navigation.navigate("CaptainBrief", params),
   };
   const tasks: AppBarAction = {
     accessibilityLabel:
-      attention > 0 ? gt("Tasks, {count} waiting on you", { count: attention }) : gt("Duet tasks"),
+      attention > 0 ? gt`Tasks, ${{ count: attention }} waiting on you` : gt`Duet tasks`,
     icon: attention > 0 ? "bell.badge" : "list.number",
     separateBackground: false,
     onPress: () => navigation.navigate("CaptainTasks", tasksParams),

@@ -10,7 +10,7 @@ import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { Atom } from "effect/reactivity";
-import { useGT, useMessages } from "gt-react-native";
+import { useGT, useMessages, plural, part } from "gt-react-native";
 import {
   DUET_EMBLEM_ORDER,
   DUET_PALETTE_ORDER,
@@ -133,7 +133,7 @@ export function CaptainCreateSheet() {
       modelOptions: buildModelOptions(config, defaultModel, undefined, projectId),
     });
     if (modelSelection === null) {
-      setError(gt("Configure a model on this environment before creating a Duet."));
+      setError(gt`Configure a model on this environment before creating a Duet.`);
       return;
     }
 
@@ -176,7 +176,7 @@ export function CaptainCreateSheet() {
       }
     } else {
       const failure = squashAtomCommandFailure(result);
-      setError(failure instanceof Error ? failure.message : gt("Could not save Duet."));
+      setError(failure instanceof Error ? failure.message : gt`Could not save Duet.`);
     }
   };
 
@@ -184,7 +184,7 @@ export function CaptainCreateSheet() {
     "min-h-11 rounded-lg border border-border bg-grouped-card px-3 py-2 text-base text-foreground";
   return (
     <View collapsable={false} className="flex-1 bg-sheet">
-      <SheetHeader title={gt("New Duet")} onClose={() => navigation.goBack()} />
+      <SheetHeader title={gt`New Duet`} onClose={() => navigation.goBack()} />
       <ScreenContent>
         <ScreenScrollView
           className="flex-1"
@@ -198,9 +198,9 @@ export function CaptainCreateSheet() {
               <DuetCreature captain={{ id: captainId, avatar }} size={72} animateOnMount />
             </View>
             <View className="gap-1.5">
-              <Text className="font-t3-medium text-sm text-foreground">{gt("Name")}</Text>
+              <Text className="font-t3-medium text-sm text-foreground">{gt`Name`}</Text>
               <TextInput
-                accessibilityLabel={gt("Name")}
+                accessibilityLabel={gt`Name`}
                 onChangeText={setName}
                 value={name}
                 maxLength={80}
@@ -209,7 +209,7 @@ export function CaptainCreateSheet() {
               />
             </View>
             <View className="gap-2">
-              <Text className="font-t3-medium text-sm text-foreground">{gt("Creature")}</Text>
+              <Text className="font-t3-medium text-sm text-foreground">{gt`Creature`}</Text>
               <View className="flex-row flex-wrap gap-2">
                 {DUET_EMBLEM_ORDER.map((entry) => (
                   <Pressable
@@ -255,7 +255,7 @@ export function CaptainCreateSheet() {
               </View>
             </View>
             <View className="gap-2">
-              <Text className="font-t3-medium text-sm text-foreground">{gt("Start from")}</Text>
+              <Text className="font-t3-medium text-sm text-foreground">{gt`Start from`}</Text>
               <View className="flex-row flex-wrap gap-2">
                 {templates.map((template) => (
                   <Chip
@@ -272,15 +272,15 @@ export function CaptainCreateSheet() {
                 ))}
               </View>
               <Text className="text-sm text-foreground-muted">
-                {gt("A template fills in the role and instructions. You can change both.")}
+                {gt`A template fills in the role and instructions. You can change both.`}
               </Text>
             </View>
             <View className="gap-1.5">
               <Text className="font-t3-medium text-sm text-foreground">
-                {gt("Role", { $context: "a Duet's assignment" })}
+                {gt({ context: "a Duet's assignment" })`Role`}
               </Text>
               <TextInput
-                accessibilityLabel={gt("Role", { $context: "a Duet's assignment" })}
+                accessibilityLabel={gt({ context: "a Duet's assignment" })`Role`}
                 onChangeText={setRole}
                 value={role}
                 maxLength={120}
@@ -289,9 +289,9 @@ export function CaptainCreateSheet() {
               />
             </View>
             <View className="gap-1.5">
-              <Text className="font-t3-medium text-sm text-foreground">{gt("Instructions")}</Text>
+              <Text className="font-t3-medium text-sm text-foreground">{gt`Instructions`}</Text>
               <TextInput
-                accessibilityLabel={gt("Instructions")}
+                accessibilityLabel={gt`Instructions`}
                 onChangeText={setInstructions}
                 value={instructions}
                 maxLength={16_000}
@@ -302,25 +302,21 @@ export function CaptainCreateSheet() {
             </View>
             <View className="gap-1">
               <Text accessibilityRole="header" className="font-t3-medium text-sm text-foreground">
-                {gt("Where it works")}
+                {gt`Where it works`}
               </Text>
               <Text className="text-sm text-foreground-muted">
-                {gt(
-                  "Its conversation, memory, and Solos live on the host you pick. Projects decide where it can hand off work.",
-                )}
+                {gt`Its conversation, memory, and Solos live on the host you pick. Projects decide where it can hand off work.`}
               </Text>
               {destinations.length !== 1 || showEnvironmentPicker ? null : (
                 <Text className="text-sm text-foreground">
-                  {gt("Run on: {environment}", {
-                    environment: destinations[0]?.label ?? "",
-                  })}
+                  {gt`Run on: ${{ environment: destinations[0]?.label ?? "" }}`}
                 </Text>
               )}
             </View>
             {showEnvironmentPicker ? (
               <View className="gap-1">
                 <Text accessibilityRole="header" className="font-t3-medium text-sm text-foreground">
-                  {gt("Environment")}
+                  {gt`Environment`}
                 </Text>
                 {destinations.map(({ environmentId: id, label }) => (
                   <SelectionRow
@@ -340,15 +336,13 @@ export function CaptainCreateSheet() {
             {projects.length === 0 ? null : (
               <View className="gap-1.5">
                 <Button
-                  label={scopeOpen ? gt("Hide project scope") : gt("Project scope")}
+                  label={scopeOpen ? gt`Hide project scope` : gt`Project scope`}
                   onPress={() => setScopeOpen((open) => !open)}
                 />
                 <Text className="text-sm text-foreground-muted">
                   {scopedProjectIds.length === 0
-                    ? gt("All projects")
-                    : gt("{count, plural, one {{count} project} other {{count} projects}}", {
-                        count: scopedProjectIds.length,
-                      })}
+                    ? gt`All projects`
+                    : gt`${plural({ count: scopedProjectIds.length }, { one: part`${{ count: scopedProjectIds.length }} project`, other: part`${{ count: scopedProjectIds.length }} projects` })}`}
                 </Text>
                 {scopeOpen || !hasWorkspace
                   ? projects.map(({ id, title }, index) => (
@@ -373,13 +367,13 @@ export function CaptainCreateSheet() {
             {!canCreate ? (
               <Text className="text-sm text-foreground-muted">
                 {environmentId === null
-                  ? gt("No host is available to create a Duet.")
-                  : gt("This host is unavailable.")}
+                  ? gt`No host is available to create a Duet.`
+                  : gt`This host is unavailable.`}
               </Text>
             ) : null}
             {config === null || hasWorkspace ? null : (
               <Text className="text-sm text-foreground-muted">
-                {gt("This environment needs a project in the Duet’s scope.")}
+                {gt`This environment needs a project in the Duet’s scope.`}
               </Text>
             )}
             {error === null ? null : (
@@ -388,13 +382,11 @@ export function CaptainCreateSheet() {
               </Text>
             )}
             <Text className="text-sm text-foreground-muted">
-              {gt(
-                "After it is created, a first message waits in its composer for you to review and send.",
-              )}
+              {gt`After it is created, a first message waits in its composer for you to review and send.`}
             </Text>
             <Button
               tone="primary"
-              label={gt("Create Duet")}
+              label={gt`Create Duet`}
               disabled={!canCreate || !name.trim() || !hasWorkspace || config === null}
               loading={saving}
               onPress={() => void save()}

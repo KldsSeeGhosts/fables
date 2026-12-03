@@ -18,7 +18,7 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import type { M } from "gt-i18n";
 
 import { scopeThreadRef } from "../environment/scoped.ts";
 import { captainOverviewTaskIsInFlight, type CaptainTaskStatus } from "./captainTasks.ts";
@@ -216,35 +216,32 @@ export function captainAssignmentTaskStatus(state: CaptainAssignmentState) {
   }
 }
 
-export function captainAssignmentStateLabel(
-  state: CaptainAssignmentState,
-  resolve: MFunctionType = mFallback,
-) {
+export function captainAssignmentStateLabel(state: CaptainAssignmentState, resolve: M = mFallback) {
   switch (state) {
     case "source_queued":
-      return resolve(msg("Queued", { $context: "delegated work not yet accepted by its machine" }));
+      return resolve(msg({ context: "delegated work not yet accepted by its machine" })`Queued`);
     case "destination_accepted":
-      return resolve(msg("Accepted", { $context: "delegated work accepted, not started" }));
+      return resolve(msg({ context: "delegated work accepted, not started" })`Accepted`);
     case "running":
-      return resolve(msg("Running", { $context: "delegated work state" }));
+      return resolve(msg({ context: "delegated work state" })`Running`);
     case "blocked":
-      return resolve(msg("Needs input", { $context: "delegated work state" }));
+      return resolve(msg({ context: "delegated work state" })`Needs input`);
     case "completed":
       return resolve(msg("Finished, no result recorded"));
     case "failed":
-      return resolve(msg("Failed", { $context: "delegated work state" }));
+      return resolve(msg({ context: "delegated work state" })`Failed`);
     case "cancelled":
-      return resolve(msg("Cancelled", { $context: "delegated work state" }));
+      return resolve(msg({ context: "delegated work state" })`Cancelled`);
     case "unknown":
       return resolve(msg("Offline, status unknown"));
     case "result_produced":
       return resolve(msg("Result ready for review"));
     case "changes_requested":
-      return resolve(msg("Changes requested", { $context: "delegated work state" }));
+      return resolve(msg({ context: "delegated work state" })`Changes requested`);
     case "reviewed":
-      return resolve(msg("Approved", { $context: "delegated work state" }));
+      return resolve(msg({ context: "delegated work state" })`Approved`);
     case "integrated":
-      return resolve(msg("Integrated", { $context: "delegated work state" }));
+      return resolve(msg({ context: "delegated work state" })`Integrated`);
   }
 }
 
@@ -431,7 +428,7 @@ export function captainHandoffForThread(snapshot: CaptainSnapshot | null, thread
 
 export function captainHandoffRecoveryCopy(
   recovery: Pick<CaptainHandoffRecovery, "state" | "failureCode">,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ) {
   if (recovery.state !== "failed") {
     return {
@@ -456,7 +453,7 @@ export function captainHandoffRecoveryCopy(
   }
 }
 
-export const captainHandoffAbandonCopy = (resolve: MFunctionType = mFallback) => ({
+export const captainHandoffAbandonCopy = (resolve: M = mFallback) => ({
   title: resolve(msg("Abandon this handoff?")),
   description: resolve(
     msg(
@@ -739,7 +736,7 @@ const fleetChorusStateRank: Record<FleetChorusStatus["state"], number> = {
   unconfigured: 5,
 };
 
-export function fleetChorusStateLabel(state: FleetChorusState, resolve: MFunctionType = mFallback) {
+export function fleetChorusStateLabel(state: FleetChorusState, resolve: M = mFallback) {
   switch (state) {
     case "ready":
       return resolve(msg("Fleet coordinator"));

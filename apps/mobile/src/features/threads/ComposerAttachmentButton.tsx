@@ -31,19 +31,19 @@ export function ComposerAttachmentButton(props: {
     onSideChat !== undefined || onStartFresh !== undefined || onOpenControls !== undefined;
   const hasMenu = props.supportsFiles || hasConversationActions;
   const label = hasConversationActions
-    ? gt("Attachments and conversation actions")
-    : gt("Add attachment");
+    ? gt`Attachments and conversation actions`
+    : gt`Add attachment`;
   const items = ATTACHMENT_MENU_ACTIONS.filter(
     ({ id }) => props.supportsFiles || id === "photos",
   ).map((action) => ({ ...action, title: m(action.title) }));
   if (onSideChat !== undefined) {
-    items.push({ id: "side-chat", title: gt("Side chat"), image: "bubble.left.and.bubble.right" });
+    items.push({ id: "side-chat", title: gt`Side chat`, image: "bubble.left.and.bubble.right" });
   }
   if (onStartFresh !== undefined) {
-    items.push({ id: "start-fresh", title: gt("Start fresh"), image: "arrow.counterclockwise" });
+    items.push({ id: "start-fresh", title: gt`Start fresh`, image: "arrow.counterclockwise" });
   }
   if (onOpenControls !== undefined) {
-    items.push({ id: "controls", title: gt("Model and access"), image: "slider.horizontal.3" });
+    items.push({ id: "controls", title: gt`Model and access`, image: "slider.horizontal.3" });
   }
   const button = (
     <Pressable

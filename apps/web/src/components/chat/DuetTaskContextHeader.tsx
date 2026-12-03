@@ -54,7 +54,7 @@ export function DuetTaskContextHeader({
   const liveShell = useQuietThreadShell(childRef);
   const shell = liveShell ?? stream.childThreads.get(childThreadId) ?? null;
   const statusLabel = useCaptainTaskStatusLabel(captainThreadTaskStatus(shell));
-  const title = shell?.title.trim() || gt("Task", { $context: "Duet delegated task" });
+  const title = shell?.title.trim() || gt({ context: "Duet delegated task" })`Task`;
   const model = shell?.modelSelection;
   const open = () => useRightPanelStore.getState().openThread(captainRef, childThreadId);
   if (stream.desktopConversation) {
@@ -63,7 +63,7 @@ export function DuetTaskContextHeader({
         type="button"
         data-duet-task-header={childThreadId}
         className="mb-1 inline-flex h-5 max-w-full cursor-pointer items-center gap-1.5 rounded-sm text-start text-meta text-muted-foreground hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-        aria-label={gt("Open task {title}", { title })}
+        aria-label={gt`Open task ${{ title }}`}
         onClick={open}
       >
         <span
@@ -91,7 +91,7 @@ export function DuetTaskContextHeader({
       type="button"
       data-duet-task-header={childThreadId}
       className="mb-1 flex h-5 min-w-0 max-w-full cursor-pointer items-end gap-1.5 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-ring"
-      aria-label={gt("Open task {title}", { title })}
+      aria-label={gt`Open task ${{ title }}`}
       onClick={open}
     >
       <span

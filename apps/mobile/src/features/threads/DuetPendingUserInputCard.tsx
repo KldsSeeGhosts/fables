@@ -45,7 +45,7 @@ export function DuetPendingUserInputCard(
   const scrollStyle = useAnimatedStyle(() => ({ maxHeight: maxHeight.value, flexShrink: 1 }));
   const send = (
     <DuetRequestPill
-      label={gt("Send", { $context: "verb, sends the answer" })}
+      label={gt({ context: "verb, sends the answer" })`Send`}
       compact={inlineSend}
       tone="primary"
       disabled={disabled || props.answers === null}
@@ -58,8 +58,8 @@ export function DuetPendingUserInputCard(
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: !props.collapsed }}
-          accessibilityLabel={gt("{name} asks", { name: props.captain.name })}
-          accessibilityHint={props.collapsed ? gt("Expand user input") : gt("Collapse user input")}
+          accessibilityLabel={gt`${{ name: props.captain.name }} asks`}
+          accessibilityHint={props.collapsed ? gt`Expand user input` : gt`Collapse user input`}
           className="min-h-[20px] min-w-0 flex-1 flex-row items-center gap-2"
           hitSlop={{ top: 12, bottom: 12 }}
           onPress={props.onToggleCollapsed}
@@ -70,7 +70,7 @@ export function DuetPendingUserInputCard(
             style={{ color: tokens.cardMuted, fontSize: 13 }}
             accessibilityLiveRegion="polite"
           >
-            {gt("{name} asks", { name: props.captain.name })}
+            {gt`${{ name: props.captain.name }} asks`}
           </Text>
           <SymbolView
             name={props.collapsed ? "chevron.up" : "chevron.down"}
@@ -81,7 +81,7 @@ export function DuetPendingUserInputCard(
         {!unavailable && pendingUserInput.dismissible ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={gt("Dismiss without answering")}
+            accessibilityLabel={gt`Dismiss without answering`}
             accessibilityState={{ disabled: sending }}
             className="size-[24px] items-center justify-center rounded-full active:opacity-60"
             hitSlop={10}
@@ -201,10 +201,8 @@ export function DuetPendingUserInputCard(
           {unavailable || !props.canOperateThread ? (
             <Text className="text-sm text-foreground-muted">
               {unavailable
-                ? gt(
-                    "The provider process for this request is no longer available. Interrupt or restart the run to continue.",
-                  )
-                : gt("This connection cannot submit answers.")}
+                ? gt`The provider process for this request is no longer available. Interrupt or restart the run to continue.`
+                : gt`This connection cannot submit answers.`}
             </Text>
           ) : null}
         </Animated.ScrollView>

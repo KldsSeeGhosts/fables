@@ -53,14 +53,17 @@ export function useSideThreadTrigger() {
         event.stopPropagation();
         const panel = typeof options?.panel === "function" ? options.panel() : options?.panel;
         const items = [
-          ...(panel === false ? [] : ([{ id: "panel", label: gt("Open in side panel") }] as const)),
-          { id: "main", label: gt("Open in main view") },
+          ...(panel === false ? [] : ([{ id: "panel", label: gt`Open in side panel` }] as const)),
+          { id: "main", label: gt`Open in main view` },
         ] as const;
         void api.contextMenu
           .show(items, { x: event.clientX, y: event.clientY }, contextMenuSourceOf(event))
-          .then((clicked) => {
-            if (clicked === "panel" || clicked === "main") open(clicked);
-          });
+          .then(
+            (clicked) => {
+              if (clicked === "panel" || clicked === "main") open(clicked);
+            },
+            () => undefined,
+          );
       },
     };
   };

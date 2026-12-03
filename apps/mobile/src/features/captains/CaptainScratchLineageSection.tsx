@@ -79,7 +79,7 @@ export function CaptainScratchLineageSection(props: {
         }
         style={props.isDuet ? { fontSize: 13, color: tokens.muted } : undefined}
       >
-        {gt("Linked Scratch")}
+        {gt`Linked Scratch`}
       </Text>
       {rows.map((row) => (
         <ScratchRow
@@ -106,7 +106,7 @@ function ScratchRow(props: {
   const statusLabel = captainScratchStatusLabel(status, m);
   const confirmed = live
     ? null
-    : gt("Last confirmed {time} ago", { time: relativeTime(entry.lastConfirmedAt, nowMs, m) });
+    : gt`Last confirmed ${{ time: relativeTime(entry.lastConfirmedAt, nowMs, m) }} ago`;
   const detail = [entry.destination.label, statusLabel, confirmed]
     .filter((part) => part !== null)
     .join(" · ");

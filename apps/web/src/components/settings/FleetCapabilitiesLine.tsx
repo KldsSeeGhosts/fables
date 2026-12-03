@@ -1,6 +1,6 @@
 import { fleetPlatformLabel } from "@t3tools/client-runtime/state/fleet-ownership";
 import type { FleetExecutionCapabilities } from "@t3tools/contracts";
-import { useGT, useMessages } from "gt-react";
+import { useGT, useMessages, plural, part } from "gt-react";
 
 import { useClientSettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
@@ -20,14 +20,7 @@ export function FleetCapabilitiesLine({
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const runnable = capabilities.providers.filter((provider) => provider.canRunChildTask);
   const platform = fleetPlatformLabel(capabilities.platform, m);
-  const summary = gt(
-    "{platform}, {count, plural, one {{count} provider ready} other {{count} providers ready}}, checked {time}",
-    {
-      platform,
-      count: runnable.length,
-      time: formatRelativeTimeLabel(capabilities.observedAt, Date.parse(nowMinute), m),
-    },
-  );
+  const summary = gt`${{ platform }}, ${plural({ count: runnable.length }, { one: part`${{ count: runnable.length }} provider ready`, other: part`${{ count: runnable.length }} providers ready` })}, checked ${{ time: formatRelativeTimeLabel(capabilities.observedAt, Date.parse(nowMinute), m) }}`;
   return (
     <Tooltip>
       <TooltipTrigger
@@ -38,38 +31,26 @@ export function FleetCapabilitiesLine({
       <TooltipPopup side="top" className="max-w-sm">
         <div className="grid gap-1 text-meta">
           <span>
-            {gt("Verified {time}", {
-              time: formatDateTimeTimestamp(capabilities.observedAt, timestampFormat),
-            })}
+            {gt`Verified ${{ time: formatDateTimeTimestamp(capabilities.observedAt, timestampFormat) }}`}
           </span>
           <span>
             {capabilities.access === "local"
-              ? gt("Access: this machine")
-              : gt("Access: {access}", { access: m(accessConfig[capabilities.access].label) })}
+              ? gt`Access: this machine`
+              : gt`Access: ${{ access: m(accessConfig[capabilities.access].label) }}`}
           </span>
           {capabilities.providers.map((provider) => (
             <span key={provider.providerInstanceId}>
               {provider.canRunChildTask
-                ? gt("{provider}: {count, plural, one {{count} model} other {{count} models}}", {
-                    provider: provider.providerInstanceId,
-                    count: provider.models.length,
-                  })
-                : gt("{provider}: cannot run tasks now", {
-                    provider: provider.providerInstanceId,
-                  })}
+                ? gt`${{ provider: provider.providerInstanceId }}: ${plural({ count: provider.models.length }, { one: part`${{ count: provider.models.length }} model`, other: part`${{ count: provider.models.length }} models` })}`
+                : gt`${{ provider: provider.providerInstanceId }}: cannot run tasks now`}
             </span>
           ))}
           {capabilities.iosSimulatorSdk !== undefined ? (
-            <span>
-              {gt("iOS Simulator SDK {version}", { version: capabilities.iosSimulatorSdk })}
-            </span>
+            <span>{gt`iOS Simulator SDK ${{ version: capabilities.iosSimulatorSdk }}`}</span>
           ) : null}
           {capabilities.concurrencyBudget !== null ? (
             <span>
-              {gt(
-                "{count, plural, one {Runs {count} task at a time} other {Runs {count} tasks at a time}}",
-                { count: capabilities.concurrencyBudget },
-              )}
+              {gt`${plural({ count: capabilities.concurrencyBudget }, { one: part`Runs ${{ count: capabilities.concurrencyBudget }} task at a time`, other: part`Runs ${{ count: capabilities.concurrencyBudget }} tasks at a time` })}`}
             </span>
           ) : null}
         </div>

@@ -8,7 +8,7 @@ import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { useAtomValue } from "@effect/atom-react";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { msg, T, useGT, useMessages, Var, select } from "gt-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { m } from "~/i18n/messages";
 import { observeResize } from "~/lib/observeResize";
@@ -226,10 +226,7 @@ function LinkPullRequestDialog({
       setSubmitError(
         thrownErrorMessage(error, m) ??
           m(
-            msg(
-              "Could not link the {term, select, mr {merge request} cr {change request} other {pull request}}.",
-              { term: changeRequestTermKind(terminology) },
-            ),
+            msg`Could not link the ${select({ term: changeRequestTermKind(terminology) }, { mr: "merge request", cr: "change request", other: "pull request" })}.`,
           ),
       );
       return;
@@ -240,15 +237,9 @@ function LinkPullRequestDialog({
   const validation = !dirty
     ? null
     : reference.trim().length === 0
-      ? gt(
-          "Paste a {term, select, mr {merge request} cr {change request} other {pull request}} URL or enter 123 / #123.",
-          { term: changeRequestTermKind(terminology) },
-        )
+      ? gt`Paste a ${select({ term: changeRequestTermKind(terminology) }, { mr: "merge request", cr: "change request", other: "pull request" })} URL or enter 123 / #123.`
       : resolved === null
-        ? gt(
-            "Use a {term, select, mr {merge request} cr {change request} other {pull request}} URL, 123, or #123.",
-            { term: changeRequestTermKind(terminology) },
-          )
+        ? gt`Use a ${select({ term: changeRequestTermKind(terminology) }, { mr: "merge request", cr: "change request", other: "pull request" })} URL, 123, or #123.`
         : "error" in resolved
           ? resolved.error
           : null;
@@ -266,17 +257,11 @@ function LinkPullRequestDialog({
           <div className="flex flex-col gap-1">
             <div className="[--type-label:0.9375rem]">
               <DialogTitle>
-                {gt(
-                  "Link {term, select, mr {merge request} cr {change request} other {pull request}}",
-                  { term: changeRequestTermKind(terminology) },
-                )}
+                {gt`Link ${select({ term: changeRequestTermKind(terminology) }, { mr: "merge request", cr: "change request", other: "pull request" })}`}
               </DialogTitle>
             </div>
             <DialogDescription>
-              {gt(
-                "Paste a {term, select, mr {merge request} cr {change request} other {pull request}} URL or enter 123 / #123.",
-                { term: changeRequestTermKind(terminology) },
-              )}
+              {gt`Paste a ${select({ term: changeRequestTermKind(terminology) }, { mr: "merge request", cr: "change request", other: "pull request" })} URL or enter 123 / #123.`}
             </DialogDescription>
           </div>
           <div className="flex flex-col gap-4">
@@ -288,15 +273,9 @@ function LinkPullRequestDialog({
                 ref={inputRef}
                 size="sm"
                 aria-invalid={validation !== null || submitError !== null}
-                aria-label={gt(
-                  "{term, select, mr {Merge request} cr {Change request} other {Pull request}} URL or number",
-                  { term: changeRequestTermKind(terminology) },
-                )}
+                aria-label={gt`${select({ term: changeRequestTermKind(terminology) }, { mr: "Merge request", cr: "Change request", other: "Pull request" })} URL or number`}
                 font="mono"
-                placeholder={gt(
-                  "{term, select, mr {Merge request} cr {Change request} other {Pull request}} URL or #42",
-                  { term: changeRequestTermKind(terminology) },
-                )}
+                placeholder={gt`${select({ term: changeRequestTermKind(terminology) }, { mr: "Merge request", cr: "Change request", other: "Pull request" })} URL or #42`}
                 value={reference}
                 readOnly={pending}
                 onChange={(event) => {
@@ -344,7 +323,7 @@ function LinkPullRequestDialog({
               onClick={() => void submit()}
               disabled={pending || resolved === null || "error" in resolved}
             >
-              {pending ? gt("Linking...") : gt("Link", { $context: "verb, button" })}
+              {pending ? gt`Linking...` : gt({ context: "verb, button" })`Link`}
               <SubmitKbd />
             </Button>
           </div>
