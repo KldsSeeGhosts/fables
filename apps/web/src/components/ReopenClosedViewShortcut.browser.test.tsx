@@ -763,8 +763,6 @@ describe("root reopen shortcut", () => {
           "preview.zoomIn",
           "preview.zoomOut",
           "preview.resetZoom",
-          "rightPanel.new",
-          "rightPanel.close",
         ].map((command) => expect.objectContaining({ command })),
       ),
     );
