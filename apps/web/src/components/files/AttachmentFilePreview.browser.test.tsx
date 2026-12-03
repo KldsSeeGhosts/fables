@@ -347,8 +347,8 @@ describe("bounded binary previews", () => {
       await member.click();
       await act(openMember);
       await expect
-        .element(screen.getByRole("alert"))
-        .toHaveTextContent("Entry previews are limited to 10 MB.");
+        .element(screen.getByRole("alert").getByText("Entry previews are limited to 10 MB."))
+        .toBeVisible();
     } finally {
       URL.revokeObjectURL(src);
     }

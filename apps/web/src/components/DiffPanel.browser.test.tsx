@@ -376,7 +376,13 @@ it.each([
       </div>
     </RegistryContext.Provider>,
   );
-  await userEvent.click(screen.getByText(path, { exact: true }));
+  const titles = screen.getByText(path, { exact: true });
+  const title = await vi.waitFor(() => {
+    const index = titles.elements().findIndex((element) => element.checkVisibility());
+    expect(index).toBeGreaterThanOrEqual(0);
+    return titles.nth(index);
+  });
+  await title.click();
   const { activeSurfaceId } = selectThreadRightPanelState(
     useRightPanelStore.getState().byThreadKey,
     context.threadRef,
@@ -853,10 +859,10 @@ it("hides the Turn submenu in the diff scope menu until a turn completes", async
     </RegistryContext.Provider>,
   );
 
-  const scopeButton = screen.getByRole("button", { name: "Diff scope: Changes" });
+  const scopeButton = screen.getByRole("button", { name: "Diff scope: Branch changes" });
   await userEvent.click(scopeButton);
   await expect
-    .element(page.getByRole("menuitemradio", { name: "Changes", exact: true }))
+    .element(page.getByRole("menuitemradio", { name: "Branch changes", exact: true }))
     .toBeVisible();
   await expect
     .element(page.getByRole("menuitemradio", { name: "Latest turn", exact: true }))

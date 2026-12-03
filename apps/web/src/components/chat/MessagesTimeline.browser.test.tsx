@@ -720,7 +720,7 @@ describe("MessagesTimeline work rows", () => {
       );
     });
     await vi.waitFor(() => {
-      expect(fadedRowIds).toEqual(["entry-progress"]);
+      expect(fadedRowIds.toSorted()).toEqual(["entry-progress", "work-step"]);
       expect(viewport.querySelector("[data-fold-reveal]")).toBeNull();
     });
   });

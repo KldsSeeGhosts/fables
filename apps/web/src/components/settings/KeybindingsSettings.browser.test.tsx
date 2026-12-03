@@ -63,6 +63,12 @@ const existingField = page.getByRole("textbox", { name: "Keybinding for Toggle s
 const existingPill = page.getByRole("button", { name: /^Edit shortcut for Toggle sidebar:/ });
 const newField = page.getByRole("textbox", { name: "Keybinding for new keybinding" });
 
+async function openExistingBinding() {
+  await activate(page.getByRole("searchbox", { name: "Search keybindings" }), "focus");
+  await userEvent.keyboard("Toggle sidebar");
+  await activate(existingPill, "click");
+}
+
 describe("Esc in a shortcut recorder", () => {
   it.each<{
     name: string;
@@ -73,11 +79,7 @@ describe("Esc in a shortcut recorder", () => {
     {
       name: "existing binding",
       field: existingField,
-      open: async () => {
-        await activate(page.getByRole("searchbox", { name: "Search keybindings" }), "focus");
-        await userEvent.keyboard("Toggle sidebar");
-        await activate(existingPill, "click");
-      },
+      open: openExistingBinding,
       expectReset: async () => {
         await expect.element(existingField).not.toBeInTheDocument();
         await expect.element(existingPill).toHaveFocus();
@@ -126,7 +128,7 @@ describe("Esc in a shortcut recorder", () => {
   });
 
   it.each([
-    { name: "existing binding", field: existingField, open: () => activate(existingPill, "click") },
+    { name: "existing binding", field: existingField, open: openExistingBinding },
     {
       name: "new binding",
       field: newField,
@@ -136,6 +138,7 @@ describe("Esc in a shortcut recorder", () => {
       },
     },
   ])("records Shift+Esc in the $name field", async ({ field, open }) => {
+    setup();
     const onOpenChange = vi.fn();
     await using _screen = await render(
       <Dialog open onOpenChange={onOpenChange}>

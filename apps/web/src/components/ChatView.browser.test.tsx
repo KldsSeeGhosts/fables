@@ -3453,6 +3453,7 @@ it("a folder dropped with the caret inside the prompt keeps its path", async () 
 });
 
 it("choice-only pending question keeps keyboard focus in the composer", async () => {
+  await using _viewport = await appViewport();
   const thread = threadWithHistory("thread-choice-question-focus", 1);
   const asking = threadWithQuestion("thread-choice-question-focus", "Pick an option?");
   const [request] = asking.runtimeRequests ?? [];
@@ -3467,22 +3468,21 @@ it("choice-only pending question keeps keyboard focus in the composer", async ()
     createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
   );
   await router.load();
-  await using screen = await render(<AppRoot router={router} />, {
+  await using _screen = await render(<AppRoot router={router} />, {
     // AppRoot brings its own router.
+    container: appContainer(),
     router: false,
   });
   using _focus = { [Symbol.dispose]: startWorkspaceFocus(router) };
   await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
-  const editor = page.getByTestId("composer-editor");
+  const editor = page.getByRole("textbox", { name: `Message ${thread.title}`, exact: true });
+  await expect.element(editor).toBeVisible();
+  const composer = page.elementLocator(editor.element().closest("[data-chat-composer-stack]")!);
   await userEvent.click(editor);
   await expect.element(editor).toHaveFocus();
 
   await emitThreadEvent(thread.id, { type: "turn-item.updated", payload: question });
   await emitThreadEvent(thread.id, { type: "runtime-request.updated", payload: request });
   await expect.element(page.getByText("Pick an option?")).toBeVisible();
-  await vi.waitFor(() =>
-    expect(document.activeElement).toBe(
-      screen.container.querySelector('[data-pending-user-input-toggle="expanded"]'),
-    ),
-  );
+  await expect.element(composer.getByTitle("Hide the question and its options")).toHaveFocus();
 });

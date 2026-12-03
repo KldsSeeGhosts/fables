@@ -2507,7 +2507,9 @@ it.each([
     const name = /^\/assets\/(\w+)\.txt$/.exec(new URL(String(input), location.href).pathname);
     return name ? Promise.resolve(new Response(`${name[1]} body\n`)) : realFetch(input, init);
   });
-  await using screen = await render(show("alpha"));
+  const container = document.createElement("div");
+  container.style.width = "900px";
+  await using screen = await render(show("alpha"), { container });
   using _write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
   if (truncated) await expect.element(screen.getByText("alpha body")).toBeVisible();
 

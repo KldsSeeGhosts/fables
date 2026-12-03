@@ -566,7 +566,7 @@ it("leaves the right panel and terminal alone while a dialog is open", async () 
     <>
       <ChatWithSideChatPane ran={ran} />
       <Sheet open={!dialogOpen}>
-        <SheetPopup aria-label="Right panel" transitionDurationMs={0}>
+        <SheetPopup aria-label="Workspace panel" transitionDurationMs={0}>
           <div>Panel</div>
         </SheetPopup>
       </Sheet>
@@ -584,7 +584,7 @@ it("leaves the right panel and terminal alone while a dialog is open", async () 
   await userEvent.keyboard("{Control>}{Alt>}BK{/Alt}{/Control}");
   await userEvent.keyboard("{Control>}j{/Control}");
   await userEvent.keyboard("{Control>}{Shift>}X{/Shift}{/Control}");
-  await vi.waitFor(() => expect(ran).toEqual(["stop"]));
+  expect(ran).toEqual([]);
 
   await screen.rerender(view(false));
   await expect
@@ -593,7 +593,8 @@ it("leaves the right panel and terminal alone while a dialog is open", async () 
   await expect.element(page.getByRole("dialog", { name: "Workspace panel" })).toBeVisible();
   await userEvent.keyboard("{Control>}{Alt>}BK{/Alt}{/Control}");
   await userEvent.keyboard("{Control>}j{/Control}");
-  await vi.waitFor(() => expect(ran).toEqual(["stop", "toggle", "close", "terminal"]));
+  await userEvent.keyboard("{Control>}{Shift>}X{/Shift}{/Control}");
+  expect(ran).toEqual(["toggle", "close", "terminal", "stop"]);
 });
 
 it("lets Escape close the narrow right panel instead of stopping the thread", async () => {
