@@ -2427,10 +2427,16 @@ describe("MessagesTimeline messages", () => {
       void props.listRef.current!.scrollToIndex({ index: 6, animated: false });
     });
     if (mode === "at-end") {
+      const list = props.listRef.current!;
       await act(() => {
-        void props.listRef.current!.scrollToEnd({ animated: false });
+        void list.scrollToEnd({ animated: false });
       });
-      await vi.waitFor(() => expect(props.listRef.current!.getState().isFollowingEnd).toBe(true));
+      await vi.waitFor(() => {
+        // LegendList arms follow before its queued scroll reaches the measured bottom.
+        expect(list.getState().isFollowingEnd).toBe(true);
+        expect(list.getState().sizes.has("entry-final-message")).toBe(true);
+        expect(viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop).toBeLessThan(2);
+      });
     } else {
       await vi.waitFor(async () => {
         await act(() => {
