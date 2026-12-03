@@ -19,10 +19,11 @@ import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
 
 import { migrationManifest, runMigrations } from "./Migrations.ts";
 
-const nightlyIndexes = [
+const nightlyMigrations = [
   [147, "WorkflowRunTagIndex"],
   [148, "PullRequestThreadIndex"],
   [149, "WorkflowRunReferenceLookup"],
+  [150, "ScheduledTaskPendingOutcome"],
 ] as const;
 
 const v2Migrations = migrationManifest.filter(([id]) => id >= 55);
@@ -167,7 +168,7 @@ describe("runMigrations", () => {
         [144, "WorkflowOpenedRunReceipts"],
         [145, "DuetInlineWorkspaces"],
         [146, "DuetWorkspaceReservations"],
-        ...nightlyIndexes,
+        ...nightlyMigrations,
       ]);
       assert.deepEqual(
         yield* sql`SELECT environment_id, last_error FROM peer_environment_links ORDER BY environment_id`,
@@ -221,7 +222,7 @@ describe("runMigrations", () => {
         [144, "WorkflowOpenedRunReceipts"],
         [145, "DuetInlineWorkspaces"],
         [146, "DuetWorkspaceReservations"],
-        ...nightlyIndexes,
+        ...nightlyMigrations,
       ]);
       assert.deepEqual(
         yield* sql`SELECT recipient_captain_id, recipient_thread_id FROM captain_peer_messages`,
@@ -267,7 +268,7 @@ describe("runMigrations", () => {
             [144, "WorkflowOpenedRunReceipts"],
             [145, "DuetInlineWorkspaces"],
             [146, "DuetWorkspaceReservations"],
-            ...nightlyIndexes,
+            ...nightlyMigrations,
           ],
         );
         const sql = yield* SqlClient.SqlClient;
@@ -291,7 +292,7 @@ describe("runMigrations", () => {
             [144, "WorkflowOpenedRunReceipts"],
             [145, "DuetInlineWorkspaces"],
             [146, "DuetWorkspaceReservations"],
-            ...nightlyIndexes,
+            ...nightlyMigrations,
           ],
         );
 
@@ -369,7 +370,7 @@ describe("runMigrations", () => {
         const applied = yield* runMigrations();
         assert.deepStrictEqual(
           applied,
-          database === "shipped" ? [...nightlyIndexes] : migrationManifest,
+          database === "shipped" ? [...nightlyMigrations] : migrationManifest,
         );
         assert.deepStrictEqual(yield* history, migrationManifest);
         if (database === "shipped") {

@@ -8,6 +8,7 @@ import { composerFileLinksToPlainText } from "@t3tools/shared/composerInlineToke
 import { RelativeTime } from "../RelativeTime";
 import { m, type MessageResolver } from "~/i18n/messages";
 import { cn, isMacPlatform } from "~/lib/utils";
+import { markdownProseDirection } from "~/textDirection";
 import { useLayoutPaneFocusedRef } from "../../layout/layoutPaneContext";
 import { Button } from "../ui/button";
 import { Kbd } from "../ui/kbd";
@@ -277,6 +278,7 @@ export const ComposerStashMenu = memo(function ComposerStashMenu(props: {
         ) : (
           entries.map((entry) => {
             const highlighted = highlightedEntry?.id === entry.id;
+            const snippet = stashEntrySnippet(entry, m);
             return (
               <li
                 key={entry.id}
@@ -301,15 +303,16 @@ export const ComposerStashMenu = memo(function ComposerStashMenu(props: {
                 <button
                   type="button"
                   className={cn(
-                    "min-w-0 flex-1 cursor-pointer truncate text-left text-label outline-none before:absolute before:inset-0 before:rounded-control focus-visible:before:ring-2 focus-visible:before:ring-inset focus-visible:before:ring-ring",
+                    "min-w-0 flex-1 cursor-pointer truncate text-start text-label outline-none before:absolute before:inset-0 before:rounded-control focus-visible:before:ring-2 focus-visible:before:ring-inset focus-visible:before:ring-ring",
                     highlighted ? "text-strong-foreground" : "text-foreground",
                   )}
                   data-stash-restore={entry.id}
-                  aria-label={gt`Restore stashed prompt: ${{ snippet: stashEntrySnippet(entry, m) }}`}
+                  dir={markdownProseDirection(snippet)}
+                  aria-label={gt`Restore stashed prompt: ${{ snippet }}`}
                   onPointerDown={(event) => event.preventDefault()}
                   onClick={() => onRestore(entry)}
                 >
-                  {stashEntrySnippet(entry, m)}
+                  {snippet}
                 </button>
                 {entry.pendingImageCount ? (
                   <span className="shrink-0 text-meta text-muted-foreground">

@@ -316,7 +316,8 @@ export function createPreviewStreamClient(
         clearReadyTimer();
         failures = 0;
         ws.send(ACK_MESSAGE);
-        events.onFrame(event.data);
+        // An empty message is the server timing the link by its ack.
+        if (event.data.byteLength > 0) events.onFrame(event.data);
         return;
       }
       if (typeof event.data !== "string") return;

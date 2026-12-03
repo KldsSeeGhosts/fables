@@ -7,6 +7,7 @@ import {
   captainPaletteFor,
   DUET_PALETTE_SWATCH,
 } from "@t3tools/client-runtime/state/captain-palette";
+import { msg } from "gt-react-native";
 
 import { m, type MessageResolver } from "../i18n/messages";
 
@@ -97,6 +98,20 @@ export function contextChipAccent(
 export const UNAVAILABLE_CONTEXT_CHIP_PRESENTATION: ContextChipPresentation = {
   icon: "circle-dashed",
 };
+
+export function contextChipLabel(
+  label: string,
+  available: boolean,
+  resolve: MessageResolver = m,
+): string {
+  return available
+    ? label
+    : resolve(
+        msg({
+          context: "composer chip whose attached context is missing",
+        })`${{ label }} · unavailable`,
+      );
+}
 
 export function composerChipSizeSuffix(
   record?: { readonly kind?: string; readonly sizeBytes?: number },

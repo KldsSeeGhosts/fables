@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
-import { act, render } from "../../../test/render";
+import { act, render, stubGlobal } from "../../../test/render";
 import { SidebarProvider } from "../ui/sidebar";
 import { SidebarUpdatePill } from "./SidebarUpdatePill";
 import type { UpdateEverythingRow } from "./updateEverything.logic";
@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => {
     version: 0,
     isElectron: true,
     update: null as DesktopUpdateState | null,
+    nowMinute: "2026-12-01T22:30",
     hasUpdates: false,
     rows: [] as ReadonlyArray<UpdateEverythingRow>,
     subscribe: (listener: () => void) => {
@@ -57,6 +58,14 @@ vi.mock("./useUpdateEverything", async () => {
     },
   };
 });
+
+vi.mock("@t3tools/client-runtime/clock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@t3tools/client-runtime/clock")>()),
+  minuteTick: {
+    subscribe: () => () => {},
+    getSnapshot: () => mocks.nowMinute,
+  },
+}));
 
 function nightlyUpdate(releaseNotes: DesktopUpdateState["releaseNotes"]): DesktopUpdateState {
   return {
@@ -149,6 +158,29 @@ describe("SidebarUpdatePill release notes", () => {
     await expect.element(page.getByText("One-time tasks.", { exact: true })).toBeVisible();
     await expect.element(page.getByText("Plus 2 more bug fixes.")).toBeVisible();
   });
+
+  it("names the app update and its age while other machines have updates", async () => {
+    using _now = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-01T22:30:00Z"));
+    setup(
+      {
+        ...nightlyUpdate([{ ...RELEASE_NOTES[0]!, releasedAt: "2026-12-01T17:25:38.754Z" }]),
+        status: "downloaded",
+        downloadedVersion: "0.0.50-nightly.2",
+      },
+      { hasUpdates: true },
+    );
+    await using _screen = await render(
+      <SidebarProvider>
+        <SidebarUpdatePill />
+      </SidebarProvider>,
+    );
+    await userEvent.tab();
+
+    await expect.element(page.getByText("Update ready to install")).toBeVisible();
+    await expect.element(page.getByText("0.0.50-nightly.2")).toBeVisible();
+    await expect.element(page.getByText("5h ago")).toBeVisible();
+    expect(releaseNotes()?.textContent).not.toContain("Update everything");
+  });
 });
 
 describe("SidebarUpdatePill update everything", () => {
@@ -182,6 +214,26 @@ describe("SidebarUpdatePill update everything", () => {
 
     await userEvent.keyboard("{Escape}");
     await vi.waitFor(() => expect(document.activeElement).toBe(button.element()));
+  });
+
+  it("checks this app too when it has no update on offer", async () => {
+    const upToDate: DesktopUpdateState = {
+      ...nightlyUpdate([]),
+      status: "up-to-date",
+      availableVersion: null,
+    };
+    const checkForUpdate = vi.fn(async () => ({ checked: true, state: upToDate }));
+    using _bridge = stubGlobal("desktopBridge", { checkForUpdate });
+    setup(upToDate, { hasUpdates: true });
+    await using screen = await render(
+      <SidebarProvider>
+        <SidebarUpdatePill />
+      </SidebarProvider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Update everything" }));
+
+    await expect.element(page.getByRole("button", { name: "Cancel" })).toBeVisible();
+    expect(checkForUpdate).toHaveBeenCalledOnce();
   });
 
   it("exposes the machines as a table with each value in its column", async () => {
@@ -219,7 +271,11 @@ describe("SidebarUpdatePill update everything", () => {
         },
       ],
     });
-    await using screen = await render(<SidebarUpdatePill />);
+    await using screen = await render(
+      <SidebarProvider>
+        <SidebarUpdatePill />
+      </SidebarProvider>,
+    );
     await userEvent.click(screen.getByRole("button", { name: "Update everything" }));
 
     await expect.element(page.getByText("Nothing to update")).toBeVisible();
@@ -250,7 +306,11 @@ describe("SidebarUpdatePill update everything", () => {
         },
       ],
     });
-    await using screen = await render(<SidebarUpdatePill />);
+    await using screen = await render(
+      <SidebarProvider>
+        <SidebarUpdatePill />
+      </SidebarProvider>,
+    );
     await userEvent.click(screen.getByRole("button", { name: /0\.0\.50-nightly\.2/ }));
 
     await userEvent.click(page.getByRole("button", { name: "1 skipped" }));
@@ -280,7 +340,11 @@ describe("SidebarUpdatePill update everything", () => {
         skippedRow,
       ],
     });
-    await using screen = await render(<SidebarUpdatePill />);
+    await using screen = await render(
+      <SidebarProvider>
+        <SidebarUpdatePill />
+      </SidebarProvider>,
+    );
     await userEvent.click(screen.getByRole("button", { name: "Update everything" }));
 
     await expect.element(page.getByText("Update 1 machine?")).toBeVisible();

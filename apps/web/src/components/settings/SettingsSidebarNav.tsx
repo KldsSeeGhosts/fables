@@ -43,6 +43,7 @@ import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
 import { Kbd } from "../ui/kbd";
+import { PickerRowContent } from "../ui/picker-row-content";
 import {
   SidebarContent,
   SidebarFooter,
@@ -122,7 +123,7 @@ function scrollResultIntoView(row: HTMLElement | null) {
 
 function SettingsSectionIcon({ to }: { to: SettingsPath }) {
   const Icon = SETTINGS_SECTION_ICONS[to];
-  return <Icon className="size-3.5 h-5 shrink-0 text-dim-foreground" />;
+  return <Icon className="size-3.5 shrink-0 text-dim-foreground" />;
 }
 
 export function SettingsSidebarNav({ pathname }: { pathname: string }) {
@@ -368,25 +369,29 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                       aria-selected={index === activeResultIndex}
                       tabIndex={-1}
                       isActive={index === activeResultIndex}
-                      className="h-auto min-h-10 items-start"
+                      className="h-auto min-h-10"
                       onMouseMove={() => setActiveResultIndex(index)}
                       onPointerEnter={() => preloadSection(item.to)}
                       onClick={() => handleSearchResultClick(item)}
                     >
-                      <SettingsSectionIcon to={item.to} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-label text-inherit">
-                          {m(item.title)}
-                        </span>
-                        <span
-                          className={cn(
-                            "block truncate text-caption",
-                            index === activeResultIndex ? "text-inherit" : "text-dim-foreground",
-                          )}
-                        >
-                          {m(SETTINGS_SECTION_LABELS[item.to])}
-                        </span>
-                      </span>
+                      <PickerRowContent
+                        icon={<SettingsSectionIcon to={item.to} />}
+                        title={
+                          <span className="block truncate text-label text-inherit">
+                            {m(item.title)}
+                          </span>
+                        }
+                        description={
+                          <span
+                            className={cn(
+                              "block truncate text-caption",
+                              index === activeResultIndex ? "text-inherit" : "text-dim-foreground",
+                            )}
+                          >
+                            {m(SETTINGS_SECTION_LABELS[item.to])}
+                          </span>
+                        }
+                      />
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 ))}

@@ -31,6 +31,7 @@ import { SubagentStopButton } from "./SubagentStopButton";
 import { ThreadWorkflowGroup } from "./ThreadWorkflowGroup";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import {
+  orderAgentsSheetRows,
   subagentThreadTarget,
   threadAgentsSheetList,
   type SubagentThreadTarget,
@@ -144,7 +145,7 @@ export function ThreadAgentsSheet({ route }: StaticScreenProps<AgentsTarget>) {
           {duet === null ? <T>No agents in this turn.</T> : <T>No Solos are working right now.</T>}
         </Text>
       ) : (
-        subagents.map((subagent) => {
+        orderAgentsSheetRows(subagents).map((subagent) => {
           const group = workflowGroups.get(subagent.id);
           return group === undefined ? (
             <View key={subagent.id} className="border-b border-border">

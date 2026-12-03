@@ -10,6 +10,7 @@ import type { EnvironmentId, IssueCommentAudience, IssueRef } from "@t3tools/con
 import { msg, useGT } from "gt-react";
 import { ChevronDownIcon } from "lucide-react";
 import { useContext, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { m } from "~/i18n/messages";
 import { issueEnvironment } from "~/state/issues";
@@ -64,7 +65,9 @@ export function IssueCommentComposer({
         ...(audiences ? { audience: pending.audience } : {}),
       },
     });
-    finishIssueCommentPost(registry, draftAtom, pending, result._tag === "Success");
+    flushSync(() =>
+      finishIssueCommentPost(registry, draftAtom, pending, result._tag === "Success"),
+    );
     if (result._tag === "Failure") {
       toastManager.add({
         type: "error",

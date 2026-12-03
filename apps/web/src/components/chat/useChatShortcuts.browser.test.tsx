@@ -9,7 +9,7 @@ import { dismissContextMenu, showContextMenuFallback } from "~/contextMenuFallba
 import { isPreviewFocused } from "~/lib/previewFocus";
 import { surfaceShortcutKey } from "~/lib/surfaceShortcutKey";
 import { render } from "../../../test/render";
-import { Sheet, SheetPopup } from "../ui/sheet";
+import { Sheet, SheetHeader, SheetPopup, SheetTitle } from "../ui/sheet";
 import { Dialog, DialogPopup } from "../ui/dialog";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Popover, PopoverPopup } from "../ui/popover";
@@ -594,6 +594,61 @@ it("leaves the right panel and terminal alone while a dialog is open", async () 
   await userEvent.keyboard("{Control>}{Alt>}BK{/Alt}{/Control}");
   await userEvent.keyboard("{Control>}j{/Control}");
   await vi.waitFor(() => expect(ran).toEqual(["stop", "toggle", "close", "terminal"]));
+});
+
+it("lets Escape close the narrow right panel instead of stopping the thread", async () => {
+  const ran: string[] = [];
+  function ChatWithEscapeStop() {
+    const [open, setOpen] = useState(true);
+    useChatShortcuts({
+      enabled: true,
+      keybindings: compileResolvedKeybindingsConfig([{ key: "escape", command: "thread.stop" }]),
+      scriptKeybindings: [],
+      getShortcutContext: () => shortcutContext,
+      threadFindActive: false,
+      composerRef: { current: null },
+      branchToolbarRef: { current: null },
+      closeThreadFind: () => {},
+      commands: { "thread.stop": () => void ran.push("stop") },
+      fallback: () => undefined,
+    });
+    // Stands in for the narrow right panel sheet upstream wraps in RightPanelSheet,
+    // which this fork's panel architecture does not use.
+    return (
+      <Sheet
+        open={open}
+        onOpenChange={(nextOpen, eventDetails) => {
+          if (nextOpen) return;
+          if (eventDetails.reason === "escape-key" && eventDetails.event.repeat) {
+            return eventDetails.cancel();
+          }
+          ran.push("close");
+          setOpen(false);
+        }}
+      >
+        <SheetPopup transitionDurationMs={0} side="right" showCloseButton={false} keepMounted>
+          <SheetHeader className="sr-only">
+            <SheetTitle>Workspace panel</SheetTitle>
+          </SheetHeader>
+          <button type="button">Close Files</button>
+        </SheetPopup>
+      </Sheet>
+    );
+  }
+  await using _screen = await render(<ChatWithEscapeStop />, options);
+  const panel = page.getByRole("dialog", { name: "Workspace panel" });
+  const closeFiles = panel.getByRole("button", { name: "Close Files" });
+  (closeFiles.element() as HTMLElement).focus();
+  await expect.element(closeFiles).toHaveFocus();
+
+  await userEvent.keyboard("{Escape}");
+
+  await vi.waitFor(() => expect(ran).toEqual(["close"]));
+  await expect.element(panel).not.toBeInTheDocument();
+
+  await userEvent.keyboard("{Escape}");
+
+  await vi.waitFor(() => expect(ran).toEqual(["close", "stop"]));
 });
 
 it.each(["video", "audio"] as const)(

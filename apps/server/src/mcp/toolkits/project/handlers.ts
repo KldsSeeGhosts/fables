@@ -492,12 +492,20 @@ const prepareLaunch = Effect.fn("ProjectMcp.prepareLaunch")(function* (
             : undefined,
       });
       if (provider === undefined) return requestedSelection;
-      yield* OrchestrationMcp.requireAdvertisedModel(provider, model);
+      const optionCatalogModel = OrchestrationMcp.modelCatalogSwitchedByOptions(
+        provider,
+        model,
+        requestedSelection.options,
+      );
+      if (optionCatalogModel === undefined) {
+        yield* OrchestrationMcp.requireAdvertisedModel(provider, model);
+      }
       const options = yield* OrchestrationMcp.validateModelOptions(
         provider,
         model,
         requestedSelection.options,
         typeof solo === "object" && solo.exactOptions,
+        optionCatalogModel,
       );
       return options === undefined || options === requestedSelection.options
         ? requestedSelection
