@@ -1731,7 +1731,7 @@ export function PullRequestDetailPanel({
         confirmDeleteBranch={confirmDeleteBranch}
       />
     ) : null;
-  const readinessCard =
+  const renderReadiness = (checksOpenKey: string, checksRevealCount: number) =>
     detail === null ? null : (
       <TooltipProvider delay={150} closeDelay={150} timeout={400}>
         <PullRequestReadinessCard
@@ -1740,7 +1740,8 @@ export function PullRequestDetailPanel({
           reference={reference}
           detail={detail}
           activityPending={activityPending}
-          revealUrl={tab === "summary" ? revealUrl : undefined}
+          checksOpenKey={checksOpenKey}
+          checksRevealCount={checksRevealCount}
           checksState={checksState}
           checksStale={checksStale}
           checksSummary={checksSummary}
@@ -2269,7 +2270,7 @@ export function PullRequestDetailPanel({
               <div {...tabPaneProps("summary")}>
                 <PullRequestSummaryTab
                   scrollerRef={scrollerRefs.summary}
-                  readiness={readinessCard}
+                  renderReadiness={renderReadiness}
                   revealUrl={tab === "summary" ? revealUrl : undefined}
                   onRevealSettled={settleReveal}
                   environmentId={environmentId}

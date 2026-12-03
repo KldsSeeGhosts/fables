@@ -37,7 +37,6 @@ import { m, type MessageResolver } from "~/i18n/messages";
 
 import { pullRequestEnvironment } from "~/state/pullRequests";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
-import { LRUCache } from "~/lib/lruCache";
 import { cn } from "~/lib/utils";
 import { observeResize } from "~/lib/observeResize";
 import { RelativeTime } from "~/components/RelativeTime";
@@ -63,6 +62,7 @@ import {
   PullRequestReviewOutcomeBadge,
 } from "./pullRequestPresentation";
 import { PullRequestLabelPicker } from "./PullRequestLabelPicker";
+import { usePullRequestSectionDisclosure } from "./usePullRequestSectionDisclosure";
 import { WorkItemFacts } from "../workItem/WorkItemFacts";
 import { ReviewThreadCard } from "./PullRequestReviewAnnotation";
 import { PullRequestActivityUnavailableState } from "./PullRequestActivityUnavailableState";
@@ -338,9 +338,6 @@ function AddToChatButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-// Right-panel tabs unmount when switched away, so section open state outlives the component.
-const openSections = new LRUCache<boolean>(256, 64 * 1024);
-
 export function PullRequestSection({
   title,
   name,
@@ -369,17 +366,7 @@ export function PullRequestSection({
   children: ReactNode;
 }) {
   // A reveal opens at once: the opening animation would move what was just scrolled to.
-  const [open, setOpen] = useState<boolean | "revealed">(() =>
-    openKey === undefined ? defaultOpen : (openSections.get(openKey) ?? defaultOpen),
-  );
-  const [seenRevealCount, setSeenRevealCount] = useState(0);
-  if (revealCount !== seenRevealCount) {
-    setSeenRevealCount(revealCount);
-    if (revealCount > seenRevealCount) {
-      if (openKey !== undefined) openSections.set(openKey, true, 8 + openKey.length * 2);
-      setOpen("revealed");
-    }
-  }
+  const { open, setOpen } = usePullRequestSectionDisclosure(openKey, defaultOpen, revealCount);
   const headingRef = useRef<HTMLDivElement>(null);
   const setOpenWithScrollAnchor = (nextOpen: boolean) => {
     if (!nextOpen) {
@@ -397,7 +384,6 @@ export function PullRequestSection({
         if (target !== null) scroller.scrollTop = target;
       }
     }
-    if (openKey !== undefined) openSections.set(openKey, nextOpen, 8 + openKey.length * 2);
     setOpen(nextOpen);
   };
   return (
@@ -448,7 +434,7 @@ export function PullRequestSummaryTab({
   revealUrl,
   onRevealSettled,
   scrollerRef,
-  readiness,
+  renderReadiness,
   environmentId,
   threadRef,
   reference,
@@ -466,7 +452,7 @@ export function PullRequestSummaryTab({
   onRevealSettled?: ((revealUrl: string) => void) | undefined;
   scrollerRef?: (node: HTMLDivElement | null) => void;
   /** The readiness card: checks, reviews and conflicts over the merge. Built by the panel. */
-  readiness?: ReactNode;
+  renderReadiness?: ((checksOpenKey: string, checksRevealCount: number) => ReactNode) | undefined;
   environmentId: EnvironmentId;
   threadRef: ScopedThreadRef | null;
   reference: PullRequestRef;
@@ -1128,7 +1114,11 @@ export function PullRequestSummaryTab({
           });
         }}
       >
-        {readiness ? <section className="px-4 pt-0.75 pb-1">{readiness}</section> : null}
+        {renderReadiness ? (
+          <section className="px-4 pt-0.75 pb-1">
+            {renderReadiness(`${viewKey}:checks`, checksReveals)}
+          </section>
+        ) : null}
         <div className="px-4">
           <WorkflowRunsAbout
             environmentId={environmentId}

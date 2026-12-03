@@ -11,6 +11,7 @@ import {
 } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
+import type { ComponentProps } from "react";
 
 const state = vi.hoisted(() => ({
   update: vi.fn(),
@@ -66,6 +67,7 @@ function setup() {
 import "~/index.css";
 import { act, fakeTimers, render as renderUi } from "../../../test/render";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
+import { PullRequestReadinessCard } from "./PullRequestReadinessCard";
 import { PullRequestSummaryTab } from "./PullRequestSummaryTab";
 
 const detail: PullRequestDetailView = {
@@ -122,10 +124,15 @@ const detail: PullRequestDetailView = {
 
 // The comment filter persists to localStorage, so tests that touch it start and end empty.
 
-const tab = (value = detail, revealUrl?: string) => (
+const tab = (
+  value = detail,
+  revealUrl?: string,
+  renderReadiness?: ComponentProps<typeof PullRequestSummaryTab>["renderReadiness"],
+) => (
   <PullRequestSummaryTab
     scrollerRef={() => {}}
     revealUrl={revealUrl}
+    renderReadiness={renderReadiness}
     environmentId={EnvironmentId.make("environment")}
     threadRef={null}
     reference={value}
@@ -565,19 +572,49 @@ it("does not replay another pull request's Checks reveal onto a collapsed Checks
     number: 1002,
     url: "https://github.com/owner/repo/pull/1002",
   };
-  await using screen = await render(prA);
-  const checksButton = () => screen.getByRole("button", { name: "Checks", exact: true });
+  const withChecks = (value: PullRequestDetailView, revealUrl?: string) =>
+    tab(value, revealUrl, (checksOpenKey, checksRevealCount) => (
+      <PullRequestReadinessCard
+        environmentId={EnvironmentId.make("environment")}
+        threadRef={null}
+        reference={value}
+        detail={value}
+        activityPending={false}
+        checksOpenKey={checksOpenKey}
+        checksRevealCount={checksRevealCount}
+        checksState="passing"
+        checksStale={false}
+        checksSummary={null}
+        canApproveWorkflows={false}
+        approvingWorkflows={false}
+        approveWorkflows={{ armed: false, onClick: () => {}, onBlur: () => {} }}
+        onRefreshChecks={() => {}}
+        pendingFinding={null}
+        fixCheckLabel="Fix"
+        mergeMethodLabel={null}
+        freshness={null}
+        actionPending={false}
+        onUpdateBranch={() => {}}
+        resolveConflicts={null}
+        primary={null}
+        primaryMenu={null}
+      />
+    ));
+  await using screen = await renderUi(withChecks(prA));
+  const checksButton = screen.getByRole("button", { name: /^All checks passed/ });
 
-  await userEvent.click(checksButton());
-  await expect.element(checksButton()).toHaveAttribute("aria-expanded", "true");
-  await userEvent.click(checksButton());
-  await expect.element(checksButton()).toHaveAttribute("aria-expanded", "false");
+  await userEvent.click(checksButton);
+  await expect.element(checksButton).toHaveAttribute("aria-expanded", "true");
+  await userEvent.click(checksButton);
+  await expect.element(checksButton).toHaveAttribute("aria-expanded", "false");
 
-  await screen.rerender(tab(prB, `${prB.url}/checks`));
-  await expect.element(checksButton()).toHaveAttribute("aria-expanded", "true");
+  await screen.rerender(withChecks(prB, `${prB.url}/checks`));
+  await expect.element(checksButton).toHaveAttribute("aria-expanded", "true");
 
-  await screen.rerender(tab(prA));
-  await expect.element(checksButton()).toHaveAttribute("aria-expanded", "false");
+  await screen.rerender(withChecks(prA));
+  await expect.element(checksButton).toHaveAttribute("aria-expanded", "false");
+  await screen.rerender(withChecks(prB));
+  await expect.element(checksButton).toHaveAttribute("aria-expanded", "true");
 });
 
 it("adds promoted review conversations to chat without requiring review permissions", async () => {

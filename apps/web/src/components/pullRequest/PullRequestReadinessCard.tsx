@@ -1,4 +1,3 @@
-import { parsePullRequestAnchor } from "@t3tools/shared/pullRequestAnchor";
 /**
  * The top of the Summary tab: whether this pull request can merge, one expandable row per thing
  * that decides it (checks, reviews, conflicts), and the merge itself under them. The merge control
@@ -22,7 +21,7 @@ import {
   HammerIcon,
   PlayIcon,
 } from "lucide-react";
-import { useState, type MouseEvent, type ReactNode, type RefCallback } from "react";
+import type { MouseEvent, ReactNode, RefCallback } from "react";
 
 import { useOpenLink } from "~/browser/useOpenLink";
 import type { MessageResolver } from "~/i18n/messages";
@@ -52,6 +51,7 @@ import {
   pullRequestReviewOutcomeStaleLabel,
 } from "./pullRequestPresentation";
 import { PullRequestReviewerPicker } from "./PullRequestReviewerPicker";
+import { usePullRequestSectionDisclosure } from "./usePullRequestSectionDisclosure";
 
 /** One reviewer, however a host happens to have cased their login this time. */
 function reviewerKey(login: string): string {
@@ -88,29 +88,26 @@ function ReadinessRow({
   label,
   meta,
   children,
-  revealUrl,
+  checks,
 }: {
-  revealUrl?: string | undefined;
+  checks?: { openKey: string; revealCount: number };
   icon: ReactNode;
   label: ReactNode;
   meta?: ReactNode;
   children: ReactNode;
 }) {
   const gt = useGT();
-  const [open, setOpen] = useState(revealUrl !== undefined);
-  const [seenRevealUrl, setSeenRevealUrl] = useState(revealUrl);
-  if (revealUrl !== seenRevealUrl) {
-    setSeenRevealUrl(revealUrl);
-    if (revealUrl !== undefined) setOpen(true);
-  }
+  const { open, setOpen } = usePullRequestSectionDisclosure(
+    checks?.openKey,
+    false,
+    checks?.revealCount ?? 0,
+  );
   return (
     <Collapsible
-      open={open}
+      open={open !== false}
       onOpenChange={setOpen}
-      data-pull-request-summary-section="checks"
-      aria-label={
-        revealUrl !== undefined ? gt({ context: "CI checks section" })`Checks` : undefined
-      }
+      data-pull-request-summary-section={checks ? "checks" : undefined}
+      aria-label={checks ? gt({ context: "CI checks section" })`Checks` : undefined}
     >
       <CollapsibleTrigger render={<ContentButton variant="panel-row" />}>
         <span className="flex min-w-0 flex-1 items-center gap-2 text-meta">
@@ -126,7 +123,7 @@ function ReadinessRow({
           />
         </span>
       </CollapsibleTrigger>
-      <CollapsiblePanel animate={revealUrl === undefined}>
+      <CollapsiblePanel animate={open !== "revealed"}>
         <div className="px-2 pb-2 pl-7">{children}</div>
       </CollapsiblePanel>
     </Collapsible>
@@ -134,7 +131,8 @@ function ReadinessRow({
 }
 
 export function PullRequestReadinessCard({
-  revealUrl,
+  checksOpenKey,
+  checksRevealCount,
   environmentId,
   threadRef,
   reference,
@@ -164,7 +162,8 @@ export function PullRequestReadinessCard({
   primaryMenuVariant = "default",
   note,
 }: {
-  revealUrl?: string | undefined;
+  checksOpenKey: string;
+  checksRevealCount: number;
   environmentId: EnvironmentId;
   threadRef: ScopedThreadRef | null;
   reference: PullRequestRef;
@@ -318,7 +317,8 @@ export function PullRequestReadinessCard({
     <div className="surface-panel min-w-0 overflow-hidden rounded-xl">
       <div>
         <ReadinessRow
-          revealUrl={parsePullRequestAnchor(revealUrl)?.kind === "checks" ? revealUrl : undefined}
+          key={checksOpenKey}
+          checks={{ openKey: checksOpenKey, revealCount: checksRevealCount }}
           icon={checksIcon}
           label={
             checksStale && checksPresentation
