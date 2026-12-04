@@ -9,7 +9,8 @@ import { useCallback, useMemo } from "react";
 
 import { connectedEnvironmentIdsAtom } from "../../state/presentation";
 import { useArchivedThreadSnapshots } from "../archive/useArchivedThreadSnapshots";
-import { useCaptainDelegations, useCaptainFamilies } from "./captainSheetSupport";
+import { useCaptainDelegations } from "./captainSheetSupport";
+import { hasInFlightDuetSoloMissingLiveShell } from "./duetSoloArchivedShells";
 import {
   useCaptainAssignments,
   useCaptainDirectoryShells,
@@ -78,15 +79,22 @@ function useDuetSoloScope(environmentId: EnvironmentId, threadId: ThreadId | nul
   const connected = useAtomValue(connectedEnvironmentIdsAtom, (ids) => ids.includes(environmentId));
   const enabled = threadId !== null && connected;
   const assignments = useCaptainAssignments(enabled);
-  const archivedShells = useCaptainArchivedShells(enabled ? environmentId : null);
   const subagents = useCaptainDelegations(
     enabled ? environmentId : null,
     enabled ? threadId : null,
   );
-  useCaptainFamilies(
-    enabled
-      ? [{ environmentId, captains: [{ primaryThreadId: threadId, earlierThreadIds: [] }] }]
-      : [],
+  const selectArchivedNeed = useCallback(
+    (shells: ReadonlyArray<EnvironmentThreadShell>) =>
+      hasInFlightDuetSoloMissingLiveShell({ environmentId, subagents, shells }),
+    [environmentId, subagents],
+  );
+  const needsArchivedShells = useCaptainDirectoryShellSelection(
+    enabled,
+    selectArchivedNeed,
+    Object.is,
+  );
+  const archivedShells = useCaptainArchivedShells(
+    enabled && needsArchivedShells ? environmentId : null,
   );
   return useMemo(
     () =>
