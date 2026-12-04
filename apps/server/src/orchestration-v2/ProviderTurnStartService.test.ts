@@ -5,6 +5,7 @@ import {
 } from "@t3tools/shared/assistantCitations";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as EffectAcpErrors from "effect-acp/errors";
 import { expect, it, vi } from "vite-plus/test";
 import { it as effectIt } from "@effect/vitest";
 import {
@@ -698,6 +699,7 @@ function makeLocalCommandHarness(input: {
   readonly failReadsAfterRunning?: boolean;
   readonly missingProviderSession?: boolean;
   readonly recoveryReadFailure?: string;
+  readonly replacementNativeId?: string;
   /** Runs the turn in a Duet's primary conversation. */
   readonly captain?: boolean;
   readonly previousTurn?: {
@@ -1383,7 +1385,18 @@ function makeLocalCommandHarness(input: {
   const sideChatSession = {
     driver: providerThread.driver,
     providerSession,
-    ensureThread: () => Effect.succeed(sideChatThread),
+    ensureThread: (threadInput: { readonly forceNewNativeThread?: boolean }) =>
+      Effect.succeed(
+        threadInput.forceNewNativeThread === true && input.replacementNativeId !== undefined
+          ? {
+              ...sideChatThread,
+              nativeThreadRef: {
+                ...sideChatThread.nativeThreadRef,
+                nativeId: input.replacementNativeId,
+              },
+            }
+          : sideChatThread,
+      ),
     resumeThread: () => Effect.succeed(sideChatThread),
     forkThread,
     startTurn,
@@ -1463,7 +1476,7 @@ function makeLocalCommandHarness(input: {
         ),
   );
   const writeIfRunCurrent = vi.fn<EventSink.EventSinkV2["Service"]["writeIfRunCurrent"]>(
-    ({ events: incoming, activeAttemptId, expectedStatus }) =>
+    ({ events: incoming, activeAttemptId, expectedStatus, runId: writtenRunId }) =>
       "writeFailure" in input
         ? Effect.fail(
             new EventSink.EventSinkWriteError({
@@ -1472,7 +1485,7 @@ function makeLocalCommandHarness(input: {
             }),
           )
         : Effect.sync(() => {
-            const current = projection.runs.find((candidate) => candidate.id === runId);
+            const current = projection.runs.find((candidate) => candidate.id === writtenRunId);
             const committed =
               current !== undefined &&
               current.activeAttemptId === activeAttemptId &&
@@ -1675,6 +1688,8 @@ function makeLocalCommandHarness(input: {
               document: () => Effect.succeed({ content: "" } as never),
               listMemories: () => Effect.succeed([]),
               readCaptainHandoff: () => Effect.undefined,
+              latestCompletedCompactionAt: () => Effect.undefined,
+              revokeChorusRoutesDelivered: () => Effect.void,
             })
           : Layer.empty,
       ),
@@ -2850,6 +2865,183 @@ effectIt.effect("sends new steering text when restarting a manual continuation",
     yield* harness.start;
     expect(harness.startTurn.mock.calls[0]?.[0].message.text).toBe("New steering instruction");
     expect(harness.startRootRun.mock.calls[0]?.[0].resume).toBe(false);
+  }),
+);
+
+const continueHarnessRun = (
+  harness: ReturnType<typeof makeLocalCommandHarness>,
+  suffix: string,
+  text: string,
+) => {
+  const projection = harness.projection();
+  const previousRun = projection.runs.at(-1)!;
+  const previousAttempt = projection.attempts.at(-1)!;
+  const previousNode = projection.nodes.at(-1)!;
+  const previousMessage = projection.messages.at(-1)!;
+  const completedAt = projection.updatedAt;
+  const runId = RunId.make(`run-${suffix}`);
+  const attemptId = RunAttemptId.make(`attempt-${suffix}`);
+  const nodeId = NodeId.make(`node-${suffix}`);
+  const messageId = MessageId.make(`message-${suffix}`);
+  const run = {
+    ...previousRun,
+    id: runId,
+    ordinal: previousRun.ordinal + 1,
+    userMessageId: messageId,
+    rootNodeId: nodeId,
+    activeAttemptId: attemptId,
+    status: "starting" as const,
+    startedAt: null,
+    completedAt: null,
+  };
+  harness.setProjection({
+    ...projection,
+    runs: [
+      ...projection.runs.map((candidate) =>
+        candidate.completedAt === null
+          ? { ...candidate, status: "completed" as const, completedAt }
+          : candidate,
+      ),
+      run,
+    ],
+    attempts: [
+      ...projection.attempts.map((candidate) =>
+        candidate.completedAt === null
+          ? { ...candidate, status: "completed" as const, completedAt }
+          : candidate,
+      ),
+      {
+        ...previousAttempt,
+        id: attemptId,
+        runId,
+        rootNodeId: nodeId,
+        attemptOrdinal: 1,
+        providerTurnId: null,
+        status: "pending" as const,
+        startedAt: null,
+        completedAt: null,
+      },
+    ],
+    nodes: [
+      ...projection.nodes,
+      {
+        ...previousNode,
+        id: nodeId,
+        runId,
+        rootNodeId: nodeId,
+        providerTurnId: null,
+        status: "pending" as const,
+        startedAt: null,
+        completedAt: null,
+      },
+    ],
+    messages: [
+      ...projection.messages,
+      {
+        ...previousMessage,
+        id: messageId,
+        runId,
+        nodeId,
+        text,
+      },
+    ],
+  });
+  return { threadId: projection.thread.id, runId };
+};
+
+const startHarnessRun = (
+  harness: ReturnType<typeof makeLocalCommandHarness>,
+  ids: ReturnType<typeof continueHarnessRun>,
+) =>
+  Effect.gen(function* () {
+    yield* (yield* ProviderTurnStart.ProviderTurnStartServiceV2).start(ids);
+  }).pipe(Effect.provide(harness.layer));
+
+effectIt.effect("replays a Duet briefing after a promptDropped terminal revokes it", () =>
+  Effect.gen(function* () {
+    const harness = makeLocalCommandHarness({
+      text: "First prompt",
+      captain: true,
+      sideChat: { contextRun: "delivered" },
+    });
+    yield* harness.start;
+    expect(harness.startTurn.mock.calls[0]?.[0].message.text).toContain(
+      "Duet profile: Harness lead",
+    );
+    const runInput = harness.startRootRun.mock.calls[0]![0];
+    yield* runInput.loadDroppedInlineHandoffs!();
+
+    const next = continueHarnessRun(harness, "after-drop", "Second prompt");
+    yield* startHarnessRun(harness, next);
+
+    const replayed = harness.startTurn.mock.calls.at(-1)?.[0].message.text ?? "";
+    expect(replayed).toContain("Duet profile: Harness lead");
+    expect(replayed).not.toContain("unchanged since they were last given");
+    expect(replayed.endsWith("Second prompt")).toBe(true);
+  }),
+);
+
+effectIt.effect("briefs a recovered native session in full after a warm ledger entry", () =>
+  Effect.gen(function* () {
+    const harness = makeLocalCommandHarness({
+      text: "First prompt",
+      captain: true,
+      sideChat: { contextRun: "delivered" },
+      replacementNativeId: "replacement-native",
+    });
+    yield* harness.start;
+    expect(harness.startTurn.mock.calls[0]?.[0].message.text).toContain(
+      "Duet profile: Harness lead",
+    );
+    const next = continueHarnessRun(harness, "recovery", "Second prompt");
+    harness.startTurn.mockImplementationOnce(
+      () =>
+        Effect.fail(
+          new ProviderAdapter.ProviderAdapterTurnStartError({
+            driver: ProviderDriverKind.make("codex"),
+            threadId: next.threadId,
+            providerThreadId: harness.projection().providerThreads.at(-1)!.id,
+            runId: next.runId,
+            cause: new EffectAcpErrors.AcpTransportError({
+              detail: "native session is gone",
+              cause: new Error("native session is gone"),
+            }),
+          }),
+        ) as never,
+    );
+    harness.startRootRun.mockImplementation(((runInput: {
+      readonly session: {
+        readonly startTurn: (
+          input: never,
+        ) => Effect.Effect<void, ProviderAdapter.ProviderAdapterV2Error>;
+      };
+      readonly recoverLostNativeSession?: (
+        input: never,
+        error: ProviderAdapter.ProviderAdapterV2Error,
+      ) => Effect.Effect<unknown, never>;
+    }) =>
+      runInput.session.startTurn(runInput as never).pipe(
+        Effect.catch((error) =>
+          runInput.recoverLostNativeSession === undefined
+            ? Effect.fail(error)
+            : runInput
+                .recoverLostNativeSession(runInput as never, error)
+                .pipe(
+                  Effect.flatMap((recovered) =>
+                    recovered === undefined ? Effect.fail(error) : Effect.void,
+                  ),
+                ),
+        ),
+        Effect.orDie,
+      )) as never);
+
+    yield* startHarnessRun(harness, next);
+
+    expect(harness.startTurn.mock.calls.length).toBeGreaterThanOrEqual(2);
+    const recovered = harness.startTurn.mock.calls.at(-1)?.[0].message.text ?? "";
+    expect(recovered).toContain("Duet profile: Harness lead");
+    expect(recovered).not.toContain("unchanged since they were last given");
+    expect(recovered.endsWith("Second prompt")).toBe(true);
   }),
 );
 

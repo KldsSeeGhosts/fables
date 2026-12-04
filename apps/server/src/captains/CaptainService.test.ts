@@ -1252,6 +1252,118 @@ it.effect(
     }),
 );
 
+it.effect(
+  "refreshes briefing and open loops from persisted compaction even when usage regrows or is missing",
+  () =>
+    Effect.gen(function* () {
+      const { layer } = fixture();
+      yield* Effect.gen(function* () {
+        const service = yield* CaptainService.CaptainService;
+        const sql = yield* SqlClient.SqlClient;
+        const captain = yield* service.create(input);
+        yield* service.upsertMemory({
+          captainId: captain.id,
+          id: CaptainMemoryId.make("essential"),
+          text: "Always mention this",
+          essential: true,
+        });
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_subagents (
+            subagent_id, thread_id, parent_node_id, provider, origin, status,
+            child_thread_id, started_at, updated_at, payload_json
+          ) VALUES ('compaction-open-loop', ${captain.primaryThreadId}, 'node', 'codex', 'app_owned', 'running',
+            'thread:compaction-open-loop', '2026-11-24T10:00:00.000Z', '2026-11-24T10:00:00.000Z',
+            ${JSON.stringify({ title: "Compaction open loop" })})
+        `;
+        const thread = {
+          id: captain.primaryThreadId,
+          lineage: { parentThreadId: null, relationshipToParent: null },
+        };
+        const delivery = {
+          providerThreadId: "compaction-provider-thread",
+          nativeThreadId: "compaction-native-session",
+          usedTokens: 1_000,
+        };
+        const readContext = yield* makeReadCaptainTurnContext;
+        const first = yield* readContext(thread, delivery);
+        yield* first.delivered;
+        const compaction = (id: string, completedAt: string) => sql`
+          INSERT INTO orchestration_v2_projection_turn_items (
+            turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+            parent_item_id, ordinal, type, status, updated_at, payload_json
+          ) VALUES (${id}, ${captain.primaryThreadId}, 'run-compaction', 'node-compaction',
+            'compaction-provider-thread', NULL, NULL, 1, 'compaction', 'completed', ${completedAt},
+            ${JSON.stringify({ type: "compaction", completedAt })})
+        `;
+        yield* compaction("compaction-1", "2099-01-01T00:00:00.000Z");
+
+        const regrown = yield* readContext(thread, { ...delivery, usedTokens: 2_000 });
+        assert.include(regrown.text, "Always mention this");
+        assert.include(regrown.text, "This conversation was just compacted: open loops");
+        assert.include(regrown.text, "Compaction open loop");
+        yield* regrown.delivered;
+
+        yield* compaction("compaction-2", "2099-01-01T00:01:00.000Z");
+        const missingUsage = yield* readContext(thread, { ...delivery, usedTokens: null });
+        assert.include(missingUsage.text, "This conversation was just compacted: open loops");
+
+        const readAfterRestart = yield* makeReadCaptainTurnContext;
+        const restarted = yield* readAfterRestart(thread, { ...delivery, usedTokens: null });
+        assert.include(restarted.text, "Always mention this");
+        assert.include(restarted.text, "This conversation was just compacted: open loops");
+      }).pipe(Effect.provide(layer));
+    }),
+);
+
+it.effect("revokes a dropped turn's briefing ledger and Chorus route delivery", () =>
+  Effect.gen(function* () {
+    const { layer } = fixture();
+    yield* Effect.gen(function* () {
+      const service = yield* CaptainService.CaptainService;
+      const store = yield* CaptainStore.CaptainStore;
+      const sql = yield* SqlClient.SqlClient;
+      const chorus = yield* service.create(
+        {
+          ...input,
+          captainId: CaptainId.make("chorus"),
+          name: "Chorus",
+          kind: "chorus",
+          creationSource: "server" as const,
+        },
+        true,
+      );
+      const requestId = "route-request-dropped";
+      yield* sql`
+        INSERT INTO chorus_delivery_intents (
+          request_id, source_captain_id, source_environment_id, environment_id, duet_id,
+          fingerprint, sent_at, revision, reported_revision
+        ) VALUES (${requestId}, ${chorus.id}, 'local', 'local', 'target-duet',
+          'fingerprint', '2099-01-01T00:00:00.000Z', 1, 0)
+      `;
+      const readContext = yield* makeReadCaptainTurnContext;
+      const thread = {
+        id: chorus.primaryThreadId,
+        lineage: { parentThreadId: null, relationshipToParent: null },
+      };
+      const delivery = { providerThreadId: "chorus-native", usedTokens: null };
+      const first = yield* readContext(thread, delivery, { createdBy: "user" });
+      assert.include(first.text, requestId);
+      yield* first.delivered;
+      assert.deepStrictEqual(
+        yield* store.listChorusRouteUpdates(chorus.id, 6, chorus.primaryThreadId),
+        [],
+      );
+
+      yield* first.revoke;
+
+      assert.lengthOf(yield* store.listChorusRouteUpdates(chorus.id, 6, chorus.primaryThreadId), 1);
+      const replayed = yield* readContext(thread, delivery, { createdBy: "user" });
+      assert.include(replayed.text, requestId);
+      assert.notInclude(replayed.text, "unchanged since they were last given");
+    }).pipe(Effect.provide(layer));
+  }),
+);
+
 it.effect("streams only the changes a subscription shows", () =>
   Effect.gen(function* () {
     const { layer } = fixture();

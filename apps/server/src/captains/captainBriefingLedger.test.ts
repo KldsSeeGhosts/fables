@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { makeCaptainBriefingLedger } from "./captainBriefingLedger.ts";
+import { captainBriefingLedgerKey, makeCaptainBriefingLedger } from "./captainBriefingLedger.ts";
 
+const deliveredAt = "2026-11-24T12:00:00.000Z";
 const turn = (providerThreadId: string, usedTokens: number | null = null) => ({
   providerThreadId,
   usedTokens,
@@ -12,11 +13,30 @@ describe("makeCaptainBriefingLedger", () => {
     const ledger = makeCaptainBriefingLedger();
     const first = ledger.plan(turn("a"), "profile v1");
     expect(first.full).toBe(true);
-    first.commit();
+    first.commit(deliveredAt);
 
     expect(ledger.plan(turn("a"), "profile v1").full).toBe(false);
     expect(ledger.plan(turn("a"), "profile v2").full).toBe(true);
     expect(ledger.plan(turn("b"), "profile v1").full).toBe(true);
+  });
+
+  it("keys the briefing by native session as well as provider thread", () => {
+    const ledger = makeCaptainBriefingLedger();
+    ledger.plan({ ...turn("a"), nativeThreadId: "session-1" }, "profile").commit(deliveredAt);
+
+    expect(ledger.plan({ ...turn("a"), nativeThreadId: "session-1" }, "profile").full).toBe(false);
+    expect(ledger.plan({ ...turn("a"), nativeThreadId: "session-2" }, "profile").full).toBe(true);
+  });
+
+  it("forgets a delivery when its prompt is dropped", () => {
+    const ledger = makeCaptainBriefingLedger();
+    const delivery = turn("a");
+    ledger.plan(delivery, "profile").commit(deliveredAt);
+    expect(ledger.plan(delivery, "profile").full).toBe(false);
+
+    ledger.forget(captainBriefingLedgerKey(delivery));
+
+    expect(ledger.plan(delivery, "profile").full).toBe(true);
   });
 
   it("does not treat a turn that never started as delivered", () => {
@@ -27,7 +47,7 @@ describe("makeCaptainBriefingLedger", () => {
 
   it("refreshes a briefing after reports displaced part of it", () => {
     const ledger = makeCaptainBriefingLedger();
-    ledger.plan(turn("a", 5_000), "profile").commit(false);
+    ledger.plan(turn("a", 5_000), "profile").commit(deliveredAt, false);
     expect(ledger.plan(turn("a", 6_000), "profile")).toMatchObject({
       full: true,
       compacted: false,
@@ -36,16 +56,72 @@ describe("makeCaptainBriefingLedger", () => {
 
   it("sends it again after the provider compacts its context", () => {
     const ledger = makeCaptainBriefingLedger();
-    ledger.plan(turn("a", 50_000), "profile").commit();
-    ledger.plan(turn("a", 60_000), "profile").commit();
+    ledger.plan(turn("a", 50_000), "profile").commit(deliveredAt);
+    ledger.plan(turn("a", 60_000), "profile").commit("2026-11-24T12:01:00.000Z");
     expect(ledger.plan(turn("a", 9_000), "profile").full).toBe(true);
+  });
+
+  it("detects a completed compaction without requiring token usage to drop", () => {
+    const ledger = makeCaptainBriefingLedger();
+    ledger.plan(turn("a", 50_000), "profile").commit(deliveredAt);
+
+    expect(
+      ledger.plan(
+        {
+          ...turn("a", 80_000),
+          latestCompletedCompactionAt: "2026-11-24T12:00:01.000Z",
+        },
+        "profile",
+      ),
+    ).toMatchObject({ full: true, compacted: true });
+    expect(
+      ledger.plan(
+        {
+          ...turn("a", null),
+          latestCompletedCompactionAt: "2026-11-24T12:00:01.000Z",
+        },
+        "profile",
+      ).compacted,
+    ).toBe(true);
+    expect(
+      ledger.plan(
+        {
+          ...turn("a", 80_000),
+          latestCompletedCompactionAt: deliveredAt,
+        },
+        "profile",
+      ).compacted,
+    ).toBe(false);
+  });
+
+  it("treats a persisted compaction as live state when the ledger was lost in a restart", () => {
+    const ledger = makeCaptainBriefingLedger();
+
+    expect(
+      ledger.plan(
+        {
+          ...turn("a", null),
+          latestCompletedCompactionAt: "2026-11-24T12:00:01.000Z",
+        },
+        "profile",
+      ),
+    ).toMatchObject({ full: true, compacted: true });
+  });
+
+  it("invalidates the briefing when the effective model changes in the same native session", () => {
+    const ledger = makeCaptainBriefingLedger();
+    const delivery = { ...turn("a"), nativeThreadId: "session", model: "gpt-5" };
+    ledger.plan(delivery, "profile").commit(deliveredAt);
+
+    expect(ledger.plan(delivery, "profile").full).toBe(false);
+    expect(ledger.plan({ ...delivery, model: "gpt-5-mini" }, "profile").full).toBe(true);
   });
 
   it("refreshes the full briefing every few turns", () => {
     const ledger = makeCaptainBriefingLedger(3);
-    const plans = Array.from({ length: 6 }, () => {
+    const plans = Array.from({ length: 6 }, (_, index) => {
       const plan = ledger.plan(turn("a"), "profile");
-      plan.commit();
+      plan.commit(`2026-11-24T12:0${index}:00.000Z`);
       return plan.full;
     });
     expect(plans).toEqual([true, false, false, true, false, false]);

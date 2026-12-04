@@ -1,5 +1,6 @@
 import {
   isCaptainThreadId,
+  ProviderThreadId,
   type Captain,
   type CaptainMemory,
   type EnvironmentId,
@@ -462,9 +463,11 @@ export interface CaptainTurnContext {
   readonly text: string;
   /** Records that the provider accepted this turn's briefing; run it only once the turn started. */
   readonly delivered: Effect.Effect<void>;
+  /** Undoes delivery bookkeeping when the provider drops the prompt before persisting it. */
+  readonly revoke: Effect.Effect<void>;
 }
 
-const NO_CONTEXT: CaptainTurnContext = { text: "", delivered: Effect.void };
+const NO_CONTEXT: CaptainTurnContext = { text: "", delivered: Effect.void, revoke: Effect.void };
 
 type CaptainContextThread = {
   readonly id: ThreadId;
@@ -569,8 +572,8 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
 
   const markChorusRoutesDelivered = Effect.fn("CaptainService.markChorusRoutesDelivered")(
     function* (threadId: ThreadId, updates: ReadonlyArray<ChorusRouteUpdate>) {
-      if (Option.isNone(store) || updates.length === 0) return;
-      yield* store.value.markChorusRoutesDelivered(
+      if (Option.isNone(store) || updates.length === 0) return undefined;
+      return yield* store.value.markChorusRoutesDelivered(
         updates.flatMap<
           Parameters<CaptainStore.CaptainStore["Service"]["markChorusRoutesDelivered"]>[0][number]
         >((update) => {
@@ -590,7 +593,9 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
       );
     },
     Effect.catch((cause) =>
-      Effect.logWarning("Could not record Chorus route delivery.", { cause }),
+      Effect.logWarning("Could not record Chorus route delivery.", { cause }).pipe(
+        Effect.as(undefined),
+      ),
     ),
   );
 
@@ -608,7 +613,14 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
     const plan = delivery === undefined ? undefined : crewBriefings.plan(delivery, rules);
     return {
       text: plan?.full === false ? unchangedCrewRules(captain) : rules,
-      delivered: plan === undefined ? Effect.void : Effect.sync(plan.commit),
+      delivered:
+        plan === undefined
+          ? Effect.void
+          : Effect.gen(function* () {
+              const now = yield* DateTime.now;
+              yield* Effect.sync(() => plan.commit(DateTime.formatIso(now)));
+            }),
+      revoke: plan === undefined ? Effect.void : Effect.sync(() => crewBriefings.forget(plan.key)),
     };
   });
 
@@ -757,7 +769,25 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
         ...(inlineState === undefined ? {} : { inlineWorkspace: inlineState }),
       };
       const briefing = formatCaptainBriefing(briefingInput);
-      const plan = delivery === undefined ? undefined : briefings.plan(delivery, briefing);
+      const latestCompletedCompactionAt =
+        delivery === undefined || delivery.latestCompletedCompactionAt !== undefined
+          ? delivery?.latestCompletedCompactionAt
+          : yield* store.value.latestCompletedCompactionAt(
+              threadId,
+              ProviderThreadId.make(delivery.providerThreadId),
+              delivery.nativeThreadId ?? undefined,
+            );
+      const deliveryWithCompaction =
+        delivery === undefined
+          ? undefined
+          : {
+              ...delivery,
+              ...(latestCompletedCompactionAt === undefined ? {} : { latestCompletedCompactionAt }),
+            };
+      const plan =
+        deliveryWithCompaction === undefined
+          ? undefined
+          : briefings.plan(deliveryWithCompaction, briefing);
       const compactionOpenLoops =
         plan?.compacted === true && Option.isSome(sql)
           ? formatCaptainCompactionOpenLoops(
@@ -782,6 +812,10 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
         plan?.full !== true ||
         utf8Bytes(joinBriefing([briefing, compactionOpenLoops, routedByChorus])) <=
           DUET_CONTEXT_MAX_BYTES;
+      let routeDeliveryReversal:
+        | Effect.Success<ReturnType<typeof markChorusRoutesDelivered>>
+        | undefined;
+      let revoked = false;
       return {
         text:
           captain.kind === "duet"
@@ -803,9 +837,31 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
           plan === undefined
             ? Effect.void
             : Effect.gen(function* () {
-                yield* Effect.sync(() => plan.commit(deliveredFullBriefing));
+                const now = yield* DateTime.now;
+                yield* Effect.sync(() =>
+                  plan.commit(DateTime.formatIso(now), deliveredFullBriefing),
+                );
                 // A crash after provider acceptance and before this acknowledgement can replay a routed result.
-                yield* markChorusRoutesDelivered(threadId, chorusRouteUpdates);
+                routeDeliveryReversal = yield* markChorusRoutesDelivered(
+                  threadId,
+                  chorusRouteUpdates,
+                );
+              }),
+        revoke:
+          plan === undefined
+            ? Effect.void
+            : Effect.gen(function* () {
+                if (revoked) return;
+                revoked = true;
+                yield* Effect.sync(() => briefings.forget(plan.key));
+                if (routeDeliveryReversal === undefined) return;
+                yield* store.value
+                  .revokeChorusRoutesDelivered(routeDeliveryReversal)
+                  .pipe(
+                    Effect.catch((cause) =>
+                      Effect.logWarning("Could not revoke Chorus route delivery.", { cause }),
+                    ),
+                  );
               }),
       };
     },

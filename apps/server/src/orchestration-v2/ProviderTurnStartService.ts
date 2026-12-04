@@ -3,6 +3,7 @@ import {
   DUET_CONTEXT_MAX_BYTES,
   makeReadCaptainTurnContext,
   mayCarryCaptainContext,
+  type CaptainTurnContext,
 } from "../captains/captainTurnContext.ts";
 import { classifyCodexManagedError } from "../provider/CodexManagedErrors.ts";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
@@ -2560,6 +2561,7 @@ export const layer: Layer.Layer<
         });
       });
       let inlineDeliveredHandoffs: ReadonlyArray<OrchestrationV2ContextHandoff> = [];
+      let captainDelivery: CaptainTurnContext | undefined;
       let promptDroppedOnTerminal = false;
       const inlineDeliveryLock = yield* Semaphore.make(1);
       // A turn recovered in a fresh native session delivers to that session instead.
@@ -2613,15 +2615,17 @@ export const layer: Layer.Layer<
                   projection.thread,
                   {
                     // A new native session under the same provider thread starts without the briefing.
-                    providerThreadId: `${runningProviderThread.id}:${runningProviderThread.nativeThreadRef?.nativeId ?? ""}`,
-                    usedTokens: runningProviderThread.contextUsage?.usedTokens ?? null,
-                    maxTokens: runningProviderThread.contextUsage?.maxTokens ?? null,
-                    autoCompactThreshold:
-                      runningProviderThread.contextUsage?.autoCompactThreshold ?? null,
+                    providerThreadId: targetThread.id,
+                    nativeThreadId: targetThread.nativeThreadRef?.nativeId ?? null,
+                    model: run.modelSelection.model ?? null,
+                    usedTokens: targetThread.contextUsage?.usedTokens ?? null,
+                    maxTokens: targetThread.contextUsage?.maxTokens ?? null,
+                    autoCompactThreshold: targetThread.contextUsage?.autoCompactThreshold ?? null,
                   },
                   message,
                   { ...projection.thread, interactionMode: resolvedRuntimePolicy.interactionMode },
                 );
+          captainDelivery = captain;
           const context = [delivery.context, sideChatContext, restartNote, captain?.text ?? ""]
             .filter((part) => part !== "")
             .join("\n\n");
@@ -2882,8 +2886,9 @@ export const layer: Layer.Layer<
         hasWorkspaceMoved: runControls.hasWorkspaceMoved,
         loadDroppedInlineHandoffs: () =>
           inlineDeliveryLock.withPermits(1)(
-            Effect.sync(() => {
+            Effect.gen(function* () {
               promptDroppedOnTerminal = true;
+              if (captainDelivery !== undefined) yield* captainDelivery.revoke;
               return inlineDeliveredHandoffs;
             }),
           ),
