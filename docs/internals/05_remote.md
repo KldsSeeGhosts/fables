@@ -98,9 +98,9 @@ side lists and revokes it in Sharing & access like any other session, and owns i
   [mail service](../../apps/server/src/captains/CaptainPeerMessages.ts) requires explicit user
   confirmation and stores inbound mail by captain ID so it survives a conversation rollover.
   Remote delivery requires a full-access peer link with an environment ID bound at pairing.
-  Re-link older grants before sending peer mail. Delivery neither starts a turn nor forwards the
-  message. An unconfirmed receipt may mean the response was lost, so a confirmed resend can
-  deliver a duplicate.
+  Re-link older grants before sending peer mail. On an upgraded receiver, approved handoffs queue
+  a turn in the recipient's conversation and unread notes appear in its next briefing. Delivery
+  of the same message ID can be retried without starting a second turn.
 
 ## Hosted web is a client
 

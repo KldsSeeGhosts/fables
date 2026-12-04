@@ -30,6 +30,7 @@ import { McpSchema, McpServer } from "effect/ai";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
 import * as CaptainHonchoMemory from "../../../captains/CaptainHonchoMemory.ts";
+import * as CaptainPeerMessages from "../../../captains/CaptainPeerMessages.ts";
 import * as CaptainService from "../../../captains/CaptainService.ts";
 import * as CaptainStore from "../../../captains/CaptainStore.ts";
 import {
@@ -50,6 +51,7 @@ import * as OrchestratorMcp from "../../OrchestratorMcpService.ts";
 import { liveThreadShell } from "../../McpToolAccess.testkit.ts";
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as PeerLinks from "../../../peer/PeerLinks.ts";
+import * as PeerMcpClient from "../../../peer/PeerMcpClient.ts";
 import { PeerCallRefusal } from "../../../peer/PeerMcpClient.ts";
 import * as CaptainHandlers from "./handlers.ts";
 import { CaptainToolkit } from "./tools.ts";
@@ -181,6 +183,8 @@ const layers = (
   McpHttpServer.toolkitRegistration(CaptainToolkit, CaptainHandlers.layer).pipe(
     Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
     Layer.provide(Layer.mock(OrchestratorMcp.OrchestratorMcpService)({})),
+    Layer.provideMerge(CaptainPeerMessages.layer),
+    Layer.provide(Layer.mock(PeerMcpClient.PeerMcpClient)({})),
     Layer.provideMerge(
       Layer.mock(ThreadManagement.ThreadManagementService)({
         getThreadShell: (threadId) =>
@@ -246,6 +250,7 @@ const layers = (
     ),
     Layer.provide(
       Layer.mock(ServerEnvironment.ServerEnvironment)({
+        getEnvironmentId: Effect.succeed(environmentId),
         getDescriptor: Effect.succeed({
           environmentId,
           label: "Local Mac",
@@ -352,6 +357,38 @@ it.effect(
         );
       }
     }).pipe(Effect.provide(layers())),
+);
+
+it.effect("stages peer handoffs from providers without verified approval", () =>
+  Effect.gen(function* () {
+    const store = yield* CaptainStore.CaptainStore;
+    const peer = yield* CaptainPeerMessages.CaptainPeerMessages;
+    const mcp = yield* McpServer.McpServer;
+    const recipient = {
+      ...captain,
+      id: CaptainId.make("lee"),
+      primaryThreadId: ThreadId.make("captain:lee:0"),
+      name: "Lee",
+    };
+    yield* store.save(captain);
+    yield* store.save(recipient);
+
+    const call = callAs(mcp, createCaller(captain.primaryThreadId));
+    const result = yield* call("captain_peer_send", {
+      captainId: recipient.id,
+      intent: "handoff",
+      text: "Review the release notes.",
+    });
+    expect(result.isError).not.toBe(true);
+    expect(result.structuredContent).toEqual({
+      id: expect.any(String),
+      status: "pending_approval",
+    });
+    expect((yield* peer.mailbox(captain.primaryThreadId)).messages).toMatchObject([
+      { status: "pending_approval", text: "Review the release notes." },
+    ]);
+    expect((yield* peer.mailbox(recipient.primaryThreadId)).messages).toEqual([]);
+  }).pipe(Effect.provide(layers())),
 );
 
 it.effect("lets only the Chorus use the local cross-Duet read tools", () =>

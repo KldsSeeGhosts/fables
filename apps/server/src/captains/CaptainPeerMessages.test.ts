@@ -60,6 +60,7 @@ const actor = {
 const makeLayer = (
   peer: Partial<PeerMcpClient.PeerMcpClient["Service"]> = {},
   sentToThreads: Array<unknown> = [],
+  sendToThread?: ThreadManagement.ThreadManagementService["Service"]["sendToThread"],
 ) =>
   CaptainPeerMessages.layer.pipe(
     Layer.provideMerge(CaptainStore.layer),
@@ -67,11 +68,13 @@ const makeLayer = (
     Layer.provide(
       Layer.mock(ThreadManagement.ThreadManagementService)({
         getThreadShell: (threadId) => Effect.succeed(liveThreadShell(threadId)),
-        sendToThread: (input) =>
-          Effect.sync(() => {
-            sentToThreads.push(input);
-            return {} as never;
-          }),
+        sendToThread:
+          sendToThread ??
+          ((input) =>
+            Effect.sync(() => {
+              sentToThreads.push(input);
+              return {} as never;
+            })),
       }),
     ),
     Layer.provide(Layer.mock(PeerMcpClient.PeerMcpClient)(peer)),
@@ -288,13 +291,26 @@ it.effect("wakes a remote handoff once and stages, approves, and dismisses local
         sender: { environmentId: there, threadId: fleet.primaryThreadId, title: "Fleet" },
       };
       const incoming = request(release, 300);
-      assert.equal((yield* service.receive(incoming, source)).status, "delivered");
+      const receipts = yield* Effect.all(
+        [service.receive(incoming, source), service.receive(incoming, source)],
+        { concurrency: 2 },
+      );
+      assert.deepEqual(
+        receipts.map(({ status }) => status),
+        ["delivered", "delivered"],
+      );
       assert.equal(sentToThreads.length, 1);
       assert.equal((yield* service.receive(incoming, source)).status, "delivered");
       assert.equal(sentToThreads.length, 1, "a remote replay must not wake a second turn");
 
       const staged = request(release, 301);
       assert.equal((yield* service.stagePendingApproval(staged)).status, "pending_approval");
+      for (const decision of [service.approve, service.dismiss]) {
+        assert.equal(
+          (yield* Effect.flip(decision(release.primaryThreadId, staged.id))).code,
+          "not_found",
+        );
+      }
       assert.equal((yield* service.mailbox(fleet.primaryThreadId)).messages.length, 1);
       assert.equal((yield* service.mailbox(release.primaryThreadId)).messages.length, 1);
       assert.equal((yield* service.approve(fleet.primaryThreadId, staged.id)).status, "delivered");
@@ -321,6 +337,23 @@ it.effect("wakes a remote handoff once and stages, approves, and dismisses local
         0,
         "a dismissed note is never delivered",
       );
+
+      const race = { ...note, id: id(303) };
+      yield* service.stagePendingApproval(race);
+      const decisions = yield* Effect.all(
+        [
+          Effect.result(service.approve(fleet.primaryThreadId, race.id)),
+          Effect.result(service.dismiss(fleet.primaryThreadId, race.id)),
+        ],
+        { concurrency: 2 },
+      );
+      const winner = decisions.flatMap((result) =>
+        result._tag === "Success" ? [result.success.status] : [],
+      );
+      assert.equal(winner.length, 1);
+      const receipt = yield* service.refresh(fleet.primaryThreadId, race.id);
+      assert.equal(receipt.status, winner[0]);
+      assert.equal(sentToThreads.length, 2, "a note cannot wake the recipient");
     }).pipe(Effect.provide(wakeLayer));
   }),
 );
@@ -357,7 +390,12 @@ it.effect("approval of a staged remote handoff delivers it without sending while
       const input = { ...request(release, 400), environmentId: there };
       assert.equal((yield* service.stagePendingApproval(input)).status, "pending_approval");
       assert.deepEqual(forwarded, [CAPTAIN_PEER_CONTACTS_TOOL]);
-      assert.equal((yield* service.approve(fleet.primaryThreadId, input.id)).status, "delivered");
+      const approve = service.approve(fleet.primaryThreadId, input.id);
+      const receipts = yield* Effect.all([approve, approve], { concurrency: 2 });
+      assert.deepEqual(
+        receipts.map(({ status }) => status),
+        ["delivered", "delivered"],
+      );
       assert.deepEqual(forwarded, [
         CAPTAIN_PEER_CONTACTS_TOOL,
         CAPTAIN_PEER_CONTACTS_TOOL,
@@ -369,4 +407,28 @@ it.effect("approval of a staged remote handoff delivers it without sending while
       );
     }).pipe(Effect.provide(remoteLayer));
   }),
+);
+
+it.effect("reports a failed remote wake as a terminal receipt without waking on replay", () =>
+  Effect.gen(function* () {
+    const store = yield* CaptainStore.CaptainStore;
+    const service = yield* CaptainPeerMessages.CaptainPeerMessages;
+    yield* store.save(release);
+    const incoming = request(release, 500);
+    const source = {
+      sessionId: "linked-wake",
+      environmentId: there,
+      environmentLabel: "Build Mac",
+      sender: { environmentId: there, threadId: fleet.primaryThreadId, title: "Fleet" },
+    };
+    assert.equal((yield* service.receive(incoming, source)).status, "failed");
+    assert.equal((yield* service.linkedReceipt(incoming.id, source))?.status, "failed");
+    assert.equal((yield* service.receive(incoming, source)).status, "failed");
+  }).pipe(
+    Effect.provide(
+      makeLayer({}, [], ({ threadId }) =>
+        Effect.fail(new ThreadManagement.ThreadManagementThreadArchivedError({ threadId })),
+      ),
+    ),
+  ),
 );

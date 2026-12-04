@@ -817,7 +817,6 @@ export const layer = McpToolAccess.toLayer(
             sourceEnvironmentId: scope.environmentId,
             sourceThreadId: threadId,
             recipient,
-            intent: input.intent,
           });
           if (rejection !== undefined) return yield* failed(rejection);
           if (!(yield* McpClientInput.supportsVerifiedApproval)) {
