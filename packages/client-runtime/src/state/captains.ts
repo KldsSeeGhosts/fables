@@ -43,7 +43,7 @@ export function captainAssignmentState(
   >,
 ) {
   if (assignment.settlement === "reviewed" || assignment.settlement === "integrated") {
-    return assignment.statusAvailable ? assignment.settlement : ("unknown" as const);
+    return assignment.settlement;
   }
   if (assignment.settlement === "result_produced") {
     return assignment.changesRequested ? ("changes_requested" as const) : assignment.settlement;
@@ -52,10 +52,12 @@ export function captainAssignmentState(
     assignment.settlement === "integration_conflicted" ||
     assignment.settlement === "integration_failed"
   ) {
-    return assignment.statusAvailable ? ("failed" as const) : ("unknown" as const);
+    return "failed";
   }
   if (assignment.delivery === "rejected" || assignment.execution === "failed") return "failed";
-  if (assignment.execution === "cancelled") return "cancelled";
+  if (assignment.execution === "completed" || assignment.execution === "cancelled") {
+    return assignment.execution;
+  }
   // Nothing has reached its machine yet, so there is no remote status to be stale.
   if (assignment.delivery === "source_queued" && assignment.execution !== "blocked") {
     return "source_queued";
@@ -188,7 +190,7 @@ export const captainAssignmentsOf = (
 ): ReadonlyArray<CaptainAssignmentCard> | null =>
   index === null ? null : (index.byEnvironment.get(environmentId)?.get(captainId) ?? []);
 
-/** The task-ring status for an assignment state. Offline work stays unknown, never done. */
+/** The task-ring status for an assignment state. */
 export function captainAssignmentTaskStatus(state: CaptainAssignmentState) {
   switch (state) {
     case "running":

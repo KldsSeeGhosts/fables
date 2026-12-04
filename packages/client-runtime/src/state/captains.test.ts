@@ -51,7 +51,7 @@ import {
   isCaptainRelatedThread,
 } from "./captains.ts";
 
-it("keeps delivery and settlement distinct and marks offline approvals unknown", () => {
+it("keeps delivery and settlement distinct when live status is unavailable", () => {
   const accepted = {
     delivery: "destination_accepted",
     statusAvailable: true,
@@ -88,10 +88,10 @@ it("keeps delivery and settlement distinct and marks offline approvals unknown",
     captainAssignmentState({
       ...accepted,
       execution: "completed",
-      settlement: "integrated",
+      settlement: "reviewed",
       statusAvailable: false,
     }),
-  ).toBe("unknown");
+  ).toBe("reviewed");
   for (const settlement of ["integration_conflicted", "integration_failed"] as const) {
     expect(captainAssignmentState({ ...accepted, execution: "completed", settlement })).toBe(
       "failed",
@@ -166,12 +166,39 @@ it("splits the overview by assignment state and falls back for servers without t
   expect(captainOverviewAssignments(index, home, duet, 0)?.finished).toEqual([]);
   expect(captainOverviewAssignments(index, legacy, duet, 3)).toBeNull();
   expect(captainOverviewAssignments(index, home, CaptainId.make("missing"), 3)).toBeNull();
-  const offline = selectCaptainAssignments([
-    { environmentId: home, page: { assignments: [base], nextCursor: null }, connected: false },
-  ]);
-  const stale = captainOverviewAssignments(offline, home, duet, 3);
-  expect(stale?.finished).toEqual([]);
-  expect(stale?.inFlight.map(captainAssignmentState)).toEqual(["unknown"]);
+  for (const connected of [true, false]) {
+    const terminal = (
+      [
+        ["none", "completed"],
+        ["reviewed", "reviewed"],
+        ["integrated", "integrated"],
+        ["integration_conflicted", "failed"],
+        ["integration_failed", "failed"],
+      ] as const
+    ).map(([settlement, state]) => ({
+      row: { ...base, id: `task:${settlement}`, settlement, statusAvailable: !connected },
+      state,
+    }));
+    const stale = selectCaptainAssignments([
+      {
+        environmentId: home,
+        page: {
+          assignments: [
+            ...terminal.map(({ row }) => row),
+            { ...remote, statusAvailable: !connected },
+          ],
+          nextCursor: null,
+        },
+        connected,
+      },
+    ]);
+    const staleOverview = captainOverviewAssignments(stale, home, duet, terminal.length);
+    expect(staleOverview?.finished.map(captainAssignmentState)).toEqual(
+      terminal.map(({ state }) => state),
+    );
+    expect(staleOverview?.inFlight.map(({ id }) => id)).toEqual([remote.id]);
+    expect(staleOverview?.inFlight.map(captainAssignmentState)).toEqual(["unknown"]);
+  }
   expect(captainOverviewAssignments(null, home, duet, 3)).toBeNull();
 });
 
