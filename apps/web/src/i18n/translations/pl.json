@@ -8652,6 +8652,22 @@
   "4fb8f22ba6bb3b31": "Wyszukiwanie nie powiodło się",
   "06bdcfa05cbfd906": "Wybierz wątek",
   "113f80410a1d881b": "Szukaj wątków lub projektów...",
+  "06a8cac168bb5f7d": [
+    "No active threads on ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Threads on other environments can't be linked here."
+  ],
+  "250b26e22ab65d29": [
+    "No matching active threads on ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Threads on other environments can't be linked here."
+  ],
   "2f664754d005d9a7": "Nie znaleziono aktywnych wątków.",
   "6095e59daf8ac2d6": "Powiązane",
   "957f597e50409e51": "Wątek ukończony",
@@ -14466,8 +14482,8 @@
   "f3722f25e8b86480": "Usuń komentarz",
   "af7899e312a4e8a6": "Dodaj komentarz…",
   "2460963f1dc69e20": ["Skomentuj wiersze ", ["rangeLabel"]],
+  "be7ff035ead03fdb": [["shortcut"], " to send"],
   "e0148ba13fb4142d": "Komentarz",
-  "40ef11933aa35e8e": "⌘/Ctrl Enter, aby wysłać",
   "b69b7d542a6b90d3": "Ponów wczytywanie różnic",
   "77b6eadd6d957a32": "Częściowy podgląd różnic",
   "d0cb6c38a4897276": "Ten plik jest zbyt duży, aby wyświetlić go w całości. Liczniki obejmują wszystkie zmiany.",
@@ -25629,14 +25645,13 @@
       }
     ]
   ],
-  "cae5c3205c01d062": [
+  "f3e3fa2d086df230": [
     {
       "t": "span",
       "i": 1,
-      "c": "Plik workflowu ma problem."
+      "c": "A workflow file has a problem."
     },
-    " ",
-    "Ostatnia wersja, która działała, nadal działa."
+    " The last version that did keeps running."
   ],
   "ed8ce6ebc73dc12d": "Otwórz plik",
   "145e1f7503ba3b2c": [
@@ -25922,16 +25937,7 @@
   "8cebd63fc4c967d5": "Uruchamia się ponownie tylko nieudany krok; to, co zostało zakończone przed nim, jest zachowywane.",
   "bc1e0a2a0f1e9552": "Potrzebuje Ciebie",
   "baafd874834e2074": "Przejdź do decyzji",
-  "5ff658b6115e1070": [
-    "zapytał",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " ",
-    "· uruchomienie czeka na Ciebie"
-  ],
+  "28262f82d9fb00e6": "the run waits for you",
   "02dfe6c63fd0b8a1": "Dodaj powód",
   "19abd94828a3bdbc": "Najpierw zapytaj agenta",
   "15cf3d003cde7ed7": [

@@ -258,7 +258,7 @@ export function DiffCommentAnnotation({
       />
       <div className="flex flex-wrap items-center gap-1">
         <span className="mr-auto text-micro text-dim-foreground">
-          <T>{shortcut} to send</T>
+          {gt`${{ shortcut }} to send`}
         </span>
         {speech ? <TextFieldSpeechControls speech={speech} disabled={pending} /> : null}
         <Button variant="ghost-muted" size="xs" onClick={onCancel}>

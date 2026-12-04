@@ -7851,6 +7851,22 @@
   "4fb8f22ba6bb3b31": "Sökningen misslyckades",
   "06bdcfa05cbfd906": "Välj en tråd",
   "113f80410a1d881b": "Sök trådar eller projekt...",
+  "06a8cac168bb5f7d": [
+    "No active threads on ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Threads on other environments can't be linked here."
+  ],
+  "250b26e22ab65d29": [
+    "No matching active threads on ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Threads on other environments can't be linked here."
+  ],
   "2f664754d005d9a7": "Inga aktiva trådar hittades.",
   "6095e59daf8ac2d6": "Länkad",
   "957f597e50409e51": "Tråden slutfördes",
@@ -13402,8 +13418,8 @@
   "f3722f25e8b86480": "Ta bort kommentar",
   "af7899e312a4e8a6": "Lägg till en kommentar…",
   "2460963f1dc69e20": ["Kommentera raderna ", ["rangeLabel"]],
+  "be7ff035ead03fdb": [["shortcut"], " to send"],
   "e0148ba13fb4142d": "Kommentera",
-  "40ef11933aa35e8e": "⌘/Ctrl Enter för att skicka",
   "b69b7d542a6b90d3": "Försök läsa in diffen igen",
   "77b6eadd6d957a32": "Partiell diffförhandsvisning",
   "d0cb6c38a4897276": "Den här filen är för stor för att visas i sin helhet. Antalen inkluderar alla ändringar.",
@@ -23977,14 +23993,13 @@
       }
     ]
   ],
-  "cae5c3205c01d062": [
+  "f3e3fa2d086df230": [
     {
       "t": "span",
       "i": 1,
-      "c": "En arbetsflödesfil har ett problem."
+      "c": "A workflow file has a problem."
     },
-    " ",
-    "Den senaste versionen som gick att läsa in körs vidare."
+    " The last version that did keeps running."
   ],
   "ed8ce6ebc73dc12d": "Öppna filen",
   "145e1f7503ba3b2c": [
@@ -24270,16 +24285,7 @@
   "8cebd63fc4c967d5": "Bara det misslyckade steget körs igen; det som blev klart före det behålls.",
   "bc1e0a2a0f1e9552": "Behöver dig",
   "baafd874834e2074": "Gå till beslutet",
-  "5ff658b6115e1070": [
-    "frågade",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " ",
-    "· körningen väntar på dig"
-  ],
+  "28262f82d9fb00e6": "the run waits for you",
   "02dfe6c63fd0b8a1": "Lägg till ett skäl",
   "19abd94828a3bdbc": "Fråga agenten först",
   "15cf3d003cde7ed7": [

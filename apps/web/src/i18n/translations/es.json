@@ -7909,6 +7909,22 @@
   "4fb8f22ba6bb3b31": "Falló la búsqueda",
   "06bdcfa05cbfd906": "Elige un hilo",
   "113f80410a1d881b": "Buscar hilos o proyectos...",
+  "06a8cac168bb5f7d": [
+    "No active threads on ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Threads on other environments can't be linked here."
+  ],
+  "250b26e22ab65d29": [
+    "No matching active threads on ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Threads on other environments can't be linked here."
+  ],
   "2f664754d005d9a7": "No se encontraron hilos activos.",
   "6095e59daf8ac2d6": "Vinculado",
   "957f597e50409e51": "Hilo completado",
@@ -13452,8 +13468,8 @@
   "f3722f25e8b86480": "Eliminar comentario",
   "af7899e312a4e8a6": "Añade un comentario…",
   "2460963f1dc69e20": ["Comentar las líneas ", ["rangeLabel"]],
+  "be7ff035ead03fdb": [["shortcut"], " to send"],
   "e0148ba13fb4142d": "Comentar",
-  "40ef11933aa35e8e": "⌘/Ctrl Enter para enviar",
   "b69b7d542a6b90d3": "Reintentar la carga del diff",
   "77b6eadd6d957a32": "Vista previa parcial del diff",
   "d0cb6c38a4897276": "Este archivo es demasiado grande para mostrarlo completo. Los recuentos incluyen todos los cambios.",
@@ -24078,14 +24094,13 @@
       }
     ]
   ],
-  "cae5c3205c01d062": [
+  "f3e3fa2d086df230": [
     {
       "t": "span",
       "i": 1,
-      "c": "Un archivo de flujo de trabajo tiene un problema."
+      "c": "A workflow file has a problem."
     },
-    " ",
-    "Sigue en ejecución la última versión que sí cargó."
+    " The last version that did keeps running."
   ],
   "ed8ce6ebc73dc12d": "Abrir el archivo",
   "145e1f7503ba3b2c": [
@@ -24371,16 +24386,7 @@
   "8cebd63fc4c967d5": "Solo se vuelve a ejecutar el paso que falló; lo que terminó antes se conserva.",
   "bc1e0a2a0f1e9552": "Te necesitan",
   "baafd874834e2074": "Ir a la decisión",
-  "5ff658b6115e1070": [
-    "preguntó",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " ",
-    "· la ejecución te espera"
-  ],
+  "28262f82d9fb00e6": "the run waits for you",
   "02dfe6c63fd0b8a1": "Añadir un motivo",
   "19abd94828a3bdbc": "Preguntar antes al agente",
   "15cf3d003cde7ed7": [

@@ -7778,6 +7778,22 @@
   "4fb8f22ba6bb3b31": "Search failed",
   "06bdcfa05cbfd906": "Choose a thread",
   "113f80410a1d881b": "Search threads or projects...",
+  "06a8cac168bb5f7d": [
+    "No active threads on ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Threads on other environments can't be linked here."
+  ],
+  "250b26e22ab65d29": [
+    "No matching active threads on ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Threads on other environments can't be linked here."
+  ],
   "2f664754d005d9a7": "No active threads found.",
   "6095e59daf8ac2d6": "Linked",
   "957f597e50409e51": "Thread completed",
@@ -13272,8 +13288,8 @@
   "f3722f25e8b86480": "Delete comment",
   "af7899e312a4e8a6": "Add a comment…",
   "2460963f1dc69e20": ["Comment on lines ", ["rangeLabel"]],
+  "be7ff035ead03fdb": [["shortcut"], " to send"],
   "e0148ba13fb4142d": "Comment",
-  "40ef11933aa35e8e": "⌘/Ctrl Enter to send",
   "b69b7d542a6b90d3": "Retry loading diff",
   "77b6eadd6d957a32": "Partial diff preview",
   "d0cb6c38a4897276": "This file is too large to show in full. Counts include all changes.",
@@ -23808,14 +23824,13 @@
       }
     ]
   ],
-  "cae5c3205c01d062": [
+  "f3e3fa2d086df230": [
     {
       "t": "span",
       "i": 1,
       "c": "A workflow file has a problem."
     },
-    " ",
-    "The last version that did keeps running."
+    " The last version that did keeps running."
   ],
   "ed8ce6ebc73dc12d": "Open the file",
   "145e1f7503ba3b2c": [
@@ -24097,16 +24112,7 @@
   "8cebd63fc4c967d5": "Only the failed step runs again; what finished before it is kept.",
   "bc1e0a2a0f1e9552": "Needs you",
   "baafd874834e2074": "Go to decision",
-  "5ff658b6115e1070": [
-    "asked",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " ",
-    "· the run waits for you"
-  ],
+  "28262f82d9fb00e6": "the run waits for you",
   "02dfe6c63fd0b8a1": "Add a reason",
   "19abd94828a3bdbc": "Ask the agent first",
   "15cf3d003cde7ed7": [
