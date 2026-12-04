@@ -146,6 +146,7 @@ import * as ResourceTelemetry from "./resourceTelemetry/ResourceTelemetry.ts";
 import * as ReviewService from "./review/ReviewService.ts";
 import * as CaptainService from "./captains/CaptainService.ts";
 import * as CaptainStore from "./captains/CaptainStore.ts";
+import * as CaptainPeerMessages from "./captains/CaptainPeerMessages.ts";
 import * as ScratchLineage from "./captains/ScratchLineage.ts";
 import * as FleetChorusService from "./captains/FleetChorusService.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
@@ -3697,4 +3698,83 @@ it.effect("a session that can only read sees a workflow run but cannot steer it"
     );
     assert.deepEqual(calls, []);
   }).pipe(Effect.provide(layerWorkflowRpcTest), Effect.scoped),
+);
+
+const peerApprovalRpcs = WsRpcGroup.omit(
+  ...[...WsRpcGroup.requests.keys()].filter(
+    (
+      tag,
+    ): tag is Exclude<
+      keyof typeof RpcAuthorization.RPC_REQUIRED_SCOPES,
+      typeof WS_METHODS.captainPeerApprove | typeof WS_METHODS.captainPeerDismiss
+    > => tag !== WS_METHODS.captainPeerApprove && tag !== WS_METHODS.captainPeerDismiss,
+  ),
+);
+
+it.effect("captain peer approval RPCs invoke the service only with operate scope", () =>
+  Effect.gen(function* () {
+    const calls: Array<string> = [];
+    const services = Layer.mergeAll(
+      layerUnusedConfigRpcServices,
+      Layer.fresh(layerConfigSources),
+      Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({ namedProjectsRoot: "/unused" }),
+      Layer.mock(ThreadWorkspaceService.ThreadWorkspaceService)({}),
+      Layer.mock(ServerEnvironment.ServerEnvironment)({}),
+      Layer.mock(EnvironmentAuth.EnvironmentAuth)({}),
+      Layer.mock(ExternalLauncher.ExternalLauncher)({}),
+      Layer.mock(ProviderRegistry.ProviderRegistry)({}),
+      Layer.mock(UsageLimitSources.UsageLimitSources)({}),
+      Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({}),
+      Layer.mock(DirectEndpoints.DirectEndpoints)({}),
+      Layer.mock(CaptainPeerMessages.CaptainPeerMessages)({
+        approve: (threadId, id) =>
+          Effect.sync(() => {
+            calls.push(`approve:${threadId}:${id}`);
+            return { id, status: "delivered" } as never;
+          }),
+        dismiss: (threadId, id) =>
+          Effect.sync(() => {
+            calls.push(`dismiss:${threadId}:${id}`);
+            return { id, status: "dismissed" } as never;
+          }),
+      }),
+    );
+    const browser = yield* ServerBrowser.ServerBrowser;
+    const clientWith = (
+      scopes: ReadonlyArray<
+        typeof AuthOrchestrationOperateScope | typeof AuthOrchestrationReadScope
+      >,
+    ) =>
+      RpcTest.makeClient(peerApprovalRpcs).pipe(
+        Effect.provide(
+          layerWsRpc(
+            {
+              sessionId: AuthSessionId.make("peer-approval-test"),
+              subject: "peer-approval-test",
+              method: "browser-session-cookie",
+              scopes: [...scopes],
+            },
+            {},
+            browser,
+            () => Effect.void,
+            { secretReferences: true },
+          ).pipe(Layer.provide(services), Layer.merge(RpcAuthorization.layer(scopes))),
+        ),
+      );
+    const input = {
+      threadId: ThreadId.make("captain:fleet:0"),
+      id: "a61096c7-e114-4c49-8354-000000000900",
+    };
+    const reader = yield* clientWith([AuthOrchestrationReadScope]);
+    yield* reader[WS_METHODS.captainPeerApprove](input).pipe(Effect.flip);
+    assert.deepEqual(calls, []);
+
+    const operator = yield* clientWith([AuthOrchestrationOperateScope]);
+    assert.equal((yield* operator[WS_METHODS.captainPeerApprove](input)).status, "delivered");
+    assert.equal((yield* operator[WS_METHODS.captainPeerDismiss](input)).status, "dismissed");
+    assert.deepEqual(calls, [
+      `approve:captain:fleet:0:${input.id}`,
+      `dismiss:captain:fleet:0:${input.id}`,
+    ]);
+  }).pipe(Effect.provide(Layer.mock(ServerBrowser.ServerBrowser)({}))),
 );
