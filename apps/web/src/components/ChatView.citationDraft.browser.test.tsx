@@ -16,8 +16,6 @@ import "~/components/ChatView";
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { getRouter } from "~/router";
-import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { environmentThreadShells } from "~/state/threads";
 import {
   ENVIRONMENT_ID,
   PROJECT_ID,
@@ -37,8 +35,12 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
   return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
 });
 
-// Its own file: after other app tests, the shell never lists the second thread, so the switch would remount the view.
 it("an unsaved citation comment survives leaving the thread and coming back", async () => {
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  await page.viewport(1280, 800);
+  await using _viewport = {
+    [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
+  };
   const cited = threadWithHistory("thread-citation-cited", 1);
   const empty = threadWithHistory("thread-citation-empty", 1);
   using _environment = installFakeEnvironment([cited, empty]);
@@ -69,23 +71,17 @@ it("an unsaved citation comment survives leaving the thread and coming back", as
     // AppRoot brings its own router.
     router: false,
   });
-  // Before the shell lists the next thread, its route remounts the view.
-  await vi.waitFor(() =>
-    expect(
-      appAtomRegistry.get(
-        environmentThreadShells.quietThreadShellAtom(scopeThreadRef(ENVIRONMENT_ID, empty.id)),
-      ),
-    ).not.toBeNull(),
-  );
   const comment = page.getByLabelText("Comment on selected text");
   await userEvent.click(page.getByRole("button", { name: "Add comment to citation" }));
   await expect.element(comment).toHaveFocus();
   await userEvent.keyboard("check this");
 
-  await act(() => router.navigate({ to: `/${ENVIRONMENT_ID}/${empty.id}` }));
+  await userEvent.click(page.getByRole("button", { name: new RegExp(`^${empty.title},`) }));
   await expect.element(page.getByText("Answer 0 for thread-citation-empty.")).toBeVisible();
-  await expect.element(page.getByText("Ask anything. @ files, $ skills, / commands")).toBeVisible();
-  await act(() => router.navigate({ to: `/${ENVIRONMENT_ID}/${cited.id}` }));
+  const emptyComposer = page.getByRole("textbox", { name: `Message ${empty.title}`, exact: true });
+  await expect.element(emptyComposer).toBeVisible();
+  expect(emptyComposer.element().textContent).toBe("");
+  await userEvent.click(page.getByRole("button", { name: new RegExp(`^${cited.title},`) }));
 
   expect(useComposerDraftStore.getState().getComposerDraft(citedRef)?.prompt).toBe(
     `See ${serializeAssistantCitation(withAssistantCitationComment(citation, "check this"))} `,
