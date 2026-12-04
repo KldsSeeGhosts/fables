@@ -1008,23 +1008,24 @@ export const layer = McpToolAccess.toLayer(
               const memories = yield* store
                 .listMemories(captain.id, { ...(query === undefined ? {} : { query }), limit: 20 })
                 .pipe(Effect.mapError(failed));
-              const recalled =
+              const recall =
                 Option.isSome(honcho) && honcho.value.enabled
                   ? yield* honcho.value.search(captain, query)
-                  : [];
+                  : { status: "disabled" as const, results: [] };
               return {
                 memories: [
                   ...memories,
-                  ...recalled.slice(0, Math.max(0, 20 - memories.length)).map((text, index) => ({
-                    id: CaptainMemoryId.make(`honcho-recall-${index + 1}`),
+                  ...recall.results.slice(0, Math.max(0, 20 - memories.length)).map((hit) => ({
+                    id: CaptainMemoryId.make(`honcho-${hit.id}`),
                     captainId: captain.id,
-                    text: `Recalled: ${text}`.slice(0, 4_000),
+                    text: `Recalled: ${hit.text}`.slice(0, 4_000),
                     essential: false,
                     userControlled: false,
-                    createdAt: captain.createdAt,
-                    updatedAt: captain.createdAt,
+                    createdAt: hit.createdAt,
+                    updatedAt: hit.createdAt,
                   })),
                 ],
+                ...(recall.status === "failed" ? { note: HONCHO_RECALL_NOTE } : {}),
               };
             }),
           ),
