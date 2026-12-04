@@ -411,6 +411,7 @@ function Panel({
           providers: [],
           sources: [],
           contextWindow: null,
+          captainContextDiagnostics: null,
         }}
         taskList={null}
       />

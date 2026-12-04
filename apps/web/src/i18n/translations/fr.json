@@ -8515,6 +8515,8 @@
     ". Vérifiez le canal de mise à jour dans les Réglages pour terminer le changement."
   ],
   "da7dbb06eb0521bc": "À jour",
+  "1d45e88138b4a837": "Mise à jour prête à être téléchargée",
+  "f44a122983fb1952": "Mise à jour prête à être installée",
   "57f0d96fd598fc30": [
     "Install update ",
     ["version"],
@@ -11491,6 +11493,21 @@
   "bc4f9e0dbf9ed78b": [["item"], " remis à sa place."],
   "0e88ab9f5175886c": [["item"], " déposé sur ", ["target"], "."],
   "01c4c228140e4c4d": ["Déplacer ", ["name"]],
+  "4d59d15072cbd9a4": "Complet",
+  "21f7c92d0e4fca18": "Inchangé",
+  "051bb4eb6f977d1d": "Complet",
+  "6ce99d425fe36f80": "Réduit",
+  "d9eac0f6a31425ac": "Abandonné",
+  "37ecb5d8806e71f5": "Secours",
+  "31bb86f076ed601a": [["used"], " / ", ["max"]],
+  "4820fffbfe41c3e4": ["Briefing : ", ["budget"]],
+  "2cfbf84fe67a68a5": "Briefing",
+  "eeab6514a98f75aa": "Mode",
+  "3d7bbb8aefbb1ce2": "État",
+  "38a1d71dfa07282b": "Livraison",
+  "d654baccabe61057": "Utilisé / max.",
+  "12124d31d1c2c153": "Hash",
+  "c08e2c40f0ef1313": "Sections du briefing",
   "3ed9c97f8d57c3ee": "Détails du fil",
   "28d123ab4d64cf98": [
     "Afficher ",
@@ -11689,7 +11706,6 @@
   "a68d5d74846411f7": "Compact context",
   "2154defc037a2a33": "Used / max",
   "fdcd337acdb27985": "Used",
-  "31bb86f076ed601a": [["used"], " / ", ["max"]],
   "95937b8d260b6a03": [["timeLeft"], " % de la fenêtre restant"],
   "e5e8ba5c8b18773d": ["Resets in ", ["duration"]],
   "97e259062514b692": [["left"], " % restant"],
@@ -11925,20 +11941,6 @@
   "cf13d3cec58613fb": "Aucun projet",
   "7ac4455553fe632a": "Continuer",
   "dbdefddd97dbdbac": "Déplacer le fil",
-  "1d45e88138b4a837": "Mise à jour prête à être téléchargée",
-  "f44a122983fb1952": "Mise à jour prête à être installée",
-  "c8bac68c57d8335f": [
-    "Serveurs vers",
-    " ",
-    {
-      "t": "span",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    }
-  ],
   "2eb5dc55455e0d27": "(réponse vide)",
   "afe99176d9110617": "Créer un fork depuis cette réponse",
   "11fc20f20336b19a": "Répondre à cette réponse",
@@ -12284,6 +12286,7 @@
   "50f167ba2a9765f4": "Transfert de contexte",
   "0832a03c4dc5eac4": "Fil créé",
   "670c758e070f7814": "Impossible de lister les micros. Le micro par défaut du système fonctionne toujours.",
+  "fa38abe377bfcea4": "Microphone enregistré",
   "2d305326dda2e5da": "Par défaut du système",
   "0dc5834118cf4447": "Configurer la saisie vocale",
   "578735bb1c0efe74": "La saisie vocale est prête",
@@ -19427,7 +19430,6 @@
   "ad4c0dc7cb149010": "Redémarrer et désactiver",
   "6cf55bab5d92fa90": "Redémarrer et activer",
   "cf6dd5eb5d624b4b": "Microphones, par ordre de préférence",
-  "fa38abe377bfcea4": "Microphone enregistré",
   "77ed3a8ee4c895f3": ["Monter ", ["name"]],
   "efea9381e4240de0": ["Descendre ", ["name"]],
   "83cae9e2273bb008": ["Oublier ", ["name"]],
@@ -20671,6 +20673,7 @@
   "75824e151ce4baeb": "Police du prompt",
   "116978c1acb7c03c": "Police du code",
   "4cd47a014ad813a1": "Police du terminal",
+  "00a02d9f361fedee": "Lissage des polices",
   "0379c50b189c248a": "Fenêtre d’affichage du navigateur",
   "16e9aabb21d65288": "Zoom du navigateur",
   "f8117eec5bb99dd1": "Apparence du navigateur",
@@ -20745,6 +20748,7 @@
   "f969738f6417c716": "Reporter jusqu’à la réinitialisation des limites",
   "d5110e041bd41b25": "Options de report",
   "ce4c1599719b5fd0": "Retour à la ligne",
+  "5b0e2687bc15a535": "Lignes de fil de la barre latérale",
   "7ab7e47220db2448": "État par défaut des fichiers du diff",
   "705185649eb930eb": "Modifications d’espaces dans le diff",
   "19951ac86bb7bbd7": "Disposition du diff",
@@ -22305,7 +22309,6 @@
   "5d3d77350b09e739": "Taille de police du terminal",
   "c5523964c6410c74": "Utilise un lissage du texte en niveaux de gris plus fin au lieu de celui de macOS par défaut.",
   "72459557623bb3a4": "Réinitialiser le lissage des polices à la valeur par défaut",
-  "00a02d9f361fedee": "Lissage des polices",
   "59fc7da969abeb76": "Renvoie à la ligne les lignes longues dans les blocs de code, les diffs et les aperçus de fichiers par défaut.",
   "2f235e2cee4e0fa0": "Réinitialiser le retour à la ligne à la valeur par défaut",
   "dd67785d7253cec3": "Renvoyer à la ligne le code, les diffs et les aperçus de fichiers par défaut",
@@ -22767,7 +22770,6 @@
   "a85e5014889a9732": "large pleine largeur colonne mise en page messages zone de saisie écran",
   "43641551d79f7e37": "large pleine largeur intégré page rendu graphique tableau de bord artefact centré",
   "817c75fd131771b6": "personnaliser afficher masquer panneau carte environnement éditeur scripts branche pull request modifications git serveurs automatisations lignée utilisation limites 5 heures hebdomadaire quota jetons fenêtre de contexte",
-  "5b0e2687bc15a535": "Lignes de fil de la barre latérale",
   "b5c67211f1634ede": "personnaliser disposition barre latérale fil ligne carte branche worktree environnement machine projet pull request tickets terminaux agents masquer déplacer",
   "a9c3ac6e1ee4a822": "effort de raisonnement réflexion barres graphique mot libellé niveau zone de saisie",
   "afee5bb650bfaf54": "dock taskbar favicon logo nightly blueprint sunrise orbital black classic",
@@ -23366,6 +23368,18 @@
         "other": [["count"], " en cours"]
       }
     ]
+  ],
+  "c8bac68c57d8335f": [
+    "Serveurs vers",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    }
   ],
   "3d9a2f6b9c114039": "Fournisseurs",
   "f4baf8deafbb227d": "Ignorés",
@@ -24053,8 +24067,8 @@
   "4d5b104acfa26dae": "Ouvrir comme fil complet",
   "e9fa2a9e07bc739a": "Ouvrir sur sa propre page",
   "8d190462c2dd9550": "Fermer le panneau",
-  "c39d3d15fe08b066": "Cette exécution ne le mentionne plus.",
   "cfb5a6c51e948b3f": "Ce lien n’indique pas de quelle exécution cela provient.",
+  "c39d3d15fe08b066": "Cette exécution ne le mentionne plus.",
   "115c69de3202f664": "Ouvrir",
   "a7cada74ffde72c4": [
     [
@@ -24357,6 +24371,7 @@
   "0e8e6c1fcc13f183": "Cette diapositive n’a pas pu être affichée.",
   "b8699141a765d996": "Diapositive masquée",
   "cc8f5047ecbc7757": "Ce classeur n’a aucune feuille visible.",
+  "e89641b1ab544173": "Cette feuille n’a pas pu être ouverte.",
   "8884cc0b9558c120": [
     [
       "count",
@@ -24367,7 +24382,6 @@
       }
     ]
   ],
-  "e89641b1ab544173": "Cette feuille n’a pas pu être ouverte.",
   "b59e148b58063f63": "Ces cellules n’ont pas pu être affichées. Essayez de faire défiler vers une autre zone.",
   "47c6aaf52712cbf0": "Ces cellules n’ont pas pu être affichées.",
   "949398bd7daa657e": "Redimensionnement de l’aperçu...",

@@ -8322,6 +8322,8 @@
     " releases. Review the update track in Settings to finish the switch."
   ],
   "da7dbb06eb0521bc": "Up to date",
+  "1d45e88138b4a837": "Update ready to download",
+  "f44a122983fb1952": "Update ready to install",
   "57f0d96fd598fc30": [
     "Install update ",
     ["version"],
@@ -11261,6 +11263,21 @@
   "bc4f9e0dbf9ed78b": ["Put ", ["item"], " back."],
   "0e88ab9f5175886c": ["Dropped ", ["item"], " at ", ["target"], "."],
   "01c4c228140e4c4d": ["Move ", ["name"]],
+  "4d59d15072cbd9a4": "Full",
+  "21f7c92d0e4fca18": "Unchanged",
+  "051bb4eb6f977d1d": "Complete",
+  "6ce99d425fe36f80": "Trimmed",
+  "d9eac0f6a31425ac": "Dropped",
+  "37ecb5d8806e71f5": "Fallback",
+  "31bb86f076ed601a": [["used"], " / ", ["max"]],
+  "4820fffbfe41c3e4": ["Briefing: ", ["budget"]],
+  "2cfbf84fe67a68a5": "Briefing",
+  "eeab6514a98f75aa": "Mode",
+  "3d7bbb8aefbb1ce2": "Status",
+  "38a1d71dfa07282b": "Delivery",
+  "d654baccabe61057": "Used / max",
+  "12124d31d1c2c153": "Hash",
+  "c08e2c40f0ef1313": "Briefing sections",
   "3ed9c97f8d57c3ee": "Thread details",
   "28d123ab4d64cf98": [
     "Show ",
@@ -11459,7 +11476,6 @@
   "a68d5d74846411f7": "Compact context",
   "2154defc037a2a33": "Used / max",
   "fdcd337acdb27985": "Used",
-  "31bb86f076ed601a": [["used"], " / ", ["max"]],
   "95937b8d260b6a03": [["timeLeft"], "% of the window left"],
   "e5e8ba5c8b18773d": ["Resets in ", ["duration"]],
   "97e259062514b692": [["left"], "% left"],
@@ -11691,20 +11707,6 @@
   "cf13d3cec58613fb": "No project",
   "7ac4455553fe632a": "Continue",
   "dbdefddd97dbdbac": "Move thread",
-  "1d45e88138b4a837": "Update ready to download",
-  "f44a122983fb1952": "Update ready to install",
-  "c8bac68c57d8335f": [
-    "Servers to",
-    " ",
-    {
-      "t": "span",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    }
-  ],
   "2eb5dc55455e0d27": "(empty response)",
   "afe99176d9110617": "Fork from this response",
   "11fc20f20336b19a": "Reply to this response",
@@ -12050,6 +12052,7 @@
   "50f167ba2a9765f4": "Context handoff",
   "0832a03c4dc5eac4": "Created thread",
   "670c758e070f7814": "Couldn’t list microphones. The system default still works.",
+  "fa38abe377bfcea4": "Saved microphone",
   "2d305326dda2e5da": "System default",
   "0dc5834118cf4447": "Set up voice input",
   "578735bb1c0efe74": "Voice input is ready",
@@ -19146,7 +19149,6 @@
   "ad4c0dc7cb149010": "Restart and turn off",
   "6cf55bab5d92fa90": "Restart and turn on",
   "cf6dd5eb5d624b4b": "Microphones, preferred first",
-  "fa38abe377bfcea4": "Saved microphone",
   "77ed3a8ee4c895f3": ["Move ", ["name"], " up"],
   "efea9381e4240de0": ["Move ", ["name"], " down"],
   "83cae9e2273bb008": ["Forget ", ["name"]],
@@ -20370,6 +20372,7 @@
   "75824e151ce4baeb": "Prompt font",
   "116978c1acb7c03c": "Code font",
   "4cd47a014ad813a1": "Terminal font",
+  "00a02d9f361fedee": "Font smoothing",
   "0379c50b189c248a": "Browser viewport",
   "16e9aabb21d65288": "Browser zoom",
   "f8117eec5bb99dd1": "Browser appearance",
@@ -20444,6 +20447,7 @@
   "f969738f6417c716": "Snooze until limits reset",
   "d5110e041bd41b25": "Snooze options",
   "ce4c1599719b5fd0": "Word wrap",
+  "5b0e2687bc15a535": "Sidebar thread rows",
   "7ab7e47220db2448": "Default diff file state",
   "705185649eb930eb": "Diff whitespace changes",
   "19951ac86bb7bbd7": "Diff layout",
@@ -21971,7 +21975,6 @@
   "5d3d77350b09e739": "Terminal font size",
   "c5523964c6410c74": "Use thinner grayscale text smoothing instead of the macOS default.",
   "72459557623bb3a4": "Reset font smoothing to default",
-  "00a02d9f361fedee": "Font smoothing",
   "59fc7da969abeb76": "Wrap long lines in code blocks, diffs, and file previews by default.",
   "2f235e2cee4e0fa0": "Reset word wrapping to default",
   "dd67785d7253cec3": "Wrap code, diffs, and file previews by default",
@@ -22406,7 +22409,6 @@
   "a85e5014889a9732": "wide full width column layout messages composer monitor",
   "43641551d79f7e37": "wide full width inline page render chart dashboard artifact centered",
   "817c75fd131771b6": "customize show hide panel card environment editor scripts branch pull request git changes servers automations lineage usage limits 5 hour weekly quota tokens context window",
-  "5b0e2687bc15a535": "Sidebar thread rows",
   "b5c67211f1634ede": "customize layout sidebar thread row card line branch worktree environment machine project pull request issues terminals agents hide move",
   "a9c3ac6e1ee4a822": "reasoning effort thinking bars graph word label level composer",
   "afee5bb650bfaf54": "dock taskbar favicon logo nightly blueprint sunrise orbital black classic",
@@ -22997,6 +22999,18 @@
         "other": [["count"], " running"]
       }
     ]
+  ],
+  "c8bac68c57d8335f": [
+    "Servers to",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    }
   ],
   "3d9a2f6b9c114039": "Providers",
   "f4baf8deafbb227d": "Skipped",
@@ -23672,8 +23686,8 @@
   "4d5b104acfa26dae": "Open as a full thread",
   "e9fa2a9e07bc739a": "Open on its own page",
   "8d190462c2dd9550": "Close the pane",
-  "c39d3d15fe08b066": "This run no longer lists it.",
   "cfb5a6c51e948b3f": "This link does not say which run this is from.",
+  "c39d3d15fe08b066": "This run no longer lists it.",
   "115c69de3202f664": "Open",
   "a7cada74ffde72c4": [
     [
@@ -23972,6 +23986,7 @@
   "0e8e6c1fcc13f183": "This slide could not be drawn.",
   "b8699141a765d996": "Hidden slide",
   "cc8f5047ecbc7757": "This workbook has no visible sheets.",
+  "e89641b1ab544173": "This sheet could not be opened.",
   "8884cc0b9558c120": [
     [
       "count",
@@ -23982,7 +23997,6 @@
       }
     ]
   ],
-  "e89641b1ab544173": "This sheet could not be opened.",
   "b59e148b58063f63": "These cells could not be drawn. Try scrolling to another area.",
   "47c6aaf52712cbf0": "These cells could not be drawn.",
   "949398bd7daa657e": "Resizing preview...",

@@ -8414,6 +8414,8 @@
     "-versioner. Granska uppdateringsspåret i Inställningar för att slutföra bytet."
   ],
   "da7dbb06eb0521bc": "Uppdaterad",
+  "1d45e88138b4a837": "Uppdatering redo att laddas ned",
+  "f44a122983fb1952": "Uppdatering redo att installeras",
   "57f0d96fd598fc30": [
     "Install update ",
     ["version"],
@@ -11379,6 +11381,21 @@
   "bc4f9e0dbf9ed78b": [["item"], " har lagts tillbaka."],
   "0e88ab9f5175886c": [["item"], " släpptes vid ", ["target"], "."],
   "01c4c228140e4c4d": ["Flytta ", ["name"]],
+  "4d59d15072cbd9a4": "Fullständig",
+  "21f7c92d0e4fca18": "Oförändrad",
+  "051bb4eb6f977d1d": "Fullständig",
+  "6ce99d425fe36f80": "Nedkortad",
+  "d9eac0f6a31425ac": "Bortkastad",
+  "37ecb5d8806e71f5": "Reserv",
+  "31bb86f076ed601a": [["used"], " / ", ["max"]],
+  "4820fffbfe41c3e4": ["Briefing: ", ["budget"]],
+  "2cfbf84fe67a68a5": "Briefing",
+  "eeab6514a98f75aa": "Läge",
+  "3d7bbb8aefbb1ce2": "Status",
+  "38a1d71dfa07282b": "Leverans",
+  "d654baccabe61057": "Använt / max",
+  "12124d31d1c2c153": "Hash",
+  "c08e2c40f0ef1313": "Briefingavsnitt",
   "3ed9c97f8d57c3ee": "Tråddetaljer",
   "28d123ab4d64cf98": [
     "Visa ",
@@ -11577,7 +11594,6 @@
   "a68d5d74846411f7": "Compact context",
   "2154defc037a2a33": "Used / max",
   "fdcd337acdb27985": "Used",
-  "31bb86f076ed601a": [["used"], " / ", ["max"]],
   "95937b8d260b6a03": [["timeLeft"], " % av fönstret kvar"],
   "e5e8ba5c8b18773d": ["Resets in ", ["duration"]],
   "97e259062514b692": [["left"], " % kvar"],
@@ -11813,20 +11829,6 @@
   "cf13d3cec58613fb": "Inget projekt",
   "7ac4455553fe632a": "Fortsätt",
   "dbdefddd97dbdbac": "Flytta tråd",
-  "1d45e88138b4a837": "Uppdatering redo att laddas ned",
-  "f44a122983fb1952": "Uppdatering redo att installeras",
-  "c8bac68c57d8335f": [
-    "Servrar till",
-    " ",
-    {
-      "t": "span",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    }
-  ],
   "2eb5dc55455e0d27": "(tomt svar)",
   "afe99176d9110617": "Forka från det här svaret",
   "11fc20f20336b19a": "Svara på det här svaret",
@@ -12172,6 +12174,7 @@
   "50f167ba2a9765f4": "Kontextöverlämning",
   "0832a03c4dc5eac4": "Skapade tråd",
   "670c758e070f7814": "Kunde inte lista mikrofoner. Systemets standard fungerar fortfarande.",
+  "fa38abe377bfcea4": "Sparad mikrofon",
   "2d305326dda2e5da": "Systemstandard",
   "0dc5834118cf4447": "Konfigurera röstinmatning",
   "578735bb1c0efe74": "Röstinmatning är redo",
@@ -19273,7 +19276,6 @@
   "ad4c0dc7cb149010": "Starta om och stäng av",
   "6cf55bab5d92fa90": "Starta om och aktivera",
   "cf6dd5eb5d624b4b": "Mikrofoner, föredragen först",
-  "fa38abe377bfcea4": "Sparad mikrofon",
   "77ed3a8ee4c895f3": ["Flytta upp ", ["name"]],
   "efea9381e4240de0": ["Flytta ned ", ["name"]],
   "83cae9e2273bb008": ["Glöm ", ["name"]],
@@ -20500,6 +20502,7 @@
   "75824e151ce4baeb": "Promptens teckensnitt",
   "116978c1acb7c03c": "Kodens teckensnitt",
   "4cd47a014ad813a1": "Terminalens teckensnitt",
+  "00a02d9f361fedee": "Teckenutjämning",
   "0379c50b189c248a": "Webbläsarens visningsyta",
   "16e9aabb21d65288": "Webbläsarens zoom",
   "f8117eec5bb99dd1": "Webbläsarens utseende",
@@ -20574,6 +20577,7 @@
   "f969738f6417c716": "Snooza tills gränserna återställs",
   "d5110e041bd41b25": "Snooze-alternativ",
   "ce4c1599719b5fd0": "Radbrytning",
+  "5b0e2687bc15a535": "Sidofältets trådrader",
   "7ab7e47220db2448": "Standardläge för filer i diffar",
   "705185649eb930eb": "Blankstegsändringar i diffar",
   "19951ac86bb7bbd7": "Diff-layout",
@@ -22125,7 +22129,6 @@
   "5d3d77350b09e739": "Teckenstorlek i terminalen",
   "c5523964c6410c74": "Använd tunnare utjämning av text i gråskala i stället för macOS-standarden.",
   "72459557623bb3a4": "Återställ typsnittsutjämning till standard",
-  "00a02d9f361fedee": "Teckenutjämning",
   "59fc7da969abeb76": "Bryt långa rader i kodblock, diffar och förhandsvisningar av filer som standard.",
   "2f235e2cee4e0fa0": "Återställ radbrytning till standard",
   "dd67785d7253cec3": "Bryt rader i kod, diffar och förhandsvisningar av filer som standard",
@@ -22576,7 +22579,6 @@
   "a85e5014889a9732": "bred full bredd kolumn layout meddelanden inmatningsfält skärm",
   "43641551d79f7e37": "bred full bredd inbäddad sida rendera diagram instrumentpanel artefakt centrerad",
   "817c75fd131771b6": "anpassa visa dölj panel kort miljö redigerare skript gren pull request git ändringar servrar automatiseringar härkomst användning gränser 5 timmar vecka kvot token kontextfönster",
-  "5b0e2687bc15a535": "Sidofältets trådrader",
   "b5c67211f1634ede": "anpassa layout sidofält tråd rad kort gren worktree miljö dator projekt pull request ärenden terminaler agenter dölj flytta",
   "a9c3ac6e1ee4a822": "resonemang ansträngning tänkande staplar diagram ord etikett nivå inmatningsfält",
   "afee5bb650bfaf54": "dock taskbar favicon logo nightly blueprint sunrise orbital black classic",
@@ -23170,6 +23172,18 @@
         "other": [["count"], " körs"]
       }
     ]
+  ],
+  "c8bac68c57d8335f": [
+    "Servrar till",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    }
   ],
   "3d9a2f6b9c114039": "Leverantörer",
   "f4baf8deafbb227d": "Överhoppad",
@@ -23841,8 +23855,8 @@
   "4d5b104acfa26dae": "Öppna som en hel tråd",
   "e9fa2a9e07bc739a": "Öppna på en egen sida",
   "8d190462c2dd9550": "Stäng panelen",
-  "c39d3d15fe08b066": "Körningen listar det inte längre.",
   "cfb5a6c51e948b3f": "Länken säger inte vilken körning det kommer från.",
+  "c39d3d15fe08b066": "Körningen listar det inte längre.",
   "115c69de3202f664": "Öppna",
   "a7cada74ffde72c4": [
     [
@@ -24145,6 +24159,7 @@
   "0e8e6c1fcc13f183": "Bilden kunde inte ritas.",
   "b8699141a765d996": "Dold bild",
   "cc8f5047ecbc7757": "Arbetsboken har inga synliga blad.",
+  "e89641b1ab544173": "Bladet kunde inte öppnas.",
   "8884cc0b9558c120": [
     [
       "count",
@@ -24155,7 +24170,6 @@
       }
     ]
   ],
-  "e89641b1ab544173": "Bladet kunde inte öppnas.",
   "b59e148b58063f63": "Cellerna kunde inte ritas. Försök rulla till ett annat område.",
   "47c6aaf52712cbf0": "Cellerna kunde inte ritas.",
   "949398bd7daa657e": "Ändrar storlek på förhandsvisningen...",

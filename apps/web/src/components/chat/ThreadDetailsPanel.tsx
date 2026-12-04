@@ -373,9 +373,11 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
             <ThreadDetailsUsage {...props.usage} environmentId={props.environmentId} />
           ) : null,
           context:
-            visible.context && props.usage.contextWindow ? (
+            visible.context &&
+            (props.usage.contextWindow || props.usage.captainContextDiagnostics) ? (
               <ThreadDetailsContext
                 usage={props.usage.contextWindow}
+                captainContextDiagnostics={props.usage.captainContextDiagnostics}
                 onCompact={props.onCompactContext}
                 compactUnavailableReason={props.compactUnavailableReason}
               />
@@ -522,6 +524,7 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
                         {visible.context ? (
                           <ThreadDetailsContext
                             usage={props.usage.contextWindow}
+                            captainContextDiagnostics={props.usage.captainContextDiagnostics}
                             onCompact={props.onCompactContext}
                             compactUnavailableReason={props.compactUnavailableReason}
                           />
