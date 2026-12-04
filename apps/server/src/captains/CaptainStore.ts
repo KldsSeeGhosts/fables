@@ -1204,7 +1204,7 @@ const make = Effect.gen(function* () {
           .map((term) => term.toLowerCase()),
       ),
     ];
-    const termsJson = JSON.stringify(terms);
+    const termsJson = yield* encodeThreadIds(terms);
     const matchedTerms = sql`(
       SELECT count(*) FROM json_each(${termsJson}) AS term
       WHERE instr(lower(text), term.value) > 0
