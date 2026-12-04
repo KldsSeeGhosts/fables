@@ -10,6 +10,7 @@ import {
   type DesktopUpdateChannel,
   type EnvironmentId,
   type ProviderInstanceId,
+  type ThreadId,
   type ServerConfig,
   type ServerConfigStreamEvent,
   type ServerFeatureFlags,
@@ -1574,6 +1575,38 @@ export function createServerEnvironmentAtoms<R, E>(
     label: "environment-data:server:captain-peer:directory",
     tag: WS_METHODS.captainPeerDirectory,
   });
+  const captainPeerMailbox = createEnvironmentRpcQueryAtomFamily(runtime, {
+    label: "environment-data:server:captain-peer:mailbox",
+    tag: WS_METHODS.captainPeerMailbox,
+    staleTimeMs: 0,
+  });
+  const refreshCaptainPeerMailboxes = (
+    registry: AtomRegistry.AtomRegistry,
+    environmentId: EnvironmentId,
+    threadIds: ReadonlyArray<ThreadId>,
+  ) =>
+    Effect.sync(() => {
+      for (const threadId of new Set(threadIds)) {
+        registry.refresh(captainPeerMailbox({ environmentId, input: { threadId } }));
+      }
+    });
+  const refreshCaptainPeerMessageMailbox = (
+    target: {
+      readonly environmentId: EnvironmentId;
+      readonly input: { readonly threadId: ThreadId };
+    },
+    registry: AtomRegistry.AtomRegistry,
+  ) => refreshCaptainPeerMailboxes(registry, target.environmentId, [target.input.threadId]);
+  const captainPeerMessageConcurrency = {
+    mode: "singleFlight" as const,
+    key: ({
+      environmentId,
+      input,
+    }: {
+      readonly environmentId: EnvironmentId;
+      readonly input: { readonly threadId: ThreadId; readonly id: string };
+    }) => JSON.stringify([environmentId, input.threadId, input.id]),
+  };
   const captainPeerDirectoryAcross = Atom.family((key: string) => {
     const [source, ...targets] = JSON.parse(key) as EnvironmentId[];
     const atoms =
@@ -1896,6 +1929,46 @@ export function createServerEnvironmentAtoms<R, E>(
     captainsLive,
     captainPeerDirectory,
     captainPeerDirectoryAcross,
+    captainPeerMailbox,
+    captainPeerSend: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:captain-peer:send",
+      tag: WS_METHODS.captainPeerSend,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.id]),
+      },
+      onSettled: ({ environmentId, input }, registry) =>
+        refreshCaptainPeerMailboxes(registry, environmentId, [
+          input.sourceThreadId,
+          ...(input.environmentId === undefined || input.environmentId === environmentId
+            ? [input.recipientThreadId]
+            : []),
+        ]),
+    }),
+    captainPeerApprove: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:captain-peer:approve",
+      tag: WS_METHODS.captainPeerApprove,
+      concurrency: captainPeerMessageConcurrency,
+      onSettled: refreshCaptainPeerMessageMailbox,
+    }),
+    captainPeerDismiss: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:captain-peer:dismiss",
+      tag: WS_METHODS.captainPeerDismiss,
+      concurrency: captainPeerMessageConcurrency,
+      onSettled: refreshCaptainPeerMessageMailbox,
+    }),
+    captainPeerRead: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:captain-peer:read",
+      tag: WS_METHODS.captainPeerRead,
+      concurrency: captainPeerMessageConcurrency,
+      onSettled: refreshCaptainPeerMessageMailbox,
+    }),
+    captainPeerRefresh: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:captain-peer:refresh",
+      tag: WS_METHODS.captainPeerRefresh,
+      concurrency: captainPeerMessageConcurrency,
+      onSettled: refreshCaptainPeerMessageMailbox,
+    }),
     captainsLiveAcross,
     captainContinuityLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:captains:continuity",
