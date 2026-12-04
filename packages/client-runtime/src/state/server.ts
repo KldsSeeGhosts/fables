@@ -1578,7 +1578,7 @@ export function createServerEnvironmentAtoms<R, E>(
   const captainPeerMailbox = createEnvironmentRpcQueryAtomFamily(runtime, {
     label: "environment-data:server:captain-peer:mailbox",
     tag: WS_METHODS.captainPeerMailbox,
-    staleTimeMs: 0,
+    staleTimeMs: 30_000,
   });
   const refreshCaptainPeerMailboxes = (
     registry: AtomRegistry.AtomRegistry,

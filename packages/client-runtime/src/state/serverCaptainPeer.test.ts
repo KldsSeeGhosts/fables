@@ -137,7 +137,7 @@ it.effect("peer mutations revalidate the affected mailbox queries", () =>
         environmentId,
         input: { threadId: recipientThreadId },
       });
-      const unmountSource = registry.mount(sourceMailbox);
+      let unmountSource = registry.mount(sourceMailbox);
       const unmountRecipient = registry.mount(recipientMailbox);
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
@@ -147,6 +147,17 @@ it.effect("peer mutations revalidate the affected mailbox queries", () =>
       );
       expect(yield* Queue.take(mailboxReads)).toEqual({ threadId: sourceThreadId });
       expect(yield* Queue.take(mailboxReads)).toEqual({ threadId: recipientThreadId });
+
+      const readSourceMailbox = AtomRegistry.getResult(registry, sourceMailbox, {
+        suspendOnWaiting: true,
+      }).pipe(Effect.tap(() => Effect.yieldNow));
+      expect(yield* readSourceMailbox).toEqual({ messages: [message] });
+      unmountSource();
+      yield* Effect.yieldNow;
+      unmountSource = registry.mount(sourceMailbox);
+      yield* Effect.yieldNow;
+      expect(yield* readSourceMailbox).toEqual({ messages: [message] });
+      expect(yield* Queue.poll(mailboxReads)).toEqual(Option.none());
 
       const approved = yield* Effect.promise(() =>
         runAtomCommand(
