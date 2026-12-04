@@ -15,7 +15,9 @@ import {
   type OrchestrationV2ThreadShell,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
@@ -99,7 +101,10 @@ const fixture = ({
   const dependencies = Layer.mergeAll(
     CaptainStore.layer,
     ThreadCommandExecutor.layer,
-    Layer.mock(EventSink.EventSinkV2)({}),
+    Layer.mock(EventSink.EventSinkV2)({
+      latestSequence: () => Effect.succeed(0),
+      stream: () => Stream.never,
+    }),
     Layer.mock(ThreadLaunchService)({
       launch: (input) =>
         Effect.sync(() => {
@@ -308,6 +313,8 @@ it.effect("includes a bounded plain-text assistant excerpt in Captain snapshots"
       const store = yield* CaptainStore.CaptainStore;
       const sql = yield* SqlClient.SqlClient;
       const captain = yield* service.create(input);
+      const empty = yield* store.snapshot({ captainId: captain.id });
+      assert.isNull(empty.captains[0]?.lastAssistantExcerpt);
       const at = "2026-11-24T10:00:00.000Z";
       yield* sql`
         INSERT INTO orchestration_v2_projection_messages (
@@ -1560,6 +1567,62 @@ it.effect("preserves a local route settlement when revoking an earlier status de
         SELECT last_seen_status, settled_run_id FROM chorus_routes WHERE message_id = ${messageId}
       `;
       assert.deepStrictEqual(route, { last_seen_status: "queued", settled_run_id: "run" });
+    }).pipe(Effect.provide(layer));
+  }),
+);
+
+it.effect("shares one Duet snapshot stream between concurrent subscribers", () =>
+  Effect.gen(function* () {
+    const { layer } = fixture();
+    yield* Effect.gen(function* () {
+      const service = yield* CaptainService.CaptainService;
+      const captain = yield* service.create(input);
+      const firstSeen = yield* Deferred.make<unknown>();
+      const firstSubscriber = yield* service.subscribe({ captainId: captain.id }).pipe(
+        Stream.tap((snapshot) => Deferred.succeed(firstSeen, snapshot)),
+        Stream.runDrain,
+        Effect.forkChild,
+      );
+      const first = yield* Deferred.await(firstSeen);
+      const second = Option.getOrThrow(
+        yield* service.subscribe({ captainId: captain.id }).pipe(Stream.runHead),
+      );
+      assert.strictEqual(second, first);
+      yield* Fiber.interrupt(firstSubscriber);
+    }).pipe(Effect.provide(layer));
+  }),
+);
+
+it.effect("refreshes live assignments from captain changes without waiting for a poll", () =>
+  Effect.gen(function* () {
+    const { layer } = fixture();
+    yield* Effect.gen(function* () {
+      const service = yield* CaptainService.CaptainService;
+      const store = yield* CaptainStore.CaptainStore;
+      const sql = yield* SqlClient.SqlClient;
+      const captain = yield* service.create(input);
+      const firstSeen = yield* Deferred.make<unknown>();
+      const collector = yield* service.subscribeAssignments(EnvironmentId.make("local")).pipe(
+        Stream.tap((page) => Deferred.succeed(firstSeen, page)),
+        Stream.take(2),
+        Stream.runCollect,
+        Effect.forkChild,
+      );
+      yield* Deferred.await(firstSeen);
+      const messageId = MessageId.make("live-assignment-message");
+      yield* sql`
+        INSERT INTO chorus_routes (
+          message_id, run_id, environment_id, source_captain_id, source_thread_id, duet_id,
+          thread_id, sent_at, last_seen_status
+        ) VALUES (${messageId}, 'run', 'local', ${captain.id}, ${captain.primaryThreadId},
+          'destination', 'destination-thread', '2026-11-24T12:00:00.000Z', 'queued')
+      `;
+      yield* store.notify(captain.id);
+      yield* TestClock.adjust("300 millis");
+      const pages = yield* Fiber.join(collector);
+      assert.lengthOf(pages, 2);
+      assert.lengthOf(pages[0]?.assignments ?? [], 0);
+      assert.equal(pages[1]?.assignments[0]?.id, `local-route:${messageId}`);
     }).pipe(Effect.provide(layer));
   }),
 );

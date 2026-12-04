@@ -47,12 +47,14 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
+import * as RcMap from "effect/RcMap";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
 import type * as Statement from "effect/sql/Statement";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import { markdownToPreview } from "@t3tools/shared/markdownPreview";
 import { truncate } from "@t3tools/shared/String";
 import { formatCaptainHandoff, upsertCaptainHandoffSection } from "./captainHandoff.ts";
@@ -104,10 +106,13 @@ const decodeDocument = Schema.decodeUnknownEffect(CaptainDocument);
 const decodeMemory = Schema.decodeUnknownEffect(MemoryRow);
 
 const assistantExcerpt = (text: string | null) => {
-  if (text === null) return undefined;
+  if (text === null) return null;
   const preview = markdownToPreview(text);
-  return preview === "" ? undefined : truncate(preview, 177);
+  return preview === "" ? null : truncate(preview, 177);
 };
+
+const captainWithExcerpt = (captain: Captain, excerpt: string | null): Captain =>
+  ({ ...captain, lastAssistantExcerpt: excerpt }) as unknown as Captain;
 
 const decodeFleetCapabilities = Schema.decodeUnknownEffect(
   Schema.fromJsonString(FleetExecutionCapabilities),
@@ -389,6 +394,14 @@ const make = Effect.gen(function* () {
   const notify = (captainId: CaptainId, kind: "profile" | "content" = "profile") =>
     PubSub.publish(changes, { captainId, kind }).pipe(Effect.asVoid);
   const transact = sql.withTransaction;
+  const readTransaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    sql.withTransaction(effect).pipe(NodeSqliteClient.readOnly);
+  const readOnReader =
+    <Args extends ReadonlyArray<unknown>, A, E, R>(
+      method: (...args: Args) => Effect.Effect<A, E, R>,
+    ) =>
+    (...args: Args): Effect.Effect<A, E, R> =>
+      method(...args).pipe(NodeSqliteClient.readOnly);
   const chorusDeliveryFields = sql`
     intent.request_id AS requestId, intent.environment_id AS environmentId, intent.duet_id AS duetId,
     intent.source_environment_id AS sourceEnvironmentId,
@@ -1915,7 +1928,7 @@ const make = Effect.gen(function* () {
   const snapshot = Effect.fn("CaptainStore.snapshot")(
     function* ({ captainId }: CaptainSubscribeInput) {
       if (captainId === undefined) {
-        return yield* transact(
+        return yield* readTransaction(
           Effect.gen(function* () {
             const decodedCaptains = yield* Effect.forEach(
               yield* sql`${profiles} ORDER BY created_at, id`,
@@ -1942,12 +1955,9 @@ const make = Effect.gen(function* () {
             const excerptByCaptain = new Map(
               excerpts.map((row) => [row.captainId, assistantExcerpt(row.text)]),
             );
-            const captains = decodedCaptains.map((captain) => {
-              const excerpt = excerptByCaptain.get(captain.id);
-              return excerpt === undefined
-                ? captain
-                : { ...captain, lastAssistantExcerpt: excerpt };
-            });
+            const captains = decodedCaptains.map((captain) =>
+              captainWithExcerpt(captain, excerptByCaptain.get(captain.id) ?? null),
+            );
             return {
               captains,
               documents: [],
@@ -1959,7 +1969,7 @@ const make = Effect.gen(function* () {
           }),
         );
       }
-      return yield* transact(
+      return yield* readTransaction(
         Effect.gen(function* () {
           const captain = yield* find(captainId);
           if (captain === undefined) {
@@ -1986,8 +1996,7 @@ const make = Effect.gen(function* () {
             LIMIT 1
           `;
           const excerpt = assistantExcerpt(excerptRow?.text ?? null);
-          const snapshotCaptain =
-            excerpt === undefined ? captain : { ...captain, lastAssistantExcerpt: excerpt };
+          const snapshotCaptain = captainWithExcerpt(captain, excerpt);
           const storedDocuments = yield* Effect.forEach(
             yield* sql`${documents} WHERE captain_id = ${captainId}`,
             (row) => decodeDocument(row),
@@ -2019,7 +2028,7 @@ const make = Effect.gen(function* () {
   const continuity = Effect.fn("CaptainStore.continuity")(function* ({
     captainId,
   }: CaptainContinuityInput): Effect.fn.Return<CaptainContinuityResult, CaptainError> {
-    return yield* transact(
+    return yield* readTransaction(
       Effect.gen(function* () {
         const [captain] = yield* sql`SELECT id FROM captains WHERE id = ${captainId}`;
         if (captain === undefined) return { summary: null };
@@ -2090,71 +2099,95 @@ const make = Effect.gen(function* () {
       }),
     );
 
+  const changeFeed = Stream.unwrap(
+    Effect.gen(function* () {
+      const subscription = yield* PubSub.subscribe(changes);
+      return Stream.fromSubscription(subscription);
+    }),
+  );
+
+  const sharedSnapshotStreams = yield* RcMap.make({
+    lookup: (key: string) => {
+      const captainId = key === "__all__" ? undefined : CaptainId.make(key);
+      return subscribeSnapshot(
+        captainId,
+        snapshot(captainId === undefined ? {} : { captainId }),
+      ).pipe(Stream.share({ capacity: 1, strategy: "sliding", replay: 1 }));
+    },
+  });
+  const sharedContinuityStreams = yield* RcMap.make({
+    lookup: (captainId: CaptainId) =>
+      subscribeSnapshot(captainId, continuity({ captainId })).pipe(
+        Stream.share({ capacity: 1, strategy: "sliding", replay: 1 }),
+      ),
+  });
+
   return {
-    byThread,
-    findPrimary,
-    findByConversation,
-    find,
-    requireCaptain,
-    findActiveChorus,
-    findChorus,
-    privateChorusConversationIds,
-    activeDuetRoster,
-    coveringDuetNames,
-    repeatSoloProjects,
+    byThread: readOnReader(byThread),
+    findPrimary: readOnReader(findPrimary),
+    findByConversation: readOnReader(findByConversation),
+    find: readOnReader(find),
+    requireCaptain: readOnReader(requireCaptain),
+    findActiveChorus: readOnReader(findActiveChorus),
+    findChorus: readOnReader(findChorus),
+    privateChorusConversationIds: readOnReader(privateChorusConversationIds),
+    activeDuetRoster: readOnReader(activeDuetRoster),
+    coveringDuetNames: readOnReader(coveringDuetNames),
+    repeatSoloProjects: readOnReader(repeatSoloProjects),
     withProfileLock,
-    readChorusDeliveryIntent,
+    readChorusDeliveryIntent: readOnReader(readChorusDeliveryIntent),
     prepareChorusDelivery,
     maintainChorusDeliveries,
     claimChorusDeliveryAttempt,
     finishChorusDeliveryAttempt,
-    findChorusDeliveryIntents,
-    listChorusDeliveriesToCheck,
+    findChorusDeliveryIntents: readOnReader(findChorusDeliveryIntents),
+    listChorusDeliveriesToCheck: readOnReader(listChorusDeliveriesToCheck),
     checkChorusDelivery,
     confirmChorusDeliveries,
     markChorusDeliveriesUnavailable,
-    pendingRemoteChorusRoutes,
-    readIncomingChorusRoute,
+    pendingRemoteChorusRoutes: readOnReader(pendingRemoteChorusRoutes),
+    readIncomingChorusRoute: readOnReader(readIncomingChorusRoute),
     readIncomingChorusRoutes: (deliveryKeys: ReadonlyArray<string>) =>
-      selectIncomingChorusRoutes({ deliveryKeys }),
+      selectIncomingChorusRoutes({ deliveryKeys }).pipe(NodeSqliteClient.readOnly),
     updateRemoteChorusRoute,
-    listChorusRouteUpdates,
+    listChorusRouteUpdates: readOnReader(listChorusRouteUpdates),
     settleChorusRouteRun,
     restoreChorusRouteSettlements,
-    acceptedChorusRouteThread,
+    acceptedChorusRouteThread: readOnReader(acceptedChorusRouteThread),
     markChorusRoutesDelivered,
     revokeChorusRoutesDelivered,
     save,
-    latestCompletedCompactionAt,
+    latestCompletedCompactionAt: readOnReader(latestCompletedCompactionAt),
     saveHandoffIntent,
-    readCaptainHandoff,
-    hasUnresolvedCaptainHandoff,
-    pendingCaptainHandoffs,
-    queuedThreadsWithResolvedHandoffs,
+    readCaptainHandoff: readOnReader(readCaptainHandoff),
+    hasUnresolvedCaptainHandoff: readOnReader(hasUnresolvedCaptainHandoff),
+    pendingCaptainHandoffs: readOnReader(pendingCaptainHandoffs),
+    queuedThreadsWithResolvedHandoffs: readOnReader(queuedThreadsWithResolvedHandoffs),
     subscribeResumedHandoffs: PubSub.subscribe(resumedHandoffs),
     abandonCaptainHandoff,
     writeCaptainHandoffPresentation,
     failCaptainHandoff,
     decodeCaptainHandoffFacts,
     saveRolloverResend,
-    pendingRolloverResends,
+    pendingRolloverResends: readOnReader(pendingRolloverResends),
     clearRolloverResend,
     remove,
-    document,
-    listMemories,
+    document: readOnReader(document),
+    listMemories: readOnReader(listMemories),
     updateDocument,
     upsertMemory,
     deleteMemory,
     reconcileFleetProjects,
-    listFleetProjects,
+    listFleetProjects: readOnReader(listFleetProjects),
     changeFleetProjectOwnership,
     recordFleetEnvironmentCapabilities,
-    listFleetEnvironmentCapabilities,
-    snapshot,
+    listFleetEnvironmentCapabilities: readOnReader(listFleetEnvironmentCapabilities),
+    snapshot: readOnReader(snapshot),
     subscribe: (input: CaptainSubscribeInput) =>
-      subscribeSnapshot(input.captainId, snapshot(input)),
+      Stream.unwrap(RcMap.get(sharedSnapshotStreams, input.captainId ?? "__all__")),
     subscribeContinuity: (input: CaptainContinuityInput) =>
-      subscribeSnapshot(input.captainId, continuity(input)),
+      Stream.unwrap(RcMap.get(sharedContinuityStreams, input.captainId)),
+    changes: changeFeed,
     subscribeChorusThreadChanges,
     notify,
   };

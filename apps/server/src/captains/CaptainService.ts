@@ -77,6 +77,15 @@ const RESET_BLOCKING_RUN_STATUSES = [
   "running",
 ] as const satisfies ReadonlyArray<OrchestrationV2Run["status"]>;
 
+const ASSIGNMENT_EVENT_TYPES = new Set([
+  "thread.created",
+  "thread.deleted",
+  "run.created",
+  "run.updated",
+  "subagent.updated",
+  "runtime-request.updated",
+]);
+
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const eventSink = yield* EventSink.EventSinkV2;
@@ -92,13 +101,41 @@ const make = Effect.gen(function* () {
   const providersOption = yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry);
   const peer = yield* Effect.serviceOption(PeerMcpClient.PeerMcpClient);
   const assignments = yield* makeCaptainAssignments;
+  const reconcileLocalFleetProjects = Effect.fnUntraced(function* () {
+    if (Option.isNone(serverEnvironmentOption)) return;
+    yield* store.reconcileFleetProjects(yield* serverEnvironmentOption.value.getEnvironmentId);
+  });
+  if (Option.isSome(serverEnvironmentOption)) {
+    yield* reconcileLocalFleetProjects().pipe(
+      Effect.catch((error) =>
+        Effect.logWarning("Could not reconcile fleet projects during startup.", { error }),
+      ),
+    );
+  }
   const assignmentStreams = yield* RcMap.make({
-    lookup: (environmentId: EnvironmentId) =>
-      Stream.tick("5 seconds").pipe(
+    lookup: Effect.fn("CaptainService.assignmentStream")(function* (environmentId: EnvironmentId) {
+      const afterSequence = yield* eventSink.latestSequence();
+      const orchestrationChanges = eventSink.stream({ afterSequence }).pipe(
+        Stream.filter((stored) => ASSIGNMENT_EVENT_TYPES.has(stored.event.type)),
+        Stream.as(undefined),
+        Stream.catch(() => Stream.empty),
+      );
+      const invalidations = Stream.merge(
+        Stream.merge(store.changes.pipe(Stream.as(undefined)), assignments.changes),
+        Stream.merge(orchestrationChanges, Stream.tick("30 seconds").pipe(Stream.drop(1))),
+      );
+      return yield* Stream.merge(
+        Stream.make(undefined),
+        invalidations.pipe(
+          Stream.buffer({ capacity: 1, strategy: "sliding" }),
+          Stream.debounce("250 millis"),
+        ),
+      ).pipe(
         Stream.mapEffect(() => assignments.livePage(environmentId)),
         Stream.changesWith((before, after) => JSON.stringify(before) === JSON.stringify(after)),
         Stream.share({ capacity: 1, strategy: "sliding", replay: 1 }),
-      ),
+      );
+    }),
   });
 
   const validateScope = Effect.fn("CaptainService.validateScope")(function* (
@@ -180,7 +217,6 @@ const make = Effect.gen(function* () {
     if (Option.isNone(serverEnvironmentOption))
       return { ...snapshot, fleetProjects: [], fleetEnvironments: [] };
     const descriptor = yield* serverEnvironmentOption.value.getDescriptor;
-    yield* store.reconcileFleetProjects(descriptor.environmentId);
     const [owned, shells, capabilities] = yield* Effect.all(
       [
         store.listFleetProjects(descriptor.environmentId),
@@ -343,6 +379,7 @@ const make = Effect.gen(function* () {
         updatedAt: now,
         archivedAt: null,
       });
+      yield* reconcileLocalFleetProjects();
       yield* store.notify(captain.id);
       return captain;
     },
@@ -391,6 +428,7 @@ const make = Effect.gen(function* () {
             : yield* validateScope(scopedProjectIds),
         updatedAt: yield* timestamp,
       });
+      yield* reconcileLocalFleetProjects();
       yield* store.notify(captain.id);
       return captain;
     },
@@ -411,6 +449,7 @@ const make = Effect.gen(function* () {
         archivedAt: archived ? now : null,
         updatedAt: now,
       });
+      yield* reconcileLocalFleetProjects();
       yield* store.notify(captain.id);
       return captain;
     },
