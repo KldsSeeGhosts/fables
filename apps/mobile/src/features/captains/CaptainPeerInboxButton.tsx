@@ -21,7 +21,7 @@ export function CaptainPeerInboxButton(props: {
   const gt = useGT();
   const navigation = useNavigation();
   const tokens = useDuetTokens();
-  const mailbox = useCaptainPeerMailbox(props.threadRef, true, { poll: true });
+  const mailbox = useCaptainPeerMailbox(props.threadRef, true);
   const unreadCount = unreadCaptainPeerCount(
     captainPeerMessages(mailbox.data),
     props.threadRef.environmentId,

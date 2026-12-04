@@ -427,7 +427,7 @@ it("keeps a direct note draft on transport and delivery failures", async () => {
   expect(state.goBack).toHaveBeenCalledTimes(1);
 });
 
-it("polls only a focused inbox for an active Duet on a supported server", async () => {
+it("does not poll a focused inbox", async () => {
   setup([]);
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
   try {
@@ -437,29 +437,15 @@ it("polls only a focused inbox for an active Duet on a supported server", async 
       </NativeWorkspaceTabActivityContext>
     );
     await using view = await mount(sheet());
-    const tick = () => act(() => vi.advanceTimersByTime(5_000));
 
-    await tick();
-    expect(state.mailbox.refresh).toHaveBeenCalledTimes(1);
-    state.mailbox.isPending = true;
+    await act(() => vi.advanceTimersByTime(30_000));
+    expect(state.mailbox.refresh).toHaveBeenCalledTimes(0);
+    state.focused = false;
     await view.rerender(sheet());
-    await tick();
-    expect(state.mailbox.refresh).toHaveBeenCalledTimes(1);
-    state.mailbox.isPending = false;
-
-    for (const condition of ["focused", "appActive", "supported", "activeDuet"] as const) {
-      state[condition] = false;
-      await view.rerender(sheet());
-      await tick();
-      expect(state.mailbox.refresh).toHaveBeenCalledTimes(1);
-      state[condition] = true;
-    }
+    state.focused = true;
     await view.rerender(sheet(false));
-    await tick();
-    expect(state.mailbox.refresh).toHaveBeenCalledTimes(1);
-    await view.rerender(sheet());
-    await tick();
-    expect(state.mailbox.refresh).toHaveBeenCalledTimes(2);
+    await act(() => vi.advanceTimersByTime(30_000));
+    expect(state.mailbox.refresh).toHaveBeenCalledTimes(0);
   } finally {
     vi.useRealTimers();
   }
