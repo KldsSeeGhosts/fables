@@ -1,8 +1,4 @@
-import { useAtomValue } from "@effect/atom-react";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
-  captainOverviewTaskIsInFlight,
-  captainSubagentTaskStatus,
   captainTaskActivityMs,
   captainTaskDetail,
   captainThreadTaskStatus,
@@ -13,61 +9,31 @@ import {
   captainAssignmentStateLabel,
   captainAssignmentTaskStatus,
   captainOverviewAssignments,
-  captainRecentlyFinishedTasks,
   type CaptainAssignmentCard,
   type CaptainAssignmentIndex,
 } from "@t3tools/client-runtime/state/captains";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import {
-  type EnvironmentId,
-  type OrchestrationV2Subagent,
-  type ThreadId,
-} from "@t3tools/contracts";
 import { StackActions, useNavigation } from "@react-navigation/native";
-import { Atom } from "effect/reactivity";
-import { useGT, useMessages } from "gt-react-native";
+import { useMessages } from "gt-react-native";
 import { Pressable, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { relativeTime } from "../../lib/time";
-import { useLinkedThreadReach } from "../../state/linkedThread";
-import { environmentThreadDetails } from "../../state/threads";
-import { subagentThreadTarget } from "../threads/threadAgentsPresentation";
 import { useOpenLinkedThreadRead } from "../threads/useOpenLinkedThread";
 import { CAPTAIN_TASK_STATUS_LABELS } from "./captainLabels";
 import type { CaptainOverviewRow } from "./captainOverview";
 import { CaptainTaskRing } from "./CaptainTaskRing";
 import { useAssignmentThreadTargets } from "./useAssignmentThreadTargets";
 
-const DETAILED_CAPTAINS = 3;
 const FINISHED_PER_CAPTAIN = 3;
-const NO_SUBAGENTS: ReadonlyArray<OrchestrationV2Subagent> = [];
-
-const overviewDelegationsAtom = Atom.family((key: string) => {
-  const targets = JSON.parse(key) as ReadonlyArray<readonly [EnvironmentId, ThreadId]>;
-  return Atom.make((get) =>
-    targets.map(
-      ([environmentId, threadId]) =>
-        get(environmentThreadDetails.quietThreadAtom(scopeThreadRef(environmentId, threadId)))
-          ?.projection.subagents ?? NO_SUBAGENTS,
-    ),
-  ).pipe(
-    Atom.withEquality<ReadonlyArray<ReadonlyArray<OrchestrationV2Subagent>>>((a, b) =>
-      a.every((tasks, index) => tasks === b[index]),
-    ),
-    Atom.setIdleTTL(0),
-  );
-});
 
 export type OverviewTask =
   | { readonly captainRow: CaptainOverviewRow; readonly thread: EnvironmentThreadShell }
-  | { readonly captainRow: CaptainOverviewRow; readonly subagent: OrchestrationV2Subagent }
   | { readonly captainRow: CaptainOverviewRow; readonly assignment: CaptainAssignmentCard };
 
-export function useCaptainOverviewTasks(
+export function captainOverviewTasks(
   rows: ReadonlyArray<CaptainOverviewRow>,
   assignments: CaptainAssignmentIndex | null,
-  visible: boolean,
 ) {
   const tracked = rows.map((captainRow) => ({
     captainRow,
@@ -78,30 +44,6 @@ export function useCaptainOverviewTasks(
       FINISHED_PER_CAPTAIN,
     ),
   }));
-  // Servers without assignment summaries keep the shell and delegation view.
-  const detailed = tracked
-    .filter(({ overview }) => overview === null)
-    .map(({ captainRow }) => captainRow)
-    .sort(
-      (a, b) =>
-        Number(b.captain.kind === "chorus") - Number(a.captain.kind === "chorus") ||
-        Number(b.activity.attention > 0) - Number(a.activity.attention > 0) ||
-        Number(b.activity.working) - Number(a.activity.working) ||
-        b.captain.updatedAt.localeCompare(a.captain.updatedAt),
-    )
-    .slice(0, DETAILED_CAPTAINS);
-  const delegations = useAtomValue(
-    overviewDelegationsAtom(
-      JSON.stringify(
-        visible
-          ? detailed.map(({ environment, captain }) => [
-              environment.environmentId,
-              captain.primaryThreadId,
-            ])
-          : [],
-      ),
-    ),
-  );
   const inFlight: OverviewTask[] = [];
   const finished: OverviewTask[] = [];
   for (const { captainRow, overview } of tracked) {
@@ -115,20 +57,6 @@ export function useCaptainOverviewTasks(
       for (const assignment of overview.finished) finished.push({ captainRow, assignment });
     }
   }
-  detailed.forEach((captainRow, index) => {
-    const tasks = delegations[index] ?? NO_SUBAGENTS;
-    for (const subagent of tasks) {
-      if (
-        subagent.origin === "app_owned" &&
-        subagent.remoteChild !== undefined &&
-        captainOverviewTaskIsInFlight(subagent)
-      )
-        inFlight.push({ captainRow, subagent });
-    }
-    for (const subagent of captainRecentlyFinishedTasks(tasks, FINISHED_PER_CAPTAIN)) {
-      finished.push({ captainRow, subagent });
-    }
-  });
   return { inFlight, finished };
 }
 
@@ -136,9 +64,7 @@ export function overviewTaskKey(task: OverviewTask) {
   const { environment, captain } = task.captainRow;
   return "thread" in task
     ? `${environment.environmentId}:${task.thread.id}`
-    : "assignment" in task
-      ? `${environment.environmentId}:${captain.id}:${task.assignment.cardKey}`
-      : `${environment.environmentId}:${captain.id}:${task.subagent.id}`;
+    : `${environment.environmentId}:${captain.id}:${task.assignment.cardKey}`;
 }
 
 function TaskRow(props: {
@@ -177,51 +103,6 @@ function TaskRow(props: {
       </View>
       <Text className="text-xs text-foreground-muted">{elapsed}</Text>
     </Pressable>
-  );
-}
-
-function DelegationRow(props: {
-  readonly captainRow: CaptainOverviewRow;
-  readonly subagent: OrchestrationV2Subagent;
-  readonly nowMs: number;
-}) {
-  const navigation = useNavigation();
-  const gt = useGT();
-  const openLinked = useOpenLinkedThreadRead();
-  const { captain, environment } = props.captainRow;
-  const { subagent } = props;
-  const reach = useLinkedThreadReach(environment.environmentId, [subagent]);
-  const target = subagentThreadTarget(
-    subagent,
-    environment.environmentId,
-    reach.ownConnection,
-    reach.isLinked,
-  );
-  const status = captainSubagentTaskStatus(subagent);
-  const title = subagent.title ?? subagent.remoteChild?.title ?? gt`Subagent`;
-  return (
-    <TaskRow
-      name={captain.name}
-      title={title}
-      status={status}
-      detail={captainTaskDetail({ status, subagent }) ?? subagent.remoteChild?.label ?? null}
-      activityMs={captainTaskActivityMs({ status, subagent })}
-      nowMs={props.nowMs}
-      onOpen={
-        target === null
-          ? null
-          : () => {
-              if (target.linked) openLinked(target, target.linked, title);
-              else
-                navigation.dispatch(
-                  StackActions.push("Thread", {
-                    environmentId: target.environmentId,
-                    threadId: target.threadId,
-                  }),
-                );
-            }
-      }
-    />
   );
 }
 
@@ -274,7 +155,6 @@ export function CaptainOverviewTaskRow(props: {
 }) {
   const navigation = useNavigation();
   const { task, nowMs } = props;
-  if ("subagent" in task) return <DelegationRow {...task} nowMs={nowMs} />;
   if ("assignment" in task) return <AssignmentRow {...task} nowMs={nowMs} />;
 
   const { thread } = task;

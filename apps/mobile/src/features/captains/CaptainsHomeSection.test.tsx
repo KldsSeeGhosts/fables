@@ -1,20 +1,12 @@
 import { RegistryContext } from "@effect/atom-react";
 import type { EnvironmentThreadStructure } from "@t3tools/client-runtime/state/models";
-import {
-  CaptainId,
-  EnvironmentId,
-  MessageId,
-  RunId,
-  ThreadId,
-  type Captain,
-} from "@t3tools/contracts";
+import { CaptainId, EnvironmentId, RunId, ThreadId, type Captain } from "@t3tools/contracts";
 import { Atom, AtomRegistry } from "effect/reactivity";
 import { act, createElement, Profiler, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import type { LayoutChangeEvent } from "react-native";
 import { expect, it, vi } from "vite-plus/test";
 
-import { v2Projection } from "../../../../../packages/client-runtime/src/state/orchestrationV2TestFixtures";
 import { createScrollVisibility } from "../../lib/scroll-visibility";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { makeThreadShellFixture } from "../../test-fixtures";
@@ -370,34 +362,6 @@ function mountRoster() {
   };
 }
 
-function threadSnapshot(captain: Captain, text: string): EnvironmentThreadStructure {
-  const { updatedAt } = v2Projection;
-  const threadId = captain.primaryThreadId;
-  return {
-    environmentId,
-    projection: {
-      ...v2Projection,
-      thread: { ...v2Projection.thread, id: threadId },
-      messages: [
-        {
-          id: MessageId.make("reply"),
-          threadId,
-          runId: null,
-          nodeId: null,
-          role: "assistant",
-          createdBy: "agent",
-          creationSource: "provider",
-          text,
-          attachments: [],
-          streaming: false,
-          createdAt: updatedAt,
-          updatedAt,
-        },
-      ],
-    },
-  };
-}
-
 it("uses a server assistant excerpt without subscribing to the thread detail", async () => {
   await using roster = mountRoster();
   formatPreview.mockClear();
@@ -426,77 +390,32 @@ it("uses a server assistant excerpt without subscribing to the thread detail", a
   expect(formatPreview).toHaveBeenCalledTimes(0);
 });
 
-it("keeps warm excerpts in the first Home commit and formats only replies changed while covered", async () => {
+it("does not open hidden thread details for rows without server excerpts", async () => {
   await using roster = mountRoster();
   formatPreview.mockClear();
-  selectDetail.mockClear();
-  const rows = captains.map((captain) => {
-    const row = rosterRow(captain);
-    const threadId = captain.primaryThreadId;
-    roster.registry.set(
-      threadSnapshots(threadId),
-      threadSnapshot(captain, `**Reply for ${captain.name}**`),
-    );
-    return {
-      ...row,
-      activity: {
-        ...row.activity,
-        primary: makeThreadShellFixture({ id: threadId, environmentId, visibleItemCount: 1 }),
-      },
-    };
-  });
-  const populated = () => roster.labels().filter((label) => label?.includes("Reply")).length;
-  await roster.render(rows);
-  expect(populated()).toBe(0);
-  expect(formatPreview).toHaveBeenCalledTimes(0);
+  const captain = captains[0]!;
+  const row = {
+    ...rosterRow(captain),
+    activity: {
+      ...rosterRow(captain).activity,
+      primary: makeThreadShellFixture({
+        id: captain.primaryThreadId,
+        environmentId,
+        visibleItemCount: 1,
+      }),
+    },
+  };
+
+  await roster.render([row]);
   await act(() => {
     roster.layoutSection(0, 480);
-    rows.forEach(({ captain }, index) => roster.layoutRow(captain.name, index * 60, 60));
+    roster.layoutRow(captain.name, 0, 60);
     roster.viewport.layout(480, 0);
   });
-  expect(populated()).toBe(8);
-  expect(formatPreview).toHaveBeenCalledTimes(8);
 
-  const updated = captains[0]!;
-  await roster.render(rows, false);
-  const covered = populated();
-  await act(() => {
-    roster.registry.set(
-      threadSnapshots(updated.primaryThreadId),
-      threadSnapshot(updated, "**Reply received in chat**"),
-    );
-  });
-  expect(formatPreview).toHaveBeenCalledTimes(8);
-  const commits: Array<{ count: number; updated: string | null }> = [];
-  await roster.render(rows, true, () => {
-    commits.push({ count: populated(), updated: roster.text(updated.name) });
-  });
-  expect(covered).toBe(8);
-  expect(commits[0]).toEqual({
-    count: 8,
-    updated: expect.stringContaining("Reply received in chat"),
-  });
-  expect(formatPreview).toHaveBeenCalledTimes(9);
-  await act(() => roster.open(updated.name));
-  expect(selectDetail).toHaveBeenCalledExactlyOnceWith({
-    name: "Thread",
-    params: { environmentId, threadId: updated.primaryThreadId },
-  });
-
-  await roster.render(rows.map((row) => ({ ...row, activityUnknown: true })));
-  expect(populated()).toBe(0);
-  expect(roster.labels()).toContain(`${updated.name}, Offline, All projects`);
-  await act(() => {
-    roster.registry.set(
-      threadSnapshots(updated.primaryThreadId),
-      threadSnapshot(updated, "**Reply received during reconnect**"),
-    );
-  });
-  expect(formatPreview).toHaveBeenCalledTimes(9);
-  await roster.render(rows);
-  expect(populated()).toBe(8);
-  expect(roster.text(updated.name)).toContain("Reply received during reconnect");
-  expect(formatPreview).toHaveBeenCalledTimes(10);
+  expect(roster.text(captain.name)).not.toContain("Reply");
+  expect(quietThreadReads.value).toBe(0);
+  expect(formatPreview).toHaveBeenCalledTimes(0);
 });
 
 it("shows the Done status on the row until the reply is visited", async () => {
