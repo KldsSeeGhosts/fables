@@ -295,6 +295,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.captainPeerDirectory]: "captains",
   [WS_METHODS.captainPeerMailbox]: "captains",
   [WS_METHODS.captainPeerSend]: "captains",
+  [WS_METHODS.captainPeerApprove]: "captains",
+  [WS_METHODS.captainPeerDismiss]: "captains",
   [WS_METHODS.captainPeerRead]: "captains",
   [WS_METHODS.captainPeerRefresh]: "captains",
   [WS_METHODS.captainsCreate]: "captains",

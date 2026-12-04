@@ -8,6 +8,8 @@ import {
   CaptainPeerReceipt,
   CaptainPeerReceiptResult,
   CaptainPeerStatus,
+  CommandId,
+  MessageId,
   type Captain,
   type CaptainId,
   type CaptainPeerContact,
@@ -58,6 +60,17 @@ export class CaptainPeerMessages extends Context.Service<
       input: CaptainPeerSend,
       actor: Actor,
     ) => Effect.Effect<CaptainPeerReceipt, CaptainError>;
+    readonly stagePendingApproval: (
+      input: CaptainPeerSend,
+    ) => Effect.Effect<CaptainPeerReceipt, CaptainError>;
+    readonly approve: (
+      threadId: ThreadId,
+      id: string,
+    ) => Effect.Effect<CaptainPeerReceipt, CaptainError>;
+    readonly dismiss: (
+      threadId: ThreadId,
+      id: string,
+    ) => Effect.Effect<CaptainPeerReceipt, CaptainError>;
     readonly receive: (
       input: CaptainPeerReceive,
       source: LinkedSender,
@@ -77,6 +90,13 @@ export class CaptainPeerMessages extends Context.Service<
       threadId: ThreadId,
       id: string,
     ) => Effect.Effect<CaptainPeerReceipt, CaptainError>;
+    readonly unreadNotes: (
+      threadId: ThreadId,
+    ) => Effect.Effect<ReadonlyArray<CaptainPeerMessage>, CaptainError>;
+    readonly markNotesRead: (
+      threadId: ThreadId,
+      ids: ReadonlyArray<string>,
+    ) => Effect.Effect<void, CaptainError>;
   }
 >()("t3/captains/CaptainPeerMessages") {}
 
@@ -94,6 +114,11 @@ const changed = () =>
     code: "conflict",
     message: "The recipient's conversation changed. Choose the captain again before sending.",
   });
+const invalidTransition = () =>
+  new CaptainError({
+    code: "conflict",
+    message: "This peer message can no longer be approved or dismissed.",
+  });
 
 export function validateCaptainPeerRoute(input: {
   readonly sourceEnvironmentId: EnvironmentId;
@@ -107,14 +132,22 @@ export function validateCaptainPeerRoute(input: {
   ) {
     return new CaptainError({ code: "invalid_request", message: "Choose another conversation." });
   }
-  if (input.intent === "handoff" && input.recipient.kind !== "chorus") {
-    return new CaptainError({
-      code: "invalid_request",
-      message: "Only Chorus can receive a work handoff. A direct Duet message is a note.",
-    });
-  }
   return undefined;
 }
+
+const canTransitionStatus = (
+  current: CaptainPeerReceipt["status"],
+  next: CaptainPeerReceipt["status"],
+) =>
+  current === next ||
+  (current === "pending_approval" &&
+    (next === "sent" ||
+      next === "delivered" ||
+      next === "read" ||
+      next === "failed" ||
+      next === "dismissed")) ||
+  (current === "sent" && (next === "delivered" || next === "read" || next === "failed")) ||
+  (current === "delivered" && next === "read");
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -317,13 +350,136 @@ const make = Effect.gen(function* () {
     id: string,
     status: CaptainPeerReceipt["status"],
   ) {
-    yield* sql`UPDATE captain_peer_messages SET status = ${status}
-      WHERE id = ${id} AND (status = 'sent' OR (status = 'delivered' AND ${status} = 'read'))`.pipe(
-      Effect.mapError(unavailable),
-    );
+    const existing = yield* find(id);
+    if (existing === undefined) return yield* missing();
+    const current = existing.message.status;
+    if (!canTransitionStatus(current, status)) return { id, status: current };
+    if (current !== status) {
+      yield* sql`UPDATE captain_peer_messages SET status = ${status}
+        WHERE id = ${id} AND status = ${current}`.pipe(Effect.mapError(unavailable));
+    }
     const row = yield* find(id);
     if (row === undefined) return yield* missing();
     return { id, status: row.message.status };
+  });
+
+  const wakeHandoff = Effect.fn("CaptainPeerMessages.wakeHandoff")(function* (
+    message: CaptainPeerMessage,
+  ) {
+    const shell = yield* sourceThread(message.recipientThreadId);
+    const sourceEnvironment = message.sourceEnvironmentLabel ?? message.sourceEnvironmentId;
+    const text = `Work handoff from ${message.sourceTitle} on ${sourceEnvironment} (source thread ${message.sourceThreadId}). The user approved this handoff in T3 Code.\n\n${message.text}`;
+    yield* threads
+      .sendToThread({
+        projectId: shell.projectId,
+        commandId: CommandId.make(`captain-peer-handoff:${message.id}`),
+        threadId: message.recipientThreadId,
+        messageId: MessageId.make(`captain-peer-handoff-message:${message.id}`),
+        ...(message.sourceEnvironmentId === environmentId
+          ? { senderThreadId: message.sourceThreadId }
+          : {}),
+        ...(message.sourceEnvironmentId === environmentId
+          ? {}
+          : {
+              linkedSender: {
+                environmentId: message.sourceEnvironmentId,
+                threadId: message.sourceThreadId,
+                title: message.sourceTitle,
+              },
+            }),
+        text,
+        attachments: [],
+        mode: "queue",
+        createdBy: "system",
+        creationSource: "server",
+      })
+      .pipe(
+        Effect.mapError(
+          () =>
+            new CaptainError({
+              code: "unavailable",
+              message: "Could not start the recipient Duet for this handoff.",
+            }),
+        ),
+      );
+  });
+
+  const completeLocalDelivery = Effect.fn("CaptainPeerMessages.completeLocalDelivery")(function* (
+    id: string,
+  ) {
+    const row = yield* find(id);
+    if (row === undefined) return yield* missing();
+    const { message } = row;
+    if (message.status === "delivered" || message.status === "read") {
+      return { id, status: message.status };
+    }
+    if (message.status === "failed" || message.status === "dismissed") {
+      return { id, status: message.status };
+    }
+    if (message.intent === "note") {
+      return yield* setStatus(id, "delivered");
+    }
+    if (message.status !== "sent") return { id, status: message.status };
+    yield* wakeHandoff(message);
+    return yield* setStatus(id, "delivered");
+  });
+
+  const prepare = Effect.fn("CaptainPeerMessages.prepare")(function* (
+    input: CaptainPeerSend,
+    target: EnvironmentId,
+    status: CaptainPeerReceipt["status"],
+  ) {
+    return yield* store.withProfileLock(
+      Effect.gen(function* () {
+        const sender = yield* authorizedSource(input.sourceThreadId);
+        const recipient = yield* contact(
+          input.captainId,
+          target === environmentId ? undefined : target,
+        );
+        if (target === environmentId) yield* sourceThread(recipient.threadId);
+        return {
+          sender,
+          recipient,
+          ...(yield* record(input, sender, recipient, status, null)),
+        };
+      }),
+    );
+  });
+
+  const deliverRemote = Effect.fn("CaptainPeerMessages.deliverRemote")(function* (
+    message: CaptainPeerMessage,
+    sender: Source & { readonly kind: Captain["kind"] },
+    limits: PeerMcpClient.PeerCallLimits,
+  ) {
+    const response = yield* peer
+      .call({
+        environmentId: message.recipientEnvironmentId,
+        tool: CAPTAIN_PEER_DELIVER_TOOL,
+        arguments: {
+          id: message.id,
+          captainId: message.recipientCaptainId,
+          recipientThreadId: message.recipientThreadId,
+          intent: message.intent,
+          text: message.text,
+        },
+        sender,
+        senderCaptainKind: sender.kind,
+        limits,
+        success: CaptainPeerReceipt,
+      })
+      .pipe(Effect.timeout("8 seconds"), Effect.result);
+    if (
+      response._tag === "Success" &&
+      response.success.id === message.id &&
+      (response.success.status === "delivered" || response.success.status === "read")
+    ) {
+      return yield* setStatus(message.id, response.success.status);
+    }
+    if (response._tag === "Failure" && PeerMcpClient.PeerCallRefusal.is(response.failure)) {
+      return yield* setStatus(message.id, "failed");
+    }
+    const row = yield* find(message.id);
+    return row === undefined ? yield* missing() : { id: message.id, status: row.message.status };
   });
 
   const send = Effect.fn("CaptainPeerMessages.send")(function* (
@@ -335,55 +491,98 @@ const make = Effect.gen(function* () {
     const previous = yield* find(input.id);
     if (previous !== undefined) {
       if (previous.linkSessionId !== null) return yield* missing();
-      return yield* validateReplay(previous.message, input, source, target);
-    }
-    if (target === environmentId) {
-      return yield* store.withProfileLock(
-        Effect.gen(function* () {
-          const sender = yield* authorizedSource(input.sourceThreadId);
-          const recipient = yield* contact(input.captainId);
-          yield* sourceThread(recipient.threadId);
-          return (yield* record(input, sender, recipient, "delivered", null)).receipt;
-        }),
-      );
+      const receipt = yield* validateReplay(previous.message, input, source, target);
+      return target === environmentId &&
+        previous.message.intent === "handoff" &&
+        receipt.status === "sent"
+        ? yield* completeLocalDelivery(input.id)
+        : receipt;
     }
 
-    const recipient = yield* contact(input.captainId, target);
-    const { sender, receipt, created } = yield* store.withProfileLock(
-      Effect.gen(function* () {
-        const sender = yield* authorizedSource(input.sourceThreadId);
-        return { sender, ...(yield* record(input, sender, recipient, "sent", null)) };
-      }),
-    );
-    if (!created) return receipt;
-    const response = yield* peer
-      .call({
-        environmentId: target,
-        tool: CAPTAIN_PEER_DELIVER_TOOL,
-        arguments: {
-          id: input.id,
-          captainId: input.captainId,
-          recipientThreadId: input.recipientThreadId,
-          intent: input.intent,
-          text: input.text,
-        },
-        sender,
-        senderCaptainKind: sender.kind,
-        limits: actor.kind === "user" ? userLimits : actor.limits,
-        success: CaptainPeerReceipt,
-      })
-      .pipe(Effect.timeout("8 seconds"), Effect.result);
+    if (target === environmentId) {
+      const initial = input.intent === "handoff" ? "sent" : "delivered";
+      const prepared = yield* prepare(input, target, initial);
+      return prepared.created && input.intent === "handoff"
+        ? yield* completeLocalDelivery(input.id)
+        : prepared.receipt;
+    }
+
+    const prepared = yield* prepare(input, target, "sent");
+    if (!prepared.created) return prepared.receipt;
+    const row = yield* find(input.id);
+    if (row === undefined) return yield* missing();
+    return yield* deliverRemote(row.message, prepared.sender, {
+      ...(actor.kind === "user" ? userLimits : actor.limits),
+    });
+  });
+
+  const stagePendingApproval = Effect.fn("CaptainPeerMessages.stagePendingApproval")(function* (
+    input: CaptainPeerSend,
+  ) {
+    const target = input.environmentId ?? environmentId;
+    const prepared = yield* prepare(input, target, "pending_approval");
+    return prepared.receipt;
+  });
+
+  const approve = Effect.fn("CaptainPeerMessages.approve")(function* (
+    threadId: ThreadId,
+    id: string,
+  ) {
+    const sender = yield* authorizedSource(threadId);
+    const row = yield* find(id);
     if (
-      response._tag === "Success" &&
-      response.success.id === input.id &&
-      (response.success.status === "delivered" || response.success.status === "read")
-    ) {
-      return yield* setStatus(input.id, response.success.status);
+      row?.message.sourceEnvironmentId !== environmentId ||
+      row.message.sourceThreadId !== threadId
+    )
+      return yield* missing();
+    const { message } = row;
+    if (message.status === "sent" || message.status === "delivered" || message.status === "read") {
+      return { id, status: message.status };
     }
-    if (response._tag === "Failure" && PeerMcpClient.PeerCallRefusal.is(response.failure)) {
-      return yield* setStatus(input.id, "failed");
+    if (message.status !== "pending_approval") return yield* invalidTransition();
+
+    const recipient = yield* contact(
+      message.recipientCaptainId,
+      message.recipientEnvironmentId === environmentId ? undefined : message.recipientEnvironmentId,
+    );
+    if (recipient.threadId !== message.recipientThreadId) return yield* changed();
+    const rejection = validateCaptainPeerRoute({
+      sourceEnvironmentId: environmentId,
+      sourceThreadId: threadId,
+      recipient,
+      intent: message.intent,
+    });
+    if (rejection !== undefined) return yield* rejection;
+    if (message.recipientEnvironmentId === environmentId) {
+      yield* sourceThread(recipient.threadId);
+      const initial = message.intent === "handoff" ? "sent" : "delivered";
+      const claimed = yield* setStatus(id, initial);
+      if (claimed.status !== initial) return claimed;
+      return message.intent === "handoff" ? yield* completeLocalDelivery(id) : claimed;
     }
-    return receipt;
+
+    const claimed = yield* setStatus(id, "sent");
+    if (claimed.status !== "sent") return claimed;
+    const current = yield* find(id);
+    if (current === undefined) return yield* missing();
+    return yield* deliverRemote(current.message, sender, userLimits);
+  });
+
+  const dismiss = Effect.fn("CaptainPeerMessages.dismiss")(function* (
+    threadId: ThreadId,
+    id: string,
+  ) {
+    yield* authorizedSource(threadId);
+    const row = yield* find(id);
+    if (
+      row?.message.sourceEnvironmentId !== environmentId ||
+      row.message.sourceThreadId !== threadId
+    )
+      return yield* missing();
+    const { message } = row;
+    if (message.status === "dismissed") return { id, status: message.status };
+    if (message.status !== "pending_approval") return yield* invalidTransition();
+    return yield* setStatus(id, "dismissed");
   });
 
   const receive = Effect.fn("CaptainPeerMessages.receive")(function* (
@@ -393,24 +592,30 @@ const make = Effect.gen(function* () {
     const { sender, sessionId, environmentLabel } = source;
     if (sender.environmentId === environmentId || sender.environmentId !== source.environmentId)
       return yield* missing();
-    return yield* store.withProfileLock(
+    const prepared = yield* store.withProfileLock(
       Effect.gen(function* () {
         const existing = yield* find(input.id);
         if (existing !== undefined) {
           if (existing.linkSessionId !== sessionId) return yield* missing();
-          return yield* validateReplay(existing.message, input, sender, environmentId);
+          return {
+            receipt: yield* validateReplay(existing.message, input, sender, environmentId),
+            created: false,
+          };
         }
         const recipient = yield* contact(input.captainId);
         yield* sourceThread(recipient.threadId);
-        return (yield* record(
+        return yield* record(
           input,
           { ...sender, environmentLabel },
           recipient,
-          "delivered",
+          input.intent === "handoff" ? "sent" : "delivered",
           sessionId,
-        )).receipt;
+        );
       }),
     );
+    return input.intent === "handoff" && prepared.receipt.status === "sent"
+      ? yield* completeLocalDelivery(input.id)
+      : prepared.receipt;
   });
 
   const linkedReceipt = Effect.fn("CaptainPeerMessages.linkedReceipt")(function* (
@@ -471,7 +676,9 @@ const make = Effect.gen(function* () {
     if (
       message.recipientEnvironmentId === environmentId ||
       message.status === "read" ||
-      message.status === "failed"
+      message.status === "failed" ||
+      message.status === "dismissed" ||
+      message.status === "pending_approval"
     )
       return { id, status: message.status };
     const { receipt } = yield* peer
@@ -492,15 +699,58 @@ const make = Effect.gen(function* () {
       : yield* setStatus(id, receipt.status);
   });
 
+  const unreadNotes = Effect.fn("CaptainPeerMessages.unreadNotes")(function* (threadId: ThreadId) {
+    const { captain } = yield* primary(threadId);
+    const rows = yield* sql<{ readonly message_json: string; readonly status: string }>`
+      SELECT message_json, status FROM captain_peer_messages
+      WHERE recipient_captain_id = ${captain.id}
+        AND recipient_environment_id = ${environmentId}
+        AND recipient_thread_id = ${threadId}
+        AND status = 'delivered'
+        AND json_extract(message_json, '$.intent') = 'note'
+      ORDER BY created_at ASC, id ASC LIMIT 20
+    `.pipe(Effect.mapError(unavailable));
+    return yield* Effect.forEach(rows, readMessage);
+  });
+
+  const markNotesRead = Effect.fn("CaptainPeerMessages.markNotesRead")(function* (
+    threadId: ThreadId,
+    ids: ReadonlyArray<string>,
+  ) {
+    const { captain } = yield* primary(threadId);
+    yield* Effect.forEach(
+      ids,
+      (id) =>
+        Effect.gen(function* () {
+          const row = yield* find(id);
+          if (
+            row?.message.recipientEnvironmentId === environmentId &&
+            row.message.recipientCaptainId === captain.id &&
+            row.message.recipientThreadId === threadId &&
+            row.message.intent === "note" &&
+            row.message.status === "delivered"
+          ) {
+            yield* setStatus(id, "read");
+          }
+        }),
+      { discard: true },
+    );
+  });
+
   return CaptainPeerMessages.of({
     directory,
     contact,
     send,
+    stagePendingApproval,
+    approve,
+    dismiss,
     receive,
     linkedReceipt,
     mailbox,
     read,
     refresh,
+    unreadNotes,
+    markNotesRead,
   });
 });
 

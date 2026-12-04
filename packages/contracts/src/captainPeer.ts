@@ -44,7 +44,14 @@ export const CaptainPeerSend = Schema.Struct({
 });
 export type CaptainPeerSend = typeof CaptainPeerSend.Type;
 
-export const CaptainPeerStatus = Schema.Literals(["sent", "delivered", "read", "failed"]);
+export const CaptainPeerStatus = Schema.Literals([
+  "pending_approval",
+  "sent",
+  "delivered",
+  "read",
+  "failed",
+  "dismissed",
+]);
 export type CaptainPeerStatus = typeof CaptainPeerStatus.Type;
 export const CaptainPeerReceipt = Schema.Struct({
   id: CaptainPeerMessageId,
