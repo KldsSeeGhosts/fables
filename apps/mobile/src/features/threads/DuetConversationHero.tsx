@@ -1,12 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { Captain, ScopedThreadRef } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
-import Animated from "react-native-reanimated";
 import { useGT, useMessages } from "gt-react-native";
 import { AppText } from "../../components/ui/AppText";
-import { useReduceMotionEnabled } from "../../lib/appState";
-import { scopedThreadKey } from "../../lib/scopedEntities";
 import { connectedEnvironmentIdsAtom } from "../../state/presentation";
 import { environmentThreadDetails, environmentThreadShells } from "../../state/threads";
 
@@ -28,6 +24,8 @@ const duetConversationActivityAtom = createDuetConversationActivityAtom({
 const CIRCLE_SIZE = 44;
 const CREATURE_SIZE = 32;
 const TOP_GAP = 2;
+const STATUS_GAP = 3;
+const STATUS_SHADOW_ALLOWANCE = 4;
 const statusPillHeight = (fontScale: number) => Math.ceil(28 * fontScale);
 
 // The static disc keeps transcript text from showing through behind the creature.
@@ -46,12 +44,9 @@ const CIRCLE_STYLE = {
 
 export function useDuetConversationHeroHeight() {
   const { fontScale } = useWindowDimensions();
-  // Name line, gap, status pill and its shadow.
-  return TOP_GAP + CIRCLE_SIZE + Math.ceil(24 * fontScale) + 4 + statusPillHeight(fontScale) + 4;
+  // Reserve the pill's height even while Ready hides it, so a status change never moves the feed.
+  return TOP_GAP + CIRCLE_SIZE + STATUS_GAP + statusPillHeight(fontScale) + STATUS_SHADOW_ALLOWANCE;
 }
-
-/** True once the thread's transcript has scrolled away from its top; keyed by scoped thread key. */
-export const duetHeroScrolledAtom = Atom.family((_threadKey: string) => Atom.make(false));
 
 export function DuetConversationHero({
   captain,
@@ -88,12 +83,6 @@ export function DuetConversationHero({
   const tokens = useDuetTokens();
   const { fontScale } = useWindowDimensions();
   const height = useDuetConversationHeroHeight();
-  const reduceMotion = useReduceMotionEnabled();
-  // The name and status would sit on message text, so only the creature stays while scrolled;
-  // its own motion still shows when Duet is working.
-  const scrolled = useAtomValue(
-    duetHeroScrolledAtom(scopedThreadKey(thread.environmentId, thread.threadId)),
-  );
   const { themeAppearance } = useAppearancePreferences();
   const circle = CIRCLE_STYLE[themeAppearance === "dark" ? "dark" : "light"];
   return (
@@ -129,20 +118,11 @@ export function DuetConversationHero({
             animateOnEnter={captain.archivedAt === null}
           />
         </View>
-        <Animated.View
-          className="mt-0.5 max-w-full items-center px-2"
-          style={{
-            opacity: scrolled ? 0 : 1,
-            transitionProperty: "opacity",
-            transitionDuration: reduceMotion ? 0 : 180,
-          }}
-        >
-          <AppText className="text-center font-t3-semibold text-base" numberOfLines={1}>
-            {captain.name}
-          </AppText>
+        {kind === "quiet" ? null : (
           <View
-            className="mt-1 max-w-full flex-row items-center gap-1.5 rounded-full border px-3"
+            className="max-w-full flex-row items-center gap-1.5 rounded-full border px-3"
             style={{
+              marginTop: STATUS_GAP,
               height: statusPillHeight(fontScale),
               backgroundColor: tokens.panelFill,
               borderColor: tokens.panelBorder,
@@ -161,7 +141,7 @@ export function DuetConversationHero({
               {status.label}
             </AppText>
           </View>
-        </Animated.View>
+        )}
       </Pressable>
     </View>
   );

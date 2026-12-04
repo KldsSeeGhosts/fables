@@ -327,7 +327,6 @@ export interface ThreadDetailScreenProps {
   readonly usesAutomaticContentInsets?: boolean;
   readonly scrollUnderHeader?: boolean;
   readonly showDuetHero?: boolean;
-  readonly onHeaderMaterialVisibilityChange?: (visible: boolean) => void;
   readonly onOpenConnectionEditor: () => void;
   readonly onChangeDraftMessage: (value: string) => void;
   readonly onPickDraftMedia: () => Promise<void>;
@@ -1756,7 +1755,6 @@ function ThreadDetailBody(
                   expandedHeaderOverlap={
                     props.scrollUnderHeader ? expandedHeaderOverlap : undefined
                   }
-                  onHeaderMaterialVisibilityChange={props.onHeaderMaterialVisibilityChange}
                   onIsAtEndChange={setIsAtEnd}
                   skills={selectedProviderSkills}
                   onCiteAssistantText={canCiteAssistantText ? handleCiteAssistantText : undefined}
