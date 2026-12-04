@@ -1579,6 +1579,9 @@ export function createServerEnvironmentAtoms<R, E>(
     label: "environment-data:server:captain-peer:mailbox",
     tag: WS_METHODS.captainPeerMailbox,
     staleTimeMs: 0,
+    // Peer mail has no subscription channel; keep open Duet mailboxes current without
+    // depending on the recipient thread having a run.
+    refreshIntervalMs: 5_000,
   });
   const refreshCaptainPeerMailboxes = (
     registry: AtomRegistry.AtomRegistry,

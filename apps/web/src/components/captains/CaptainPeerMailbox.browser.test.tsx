@@ -1,0 +1,262 @@
+import { RegistryContext } from "@effect/atom-react";
+import {
+  CaptainId,
+  EnvironmentId,
+  ThreadId,
+  type CaptainPeerContact,
+  type CaptainPeerMessage,
+} from "@t3tools/contracts";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import { expect, it, vi } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
+
+import { act, render } from "../../../test/render";
+
+const { approve, dismiss, markRead, refreshStatus, send } = vi.hoisted(() => ({
+  approve: vi.fn(),
+  dismiss: vi.fn(),
+  markRead: vi.fn(),
+  refreshStatus: vi.fn(),
+  send: vi.fn(),
+}));
+
+const permission = Atom.make(true);
+const mailbox = Atom.make<AsyncResult.AsyncResult<{ messages: CaptainPeerMessage[] }>>(
+  AsyncResult.initial(),
+);
+const contactsAtom = Atom.make<ReadonlyArray<CaptainPeerContact>>([]);
+
+vi.mock("../../state/server", () => ({
+  serverEnvironment: {
+    captainPeerMailbox: () => mailbox,
+    captainPeerDirectoryAcross: () => contactsAtom,
+    captainPeerApprove: Object.assign(approve, { permissionAtom: () => permission }),
+    captainPeerDismiss: Object.assign(dismiss, { permissionAtom: () => permission }),
+    captainPeerRead: Object.assign(markRead, { permissionAtom: () => permission }),
+    captainPeerRefresh: Object.assign(refreshStatus, { permissionAtom: () => permission }),
+    captainPeerSend: Object.assign(send, { permissionAtom: () => permission }),
+  },
+}));
+vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: (command: unknown) => command }));
+vi.mock("../../state/entities", () => ({ useQuietThreadProjection: () => null }));
+vi.mock("../../state/environments", () => ({
+  useEnvironment: () => ({
+    serverConfig: { environment: { capabilities: { captainPeerMessaging: true } } },
+  }),
+}));
+vi.mock("../../state/peerLinks", () => ({ useLinkedEnvironments: () => new Map() }));
+vi.mock("../../hooks/useSettings", () => ({
+  useClientSettings: (select: (settings: { timestampFormat: "locale" }) => unknown) =>
+    select({ timestampFormat: "locale" }),
+}));
+
+import { ComposerBannerStack } from "../chat/ComposerBannerStack";
+import { CaptainPeerInbox, useCaptainPeerApprovalBannerItems } from "./CaptainPeerMailbox";
+
+const host = EnvironmentId.make("host");
+const remote = EnvironmentId.make("remote");
+const threadRef = {
+  environmentId: host,
+  threadId: ThreadId.make("captain:release:0"),
+};
+const scoutThreadId = ThreadId.make("captain:scout:0");
+const chorusThreadId = ThreadId.make("captain:chorus:0");
+const createdAt = "2026-11-30T20:00:00.000Z";
+
+const avatar = { preset: "terminal" as const, color: "blue" as const };
+const chorus: CaptainPeerContact = {
+  id: CaptainId.make("chorus"),
+  name: "Chorus",
+  kind: "chorus",
+  avatar,
+  threadId: chorusThreadId,
+  environmentId: host,
+  environmentLabel: "Mac Studio",
+};
+const scout: CaptainPeerContact = {
+  id: CaptainId.make("scout"),
+  name: "Scout",
+  kind: "duet",
+  avatar,
+  threadId: scoutThreadId,
+  environmentId: remote,
+  environmentLabel: "Linux box",
+};
+
+function message(input: Partial<CaptainPeerMessage> & Pick<CaptainPeerMessage, "id" | "status">) {
+  return {
+    sourceEnvironmentId: host,
+    sourceThreadId: threadRef.threadId,
+    sourceTitle: "Release",
+    sourceEnvironmentLabel: "Mac Studio",
+    origin: "peer-mail" as const,
+    recipientEnvironmentId: remote,
+    recipientThreadId: scoutThreadId,
+    recipientCaptainId: scout.id,
+    recipientName: "Scout",
+    intent: "handoff" as const,
+    text: "Take over the release checklist.",
+    createdAt,
+    ...input,
+  } satisfies CaptainPeerMessage;
+}
+
+function ApprovalCards() {
+  const items = useCaptainPeerApprovalBannerItems({ threadRef, enabled: true });
+  return <ComposerBannerStack detached items={items} />;
+}
+
+function resetCommands() {
+  for (const command of [approve, dismiss, markRead, refreshStatus, send]) command.mockReset();
+  approve.mockResolvedValue({ _tag: "Success", value: null });
+  dismiss.mockResolvedValue({ _tag: "Success", value: null });
+  markRead.mockResolvedValue({ _tag: "Success", value: null });
+  refreshStatus.mockResolvedValue({ _tag: "Success", value: null });
+  send.mockResolvedValue({ _tag: "Success", value: null });
+}
+
+function seed(registry: AtomRegistry.AtomRegistry, messages: CaptainPeerMessage[]) {
+  registry.set(mailbox, AsyncResult.success({ messages }));
+  registry.set(contactsAtom, [chorus, scout]);
+}
+
+it("renders staged outgoing handoff approval and wires approve and dismiss", async () => {
+  resetCommands();
+  const pendingId = "4f6e01ee-4478-4fc0-8f0e-11e6c614f201";
+  const registry = AtomRegistry.make();
+  seed(registry, [message({ id: pendingId, status: "pending_approval" })]);
+
+  await using screen = await render(
+    <RegistryContext.Provider value={registry}>
+      <ApprovalCards />
+    </RegistryContext.Provider>,
+  );
+
+  await expect.element(screen.getByText("Send to Scout")).toBeVisible();
+  await expect.element(screen.getByText("Take over the release checklist.")).toBeVisible();
+  await screen.getByRole("button", { name: "Approve & Send" }).click();
+  expect(approve).toHaveBeenCalledWith({
+    environmentId: host,
+    input: { threadId: threadRef.threadId, id: pendingId },
+  });
+
+  await act(() =>
+    registry.set(
+      mailbox,
+      AsyncResult.success({ messages: [message({ id: pendingId, status: "sent" })] }),
+    ),
+  );
+  await expect.element(screen.getByText("Send to Scout")).not.toBeInTheDocument();
+
+  const secondId = "a7f5b00e-f05d-4f3b-9514-cf3cc780e5d2";
+  await act(() =>
+    registry.set(
+      mailbox,
+      AsyncResult.success({ messages: [message({ id: secondId, status: "pending_approval" })] }),
+    ),
+  );
+  await screen.getByRole("button", { name: "Dismiss" }).click();
+  expect(dismiss).toHaveBeenCalledWith({
+    environmentId: host,
+    input: { threadId: threadRef.threadId, id: secondId },
+  });
+});
+
+it("counts unread incoming notes and marks them read", async () => {
+  resetCommands();
+  const deliveredId = "e5b2b897-ebb3-4d65-8542-3717816c5e4f";
+  const registry = AtomRegistry.make();
+  seed(registry, [
+    message({
+      id: deliveredId,
+      status: "delivered",
+      sourceEnvironmentId: remote,
+      sourceThreadId: scoutThreadId,
+      sourceTitle: "Scout",
+      sourceEnvironmentLabel: "Linux box",
+      recipientEnvironmentId: host,
+      recipientThreadId: threadRef.threadId,
+      recipientCaptainId: CaptainId.make("release"),
+      recipientName: "Release",
+      intent: "note",
+      text: "The build is green.",
+    }),
+  ]);
+
+  await using screen = await render(
+    <RegistryContext.Provider value={registry}>
+      <CaptainPeerInbox enabled threadRef={threadRef} />
+    </RegistryContext.Provider>,
+  );
+
+  const inbox = screen.getByRole("button", { name: "Inbox" });
+  await expect.element(inbox.getByText("1")).toBeVisible();
+  await inbox.click();
+  await expect.element(page.getByText("The build is green.")).toBeVisible();
+  await page.getByRole("button", { name: "Mark read" }).click();
+  expect(markRead).toHaveBeenCalledWith({
+    environmentId: host,
+    input: { threadId: threadRef.threadId, id: deliveredId },
+  });
+
+  await act(() =>
+    registry.set(
+      mailbox,
+      AsyncResult.success({
+        messages: [
+          message({
+            id: deliveredId,
+            status: "read",
+            sourceEnvironmentId: remote,
+            sourceThreadId: scoutThreadId,
+            sourceTitle: "Scout",
+            recipientEnvironmentId: host,
+            recipientThreadId: threadRef.threadId,
+            recipientCaptainId: CaptainId.make("release"),
+            recipientName: "Release",
+            intent: "note",
+            text: "The build is green.",
+          }),
+        ],
+      }),
+    ),
+  );
+  await expect.element(screen.getByText("1", { exact: true })).not.toBeInTheDocument();
+});
+
+it("sends a direct handoff to a non-Chorus Duet", async () => {
+  resetCommands();
+  const registry = AtomRegistry.make();
+  seed(registry, []);
+
+  await using screen = await render(
+    <RegistryContext.Provider value={registry}>
+      <CaptainPeerInbox enabled threadRef={threadRef} />
+    </RegistryContext.Provider>,
+  );
+
+  await screen.getByRole("button", { name: "Inbox" }).click();
+  const recipient = page.getByRole("combobox", { name: "Duet recipient" });
+  await expect.element(recipient).toHaveTextContent("ChorusMac Studio");
+  await recipient.click();
+  await page.getByRole("option", { name: "ScoutLinux box" }).click();
+  await page
+    .getByRole("textbox", { name: "Peer message" })
+    .fill("Finish the migration in your checkout.");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+
+  expect(send).toHaveBeenCalledTimes(1);
+  const [target] = send.mock.calls[0]!;
+  expect(target).toMatchObject({
+    environmentId: host,
+    input: {
+      sourceThreadId: threadRef.threadId,
+      recipientThreadId: scoutThreadId,
+      captainId: scout.id,
+      environmentId: remote,
+      intent: "handoff",
+      text: "Finish the migration in your checkout.",
+    },
+  });
+  expect(target.input.id).toMatch(/^[0-9a-f-]{36}$/u);
+});

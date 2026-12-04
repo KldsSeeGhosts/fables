@@ -46,6 +46,7 @@ import { THREAD_FIND_BAR_RESERVED_HEIGHT } from "./chat/ThreadFindBar";
 import { useUsageLimitRecoveryBannerItem } from "./chat/UsageLimitRecoveryBanner";
 import { SoloRequestStrip } from "./captains/SoloRequestStrip";
 import { useCaptainHandoffRecoveryBannerItem } from "./captains/CaptainHandoffRecoveryBanner";
+import { useCaptainPeerApprovalBannerItems } from "./captains/CaptainPeerMailbox";
 import {
   isThreadEnvironmentLocked,
   resolveDraftHeroState,
@@ -3232,6 +3233,10 @@ export default function ChatView(props: ChatViewProps) {
     threadRef: routeThreadDetailRef,
     onOpenThread: (threadId) => void onOpenRelatedThreadStable(threadId),
   });
+  const captainPeerApprovalItems = useCaptainPeerApprovalBannerItems({
+    threadRef: routeThreadDetailRef,
+    enabled: isServerThread && serverConfig?.environment.capabilities.captainPeerMessaging === true,
+  });
   const threadHandoffBannerItem = useThreadHandoffBannerItem(activeThreadShell);
   const composerBannerItems = (() => {
     const handoffItems = threadHandoffBannerItem === null ? [] : [threadHandoffBannerItem];
@@ -3285,6 +3290,7 @@ export default function ChatView(props: ChatViewProps) {
         : [];
     const limitRecoveryItems = limitRecoveryBanner === null ? [] : [limitRecoveryBanner];
     const captainHandoffItems = captainHandoffBanner === null ? [] : [captainHandoffBanner];
+    const captainPeerItems = captainPeerApprovalItems;
     const extensionStatusBanner = extensionStatusBannerItem(
       deriveProviderExtensionStatuses(serverProjection),
     );
@@ -3310,6 +3316,7 @@ export default function ChatView(props: ChatViewProps) {
         ...fallbackItems,
         ...limitRecoveryItems,
         ...captainHandoffItems,
+        ...captainPeerItems,
         ...extensionStatusItems,
         ...usageLimitsItems,
         ...projectCloneItems,
@@ -3324,6 +3331,7 @@ export default function ChatView(props: ChatViewProps) {
       ...fallbackItems,
       ...limitRecoveryItems,
       ...captainHandoffItems,
+      ...captainPeerItems,
       ...extensionStatusItems,
       ...usageLimitsItems,
       ...projectCloneItems,
