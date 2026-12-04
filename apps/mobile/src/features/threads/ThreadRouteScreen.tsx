@@ -84,7 +84,10 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
-import { useSelectedThreadDetailState } from "../../state/use-thread-detail";
+import {
+  useDuetThreadWarmCache,
+  useSelectedThreadDetailState,
+} from "../../state/use-thread-detail";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { GitActionProgressOverlay } from "./GitActionProgressOverlay";
 import {
@@ -462,6 +465,7 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
       ? null
       : { environmentId, threadId: routeThreadId };
   const primaryCaptain = useCaptainOfThread(environmentId, routeThreadId);
+  useDuetThreadWarmCache(primaryCaptain === null ? null : routeRef);
   const replacementThreadId = useCaptainPrimaryReplacement(environmentId, routeThreadId);
   const routeRollover = useCaptainThreadRouteRollover({
     thread: routeRef,

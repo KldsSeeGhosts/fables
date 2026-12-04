@@ -176,7 +176,7 @@ function scanLinkLabelEnd(text: string): number | null {
   return null;
 }
 
-function scanQuoted(text: string, start: number, opener: string, closer: string): number | null {
+function scanQuoted(text: string, start: number, closer: string): number | null {
   for (let index = start + 1; index < text.length; index += 1) {
     const char = text[index];
     if (char === "\\") {
@@ -243,7 +243,7 @@ function standaloneMarkdownLinkHref(text: string): string | null {
     const opener = text[index];
     const closer = opener === "(" ? ")" : opener === "'" ? "'" : opener === '"' ? '"' : null;
     if (closer === null) return null;
-    const titleEnd = scanQuoted(text, index, opener, closer);
+    const titleEnd = scanQuoted(text, index, closer);
     if (titleEnd === null) return null;
     index = skipLinkWhitespace(text, titleEnd);
     if (index === null || text[index] !== ")") return null;
