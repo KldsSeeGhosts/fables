@@ -769,13 +769,15 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
         ...(inlineState === undefined ? {} : { inlineWorkspace: inlineState }),
       };
       const briefing = formatCaptainBriefing(briefingInput);
+      // The provider can compact the offered prompt before startTurn returns.
+      const offeredAt = yield* DateTime.now;
       const latestCompletedCompactionAt =
-        delivery === undefined || delivery.latestCompletedCompactionAt !== undefined
+        delivery?.nativeThreadId == null || delivery.latestCompletedCompactionAt !== undefined
           ? delivery?.latestCompletedCompactionAt
           : yield* store.value.latestCompletedCompactionAt(
               threadId,
               ProviderThreadId.make(delivery.providerThreadId),
-              delivery.nativeThreadId ?? undefined,
+              delivery.nativeThreadId,
             );
       const deliveryWithCompaction =
         delivery === undefined
@@ -830,16 +832,15 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
                 plan?.full === false ? unchangedBriefing(captain) : briefing,
                 compactionOpenLoops,
                 formatCaptainReports(reports, threadId),
-                formatChorusRouteUpdates(chorusRouteUpdates, yield* DateTime.now),
+                formatChorusRouteUpdates(chorusRouteUpdates, offeredAt),
                 pressure,
               ]),
         delivered:
           plan === undefined
             ? Effect.void
             : Effect.gen(function* () {
-                const now = yield* DateTime.now;
                 yield* Effect.sync(() =>
-                  plan.commit(DateTime.formatIso(now), deliveredFullBriefing),
+                  plan.commit(DateTime.formatIso(offeredAt), deliveredFullBriefing),
                 );
                 // A crash after provider acceptance and before this acknowledgement can replay a routed result.
                 routeDeliveryReversal = yield* markChorusRoutesDelivered(

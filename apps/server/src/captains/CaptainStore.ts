@@ -373,6 +373,8 @@ export type ChorusRouteDeliveryReversal =
   | {
       readonly type: "local";
       readonly messageId: MessageId;
+      readonly status: RemoteChorusRouteUpdate["status"];
+      readonly terminal: boolean;
       readonly before?: ChorusLocalRouteRow;
     };
 
@@ -1134,6 +1136,8 @@ const make = Effect.gen(function* () {
           reversals.push({
             type: "local",
             messageId,
+            status,
+            terminal,
             ...(before === undefined ? {} : { before }),
           });
           if (terminal) {
@@ -1176,6 +1180,13 @@ const make = Effect.gen(function* () {
           continue;
         }
         const { before } = reversal;
+        if (!reversal.terminal) {
+          yield* sql`
+            UPDATE chorus_routes SET last_seen_status = ${before.lastSeenStatus}
+            WHERE message_id = ${reversal.messageId} AND last_seen_status = ${reversal.status}
+          `;
+          continue;
+        }
         yield* sql`
           INSERT INTO chorus_routes (
             message_id, run_id, environment_id, source_captain_id, source_thread_id, duet_id,
@@ -1185,17 +1196,7 @@ const make = Effect.gen(function* () {
             ${before.sourceThreadId}, ${before.duetId}, ${before.threadId}, ${before.sentAt},
             ${before.lastSeenStatus}, ${before.result}, ${before.settledRunId}
           )
-          ON CONFLICT(message_id) DO UPDATE SET
-            run_id = excluded.run_id,
-            environment_id = excluded.environment_id,
-            source_captain_id = excluded.source_captain_id,
-            source_thread_id = excluded.source_thread_id,
-            duet_id = excluded.duet_id,
-            thread_id = excluded.thread_id,
-            sent_at = excluded.sent_at,
-            last_seen_status = excluded.last_seen_status,
-            result = excluded.result,
-            settled_run_id = excluded.settled_run_id
+          ON CONFLICT(message_id) DO NOTHING
         `;
       }
     },
@@ -1262,10 +1263,6 @@ const make = Effect.gen(function* () {
           AND item.provider_thread_id = ${providerThreadId}
           AND (
             ${nativeThreadId ?? null} IS NULL
-            OR COALESCE(
-              json_extract(provider_turn.payload_json, '$.nativeThreadRef.nativeId'),
-              json_extract(attempt.payload_json, '$.nativeThreadId')
-            ) IS NULL
             OR COALESCE(
               json_extract(provider_turn.payload_json, '$.nativeThreadRef.nativeId'),
               json_extract(attempt.payload_json, '$.nativeThreadId')

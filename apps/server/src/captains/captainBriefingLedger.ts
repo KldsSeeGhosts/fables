@@ -53,9 +53,6 @@ export function makeCaptainBriefingLedger(refreshTurns = CAPTAIN_BRIEFING_REFRES
   const sent = new Map<string, SentBriefing>();
 
   return {
-    has(key: string) {
-      return sent.has(key);
-    },
     forget(key: string) {
       sent.delete(key);
     },
@@ -84,13 +81,13 @@ export function makeCaptainBriefingLedger(refreshTurns = CAPTAIN_BRIEFING_REFRES
         compacted ||
         modelChanged ||
         previous.turnsSince + 1 >= refreshTurns;
-      const commit = (committedAt: string, fullBriefingDelivered = true) => {
+      const commit = (offeredAt: string, fullBriefingDelivered = true) => {
         sent.delete(key);
         sent.set(key, {
           hash: fullBriefingDelivered ? hash : "",
           turnsSince: full ? 0 : previous!.turnsSince + 1,
           usedTokens: delivery.usedTokens,
-          deliveredAt: committedAt,
+          deliveredAt: full ? offeredAt : previous!.deliveredAt,
           ...(delivery.model === undefined ? {} : { model: delivery.model }),
         });
         if (sent.size > MAX_TRACKED_PROVIDER_THREADS) {
