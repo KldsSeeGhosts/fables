@@ -1,3 +1,4 @@
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- Hash the already formatted briefing in the pure summary helper.
 import * as NodeCrypto from "node:crypto";
 
 import {

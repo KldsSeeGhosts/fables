@@ -14,6 +14,7 @@ import {
   type OrchestrationV2AppThread,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
+  type OrchestrationV2RunAttempt,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
   ProjectId,
@@ -2257,6 +2258,78 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
       const projection = yield* projectionStore.getThreadProjection(threadId);
       assert.equal(projection.runs[0]?.status, "cancelled");
     }).pipe(Effect.provide(Layer.fresh(layerTest))),
+  );
+
+  it.effect(
+    "keeps Captain context diagnostics when a lifecycle writer holds an earlier attempt",
+    () =>
+      Effect.gen(function* () {
+        const sink = yield* EventSink.EventSinkV2;
+        const projections = yield* ProjectionStore.ProjectionStoreV2;
+        const now = yield* DateTime.now;
+        const threadId = ThreadId.make("captain:context-diagnostics");
+        const attempt: OrchestrationV2RunAttempt = {
+          id: RunAttemptId.make("context-diagnostics-attempt"),
+          runId: RunId.make("context-diagnostics-run"),
+          attemptOrdinal: 1,
+          rootNodeId: NodeId.make("context-diagnostics-root"),
+          providerInstanceId,
+          providerThreadId: ProviderThreadId.make("context-diagnostics-provider-thread"),
+          providerTurnId: null,
+          reason: "initial",
+          status: "running",
+          startedAt: now,
+          completedAt: null,
+        };
+        const diagnostics = {
+          mode: "full",
+          complete: true,
+          totalBytes: 42,
+          maxBytes: 8192,
+          sections: [{ name: "core", bytes: 42 }],
+          contentHash: "9dcbd5ceba10f134",
+          transportOutcome: "dropped",
+        } as const;
+        const attemptEvent = (id: string, payload: OrchestrationV2RunAttempt) => ({
+          id: EventId.make(id),
+          type: "run-attempt.updated" as const,
+          threadId,
+          runId: attempt.runId,
+          occurredAt: now,
+          payload,
+        });
+        yield* sink.write({
+          events: [
+            threadCreatedEvent({
+              id: "context-diagnostics-thread-created",
+              thread: makeThread(threadId, now),
+              now,
+            }),
+            attemptEvent("context-diagnostics-recorded", {
+              ...attempt,
+              captainContextDiagnostics: diagnostics,
+            }),
+          ],
+        });
+        const settled = { ...attempt, status: "interrupted" as const, completedAt: now };
+        const [stored] = yield* sink.write({
+          events: [attemptEvent("context-diagnostics-settled", settled)],
+        });
+        const expected = { ...settled, captainContextDiagnostics: diagnostics };
+        assert.deepEqual(stored?.event.payload, expected);
+        const [stale] = yield* sink.write({
+          events: [
+            attemptEvent("context-diagnostics-stale", {
+              ...settled,
+              captainContextDiagnostics: { ...diagnostics, transportOutcome: "delivered" },
+            }),
+          ],
+        });
+        assert.deepEqual(stale?.event.payload, expected);
+        assert.deepEqual((yield* projections.getThreadRecords(threadId, ["attempts"])).attempts, [
+          expected,
+        ]);
+      }).pipe(Effect.provide(Layer.fresh(layerTest))),
   );
 
   it.effect("refuses a run-current write once an unpaired interrupt request is stored", () =>

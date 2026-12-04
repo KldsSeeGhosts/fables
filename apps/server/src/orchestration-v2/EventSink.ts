@@ -6,6 +6,7 @@ import type { WorkspaceIdentity } from "../workspace/workspaceIdentity.ts";
 import { isActiveRun } from "./CommandPolicy.ts";
 import {
   CommandId,
+  isCaptainThreadId,
   type OrchestrationV2Run,
   OrchestrationV2DomainEvent,
   type OrchestrationV2ProviderThread,
@@ -433,20 +434,45 @@ const layerBase: Layer.Layer<
       );
       return Effect.forEach(
         events,
-        (event): Effect.Effect<OrchestrationV2DomainEvent, unknown> =>
-          event.type === "turn-item.updated"
-            ? turnItemPositions
-                .normalize(
-                  event.payload,
-                  event.payload.runId === null ? undefined : runOrdinals.get(event.payload.runId),
-                  event.payload.id === moveTurnItemToEnd,
-                )
-                .pipe(Effect.map((payload) => ({ ...event, payload })))
-            : event.type === "provider-turn.updated" && event.driver === "claudeAgent"
-              ? projectionStore
-                  .carryProviderTurnContextUsage(event.threadId, event.payload)
-                  .pipe(Effect.map((payload) => ({ ...event, payload })))
-              : Effect.succeed(event),
+        (event): Effect.Effect<OrchestrationV2DomainEvent, unknown> => {
+          if (event.type === "turn-item.updated") {
+            return turnItemPositions
+              .normalize(
+                event.payload,
+                event.payload.runId === null ? undefined : runOrdinals.get(event.payload.runId),
+                event.payload.id === moveTurnItemToEnd,
+              )
+              .pipe(Effect.map((payload) => ({ ...event, payload })));
+          }
+          if (event.type === "provider-turn.updated" && event.driver === "claudeAgent") {
+            return projectionStore
+              .carryProviderTurnContextUsage(event.threadId, event.payload)
+              .pipe(Effect.map((payload) => ({ ...event, payload })));
+          }
+          if (
+            event.type === "run-attempt.updated" &&
+            event.payload.captainContextDiagnostics?.transportOutcome !== "dropped" &&
+            isCaptainThreadId(event.threadId)
+          ) {
+            // Lifecycle writers can hold an attempt from before acceptance or revocation.
+            return projectionStore
+              .getThreadRecords(event.threadId, ["attempts"], { attemptIds: [event.payload.id] })
+              .pipe(
+                Effect.map(({ attempts }) => {
+                  const diagnostics = attempts[0]?.captainContextDiagnostics;
+                  return diagnostics !== undefined &&
+                    (event.payload.captainContextDiagnostics === undefined ||
+                      diagnostics.transportOutcome === "dropped")
+                    ? {
+                        ...event,
+                        payload: { ...event.payload, captainContextDiagnostics: diagnostics },
+                      }
+                    : event;
+                }),
+              );
+          }
+          return Effect.succeed(event);
+        },
         { concurrency: 1 },
       );
     };
