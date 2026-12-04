@@ -333,7 +333,11 @@ export function CaptainPeerInboxSheet({ route }: StaticScreenProps<CaptainPeerIn
           contentContainerClassName="gap-4 px-4 pt-3"
           contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
         >
-          {!enabled ? (
+          {config === null ? (
+            <Text className="py-8 text-center text-sm text-foreground-muted">
+              {gt`Loading messages…`}
+            </Text>
+          ) : !enabled ? (
             <Text className="py-8 text-center text-sm text-foreground-muted">
               <T>Duet messages are not available on this environment.</T>
             </Text>
