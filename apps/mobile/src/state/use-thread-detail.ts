@@ -15,6 +15,7 @@ import {
   DUET_WARM_CACHE_TTL_MS,
   pruneDuetWarmCacheEntries,
   updateDuetWarmCacheEntries,
+  type DuetWarmCacheEntry,
 } from "./duetThreadWarmCache";
 import { environmentThreadDetails, useEnvironmentThread } from "./threads";
 import { useThreadSelection } from "./use-thread-selection";
