@@ -1286,6 +1286,89 @@ it.effect("skips an archived Duet's routines and runs them again after restore",
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
 
+it.effect("blocks a missing Duet's scheduled routines without blocking regular threads", () =>
+  Effect.gen(function* () {
+    const now = "2026-11-01T07:00:00.000Z";
+    yield* TestClock.setTime(Date.parse(now));
+    const missingThreadId = ThreadId.make("captain:missing:0");
+    const regularThreadId = ThreadId.make("thread:regular");
+    const sentThreadIds = yield* Ref.make<ReadonlyArray<ThreadId>>([]);
+    const layer = ScheduledTaskService.layer.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          CaptainStore.layer,
+          ManagedPolicy.layerTest(),
+          Layer.mock(ThreadLaunchService.ThreadLaunchService)({}),
+          Layer.mock(ThreadManagementService.ThreadManagementService)({
+            getThreadShell: () => Effect.succeed(threadShell(ProjectId.make("project:test"))),
+            getThreadRecords: () => Effect.succeed({ runs: [], messages: [] } as never),
+            getProjectThreadRecords: () =>
+              Effect.succeed({ runs: [], messages: [], turnItems: [] } as never),
+            sendToThread: (input) =>
+              Ref.update(sentThreadIds, (threadIds) => [...threadIds, input.threadId]).pipe(
+                Effect.as({} as never),
+              ),
+          }),
+          Layer.mock(SecretRequests.SecretRequests)({}),
+          Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
+            namedProjectsRoot: "/projects",
+            isScratchProject: () => Effect.succeed(false),
+          }),
+          NodeCrypto.layer,
+          Scheduler.layer,
+        ),
+      ),
+    );
+    yield* Effect.gen(function* () {
+      const service = yield* ScheduledTaskService.ScheduledTaskService;
+      const sql = yield* SqlClient.SqlClient;
+      const input = {
+        title: "Morning routine",
+        prompt: "Check progress",
+        enabled: true,
+        schedule: { type: "interval", everyMs: 60_000 },
+        projectId: ProjectId.make("project:test"),
+        workspaceStrategy: { type: "root" },
+        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+        runtimeMode: "full-access",
+        interactionMode: "default",
+      } as const;
+      const missing = yield* service.upsert({
+        ...input,
+        id: ScheduledTaskId.make("task:missing-duet"),
+        threadId: missingThreadId,
+      });
+      const regular = yield* service.upsert({
+        ...input,
+        id: ScheduledTaskId.make("task:regular-thread"),
+        threadId: regularThreadId,
+      });
+      yield* sql`UPDATE scheduled_tasks SET next_run_at = ${now} WHERE task_id = ${missing.task.id}`;
+      yield* sql`UPDATE scheduled_tasks SET next_run_at = ${now} WHERE task_id = ${regular.task.id}`;
+      const outcomesRead = yield* service.subscribeList().pipe(
+        Stream.map(({ tasks }) => ({
+          missing: tasks.find((candidate) => candidate.id === missing.task.id),
+          regular: tasks.find((candidate) => candidate.id === regular.task.id),
+        })),
+        Stream.filter(
+          ({ missing: missingTask, regular: regularTask }) =>
+            missingTask?.lastRunError === "The Duet is archived." &&
+            regularTask?.lastRunStatus === "succeeded",
+        ),
+        Stream.runHead,
+        Effect.forkChild,
+      );
+      yield* TestClock.adjust("6 seconds");
+      const outcomes = Option.getOrUndefined(yield* Fiber.join(outcomesRead));
+      assert.equal(outcomes?.missing?.lastRunStatus, "failed");
+      assert.equal(outcomes?.missing?.lastRunError, "The Duet is archived.");
+      assert.isNotNull(outcomes?.missing?.nextRunAt);
+      assert.equal(outcomes?.regular?.lastRunStatus, "succeeded");
+      assert.deepEqual(yield* Ref.get(sentThreadIds), [regularThreadId]);
+    }).pipe(Effect.provide(layer));
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
 it.effect("refuses saving an enabled task above the policy ceiling", () =>
   Effect.gen(function* () {
     const layer = ScheduledTaskService.layer.pipe(

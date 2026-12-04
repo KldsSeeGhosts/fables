@@ -939,7 +939,7 @@ export const layer = Layer.effect(
         if (Option.isNone(captainStore) || !isCaptainThreadId(threadId)) return false;
         const lookup = yield* Effect.result(captainStore.value.findByConversation(threadId));
         if (Result.isFailure(lookup)) return true;
-        return lookup.success?.archivedAt != null;
+        return lookup.success === undefined || lookup.success.archivedAt != null;
       },
     );
 

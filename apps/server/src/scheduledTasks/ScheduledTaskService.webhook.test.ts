@@ -5,6 +5,7 @@ import * as NodePlatformCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import {
   type ManagedPolicyDocument,
+  ProjectId,
   ScheduledTaskUpsertInput,
   ScheduledTaskWebhookDeliveryId,
   SecretRequestError,
@@ -30,6 +31,7 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as CaptainStore from "../captains/CaptainStore.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as ScheduledTaskService from "./ScheduledTaskService.ts";
 import { renderWebhookPrompt } from "./webhookTemplate.ts";
@@ -161,6 +163,7 @@ const withService = <A, E>(
   body: (input: {
     readonly service: ScheduledTaskService.ScheduledTaskService["Service"];
     readonly launches: Queue.Queue<LaunchInput>;
+    readonly sends: Queue.Queue<ThreadManagementService.ThreadManagementSendInput>;
     readonly sql: SqlClient.SqlClient;
     readonly secretsByRef: Map<string, string>;
   }) => Effect.Effect<A, E, never>,
@@ -182,6 +185,7 @@ const withService = <A, E>(
 ) =>
   Effect.gen(function* () {
     const launches = yield* Queue.unbounded<LaunchInput>();
+    const sends = yield* Queue.unbounded<ThreadManagementService.ThreadManagementSendInput>();
     const secretsByRef = new Map<string, string>();
     const layerDependencies = Layer.mergeAll(
       NodePlatformCrypto.layerDigest,
@@ -242,7 +246,18 @@ const withService = <A, E>(
         namedProjectsRoot: "/projects",
         isScratchProject: () => Effect.succeed(false),
       }),
-      Layer.mock(ThreadManagementService.ThreadManagementService)({}),
+      Layer.mock(ThreadManagementService.ThreadManagementService)({
+        getThreadShell: () =>
+          Effect.succeed({
+            projectId: ProjectId.make("project-webhook"),
+            archivedAt: null,
+            deletedAt: null,
+          } as never),
+        getProjectThreadRecords: () =>
+          Effect.succeed({ runs: [], messages: [], turnItems: [] } as never),
+        sendToThread: (input) => Queue.offer(sends, input).pipe(Effect.as({} as never)),
+      }),
+      CaptainStore.layer,
       Layer.mock(SecretRequests.SecretRequests)({
         consume: ({ ref }) => {
           const value = secretsByRef.get(ref);
@@ -261,7 +276,7 @@ const withService = <A, E>(
     return yield* Effect.gen(function* () {
       const service = yield* ScheduledTaskService.ScheduledTaskService;
       const sql = yield* SqlClient.SqlClient;
-      return yield* body({ service, launches, sql, secretsByRef });
+      return yield* body({ service, launches, sends, sql, secretsByRef });
     }).pipe(
       Effect.provide(
         Layer.fresh(ScheduledTaskService.layer.pipe(Layer.provide(layerDependencies))),
@@ -316,6 +331,62 @@ it.effect("dispatches exactly the rendered prompt and logs the delivery", () =>
     }),
   ),
 );
+
+it.effect("blocks a queued webhook delivery for a missing Duet but not a regular thread", () => {
+  const workers = new Map<string, Effect.Effect<void>>();
+  return withService(
+    ({ service, sql, sends }) =>
+      Effect.gen(function* () {
+        const dedupe = {
+          coalesceKey: "{{headers.delivery-id}}",
+          coalesceWindowSeconds: 10,
+        };
+        const missing = yield* service.upsert(
+          yield* webhookTaskInput({
+            threadId: "captain:missing:0",
+            threadMode: "continue",
+            schedule: { type: "webhook", dedupe },
+          }),
+        );
+        const accepted = yield* service.triggerWebhook(
+          requestFor(missing.task, {
+            headers: { "content-type": "application/json", "delivery-id": "missing-captain" },
+          }),
+        );
+        assert.equal(accepted._tag === "accepted" && accepted.outcome, "accepted");
+        yield* TestClock.adjust("10 seconds");
+        yield* drainPendingDispatch(workers);
+        assert.equal(yield* Queue.size(sends), 0);
+        const [delivery] = yield* sql<{
+          outcome: string;
+          error: string | null;
+        }>`SELECT outcome, error FROM scheduled_task_webhook_deliveries`;
+        assert.equal(delivery?.outcome, "dispatch_failed");
+        assert.equal(delivery?.error, "The Duet is archived.");
+        assert.equal((yield* sql`SELECT 1 FROM scheduled_task_webhook_pending`).length, 0);
+
+        const regular = yield* service.upsert(
+          yield* webhookTaskInput({
+            id: "scheduled-task:regular-hook",
+            threadId: "thread:regular",
+            threadMode: "continue",
+            schedule: { type: "webhook", dedupe },
+          }),
+        );
+        const regularAccepted = yield* service.triggerWebhook(
+          requestFor(regular.task, {
+            headers: { "content-type": "application/json", "delivery-id": "regular-thread" },
+          }),
+        );
+        assert.equal(regularAccepted._tag === "accepted" && regularAccepted.outcome, "accepted");
+        yield* TestClock.adjust("10 seconds");
+        yield* drainPendingDispatch(workers);
+        const sent = yield* Queue.take(sends);
+        assert.equal(sent.threadId, "thread:regular");
+      }),
+    { workers },
+  );
+});
 
 it.effect("a relay-delivered webhook keeps the run it starts off the relay tracer", () =>
   withService(({ service, launches }) =>
