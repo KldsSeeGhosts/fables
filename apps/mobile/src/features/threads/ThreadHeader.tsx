@@ -34,6 +34,7 @@ import { useNavigation } from "@react-navigation/native";
 
 import { duetOverflowMenu } from "../captains/duetConversationMenu";
 import { useCaptainHeaderActions } from "../captains/useCaptainHeaderActions";
+import { CaptainPeerInboxButton } from "../captains/CaptainPeerInboxButton";
 import { useDuetCrewOf } from "../captains/useDuetCrewOf";
 import {
   useAdaptiveWorkspaceLayout,
@@ -151,6 +152,7 @@ export function ThreadHeader(props: {
         captain={profile}
         workspaceMenu={workspaceMenu}
         actions={captainActions}
+        peerMessagingEnabled={serverConfig?.environment.capabilities.captainPeerMessaging === true}
         onBack={goBack}
         onReturnToThread={props.onReturnToThread}
       />
@@ -194,6 +196,7 @@ function DuetConversationHeader(props: {
   readonly captain: Captain;
   readonly workspaceMenu: AppBarMenu;
   readonly actions: ReadonlyArray<AppBarAction>;
+  readonly peerMessagingEnabled: boolean;
   readonly onBack: () => void;
   readonly onReturnToThread?: (() => void) | undefined;
 }) {
@@ -293,6 +296,7 @@ function DuetConversationHeader(props: {
         trailing={
           Platform.OS === "ios" ? undefined : (
             <View className="flex-row gap-2">
+              <CaptainPeerInboxButton threadRef={thread} enabled={props.peerMessagingEnabled} />
               {solos}
               {overflow}
             </View>
@@ -312,6 +316,11 @@ function DuetConversationHeader(props: {
           />
           <Toolbar placement="bottom">
             <Toolbar.Spacer flexible />
+            {props.peerMessagingEnabled ? (
+              <Toolbar.Custom>
+                <CaptainPeerInboxButton threadRef={thread} enabled />
+              </Toolbar.Custom>
+            ) : null}
             {hasRightRail && soloCount === 0 ? null : (
               <Toolbar.Button
                 accessibilityLabel={solosAccessibilityLabel}

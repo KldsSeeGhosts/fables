@@ -28,6 +28,7 @@ import { MissingWorkspaceCard } from "./ThreadWorkspaceSheet";
 import type { useMissingWorkspace } from "./useThreadWorkspace";
 import { UsageLimitRecoveryCard } from "./UsageLimitRecoveryCard";
 import { CaptainHandoffRecoveryCard } from "../captains/CaptainHandoffRecoveryCard";
+import { CaptainPeerApprovalCards } from "../captains/CaptainPeerApprovalCard";
 import { useCaptainOfThread } from "../captains/useCaptainsDirectory";
 import { useDuetConversationHeroHeight } from "./DuetConversationHero";
 import { threadHandoffClosesComposer } from "@t3tools/client-runtime/state/peerLinks";
@@ -1924,6 +1925,13 @@ function ThreadDetailBody(
                     <CaptainHandoffRecoveryCard
                       environmentId={props.environmentId}
                       threadId={props.selectedThread.id}
+                    />
+                    <CaptainPeerApprovalCards
+                      threadRef={duet !== null ? props.selectedThreadDetailRef : null}
+                      enabled={
+                        duet !== null &&
+                        props.serverConfig?.environment.capabilities.captainPeerMessaging === true
+                      }
                     />
                     <View
                       // With the composer closed, the card pads the home indicator itself.

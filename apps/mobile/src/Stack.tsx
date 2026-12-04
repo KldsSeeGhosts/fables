@@ -152,6 +152,7 @@ import { CaptainBriefSheet } from "./features/captains/CaptainBriefSheet";
 import { CaptainCreateSheet } from "./features/captains/CaptainCreateSheet";
 import { CaptainsOverviewScreen } from "./features/captains/CaptainsOverviewScreen";
 import { CaptainsInboxSheet } from "./features/captains/CaptainsInboxSheet";
+import { CaptainPeerInboxSheet } from "./features/captains/CaptainPeerInboxSheet";
 import { CaptainTasksSheet } from "./features/captains/CaptainTasksSheet";
 import { SettingsAboutRouteScreen } from "./features/settings/SettingsAboutRouteScreen";
 import { SettingsNotificationsRouteScreen } from "./features/settings/SettingsNotificationsRouteScreen";
@@ -829,6 +830,10 @@ const RootStackConfig = createWorkspaceStackNavigator({
     CaptainsInbox: createNativeStackScreen({
       screen: CaptainsInboxSheet,
       options: sheetRoute({ detent: 0.65, androidMaxDetent: 0.95 }),
+    }),
+    CaptainPeerInbox: createNativeStackScreen({
+      screen: CaptainPeerInboxSheet,
+      options: sheetRoute({ detent: 0.75, androidMaxDetent: 0.95 }),
     }),
     CaptainBrief: createNativeStackScreen({
       screen: CaptainBriefSheet,
