@@ -56,6 +56,23 @@ const input = {
   interactionMode: "default",
 } satisfies CaptainCreateInput;
 
+const insertRoutine = (
+  sql: SqlClient.SqlClient,
+  row: { readonly id: string; readonly threadId: ThreadId; readonly enabled: boolean },
+) => {
+  const now = "2026-11-01T07:00:00.000Z";
+  return sql`INSERT INTO scheduled_tasks (
+    task_id, title, prompt, enabled, schedule_json, project_id, thread_id, thread_mode,
+    workspace_strategy_json, model_selection_json, runtime_mode, interaction_mode,
+    created_by, creation_source, created_at, updated_at, last_run_status, run_count
+  ) VALUES (
+    ${row.id}, 'Routine', 'Check work', ${row.enabled ? 1 : 0},
+    '{"type":"interval","everyMs":60000}', 'project', ${row.threadId}, 'continue',
+    '{"type":"root"}', '{"instanceId":"codex","model":"gpt-5"}', 'approval-required', 'default',
+    'user', 'web', ${now}, ${now}, 'never', 0
+  )`;
+};
+
 type TestDatabase = Layer.Layer<
   SqlClient.SqlClient,
   Layer.Error<ReturnType<typeof Sqlite.layerFromPath>>
@@ -165,6 +182,51 @@ const fixture = ({
     },
   };
 };
+
+it.effect("blocks deletion while enabled routines target any Duet conversation", () =>
+  Effect.gen(function* () {
+    const { layer } = fixture();
+    yield* Effect.gen(function* () {
+      const service = yield* CaptainService.CaptainService;
+      const store = yield* CaptainStore.CaptainStore;
+      const sql = yield* SqlClient.SqlClient;
+      const captain = yield* service.create(input);
+      const earlierThreadId = ThreadId.make("captain:maria:7");
+      yield* store.save({ ...captain, earlierThreadIds: [earlierThreadId] });
+      yield* insertRoutine(sql, {
+        id: "routine-unrelated",
+        threadId: ThreadId.make("thread:unrelated"),
+        enabled: true,
+      });
+      yield* insertRoutine(sql, {
+        id: "routine-primary",
+        threadId: captain.primaryThreadId,
+        enabled: true,
+      });
+      yield* insertRoutine(sql, {
+        id: "routine-earlier",
+        threadId: earlierThreadId,
+        enabled: true,
+      });
+
+      const blockedMessage = "Pause or rebind this Duet's routines before deleting it.";
+      const primaryBlocked = yield* Effect.flip(service.delete({ captainId: captain.id }));
+      assert.equal(primaryBlocked.code, "invalid_request");
+      assert.equal(primaryBlocked.message, blockedMessage);
+      assert.isDefined(yield* store.find(captain.id));
+
+      yield* sql`UPDATE scheduled_tasks SET enabled = 0 WHERE task_id = 'routine-primary'`;
+      const earlierBlocked = yield* Effect.flip(service.delete({ captainId: captain.id }));
+      assert.equal(earlierBlocked.code, "invalid_request");
+      assert.equal(earlierBlocked.message, blockedMessage);
+      assert.isDefined(yield* store.find(captain.id));
+
+      yield* sql`UPDATE scheduled_tasks SET enabled = 0 WHERE task_id = 'routine-earlier'`;
+      yield* service.delete({ captainId: captain.id });
+      assert.isUndefined(yield* store.find(captain.id));
+    }).pipe(Effect.provide(layer));
+  }),
+);
 
 it.effect("creates one primary thread, validates scope, and falls back to Scratch", () =>
   Effect.gen(function* () {

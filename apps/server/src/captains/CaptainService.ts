@@ -731,6 +731,19 @@ const make = Effect.gen(function* () {
         return yield* invalid("Change the Chorus home in Settings.");
       }
       if (current !== undefined) {
+        const conversationIds = yield* encodeConversationIds([
+          current.primaryThreadId,
+          ...current.earlierThreadIds,
+        ]).pipe(Effect.catch(CaptainStore.captainUnavailable));
+        const enabledRoutines = yield* sql<{ readonly task_id: string }>`
+          SELECT task_id FROM scheduled_tasks
+          WHERE enabled = 1
+            AND thread_id IN (SELECT value FROM json_each(${conversationIds}))
+          LIMIT 1
+        `.pipe(Effect.catch(CaptainStore.captainUnavailable));
+        if (enabledRoutines.length > 0) {
+          return yield* invalid("Pause or rebind this Duet's routines before deleting it.");
+        }
         yield* handoffLocks.withLock(current.primaryThreadId, store.remove(captainId));
       }
     },
