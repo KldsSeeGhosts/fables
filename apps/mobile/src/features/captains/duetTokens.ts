@@ -7,9 +7,27 @@ import {
   type MobileThemeVariables,
 } from "../../lib/mobileTheme";
 
-export type DuetTokens = Readonly<ReturnType<typeof resolveDuetTokens>>;
+export type DuetTokens = Readonly<ReturnType<typeof computeDuetTokens>>;
+
+const duetTokensCache = new WeakMap<MobileThemeVariables, Map<string, DuetTokens>>();
 
 export function resolveDuetTokens(
+  themeId: MobileThemeId,
+  appearance: MobileThemeAppearance,
+  theme: MobileThemeVariables,
+): DuetTokens {
+  const key = `${themeId}\0${appearance}`;
+  let byTheme = duetTokensCache.get(theme);
+  const cached = byTheme?.get(key);
+  if (cached !== undefined) return cached;
+  const resolved = Object.freeze(computeDuetTokens(themeId, appearance, theme));
+  byTheme ??= new Map<string, DuetTokens>();
+  byTheme.set(key, resolved);
+  duetTokensCache.set(theme, byTheme);
+  return resolved;
+}
+
+function computeDuetTokens(
   themeId: MobileThemeId,
   appearance: MobileThemeAppearance,
   theme: MobileThemeVariables,
