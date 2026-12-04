@@ -1,23 +1,29 @@
 import { useAtomValue } from "@effect/atom-react";
+import { selectEnvironmentQueryData } from "@t3tools/client-runtime/state/runtime";
 import type {
+  CaptainId,
   CaptainPeerContact,
   CaptainPeerIntent,
   CaptainPeerMessage,
   ScopedThreadRef,
 } from "@t3tools/contracts";
-import { T, useGT } from "gt-react";
+import { T, Var, useGT } from "gt-react";
 import { HandshakeIcon, InboxIcon, NotebookPenIcon, SendIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useState, useSyncExternalStore, useRef } from "react";
 
 import { randomUUID } from "~/lib/utils";
 import { useStableCallback } from "~/hooks/useStableCallback";
+import { useLayoutPane } from "~/layout/layoutPaneContext";
 import { useLinkedEnvironments } from "~/state/peerLinks";
-import { useEnvironmentQuery } from "~/state/query";
+import {
+  useEnvironmentQuery,
+  useEnvironmentQueryRefresh,
+  useEnvironmentQuerySelector,
+} from "~/state/query";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { useClientSettings } from "~/hooks/useSettings";
-import { useQuietThreadProjection } from "~/state/entities";
 import { useEnvironment } from "~/state/environments";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -53,35 +59,28 @@ function contactKey(environmentId: string, threadId: string) {
   return `${environmentId}:${threadId}`;
 }
 
-function useCaptainPeerMailbox(threadRef: ScopedThreadRef | null, enabled: boolean) {
-  const mailboxTarget =
-    enabled === true && threadRef !== null
-      ? serverEnvironment.captainPeerMailbox({
-          environmentId: threadRef.environmentId,
-          input: { threadId: threadRef.threadId },
-        })
-      : null;
-  const mailbox = useEnvironmentQuery(mailboxTarget);
-  const refreshMailbox = mailbox.refresh;
-  const quietThread = useQuietThreadProjection(enabled ? threadRef : null);
-  const environmentId = threadRef?.environmentId ?? null;
-  const threadId = threadRef?.threadId ?? null;
-  const seenThreadKey = useRef<string | null>(null);
+const documentIsVisible = () => document.visibilityState === "visible";
+const neverVisible = () => false;
+const subscribeToVisibility = (onChange: () => void) => {
+  document.addEventListener("visibilitychange", onChange);
+  return () => document.removeEventListener("visibilitychange", onChange);
+};
+const skipVisibilitySubscription = () => () => {};
 
-  // Peer mail is staged by the thread's agent run. The thread projection already streams while
-  // the composer is open, so reuse its structural updates to catch freshly staged mail quickly.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mirrors newly staged peer mail into the mailbox query when the thread stream reports activity
-  useEffect(() => {
-    if (!enabled || environmentId === null || threadId === null || quietThread === null) return;
-    const key = `${environmentId}:${threadId}`;
-    if (seenThreadKey.current !== key) {
-      seenThreadKey.current = key;
-      return;
-    }
-    refreshMailbox();
-  }, [enabled, environmentId, quietThread, refreshMailbox, threadId]);
-
-  return mailbox;
+function useVisibleCaptainPeerMailbox(threadRef: ScopedThreadRef | null, enabled: boolean) {
+  const { visible: paneVisible } = useLayoutPane();
+  const active = enabled && paneVisible && threadRef !== null;
+  const visible = useSyncExternalStore(
+    active ? subscribeToVisibility : skipVisibilitySubscription,
+    active ? documentIsVisible : neverVisible,
+    neverVisible,
+  );
+  return visible && threadRef !== null
+    ? serverEnvironment.captainPeerMailbox({
+        environmentId: threadRef.environmentId,
+        input: { threadId: threadRef.threadId },
+      })
+    : null;
 }
 
 function useCaptainPeerContacts(threadRef: ScopedThreadRef | null, enabled: boolean) {
@@ -143,15 +142,12 @@ function CaptainPeerApprovalActions({
       input: { threadId: threadRef.threadId, id: message.id },
     });
     setBusyAction(null);
-    if (result._tag === "Failure") {
+    if (result._tag === "Failure" || result.value.status === "failed") {
+      const fallback =
+        action === "approve" ? gt`Could not send the message.` : gt`Could not dismiss the message.`;
       toastManager.add({
         type: "error",
-        title: captainCommandError(
-          result,
-          action === "approve"
-            ? gt`Could not send the message.`
-            : gt`Could not dismiss the message.`,
-        ),
+        title: result._tag === "Failure" ? captainCommandError(result, fallback) : fallback,
       });
     }
   });
@@ -186,42 +182,42 @@ export function useCaptainPeerApprovalBannerItems({
   readonly threadRef: ScopedThreadRef | null;
   readonly enabled: boolean;
 }): ReadonlyArray<ComposerBannerStackItem> {
-  const mailbox = useCaptainPeerMailbox(threadRef, enabled);
-  const { byThread } = useCaptainPeerContacts(threadRef, enabled);
+  const mailboxAtom = useVisibleCaptainPeerMailbox(threadRef, enabled);
+  const mailbox = useEnvironmentQuerySelector(mailboxAtom, selectEnvironmentQueryData);
+  const pending = (mailbox?.messages ?? EMPTY_MESSAGES).filter(
+    (message) => message.status === "pending_approval",
+  );
+  const { byThread } = useCaptainPeerContacts(threadRef, pending.length > 0);
   if (threadRef === null || !enabled) return [];
-  return (mailbox.data?.messages ?? EMPTY_MESSAGES)
-    .filter(
-      (message) =>
-        message.status === "pending_approval" &&
-        message.sourceEnvironmentId === threadRef.environmentId &&
-        message.sourceThreadId === threadRef.threadId,
-    )
-    .map((message) => {
-      const contact = byThread.get(
-        contactKey(message.recipientEnvironmentId, message.recipientThreadId),
-      );
-      return {
-        id: `captain-peer-approval:${message.id}`,
-        variant: "warning" as const,
-        icon: message.intent === "handoff" ? <HandshakeIcon /> : <NotebookPenIcon />,
-        title: (
-          <span className="flex min-w-0 items-center gap-2">
-            <PeerMessageBadge intent={message.intent} />
-            <span className="truncate">
-              <T>Send to</T> {message.recipientName}
-            </span>
-            {contact ? (
-              <span className="truncate text-muted-foreground">{contact.environmentLabel}</span>
-            ) : null}
+  return pending.map((message) => {
+    const contact = byThread.get(
+      contactKey(message.recipientEnvironmentId, message.recipientThreadId),
+    );
+    return {
+      id: `captain-peer-approval:${message.id}`,
+      variant: "warning" as const,
+      icon: message.intent === "handoff" ? <HandshakeIcon /> : <NotebookPenIcon />,
+      title: (
+        <span className="flex min-w-0 items-center gap-2">
+          <PeerMessageBadge intent={message.intent} />
+          <span className="truncate">
+            <T>
+              Send to <Var>{message.recipientName}</Var>
+            </T>
           </span>
-        ),
-        description: message.text,
-        actions: <CaptainPeerApprovalActions message={message} threadRef={threadRef} />,
-      };
-    });
+          {contact ? (
+            <span className="truncate text-muted-foreground">{contact.environmentLabel}</span>
+          ) : null}
+        </span>
+      ),
+      description: message.text,
+      actions: <CaptainPeerApprovalActions message={message} threadRef={threadRef} />,
+    };
+  });
 }
 
 function CaptainPeerMessageRow({
+  incoming,
   message,
   threadRef,
   contact,
@@ -229,6 +225,7 @@ function CaptainPeerMessageRow({
   readonly message: CaptainPeerMessage;
   readonly threadRef: ScopedThreadRef;
   readonly contact: CaptainPeerContact | undefined;
+  readonly incoming: boolean;
 }) {
   const gt = useGT();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
@@ -243,10 +240,11 @@ function CaptainPeerMessageRow({
     serverEnvironment.captainPeerRefresh.permissionAtom(threadRef.environmentId),
   );
   const [busy, setBusy] = useState(false);
-  const incoming =
-    message.recipientEnvironmentId === threadRef.environmentId &&
-    message.recipientThreadId === threadRef.threadId;
-  const remoteOutgoing = !incoming && message.recipientEnvironmentId !== threadRef.environmentId;
+  const canRefresh =
+    !incoming &&
+    (message.status === "sent" ||
+      (message.recipientEnvironmentId !== threadRef.environmentId &&
+        message.status === "delivered"));
 
   const run = useStableCallback(async (action: "read" | "refresh") => {
     const command = action === "read" ? markRead : refreshStatus;
@@ -286,21 +284,27 @@ function CaptainPeerMessageRow({
         {incoming ? (
           <>
             <span>
-              <T>From</T> {message.sourceTitle}
+              <T>
+                From <Var>{message.sourceTitle}</Var>
+              </T>
             </span>
             {message.sourceEnvironmentLabel ? <span>{message.sourceEnvironmentLabel}</span> : null}
           </>
         ) : (
           <>
             <span>
-              <T>To</T> {message.recipientName}
+              <T>
+                To <Var>{message.recipientName}</Var>
+              </T>
             </span>
             {contact ? <span>{contact.environmentLabel}</span> : null}
           </>
         )}
       </div>
-      <p className="mt-2 whitespace-pre-wrap text-prompt text-foreground">{message.text}</p>
-      <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+      <p className="mt-2 whitespace-pre-wrap wrap-anywhere text-prompt text-foreground">
+        {message.text}
+      </p>
+      <div className="mt-3 flex flex-wrap items-center justify-end gap-2 empty:hidden">
         {incoming && message.status === "delivered" ? (
           <Button
             size="xs"
@@ -314,7 +318,7 @@ function CaptainPeerMessageRow({
         {!incoming && message.status === "pending_approval" ? (
           <CaptainPeerApprovalActions message={message} threadRef={threadRef} />
         ) : null}
-        {!incoming && remoteOutgoing && message.status === "sent" ? (
+        {canRefresh ? (
           <Button
             size="xs"
             variant="ghost"
@@ -351,6 +355,7 @@ function CaptainPeerSendForm({
   const [intent, setIntent] = useState<CaptainPeerIntent>("handoff");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const lastAttempt = useRef<{ readonly key: string; readonly id: string } | null>(null);
   const selectedKey =
     destinationKey ??
     (candidates[0] ? contactKey(candidates[0].environmentId, candidates[0].threadId) : null);
@@ -359,12 +364,17 @@ function CaptainPeerSendForm({
   );
 
   const submit = useStableCallback(async () => {
-    if (!selected || !sendAllowed || busy || text.trim().length === 0) return;
+    const body = text.trim();
+    if (!selected || !sendAllowed || busy || body.length === 0) return;
+    // A response lost after delivery can be retried with the same message ID.
+    const key = JSON.stringify([selectedKey, selected.id, intent, body]);
+    const id = lastAttempt.current?.key === key ? lastAttempt.current.id : randomUUID();
+    lastAttempt.current = { key, id };
     setBusy(true);
     const result = await send({
       environmentId: threadRef.environmentId,
       input: {
-        id: randomUUID(),
+        id,
         sourceThreadId: threadRef.threadId,
         recipientThreadId: selected.threadId,
         captainId: selected.id,
@@ -372,14 +382,16 @@ function CaptainPeerSendForm({
           ? {}
           : { environmentId: selected.environmentId }),
         intent,
-        text: text.trim(),
+        text: body,
       },
     });
     setBusy(false);
-    if (result._tag === "Failure") {
+    if (result._tag === "Success") lastAttempt.current = null;
+    if (result._tag === "Failure" || result.value.status === "failed") {
+      const fallback = gt`Could not send the message.`;
       toastManager.add({
         type: "error",
-        title: captainCommandError(result, gt`Could not send the message.`),
+        title: result._tag === "Failure" ? captainCommandError(result, fallback) : fallback,
       });
       return;
     }
@@ -403,7 +415,7 @@ function CaptainPeerSendForm({
       ) : (
         <div className="mt-3 grid gap-2">
           <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_9rem]">
-            <Select value={selectedKey} onValueChange={(value) => setDestinationKey(value)}>
+            <Select disabled={busy} value={selectedKey} onValueChange={setDestinationKey}>
               <SelectTrigger size="sm" aria-label={gt`Duet recipient`}>
                 <SelectValue>
                   {selected ? (
@@ -434,7 +446,11 @@ function CaptainPeerSendForm({
                 })}
               </SelectPopup>
             </Select>
-            <Select value={intent} onValueChange={(value) => setIntent(value as CaptainPeerIntent)}>
+            <Select
+              disabled={busy}
+              value={intent}
+              onValueChange={(value) => setIntent(value as CaptainPeerIntent)}
+            >
               <SelectTrigger size="sm" aria-label={gt`Message intent`}>
                 <SelectValue>{peerIntentCopy(intent, gt)}</SelectValue>
               </SelectTrigger>
@@ -450,6 +466,7 @@ function CaptainPeerSendForm({
           </div>
           <Textarea
             aria-label={gt`Peer message`}
+            disabled={busy}
             maxLength={2000}
             onChange={(event) => setText(event.target.value)}
             placeholder={gt`Write the handoff or note…`}
@@ -475,37 +492,56 @@ function CaptainPeerSendForm({
 
 /** Inbox trigger and panel for a Duet's incoming and outgoing peer mail. */
 export function CaptainPeerInbox({
+  captainId,
   threadRef,
-  enabled,
 }: {
+  readonly captainId: CaptainId;
   readonly threadRef: ScopedThreadRef;
-  readonly enabled: boolean;
 }) {
   const gt = useGT();
-  const mailbox = useCaptainPeerMailbox(threadRef, enabled);
-  const { contacts, byThread } = useCaptainPeerContacts(threadRef, enabled);
-  const messages = mailbox.data?.messages ?? EMPTY_MESSAGES;
-  const unreadCount = messages.filter(
-    (message) =>
-      message.status === "delivered" &&
-      message.recipientEnvironmentId === threadRef.environmentId &&
-      message.recipientThreadId === threadRef.threadId,
-  ).length;
   const peerMessagingEnabled =
     useEnvironment(threadRef.environmentId)?.serverConfig?.environment.capabilities
       .captainPeerMessaging === true;
+  const mailboxAtom = useVisibleCaptainPeerMailbox(threadRef, peerMessagingEnabled);
+  const mailbox = useEnvironmentQuery(mailboxAtom);
+  const { refresh, isPending } = useEnvironmentQueryRefresh(mailboxAtom);
+  const poll = useEffectEvent(() => {
+    if (mailboxAtom !== null && documentIsVisible() && !isPending()) refresh();
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls live mail only while a supported Duet pane and the document are visible
+  useEffect(() => {
+    if (mailboxAtom === null) return;
+    const timer = setInterval(() => poll(), 5_000);
+    return () => clearInterval(timer);
+  }, [mailboxAtom]);
   const [open, setOpen] = useState(false);
   const close = useStableCallback(() => setOpen(false));
-  if (!enabled || !peerMessagingEnabled) return null;
+  const { contacts, byThread } = useCaptainPeerContacts(threadRef, open && mailboxAtom !== null);
+  if (!peerMessagingEnabled) return null;
+
+  const messages = mailbox.data?.messages ?? EMPTY_MESSAGES;
+  const isIncoming = (message: CaptainPeerMessage) =>
+    message.recipientEnvironmentId === threadRef.environmentId &&
+    message.recipientCaptainId === captainId;
+  const unreadCount = messages.filter(
+    (message) => message.status === "delivered" && isIncoming(message),
+  ).length;
+  const unreadLabel = gt`${{ unreadCount }} unread`;
 
   return (
     <Popover onOpenChange={setOpen} open={open}>
-      <PopoverTrigger render={<Button size="icon-sm" variant="ghost" />} aria-label={gt`Inbox`}>
+      <PopoverTrigger
+        render={<Button size="icon-sm" variant="ghost" />}
+        aria-label={gt`Inbox`}
+        aria-description={unreadCount > 0 ? unreadLabel : undefined}
+      >
         <InboxIcon />
         {unreadCount > 0 ? (
-          <Badge className="absolute -end-1 -top-1" size="sm" variant="info">
-            {unreadCount}
-          </Badge>
+          <span className="pointer-events-none absolute -end-1 -top-1" aria-hidden="true">
+            <Badge size="sm" variant="info">
+              {unreadCount}
+            </Badge>
+          </span>
         ) : null}
       </PopoverTrigger>
       <PopoverPopup align="end" className="w-[min(32rem,calc(100vw-2rem))]" width="auto">
@@ -515,14 +551,19 @@ export function CaptainPeerInbox({
           </PopoverTitle>
           {unreadCount > 0 ? (
             <Badge size="sm" variant="info">
-              {unreadCount} <T>unread</T>
+              {unreadLabel}
             </Badge>
           ) : null}
         </div>
         <div className="mt-3 grid max-h-[24rem] gap-2 overflow-y-auto pr-1">
-          {messages.length === 0 ? (
+          {mailbox.error ? (
+            <p role="status" className="text-meta text-error-foreground">
+              {mailbox.error}
+            </p>
+          ) : null}
+          {messages.length === 0 && !mailbox.error ? (
             <p className="text-meta text-muted-foreground">
-              <T>No Duet messages yet.</T>
+              {mailbox.isPending ? <T>Loading messages…</T> : <T>No Duet messages yet.</T>}
             </p>
           ) : (
             messages.map((message) => (
@@ -530,6 +571,7 @@ export function CaptainPeerInbox({
                 contact={byThread.get(
                   contactKey(message.recipientEnvironmentId, message.recipientThreadId),
                 )}
+                incoming={isIncoming(message)}
                 key={message.id}
                 message={message}
                 threadRef={threadRef}

@@ -448,7 +448,13 @@ export const ChatHeader = memo(function ChatHeader({
                 </T>
               </SharedTooltipTrigger>
             ) : null}
-            {captainHero ? <CaptainPeerInbox enabled threadRef={activeThreadRef} /> : null}
+            {captainHero && captain.archivedAt === null && activeThreadLinkOrigin == null ? (
+              <CaptainPeerInbox
+                captainId={captain.id}
+                key={captainComponentKey}
+                threadRef={activeThreadRef}
+              />
+            ) : null}
             {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
           </>
         ) : (
