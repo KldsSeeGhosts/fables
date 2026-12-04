@@ -1,5 +1,5 @@
 import { useNavigation } from "@react-navigation/native";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { CaptainId, ScopedThreadRef } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { View } from "react-native";
 
@@ -15,15 +15,18 @@ import { useDuetTokens } from "./useDuetTokens";
 
 /** Duet header inbox button; its red count is incoming peer mail not yet marked read. */
 export function CaptainPeerInboxButton(props: {
+  readonly captainId: CaptainId;
   readonly threadRef: ScopedThreadRef;
-  readonly enabled: boolean;
 }) {
   const gt = useGT();
   const navigation = useNavigation();
   const tokens = useDuetTokens();
-  const mailbox = useCaptainPeerMailbox(props.threadRef, props.enabled);
-  const unreadCount = unreadCaptainPeerCount(captainPeerMessages(mailbox.data), props.threadRef);
-  if (!props.enabled) return null;
+  const mailbox = useCaptainPeerMailbox(props.threadRef, true, { poll: true });
+  const unreadCount = unreadCaptainPeerCount(
+    captainPeerMessages(mailbox.data),
+    props.threadRef.environmentId,
+    props.captainId,
+  );
   const label = unreadCount > 0 ? gt`Inbox, ${{ count: unreadCount }} unread` : gt`Inbox`;
   return (
     <View className="relative">

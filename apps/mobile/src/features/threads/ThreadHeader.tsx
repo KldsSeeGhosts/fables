@@ -152,7 +152,11 @@ export function ThreadHeader(props: {
         captain={profile}
         workspaceMenu={workspaceMenu}
         actions={captainActions}
-        peerMessagingEnabled={serverConfig?.environment.capabilities.captainPeerMessaging === true}
+        peerMessagingEnabled={
+          isPrimaryConversation &&
+          profile.archivedAt === null &&
+          serverConfig?.environment.capabilities.captainPeerMessaging === true
+        }
         onBack={goBack}
         onReturnToThread={props.onReturnToThread}
       />
@@ -296,7 +300,9 @@ function DuetConversationHeader(props: {
         trailing={
           Platform.OS === "ios" ? undefined : (
             <View className="flex-row gap-2">
-              <CaptainPeerInboxButton threadRef={thread} enabled={props.peerMessagingEnabled} />
+              {props.peerMessagingEnabled ? (
+                <CaptainPeerInboxButton captainId={captain.id} threadRef={thread} />
+              ) : null}
               {solos}
               {overflow}
             </View>
@@ -318,7 +324,7 @@ function DuetConversationHeader(props: {
             <Toolbar.Spacer flexible />
             {props.peerMessagingEnabled ? (
               <Toolbar.Custom>
-                <CaptainPeerInboxButton threadRef={thread} enabled />
+                <CaptainPeerInboxButton captainId={captain.id} threadRef={thread} />
               </Toolbar.Custom>
             ) : null}
             {hasRightRail && soloCount === 0 ? null : (

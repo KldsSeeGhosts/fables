@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type {
+  CaptainId,
   CaptainPeerContact,
   CaptainPeerIntent,
   CaptainPeerMessage,
@@ -40,6 +41,7 @@ import {
   useCaptainPeerContacts,
   useCaptainPeerMailbox,
 } from "./captainPeerMailbox";
+import { useCaptainOfThread } from "./useCaptainsDirectory";
 
 type CaptainPeerInboxTarget = {
   readonly environmentId: EnvironmentId;
@@ -49,6 +51,7 @@ type CaptainPeerInboxTarget = {
 function PeerMessageRow(props: {
   readonly message: CaptainPeerMessage;
   readonly threadRef: ScopedThreadRef;
+  readonly captainId: CaptainId;
   readonly contact: CaptainPeerContact | undefined;
 }) {
   const gt = useGT();
@@ -65,8 +68,12 @@ function PeerMessageRow(props: {
   );
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
-  const incoming = isIncomingCaptainPeerMessage(message, threadRef);
-  const remoteOutgoing = !incoming && message.recipientEnvironmentId !== threadRef.environmentId;
+  const incoming = isIncomingCaptainPeerMessage(message, threadRef.environmentId, props.captainId);
+  const canRefresh =
+    !incoming &&
+    (message.status === "sent" ||
+      (message.status === "delivered" &&
+        message.recipientEnvironmentId !== threadRef.environmentId));
 
   const run = useStableCallback(async (action: "read" | "refresh") => {
     const command = action === "read" ? markRead : refreshStatus;
@@ -153,7 +160,7 @@ function PeerMessageRow(props: {
           <CaptainPeerApprovalActions message={message} threadRef={threadRef} />
         </View>
       ) : null}
-      {!incoming && remoteOutgoing && message.status === "sent" ? (
+      {canRefresh ? (
         <View className="flex-row justify-end">
           <Button
             label={gt`Refresh status`}
@@ -189,6 +196,7 @@ function SendToDuetForm(props: {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
+  const lastAttempt = useRef<{ readonly key: string; readonly id: string } | null>(null);
   const selectedKey =
     destinationKey ??
     (candidates[0]
@@ -203,10 +211,14 @@ function SendToDuetForm(props: {
     if (!selected || !sendAllowed || inFlight.current || trimmed.length === 0) return;
     inFlight.current = true;
     setBusy(true);
+    // A lost response can follow delivery. Reuse the ID when retrying the same draft.
+    const key = JSON.stringify([selectedKey, selected.id, intent, trimmed]);
+    const id = lastAttempt.current?.key === key ? lastAttempt.current.id : uuidv4();
+    lastAttempt.current = { key, id };
     const result = await send({
       environmentId: props.threadRef.environmentId,
       input: {
-        id: uuidv4(),
+        id,
         sourceThreadId: props.threadRef.threadId,
         recipientThreadId: selected.threadId,
         captainId: selected.id,
@@ -219,8 +231,12 @@ function SendToDuetForm(props: {
     });
     inFlight.current = false;
     setBusy(false);
-    if (result._tag === "Failure") {
-      Dialog.alert(gt`Could not send the message.`, String(squashAtomCommandFailure(result)));
+    if (result._tag === "Success") lastAttempt.current = null;
+    if (result._tag === "Failure" || result.value.status === "failed") {
+      Dialog.alert(
+        gt`Could not send the message.`,
+        result._tag === "Failure" ? String(squashAtomCommandFailure(result)) : undefined,
+      );
       return;
     }
     setText("");
@@ -252,6 +268,7 @@ function SendToDuetForm(props: {
                     accessibilityRole="radio"
                     accessibilityLabel={gt`${{ name: contact.name }} on ${{ environment: contact.environmentLabel }}`}
                     accessibilityState={{ selected: selectedContact }}
+                    disabled={busy}
                     onPress={() => setDestinationKey(key)}
                     className={`min-w-[46%] flex-row items-center gap-2 rounded-2xl border px-2.5 py-2 ${
                       selectedContact
@@ -278,7 +295,9 @@ function SendToDuetForm(props: {
             variant="card"
             role="tab"
             selected={intent}
-            onSelect={setIntent}
+            onSelect={(next) => {
+              if (!inFlight.current) setIntent(next);
+            }}
             options={[
               { value: "handoff" as const, label: gt`Handoff` },
               { value: "note" as const, label: gt`Note` },
@@ -287,6 +306,7 @@ function SendToDuetForm(props: {
           <TextInput
             multiline
             accessibilityLabel={gt`Peer message`}
+            editable={!busy}
             maxLength={2000}
             onChangeText={setText}
             placeholder={gt`Write the handoff or note…`}
@@ -315,11 +335,14 @@ export function CaptainPeerInboxSheet({ route }: StaticScreenProps<CaptainPeerIn
   const insets = useSafeAreaInsets();
   const threadRef = route.params;
   const config = useEnvironmentServerConfig(threadRef.environmentId);
-  const enabled = config?.environment.capabilities.captainPeerMessaging === true;
-  const mailbox = useCaptainPeerMailbox(threadRef, enabled);
+  const captain = useCaptainOfThread(threadRef.environmentId, threadRef.threadId);
+  const enabled =
+    captain !== null && config?.environment.capabilities.captainPeerMessaging === true;
+  const mailbox = useCaptainPeerMailbox(threadRef, enabled, { poll: true });
   const { contacts, byThread } = useCaptainPeerContacts(threadRef, enabled);
   const messages = captainPeerMessages(mailbox.data);
-  const unreadCount = unreadCaptainPeerCount(messages, threadRef);
+  const unreadCount =
+    captain === null ? 0 : unreadCaptainPeerCount(messages, threadRef.environmentId, captain.id);
   const close = () => navigation.goBack();
 
   return (
@@ -327,6 +350,8 @@ export function CaptainPeerInboxSheet({ route }: StaticScreenProps<CaptainPeerIn
       <SheetHeader title={gt`Duet inbox`} onClose={close} />
       <ScreenContent>
         <ScreenScrollView
+          automaticallyAdjustKeyboardInsets
+          keyboardShouldPersistTaps="handled"
           nestedScrollEnabled
           className="flex-1"
           contentInsetAdjustmentBehavior="automatic"
@@ -337,7 +362,7 @@ export function CaptainPeerInboxSheet({ route }: StaticScreenProps<CaptainPeerIn
             <Text className="py-8 text-center text-sm text-foreground-muted">
               {gt`Loading messages…`}
             </Text>
-          ) : !enabled ? (
+          ) : !enabled || captain === null ? (
             <Text className="py-8 text-center text-sm text-foreground-muted">
               <T>Duet messages are not available on this environment.</T>
             </Text>
@@ -371,6 +396,7 @@ export function CaptainPeerInboxSheet({ route }: StaticScreenProps<CaptainPeerIn
                       key={message.id}
                       message={message}
                       threadRef={threadRef}
+                      captainId={captain.id}
                       contact={byThread.get(
                         captainPeerContactKey(
                           message.recipientEnvironmentId,
@@ -381,7 +407,14 @@ export function CaptainPeerInboxSheet({ route }: StaticScreenProps<CaptainPeerIn
                   ))}
                 </View>
               )}
-              <SendToDuetForm threadRef={threadRef} contacts={contacts} onSent={close} />
+              <SendToDuetForm
+                key={captainPeerContactKey(threadRef.environmentId, threadRef.threadId)}
+                threadRef={threadRef}
+                contacts={contacts}
+                onSent={() => {
+                  if (navigation.isFocused()) close();
+                }}
+              />
             </>
           )}
         </ScreenScrollView>

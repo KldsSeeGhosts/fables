@@ -49,10 +49,10 @@ export function CaptainPeerApprovalActions(props: {
     });
     inFlight.current = false;
     setBusyAction(null);
-    if (result._tag === "Failure") {
+    if (result._tag === "Failure" || result.value.status === "failed") {
       Dialog.alert(
         action === "approve" ? gt`Could not send the message.` : gt`Could not dismiss the message.`,
-        String(squashAtomCommandFailure(result)),
+        result._tag === "Failure" ? String(squashAtomCommandFailure(result)) : undefined,
       );
     }
   });
@@ -85,14 +85,15 @@ export function CaptainPeerApprovalCards(props: {
 }) {
   const gt = useGT();
   const mailbox = useCaptainPeerMailbox(props.threadRef, props.enabled);
-  const { byThread } = useCaptainPeerContacts(props.threadRef, props.enabled);
-  if (props.threadRef === null || !props.enabled) return null;
   const threadRef = props.threadRef;
   const pending = captainPeerMessages(mailbox.data).filter(
     (message) =>
-      message.status === "pending_approval" && isOutgoingCaptainPeerMessage(message, threadRef),
+      threadRef !== null &&
+      message.status === "pending_approval" &&
+      isOutgoingCaptainPeerMessage(message, threadRef),
   );
-  if (pending.length === 0) return null;
+  const { byThread } = useCaptainPeerContacts(threadRef, pending.length > 0);
+  if (threadRef === null || pending.length === 0) return null;
 
   return (
     <>
