@@ -399,6 +399,9 @@ export const CaptainToolkit = Toolkit.make(
     parameters: Schema.Struct({
       query: Schema.optional(Schema.String.check(Schema.isMaxLength(500))),
     }),
-    success: Schema.Struct({ memories: Schema.Array(CaptainMemory) }),
+    success: Schema.Struct({
+      memories: Schema.Array(CaptainMemory),
+      note: Schema.optional(Schema.String.check(Schema.isMaxLength(160))),
+    }),
   }).annotate(McpSchema.EnabledWhen, McpInvocationContext.captainOnly),
 );

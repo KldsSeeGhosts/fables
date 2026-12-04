@@ -63,12 +63,6 @@ const MessageSearchResponse = Schema.Array(
   Schema.Struct({
     content: Schema.String,
     session_id: Schema.optional(Schema.String),
-  }),
-);
-
-const CrossDuetMessageSearchResponse = Schema.Array(
-  Schema.Struct({
-    ...MessageSearchResponse.value.fields,
     id: Schema.String,
     created_at: Schema.String,
   }),
@@ -101,7 +95,7 @@ type MirrorJob =
       readonly deferred: Deferred.Deferred<void>;
     };
 
-type CrossDuetMemorySearch = {
+type HonchoMemorySearch = {
   readonly status: "ok" | "disabled" | "failed";
   readonly results: ReadonlyArray<{
     readonly captainId: CaptainId;
@@ -235,11 +229,11 @@ export class CaptainHonchoMemory extends Context.Service<
     readonly search: (
       captain: Captain,
       query: string | undefined,
-    ) => Effect.Effect<ReadonlyArray<string>>;
+    ) => Effect.Effect<HonchoMemorySearch>;
     readonly searchAcrossDuets: (
       captains: ReadonlyArray<Captain>,
       query: string | undefined,
-    ) => Effect.Effect<CrossDuetMemorySearch>;
+    ) => Effect.Effect<HonchoMemorySearch>;
     readonly drain: Effect.Effect<void>;
   }
 >()("t3/captains/CaptainHonchoMemory") {}
@@ -586,34 +580,30 @@ const make = Effect.gen(function* () {
     );
   }
 
-  const withoutFailure =
-    <A>(operation: string, fallback: A, emptyStatus?: number) =>
-    <R>(effect: Effect.Effect<A, HonchoRequestError, R>) => {
-      const warn = Effect.logWarning("Duet Honcho memory request failed.", { operation }).pipe(
-        Effect.as(fallback),
+  const searchFailed = (operation: string) =>
+    Effect.logWarning("Duet Honcho memory request failed.", { operation }).pipe(
+      Effect.as({ status: "failed", results: [] } satisfies HonchoMemorySearch),
+    );
+  const catchSearchFailure =
+    (operation: string) =>
+    <R>(effect: Effect.Effect<HonchoMemorySearch, HonchoRequestError, R>) =>
+      effect.pipe(
+        Effect.catch((error): Effect.Effect<HonchoMemorySearch> => {
+          if (error.reason === "unavailable") {
+            return Effect.succeed({ status: "disabled", results: [] });
+          }
+          return searchFailed(operation);
+        }),
       );
-      return effect.pipe(
-        Effect.catch((error) =>
-          error.reason === "unavailable" ||
-          (emptyStatus !== undefined && error.status === emptyStatus)
-            ? Effect.succeed(fallback)
-            : warn,
-        ),
-        Effect.catchCauseIf(
-          (cause) => !Cause.hasInterruptsOnly(cause),
-          () => warn,
-        ),
-      );
-    };
 
   const search = Effect.fn("CaptainHonchoMemory.search")(function* (
     captain: Captain,
     query: string | undefined,
-  ) {
-    if (!enabled()) return [];
-    const sessions = new Set(
-      [captain.primaryThreadId, ...captain.earlierThreadIds].map(captainHonchoSessionId),
-    );
+  ): Effect.fn.Return<HonchoMemorySearch> {
+    if (!enabled()) {
+      return { status: "disabled", results: [] } satisfies HonchoMemorySearch;
+    }
+    const duetBySession = captainsByHonchoSession([captain]);
     return yield* requestJson(
       "search duet long-term memory",
       HttpClientRequest.post(endpoint("/search")).pipe(
@@ -625,31 +615,34 @@ const make = Effect.gen(function* () {
       ),
       MessageSearchResponse,
     ).pipe(
-      Effect.map((messages) =>
-        messages
-          .filter(({ session_id }) => session_id !== undefined && sessions.has(session_id))
-          .map(({ content }) => content.trim())
-          .filter((content) => content !== ""),
-      ),
-      withoutFailure("search duet long-term memory", [] as ReadonlyArray<string>, 404),
+      Effect.map((messages): HonchoMemorySearch => ({
+        status: "ok",
+        results: messages
+          .flatMap(({ content, session_id, id, created_at }) => {
+            const captainId = session_id === undefined ? undefined : duetBySession.get(session_id);
+            const text = content.trim();
+            return captainId === undefined || text === ""
+              ? []
+              : [{ captainId, text, id, createdAt: created_at }];
+          })
+          .slice(0, 5),
+      })),
+      catchSearchFailure("search duet long-term memory"),
     );
   });
 
   const searchAcrossDuets = Effect.fn("CaptainHonchoMemory.searchAcrossDuets")(function* (
     captains: ReadonlyArray<Captain>,
     query: string | undefined,
-  ): Effect.fn.Return<CrossDuetMemorySearch> {
+  ): Effect.fn.Return<HonchoMemorySearch> {
     if (!enabled()) {
-      return { status: "disabled", results: [] } satisfies CrossDuetMemorySearch;
+      return { status: "disabled", results: [] } satisfies HonchoMemorySearch;
     }
     const duetBySession = captainsByHonchoSession(captains);
     if (duetBySession.size === 0) {
-      return { status: "ok", results: [] } satisfies CrossDuetMemorySearch;
+      return { status: "ok", results: [] } satisfies HonchoMemorySearch;
     }
 
-    const failed = Effect.logWarning("Duet Honcho memory request failed.", {
-      operation: "search cross-Duet long-term memory",
-    }).pipe(Effect.as({ status: "failed", results: [] } satisfies CrossDuetMemorySearch));
     return yield* requestJson(
       "search cross-Duet long-term memory",
       HttpClientRequest.post(endpoint("/search")).pipe(
@@ -659,9 +652,9 @@ const make = Effect.gen(function* () {
           filters: { session_id: { in: [...duetBySession.keys()] } },
         }),
       ),
-      CrossDuetMessageSearchResponse,
+      MessageSearchResponse,
     ).pipe(
-      Effect.map((messages): CrossDuetMemorySearch => ({
+      Effect.map((messages): HonchoMemorySearch => ({
         status: "ok",
         results: messages
           .flatMap(({ content, session_id, id, created_at }) => {
@@ -673,12 +666,7 @@ const make = Effect.gen(function* () {
           })
           .slice(0, 10),
       })),
-      Effect.catch((error): Effect.Effect<CrossDuetMemorySearch> => {
-        if (error.reason === "unavailable") {
-          return Effect.succeed({ status: "disabled", results: [] });
-        }
-        return failed;
-      }),
+      catchSearchFailure("search cross-Duet long-term memory"),
     );
   });
 

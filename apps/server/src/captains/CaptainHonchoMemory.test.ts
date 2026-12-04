@@ -428,7 +428,10 @@ it.effect("uses a quiet config opt-out and logs missing or invalid config by sev
       yield* Effect.gen(function* () {
         const service = yield* CaptainHonchoMemory.CaptainHonchoMemory;
         assert.isFalse(service.enabled);
-        assert.deepStrictEqual(yield* service.search(captain, "pnpm"), []);
+        assert.deepStrictEqual(yield* service.search(captain, "pnpm"), {
+          status: "disabled",
+          results: [],
+        });
         assert.deepStrictEqual(yield* service.searchAcrossDuets([captain], "pnpm"), {
           status: "disabled",
           results: [],
@@ -459,7 +462,10 @@ it.effect("disables the service after one missing or malformed token warning", (
         yield* service.drain;
         assert.isFalse(service.enabled);
         yield* publish([itemEvent(userItem("second"))]);
-        assert.deepStrictEqual(yield* service.search(captain, "pnpm"), []);
+        assert.deepStrictEqual(yield* service.search(captain, "pnpm"), {
+          status: "disabled",
+          results: [],
+        });
         const read = yield* makeReadCaptainTurnContext;
         assert.notInclude((yield* read(primaryThread)).text, "Long-term memory");
         yield* service.drain;
@@ -676,7 +682,7 @@ it.effect("can mirror a replay of a message dropped when the queue was full", ()
 );
 
 it.effect(
-  "searches both peers in each Duet scope, drops foreign hits and keeps relevance order",
+  "searches both peers in each Duet scope, preserves hit metadata and drops foreign hits",
   () => {
     const firstSession = "conversation_captain_3amaria_3a0";
     const earlierSession = "conversation_captain_3amaria_3aold";
@@ -685,8 +691,9 @@ it.effect(
       content: string,
       session_id: string,
       peer_id: string,
+      id: string,
       created_at = timestamp,
-    ) => ({ content, session_id, peer_id, created_at });
+    ) => ({ content, session_id, peer_id, id, created_at });
     const { layer, requests } = fixture({
       response: (request) => {
         assert.isTrue(request.url.endsWith("/workspaces/ksg_duets/search"));
@@ -701,15 +708,17 @@ it.effect(
                     "Your relevant fact",
                     earlierSession,
                     "user",
+                    "maria-earlier",
                     "2025-11-24T12:00:00.000Z",
                   ),
-                  searchHit("Jordan's private fact", secondSession, "user"),
-                  searchHit("Maria's final answer", firstSession, "duet_maria"),
-                  { content: "No session" },
+                  searchHit("Jordan's private fact", secondSession, "user", "jordan-private"),
+                  searchHit("Maria's final answer", firstSession, "duet_maria", "maria-final"),
+                  searchHit("   ", firstSession, "user", "blank"),
+                  { content: "No session", id: "no-session", created_at: timestamp },
                 ]
               : [
-                  searchHit("Maria's private fact", firstSession, "user"),
-                  searchHit("Jordan's final answer", secondSession, "duet_jordan"),
+                  searchHit("Maria's private fact", firstSession, "user", "maria-private"),
+                  searchHit("Jordan's final answer", secondSession, "duet_jordan", "jordan-final"),
                 ],
           ),
         );
@@ -717,13 +726,34 @@ it.effect(
     });
     return Effect.gen(function* () {
       const service = yield* CaptainHonchoMemory.CaptainHonchoMemory;
-      assert.deepStrictEqual(yield* service.search(captain, "facts"), [
-        "Your relevant fact",
-        "Maria's final answer",
-      ]);
-      assert.deepStrictEqual(yield* service.search(secondCaptain, "facts"), [
-        "Jordan's final answer",
-      ]);
+      assert.deepStrictEqual(yield* service.search(captain, "facts"), {
+        status: "ok",
+        results: [
+          {
+            captainId: captain.id,
+            text: "Your relevant fact",
+            id: "maria-earlier",
+            createdAt: "2025-11-24T12:00:00.000Z",
+          },
+          {
+            captainId: captain.id,
+            text: "Maria's final answer",
+            id: "maria-final",
+            createdAt: timestamp,
+          },
+        ],
+      });
+      assert.deepStrictEqual(yield* service.search(secondCaptain, "facts"), {
+        status: "ok",
+        results: [
+          {
+            captainId: secondCaptain.id,
+            text: "Jordan's final answer",
+            id: "jordan-final",
+            createdAt: timestamp,
+          },
+        ],
+      });
       assert.deepStrictEqual(
         requests.map(({ body }) => JSON.parse(body)),
         [
@@ -804,12 +834,16 @@ it.effect(
   },
 );
 
-it.effect("reports a cross-Duet search failure without failing the caller", () => {
+it.effect("reports single-Duet and cross-Duet search failures without failing callers", () => {
   const { layer } = fixture({
     response: () => Effect.succeed(Response.json([], { status: 500 })),
   });
   return Effect.gen(function* () {
     const service = yield* CaptainHonchoMemory.CaptainHonchoMemory;
+    assert.deepStrictEqual(yield* service.search(captain, "facts"), {
+      status: "failed",
+      results: [],
+    });
     assert.deepStrictEqual(yield* service.searchAcrossDuets([captain], "facts"), {
       status: "failed",
       results: [],
@@ -846,7 +880,7 @@ it.effect("aborts a stalled body within the deadline for scoped search", () =>
       yield* Deferred.await(searchStarted);
       yield* Deferred.await(crossStarted);
       yield* TestClock.adjust("1250 millis");
-      assert.deepStrictEqual(yield* Fiber.join(search), []);
+      assert.deepStrictEqual(yield* Fiber.join(search), { status: "failed", results: [] });
       assert.deepStrictEqual(yield* Fiber.join(crossSearch), { status: "failed", results: [] });
       yield* Deferred.await(searchEnded);
       yield* Deferred.await(crossEnded);
@@ -900,17 +934,20 @@ it.effect("does not fetch or inject Honcho recall for Duet and Chorus turns", ()
   }).pipe(Effect.provide(layer));
 });
 
-it.effect("treats missing search scopes as empty, without a warning", () => {
+it.effect("reports missing search scopes as failed for scoped and cross-Duet search", () => {
   const { layer } = fixture({ response: () => Effect.succeed(Response.json({}, { status: 404 })) });
   const warnings: unknown[] = [];
   return Effect.gen(function* () {
     const service = yield* CaptainHonchoMemory.CaptainHonchoMemory;
-    assert.deepStrictEqual(yield* service.search(captain, "pnpm"), []);
-    assert.deepStrictEqual(warnings, []);
+    assert.deepStrictEqual(yield* service.search(captain, "pnpm"), {
+      status: "failed",
+      results: [],
+    });
     assert.deepStrictEqual(yield* service.searchAcrossDuets([captain], "pnpm"), {
       status: "failed",
       results: [],
     });
+    assert.lengthOf(warnings, 2);
   }).pipe(
     Effect.provide(layer),
     Effect.withLogger(Logger.make(({ message }) => warnings.push(message))),
