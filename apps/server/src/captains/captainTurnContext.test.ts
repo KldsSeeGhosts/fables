@@ -239,7 +239,7 @@ describe("formatCaptainBriefing", () => {
 
   it("evicts essential memories before reports and marks the byte-capped briefing incomplete", () => {
     const input = {
-      captain: { ...captain, coordinatorOnly: true, instructions: "x".repeat(3_900) },
+      captain: { ...captain, coordinatorOnly: true, instructions: "x".repeat(950) },
       projects: [],
       memories: Array.from({ length: 8 }, (_, index) =>
         memory(`memory-${index}-` + "m".repeat(480)),
@@ -250,8 +250,11 @@ describe("formatCaptainBriefing", () => {
     const reports = Array.from({ length: 4 }, (_, index) => ({
       id: `task-${index}`,
       title: "Fictional report",
-      result: "Done.",
+      result: "r".repeat(280),
     }));
+    const withoutReports = formatCaptainBriefingDetailed(input);
+    expect(withoutReports.complete).toBe(true);
+    expect(withoutReports.text).toContain("Essential memories:\n- memory-0-");
     const result = formatCaptainBriefingDetailed(input, { reports });
     expect(Buffer.byteLength(result.text, "utf8")).toBeLessThanOrEqual(DUET_CONTEXT_MAX_BYTES);
     expect(result.complete).toBe(false);
@@ -322,6 +325,29 @@ describe("formatCaptainBriefing", () => {
       expect(Buffer.byteLength(result.text, "utf8")).toBeLessThanOrEqual(maxBytes);
       expect(result.text).not.toContain("�");
     }
+
+    const { text } = formatCaptainBriefingDetailed({
+      captain,
+      projects: [],
+      memories: [memory("a".repeat(499) + "🗂")],
+      agents: "",
+      notes: "",
+    });
+    expect(Buffer.from(text, "utf8").toString("utf8")).toBe(text);
+  });
+
+  it("keeps open loops when a lower-priority omission pointer would displace them", () => {
+    const input = { captain, projects: [], memories: [], agents: "", notes: "" };
+    const openLoops = "Pending approval for deploy [request: fictional-approval-1].";
+    const required = formatCaptainBriefingDetailed(input, { openLoops, unchanged: true });
+    const result = formatCaptainBriefingDetailed(input, {
+      openLoops,
+      unchanged: true,
+      maxBytes: Buffer.byteLength(required.text),
+      reports: [{ id: "a".repeat(160), title: "Report", result: "Done." }],
+    });
+    expect(result.text).toBe(required.text);
+    expect(result.complete).toBe(false);
   });
 });
 

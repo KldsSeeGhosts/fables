@@ -1578,6 +1578,7 @@ export const layer: Layer.Layer<
         const modelContextWindow =
           knownModelWindow ??
           (handoffUsage !== null || reuseTelemetry ? previousUsage?.maxTokens : undefined);
+        const captainMaxBytes = captainBriefingMaxBytes(modelContextWindow);
         const budgetProviderThread = {
           ...loadedProviderThread,
           contextUsage: handoffUsage,
@@ -1595,6 +1596,7 @@ export const layer: Layer.Layer<
         return {
           sameNativeThread,
           handoffUsage,
+          captainMaxBytes,
           deliveredItemIds,
           coveredItemIds,
           acceptedAttempts,
@@ -1609,7 +1611,7 @@ export const layer: Layer.Layer<
               userText: restartNote === "" ? userText : `${restartNote}\n\n${userText}`,
               attachments: providerMessage.attachments,
               additionalContextBytes: mayCarryCaptainContext(projection.thread)
-                ? captainBriefingMaxBytes(modelContextWindow)
+                ? captainMaxBytes
                 : 0,
               providerThread: budgetProviderThread,
               nativeContextEstimate:
@@ -2568,6 +2570,7 @@ export const layer: Layer.Layer<
       let deliveryTarget = {
         providerThread: runningProviderThread,
         budget,
+        captainMaxBytes: handoffContext.captainMaxBytes,
         deliveredItemIds,
         retryHandoff,
       };
@@ -2621,6 +2624,7 @@ export const layer: Layer.Layer<
                     usedTokens: targetThread.contextUsage?.usedTokens ?? null,
                     maxTokens: targetThread.contextUsage?.maxTokens ?? null,
                     autoCompactThreshold: targetThread.contextUsage?.autoCompactThreshold ?? null,
+                    maxBytes: deliveryTarget.captainMaxBytes,
                   },
                   message,
                   { ...projection.thread, interactionMode: resolvedRuntimePolicy.interactionMode },
@@ -2879,6 +2883,7 @@ export const layer: Layer.Layer<
           deliveryTarget = {
             providerThread: recoveredThread,
             budget: freshContext.budget,
+            captainMaxBytes: freshContext.captainMaxBytes,
             deliveredItemIds: freshContext.deliveredItemIds,
             retryHandoff: yield* prepareRetryHandoff(freshContext),
           };

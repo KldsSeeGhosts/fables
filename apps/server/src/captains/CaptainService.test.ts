@@ -1342,11 +1342,32 @@ it.effect(
           ),
           freshCompactionAt,
         );
+        yield* service.update({ captainId: captain.id, instructions: "i".repeat(3_900) });
+        const { revision } = yield* store.document(captain, "NOTES.md");
+        yield* service.updateDocument({
+          captainId: captain.id,
+          name: "NOTES.md",
+          content: "n".repeat(3_400),
+          expectedRevision: revision,
+        });
+        yield* TestClock.adjust("1 second");
         const missingUsage = yield* readContext(thread, { ...delivery, usedTokens: null });
         assert.include(missingUsage.text, "This conversation was just compacted: open loops");
+        assert.include(missingUsage.text, "NOTES.md details omitted.");
+        yield* missingUsage.delivered;
+        const retried = yield* readContext(thread, {
+          ...delivery,
+          usedTokens: null,
+          maxTokens: 64_000,
+        });
+        assert.include(retried.text, "Compaction open loop");
 
         const readAfterRestart = yield* makeReadCaptainTurnContext;
-        const restarted = yield* readAfterRestart(thread, { ...delivery, usedTokens: null });
+        const restarted = yield* readAfterRestart(thread, {
+          ...delivery,
+          usedTokens: null,
+          maxTokens: 64_000,
+        });
         assert.include(restarted.text, "Always mention this");
         assert.include(restarted.text, "This conversation was just compacted: open loops");
       }).pipe(Effect.provide(layer));
@@ -1398,6 +1419,15 @@ it.effect("revokes a dropped turn's briefing ledger and Chorus route delivery", 
       const replayed = yield* readContext(thread, delivery, { createdBy: "user" });
       assert.include(replayed.text, requestId);
       assert.notInclude(replayed.text, "unchanged since they were last given");
+
+      yield* sql`
+        UPDATE chorus_delivery_intents SET environment_id = ${"語".repeat(2_000)}
+        WHERE request_id = ${requestId}
+      `;
+      const omitted = yield* readContext(thread, delivery, { createdBy: "user" });
+      assert.include(omitted.text, "Routed updates omitted.");
+      yield* omitted.delivered;
+      assert.lengthOf(yield* store.listChorusRouteUpdates(chorus.id, 6, chorus.primaryThreadId), 1);
     }).pipe(Effect.provide(layer));
   }),
 );

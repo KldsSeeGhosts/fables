@@ -707,6 +707,7 @@ function makeLocalCommandHarness(input: {
   readonly captainDocumentsFailFirst?: boolean;
   /** Makes the stored briefing large enough that the byte cap evicts memories. */
   readonly captainLargeBriefing?: boolean;
+  readonly modelContextWindow?: number;
   readonly previousTurn?: {
     readonly runStatus: "failed" | "completed" | "interrupted";
     readonly turnStatus: "running" | "completed" | "interrupted";
@@ -1391,6 +1392,7 @@ function makeLocalCommandHarness(input: {
   const sideChatSession = {
     driver: providerThread.driver,
     providerSession,
+    getModelContextWindow: () => input.modelContextWindow,
     ensureThread: (threadInput: { readonly forceNewNativeThread?: boolean }) =>
       Effect.succeed(
         threadInput.forceNewNativeThread === true && input.replacementNativeId !== undefined
@@ -1684,6 +1686,7 @@ function makeLocalCommandHarness(input: {
                 Effect.succeed({
                   id: "harness-duet",
                   name: "Harness lead",
+                  kind: "duet",
                   role: "",
                   instructions: input.captainLargeBriefing === true ? "i".repeat(3_900) : "",
                   coordinatorOnly: true,
@@ -3141,6 +3144,22 @@ effectIt.effect("repeats a byte-capped Duet briefing instead of committing it as
     expect(second).toContain("Duet profile: Harness lead");
     expect(second).toContain("Essential memories omitted. Use captain_memory_search");
     expect(second).not.toContain("unchanged since they were last given");
+  }),
+);
+
+effectIt.effect("uses the reserved model window for a Duet without usage telemetry", () =>
+  Effect.gen(function* () {
+    const harness = makeLocalCommandHarness({
+      text: "First prompt",
+      captain: true,
+      captainLargeBriefing: true,
+      modelContextWindow: 200_000,
+      sideChat: { contextRun: "delivered" },
+    });
+    yield* harness.start;
+    const first = harness.startTurn.mock.calls[0]?.[0].message.text ?? "";
+    expect(first).toContain("Essential memories:\n- memory-0-");
+    expect(Buffer.byteLength(first, "utf8")).toBeGreaterThan(8 * 1024);
   }),
 );
 

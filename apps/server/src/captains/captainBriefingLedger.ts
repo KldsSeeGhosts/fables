@@ -16,6 +16,8 @@ export interface CaptainBriefingDelivery {
   /** The same session's context limits, for the context pressure note. */
   readonly maxTokens?: number | null;
   readonly autoCompactThreshold?: number | null;
+  /** The prompt budget's reservation for this briefing, when the turn starter has computed it. */
+  readonly maxBytes?: number;
 }
 
 export const captainBriefingLedgerKey = (
