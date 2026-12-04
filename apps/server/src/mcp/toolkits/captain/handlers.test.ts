@@ -140,7 +140,18 @@ const client = McpSchema.McpServerClient.of({
 
 const honchoRecall = Layer.mock(CaptainHonchoMemory.CaptainHonchoMemory)({
   enabled: true,
-  search: () => Effect.succeed(["Uses pnpm"]),
+  search: () =>
+    Effect.succeed({
+      status: "ok" as const,
+      results: [
+        {
+          captainId: captain.id,
+          id: "uses-pnpm",
+          text: "Uses pnpm",
+          createdAt: "2025-11-24T12:00:00.000Z",
+        },
+      ],
+    }),
   searchAcrossDuets: () => Effect.succeed({ status: "ok" as const, results: [] }),
   drain: Effect.void,
 });
@@ -1217,7 +1228,7 @@ it.effect("merges Chorus local and Honcho memories with labels, dedupe, and the 
   }> = [];
   const honcho = Layer.mock(CaptainHonchoMemory.CaptainHonchoMemory)({
     enabled: true,
-    search: () => Effect.succeed([]),
+    search: () => Effect.succeed({ status: "ok" as const, results: [] }),
     searchAcrossDuets: (captains, query) =>
       Effect.sync(() => {
         calls.push({ captainIds: captains.map(({ id }) => id), query });
@@ -1303,7 +1314,7 @@ it.effect("merges Chorus local and Honcho memories with labels, dedupe, and the 
 it.effect("returns local Chorus memories with a note when Honcho fails or is unconfigured", () => {
   const failingHoncho = Layer.mock(CaptainHonchoMemory.CaptainHonchoMemory)({
     enabled: true,
-    search: () => Effect.succeed([]),
+    search: () => Effect.succeed({ status: "ok" as const, results: [] }),
     searchAcrossDuets: () => Effect.succeed({ status: "failed" as const, results: [] }),
     drain: Effect.void,
   });
@@ -1366,7 +1377,17 @@ it.effect("keeps a normal Duet on its scoped Honcho search", () => {
         scopedCalls++;
         assert.equal(duet.id, captain.id);
         assert.equal(query, "fact");
-        return ["Uses pnpm"];
+        return {
+          status: "ok" as const,
+          results: [
+            {
+              captainId: captain.id,
+              id: "uses-pnpm",
+              text: "Uses pnpm",
+              createdAt: "2025-11-24T12:00:00.000Z",
+            },
+          ],
+        };
       }),
     searchAcrossDuets: () =>
       Effect.sync(() => {
@@ -1385,6 +1406,12 @@ it.effect("keeps a normal Duet on its scoped Honcho search", () => {
     );
     assert.isFalse(search.isError);
     assert.include(JSON.stringify(search.structuredContent), "Recalled: Uses pnpm");
+    const decoded = yield* decodeMemorySearch(search.structuredContent);
+    const recalled = decoded.memories.at(-1);
+    assert.equal(recalled?.id, "honcho-uses-pnpm");
+    assert.equal(recalled?.createdAt, "2025-11-24T12:00:00.000Z");
+    assert.equal(recalled?.updatedAt, "2025-11-24T12:00:00.000Z");
+    assert.isFalse("note" in decoded);
     assert.equal(scopedCalls, 1);
     assert.equal(crossCalls, 0);
   }).pipe(Effect.provide(layers(honcho)));
@@ -1525,6 +1552,8 @@ it.effect(
     const recall = Array.from({ length: 5 }, (_, index) => ({
       content: `Recall ${index}`,
       session_id: "conversation_captain_3amaria_3a0",
+      id: `recall-${index}`,
+      created_at: "2025-11-24T12:00:00.000Z",
     }));
     const configPath = "/captain-toolkit-test/honcho.json";
     const tokenFile = "/captain-toolkit-test/token";
@@ -1592,20 +1621,31 @@ it.effect(
               Effect.provideService(McpSchema.McpServerClient, client),
             );
           const local = yield* store.listMemories(captain.id, { query: "fact", limit: 20 });
-          assert.deepStrictEqual((yield* search).structuredContent, { memories: local });
+          const unavailable = yield* search;
+          assert.deepStrictEqual(unavailable.structuredContent, {
+            memories: local,
+            ...(honcho === offHoncho
+              ? {}
+              : { note: "Honcho recall unavailable; showing local memories only." }),
+          });
           if (honcho === offHoncho) {
             assert.equal(requests, 0);
             return;
           }
           assert.equal(requests, 1);
           status = 200;
-          const { memories: merged } = yield* decodeMemorySearch((yield* search).structuredContent);
+          const mergedSearch = yield* decodeMemorySearch((yield* search).structuredContent);
+          assert.isFalse("note" in mergedSearch);
+          const { memories: merged } = mergedSearch;
           assert.lengthOf(merged, 20);
           assert.deepStrictEqual(merged.slice(0, 18), local);
           assert.deepStrictEqual(
             merged.slice(18).map(({ text }) => text),
             ["Recalled: Recall 0", "Recalled: Recall 1"],
           );
+          assert.equal(merged[18]?.id, "honcho-recall-0");
+          assert.equal(merged[18]?.createdAt, "2025-11-24T12:00:00.000Z");
+          assert.equal(merged[18]?.updatedAt, "2025-11-24T12:00:00.000Z");
         }).pipe(Effect.provide(layers(honcho))),
       { discard: true },
     );
