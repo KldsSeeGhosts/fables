@@ -32,7 +32,7 @@ const diagnostics = (
     { name: "core", bytes: 4_096 },
     { name: "duetWorkRules", bytes: 2_048 },
   ],
-  contentHash: "9f2c4e7a1b3d5f6e8a0c",
+  contentHash: "9f2c4e7a1b3d5f6e",
   transportOutcome: "delivered",
   ...overrides,
 });
@@ -62,13 +62,15 @@ describe("ThreadDetailsContext briefing", () => {
     });
 
     await expect.element(screen.getByText("N/A")).toBeVisible();
-    const row = screen.getByRole("button", { name: "Briefing: 6.00 KB / 16.0 KB, Full, Complete" });
+    const row = screen.getByRole("button", {
+      name: "Briefing: 6.00 KB / 16.0 KB, Full, Complete, Delivered",
+    });
     await expect.element(row).toHaveTextContent("Briefing38%");
     await userEvent.click(row);
 
     await expect.element(screen.getByText("Complete", { exact: true })).toBeVisible();
-    await expect.element(screen.getByText("9f2c4e7a1b3d")).toBeVisible();
-    expect(screen.container.textContent).not.toContain("Delivery");
+    await expect.element(screen.getByText("9f2c4e7a1b3d5f6e")).toBeVisible();
+    await expect.element(screen.getByText("Delivered", { exact: true })).toBeVisible();
     await expect.element(screen.getByText("duetWorkRules")).toBeVisible();
     await expect.element(screen.getByText("2.00 KB")).toBeVisible();
   });
@@ -86,7 +88,9 @@ describe("ThreadDetailsContext briefing", () => {
       }),
     });
 
-    await userEvent.click(screen.getByRole("button", { name: /^Briefing:.*Unchanged, Trimmed$/ }));
+    await userEvent.click(
+      screen.getByRole("button", { name: /^Briefing:.*Unchanged, Trimmed, Delivered$/ }),
+    );
     await expect.element(screen.getByText("Trimmed", { exact: true })).toBeVisible();
     await expect.element(screen.getByText("Memories details omitted.")).toBeVisible();
     await expect.element(screen.getByText("120 B")).toBeVisible();

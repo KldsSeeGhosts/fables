@@ -6,7 +6,6 @@ import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { formatBytes } from "../../lib/formatBytes";
 import { cn } from "../../lib/utils";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 
 const ROW_CLASS = "flex h-8 items-center justify-between gap-2 px-2.5";
@@ -40,11 +39,9 @@ export function ThreadDetailsCaptainContext({
       ? gt({ context: "Duet briefing delivery" })`Dropped`
       : transportOutcome === "fallback"
         ? gt({ context: "Duet briefing delivery" })`Fallback`
-        : null;
+        : gt({ context: "Duet briefing delivery" })`Delivered`;
   const budget = gt`${{ used: formatBytes(totalBytes) }} / ${{ max: formatBytes(maxBytes) }}`;
-  const rowLabel = [gt`Briefing: ${{ budget }}`, modeLabel, statusLabel, deliveryLabel]
-    .filter((part) => part !== null)
-    .join(", ");
+  const rowLabel = gt`Briefing: ${{ budget }}, ${{ mode: modeLabel }}, ${{ status: statusLabel }}, ${{ delivery: deliveryLabel }}`;
 
   return (
     <Collapsible
@@ -82,7 +79,7 @@ export function ThreadDetailsCaptainContext({
                 undelivered ? "text-warning-foreground" : "text-muted-foreground",
               )}
             >
-              {deliveryLabel ?? (used !== null ? `${Math.round(used)}%` : "")}
+              {undelivered ? deliveryLabel : used !== null ? `${Math.round(used)}%` : ""}
             </span>
           </span>
         </CollapsibleTrigger>
@@ -99,26 +96,21 @@ export function ThreadDetailsCaptainContext({
                 <dt>{gt({ context: "Duet briefing" })`Status`}</dt>
                 <dd className={VALUE_CLASS}>{statusLabel}</dd>
               </div>
-              {deliveryLabel ? (
-                <div className={ROW_CLASS}>
-                  <dt>{gt({ context: "Duet briefing" })`Delivery`}</dt>
-                  <dd className={cn(VALUE_CLASS, "text-warning-foreground")}>{deliveryLabel}</dd>
-                </div>
-              ) : null}
+              <div className={ROW_CLASS}>
+                <dt>{gt({ context: "Duet briefing" })`Delivery`}</dt>
+                <dd className={cn(VALUE_CLASS, undelivered && "text-warning-foreground")}>
+                  {deliveryLabel}
+                </dd>
+              </div>
               <div className={ROW_CLASS}>
                 <dt>{gt({ context: "Duet briefing bytes" })`Used / max`}</dt>
                 <dd className={VALUE_CLASS}>{budget}</dd>
               </div>
-              <div className={ROW_CLASS}>
+              <div className="flex min-h-8 items-center justify-between gap-2 px-2.5">
                 <dt>{gt({ context: "Duet briefing content hash" })`Hash`}</dt>
-                <Tooltip>
-                  <TooltipTrigger render={<dd className={cn(VALUE_CLASS, "font-mono")} />}>
-                    {contentHash.slice(0, 12)}
-                  </TooltipTrigger>
-                  <TooltipPopup side="left">
-                    <span className="font-mono">{contentHash}</span>
-                  </TooltipPopup>
-                </Tooltip>
+                <dd className="min-w-0 wrap-anywhere text-end font-mono text-caption text-muted-foreground">
+                  {contentHash}
+                </dd>
               </div>
             </dl>
             {sections.length > 0 ? (
