@@ -270,7 +270,7 @@ export const CaptainToolkit = Toolkit.make(
   Tool.make("captain_peer_send", {
     ...writeOptions,
     description:
-      "Send one exact Duet-to-Duet note or handoff to one captain. Use note only to share information; use handoff when asking a Duet to do work. Chorus is optional for unknown routing or fleet project ownership. Only call when the user explicitly asks to send this peer message. Never reply or forward automatically. Agent-initiated sends need the person's confirmation in the app before delivery. An approved handoff posts into the target Duet's thread and starts a turn automatically. Unread notes appear in the target Duet's next briefing.",
+      "Send one exact message to a captain only when the user asks. Notes share facts in the next briefing. Approved handoffs start a turn to do work. Agent sends require in-app confirmation. Send directly to a Duet or ask Chorus when routing is unclear. Never reply or forward automatically.",
     parameters: CaptainPeerCompose,
     success: CaptainPeerReceipt,
   })

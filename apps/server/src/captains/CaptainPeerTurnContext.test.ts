@@ -48,7 +48,7 @@ const note: CaptainPeerMessage = {
   recipientCaptainId: captain.id,
   recipientName: captain.name,
   intent: "note",
-  text: "The release build is green.",
+  text: `The release build is green. ${"x".repeat(550)} Check staging before release.`,
   createdAt: "2026-11-24T12:00:00.000Z",
 };
 
@@ -62,7 +62,7 @@ const dependencies = Layer.mergeAll(
   }),
 ).pipe(Layer.provideMerge(Sqlite.layerMemory));
 
-const insertNote = Effect.gen(function* () {
+const insertNote = Effect.fnUntraced(function* (note: CaptainPeerMessage) {
   const sql = yield* SqlClient.SqlClient;
   yield* sql`INSERT INTO captain_peer_messages
     (id, source_environment_id, source_thread_id, recipient_environment_id, recipient_thread_id,
@@ -71,10 +71,10 @@ const insertNote = Effect.gen(function* () {
       ${note.recipientThreadId}, ${note.recipientCaptainId}, ${null}, 'delivered', ${note.createdAt}, ${JSON.stringify(note)})`;
 });
 
-const status = Effect.gen(function* () {
+const status = Effect.fnUntraced(function* (id: string) {
   const sql = yield* SqlClient.SqlClient;
   const [row] = yield* sql<{ readonly status: string }>`
-    SELECT status FROM captain_peer_messages WHERE id = ${note.id}
+    SELECT status FROM captain_peer_messages WHERE id = ${id}
   `;
   return row?.status;
 });
@@ -85,7 +85,7 @@ it.effect(
     Effect.gen(function* () {
       const store = yield* CaptainStore.CaptainStore;
       yield* store.save(captain);
-      yield* insertNote;
+      yield* insertNote(note);
       const readContext = yield* makeReadCaptainTurnContext;
       const thread = {
         id: captain.primaryThreadId,
@@ -98,18 +98,42 @@ it.effect(
       });
       assert.include(full.text, "Unread peer notes:");
       assert.include(full.text, "The release build is green.");
-      assert.equal(yield* status, "delivered");
+      assert.include(full.text, "Check staging before release.");
+      assert.equal(yield* status(note.id), "delivered");
       yield* full.delivered;
-      assert.equal(yield* status, "read");
+      assert.equal(yield* status(note.id), "read");
 
-      yield* (yield* SqlClient.SqlClient)`UPDATE captain_peer_messages SET status = 'delivered' WHERE id = ${note.id}`;
+      yield* full.revoke;
+      assert.equal(yield* status(note.id), "delivered");
+      const second = {
+        ...note,
+        id: "a61096c7-e114-4c49-8354-000000000002",
+        text: `Hold the announcement. ${"🎵".repeat(400)}`,
+      };
+      yield* insertNote(second);
+      const partialMaxBytes = Buffer.byteLength(full.text);
+      const partial = yield* readContext(thread, {
+        providerThreadId: "provider-partial",
+        usedTokens: 1_000,
+        maxBytes: partialMaxBytes,
+      });
+      assert.isAtMost(Buffer.byteLength(partial.text), partialMaxBytes);
+      assert.include(partial.text, "Check staging before release.");
+      assert.notInclude(partial.text, "Hold the announcement.");
+      yield* partial.delivered;
+      assert.equal(yield* status(note.id), "read");
+      assert.equal(yield* status(second.id), "delivered");
+      yield* partial.revoke;
+
       const capped = yield* readContext(thread, {
         providerThreadId: "provider-capped",
         usedTokens: 1_000,
         maxBytes: 500,
       });
       assert.notInclude(capped.text, "The release build is green.");
+      assert.isAtMost(Buffer.byteLength(capped.text), 500);
       yield* capped.delivered;
-      assert.equal(yield* status, "delivered");
+      assert.equal(yield* status(note.id), "delivered");
+      assert.equal(yield* status(second.id), "delivered");
     }).pipe(Effect.provide(dependencies)),
 );
