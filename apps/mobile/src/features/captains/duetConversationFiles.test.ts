@@ -119,6 +119,16 @@ describe("extractDuetConversationFiles", () => {
     expect(text).toBe("## Files");
   });
 
+  it("does not extract file paragraphs nested in list items", () => {
+    const source = "- item\n\n  AGENTS.md\n\n[Download](./report.pdf)";
+    const { text, files } = extractDuetConversationFiles(source);
+
+    expect(files).toEqual([
+      { href: "./report.pdf", name: "report.pdf", extension: "pdf", document: null },
+    ]);
+    expect(text).toBe("- item\n\n  AGENTS.md");
+  });
+
   it("returns the cached result object for repeated markdown", () => {
     const markdown = "[Download](./report.pdf)";
     const first = extractDuetConversationFiles(markdown);

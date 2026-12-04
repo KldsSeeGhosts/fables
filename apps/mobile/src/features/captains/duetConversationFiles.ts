@@ -91,6 +91,8 @@ function scanMarkdownParagraphs(source: string): MarkdownParagraph[] {
   let paragraphEnd = -1;
   let invalid = false;
   let fence: MarkdownFence | null = null;
+  let listIndent: number | null = null;
+  let listCanEnd = false;
   const finish = () => {
     if (paragraphStart === -1) return;
     paragraphs.push({ start: paragraphStart, end: paragraphEnd, invalid });
@@ -116,10 +118,27 @@ function scanMarkdownParagraphs(source: string): MarkdownParagraph[] {
     }
     if (line.text.trim() === "") {
       finish();
+      if (listIndent !== null) listCanEnd = true;
       continue;
     }
+    const spaces = leadingSpaces(line.text);
+    const listMarker = /^ {0,3}(?:[-+*]|\d+[.)])[\t ]/.exec(line.text);
+    if (listMarker !== null) {
+      finish();
+      listIndent = spaces + listMarker[0].length;
+      listCanEnd = false;
+      continue;
+    }
+    if (listIndent !== null) {
+      if (listCanEnd && spaces < listIndent) {
+        listIndent = null;
+        listCanEnd = false;
+      } else {
+        finish();
+        continue;
+      }
+    }
     if (paragraphStart === -1) {
-      const spaces = leadingSpaces(line.text);
       paragraphStart = line.start + Math.min(spaces, 3);
       invalid = spaces > 3 || line.text[spaces] === "\t";
     }
