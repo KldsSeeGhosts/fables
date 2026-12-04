@@ -1,9 +1,11 @@
-import { CaptainId, ProjectId, ThreadId, type Captain } from "@t3tools/contracts";
+import { CaptainId, CaptainMemoryId, ProjectId, ThreadId, type Captain } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   DUET_CONTEXT_MAX_BYTES,
+  captainBriefingMaxBytes,
   formatCaptainBriefing,
+  formatCaptainBriefingDetailed,
   formatCaptainContextPressure,
   formatCaptainCrewRules,
   formatCaptainReports,
@@ -25,6 +27,16 @@ const captain = {
   updatedAt: "2026-11-24T12:00:00.000Z",
   archivedAt: null,
 } satisfies Captain;
+
+const memory = (text: string) => ({
+  id: CaptainMemoryId.make(`memory-${text.length}`),
+  captainId: captain.id,
+  text,
+  essential: true,
+  userControlled: false,
+  createdAt: "2026-11-24T12:00:00.000Z",
+  updatedAt: "2026-11-24T12:00:00.000Z",
+});
 
 const briefing = (coordinatorOnly: boolean) =>
   formatCaptainBriefing({
@@ -224,6 +236,106 @@ describe("formatCaptainBriefing", () => {
     expect(text).toContain("creating a dedicated Duet before starting another Solo");
     expect(text).toContain("pass this exact project id as target.projectId");
   });
+
+  it("evicts essential memories before reports and marks the byte-capped briefing incomplete", () => {
+    const input = {
+      captain: { ...captain, coordinatorOnly: true, instructions: "x".repeat(3_900) },
+      projects: [],
+      memories: Array.from({ length: 8 }, (_, index) =>
+        memory(`memory-${index}-` + "m".repeat(480)),
+      ),
+      agents: "",
+      notes: "",
+    };
+    const reports = Array.from({ length: 4 }, (_, index) => ({
+      id: `task-${index}`,
+      title: "Fictional report",
+      result: "Done.",
+    }));
+    const result = formatCaptainBriefingDetailed(input, { reports });
+    expect(Buffer.byteLength(result.text, "utf8")).toBeLessThanOrEqual(DUET_CONTEXT_MAX_BYTES);
+    expect(result.complete).toBe(false);
+    expect(result.text).toContain("Essential memories omitted. Use captain_memory_search");
+    expect(result.text).toContain("Recent delegated task reports:");
+    const memorySection = result.sections.find((section) => section.name === "memories");
+    expect(memorySection?.omissionReason).toContain("Essential memories omitted");
+    const reportsSection = result.sections.find((section) => section.name === "reports");
+    expect(reportsSection?.omissionReason).toBeUndefined();
+    for (const section of result.sections) {
+      expect(section.bytes).toBeGreaterThan(0);
+    }
+
+    const fitting = formatCaptainBriefingDetailed(input, { reports, maxBytes: 16 * 1024 });
+    expect(fitting.complete).toBe(true);
+    expect(fitting.sections.every((section) => section.omissionReason === undefined)).toBe(true);
+  });
+
+  it("keeps maximal Chorus briefings with multibyte Unicode within every scaled ceiling", () => {
+    const big = "語🗂é".repeat(500);
+    const chorus = { ...captain, kind: "chorus" as const, reportPolicy: "react" as const };
+    const build = (maxBytes: number) =>
+      formatCaptainBriefingDetailed(
+        {
+          captain: { ...chorus, instructions: big },
+          projects: [],
+          memories: Array.from({ length: 8 }, (_, index) => memory("記憶".repeat(100) + index)),
+          agents: big,
+          notes: big,
+          fleetRoster: big,
+        },
+        {
+          openLoops: "Pending approval for deploy [request: fictional-approval-1].",
+          reports: Array.from({ length: 6 }, (_, index) => ({
+            id: `task-${index}`,
+            title: "🗂".repeat(60),
+            result: "🗂".repeat(200),
+          })),
+          pressure: "Context check: this conversation is 90% full.",
+          chorusRouteUpdates: "Routed since your last turn:\n- Atlas: done.",
+          maxBytes,
+        },
+      );
+    for (const maxBytes of [DUET_CONTEXT_MAX_BYTES, 12 * 1024, 16 * 1024]) {
+      const result = build(maxBytes);
+      expect(Buffer.byteLength(result.text, "utf8")).toBeLessThanOrEqual(maxBytes);
+      expect(result.text).not.toContain("�");
+      expect(result.text).toContain("Pending approval for deploy [request: fictional-approval-1].");
+    }
+    const tight = build(DUET_CONTEXT_MAX_BYTES);
+    expect(tight.complete).toBe(false);
+    expect(tight.text).toContain("Context check: this conversation is 90% full.");
+  });
+
+  it("never splits a multibyte character at the byte ceiling", () => {
+    const line = "語".repeat(3000);
+    for (const maxBytes of [1_000, 2_048, 3_337, DUET_CONTEXT_MAX_BYTES]) {
+      const result = formatCaptainBriefingDetailed(
+        {
+          captain: { ...captain, instructions: line },
+          projects: [],
+          memories: [],
+          agents: "",
+          notes: line,
+        },
+        { maxBytes },
+      );
+      expect(Buffer.byteLength(result.text, "utf8")).toBeLessThanOrEqual(maxBytes);
+      expect(result.text).not.toContain("�");
+    }
+  });
+});
+
+describe("captainBriefingMaxBytes", () => {
+  it("scales the ceiling with the model context window", () => {
+    expect(captainBriefingMaxBytes(undefined)).toBe(8_192);
+    expect(captainBriefingMaxBytes(null)).toBe(8_192);
+    expect(captainBriefingMaxBytes(32_000)).toBe(8_192);
+    expect(captainBriefingMaxBytes(63_999)).toBe(8_192);
+    expect(captainBriefingMaxBytes(64_000)).toBe(12_288);
+    expect(captainBriefingMaxBytes(199_999)).toBe(12_288);
+    expect(captainBriefingMaxBytes(200_000)).toBe(16_384);
+    expect(captainBriefingMaxBytes(1_000_000)).toBe(16_384);
+  });
 });
 
 describe("formatCaptainReports", () => {
@@ -293,6 +405,14 @@ describe("formatCaptainCrewRules", () => {
     const formatted = formatCaptainCrewRules(captain, "Run the tests before reporting.");
     expect(formatted).toContain("keep a progress note in your worktree");
     expect(formatted).toContain("CREW.md:\nRun the tests before reporting.");
+  });
+
+  it("keeps maximal multibyte crew rules within the byte ceiling without splitting characters", () => {
+    const formatted = formatCaptainCrewRules(captain, "語🗂".repeat(2000));
+    expect(Buffer.byteLength(formatted, "utf8")).toBeLessThanOrEqual(DUET_CONTEXT_MAX_BYTES);
+    expect(formatted).not.toContain("�");
+    expect(formatted).toContain("Rules for Solos from Duet Maria");
+    expect(formatted).toContain("keep a progress note in your worktree");
   });
 });
 

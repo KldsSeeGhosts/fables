@@ -9,6 +9,7 @@ import * as EffectAcpErrors from "effect-acp/errors";
 import { expect, it, vi } from "vite-plus/test";
 import { it as effectIt } from "@effect/vitest";
 import {
+  CaptainError,
   CheckpointScopeId,
   CommandId,
   ContextHandoffId,
@@ -702,6 +703,10 @@ function makeLocalCommandHarness(input: {
   readonly replacementNativeId?: string;
   /** Runs the turn in a Duet's primary conversation. */
   readonly captain?: boolean;
+  /** Fails the first AGENTS.md/NOTES.md document read, then recovers. */
+  readonly captainDocumentsFailFirst?: boolean;
+  /** Makes the stored briefing large enough that the byte cap evicts memories. */
+  readonly captainLargeBriefing?: boolean;
   readonly previousTurn?: {
     readonly runStatus: "failed" | "completed" | "interrupted";
     readonly turnStatus: "running" | "completed" | "interrupted";
@@ -731,6 +736,7 @@ function makeLocalCommandHarness(input: {
   };
 }) {
   const settledRuns: Array<string> = [];
+  let captainDocumentReads = 0;
   const now = DateTime.makeUnsafe("2026-09-04T12:00:00Z");
   const threadId = ThreadId.make(
     input.captain === true ? "captain:harness-duet:0" : "thread-native-account-command",
@@ -1679,14 +1685,32 @@ function makeLocalCommandHarness(input: {
                   id: "harness-duet",
                   name: "Harness lead",
                   role: "",
-                  instructions: "",
+                  instructions: input.captainLargeBriefing === true ? "i".repeat(3_900) : "",
                   coordinatorOnly: true,
                   reportPolicy: "react",
                   scopedProjectIds: [],
                   earlierThreadIds: [],
                 } as never),
-              document: () => Effect.succeed({ content: "" } as never),
-              listMemories: () => Effect.succeed([]),
+              document: () => {
+                captainDocumentReads++;
+                return input.captainDocumentsFailFirst === true && captainDocumentReads === 1
+                  ? Effect.fail(
+                      new CaptainError({
+                        code: "unavailable",
+                        message: "harness store failure",
+                      }),
+                    )
+                  : Effect.succeed({ content: "" } as never);
+              },
+              listMemories: () =>
+                Effect.succeed(
+                  input.captainLargeBriefing === true
+                    ? Array.from(
+                        { length: 8 },
+                        (_, index) => ({ text: `memory-${index}-` + "m".repeat(480) }) as never,
+                      )
+                    : [],
+                ),
               readCaptainHandoff: () => Effect.undefined,
               latestCompletedCompactionAt: () => Effect.undefined,
               revokeChorusRoutesDelivered: () => Effect.void,
@@ -3057,6 +3081,66 @@ effectIt.effect("briefs a Duet on a turn that carries no other pending context",
     expect(text).toContain("Duet profile: Harness lead");
     expect(text).toContain("How you work:");
     expect(text.endsWith("Fix the typo")).toBe(true);
+  }),
+);
+
+effectIt.effect(
+  "falls back to static safety rules with a visible warning when Duet context reads fail",
+  () =>
+    Effect.gen(function* () {
+      const harness = makeLocalCommandHarness({
+        text: "First prompt",
+        captain: true,
+        captainDocumentsFailFirst: true,
+        sideChat: { contextRun: "delivered" },
+      });
+      yield* harness.start;
+      const first = harness.startTurn.mock.calls[0]?.[0].message.text ?? "";
+      expect(first).toContain("Never edit the main checkout");
+      expect(first).toContain("Inline edits are off");
+      expect(first).toContain("Use captain_read for your full briefing");
+      expect(first).not.toContain("Instructions:");
+      expect(harness.projection().turnItems).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            type: "system_notice",
+            level: "warning",
+            message: expect.stringContaining("Could not read the Duet's stored context"),
+          }),
+        ]),
+      );
+
+      const next = continueHarnessRun(harness, "after-store-recovery", "Second prompt");
+      yield* startHarnessRun(harness, next);
+      const second = harness.startTurn.mock.calls.at(-1)?.[0].message.text ?? "";
+      expect(second).toContain("Duet profile: Harness lead");
+      expect(second).not.toContain("unchanged since they were last given");
+      expect(second.endsWith("Second prompt")).toBe(true);
+    }),
+);
+
+effectIt.effect("repeats a byte-capped Duet briefing instead of committing it as delivered", () =>
+  Effect.gen(function* () {
+    const harness = makeLocalCommandHarness({
+      text: "First prompt",
+      captain: true,
+      captainLargeBriefing: true,
+      sideChat: { contextRun: "delivered" },
+    });
+    yield* harness.start;
+    const first = harness.startTurn.mock.calls[0]?.[0].message.text ?? "";
+    expect(first).toContain("Duet profile: Harness lead");
+    expect(first).toContain("Essential memories omitted. Use captain_memory_search");
+    expect(Buffer.byteLength(first, "utf8")).toBeLessThanOrEqual(
+      8 * 1024 + "First prompt".length + 64,
+    );
+
+    const next = continueHarnessRun(harness, "after-eviction", "Second prompt");
+    yield* startHarnessRun(harness, next);
+    const second = harness.startTurn.mock.calls.at(-1)?.[0].message.text ?? "";
+    expect(second).toContain("Duet profile: Harness lead");
+    expect(second).toContain("Essential memories omitted. Use captain_memory_search");
+    expect(second).not.toContain("unchanged since they were last given");
   }),
 );
 

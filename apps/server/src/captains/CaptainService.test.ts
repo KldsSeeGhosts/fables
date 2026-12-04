@@ -1713,8 +1713,8 @@ it.effect("surfaces reports from conversations before a reset on the current con
       });
       const delivery = {
         providerThreadId: "provider-under-pressure",
-        usedTokens: 90_000,
-        maxTokens: 100_000,
+        usedTokens: 54_000,
+        maxTokens: 60_000,
       };
       const full = yield* readContext(primaryThread, delivery);
       assert.include(full.text, "Read release checks.");
@@ -1722,10 +1722,12 @@ it.effect("surfaces reports from conversations before a reset on the current con
       assert.include(full.text, "Recent reports omitted.");
       assert.isAtMost(Buffer.byteLength(full.text), DUET_CONTEXT_MAX_BYTES);
       yield* full.delivered;
+      // A byte-capped briefing is incomplete, so the ledger stays cold and the next turn retries it.
       const nextTurn = yield* readContext(primaryThread, delivery);
-      assert.include(nextTurn.text, "unchanged since they were last given");
-      assert.include(nextTurn.text, "after-reset result");
-      assert.notInclude(nextTurn.text, "Read release checks.");
+      assert.notInclude(nextTurn.text, "unchanged since they were last given");
+      assert.include(nextTurn.text, "Read release checks.");
+      assert.include(nextTurn.text, "Recent reports omitted.");
+      assert.isAtMost(Buffer.byteLength(nextTurn.text), DUET_CONTEXT_MAX_BYTES);
     }).pipe(Effect.provide(layer));
   }),
 );

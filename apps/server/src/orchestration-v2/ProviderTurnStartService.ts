@@ -1,6 +1,6 @@
 import { WORKSPACE_MISSING_ERROR_CODE } from "@t3tools/contracts";
 import {
-  DUET_CONTEXT_MAX_BYTES,
+  captainBriefingMaxBytes,
   makeReadCaptainTurnContext,
   mayCarryCaptainContext,
   type CaptainTurnContext,
@@ -1609,7 +1609,7 @@ export const layer: Layer.Layer<
               userText: restartNote === "" ? userText : `${restartNote}\n\n${userText}`,
               attachments: providerMessage.attachments,
               additionalContextBytes: mayCarryCaptainContext(projection.thread)
-                ? DUET_CONTEXT_MAX_BYTES
+                ? captainBriefingMaxBytes(modelContextWindow)
                 : 0,
               providerThread: budgetProviderThread,
               nativeContextEstimate:
@@ -2626,6 +2626,62 @@ export const layer: Layer.Layer<
                   { ...projection.thread, interactionMode: resolvedRuntimePolicy.interactionMode },
                 );
           captainDelivery = captain;
+          if (captain?.warning !== undefined) {
+            const warningAt = yield* DateTime.now;
+            yield* eventSink
+              .writeIfRunCurrent({
+                threadId: projection.thread.id,
+                runId: run.id,
+                activeAttemptId: attempt.id,
+                expectedStatus: "running",
+                events: [
+                  {
+                    id: yield* idAllocator.allocate.event({ threadId: projection.thread.id }),
+                    type: "turn-item.updated" as const,
+                    threadId: projection.thread.id,
+                    runId: run.id,
+                    providerInstanceId: run.providerInstanceId,
+                    occurredAt: warningAt,
+                    payload: {
+                      id: idAllocator.derive.runSignalTurnItem({
+                        runId: run.id,
+                        signal: "captain-context-read-warning",
+                      }),
+                      threadId: projection.thread.id,
+                      runId: run.id,
+                      nodeId: rootNode.id,
+                      providerThreadId: targetThread.id,
+                      providerTurnId: null,
+                      nativeItemRef: null,
+                      parentItemId: null,
+                      ordinal:
+                        Math.max(
+                          0,
+                          ...projection.turnItems
+                            .filter((item) => item.runId === run.id)
+                            .map((item) => item.ordinal),
+                        ) + 1,
+                      status: "completed" as const,
+                      title: "Duet context unavailable",
+                      startedAt: warningAt,
+                      completedAt: warningAt,
+                      updatedAt: warningAt,
+                      type: "system_notice" as const,
+                      message: captain.warning,
+                      level: "warning" as const,
+                    },
+                  },
+                ],
+              })
+              .pipe(
+                Effect.catchCause((cause) =>
+                  Effect.logWarning("Failed to record Captain context warning", {
+                    runId: run.id,
+                    cause,
+                  }),
+                ),
+              );
+          }
           const context = [delivery.context, sideChatContext, restartNote, captain?.text ?? ""]
             .filter((part) => part !== "")
             .join("\n\n");
