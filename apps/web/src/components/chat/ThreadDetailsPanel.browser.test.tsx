@@ -411,6 +411,7 @@ function Panel({
           providers: [],
           sources: [],
           contextWindow: null,
+          captainContextDiagnostics: null,
         }}
         taskList={null}
       />
@@ -505,8 +506,10 @@ it("offers only machines where no worktree can come from and several machines ex
   );
   const trigger = page.getByRole("button", { name: /^Run on:/ });
   (trigger.element() as HTMLElement).focus();
-  await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+  await userEvent.keyboard("{ArrowDown}");
   await expect.element(page.getByText("Run on")).toBeVisible();
+  await expect.element(page.getByRole("menuitemradio", { name: "This Mac" })).toHaveFocus();
+  await userEvent.keyboard("{ArrowDown}");
   const host = page.getByRole("menuitemradio", {
     name: /persistent-builder.*Runs as a service on Linux arm64/,
   });

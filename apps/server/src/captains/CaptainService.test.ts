@@ -4,8 +4,10 @@ import {
   CaptainId,
   CaptainMemoryId,
   EnvironmentId,
+  MessageId,
   ProjectId,
   ProviderInstanceId,
+  ProviderThreadId,
   ScheduledTaskError,
   ThreadId,
   type CaptainCreateInput,
@@ -20,6 +22,7 @@ import * as Path from "effect/Path";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as ThreadCommandExecutor from "../orchestration-v2/ThreadCommandExecutor.ts";
@@ -1252,6 +1255,213 @@ it.effect(
     }),
 );
 
+it.effect(
+  "refreshes briefing and open loops from persisted compaction even when usage regrows or is missing",
+  () =>
+    Effect.gen(function* () {
+      const { layer } = fixture();
+      yield* Effect.gen(function* () {
+        const service = yield* CaptainService.CaptainService;
+        const store = yield* CaptainStore.CaptainStore;
+        const sql = yield* SqlClient.SqlClient;
+        const captain = yield* service.create(input);
+        yield* service.upsertMemory({
+          captainId: captain.id,
+          id: CaptainMemoryId.make("essential"),
+          text: "Always mention this",
+          essential: true,
+        });
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_subagents (
+            subagent_id, thread_id, parent_node_id, provider, origin, status,
+            child_thread_id, started_at, updated_at, payload_json
+          ) VALUES ('compaction-open-loop', ${captain.primaryThreadId}, 'node', 'codex', 'app_owned', 'running',
+            'thread:compaction-open-loop', '2026-11-24T10:00:00.000Z', '2026-11-24T10:00:00.000Z',
+            ${JSON.stringify({ title: "Compaction open loop" })})
+        `;
+        const thread = {
+          id: captain.primaryThreadId,
+          lineage: { parentThreadId: null, relationshipToParent: null },
+        };
+        const delivery = {
+          providerThreadId: ProviderThreadId.make("compaction-provider-thread"),
+          nativeThreadId: "compaction-native-session",
+          usedTokens: 1_000,
+        };
+        const readContext = yield* makeReadCaptainTurnContext;
+        yield* TestClock.setTime(Date.parse("2026-11-24T12:00:00.000Z"));
+        const first = yield* readContext(thread, delivery);
+        const compaction = (id: string, completedAt: string, providerTurnId: string | null) => sql`
+          INSERT INTO orchestration_v2_projection_turn_items (
+            turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+            parent_item_id, ordinal, type, status, updated_at, payload_json
+          ) VALUES (${id}, ${captain.primaryThreadId}, 'run-compaction', 'node-compaction',
+            ${delivery.providerThreadId}, ${providerTurnId}, NULL, 1, 'compaction', 'completed', ${completedAt},
+            ${JSON.stringify({ type: "compaction", completedAt })})
+        `;
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_run_attempts (
+            attempt_id, thread_id, run_id, attempt_ordinal, root_node_id, provider,
+            provider_thread_id, provider_turn_id, status, payload_json
+          ) VALUES ('attempt-compaction', ${thread.id}, 'run-compaction', 1, 'node-compaction',
+            'codex', ${delivery.providerThreadId}, 'turn-compaction', 'completed',
+            ${JSON.stringify({ nativeThreadId: delivery.nativeThreadId })})
+        `;
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_provider_turns (
+            provider_turn_id, thread_id, provider_thread_id, node_id, run_attempt_id, ordinal,
+            status, payload_json
+          ) VALUES ('turn-compaction', ${thread.id}, ${delivery.providerThreadId}, 'node-compaction',
+            'attempt-compaction', 1, 'completed', '{}'),
+          ('turn-superseded', ${thread.id}, ${delivery.providerThreadId}, 'node-compaction',
+            'attempt-compaction', 2, 'completed',
+            ${JSON.stringify({ nativeThreadRef: { nativeId: "superseded-session" } })})
+        `;
+        const compactedAt = "2026-11-24T12:00:01.000Z";
+        yield* TestClock.setTime(Date.parse(compactedAt));
+        yield* compaction("compaction-1", compactedAt, "turn-compaction");
+        yield* TestClock.adjust("1 second");
+        yield* first.delivered;
+
+        const regrown = yield* readContext(thread, { ...delivery, usedTokens: 2_000 });
+        assert.include(regrown.text, "Always mention this");
+        assert.include(regrown.text, "This conversation was just compacted: open loops");
+        assert.include(regrown.text, "Compaction open loop");
+        yield* regrown.delivered;
+
+        const freshCompactionAt = "2026-11-24T12:00:03.000Z";
+        yield* TestClock.setTime(Date.parse(freshCompactionAt));
+        yield* compaction("compaction-2", freshCompactionAt, "turn-compaction");
+        yield* compaction("compaction-orphan", "2026-11-24T12:00:04.000Z", null);
+        yield* compaction("compaction-superseded", "2026-11-24T12:00:05.000Z", "turn-superseded");
+        assert.strictEqual(
+          yield* store.latestCompletedCompactionAt(
+            thread.id,
+            delivery.providerThreadId,
+            delivery.nativeThreadId,
+          ),
+          freshCompactionAt,
+        );
+        yield* service.update({ captainId: captain.id, instructions: "i".repeat(3_900) });
+        const { revision } = yield* store.document(captain, "NOTES.md");
+        yield* service.updateDocument({
+          captainId: captain.id,
+          name: "NOTES.md",
+          content: "n".repeat(3_400),
+          expectedRevision: revision,
+        });
+        yield* TestClock.adjust("1 second");
+        const missingUsage = yield* readContext(thread, { ...delivery, usedTokens: null });
+        assert.include(missingUsage.text, "This conversation was just compacted: open loops");
+        assert.include(missingUsage.text, "NOTES.md details omitted.");
+        yield* missingUsage.delivered;
+        const retried = yield* readContext(thread, {
+          ...delivery,
+          usedTokens: null,
+          maxTokens: 64_000,
+        });
+        assert.include(retried.text, "Compaction open loop");
+
+        const readAfterRestart = yield* makeReadCaptainTurnContext;
+        const restarted = yield* readAfterRestart(thread, {
+          ...delivery,
+          usedTokens: null,
+          maxTokens: 64_000,
+        });
+        assert.include(restarted.text, "Always mention this");
+        assert.include(restarted.text, "This conversation was just compacted: open loops");
+      }).pipe(Effect.provide(layer));
+    }),
+);
+
+it.effect("revokes a dropped turn's briefing ledger and Chorus route delivery", () =>
+  Effect.gen(function* () {
+    const { layer } = fixture();
+    yield* Effect.gen(function* () {
+      const service = yield* CaptainService.CaptainService;
+      const store = yield* CaptainStore.CaptainStore;
+      const sql = yield* SqlClient.SqlClient;
+      const chorus = yield* service.create(
+        {
+          ...input,
+          captainId: CaptainId.make("chorus"),
+          name: "Chorus",
+          kind: "chorus",
+          creationSource: "server" as const,
+        },
+        true,
+      );
+      const requestId = "route-request-dropped";
+      yield* sql`
+        INSERT INTO chorus_delivery_intents (
+          request_id, source_captain_id, source_environment_id, environment_id, duet_id,
+          fingerprint, sent_at, revision, reported_revision
+        ) VALUES (${requestId}, ${chorus.id}, 'local', 'local', 'target-duet',
+          'fingerprint', '2099-01-01T00:00:00.000Z', 1, 0)
+      `;
+      const readContext = yield* makeReadCaptainTurnContext;
+      const thread = {
+        id: chorus.primaryThreadId,
+        lineage: { parentThreadId: null, relationshipToParent: null },
+      };
+      const delivery = { providerThreadId: "chorus-native", usedTokens: null };
+      const first = yield* readContext(thread, delivery, { createdBy: "user" });
+      assert.include(first.text, requestId);
+      yield* first.delivered;
+      assert.deepStrictEqual(
+        yield* store.listChorusRouteUpdates(chorus.id, 6, chorus.primaryThreadId),
+        [],
+      );
+
+      yield* first.revoke;
+
+      assert.lengthOf(yield* store.listChorusRouteUpdates(chorus.id, 6, chorus.primaryThreadId), 1);
+      const replayed = yield* readContext(thread, delivery, { createdBy: "user" });
+      assert.include(replayed.text, requestId);
+      assert.notInclude(replayed.text, "unchanged since they were last given");
+
+      yield* sql`
+        UPDATE chorus_delivery_intents SET environment_id = ${"語".repeat(2_000)}
+        WHERE request_id = ${requestId}
+      `;
+      const omitted = yield* readContext(thread, delivery, { createdBy: "user" });
+      assert.include(omitted.text, "Routed updates omitted.");
+      yield* omitted.delivered;
+      assert.lengthOf(yield* store.listChorusRouteUpdates(chorus.id, 6, chorus.primaryThreadId), 1);
+    }).pipe(Effect.provide(layer));
+  }),
+);
+
+it.effect("preserves a local route settlement when revoking an earlier status delivery", () =>
+  Effect.gen(function* () {
+    const { layer } = fixture();
+    yield* Effect.gen(function* () {
+      const store = yield* CaptainStore.CaptainStore;
+      const service = yield* CaptainService.CaptainService;
+      const sql = yield* SqlClient.SqlClient;
+      const captain = yield* service.create(input);
+      const messageId = MessageId.make("routed-message");
+      yield* sql`
+        INSERT INTO chorus_routes (
+          message_id, run_id, environment_id, source_captain_id, source_thread_id, duet_id,
+          thread_id, sent_at, last_seen_status
+        ) VALUES (${messageId}, 'run', 'local', ${captain.id}, ${captain.primaryThreadId},
+          'destination', 'destination-thread', '2026-11-24T12:00:00.000Z', 'queued')
+      `;
+      const reversals = yield* store.markChorusRoutesDelivered([
+        { messageId, status: "running", terminal: false },
+      ]);
+      yield* sql`UPDATE chorus_routes SET settled_run_id = 'run' WHERE message_id = ${messageId}`;
+      yield* store.revokeChorusRoutesDelivered(reversals);
+
+      const [route] = yield* sql`
+        SELECT last_seen_status, settled_run_id FROM chorus_routes WHERE message_id = ${messageId}
+      `;
+      assert.deepStrictEqual(route, { last_seen_status: "queued", settled_run_id: "run" });
+    }).pipe(Effect.provide(layer));
+  }),
+);
+
 it.effect("streams only the changes a subscription shows", () =>
   Effect.gen(function* () {
     const { layer } = fixture();
@@ -1533,8 +1743,8 @@ it.effect("surfaces reports from conversations before a reset on the current con
       });
       const delivery = {
         providerThreadId: "provider-under-pressure",
-        usedTokens: 90_000,
-        maxTokens: 100_000,
+        usedTokens: 54_000,
+        maxTokens: 60_000,
       };
       const full = yield* readContext(primaryThread, delivery);
       assert.include(full.text, "Read release checks.");
@@ -1542,10 +1752,12 @@ it.effect("surfaces reports from conversations before a reset on the current con
       assert.include(full.text, "Recent reports omitted.");
       assert.isAtMost(Buffer.byteLength(full.text), DUET_CONTEXT_MAX_BYTES);
       yield* full.delivered;
+      // A byte-capped briefing is incomplete, so the ledger stays cold and the next turn retries it.
       const nextTurn = yield* readContext(primaryThread, delivery);
-      assert.include(nextTurn.text, "unchanged since they were last given");
-      assert.include(nextTurn.text, "after-reset result");
-      assert.notInclude(nextTurn.text, "Read release checks.");
+      assert.notInclude(nextTurn.text, "unchanged since they were last given");
+      assert.include(nextTurn.text, "Read release checks.");
+      assert.include(nextTurn.text, "Recent reports omitted.");
+      assert.isAtMost(Buffer.byteLength(nextTurn.text), DUET_CONTEXT_MAX_BYTES);
     }).pipe(Effect.provide(layer));
   }),
 );

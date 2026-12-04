@@ -1,11 +1,14 @@
 import {
   DEFAULT_SERVER_SETTINGS,
+  NodeId,
   ProviderDriverKind,
   ProviderInstanceId,
   ProviderThreadId,
+  RunAttemptId,
   RunId,
   type ServerProvider,
   type ServerSettings,
+  type OrchestrationV2RunAttempt,
 } from "@t3tools/contracts";
 import {
   CLAUDE_RESUME_COMPACTION_NEVER_ANSWER,
@@ -14,7 +17,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
-import { compactBeforeSendTokens } from "./contextWindow.ts";
+import { compactBeforeSendTokens, deriveLatestCaptainContextDiagnostics } from "./contextWindow.ts";
 import type { ThreadStructure } from "./models.ts";
 import { v2Projection } from "./orchestrationV2TestFixtures.ts";
 
@@ -24,6 +27,64 @@ const claudeOtherHome = ProviderInstanceId.make("claude_other_home");
 const codex = ProviderInstanceId.make("codex");
 const lastTurnAt = "2026-10-30T14:23:02.000Z";
 const returnedAt = "2026-10-30T23:03:21.000Z";
+
+describe("deriveLatestCaptainContextDiagnostics", () => {
+  it("uses the latest briefing by start time and breaks retry ties by attempt ordinal", () => {
+    const earlier: OrchestrationV2RunAttempt = {
+      id: RunAttemptId.make("older-attempt"),
+      runId: RunId.make("z-earlier-run"),
+      attemptOrdinal: 1,
+      rootNodeId: NodeId.make("captain-root"),
+      providerInstanceId: codex,
+      providerThreadId: ProviderThreadId.make("captain-provider-thread"),
+      providerTurnId: null,
+      reason: "initial",
+      status: "completed",
+      startedAt: DateTime.makeUnsafe(lastTurnAt),
+      completedAt: DateTime.makeUnsafe(lastTurnAt),
+      captainContextDiagnostics: {
+        mode: "full",
+        complete: true,
+        totalBytes: 200,
+        maxBytes: 8192,
+        sections: [{ name: "core", bytes: 200 }],
+        contentHash: "a4416c257ed9fa5a",
+        transportOutcome: "delivered",
+      },
+    };
+    const later = {
+      ...earlier,
+      id: RunAttemptId.make("later-attempt"),
+      runId: RunId.make("a-later-run"),
+      startedAt: DateTime.makeUnsafe(returnedAt),
+    };
+    const retry: OrchestrationV2RunAttempt = {
+      ...later,
+      id: RunAttemptId.make("retry"),
+      attemptOrdinal: 2,
+      reason: "retry",
+      captainContextDiagnostics: {
+        ...earlier.captainContextDiagnostics!,
+        transportOutcome: "dropped",
+      },
+    };
+    const { captainContextDiagnostics: _diagnostics, ...attemptWithoutDiagnostics } = later;
+    expect(
+      deriveLatestCaptainContextDiagnostics({
+        attempts: [
+          retry,
+          later,
+          earlier,
+          { ...attemptWithoutDiagnostics, id: RunAttemptId.make("no-briefing"), attemptOrdinal: 3 },
+        ],
+      }),
+    ).toBe(retry.captainContextDiagnostics);
+    expect(
+      deriveLatestCaptainContextDiagnostics({ attempts: [attemptWithoutDiagnostics] }),
+    ).toBeNull();
+    expect(deriveLatestCaptainContextDiagnostics(null)).toBeNull();
+  });
+});
 
 function sendInput(
   overrides: {

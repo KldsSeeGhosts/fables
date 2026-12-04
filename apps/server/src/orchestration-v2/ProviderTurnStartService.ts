@@ -1,8 +1,9 @@
 import { WORKSPACE_MISSING_ERROR_CODE } from "@t3tools/contracts";
 import {
-  DUET_CONTEXT_MAX_BYTES,
+  captainBriefingMaxBytes,
   makeReadCaptainTurnContext,
   mayCarryCaptainContext,
+  type CaptainTurnContext,
 } from "../captains/captainTurnContext.ts";
 import { classifyCodexManagedError } from "../provider/CodexManagedErrors.ts";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
@@ -15,6 +16,7 @@ import {
   withMessageSenderNote,
   type CheckpointId,
   type MessageId,
+  type OrchestrationV2CaptainContextDiagnostics,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ContextHandoff,
   type OrchestrationV2ExecutionNode,
@@ -1330,17 +1332,40 @@ export const layer: Layer.Layer<
           expectedStatus: "starting",
           events: [
             ...(yield* Effect.forEach(droppedCutTurns, (dropped) =>
-              Effect.map(allocateEventId(), (id) => ({
-                id,
-                type: "provider-turn.updated" as const,
-                threadId: projection.thread.id,
-                runId: dropped.run.id,
-                nodeId: dropped.turn.nodeId,
-                providerInstanceId: dropped.run.providerInstanceId,
-                occurredAt,
-                payload: { ...dropped.turn, promptDropped: true as const },
-              })),
-            )),
+              Effect.gen(function* () {
+                const previousAttempt = projection.attempts.find(
+                  (candidate) => candidate.id === dropped.turn.runAttemptId,
+                );
+                const diagnostics = previousAttempt?.captainContextDiagnostics;
+                const turnEvent = {
+                  id: yield* allocateEventId(),
+                  type: "provider-turn.updated" as const,
+                  threadId: projection.thread.id,
+                  runId: dropped.run.id,
+                  nodeId: dropped.turn.nodeId,
+                  providerInstanceId: dropped.run.providerInstanceId,
+                  occurredAt,
+                  payload: { ...dropped.turn, promptDropped: true as const },
+                };
+                return previousAttempt === undefined || diagnostics === undefined
+                  ? [turnEvent]
+                  : [
+                      turnEvent,
+                      {
+                        ...turnEvent,
+                        id: yield* allocateEventId(),
+                        type: "run-attempt.updated" as const,
+                        payload: {
+                          ...previousAttempt,
+                          captainContextDiagnostics: {
+                            ...diagnostics,
+                            transportOutcome: "dropped" as const,
+                          },
+                        },
+                      },
+                    ];
+              }),
+            )).flat(),
             ...(yield* Effect.forEach(
               projection.contextHandoffs.filter(
                 (handoff) =>
@@ -1577,6 +1602,7 @@ export const layer: Layer.Layer<
         const modelContextWindow =
           knownModelWindow ??
           (handoffUsage !== null || reuseTelemetry ? previousUsage?.maxTokens : undefined);
+        const captainMaxBytes = captainBriefingMaxBytes(modelContextWindow);
         const budgetProviderThread = {
           ...loadedProviderThread,
           contextUsage: handoffUsage,
@@ -1594,6 +1620,7 @@ export const layer: Layer.Layer<
         return {
           sameNativeThread,
           handoffUsage,
+          captainMaxBytes,
           deliveredItemIds,
           coveredItemIds,
           acceptedAttempts,
@@ -1608,7 +1635,7 @@ export const layer: Layer.Layer<
               userText: restartNote === "" ? userText : `${restartNote}\n\n${userText}`,
               attachments: providerMessage.attachments,
               additionalContextBytes: mayCarryCaptainContext(projection.thread)
-                ? DUET_CONTEXT_MAX_BYTES
+                ? captainMaxBytes
                 : 0,
               providerThread: budgetProviderThread,
               nativeContextEstimate:
@@ -2560,12 +2587,53 @@ export const layer: Layer.Layer<
         });
       });
       let inlineDeliveredHandoffs: ReadonlyArray<OrchestrationV2ContextHandoff> = [];
+      let captainDelivery: CaptainTurnContext | undefined;
       let promptDroppedOnTerminal = false;
       const inlineDeliveryLock = yield* Semaphore.make(1);
+      const recordCaptainContextDiagnostics = Effect.fn(
+        "ProviderTurnStartService.recordCaptainContextDiagnostics",
+      )(
+        function* (diagnostics: OrchestrationV2CaptainContextDiagnostics) {
+          const occurredAt = yield* DateTime.now;
+          const id = yield* idAllocator.allocate.event({ threadId: projection.thread.id });
+          // A turn can settle before startTurn returns, so update the stored attempt's current state.
+          yield* eventSink.withProviderBatch(
+            Effect.gen(function* () {
+              const { attempts } = yield* projectionStore.getThreadRecords(
+                projection.thread.id,
+                ["attempts"],
+                { attemptIds: [attempt.id] },
+              );
+              const current = attempts.find((candidate) => candidate.id === attempt.id);
+              if (
+                current === undefined ||
+                current.captainContextDiagnostics?.transportOutcome === "dropped"
+              )
+                return;
+              yield* eventSink.write({
+                events: [
+                  {
+                    id,
+                    type: "run-attempt.updated",
+                    threadId: projection.thread.id,
+                    runId: run.id,
+                    nodeId: rootNode.id,
+                    providerInstanceId: run.providerInstanceId,
+                    occurredAt,
+                    payload: { ...current, captainContextDiagnostics: diagnostics },
+                  },
+                ],
+              });
+            }),
+          );
+        },
+        Effect.ignoreCause({ log: true, message: "Could not record Captain context diagnostics." }),
+      );
       // A turn recovered in a fresh native session delivers to that session instead.
       let deliveryTarget = {
         providerThread: runningProviderThread,
         budget,
+        captainMaxBytes: handoffContext.captainMaxBytes,
         deliveredItemIds,
         retryHandoff,
       };
@@ -2613,15 +2681,74 @@ export const layer: Layer.Layer<
                   projection.thread,
                   {
                     // A new native session under the same provider thread starts without the briefing.
-                    providerThreadId: `${runningProviderThread.id}:${runningProviderThread.nativeThreadRef?.nativeId ?? ""}`,
-                    usedTokens: runningProviderThread.contextUsage?.usedTokens ?? null,
-                    maxTokens: runningProviderThread.contextUsage?.maxTokens ?? null,
-                    autoCompactThreshold:
-                      runningProviderThread.contextUsage?.autoCompactThreshold ?? null,
+                    providerThreadId: targetThread.id,
+                    nativeThreadId: targetThread.nativeThreadRef?.nativeId ?? null,
+                    model: run.modelSelection.model ?? null,
+                    usedTokens: targetThread.contextUsage?.usedTokens ?? null,
+                    maxTokens: targetThread.contextUsage?.maxTokens ?? null,
+                    autoCompactThreshold: targetThread.contextUsage?.autoCompactThreshold ?? null,
+                    maxBytes: deliveryTarget.captainMaxBytes,
                   },
                   message,
                   { ...projection.thread, interactionMode: resolvedRuntimePolicy.interactionMode },
                 );
+          captainDelivery = captain;
+          if (captain?.warning !== undefined) {
+            const warningAt = yield* DateTime.now;
+            yield* eventSink
+              .writeIfRunCurrent({
+                threadId: projection.thread.id,
+                runId: run.id,
+                activeAttemptId: attempt.id,
+                expectedStatus: "running",
+                events: [
+                  {
+                    id: yield* idAllocator.allocate.event({ threadId: projection.thread.id }),
+                    type: "turn-item.updated" as const,
+                    threadId: projection.thread.id,
+                    runId: run.id,
+                    providerInstanceId: run.providerInstanceId,
+                    occurredAt: warningAt,
+                    payload: {
+                      id: idAllocator.derive.runSignalTurnItem({
+                        runId: run.id,
+                        signal: "captain-context-read-warning",
+                      }),
+                      threadId: projection.thread.id,
+                      runId: run.id,
+                      nodeId: rootNode.id,
+                      providerThreadId: targetThread.id,
+                      providerTurnId: null,
+                      nativeItemRef: null,
+                      parentItemId: null,
+                      ordinal:
+                        Math.max(
+                          0,
+                          ...projection.turnItems
+                            .filter((item) => item.runId === run.id)
+                            .map((item) => item.ordinal),
+                        ) + 1,
+                      status: "completed" as const,
+                      title: "Duet context unavailable",
+                      startedAt: warningAt,
+                      completedAt: warningAt,
+                      updatedAt: warningAt,
+                      type: "system_notice" as const,
+                      message: captain.warning,
+                      level: "warning" as const,
+                    },
+                  },
+                ],
+              })
+              .pipe(
+                Effect.catchCause((cause) =>
+                  Effect.logWarning("Failed to record Captain context warning", {
+                    runId: run.id,
+                    cause,
+                  }),
+                ),
+              );
+          }
           const context = [delivery.context, sideChatContext, restartNote, captain?.text ?? ""]
             .filter((part) => part !== "")
             .join("\n\n");
@@ -2713,6 +2840,9 @@ export const layer: Layer.Layer<
               );
             }),
           );
+          if (captain?.diagnostics !== undefined && !promptDroppedOnTerminal) {
+            yield* recordCaptainContextDiagnostics(captain.diagnostics);
+          }
         },
         Effect.mapError((cause) =>
           cause._tag === "ProviderAdapterTurnStartError"
@@ -2819,6 +2949,7 @@ export const layer: Layer.Layer<
           deliveryTarget = {
             providerThread: recoveredThread,
             budget: freshContext.budget,
+            captainMaxBytes: freshContext.captainMaxBytes,
             deliveredItemIds: freshContext.deliveredItemIds,
             retryHandoff: yield* prepareRetryHandoff(freshContext),
           };
@@ -2881,12 +3012,25 @@ export const layer: Layer.Layer<
         loadRunInterruptReason: runControls.loadRunInterruptReason,
         hasWorkspaceMoved: runControls.hasWorkspaceMoved,
         loadDroppedInlineHandoffs: () =>
-          inlineDeliveryLock.withPermits(1)(
-            Effect.sync(() => {
-              promptDroppedOnTerminal = true;
-              return inlineDeliveredHandoffs;
-            }),
-          ),
+          inlineDeliveryLock
+            .withPermits(1)(
+              Effect.gen(function* () {
+                promptDroppedOnTerminal = true;
+                if (captainDelivery !== undefined) yield* captainDelivery.revoke;
+                return inlineDeliveredHandoffs;
+              }),
+            )
+            .pipe(
+              Effect.tap(() => {
+                const diagnostics = captainDelivery?.diagnostics;
+                return diagnostics === undefined
+                  ? Effect.void
+                  : recordCaptainContextDiagnostics({
+                      ...diagnostics,
+                      transportOutcome: "dropped",
+                    });
+              }),
+            ),
         loadUnsettledWork: runControls.loadUnsettledWork,
         message: {
           messageId: message.id,

@@ -418,6 +418,7 @@ import { ComposerSurface } from "./chat/ComposerSurface";
 import { resolveThreadSyncPhase } from "../threadSync";
 import { hasAvailableCompactionProvider } from "./chat/compaction.logic";
 import {
+  deriveLatestCaptainContextDiagnostics,
   deriveLatestContextWindowSnapshot,
   hasDismissedResumeCompaction,
   latestProviderTurnTokenUsage,
@@ -1877,6 +1878,7 @@ export default function ChatView(props: ChatViewProps) {
     activeThreadLiveTokenUsage,
     activeProviderThread,
   );
+  const captainContextDiagnostics = deriveLatestCaptainContextDiagnostics(serverProjection);
   const pendingBackgroundTasks = deriveThreadPendingBackgroundTasks(serverProjection);
   const activeWorkStartedAt =
     deriveActiveWorkStartedAt(activeActivityRun, activeRuntime, localDispatchStartedAt) ??
@@ -4047,6 +4049,7 @@ export default function ChatView(props: ChatViewProps) {
     detailsVisibility.context ? (
       <ThreadContextPopover
         usage={activeContextWindow}
+        captainContextDiagnostics={captainContextDiagnostics}
         onCompact={canOperateThread ? onComposerCompactContextStable : undefined}
         compactUnavailableReason={compactUnavailableReason}
       />
@@ -4797,6 +4800,7 @@ export default function ChatView(props: ChatViewProps) {
                     providers: providerStatuses,
                     sources: usageLimitSources,
                     contextWindow: activeContextWindow,
+                    captainContextDiagnostics,
                   }}
                   taskList={findLatestTaskList(serverProjection)}
                 />

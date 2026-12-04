@@ -5,9 +5,11 @@ import {
 } from "@t3tools/shared/assistantCitations";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as EffectAcpErrors from "effect-acp/errors";
 import { expect, it, vi } from "vite-plus/test";
 import { it as effectIt } from "@effect/vitest";
 import {
+  CaptainError,
   CheckpointScopeId,
   CommandId,
   ContextHandoffId,
@@ -698,8 +700,14 @@ function makeLocalCommandHarness(input: {
   readonly failReadsAfterRunning?: boolean;
   readonly missingProviderSession?: boolean;
   readonly recoveryReadFailure?: string;
+  readonly replacementNativeId?: string;
   /** Runs the turn in a Duet's primary conversation. */
   readonly captain?: boolean;
+  /** Fails the first AGENTS.md/NOTES.md document read, then recovers. */
+  readonly captainDocumentsFailFirst?: boolean;
+  /** Makes the stored briefing large enough that the byte cap evicts memories. */
+  readonly captainLargeBriefing?: boolean;
+  readonly modelContextWindow?: number;
   readonly previousTurn?: {
     readonly runStatus: "failed" | "completed" | "interrupted";
     readonly turnStatus: "running" | "completed" | "interrupted";
@@ -729,6 +737,7 @@ function makeLocalCommandHarness(input: {
   };
 }) {
   const settledRuns: Array<string> = [];
+  let captainDocumentReads = 0;
   const now = DateTime.makeUnsafe("2026-09-04T12:00:00Z");
   const threadId = ThreadId.make(
     input.captain === true ? "captain:harness-duet:0" : "thread-native-account-command",
@@ -1383,7 +1392,19 @@ function makeLocalCommandHarness(input: {
   const sideChatSession = {
     driver: providerThread.driver,
     providerSession,
-    ensureThread: () => Effect.succeed(sideChatThread),
+    getModelContextWindow: () => input.modelContextWindow,
+    ensureThread: (threadInput: { readonly forceNewNativeThread?: boolean }) =>
+      Effect.succeed(
+        threadInput.forceNewNativeThread === true && input.replacementNativeId !== undefined
+          ? {
+              ...sideChatThread,
+              nativeThreadRef: {
+                ...sideChatThread.nativeThreadRef,
+                nativeId: input.replacementNativeId,
+              },
+            }
+          : sideChatThread,
+      ),
     resumeThread: () => Effect.succeed(sideChatThread),
     forkThread,
     startTurn,
@@ -1463,7 +1484,7 @@ function makeLocalCommandHarness(input: {
         ),
   );
   const writeIfRunCurrent = vi.fn<EventSink.EventSinkV2["Service"]["writeIfRunCurrent"]>(
-    ({ events: incoming, activeAttemptId, expectedStatus }) =>
+    ({ events: incoming, activeAttemptId, expectedStatus, runId: writtenRunId }) =>
       "writeFailure" in input
         ? Effect.fail(
             new EventSink.EventSinkWriteError({
@@ -1472,7 +1493,7 @@ function makeLocalCommandHarness(input: {
             }),
           )
         : Effect.sync(() => {
-            const current = projection.runs.find((candidate) => candidate.id === runId);
+            const current = projection.runs.find((candidate) => candidate.id === writtenRunId);
             const committed =
               current !== undefined &&
               current.activeAttemptId === activeAttemptId &&
@@ -1564,6 +1585,7 @@ function makeLocalCommandHarness(input: {
         }),
         Layer.mock(EventSink.EventSinkV2)({
           writeIfRunCurrent,
+          withProviderBatch: (effect) => effect,
           write: ({ events: incoming }) =>
             Effect.sync(() => {
               for (const event of incoming) {
@@ -1665,16 +1687,37 @@ function makeLocalCommandHarness(input: {
                 Effect.succeed({
                   id: "harness-duet",
                   name: "Harness lead",
+                  kind: "duet",
                   role: "",
-                  instructions: "",
+                  instructions: input.captainLargeBriefing === true ? "é" + "i".repeat(3_899) : "",
                   coordinatorOnly: true,
                   reportPolicy: "react",
                   scopedProjectIds: [],
                   earlierThreadIds: [],
                 } as never),
-              document: () => Effect.succeed({ content: "" } as never),
-              listMemories: () => Effect.succeed([]),
+              document: () => {
+                captainDocumentReads++;
+                return input.captainDocumentsFailFirst === true && captainDocumentReads === 1
+                  ? Effect.fail(
+                      new CaptainError({
+                        code: "unavailable",
+                        message: "harness store failure",
+                      }),
+                    )
+                  : Effect.succeed({ content: "" } as never);
+              },
+              listMemories: () =>
+                Effect.succeed(
+                  input.captainLargeBriefing === true
+                    ? Array.from(
+                        { length: 8 },
+                        (_, index) => ({ text: `memory-${index}-` + "m".repeat(480) }) as never,
+                      )
+                    : [],
+                ),
               readCaptainHandoff: () => Effect.undefined,
+              latestCompletedCompactionAt: () => Effect.undefined,
+              revokeChorusRoutesDelivered: () => Effect.void,
             })
           : Layer.empty,
       ),
@@ -1709,6 +1752,7 @@ function makeLocalCommandHarness(input: {
     oldInstanceId,
     newInstanceId,
     attemptId,
+    firstRun: { threadId, runId },
     projection: () => projection,
     start: Effect.gen(function* () {
       yield* (yield* ProviderTurnStart.ProviderTurnStartServiceV2).start({ threadId, runId });
@@ -2853,18 +2897,352 @@ effectIt.effect("sends new steering text when restarting a manual continuation",
   }),
 );
 
-effectIt.effect("briefs a Duet on a turn that carries no other pending context", () =>
+const continueHarnessRun = (
+  harness: ReturnType<typeof makeLocalCommandHarness>,
+  suffix: string,
+  text: string,
+) => {
+  const projection = harness.projection();
+  const previousRun = projection.runs.at(-1)!;
+  const previousAttempt = projection.attempts.at(-1)!;
+  const previousNode = projection.nodes.at(-1)!;
+  const previousMessage = projection.messages.at(-1)!;
+  const completedAt = projection.updatedAt;
+  const runId = RunId.make(`run-${suffix}`);
+  const attemptId = RunAttemptId.make(`attempt-${suffix}`);
+  const nodeId = NodeId.make(`node-${suffix}`);
+  const messageId = MessageId.make(`message-${suffix}`);
+  const run = {
+    ...previousRun,
+    id: runId,
+    ordinal: previousRun.ordinal + 1,
+    userMessageId: messageId,
+    rootNodeId: nodeId,
+    activeAttemptId: attemptId,
+    status: "starting" as const,
+    startedAt: null,
+    completedAt: null,
+  };
+  harness.setProjection({
+    ...projection,
+    runs: [
+      ...projection.runs.map((candidate) =>
+        candidate.completedAt === null
+          ? { ...candidate, status: "completed" as const, completedAt }
+          : candidate,
+      ),
+      run,
+    ],
+    attempts: [
+      ...projection.attempts.map((candidate) =>
+        candidate.completedAt === null
+          ? { ...candidate, status: "completed" as const, completedAt }
+          : candidate,
+      ),
+      {
+        id: attemptId,
+        providerInstanceId: previousAttempt.providerInstanceId,
+        providerThreadId: previousAttempt.providerThreadId,
+        reason: "initial" as const,
+        runId,
+        rootNodeId: nodeId,
+        attemptOrdinal: 1,
+        providerTurnId: null,
+        status: "pending" as const,
+        startedAt: null,
+        completedAt: null,
+      },
+    ],
+    nodes: [
+      ...projection.nodes,
+      {
+        ...previousNode,
+        id: nodeId,
+        runId,
+        rootNodeId: nodeId,
+        providerTurnId: null,
+        status: "pending" as const,
+        startedAt: null,
+        completedAt: null,
+      },
+    ],
+    messages: [
+      ...projection.messages,
+      {
+        ...previousMessage,
+        id: messageId,
+        runId,
+        nodeId,
+        text,
+      },
+    ],
+  });
+  return { threadId: projection.thread.id, runId };
+};
+
+effectIt.effect("replays a Duet briefing after a promptDropped terminal revokes it", () => {
+  const harness = makeLocalCommandHarness({
+    text: "First prompt",
+    captain: true,
+    sideChat: { contextRun: "delivered" },
+  });
+  return Effect.gen(function* () {
+    const service = yield* ProviderTurnStart.ProviderTurnStartServiceV2;
+    yield* service.start(harness.firstRun);
+    expect(harness.startTurn.mock.calls[0]?.[0].message.text).toContain(
+      "Duet profile: Harness lead",
+    );
+    const beforeDrop = harness.projection().attempts[0]?.captainContextDiagnostics;
+    expect(beforeDrop?.transportOutcome).toBe("delivered");
+    const runInput = harness.startRootRun.mock.calls[0]![0];
+    yield* runInput.loadDroppedInlineHandoffs!();
+    expect(harness.projection().attempts[0]?.captainContextDiagnostics).toEqual({
+      ...beforeDrop,
+      transportOutcome: "dropped",
+    });
+
+    const next = continueHarnessRun(harness, "after-drop", "Second prompt");
+    yield* service.start(next);
+
+    const replayed = harness.startTurn.mock.calls.at(-1)?.[0].message.text ?? "";
+    expect(replayed).toContain("Duet profile: Harness lead");
+    expect(replayed).not.toContain("unchanged since they were last given");
+    expect(replayed.endsWith("Second prompt")).toBe(true);
+  }).pipe(Effect.provide(harness.layer));
+});
+
+const startHarnessRun = (
+  harness: ReturnType<typeof makeLocalCommandHarness>,
+  ids: ReturnType<typeof continueHarnessRun>,
+) =>
+  Effect.gen(function* () {
+    yield* (yield* ProviderTurnStart.ProviderTurnStartServiceV2).start(ids);
+  }).pipe(Effect.provide(harness.layer));
+
+effectIt.effect("briefs a recovered native session in full after a warm ledger entry", () =>
   Effect.gen(function* () {
     const harness = makeLocalCommandHarness({
-      text: "Fix the typo",
+      text: "First prompt",
       captain: true,
       sideChat: { contextRun: "delivered" },
+      replacementNativeId: "replacement-native",
     });
     yield* harness.start;
+    expect(harness.startTurn.mock.calls[0]?.[0].message.text).toContain(
+      "Duet profile: Harness lead",
+    );
+    const next = continueHarnessRun(harness, "recovery", "Second prompt");
+    harness.startTurn.mockImplementationOnce(
+      () =>
+        Effect.fail(
+          new ProviderAdapter.ProviderAdapterTurnStartError({
+            driver: ProviderDriverKind.make("codex"),
+            threadId: next.threadId,
+            providerThreadId: harness.projection().providerThreads.at(-1)!.id,
+            runId: next.runId,
+            cause: new EffectAcpErrors.AcpTransportError({
+              detail: "native session is gone",
+              cause: new Error("native session is gone"),
+            }),
+          }),
+        ) as never,
+    );
+    harness.startRootRun.mockImplementation(((runInput: {
+      readonly session: {
+        readonly startTurn: (
+          input: never,
+        ) => Effect.Effect<void, ProviderAdapter.ProviderAdapterV2Error>;
+      };
+      readonly recoverLostNativeSession?: (
+        input: never,
+        error: ProviderAdapter.ProviderAdapterV2Error,
+      ) => Effect.Effect<unknown, never>;
+    }) =>
+      runInput.session.startTurn(runInput as never).pipe(
+        Effect.catch((error) =>
+          runInput.recoverLostNativeSession === undefined
+            ? Effect.fail(error)
+            : runInput
+                .recoverLostNativeSession(runInput as never, error)
+                .pipe(
+                  Effect.flatMap((recovered) =>
+                    recovered === undefined ? Effect.fail(error) : Effect.void,
+                  ),
+                ),
+        ),
+        Effect.orDie,
+      )) as never);
+
+    yield* startHarnessRun(harness, next);
+
+    expect(harness.startTurn.mock.calls.length).toBeGreaterThanOrEqual(2);
+    const recovered = harness.startTurn.mock.calls.at(-1)?.[0].message.text ?? "";
+    expect(recovered).toContain("Duet profile: Harness lead");
+    expect(recovered).not.toContain("unchanged since they were last given");
+    expect(recovered.endsWith("Second prompt")).toBe(true);
+  }),
+);
+
+const briefingHash = (text: string) =>
+  Effect.promise(() => crypto.subtle.digest("SHA-256", Buffer.from(text))).pipe(
+    Effect.map((digest) => Buffer.from(digest).toString("hex").slice(0, 16)),
+  );
+
+effectIt.effect("briefs a Duet on a turn that carries no other pending context", () => {
+  const harness = makeLocalCommandHarness({
+    text: "Fix the typo",
+    captain: true,
+    sideChat: { contextRun: "delivered" },
+  });
+  return Effect.gen(function* () {
+    const service = yield* ProviderTurnStart.ProviderTurnStartServiceV2;
+    yield* service.start(harness.firstRun);
     const text = harness.startTurn.mock.calls[0]?.[0].message.text ?? "";
     expect(text).toContain("Duet profile: Harness lead");
     expect(text).toContain("How you work:");
     expect(text.endsWith("Fix the typo")).toBe(true);
+    const briefing = text.split("\n\nUser message:\n")[0]!;
+    const full = harness.projection().attempts[0]?.captainContextDiagnostics;
+    expect(full).toMatchObject({
+      mode: "full",
+      complete: true,
+      totalBytes: Buffer.byteLength(briefing),
+      maxBytes: 8 * 1024,
+      contentHash: yield* briefingHash(briefing),
+      transportOutcome: "delivered",
+    });
+
+    const next = continueHarnessRun(harness, "warm-context", "Second prompt");
+    yield* service.start(next);
+    const unchanged = harness.projection().attempts.at(-1)?.captainContextDiagnostics;
+    const unchangedBriefing =
+      harness.startTurn.mock.calls[1]![0].message.text.split("\n\nUser message:\n")[0]!;
+    expect(unchangedBriefing).toContain("unchanged since they were last given");
+    expect(unchanged).toMatchObject({
+      mode: "unchanged",
+      complete: true,
+      totalBytes: Buffer.byteLength(unchangedBriefing),
+      sections: [{ name: "unchanged", bytes: Buffer.byteLength(unchangedBriefing) }],
+      contentHash: yield* briefingHash(unchangedBriefing),
+      transportOutcome: "delivered",
+    });
+  }).pipe(
+    Effect.provide(harness.layer),
+    Effect.andThen(
+      Effect.gen(function* () {
+        const afterRestart = continueHarnessRun(harness, "after-restart", "Third prompt");
+        yield* startHarnessRun(harness, afterRestart);
+        expect(harness.startTurn.mock.calls[2]?.[0].message.text).toContain(
+          "Duet profile: Harness lead",
+        );
+        expect(harness.projection().attempts.at(-1)?.captainContextDiagnostics?.mode).toBe("full");
+      }),
+    ),
+  );
+});
+
+effectIt.effect(
+  "falls back to static safety rules with a visible warning when Duet context reads fail",
+  () => {
+    const harness = makeLocalCommandHarness({
+      text: "First prompt",
+      captain: true,
+      captainDocumentsFailFirst: true,
+      sideChat: { contextRun: "delivered" },
+    });
+    return Effect.gen(function* () {
+      const service = yield* ProviderTurnStart.ProviderTurnStartServiceV2;
+      yield* service.start(harness.firstRun);
+      const first = harness.startTurn.mock.calls[0]?.[0].message.text ?? "";
+      expect(first).toContain("Never edit the main checkout");
+      expect(first).toContain("Inline edits are off");
+      expect(first).toContain("Use captain_read for your full briefing");
+      expect(first).not.toContain("Instructions:");
+      expect(harness.projection().attempts[0]?.captainContextDiagnostics).toMatchObject({
+        mode: "full",
+        complete: false,
+        transportOutcome: "fallback",
+        sections: expect.arrayContaining([
+          expect.objectContaining({ name: "contextReadFallback", bytes: expect.any(Number) }),
+        ]),
+      });
+      expect(harness.projection().turnItems).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            type: "system_notice",
+            level: "warning",
+            message: expect.stringContaining("Could not read the Duet's stored context"),
+          }),
+        ]),
+      );
+
+      const next = continueHarnessRun(harness, "after-store-recovery", "Second prompt");
+      yield* service.start(next);
+      const second = harness.startTurn.mock.calls.at(-1)?.[0].message.text ?? "";
+      expect(second).toContain("Duet profile: Harness lead");
+      expect(second).not.toContain("unchanged since they were last given");
+      expect(second.endsWith("Second prompt")).toBe(true);
+    }).pipe(Effect.provide(harness.layer));
+  },
+);
+
+effectIt.effect("repeats a byte-capped Duet briefing instead of committing it as delivered", () => {
+  const harness = makeLocalCommandHarness({
+    text: "First prompt",
+    captain: true,
+    captainLargeBriefing: true,
+    sideChat: { contextRun: "delivered" },
+  });
+  return Effect.gen(function* () {
+    const service = yield* ProviderTurnStart.ProviderTurnStartServiceV2;
+    yield* service.start(harness.firstRun);
+    const first = harness.startTurn.mock.calls[0]?.[0].message.text ?? "";
+    expect(first).toContain("Duet profile: Harness lead");
+    expect(first).toContain("Essential memories omitted. Use captain_memory_search");
+    expect(Buffer.byteLength(first, "utf8")).toBeLessThanOrEqual(
+      8 * 1024 + "First prompt".length + 64,
+    );
+    const diagnostics = harness.projection().attempts[0]?.captainContextDiagnostics;
+    const instructions = first.split("\n\n").find((part) => part.startsWith("Instructions:\n"))!;
+    const memories = first
+      .split("\n\n")
+      .find((part) => part.startsWith("Essential memories omitted."))!;
+    expect(diagnostics).toMatchObject({
+      mode: "full",
+      complete: false,
+      transportOutcome: "delivered",
+      sections: expect.arrayContaining([
+        { name: "Instructions", bytes: Buffer.byteLength(instructions) },
+        {
+          name: "memories",
+          bytes: Buffer.byteLength(memories),
+          omissionReason: memories,
+        },
+      ]),
+    });
+
+    const next = continueHarnessRun(harness, "after-eviction", "Second prompt");
+    yield* service.start(next);
+    const second = harness.startTurn.mock.calls.at(-1)?.[0].message.text ?? "";
+    expect(second).toContain("Duet profile: Harness lead");
+    expect(second).toContain("Essential memories omitted. Use captain_memory_search");
+    expect(second).not.toContain("unchanged since they were last given");
+  }).pipe(Effect.provide(harness.layer));
+});
+
+effectIt.effect("uses the reserved model window for a Duet without usage telemetry", () =>
+  Effect.gen(function* () {
+    const harness = makeLocalCommandHarness({
+      text: "First prompt",
+      captain: true,
+      captainLargeBriefing: true,
+      modelContextWindow: 200_000,
+      sideChat: { contextRun: "delivered" },
+    });
+    yield* harness.start;
+    const first = harness.startTurn.mock.calls[0]?.[0].message.text ?? "";
+    expect(first).toContain("Essential memories:\n- memory-0-");
+    expect(Buffer.byteLength(first, "utf8")).toBeGreaterThan(8 * 1024);
   }),
 );
 

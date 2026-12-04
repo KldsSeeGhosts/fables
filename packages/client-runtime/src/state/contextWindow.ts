@@ -1,6 +1,7 @@
 import {
   resolveIdleCompaction,
   type ModelSelection,
+  type OrchestrationV2CaptainContextDiagnostics,
   type OrchestrationV2ProviderTurn,
   type OrchestrationV2ProviderTurnTokenUsage,
   type OrchestrationV2ProviderThread,
@@ -41,6 +42,27 @@ export type ContextWindowSnapshot = NullableContextWindowUsage & {
   readonly remainingPercentage: number | null;
   readonly updatedAt: string;
 };
+
+export function deriveLatestCaptainContextDiagnostics(
+  projection: Pick<ThreadStructure, "attempts"> | null | undefined,
+): OrchestrationV2CaptainContextDiagnostics | null {
+  let latest: ThreadStructure["attempts"][number] | undefined;
+  let latestStartedAt = -Infinity;
+  for (const attempt of projection?.attempts ?? []) {
+    if (attempt.captainContextDiagnostics === undefined) continue;
+    const startedAt =
+      attempt.startedAt === null ? -Infinity : DateTime.toEpochMillis(attempt.startedAt);
+    if (
+      startedAt > latestStartedAt ||
+      (startedAt === latestStartedAt &&
+        (latest?.runId !== attempt.runId || attempt.attemptOrdinal >= latest.attemptOrdinal))
+    ) {
+      latest = attempt;
+      latestStartedAt = startedAt;
+    }
+  }
+  return latest?.captainContextDiagnostics ?? null;
+}
 
 /**
  * Newest report by timestamp among the active provider thread's turns, since a provider switch leaves

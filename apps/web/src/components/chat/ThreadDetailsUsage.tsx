@@ -1,6 +1,7 @@
 import {
   AuthProvidersManageScope,
   type EnvironmentId,
+  type OrchestrationV2CaptainContextDiagnostics,
   type ProviderInstanceId,
   type ServerProvider,
   type ServerProviderUsageLimits,
@@ -36,6 +37,7 @@ import { UsageAccessDialog } from "../usage/UsageAccessDialog";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { ThreadDetailsCaptainContext } from "./ThreadDetailsCaptainContext";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { ContextWindowSegments } from "./ContextWindowMeter";
 import { contextWindowSegments } from "./compaction.logic";
@@ -61,6 +63,7 @@ export interface ThreadDetailsUsageInput {
   readonly providers: readonly ServerProvider[];
   readonly sources: UsageLimitSourceSnapshots;
   readonly contextWindow: ContextWindowSnapshot | null;
+  readonly captainContextDiagnostics: OrchestrationV2CaptainContextDiagnostics | null;
 }
 
 export type UsageTone = "error" | "warning" | null;
@@ -78,7 +81,9 @@ export function ThreadDetailsUsage({
   model,
   providers,
   sources,
-}: Omit<ThreadDetailsUsageInput, "contextWindow"> & { readonly environmentId: EnvironmentId }) {
+}: Omit<ThreadDetailsUsageInput, "contextWindow" | "captainContextDiagnostics"> & {
+  readonly environmentId: EnvironmentId;
+}) {
   const gt = useGT();
   const nowMinute = useNowMinute();
   const now = Date.parse(`${nowMinute}:00Z`);
@@ -186,6 +191,8 @@ function UsageAccessRow({
 
 interface ThreadDetailsContextProps {
   readonly usage: ContextWindowSnapshot | null;
+  /** Present only on Captain threads; adds the Duet briefing row below the context row. */
+  readonly captainContextDiagnostics?: OrchestrationV2CaptainContextDiagnostics | null | undefined;
   readonly onCompact?: (() => void) | undefined;
   /** Why compacting cannot start now; the button stays hoverable to say so. */
   readonly compactUnavailableReason?: string | null | undefined;
@@ -222,6 +229,7 @@ export function ThreadContextPopover(props: ThreadDetailsContextProps) {
 /** Context fills as tokens are used. Compact follows the composer's real provider command. */
 export function ThreadDetailsContext({
   usage,
+  captainContextDiagnostics,
   onCompact,
   compactUnavailableReason,
 }: ThreadDetailsContextProps) {
@@ -233,6 +241,9 @@ export function ThreadDetailsContext({
     true,
     Schema.Boolean,
   );
+  const briefing = captainContextDiagnostics ? (
+    <ThreadDetailsCaptainContext diagnostics={captainContextDiagnostics} />
+  ) : null;
   if (!usage) {
     return (
       <ThreadDetailsSection title={gt`Context window`} variant="usage">
@@ -244,6 +255,7 @@ export function ThreadDetailsContext({
           value={gt({ context: "context usage not reported" })`N/A`}
           tooltip={gt`The provider has not reported context usage.`}
         />
+        {briefing}
       </ThreadDetailsSection>
     );
   }
@@ -342,6 +354,7 @@ export function ThreadDetailsContext({
           </div>
         </CollapsiblePanel>
       </Collapsible>
+      {briefing}
     </ThreadDetailsSection>
   );
 }

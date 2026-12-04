@@ -335,6 +335,49 @@ export interface ChorusDeliveryIntent {
   readonly lastConfirmedAt: string | null;
 }
 
+interface ChorusLocalRouteRow {
+  readonly messageId: MessageId;
+  readonly runId: RunId;
+  readonly environmentId: EnvironmentId;
+  readonly sourceCaptainId: CaptainId;
+  readonly sourceThreadId: ThreadId;
+  readonly duetId: CaptainId;
+  readonly threadId: ThreadId;
+  readonly sentAt: string;
+  readonly lastSeenStatus: RemoteChorusRouteUpdate["status"];
+  readonly result: string | null;
+  readonly settledRunId: RunId | null;
+}
+
+export type ChorusRouteDeliveryReversal =
+  | {
+      readonly type: "intent";
+      readonly requestId: string;
+      readonly revision: number;
+      readonly before?: {
+        readonly reportedRevision: number;
+        readonly reportedThreadId: ThreadId | null;
+        readonly result: string | null;
+      };
+    }
+  | {
+      readonly type: "remote";
+      readonly environmentId: EnvironmentId;
+      readonly messageId: MessageId;
+      readonly before?: {
+        readonly lastSeenStatus: RemoteChorusRouteUpdate["status"];
+        readonly delivered: 0 | 1;
+        readonly result: string | null;
+      };
+    }
+  | {
+      readonly type: "local";
+      readonly messageId: MessageId;
+      readonly status: RemoteChorusRouteUpdate["status"];
+      readonly terminal: boolean;
+      readonly before?: ChorusLocalRouteRow;
+    };
+
 type CaptainChange =
   | { readonly captainId: CaptainId; readonly kind: "profile" | "content" }
   | { readonly kind: "fleet" };
@@ -1030,8 +1073,24 @@ const make = Effect.gen(function* () {
           }
       >,
     ) {
+      const reversals: Array<ChorusRouteDeliveryReversal> = [];
       for (const update of updates) {
         if ("requestId" in update) {
+          const [before] = yield* sql<{
+            readonly reportedRevision: number;
+            readonly reportedThreadId: ThreadId | null;
+            readonly result: string | null;
+          }>`
+            SELECT reported_revision AS reportedRevision, reported_thread_id AS reportedThreadId,
+              result
+            FROM chorus_delivery_intents WHERE request_id = ${update.requestId}
+          `;
+          reversals.push({
+            type: "intent",
+            requestId: update.requestId,
+            revision: update.revision,
+            ...(before === undefined ? {} : { before }),
+          });
           yield* sql`
             UPDATE chorus_delivery_intents
             SET reported_revision = MAX(reported_revision, ${update.revision}),
@@ -1047,16 +1106,98 @@ const make = Effect.gen(function* () {
         const { messageId, remoteEnvironmentId, status, terminal } = update;
         if (remoteEnvironmentId !== undefined) {
           const routeKey = sql`environment_id = ${remoteEnvironmentId} AND message_id = ${messageId}`;
+          const [before] = yield* sql<{
+            readonly lastSeenStatus: RemoteChorusRouteUpdate["status"];
+            readonly delivered: 0 | 1;
+            readonly result: string | null;
+          }>`
+            SELECT last_seen_status AS lastSeenStatus, delivered, result
+            FROM chorus_remote_routes WHERE ${routeKey}
+          `;
+          reversals.push({
+            type: "remote",
+            environmentId: remoteEnvironmentId,
+            messageId,
+            ...(before === undefined ? {} : { before }),
+          });
           if (terminal) {
             yield* sql`UPDATE chorus_remote_routes SET delivered = 1, result = NULL WHERE ${routeKey}`;
           } else {
             yield* sql`UPDATE chorus_remote_routes SET last_seen_status = ${status} WHERE ${routeKey}`;
           }
-        } else if (terminal) {
-          yield* sql`DELETE FROM chorus_routes WHERE message_id = ${messageId}`;
         } else {
-          yield* sql`UPDATE chorus_routes SET last_seen_status = ${status} WHERE message_id = ${messageId}`;
+          const [before] = yield* sql<ChorusLocalRouteRow>`
+            SELECT message_id AS messageId, run_id AS runId, environment_id AS environmentId,
+              source_captain_id AS sourceCaptainId, source_thread_id AS sourceThreadId,
+              duet_id AS duetId, thread_id AS threadId, sent_at AS sentAt,
+              last_seen_status AS lastSeenStatus, result, settled_run_id AS settledRunId
+            FROM chorus_routes WHERE message_id = ${messageId}
+          `;
+          reversals.push({
+            type: "local",
+            messageId,
+            status,
+            terminal,
+            ...(before === undefined ? {} : { before }),
+          });
+          if (terminal) {
+            yield* sql`DELETE FROM chorus_routes WHERE message_id = ${messageId}`;
+          } else {
+            yield* sql`UPDATE chorus_routes SET last_seen_status = ${status} WHERE message_id = ${messageId}`;
+          }
         }
+      }
+      return reversals;
+    },
+    transact,
+    Effect.catch(captainUnavailable),
+  );
+
+  const revokeChorusRoutesDelivered = Effect.fn("CaptainStore.revokeChorusRoutesDelivered")(
+    function* (reversals: ReadonlyArray<ChorusRouteDeliveryReversal>) {
+      for (const reversal of [...reversals].reverse()) {
+        if (reversal.before === undefined) continue;
+        if (reversal.type === "intent") {
+          const { before } = reversal;
+          yield* sql`
+            UPDATE chorus_delivery_intents
+            SET reported_revision = ${before.reportedRevision},
+              reported_thread_id = ${before.reportedThreadId},
+              result = CASE WHEN result IS NULL THEN ${before.result} ELSE result END
+            WHERE request_id = ${reversal.requestId}
+              AND reported_revision <= ${reversal.revision}
+          `;
+          continue;
+        }
+        if (reversal.type === "remote") {
+          const { before } = reversal;
+          yield* sql`
+            UPDATE chorus_remote_routes
+            SET last_seen_status = ${before.lastSeenStatus}, delivered = ${before.delivered},
+              result = CASE WHEN result IS NULL THEN ${before.result} ELSE result END
+            WHERE environment_id = ${reversal.environmentId} AND message_id = ${reversal.messageId}
+          `;
+          continue;
+        }
+        const { before } = reversal;
+        if (!reversal.terminal) {
+          yield* sql`
+            UPDATE chorus_routes SET last_seen_status = ${before.lastSeenStatus}
+            WHERE message_id = ${reversal.messageId} AND last_seen_status = ${reversal.status}
+          `;
+          continue;
+        }
+        yield* sql`
+          INSERT INTO chorus_routes (
+            message_id, run_id, environment_id, source_captain_id, source_thread_id, duet_id,
+            thread_id, sent_at, last_seen_status, result, settled_run_id
+          ) VALUES (
+            ${before.messageId}, ${before.runId}, ${before.environmentId}, ${before.sourceCaptainId},
+            ${before.sourceThreadId}, ${before.duetId}, ${before.threadId}, ${before.sentAt},
+            ${before.lastSeenStatus}, ${before.result}, ${before.settledRunId}
+          )
+          ON CONFLICT(message_id) DO NOTHING
+        `;
       }
     },
     transact,
@@ -1110,12 +1251,23 @@ const make = Effect.gen(function* () {
   );
 
   const latestCompletedCompactionAt = Effect.fn("CaptainStore.latestCompletedCompactionAt")(
-    function* (threadId: ThreadId, providerThreadId: ProviderThreadId) {
+    function* (threadId: ThreadId, providerThreadId: ProviderThreadId, nativeThreadId?: string) {
       const [row] = yield* sql<{ readonly completedAt: string }>`
-        SELECT COALESCE(json_extract(payload_json, '$.completedAt'), updated_at) AS completedAt
-        FROM orchestration_v2_projection_turn_items
-        WHERE thread_id = ${threadId} AND type = 'compaction' AND status = 'completed'
-          AND provider_thread_id = ${providerThreadId}
+        SELECT COALESCE(json_extract(item.payload_json, '$.completedAt'), item.updated_at) AS completedAt
+        FROM orchestration_v2_projection_turn_items AS item
+        LEFT JOIN orchestration_v2_projection_provider_turns AS provider_turn
+          ON provider_turn.provider_turn_id = item.provider_turn_id
+        LEFT JOIN orchestration_v2_projection_run_attempts AS attempt
+          ON attempt.attempt_id = provider_turn.run_attempt_id
+        WHERE item.thread_id = ${threadId} AND item.type = 'compaction' AND item.status = 'completed'
+          AND item.provider_thread_id = ${providerThreadId}
+          AND (
+            ${nativeThreadId ?? null} IS NULL
+            OR COALESCE(
+              json_extract(provider_turn.payload_json, '$.nativeThreadRef.nativeId'),
+              json_extract(attempt.payload_json, '$.nativeThreadId')
+            ) = ${nativeThreadId ?? null}
+          )
         ORDER BY completedAt DESC LIMIT 1
       `;
       return row?.completedAt;
@@ -1948,6 +2100,7 @@ const make = Effect.gen(function* () {
     restoreChorusRouteSettlements,
     acceptedChorusRouteThread,
     markChorusRoutesDelivered,
+    revokeChorusRoutesDelivered,
     save,
     latestCompletedCompactionAt,
     saveHandoffIntent,
