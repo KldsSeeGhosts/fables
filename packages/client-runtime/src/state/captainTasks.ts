@@ -579,7 +579,6 @@ export function summarizeDuetSolos(statuses: ReadonlyArray<CaptainTaskStatus>) {
 
 /**
  * Overlay assignment states onto the shell rows they match, and add assignments no shell covers.
- * Offline work stays unknown, never done.
  */
 function withAssignments(
   rows: ReadonlyArray<CaptainTaskRow>,

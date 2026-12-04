@@ -15,6 +15,8 @@ import {
   type ServerSelfUpdateOutcome,
   WS_METHODS,
   CALM_HOST_PRESSURE,
+  type CaptainAssignmentsPage,
+  type CaptainSnapshot,
 } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import { vi } from "vite-plus/test";
@@ -75,7 +77,7 @@ import {
   runDesktopCommitWithReconnectObserver,
 } from "./server.ts";
 import { errorDisplayMessage, errorI18nMessage } from "../errors/translatable.ts";
-import { runAtomCommand } from "./runtime.ts";
+import { environmentConnectionAtom, runAtomCommand } from "./runtime.ts";
 import { applyServerConfigProjection } from "./serverConfigProjection.ts";
 
 const CONFIG = {
@@ -114,6 +116,102 @@ function session(client: WsRpcProtocolClient): RpcSession {
     closed: Effect.never,
   };
 }
+
+it.effect("marks assignment pages connected only after the current session emits", () =>
+  Effect.gen(function* () {
+    const snapshot: CaptainSnapshot = {
+      captains: [],
+      documents: [],
+      memories: [],
+      assignmentTracking: true,
+    };
+    const firstPage: CaptainAssignmentsPage = { assignments: [], nextCursor: null };
+    const secondPage: CaptainAssignmentsPage = { assignments: [], nextCursor: null };
+    const pages = yield* Queue.unbounded<CaptainAssignmentsPage>();
+    const subscription = {
+      [WS_METHODS.captainsSubscribe]: () =>
+        Stream.succeed(snapshot).pipe(Stream.concat(Stream.never)),
+    };
+    const first = session({
+      ...subscription,
+      [WS_METHODS.captainsSubscribeAssignments]: () =>
+        Stream.succeed(firstPage).pipe(Stream.concat(Stream.never)),
+    } as unknown as WsRpcProtocolClient);
+    const second = session({
+      ...subscription,
+      [WS_METHODS.captainsSubscribeAssignments]: () => Stream.fromQueue(pages),
+    } as unknown as WsRpcProtocolClient);
+    const connected = { ...AVAILABLE_CONNECTION_STATE, phase: "connected" } as const;
+    const state = yield* SubscriptionRef.make<SupervisorConnectionState>(connected);
+    const sessions = yield* SubscriptionRef.make(Option.some(first));
+    const supervisor = EnvironmentSupervisor.EnvironmentSupervisor.of({
+      target: TARGET,
+      state,
+      session: sessions,
+      prepared: yield* SubscriptionRef.make(Option.none<PreparedConnection>()),
+      connect: Effect.void,
+      disconnect: Effect.void,
+      retryNow: Effect.void,
+    });
+    const environments = EnvironmentRegistry.EnvironmentRegistry.of({
+      followStream: (_id, stream) =>
+        Stream.provideService(stream, EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
+    } as EnvironmentRegistry.EnvironmentRegistry["Service"]);
+    const runtime = Atom.runtime(
+      Layer.merge(
+        Layer.succeed(EnvironmentRegistry.EnvironmentRegistry, environments),
+        Layer.succeed(Persistence.EnvironmentCacheStore, {
+          loadServerConfig: () => Effect.succeedNone,
+        } as unknown as Persistence.EnvironmentCacheStore["Service"]),
+      ),
+    );
+    const atoms = createServerEnvironmentAtoms(runtime, {
+      initialConfigValueAtom: () => Atom.make(CONFIG),
+    });
+    const registry = yield* Effect.acquireRelease(Effect.sync(AtomRegistry.make), (value) =>
+      Effect.sync(() => value.dispose()),
+    );
+    const environmentId = TARGET.environmentId;
+    const across = atoms.captainAssignmentsLiveAcross(JSON.stringify([environmentId]));
+    const connection = environmentConnectionAtom(runtime, environmentId);
+    yield* AtomRegistry.mount(registry, across);
+    const awaitPage = (page: CaptainAssignmentsPage) =>
+      AtomRegistry.toStream(registry, across).pipe(
+        Stream.filter((rows) => rows[0]?.page === page),
+        Stream.runHead,
+      );
+    const awaitConnection = (phase: SupervisorConnectionState["phase"], rpcSession: RpcSession) =>
+      AtomRegistry.toStream(registry, connection).pipe(
+        Stream.filter(
+          (result) =>
+            AsyncResult.isSuccess(result) &&
+            result.value?.[0].phase === phase &&
+            Option.getOrNull(result.value[1]) === rpcSession,
+        ),
+        Stream.runHead,
+      );
+
+    yield* awaitConnection("connected", first);
+    yield* awaitPage(firstPage);
+    expect(registry.get(across)).toEqual([{ environmentId, page: firstPage, connected: true }]);
+
+    yield* SubscriptionRef.set<SupervisorConnectionState>(state, {
+      ...connected,
+      phase: "offline",
+    });
+    yield* awaitConnection("offline", first);
+    expect(registry.get(across)).toEqual([{ environmentId, page: firstPage, connected: false }]);
+
+    yield* SubscriptionRef.set(sessions, Option.some(second));
+    yield* SubscriptionRef.set(state, connected);
+    yield* awaitConnection("connected", second);
+    expect(registry.get(across)).toEqual([{ environmentId, page: firstPage, connected: false }]);
+
+    yield* Queue.offer(pages, secondPage);
+    yield* awaitPage(secondPage);
+    expect(registry.get(across)).toEqual([{ environmentId, page: secondPage, connected: true }]);
+  }),
+);
 
 describe("update restart reconnect nudges", () => {
   it.effect("retries a desktop commit that was lost before delivery", () =>
