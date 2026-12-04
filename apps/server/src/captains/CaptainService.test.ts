@@ -58,7 +58,7 @@ const input = {
 
 const insertRoutine = (
   sql: SqlClient.SqlClient,
-  row: { readonly id: string; readonly threadId: ThreadId; readonly enabled: boolean },
+  row: { readonly id: string; readonly threadId: ThreadId | null; readonly enabled: boolean },
 ) => {
   const now = "2026-11-01T07:00:00.000Z";
   return sql`INSERT INTO scheduled_tasks (
@@ -203,12 +203,6 @@ it.effect("blocks deletion while enabled routines target any Duet conversation",
         threadId: captain.primaryThreadId,
         enabled: true,
       });
-      yield* insertRoutine(sql, {
-        id: "routine-earlier",
-        threadId: earlierThreadId,
-        enabled: true,
-      });
-
       const blockedMessage = "Pause or rebind this Duet's routines before deleting it.";
       const primaryBlocked = yield* Effect.flip(service.delete({ captainId: captain.id }));
       assert.equal(primaryBlocked.code, "invalid_request");
@@ -216,14 +210,60 @@ it.effect("blocks deletion while enabled routines target any Duet conversation",
       assert.isDefined(yield* store.find(captain.id));
 
       yield* sql`UPDATE scheduled_tasks SET enabled = 0 WHERE task_id = 'routine-primary'`;
+      yield* insertRoutine(sql, {
+        id: "routine-earlier",
+        threadId: earlierThreadId,
+        enabled: true,
+      });
       const earlierBlocked = yield* Effect.flip(service.delete({ captainId: captain.id }));
       assert.equal(earlierBlocked.code, "invalid_request");
       assert.equal(earlierBlocked.message, blockedMessage);
       assert.isDefined(yield* store.find(captain.id));
 
       yield* sql`UPDATE scheduled_tasks SET enabled = 0 WHERE task_id = 'routine-earlier'`;
+      yield* insertRoutine(sql, { id: "routine-unbound", threadId: null, enabled: true });
       yield* service.delete({ captainId: captain.id });
       assert.isUndefined(yield* store.find(captain.id));
+    }).pipe(Effect.provide(layer));
+  }),
+);
+
+it.effect("blocks deletion when a routine is enabled before the delete transaction starts", () =>
+  Effect.gen(function* () {
+    let enableBeforeTransaction = false;
+    const database = Layer.effect(
+      SqlClient.SqlClient,
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const withTransaction = sql.withTransaction;
+        return Object.assign(sql, {
+          withTransaction: <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+            Effect.suspend(() => {
+              if (!enableBeforeTransaction) return withTransaction(effect);
+              enableBeforeTransaction = false;
+              return sql`UPDATE scheduled_tasks SET enabled = 1 WHERE task_id = 'routine'`.pipe(
+                Effect.andThen(withTransaction(effect)),
+              );
+            }),
+        });
+      }),
+    ).pipe(Layer.provide(Sqlite.layerMemory));
+    const { layer } = fixture({ database });
+    yield* Effect.gen(function* () {
+      const service = yield* CaptainService.CaptainService;
+      const sql = yield* SqlClient.SqlClient;
+      const store = yield* CaptainStore.CaptainStore;
+      const captain = yield* service.create(input);
+      yield* insertRoutine(sql, {
+        id: "routine",
+        threadId: captain.primaryThreadId,
+        enabled: false,
+      });
+
+      enableBeforeTransaction = true;
+      const result = yield* Effect.result(service.delete({ captainId: captain.id }));
+      assert.equal(result._tag === "Failure" && result.failure.code, "invalid_request");
+      assert.isDefined(yield* store.find(captain.id));
     }).pipe(Effect.provide(layer));
   }),
 );

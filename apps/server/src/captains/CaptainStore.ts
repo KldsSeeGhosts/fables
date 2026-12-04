@@ -1163,23 +1163,38 @@ const make = Effect.gen(function* () {
     yield* sql`DELETE FROM captain_rollover_resends WHERE command_id = ${commandId}`;
   }, Effect.catch(captainUnavailable));
 
-  const remove = Effect.fn("CaptainStore.remove")(function* (id: CaptainId) {
-    yield* transact(
-      Effect.gen(function* () {
-        yield* sql`
-            DELETE FROM captain_rollover_resends WHERE thread_id IN (
-              SELECT primary_thread_id FROM captains WHERE id = ${id}
-              UNION ALL
-              SELECT earlier.value FROM captains, json_each(captains.earlier_thread_ids) AS earlier
-              WHERE captains.id = ${id}
-            )
+  const remove = Effect.fn("CaptainStore.remove")(
+    function* (id: CaptainId) {
+      yield* transact(
+        Effect.gen(function* () {
+          const conversations = sql`
+            SELECT primary_thread_id FROM captains WHERE id = ${id}
+            UNION ALL
+            SELECT earlier.value FROM captains, json_each(captains.earlier_thread_ids) AS earlier
+            WHERE captains.id = ${id}
           `;
-        yield* sql`DELETE FROM captain_handoffs WHERE captain_id = ${id}`;
-        yield* sql`DELETE FROM captains WHERE id = ${id}`;
-      }),
-    );
-    yield* notify(id);
-  }, Effect.catch(captainUnavailable));
+          const enabledRoutines = yield* sql`
+            SELECT 1 FROM scheduled_tasks
+            WHERE enabled = 1 AND thread_id IN (${conversations})
+            LIMIT 1
+          `;
+          if (enabledRoutines.length > 0) {
+            return yield* new CaptainError({
+              code: "invalid_request",
+              message: "Pause or rebind this Duet's routines before deleting it.",
+            });
+          }
+          yield* sql`
+            DELETE FROM captain_rollover_resends WHERE thread_id IN (${conversations})
+          `;
+          yield* sql`DELETE FROM captain_handoffs WHERE captain_id = ${id}`;
+          yield* sql`DELETE FROM captains WHERE id = ${id}`;
+        }),
+      );
+      yield* notify(id);
+    },
+    Effect.catchTags({ SqlError: captainUnavailable }),
+  );
 
   const document = Effect.fn("CaptainStore.document")(function* (
     captain: Captain,
