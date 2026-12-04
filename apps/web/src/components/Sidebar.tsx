@@ -109,7 +109,7 @@ import {
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
-import { type AnyRouter, useRouter } from "@tanstack/react-router";
+import { type AnyRouter, type HistoryState, useMatches, useRouter } from "@tanstack/react-router";
 
 import {
   isAtomCommandInterrupted,
@@ -289,6 +289,8 @@ import {
 } from "./ui/combobox";
 import { SidebarContent, SidebarGroup, useSidebarMobile } from "./ui/sidebar";
 import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
+import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
+import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { SidebarHeaderIconButton, SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { TooltipProvider } from "./ui/tooltip";
 import {
@@ -321,6 +323,14 @@ import {
   SidebarSectionHeader,
   SidebarSectionPlaceholder,
 } from "./sidebar/SidebarListMarkers";
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    sidebarFileDropId?: string;
+  }
+}
+
+let nextFileDropNavigationId = 0;
 
 function sameSidebarProviderEntries(
   left: ReadonlyMap<string, SidebarProviderEntry>,
@@ -1166,6 +1176,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const acknowledgeWoke = useAcknowledgeThreadWoke();
   // A Settings or Usage modal keeps the thread behind it current.
   const routeTarget = useShownThreadRouteTarget().shownTarget;
+  // Read matches, not location, so this agrees with the params routeTarget reads.
+  const routeUtilityPathname = useMatches({
+    select: (matches) =>
+      matches.find((match) => isSidebarUtilityPage(match.pathname))?.pathname ?? null,
+  });
   const routeDraftThread = useComposerDraftStore((store) =>
     routeTarget?.kind === "draft" ? store.getDraftSession(routeTarget.draftId) : null,
   );
@@ -1305,12 +1320,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // The open draft's first send names its thread in place; a finalized draft reached by
   // navigation resolves through its redirect instead, and still reveals.
   const routeKeyInPlace = routeDraftThread?.promotedTo != null;
-  // An unsent draft lists no row but is still a route, so returning to the
-  // previous thread counts as a new route; null is left for Settings' gap.
+  // An unsent draft or a utility page such as Pull Requests lists no row but is
+  // still a route, so returning to the previous thread counts as a new route;
+  // null is left for Settings' gap.
   const routeRevealKey =
-    routeRowThreadKey === null && routeTarget?.kind === "draft"
+    routeRowThreadKey ??
+    (routeTarget?.kind === "draft"
       ? `draft:${routeTarget.draftId}`
-      : routeRowThreadKey;
+      : routeUtilityPathname === null
+        ? null
+        : `page:${routeUtilityPathname}`);
 
   if (routeTarget?.kind === "draft" && routeKeyInPlace) {
     observeSidebarDraftPromotion(routeReveal, routeRowThreadKey);
@@ -1706,7 +1725,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   })();
 
   /** `request` is a pending request the thread shows first. */
-  const navigateToThread = (threadRef: ScopedThreadRef, request?: string | null) => {
+  const navigateToThread = (
+    threadRef: ScopedThreadRef,
+    requestOrState?: string | null | HistoryState,
+  ) => {
+    const request = typeof requestOrState === "string" ? requestOrState : null;
+    const state =
+      typeof requestOrState === "object" && requestOrState !== null ? requestOrState : undefined;
     if (useThreadSelectionStore.getState().selectedThreadKeys.size > 0) {
       clearSelection();
     }
@@ -1721,6 +1746,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       to: "/$environmentId/$threadId",
       params: buildThreadRouteParams(threadRef),
       ...(request ? { search: { request } } : {}),
+      ...(state ? { state } : {}),
     });
   };
 
@@ -1751,25 +1777,37 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
 
   const handleThreadFileDrop = async (threadRef: ScopedThreadRef, files: File[]) => {
-    const dropId = queuePendingFileDrop({ threadRef, files });
     const landedBefore =
       router.buildLocation({
         to: "/$environmentId/$threadId",
         params: buildThreadRouteParams(threadRef),
       }).pathname === router.state.location.pathname;
-    if (landedBefore) return;
-
-    try {
-      await navigateToThread(threadRef);
-      const landed =
-        router.buildLocation({
-          to: "/$environmentId/$threadId",
-          params: buildThreadRouteParams(threadRef),
-        }).pathname === router.state.location.pathname;
-      if (!landed) clearPendingFileDrop(dropId);
-    } catch {
-      clearPendingFileDrop(dropId);
+    if (landedBefore) {
+      queuePendingFileDrop({ threadRef, files });
+      return;
     }
+
+    // Hand files to the composer only once this drop's own history entry commits. Wait on that
+    // entry, not navigate: TanStack leaves navigate pending when a blocker declines the push,
+    // and settles it early when a later navigation starts.
+    const navigationId = `sidebar-file-drop-${(nextFileDropNavigationId += 1)}`;
+    const settled = Promise.withResolvers<void>();
+    let queuedId: string | null = null;
+    const unsubscribeCommit = router.history.subscribe(({ location }) => {
+      if (location.state.sidebarFileDropId !== navigationId) return;
+      if (queuedId === null) queuedId = queuePendingFileDrop({ threadRef, files });
+      settled.resolve();
+    });
+    const unsubscribeBlocked = onNavigationBlocked(router.history, (state) => {
+      if (state.sidebarFileDropId === navigationId) settled.resolve();
+    });
+    navigateToThread(threadRef, { sidebarFileDropId: navigationId }).catch(() => {
+      if (queuedId !== null) clearPendingFileDrop(queuedId);
+      settled.resolve();
+    });
+    await settled.promise;
+    unsubscribeCommit();
+    unsubscribeBlocked();
   };
 
   const navigateToDraft = (draftId: DraftId) => {
@@ -3955,6 +3993,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             settlementSupported={serverConfigs.has(thread.environmentId)}
                             snoozeSupported={serverConfigs.has(thread.environmentId)}
                             pinningSupported={serverConfigs.has(thread.environmentId)}
+                            multiplePullRequestsSupported={serverConfigs.has(thread.environmentId)}
                             isPinned={thread.pinnedAt != null}
                             dropVerb={
                               dragState?.activeKey === threadKey

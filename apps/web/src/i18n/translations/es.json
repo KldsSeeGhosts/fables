@@ -3046,8 +3046,8 @@
   "e64a058cde21bcdc": "Actualiza el cliente y el servidor a versiones compatibles.",
   "2682ac8c9cb59733": "Error al subir. Toca para reintentar.",
   "e8e07f50232cd188": "0 bytes",
-  "afdd4f7405c2b82b": [["size"], " MB"],
   "355422b3b11276a5": [["size"], " KB"],
+  "afdd4f7405c2b82b": [["size"], " MB"],
   "de748d475a22455f": [["count"], " MB"],
   "6cb5e268412dbce5": [["count"], " KB"],
   "8393d630bdc22274": [
@@ -3065,7 +3065,7 @@
   "ab3eb29c2afd79f9": "Necesita una respuesta",
   "f5655e9e3559a718": "Trabajando",
   "63cba75f47f3e20a": "Inactivo",
-  "3016661cafa0b0f7": "Terminada",
+  "3016661cafa0b0f7": "Terminado",
   "af202eef507795c9": "Falló",
   "360765e3facc6595": "Detenido",
   "3178ab91d0f2bfc0": "Archivado",
@@ -3122,7 +3122,7 @@
   "6f99299bcc321604": "El servidor T3 de este entorno elige las versiones de las herramientas del dispositivo para sí mismo y sus hosts SSH. Actualiza ese servidor para recibir versiones más recientes; actualizar solo el navegador o la app móvil no actualiza un servidor remoto.",
   "3101d82c3f867428": "Leyendo archivos",
   "3032da1905260b62": "Leyendo un archivo",
-  "6ab3d09cfcebe160": "Navegando",
+  "6ab3d09cfcebe160": "Navegación",
   "fa2df246a03a7c18": "Ejecutando un comando",
   "e22183d8ec5178aa": "Editando archivos",
   "09786b124743ae4f": "Buscando en el código",
@@ -3526,7 +3526,7 @@
     ]
   ],
   "775c4a4f12684201": "Necesita tu respuesta",
-  "0a85b907cb9dc873": "Terminada",
+  "0a85b907cb9dc873": "Terminado",
   "7648cd8201317d85": "Falló",
   "cfc3f175863ddf0f": "Detenido",
   "914c456caa0095e0": ["Cargando plugins de ", ["provider"]],
@@ -6810,9 +6810,14 @@
   "c6d5d1e5a385481b": "Branch changes",
   "47e42af053fd291e": ["Turno ", ["count"]],
   "3731506899160dae": "Llamada a herramienta",
-  "08ee131f304c3cfa": "Hacer commit",
+  "08ee131f304c3cfa": "Commit",
   "7a5d1c9379d91c1d": "Último turno",
   "44ef16f15cee8fc2": "Carpeta del proyecto",
+  "e1672565cc9545a3": "Cargando el diff de la llamada a herramienta...",
+  "fe4b289ff5686116": "Cargando el diff del punto de control...",
+  "8fa199f02cb1cd36": "Cargando cambios sin commit...",
+  "77db329b7ed9ed27": "Cargando commit...",
+  "3f0383fb3807f7e0": "Cargando cambios...",
   "6a04fa75dce373d6": "El contenido de los archivos del diff no está disponible para esta selección.",
   "9f481f15058d36fd": ["Alcance del diff: ", ["scope"]],
   "796b2a85a59aadcf": ["Abrir el commit ", ["sha"]],
@@ -6851,11 +6856,6 @@
     " de ellos."
   ],
   "89a9b0978998f956": "Contenido vacío.",
-  "e1672565cc9545a3": "Cargando el diff de la llamada a herramienta...",
-  "fe4b289ff5686116": "Cargando el diff del punto de control...",
-  "8fa199f02cb1cd36": "Cargando cambios sin commit...",
-  "77db329b7ed9ed27": "Cargando commit...",
-  "3f0383fb3807f7e0": "Cargando cambios...",
   "41671a05d4d589c0": "Couldn't load this diff",
   "5e23ec9df03ed48a": "No changes",
   "d5f12bd26781a5e5": "This turn left every file as it was.",
@@ -7449,7 +7449,7 @@
       "v": "v"
     }
   ],
-  "768644e21dec2838": "Terminada",
+  "768644e21dec2838": "Listo",
   "2c9f15303f6643dd": "Proveedor",
   "662ee5f0f9e31760": "Visibilidad",
   "94653b5700bd3108": "Remote name",
@@ -7829,7 +7829,7 @@
   "a23adc330fb9a3a3": "Mostrar menos",
   "1c8202dc72ed807c": "Fijados",
   "3b9253caa570fffe": "Activos",
-  "abfca5724188e907": "Trabajando",
+  "abfca5724188e907": "En curso",
   "738ac7479292dfc6": "Pospuestos",
   "663f4b255cfd45d7": "Resueltos",
   "3fa8f2db539948b2": "Cargando",
@@ -7904,6 +7904,9 @@
   "4f55be1fe16f685e": "Está en otra máquina, así que el agente de esta máquina no puede leerlo. Quítalo o vuelve a cambiar para enviar.",
   "6eb6d0d641ac509d": "This captain's conversation is unavailable.",
   "1f5e04895bb5ed00": ["Hilo, ", ["title"]],
+  "91dd9851247de1ac": "este entorno",
+  "02158996aa76f7f1": "Buscando…",
+  "4fb8f22ba6bb3b31": "Falló la búsqueda",
   "06bdcfa05cbfd906": "Elige un hilo",
   "113f80410a1d881b": "Buscar hilos o proyectos...",
   "2f664754d005d9a7": "No se encontraron hilos activos.",
@@ -8505,7 +8508,7 @@
   "ac6056a72d92d747": "El comando es obligatorio.",
   "5a1e279044183e5f": "No se pudo guardar la acción.",
   "62f028f671eb6131": "Elegir icono",
-  "beb87ea1e0d728a0": "Probar",
+  "beb87ea1e0d728a0": "Test",
   "6baff6a74eb892ea": "Pulsa el atajo",
   "c0018424e1f46ddb": [
     "¿Eliminar la acción \"",
@@ -8944,7 +8947,7 @@
   "f5293dc1049d47c1": "Cuadro de mensaje",
   "00574e0b8e72b5f8": "Panels",
   "2cccc78d64e523e8": "Everything else",
-  "ca238566fb4e2e4a": "Keyboard shortcuts",
+  "ca238566fb4e2e4a": "Atajos de teclado",
   "053a23cb2097b1c8": "Layout shortcuts",
   "6d860947766401a3": [
     "Mod is",
@@ -9552,7 +9555,7 @@
   "4b6ab90583e312d7": "Not run",
   "caa417c5a01e0978": ["Push: ", ["state"]],
   "620e53c874e671d4": "Review decision",
-  "76182af1ca82e194": "Aprobado",
+  "76182af1ca82e194": "Aprobada",
   "b2278352631abb42": "Cambios solicitados",
   "01707a06d2ebaced": "Descartado",
   "ed58516c3ae6c9be": "Review reopened",
@@ -9878,7 +9881,7 @@
   "d01cbbcbbb3545c6": "Mover hacia arriba",
   "020d18c320e5dd3f": "Mover hacia abajo",
   "38cff4f1fa314e4a": "Restaurar",
-  "3da73251e71a30f9": "Archivar",
+  "3da73251e71a30f9": "Archivados",
   "dda0b75fc5854fda": "Eliminar",
   "512c0fd8ae5f4b68": "Archivado",
   "b14f2ee340de0441": "Sin conexión",
@@ -9904,7 +9907,7 @@
   "a14e352d23494435": ["Se soltó ", ["name"], "."],
   "36fee20138e1ac17": ["Se canceló el movimiento de ", ["name"], "."],
   "63ac77aa9b414e1c": [["count"], "+ waiting on you"],
-  "6e273cbecdaed47a": [["count"], " waiting on you"],
+  "6e273cbecdaed47a": [["count"], " esperan tu respuesta"],
   "44624262e3488627": "Nuevo Duet",
   "e1e8654e70eb2cf8": [
     "Archived",
@@ -9925,8 +9928,8 @@
   "8c0f949711fac555": "Open Tasks",
   "1e330b41f3e57ba8": "Customize Chorus",
   "8cae5764c68e6b7a": "Personalizar Duet",
-  "05766f1d708a32a9": "Mover hacia arriba",
-  "f3208165e06efd92": "Mover hacia abajo",
+  "05766f1d708a32a9": "Subir",
+  "f3208165e06efd92": "Bajar",
   "4fc630d6b2bf647f": "Restaurar",
   "c6e1d4f94545dc5a": "Archive",
   "b3adfd30f3d67559": "Duets",
@@ -10766,7 +10769,7 @@
   "8f08cbfce09b2162": ["Enviar el mensaje de ", ["guestName"]],
   "1b8e5125412bfefb": "Compartir con un invitado",
   "356ec2ce33231586": "El invitado ve el hilo igual que tú, incluida la salida de los comandos y el razonamiento del agente. Cada mensaje que envía espera tu aprobación.",
-  "abd89e9eefedf11b": "Terminada",
+  "abd89e9eefedf11b": "Listo",
   "18d166056c1ab6ff": "Dejar de compartir",
   "7a2d510eac9e4587": "El enlace de invitado caducó",
   "fd895c390f33d87d": "Mover este hilo",
@@ -10868,7 +10871,6 @@
   "5ccdfad88d67abce": "Ruta de navegación del hilo",
   "5bb01c356e593c9b": ["On ", ["label"], " via ", ["via"], ", working"],
   "bff148052d4f9ff3": ["En ", ["label"], " a través de ", ["via"]],
-  "91dd9851247de1ac": "este entorno",
   "6e7b13e85e075f50": ["Conectado a ", ["label"]],
   "1c2c38af6c109fe0": "Este dispositivo está emparejado con él y puede usar sus hilos.",
   "e92cc2a7387f69a1": ["Conectando con ", ["label"], "…"],
@@ -11570,7 +11572,7 @@
   "16aa88bba52da633": "Preparando...",
   "95332e81b0734496": "Hacer checkout de la rama y resolver los conflictos en un hilo nuevo",
   "00ead26b6ddcf38c": "Resolver los conflictos en este hilo",
-  "f4837d40caf91ef1": "Listo",
+  "f4837d40caf91ef1": "Marcar como lista",
   "588527e04795422a": "Marcando...",
   "1d8bf22baeef57f4": [
     "Marcar esta ",
@@ -11705,8 +11707,6 @@
   "50a3c440d5b8a97c": "Copiar solicitud para el administrador",
   "958d7e745401b088": "Retrying...",
   "eb14f029220a1981": "Descartar error",
-  "02158996aa76f7f1": "Buscando…",
-  "4fb8f22ba6bb3b31": "Falló la búsqueda",
   "de15a761c845d969": "Coincidencia anterior",
   "0a64b8e3c2f85eed": "Coincidencia siguiente",
   "a5c773ea160bd33a": "Cerrar búsqueda",
@@ -12592,6 +12592,7 @@
   "0a58171324dc365f": "No se pudo abrir la vista previa",
   "d20f79d41609a48e": "Bloque de código del chat",
   "31b60d3150b19482": "Esta pregunta no admite adjuntos.",
+  "ae7c801438d57a3c": ["'", ["name"], "' no se pudo leer como imagen."],
   "422734bb99eac85f": ["Puedes adjuntar hasta ", ["max"], " archivos por mensaje."],
   "e6fe89c225496515": [
     "'",
@@ -12601,7 +12602,6 @@
   "d4e09351930b6f94": ["'", ["name"], "' está vacío o no se pudo leer."],
   "c6ccb0295c76cfbb": ["Texto pegado grande adjuntado como ", ["name"]],
   "02c260d6e23ee0b4": ["Use ", ["shortcut"], " to keep a large paste inline."],
-  "ae7c801438d57a3c": ["'", ["name"], "' no se pudo leer como imagen."],
   "019717b4c58809c6": [
     "'",
     ["name"],
@@ -13066,7 +13066,7 @@
   "24cb12984b89efcc": "Los dispositivos que inician sesión en tu cuenta de T3 Connect esperan hasta que alguien ya conectado aquí los apruebe.",
   "830c0d59f168e295": "Conecta tus dispositivos entre sí. Publica este entorno y conecta el resto, todo en un mismo lugar.",
   "caaf2ca5395728f5": "No volver a mostrar",
-  "fb4516dffeebe159": "Terminada",
+  "fb4516dffeebe159": "Terminado",
   "a4461ecfdea68985": "Aún no hay otros entornos publicados en tu cuenta. Publica uno desde otro dispositivo y aparecerá aquí.",
   "1a8f76b3aee18b3c": "Comprobando la instalación actual",
   "eff1b91c43c2b398": "Esperando al instalador",
@@ -13505,6 +13505,12 @@
   "7a3259ea39a2607f": "File tree",
   "7e23a7462deca63c": "Eliminado",
   "9aea542ec6a53fc9": "Añadido",
+  "3f2254956e8df58c": "Mostrar el código fuente de Mermaid",
+  "c7734d64c9da374f": "Mostrar el diagrama renderizado",
+  "2677b2dcc81ecb76": "Mostrar el código fuente",
+  "ba9a139e028c8a9c": "Mostrar tabla",
+  "5795a0816a769bb2": "Mostrar el código fuente HTML",
+  "e72b61666a3eb635": "Mostrar la página renderizada",
   "66251caf5c62b282": "No se pudo cargar este archivo.",
   "17152036324b3d69": "No se pudo cargar el archivo. Vuelve a intentarlo.",
   "844e7289a3f27db4": "No se pudo guardar el archivo",
@@ -13656,7 +13662,6 @@
   "d78cfeb7477ba03b": "Esta conexión no puede leer archivos del host.",
   "f36d1e583e213070": "Back to file",
   "93cf7fee57331f1c": "Back to files",
-  "2677b2dcc81ecb76": "Mostrar el código fuente",
   "c308e920ea5b5be3": "Show preview",
   "994338d0d5a1739a": "Full screen",
   "b863d144092a8251": "More file actions",
@@ -13853,13 +13858,8 @@
   "18f26fa9b4f77e2a": "No se pudo acceder a la carpeta del espacio de trabajo.",
   "623482ca8f86ccef": "No se pudo acceder al archivo ni leerlo. Puede que falte o que no sea accesible.",
   "ee58ef645c643172": "File view",
-  "c7734d64c9da374f": "Mostrar el diagrama renderizado",
-  "ba9a139e028c8a9c": "Mostrar tabla",
-  "e72b61666a3eb635": "Mostrar la página renderizada",
   "a84cbdc2fe6e1781": "Tabla",
   "1062583bcb052cc5": "Vista previa",
-  "3f2254956e8df58c": "Mostrar el código fuente de Mermaid",
-  "5795a0816a769bb2": "Mostrar el código fuente HTML",
   "0f10ab69a932caff": "Código fuente",
   "ae5369a4ed8ad286": "Cargando el archivo",
   "c385ecb8c0565fdf": "Can't open this file",
@@ -13877,6 +13877,14 @@
   "46cff07dcff340b3": "Este archivo comprimido no tiene entradas legibles.",
   "2880df3937daae2b": "Esta entrada del archivo comprimido no está disponible.",
   "a94654682a3c939c": "Las vistas previas de entradas están limitadas a 10 MB.",
+  "ce02217e83bceb77": "Esta imagen de disco está dañada.",
+  "e18015e452847023": "La vista previa admite imágenes de disco con un volumen HFS+.",
+  "9e9790c111ff47b6": "Esta imagen de disco usa APFS, que aún no se puede previsualizar.",
+  "77d412cf9a4857cc": "Esta imagen de disco está cifrada.",
+  "08ec49219b8af68b": "Para listar esta imagen de disco se necesitan más de 128 MB de datos.",
+  "4759a926847895e6": "Esta imagen de disco contiene más de 100.000 entradas.",
+  "329513aa4f6f5551": "Esta imagen de disco usa un formato de compresión que no se puede previsualizar. Se admiten imágenes zlib y ADC.",
+  "9f09c8b236bb151d": "Este archivo está almacenado comprimido y no se puede previsualizar.",
   "64c08ade8fee2cbe": "Esta tabla no está disponible.",
   "c721b2d1d3a71b6e": "Las vistas previas de bases de datos están limitadas a 100 tablas.",
   "1dee3d6aebe912dd": "Las vistas previas de texto admiten archivos de hasta 256 MB.",
@@ -16001,7 +16009,7 @@
   "0a1e46afca4b6be6": "Marcar como no resuelta",
   "fa70d2a49fb3a393": "Resolver",
   "704006c1c712ddb9": "Descartar este comentario",
-  "1968340fef77df87": "Resuelto",
+  "1968340fef77df87": "Resuelta",
   "cdc0f1dd80a50702": "Unresolved",
   "7df673527a70fc21": [
     [
@@ -16774,7 +16782,7 @@
     }
   ],
   "75d09b17c6d18f0c": "Unresolved",
-  "37819cf9b549b56b": "Resuelto",
+  "37819cf9b549b56b": "Resuelta",
   "0da1201df649d3bf": "New since you looked",
   "af31ac2ec89b2b15": "No se pudo guardar el título",
   "c91dc386a8716928": "El host rechazó el título nuevo.",
@@ -16969,7 +16977,7 @@
   "00fa39796ba143d1": "En curso",
   "9ebfbb25fac124f7": "Esperando una acción",
   "15a10219aff982fb": "Superada",
-  "3453c4f772b5e8e7": "Falló",
+  "3453c4f772b5e8e7": "Fallida",
   "3c49349959e8c1d3": "Cancelada",
   "2f58184a4d874f06": "Omitida",
   "5bce0f9d1eb41c39": "Neutral",
@@ -16977,7 +16985,7 @@
   "573791b020560b33": "Todas las comprobaciones se superaron",
   "0e5132973ebc16b0": "Algunas comprobaciones no se superaron",
   "9aac6b5a4c32e535": "Algunas comprobaciones aún no han terminado",
-  "444097f14feb63c5": "Aprobado",
+  "444097f14feb63c5": "Aprobada",
   "d017581802f6a1f6": "approved",
   "1c995f89461b6918": "Aprobó cambios anteriores",
   "9cbda7c6351ba8c2": "requested changes",
@@ -18259,7 +18267,7 @@
   "95ba87d3f22e9cdd": "La lista de dispositivos puede estar incompleta",
   "265a9156386708bf": "La lista de iOS puede estar incompleta",
   "7d3639715128f7c7": "La lista de Android puede estar incompleta",
-  "1f8735dafa3ab66d": "Falló",
+  "1f8735dafa3ab66d": "Con errores",
   "ad7f012e7aa29f5f": ["Esta conexión no puede cambiar los ajustes de ", ["environments"], "."],
   "0917ba52475693ba": "El host de dispositivos no se quitó de todos los entornos",
   "d5e5bfb6d22434ec": "El host de dispositivos no se guardó en todos los entornos",
@@ -20032,6 +20040,8 @@
   "5316e9d9a5da0eb9": [["value"], " s"],
   "0c53d0b57b217d4b": [["value"], " min"],
   "23fe7d8dce85d3f8": [["value"], " h"],
+  "2c50aed59a4f08c7": [["value"], " min"],
+  "7fd6e543b3d475d1": [["value"], " h"],
   "f0d5a188e60dd51a": "Muestreo bajo demanda",
   "b0e5817c14c6f615": ["Muestreo cada ", ["ms"], " ms"],
   "bc3ae76f5d649085": [
@@ -21127,7 +21137,7 @@
   "3f6cbae9912730a2": "Prueba un atajo como Ctrl+Shift+2.",
   "2c6b81d2ab02f19e": "No se pudo verificar el acceso de captura",
   "549d8157b9c49f9e": "No se pudo cerrar la configuración de captura",
-  "bd552766bcbbe3b3": "Aplicación de escritorio",
+  "bd552766bcbbe3b3": "App de escritorio",
   "6b4a5730b3c785f4": "SnapShots run in the desktop app",
   "dbdee392b29a07ec": "Capture any window with a shortcut and drop it into your draft. These settings apply there.",
   "7466e5ba128c69c7": "Capture",
@@ -22391,6 +22401,12 @@
   "d3b8e536205dde84": "Modelo para limpiar las transcripciones, como uno más barato o más rápido. Si está desactivado, se usa el modelo de generación de texto configurado para este entorno.",
   "cb68cc443bde7c35": "Usar un modelo de limpieza distinto",
   "75449ad90d0c0de2": "No se pudieron cargar los modelos de transcripción",
+  "64b7380f4187297c": "El motor de reconocimiento de voz está ocupado.",
+  "0f9626425493a0bf": "No hay ningún modelo de voz cargado.",
+  "2dcf064bdd98aea1": "No se puede consultar el estado del modelo en memoria.",
+  "7a04546cd84a02fd": "El modelo se volverá a cargar en la próxima transcripción.",
+  "dc6f407ba5e69d41": "Modelo en memoria",
+  "eeb001ea5e6cefc8": "No se pudo liberar el modelo",
   "ab732b0fa2fbcd09": "Transcripción en streaming",
   "ee06631d954671d1": "Transcribe mientras grabas. Desactívalo para transcribir al parar, lo que puede ayudar cuando la transcripción en directo se retrasa.",
   "8fa4062d32019264": "Este modelo no admite streaming nativo.",
@@ -22484,6 +22500,7 @@
   "f4c5cba0cd5dbb68": "Usar modelo",
   "38b344bfa7d50343": "Alias",
   "c893707203cb6aee": "Primero conecta un entorno.",
+  "adbdddea9a7ee3ec": "Liberar ahora",
   "a4f43ec3d6dbdef6": "Automático",
   "dc4980666a27677e": "Todos los idiomas",
   "111dbc8f88feacff": "Ningún idioma coincide.",
@@ -22532,7 +22549,7 @@
   "6c454ad3dfb0f8f3": "Razonamiento",
   "3b240ec4e6df5717": "Desactivado",
   "a520461deea14bce": "Mínimo",
-  "9c53bd6985434b6b": "Compilar",
+  "9c53bd6985434b6b": "Build",
   "6ed51e90d2c55baf": "Plan",
   "9e38d44d094d1f21": ["La opción ", ["position"], " necesita un ID."],
   "83a7ec0c25191300": ["Opción ", ["position"], ": el ID \"", ["id"], "\" se usa dos veces."],
@@ -23070,7 +23087,7 @@
   "4e2cda7e59c8b279": "Limitado",
   "f2c2d92538d121a6": "Falló",
   "615d2fdc0a93bb24": "Reactivado",
-  "3289313a9cc92802": "Terminada",
+  "3289313a9cc92802": "Hecho",
   "4eee0e126aaba815": "Descartar notificación de reactivación",
   "5b43574dce682f85": "Se produjo un error",
   "f923e3ed6cf7fd31": "Posponer hilo",
@@ -24002,12 +24019,178 @@
   "8e97cf734b4463e7": "Crear",
   "2ec0d5108fd6cebe": "Aún no hay flujos de trabajo. Crea aquí el primer archivo o pide a un agente que escriba uno en esa carpeta.",
   "5601350626e8cfe9": "No se carga",
-  "eea8f9ab48458d90": "Abierto junto a la ejecución",
-  "4d5b104acfa26dae": "Abrir como hilo completo",
-  "e9fa2a9e07bc739a": "Abrir en su propia página",
-  "8d190462c2dd9550": "Cerrar el panel",
+  "4ac409f8bf70ce6e": "Otras",
+  "7d6347e616f3d1dd": "No se pudieron cargar las ejecuciones de flujos de trabajo",
+  "e9afc8b777d5ad22": "Esta ejecución no está aquí",
   "cfb5a6c51e948b3f": "Este enlace no indica de qué ejecución proviene.",
   "c39d3d15fe08b066": "Esta ejecución ya no lo incluye.",
+  "fe37795066feca8e": "Aún no hay ejecuciones de flujos de trabajo",
+  "7f9ba1635ae9dda1": "Ejecuciones de flujos de trabajo",
+  "7782481f5c90d8ae": "Preguntas que esperan tu respuesta",
+  "929542200fbf35bf": "Filtrar",
+  "6ab17ee6d574224b": "Filtrar ejecuciones",
+  "d3f471b112c784d1": "Filtrar preguntas",
+  "7a14fd27fb7d2023": "Flujo de trabajo",
+  "1f234f546c8cb9d5": "Todos los flujos de trabajo",
+  "1678039af0cea7ea": "Tipo de pregunta",
+  "543a3951db444a35": "Todos los tipos",
+  "a38e1ea592180dcf": "Orden",
+  "ac0aa5d12ede894b": "Cargando ejecuciones de flujos de trabajo",
+  "cbffef669b8d6c8f": "Aún no se ha ejecutado.",
+  "3c5913885f50099a": "Ninguna ejecución coincide con el filtro.",
+  "faddd2cd3785f761": "Nada espera tu respuesta.",
+  "42db5ac20ca78625": "Ninguna pregunta coincide con el filtro.",
+  "9df234c85ea4dd13": "Ejecuciones",
+  "cf89c8609f7d9be1": "Preguntas",
+  "ddb4eff81475fcdd": "Cerrada en otro lugar",
+  "53df0600313b6fc3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " ejecución"],
+        "other": [["count"], " ejecuciones"]
+      }
+    ]
+  ],
+  "417e75621733422e": [["count"], " respondidas"],
+  "63b544ca065ab8d5": "Ocultar omitidos",
+  "8ee0c7ef7b01eb58": ["Mostrar ", ["count"], " omitidos"],
+  "db71c0643c33a4eb": "La ejecución elegida",
+  "1a0156884c000be7": "La pregunta elegida",
+  "e9a2106deb26d981": "Volver a la lista",
+  "60fbd9ca94b40a70": ["Motivo de ", ["title"]],
+  "f12c220132c148da": "Motivo (r). Acompaña a la respuesta que elijas.",
+  "df319c2f329d9589": "La ejecución",
+  "e9fa2a9e07bc739a": "Abrir en su propia página",
+  "43940245d18474c4": "Abrir en la web",
+  "5b2d286c615193ef": "Elemento vinculado",
+  "3b1102df77761fb7": "Aquí nada espera tu respuesta.",
+  "6abe01667275d0ab": "Cola vacía.",
+  "98c3e3f0f7430d74": [["count"], " respondidas en esta sesión. "],
+  "032890dd9de2a6a3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " más espera fuera de este filtro."],
+        "other": [["count"], " más esperan fuera de este filtro."]
+      }
+    ]
+  ],
+  "cae5c3205c01d062": [
+    {
+      "t": "span",
+      "i": 1,
+      "c": "Un archivo de flujo de trabajo tiene un problema."
+    },
+    " ",
+    "Sigue en ejecución la última versión que sí cargó."
+  ],
+  "ed8ce6ebc73dc12d": "Abrir el archivo",
+  "145e1f7503ba3b2c": [
+    "Este entorno no tiene ninguna ejecución con ese enlace.",
+    " ",
+    {
+      "t": "button",
+      "i": 1,
+      "c": "Volver a las ejecuciones"
+    }
+  ],
+  "783e616cb0476c17": [
+    "Un flujo de trabajo une agentes, código, programaciones y preguntas para ti en una sola ejecución que sobrevive a los reinicios. Escribe uno en",
+    " ",
+    {
+      "t": "button",
+      "i": 1,
+      "c": "Definiciones"
+    },
+    ", o pídeselo a un agente.",
+    " ",
+    {
+      "t": "a",
+      "i": 2,
+      "c": "Leer la guía"
+    }
+  ],
+  "4af0894e3bf41cce": "Cargando la ejecución…",
+  "5d8d278ff828102d": "Todos los flujos de trabajo",
+  "3b0f1659172107e4": "Todos los tipos",
+  "33f61ceb98a7f91d": "Más antiguas primero",
+  "fafb84c35e1cd95d": "Más recientes primero",
+  "7934a79b6cf5cf3e": "Volver a la lista",
+  "5609160185fd6322": [
+    "preguntada",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "c98009be9a273b31": "Abrir ejecución",
+  "92b3fd4692be3196": "Esta pregunta se cerró en otro lugar, así que aquí no se puede responder. Pulsa J para ir a la siguiente.",
+  "4533c2667c3e567d": [
+    "Respondida: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". La ejecución sigue sin ti."
+  ],
+  "77073122a060f708": [
+    "Enviando ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "…"
+  ],
+  "04d149d37bd64a45": [
+    "Sin responder: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". No cambió nada; inténtalo de nuevo."
+  ],
+  "0dba2de5d251a13e": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " necesita un motivo. Escríbelo y pulsa"
+  ],
+  "6e6338dff630da85": [
+    "¿Responder ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "? Pulsa"
+  ],
+  "5dcc608130058a91": "Puedes leer esta pregunta, pero no responderla aquí.",
+  "5a67b54b4d3b5e88": "Elige con un número y confirma con Enter, o haz clic en una opción.",
+  "2c88228dcf68136f": "Haz clic en una opción, o pulsa Esc y elige con un número.",
+  "a0853e7a9b995cd3": "Volver a la decisión",
+  "1513a15edb785f58": "Volver a la ejecución",
+  "a9daa49a2cea608e": "Volver a la pregunta",
+  "b46c8cabe10d10dc": "Lo que hizo la ejecución",
+  "fab2b840662befd1": "volver a la decisión",
+  "10adc9b6e0f77f91": "volver a la ejecución",
+  "63b70a451c08e1aa": "volver a la lista",
+  "0bfd940ca0057c26": "desplazar",
+  "4150fabf1c2ab1e0": "sus controles",
+  "80c048a9aa342fd6": "mover",
+  "ad54b42fb39e5444": "moverse entre controles",
+  "88e1a60a5763ae49": "pulsar",
+  "6ae2c21c8ce9a9be": "elegir una opción",
+  "ed21071d64e5b294": "confirmar",
+  "de36e8073b449873": "cancelar",
+  "de83551dc1d3e27f": "abrir elemento vinculado",
+  "0f2d3267c005ee86": "motivo",
+  "e5f0a740f34abf81": "abrir ejecución",
+  "b64bad46b0393fcc": "leer la ejecución",
+  "8779da9f65deb1b4": "filtrar",
   "115c69de3202f664": "Abrir",
   "a7cada74ffde72c4": [
     [
@@ -24082,7 +24265,6 @@
   "00bca85ab38e38e2": "Por qué se pausó",
   "8c4411e98c9b2ba2": ["En pausa en ", ["step"]],
   "cd3a5d96dda4cc72": "No se pudo responder a la pregunta",
-  "60fbd9ca94b40a70": ["Motivo de ", ["title"]],
   "b309ef79a47395cb": "El porqué, en una frase. Acompaña a la respuesta que elijas.",
   "004c41aff9c97873": "Ejecuciones",
   "2996e0b92cb5a68f": [
@@ -24179,7 +24361,6 @@
       "v": "v"
     }
   ],
-  "c98009be9a273b31": "Abrir ejecución",
   "1c8fbdd3d75ac3ae": [
     "Hilo en ",
     {
@@ -24189,15 +24370,17 @@
   ],
   "8cebd63fc4c967d5": "Solo se vuelve a ejecutar el paso que falló; lo que terminó antes se conserva.",
   "bc1e0a2a0f1e9552": "Te necesitan",
-  "5609160185fd6322": [
-    "asked",
+  "baafd874834e2074": "Ir a la decisión",
+  "5ff658b6115e1070": [
+    "preguntó",
     " ",
     {
       "i": 1,
       "v": "v"
-    }
+    },
+    " ",
+    "· la ejecución te espera"
   ],
-  "28262f82d9fb00e6": "the run waits for you",
   "02dfe6c63fd0b8a1": "Añadir un motivo",
   "19abd94828a3bdbc": "Preguntar antes al agente",
   "15cf3d003cde7ed7": [
@@ -24207,79 +24390,22 @@
     },
     " necesita un motivo."
   ],
-  "7f9ba1635ae9dda1": "Ejecuciones de flujos de trabajo",
-  "695341c69ea20097": "Te necesitan",
-  "e26f7c696cf86423": "En ejecución",
-  "f50d5677e8133490": "Todas",
-  "faddd2cd3785f761": "Nada espera tu respuesta.",
-  "d7f98b25055ea418": "No hay nada en ejecución.",
-  "bda714d03cbf0785": "Aún no hay ejecuciones.",
-  "e9afc8b777d5ad22": "Esta ejecución no está aquí",
-  "4ac409f8bf70ce6e": "Otras",
-  "f299f44b785e5853": "Ejecución del flujo de trabajo",
-  "7d6347e616f3d1dd": "No se pudieron cargar las ejecuciones de flujos de trabajo",
-  "fe37795066feca8e": "Aún no hay ejecuciones de flujos de trabajo",
-  "dad7e61158a4075a": "Qué ejecuciones",
-  "7a14fd27fb7d2023": "Flujo de trabajo",
-  "a6db5719ad269d1a": ["Los ", ["count"], " flujos de trabajo"],
-  "6502b0bb43939849": "Tipo de pregunta",
-  "543a3951db444a35": "Todos los tipos",
-  "cbffef669b8d6c8f": "Aún no se ha ejecutado.",
-  "343254bd9478dcea": "No hay preguntas de este tipo esperándote.",
-  "63b544ca065ab8d5": "Ocultar omitidos",
-  "8ee0c7ef7b01eb58": ["Mostrar ", ["count"], " omitidos"],
-  "cae5c3205c01d062": [
-    {
-      "t": "span",
-      "i": 1,
-      "c": "Un archivo de flujo de trabajo tiene un problema."
-    },
-    " ",
-    "Sigue en ejecución la última versión que sí cargó."
-  ],
-  "ed8ce6ebc73dc12d": "Abrir el archivo",
-  "145e1f7503ba3b2c": [
-    "This environment has no run with that link.",
-    " ",
-    {
-      "c": "Back to the runs",
-      "i": 1,
-      "t": "button"
-    }
-  ],
-  "2400254d362de84d": "Cargando ejecuciones de flujos de trabajo…",
-  "783e616cb0476c17": [
-    "A workflow ties agents, code, schedules and questions to you into one run that survives restarts. Write one under",
-    " ",
-    {
-      "c": "Definitions",
-      "i": 1,
-      "t": "button"
-    },
-    ", or ask an agent to.",
-    " ",
-    {
-      "c": "Read the guide",
-      "i": 2,
-      "t": "a"
-    }
-  ],
-  "5d8d278ff828102d": "Todos los flujos de trabajo",
-  "3b0f1659172107e4": "Todos los tipos",
-  "9dfd96ff959515b2": "Agente",
-  "e2df683e34280c1c": [["step"], " transcript"],
+  "5b89593fcd070edf": "puede estar atascado",
   "16f1a3f1b6ae2035": "Este hilo ya no existe.",
   "4963c6955bddfb92": "Cargando el hilo…",
-  "03e56c7165ab0e44": "Entorno",
-  "aef880ea5764d8c4": "Selecciona primero una ejecución",
   "11dd359b78813cb2": "Ruta de navegación de flujos de trabajo",
+  "6dee991a67aeabcf": "Entorno",
+  "1cc2901cea59419c": "Cómo mostrar los flujos de trabajo",
+  "5a91caa9e89d9378": "Definiciones",
   "97c2f81dfd3f97c7": "Los flujos de trabajo están desactivados",
   "6b3d4937bd201f1a": "Ningún entorno conectado",
   "1f4cbbe2dbf718ea": "Conecta un entorno para ver sus ejecuciones de flujos de trabajo.",
-  "f88774b9dfd9adb3": "Junto a la ejecución",
   "2d6107cb78382d08": "Flujos de trabajo",
   "16f7df687349b399": "Definiciones",
+  "bf25ea7a59cfa33d": "Te necesitan",
+  "ff20ebd6cbe36638": "Todas las ejecuciones",
   "f0a212aadfe1257b": "Cargando el editor…",
+  "2400254d362de84d": "Cargando ejecuciones de flujos de trabajo…",
   "20f194e003885e95": [
     "Actívalos para este servidor en",
     " ",

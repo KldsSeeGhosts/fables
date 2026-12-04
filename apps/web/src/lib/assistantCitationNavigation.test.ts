@@ -14,6 +14,8 @@ import {
   assistantCitationNavigation,
   assistantCitationScopeFromLocation,
   revealSideChatCitation,
+  selectAssistantCitationHref,
+  selectAssistantCitationKey,
 } from "./assistantCitationNavigation";
 
 const citation: AssistantCitation = {
@@ -72,8 +74,33 @@ describe("assistant citation navigation", () => {
     expect(router.state.location.state.assistantCitationActivation).not.toBe(
       previous.state.assistantCitationActivation,
     );
+    expect(selectAssistantCitationHref(router.state.location)).toBe(previous.href);
+    expect(selectAssistantCitationKey(router.state.location)).not.toBe(
+      selectAssistantCitationKey(previous),
+    );
     expect(router.history.length).toBe(3);
     expect(assistantCitationFromLocation(router.state.location.href)).toEqual(citation);
+  });
+
+  it("selects nothing from a location that holds no quote", async () => {
+    const router = createCitationRouter();
+    await router.load();
+    const select = () => [
+      selectAssistantCitationHref(router.state.location),
+      selectAssistantCitationKey(router.state.location),
+    ];
+    expect(select()).toEqual([null, null]);
+    // Each navigation gets a new history key; without a quote it must not reach a reader.
+    for (const href of [
+      "/environment-one/thread-two",
+      "/environment-one/thread-two#section",
+      "/environment-one/thread-two#assistant-citation",
+      "/environment-one/thread-two?note=%23assistant-citation%3Dx",
+    ]) {
+      await router.navigate({ href });
+      expect(router.state.location.state.__TSR_key).toBeDefined();
+      expect(select()).toEqual([null, null]);
+    }
   });
 
   it("opens a side chat citation as a tab of its parent thread", async () => {

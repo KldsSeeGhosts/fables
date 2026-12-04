@@ -31,6 +31,7 @@ import {
   contextChipPresentation,
   contextRecordFileName,
 } from "../lib/composerChipPresentation";
+import { useFormattingLocale } from "../i18n/formattingLocale";
 import { contextChipIconUri, modelChipIcon, modelChipIconUri } from "../lib/contextChipIconSource";
 import { MOBILE_TYPOGRAPHY } from "../lib/typography";
 import { useNativePaste } from "../lib/useNativePaste";
@@ -172,6 +173,7 @@ function AndroidEditor({
     [generation, readResetGeneration],
   );
   const messages = useMessages();
+  const locale = useFormattingLocale();
   const nativeRef = useRef<NativeComposerEditorRef>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- restores keyboard focus on the replacement native view
   useLayoutEffect(() => {
@@ -261,7 +263,7 @@ function AndroidEditor({
                   : token.type === "citation"
                     ? token.value
                     : fileDisplayName(token.value),
-          detail: token.type === "context" ? composerChipSizeSuffix(record, messages) : "",
+          detail: token.type === "context" ? composerChipSizeSuffix(record, messages, locale) : "",
           iconUri: model ? modelChipIconUri(model) : contextChipIconUri(icon),
           tintsIcon: model ? modelChipIcon(model).tintsIcon : icon.kind === "chip",
         };
@@ -277,6 +279,7 @@ function AndroidEditor({
     theme,
     chipTextColor,
     messages,
+    locale,
   ]);
   // Every render resolves against the snapshot history, so a render whose
   // (value, selection) lags the acknowledged native state is stamped behind

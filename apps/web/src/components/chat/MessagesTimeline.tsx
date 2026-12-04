@@ -282,9 +282,13 @@ function TimelineListFooter({
   return (
     <div>
       <div ref={contentRef}>{children}</div>
-      {status}
-      <div aria-hidden style={{ height: composerInset }} />
-      <div aria-hidden className="h-3 sm:h-4" />
+      <div className="relative min-h-4 overflow-clip">
+        {status === null ? null : (
+          <div className="pointer-events-none absolute inset-x-0 top-0">{status}</div>
+        )}
+        <div aria-hidden style={{ height: composerInset }} />
+        <div aria-hidden className="h-3 sm:h-4" />
+      </div>
     </div>
   );
 }
@@ -363,7 +367,7 @@ interface MessagesTimelineProps {
   onFocusComposer?: () => void;
 
   footer?: ReactNode;
-  /** A transient line drawn in the gap after everything else, taking no height. */
+  /** A transient line in the timeline's existing end padding. */
   footerStatus?: ReactNode;
 
   listRef: React.RefObject<LegendListRef | null>;
@@ -1086,8 +1090,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     !isWorking &&
     parentThreadLink === null &&
     historyControls === undefined &&
-    footer === null &&
-    footerStatus === null;
+    footer === null;
   const [listOpening, setListOpening] = useState<TimelineListOpening>(() =>
     nextListOpening({ mounted: false }, !showsEmptyState, listIdentityKey),
   );
@@ -1894,31 +1897,26 @@ const ConversationTimeline = memo(function ConversationTimeline({
   };
 
   if (showsEmptyState) {
-    if (hideEmptyPlaceholder) {
-      return (
-        <>
-          {activityAnnouncer}
-          <div className="h-full min-h-0" data-timeline-loading="true" />
-        </>
-      );
-    }
     return (
       <>
         {activityAnnouncer}
         <div
           className="h-full ps-(--chat-lane-inset-start) pe-(--chat-lane-inset-end)"
           {...duetStreamAttributes}
-          style={{ paddingBottom: emptyPlaceholderInset }}
+          data-timeline-loading={hideEmptyPlaceholder ? "true" : undefined}
+          style={{ paddingBottom: hideEmptyPlaceholder ? undefined : emptyPlaceholderInset }}
         >
-          <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
-            <ChatHeroMark />
-            <Text variant="display" render={<h2 />}>
-              <T>Start the conversation</T>
-            </Text>
-            <Text variant="body" tone="muted" render={<p />}>
-              <T>Ask anything, attach files, or pick up where you left off.</T>
-            </Text>
-          </div>
+          {hideEmptyPlaceholder ? null : (
+            <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
+              <ChatHeroMark />
+              <Text variant="display" render={<h2 />}>
+                <T>Start the conversation</T>
+              </Text>
+              <Text variant="body" tone="muted" render={<p />}>
+                <T>Ask anything, attach files, or pick up where you left off.</T>
+              </Text>
+            </div>
+          )}
         </div>
       </>
     );

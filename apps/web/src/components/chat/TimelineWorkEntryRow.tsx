@@ -298,6 +298,7 @@ type WorkEntryRowProps = {
   workEntry: TimelineWorkEntry;
   workspaceRoot: string | undefined;
   displayLabel?: string | undefined;
+  groupAnchorKey?: string;
   expandable?: boolean;
   /** A failed test run reads in the error tone, keeping its own tool icon. */
   severeFailure?: boolean | undefined;
@@ -305,13 +306,13 @@ type WorkEntryRowProps = {
 };
 
 export const SimpleWorkEntryRow = memo(function SimpleWorkEntryRow(props: WorkEntryRowProps) {
-  const ctx = use(TimelineRowCtx);
   const item = props.workEntry.projectedItem?.item;
   const childThreadId =
     item?.type === "notification" ? notificationChildThreadId(item.source) : undefined;
   if (item?.type !== "notification" || childThreadId === undefined) {
     return <WorkEntryLogRow {...props} />;
   }
+  const ctx = use(TimelineRowCtx);
   return (
     <SubagentNotificationLink
       parentRef={scopeThreadRef(ctx.activeThreadEnvironmentId, item.threadId)}
@@ -345,6 +346,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
     workEntry,
     workspaceRoot,
     displayLabel,
+    groupAnchorKey,
     expandable = true,
     severeFailure = false,
   } = props;
@@ -375,7 +377,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
   const toggleExpanded = () => {
     const next = !expanded;
     if (groupView) groupView.onToggleEntry();
-    else props.onToggleEntry?.();
+    else if (groupAnchorKey !== undefined) ctx.onToggleWorkEntry(groupAnchorKey);
     if (next) expandedEntries.add(workEntry.id);
     else expandedEntries.delete(workEntry.id);
     setExpanded(next);

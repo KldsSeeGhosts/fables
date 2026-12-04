@@ -1175,6 +1175,7 @@ export function ThemeEditorPanel({
           !query ||
           [messages(family.label), ...family.roles.map((role) => getThemeRoleLabel(role, messages))]
             .join(" ")
+            .normalize("NFC")
             .toLowerCase()
             .includes(query),
       ),

@@ -129,8 +129,12 @@ export function handoffBudget(input: {
     Buffer.byteLength(JSON.stringify(input.userText)) +
     attachmentTokenAllowance(input.attachments) +
     (input.additionalContextBytes ?? 0);
-  // Small windows would otherwise reserve all of themselves for work.
-  const workReserve = Math.min(Math.max(16_000, Math.ceil(window / 4)), Math.ceil(window / 2));
+  // A measured native session keeps compacting on its own, so it needs room for one turn, not a
+  // quarter of its window. Small windows would otherwise reserve all of themselves for work.
+  const workReserve = Math.min(
+    Math.max(16_000, usage == null ? Math.ceil(window / 4) : 0),
+    Math.ceil(window / 2),
+  );
   return Math.max(
     0,
     Math.min(handoffByteCap(input.tokenCap), window - native - current - workReserve),

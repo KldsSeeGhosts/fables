@@ -230,6 +230,10 @@ export function WorkflowRunFeed({
   onSelect,
   onOpenThread,
   onOpenReference,
+  onDecide,
+  embedded = false,
+  context,
+  referencesAfter,
 }: {
   readonly environmentId: EnvironmentId;
   readonly node: WorkflowRunNode;
@@ -239,6 +243,17 @@ export function WorkflowRunFeed({
   readonly onSelect: (runId: string | null) => void;
   readonly onOpenThread: (thread: WorkflowThreadTarget) => void;
   readonly onOpenReference: (reference: WorkflowRunReference, opener: HTMLButtonElement) => void;
+  /** Where its questions are decided instead of here: each shows as a way there. */
+  readonly onDecide?: (question: WorkflowQuestion) => void;
+  /**
+   * Shown inside a view that has its own way back, so the feed shows none; with `onDecide`, that
+   * view also holds the decision, so the feed leaves its questions out.
+   */
+  readonly embedded?: boolean;
+  /** The host's own line above the title: its way back and actions, and what it adds. */
+  readonly context?: ReactNode;
+  /** Beside the run's linked items, the host's actions for them. */
+  readonly referencesAfter?: ReactNode;
 }) {
   const { run } = node;
   const gt = useGT();
@@ -481,10 +496,14 @@ export function WorkflowRunFeed({
     <AnswerDrafts.Provider value={answerDrafts}>
       <article aria-label={run.title} className="flex w-full min-w-0 flex-col px-5 pt-5 pb-10">
         <header className="space-y-1">
+          {context}
           <Button
             size="sm"
             variant="ghost"
-            className={cn("-ms-2.5", shownTab !== null ? "@4xl/runs:hidden" : "@2xl/runs:hidden")}
+            className={cn(
+              "-ms-2.5",
+              embedded ? "hidden" : shownTab !== null ? "@4xl/runs:hidden" : "@2xl/runs:hidden",
+            )}
             onClick={() => onSelect(null)}
             aria-label={gt`Back to the list of runs`}
           >
@@ -542,14 +561,22 @@ export function WorkflowRunFeed({
               </span>
             ) : null}
           </p>
-          {references.length === 0 ? null : (
-            <ul aria-label={gt`What the run touched`} className="flex flex-wrap gap-1.5 pt-1.5">
-              {references.map((reference) => (
-                <li key={`${reference.kind}:${reference.key}`} className="min-w-0">
-                  {chip(reference, reference.title !== "" && run.title.includes(reference.title))}
-                </li>
-              ))}
-            </ul>
+          {references.length === 0 && referencesAfter === undefined ? null : (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1.5">
+              {references.length === 0 ? null : (
+                <ul aria-label={gt`What the run touched`} className="flex flex-wrap gap-1.5">
+                  {references.map((reference) => (
+                    <li key={`${reference.kind}:${reference.key}`} className="min-w-0">
+                      {chip(
+                        reference,
+                        reference.title !== "" && run.title.includes(reference.title),
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {referencesAfter}
+            </div>
           )}
         </header>
 
@@ -573,13 +600,17 @@ export function WorkflowRunFeed({
         {/* Above the steps, so a waiting question is read at full width without scrolling to it.
             One element whether or not the steps are there: a card made again when they arrive
             loses focus and forgets an answer it is still sending. */}
-        {node.questions.map((question) => (
+        {(embedded && onDecide !== undefined ? [] : node.questions).map((question) => (
           <div key={question.name} className="mt-4 max-w-3xl">
-            <WorkflowQuestionCard
-              environmentId={environmentId}
-              question={question}
-              onOpenThread={onOpenThread}
-            />
+            {onDecide === undefined ? (
+              <WorkflowQuestionCard
+                environmentId={environmentId}
+                question={question}
+                onOpenThread={onOpenThread}
+              />
+            ) : (
+              <DecisionLink question={question} onDecide={onDecide} />
+            )}
           </div>
         ))}
         {withoutSteps ? null : (
@@ -1925,6 +1956,30 @@ function WorkflowPauseCard({
         </p>
       ) : null}
     </FeedCard>
+  );
+}
+
+function DecisionLink({
+  question,
+  onDecide,
+}: {
+  readonly question: WorkflowQuestion;
+  readonly onDecide: (question: WorkflowQuestion) => void;
+}) {
+  const view = readWorkflowQuestion(question);
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-card border border-divider px-3 py-2">
+      <span className={cn("text-meta", WORKFLOW_TONE_CLASS.input)}>
+        <T context="the workflow run waits on a person">Needs you</T>
+      </span>
+      <span className="min-w-0 flex-1 truncate text-body">{view.title}</span>
+      <span className="text-meta text-muted-foreground">
+        <RelativeLabel value={question.askedAt} />
+      </span>
+      <Button size="xs" onClick={() => onDecide(question)}>
+        <T>Go to decision</T>
+      </Button>
+    </div>
   );
 }
 

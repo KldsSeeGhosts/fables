@@ -758,13 +758,33 @@ describe("root reopen shortcut", () => {
     await using _shortcut = await renderShortcut();
     expect(state.setShortcuts).toHaveBeenLastCalledWith(
       expect.arrayContaining(
-        [
-          "preview.focusUrl",
-          "preview.zoomIn",
-          "preview.zoomOut",
-          "preview.resetZoom",
-        ].map((command) => expect.objectContaining({ command })),
+        ["preview.focusUrl", "preview.zoomIn", "preview.zoomOut", "preview.resetZoom"].map(
+          (command) => expect.objectContaining({ command }),
+        ),
       ),
     );
+  });
+
+  it("waits to reopen a closed tab while a confirmation dialog is open", async () => {
+    setup();
+    const id = useClosedViewStore.getState().remember({
+      kind: "panel-tab",
+      threadRef: ref,
+      surface: { kind: "files", id: "files" },
+    });
+    await using view = await renderShortcut();
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "alertdialog");
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    dialog.append(cancel);
+    view.append(dialog);
+    cancel.focus();
+
+    const event = await act(() => press(cancel));
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(state.navigate).not.toHaveBeenCalled();
+    expect(useClosedViewStore.getState().entries.map((entry) => entry.id)).toEqual([id]);
   });
 });
