@@ -958,6 +958,24 @@ export function orchestrationV2RunWorkStartedAt(
   return run.workStartedAt ?? run.startedAt ?? run.requestedAt;
 }
 
+export const OrchestrationV2CaptainContextDiagnostics = Schema.Struct({
+  mode: Schema.Literals(["full", "unchanged"]),
+  complete: Schema.Boolean,
+  totalBytes: NonNegativeInt,
+  maxBytes: NonNegativeInt,
+  sections: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      bytes: NonNegativeInt,
+      omissionReason: Schema.optionalKey(Schema.String),
+    }),
+  ),
+  contentHash: Schema.String,
+  transportOutcome: Schema.Literals(["delivered", "dropped", "fallback"]),
+});
+export type OrchestrationV2CaptainContextDiagnostics =
+  typeof OrchestrationV2CaptainContextDiagnostics.Type;
+
 export const OrchestrationV2RunAttempt = Schema.Struct({
   id: RunAttemptId,
   // Provider-thread rows can be reused after recovery; retain the native input destination.
@@ -993,6 +1011,7 @@ export const OrchestrationV2RunAttempt = Schema.Struct({
       workspace: Schema.Struct({ path: Schema.String, baseCommit: Schema.NullOr(Schema.String) }),
     }),
   ),
+  captainContextDiagnostics: Schema.optionalKey(OrchestrationV2CaptainContextDiagnostics),
 });
 export type OrchestrationV2RunAttempt = typeof OrchestrationV2RunAttempt.Type;
 

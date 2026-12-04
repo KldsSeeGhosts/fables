@@ -1,3 +1,5 @@
+import * as NodeCrypto from "node:crypto";
+
 import {
   isCaptainThreadId,
   ProviderThreadId,
@@ -5,6 +7,7 @@ import {
   type CaptainMemory,
   type EnvironmentId,
   type OrchestrationV2AppThreadLineage,
+  type OrchestrationV2CaptainContextDiagnostics,
   type OrchestrationV2ConversationMessage,
   type ProjectId,
   type OrchestrationV2LinkedSender,
@@ -149,6 +152,8 @@ export const captainBriefingMaxBytes = (maxTokens: number | null | undefined) =>
       : 16 * 1024;
 
 const utf8Bytes = (text: string) => Buffer.byteLength(text, "utf8");
+const normalizeMaxBytes = (maxBytes: number) =>
+  Math.max(0, Math.floor(Number.isFinite(maxBytes) ? maxBytes : DUET_CONTEXT_MAX_BYTES));
 const joinBriefing = (parts: ReadonlyArray<string>) => parts.filter(Boolean).join("\n\n");
 
 const utf8Prefix = (text: string, maxBytes: number) => {
@@ -241,10 +246,7 @@ const formatCaptainSections = (input: {
   readonly maxBytes: number;
   readonly sections: ReadonlyArray<CaptainSectionInput>;
 }): CaptainFormattedContext => {
-  const maxBytes = Math.max(
-    0,
-    Math.floor(Number.isFinite(input.maxBytes) ? input.maxBytes : DUET_CONTEXT_MAX_BYTES),
-  );
+  const maxBytes = normalizeMaxBytes(input.maxBytes);
   const states: Array<CaptainSectionState> = input.sections.flatMap((section) =>
     section.text === "" ? [] : [{ ...section, initial: section.text, current: section.text }],
   );
@@ -732,6 +734,7 @@ const unchangedCrewRules = (captain: Captain) =>
 
 export interface CaptainTurnContext {
   readonly text: string;
+  readonly diagnostics?: OrchestrationV2CaptainContextDiagnostics;
   /** Records that the provider accepted this turn's briefing; run it only once the turn started. */
   readonly delivered: Effect.Effect<void>;
   /** Undoes delivery bookkeeping when the provider drops the prompt before persisting it. */
@@ -786,6 +789,21 @@ export const makeReadRoutedByChorusLine = Effect.gen(function* () {
 const CAPTAIN_CONTEXT_READ_WARNING =
   "Could not read the Duet's stored context. This turn includes only built-in safety rules; use captain_read for the full briefing.";
 
+const captainContextDiagnostics = (
+  { text, complete, sections }: CaptainFormattedContext,
+  mode: OrchestrationV2CaptainContextDiagnostics["mode"],
+  maxBytes: number,
+  transportOutcome: "delivered" | "fallback",
+): OrchestrationV2CaptainContextDiagnostics => ({
+  mode,
+  complete: complete && transportOutcome !== "fallback",
+  totalBytes: utf8Bytes(text),
+  maxBytes: normalizeMaxBytes(maxBytes),
+  sections,
+  contentHash: NodeCrypto.createHash("sha256").update(text).digest("hex").slice(0, 16),
+  transportOutcome,
+});
+
 const fallbackCaptainContext = (
   captain: Captain | undefined,
   maxBytes: number,
@@ -805,7 +823,7 @@ const fallbackCaptainContext = (
         ? "Do your project work directly in the current workspace. Follow the project's instructions and normal approval rules."
         : duetWorkRules(undefined) +
           (captain?.coordinatorOnly === true ? coordinatorBriefing(captain) : "");
-  const text = formatCaptainSections({
+  const formatted = formatCaptainSections({
     maxBytes,
     sections: [
       requiredSection("core", core.join("\n\n"), 100),
@@ -816,9 +834,10 @@ const fallbackCaptainContext = (
         98,
       ),
     ],
-  }).text;
+  });
   return {
-    text,
+    text: formatted.text,
+    diagnostics: captainContextDiagnostics(formatted, "full", maxBytes, "fallback"),
     delivered: Effect.void,
     revoke: Effect.void,
     warning: CAPTAIN_CONTEXT_READ_WARNING,
@@ -1207,6 +1226,12 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
     let revoked = false;
     return {
       text: formatted.text,
+      diagnostics: captainContextDiagnostics(
+        formatted,
+        plan?.full === false ? "unchanged" : "full",
+        maxBytes,
+        "delivered",
+      ),
       delivered:
         plan === undefined
           ? Effect.void
