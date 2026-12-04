@@ -9143,6 +9143,7 @@
   "6ead04102cbf9652": "Message intent",
   "514b7a280dc775a7": "Peer message",
   "db51aae2625809ed": "Write the handoff or note…",
+  "4a0b3f820bc08029": [["unreadCount"], "개 읽지 않음"],
   "d7fd5405856262ab": "Inbox",
   "d214ea6f26024cf5": "Handoff",
   "de491e22da68e077": "Pending approval",
@@ -9150,9 +9151,20 @@
   "5fe784fb6801ba4f": "읽기",
   "58d2f89f470f1f63": "Dismissed",
   "9a9f08132d3a2aa7": "Approve & Send",
-  "56a6cea252256bc1": "Send to",
-  "7a67e61edaf6c666": "From",
-  "58cc5a89ee4262a2": "To",
+  "2b5b3f883274404c": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "에게 보내기"
+  ],
+  "6b67d75d1ab8e512": [
+    "받는 사람: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "661d217e254bf7b9": "Mark read",
   "0b2bd2d207318488": "Refresh status",
   "17b038c752b5018b": "Send to Duet",
@@ -9161,7 +9173,7 @@
   "16062ac4bcd9ab9e": "Note",
   "653405e4ed498d9f": "보내기",
   "e24493c14da1d1d8": "Duet inbox",
-  "8227a9141cd1fafa": "unread",
+  "dcd20525262ef28f": "메시지를 불러오는 중…",
   "37b7f6d8f11e231e": "No Duet messages yet.",
   "f402589617c75c0c": "Duet 깨우기",
   "2ff4d775786d90a5": "Include on its next turn",

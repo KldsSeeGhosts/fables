@@ -5,6 +5,7 @@ import {
   ThreadId,
   WS_METHODS,
   type AuthSessionState,
+  type CaptainPeerMessage,
 } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
 import { vi } from "vite-plus/test";
@@ -36,6 +37,21 @@ const environmentId = EnvironmentId.make("peer-host");
 const sourceThreadId = ThreadId.make("captain:release:0");
 const recipientThreadId = ThreadId.make("captain:scout:0");
 const messageId = "bb5986d5-90df-48b1-b0f8-68c54f03c9c7";
+const pendingMessage = {
+  id: messageId,
+  sourceEnvironmentId: environmentId,
+  sourceThreadId,
+  sourceTitle: "Release",
+  recipientEnvironmentId: environmentId,
+  recipientThreadId,
+  recipientCaptainId: CaptainId.make("scout"),
+  recipientName: "Scout",
+  origin: "peer-mail",
+  intent: "handoff",
+  text: "Take over the release checklist.",
+  status: "pending_approval",
+  createdAt: "2026-11-30T20:00:00.000Z",
+} satisfies CaptainPeerMessage;
 const target = new PrimaryConnectionTarget({
   environmentId,
   label: "Peer host",
@@ -58,13 +74,23 @@ it.effect("peer mutations revalidate the affected mailbox queries", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const mailboxReads = yield* Queue.unbounded<{ readonly threadId: ThreadId }>();
+      let message: CaptainPeerMessage = pendingMessage;
       const client = {
         [WS_METHODS.captainPeerMailbox]: (input: { readonly threadId: ThreadId }) =>
-          Queue.offer(mailboxReads, input).pipe(Effect.as({ messages: [] })),
-        [WS_METHODS.captainPeerApprove]: (_input: {
-          readonly threadId: ThreadId;
-          readonly id: string;
-        }) => Effect.succeed({ id: messageId, status: "sent" }),
+          Queue.offer(mailboxReads, input).pipe(
+            Effect.as({
+              messages:
+                input.threadId === sourceThreadId || message.status === "delivered"
+                  ? [message]
+                  : [],
+            }),
+          ),
+        [WS_METHODS.captainPeerApprove]: () =>
+          Effect.sync(() => {
+            message = { ...message, status: "delivered" };
+            return { id: messageId, status: message.status };
+          }),
+        [WS_METHODS.captainPeerRead]: () => Effect.succeed({ id: messageId, status: "read" }),
         [WS_METHODS.captainPeerSend]: () => Effect.succeed({ id: messageId, status: "sent" }),
       } as unknown as RpcSession["client"];
       const supervisor = EnvironmentSupervisor.of({
@@ -131,6 +157,19 @@ it.effect("peer mutations revalidate the affected mailbox queries", () =>
         ),
       );
       expect(approved._tag).toBe("Success");
+      expect(yield* Queue.take(mailboxReads)).toEqual({ threadId: sourceThreadId });
+      expect(yield* Queue.take(mailboxReads)).toEqual({ threadId: recipientThreadId });
+
+      const read = yield* Effect.promise(() =>
+        runAtomCommand(
+          registry,
+          atoms.captainPeerRead,
+          { environmentId, input: { threadId: recipientThreadId, id: messageId } },
+          { reportFailure: false, reportDefect: false },
+        ),
+      );
+      expect(read._tag).toBe("Success");
+      expect(yield* Queue.take(mailboxReads)).toEqual({ threadId: recipientThreadId });
       expect(yield* Queue.take(mailboxReads)).toEqual({ threadId: sourceThreadId });
 
       const sent = yield* Effect.promise(() =>

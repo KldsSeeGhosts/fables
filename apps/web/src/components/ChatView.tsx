@@ -3235,7 +3235,12 @@ export default function ChatView(props: ChatViewProps) {
   });
   const captainPeerApprovalItems = useCaptainPeerApprovalBannerItems({
     threadRef: routeThreadDetailRef,
-    enabled: isServerThread && serverConfig?.environment.capabilities.captainPeerMessaging === true,
+    enabled:
+      duetComposer &&
+      captain.archivedAt === null &&
+      isServerThread &&
+      activeThreadShell?.linkOrigin == null &&
+      serverConfig?.environment.capabilities.captainPeerMessaging === true,
   });
   const threadHandoffBannerItem = useThreadHandoffBannerItem(activeThreadShell);
   const composerBannerItems = (() => {

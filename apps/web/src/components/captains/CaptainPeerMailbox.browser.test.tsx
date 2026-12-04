@@ -10,7 +10,8 @@ import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
-import { act, render } from "../../../test/render";
+import { act, fakeTimers, render } from "../../../test/render";
+import { LayoutPaneContext } from "../../layout/layoutPaneContext";
 
 const { approve, dismiss, markRead, refreshStatus, send } = vi.hoisted(() => ({
   approve: vi.fn(),
@@ -21,6 +22,7 @@ const { approve, dismiss, markRead, refreshStatus, send } = vi.hoisted(() => ({
 }));
 
 const permission = Atom.make(true);
+const peerMessaging = Atom.make(true);
 const mailbox = Atom.make<AsyncResult.AsyncResult<{ messages: CaptainPeerMessage[] }>>(
   AsyncResult.initial(),
 );
@@ -39,11 +41,16 @@ vi.mock("../../state/server", () => ({
 }));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: (command: unknown) => command }));
 vi.mock("../../state/entities", () => ({ useQuietThreadProjection: () => null }));
-vi.mock("../../state/environments", () => ({
-  useEnvironment: () => ({
-    serverConfig: { environment: { capabilities: { captainPeerMessaging: true } } },
-  }),
-}));
+vi.mock("../../state/environments", async () => {
+  const { useAtomValue } = await import("@effect/atom-react");
+  return {
+    useEnvironment: () => ({
+      serverConfig: {
+        environment: { capabilities: { captainPeerMessaging: useAtomValue(peerMessaging) } },
+      },
+    }),
+  };
+});
 vi.mock("../../state/peerLinks", () => ({ useLinkedEnvironments: () => new Map() }));
 vi.mock("../../hooks/useSettings", () => ({
   useClientSettings: (select: (settings: { timestampFormat: "locale" }) => unknown) =>
@@ -108,11 +115,15 @@ function ApprovalCards() {
 
 function resetCommands() {
   for (const command of [approve, dismiss, markRead, refreshStatus, send]) command.mockReset();
-  approve.mockResolvedValue({ _tag: "Success", value: null });
-  dismiss.mockResolvedValue({ _tag: "Success", value: null });
-  markRead.mockResolvedValue({ _tag: "Success", value: null });
-  refreshStatus.mockResolvedValue({ _tag: "Success", value: null });
-  send.mockResolvedValue({ _tag: "Success", value: null });
+  for (const [command, status] of [
+    [approve, "sent"],
+    [dismiss, "dismissed"],
+    [markRead, "read"],
+    [refreshStatus, "delivered"],
+    [send, "sent"],
+  ] as const) {
+    command.mockResolvedValue({ _tag: "Success", value: { status } });
+  }
 }
 
 function seed(registry: AtomRegistry.AtomRegistry, messages: CaptainPeerMessage[]) {
@@ -175,7 +186,7 @@ it("counts unread incoming notes and marks them read", async () => {
       sourceTitle: "Scout",
       sourceEnvironmentLabel: "Linux box",
       recipientEnvironmentId: host,
-      recipientThreadId: threadRef.threadId,
+      recipientThreadId: ThreadId.make("captain:release:earlier"),
       recipientCaptainId: CaptainId.make("release"),
       recipientName: "Release",
       intent: "note",
@@ -185,7 +196,7 @@ it("counts unread incoming notes and marks them read", async () => {
 
   await using screen = await render(
     <RegistryContext.Provider value={registry}>
-      <CaptainPeerInbox enabled threadRef={threadRef} />
+      <CaptainPeerInbox threadRef={threadRef} captainId={CaptainId.make("release")} />
     </RegistryContext.Provider>,
   );
 
@@ -231,7 +242,7 @@ it("sends a direct handoff to a non-Chorus Duet", async () => {
 
   await using screen = await render(
     <RegistryContext.Provider value={registry}>
-      <CaptainPeerInbox enabled threadRef={threadRef} />
+      <CaptainPeerInbox threadRef={threadRef} captainId={CaptainId.make("release")} />
     </RegistryContext.Provider>,
   );
 
@@ -243,7 +254,14 @@ it("sends a direct handoff to a non-Chorus Duet", async () => {
   await page
     .getByRole("textbox", { name: "Peer message" })
     .fill("Finish the migration in your checkout.");
-  await page.getByRole("button", { name: "Send", exact: true }).click();
+  send.mockResolvedValueOnce({ _tag: "Success", value: { status: "failed" } });
+  const sendButton = page.getByRole("button", { name: "Send", exact: true });
+  await sendButton.click();
+  await expect
+    .element(page.getByRole("textbox", { name: "Peer message" }))
+    .toHaveValue("Finish the migration in your checkout.");
+  send.mockClear();
+  await sendButton.click();
 
   expect(send).toHaveBeenCalledTimes(1);
   const [target] = send.mock.calls[0]!;
@@ -259,4 +277,60 @@ it("sends a direct handoff to a non-Chorus Duet", async () => {
     },
   });
   expect(target.input.id).toMatch(/^[0-9a-f-]{36}$/u);
+});
+
+it("refreshes only in a visible, supported Duet pane", async () => {
+  const registry = AtomRegistry.make();
+  seed(registry, []);
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  using _visibility = visibility;
+  const inbox = (visible: boolean) => (
+    <RegistryContext.Provider value={registry}>
+      <LayoutPaneContext.Provider
+        value={{
+          tabId: null,
+          paneId: null,
+          split: false,
+          narrow: false,
+          leadingEdge: true,
+          trailingEdge: true,
+          focused: visible,
+          related: false,
+          visible,
+        }}
+      >
+        <CaptainPeerInbox threadRef={threadRef} captainId={CaptainId.make("release")} />
+      </LayoutPaneContext.Provider>
+    </RegistryContext.Provider>
+  );
+  using _timers = fakeTimers();
+  await using screen = await render(inbox(true));
+  using refresh = vi.spyOn(registry, "refresh");
+
+  await act(() => vi.advanceTimersByTime(5_000));
+  expect(refresh).toHaveBeenCalledTimes(1);
+
+  await act(() => {
+    visibility.mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await act(() => vi.advanceTimersByTime(15_000));
+  expect(refresh).toHaveBeenCalledTimes(1);
+
+  await screen.rerender(inbox(false));
+  await act(() => {
+    visibility.mockReturnValue("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await act(() => vi.advanceTimersByTime(15_000));
+  expect(refresh).toHaveBeenCalledTimes(1);
+
+  await act(() => registry.set(peerMessaging, false));
+  await screen.rerender(inbox(true));
+  await act(() => vi.advanceTimersByTime(15_000));
+  expect(refresh).toHaveBeenCalledTimes(1);
+
+  await act(() => registry.set(peerMessaging, true));
+  await act(() => vi.advanceTimersByTime(5_000));
+  expect(refresh).toHaveBeenCalledTimes(2);
 });
