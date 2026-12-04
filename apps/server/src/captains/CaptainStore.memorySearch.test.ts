@@ -73,12 +73,10 @@ it.effect("matches multi-word queries by individual terms in any order", () =>
       updatedAt: "2026-11-24T10:05:00.000Z",
     });
 
-    const rows = yield* store.listMemories(mariaId, {
-      query: "  TiMe\t ZONE   preference  ",
-      limit: 10,
-    });
-
-    assert.deepEqual(ids(rows), ["all-out-of-order", "partial"]);
+    for (const query of ["  TiMe\t ZONE   preference  ", "“TiMe,” (ZONE) preference?"]) {
+      const rows = yield* store.listMemories(mariaId, { query, limit: 10 });
+      assert.deepEqual(ids(rows), ["all-out-of-order", "partial"]);
+    }
   }).pipe(Effect.provide(layer)),
 );
 
@@ -125,7 +123,7 @@ it.effect("ranks by matched terms, then essential, recency, and id", () =>
       },
       {
         id: "one-term-essential",
-        text: "alpha",
+        text: "gamma",
         essential: true,
         updatedAt: "2026-11-24T10:07:00.000Z",
       },
@@ -133,7 +131,10 @@ it.effect("ranks by matched terms, then essential, recency, and id", () =>
       yield* insertMemory(memory);
     }
 
-    const rows = yield* store.listMemories(mariaId, { query: "alpha beta gamma", limit: 10 });
+    const rows = yield* store.listMemories(mariaId, {
+      query: "alpha beta gamma GAMMA gamma",
+      limit: 10,
+    });
 
     assert.deepEqual(ids(rows), [
       "full-essential-newer",
@@ -197,13 +198,13 @@ it.effect("treats empty and whitespace queries as unfiltered while preserving fi
   }).pipe(Effect.provide(layer)),
 );
 
-it.effect("handles punctuation and special characters literally without SQL errors", () =>
+it.effect("matches literal symbols and preserves Unicode text", () =>
   Effect.gen(function* () {
     const store = yield* CaptainStore.CaptainStore;
     yield* store.save(captain(mariaId));
     yield* insertMemory({
       id: "punctuation",
-      text: "Use C++ carefully; 100% coverage isn't everything.",
+      text: "Use C++ carefully; 100% coverage isn't everything. ÉTÉ",
       essential: false,
       updatedAt: "2026-11-24T10:01:00.000Z",
     });
@@ -218,6 +219,9 @@ it.effect("handles punctuation and special characters literally without SQL erro
       "punctuation",
     ]);
     assert.deepEqual(ids(yield* store.listMemories(mariaId, { query: "%", limit: 10 })), [
+      "punctuation",
+    ]);
+    assert.deepEqual(ids(yield* store.listMemories(mariaId, { query: "ÉTÉ", limit: 10 })), [
       "punctuation",
     ]);
 
