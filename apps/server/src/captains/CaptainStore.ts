@@ -1195,12 +1195,37 @@ const make = Effect.gen(function* () {
     captainId: CaptainId | undefined,
     options: { readonly essential?: boolean; readonly query?: string; readonly limit: number },
   ) {
+    const terms = [
+      ...new Set(
+        (options.query ?? "")
+          .trim()
+          .split(/\s+/u)
+          .filter((term) => term.length > 0)
+          .map((term) => term.toLowerCase()),
+      ),
+    ];
+    const termsJson = JSON.stringify(terms);
+    const matchedTerms = sql`(
+      SELECT count(*) FROM json_each(${termsJson}) AS term
+      WHERE instr(lower(text), term.value) > 0
+    )`;
     const rows = yield* sql`
-      ${memories} WHERE 1 = 1
+      SELECT captain_id AS captainId, id, text, essential,
+        user_controlled AS userControlled, created_at AS createdAt, updated_at AS updatedAt,
+        ${matchedTerms} AS matchedTerms
+      FROM captain_memories
+      WHERE 1 = 1
         ${captainId === undefined ? sql`` : sql`AND captain_id = ${captainId}`}
         AND (${options.essential ? 1 : 0} = 0 OR essential = 1)
-        AND instr(lower(text), lower(${options.query ?? ""})) > 0
-      ORDER BY essential DESC, updated_at DESC, id LIMIT ${options.limit}
+        ${
+          terms.length === 0
+            ? sql``
+            : sql`AND EXISTS (
+                SELECT 1 FROM json_each(${termsJson}) AS term
+                WHERE instr(lower(text), term.value) > 0
+              )`
+        }
+      ORDER BY matchedTerms DESC, essential DESC, updated_at DESC, id LIMIT ${options.limit}
     `;
     return yield* Effect.forEach(rows, (row) => decodeMemory(row));
   }, Effect.catch(captainUnavailable));
