@@ -805,15 +805,10 @@ export const layer = McpToolAccess.toLayer(
         Effect.gen(function* () {
           const { threadId, service } = yield* peerOwner;
           const { caller, limits, scope } = yield* readCaller();
-          if (
-            caller === undefined ||
-            caller.linkOrigin != null ||
-            !(yield* McpClientInput.supportsVerifiedApproval)
-          )
+          if (caller === undefined || caller.linkOrigin != null)
             return yield* new OrchestratorMcpFailure({
               code: "capability_denied",
-              message:
-                "This provider cannot verify the person's send approval. Use Send to captain in chat.",
+              message: "This caller cannot send captain peer mail. Use Send to captain in chat.",
             });
           const recipient = yield* service
             .contact(input.captainId, input.environmentId)
@@ -825,6 +820,16 @@ export const layer = McpToolAccess.toLayer(
             intent: input.intent,
           });
           if (rejection !== undefined) return yield* failed(rejection);
+          if (!(yield* McpClientInput.supportsVerifiedApproval)) {
+            return yield* service
+              .stagePendingApproval({
+                ...input,
+                id: yield* random.uuidV4(),
+                sourceThreadId: threadId,
+                recipientThreadId: recipient.threadId,
+              })
+              .pipe(Effect.mapError(failed));
+          }
           const approvalInput = yield* encodeApprovalInput([
             threadId,
             caller.activeRunId,

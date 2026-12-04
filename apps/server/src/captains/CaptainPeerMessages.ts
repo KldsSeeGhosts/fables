@@ -705,7 +705,6 @@ const make = Effect.gen(function* () {
       SELECT message_json, status FROM captain_peer_messages
       WHERE recipient_captain_id = ${captain.id}
         AND recipient_environment_id = ${environmentId}
-        AND recipient_thread_id = ${threadId}
         AND status = 'delivered'
         AND json_extract(message_json, '$.intent') = 'note'
       ORDER BY created_at ASC, id ASC LIMIT 20
