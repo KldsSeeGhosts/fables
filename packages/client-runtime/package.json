@@ -455,6 +455,10 @@
       "types": "./src/state/duetOrder.ts",
       "default": "./src/state/duetOrder.ts"
     },
+    "./state/duet-warm-cache": {
+      "types": "./src/state/duetWarmCache.ts",
+      "default": "./src/state/duetWarmCache.ts"
+    },
     "./state/server": {
       "types": "./src/state/server.ts",
       "default": "./src/state/server.ts"
