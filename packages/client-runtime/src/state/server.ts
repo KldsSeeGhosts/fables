@@ -1631,7 +1631,6 @@ export function createServerEnvironmentAtoms<R, E>(
           connected:
             page !== null &&
             AsyncResult.isSuccess(result) &&
-            !result.waiting &&
             current?.[0].phase === "connected" &&
             Option.getOrNull(current[1]) === page[0],
         };
