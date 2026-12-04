@@ -84,6 +84,12 @@ describe("RPC authorization scopes", () => {
     }
   });
 
+  it("requires operate access for peer approval decisions", () => {
+    for (const method of [WS_METHODS.captainPeerApprove, WS_METHODS.captainPeerDismiss]) {
+      expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationOperateScope);
+    }
+  });
+
   it("lets thread readers see Duet delegation history and continuity", () => {
     for (const method of [
       WS_METHODS.captainsDelegatedTasksPage,

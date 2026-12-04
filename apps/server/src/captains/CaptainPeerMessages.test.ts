@@ -15,7 +15,8 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
-import { liveThreadsLayer } from "../mcp/McpToolAccess.testkit.ts";
+import { liveThreadShell } from "../mcp/McpToolAccess.testkit.ts";
+import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as CaptainPeerMessages from "./CaptainPeerMessages.ts";
@@ -56,11 +57,23 @@ const actor = {
   limits: { runtimeMode: "approval-required", interactionMode: "default" },
 } as const;
 
-const makeLayer = (peer: Partial<PeerMcpClient.PeerMcpClient["Service"]> = {}) =>
+const makeLayer = (
+  peer: Partial<PeerMcpClient.PeerMcpClient["Service"]> = {},
+  sentToThreads: Array<unknown> = [],
+) =>
   CaptainPeerMessages.layer.pipe(
     Layer.provideMerge(CaptainStore.layer),
     Layer.provideMerge(Sqlite.layerMemory),
-    Layer.provide(liveThreadsLayer),
+    Layer.provide(
+      Layer.mock(ThreadManagement.ThreadManagementService)({
+        getThreadShell: (threadId) => Effect.succeed(liveThreadShell(threadId)),
+        sendToThread: (input) =>
+          Effect.sync(() => {
+            sentToThreads.push(input);
+            return {} as never;
+          }),
+      }),
+    ),
     Layer.provide(Layer.mock(PeerMcpClient.PeerMcpClient)(peer)),
     Layer.provide(
       Layer.mock(ServerEnvironment.ServerEnvironment)({
@@ -78,74 +91,88 @@ const makeLayer = (peer: Partial<PeerMcpClient.PeerMcpClient["Service"]> = {}) =
 const layer = makeLayer();
 
 it.effect(
-  "keeps handoffs Chorus-only, rejects self-sends and shares the recipient's read receipt",
+  "allows direct Duet handoffs, rejects self-sends, wakes once, and shares the recipient's read receipt",
   () =>
     Effect.gen(function* () {
-      const store = yield* CaptainStore.CaptainStore;
-      const service = yield* CaptainPeerMessages.CaptainPeerMessages;
-      for (const profile of [fleet, release, chorus]) yield* store.save(profile);
-      assert.equal(
-        (yield* Effect.flip(service.send(request(release, 1), actor))).code,
-        "invalid_request",
-      );
-      assert.equal(
-        (yield* Effect.flip(service.send({ ...request(fleet, 2), intent: "note" }, actor))).code,
-        "invalid_request",
-      );
-      assert.equal(
-        (yield* Effect.flip(
-          service.send(
-            {
-              ...request(chorus, 3),
-              sourceThreadId: ThreadId.make("captain:fleet:earlier"),
-            },
-            actor,
-          ),
-        )).code,
-        "not_found",
-      );
-      assert.equal(
-        (yield* Effect.flip(
-          service.send(
-            { ...request(chorus, 3), sourceThreadId: ThreadId.make("ordinary") },
-            { kind: "user" },
-          ),
-        )).code,
-        "not_found",
-      );
-      assert.deepEqual((yield* service.mailbox(release.primaryThreadId)).messages, []);
+      const sentToThreads: Array<{
+        readonly threadId: ThreadId;
+        readonly commandId: string;
+        readonly text: string;
+      }> = [];
+      const wakeLayer = makeLayer({}, sentToThreads);
+      yield* Effect.gen(function* () {
+        const store = yield* CaptainStore.CaptainStore;
+        const service = yield* CaptainPeerMessages.CaptainPeerMessages;
+        for (const profile of [fleet, release, chorus]) yield* store.save(profile);
+        const direct = request(release, 1);
+        assert.equal((yield* service.send(direct, actor)).status, "delivered");
+        assert.equal(sentToThreads.length, 1);
+        assert.equal(sentToThreads[0]?.threadId, release.primaryThreadId);
+        assert.equal(sentToThreads[0]?.commandId, `captain-peer-handoff:${direct.id}`);
+        assert.include(sentToThreads[0]?.text, "Work handoff from captain:fleet:0 on Local");
+        assert.equal((yield* service.send(direct, actor)).status, "delivered");
+        assert.equal(sentToThreads.length, 1, "a replay must not wake a second turn");
+        assert.equal(
+          (yield* Effect.flip(service.send({ ...request(fleet, 2), intent: "note" }, actor))).code,
+          "invalid_request",
+        );
 
-      const handoff = request(chorus, 4);
-      assert.equal((yield* service.send(handoff, actor)).status, "delivered");
-      assert.equal((yield* service.send(handoff, actor)).status, "delivered");
-      assert.equal(
-        (yield* Effect.flip(service.send({ ...handoff, text: "Changed" }, actor))).code,
-        "conflict",
-      );
-      assert.equal(
-        (yield* Effect.flip(service.read(fleet.primaryThreadId, handoff.id))).code,
-        "not_found",
-      );
-      assert.equal((yield* service.mailbox(chorus.primaryThreadId)).messages.length, 1);
-      const replacement = captainPrimaryThreadId(chorus.id, 1);
-      yield* store.save({
-        ...chorus,
-        primaryThreadId: replacement,
-        earlierThreadIds: [chorus.primaryThreadId],
-      });
-      assert.equal(
-        (yield* Effect.flip(service.read(chorus.primaryThreadId, handoff.id))).code,
-        "not_found",
-      );
-      assert.deepInclude((yield* service.mailbox(replacement)).messages[0], {
-        id: handoff.id,
-        recipientThreadId: chorus.primaryThreadId,
-        origin: "peer-mail",
-        status: "delivered",
-      });
-      yield* service.read(replacement, handoff.id);
-      assert.equal((yield* service.refresh(fleet.primaryThreadId, handoff.id)).status, "read");
-    }).pipe(Effect.provide(layer)),
+        assert.equal(
+          (yield* Effect.flip(
+            service.send(
+              {
+                ...request(chorus, 3),
+                sourceThreadId: ThreadId.make("captain:fleet:earlier"),
+              },
+              actor,
+            ),
+          )).code,
+          "not_found",
+        );
+        assert.equal(
+          (yield* Effect.flip(
+            service.send(
+              { ...request(chorus, 3), sourceThreadId: ThreadId.make("ordinary") },
+              { kind: "user" },
+            ),
+          )).code,
+          "not_found",
+        );
+        assert.equal((yield* service.mailbox(release.primaryThreadId)).messages.length, 1);
+
+        const handoff = request(chorus, 4);
+        assert.equal((yield* service.send(handoff, actor)).status, "delivered");
+        assert.equal((yield* service.send(handoff, actor)).status, "delivered");
+        assert.equal(sentToThreads.length, 2, "the Chorus handoff wakes once across replay");
+        assert.equal(
+          (yield* Effect.flip(service.send({ ...handoff, text: "Changed" }, actor))).code,
+          "conflict",
+        );
+        assert.equal(
+          (yield* Effect.flip(service.read(fleet.primaryThreadId, handoff.id))).code,
+          "not_found",
+        );
+        assert.equal((yield* service.mailbox(chorus.primaryThreadId)).messages.length, 1);
+        const replacement = captainPrimaryThreadId(chorus.id, 1);
+        yield* store.save({
+          ...chorus,
+          primaryThreadId: replacement,
+          earlierThreadIds: [chorus.primaryThreadId],
+        });
+        assert.equal(
+          (yield* Effect.flip(service.read(chorus.primaryThreadId, handoff.id))).code,
+          "not_found",
+        );
+        assert.deepInclude((yield* service.mailbox(replacement)).messages[0], {
+          id: handoff.id,
+          recipientThreadId: chorus.primaryThreadId,
+          origin: "peer-mail",
+          status: "delivered",
+        });
+        yield* service.read(replacement, handoff.id);
+        assert.equal((yield* service.refresh(fleet.primaryThreadId, handoff.id)).status, "read");
+      }).pipe(Effect.provide(wakeLayer));
+    }),
 );
 
 it.effect("binds linked receipts to their sender and grant and limits repeat delivery", () =>
@@ -243,4 +270,103 @@ it.effect(
         assert.equal((yield* service.mailbox(fleet.primaryThreadId)).messages[0]?.status, "read");
       }).pipe(Effect.provide(remoteLayer));
     }),
+);
+
+it.effect("wakes a remote handoff once and stages, approves, and dismisses local peer mail", () =>
+  Effect.gen(function* () {
+    const sentToThreads: Array<{ readonly threadId: ThreadId; readonly commandId: string }> = [];
+    const wakeLayer = makeLayer({}, sentToThreads);
+    yield* Effect.gen(function* () {
+      const store = yield* CaptainStore.CaptainStore;
+      const service = yield* CaptainPeerMessages.CaptainPeerMessages;
+      yield* store.save(fleet);
+      yield* store.save(release);
+      const source = {
+        sessionId: "linked-wake",
+        environmentId: there,
+        environmentLabel: "Build Mac",
+        sender: { environmentId: there, threadId: fleet.primaryThreadId, title: "Fleet" },
+      };
+      const incoming = request(release, 300);
+      assert.equal((yield* service.receive(incoming, source)).status, "delivered");
+      assert.equal(sentToThreads.length, 1);
+      assert.equal((yield* service.receive(incoming, source)).status, "delivered");
+      assert.equal(sentToThreads.length, 1, "a remote replay must not wake a second turn");
+
+      const staged = request(release, 301);
+      assert.equal((yield* service.stagePendingApproval(staged)).status, "pending_approval");
+      assert.equal((yield* service.mailbox(fleet.primaryThreadId)).messages.length, 1);
+      assert.equal((yield* service.mailbox(release.primaryThreadId)).messages.length, 1);
+      assert.equal((yield* service.approve(fleet.primaryThreadId, staged.id)).status, "delivered");
+      assert.equal(sentToThreads.length, 2);
+      assert.equal((yield* service.approve(fleet.primaryThreadId, staged.id)).status, "delivered");
+      assert.equal(
+        sentToThreads.length,
+        2,
+        "approving an already delivered handoff does not wake again",
+      );
+
+      const note = { ...request(release, 302), intent: "note" } as const;
+      assert.equal((yield* service.stagePendingApproval(note)).status, "pending_approval");
+      assert.equal((yield* service.dismiss(fleet.primaryThreadId, note.id)).status, "dismissed");
+      assert.equal((yield* service.dismiss(fleet.primaryThreadId, note.id)).status, "dismissed");
+      assert.equal(
+        (yield* Effect.flip(service.approve(fleet.primaryThreadId, note.id))).code,
+        "conflict",
+      );
+      assert.equal(
+        (yield* service.mailbox(release.primaryThreadId)).messages.filter(
+          (message) => message.id === note.id,
+        ).length,
+        0,
+        "a dismissed note is never delivered",
+      );
+    }).pipe(Effect.provide(wakeLayer));
+  }),
+);
+
+it.effect("approval of a staged remote handoff delivers it without sending while pending", () =>
+  Effect.gen(function* () {
+    const forwarded: string[] = [];
+    const remoteLayer = makeLayer({
+      call: (call) =>
+        Effect.sync(() => {
+          forwarded.push(call.tool);
+          if (call.tool === CAPTAIN_PEER_CONTACTS_TOOL) {
+            return {
+              captains: [
+                {
+                  id: release.id,
+                  name: release.name,
+                  kind: release.kind,
+                  avatar: release.avatar,
+                  threadId: release.primaryThreadId,
+                  environmentId: there,
+                  environmentLabel: "Linked",
+                },
+              ],
+            } as typeof call.success.Type;
+          }
+          return { id: id(400), status: "delivered" } as typeof call.success.Type;
+        }),
+    });
+    yield* Effect.gen(function* () {
+      const store = yield* CaptainStore.CaptainStore;
+      const service = yield* CaptainPeerMessages.CaptainPeerMessages;
+      yield* store.save(fleet);
+      const input = { ...request(release, 400), environmentId: there };
+      assert.equal((yield* service.stagePendingApproval(input)).status, "pending_approval");
+      assert.deepEqual(forwarded, [CAPTAIN_PEER_CONTACTS_TOOL]);
+      assert.equal((yield* service.approve(fleet.primaryThreadId, input.id)).status, "delivered");
+      assert.deepEqual(forwarded, [
+        CAPTAIN_PEER_CONTACTS_TOOL,
+        CAPTAIN_PEER_CONTACTS_TOOL,
+        CAPTAIN_PEER_DELIVER_TOOL,
+      ]);
+      assert.equal(
+        (yield* Effect.flip(service.dismiss(fleet.primaryThreadId, input.id))).code,
+        "conflict",
+      );
+    }).pipe(Effect.provide(remoteLayer));
+  }),
 );

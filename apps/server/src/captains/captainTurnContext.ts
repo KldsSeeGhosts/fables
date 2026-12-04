@@ -1306,6 +1306,7 @@ export const makeReadCaptainTurnContext = Effect.gen(function* () {
     );
     const deliveredPeerNotes =
       unreadPeerNotes.length > 0 &&
+      formatted.complete &&
       formatted.sections.some(
         ({ name, omissionReason }) => name === "peerNotes" && omissionReason === undefined,
       );
