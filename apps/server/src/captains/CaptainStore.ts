@@ -96,7 +96,7 @@ const MemoryRow = Schema.Struct({
   essential: Schema.BooleanFromBit,
   userControlled: Schema.BooleanFromBit,
 });
-const encodeThreadIds = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(Schema.String)));
+const encodeStringArray = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(Schema.String)));
 const decodeCaptain: (input: unknown) => Effect.Effect<Captain, Schema.SchemaError> =
   Schema.decodeUnknownEffect(CaptainRow);
 const encodeCaptain = Schema.encodeEffect(CaptainRow);
@@ -518,7 +518,7 @@ const make = Effect.gen(function* () {
       const cutoff = DateTime.formatIso(
         DateTime.toUtc(DateTime.subtract(yield* DateTime.now, { days: 30 })),
       );
-      const conversationIds = yield* encodeThreadIds([
+      const conversationIds = yield* encodeStringArray([
         captain.primaryThreadId,
         ...captain.earlierThreadIds,
       ]);
@@ -1362,12 +1362,20 @@ const make = Effect.gen(function* () {
     captainId: CaptainId | undefined,
     options: { readonly essential?: boolean; readonly query?: string; readonly limit: number },
   ) {
+    const terms = (options.query ?? "")
+      .split(/\s+/u)
+      .filter((term) => term.length > 0)
+      .map((term) => term.replace(/^[\p{Ps}\p{Pi}"']+|[\p{Pe}\p{Pf}"'.,!?;:]+$/gu, "") || term);
+    const termsJson = yield* encodeStringArray(terms);
+    const matchingTerms = sql`FROM search_terms WHERE instr(lower(captain_memories.text), value) > 0`;
     const rows = yield* sql`
+      WITH search_terms AS (SELECT DISTINCT lower(value) AS value FROM json_each(${termsJson}))
       ${memories} WHERE 1 = 1
         ${captainId === undefined ? sql`` : sql`AND captain_id = ${captainId}`}
         AND (${options.essential ? 1 : 0} = 0 OR essential = 1)
-        AND instr(lower(text), lower(${options.query ?? ""})) > 0
-      ORDER BY essential DESC, updated_at DESC, id LIMIT ${options.limit}
+        ${terms.length === 0 ? sql`` : sql`AND EXISTS (SELECT 1 ${matchingTerms})`}
+      ORDER BY ${terms.length === 0 ? sql`` : sql`(SELECT count(*) ${matchingTerms}) DESC,`}
+        essential DESC, updated_at DESC, id LIMIT ${options.limit}
     `;
     return yield* Effect.forEach(rows, (row) => decodeMemory(row));
   }, Effect.catch(captainUnavailable));
