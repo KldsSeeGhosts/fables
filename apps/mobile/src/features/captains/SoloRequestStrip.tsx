@@ -23,7 +23,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-requests";
 import { Atom } from "effect/reactivity";
 import { T, useGT, useMessages, plural, part as gtPart } from "gt-react-native";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ScrollView, TextInput, View } from "react-native";
 import Animated, { useAnimatedStyle, type DerivedValue } from "react-native-reanimated";
 
@@ -50,15 +50,27 @@ export function SoloRequestStrip({
   readonly maxHeight: DerivedValue<number>;
 }) {
   const gt = useGT();
+  const { environmentId, threadId } = parent;
   const assignments = useCaptainAssignments();
   const children = useAtomValue(environmentThreadShells.childThreadInputsAtom(parent));
-  const cardsAtom = createSoloRequestCardsAtom({
-    targets: Atom.make(selectSoloRequestTargets({ parent, captainId, assignments, children })),
-    viaEnvironmentId: parent.environmentId,
-    connectionPhase: environmentPresentations.connectionPhaseAtom,
-    pendingRequests: orchestrationEnvironment.v2.pendingRequests,
-    linkedPendingRequests: orchestrationEnvironment.v2.linkedPendingRequests,
-  });
+  const cardsAtom = useMemo(
+    () =>
+      createSoloRequestCardsAtom({
+        targets: Atom.make(
+          selectSoloRequestTargets({
+            parent: { environmentId, threadId },
+            captainId,
+            assignments,
+            children,
+          }),
+        ),
+        viaEnvironmentId: environmentId,
+        connectionPhase: environmentPresentations.connectionPhaseAtom,
+        pendingRequests: orchestrationEnvironment.v2.pendingRequests,
+        linkedPendingRequests: orchestrationEnvironment.v2.linkedPendingRequests,
+      }),
+    [environmentId, threadId, captainId, assignments, children],
+  );
   const cards = useAtomValue(cardsAtom);
   const heightStyle = useAnimatedStyle(() => ({ maxHeight: Math.min(330, maxHeight.value / 2) }));
   if (cards.length === 0) return null;
