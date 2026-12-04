@@ -118,6 +118,89 @@ it("keeps delivery and settlement distinct when live status is unavailable", () 
   expect(assignmentEvidenceAvailability({ content: "patch\n" })).toBe("captured");
 });
 
+it("reuses the assignment index while source pages keep their identity", () => {
+  const home = EnvironmentId.make("memo-home");
+  const captainId = CaptainId.make("memo-duet");
+  const row = {
+    id: "task:memo",
+    captainId,
+    ownerEnvironmentId: home,
+    sourceThreadId: ThreadId.make("captain:memo-duet:0"),
+    receiptKey: null,
+    destinationProjection: false,
+    environmentId: home,
+    threadId: ThreadId.make("memo-worker"),
+    runId: RunId.make("memo-run"),
+    title: "Memoized task",
+    delivery: "destination_accepted",
+    execution: "running",
+    settlement: "none",
+    statusAvailable: true,
+    pendingRequest: null,
+    updatedAt: "2026-10-01T08:00:00.000Z",
+  } satisfies CaptainAssignmentSummary;
+  const page = { assignments: [row], nextCursor: null };
+  const source = { environmentId: home, page, connected: true };
+
+  const first = selectCaptainAssignments([source]);
+  expect(selectCaptainAssignments([{ ...source }])).toBe(first);
+  expect(selectCaptainAssignments([{ environmentId: home, page, connected: true }])).toBe(first);
+
+  const disconnected = selectCaptainAssignments([{ ...source, connected: false }]);
+  expect(disconnected).not.toBe(first);
+  expect(selectCaptainAssignments([{ ...source, page: { ...page } }])).not.toBe(first);
+  expect(selectCaptainAssignments([{ ...source }])).toBe(first);
+});
+
+it("escapes delimiter characters in assignment identity keys", () => {
+  const delimiter = String.fromCharCode(0);
+  const home = EnvironmentId.make("key-home");
+  const assignmentId = ThreadId.make("shared-solo");
+  const base = {
+    sourceThreadId: ThreadId.make("captain:key:0"),
+    receiptKey: null,
+    destinationProjection: false,
+    environmentId: home,
+    threadId: ThreadId.make("key-worker"),
+    runId: null,
+    title: "Keyed task",
+    delivery: "destination_accepted",
+    execution: "running",
+    settlement: "none",
+    statusAvailable: true,
+    pendingRequest: null,
+    updatedAt: "2026-10-01T08:00:00.000Z",
+    assignmentId,
+  } as const;
+  const first = {
+    ...base,
+    id: "task:first-key",
+    ownerEnvironmentId: EnvironmentId.make(`a${delimiter}b`),
+    captainId: CaptainId.make("c"),
+  } satisfies CaptainAssignmentSummary;
+  const second = {
+    ...base,
+    id: "task:second-key",
+    ownerEnvironmentId: EnvironmentId.make("a"),
+    captainId: CaptainId.make(`b${delimiter}c`),
+  } satisfies CaptainAssignmentSummary;
+
+  const index = indexCaptainAssignments([
+    {
+      environmentId: home,
+      page: { assignments: [first, second], nextCursor: null },
+      connected: true,
+    },
+  ]);
+
+  expect(index.byEnvironment.get(first.ownerEnvironmentId)?.get(first.captainId)).toMatchObject([
+    { id: first.id },
+  ]);
+  expect(index.byEnvironment.get(second.ownerEnvironmentId)?.get(second.captainId)).toMatchObject([
+    { id: second.id },
+  ]);
+});
+
 it("splits the overview by assignment state and falls back for servers without the summary", () => {
   const home = EnvironmentId.make("owner");
   const legacy = EnvironmentId.make("legacy");
