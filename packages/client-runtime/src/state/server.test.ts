@@ -162,7 +162,7 @@ it.effect("marks assignment pages connected only after the current session emits
         Layer.succeed(EnvironmentRegistry.EnvironmentRegistry, environments),
         Layer.succeed(Persistence.EnvironmentCacheStore, {
           loadServerConfig: () => Effect.succeedNone,
-        } as Persistence.EnvironmentCacheStore["Service"]),
+        } as unknown as Persistence.EnvironmentCacheStore["Service"]),
       ),
     );
     const atoms = createServerEnvironmentAtoms(runtime, {
@@ -195,7 +195,10 @@ it.effect("marks assignment pages connected only after the current session emits
     yield* awaitPage(firstPage);
     expect(registry.get(across)).toEqual([{ environmentId, page: firstPage, connected: true }]);
 
-    yield* SubscriptionRef.set(state, { ...connected, phase: "offline" });
+    yield* SubscriptionRef.set<SupervisorConnectionState>(state, {
+      ...connected,
+      phase: "offline",
+    });
     yield* awaitConnection("offline", first);
     expect(registry.get(across)).toEqual([{ environmentId, page: firstPage, connected: false }]);
 
