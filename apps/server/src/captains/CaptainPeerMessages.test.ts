@@ -113,6 +113,7 @@ it.effect(
         assert.equal(sentToThreads[0]?.threadId, release.primaryThreadId);
         assert.equal(sentToThreads[0]?.commandId, `captain-peer-handoff:${direct.id}`);
         assert.include(sentToThreads[0]?.text, "Work handoff from captain:fleet:0 on Local");
+        assert.notInclude(sentToThreads[0]?.text, "approved");
         assert.equal((yield* service.send(direct, actor)).status, "delivered");
         assert.equal(sentToThreads.length, 1, "a replay must not wake a second turn");
         assert.equal(

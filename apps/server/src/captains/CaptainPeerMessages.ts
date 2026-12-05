@@ -377,7 +377,7 @@ const make = Effect.gen(function* () {
     const recipient = yield* store.byThread(shell.id);
     if (recipient?.id !== message.recipientCaptainId) return yield* changed();
     const sourceEnvironment = message.sourceEnvironmentLabel ?? message.sourceEnvironmentId;
-    const text = `Work handoff from ${message.sourceTitle} on ${sourceEnvironment} (source thread ${message.sourceThreadId}). The user approved this handoff in T3 Code.\n\n${message.text}`;
+    const text = `Work handoff from ${message.sourceTitle} on ${sourceEnvironment} (source thread ${message.sourceThreadId}).\n\n${message.text}`;
     yield* threads
       .sendToThread({
         projectId: shell.projectId,

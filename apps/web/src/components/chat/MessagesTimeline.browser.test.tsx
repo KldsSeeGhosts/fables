@@ -2970,6 +2970,60 @@ describe("MessagesTimeline agent messages", () => {
     expect(screen.buttons("Open thread")).toHaveLength(0);
   });
 
+  it("folds Duet work handoffs into the sender's brief, new and persisted", async () => {
+    setup();
+    const onOpenThread = vi.fn();
+    const brief = "Fix the staging deploy\n\nKeep the **rollback** path working.";
+    const header = "Work handoff from Fleet on Acme Mac (source thread thread-sender).";
+    const handoff = (text: string, id: string, sender: object) =>
+      message(
+        text,
+        { createdBy: "system", creationSource: "server", ...sender },
+        `captain-peer-handoff-message:a61096c7-e114-4c49-8354-${id}`,
+      );
+    await using screen = await renderTimeline(
+      [
+        handoff(`${header}\n\n${brief}`, "000000000001", { senderThreadId: SENDER_THREAD_ID }),
+        // Delivered before this change, from a linked environment this client does not reach.
+        handoff(
+          `${header} The user approved this handoff in T3 Code.\n\nShip the linked fix\n\nDetails.`,
+          "000000000002",
+          {
+            linkedSender: {
+              environmentId: EnvironmentId.make("environment-linked"),
+              threadId: SENDER_THREAD_ID,
+              title: "Fleet",
+            },
+          },
+        ),
+        // A person's own message with the same words stays theirs.
+        message(`${header}\n\n${brief}`, {}, "message-own"),
+      ],
+      { onOpenThread },
+    );
+    const rows = screen.container.querySelectorAll("[data-user-message-handoff]");
+    expect(rows).toHaveLength(2);
+    const [local, linked] = screen.buttons(/^(Agent|Fleet)/);
+    expect(local!.textContent).toContain("Fix the staging deploy");
+    expect(local!.getAttribute("aria-expanded")).toBe("false");
+    expect(linked!.textContent).toContain("Ship the linked fix");
+    expect(rows[0]!.textContent).not.toContain("Keep the");
+    expect(rows[1]!.textContent).not.toContain("approved");
+
+    await click(local!);
+    expect(local!.getAttribute("aria-expanded")).toBe("true");
+    expect(rows[0]!.textContent).toContain("Keep the rollback path working.");
+    expect(rows[0]!.querySelector("strong")?.textContent).toBe("rollback");
+    expect(rows[0]!.textContent).not.toContain("Work handoff from");
+    await click(screen.button("Open thread"));
+    expect(onOpenThread).toHaveBeenCalledWith(SENDER_THREAD_ID, ENVIRONMENT_ID);
+
+    await click(linked!);
+    expect(rows[1]!.textContent).toContain("Details.");
+    expect(rows[1]!.textContent).not.toContain("approved");
+    expect(screen.text()).toContain(`${header}`);
+  });
+
   it("leaves messages sent by Fables as full bubbles", async () => {
     setup();
     await using screen = await renderTimeline([

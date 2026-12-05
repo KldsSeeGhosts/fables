@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { ComposerContextId, GuestMessageId, ScheduledTaskId } from "@t3tools/contracts";
+import {
+  ComposerContextId,
+  EnvironmentId,
+  GuestMessageId,
+  ScheduledTaskId,
+  ThreadId,
+} from "@t3tools/contracts";
 import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT } from "@t3tools/shared/composerContextReferences";
 
 import {
@@ -155,6 +161,53 @@ describe("resolveUserMessageFileCards", () => {
 
 describe("resolveUserMessagePresentation", () => {
   const legacyText = "[Triggered by schedule task: Daily audit]\n\nCheck for crashes.\n";
+
+  describe("Duet work handoffs", () => {
+    const brief = "Fix the **staging** deploy.\n\nThen report back.";
+    const handoff = {
+      id: "captain-peer-handoff-message:a61096c7-e114-4c49-8354-30d684739c38",
+      role: "user",
+      createdBy: "system" as const,
+      creationSource: "server" as const,
+      senderThreadId: "captain:fleet:0",
+      text: `Work handoff from Fleet on Acme Mac (source thread captain:fleet:0).\n\n${brief}`,
+    };
+
+    it("shows new, legacy, local and linked handoffs as the sender's brief", () => {
+      const linkedSender = {
+        environmentId: EnvironmentId.make("build-mac"),
+        threadId: ThreadId.make("captain:fleet:0"),
+        title: "Fleet (on Build Mac)",
+      };
+      for (const message of [
+        handoff,
+        {
+          ...handoff,
+          text: `Work handoff from Fleet (on Acme Mac) on Ermin's Mac (source thread captain:fleet:0). The user approved this handoff in T3 Code.\n\n${brief}`,
+        },
+        { ...handoff, senderThreadId: undefined, linkedSender },
+      ]) {
+        expect(resolveUserMessagePresentation(message)).toEqual({
+          text: brief,
+          attribution: "agent",
+          scheduledTaskId: undefined,
+          handoff: true,
+        });
+      }
+    });
+
+    it("keeps people's messages that only look like handoffs as their own", () => {
+      for (const message of [
+        { ...handoff, createdBy: "user" as const, creationSource: "web" as const },
+        { ...handoff, id: "message-1" },
+        { ...handoff, senderThreadId: undefined },
+      ]) {
+        const presentation = resolveUserMessagePresentation(message);
+        expect(presentation.handoff).toBeUndefined();
+        expect(presentation.text).toBe(handoff.text);
+      }
+    });
+  });
 
   it("preserves user-written and assistant-quoted schedule headers", () => {
     for (const message of [

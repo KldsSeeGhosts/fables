@@ -12015,6 +12015,7 @@
   "f58539dda26ef3a3": "Thread movida",
   "bec2ae5558e973aa": "de outra máquina",
   "071df873d735b899": "Agente",
+  "ffb9fa419447a79f": [["sender"], " em ", ["machine"]],
   "a15d535be88d2ed9": "O snapshot é grande demais para copiar.",
   "dfcaa7a8efd41b6e": "Você",
   "62ded9fcbceb5b7b": [["name"], " (convidado)"],
