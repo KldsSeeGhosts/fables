@@ -182,6 +182,7 @@ export function CaptainHeaderTitleMenu({
   const profile = useCaptainProfile({
     captain,
     environmentId: threadRef.environmentId,
+    threadId: threadRef.threadId,
     onDelete: () => void navigate({ to: "/captains" }),
   });
   const labels = useCaptainAvatarLabels();
@@ -407,8 +408,12 @@ export function CaptainHeaderTitleMenu({
         <CaptainResetDialog
           captain={current}
           environmentId={threadRef.environmentId}
-          onClose={() => setResetting(false)}
-          onReset={onOpenThread}
+          onClose={() => {
+            if (profile.isCurrent()) setResetting(false);
+          }}
+          onReset={(threadId) => {
+            if (profile.isCurrent()) onOpenThread(threadId);
+          }}
         />
       ) : null}
     </div>
@@ -491,7 +496,7 @@ function CaptainHeaderLiveStatus({ status }: { status: ReturnType<typeof useDuet
 }
 
 /** A Duet channel's centred creature and stabilized live status pill. */
-export function CaptainHeaderHero({ captain }: { captain: Captain; threadRef: ScopedThreadRef }) {
+export function CaptainHeaderHero({ captain }: { captain: Captain }) {
   const status = useCaptainHeaderStatus();
   const avatarState = avatarStateFor(captain.archivedAt !== null, status.state);
 

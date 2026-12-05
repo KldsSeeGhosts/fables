@@ -52,7 +52,6 @@ function createDuetLiveStatusStore() {
 
   return {
     update(next: DuetLiveStatusInput) {
-      if (input?.resetKey !== next.resetKey) machine = initialDuetLiveStatusMachine;
       input = next;
       evaluate();
     },
@@ -79,11 +78,16 @@ function useDuetLiveStatus(
   label: string,
   waiting: boolean,
 ): DuetLiveStatusOutput {
-  const [store] = useState<DuetLiveStatusStore>(() => createDuetLiveStatusStore());
+  const [owned, setOwned] = useState<{ key: string; store: DuetLiveStatusStore }>(() => ({
+    key: resetKey,
+    store: createDuetLiveStatusStore(),
+  }));
+  if (owned.key !== resetKey) setOwned({ key: resetKey, store: createDuetLiveStatusStore() });
+  const { store } = owned;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the timer-backed label machine in step with the thread's status input while mounted
   useEffect(() => {
-    store.update({ resetKey, visible, retainOnHide, label, waiting });
-  }, [store, resetKey, visible, retainOnHide, label, waiting]);
+    store.update({ visible, retainOnHide, label, waiting });
+  }, [store, visible, retainOnHide, label, waiting]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases the label machine's timer when the header status unmounts
   useEffect(() => () => store.dispose(), [store]);
   return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);

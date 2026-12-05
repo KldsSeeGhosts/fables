@@ -299,20 +299,19 @@ function retargetCaptainBriefCompanion(from: ScopedThreadRef, to: ScopedThreadRe
   const store = useRightPanelStore.getState();
   const panel = selectThreadRightPanelState(store.byThreadKey, from);
   if (!panel.isOpen || !panel.surfaces.some((surface) => surface.id === "captain-brief")) return;
-  const target = selectThreadRightPanelState(store.byThreadKey, to);
-  if (target.surfaces.some((surface) => surface.id === "captain-brief")) return;
-  const tabs = findLayoutSurfaceTabs(useLayoutStore.getState().layout, from).filter(
-    (location) =>
-      location.tab.content.kind === "surface" && location.tab.content.surfaceId === "captain-brief",
-  );
-  if (tabs.length === 0) return;
-  for (const location of tabs) {
-    useLayoutStore.getState().replaceTabContent(location.tab.id, {
-      kind: "surface",
-      threadRef: to,
-      surfaceId: "captain-brief",
-    });
-  }
+  const layout = useLayoutStore.getState();
+  const briefTab = (ref: ScopedThreadRef) =>
+    findLayoutSurfaceTabs(layout.layout, ref).find(
+      ({ tab }) => tab.content.kind === "surface" && tab.content.surfaceId === "captain-brief",
+    );
+  if (briefTab(to)) return;
+  const source = briefTab(from);
+  if (!source) return;
+  layout.replaceTabContent(source.tab.id, {
+    kind: "surface",
+    threadRef: to,
+    surfaceId: "captain-brief",
+  });
   store.retargetSurface(from, to, "captain-brief");
 }
 
@@ -330,7 +329,9 @@ export function followLayoutCompanions(open: () => void): void {
     const from = chatThreadRef(swap.from);
     const to = chatThreadRef(swap.to);
     if (from && to && scopedThreadKey(from) === scopedThreadKey(to)) continue;
-    if (from && to && !swap.focusOnly) retargetCaptainBriefCompanion(from, to);
+    if (from && to && (!swap.focusOnly || useLayoutStore.getState().singleViewPanes)) {
+      retargetCaptainBriefCompanion(from, to);
+    }
     if (from && !swap.focusOnly) hideCompanionsOf(from);
     if (to) showCompanionsOf(to);
   }

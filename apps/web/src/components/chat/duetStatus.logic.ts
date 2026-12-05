@@ -49,7 +49,6 @@ export const DUET_LIVE_FADE_MS = 220;
 export const DUET_LIVE_CELEBRATE_MS = 620;
 
 export interface DuetLiveStatusInput {
-  readonly resetKey?: string | undefined;
   readonly visible: boolean;
   /** Idle uses a hold so the pill does not flash out and back between runs. */
   readonly retainOnHide: boolean;

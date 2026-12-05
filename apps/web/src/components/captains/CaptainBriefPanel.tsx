@@ -1,5 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import { type Captain, type CaptainDocumentName, type EnvironmentId } from "@t3tools/contracts";
+import {
+  type Captain,
+  type CaptainDocumentName,
+  type EnvironmentId,
+  type ThreadId,
+} from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
 import { useState } from "react";
 
@@ -17,14 +22,17 @@ import {
 import { Button } from "../ui/button";
 import { CaptainEditorDialog } from "./CaptainEditorDialog";
 import { captainCommandError } from "./useCaptain";
+import { useViewScope } from "../../hooks/useViewScope";
 
 export function useCaptainProfile({
   captain,
   environmentId,
+  threadId,
   onDelete,
 }: {
   captain: Captain;
   environmentId: EnvironmentId;
+  threadId?: ThreadId;
   onDelete: () => void;
 }) {
   const gt = useGT();
@@ -36,9 +44,9 @@ export function useCaptainProfile({
   const archive = useAtomCommand(serverEnvironment.archiveCaptain, { reportFailure: false });
   const restore = useAtomCommand(serverEnvironment.unarchiveCaptain, { reportFailure: false });
   const deleteCaptain = useAtomCommand(serverEnvironment.deleteCaptain, { reportFailure: false });
-  const profileKey = `${environmentId}:${captain.id}`;
+  const { scope, isCurrent } = useViewScope(JSON.stringify([environmentId, captain.id, threadId]));
   const emptyState = () => ({
-    key: profileKey,
+    scope,
     editing: null as {
       section: CaptainProfileSection;
       focus: CaptainProfileFocus | undefined;
@@ -49,11 +57,11 @@ export function useCaptainProfile({
     applied: null as Captain | null,
   });
   const [state, setState] = useState(emptyState);
-  if (state.key !== profileKey) setState(emptyState());
+  if (state.scope !== scope) setState(emptyState());
   const { editing, confirmDelete, pending, error, applied } = state;
-  const updateState = (changes: Partial<Omit<typeof state, "key">>) => {
+  const updateState = (changes: Partial<Omit<typeof state, "scope">>) => {
     setState((currentState) =>
-      currentState.key === profileKey ? { ...currentState, ...changes } : currentState,
+      currentState.scope === scope ? { ...currentState, ...changes } : currentState,
     );
   };
   const current = applied && applied.updatedAt > captain.updatedAt ? applied : captain;
@@ -65,9 +73,10 @@ export function useCaptainProfile({
     scopedProjectIds?: Captain["scopedProjectIds"];
     reportPolicy?: Captain["reportPolicy"];
   }) => {
-    if (!canUpdate || pending) return null;
+    if (!isCurrent() || !canUpdate || pending) return null;
     updateState({ pending: true, error: null });
     const result = await update({ environmentId, input: { captainId: captain.id, ...changes } });
+    if (!isCurrent()) return null;
     if (result._tag === "Failure") {
       const message = captainCommandError(result, gt`Could not update Duet.`);
       updateState({ pending: false, error: message });
@@ -78,12 +87,19 @@ export function useCaptainProfile({
   };
 
   const changeArchive = async () => {
-    if (pending || current.kind === "chorus" || !(archived ? canRestore : canArchive)) return;
+    if (
+      !isCurrent() ||
+      pending ||
+      current.kind === "chorus" ||
+      !(archived ? canRestore : canArchive)
+    )
+      return;
     updateState({ pending: true, error: null });
     const result = await (archived ? restore : archive)({
       environmentId,
       input: { captainId: captain.id },
     });
+    if (!isCurrent()) return;
     updateState(
       result._tag === "Failure"
         ? { pending: false, error: captainCommandError(result, gt`Could not update Duet.`) }
@@ -92,9 +108,10 @@ export function useCaptainProfile({
   };
 
   const remove = async () => {
-    if (!canDelete || pending || current.kind === "chorus") return;
+    if (!isCurrent() || !canDelete || pending || current.kind === "chorus") return;
     updateState({ pending: true, error: null });
     const result = await deleteCaptain({ environmentId, input: { captainId: captain.id } });
+    if (!isCurrent()) return;
     if (result._tag === "Failure") {
       updateState({
         pending: false,
@@ -119,6 +136,7 @@ export function useCaptainProfile({
     canArchive: current.kind !== "chorus" && (archived ? canRestore : canArchive),
     canDelete: current.kind !== "chorus" && canDelete,
     save,
+    isCurrent,
     changeArchive,
     remove,
     edit: (section: CaptainProfileSection = "profile", focus?: CaptainProfileFocus) =>

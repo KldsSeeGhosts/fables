@@ -13,6 +13,7 @@ import { useEffect, useState, useSyncExternalStore, useRef } from "react";
 
 import { randomUUID } from "~/lib/utils";
 import { useStableCallback } from "~/hooks/useStableCallback";
+import { useViewScope } from "~/hooks/useViewScope";
 import { useLayoutPane } from "~/layout/layoutPaneContext";
 import { useLinkedEnvironments } from "~/state/peerLinks";
 import {
@@ -117,11 +118,9 @@ function PeerMessageBadge({ intent }: { intent: CaptainPeerIntent }) {
 function CaptainPeerApprovalActions({
   message,
   threadRef,
-  onAction,
 }: {
   readonly message: CaptainPeerMessage;
   readonly threadRef: ScopedThreadRef;
-  readonly onAction: () => void;
 }) {
   const gt = useGT();
   const approve = useAtomCommand(serverEnvironment.captainPeerApprove, { reportFailure: false });
@@ -152,7 +151,6 @@ function CaptainPeerApprovalActions({
         title: result._tag === "Failure" ? captainCommandError(result, fallback) : fallback,
       });
     }
-    onAction();
   });
 
   return (
@@ -187,10 +185,6 @@ export function useCaptainPeerApprovalBannerItems({
 }): ReadonlyArray<ComposerBannerStackItem> {
   const mailboxAtom = useVisibleCaptainPeerMailbox(threadRef, enabled);
   const mailbox = useEnvironmentQuerySelector(mailboxAtom, selectEnvironmentQueryData);
-  const { refresh, isPending } = useEnvironmentQueryRefresh(mailboxAtom);
-  const refreshMailbox = useStableCallback(() => {
-    if (mailboxAtom !== null && documentIsVisible() && !isPending()) refresh();
-  });
   const pending = (mailbox?.messages ?? EMPTY_MESSAGES).filter(
     (message) => message.status === "pending_approval",
   );
@@ -218,13 +212,7 @@ export function useCaptainPeerApprovalBannerItems({
         </span>
       ),
       description: message.text,
-      actions: (
-        <CaptainPeerApprovalActions
-          message={message}
-          threadRef={threadRef}
-          onAction={refreshMailbox}
-        />
-      ),
+      actions: <CaptainPeerApprovalActions message={message} threadRef={threadRef} />,
     };
   });
 }
@@ -234,13 +222,11 @@ function CaptainPeerMessageRow({
   message,
   threadRef,
   contact,
-  onAction,
 }: {
   readonly message: CaptainPeerMessage;
   readonly threadRef: ScopedThreadRef;
   readonly contact: CaptainPeerContact | undefined;
   readonly incoming: boolean;
-  readonly onAction: () => void;
 }) {
   const gt = useGT();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
@@ -282,7 +268,6 @@ function CaptainPeerMessageRow({
         ),
       });
     }
-    onAction();
   });
 
   return (
@@ -332,7 +317,7 @@ function CaptainPeerMessageRow({
           </Button>
         ) : null}
         {!incoming && message.status === "pending_approval" ? (
-          <CaptainPeerApprovalActions message={message} threadRef={threadRef} onAction={onAction} />
+          <CaptainPeerApprovalActions message={message} threadRef={threadRef} />
         ) : null}
         {canRefresh ? (
           <Button
@@ -524,36 +509,33 @@ export function CaptainPeerInbox({
   const refreshMailbox = useStableCallback(() => {
     if (mailboxAtom !== null && documentIsVisible() && !isPending()) refresh();
   });
-  const [open, setOpen] = useState(false);
-  const ownerKey = `${threadRef.environmentId}:${threadRef.threadId}:${captainId}`;
-  const [owner, setOwner] = useState(ownerKey);
-  if (owner !== ownerKey) {
-    setOwner(ownerKey);
-    setOpen(false);
-  }
+  const ownerKey = JSON.stringify([threadRef.environmentId, threadRef.threadId, captainId]);
+  const { scope, isCurrent } = useViewScope(ownerKey);
+  const [openScope, setOpenScope] = useState<typeof scope | null>(null);
+  const open = openScope === scope;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- refreshes the external mailbox query when a visible supported pane reactivates it
   useEffect(() => {
     if (mailboxAtom !== null) refreshMailbox();
   }, [mailboxAtom, refreshMailbox]);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- listens for browser focus and visibility returning, then refreshes the external mailbox query
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Peer deliveries from another client do not invalidate this query.
   useEffect(() => {
     if (mailboxAtom === null) return;
+    const timer = window.setInterval(refreshMailbox, 5_000);
     window.addEventListener("focus", refreshMailbox);
     document.addEventListener("visibilitychange", refreshMailbox);
     return () => {
+      window.clearInterval(timer);
       window.removeEventListener("focus", refreshMailbox);
       document.removeEventListener("visibilitychange", refreshMailbox);
     };
   }, [mailboxAtom, refreshMailbox]);
   const changeOpen = useStableCallback((nextOpen: boolean) => {
-    setOpen(nextOpen);
+    setOpenScope(nextOpen ? scope : null);
     if (nextOpen) refreshMailbox();
   });
-  const close = useStableCallback(() => setOpen(false));
-  const sent = useStableCallback(() => {
-    refreshMailbox();
-    close();
-  });
+  const sent = () => {
+    if (isCurrent()) setOpenScope(null);
+  };
   const { contacts, byThread } = useCaptainPeerContacts(threadRef, open && mailboxAtom !== null);
   if (!peerMessagingEnabled) return null;
 
@@ -567,7 +549,7 @@ export function CaptainPeerInbox({
   const unreadLabel = gt`${{ unreadCount }} unread`;
 
   return (
-    <Popover onOpenChange={changeOpen} open={open}>
+    <Popover key={ownerKey} onOpenChange={changeOpen} open={open}>
       <PopoverTrigger
         render={<Button size="icon-sm" variant="ghost" />}
         aria-label={gt`Inbox`}
@@ -612,7 +594,6 @@ export function CaptainPeerInbox({
                 incoming={isIncoming(message)}
                 key={message.id}
                 message={message}
-                onAction={refreshMailbox}
                 threadRef={threadRef}
               />
             ))

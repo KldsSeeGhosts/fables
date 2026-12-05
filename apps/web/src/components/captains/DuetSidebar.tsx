@@ -1,6 +1,6 @@
 import { Tabs } from "@base-ui/react/tabs";
 import { useAtom, useAtomSet } from "@effect/atom-react";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   captainForEarlierConversation,
   captainForThread,
@@ -106,6 +106,7 @@ export function DuetSidebar({
   if (view === "tasks") {
     return (
       <CaptainTasksDrawer
+        key={scopedThreadKey(threadRef)}
         threadRef={threadRef}
         onClose={onClose}
         onBack={() => setView("profile")}
@@ -202,6 +203,7 @@ function DuetProfile({
   const profile = useCaptainProfile({
     captain,
     environmentId,
+    threadId: threadRef.threadId,
     onDelete: () => void navigate({ to: "/captains" }),
   });
   const { current, archived } = profile;
@@ -219,7 +221,7 @@ function DuetProfile({
     continuity: null,
     scheduledTasks: null,
   }).profile;
-  const workingCount = useDuetSolos(primaryRef, current)?.working ?? 0;
+  const workingCount = useDuetSolos(primaryRef, current, { activeOnly: true })?.working ?? 0;
 
   const status: DuetProfileStatus = unavailable ? "offline" : (selection?.status ?? "unavailable");
   const statusLabel = {
@@ -353,7 +355,11 @@ function DuetProfile({
             ) : null}
             {isCurrent ? null : <p className={roleClass}>{gt`Earlier conversation`}</p>}
           </div>
-          <Tabs.Root value={view} onValueChange={(value: DuetProfileTab) => setView(value)}>
+          <Tabs.Root
+            key={JSON.stringify([threadRef.environmentId, threadRef.threadId, captain.id])}
+            value={view}
+            onValueChange={(value: DuetProfileTab) => setView(value)}
+          >
             <Tabs.List
               activateOnFocus
               className="mx-auto mt-4 flex w-fit max-w-full gap-0.5 rounded-full bg-(--duet-card) p-0.75 [--duet-tab-shadow:0_1px_2px_rgb(0_0_0/8%),0_0_0_1px_color-mix(in_srgb,var(--foreground)_6%,transparent)]"
@@ -378,7 +384,7 @@ function DuetProfile({
               {view === "profile" ? (
                 <>
                   <ProfileModel
-                    key={`${primaryRef.environmentId}:${primaryRef.threadId}`}
+                    key={scopedThreadKey(primaryRef)}
                     primaryRef={primaryRef}
                     disabled={unavailable || !isCurrent || !canOperate}
                   />

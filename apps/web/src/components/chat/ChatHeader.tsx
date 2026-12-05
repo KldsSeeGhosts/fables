@@ -32,6 +32,7 @@ import { Badge } from "../ui/badge";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { toastManager } from "../ui/toast";
 import { useThreadActionMenu } from "~/hooks/useThreadActionMenu";
+import { useViewScope } from "~/hooks/useViewScope";
 import { readLocalApi } from "~/localApi";
 import { useAtomValue } from "@effect/atom-react";
 import { primaryServerKeybindingsAtom } from "../../state/server";
@@ -257,6 +258,7 @@ export const ChatHeader = memo(function ChatHeader({
       }
     });
   };
+  const { isCurrent } = useViewScope(JSON.stringify([activeThreadEnvironmentId, activeThreadId]));
   const { openMenu, closeMenu } = useThreadActionMenu({
     threadRef: isServerThread ? activeThreadRef : null,
     projectCwd: activeProjectCwd,
@@ -266,6 +268,7 @@ export const ChatHeader = memo(function ChatHeader({
     leadingItems: layoutMenuItems,
     onLeadingAction: runLayoutMenuAction,
     onNewSideChat,
+    isCurrent,
   });
   const openMenuFromTitle = (event: ReactMouseEvent<HTMLButtonElement>) => {
     if (isTrailingDoubleClick(event.detail)) return;
@@ -311,6 +314,7 @@ export const ChatHeader = memo(function ChatHeader({
           contextMenuSourceOf(event),
         )
         .then((action) => {
+          if (!isCurrent()) return;
           if (action === "project-settings") onOpenProjectSettings?.();
           else if (action !== null) runLayoutMenuAction(action);
         });
@@ -384,7 +388,7 @@ export const ChatHeader = memo(function ChatHeader({
         className="flex min-w-0 flex-1 self-stretch"
         data-captain-header-root={captainHero ? "" : undefined}
       >
-        {captainHero ? <CaptainHeaderHero captain={captain} threadRef={activeThreadRef} /> : null}
+        {captainHero ? <CaptainHeaderHero captain={captain} /> : null}
         <div
           className={cn(
             "flex min-w-0 flex-1 items-center self-stretch",
@@ -609,6 +613,7 @@ export const ChatHeader = memo(function ChatHeader({
               </PaneNotch>
               {captain && !duet ? (
                 <CaptainHeaderActions
+                  key={JSON.stringify([activeThreadEnvironmentId, activeThreadId, captain.id])}
                   captain={captain}
                   threadRef={activeThreadRef}
                   onOpen={openCaptainThread}

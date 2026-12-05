@@ -1577,6 +1577,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         set((state) => {
           const fromKey = scopedThreadKey(from);
           const toKey = scopedThreadKey(to);
+          if (fromKey === toKey) return state;
           const current = state.byThreadKey[fromKey] ?? EMPTY_THREAD_STATE;
           const surface = current.surfaces.find((entry) => entry.id === surfaceId);
           if (!current.isOpen || surface === undefined) return state;

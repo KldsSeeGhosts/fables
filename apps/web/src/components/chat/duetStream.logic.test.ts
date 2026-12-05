@@ -1,6 +1,7 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
+import type { MessageResolver } from "../../i18n/messages";
 import {
   duetTaskHeaderByRowId,
   duetTimestampDividers,
@@ -140,10 +141,9 @@ describe("duet task headers and inline thread links", () => {
   it("rewrites an unlabeled link again when its translated fallback changes", () => {
     const source = `<t3-thread://v2/env-1/${firstChild}>`;
     const titles = new Map<string, string>();
-    expect(inlineDuetThreadLinks(source, environmentId, titles, () => "Thread")).toContain(
-      "[○ Thread]",
-    );
-    expect(inlineDuetThreadLinks(source, environmentId, titles, () => "Conversación")).toContain(
+    const spanish = (() => "Conversación") as unknown as MessageResolver;
+    expect(inlineDuetThreadLinks(source, environmentId, titles)).toContain("[○ Thread]");
+    expect(inlineDuetThreadLinks(source, environmentId, titles, spanish)).toContain(
       "[○ Conversación]",
     );
   });

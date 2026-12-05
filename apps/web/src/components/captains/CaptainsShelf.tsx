@@ -669,7 +669,7 @@ const CaptainShelfRow = memo(function CaptainShelfRow({
           source,
         ),
       );
-      if (clicked._tag === "Failure" || clicked.value === null) return;
+      if (!profile.isCurrent() || clicked._tag === "Failure" || clicked.value === null) return;
       switch (clicked.value) {
         case "open-tasks":
           openView("today");
