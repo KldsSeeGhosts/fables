@@ -246,7 +246,18 @@ it.effect(
         earlierThreadIds: [ThreadId.make("captain:migration-owner:old")],
       };
       yield* seedProject(project);
-      yield* store.save(profile);
+      yield* sql`
+        INSERT INTO captains (
+          id, name, role, instructions, avatar, primary_thread_id, earlier_thread_ids,
+          scoped_project_ids, report_policy, coordinator_only, kind, created_at, updated_at
+        ) VALUES (
+          ${profile.id}, ${profile.name}, ${profile.role}, ${profile.instructions},
+          ${JSON.stringify(profile.avatar)}, ${profile.primaryThreadId},
+          ${JSON.stringify(profile.earlierThreadIds)}, ${JSON.stringify(profile.scopedProjectIds)},
+          ${profile.reportPolicy}, ${Number(profile.coordinatorOnly)}, ${profile.kind},
+          ${profile.createdAt}, ${profile.updatedAt}
+        )
+      `;
       for (const [id, status, ordinal] of [
         ["old", "completed", 1],
         ["next", "queued", 2],
@@ -257,14 +268,15 @@ it.effect(
         ) VALUES (${id}, ${profile.primaryThreadId}, ${ordinal}, 'codex', ${status}, ${profile.createdAt}, '{}')
       `;
       }
+      const projects = sql`SELECT * FROM projection_projects WHERE project_id = ${project}`;
+      const captains = sql`SELECT * FROM captains WHERE id = ${profile.id}`;
       const runs = sql`SELECT * FROM orchestration_v2_projection_runs ORDER BY ordinal`;
-      const before = yield* runs;
+      const before = yield* Effect.all([projects, captains, runs]);
       assert.deepEqual(yield* runMigrations({ toMigrationInclusive: 135 }), [
         [135, "FleetProjectOwnership"],
       ]);
       yield* store.reconcileFleetProjects(here);
-      assert.deepEqual(yield* runs, before);
-      assert.deepInclude(yield* store.requireCaptain(profile.id), profile);
+      assert.deepEqual(yield* Effect.all([projects, captains, runs]), before);
       assert.deepInclude((yield* store.listFleetProjects(here, project))[0], {
         projectId: project,
         owner: { environmentId: here, captainId: profile.id },
