@@ -1,7 +1,5 @@
 import { isCaptainThreadId, type EnvironmentId, type ScopedThreadRef } from "@t3tools/contracts";
 
-import { threadKey } from "./entities.ts";
-
 export interface DuetWarmCacheOptions {
   readonly mount: (ref: ScopedThreadRef) => () => void;
   readonly maxEntries?: number;
@@ -17,9 +15,16 @@ export interface DuetThreadWarmCache {
   readonly clear: () => void;
 }
 
+const threadKey = ({ environmentId, threadId }: ScopedThreadRef) =>
+  JSON.stringify([environmentId, threadId]);
+
 export function createDuetWarmCache(options: DuetWarmCacheOptions): DuetThreadWarmCache {
-  const maxEntries = Math.max(0, Math.floor(options.maxEntries ?? 4));
-  const idleTtlMs = Math.max(0, options.idleTtlMs ?? 45_000);
+  const entryLimit = options.maxEntries ?? 4;
+  const idleTime = options.idleTtlMs ?? 45_000;
+  const maxEntries = Number.isFinite(entryLimit) ? Math.max(0, Math.floor(entryLimit)) : 4;
+  const idleTtlMs = Number.isFinite(idleTime)
+    ? Math.max(0, Math.min(idleTime, 2 ** 31 - 1))
+    : 45_000;
   const shouldWarm =
     options.shouldWarm ?? ((ref: ScopedThreadRef) => isCaptainThreadId(ref.threadId));
   type Entry = {

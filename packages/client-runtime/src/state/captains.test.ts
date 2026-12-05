@@ -149,6 +149,11 @@ it("reuses the assignment index while source pages keep their identity", () => {
   const disconnected = selectCaptainAssignments([{ ...source, connected: false }]);
   expect(disconnected).not.toBe(first);
   expect(selectCaptainAssignments([{ ...source, page: { ...page } }])).not.toBe(first);
+  const other = { ...source, environmentId: EnvironmentId.make("memo-other") };
+  expect(selectCaptainAssignments([other])).not.toBe(first);
+  expect(selectCaptainAssignments([source, other])).not.toBe(
+    selectCaptainAssignments([other, source]),
+  );
   expect(selectCaptainAssignments([{ ...source }])).toBe(first);
 });
 

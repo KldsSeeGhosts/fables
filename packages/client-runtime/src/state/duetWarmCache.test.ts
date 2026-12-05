@@ -85,8 +85,35 @@ it("evicts one thread, one environment, or everything without double-unmounting"
   cache.clear();
   expect(threadIds(unmounted)).toEqual([release.threadId, scout.threadId, remote.threadId]);
   expect(cache.size).toBe(0);
+  expect(vi.getTimerCount()).toBe(0);
   cache.clear();
   expect(unmounted).toHaveLength(3);
+});
+
+it("keeps distinct scoped threads with delimiter characters separate", () => {
+  const { cache, mounted, unmounted } = setup({});
+  const first = captainRef("first\0captain:second");
+  const second = captainRef("second", EnvironmentId.make(`${environmentId}\0captain:first`));
+
+  cache.touch(first);
+  cache.touch(second);
+
+  expect(mounted).toEqual([first, second]);
+  expect(cache.evict(first)).toBe(true);
+  expect(unmounted).toEqual([first]);
+  expect(cache.size).toBe(1);
+  cache.clear();
+});
+
+it("keeps the default bound when given a non-finite entry limit", () => {
+  const { cache, unmounted } = setup({ maxEntries: Number.NaN });
+  const refs = ["one", "two", "three", "four", "five"].map((name) => captainRef(name));
+
+  for (const ref of refs) cache.touch(ref);
+
+  expect(cache.size).toBe(4);
+  expect(unmounted).toEqual(refs.slice(0, 1));
+  cache.clear();
 });
 
 it("warms only captain threads unless the guard is configured otherwise", () => {

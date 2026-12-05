@@ -152,9 +152,13 @@ it("reports a failed relay without a parent request summary and clears it on a n
   expect(registry.get(cards)).toEqual([]);
 });
 
-it("reuses the memoized cards atom while reactive targets change underneath it", () => {
+it("reuses the cards atom without keeping its request streams alive after unmount", async () => {
   type Snapshot = typeof OrchestrationV2RpcSchemas.subscribePendingRequests.output.Type;
-  const snapshot = Atom.make<AsyncResult.AsyncResult<Snapshot, string>>(AsyncResult.initial());
+  const stopStream = vi.fn();
+  const snapshot = Atom.make((get): AsyncResult.AsyncResult<Snapshot, string> => {
+    get.addFinalizer(stopStream);
+    return AsyncResult.initial();
+  }).pipe(Atom.setIdleTTL(0));
   const phase = Atom.make<EnvironmentConnectionPhase | undefined>(undefined);
   const connected = Atom.make<EnvironmentConnectionPhase>("connected");
   const children = Atom.make<ReadonlyArray<EnvironmentThreadShell>>([]);
@@ -174,6 +178,15 @@ it("reuses the memoized cards atom while reactive targets change underneath it",
   const cards = getSoloRequestCardsAtom(input);
   expect(getSoloRequestCardsAtom({ ...input })).toBe(cards);
   expect(getSoloRequestCardsAtom({ ...input, captainId: CaptainId.make("other") })).not.toBe(cards);
+  expect(getSoloRequestCardsAtom({ ...input, viaEnvironmentId: worker.environmentId })).not.toBe(
+    cards,
+  );
+  expect(
+    getSoloRequestCardsAtom({
+      ...input,
+      parent: { ...parent, threadId: ThreadId.make("captain:release:1") },
+    }),
+  ).not.toBe(cards);
 
   const registry = AtomRegistry.make();
   const unmount = registry.mount(cards);
@@ -202,5 +215,13 @@ it("reuses the memoized cards atom while reactive targets change underneath it",
   expect(linkedPendingRequests).toHaveBeenCalledOnce();
 
   unmount();
-  registry.dispose();
+  try {
+    await new Promise<void>((resolve) => {
+      registry.schedulerAsync.makeDispatcher().scheduleTask(() => resolve(), 0);
+    });
+    expect(stopStream).toHaveBeenCalledOnce();
+    expect(getSoloRequestCardsAtom({ ...input })).toBe(cards);
+  } finally {
+    registry.dispose();
+  }
 });

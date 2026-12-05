@@ -10,6 +10,7 @@ import {
   type DesktopUpdateChannel,
   type EnvironmentId,
   type ProviderInstanceId,
+  type ScopedThreadRef,
   type ThreadId,
   type ServerConfig,
   type ServerConfigStreamEvent,
@@ -1582,13 +1583,15 @@ export function createServerEnvironmentAtoms<R, E>(
   });
   const refreshCaptainPeerMailboxes = (
     registry: AtomRegistry.AtomRegistry,
-    environmentId: EnvironmentId,
-    threadIds: ReadonlyArray<ThreadId>,
+    threads: ReadonlyArray<ScopedThreadRef>,
   ) =>
     Effect.sync(() => {
-      for (const threadId of new Set(threadIds)) {
-        registry.refresh(captainPeerMailbox({ environmentId, input: { threadId } }));
-      }
+      const mailboxes = new Set(
+        threads.map(({ environmentId, threadId }) =>
+          captainPeerMailbox({ environmentId, input: { threadId } }),
+        ),
+      );
+      for (const mailbox of mailboxes) registry.refresh(mailbox);
     });
   const refreshCaptainPeerMessageMailboxes = (
     target: {
@@ -1596,17 +1599,21 @@ export function createServerEnvironmentAtoms<R, E>(
       readonly input: { readonly threadId: ThreadId; readonly id: string };
     },
     registry: AtomRegistry.AtomRegistry,
+    includeLinkedRecipient: boolean,
   ) => {
     const { environmentId, input } = target;
     const mailbox = captainPeerMailbox({ environmentId, input: { threadId: input.threadId } });
-    const messages = registry.getNodes().has(mailbox)
-      ? AsyncResult.getOrElse(registry.get(mailbox), () => null)?.messages
-      : undefined;
+    // The mounted wrapper can be gone by settlement while its cached mail still has the route.
+    const messages = AsyncResult.getOrElse(registry.get(mailbox), () => null)?.messages;
     const message = messages?.find(({ id }) => id === input.id);
-    return refreshCaptainPeerMailboxes(registry, environmentId, [
-      input.threadId,
-      ...(message?.sourceEnvironmentId === environmentId ? [message.sourceThreadId] : []),
-      ...(message?.recipientEnvironmentId === environmentId ? [message.recipientThreadId] : []),
+    return refreshCaptainPeerMailboxes(registry, [
+      { environmentId, threadId: input.threadId },
+      ...(message?.sourceEnvironmentId === environmentId
+        ? [{ environmentId, threadId: message.sourceThreadId }]
+        : []),
+      ...(message && (includeLinkedRecipient || message.recipientEnvironmentId === environmentId)
+        ? [{ environmentId: message.recipientEnvironmentId, threadId: message.recipientThreadId }]
+        : []),
     ]);
   };
   const captainPeerMessageConcurrency = {
@@ -1950,37 +1957,38 @@ export function createServerEnvironmentAtoms<R, E>(
         key: ({ environmentId, input }) => JSON.stringify([environmentId, input.id]),
       },
       onSettled: ({ environmentId, input }, registry) =>
-        refreshCaptainPeerMailboxes(registry, environmentId, [
-          input.sourceThreadId,
-          ...(input.environmentId === undefined || input.environmentId === environmentId
-            ? [input.recipientThreadId]
-            : []),
+        refreshCaptainPeerMailboxes(registry, [
+          { environmentId, threadId: input.sourceThreadId },
+          {
+            environmentId: input.environmentId ?? environmentId,
+            threadId: input.recipientThreadId,
+          },
         ]),
     }),
     captainPeerApprove: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:captain-peer:approve",
       tag: WS_METHODS.captainPeerApprove,
       concurrency: captainPeerMessageConcurrency,
-      onSettled: refreshCaptainPeerMessageMailboxes,
+      onSettled: (target, registry) => refreshCaptainPeerMessageMailboxes(target, registry, true),
     }),
     captainPeerDismiss: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:captain-peer:dismiss",
       tag: WS_METHODS.captainPeerDismiss,
       concurrency: captainPeerMessageConcurrency,
       onSettled: ({ environmentId, input }, registry) =>
-        refreshCaptainPeerMailboxes(registry, environmentId, [input.threadId]),
+        refreshCaptainPeerMailboxes(registry, [{ environmentId, threadId: input.threadId }]),
     }),
     captainPeerRead: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:captain-peer:read",
       tag: WS_METHODS.captainPeerRead,
       concurrency: captainPeerMessageConcurrency,
-      onSettled: refreshCaptainPeerMessageMailboxes,
+      onSettled: (target, registry) => refreshCaptainPeerMessageMailboxes(target, registry, false),
     }),
     captainPeerRefresh: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:captain-peer:refresh",
       tag: WS_METHODS.captainPeerRefresh,
       concurrency: captainPeerMessageConcurrency,
-      onSettled: refreshCaptainPeerMessageMailboxes,
+      onSettled: (target, registry) => refreshCaptainPeerMessageMailboxes(target, registry, true),
     }),
     captainsLiveAcross,
     captainContinuityLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {

@@ -224,8 +224,6 @@ const soloRequestCardsObjectId = (value: object) => {
   }
   return id;
 };
-const lengthKeyed = (value: string) => `${value.length}:${value}`;
-
 export function getSoloRequestCardsAtom<E, F>(input: {
   readonly parent: ScopedThreadRef;
   readonly captainId: CaptainId;
@@ -244,19 +242,27 @@ export function getSoloRequestCardsAtom<E, F>(input: {
     readonly input: ScopedThreadRef;
   }) => Atom.Atom<AsyncResult.AsyncResult<RequestSnapshot, F>>;
 }): SoloRequestCardsAtom {
-  const viaEnvironmentId = input.viaEnvironmentId ?? input.parent.environmentId;
-  const cacheKey = [
-    threadKey(input.parent),
-    input.captainId,
+  const { environmentId, threadId } = input.parent;
+  const {
+    captainId,
+    children,
+    assignments,
+    connectionPhase,
+    pendingRequests,
+    linkedPendingRequests,
+  } = input;
+  const viaEnvironmentId = input.viaEnvironmentId ?? environmentId;
+  const cacheKey = JSON.stringify([
+    environmentId,
+    threadId,
+    captainId,
     viaEnvironmentId,
-    String(soloRequestCardsObjectId(input.children)),
-    String(soloRequestCardsObjectId(input.assignments)),
-    String(soloRequestCardsObjectId(input.connectionPhase)),
-    String(soloRequestCardsObjectId(input.pendingRequests)),
-    String(soloRequestCardsObjectId(input.linkedPendingRequests)),
-  ]
-    .map(lengthKeyed)
-    .join("");
+    soloRequestCardsObjectId(children),
+    soloRequestCardsObjectId(assignments),
+    soloRequestCardsObjectId(connectionPhase),
+    soloRequestCardsObjectId(pendingRequests),
+    soloRequestCardsObjectId(linkedPendingRequests),
+  ]);
   const cached = soloRequestCardsAtomCache.get(cacheKey);
   if (cached !== undefined) {
     soloRequestCardsAtomCache.delete(cacheKey);
@@ -266,23 +272,21 @@ export function getSoloRequestCardsAtom<E, F>(input: {
 
   const targets = Atom.make((get) =>
     selectSoloRequestTargets({
-      parent: input.parent,
-      captainId: input.captainId,
-      children: get(input.children),
-      assignments: get(input.assignments),
+      parent: { environmentId, threadId },
+      captainId,
+      children: get(children),
+      assignments: get(assignments),
     }),
-  );
+  ).pipe(Atom.setIdleTTL(0));
   const atom = createSoloRequestCardsAtom({
     targets,
     viaEnvironmentId,
-    connectionPhase: input.connectionPhase,
-    pendingRequests: input.pendingRequests,
-    linkedPendingRequests: input.linkedPendingRequests,
+    connectionPhase,
+    pendingRequests,
+    linkedPendingRequests,
   }).pipe(
-    Atom.setIdleTTL(15_000),
-    Atom.withLabel(
-      `environment-data:solo-request-cards:${input.parent.environmentId}:${input.parent.threadId}:${input.captainId}`,
-    ),
+    Atom.setIdleTTL(0),
+    Atom.withLabel(`environment-data:solo-request-cards:${environmentId}:${threadId}:${captainId}`),
   );
   soloRequestCardsAtomCache.set(cacheKey, atom);
   if (soloRequestCardsAtomCache.size > SOLO_REQUEST_CARDS_ATOM_CACHE_SIZE) {
