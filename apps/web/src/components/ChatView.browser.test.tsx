@@ -3499,6 +3499,8 @@ it("deleting a side chat with its Delete button does not add it to Reopen Closed
   const thread = threadWithHistory("side-delete-reopen", 1);
   const parentRef = scopeThreadRef(ENVIRONMENT_ID, thread.id);
   using _environment = installFakeEnvironment([thread], { acceptCommands: true });
+  // The surface host reads its parent from the shell snapshot, which can outlive the previous app.
+  appAtomRegistry.reset();
   resetConfirmDialogForTests();
   using _confirmDialog = { [Symbol.dispose]: resetConfirmDialogForTests };
   __setClientSettingsForTests({
