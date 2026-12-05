@@ -338,7 +338,7 @@ export function CaptainPeerInboxSheet({ route }: StaticScreenProps<CaptainPeerIn
   const captain = useCaptainOfThread(threadRef.environmentId, threadRef.threadId);
   const enabled =
     captain !== null && config?.environment.capabilities.captainPeerMessaging === true;
-  const mailbox = useCaptainPeerMailbox(threadRef, enabled, { poll: true });
+  const mailbox = useCaptainPeerMailbox(threadRef, enabled);
   const { contacts, byThread } = useCaptainPeerContacts(threadRef, enabled);
   const messages = captainPeerMessages(mailbox.data);
   const unreadCount =

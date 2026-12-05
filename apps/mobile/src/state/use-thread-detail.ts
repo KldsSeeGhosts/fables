@@ -1,4 +1,4 @@
-import { useAtomValue } from "@effect/atom-react";
+import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import type { PendingThreadRequests } from "@t3tools/client-runtime/state/thread-requests";
 import type { EnvironmentThreadStructure } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentThread } from "@t3tools/client-runtime/state/shell";
@@ -9,8 +9,10 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
+import { useContext, useEffect, useMemo } from "react";
 
-import { environmentThreadDetails, useEnvironmentThread } from "./threads";
+import { createDuetThreadWarmCache } from "./duetThreadWarmCache";
+import { environmentThreadDetails, environmentThreads, useEnvironmentThread } from "./threads";
 import { useThreadSelection } from "./use-thread-selection";
 
 const EMPTY_THREAD_PROJECTION_ATOM = Atom.make<EnvironmentThread | null>(null).pipe(
@@ -22,6 +24,26 @@ const EMPTY_THREAD_STRUCTURE_ATOM = Atom.make<EnvironmentThreadStructure | null>
 const EMPTY_VISIBLE_TURN_ITEMS_ATOM = Atom.make<
   OrchestrationV2ThreadProjection["visibleTurnItems"]
 >(Object.freeze([])).pipe(Atom.withLabel("mobile-thread-visible-turn-items:empty"));
+
+export function useDuetThreadWarmCache(
+  environmentId: EnvironmentId | null,
+  threadId: ThreadId | null,
+) {
+  const registry = useContext(RegistryContext);
+  const cache = useMemo(() => {
+    if (environmentId === null) return null;
+    return createDuetThreadWarmCache((id) =>
+      registry.mount(environmentThreads.stateAtom(environmentId, id)),
+    );
+  }, [registry, environmentId]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- release held thread atoms when their route scope ends
+  useEffect(() => () => cache?.clear(), [cache]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keep the detail stream warm across in-place route changes
+  useEffect(() => {
+    if (threadId !== null) cache?.visit(threadId);
+  }, [cache, threadId]);
+}
 
 export interface ThreadDetailTarget {
   readonly environmentId: EnvironmentId | null;

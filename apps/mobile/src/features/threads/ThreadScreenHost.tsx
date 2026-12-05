@@ -72,6 +72,9 @@ function createThreadScreenStore() {
         if (sameProps && shown.header === content.header) return;
         next = { props: sameProps ? shown.props : props, header: content.header };
       }
+      if ("fallback" in next && current !== null && "fallback" in current) {
+        if (current.fallback === next.fallback && current.header === next.header) return;
+      }
       current = next;
       for (const listener of listeners) listener();
     },

@@ -28,7 +28,7 @@ import {
 } from "@t3tools/client-runtime/state/captain-palette";
 import type { Captain } from "@t3tools/contracts";
 import { useIsFocused } from "@react-navigation/native";
-import { use, useEffect, useId, useRef, type ReactNode } from "react";
+import { memo, use, useEffect, useId, useRef, type ReactNode } from "react";
 import { Animated, Easing, useAnimatedValue, View } from "react-native";
 import Reanimated, {
   cancelAnimation,
@@ -771,6 +771,9 @@ function StillChorus(props: {
   );
 }
 
+const MemoStillChorus = memo(StillChorus);
+const MemoStillDuet = memo(StillDuet);
+
 /** Every state's still pose in one static SVG, for rows, headers and sheets. */
 function StaticCreature(props: {
   readonly captain: CreatureCaptain;
@@ -779,9 +782,9 @@ function StaticCreature(props: {
 }) {
   const creature = creatureOf(props.captain, props.state);
   return creature.kind === "chorus" ? (
-    <StillChorus ink={creature.ink} size={props.size} state={props.state} />
+    <MemoStillChorus ink={creature.ink} size={props.size} state={props.state} />
   ) : (
-    <StillDuet creature={creature} size={props.size} state={props.state} />
+    <MemoStillDuet creature={creature} size={props.size} state={props.state} />
   );
 }
 
@@ -802,9 +805,9 @@ export function DuetCreature(props: {
   const visible = allowed && (props.visible ?? true) && !props.archived && state !== "offline";
   const art =
     visible && props.animateInRoster && state === "working" ? (
-      <MovingCreature captain={props.captain} size={props.size} />
+      <MemoMovingCreature captain={props.captain} size={props.size} />
     ) : (
-      <StaticCreature captain={props.captain} size={props.size} state={state} />
+      <MemoStaticCreature captain={props.captain} size={props.size} state={state} />
     );
   const creature =
     props.state === undefined ? (
@@ -1365,6 +1368,9 @@ function MovingCreature(props: { readonly captain: CreatureCaptain; readonly siz
   );
 }
 
+const MemoMovingCreature = memo(MovingCreature);
+const MemoStaticCreature = memo(StaticCreature);
+
 /** The working portrait loops only while its screen is focused and motion is allowed. */
 export function DuetProfilePortrait(props: {
   readonly captain: CreatureCaptain;
@@ -1380,7 +1386,7 @@ export function DuetProfilePortrait(props: {
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {visible && state === "working" ? (
-        <MovingCreature captain={captain} size={size} />
+        <MemoMovingCreature captain={captain} size={size} />
       ) : (
         <CreatureReaction
           state={state}
@@ -1391,7 +1397,7 @@ export function DuetProfilePortrait(props: {
           glance={0}
           completedRunId={undefined}
         >
-          <StaticCreature captain={captain} size={size} state={state} />
+          <MemoStaticCreature captain={captain} size={size} state={state} />
         </CreatureReaction>
       )}
     </View>

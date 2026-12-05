@@ -77,6 +77,15 @@ describe("duetTokens", () => {
     }
   });
 
+  it("returns one frozen object for the same theme variables and appearance", () => {
+    const theme = getMobileThemeRuntimeVariables("ksg-salon", "dark", "ios");
+    const first = resolveDuetTokens("ksg-salon", "dark", theme);
+
+    expect(resolveDuetTokens("ksg-salon", "dark", theme)).toBe(first);
+    expect(Object.isFrozen(first)).toBe(true);
+    expect(resolveDuetTokens("ksg-salon", "light", theme)).not.toBe(first);
+  });
+
   it("keeps hardcoded hex colors out of every Duet component", () => {
     const directory = NodePath.resolve(import.meta.dirname);
     const offenders = NodeFS.readdirSync(directory)

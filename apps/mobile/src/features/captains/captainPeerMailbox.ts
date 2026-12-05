@@ -22,11 +22,7 @@ export function captainPeerContactKey(environmentId: string, threadId: string) {
   return `${environmentId}:${threadId}`;
 }
 
-export function useCaptainPeerMailbox(
-  threadRef: ScopedThreadRef | null,
-  enabled: boolean,
-  options?: { readonly poll: boolean },
-) {
+export function useCaptainPeerMailbox(threadRef: ScopedThreadRef | null, enabled: boolean) {
   const focused = useIsFocused();
   const appActive = useAppActive();
   const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
@@ -38,16 +34,15 @@ export function useCaptainPeerMailbox(
         })
       : null;
   const mailbox = useEnvironmentQuery(atom);
-  const poll = options?.poll === true;
   const refresh = useEffectEvent(() => {
-    if (poll && atom !== null && !mailbox.isPending) mailbox.refresh();
+    if (atom !== null && !mailbox.isPending) mailbox.refresh();
   });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls the server only while the mailbox's route is visible
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- incoming messages have no server push signal
   useEffect(() => {
-    if (!poll || atom === null) return;
+    if (atom === null) return;
     const timer = setInterval(() => refresh(), 5_000);
     return () => clearInterval(timer);
-  }, [poll, atom]);
+  }, [atom]);
   return mailbox;
 }
 

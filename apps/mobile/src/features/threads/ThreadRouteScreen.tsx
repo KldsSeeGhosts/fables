@@ -70,6 +70,7 @@ import { connectionRetryLabel } from "./floating-working-status";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { useThreadShell } from "../../state/entities";
 import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../native/native-glass";
+import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { connectionTone } from "../connection/connectionTone";
 import { runtimeConnectionErrorText } from "../connection/environmentStatusText";
 import {
@@ -84,7 +85,10 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
-import { useSelectedThreadDetailState } from "../../state/use-thread-detail";
+import {
+  useDuetThreadWarmCache,
+  useSelectedThreadDetailState,
+} from "../../state/use-thread-detail";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { GitActionProgressOverlay } from "./GitActionProgressOverlay";
 import {
@@ -472,6 +476,11 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
   });
   const routeConnectionState =
     routeEnvironmentRuntime?.connectionState ?? (environmentId ? "available" : connectionState);
+  const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
+  useDuetThreadWarmCache(
+    isFocused && tabActive && routeConnectionState === "connected" ? environmentId : null,
+    primaryCaptain === null ? null : routeThreadId,
+  );
   const routeThreadKey =
     environmentId !== null && threadIdRaw !== null
       ? scopedThreadKey(environmentId, ThreadId.make(threadIdRaw))
