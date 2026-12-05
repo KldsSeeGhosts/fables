@@ -49,7 +49,6 @@ import { useDuetTokens } from "./useDuetTokens";
 
 export interface DuetHomeRow {
   readonly environment: { readonly environmentId: EnvironmentId; readonly label: string };
-  readonly environmentConnected?: boolean;
   readonly captain: Captain;
   readonly activity: ReturnType<typeof captainThreadActivity>;
   readonly fleetState?: FleetChorusState | undefined;
@@ -107,7 +106,6 @@ export function DuetHomeSection(props: {
   const registry = useContext(RegistryContext);
   const [sectionTop, setSectionTop] = useState(0);
   const warmRow = (row: DuetHomeRow) => {
-    if (row.environmentConnected !== true) return;
     warmDuetThread(registry, {
       environmentId: row.environment.environmentId,
       threadId: row.captain.primaryThreadId,

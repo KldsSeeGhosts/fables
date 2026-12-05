@@ -45,7 +45,6 @@ import { warmDuetThread } from "../../state/duet-warm-cache";
 
 type CaptainHomeRow = {
   readonly environment: { readonly environmentId: EnvironmentId; readonly label: string };
-  readonly environmentConnected?: boolean;
   readonly captain: Captain;
   readonly own: ReadonlyArray<EnvironmentThreadShell>;
   readonly activity: ReturnType<typeof captainThreadActivity>;
@@ -78,10 +77,6 @@ export function CaptainsHomeSection(props: {
   const { fleet } = props;
   const openLinkedThreadRead = useOpenLinkedThreadRead();
   const assignments = useCaptainAssignments();
-  const warmCaptain = (environmentId: EnvironmentId, captain: Captain) => {
-    if (presentationById.get(environmentId)?.connection.phase !== "connected") return;
-    warmDuetThread(registry, { environmentId, threadId: captain.primaryThreadId });
-  };
   if (props.hidden) return null;
   const remoteAttention = captainAssignmentAttention(assignments);
   const byConversation = captainShellsByConversation(shells);
@@ -100,8 +95,6 @@ export function CaptainsHomeSection(props: {
           ) ?? 0;
         return {
           environment,
-          environmentConnected:
-            presentationById.get(environment.environmentId)?.connection.phase === "connected",
           captain,
           activityUnknown:
             duetNavigation &&
@@ -136,8 +129,6 @@ export function CaptainsHomeSection(props: {
             environmentId: homeEnvironmentId,
             label: fleet.status.home?.label ?? "",
           },
-          environmentConnected:
-            presentationById.get(homeEnvironmentId)?.connection.phase === "connected",
           captain: homeCaptain?.captain ?? fleetChorusCaptain(fleet.status),
           own: homeCaptain?.own ?? [],
           activity:
@@ -340,7 +331,12 @@ export function CaptainsHomeSection(props: {
             detail={detail}
             fleet={fleetState !== undefined}
             disabled={disabled}
-            onPressIn={() => warmCaptain(environment.environmentId, captain)}
+            onPressIn={() =>
+              warmDuetThread(registry, {
+                environmentId: environment.environmentId,
+                threadId: captain.primaryThreadId,
+              })
+            }
             onPress={() => {
               if (fleetState !== undefined) {
                 openFleet();

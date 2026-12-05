@@ -400,17 +400,13 @@ function threadSnapshot(captain: Captain, text: string): EnvironmentThreadStruct
   };
 }
 
-it("warms a connected Home Duet on press-in before opening it", async () => {
+it("warms a Home Duet on press-in before opening it", async () => {
   await using roster = mountRoster();
   warmDuetThread.mockClear();
   selectDetail.mockClear();
   const captain = captains[0]!;
 
-  await roster.render([{ ...rosterRow(captain), environmentConnected: false }]);
-  await act(() => roster.press(captain.name));
-  expect(warmDuetThread).not.toHaveBeenCalled();
-
-  await roster.render([{ ...rosterRow(captain), environmentConnected: true }]);
+  await roster.render([rosterRow(captain)]);
   await act(() => roster.press(captain.name));
   expect(warmDuetThread).toHaveBeenCalledExactlyOnceWith(roster.registry, {
     environmentId,

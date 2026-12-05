@@ -3,7 +3,7 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { AsyncResult, AtomRegistry, type Atom } from "effect/reactivity";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { beforeEach, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 import {
   DUET_WARM_CACHE_IDLE_TTL_MS,
@@ -12,15 +12,37 @@ import {
   useDuetThreadWarmCache,
   warmDuetThread,
 } from "./duet-warm-cache";
-import { connectedEnvironmentIdsAtom } from "./presentation";
 import * as threads from "./threads";
 
 const liveThreads = vi.hoisted(() => new Set<string>());
 const openCounts = vi.hoisted(() => new Map<string, number>());
 const appStateListeners = vi.hoisted(() => new Set<(state: string) => void>());
+const appState = vi.hoisted(() => ({ current: "active" }));
+const { presentation, directory } = await vi.hoisted(async () => {
+  const { AsyncResult, Atom } = await import("effect/reactivity");
+  return {
+    presentation: Atom.family((_env: EnvironmentId) =>
+      Atom.make<{
+        entry: { enabled: boolean };
+        connection: { phase: string };
+        serverConfig: { environment: { capabilities: { captains: boolean } } };
+      } | null>(null),
+    ),
+    directory: Atom.family((_env: EnvironmentId) =>
+      Atom.make(
+        AsyncResult.success({
+          captains: [] as ReadonlyArray<{ primaryThreadId: ThreadId; archivedAt: string | null }>,
+        }),
+      ),
+    ),
+  };
+});
 
 vi.mock("react-native", () => ({
   AppState: {
+    get currentState() {
+      return appState.current;
+    },
     addEventListener: (_event: string, listener: (state: string) => void) => {
       appStateListeners.add(listener);
       return { remove: () => appStateListeners.delete(listener) };
@@ -28,10 +50,15 @@ vi.mock("react-native", () => ({
   },
 }));
 
-vi.mock("./presentation", async () => {
-  const { Atom } = await import("effect/reactivity");
-  return { connectedEnvironmentIdsAtom: Atom.make([]) };
-});
+vi.mock("./presentation", () => ({
+  environmentPresentations: { presentationAtom: presentation },
+}));
+
+vi.mock("./server", () => ({
+  serverEnvironment: {
+    captainsLive: ({ environmentId }: { environmentId: EnvironmentId }) => directory(environmentId),
+  },
+}));
 
 vi.mock("./threads", async () => {
   const { AsyncResult, Atom } = await import("effect/reactivity");
@@ -80,7 +107,6 @@ type ThreadControl = Atom.Writable<
   AsyncResult.AsyncResult<{ status: string }, never>,
   AsyncResult.AsyncResult<{ status: string }, never>
 >;
-type ConnectedIds = Atom.Writable<ReadonlyArray<EnvironmentId>, ReadonlyArray<EnvironmentId>>;
 
 function threadControl(env: EnvironmentId, thread: ThreadId): ThreadControl {
   return (
@@ -101,19 +127,43 @@ function warmListenerCount(
 }
 
 function emitAppState(state: string) {
+  appState.current = state;
   for (const listener of appStateListeners) listener(state);
+}
+
+function setConnected(
+  registry: AtomRegistry.AtomRegistry,
+  env: EnvironmentId,
+  ids: ReadonlyArray<ThreadId>,
+) {
+  registry.set(presentation(env), {
+    entry: { enabled: true },
+    connection: { phase: "connected" },
+    serverConfig: { environment: { capabilities: { captains: true } } },
+  });
+  registry.set(
+    directory(env),
+    AsyncResult.success({
+      captains: ids.map((primaryThreadId) => ({ primaryThreadId, archivedAt: null })),
+    }),
+  );
 }
 
 beforeEach(() => {
   liveThreads.clear();
   openCounts.clear();
   appStateListeners.clear();
+  appState.current = "active";
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 });
+
+afterEach(() => vi.unstubAllGlobals());
 
 it("preserves the warm Duet stream across route unmount and remount", async () => {
   const registry = AtomRegistry.make();
   const thread = threadId("route");
   const key = keyFor(environmentId, thread);
+  setConnected(registry, environmentId, [thread]);
   const container = document.createElement("div");
   const root = createRoot(container);
 
@@ -150,6 +200,7 @@ it("preserves the warm Duet stream across route unmount and remount", async () =
     expect(openCounts.get(key)).toBe(1);
   } finally {
     await act(() => root.unmount());
+    resetDuetWarmCache(registry);
     registry.dispose();
   }
 });
@@ -158,6 +209,7 @@ it("caps the cache at six entries and evicts the least recently touched Duet", a
   vi.useFakeTimers();
   const registry = AtomRegistry.make();
   try {
+    setConnected(registry, environmentId, [1, 2, 3, 4, 5, 6, 7].map(threadId));
     for (const id of [1, 2, 3, 4, 5, 6]) {
       expect(warmDuetThread(registry, { environmentId, threadId: threadId(id) })).toBe(true);
       vi.advanceTimersByTime(1);
@@ -167,13 +219,14 @@ it("caps the cache at six entries and evicts the least recently touched Duet", a
     warmDuetThread(registry, { environmentId, threadId: threadId(7) });
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(warmListenerCount(registry, environmentId, threadId(1))).toBe(2);
+    expect(warmListenerCount(registry, environmentId, threadId(1))).toBe(1);
     expect(warmListenerCount(registry, environmentId, threadId(2))).toBe(0);
     for (const id of [3, 4, 5, 6, 7]) {
-      expect(warmListenerCount(registry, environmentId, threadId(id))).toBe(2);
+      expect(warmListenerCount(registry, environmentId, threadId(id))).toBe(1);
     }
     expect(openCounts.get(keyFor(environmentId, threadId(1)))).toBe(1);
   } finally {
+    resetDuetWarmCache(registry);
     registry.dispose();
     vi.useRealTimers();
   }
@@ -185,6 +238,7 @@ it("evicts a warm Duet after 45 seconds idle without remounting it", async () =>
   const thread = threadId("ttl");
   const key = keyFor(environmentId, thread);
   try {
+    setConnected(registry, environmentId, [thread]);
     warmDuetThread(registry, { environmentId, threadId: thread });
     expect(liveThreads.has(key)).toBe(true);
     vi.advanceTimersByTime(DUET_WARM_CACHE_IDLE_TTL_MS - 1);
@@ -193,48 +247,57 @@ it("evicts a warm Duet after 45 seconds idle without remounting it", async () =>
     expect(warmListenerCount(registry, environmentId, thread)).toBe(0);
     expect(openCounts.get(key)).toBe(1);
   } finally {
+    resetDuetWarmCache(registry);
     registry.dispose();
     vi.useRealTimers();
   }
 });
 
-it("clears every warm Duet when the app backgrounds", async () => {
+it("clears every warm Duet when the app backgrounds or its lifecycle ends", () => {
   const registry = AtomRegistry.make();
   const dispose = installDuetWarmCacheLifecycle(registry);
+  const first = { environmentId, threadId: threadId("background-a") };
+  const second = { environmentId: otherEnvironmentId, threadId: threadId("background-b") };
   try {
-    warmDuetThread(registry, { environmentId, threadId: threadId("background-a") });
-    warmDuetThread(registry, {
-      environmentId: otherEnvironmentId,
-      threadId: threadId("background-b"),
-    });
+    setConnected(registry, first.environmentId, [first.threadId]);
+    setConnected(registry, second.environmentId, [second.threadId]);
+    warmDuetThread(registry, first);
+    warmDuetThread(registry, second);
     expect(liveThreads.size).toBe(2);
     emitAppState("background");
-    expect(warmListenerCount(registry, environmentId, threadId("background-a"))).toBe(0);
-    expect(warmListenerCount(registry, otherEnvironmentId, threadId("background-b"))).toBe(0);
+    expect(warmListenerCount(registry, first.environmentId, first.threadId)).toBe(0);
+    expect(warmListenerCount(registry, second.environmentId, second.threadId)).toBe(0);
+    expect(warmDuetThread(registry, first)).toBe(false);
+
+    emitAppState("active");
+    expect(warmDuetThread(registry, first)).toBe(true);
+    dispose();
+    expect(warmListenerCount(registry, first.environmentId, first.threadId)).toBe(0);
+    expect(appStateListeners.size).toBe(0);
   } finally {
     dispose();
+    resetDuetWarmCache(registry);
     registry.dispose();
   }
 });
 
-it("evicts only the environment that leaves the connected set", async () => {
+it("evicts only the environment that disconnects", () => {
   const registry = AtomRegistry.make();
-  registry.set(connectedEnvironmentIdsAtom as unknown as ConnectedIds, [
-    environmentId,
-    otherEnvironmentId,
-  ]);
-  const dispose = installDuetWarmCacheLifecycle(registry);
   try {
+    setConnected(registry, environmentId, [threadId("disconnect-a")]);
+    setConnected(registry, otherEnvironmentId, [threadId("disconnect-b")]);
     warmDuetThread(registry, { environmentId, threadId: threadId("disconnect-a") });
     warmDuetThread(registry, {
       environmentId: otherEnvironmentId,
       threadId: threadId("disconnect-b"),
     });
-    registry.set(connectedEnvironmentIdsAtom as unknown as ConnectedIds, [otherEnvironmentId]);
+    registry.update(presentation(environmentId), (host) =>
+      host === null ? null : { ...host, connection: { phase: "connecting" } },
+    );
     expect(warmListenerCount(registry, environmentId, threadId("disconnect-a"))).toBe(0);
-    expect(warmListenerCount(registry, otherEnvironmentId, threadId("disconnect-b"))).toBe(2);
+    expect(warmListenerCount(registry, otherEnvironmentId, threadId("disconnect-b"))).toBe(1);
   } finally {
-    dispose();
+    resetDuetWarmCache(registry);
     registry.dispose();
   }
 });
@@ -244,11 +307,13 @@ it("evicts a warm Duet when its detail state reports deletion", async () => {
   const thread = threadId("deleted");
   const key = keyFor(environmentId, thread);
   try {
+    setConnected(registry, environmentId, [thread]);
     warmDuetThread(registry, { environmentId, threadId: thread });
     expect(liveThreads.has(key)).toBe(true);
     registry.set(threadControl(environmentId, thread), AsyncResult.success({ status: "deleted" }));
     expect(warmListenerCount(registry, environmentId, thread)).toBe(0);
   } finally {
+    resetDuetWarmCache(registry);
     registry.dispose();
   }
 });
@@ -258,14 +323,93 @@ it("resets only the cache belonging to the provided registry", async () => {
   const second = AtomRegistry.make();
   const thread = threadId("reset");
   try {
+    setConnected(first, environmentId, [thread]);
+    setConnected(second, environmentId, [thread]);
     warmDuetThread(first, { environmentId, threadId: thread });
-    warmDuetThread(second, { environmentId: otherEnvironmentId, threadId: thread });
+    warmDuetThread(second, { environmentId, threadId: thread });
     resetDuetWarmCache(first);
     expect(warmListenerCount(first, environmentId, thread)).toBe(0);
-    expect(warmListenerCount(second, otherEnvironmentId, thread)).toBe(2);
+    expect(warmListenerCount(second, environmentId, thread)).toBe(1);
   } finally {
+    resetDuetWarmCache(first);
     resetDuetWarmCache(second);
     first.dispose();
     second.dispose();
   }
+});
+
+it("does not recreate a warm stream when the route unmounts after the app becomes inactive", async () => {
+  const registry = AtomRegistry.make();
+  const thread = threadId("inactive");
+  setConnected(registry, environmentId, [thread]);
+  const dispose = installDuetWarmCacheLifecycle(registry);
+  const root = createRoot(document.createElement("div"));
+  function Route() {
+    useDuetThreadWarmCache(environmentId, thread);
+    return null;
+  }
+  try {
+    await act(() =>
+      root.render(
+        createElement(RegistryContext.Provider, { value: registry }, createElement(Route)),
+      ),
+    );
+    expect(warmListenerCount(registry, environmentId, thread)).toBeGreaterThan(0);
+    emitAppState("inactive");
+    await act(() => root.render(null));
+    expect(warmListenerCount(registry, environmentId, thread)).toBe(0);
+  } finally {
+    await act(() => root.unmount());
+    dispose();
+    resetDuetWarmCache(registry);
+    registry.dispose();
+  }
+});
+
+it("evicts the former primary on rollover and the replacement on Duet deletion", () => {
+  const registry = AtomRegistry.make();
+  const thread = threadId("former");
+  const replacement = threadId("replacement");
+  try {
+    setConnected(registry, environmentId, [thread]);
+    const former = { environmentId, threadId: thread };
+    expect(warmDuetThread(registry, former)).toBe(true);
+    setConnected(registry, environmentId, [replacement]);
+    expect(warmListenerCount(registry, environmentId, thread)).toBe(0);
+    expect(warmDuetThread(registry, former)).toBe(false);
+    expect(warmDuetThread(registry, { environmentId, threadId: replacement })).toBe(true);
+    setConnected(registry, environmentId, []);
+    expect(warmListenerCount(registry, environmentId, replacement)).toBe(0);
+  } finally {
+    resetDuetWarmCache(registry);
+    registry.dispose();
+  }
+});
+
+it("rejects non-Duet refs and evicts a disabled or removed host without waiting for disconnect", () => {
+  const registry = AtomRegistry.make();
+  const thread = threadId("host");
+  const ref = { environmentId, threadId: thread };
+  try {
+    expect(warmDuetThread(registry, ref)).toBe(false);
+    setConnected(registry, environmentId, [thread]);
+    expect(warmDuetThread(registry, { ...ref, threadId: ThreadId.make("ordinary") })).toBe(false);
+    expect(warmDuetThread(registry, { ...ref, threadId: threadId("not-in-directory") })).toBe(
+      false,
+    );
+    expect(warmDuetThread(registry, ref)).toBe(true);
+    registry.update(presentation(environmentId), (host) =>
+      host === null ? null : { ...host, entry: { enabled: false } },
+    );
+    expect(warmListenerCount(registry, environmentId, thread)).toBe(0);
+    expect(warmDuetThread(registry, ref)).toBe(false);
+    setConnected(registry, environmentId, [thread]);
+    expect(warmDuetThread(registry, ref)).toBe(true);
+    registry.set(presentation(environmentId), null);
+    expect(warmListenerCount(registry, environmentId, thread)).toBe(0);
+  } finally {
+    resetDuetWarmCache(registry);
+    registry.dispose();
+  }
+  expect(warmDuetThread(registry, ref)).toBe(false);
 });
