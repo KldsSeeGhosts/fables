@@ -4,10 +4,13 @@ import {
   AuthOrchestrationReadScope,
   CaptainId,
   EnvironmentId,
+  ProviderInstanceId,
   ThreadId,
   type Captain,
   type CaptainSnapshot,
+  type ModelSelection,
   type ScopedThreadRef,
+  type ServerProvider,
 } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -17,6 +20,9 @@ const state = vi.hoisted(() => ({
   connection: "connected" as "connected" | "offline",
   readOnly: false,
   transcript: [] as Array<{ item: { id: string; type: string; text: string; streaming: boolean } }>,
+  /** The Duet's saved model, read from its primary thread. */
+  primaryModel: null as ModelSelection | null,
+  providers: null as ReadonlyArray<ServerProvider> | null,
 }));
 
 vi.mock(import("./useCaptain"), async (importOriginal) => ({
@@ -33,11 +39,21 @@ vi.mock(import("./useCaptain"), async (importOriginal) => ({
 vi.mock(import("../../state/environments"), async (importOriginal) => ({
   ...(await importOriginal()),
   useEnvironment: (() => ({ connection: { phase: state.connection } })) as never,
+  useEnvironmentProviders: (() =>
+    new Map(state.providers === null ? [] : [[environmentId, state.providers]])) as never,
 }));
-vi.mock(import("../../state/entities"), async (importOriginal) => ({
-  ...(await importOriginal()),
-  useTimelineVisibleTurnItems: (ref) => (ref === null ? [] : state.transcript) as never,
-}));
+vi.mock(import("../../state/entities"), async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    useTimelineVisibleTurnItems: (ref) => (ref === null ? [] : state.transcript) as never,
+    useQuietThreadShell: ((ref) => {
+      const shell = actual.useQuietThreadShell(ref);
+      if (state.primaryModel === null || ref?.threadId !== duet.primaryThreadId) return shell;
+      return { ...shell, title: duet.name, modelSelection: state.primaryModel };
+    }) as typeof actual.useQuietThreadShell,
+  };
+});
 vi.mock(import("../../state/session"), async (importOriginal) => {
   const actual = await importOriginal();
   return {
@@ -157,6 +173,8 @@ function setup(threadId: ThreadId, captains: Captain[] = [duet, chorus]) {
       state.connection = "connected";
       state.readOnly = false;
       state.transcript = [];
+      state.primaryModel = null;
+      state.providers = null;
     },
   };
 }
@@ -497,4 +515,58 @@ it("explains a conversation that has no Duet", async () => {
   );
   await expect.element(page.getByText("This conversation has no Duet profile.")).toBeVisible();
   expect(document.querySelector("[data-duet-profile]")).toBeNull();
+});
+
+it("names a saved combined Antigravity model by its family and thinking level", async () => {
+  using fixture = setup(duet.primaryThreadId);
+  const instanceId = ProviderInstanceId.make("antigravity_work");
+  state.primaryModel = { instanceId, model: "gemini-3.1-pro-low" };
+  state.providers = [
+    {
+      instanceId,
+      driver: "antigravity",
+      displayName: "Antigravity Work",
+      enabled: true,
+      installed: true,
+      status: "ready",
+      auth: { status: "authenticated" },
+      checkedAt: "2026-11-24T00:00:00.000Z",
+      slashCommands: [],
+      skills: [],
+      models: [
+        {
+          slug: "gemini-3.1-pro",
+          name: "Gemini 3.1 Pro",
+          isCustom: false,
+          capabilities: {
+            optionDescriptors: [
+              {
+                id: "thinkingLevel",
+                label: "Thinking",
+                type: "select",
+                role: "reasoning",
+                options: [
+                  { id: "low", label: "Low" },
+                  { id: "high", label: "High", isDefault: true },
+                ],
+              },
+            ],
+          },
+          selectionAliases: [
+            { model: "gemini-3.1-pro-low", options: [{ id: "thinkingLevel", value: "low" }] },
+          ],
+        },
+      ],
+    } as unknown as ServerProvider,
+  ];
+  await using _screen = await render(
+    <AppAtomRegistryProvider>
+      <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
+    </AppAtomRegistryProvider>,
+  );
+  const pill = page.getByRole("region", { name: "Duet profile" }).getByRole("button", {
+    name: "Model",
+  });
+  await expect.element(pill.getByText("Gemini 3.1 Pro", { exact: true })).toBeVisible();
+  await expect.element(pill.getByText("Low", { exact: true })).toBeVisible();
 });

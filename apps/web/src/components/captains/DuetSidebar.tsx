@@ -28,7 +28,7 @@ import {
   type Captain,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
-import { formatModelSlugName } from "@t3tools/shared/model";
+import { formatModelSlugName, resolveProviderModelSelection } from "@t3tools/shared/model";
 import { useNavigate } from "@tanstack/react-router";
 import { AsyncResult } from "effect/reactivity";
 import { T, useGT, useMessages, plural, part } from "gt-react";
@@ -539,9 +539,10 @@ function ProfileModel({
   const [open, setOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const apply = useApplyThreadModelPick();
-  const selection = thread?.modelSelection;
   const entries = deriveProviderInstanceEntries(providers ?? []);
   const configured = applyProviderInstanceSettings(entries, settings, thread?.projectId ?? null);
+  const selection =
+    thread?.modelSelection && resolveProviderModelSelection(thread.modelSelection, configured);
   const selected = configured.find((entry) => entry.instanceId === selection?.instanceId);
   const model =
     selection && selected?.models.find((candidate) => candidate.slug === selection.model);

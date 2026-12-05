@@ -18,6 +18,7 @@ import {
   type CaptainAssignmentIndex,
 } from "@t3tools/client-runtime/state/captains";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
 import {
   type EnvironmentId,
   type OrchestrationV2Subagent,
@@ -30,13 +31,14 @@ import { Pressable, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { relativeTime } from "../../lib/time";
+import { useEnvironmentServerConfig } from "../../state/entities";
 import { useLinkedThreadReach } from "../../state/linkedThread";
 import { environmentThreadDetails } from "../../state/threads";
 import { subagentThreadTarget } from "../threads/threadAgentsPresentation";
 import { useOpenLinkedThreadRead } from "../threads/useOpenLinkedThread";
 import { CAPTAIN_TASK_STATUS_LABELS } from "./captainLabels";
 import type { CaptainOverviewRow } from "./captainOverview";
-import { CaptainTaskRing } from "./CaptainTaskRing";
+import { SoloMoon } from "./SoloMoon";
 import { useAssignmentThreadTargets } from "./useAssignmentThreadTargets";
 
 const DETAILED_CAPTAINS = 3;
@@ -145,6 +147,8 @@ function TaskRow(props: {
   readonly name: string;
   readonly title: string;
   readonly status: CaptainTaskStatus;
+  /** The Solo's provider driver; null draws the neutral moon. */
+  readonly driver: string | null | undefined;
   /** A durable assignment state, which says more than the task status. */
   readonly stateLabel?: string;
   readonly detail: string | null;
@@ -166,7 +170,7 @@ function TaskRow(props: {
       onPress={props.onOpen ?? undefined}
       className="min-h-14 flex-row items-center gap-3 rounded-xl px-2 py-2 active:bg-subtle"
     >
-      <CaptainTaskRing status={props.status} />
+      <SoloMoon driver={props.driver} state={soloMoonState(props.status)} size={28} disc />
       <View className="min-w-0 flex-1 gap-0.5">
         <Text className="font-t3-medium text-sm text-foreground" numberOfLines={2}>
           {props.title}
@@ -204,6 +208,7 @@ function DelegationRow(props: {
       name={captain.name}
       title={title}
       status={status}
+      driver={subagent.driver}
       detail={captainTaskDetail({ status, subagent }) ?? subagent.remoteChild?.label ?? null}
       activityMs={captainTaskActivityMs({ status, subagent })}
       nowMs={props.nowMs}
@@ -246,6 +251,7 @@ function AssignmentRow(props: {
       name={captain.name}
       title={assignment.title}
       status={captainAssignmentTaskStatus(state)}
+      driver={null}
       stateLabel={captainAssignmentStateLabel(state, m)}
       detail={null}
       activityMs={Date.parse(assignment.updatedAt) || props.nowMs}
@@ -272,18 +278,30 @@ export function CaptainOverviewTaskRow(props: {
   readonly task: OverviewTask;
   readonly nowMs: number;
 }) {
-  const navigation = useNavigation();
   const { task, nowMs } = props;
   if ("subagent" in task) return <DelegationRow {...task} nowMs={nowMs} />;
   if ("assignment" in task) return <AssignmentRow {...task} nowMs={nowMs} />;
+  return <ThreadTaskRow {...task} nowMs={nowMs} />;
+}
 
-  const { thread } = task;
+function ThreadTaskRow(props: {
+  readonly captainRow: CaptainOverviewRow;
+  readonly thread: EnvironmentThreadShell;
+  readonly nowMs: number;
+}) {
+  const navigation = useNavigation();
+  const { thread, nowMs } = props;
   const status = captainThreadTaskStatus(thread);
+  const driver =
+    useEnvironmentServerConfig(thread.environmentId)?.providers.find(
+      (provider) => provider.instanceId === thread.providerInstanceId,
+    )?.driver ?? thread.providerInstanceId;
   return (
     <TaskRow
-      name={task.captainRow.captain.name}
+      name={props.captainRow.captain.name}
       title={thread.title}
       status={status}
+      driver={driver}
       detail={captainTaskDetail({ status, thread })}
       activityMs={captainTaskActivityMs({ status, thread })}
       nowMs={nowMs}

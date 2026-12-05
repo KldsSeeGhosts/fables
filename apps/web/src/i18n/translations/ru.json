@@ -10843,8 +10843,8 @@
       }
     ]
   ],
-  "532f385556de28af": "Now",
-  "453f2eb5794a5bd3": "Library",
+  "532f385556de28af": "Сейчас",
+  "453f2eb5794a5bd3": "Библиотека",
   "1a6dca7355d0156e": "Профиль Chorus",
   "a7a8d45ba2c9e909": "Профиль Duet",
   "6b4aa52b8529dbe8": "Earlier conversation",
@@ -12736,10 +12736,10 @@
   ],
   "f3867dc4375508d8": "Боковые чаты",
   "1340ce9b41754fe7": ["выполняется: ", ["count"]],
-  "b6a184ba49429c1a": "Back to the current conversation",
+  "b6a184ba49429c1a": "Вернуться к текущему разговору",
   "fb4a4bb8d1a87a03": "Solos",
   "59520c915c8e1a2f": ["выполняется: ", ["count"]],
-  "afc6a52577edf701": ["All tasks ", ["count"]],
+  "afc6a52577edf701": ["Все задачи ", ["count"]],
   "94329e46e636f7c0": "No Solos yet",
   "89dbdb4e59a009c0": [
     "Ошибка: ",

@@ -12,7 +12,6 @@ import {
 } from "@t3tools/client-runtime/state/captain-tasks";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { formatModelSelectionEffort } from "@t3tools/client-runtime/state/thread-execution";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
   AuthOrchestrationOperateScope,
@@ -23,7 +22,6 @@ import {
   type ProjectId,
 } from "@t3tools/contracts";
 import { soloStatusNamedBySection, type SoloSection } from "@t3tools/client-runtime/soloRowMeta";
-import { formatModelSlugName } from "@t3tools/shared/model";
 import { T, useGT } from "gt-react-native";
 import { useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
@@ -33,7 +31,6 @@ import { RelativeTime } from "../../components/RelativeTime";
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
 import type { AppBarMenu, AppBarMenuItem } from "../../components/ui/AppBar.types";
 import { Button } from "../../components/ui/Button";
-import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { ListToggleRow } from "../../components/ui/ListToggleRow";
 import { ProviderIcon } from "../../components/ProviderIcon";
 import * as Dialog from "../../components/ui/Dialog";
@@ -64,6 +61,8 @@ import {
 } from "./captainSheetSupport";
 import { useCaptainAvatarLabels } from "./captainAvatarLabels";
 import { DuetBriefAutomations } from "./DuetBriefAutomations";
+import { DuetProfileTabs, PROFILE_PILL_HIT_SLOP, type DuetProfileTab } from "./DuetProfileTabs";
+import { duetProfileModel } from "./duetProfileModel";
 import { captainTaskSections } from "./captainTaskList";
 import { DuetConversationFileCard } from "./DuetConversationFileCard";
 import { extractDuetConversationFiles } from "./duetConversationFiles";
@@ -504,8 +503,6 @@ function ProfileFleet() {
   );
 }
 
-export type DuetProfileTab = "now" | "library";
-
 export function DuetBriefBody(props: {
   readonly environmentId: EnvironmentId;
   readonly captain: Captain;
@@ -577,6 +574,7 @@ export function DuetBriefBody(props: {
             accessibilityRole="button"
             accessibilityHint={gt`Edit profile`}
             onPress={props.onEdit}
+            hitSlop={PROFILE_PILL_HIT_SLOP}
             className="min-h-[36px] min-w-0 shrink justify-center"
             style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
           >
@@ -594,17 +592,7 @@ export function DuetBriefBody(props: {
           </Text>
         )}
       </View>
-      <SegmentedControl
-        options={[
-          { value: "now", label: gt({ context: "Duet profile tab" })`Now` },
-          { value: "library", label: gt({ context: "Duet profile tab" })`Library` },
-        ]}
-        selected={tab}
-        onSelect={setTab}
-        size="compact"
-        role="tab"
-        className="mb-1"
-      />
+      <DuetProfileTabs selected={tab} onSelect={setTab} />
       {tab === "now" ? (
         <>
           <ProfileSolos
@@ -660,13 +648,13 @@ function ProfileModelPill(props: {
   const shell = useQuietThreadShell(scopeThreadRef(environmentId, captain.primaryThreadId));
   const config = useEnvironmentServerConfig(environmentId);
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
-  const model = shell?.modelSelection;
-  const provider = config?.providers.find((entry) => entry.instanceId === model?.instanceId);
-  const modelLabel = model
-    ? (provider?.models.find((entry) => entry.slug === model.model)?.name ??
-      formatModelSlugName(model.model))
-    : gt`Unavailable`;
-  const effort = model ? formatModelSelectionEffort(model, provider?.models) : null;
+  const resolved = shell?.modelSelection
+    ? duetProfileModel(shell.modelSelection, config?.providers)
+    : null;
+  const model = resolved?.selection;
+  const provider = resolved?.provider;
+  const modelLabel = resolved?.label ?? gt`Unavailable`;
+  const effort = resolved?.effort ?? null;
   const disabled = !props.hostAvailable || !canOperate || model === undefined;
   return (
     <Pressable
@@ -674,6 +662,7 @@ function ProfileModelPill(props: {
       accessibilityLabel={gt`Model: ${{ model: [modelLabel, effort].filter(Boolean).join(", ") }}`}
       accessibilityState={{ disabled }}
       disabled={disabled}
+      hitSlop={PROFILE_PILL_HIT_SLOP}
       onPress={() =>
         navigation.dispatch(
           StackActions.push("ThreadSettingsSheet", {

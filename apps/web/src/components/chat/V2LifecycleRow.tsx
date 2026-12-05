@@ -88,7 +88,7 @@ import {
 } from "@t3tools/client-runtime/state/captain-tasks";
 import { useEnvironment } from "../../state/environments";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
-import { subagentResumedSince } from "./V2LifecycleRow.logic";
+import { soloPanelSelected, subagentResumedSince } from "./V2LifecycleRow.logic";
 import { Button, InlineButton } from "../ui/button";
 import { T3Wordmark } from "../T3Wordmark";
 
@@ -813,9 +813,8 @@ function DuetSubagentTimelineRow({
   readonly elapsed: ReactNode;
 }) {
   const selected = useRightPanelStore((state) => {
-    if (threadId === null) return false;
     const surface = selectActiveRightPanelSurface(state.byThreadKey, parentRef);
-    return surface?.kind === "thread" && surface.threadId === threadId;
+    return soloPanelSelected(surface, threadId, remote);
   });
   const shell = useQuietThreadShell(
     threadId === null ? null : scopeThreadRef(parentRef.environmentId, threadId),
