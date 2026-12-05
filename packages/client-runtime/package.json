@@ -455,6 +455,10 @@
       "types": "./src/state/duetOrder.ts",
       "default": "./src/state/duetOrder.ts"
     },
+    "./state/duet-warm-cache": {
+      "types": "./src/state/duetWarmCache.ts",
+      "default": "./src/state/duetWarmCache.ts"
+    },
     "./state/server": {
       "types": "./src/state/server.ts",
       "default": "./src/state/server.ts"
@@ -474,6 +478,10 @@
     "./state/shared-settings": {
       "types": "./src/state/sharedSettings.ts",
       "default": "./src/state/sharedSettings.ts"
+    },
+    "./state/solo-requests": {
+      "types": "./src/state/soloRequests.ts",
+      "default": "./src/state/soloRequests.ts"
     },
     "./state/shell": {
       "types": "./src/state/shell.ts",

@@ -67,6 +67,12 @@ export function captainAssignmentState(
   return assignment.execution;
 }
 
+const escapeKeyPart = (value: string) =>
+  value.includes("\\") || value.includes("\0")
+    ? value.replaceAll("\\", "\\\\").replaceAll("\0", "\\0")
+    : value;
+const joinKeyParts = (...parts: ReadonlyArray<string>) => parts.map(escapeKeyPart).join("\0");
+
 export function indexCaptainAssignments(
   pages: ReadonlyArray<{
     readonly environmentId: EnvironmentId;
@@ -89,10 +95,10 @@ export function indexCaptainAssignments(
         (item.receiptKey?.startsWith("solo:") === true ? item.receiptKey.slice(5) : undefined);
       const key =
         soloId !== undefined
-          ? JSON.stringify([item.ownerEnvironmentId, item.captainId, soloId])
+          ? joinKeyParts(item.ownerEnvironmentId, item.captainId, soloId)
           : item.receiptKey === null
-            ? JSON.stringify([environmentId, item.id])
-            : JSON.stringify([item.environmentId, item.receiptKey]);
+            ? joinKeyParts(environmentId, item.id)
+            : joinKeyParts(item.environmentId, item.receiptKey);
       const known = observations.get(key) ?? { destinations: [] };
       if (item.destinationProjection) known.destinations.push({ item, connected });
       else known.source ??= { item, connected };
@@ -154,7 +160,7 @@ export function indexCaptainAssignments(
     else bucket.push(assignment);
     if (assignment.pendingRequest !== null && assignment.threadId !== null) {
       needsYou.set(
-        JSON.stringify([item.environmentId, assignment.threadId, assignment.pendingRequest.id]),
+        joinKeyParts(item.environmentId, assignment.threadId, assignment.pendingRequest.id),
         assignment,
       );
     }
@@ -169,18 +175,57 @@ export type CaptainAssignmentIndex = ReturnType<typeof indexCaptainAssignments>;
 export type CaptainAssignmentCard = CaptainAssignmentSummary & { readonly cardKey: string };
 export type CaptainAssignmentState = ReturnType<typeof captainAssignmentState>;
 
+type CaptainAssignmentSource = {
+  readonly environmentId: EnvironmentId;
+  readonly page: CaptainAssignmentsPage | null;
+  readonly connected: boolean;
+};
+type CaptainAssignmentSelection = {
+  readonly sources: ReadonlyArray<CaptainAssignmentSource>;
+  readonly result: CaptainAssignmentIndex | null;
+};
+
+const CAPTAIN_ASSIGNMENT_SELECTION_CACHE_SIZE = 8;
+const captainAssignmentSelections: CaptainAssignmentSelection[] = [];
+const sameAssignmentSource = (left: CaptainAssignmentSource, right: CaptainAssignmentSource) =>
+  left.environmentId === right.environmentId &&
+  left.page === right.page &&
+  left.connected === right.connected;
+const sameAssignmentSources = (
+  left: ReadonlyArray<CaptainAssignmentSource>,
+  right: ReadonlyArray<CaptainAssignmentSource>,
+) =>
+  left.length === right.length &&
+  left.every((source, index) => sameAssignmentSource(source, right[index]!));
+
 /** Index the live pages of servers that track assignments; null when none of them does. */
 export function selectCaptainAssignments(
-  sources: ReadonlyArray<{
-    readonly environmentId: EnvironmentId;
-    readonly page: CaptainAssignmentsPage | null;
-    readonly connected: boolean;
-  }>,
+  sources: ReadonlyArray<CaptainAssignmentSource>,
 ): CaptainAssignmentIndex | null {
+  const cachedIndex = captainAssignmentSelections.findIndex(({ sources: cached }) =>
+    sameAssignmentSources(cached, sources),
+  );
+  if (cachedIndex >= 0) {
+    const [cached] = captainAssignmentSelections.splice(cachedIndex, 1);
+    captainAssignmentSelections.unshift(cached!);
+    return cached!.result;
+  }
   const pages = sources.flatMap(({ environmentId, page, connected }) =>
     page === null ? [] : [{ environmentId, page, connected }],
   );
-  return pages.length === 0 ? null : indexCaptainAssignments(pages);
+  const result = pages.length === 0 ? null : indexCaptainAssignments(pages);
+  captainAssignmentSelections.unshift({
+    sources: sources.map(({ environmentId, page, connected }) => ({
+      environmentId,
+      page,
+      connected,
+    })),
+    result,
+  });
+  if (captainAssignmentSelections.length > CAPTAIN_ASSIGNMENT_SELECTION_CACHE_SIZE) {
+    captainAssignmentSelections.pop();
+  }
+  return result;
 }
 
 export const captainAssignmentsOf = (
