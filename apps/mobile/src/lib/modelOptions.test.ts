@@ -493,6 +493,47 @@ describe("mobile model options", () => {
       expect(option?.selection).toBe(selection);
     });
 
+    it("keeps the saved level on the single family picker row", () => {
+      const saved = { instanceId: selection.instanceId, model: selection.model };
+      const family = {
+        ...config.providers[0]!.models[0]!,
+        slug: "gemini-3.1-pro",
+        name: "Gemini 3.1 Pro",
+        capabilities: {
+          optionDescriptors: [
+            {
+              id: "native-option",
+              label: "Thinking Level",
+              type: "select",
+              currentValue: "current/default",
+              options: [
+                { id: "current/default", label: "Default" },
+                { id: "saved/opaque-choice", label: "High" },
+              ],
+            },
+          ],
+        },
+        selectionAliases: [
+          {
+            model: saved.model,
+            options: [{ id: "native-option", value: "saved/opaque-choice" }],
+          },
+        ],
+      } satisfies ServerConfig["providers"][number]["models"][number];
+      const familyConfig = {
+        ...config,
+        providers: config.providers.map((provider) => ({ ...provider, models: [family] })),
+      };
+      const [row, duplicate] = buildModelOptions(familyConfig, saved, undefined, null);
+      expect(duplicate).toBeUndefined();
+      expect(row).toMatchObject({
+        label: family.name,
+        isDefault: true,
+        selection: { ...selection, model: family.slug },
+      });
+      expect(isModelSelectionUnavailable(familyConfig, saved, null)).toBe(false);
+    });
+
     it("keeps an exact selection when its model leaves and returns to the catalog", () => {
       const changedConfig = {
         ...config,

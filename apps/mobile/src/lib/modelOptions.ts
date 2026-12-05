@@ -21,6 +21,8 @@ import {
 import {
   buildExplicitProviderOptionSelectionsFromDescriptors,
   getProviderOptionDescriptors,
+  resolveModelSelectionAlias,
+  resolveProviderModelSelection,
 } from "@t3tools/shared/model";
 import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
 import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
@@ -199,14 +201,16 @@ export function isModelSelectionUnavailable(
   if (isDriverDisallowed(config, driver)) {
     return true;
   }
-  return (
-    driver === "antigravity" &&
-    (!provider ||
-      !provider.installed ||
-      provider.auth.status === "unauthenticated" ||
-      provider.availability === "unavailable" ||
-      !provider.models.some((model) => model.slug === selection.model))
-  );
+  if (driver !== "antigravity") return false;
+  if (
+    !provider ||
+    !provider.installed ||
+    provider.auth.status === "unauthenticated" ||
+    provider.availability === "unavailable"
+  )
+    return true;
+  const { model } = resolveModelSelectionAlias(selection, provider.models);
+  return !provider.models.some(({ slug }) => slug === model);
 }
 
 export function describeUnavailableModelSelection(
@@ -281,7 +285,9 @@ export function resolveDefaultableModelSelection(
   }
   const provider = config.providers.find((candidate) => candidate.instanceId === usable.instanceId);
   const model = provider?.models.find((candidate) => candidate.slug === usable.model);
-  return provider?.driver !== "antigravity" && model?.isLegacy === true ? null : usable;
+  return provider?.driver !== "antigravity" && model?.isLegacy === true
+    ? null
+    : resolveProviderModelSelection(usable, config.providers);
 }
 
 export function resolveNewTaskModelSelection(input: {
@@ -323,6 +329,12 @@ export function buildModelOptions(
   projectId: ProjectId | null,
   includeHidden = false,
 ): ReadonlyArray<ModelOption> {
+  if (fallbackModelSelection && config) {
+    fallbackModelSelection = resolveProviderModelSelection(
+      fallbackModelSelection,
+      config.providers,
+    );
+  }
   const options = new Map<string, ModelOption>();
   const lockedProvider = config?.providers.find(
     (provider) => provider.instanceId === providerInstanceId,

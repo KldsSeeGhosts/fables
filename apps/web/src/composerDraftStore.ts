@@ -50,6 +50,7 @@ import {
   draftModelPickMatchesThread,
   normalizeCustomModelSlug,
   normalizeModelSlug,
+  resolveProviderModelSelection,
 } from "@t3tools/shared/model";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 import * as Option from "effect/Option";
@@ -1307,7 +1308,10 @@ export function deriveEffectiveComposerModelState(input: {
   settings: UnifiedSettings;
 }): EffectiveComposerModelState {
   const draft = draftModelSelectionApplies(input.draft, input.threadStarted) ? input.draft : null;
-  const baseSelection = input.threadModelSelection ?? input.projectModelSelection;
+  const storedSelection = input.threadModelSelection ?? input.projectModelSelection;
+  const baseSelection = storedSelection
+    ? resolveProviderModelSelection(storedSelection, input.providers)
+    : null;
   const baseModelCandidate = baseSelection?.model ?? null;
   const preserveThreadModel =
     input.selectedInstanceId !== null &&
@@ -1342,7 +1346,10 @@ export function deriveEffectiveComposerModelState(input: {
     input.selectedInstanceId !== defaultInstanceIdForDriver(input.selectedProvider)
       ? undefined
       : draft?.modelSelectionByProvider?.[ProviderInstanceId.make(input.selectedProvider)];
-  const activeSelection = instanceSelection ?? legacySelection;
+  const savedSelection = instanceSelection ?? legacySelection;
+  const activeSelection = savedSelection
+    ? resolveProviderModelSelection(savedSelection, input.providers)
+    : undefined;
   const activeSelectionInstanceId = instanceSelection
     ? (input.selectedInstanceId ?? ProviderInstanceId.make(input.selectedProvider))
     : ProviderInstanceId.make(input.selectedProvider);
@@ -1381,7 +1388,11 @@ export function deriveEffectiveComposerModelState(input: {
       optionSelections,
       selectedModel,
     });
-  const draftOptions = optionsFrom(draft?.modelSelectionByProvider ?? null);
+  const draftOptions = optionsFrom(
+    draft && activeSelection && activeSelection !== savedSelection
+      ? { ...draft.modelSelectionByProvider, [activeSelection.instanceId]: activeSelection }
+      : (draft?.modelSelectionByProvider ?? null),
+  );
   const storedIsShownModel =
     baseSelection != null &&
     isSameModel(input, baseSelection, {

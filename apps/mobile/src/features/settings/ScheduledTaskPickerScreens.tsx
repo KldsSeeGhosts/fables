@@ -1,3 +1,4 @@
+import { resolveProviderModelSelection } from "@t3tools/shared/model";
 import { msg, T, useGT, useMessages } from "gt-react-native";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { LegendList } from "@legendapp/list/react-native";
@@ -45,7 +46,12 @@ export function ScheduledTaskModelPickerRouteScreen() {
   const navigation = useNavigation();
   const { editor, setEditor } = useScheduledTaskEditor();
   const config = useEnvironmentServerConfig(editor?.environmentId ?? null);
-  const selectedModel = editor?.draft.modelSelection ?? null;
+  const storedSelection = editor?.draft.modelSelection ?? null;
+  const selectedModel = useMemo(
+    () =>
+      storedSelection && resolveProviderModelSelection(storedSelection, config?.providers ?? []),
+    [config, storedSelection],
+  );
   const projectId = editor?.draft.projectId ?? null;
   const models = useMemo(
     () => buildModelOptions(config, selectedModel, undefined, projectId),

@@ -1,3 +1,4 @@
+import { resolveProviderModelSelection } from "@t3tools/shared/model";
 import { parseSideChatCommand } from "@t3tools/shared/composerTrigger";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
@@ -664,17 +665,22 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const lockedProviderInstanceId = props.canSwitchProvider
     ? undefined
     : currentModelSelection.instanceId;
-  const modelOptions = buildModelOptions(
-    serverConfigForCwd(props.serverConfig, props.projectCwd),
+  const projectServerConfig = serverConfigForCwd(props.serverConfig, props.projectCwd);
+  const pickerSelection = resolveProviderModelSelection(
     currentModelSelection,
+    projectServerConfig?.providers ?? [],
+  );
+  const modelOptions = buildModelOptions(
+    projectServerConfig,
+    pickerSelection,
     lockedProviderInstanceId,
     props.selectedThread.projectId,
   );
   const currentModelOption =
     modelOptions.find(
       (option) =>
-        option.selection.instanceId === currentModelSelection.instanceId &&
-        option.selection.model === currentModelSelection.model,
+        option.selection.instanceId === pickerSelection.instanceId &&
+        option.selection.model === pickerSelection.model,
     ) ?? null;
   const openSettings = () => {
     settingsSheetPresentation.open();
@@ -753,7 +759,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       <ComposerModelControl
         size={usesLargeControls ? "large" : "regular"}
         modelOption={currentModelOption}
-        selection={currentModelSelection}
+        selection={pickerSelection}
         provider={selectedProviderStatus?.driver}
         reportedSelection={props.reportedModelSelection}
         prompt={draftMessage}
