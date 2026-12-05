@@ -34,6 +34,7 @@ import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import { unavailable } from "../mcp/threadAccess.ts";
 import * as CaptainStore from "./CaptainStore.ts";
+import * as AssignmentChanges from "./CaptainAssignmentChanges.ts";
 import { hashRouteIdentity } from "./chorusRouteProtocol.ts";
 import {
   commandForScratch,
@@ -89,6 +90,7 @@ const peerOrigin = (scope: McpInvocationContext.McpInvocationScope): PeerOrigin 
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
+  const invalidateAssignments = yield* AssignmentChanges.makeInvalidator(sql);
   const crypto = yield* Digest.Digest;
   const random = yield* SecureRandom.SecureRandom;
   const peer = yield* PeerMcpClient.PeerMcpClient;
@@ -153,6 +155,7 @@ const make = Effect.gen(function* () {
       `;
           if (inserted === undefined)
             return yield* denied("The initiating conversation changed before the Scratch launch.");
+          yield* invalidateAssignments;
           const [row] = yield* sql<Outgoing>`${outgoing} WHERE request_id = ${input.requestId}`;
           if (row === undefined) return yield* unavailable();
           return row;
@@ -178,6 +181,7 @@ const make = Effect.gen(function* () {
         AND (checked_at IS NULL OR checked_at <= ${checkedAt})
       RETURNING receipt_json
     `;
+    if (updated.length > 0) yield* invalidateAssignments;
     if (updated[0]?.receipt_json != null) yield* PubSub.publish(changes, row.sourceThreadId);
   });
 
@@ -302,6 +306,7 @@ const make = Effect.gen(function* () {
       `;
         if (attempt === undefined)
           return yield* denied("The initiating conversation changed before the Scratch launch.");
+        yield* invalidateAssignments;
         const delivery = yield* peer
           .call({
             ...peerArguments(current),
@@ -336,6 +341,7 @@ const make = Effect.gen(function* () {
           UPDATE captain_scratch_launches SET refused = 1
           WHERE request_id = ${current.requestId} AND receipt_json IS NULL
         `;
+          yield* invalidateAssignments;
           if (unsupported)
             return yield* denied(
               "Upgrade the linked machine to launch Scratch threads with Lineage.",

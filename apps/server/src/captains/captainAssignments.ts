@@ -20,6 +20,8 @@ import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as AssignmentChanges from "./CaptainAssignmentChanges.ts";
 import { captainUnavailable } from "./CaptainStore.ts";
 
 const decodeAssignment = Schema.decodeUnknownEffect(CaptainAssignmentSummary);
@@ -130,6 +132,7 @@ function executionState(status: string | null): CaptainAssignmentSummary["execut
 
 export const makeCaptainAssignments = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
+  const invalidate = yield* AssignmentChanges.makeInvalidator(sql);
 
   const getRecord = Effect.fnUntraced(function* (input: CaptainAssignmentExecutionInput) {
     const [row] = yield* sql<ResultRow>`
@@ -398,13 +401,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
             AS actionable FROM facts
       ), grouped AS (
         SELECT *,
-          row_number() OVER (assignment ORDER BY attemptOrdinal DESC) AS attemptRank,
-          json_group_array(json_object(
-            'id', id, 'environmentId', environmentId, 'threadId', threadId, 'runId', runId,
-            'delivery', kind, 'status', status, 'blocked', requestId IS NOT NULL AND requestBlocking = 1,
-            'previous', json(previousAttempt), 'linkedResult', json(linkedResultJson)
-          )) OVER (assignment ORDER BY attemptOrdinal ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)
-            AS attemptsJson
+          row_number() OVER (assignment ORDER BY attemptOrdinal DESC) AS attemptRank
         FROM ranked
         WINDOW assignment AS (
           PARTITION BY ownerEnvironmentId, captainId, destinationProjection, COALESCE(assignmentId, id)
@@ -435,11 +432,55 @@ export const makeCaptainAssignments = Effect.gen(function* () {
                   SELECT id FROM first_page ORDER BY open DESC, updatedAt DESC, id LIMIT ${pageSize}
                 )
               ORDER BY actionable DESC, updatedAt DESC, id LIMIT ${pageSize + 1}
-            )
-            SELECT *, 0 AS extra, 0 AS attentionOrder FROM first_page
-            UNION ALL SELECT *, 1 AS extra, actionable AS attentionOrder FROM attention_page
-            ORDER BY extra, attentionOrder DESC, open DESC, updatedAt DESC, id`
-          : sql`SELECT *, 0 AS extra FROM first_page ORDER BY open DESC, updatedAt DESC, id`
+            ), limited AS (
+              SELECT *, 0 AS extra, 0 AS attentionOrder FROM first_page
+              UNION ALL SELECT *, 1 AS extra, actionable AS attentionOrder FROM attention_page
+            )`
+          : sql`, limited AS (
+              SELECT *, 0 AS extra FROM first_page
+            )`
+      }
+      , needed_attempts AS (
+        SELECT DISTINCT ownerEnvironmentId, captainId, destinationProjection, assignmentId AS groupKey
+        FROM limited
+        WHERE assignmentId IS NOT NULL
+      ), attempt_rows AS (
+        SELECT grouped.ownerEnvironmentId, grouped.captainId, grouped.destinationProjection,
+          COALESCE(grouped.assignmentId, grouped.id) AS groupKey,
+          row_number() OVER (assignment ORDER BY attemptOrdinal DESC) AS latestAttemptRank,
+          json_group_array(json_object(
+            'id', grouped.id, 'environmentId', grouped.environmentId, 'threadId', grouped.threadId,
+            'runId', grouped.runId, 'delivery', grouped.kind, 'status', grouped.status,
+            'blocked', grouped.requestId IS NOT NULL AND grouped.requestBlocking = 1,
+            'previous', json(grouped.previousAttempt), 'linkedResult', json(grouped.linkedResultJson)
+          )) OVER (assignment ORDER BY attemptOrdinal ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)
+            AS attemptsJson
+        FROM grouped
+        JOIN needed_attempts AS needed
+          ON needed.ownerEnvironmentId = grouped.ownerEnvironmentId
+          AND needed.captainId = grouped.captainId
+          AND needed.destinationProjection = grouped.destinationProjection
+          AND needed.groupKey = COALESCE(grouped.assignmentId, grouped.id)
+        WINDOW assignment AS (
+          PARTITION BY grouped.ownerEnvironmentId, grouped.captainId, grouped.destinationProjection,
+            COALESCE(grouped.assignmentId, grouped.id)
+        )
+      ), attempt_lists AS (
+        SELECT ownerEnvironmentId, captainId, destinationProjection, groupKey, attemptsJson
+        FROM attempt_rows
+        WHERE latestAttemptRank = 1
+      )
+      SELECT limited.*, COALESCE(attempt_lists.attemptsJson, '[]') AS attemptsJson
+      FROM limited
+      LEFT JOIN attempt_lists
+        ON attempt_lists.ownerEnvironmentId = limited.ownerEnvironmentId
+        AND attempt_lists.captainId = limited.captainId
+        AND attempt_lists.destinationProjection = limited.destinationProjection
+        AND attempt_lists.groupKey = COALESCE(limited.assignmentId, limited.id)
+      ${
+        includeAttention
+          ? sql`ORDER BY extra, attentionOrder DESC, open DESC, updatedAt DESC, id`
+          : sql`ORDER BY open DESC, updatedAt DESC, id`
       }
     `;
     const first = rows.filter(({ extra }) => extra === 0);
@@ -499,14 +540,15 @@ export const makeCaptainAssignments = Effect.gen(function* () {
 
   const page = Effect.fn("CaptainService.assignmentsPage")(
     (environmentId: EnvironmentId, input: CaptainAssignmentsInput, captainId?: CaptainId) =>
-      query(environmentId, input, captainId, false),
+      query(environmentId, input, captainId, false).pipe(NodeSqliteClient.readOnly),
     Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
   );
 
   // The first page is shared by every Duet, so open work on later pages rides along with it,
   // requests and results awaiting review first, bounded by the page size.
   const livePage = Effect.fn("CaptainService.liveAssignments")(
-    (environmentId: EnvironmentId) => query(environmentId, {}, undefined, true),
+    (environmentId: EnvironmentId) =>
+      query(environmentId, {}, undefined, true).pipe(NodeSqliteClient.readOnly),
     Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
   );
 
@@ -700,11 +742,18 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           const result = yield* getRecord(input);
           if (result === null) return yield* runNotFound();
           return result;
-        }),
+        }).pipe(Effect.tap(() => invalidate)),
       );
     },
     Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
   );
 
-  return { page, livePage, execution, record, ownsLocalAssignment, linkedResult };
+  return {
+    page,
+    livePage,
+    execution,
+    record,
+    ownsLocalAssignment,
+    linkedResult,
+  };
 });

@@ -28,6 +28,7 @@ import * as RcMap from "effect/RcMap";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
@@ -231,17 +232,20 @@ const make = Effect.gen(function* () {
     };
   }, Effect.mapError(unavailable));
 
-  const find = Effect.fn("CaptainPeerMessages.find")(function* (id: string) {
-    const [row] = yield* sql<{
-      readonly message_json: string;
-      readonly status: string;
-      readonly link_session_id: string | null;
-    }>`SELECT message_json, status, link_session_id FROM captain_peer_messages WHERE id = ${id}`.pipe(
-      Effect.mapError(unavailable),
-    );
-    if (row === undefined) return undefined;
-    return { message: yield* readMessage(row), linkSessionId: row.link_session_id };
-  });
+  const find = Effect.fn("CaptainPeerMessages.find")(
+    function* (id: string) {
+      const [row] = yield* sql<{
+        readonly message_json: string;
+        readonly status: string;
+        readonly link_session_id: string | null;
+      }>`SELECT message_json, status, link_session_id FROM captain_peer_messages WHERE id = ${id}`.pipe(
+        Effect.mapError(unavailable),
+      );
+      if (row === undefined) return undefined;
+      return { message: yield* readMessage(row), linkSessionId: row.link_session_id };
+    },
+    (effect) => effect.pipe(NodeSqliteClient.readOnly),
+  );
 
   const validateReplay = (
     previous: CaptainPeerMessage,
@@ -641,17 +645,20 @@ const make = Effect.gen(function* () {
       : null;
   });
 
-  const mailbox = Effect.fn("CaptainPeerMessages.mailbox")(function* (threadId: ThreadId) {
-    const { captain } = yield* primary(threadId);
-    const rows = yield* sql<{ readonly message_json: string; readonly status: string }>`
+  const mailbox = Effect.fn("CaptainPeerMessages.mailbox")(
+    function* (threadId: ThreadId) {
+      const { captain } = yield* primary(threadId);
+      const rows = yield* sql<{ readonly message_json: string; readonly status: string }>`
       SELECT message_json, status FROM captain_peer_messages
       WHERE (source_thread_id = ${threadId} AND source_environment_id = ${environmentId})
       OR (recipient_captain_id = ${captain.id} AND recipient_environment_id = ${environmentId}
         AND status IN ('delivered', 'read'))
       ORDER BY created_at DESC, id DESC LIMIT 50
     `.pipe(Effect.mapError(unavailable));
-    return { messages: yield* Effect.forEach(rows, readMessage) };
-  });
+      return { messages: yield* Effect.forEach(rows, readMessage) };
+    },
+    (effect) => effect.pipe(NodeSqliteClient.readOnly),
+  );
 
   const read = Effect.fn("CaptainPeerMessages.read")(function* (threadId: ThreadId, id: string) {
     return yield* store.withProfileLock(

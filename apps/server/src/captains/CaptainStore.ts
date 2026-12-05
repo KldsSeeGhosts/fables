@@ -47,14 +47,17 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
+import * as RcMap from "effect/RcMap";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
 import type * as Statement from "effect/sql/Statement";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import { markdownToPreview } from "@t3tools/shared/markdownPreview";
 import { truncate } from "@t3tools/shared/String";
+import * as AssignmentChanges from "./CaptainAssignmentChanges.ts";
 import { formatCaptainHandoff, upsertCaptainHandoffSection } from "./captainHandoff.ts";
 
 const CaptainRow = Schema.Struct({
@@ -108,6 +111,9 @@ const assistantExcerpt = (text: string | null) => {
   const preview = markdownToPreview(text);
   return preview === "" ? undefined : truncate(preview, 177);
 };
+
+const captainWithExcerpt = (captain: Captain, excerpt: string | undefined): Captain =>
+  excerpt === undefined ? captain : { ...captain, lastAssistantExcerpt: excerpt };
 
 const decodeFleetCapabilities = Schema.decodeUnknownEffect(
   Schema.fromJsonString(FleetExecutionCapabilities),
@@ -384,11 +390,20 @@ type CaptainChange =
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
+  const invalidateAssignments = yield* AssignmentChanges.makeInvalidator(sql);
   const changes = yield* PubSub.unbounded<CaptainChange>();
   const resumedHandoffs = yield* PubSub.unbounded<ThreadId>();
   const notify = (captainId: CaptainId, kind: "profile" | "content" = "profile") =>
     PubSub.publish(changes, { captainId, kind }).pipe(Effect.asVoid);
   const transact = sql.withTransaction;
+  const readTransaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    sql.withTransaction(effect).pipe(NodeSqliteClient.readOnly);
+  const readOnReader =
+    <Args extends ReadonlyArray<unknown>, A, E, R>(
+      method: (...args: Args) => Effect.Effect<A, E, R>,
+    ) =>
+    (...args: Args): Effect.Effect<A, E, R> =>
+      method(...args).pipe(NodeSqliteClient.readOnly);
   const chorusDeliveryFields = sql`
     intent.request_id AS requestId, intent.environment_id AS environmentId, intent.duet_id AS duetId,
     intent.source_environment_id AS sourceEnvironmentId,
@@ -661,7 +676,9 @@ const make = Effect.gen(function* () {
         UPDATE chorus_delivery_intents SET tracking_expired = 0, revision = revision + 1
         WHERE settled_at IS NULL AND tracking_expired = 1
       `;
-      yield* sql`DELETE FROM chorus_delivery_intents WHERE settled_at <= ${settledBefore}`;
+      const removed = yield* sql`DELETE FROM chorus_delivery_intents
+        WHERE settled_at <= ${settledBefore} RETURNING request_id`;
+      if (removed.length > 0) yield* invalidateAssignments;
     },
     Effect.catchTags({ SqlError: captainUnavailable }),
   );
@@ -752,6 +769,7 @@ const make = Effect.gen(function* () {
           ${input.environmentId}, ${input.duetId}, ${input.retryKey}, ${input.fingerprint}, ${sentAt},
           ${input.expectedMessageId})
       `;
+      yield* invalidateAssignments;
       return yield* readChorusDeliveryIntent(input.requestId);
     },
     transact,
@@ -771,6 +789,7 @@ const make = Effect.gen(function* () {
           AND (attempts = 0 OR ${explicitRetry ? 1 : 0} = 1 OR sent_at > ${recent})
         RETURNING attempts
       `;
+      if (claim?.attempts === 1) yield* invalidateAssignments;
       return claim?.attempts;
     },
     Effect.catchTags({ SqlError: captainUnavailable }),
@@ -786,14 +805,16 @@ const make = Effect.gen(function* () {
       },
     ) {
       const settledAt = refusal === undefined ? null : DateTime.formatIso(yield* DateTime.now);
-      yield* sql`
+      const finished = yield* sql`
         UPDATE chorus_delivery_intents SET attempt_lease_until = '',
           settled_at = ${settledAt}, failure_state = ${refusal?.state ?? null},
           failure_code = ${refusal?.error.code ?? null}, failure_message = ${refusal?.error.message ?? null},
           revision = revision + (${settledAt} IS NOT NULL)
         WHERE request_id = ${requestId} AND attempts = ${attempts}
           AND settled_at IS NULL AND message_id IS NULL
+        RETURNING request_id
       `;
+      if (refusal !== undefined && finished.length > 0) yield* invalidateAssignments;
     },
     Effect.catchTags({ SqlError: captainUnavailable }),
   );
@@ -886,13 +907,19 @@ const make = Effect.gen(function* () {
         AND (${acceptance === undefined ? 1 : 0} = 1 OR message_id IS NULL)
       RETURNING request_id
     `;
-      if (checked !== undefined || acceptance !== undefined) return;
+      if (checked !== undefined) {
+        yield* invalidateAssignments;
+        return;
+      }
+      if (acceptance !== undefined) return;
     }
-    yield* sql`
+    const unavailable = yield* sql`
       UPDATE chorus_delivery_intents SET checked_at = ${checkedAt}, status_unavailable = 1,
         revision = revision + (status_unavailable = 0 AND message_id IS NOT NULL)
       WHERE request_id = ${requestId} AND settled_at IS NULL
+      RETURNING request_id
     `;
+    if (unavailable.length > 0) yield* invalidateAssignments;
   }, Effect.catch(captainUnavailable));
 
   const confirmChorusDeliveries = Effect.fn("CaptainStore.confirmChorusDeliveries")(function* (
@@ -900,23 +927,27 @@ const make = Effect.gen(function* () {
   ) {
     if (requestIds.length === 0) return;
     const checkedAt = DateTime.formatIso(yield* DateTime.now);
-    yield* sql`
+    const confirmed = yield* sql`
       UPDATE chorus_delivery_intents SET checked_at = ${checkedAt}, last_confirmed_at = ${checkedAt},
         status_unavailable = 0,
         revision = revision + (status_unavailable = 1 AND message_id IS NOT NULL)
       WHERE request_id IN ${sql.in(requestIds)} AND settled_at IS NULL
+      RETURNING request_id
     `;
+    if (confirmed.length > 0) yield* invalidateAssignments;
   }, Effect.catch(captainUnavailable));
 
   const markChorusDeliveriesUnavailable = Effect.fn("CaptainStore.markChorusDeliveriesUnavailable")(
     function* (requestIds: ReadonlyArray<string>) {
       if (requestIds.length === 0) return;
       const checkedAt = DateTime.formatIso(yield* DateTime.now);
-      yield* sql`
+      const unavailable = yield* sql`
         UPDATE chorus_delivery_intents SET checked_at = ${checkedAt}, status_unavailable = 1,
           revision = revision + (status_unavailable = 0 AND message_id IS NOT NULL)
         WHERE request_id IN ${sql.in(requestIds)} AND settled_at IS NULL
+        RETURNING request_id
       `;
+      if (unavailable.length > 0) yield* invalidateAssignments;
     },
     Effect.catch(captainUnavailable),
   );
@@ -1002,7 +1033,7 @@ const make = Effect.gen(function* () {
   ) {
     const checkedAt = DateTime.formatIso(yield* DateTime.now);
     const known = update?.status === "unknown" ? null : update;
-    yield* sql`
+    const updated = yield* sql`
       UPDATE chorus_remote_routes SET
         checked_at = ${checkedAt},
         thread_id = COALESCE(${known?.threadId ?? null}, thread_id),
@@ -1012,21 +1043,25 @@ const make = Effect.gen(function* () {
         result = ${known?.result ?? null}
       WHERE environment_id = ${route.environmentId} AND message_id = ${route.messageId}
         AND terminal = 0
+      RETURNING message_id
     `;
+    if (updated.length > 0) yield* invalidateAssignments;
   }, Effect.catch(captainUnavailable));
 
   const settleChorusRouteRun = Effect.fn("CaptainStore.settleChorusRouteRun")(
     function* (threadId: ThreadId, runId: RunId) {
       for (const table of ["chorus_routes", "chorus_incoming_routes"]) {
         const name = sql(table);
-        yield* sql`
+        const settled = yield* sql`
         UPDATE ${name} SET settled_run_id = ${runId}, run_id = ${runId}
         WHERE thread_id = ${threadId} AND settled_run_id IS NOT ${runId}
           AND EXISTS (
             SELECT 1 FROM orchestration_v2_projection_messages AS prompt
             WHERE prompt.message_id = ${name}.message_id AND prompt.run_id = ${runId}
           )
+        RETURNING message_id
       `;
+        if (settled.length > 0) yield* invalidateAssignments;
       }
     },
     transact,
@@ -1036,14 +1071,16 @@ const make = Effect.gen(function* () {
   const restoreChorusRouteSettlements = Effect.fn("CaptainStore.restoreChorusRouteSettlements")(
     function* () {
       for (const table of ["chorus_routes", "chorus_incoming_routes"]) {
-        yield* sql`
+        const restored = yield* sql`
           UPDATE ${sql(table)} AS route SET settled_run_id = run.run_id, run_id = run.run_id
           FROM orchestration_v2_projection_messages AS prompt
           JOIN orchestration_v2_projection_runs AS run ON run.run_id = prompt.run_id
           WHERE prompt.message_id = route.message_id AND run.thread_id = route.thread_id
             AND route.settled_run_id IS NOT run.run_id
             AND ${terminalChorusRouteRun}
+          RETURNING message_id
         `;
+        if (restored.length > 0) yield* invalidateAssignments;
       }
     },
     transact,
@@ -1142,6 +1179,7 @@ const make = Effect.gen(function* () {
           });
           if (terminal) {
             yield* sql`DELETE FROM chorus_routes WHERE message_id = ${messageId}`;
+            if (before !== undefined) yield* invalidateAssignments;
           } else {
             yield* sql`UPDATE chorus_routes SET last_seen_status = ${status} WHERE message_id = ${messageId}`;
           }
@@ -1198,6 +1236,7 @@ const make = Effect.gen(function* () {
           )
           ON CONFLICT(message_id) DO NOTHING
         `;
+        yield* invalidateAssignments;
       }
     },
     transact,
@@ -1296,6 +1335,7 @@ const make = Effect.gen(function* () {
         SET message_id = ${send.messageId}, thread_id = ${send.threadId}, settled_run_id = NULL
         WHERE message_id = ${sourceMessageId}
       `;
+    yield* invalidateAssignments;
   }, Effect.catch(captainUnavailable));
 
   const pendingRolloverResends = Effect.fn("CaptainStore.pendingRolloverResends")(function* (
@@ -1341,9 +1381,9 @@ const make = Effect.gen(function* () {
           `;
           yield* sql`DELETE FROM captain_handoffs WHERE captain_id = ${id}`;
           yield* sql`DELETE FROM captains WHERE id = ${id}`;
+          yield* sql.afterCommit(notify(id));
         }),
       );
-      yield* notify(id);
     },
     Effect.catchTags({ SqlError: captainUnavailable }),
   );
@@ -1915,7 +1955,7 @@ const make = Effect.gen(function* () {
   const snapshot = Effect.fn("CaptainStore.snapshot")(
     function* ({ captainId }: CaptainSubscribeInput) {
       if (captainId === undefined) {
-        return yield* transact(
+        return yield* readTransaction(
           Effect.gen(function* () {
             const decodedCaptains = yield* Effect.forEach(
               yield* sql`${profiles} ORDER BY created_at, id`,
@@ -1942,12 +1982,9 @@ const make = Effect.gen(function* () {
             const excerptByCaptain = new Map(
               excerpts.map((row) => [row.captainId, assistantExcerpt(row.text)]),
             );
-            const captains = decodedCaptains.map((captain) => {
-              const excerpt = excerptByCaptain.get(captain.id);
-              return excerpt === undefined
-                ? captain
-                : { ...captain, lastAssistantExcerpt: excerpt };
-            });
+            const captains = decodedCaptains.map((captain) =>
+              captainWithExcerpt(captain, excerptByCaptain.get(captain.id)),
+            );
             return {
               captains,
               documents: [],
@@ -1959,7 +1996,7 @@ const make = Effect.gen(function* () {
           }),
         );
       }
-      return yield* transact(
+      return yield* readTransaction(
         Effect.gen(function* () {
           const captain = yield* find(captainId);
           if (captain === undefined) {
@@ -1986,8 +2023,7 @@ const make = Effect.gen(function* () {
             LIMIT 1
           `;
           const excerpt = assistantExcerpt(excerptRow?.text ?? null);
-          const snapshotCaptain =
-            excerpt === undefined ? captain : { ...captain, lastAssistantExcerpt: excerpt };
+          const snapshotCaptain = captainWithExcerpt(captain, excerpt);
           const storedDocuments = yield* Effect.forEach(
             yield* sql`${documents} WHERE captain_id = ${captainId}`,
             (row) => decodeDocument(row),
@@ -2019,7 +2055,7 @@ const make = Effect.gen(function* () {
   const continuity = Effect.fn("CaptainStore.continuity")(function* ({
     captainId,
   }: CaptainContinuityInput): Effect.fn.Return<CaptainContinuityResult, CaptainError> {
-    return yield* transact(
+    return yield* readTransaction(
       Effect.gen(function* () {
         const [captain] = yield* sql`SELECT id FROM captains WHERE id = ${captainId}`;
         if (captain === undefined) return { summary: null };
@@ -2090,71 +2126,94 @@ const make = Effect.gen(function* () {
       }),
     );
 
+  const subscribeProfileChanges = PubSub.subscribe(changes).pipe(
+    Effect.map((subscription) =>
+      Stream.fromSubscription(subscription).pipe(Stream.filter(({ kind }) => kind === "profile")),
+    ),
+  );
+
+  const sharedSnapshotStreams = yield* RcMap.make({
+    lookup: (captainId: CaptainId | undefined) => {
+      return subscribeSnapshot(
+        captainId,
+        snapshot(captainId === undefined ? {} : { captainId }),
+      ).pipe(Stream.share({ capacity: 1, strategy: "sliding", replay: 1 }));
+    },
+  });
+  const sharedContinuityStreams = yield* RcMap.make({
+    lookup: (captainId: CaptainId) =>
+      subscribeSnapshot(captainId, continuity({ captainId })).pipe(
+        Stream.share({ capacity: 1, strategy: "sliding", replay: 1 }),
+      ),
+  });
+
   return {
-    byThread,
-    findPrimary,
-    findByConversation,
-    find,
-    requireCaptain,
-    findActiveChorus,
-    findChorus,
-    privateChorusConversationIds,
-    activeDuetRoster,
-    coveringDuetNames,
-    repeatSoloProjects,
+    byThread: readOnReader(byThread),
+    findPrimary: readOnReader(findPrimary),
+    findByConversation: readOnReader(findByConversation),
+    find: readOnReader(find),
+    requireCaptain: readOnReader(requireCaptain),
+    findActiveChorus: readOnReader(findActiveChorus),
+    findChorus: readOnReader(findChorus),
+    privateChorusConversationIds: readOnReader(privateChorusConversationIds),
+    activeDuetRoster: readOnReader(activeDuetRoster),
+    coveringDuetNames: readOnReader(coveringDuetNames),
+    repeatSoloProjects: readOnReader(repeatSoloProjects),
     withProfileLock,
-    readChorusDeliveryIntent,
+    readChorusDeliveryIntent: readOnReader(readChorusDeliveryIntent),
     prepareChorusDelivery,
     maintainChorusDeliveries,
     claimChorusDeliveryAttempt,
     finishChorusDeliveryAttempt,
-    findChorusDeliveryIntents,
-    listChorusDeliveriesToCheck,
+    findChorusDeliveryIntents: readOnReader(findChorusDeliveryIntents),
+    listChorusDeliveriesToCheck: readOnReader(listChorusDeliveriesToCheck),
     checkChorusDelivery,
     confirmChorusDeliveries,
     markChorusDeliveriesUnavailable,
-    pendingRemoteChorusRoutes,
-    readIncomingChorusRoute,
+    pendingRemoteChorusRoutes: readOnReader(pendingRemoteChorusRoutes),
+    readIncomingChorusRoute: readOnReader(readIncomingChorusRoute),
     readIncomingChorusRoutes: (deliveryKeys: ReadonlyArray<string>) =>
-      selectIncomingChorusRoutes({ deliveryKeys }),
+      selectIncomingChorusRoutes({ deliveryKeys }).pipe(NodeSqliteClient.readOnly),
     updateRemoteChorusRoute,
-    listChorusRouteUpdates,
+    listChorusRouteUpdates: readOnReader(listChorusRouteUpdates),
     settleChorusRouteRun,
     restoreChorusRouteSettlements,
-    acceptedChorusRouteThread,
+    acceptedChorusRouteThread: readOnReader(acceptedChorusRouteThread),
     markChorusRoutesDelivered,
     revokeChorusRoutesDelivered,
     save,
-    latestCompletedCompactionAt,
+    latestCompletedCompactionAt: readOnReader(latestCompletedCompactionAt),
     saveHandoffIntent,
-    readCaptainHandoff,
-    hasUnresolvedCaptainHandoff,
-    pendingCaptainHandoffs,
-    queuedThreadsWithResolvedHandoffs,
+    readCaptainHandoff: readOnReader(readCaptainHandoff),
+    hasUnresolvedCaptainHandoff: readOnReader(hasUnresolvedCaptainHandoff),
+    pendingCaptainHandoffs: readOnReader(pendingCaptainHandoffs),
+    queuedThreadsWithResolvedHandoffs: readOnReader(queuedThreadsWithResolvedHandoffs),
     subscribeResumedHandoffs: PubSub.subscribe(resumedHandoffs),
     abandonCaptainHandoff,
     writeCaptainHandoffPresentation,
     failCaptainHandoff,
     decodeCaptainHandoffFacts,
     saveRolloverResend,
-    pendingRolloverResends,
+    pendingRolloverResends: readOnReader(pendingRolloverResends),
     clearRolloverResend,
     remove,
-    document,
-    listMemories,
+    document: readOnReader(document),
+    listMemories: readOnReader(listMemories),
     updateDocument,
     upsertMemory,
     deleteMemory,
     reconcileFleetProjects,
-    listFleetProjects,
+    listFleetProjects: readOnReader(listFleetProjects),
     changeFleetProjectOwnership,
     recordFleetEnvironmentCapabilities,
-    listFleetEnvironmentCapabilities,
+    listFleetEnvironmentCapabilities: readOnReader(listFleetEnvironmentCapabilities),
     snapshot,
     subscribe: (input: CaptainSubscribeInput) =>
-      subscribeSnapshot(input.captainId, snapshot(input)),
+      Stream.unwrap(RcMap.get(sharedSnapshotStreams, input.captainId)),
     subscribeContinuity: (input: CaptainContinuityInput) =>
-      subscribeSnapshot(input.captainId, continuity(input)),
+      Stream.unwrap(RcMap.get(sharedContinuityStreams, input.captainId)),
+    subscribeProfileChanges,
+    notifyFleet: PubSub.publish(changes, { kind: "fleet" }).pipe(Effect.asVoid),
     subscribeChorusThreadChanges,
     notify,
   };

@@ -102,6 +102,7 @@ import * as PeerForwarding from "./peer/PeerForwarding.ts";
 import * as RemoteDelegation from "./peer/RemoteDelegation.ts";
 import * as RemoteChorusRoutes from "./captains/remoteChorusRoutes.ts";
 import * as ScratchLineage from "./captains/ScratchLineage.ts";
+import * as CaptainAssignmentChanges from "./captains/CaptainAssignmentChanges.ts";
 import * as DuetSoloJournal from "./peer/DuetSoloJournal.ts";
 import * as PeerClientPairing from "./peer/PeerClientPairing.ts";
 import * as PeerClientPairingHttp from "./peer/http.ts";
@@ -1436,7 +1437,11 @@ const layerMakeServer = Layer.unwrap(
         ],
         { concurrency: "unbounded" },
       ).pipe(Effect.asVoid),
-    }).pipe(Layer.provideMerge(layerRuntimeDependencies), Layer.provide(layerLauncher));
+    }).pipe(
+      Layer.provideMerge(layerRuntimeDependencies),
+      Layer.provide(layerLauncher),
+      Layer.provideMerge(CaptainAssignmentChanges.layer),
+    );
 
     const layerRoutes = HttpRouter.serve(layerMakeRoutes.pipe(Layer.provide(layerLauncher)), {
       disableLogger: !config.logWebSocketEvents,

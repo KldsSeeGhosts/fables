@@ -275,8 +275,12 @@ it.effect(
       assert.deepEqual(yield* runMigrations({ toMigrationInclusive: 135 }), [
         [135, "FleetProjectOwnership"],
       ]);
+      assert.deepEqual(yield* Effect.all([projects, captains, runs]), before);
       yield* store.reconcileFleetProjects(here);
       assert.deepEqual(yield* Effect.all([projects, captains, runs]), before);
+      yield* runMigrations();
+      yield* store.reconcileFleetProjects(here);
+      assert.deepInclude(yield* store.requireCaptain(profile.id), profile);
       assert.deepInclude((yield* store.listFleetProjects(here, project))[0], {
         projectId: project,
         owner: { environmentId: here, captainId: profile.id },
