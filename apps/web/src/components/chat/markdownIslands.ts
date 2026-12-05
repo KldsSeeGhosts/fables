@@ -10,7 +10,7 @@ export interface MarkdownIslandOptions {
   readonly isIsland: (node: Element) => boolean;
   /** What a static element's component would have added, or the node itself when nothing. */
   readonly staticElement: (node: Element) => Element;
-  /** Separates static HTML that `staticElement` renders differently, such as a heading offset. */
+  /** Every input that can change `isIsland` or `staticElement`; equal variants may reuse the tree walk and elements. */
   readonly variant: string;
 }
 
@@ -172,16 +172,22 @@ function renderContent(
  * Renders a hast tree with React only on the path to elements that need a component: subtrees
  * without one become static HTML, which the browser builds without React reconciling each node.
  */
-export function renderHastWithIslands(tree: Root, options: MarkdownIslandOptions): ReactNode {
+export function renderHastWithIslands(
+  tree: Root,
+  options: MarkdownIslandOptions,
+  cache = true,
+): ReactNode {
+  if (cache) {
+    const cached = renderedTrees.get(tree)?.get(options.variant);
+    if (cached?.components === options.components) return cached.node;
+  }
   // The same elements again let React skip the block; islands still follow their context.
-  let signature = options.variant;
   const plan: Plan = { islands: new Set(), ancestors: new Set() };
   const visit = (node: Root | Element): boolean => {
     let below = false;
     for (const child of node.children) {
       if (child.type !== "element") continue;
       const island = options.isIsland(child);
-      signature += island ? "1" : "0";
       if (island) {
         plan.islands.add(child);
         below = true;
@@ -195,18 +201,23 @@ export function renderHastWithIslands(tree: Root, options: MarkdownIslandOptions
     return below;
   };
   visit(tree);
-  const cached = renderedTrees.get(tree);
-  if (cached?.signature === signature && cached.components === options.components) {
-    return cached.node;
-  }
   const node = tree.children.map((child, index) => renderContent(child, index, options, plan));
-  renderedTrees.set(tree, { signature, components: options.components, node });
+  if (cache) {
+    let variants = renderedTrees.get(tree);
+    if (!variants) {
+      variants = new Map();
+      renderedTrees.set(tree, variants);
+    }
+    variants.delete(options.variant);
+    if (variants.size >= 4) variants.delete(variants.keys().next().value!);
+    variants.set(options.variant, { components: options.components, node });
+  }
   return node;
 }
 
 const renderedTrees = new WeakMap<
   Root,
-  { signature: string; components: Partial<Components>; node: ReactNode }
+  Map<string, { components: Partial<Components>; node: ReactNode }>
 >();
 
 export function withProperties(node: Element, properties: Properties): Element {

@@ -2127,6 +2127,21 @@ const markdownIslandOptionsByState = new WeakMap<
   MarkdownIslandOptions
 >();
 
+function markdownIslandVariant(state: ChatMarkdownComponentState): string {
+  const skills = state.skills
+    .map((skill) =>
+      [skill.name, skill.path, skill.scope ?? "", skill.enabled ? "1" : "0"].join("\u0001"),
+    )
+    .join("\u0002");
+  return [
+    state.headingLevelOffset,
+    state.cwd ?? "",
+    state.imageBaseDir ?? "",
+    state.onTaskListChange === undefined ? "0" : "1",
+    skills,
+  ].join("\u0000");
+}
+
 /** Which elements need CHAT_MARKDOWN_COMPONENTS, and what the others' components add. */
 function markdownIslandOptions(state: ChatMarkdownComponentState): MarkdownIslandOptions {
   const cached = markdownIslandOptionsByState.get(state);
@@ -2141,7 +2156,7 @@ function markdownIslandOptions(state: ChatMarkdownComponentState): MarkdownIslan
   } = state;
   const options: MarkdownIslandOptions = {
     components: CHAT_MARKDOWN_COMPONENTS,
-    variant: String(headingLevelOffset),
+    variant: markdownIslandVariant(state),
     isIsland: (node) => {
       switch (node.tagName) {
         case "a":
@@ -2211,11 +2226,13 @@ const MarkdownSource = memo(function MarkdownSource({
   text,
   markdown,
   cache,
+  cacheIslands,
 }: {
   text: string;
   markdown: WordsHastOptions;
   /** The text will not change again; streamed text would only fill the cache with prefixes. */
   cache: boolean;
+  cacheIslands: boolean;
 }) {
   const render = markdownRenderer(markdown);
   const entry = render.parse(text);
@@ -2227,7 +2244,11 @@ const MarkdownSource = memo(function MarkdownSource({
   return (
     <ChatMarkdownTextContext value={text}>
       {islandState
-        ? renderHastWithIslands(entry.tree, markdownIslandOptions(islandState))
+        ? renderHastWithIslands(
+            entry.tree,
+            markdownIslandOptions(islandState),
+            cache && cacheIslands,
+          )
         : render.element(entry)}
     </ChatMarkdownTextContext>
   );
@@ -2271,6 +2292,7 @@ function ChatMarkdown({
     insights: renderInsights && text.includes("★ Insight"),
   });
   const blocks = streamingBlocks ?? [text];
+  const cacheIslands = extensions === NO_EXTENSIONS && props.onTaskListChange === undefined;
 
   return (
     <Root
@@ -2294,6 +2316,7 @@ function ChatMarkdown({
             markdown={markdown}
             // Every block before the last is finished, so its parse can be reused.
             cache={!props.isStreaming || index < blocks.length - 1}
+            cacheIslands={cacheIslands}
           />
         ))}
       </ChatMarkdownRendererContext>
