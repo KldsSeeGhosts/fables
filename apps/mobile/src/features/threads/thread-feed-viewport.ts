@@ -1,3 +1,5 @@
+import type { LayoutVariant } from "../../lib/layout";
+
 const VIEWPORT_CACHE_LIMIT = 8;
 
 export interface ThreadFeedViewport {
@@ -5,16 +7,22 @@ export interface ThreadFeedViewport {
   readonly height: number;
 }
 
-export interface InitialThreadFeedViewport extends ThreadFeedViewport {
-  /** True only when both dimensions came from a measured viewport at this window size. */
-  readonly measured: boolean;
+interface ThreadFeedViewportContext {
+  readonly layout: LayoutVariant;
+  readonly windowWidth: number;
+  readonly windowHeight: number;
+  readonly paneWidth: number | null;
 }
 
-function viewportKey(splitLayout: boolean, windowWidth: number, windowHeight: number): string {
-  return `${splitLayout ? "split" : "compact"}:${Math.round(windowWidth)}x${Math.round(windowHeight)}`;
+export function threadFeedViewportKey(context: ThreadFeedViewportContext): string {
+  return `${context.layout}:${context.windowWidth}x${context.windowHeight}:${context.paneWidth ?? ""}`;
 }
 
 const viewportCache = new Map<string, ThreadFeedViewport>();
+
+function canCache(context: ThreadFeedViewportContext): boolean {
+  return context.layout === "compact" || context.paneWidth !== null;
+}
 
 function touch(key: string, viewport: ThreadFeedViewport): void {
   if (viewportCache.has(key)) viewportCache.delete(key);
@@ -25,40 +33,29 @@ function touch(key: string, viewport: ThreadFeedViewport): void {
   }
 }
 
-export function cachedThreadFeedViewport(
-  splitLayout: boolean,
-  windowWidth: number,
-  windowHeight: number,
-): ThreadFeedViewport | null {
-  const key = viewportKey(splitLayout, windowWidth, windowHeight);
-  const cached = viewportCache.get(key);
-  if (!cached) return null;
-  touch(key, cached);
-  return cached;
-}
-
 export function rememberThreadFeedViewport(
-  splitLayout: boolean,
-  windowWidth: number,
-  windowHeight: number,
+  context: ThreadFeedViewportContext,
   viewport: ThreadFeedViewport,
 ): void {
-  if (viewport.width <= 0 || viewport.height <= 0) return;
-  touch(viewportKey(splitLayout, windowWidth, windowHeight), viewport);
+  if (
+    !canCache(context) ||
+    !Number.isFinite(viewport.width) ||
+    !Number.isFinite(viewport.height) ||
+    viewport.width <= 0 ||
+    viewport.height <= 0
+  )
+    return;
+  touch(threadFeedViewportKey(context), viewport);
 }
 
-export function initialThreadFeedViewport(
-  splitLayout: boolean,
-  windowWidth: number,
-  windowHeight: number,
-): InitialThreadFeedViewport {
-  const cached = cachedThreadFeedViewport(splitLayout, windowWidth, windowHeight);
-  if (cached) return { ...cached, measured: true };
-  return splitLayout
-    ? { width: 0, height: 0, measured: false }
-    : {
-        width: Math.round(windowWidth),
-        height: Math.round(windowHeight),
-        measured: false,
-      };
+export function initialThreadFeedViewport(context: ThreadFeedViewportContext): ThreadFeedViewport {
+  const cached = canCache(context) ? viewportCache.get(threadFeedViewportKey(context)) : undefined;
+  return (
+    cached ?? {
+      width: Math.round(
+        context.paneWidth ?? (context.layout === "compact" ? context.windowWidth : 0),
+      ),
+      height: 0,
+    }
+  );
 }

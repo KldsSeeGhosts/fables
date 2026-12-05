@@ -8,6 +8,7 @@ import {
   nativeLayoutMetricsEqual,
   rememberNativeLayoutMetrics,
   rememberRestingComposerHeight,
+  restingComposerHeightKey,
 } from "./thread-detail-layout-cache";
 
 function metrics(width: number, height: number, regionX = 0): NativeLayoutMetrics {
@@ -69,13 +70,40 @@ describe("thread detail native layout metrics cache", () => {
 });
 
 describe("resting composer height cache", () => {
-  it("keys heights by layout and width", () => {
-    rememberRestingComposerHeight(true, 393, 91.5);
-    rememberRestingComposerHeight(false, 393, 84);
+  it("does not reuse a height across layout, inset, or typography changes", () => {
+    const context = {
+      duetLayout: true,
+      layout: "expanded",
+      deviceType: "duo-unfolded",
+      windowWidth: 880,
+      windowHeight: 830,
+      paneWidth: 540,
+      bottomInset: 34,
+      baseFontSize: 14,
+      fontScale: 1,
+      fontFamily: "System",
+    } as const;
+    const key = restingComposerHeightKey(context);
+    rememberRestingComposerHeight(key, 91.5);
 
-    expect(cachedRestingComposerHeight(true, 393)).toBe(91.5);
-    expect(cachedRestingComposerHeight(false, 393)).toBe(84);
-    expect(cachedRestingComposerHeight(true, 834)).toBeNull();
+    expect(cachedRestingComposerHeight(key)).toBe(91.5);
+    for (const changed of [
+      { ...context, duetLayout: false },
+      { ...context, layout: "medium" as const },
+      { ...context, deviceType: "duo-folded" },
+      { ...context, windowWidth: 834 },
+      { ...context, paneWidth: 510 },
+      { ...context, bottomInset: 20 },
+      { ...context, fontScale: 1.3 },
+      { ...context, baseFontSize: 16 },
+    ]) {
+      expect(cachedRestingComposerHeight(restingComposerHeightKey(changed))).toBeNull();
+    }
+
+    rememberRestingComposerHeight(key, 92.5);
+    expect(cachedRestingComposerHeight(key)).toBe(91.5);
+    rememberRestingComposerHeight(key, 93);
+    expect(cachedRestingComposerHeight(key)).toBe(93);
   });
 
   it("treats one point or less as measurement noise", () => {

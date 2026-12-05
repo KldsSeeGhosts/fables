@@ -2,7 +2,16 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   resolveThreadFeedSubmissionAnchor,
   resolveThreadWorkGroupInitialScroll,
+  shouldRevealInitialThreadFeed,
 } from "./thread-feed-scroll-position";
+
+it("waits for native landing and does not reveal the end during an initial message jump", () => {
+  const atEnd = { distanceFromEnd: 0, isFollowingEnd: true };
+  expect(shouldRevealInitialThreadFeed(false, false, atEnd)).toBe(false);
+  expect(shouldRevealInitialThreadFeed(true, true, atEnd)).toBe(false);
+  expect(shouldRevealInitialThreadFeed(true, false, { ...atEnd, distanceFromEnd: 60 })).toBe(false);
+  expect(shouldRevealInitialThreadFeed(true, false, atEnd)).toBe(true);
+});
 
 describe("tool-group scroll restoration", () => {
   const position = {

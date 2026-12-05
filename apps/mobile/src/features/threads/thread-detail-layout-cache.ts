@@ -1,10 +1,11 @@
 import type { NativeLayoutMetrics, ReservedRegion } from "../../lib/reserved-regions";
+import type { LayoutVariant } from "../../lib/layout";
 
 const LAYOUT_CACHE_LIMIT = 8;
 const COMPOSER_HEIGHT_CACHE_LIMIT = 16;
 
-function windowKey(windowWidth: number, windowHeight: number): string {
-  return `${Math.round(windowWidth)}x${Math.round(windowHeight)}`;
+export function nativeLayoutWindowKey(windowWidth: number, windowHeight: number): string {
+  return `${windowWidth}x${windowHeight}`;
 }
 
 function touchBounded<K, V>(cache: Map<K, V>, key: K, value: V, limit: number): void {
@@ -54,11 +55,7 @@ export function cachedNativeLayoutMetrics(
   windowWidth: number,
   windowHeight: number,
 ): NativeLayoutMetrics | null {
-  const key = windowKey(windowWidth, windowHeight);
-  const cached = nativeLayoutMetricsCache.get(key);
-  if (!cached) return null;
-  touchBounded(nativeLayoutMetricsCache, key, cached, LAYOUT_CACHE_LIMIT);
-  return cached;
+  return nativeLayoutMetricsCache.get(nativeLayoutWindowKey(windowWidth, windowHeight)) ?? null;
 }
 
 /** Returns the already-cached object for an identical report, so state updates can be strict no-ops. */
@@ -67,7 +64,7 @@ export function rememberNativeLayoutMetrics(
   windowHeight: number,
   metrics: NativeLayoutMetrics,
 ): NativeLayoutMetrics {
-  const key = windowKey(windowWidth, windowHeight);
+  const key = nativeLayoutWindowKey(windowWidth, windowHeight);
   const cached = nativeLayoutMetricsCache.get(key);
   if (cached && nativeLayoutMetricsEqual(cached, metrics)) {
     touchBounded(nativeLayoutMetricsCache, key, cached, LAYOUT_CACHE_LIMIT);
@@ -77,30 +74,42 @@ export function rememberNativeLayoutMetrics(
   return metrics;
 }
 
-function composerHeightKey(duetLayout: boolean, windowWidth: number): string {
-  return `${duetLayout ? "duet" : "thread"}:${Math.round(windowWidth)}`;
+export function restingComposerHeightKey(context: {
+  readonly duetLayout: boolean;
+  readonly layout: LayoutVariant;
+  readonly deviceType: string;
+  readonly windowWidth: number;
+  readonly windowHeight: number;
+  readonly paneWidth: number | null;
+  readonly bottomInset: number;
+  readonly baseFontSize: number;
+  readonly fontScale: number;
+  readonly fontFamily: string;
+}): string {
+  return JSON.stringify([
+    context.duetLayout,
+    context.layout,
+    context.deviceType,
+    context.windowWidth,
+    context.windowHeight,
+    context.paneWidth,
+    context.bottomInset,
+    context.baseFontSize,
+    context.fontScale,
+    context.fontFamily,
+  ]);
 }
 
 const restingComposerHeightCache = new Map<string, number>();
 
-export function cachedRestingComposerHeight(
-  duetLayout: boolean,
-  windowWidth: number,
-): number | null {
-  const key = composerHeightKey(duetLayout, windowWidth);
-  const cached = restingComposerHeightCache.get(key);
-  if (cached === undefined) return null;
-  touchBounded(restingComposerHeightCache, key, cached, COMPOSER_HEIGHT_CACHE_LIMIT);
-  return cached;
+export function cachedRestingComposerHeight(key: string): number | null {
+  return restingComposerHeightCache.get(key) ?? null;
 }
 
-export function rememberRestingComposerHeight(
-  duetLayout: boolean,
-  windowWidth: number,
-  height: number,
-): void {
+export function rememberRestingComposerHeight(key: string, height: number): void {
   if (!Number.isFinite(height) || height <= 0) return;
-  const key = composerHeightKey(duetLayout, windowWidth);
+  const cached = restingComposerHeightCache.get(key);
+  if (cached !== undefined && composerHeightWithinNoise(cached, height)) return;
   touchBounded(restingComposerHeightCache, key, height, COMPOSER_HEIGHT_CACHE_LIMIT);
 }
 

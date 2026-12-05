@@ -66,8 +66,10 @@ import {
   cachedNativeLayoutMetrics,
   cachedRestingComposerHeight,
   composerHeightWithinNoise,
+  nativeLayoutWindowKey,
   rememberNativeLayoutMetrics,
   rememberRestingComposerHeight,
+  restingComposerHeightKey,
 } from "./thread-detail-layout-cache";
 import type {
   EnvironmentId,
@@ -102,11 +104,7 @@ import {
   type ProviderSubagentStatus,
 } from "@t3tools/client-runtime/state/thread-execution";
 import { formatModelSlugName, resolveSelectableModel } from "@t3tools/shared/model";
-import {
-  AuthOrchestrationOperateScope,
-  isCaptainThreadId,
-  isProviderNativeSubagentThread,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope, isProviderNativeSubagentThread } from "@t3tools/contracts";
 import type { QueuedRunEdit } from "../../state/queued-run-edit";
 import type { FollowUpBehavior } from "../../lib/followUpBehavior";
 import type { ActiveTurnComposerAction } from "@t3tools/client-runtime/state/composer-dispatch";
@@ -595,14 +593,19 @@ function ThreadDetailBody(
       setKeyboardStateSuspect(false);
     }
   };
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight, fontScale } = useWindowDimensions();
+  const layoutVariant = props.layoutVariant ?? "compact";
+  const isSplitLayout = layoutVariant !== "compact";
+  const { appearance, fontFamilies, themeAppearance } = useAppearancePreferences();
+  const [screenWidth, setScreenWidth] = useState<number | null>(null);
+  const settledPaneWidth = useWorkspaceSettledContentWidth();
   const navigationHeaderHeight = useBarOverlap();
   const expandedHeaderOverlap = useExpandedBarOverlap(navigationHeaderHeight);
   const heroHeight = useDuetConversationHeroHeight();
   const topOverlayInset = props.showDuetHero ? heroHeight : 0;
   const promptTopInset =
     (props.scrollUnderHeader ? expandedHeaderOverlap : navigationHeaderHeight) + topOverlayInset;
-  const screenMetricsKey = `${Math.round(windowWidth)}x${Math.round(windowHeight)}`;
+  const screenMetricsKey = nativeLayoutWindowKey(windowWidth, windowHeight);
   const [screenMetricsState, setScreenMetricsState] = useState<{
     readonly key: string;
     readonly metrics: NativeLayoutMetrics | null;
@@ -614,14 +617,17 @@ function ThreadDetailBody(
     screenMetricsState.key === screenMetricsKey
       ? screenMetricsState.metrics
       : cachedNativeLayoutMetrics(windowWidth, windowHeight);
-  const handleScreenMetricsChange = useStableCallback((metrics: NativeLayoutMetrics) => {
-    const remembered = rememberNativeLayoutMetrics(windowWidth, windowHeight, metrics);
-    setScreenMetricsState((current) =>
-      current.key === screenMetricsKey && current.metrics === remembered
-        ? current
-        : { key: screenMetricsKey, metrics: remembered },
-    );
-  });
+  const handleScreenMetricsChange = useStableCallback(
+    (key: string, metrics: NativeLayoutMetrics) => {
+      if (key !== screenMetricsKey) return;
+      const remembered = rememberNativeLayoutMetrics(windowWidth, windowHeight, metrics);
+      setScreenMetricsState((current) =>
+        current.key === screenMetricsKey && current.metrics === remembered
+          ? current
+          : { key: screenMetricsKey, metrics: remembered },
+      );
+    },
+  );
   const columnMetrics = useNativeColumnLayoutMetrics();
   const nativeMetrics = usesNativeWorkspaceColumns ? columnMetrics : screenMetrics;
   const controlInsets = deriveBottomControlInsets(nativeMetrics);
@@ -663,36 +669,73 @@ function ThreadDetailBody(
   // Aborted when the screen hides or unmounts; a hidden Activity pane keeps its state but re-runs
   // effects when shown, so each show arms a fresh scope.
   const threadScope = useRef(new AbortController());
-  const composerDuetLayout = isCaptainThreadId(props.selectedThread.id);
-  const [composerHeight, setComposerHeight] = useState<number | null>(() =>
-    cachedRestingComposerHeight(composerDuetLayout, windowWidth),
-  );
+  const composerBottomInset = useComposerBottomInset();
+  const composerPaneWidth =
+    usesNativeWorkspaceColumns && isSplitLayout
+      ? (columnMetrics?.width ?? screenWidth)
+      : settledPaneWidth;
+  const composerHeightKey = restingComposerHeightKey({
+    duetLayout: duet !== null,
+    layout: layoutVariant,
+    deviceType,
+    windowWidth,
+    windowHeight,
+    paneWidth: composerPaneWidth,
+    bottomInset: composerBottomInset,
+    baseFontSize: appearance.baseFontSize,
+    fontScale,
+    fontFamily: fontFamilies.regular,
+  });
+  const canUseRestingComposerHeight = () =>
+    (!isSplitLayout || composerPaneWidth !== null) &&
+    !props.draftMode &&
+    !isKeyboardVisible &&
+    props.queuedRunEdit === null &&
+    props.activePendingApproval === null &&
+    props.activePendingUserInput === null &&
+    props.composerDraftKey !== null &&
+    isComposerDraftEmpty(getComposerDraftSnapshot(props.composerDraftKey));
+  const [measuredComposerHeight, setComposerHeight] = useState<{
+    readonly key: string;
+    readonly height: number;
+  } | null>(null);
+  const cachedComposerHeight =
+    measuredComposerHeight?.key === composerHeightKey
+      ? null
+      : cachedRestingComposerHeight(composerHeightKey);
+  const composerHeight =
+    measuredComposerHeight?.key === composerHeightKey
+      ? measuredComposerHeight.height
+      : cachedComposerHeight !== null && canUseRestingComposerHeight()
+        ? cachedComposerHeight
+        : null;
   // The composer animates its height and reports a layout every frame. The feed follows those
   // frames on the UI thread through onComposerLayout; this is only an estimate, so committing
   // each frame would re-render the whole screen for the length of the animation.
   const composerHeightSettle = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const cacheRestingHeight = useEffectEvent((height: number) => {
-    if (props.draftMode || props.composerDraftKey === null) return;
-    if (
-      props.queuedRunEdit !== null ||
-      props.activePendingApproval !== null ||
-      props.activePendingUserInput !== null ||
-      !isComposerDraftEmpty(getComposerDraftSnapshot(props.composerDraftKey))
-    )
-      return;
-    rememberRestingComposerHeight(composerDuetLayout, windowWidth, height);
-  });
+  const settleComposerHeight = useStableCallback(
+    (key: string, height: number, resting: boolean) => {
+      if (key !== composerHeightKey) return;
+      if (resting && !ownedInputFocusedRef.current && canUseRestingComposerHeight()) {
+        rememberRestingComposerHeight(key, height);
+      }
+      setComposerHeight((current) =>
+        current?.key === key && composerHeightWithinNoise(current.height, height)
+          ? current
+          : { key, height },
+      );
+    },
+  );
   const handleComposerHeightChange = (height: number) => {
+    if (!Number.isFinite(height) || height <= 0) return;
     setComposerHeight((current) =>
-      current !== null && composerHeightWithinNoise(current, height) ? current : height,
+      current?.key === composerHeightKey ? current : { key: composerHeightKey, height },
     );
+    const resting = !ownedInputFocusedRef.current && canUseRestingComposerHeight();
     if (composerHeightSettle.current !== null) clearTimeout(composerHeightSettle.current);
     composerHeightSettle.current = setTimeout(() => {
       composerHeightSettle.current = null;
-      cacheRestingHeight(height);
-      setComposerHeight((current) =>
-        current !== null && composerHeightWithinNoise(current, height) ? current : height,
-      );
+      settleComposerHeight(composerHeightKey, height, resting);
     }, COMPOSER_HEIGHT_SETTLE_MS);
   };
   const [anchorMessageId, setAnchorMessageId] = useState<MessageId | null>(null);
@@ -702,7 +745,6 @@ function ThreadDetailBody(
   const [sendingWithKeyboard, setSendingWithKeyboard] = useState(false);
   if (sendingWithKeyboard && !isKeyboardVisible) setSendingWithKeyboard(false);
   const hasSidebarTabBar = useSidebarWorkspaceTabs() === "picker";
-  const composerBottomInset = useComposerBottomInset();
   const composerKeyboardOffset = composerBottomInset;
   const contentPresentationKind = props.contentPresentation.kind;
   const interruptThreadTurn = useAtomCommand(threadEnvironment.interruptTurn, {
@@ -1252,7 +1294,6 @@ function ThreadDetailBody(
   // Android lays the screen out below its opaque header and reports a zero
   // header height, so the window height overstates the room by the header.
   const [screenHeight, setScreenHeight] = useState<number | null>(null);
-  const [screenWidth, setScreenWidth] = useState<number | null>(null);
   const handleScreenLayout = (event: LayoutChangeEvent) => {
     setScreenHeight(event.nativeEvent.layout.height);
     const width = Math.round(event.nativeEvent.layout.width);
@@ -1448,8 +1489,6 @@ function ThreadDetailBody(
         : null,
     ),
   );
-  const layoutVariant = props.layoutVariant ?? "compact";
-  const isSplitLayout = layoutVariant !== "compact";
   const contentMaxWidth =
     props.showDuetHero && duet !== null && isSplitLayout
       ? 800
@@ -1673,7 +1712,6 @@ function ThreadDetailBody(
     });
   };
 
-  const { themeAppearance } = useAppearancePreferences();
   const isDarkMode = themeAppearance === "dark";
 
   const handleFeedTouchStart = (event: GestureResponderEvent) => {
@@ -1711,7 +1749,10 @@ function ThreadDetailBody(
       {props.Header ? <props.Header /> : null}
       <ThreadViewEffects threadRef={props.selectedThreadDetailRef} />
       {!usesNativeWorkspaceColumns ? (
-        <NativeLayoutObserver onChange={handleScreenMetricsChange} />
+        <NativeLayoutObserver
+          key={screenMetricsKey}
+          onChange={(metrics) => handleScreenMetricsChange(screenMetricsKey, metrics)}
+        />
       ) : null}
       {props.draftMode ? (
         props.draftMode.content(
