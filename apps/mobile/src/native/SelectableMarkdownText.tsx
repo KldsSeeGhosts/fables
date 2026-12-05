@@ -1,5 +1,5 @@
 import { Platform } from "react-native";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { useGT } from "gt-react-native";
 import type { AssistantCitation } from "@t3tools/contracts";
 import { parseAssistantCitationHref } from "@t3tools/shared/assistantCitations";
@@ -22,7 +22,9 @@ export type {
   SelectableMarkdownSkill,
 } from "./SelectableMarkdownText.types";
 
-export function SelectableMarkdownText(props: SelectableMarkdownTextProps) {
+export const SelectableMarkdownText = memo(function SelectableMarkdownText(
+  props: SelectableMarkdownTextProps,
+) {
   const [citation, setCitation] = useState<AssistantCitation | null>(null);
   const gt = useGT();
   const hasCitations = props.markdown.includes("t3-citation:");
@@ -78,4 +80,4 @@ export function SelectableMarkdownText(props: SelectableMarkdownTextProps) {
       ) : null}
     </>
   );
-}
+});

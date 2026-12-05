@@ -47,6 +47,40 @@ export function deriveContentSideInsets(metrics: NativeLayoutMetrics | null) {
   return { left, right: metrics.width - right };
 }
 
+const ZERO_CONTENT_SIDE_INSETS = { left: 0, right: 0 } as const;
+const contentSideInsetsCache = new Map<string, { left: number; right: number }>();
+
+function contentSideInsetsKey(metrics: NativeLayoutMetrics): string {
+  return [
+    metrics.width,
+    metrics.height,
+    metrics.safeArea.left,
+    metrics.safeArea.right,
+    ...metrics.reservedRegions.flatMap((region) => [
+      region.kind,
+      region.x,
+      region.y,
+      region.width,
+      region.height,
+    ]),
+  ].join(":");
+}
+
+/** Same result as deriveContentSideInsets, but referentially stable for unchanged geometry. */
+export function cachedContentSideInsets(metrics: NativeLayoutMetrics | null) {
+  if (!metrics) return ZERO_CONTENT_SIDE_INSETS;
+  const key = contentSideInsetsKey(metrics);
+  const cached = contentSideInsetsCache.get(key);
+  if (cached) return cached;
+  const insets = deriveContentSideInsets(metrics);
+  contentSideInsetsCache.set(key, insets);
+  if (contentSideInsetsCache.size > 16) {
+    const oldest = contentSideInsetsCache.keys().next().value;
+    if (oldest !== undefined) contentSideInsetsCache.delete(oldest);
+  }
+  return insets;
+}
+
 export function deriveBottomControlInsets(metrics: NativeLayoutMetrics | null) {
   if (!metrics) return { left: 0, right: 0, bottom: 0 };
   let left = metrics.safeArea.left;

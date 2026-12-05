@@ -1161,7 +1161,7 @@ interface CachedPreparedEntry extends NativeMarkdownPrepared {
 }
 
 const STREAMING_PREFIX_CACHE_LIMIT = 32;
-const EXACT_DOCUMENT_CACHE_LIMIT = 16;
+const EXACT_DOCUMENT_CACHE_LIMIT = 256;
 const streamingPrefixCache = new Map<string, CachedPreparedEntry>();
 const exactDocumentCache = new Map<string, CachedPreparedEntry>();
 

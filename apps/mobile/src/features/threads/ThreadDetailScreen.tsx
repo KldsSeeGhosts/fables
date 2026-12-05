@@ -59,9 +59,16 @@ import type { LegendListRef } from "@legendapp/list/react-native";
 import { NativeLayoutObserver } from "../../native/NativeLayoutObserver";
 import {
   deriveBottomControlInsets,
-  deriveContentSideInsets,
+  cachedContentSideInsets,
   type NativeLayoutMetrics,
 } from "../../lib/reserved-regions";
+import {
+  cachedNativeLayoutMetrics,
+  cachedRestingComposerHeight,
+  composerHeightWithinNoise,
+  rememberNativeLayoutMetrics,
+  rememberRestingComposerHeight,
+} from "./thread-detail-layout-cache";
 import type {
   EnvironmentId,
   MessageId,
@@ -95,7 +102,11 @@ import {
   type ProviderSubagentStatus,
 } from "@t3tools/client-runtime/state/thread-execution";
 import { formatModelSlugName, resolveSelectableModel } from "@t3tools/shared/model";
-import { AuthOrchestrationOperateScope, isProviderNativeSubagentThread } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  isCaptainThreadId,
+  isProviderNativeSubagentThread,
+} from "@t3tools/contracts";
 import type { QueuedRunEdit } from "../../state/queued-run-edit";
 import type { FollowUpBehavior } from "../../lib/followUpBehavior";
 import type { ActiveTurnComposerAction } from "@t3tools/client-runtime/state/composer-dispatch";
@@ -159,6 +170,7 @@ import {
   getComposerDraftSnapshot,
   setFreshSessionPending,
   insertComposerDraftText,
+  isComposerDraftEmpty,
 } from "../../state/use-composer-drafts";
 import { assistantCitationDraftWithinLimit } from "../../lib/composerContext";
 import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
@@ -583,17 +595,37 @@ function ThreadDetailBody(
       setKeyboardStateSuspect(false);
     }
   };
-  const windowHeight = useWindowDimensions().height;
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const navigationHeaderHeight = useBarOverlap();
   const expandedHeaderOverlap = useExpandedBarOverlap(navigationHeaderHeight);
   const heroHeight = useDuetConversationHeroHeight();
   const topOverlayInset = props.showDuetHero ? heroHeight : 0;
   const promptTopInset =
     (props.scrollUnderHeader ? expandedHeaderOverlap : navigationHeaderHeight) + topOverlayInset;
-  const [screenMetrics, setScreenMetrics] = useState<NativeLayoutMetrics | null>(null);
+  const screenMetricsKey = `${Math.round(windowWidth)}x${Math.round(windowHeight)}`;
+  const [screenMetricsState, setScreenMetricsState] = useState<{
+    readonly key: string;
+    readonly metrics: NativeLayoutMetrics | null;
+  }>(() => ({
+    key: screenMetricsKey,
+    metrics: cachedNativeLayoutMetrics(windowWidth, windowHeight),
+  }));
+  const screenMetrics =
+    screenMetricsState.key === screenMetricsKey
+      ? screenMetricsState.metrics
+      : cachedNativeLayoutMetrics(windowWidth, windowHeight);
+  const handleScreenMetricsChange = useStableCallback((metrics: NativeLayoutMetrics) => {
+    const remembered = rememberNativeLayoutMetrics(windowWidth, windowHeight, metrics);
+    setScreenMetricsState((current) =>
+      current.key === screenMetricsKey && current.metrics === remembered
+        ? current
+        : { key: screenMetricsKey, metrics: remembered },
+    );
+  });
   const columnMetrics = useNativeColumnLayoutMetrics();
   const nativeMetrics = usesNativeWorkspaceColumns ? columnMetrics : screenMetrics;
   const controlInsets = deriveBottomControlInsets(nativeMetrics);
+  const contentSideInsets = cachedContentSideInsets(nativeMetrics);
   const selectedThreadKey = scopedThreadKey(props.environmentId, props.selectedThread.id);
   const childThreadInputs = useChildThreadInputs({
     environmentId: props.environmentId,
@@ -631,17 +663,36 @@ function ThreadDetailBody(
   // Aborted when the screen hides or unmounts; a hidden Activity pane keeps its state but re-runs
   // effects when shown, so each show arms a fresh scope.
   const threadScope = useRef(new AbortController());
-  const [composerHeight, setComposerHeight] = useState<number | null>(null);
+  const composerDuetLayout = isCaptainThreadId(props.selectedThread.id);
+  const [composerHeight, setComposerHeight] = useState<number | null>(() =>
+    cachedRestingComposerHeight(composerDuetLayout, windowWidth),
+  );
   // The composer animates its height and reports a layout every frame. The feed follows those
   // frames on the UI thread through onComposerLayout; this is only an estimate, so committing
   // each frame would re-render the whole screen for the length of the animation.
   const composerHeightSettle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cacheRestingHeight = useEffectEvent((height: number) => {
+    if (props.draftMode || props.composerDraftKey === null) return;
+    if (
+      props.queuedRunEdit !== null ||
+      props.activePendingApproval !== null ||
+      props.activePendingUserInput !== null ||
+      !isComposerDraftEmpty(getComposerDraftSnapshot(props.composerDraftKey))
+    )
+      return;
+    rememberRestingComposerHeight(composerDuetLayout, windowWidth, height);
+  });
   const handleComposerHeightChange = (height: number) => {
-    setComposerHeight((current) => current ?? height);
+    setComposerHeight((current) =>
+      current !== null && composerHeightWithinNoise(current, height) ? current : height,
+    );
     if (composerHeightSettle.current !== null) clearTimeout(composerHeightSettle.current);
     composerHeightSettle.current = setTimeout(() => {
       composerHeightSettle.current = null;
-      setComposerHeight(height);
+      cacheRestingHeight(height);
+      setComposerHeight((current) =>
+        current !== null && composerHeightWithinNoise(current, height) ? current : height,
+      );
     }, COMPOSER_HEIGHT_SETTLE_MS);
   };
   const [anchorMessageId, setAnchorMessageId] = useState<MessageId | null>(null);
@@ -1550,7 +1601,7 @@ function ThreadDetailBody(
     return messageId;
   };
 
-  const handleEditPendingMessage = async (message: QueuedThreadMessage) => {
+  const handleEditPendingMessage = useStableCallback(async (message: QueuedThreadMessage) => {
     if (pendingMessageEditBlocked) return;
     const scope = threadScope.current.signal;
     const edited = await settlePromise(() => editPendingThreadMessage(message));
@@ -1569,7 +1620,9 @@ function ThreadDetailBody(
     ) {
       composerEditorRef.current?.focus();
     }
-  };
+  });
+
+  const handleJumpedToMessage = useStableCallback(() => finishThreadMessageJump(selectedThreadKey));
 
   const collapseComposer = () => {
     composerEditorRef.current?.blur();
@@ -1657,7 +1710,9 @@ function ThreadDetailBody(
     <View className="flex-1" onLayout={handleScreenLayout}>
       {props.Header ? <props.Header /> : null}
       <ThreadViewEffects threadRef={props.selectedThreadDetailRef} />
-      {!usesNativeWorkspaceColumns ? <NativeLayoutObserver onChange={setScreenMetrics} /> : null}
+      {!usesNativeWorkspaceColumns ? (
+        <NativeLayoutObserver onChange={handleScreenMetricsChange} />
+      ) : null}
       {props.draftMode ? (
         props.draftMode.content(
           navigationHeaderHeight,
@@ -1736,7 +1791,7 @@ function ThreadDetailBody(
                   freeze={freeze}
                   anchorMessageId={anchorMessageId}
                   jumpToMessageId={jumpMessageLoaded ? jumpMessageId : null}
-                  onJumpedToMessage={() => finishThreadMessageJump(selectedThreadKey)}
+                  onJumpedToMessage={handleJumpedToMessage}
                   contentInsetEndAdjustment={combinedContentInsetEndAdjustment}
                   keyboardOffset={composerKeyboardOffset}
                   emptyStateKeyboardInset={
@@ -1750,7 +1805,7 @@ function ThreadDetailBody(
                   topOverlayInset={topOverlayInset}
                   contentMaxWidth={contentMaxWidth}
                   historyControls={props.historyControls}
-                  contentSideInsets={deriveContentSideInsets(nativeMetrics)}
+                  contentSideInsets={contentSideInsets}
                   layoutVariant={layoutVariant}
                   usesAutomaticContentInsets={props.usesAutomaticContentInsets}
                   expandedHeaderOverlap={

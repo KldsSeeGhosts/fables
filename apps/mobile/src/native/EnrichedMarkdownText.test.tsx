@@ -1,6 +1,10 @@
 import { act, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+vi.hoisted(() => {
+  (globalThis as { __DEV__?: boolean }).__DEV__ = false;
+});
+
 import type {
   LinkPillContent,
   MarkdownLinkOccurrence,
@@ -187,6 +191,9 @@ vi.mock("../lib/markdownLinkIcons", () => ({
 }));
 vi.mock("../components/ui/Dialog", () => ({ alert: vi.fn() }));
 vi.mock("../lib/copyTextWithHaptic", () => ({ copyTextWithHaptic: vi.fn() }));
+vi.mock("../lib/composerContextClipboard", () => ({
+  attachComposerContextClipboard: vi.fn(),
+}));
 vi.mock("./HighlightedCodeBlock", () => ({ HighlightedCodeBlock: () => null }));
 vi.mock("./MermaidCodeBlock", () => ({ MermaidCodeBlock: () => null }));
 
