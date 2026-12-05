@@ -236,6 +236,8 @@ interface RightPanelStoreState {
   /** Marks a browser tab reopen in flight, so reconcile leaves the new tab to the replacement. */
   beginBrowserReopen: (ref: ScopedThreadRef) => void;
   endBrowserReopen: (ref: ScopedThreadRef) => void;
+  /** Moves one singleton surface's open state between threads whose layout tab was retargeted. */
+  retargetSurface: (from: ScopedThreadRef, to: ScopedThreadRef, surfaceId: string) => void;
   /** Points a browser surface at a new tab in its place, as when its tab is reopened. */
   replaceBrowserSurface: (
     ref: ScopedThreadRef,
@@ -1571,6 +1573,38 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             };
           }),
         ),
+      retargetSurface: (from, to, surfaceId) =>
+        set((state) => {
+          const fromKey = scopedThreadKey(from);
+          const toKey = scopedThreadKey(to);
+          const current = state.byThreadKey[fromKey] ?? EMPTY_THREAD_STATE;
+          const surface = current.surfaces.find((entry) => entry.id === surfaceId);
+          if (!current.isOpen || surface === undefined) return state;
+          const target = state.byThreadKey[toKey] ?? EMPTY_THREAD_STATE;
+          if (target.surfaces.some((entry) => entry.id === surfaceId)) return state;
+          const fromUpdate = updateThread(state, fromKey, (thread) => {
+            const surfaces = thread.surfaces.filter((entry) => entry.id !== surfaceId);
+            return {
+              ...thread,
+              isOpen: surfaces.length > 0,
+              surfaces,
+              activeSurfaceId:
+                thread.activeSurfaceId === surfaceId
+                  ? (surfaces[0]?.id ?? null)
+                  : thread.activeSurfaceId,
+            };
+          });
+          const intermediate = { ...state, ...fromUpdate };
+          return updateThread(intermediate, toKey, (thread) => ({
+            ...thread,
+            isOpen: true,
+            activeSurfaceId:
+              current.activeSurfaceId === surfaceId
+                ? surfaceId
+                : (thread.activeSurfaceId ?? surfaceId),
+            surfaces: [surface, ...thread.surfaces],
+          }));
+        }),
       show: (ref) =>
         set((state) =>
           userAction(state, scopedThreadKey(ref), (current) =>

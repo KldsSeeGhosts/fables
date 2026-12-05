@@ -580,7 +580,7 @@ function DuetChannelRow({
   );
 }
 
-function CaptainShelfRow({
+const CaptainShelfRow = memo(function CaptainShelfRow({
   captain,
   environmentId,
   label,
@@ -810,7 +810,9 @@ function CaptainShelfRow({
         onMenu={fleetState === undefined ? openDuetMenu : () => {}}
         onOpen={() => onOpen(threadRef)}
       >
-        <CaptainProfileDialogs profile={profile} />
+        {profile.editing !== null || profile.error !== null || profile.confirmDelete ? (
+          <CaptainProfileDialogs profile={profile} />
+        ) : null}
       </DuetChannelRow>
     );
   }
@@ -860,17 +862,19 @@ function CaptainShelfRow({
       <div className="shrink-0 opacity-0 transition-opacity group-focus-within/captain-row:opacity-100 group-hover/captain-row:opacity-100">
         {fleetState === undefined ? menu : null}
       </div>
-      <CaptainProfileDialogs profile={profile} />
+      {profile.editing !== null || profile.error !== null || profile.confirmDelete ? (
+        <CaptainProfileDialogs profile={profile} />
+      ) : null}
     </li>
   );
-}
+});
 
 const EMPTY_ACTIVITY = captainShelfActivity({ attention: 0, working: false });
 
 type CaptainShelfRowProps = Parameters<typeof CaptainShelfRow>[0];
 
 /** A row that reads its Captain's activity itself, so that activity re-renders only this row. */
-function LiveCaptainShelfRow({
+const LiveCaptainShelfRow = memo(function LiveCaptainShelfRow({
   activityKey,
   remoteAttention,
   activityUnknown = false,
@@ -894,7 +898,7 @@ function LiveCaptainShelfRow({
       activityUnknown={activityUnknown || live === null}
     />
   );
-}
+});
 
 function CaptainShelfAttention({
   keys,
