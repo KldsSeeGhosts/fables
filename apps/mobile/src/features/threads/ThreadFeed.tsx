@@ -266,11 +266,9 @@ import {
   resolveMarkdownLinkPresentation,
 } from "../../lib/markdownLinks";
 import {
-  createThreadFeedCache,
   feedEntryHistoryEndOrdinal,
   threadFeedCompactionLabels,
   failedFeedRunIds,
-  deriveThreadFeedPresentation,
   threadFeedRunIsUnsettled,
   isContextCompactionActivityGroup,
   isContextHandoffActivityGroup,
@@ -300,7 +298,6 @@ import {
 } from "./thread-work-log";
 import {
   appendGuestPendingMessages,
-  appendPendingThreadMessages,
   createPendingTurnAppender,
   createThreadFeedGrouping,
   isCompactionCommandFeedEntry,
@@ -308,6 +305,7 @@ import {
   type ThreadFeedRow,
 } from "./pending-thread-feed";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
+import { useThreadFeedPresentation } from "./thread-feed-presentation";
 import {
   cachedThreadFeedAverageItemSize,
   measuredThreadFeedAverageItemSize,
@@ -3301,39 +3299,6 @@ function UserMessageMarkdownContent(props: UserMessageContentProps) {
   );
 }
 
-// A hook's return value is frozen to the compiler, so ThreadFeed's later
-// hooks can't drag this derivation into an uncached scope.
-function useThreadFeedPresentation(
-  props: ThreadFeedProps,
-  expandedTurnIds: ReadonlySet<RunId>,
-  expandedWorkGroups: Record<string, boolean>,
-  revealedMessageId: MessageId | null,
-) {
-  const [feedCache] = useState(createThreadFeedCache);
-  const messages = useMessages();
-  const locale = useLocale();
-  return appendPendingThreadMessages(
-    deriveThreadFeedPresentation(
-      props.feed,
-      props.latestRun,
-      expandedTurnIds,
-      new Set(
-        Object.entries(expandedWorkGroups)
-          .filter(([, expanded]) => expanded)
-          .map(([groupId]) => groupId),
-      ),
-      props.activeWorkStartedAt,
-      props.runlessWorkActive ?? false,
-      feedCache,
-      { toolCallVisibility: props.toolCallVisibility ?? "showAll", revealedMessageId },
-      messages,
-      locale,
-    ),
-    props.feed,
-    props.queuedMessages,
-  );
-}
-
 type DisclosureLayout = {
   /** Each row's top relative to the anchor row's top, before the toggle. */
   positions: ReadonlyMap<string, number>;
@@ -4205,7 +4170,17 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const [appendPendingTurn] = useState(createPendingTurnAppender);
   const allPresentedRows = appendGuestPendingMessages(
     appendPendingTurn(
-      useThreadFeedPresentation(props, expandedTurnIds, expandedWorkGroups, revealedMessageId),
+      useThreadFeedPresentation(
+        props.feed,
+        props.latestRun,
+        props.activeWorkStartedAt,
+        props.runlessWorkActive ?? false,
+        props.toolCallVisibility,
+        props.queuedMessages,
+        expandedTurnIds,
+        expandedWorkGroups,
+        revealedMessageId,
+      ),
       { zen: props.toolCallVisibility === "zen" },
       m,
     ),
@@ -4359,7 +4334,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     { anchorOffset: anchorTopInset + CHAT_LIST_ANCHOR_OFFSET },
   );
   const failedRunIds = failedFeedRunIds(props.feed, props.latestRun);
-  const terminalAssistantMessageIds = (() => {
+  const terminalAssistantMessageIds = useMemo(() => {
     const terminalIdsByTurn = new Map<RunId, string>();
     for (const entry of props.feed) {
       if (entry.type === "message" && entry.message.role === "assistant" && entry.message.runId) {
@@ -4367,7 +4342,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       }
     }
     return new Set(terminalIdsByTurn.values());
-  })();
+  }, [props.feed]);
   // An interrupted run unfolds; a run that is no longer latest folds back.
   const [previousLatestRun, setPreviousLatestRun] = useState(props.latestRun);
   if (previousLatestRun !== props.latestRun) {
