@@ -333,6 +333,7 @@ it.layer(NodeServices.layer)("AntigravityTextGeneration", (it) => {
       Effect.gen(function* () {
         const fixture = yield* makeFixture({
           startupSkills,
+          initialModel: "gemini-native-default",
           outputs: [
             '{"subject":"  Repair Google login.\\nExtra line","body":"  Keep the remote callback.  ","branch":"Repair Login"}',
             '```json\n{"title":" Repair Google login\\nExtra line","body":"  ## Summary\\nSupport remote callbacks.  "}\n```',

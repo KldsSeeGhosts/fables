@@ -261,10 +261,11 @@ export const makeAntigravityTextGeneration = Effect.fn("makeAntigravityTextGener
               runtime,
               model: input.modelSelection.model,
               defaultModel: yield* options.defaultModel ?? Effect.undefined,
+              legacyModels: started.sessionSetupResult.models,
+              modelOptions: input.modelSelection.options,
               ...(options.gatewayModels
                 ? {
                     gatewayModels: options.gatewayModels,
-                    legacyModels: started.sessionSetupResult.models,
                     reasoningEffort: getModelSelectionStringOptionValue(
                       input.modelSelection,
                       ANTIGRAVITY_GATEWAY_EFFORT_OPTION_ID,
@@ -279,7 +280,7 @@ export const makeAntigravityTextGeneration = Effect.fn("makeAntigravityTextGener
                 }),
             });
             const savedOptions = input.modelSelection.options;
-            if (savedOptions?.length) {
+            if (options.gatewayModels && savedOptions?.length) {
               const thinking = antigravityThinkingConfig(yield* runtime.getConfigOptions);
               const selected = savedOptions.find((option) => option.id === thinking?.id)?.value;
               if (

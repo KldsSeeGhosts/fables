@@ -40,6 +40,7 @@ const modelConfig = {
 function makeModelRuntime(
   initialConfigOptions: ReadonlyArray<EffectAcpSchema.SessionConfigOption> = [modelConfig],
   failure?: EffectAcpErrors.AcpError,
+  onModelSelected?: (model: string) => ReadonlyArray<EffectAcpSchema.SessionConfigOption>,
 ) {
   let configOptions = initialConfigOptions;
   const selections: string[] = [];
@@ -55,6 +56,7 @@ function makeModelRuntime(
     if (failure) return yield* failure;
     selections.push(model);
     select("model", model);
+    if (onModelSelected) configOptions = onModelSelected(model);
   });
   const setConfigOption = Effect.fn("AntigravityAcpSupportTest.setConfigOption")(function* (
     configId: string,
@@ -532,19 +534,42 @@ describe("applyAntigravityAcpModelSelection", () => {
     }),
   );
 
-  it.effect("reports the combined current model for the native default", () =>
+  it.effect.each([
+    { requested: ANTIGRAVITY_DEFAULT_MODEL, preferred: "high", levelChanges: [] },
+    { requested: "gemini-3.8-flash", preferred: "low", levelChanges: ["low"] },
+  ])(
+    "applies the configured default's level when selecting $requested",
+    ({ requested, preferred, levelChanges }) =>
+      Effect.gen(function* () {
+        const { runtime, selections, levels } = makeModelRuntime([familyConfig, thinkingConfig]);
+        const model = yield* applyAntigravityAcpModelSelection({
+          runtime,
+          model: requested,
+          defaultModel: `gemini-3.8-flash-${preferred}`,
+          mapError: (cause) => cause,
+        });
+
+        expect(model).toBe(`gemini-3.8-flash-${preferred}`);
+        expect(selections).toEqual([]);
+        expect(levels).toEqual(levelChanges);
+      }),
+  );
+
+  it.effect("sends ACP's empty value when the family explicitly advertises it", () =>
     Effect.gen(function* () {
-      const { runtime, selections, levels } = makeModelRuntime([familyConfig, thinkingConfig]);
+      const thinking = {
+        ...thinkingConfig,
+        options: [...thinkingConfig.options, { value: "", name: "Off" }],
+      };
+      const { runtime, levels } = makeModelRuntime([familyConfig, thinking]);
       const model = yield* applyAntigravityAcpModelSelection({
         runtime,
-        model: ANTIGRAVITY_DEFAULT_MODEL,
-        defaultModel: "gemini-3.8-flash-high",
+        model: familyConfig.currentValue,
+        modelOptions: [{ id: thinking.id, value: "_t3/empty" }],
         mapError: (cause) => cause,
       });
-
-      expect(model).toBe("gemini-3.8-flash-high");
-      expect(selections).toEqual([]);
-      expect(levels).toEqual([]);
+      expect(model).toBe(familyConfig.currentValue);
+      expect(levels).toEqual([""]);
     }),
   );
 
@@ -562,28 +587,30 @@ describe("applyAntigravityAcpModelSelection", () => {
     }),
   );
 
-  it.effect("passes a model ID saved on runtime 1.3 to the agent as its 1.4 family", () =>
-    Effect.gen(function* () {
-      // The cold-resume model has no thinking option, so the level is unknown locally.
-      const { runtime, selections } = makeModelRuntime([
-        {
-          ...modelConfig,
-          currentValue: "gpt-oss-120b-medium",
-          options: [
-            { value: "gemini-3.8-flash", name: "Gemini 3.8 Flash" },
-            { value: "gpt-oss-120b-medium", name: "GPT-OSS 120B (Medium)" },
-          ],
-        },
-      ]);
-      const model = yield* applyAntigravityAcpModelSelection({
-        runtime,
-        model: "gemini-3.8-flash-low",
-        mapError: (cause) => cause,
-      });
+  it.effect.each([
+    { explicit: undefined, expected: "low" },
+    { explicit: "medium", expected: "medium" },
+    { explicit: "xhigh", expected: "low" },
+  ])(
+    "uses $expected for a saved ID when the explicit choice is $explicit",
+    ({ explicit, expected }) =>
+      Effect.gen(function* () {
+        const cold = { ...familyConfig, currentValue: "gemini-3.1-pro" };
+        const { runtime, selections, levels } = makeModelRuntime([cold], undefined, (model) => [
+          { ...cold, currentValue: model },
+          thinkingConfig,
+        ]);
+        const model = yield* applyAntigravityAcpModelSelection({
+          runtime,
+          model: "gemini-3.8-flash-low",
+          modelOptions: explicit ? [{ id: "thinking_level", value: explicit }] : undefined,
+          mapError: (cause) => cause,
+        });
 
-      expect(model).toBe("gemini-3.8-flash");
-      expect(selections).toEqual(["model=gemini-3.8-flash-low (unlisted)"]);
-    }),
+        expect(model).toBe(`gemini-3.8-flash-${expected}`);
+        expect(selections).toEqual(["gemini-3.8-flash"]);
+        expect(levels).toEqual([expected]);
+      }),
   );
 });
 

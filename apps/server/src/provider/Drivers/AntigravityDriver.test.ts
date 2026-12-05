@@ -98,6 +98,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
   options: {
     readonly config?: Partial<AntigravitySettings>;
     readonly enabled?: boolean;
+    readonly combinedModels?: boolean;
     /** Extra instance variables, such as ones a parent T3 turn already exported. */
     readonly environment?: ReadonlyArray<{ readonly name: string; readonly value: string }>;
     /** Provider status saved by an earlier server run. */
@@ -117,7 +118,9 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
   const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-antigravity-driver-" });
   const instanceId = ProviderInstanceId.make(path.basename(root));
   const mockAgentPath = yield* path.fromFileUrl(
-    new URL("../../../scripts/acp-mock-agent.ts", import.meta.url),
+    options.combinedModels
+      ? new URL("../acp/fixtures/antigravity-combined-models.mjs", import.meta.url)
+      : new URL("../../../scripts/acp-mock-agent.ts", import.meta.url),
   );
   const requestLog = path.join(root, "requests.jsonl");
   const directories = yield* resolveAntigravityInstanceDirectories(config.stateDir, instanceId);
@@ -478,9 +481,13 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           "initialize",
           "auth/login",
           "session/new",
+          "session/set_config_option",
+          "session/set_config_option",
           "initialize",
           "auth/login",
           "session/new",
+          "session/set_config_option",
+          "session/set_config_option",
         ]);
         expect(
           requests
@@ -977,6 +984,106 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
   );
 
   it.effect.skipIf(windowsHost)(
+    "selects advertised combined routes for new and resumed ACP v1 sessions",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness({ combinedModels: true });
+        yield* h.refresh();
+        const snapshot = yield* h.instance.snapshot.getSnapshot;
+        expect(
+          snapshot.models.map(({ slug, isDefault, capabilities }) => ({
+            slug,
+            isDefault,
+            thinking: capabilities?.optionDescriptors?.[0],
+          })),
+        ).toMatchObject([
+          {
+            slug: "gemini-fixture-neon",
+            isDefault: true,
+            thinking: {
+              id: "thinking_level",
+              currentValue: "high",
+              options: [{ id: "high" }, { id: "xhigh" }],
+            },
+          },
+          {
+            slug: "gemini-fixture-carbon",
+            thinking: {
+              id: "thinking_level",
+              options: [{ id: "low" }, { id: "medium" }],
+            },
+          },
+          { slug: "gemini-fixture-fixed", thinking: undefined },
+        ]);
+
+        const threadId = ThreadId.make("thread-combined-model");
+        const open = (
+          model: string,
+          options?: ReadonlyArray<{ id: string; value: string }>,
+          initialNativeThreadId?: string,
+        ) =>
+          Effect.scoped(
+            Effect.gen(function* () {
+              const cwd = yield* h.fs.makeTempDirectoryScoped({ prefix: "t3-ag-combined-model-" });
+              const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+                cwd,
+                runtimeMode: "approval-required",
+                interactionMode: "default",
+              });
+              const modelSelection = {
+                instanceId: h.instance.instanceId,
+                model,
+                ...(options ? { options } : {}),
+              };
+              const session = yield* h.instance.orchestrationAdapter.openSession({
+                threadId,
+                providerSessionId: ProviderSessionId.make(`provider-session-${model}`),
+                modelSelection,
+                runtimePolicy,
+                ...(initialNativeThreadId ? { initialNativeThreadId } : {}),
+              });
+              const thread = yield* session.ensureThread({
+                threadId,
+                modelSelection,
+                runtimePolicy,
+              });
+              const nativeId = thread.nativeThreadRef?.nativeId;
+              if (!nativeId)
+                return yield* Effect.die("Expected the ACP fixture to return a native thread ID");
+              return nativeId;
+            }),
+          );
+        const nativeId = yield* open("gemini-fixture-carbon", [
+          { id: "thinking_level", value: "medium" },
+        ]);
+        yield* open("gemini-fixture-carbon-medium", undefined, nativeId);
+        yield* open(
+          "gemini-fixture-carbon-medium",
+          [{ id: "thinking_level", value: "low" }],
+          nativeId,
+        );
+
+        const requests = yield* h.readRequests;
+        expect(
+          requests
+            .filter(({ method }) => method === "session/resume")
+            .map(({ params }) => params?.sessionId),
+        ).toEqual([nativeId, nativeId]);
+        expect(
+          requests
+            .filter(({ method }) => method === "session/set_model")
+            .map(({ params }) => params?.modelId),
+        ).toEqual([
+          "gemini-fixture-carbon-medium",
+          "gemini-fixture-carbon-medium",
+          "gemini-fixture-carbon-low",
+        ]);
+        expect(requests.filter(({ method }) => method === "session/set_config_option")).toEqual([]);
+        yield* h.assertClosed;
+      }),
+  );
+
+  it.effect.skipIf(windowsHost)(
     "keeps catalog default thinking levels when a chat session selects another level",
     () =>
       Effect.gen(function* () {
@@ -1101,7 +1208,11 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
             .map((request) => request.params?.value),
         ).toEqual(["xhigh"]);
 
-        // Resuming a session whose saved level is xhigh must also keep the catalog default.
+        const savedCombinedSelection = {
+          instanceId: h.instance.instanceId,
+          model: "gemini-test-high-low",
+        };
+        const beforeResume = (yield* h.readRequests).length;
         yield* Effect.scoped(
           Effect.gen(function* () {
             const workspace = yield* h.fs.makeTempDirectoryScoped({
@@ -1117,17 +1228,26 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
               providerSessionId: ProviderSessionId.make(
                 "provider-session-antigravity-thought-level-resumed",
               ),
-              modelSelection: xhighSelection,
+              modelSelection: savedCombinedSelection,
               runtimePolicy,
               initialNativeThreadId: nativeSessionId,
             });
             yield* resumed.ensureThread({
               threadId,
-              modelSelection: xhighSelection,
+              modelSelection: savedCombinedSelection,
               runtimePolicy,
             });
           }),
         );
+        expect(
+          (yield* h.readRequests)
+            .slice(beforeResume)
+            .filter(({ method }) => method === "session/set_config_option")
+            .map(({ params }) => [params?.configId, params?.value]),
+        ).toEqual([
+          ["model", "gemini-test-high"],
+          ["thought_level", "low"],
+        ]);
         expect(levelOf(yield* h.instance.snapshot.getSnapshot, "gemini-test-low")).toBe("high");
         yield* h.assertClosed;
       }),

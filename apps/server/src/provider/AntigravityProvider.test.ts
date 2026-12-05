@@ -30,6 +30,7 @@ import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import type { ServerProvider } from "@t3tools/contracts";
 import {
+  applyAntigravityNativeCatalog,
   buildAntigravityModelsFromSession,
   makeAntigravityProvider,
 } from "./AntigravityProvider.ts";
@@ -138,6 +139,7 @@ type ProbeError = EffectAcpErrors.AcpError | ProviderSetupError;
 const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
   options: {
     readonly auth?: { readonly type: string; readonly label: string };
+    readonly instanceId?: ProviderInstanceId;
     readonly enabled?: boolean;
     readonly gatewayUrl?: string;
     readonly safe?: boolean;
@@ -162,7 +164,8 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
         : { authMethod: "gateway", gatewayUrl: options.gatewayUrl }),
     }),
     {
-      stampIdentity: (snapshot) => Effect.succeed({ ...snapshot, instanceId, driver }),
+      stampIdentity: (snapshot) =>
+        Effect.succeed({ ...snapshot, instanceId: options.instanceId ?? instanceId, driver }),
       ...(options.auth ? { auth: options.auth } : {}),
       ...(options.probeUsage ? { probeUsage: options.probeUsage } : {}),
       ...(options.rememberedRuntimeModes
@@ -344,7 +347,7 @@ describe("Antigravity model catalog", () => {
     ).toEqual([]);
   });
 
-  it("flattens native option groups without combining distinct model IDs", () => {
+  it("groups advertised combined routes and keeps a distinct fixed model", () => {
     const models = buildAntigravityModelsFromSession({
       configOptions: [
         {
@@ -357,18 +360,14 @@ describe("Antigravity model catalog", () => {
         },
       ],
     });
-    expect(models.map((model) => model.slug)).toEqual([
-      "gemini-3.7-flash-high",
-      "gemini-3.7-flash-medium",
-      "gemini-pro-agent",
-    ]);
+    expect(models.map((model) => model.slug)).toEqual(["gemini-3.7-flash", "gemini-pro-agent"]);
     expect(models.find((model) => model.isDefault)?.slug).toBe("gemini-pro-agent");
     expect(models.find((model) => model.aliases?.includes(ANTIGRAVITY_DEFAULT_MODEL))?.slug).toBe(
       "gemini-pro-agent",
     );
   });
 
-  it("keeps combined IDs when the runtime splits model family and thinking level", () => {
+  it("prefers families and their actual choices when ACP advertises both model formats", () => {
     const models = buildAntigravityModelsFromSession({
       configOptions: [
         {
@@ -397,10 +396,21 @@ describe("Antigravity model catalog", () => {
       },
     });
     expect(models.map((model) => [model.slug, model.name])).toEqual([
-      ["gemini-3.8-flash-medium", "Gemini 3.8 Flash (Medium)"],
-      ["gemini-3.8-flash-low", "Gemini 3.8 Flash (Low)"],
+      ["gemini-3.8-flash", "Gemini 3.8 Flash"],
     ]);
-    expect(models.find((model) => model.isDefault)?.slug).toBe("gemini-3.8-flash-medium");
+    expect(models.find((model) => model.isDefault)?.slug).toBe("gemini-3.8-flash");
+    expect(models[0]?.capabilities?.optionDescriptors).toMatchObject([
+      {
+        id: "thinking_level",
+        role: "reasoning",
+        currentValue: "medium",
+        options: [{ id: "low" }, { id: "medium" }],
+      },
+    ]);
+    expect(models[0]?.selectionAliases).toEqual([
+      { model: "gemini-3.8-flash-low", options: [{ id: "thinking_level", value: "low" }] },
+      { model: "gemini-3.8-flash-medium", options: [{ id: "thinking_level", value: "medium" }] },
+    ]);
   });
 
   it("labels models that share a display name with their IDs", () => {
@@ -765,7 +775,7 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
       ];
       const nextSnapshot = yield* Stream.toPull(
         harness.provider.snapshot.streamChanges.pipe(
-          Stream.filter((snapshot) => snapshot.models.length === 3),
+          Stream.filter((snapshot) => snapshot.models.length === 1),
         ),
       );
       yield* harness.provider.onConfigOptionsUpdated(configOptions);
@@ -840,7 +850,7 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
           currentValue: "high",
         });
         expect(carbon?.isDefault).toBeUndefined();
-        expect(carbon?.capabilities?.optionDescriptors).toEqual([]);
+        expect(carbon?.capabilities).toBeNull();
 
         // Updating an observed model's choices keeps its recorded default while still offered,
         // and falls back if the agent removes that default.
@@ -946,6 +956,83 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
         expect(
           updatedAfterFresh.models.find((model) => model.slug === "carbon")?.aliases,
         ).toContain(ANTIGRAVITY_DEFAULT_MODEL);
+      }),
+  );
+
+  it.effect("keeps a configured combined default as a family with its advertised level", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness();
+      yield* harness.initialize;
+      yield* harness.provider.onSessionStarted(started);
+      const snapshot = yield* harness.provider.snapshot.getSnapshot;
+      const configured = applyAntigravityNativeCatalog(snapshot, {
+        defaultChatModel: "gemini-3.8-flash-low",
+        models: [],
+      });
+      expect(configured.models.filter(({ isDefault }) => isDefault)).toMatchObject([
+        {
+          slug: "gemini-3.8-flash",
+          aliases: [ANTIGRAVITY_DEFAULT_MODEL],
+          capabilities: { optionDescriptors: [{ id: "thinking_level", currentValue: "low" }] },
+        },
+      ]);
+    }),
+  );
+
+  it.effect(
+    "refreshes empty native thinking choices without borrowing another instance's levels",
+    () =>
+      Effect.gen(function* () {
+        const family = {
+          ...modelConfig,
+          currentValue: "gemini-fixture-hydrogen",
+          options: [{ value: "gemini-fixture-hydrogen", name: "Gemini Fixture Hydrogen" }],
+        };
+        const setup = (levels: ReadonlyArray<string>) =>
+          ({
+            ...started,
+            sessionSetupResult: {
+              sessionId: "session-for-account",
+              configOptions: [
+                family,
+                {
+                  id: "thought_level",
+                  name: "Thinking Level",
+                  category: "thought_level",
+                  type: "select",
+                  currentValue: levels[0] ?? "",
+                  options: levels.map((value) => ({ value, name: value })),
+                },
+              ],
+            },
+          }) satisfies AcpSessionRuntime.AcpSessionRuntimeStartResult;
+        const pro = yield* makeHarness({
+          instanceId: ProviderInstanceId.make("native-pro-fixture"),
+        });
+        const ultra = yield* makeHarness({
+          instanceId: ProviderInstanceId.make("native-ultra-fixture"),
+        });
+        yield* pro.initialize;
+        yield* ultra.initialize;
+        yield* pro.provider.onSessionStarted(setup(["low", "high"]));
+        yield* ultra.provider.onSessionStarted(setup(["medium", "xhigh"]));
+
+        const previousPro = yield* pro.provider.snapshot.getSnapshot;
+        expect(previousPro.models[0]?.capabilities?.optionDescriptors?.[0]).toMatchObject({
+          options: [{ id: "low" }, { id: "high" }],
+        });
+        yield* pro.provider.onSessionStarted(setup([]));
+        const refreshedPro = mergeProviderSnapshot(
+          previousPro,
+          yield* pro.provider.snapshot.getSnapshot,
+        );
+        expect(refreshedPro.models[0]?.capabilities?.optionDescriptors).toEqual([]);
+        expect(refreshedPro.models[0]?.selectionAliases).toBeUndefined();
+        const ultraSnapshot = yield* ultra.provider.snapshot.getSnapshot;
+        expect(ultraSnapshot.instanceId).not.toBe(refreshedPro.instanceId);
+        expect(ultraSnapshot.models[0]?.capabilities?.optionDescriptors?.[0]).toMatchObject({
+          options: [{ id: "medium" }, { id: "xhigh" }],
+        });
       }),
   );
 
@@ -1067,7 +1154,7 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
           status: "error",
           auth: { status: "authenticated" },
         });
-        expect(snapshot.models).toHaveLength(installed ? 11 : 0);
+        expect(snapshot.models).toHaveLength(installed ? 4 : 0);
         expect(snapshot.slashCommands).toHaveLength(installed ? 2 : 0);
         expect(snapshot.workspaceSnapshots).toHaveLength(installed ? 1 : 0);
         expect(snapshot.supportsTextGeneration).toBe(installed);

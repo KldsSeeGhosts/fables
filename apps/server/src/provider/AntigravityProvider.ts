@@ -13,7 +13,7 @@ import {
   type ServerProviderSlashCommand,
   type ServerProviderUsageLimits,
 } from "@t3tools/contracts";
-import { createModelCapabilities } from "@t3tools/shared/model";
+import { createModelCapabilities, getProviderOptionDescriptors } from "@t3tools/shared/model";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -32,7 +32,15 @@ import type * as EffectAcpSchema from "effect-acp/compat";
 
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import { parseSessionModeState } from "@t3tools/provider-acp/server/runtimeModel";
-import { acpProviderOptionDescriptors } from "@t3tools/provider-acp/server/sessionConfig";
+import {
+  acpChoiceId,
+  acpProviderOptionDescriptors,
+  flattenSelectChoices,
+} from "@t3tools/provider-acp/server/sessionConfig";
+import {
+  applyModelCatalog,
+  type ProviderCatalog,
+} from "@t3tools/provider-core/server/ModelCatalog";
 import {
   DeferringFailedCheck,
   makeManagedServerProvider,
@@ -52,6 +60,13 @@ import {
   antigravityThinkingConfig,
   currentAntigravityModel,
 } from "./acp/AntigravityAcpSupport.ts";
+import {
+  antigravityNativeCombinedThinking,
+  antigravityNativeModelConfig,
+  antigravityNativeModelList,
+  findAntigravityNativeFamily,
+  resolveAntigravityNativeFamily,
+} from "./acp/AntigravityNativeModels.ts";
 import {
   ANTIGRAVITY_GATEWAY_EFFORT_OPTION_ID,
   antigravityGatewayModelRows,
@@ -86,7 +101,7 @@ function thinkingCapabilities(config: ThinkingConfig | null | undefined) {
     ? acpProviderOptionDescriptors({ configOptions: [config], modeState: undefined })[0]
     : undefined;
   if (descriptor?.type !== "select") return EMPTY_MODEL_CAPABILITIES;
-  return createModelCapabilities({ optionDescriptors: [descriptor] });
+  return createModelCapabilities({ optionDescriptors: [{ ...descriptor, role: "reasoning" }] });
 }
 
 function selectOptionValues(config: ThinkingConfig): ReadonlyArray<string> {
@@ -108,10 +123,9 @@ function mergeLiveThinkingConfig(
 }
 
 function sessionModelSlug(setup: SessionSetupResult): string | undefined {
-  const config = setup.configOptions?.find(
-    (option) => option.id === "model" || option.category === "model",
+  return (
+    antigravityNativeModelConfig(setup.configOptions)?.currentValue ?? setup.models?.currentModelId
   );
-  return config?.type === "select" ? config.currentValue : setup.models?.currentModelId;
 }
 
 export function buildAntigravityModelsFromSession(
@@ -123,29 +137,19 @@ export function buildAntigravityModelsFromSession(
     readonly gatewayModels?: string | undefined;
   },
 ): ReadonlyArray<ServerProviderModel> {
-  const config = setup.configOptions?.find(
-    (option) => option.id === "model" || option.category === "model",
-  );
-  // A separate thinking level means the config lists model families; the
-  // legacy model list keeps the combined ids T3 selects.
   const configOptions = setup.configOptions ?? [];
-  const combined = antigravityThinkingConfig(configOptions) !== undefined && setup.models != null;
-  const currentValue = combined
-    ? (currentAntigravityModel(configOptions) ?? setup.models?.currentModelId)
-    : config?.type === "select"
-      ? config.currentValue
-      : setup.models?.currentModelId;
-  const entries =
-    config?.type === "select" && !combined
-      ? config.options.flatMap((entry) => ("value" in entry ? [entry] : entry.options))
-      : config === undefined || combined
-        ? (setup.models?.availableModels.map((model) => ({
-            value: model.modelId,
-            name: model.name,
-          })) ?? [])
-        : [];
   const gatewaySelections = antigravityGatewayModelSelections(options?.gatewayModels ?? "");
   if (gatewaySelections.length > 0) {
+    const config = antigravityNativeModelConfig(configOptions);
+    const combined = antigravityThinkingConfig(configOptions) !== undefined && setup.models != null;
+    const currentValue = combined
+      ? (currentAntigravityModel(configOptions) ?? setup.models?.currentModelId)
+      : sessionModelSlug(setup);
+    const entries =
+      config && !combined
+        ? flattenSelectChoices(config.options)
+        : (setup.models?.availableModels.map(({ modelId, name }) => ({ value: modelId, name })) ??
+          []);
     const rows = antigravityGatewayModelRows(gatewaySelections, [
       ...entries,
       ...antigravityModelOptions(configOptions),
@@ -171,41 +175,97 @@ export function buildAntigravityModelsFromSession(
     }));
   }
   const authoritative = options?.authoritative ?? true;
-  const defaultModel =
-    options?.defaultModel !== undefined
-      ? entries.some((entry) => entry.value === options.defaultModel)
-        ? options.defaultModel
-        : currentValue
-      : authoritative
-        ? currentValue
+  const currentThinking = antigravityThinkingConfig(configOptions);
+  const { families, current } = antigravityNativeModelList(
+    configOptions,
+    setup.models,
+    currentThinking !== undefined,
+  );
+  const defaultRoute =
+    options?.defaultModel && resolveAntigravityNativeFamily(families, options.defaultModel)
+      ? options.defaultModel
+      : options?.defaultModel !== undefined || authoritative
+        ? current
         : undefined;
-  const currentThinking = antigravityThinkingConfig(setup.configOptions);
-  const seen = new Set<string>();
-  // The agent can list two IDs under one name; label the later ones so the picker tells them apart.
+  const defaultFamily = defaultRoute
+    ? resolveAntigravityNativeFamily(families, defaultRoute)
+    : undefined;
+  const activeFamily = findAntigravityNativeFamily(families, current);
   const names = new Set<string>();
-  return entries.flatMap((entry): ServerProviderModel[] => {
-    if (!entry.value.trim() || seen.has(entry.value)) return [];
-    seen.add(entry.value);
-    const baseName = entry.name.trim() ? entry.name : entry.value;
-    const name = names.has(baseName) ? `${baseName} (${entry.value})` : baseName;
+  return families.map((family): ServerProviderModel => {
+    const baseName = family.name || family.slug;
+    const name = names.has(baseName) ? `${baseName} (${family.slug})` : baseName;
     names.add(baseName);
-    const observed =
-      authoritative && entry.value === currentValue
+    const combined = family.routes.length > 0;
+    const thinking = combined
+      ? antigravityNativeCombinedThinking(family, defaultRoute)
+      : authoritative && family === activeFamily
         ? (currentThinking ?? null)
-        : thinkingLevels.get(entry.value);
-    return [
-      {
-        slug: entry.value,
-        name,
-        isCustom: false,
-        ...(entry.value === defaultModel
-          ? { isDefault: true, aliases: [ANTIGRAVITY_DEFAULT_MODEL] }
-          : {}),
-        // Levels differ per model; an unobserved model reports none so the registry keeps its cached ones.
-        capabilities: thinkingCapabilities(observed),
-      },
-    ];
+        : thinkingLevels.get(family.slug);
+    const capabilities = thinking === undefined ? null : thinkingCapabilities(thinking);
+    const descriptor = capabilities?.optionDescriptors?.[0];
+    const selectionAliases =
+      descriptor?.type === "select"
+        ? (combined
+            ? family.routes
+            : flattenSelectChoices(thinking?.options ?? [])
+                .filter(({ value }) => value.length > 0)
+                .map(({ value }) => ({ modelId: `${family.slug}-${value}`, level: value }))
+          ).flatMap(({ modelId, level }) => {
+            const value = acpChoiceId(level);
+            return descriptor.options.some(({ id }) => id === value) && value !== undefined
+              ? [{ model: modelId, options: [{ id: descriptor.id, value }] }]
+              : [];
+          })
+        : [];
+    return {
+      slug: family.slug,
+      name,
+      isCustom: false,
+      ...(family === defaultFamily
+        ? { isDefault: true, aliases: [ANTIGRAVITY_DEFAULT_MODEL] }
+        : {}),
+      ...(selectionAliases.length > 0 ? { selectionAliases } : {}),
+      capabilities,
+    };
   });
+}
+
+export function applyAntigravityNativeCatalog(
+  draft: ServerProviderDraft,
+  catalog: ProviderCatalog | undefined,
+): ServerProviderDraft {
+  const preferred = catalog?.defaultChatModel;
+  if (!preferred || draft.models.some(({ slug }) => slug === preferred)) {
+    return applyModelCatalog(draft, catalog);
+  }
+  const family = draft.models.find(({ selectionAliases }) =>
+    selectionAliases?.some(({ model }) => model === preferred),
+  );
+  const alias = family?.selectionAliases?.find(({ model }) => model === preferred);
+  const caps = family?.capabilities;
+  if (!family || !alias || !caps || !catalog) {
+    return applyModelCatalog(draft, catalog);
+  }
+  return applyModelCatalog(
+    {
+      ...draft,
+      models: draft.models.map((model) =>
+        model !== family
+          ? model
+          : {
+              ...family,
+              capabilities: createModelCapabilities({
+                optionDescriptors: getProviderOptionDescriptors({
+                  caps,
+                  selections: alias.options,
+                }),
+              }),
+            },
+      ),
+    },
+    { ...catalog, defaultChatModel: family.slug },
+  );
 }
 
 function nativeCommands(
@@ -351,14 +411,13 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
   const thinkingLevels = new Map<string, ThinkingConfig | null>();
   let defaultModelSlug: string | undefined;
   let legacyModels: SessionSetupResult["models"];
+  let legacyOnly = false;
   const observeThinkingLevels = (
     configOptions: ReadonlyArray<EffectAcpSchema.SessionConfigOption> | null | undefined,
     authoritative: boolean,
   ) => {
-    const model = configOptions?.find(
-      (option) => option.id === "model" || option.category === "model",
-    );
-    if (model?.type !== "select" || !model.currentValue) return;
+    const model = antigravityNativeModelConfig(configOptions);
+    if (!model?.currentValue) return;
     const next = antigravityThinkingConfig(configOptions) ?? null;
     if (authoritative) {
       thinkingLevels.set(model.currentValue, next);
@@ -555,7 +614,11 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       const modelSlug = sessionModelSlug(started.sessionSetupResult);
       if (modelSlug) defaultModelSlug = modelSlug;
     }
-    legacyModels = started.sessionSetupResult.models ?? legacyModels;
+    legacyModels = gatewayModels
+      ? (started.sessionSetupResult.models ?? legacyModels)
+      : started.sessionSetupResult.models;
+    legacyOnly =
+      antigravityNativeModelConfig(started.sessionSetupResult.configOptions) === undefined;
     observeThinkingLevels(started.sessionSetupResult.configOptions, authoritative);
     const before = yield* SubscriptionRef.get(metadata);
     const supportsTextGeneration = yield* options.supportsTextGeneration;
@@ -626,9 +689,10 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     const models = buildAntigravityModelsFromSession(
       {
         configOptions,
-        ...(legacyModels === undefined || antigravityThinkingConfig(configOptions) === undefined
-          ? {}
-          : { models: legacyModels }),
+        ...(legacyModels !== undefined &&
+        (gatewayModels ? antigravityThinkingConfig(configOptions) !== undefined : legacyOnly)
+          ? { models: legacyModels }
+          : {}),
       },
       thinkingLevels,
       {
@@ -721,6 +785,8 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     discoveredSkills.clear();
     workspaceCommands.clear();
     thinkingLevels.clear();
+    legacyModels = undefined;
+    legacyOnly = false;
     defaultModelSlug = undefined;
   });
 

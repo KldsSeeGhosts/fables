@@ -311,7 +311,9 @@ const mergeProviderModels = (
       return model;
     }
     const explicitlyClearedOptions =
-      provider.driver === ProviderDriverKind.make("acpRegistry") &&
+      (provider.driver === ProviderDriverKind.make("acpRegistry") ||
+        (provider.driver === ProviderDriverKind.make("antigravity") &&
+          provider.auth.type !== "gateway")) &&
       !model.isCustom &&
       model.capabilities?.optionDescriptors?.length === 0;
     const retainCapabilities =
@@ -327,7 +329,14 @@ const mergeProviderModels = (
       : undefined;
     return {
       ...model,
-      ...(retainCapabilities ? { capabilities: previousModel.capabilities } : {}),
+      ...(retainCapabilities
+        ? {
+            capabilities: previousModel.capabilities,
+            ...(previousModel.selectionAliases && !model.selectionAliases
+              ? { selectionAliases: previousModel.selectionAliases }
+              : {}),
+          }
+        : {}),
       ...(retainDefault
         ? {
             isDefault: true,
