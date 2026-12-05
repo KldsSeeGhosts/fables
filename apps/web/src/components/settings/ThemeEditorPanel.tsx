@@ -1199,7 +1199,6 @@ export function ThemeEditorPanel({
             }}
             placeholder={gt`Filter colors`}
             type="text"
-            role="searchbox"
             value={roleQuery}
           />
         </InputGroup>
