@@ -13,11 +13,8 @@ import { Atom } from "effect/reactivity";
 import { useGT, useMessages, plural, part } from "gt-react-native";
 import {
   DUET_EMBLEM_ORDER,
-  DUET_PALETTE_ORDER,
-  DUET_PALETTE_SWATCH,
   duetAvatar,
   type DuetEmblem,
-  type DuetPalette,
 } from "@t3tools/client-runtime/state/captain-palette";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
@@ -99,9 +96,8 @@ export function CaptainCreateSheet() {
   const [role, setRole] = useState("");
   const [instructions, setInstructions] = useState("");
   const [emblem, setEmblem] = useState<DuetEmblem>(() => pick(DUET_EMBLEM_ORDER));
-  const [palette, setPalette] = useState<DuetPalette>(() => pick(DUET_PALETTE_ORDER));
   const [templateId, setTemplateId] = useState<DuetStarterTemplateId | null>(null);
-  const avatar = duetAvatar(emblem, palette);
+  const avatar = duetAvatar(emblem);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const create = useAtomCommand(serverEnvironment.createCaptain, { reportFailure: false });
@@ -195,7 +191,7 @@ export function CaptainCreateSheet() {
         >
           <View className="gap-4 px-4 pt-3">
             <View className="items-center gap-3 pt-1">
-              <DuetCreature captain={{ id: captainId, avatar }} size={72} animateOnMount />
+              <DuetCreature captain={{ id: captainId, avatar }} size={72} />
             </View>
             <View className="gap-1.5">
               <Text className="font-t3-medium text-sm text-foreground">{gt`Name`}</Text>
@@ -209,7 +205,7 @@ export function CaptainCreateSheet() {
               />
             </View>
             <View className="gap-2">
-              <Text className="font-t3-medium text-sm text-foreground">{gt`Creature`}</Text>
+              <Text className="font-t3-medium text-sm text-foreground">{gt`Emblem`}</Text>
               <View className="flex-row flex-wrap gap-2">
                 {DUET_EMBLEM_ORDER.map((entry) => (
                   <Pressable
@@ -222,35 +218,14 @@ export function CaptainCreateSheet() {
                     className="size-11 items-center justify-center rounded-xl"
                     style={{
                       borderWidth: entry === emblem ? 2 : 1,
-                      borderColor:
-                        entry === emblem ? DUET_PALETTE_SWATCH[palette].ink : "transparent",
+                      borderColor: entry === emblem ? tokens.foreground : "transparent",
                     }}
                   >
                     <DuetCreature
-                      captain={{ id: captainId, avatar: duetAvatar(entry, palette) }}
+                      captain={{ id: captainId, avatar: duetAvatar(entry) }}
                       size={30}
-                      visible={false}
                     />
                   </Pressable>
-                ))}
-              </View>
-              <View className="flex-row flex-wrap gap-2.5">
-                {DUET_PALETTE_ORDER.map((entry) => (
-                  <Pressable
-                    key={entry}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: entry === palette }}
-                    accessibilityLabel={avatarLabels.palettes[entry]}
-                    disabled={saving}
-                    onPress={() => setPalette(entry)}
-                    hitSlop={6}
-                    className="size-7 rounded-full"
-                    style={{
-                      backgroundColor: DUET_PALETTE_SWATCH[entry].ink,
-                      borderWidth: entry === palette ? 3 : 0,
-                      borderColor: tokens.foreground,
-                    }}
-                  />
                 ))}
               </View>
             </View>

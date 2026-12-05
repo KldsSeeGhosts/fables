@@ -51,7 +51,7 @@ import {
   FoldersIcon,
   LayersIcon,
   ListTodoIcon,
-  MonitorOffIcon,
+  UnplugIcon,
   PlusIcon,
 } from "lucide-react";
 import {
@@ -83,6 +83,7 @@ import {
   type CaptainShelfActivity,
 } from "../../state/captainActivity";
 import { useProjects } from "../../state/entities";
+import { useEnvironment } from "../../state/environments";
 import { useLinkedThreadOpener } from "../../state/linkedThreadView";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { ProjectFavicon } from "../ProjectFavicon";
@@ -97,7 +98,8 @@ import {
 } from "../sidebar/SidebarThreadRow";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CaptainAvatar } from "./CaptainAvatar";
-import { captainPaletteFor } from "@t3tools/client-runtime/state/captain-palette";
+import { SoloMoon, useProviderInstanceDriver } from "../chat/SoloMoon";
+import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
 import { CaptainTaskRing } from "./CaptainTaskRing";
 import { openCaptainTasks, type CaptainDrawerTab } from "./captainBriefTab";
 import { CaptainProfileDialogs, useCaptainProfile } from "./CaptainBriefPanel";
@@ -239,13 +241,52 @@ function DuetScopeIcons({
   );
 }
 
-/** The creature's request count, shown once a Duet has more than one thing waiting. */
+/** The Duet's Solos as mini-moons; the row's status and accessible name keep the words. */
+function DuetSoloMoons({
+  environmentId,
+  solos,
+  offline,
+}: {
+  environmentId: EnvironmentId;
+  solos: CaptainShelfActivity["solos"];
+  offline: boolean;
+}) {
+  if (solos.length === 0) return null;
+  return (
+    <span data-duet-solo-moons="" aria-hidden className="flex shrink-0 items-center gap-1">
+      {solos.map((solo) => (
+        <ShelfSoloMoon key={solo.id} environmentId={environmentId} solo={solo} offline={offline} />
+      ))}
+    </span>
+  );
+}
+
+function ShelfSoloMoon({
+  environmentId,
+  solo,
+  offline,
+}: {
+  environmentId: EnvironmentId;
+  solo: CaptainShelfActivity["solos"][number];
+  offline: boolean;
+}) {
+  const driver = useProviderInstanceDriver(environmentId, solo.providerInstanceId);
+  return (
+    <SoloMoon
+      driver={driver}
+      state={soloMoonState(offline ? "offline" : solo.status)}
+      className="size-3.5"
+    />
+  );
+}
+
+/** The emblem's needs-you count; the static emblem no longer shows waiting by itself. */
 function DuetRequestCount({ count }: { count: number }) {
-  return count > 1 ? (
+  return count > 0 ? (
     <span
       aria-hidden
       data-duet-request-count={count}
-      className="absolute -end-1 -bottom-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-(--duet-needs-input) px-0.5 text-micro leading-none text-sidebar tabular-nums ring-2 ring-sidebar"
+      className="absolute -start-1 -bottom-1 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-(--duet-needs-input) px-1 text-micro leading-none text-sidebar tabular-nums ring-2 ring-sidebar"
     >
       {count}
     </span>
@@ -381,7 +422,6 @@ function DuetChannelRow({
       {...prewarm}
       data-duet-channel-card=""
       data-fleet-chorus={fleetState === undefined ? undefined : ""}
-      data-duet-palette={captainPaletteFor(captain)}
       data-duet-waiting-key={requestCount > 0 && !archived ? rowKey : undefined}
       className={cn(
         "group/captain-row relative flex items-center",
@@ -429,7 +469,7 @@ function DuetChannelRow({
                           : "idle"
               }
             />
-            {archived ? null : <DuetRequestCount count={requestCount} />}
+            {waiting ? <DuetRequestCount count={Math.max(requestCount, 1)} /> : null}
           </span>
           <span className="grid min-w-0 flex-1 content-center gap-0.5">
             <span className="flex h-[18px] min-w-0 items-center gap-1.5">
@@ -462,7 +502,14 @@ function DuetChannelRow({
                   <span className="min-w-0 truncate text-meta text-muted-foreground">{scope}</span>
                 </>
               ) : (
-                <DuetScopeIcons scoped={scoped} total={projectCount} />
+                <>
+                  <DuetSoloMoons
+                    environmentId={environmentId}
+                    solos={activity.solos}
+                    offline={offline}
+                  />
+                  <DuetScopeIcons scoped={scoped} total={projectCount} />
+                </>
               )}
             </span>
           </span>
@@ -945,11 +992,27 @@ type ChorusMedallionProps = {
 };
 
 const chorusBadge =
-  "absolute -end-1 -bottom-1 flex size-4 items-center justify-center rounded-full bg-sidebar ring-2 ring-sidebar";
+  "absolute -end-0.75 -bottom-0.75 flex size-4.5 items-center justify-center rounded-full ring-2 ring-sidebar";
 
-/** Chorus leads the Duet sidebar as one centered disc; its state is a corner badge. */
+// Star positions from the design's chorus-sky.svg (268×112, stretched to the patch).
+const CHORUS_STARS = [
+  [22, 18, 1],
+  [54, 44, 0.7],
+  [38, 82, 0.8],
+  [232, 24, 1],
+  [210, 62, 0.7],
+  [248, 88, 0.9],
+  [88, 12, 0.6],
+  [182, 14, 0.6],
+] as const;
+
+/**
+ * Chorus leads the Duet sidebar in a small patch of static night sky. Its state is a corner badge;
+ * words live in the tooltip and accessible name.
+ */
 function ChorusMedallion({
   captain,
+  environmentId,
   fleetState,
   activity,
   activityUnknown,
@@ -961,6 +1024,7 @@ function ChorusMedallion({
 }: ChorusMedallionProps) {
   const gt = useGT();
   const message = useMessages();
+  const homeLabel = useEnvironment(environmentId)?.label;
   const ready = fleetState === undefined || fleetState === "ready";
   const requestKind = oldestRequest?.kind;
   const kind = ready
@@ -979,42 +1043,57 @@ function ChorusMedallion({
           ? gt`Ready`
           : message(SIDEBAR_STATUSES[kind].label);
   const StatusIcon = kind === "quiet" ? null : SIDEBAR_STATUSES[kind].Icon;
-  const badge = !ready ? (
-    <span data-chorus-badge="offline" className={cn(chorusBadge, "text-placeholder")}>
-      <MonitorOffIcon aria-hidden className="size-2.5" />
-    </span>
-  ) : waiting ? (
-    <span
-      data-chorus-badge={kind}
-      className={cn(
-        chorusBadge,
-        "bg-(--duet-needs-input) text-micro leading-none text-sidebar tabular-nums",
-      )}
-    >
-      {requestCount > 1 ? (
-        requestCount
-      ) : StatusIcon ? (
-        <StatusIcon aria-hidden className="size-2.5" />
-      ) : null}
-    </span>
-  ) : StatusIcon ? (
-    <span
-      data-chorus-badge={kind}
-      className={cn(
-        chorusBadge,
-        kind === "working"
-          ? "text-(--duet-working)"
-          : kind === "done"
-            ? "text-(--duet-ready)"
-            : SIDEBAR_STATUSES.failed.className,
-      )}
-    >
-      <StatusIcon aria-hidden className="size-3" />
-    </span>
-  ) : null;
+  const badge =
+    fleetState === "offline" ? (
+      <span
+        data-chorus-badge="offline"
+        className={cn(
+          chorusBadge,
+          "bg-sidebar text-dim-foreground inset-ring inset-ring-(--duet-hairline,var(--border))",
+        )}
+      >
+        <UnplugIcon aria-hidden className="size-[11px]" />
+      </span>
+    ) : !ready ? (
+      <span
+        data-chorus-badge="warning"
+        className={cn(
+          chorusBadge,
+          "bg-sidebar text-micro leading-none text-warning-foreground inset-ring inset-ring-(--duet-hairline,var(--border))",
+        )}
+      >
+        !
+      </span>
+    ) : waiting ? (
+      <span
+        data-chorus-badge={kind}
+        className={cn(
+          chorusBadge,
+          "bg-(--duet-needs-input) text-micro leading-none text-sidebar tabular-nums",
+        )}
+      >
+        {Math.max(requestCount, 1)}
+      </span>
+    ) : null;
   return (
-    <div data-sidebar-row="shelf:chorus" className="flex justify-center pt-1 pb-2">
-      <div className="relative">
+    <div data-sidebar-row="shelf:chorus" className="px-2.5 pt-1 pb-2">
+      <div
+        data-chorus-sky={ready ? "ready" : "dim"}
+        className="relative h-28 overflow-hidden rounded-xl"
+      >
+        <svg
+          aria-hidden
+          viewBox="0 0 268 112"
+          preserveAspectRatio="none"
+          className={cn(
+            "absolute inset-0 size-full fill-foreground",
+            ready ? "opacity-45" : "opacity-18",
+          )}
+        >
+          {CHORUS_STARS.map(([cx, cy, r]) => (
+            <circle key={`${cx}:${cy}`} cx={cx} cy={cy} r={r} />
+          ))}
+        </svg>
         <Tooltip>
           <TooltipTrigger
             render={
@@ -1025,7 +1104,7 @@ function ChorusMedallion({
                 aria-label={gt`${{ name: captain.name }}, ${{ status }}`}
                 aria-disabled={ready ? undefined : true}
                 onClick={onOpen}
-                className="flex min-w-20 cursor-pointer flex-col items-center gap-1 rounded-lg px-3 pt-2 pb-1.5 outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-[current=page]:bg-(--duet-row-active)"
+                className="relative flex size-full cursor-pointer flex-col items-center pt-2.5 outline-none hover:bg-sidebar-row-hover/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-[current=page]:bg-(--duet-row-active)/60"
               />
             }
           >
@@ -1033,7 +1112,7 @@ function ChorusMedallion({
               <CaptainAvatar
                 avatar={captain.avatar}
                 kind={captain.kind}
-                size="hero"
+                size="profile"
                 state={
                   !ready
                     ? "offline"
@@ -1048,7 +1127,14 @@ function ChorusMedallion({
               />
               {oldestRequest === undefined ? badge : null}
             </span>
-            <span className="max-w-32 truncate text-label text-foreground">{captain.name}</span>
+            <span
+              className={cn(
+                "mt-1.5 max-w-40 truncate text-label",
+                ready ? "text-foreground" : "text-dim-foreground",
+              )}
+            >
+              {captain.name}
+            </span>
           </TooltipTrigger>
           <ThreadHoverCardPopup side="right" align="start" sideOffset={8} className="w-56">
             <ThreadHoverCard title={captain.name}>
@@ -1056,6 +1142,9 @@ function ChorusMedallion({
                 {StatusIcon ? <StatusIcon aria-hidden className="size-3 shrink-0" /> : null}
                 <span className="min-w-0 truncate">{status}</span>
               </div>
+              {homeLabel ? (
+                <div className="min-w-0 truncate">{gt`Chorus runs on ${{ machine: homeLabel }}`}</div>
+              ) : null}
               {activity.leadTitle && activity.leadTitle !== captain.name ? (
                 <div className="min-w-0 truncate">{activity.leadTitle}</div>
               ) : null}
@@ -1063,13 +1152,13 @@ function ChorusMedallion({
           </ThreadHoverCardPopup>
         </Tooltip>
         {oldestRequest !== undefined ? (
-          <span className="pointer-events-none absolute inset-x-0 top-2 flex justify-center">
-            <span className="relative size-11">
+          <span className="pointer-events-none absolute inset-x-0 top-2.5 flex justify-center">
+            <span className="relative size-14">
               <DuetRequestButton
                 item={oldestRequest}
                 captain={captain}
                 onOpen={onOpenThread}
-                className="pointer-events-auto absolute -end-1 -bottom-1 size-4 rounded-full [&>span]:inset-0"
+                className="pointer-events-auto absolute -end-0.75 -bottom-0.75 size-4.5 rounded-full [&>span]:inset-0"
               >
                 {badge}
               </DuetRequestButton>

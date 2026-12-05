@@ -2,7 +2,6 @@ import type {
   CaptainAvatar,
   CaptainAvatarPickerColor,
   CaptainAvatarPickerShape,
-  CaptainKind,
 } from "@t3tools/contracts";
 
 export type DuetEmblem =
@@ -13,7 +12,10 @@ export type DuetEmblem =
   | "terminal"
   | "prism"
   | "orbit"
-  | "horizon";
+  | "horizon"
+  | "paper-boat"
+  | "open-book"
+  | "moth";
 
 export const DUET_EMBLEM_ORDER = [
   "orb",
@@ -24,68 +26,22 @@ export const DUET_EMBLEM_ORDER = [
   "prism",
   "orbit",
   "horizon",
+  "paper-boat",
+  "open-book",
+  "moth",
 ] as const satisfies ReadonlyArray<DuetEmblem>;
 
-export const DUET_PALETTE_ORDER = [
-  "terracotta",
-  "coral",
-  "ochre",
-  "moss",
-  "sage",
-  "teal",
-  "cobalt",
-  "indigo",
-  "plum",
-  "berry",
-  "rose",
-  "slate",
-] as const;
-export type DuetPalette = (typeof DUET_PALETTE_ORDER)[number];
-
-export const DUET_PALETTE_SWATCH = {
-  terracotta: { ink: "#c15f3c", tint: "#fbe4da", bubble: "#fdceba" },
-  rose: { ink: "#c84a78", tint: "#fce4ec", bubble: "#f6c3d6" },
-  cobalt: { ink: "#2f67b3", tint: "#e1ecf9", bubble: "#b5d3f6" },
-  sage: { ink: "#3f7d4e", tint: "#e2efe4", bubble: "#c6e4cc" },
-  ochre: { ink: "#a8761d", tint: "#f7edd6", bubble: "#f3dca8" },
-  plum: { ink: "#7e4fae", tint: "#eee4f7", bubble: "#dccbf2" },
-  coral: { ink: "#d2503f", tint: "#fde3df", bubble: "#f8c5bd" },
-  slate: { ink: "#5b6472", tint: "#e8eaee", bubble: "#d8dde4" },
-  teal: { ink: "#1a7f86", tint: "#dcefef", bubble: "#b4dcdf" },
-  moss: { ink: "#6e7d22", tint: "#eef0d8", bubble: "#dde2b3" },
-  indigo: { ink: "#5b5bd6", tint: "#e7e7fb", bubble: "#cbcbf5" },
-  berry: { ink: "#a8479e", tint: "#f8e3f5", bubble: "#ecc4e6" },
-} as const satisfies Record<DuetPalette, { ink: string; tint: string; bubble: string }>;
-
-const paletteByStoredColor = {
-  black: "slate",
-  brown: "terracotta",
-  red: "coral",
-  tangerine: "terracotta",
-  orange: "ochre",
-  green: "sage",
-  teal: "sage",
-  blue: "cobalt",
-  purple: "plum",
-  pink: "rose",
-  gray: "slate",
-  ink: "slate",
-  violet: "plum",
-  emerald: "sage",
-  amber: "ochre",
-  rose: "rose",
-} as const satisfies Record<CaptainAvatar["color"], DuetPalette>;
-
+// Legacy shapes keep their old emblem unless a new emblem claimed them as its stored shape.
 const emblemByStoredPreset = {
   circle: "orb",
-  cloud: "orb",
+  cloud: "moth",
   diamond: "terminal",
   sparkle: "sunburst",
   clover: "twin-arcs",
   pebble: "orb",
   flower: "heart-wave",
-  drop: "heart-wave",
-  pill: "twin-arcs",
+  drop: "paper-boat",
+  pill: "open-book",
   triangle: "prism",
   pentagon: "horizon",
   gear: "sunburst",
@@ -97,36 +53,11 @@ const emblemByStoredPreset = {
   flag: "orbit",
 } as const satisfies Record<CaptainAvatar["preset"], DuetEmblem>;
 
-export function captainPaletteOf(avatar: CaptainAvatar): DuetPalette {
-  if (isPalette(avatar.palette)) return avatar.palette;
-  return paletteByStoredColor[avatar.color] ?? "terracotta";
-}
-
-export function captainPaletteFor(captain: {
-  readonly avatar: CaptainAvatar;
-  readonly kind?: CaptainKind | undefined;
-}): DuetPalette {
-  const { avatar, kind } = captain;
-  // The original fleet default was an orange circle with no palette id.
-  if (
-    kind === "chorus" &&
-    avatar.preset === "circle" &&
-    avatar.color === "orange" &&
-    avatar.palette === undefined
-  ) {
-    return "plum";
-  }
-  return captainPaletteOf(avatar);
-}
-
 export function captainEmblemOf(avatar: CaptainAvatar): DuetEmblem {
   return emblemByStoredPreset[avatar.preset] ?? "orb";
 }
 
-export const DUET_PICKER: {
-  emblems: Record<DuetEmblem, CaptainAvatarPickerShape>;
-  palettes: Record<DuetPalette, CaptainAvatarPickerColor>;
-} = {
+export const DUET_PICKER: { emblems: Record<DuetEmblem, CaptainAvatarPickerShape> } = {
   emblems: {
     orb: "circle",
     sunburst: "sparkle",
@@ -136,32 +67,22 @@ export const DUET_PICKER: {
     prism: "triangle",
     orbit: "hexagon",
     horizon: "pentagon",
-  },
-  palettes: {
-    terracotta: "tangerine",
-    rose: "pink",
-    cobalt: "blue",
-    sage: "green",
-    ochre: "orange",
-    plum: "purple",
-    coral: "red",
-    slate: "gray",
-    teal: "green",
-    moss: "green",
-    indigo: "blue",
-    berry: "purple",
+    "paper-boat": "drop",
+    "open-book": "pill",
+    moth: "cloud",
   },
 };
 
-function isPalette(palette: string | undefined): palette is DuetPalette {
-  return palette !== undefined && Object.hasOwn(DUET_PALETTE_SWATCH, palette);
+/**
+ * Emblems carry their own colours, so the stored colour is a constant. Older clients still decode
+ * `color` as required and read it as their palette.
+ */
+const DUET_AVATAR_COLOR: CaptainAvatarPickerColor = "purple";
+
+export function duetAvatar(emblem: DuetEmblem): CaptainAvatar {
+  return { preset: DUET_PICKER.emblems[emblem], color: DUET_AVATAR_COLOR };
 }
 
-export function duetAvatar(emblem: DuetEmblem, palette: DuetPalette): CaptainAvatar {
-  return { preset: DUET_PICKER.emblems[emblem], color: DUET_PICKER.palettes[palette], palette };
-}
-
-export function normalizeCaptainAvatar(avatar: CaptainAvatar, kind?: CaptainKind): CaptainAvatar {
-  const palette = captainPaletteFor({ avatar, kind });
-  return { ...duetAvatar(captainEmblemOf(avatar), palette), palette: avatar.palette ?? palette };
+export function normalizeCaptainAvatar(avatar: CaptainAvatar): CaptainAvatar {
+  return duetAvatar(captainEmblemOf(avatar));
 }

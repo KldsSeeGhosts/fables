@@ -64,7 +64,7 @@ export function DuetPendingUserInputCard(
           hitSlop={{ top: 12, bottom: 12 }}
           onPress={props.onToggleCollapsed}
         >
-          <DuetCreature captain={props.captain} size={18} state="waiting" visible={false} />
+          <DuetCreature captain={props.captain} size={18} state="waiting" />
           <Text
             className="min-w-0 flex-1"
             style={{ color: tokens.cardMuted, fontSize: 13 }}

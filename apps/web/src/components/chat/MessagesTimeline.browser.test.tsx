@@ -4722,3 +4722,39 @@ it("opens adjacent subagent previews without repeating the hover delay", async (
   await act(() => vi.advanceTimersByTime(1));
   expect(second.element()).toHaveAttribute("data-popup-open");
 });
+
+describe("thread assistant byline", () => {
+  it("names each run's provider once, from the run that produced the answer", async () => {
+    const run = (id: string, ordinal: number, instance: string, model: string) => ({
+      id: RunId.make(id),
+      ordinal,
+      providerInstanceId: ProviderInstanceId.make(instance),
+      modelSelection: { instanceId: ProviderInstanceId.make(instance), model },
+    });
+    // The thread later switched to Claude; the Codex run keeps its Codex byline.
+    const runs = [run("run-a", 1, "codex", "gpt-6.2-sol"), run("run-b", 2, "claudeAgent", "opus")];
+    await using screen = await renderTimeline(
+      [
+        message("Check the feed", { runId: RunId.make("run-a") }, "user-a"),
+        message("First look", { role: "assistant", runId: RunId.make("run-a") }, "a1"),
+        message("Second look", { role: "assistant", runId: RunId.make("run-a") }, "a2"),
+        message("Now ship it", { runId: RunId.make("run-b") }, "user-b"),
+        message("Shipped", { role: "assistant", runId: RunId.make("run-b") }, "b1"),
+        message("Imported", { role: "assistant" }, "no-run"),
+      ],
+      { runs: runs as never },
+    );
+    await expect.element(screen.getByText("Shipped", { exact: true })).toBeVisible();
+    const bylines = [...screen.container.querySelectorAll<HTMLElement>("[data-assistant-byline]")];
+    expect(bylines.map((byline) => byline.dataset.assistantByline)).toEqual([
+      "codex",
+      "claudeAgent",
+    ]);
+    expect(bylines[0]!.textContent).toMatch(/^Codex/);
+    expect(bylines[1]!.textContent).toMatch(/^Claude/);
+    expect(bylines[0]!.querySelector("[data-solo-moon]")?.getAttribute("aria-hidden")).toBe("true");
+    // One byline per run, directly above its first answer bubble.
+    expect(bylines[0]!.nextElementSibling?.textContent).toContain("Second look");
+    expect(bylines[1]!.nextElementSibling?.textContent).toContain("Shipped");
+  });
+});

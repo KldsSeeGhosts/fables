@@ -6,11 +6,12 @@ import {
   captainDigestNewSection,
   captainDigestRest,
 } from "@t3tools/client-runtime/state/captain-digest";
-import { captainPaletteFor } from "@t3tools/client-runtime/state/captain-palette";
+import { captainEmblemOf } from "@t3tools/client-runtime/state/captain-palette";
+import { CHORUS_ACCENT, DUET_EMBLEM_ACCENT } from "@t3tools/client-runtime/state/night-sky";
 import { captainDocument } from "@t3tools/client-runtime/state/captains";
 import type { Captain, EnvironmentId } from "@t3tools/contracts";
 import { T, useGT, useLocale } from "gt-react";
-import { useId, useState } from "react";
+import { useId, useState, type CSSProperties } from "react";
 
 import { cn } from "../../lib/utils";
 import ChatMarkdown from "../ChatMarkdown";
@@ -152,7 +153,14 @@ function MorningBrief({
     <li className="border-t border-[var(--duet-hairline,var(--border))] py-6 first:border-t-0 first:pt-0 last:pb-3">
       <article
         data-duet-brief=""
-        data-duet-palette={captainPaletteFor(captain)}
+        style={
+          {
+            "--duet-ink":
+              captain.kind === "chorus"
+                ? CHORUS_ACCENT
+                : DUET_EMBLEM_ACCENT[captainEmblemOf(captain.avatar)],
+          } as CSSProperties
+        }
         aria-labelledby={nameId}
         className="flex min-w-0 flex-col gap-3 @min-[80rem]/duets-page:-ms-50 @min-[80rem]/duets-page:grid @min-[80rem]/duets-page:grid-cols-[11rem_minmax(0,1fr)] @min-[80rem]/duets-page:gap-x-6 @min-[80rem]/duets-page:gap-y-0"
       >

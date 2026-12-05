@@ -47,6 +47,11 @@ html:root[data-app-shell="duet"] {
   --duet-details-tray-shadow: 0 1px 2px rgb(0 0 0 / 8%);
   --duet-details-card-fill: var(--card);
   --duet-details-card-shadow: var(--duet-details-tray-shadow);
+
+  /* The light message surface is nearly the page colour; tint it so the bubble separates. */
+  @variant light {
+    --duet-assistant-bubble: color-mix(in srgb, var(--foreground) 5%, var(--background));
+  }
 }
 
 html:root[data-app-shell="duet"] {
@@ -157,6 +162,16 @@ html:root[data-app-shell="duet"] {
     margin-block-start: 0.375rem;
   }
 
+  /* Flat cards keep their own padding; the gap between cards is margin alone. */
+  .thread-details-stack > [data-thread-details-card] ~ [data-thread-details-card="flat"] {
+    padding-block-start: 0.125rem;
+  }
+
+  /* A card whose rows all render nothing (no usage or context yet) draws no empty frame. */
+  .thread-details-stack > [data-thread-details-card="flat"]:has(> :only-child:empty) {
+    display: none;
+  }
+
   [data-preview-panel-mode] {
     border-color: var(--duet-hairline);
     background-color: var(--background);
@@ -211,69 +226,17 @@ html:root[data-app-shell="duet"] {
     }
   }
 
-  [data-duet-palette="terracotta"] {
-    --duet-ink-base: #c15f3c;
-    --duet-ink: var(--duet-ink-base);
-  }
+  /* Chorus's patch of night sky: a static violet glow from the top edge. */
+  [data-chorus-sky] {
+    --chorus-sky: #4f48b5;
+    background: radial-gradient(
+      120% 90% at 50% 0%,
+      color-mix(in srgb, var(--chorus-sky) 15%, transparent) 0%,
+      transparent 70%
+    );
 
-  [data-duet-palette="rose"] {
-    --duet-ink-base: #c84a78;
-    --duet-ink: var(--duet-ink-base);
-  }
-
-  [data-duet-palette="cobalt"] {
-    --duet-ink-base: #2f67b3;
-    --duet-ink: var(--duet-ink-base);
-  }
-
-  [data-duet-palette="sage"] {
-    --duet-ink-base: #3f7d4e;
-    --duet-ink: var(--duet-ink-base);
-  }
-
-  [data-duet-palette="ochre"] {
-    --duet-ink-base: #a8761d;
-    --duet-ink: var(--duet-ink-base);
-  }
-
-  [data-duet-palette="plum"] {
-    --duet-ink-base: #7e4fae;
-    --duet-ink: var(--duet-ink-base);
-  }
-
-  [data-duet-palette="coral"] {
-    --duet-ink-base: #d2503f;
-    --duet-ink: var(--duet-ink-base);
-  }
-
-  [data-duet-palette="slate"] {
-    --duet-ink-base: #5b6472;
-    --duet-ink: var(--duet-ink-base);
-  }
-
-  [data-duet-palette="teal"] {
-    --duet-ink-base: #1a7f86;
-    --duet-ink: var(--duet-ink-base);
-  }
-
-  [data-duet-palette="moss"] {
-    --duet-ink-base: #6e7d22;
-    --duet-ink: var(--duet-ink-base);
-  }
-
-  [data-duet-palette="indigo"] {
-    --duet-ink-base: #5b5bd6;
-    --duet-ink: var(--duet-ink-base);
-  }
-
-  [data-duet-palette="berry"] {
-    --duet-ink-base: #a8479e;
-    --duet-ink: var(--duet-ink-base);
-  }
-
-  @variant dark {
-    [data-duet-palette] {
-      --duet-ink: color-mix(in srgb, var(--duet-ink-base) 70%, white);
+    @variant dark {
+      --chorus-sky: #aaa4f6;
     }
   }
 

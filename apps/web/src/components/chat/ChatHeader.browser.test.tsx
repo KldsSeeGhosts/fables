@@ -406,7 +406,7 @@ it("centers the animated Duet hero and keeps its title menu at the header start"
     await expect.element(menuButton).toBeVisible();
     const heroAvatar = hero.querySelector("[data-captain-avatar]")!;
     const titleAvatar = menuButton.element().querySelector("[data-captain-avatar]")!;
-    expect(heroAvatar.getAttribute("data-duet-palette")).toBe("plum");
+    expect(heroAvatar.getAttribute("data-captain-emblem")).toBeTruthy();
     expect(titleAvatar.getBoundingClientRect().width).toBe(16);
     const avatarBox = heroAvatar.getBoundingClientRect();
     const headerBox = screen.container.querySelector("header")!.getBoundingClientRect();
@@ -428,7 +428,7 @@ it("centers the animated Duet hero and keeps its title menu at the header start"
           "Customize Duet",
           "Rename",
           "Memory",
-          "Change icon",
+          "Change emblem",
           "New conversation",
           "Archive",
         ]),
@@ -674,7 +674,7 @@ it("cross-fades the outgoing and current live status pills at their own widths",
     const heroBox = hero.getBoundingClientRect();
     expect(pillBox.left + pillBox.width / 2).toBeCloseTo(heroBox.left + heroBox.width / 2, 0);
     const assertClearance = () => {
-      const creature = hero.querySelector("[data-captain-creature]")!.getBoundingClientRect();
+      const creature = hero.querySelector("[data-captain-avatar]")!.getBoundingClientRect();
       const status = pill("current")!.getBoundingClientRect();
       const firstMessage = screen.getByText("First message").element().getBoundingClientRect();
       expect(status.top).toBeGreaterThan(creature.bottom);

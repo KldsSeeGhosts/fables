@@ -1,37 +1,23 @@
 import { useGT } from "gt-react";
 
-import type { DuetEmblem, DuetPalette } from "@t3tools/client-runtime/state/captain-palette";
+import type { DuetEmblem } from "@t3tools/client-runtime/state/captain-palette";
 
-/** Names for the Captain icon picker's creatures and colours. */
-export function useCaptainAvatarLabels(): {
-  emblems: Record<DuetEmblem, string>;
-  palettes: Record<DuetPalette, string>;
-} {
+/** Names for the Duet emblem picker. */
+export function useCaptainAvatarLabels(): { emblems: Record<DuetEmblem, string> } {
   const gt = useGT();
   return {
     emblems: {
-      orb: gt({ context: "Duet avatar emblem" })`Wave orb`,
-      sunburst: gt({ context: "Duet avatar emblem" })`Ripple`,
-      "twin-arcs": gt({ context: "Duet avatar emblem" })`Twin wave`,
-      "heart-wave": gt({ context: "Duet avatar emblem" })`Heart wave`,
-      terminal: gt({ context: "Duet avatar emblem" })`Zigzag`,
-      prism: gt({ context: "Duet avatar emblem" })`Prism`,
+      orb: gt({ context: "Duet avatar emblem" })`Lantern`,
+      sunburst: gt({ context: "Duet avatar emblem" })`Comet`,
+      "twin-arcs": gt({ context: "Duet avatar emblem" })`Twin peaks`,
+      "heart-wave": gt({ context: "Duet avatar emblem" })`Bloom`,
+      terminal: gt({ context: "Duet avatar emblem" })`Lit window`,
+      prism: gt({ context: "Duet avatar emblem" })`Lighthouse`,
       orbit: gt({ context: "Duet avatar emblem" })`Orbit`,
       horizon: gt({ context: "Duet avatar emblem" })`Horizon`,
-    },
-    palettes: {
-      terracotta: gt({ context: "color" })`Terracotta`,
-      rose: gt({ context: "color" })`Rose`,
-      cobalt: gt({ context: "color" })`Cobalt`,
-      sage: gt({ context: "color" })`Sage`,
-      ochre: gt({ context: "color" })`Ochre`,
-      plum: gt({ context: "color" })`Plum`,
-      coral: gt({ context: "color" })`Coral`,
-      slate: gt({ context: "color" })`Slate`,
-      teal: gt({ context: "color" })`Teal`,
-      moss: gt({ context: "color" })`Moss`,
-      indigo: gt({ context: "color" })`Indigo`,
-      berry: gt({ context: "color" })`Berry`,
+      "paper-boat": gt({ context: "Duet avatar emblem" })`Paper boat`,
+      "open-book": gt({ context: "Duet avatar emblem" })`Open book`,
+      moth: gt({ context: "Duet avatar emblem" })`Moth`,
     },
   };
 }

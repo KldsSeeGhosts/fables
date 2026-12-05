@@ -20,6 +20,7 @@ import {
 import {
   captainLocalTaskStatus,
   summarizeDuetSolos,
+  type CaptainTaskStatus,
 } from "@t3tools/client-runtime/state/captain-tasks";
 import {
   threadRuntimeIsActive,
@@ -81,6 +82,10 @@ function sameActivityShell(a: EnvironmentThreadShell, b: EnvironmentThreadShell)
     a.delegatedFrom?.threadId !== b.delegatedFrom?.threadId ||
     (a.archivedAt === null) !== (b.archivedAt === null) ||
     a.title !== b.title ||
+    a.providerInstanceId !== b.providerInstanceId ||
+    // A Solo's moon reads its settled outcome.
+    a.settledAt !== b.settledAt ||
+    a.latestRun?.status !== b.latestRun?.status ||
     a.hasPendingApprovals !== b.hasPendingApprovals ||
     a.hasPendingUserInput !== b.hasPendingUserInput ||
     a.pendingSubagentRequest !== b.pendingSubagentRequest ||
@@ -94,7 +99,6 @@ function sameActivityShell(a: EnvironmentThreadShell, b: EnvironmentThreadShell)
     (a.pendingBackgroundTasks.length === b.pendingBackgroundTasks.length &&
       a.goal?.objective === b.goal?.objective &&
       a.runtime?.lastError === b.runtime?.lastError &&
-      a.latestRun?.status === b.latestRun?.status &&
       a.latestRun?.completedAt === b.latestRun?.completedAt &&
       (b.latestRun?.status !== "failed" ||
         (a.latestRun?.startedAt === b.latestRun.startedAt &&
@@ -163,7 +167,53 @@ export interface CaptainShelfActivity {
   readonly failurePreview: string | null | undefined;
   readonly lastActiveAt: string | undefined;
   readonly backgroundTasks: number;
+  /** The Solos the row draws as mini-moons: unsettled ones first, at most three. */
+  readonly solos: ReadonlyArray<ShelfSolo>;
 }
+
+export interface ShelfSolo {
+  readonly id: string;
+  readonly providerInstanceId: string;
+  readonly status: CaptainTaskStatus;
+}
+
+const SHELF_SOLO_LIMIT = 3;
+const SHELF_SOLO_ORDER: Record<CaptainTaskStatus, number> = {
+  "needs-input": 0,
+  working: 1,
+  scheduled: 2,
+  failed: 3,
+  ready: 4,
+  done: 5,
+  stopped: 6,
+  unknown: 7,
+};
+
+function shelfSolos(children: ReadonlyArray<EnvironmentThreadShell> | undefined) {
+  return (children ?? [])
+    .flatMap((child): ShelfSolo[] =>
+      child.archivedAt !== null || isProviderNativeSubagentThread(child.source)
+        ? []
+        : [
+            {
+              id: child.id,
+              providerInstanceId: child.providerInstanceId,
+              status: captainLocalTaskStatus(child, null),
+            },
+          ],
+    )
+    .sort((a, b) => SHELF_SOLO_ORDER[a.status] - SHELF_SOLO_ORDER[b.status])
+    .slice(0, SHELF_SOLO_LIMIT);
+}
+
+const sameShelfSolos = (a: ReadonlyArray<ShelfSolo>, b: ReadonlyArray<ShelfSolo>) =>
+  a.length === b.length &&
+  a.every(
+    (solo, index) =>
+      solo.id === b[index]!.id &&
+      solo.providerInstanceId === b[index]!.providerInstanceId &&
+      solo.status === b[index]!.status,
+  );
 
 type ActivityShells = {
   readonly primary?: EnvironmentThreadShell | undefined;
@@ -209,6 +259,7 @@ export function captainShelfActivity({
     failurePreview: primary?.runtime?.lastError,
     lastActiveAt: primary?.updatedAt,
     backgroundTasks: primary?.pendingBackgroundTasks.length ?? 0,
+    solos: shelfSolos(children),
   };
 }
 
@@ -249,7 +300,8 @@ const captainActivityAtom = Atom.family((key: string) => {
           a.primaryTask === b.primaryTask &&
           a.failurePreview === b.failurePreview &&
           a.lastActiveAt === b.lastActiveAt &&
-          a.backgroundTasks === b.backgroundTasks),
+          a.backgroundTasks === b.backgroundTasks &&
+          sameShelfSolos(a.solos, b.solos)),
     ),
     Atom.withLabel(`web-captain-activity:${key}`),
   );
