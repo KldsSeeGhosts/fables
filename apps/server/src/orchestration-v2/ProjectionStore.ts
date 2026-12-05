@@ -685,10 +685,9 @@ export interface ProjectionStoreV2Shape {
   >;
   /** Threads that are not deleted, archived ones included. */
   readonly countThreads: () => Effect.Effect<number, ProjectionStoreV2Error>;
-  readonly countArchivedThreadMessages: () => Effect.Effect<
-    ReadonlyMap<ThreadId, number>,
-    ProjectionStoreV2Error
-  >;
+  readonly countArchivedThreadMessages: (
+    threadIds: ReadonlyArray<ThreadId>,
+  ) => Effect.Effect<ReadonlyMap<ThreadId, number>, ProjectionStoreV2Error>;
   /** Every active thread, in shell order. */
   readonly listActiveShellIndex: () => Effect.Effect<
     ReadonlyArray<ActiveShellIndexEntry>,
@@ -10368,12 +10367,15 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
     }, Effect.mapError(shellSnapshotReadError));
 
     const countArchivedThreadMessages = Effect.fn("ProjectionStore.countArchivedThreadMessages")(
-      function* () {
+      function* (threadIds: ReadonlyArray<ThreadId>) {
+        if (threadIds.length === 0) return new Map<ThreadId, number>();
         const rows = yield* sql<{ readonly thread_id: string; readonly count: number }>`
           SELECT message.thread_id AS thread_id, COUNT(*) AS count
-          FROM orchestration_v2_projection_messages AS message
-          INNER JOIN orchestration_v2_projection_threads AS thread
-            ON thread.thread_id = message.thread_id
+          FROM json_each(${encodeIdList(threadIds)}) AS wanted
+          CROSS JOIN orchestration_v2_projection_threads AS thread
+            ON thread.thread_id = wanted.value
+          CROSS JOIN orchestration_v2_projection_messages AS message
+            ON message.thread_id = thread.thread_id
           WHERE thread.archived_at IS NOT NULL
             AND thread.deleted_at IS NULL
             AND message.streaming = 0

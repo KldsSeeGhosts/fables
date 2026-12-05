@@ -2434,7 +2434,10 @@ const threadWorktreePathsIncludeArchivedOnRequest = Effect.gen(function* () {
     occurredAt: now,
     payload: { ...archivedDeleted, deletedAt: now },
   });
-  assert.deepEqual(yield* store.countArchivedThreadMessages(), new Map([[archivedId, 2]]));
+  assert.deepEqual(
+    yield* store.countArchivedThreadMessages([archivedId, archivedDeleted.id]),
+    new Map([[archivedId, 2]]),
+  );
 
   assert.deepEqual(yield* store.getThreadWorktreePaths(), [
     { threadId: ThreadId.make("thread:active"), worktreePath: "/worktrees/active" },

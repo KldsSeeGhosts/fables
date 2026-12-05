@@ -2081,7 +2081,9 @@ export const layerWsRpc = (
           listProjects: projectStore.listShells(),
           latestSequence: applicationEvents.latestApplicationSequence,
         });
-        const messageCountByThread = yield* threadManagement.countArchivedThreadMessages();
+        const messageCountByThread = yield* threadManagement.countArchivedThreadMessages(
+          threads.archivedThreads.map((thread) => thread.id),
+        );
         return {
           schemaVersion: threads.schemaVersion,
           snapshotSequence,
