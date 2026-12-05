@@ -307,9 +307,9 @@ it("refreshes on open, foregrounding, and while visible so incoming peer mail is
   using _timers = fakeTimers();
   await using screen = await render(inbox(true));
 
-  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(refresh).not.toHaveBeenCalled();
   await screen.getByRole("button", { name: "Inbox" }).click();
-  expect(refresh.mock.calls.length).toBeGreaterThan(1);
+  expect(refresh).toHaveBeenCalledTimes(1);
   const opened = refresh.mock.calls.length;
 
   await act(() => {

@@ -1161,7 +1161,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
     viewport: timelineViewportElement,
     onManualNavigation: navigateTimeline,
   });
-  const rowItemTypes = new Set(rows.map((row) => getItemType(row)));
   const measuredItemSize = readMeasuredTimelineItemSize(listIdentityKey, timelineViewportWidth);
   const estimatedItemSize = resolveTimelineEstimatedItemSize(
     measuredItemSize,
@@ -1171,6 +1170,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     settling: settlingListIdentity !== null,
     findActive,
     citationPending: citationRequest !== null,
+    restoringReadingPosition: restoringThreadPosition && rememberedPosition?.atEnd === false,
   });
   const [findListReady, setFindListReady] = useState(false);
   const handleListLoad = () => {
@@ -1341,18 +1341,24 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const measuredItemSizeFrameRef = useRef<number | null>(null);
   const scheduleMeasuredItemSizeWrite = useStableCallback(() => {
     if (measuredItemSizeFrameRef.current !== null) return;
-    const identityKey = listIdentityKey;
-    const viewportWidth = timelineViewportWidth;
-    const itemTypes = rowItemTypes;
     measuredItemSizeFrameRef.current = requestAnimationFrame(() => {
       measuredItemSizeFrameRef.current = null;
-      const state = listRef.current?.getState?.();
-      if (!state) return;
+      const list = listRef.current;
+      const state = list?.getState();
+      const node = list?.getScrollableNode();
+      if (!state || state.data !== rows || !node?.checkVisibility()) return;
+      // LegendList's type averages also include rows measured on earlier thread visits.
+      const measuredSizes: number[] = [];
+      for (let index = Math.max(0, state.startBuffered); index <= state.endBuffered; index++) {
+        const id = rows[index]?.id;
+        const size = id === undefined ? undefined : state.sizes.get(id);
+        if (size !== undefined) measuredSizes.push(size);
+      }
+      const lane = node.querySelector<HTMLElement>("[data-timeline-root]");
       writeMeasuredTimelineItemSize(
-        identityKey,
-        viewportWidth,
-        state.getAverageItemSizes(),
-        itemTypes,
+        listIdentityKey,
+        lane?.clientWidth ?? node.clientWidth,
+        measuredSizes,
       );
     });
   });
@@ -1424,9 +1430,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
   };
 
   const measureTimelineGutter = (viewportElement: HTMLElement) => {
-    const viewportWidth = Math.round(viewportElement.clientWidth);
-    setTimelineViewportWidth((current) => (current === viewportWidth ? current : viewportWidth));
     const lane = viewportElement.querySelector<HTMLElement>("[data-timeline-root]");
+    const viewportWidth = lane?.clientWidth ?? viewportElement.clientWidth;
+    setTimelineViewportWidth((current) => (current === viewportWidth ? current : viewportWidth));
     // ChatCanvas can shift the lane off center, so measure the gutter the minimap sits in.
     const sideGutter = lane
       ? lane.getBoundingClientRect().left - viewportElement.getBoundingClientRect().left

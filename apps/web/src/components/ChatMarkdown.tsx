@@ -2128,32 +2128,20 @@ const markdownIslandOptionsByState = new WeakMap<
 >();
 
 function markdownIslandVariant(state: ChatMarkdownComponentState): string {
-  const skills = state.skills
-    .map((skill) =>
-      [skill.name, skill.path, skill.scope ?? "", skill.enabled ? "1" : "0"].join("\u0001"),
-    )
-    .join("\u0002");
-  return [
+  return JSON.stringify([
     state.headingLevelOffset,
-    state.cwd ?? "",
-    state.imageBaseDir ?? "",
-    state.onTaskListChange === undefined ? "0" : "1",
-    skills,
-  ].join("\u0000");
+    state.cwd,
+    state.imageBaseDir,
+    state.onTaskListChange !== undefined,
+    state.skills.map(({ name, path, scope, enabled }) => [name, path, scope, enabled]),
+  ]);
 }
 
 /** Which elements need CHAT_MARKDOWN_COMPONENTS, and what the others' components add. */
 function markdownIslandOptions(state: ChatMarkdownComponentState): MarkdownIslandOptions {
   const cached = markdownIslandOptionsByState.get(state);
   if (cached) return cached;
-  const {
-    cwd,
-    headingLevelOffset,
-    imageBaseDir,
-    inlineCodeFileLinkMetaByText,
-    onTaskListChange,
-    skills,
-  } = state;
+  const { cwd, headingLevelOffset, imageBaseDir, onTaskListChange, skills } = state;
   const options: MarkdownIslandOptions = {
     components: CHAT_MARKDOWN_COMPONENTS,
     variant: markdownIslandVariant(state),
@@ -2173,10 +2161,9 @@ function markdownIslandOptions(state: ChatMarkdownComponentState): MarkdownIslan
           return node.properties.type === "checkbox" && onTaskListChange !== undefined;
         case "code": {
           if (node.properties.dataInlineCode == null) return false;
-          const codeText = hastPlainTextDeep(node);
           return (
-            (inlineCodeFileLinkMetaByText.get(codeText.trim()) ??
-              resolveInlineCodeFileLinkMeta(codeText, cwd, imageBaseDir ?? cwd)) != null
+            resolveInlineCodeFileLinkMeta(hastPlainTextDeep(node), cwd, imageBaseDir ?? cwd) !==
+            null
           );
         }
         case "p":

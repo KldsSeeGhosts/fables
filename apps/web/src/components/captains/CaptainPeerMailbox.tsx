@@ -36,6 +36,7 @@ import type { ComposerBannerStackItem } from "../chat/ComposerBannerStack";
 import { captainCommandError } from "./useCaptain";
 
 const EMPTY_MESSAGES: ReadonlyArray<CaptainPeerMessage> = [];
+const MAILBOX_REFRESH_INTERVAL_MS = 5_000;
 const peerIntentCopy = (intent: CaptainPeerIntent, gt: ReturnType<typeof useGT>) =>
   intent === "handoff" ? gt`Handoff` : gt`Note`;
 
@@ -509,18 +510,22 @@ export function CaptainPeerInbox({
   const refreshMailbox = useStableCallback(() => {
     if (mailboxAtom !== null && documentIsVisible() && !isPending()) refresh();
   });
+  const revalidateMailbox = useStableCallback(() => {
+    // AsyncResult timestamps use the wall clock.
+    if (Date.now() - mailbox.dataUpdatedAt >= MAILBOX_REFRESH_INTERVAL_MS) refreshMailbox();
+  });
   const ownerKey = JSON.stringify([threadRef.environmentId, threadRef.threadId, captainId]);
   const { scope, isCurrent } = useViewScope(ownerKey);
   const [openScope, setOpenScope] = useState<typeof scope | null>(null);
   const open = openScope === scope;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- refreshes the external mailbox query when a visible supported pane reactivates it
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- revalidates stale mailbox data when the pane becomes visible
   useEffect(() => {
-    if (mailboxAtom !== null) refreshMailbox();
-  }, [mailboxAtom, refreshMailbox]);
+    if (mailboxAtom !== null) revalidateMailbox();
+  }, [mailboxAtom, revalidateMailbox]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Peer deliveries from another client do not invalidate this query.
   useEffect(() => {
     if (mailboxAtom === null) return;
-    const timer = window.setInterval(refreshMailbox, 5_000);
+    const timer = window.setInterval(refreshMailbox, MAILBOX_REFRESH_INTERVAL_MS);
     window.addEventListener("focus", refreshMailbox);
     document.addEventListener("visibilitychange", refreshMailbox);
     return () => {

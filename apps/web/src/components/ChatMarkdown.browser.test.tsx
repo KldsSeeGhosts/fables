@@ -699,16 +699,17 @@ describe("ChatMarkdown workspace file opens", () => {
     ]);
   });
 
-  it("opens a path from markdown rendered in another checkout under that checkout", async () => {
+  it("opens reused markdown links in the current environment and checkout", async () => {
     setup();
     const scratchThread = { ...threadRef, threadId: ThreadId.make("scratch-thread") };
     threadWorktrees.set(scratchThread.threadId, "/scratch/thread");
     filesystemMetadata.mockResolvedValue(AsyncResult.success({ entries: [{ kind: "file" }] }));
     using openFile = vi.spyOn(useRightPanelStore.getState(), "openFile");
-    await using screen = await renderText("[State](packages/state/filesystem.ts)", {
-      cwd: "/repo-a",
-      threadRef: scratchThread,
-    });
+    const text = "[State](packages/state/filesystem.ts)";
+    const message = (ref: typeof threadRef) => (
+      <ChatMarkdown cwd="/repo-a" threadRef={ref} text={text} />
+    );
+    await using screen = await render(message(scratchThread));
     await act(async () => screen.container.querySelector("a")!.click());
 
     await vi.waitFor(() =>
@@ -718,6 +719,17 @@ describe("ChatMarkdown workspace file opens", () => {
         undefined,
       ),
     );
+    const otherEnvironment = { ...scratchThread, environmentId: EnvironmentId.make("other") };
+    await screen.rerender(message(otherEnvironment));
+    await act(async () => screen.container.querySelector("a")!.click());
+    await vi.waitFor(() =>
+      expect(openFile).toHaveBeenLastCalledWith(
+        otherEnvironment,
+        "/repo-a/packages/state/filesystem.ts",
+        undefined,
+      ),
+    );
+    expect(parsedSources.filter((source) => source === text)).toHaveLength(1);
   });
 
   it.each([

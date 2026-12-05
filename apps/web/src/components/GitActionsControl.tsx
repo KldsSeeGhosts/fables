@@ -160,6 +160,7 @@ interface GitActionsViewProps {
   showActions?: boolean;
   showChanges?: boolean;
   onOpenChanges?: () => void;
+  workspaceMutationId?: string | null;
   keybindings?: ResolvedKeybindingsConfig;
 }
 
@@ -401,6 +402,7 @@ function CheckoutGitActionsControl({
   showActions = true,
   showChanges = true,
   onOpenChanges,
+  workspaceMutationId = null,
 }: GitActionsControlProps) {
   const gt = useGT();
   const messages = useMessages();
@@ -489,7 +491,7 @@ function CheckoutGitActionsControl({
               sourceKind: "branch-range",
             },
           }),
-          null,
+          workspaceMutationId,
           { detail: changesStatusRevision },
         )
       : null,

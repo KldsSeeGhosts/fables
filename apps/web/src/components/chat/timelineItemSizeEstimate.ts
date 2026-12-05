@@ -1,5 +1,3 @@
-import type { LegendListAverageItemSize } from "@legendapp/list/react";
-
 import { LRUCache } from "~/lib/lruCache";
 
 export const TIMELINE_DRAW_DISTANCE = 250;
@@ -18,17 +16,13 @@ export function timelineItemSizeCacheKey(identityKey: string, viewportWidth: num
   return `${identityKey}:${Math.round(viewportWidth)}`;
 }
 
-export function averageMeasuredTimelineItemSize(
-  sizes: Record<string, LegendListAverageItemSize>,
-  itemTypes?: ReadonlySet<string>,
-): number | null {
+export function averageMeasuredTimelineItemSize(sizes: readonly number[]): number | null {
   let totalSize = 0;
   let totalCount = 0;
-  for (const [itemType, size] of Object.entries(sizes)) {
-    if (itemTypes !== undefined && !itemTypes.has(itemType)) continue;
-    if (!Number.isFinite(size.average) || size.average <= 0 || size.count <= 0) continue;
-    totalSize += size.average * size.count;
-    totalCount += size.count;
+  for (const size of sizes) {
+    if (!Number.isFinite(size) || size <= 0) continue;
+    totalSize += size;
+    totalCount++;
   }
   if (totalCount === 0) return null;
   return Math.min(MAX_MEASURED_ITEM_SIZE, Math.max(MIN_MEASURED_ITEM_SIZE, totalSize / totalCount));
@@ -45,11 +39,10 @@ export function readMeasuredTimelineItemSize(
 export function writeMeasuredTimelineItemSize(
   identityKey: string,
   viewportWidth: number,
-  sizes: Record<string, LegendListAverageItemSize>,
-  itemTypes?: ReadonlySet<string>,
+  sizes: readonly number[],
 ): number | null {
   if (!Number.isFinite(viewportWidth) || viewportWidth <= 0) return null;
-  const average = averageMeasuredTimelineItemSize(sizes, itemTypes);
+  const average = averageMeasuredTimelineItemSize(sizes);
   if (average === null) return null;
   measuredItemSizes.set(timelineItemSizeCacheKey(identityKey, viewportWidth), average, 8);
   return average;
@@ -66,8 +59,12 @@ export function resolveTimelineDrawDistance(input: {
   readonly settling: boolean;
   readonly findActive: boolean;
   readonly citationPending: boolean;
+  readonly restoringReadingPosition: boolean;
 }): number {
-  return input.settling && !input.findActive && !input.citationPending
+  return input.settling &&
+    !input.findActive &&
+    !input.citationPending &&
+    !input.restoringReadingPosition
     ? TIMELINE_SETTLING_DRAW_DISTANCE
     : TIMELINE_DRAW_DISTANCE;
 }

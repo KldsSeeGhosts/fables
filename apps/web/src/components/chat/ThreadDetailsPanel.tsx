@@ -322,6 +322,7 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
                 showChanges={visible.changes}
                 gitCwd={props.gitCwd}
                 name={props.activeProjectName ?? ""}
+                workspaceMutationId={props.workspaceMutationId}
                 activeThreadRef={activeThreadRef}
                 {...(props.draftId ? { draftId: props.draftId } : {})}
                 {...(props.onOpenChanges ? { onOpenChanges: props.onOpenChanges } : {})}
@@ -459,6 +460,7 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
                                 gitCwd={props.gitCwd}
                                 name={props.activeProjectName ?? ""}
                                 compact={density !== "full"}
+                                workspaceMutationId={props.workspaceMutationId}
                                 listenForShortcuts={props.gitShortcutListening ?? false}
                                 {...(props.onGitShortcutHostChange
                                   ? { onShortcutHostChange: props.onGitShortcutHostChange }
