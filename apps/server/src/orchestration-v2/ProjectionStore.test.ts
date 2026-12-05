@@ -4047,7 +4047,7 @@ it.effect(
         ordinal: 2,
         status: "failed",
         type: "command_execution",
-        input: "vp test run suite",
+        input: "npx jest suite",
         output: largeOutput,
         exitCode: 1,
       } satisfies OrchestrationV2TurnItem;
