@@ -1866,8 +1866,10 @@ function FilePreviewPanelContent({
                       : renderedMode === "mermaid"
                         ? gt`Show rendered diagram`
                         : renderedMode === "markdown"
-                          ? gt`Show rendered markdown`
-                          : gt`Show preview`
+                          ? gt`Show preview`
+                          : renderedMode === "table"
+                            ? gt`Show table`
+                            : gt`Show rendered page`
                   }
                   pressed={!rendered}
                   onPress={() => setRendered(!rendered)}
