@@ -4,6 +4,7 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 import {
   captainForEarlierConversation,
   captainForThread,
+  captainInboxItems,
   captainThreadActivity,
   fleetChorusStateLabel,
   withoutStoredChoruses,
@@ -13,7 +14,10 @@ import {
   deriveLogicalProjectKeyFromSettings,
   selectProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
+import type {
+  EnvironmentProject,
+  EnvironmentThreadShell,
+} from "@t3tools/client-runtime/state/models";
 import {
   applyProviderInstanceSettings,
   deriveProviderInstanceEntries,
@@ -44,6 +48,7 @@ import { useComposerDraftStore } from "../../composerDraftStore";
 import { isElectron } from "../../env";
 import { useClientSettings, useEnvironmentSettings } from "../../hooks/useSettings";
 import { useLayoutPane } from "../../layout/layoutPaneContext";
+import { threadDetailsSlotRef, useThreadDetailsHosted } from "../../layout/threadDetailsSlot";
 import { cn } from "../../lib/utils";
 import { requestWorkspaceFocus } from "../../lib/workspaceFocus";
 import { getAppModelOptionsForInstance } from "../../modelSelection";
@@ -74,7 +79,9 @@ import { CaptainProfileDialogs, useCaptainProfile } from "./CaptainBriefPanel";
 import { CaptainTasksDrawer } from "./CaptainTasksDrawer";
 import { captainDrawerTabAtom, duetSidebarViewAtom, type DuetProfileTab } from "./captainBriefTab";
 import { useCaptainEnvironments, useFleetChorus } from "./captainsDirectory";
-import { DuetComputerTab } from "./DuetComputerTab";
+import { DuetWorkspaceFallback } from "./DuetWorkspaceFallback";
+import { CaptainInboxCard } from "./CaptainsInbox";
+import { useOpenCaptainThread } from "./captainNavigation";
 import { DuetLibraryTab } from "./DuetLibraryTab";
 import {
   DuetProfileCard,
@@ -109,7 +116,7 @@ export function DuetSidebar({
         key={scopedThreadKey(threadRef)}
         threadRef={threadRef}
         onClose={onClose}
-        onBack={() => setView("profile")}
+        onBack={() => setView("now")}
       />
     );
   }
@@ -247,13 +254,10 @@ function DuetProfile({
   const BadgeIcon = badge?.[0] ?? EllipsisIcon;
   const customize = isChorus ? gt`Customize Chorus` : gt`Customize Duet`;
   const tabLabels = {
-    profile: gt({ context: "Duet profile tab" })`Details`,
+    now: gt({ context: "Duet profile tab" })`Now`,
     library: gt({ context: "Duet profile tab" })`Library`,
-    computer: gt({ context: "Duet profile tab" })`Computer`,
   };
   const regionLabel = isChorus ? gt`Chorus profile` : gt`Duet profile`;
-  const roleClass =
-    "mt-0.5 max-w-full break-words rounded-item px-2 text-meta text-muted-foreground";
 
   return (
     <section
@@ -261,8 +265,66 @@ function DuetProfile({
       data-duet-profile
       className="@container/duet-profile flex min-h-0 flex-1 flex-col"
     >
-      <div className={barClassName}>
-        <div className="flex items-center gap-0.5 [-webkit-app-region:no-drag]">
+      <div className={cn(barClassName, "justify-between gap-2 ps-3")}>
+        <div
+          data-duet-profile-header
+          className="flex min-w-0 items-center gap-2.5 [-webkit-app-region:no-drag]"
+        >
+          <span className="relative grid shrink-0 place-items-center">
+            <CaptainAvatar
+              avatar={current.avatar}
+              kind={current.kind}
+              size="sidebar"
+              className="size-[34px]"
+              state={
+                archived
+                  ? "archived"
+                  : unavailable
+                    ? "offline"
+                    : status === "working"
+                      ? "working"
+                      : status === "input" || status === "approval"
+                        ? "waiting"
+                        : status === "failed"
+                          ? "failed"
+                          : "idle"
+              }
+            />
+            {badge ? (
+              <span
+                aria-hidden
+                className={cn(
+                  "absolute -end-1 -bottom-0.5 grid size-3.5 place-items-center rounded-full text-white ring-2 ring-background",
+                  badge[1],
+                )}
+              >
+                <BadgeIcon className="size-2.5" />
+              </span>
+            ) : null}
+          </span>
+          <div className="min-w-0">
+            <h2
+              dir={textDirection(current.name)}
+              className="truncate text-label leading-5 [--text-label--font-weight:600]"
+            >
+              {current.name}
+            </h2>
+            <p className="truncate" data-duet-profile-status role="status">
+              <DuetProfileStatusLine status={status} muted>
+                {isCurrent ? (
+                  isChorus && !unavailable ? (
+                    <ChorusStatus fallback={profileStatus} machine={environment?.label} />
+                  ) : (
+                    profileStatus
+                  )
+                ) : (
+                  gt`Earlier conversation`
+                )}
+              </DuetProfileStatusLine>
+            </p>
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-0.5 [-webkit-app-region:no-drag]">
           {profile.canUpdate || unavailable ? (
             <SharedTooltipTrigger
               render={<span className="flex" />}
@@ -284,76 +346,29 @@ function DuetProfile({
         </div>
       </div>
       <ScrollArea scrollFade orientation="vertical" className="min-h-0 flex-1">
-        <div className="px-4 pb-6 [--type-title:1.375rem]">
-          <div data-duet-profile-header className="flex flex-col items-center text-center">
-            <div className="relative grid size-20 place-items-center">
-              <CaptainAvatar
-                avatar={current.avatar}
-                kind={current.kind}
-                size="portrait"
-                state={
-                  archived
-                    ? "archived"
-                    : unavailable
-                      ? "offline"
-                      : status === "working"
-                        ? "working"
-                        : status === "input" || status === "approval"
-                          ? "waiting"
-                          : status === "failed"
-                            ? "failed"
-                            : "idle"
-                }
-              />
-              {badge ? (
-                <span
-                  aria-hidden
-                  className={cn(
-                    "absolute -end-0.5 bottom-0 grid size-6 place-items-center rounded-full text-white ring-3 ring-background",
-                    badge[1],
-                  )}
-                >
-                  <BadgeIcon className="size-3.5" />
-                </span>
-              ) : null}
-            </div>
-            <h2
-              dir={textDirection(current.name)}
-              className="mt-3 max-w-full break-words font-display text-title leading-7 [--text-title--font-weight:500]"
-            >
-              {current.name}
-            </h2>
-            <p className="mt-0.5" data-duet-profile-status role="status">
-              <DuetProfileStatusLine status={status} muted>
-                {isChorus && !unavailable ? (
-                  <ChorusStatus fallback={profileStatus} machine={environment?.label} />
-                ) : (
-                  profileStatus
-                )}
-              </DuetProfileStatusLine>
-            </p>
-            {profile.canUpdate ? (
+        <div className="px-3 pb-6">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-0.5">
+            <ProfileModel
+              key={scopedThreadKey(primaryRef)}
+              primaryRef={primaryRef}
+              disabled={unavailable || !isCurrent || !canOperate}
+            />
+            {role && profile.canUpdate ? (
               <button
                 type="button"
-                // oxlint-disable-next-line t3code/no-styled-raw-controls -- The portrait role is an inline editable label.
-                className={cn(
-                  roleClass,
-                  "min-h-6 enabled:hover:bg-(--duet-card) focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-45",
-                  !role && "text-dim-foreground",
-                )}
+                // oxlint-disable-next-line t3code/no-styled-raw-controls -- The role is an inline editable label beside the model.
+                className="min-w-0 truncate rounded-item px-1 text-meta text-muted-foreground outline-none enabled:hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-45"
                 disabled={unavailable}
-                aria-disabled={unavailable || undefined}
                 onClick={() => profile.edit("profile", "role")}
                 dir="auto"
               >
-                {role || gt`Add a role`}
+                {role}
               </button>
             ) : role ? (
-              <p className={roleClass} dir="auto">
+              <p dir="auto" className="min-w-0 truncate px-1 text-meta text-muted-foreground">
                 {role}
               </p>
             ) : null}
-            {isCurrent ? null : <p className={roleClass}>{gt`Earlier conversation`}</p>}
           </div>
           <Tabs.Root
             key={JSON.stringify([threadRef.environmentId, threadRef.threadId, captain.id])}
@@ -362,14 +377,14 @@ function DuetProfile({
           >
             <Tabs.List
               activateOnFocus
-              className="mx-auto mt-4 flex w-fit max-w-full gap-0.5 rounded-full bg-(--duet-card) p-0.75 [--duet-tab-shadow:0_1px_2px_rgb(0_0_0/8%),0_0_0_1px_color-mix(in_srgb,var(--foreground)_6%,transparent)]"
+              className="mt-3 grid grid-cols-2 gap-0.5 rounded-full bg-(--duet-card) p-0.75 [--duet-tab-shadow:0_1px_2px_rgb(0_0_0/8%),0_0_0_1px_color-mix(in_srgb,var(--foreground)_6%,transparent)]"
               aria-label={regionLabel}
             >
               {(Object.keys(tabLabels) as DuetProfileTab[]).map((tab) => (
                 <Tabs.Tab
                   key={tab}
                   value={tab}
-                  className="h-7 rounded-full px-2 text-meta @min-[17rem]/duet-profile:px-3.25 [--text-meta--font-weight:500] text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring data-active:bg-background data-active:text-foreground data-active:shadow-(--duet-tab-shadow)"
+                  className="h-7 rounded-full px-3 text-meta [--text-meta--font-weight:500] text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring data-active:bg-background data-active:text-foreground data-active:shadow-(--duet-tab-shadow)"
                 >
                   {tabLabels[tab]}
                 </Tabs.Tab>
@@ -377,24 +392,25 @@ function DuetProfile({
             </Tabs.List>
             <Tabs.Panel
               keepMounted
-              value="profile"
+              value="now"
               tabIndex={unavailable ? 0 : -1}
-              className="mt-6 flex flex-col gap-5"
+              className="mt-4 flex flex-col gap-4"
             >
-              {view === "profile" ? (
+              {view === "now" ? (
                 <>
-                  <ProfileModel
-                    key={scopedThreadKey(primaryRef)}
-                    primaryRef={primaryRef}
-                    disabled={unavailable || !isCurrent || !canOperate}
-                  />
+                  {isCurrent && !unavailable ? (
+                    <ProfileNeedsYou
+                      captain={current}
+                      environmentId={environmentId}
+                      shells={shells}
+                    />
+                  ) : null}
                   {isChorus ? <ProfileFleet unavailable={unavailable} /> : null}
                   <DuetProfileLineage
                     environmentId={environmentId}
                     threadId={threadRef.threadId}
                     captain={current}
                     isCurrent={isCurrent}
-                    status={status}
                     statusLabel={statusLabel}
                     unavailable={unavailable}
                     onOpenTasks={() => {
@@ -410,12 +426,7 @@ function DuetProfile({
                     profileName={current.name}
                     profileReadOnly={!profile.canUpdate}
                   />
-                  <ProfileNotifications unavailable={unavailable} />
-                  <ProfileProjects
-                    captain={current}
-                    environmentId={environmentId}
-                    unavailable={unavailable}
-                  />
+                  <ProfileWorkspace threadRef={threadRef} />
                 </>
               ) : null}
             </Tabs.Panel>
@@ -423,18 +434,23 @@ function DuetProfile({
               keepMounted
               value="library"
               tabIndex={unavailable || !canRead ? 0 : -1}
-              className="mt-6 flex flex-col gap-5"
+              className="mt-4 flex flex-col gap-4"
             >
               {view === "library" ? (
-                <DuetLibraryTab
-                  profile={profile}
-                  threadRef={threadRef}
-                  unavailable={unavailable || !canRead}
-                />
+                <>
+                  <DuetLibraryTab
+                    profile={profile}
+                    threadRef={threadRef}
+                    unavailable={unavailable || !canRead}
+                  />
+                  <ProfileProjects
+                    captain={current}
+                    environmentId={environmentId}
+                    unavailable={unavailable}
+                  />
+                  <ProfileNotifications unavailable={unavailable} />
+                </>
               ) : null}
-            </Tabs.Panel>
-            <Tabs.Panel keepMounted value="computer" className="mt-6 flex flex-col gap-5">
-              {view === "computer" ? <DuetComputerTab threadRef={threadRef} /> : null}
             </Tabs.Panel>
           </Tabs.Root>
         </div>
@@ -443,6 +459,54 @@ function DuetProfile({
         <CaptainProfileDialogs profile={profile} />
       ) : null}
     </section>
+  );
+}
+
+/** The chat's own details card, hosted here so the sidebar keeps every workspace control. */
+function ProfileWorkspace({ threadRef }: { threadRef: ScopedThreadRef }) {
+  const gt = useGT();
+  const hosted = useThreadDetailsHosted(threadRef);
+  return (
+    <section aria-label={gt`Workspace`} className="min-w-0">
+      <div ref={threadDetailsSlotRef(threadRef)} className="min-w-0" data-duet-details-slot />
+      {hosted ? null : (
+        <div className="flex flex-col gap-4">
+          <DuetWorkspaceFallback threadRef={threadRef} />
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ProfileNeedsYou({
+  captain,
+  environmentId,
+  shells,
+}: {
+  captain: Captain;
+  environmentId: ScopedThreadRef["environmentId"];
+  shells: ReadonlyArray<EnvironmentThreadShell>;
+}) {
+  const gt = useGT();
+  const openThread = useOpenCaptainThread();
+  // The Duet's own requests wait in its chat beside this sidebar; its Solos' requests do not.
+  const items = captainInboxItems([{ environmentId, captains: [captain] }], shells).filter(
+    (item) => item.isChild,
+  );
+  if (items.length === 0) return null;
+  return (
+    <DuetProfileSection title={gt`Needs you`}>
+      <div className="flex flex-col gap-2">
+        {items.map((item) => (
+          <CaptainInboxCard
+            key={`${item.kind}:${item.threadRef.environmentId}:${item.threadRef.threadId}`}
+            item={item}
+            captain={captain}
+            onReview={openThread}
+          />
+        ))}
+      </div>
+    </DuetProfileSection>
   );
 }
 
@@ -508,79 +572,75 @@ function ProfileModel({
         ]),
       )
     : new Map();
-  const row = (
-    <DuetProfileRow
-      icon={
-        selected && (
-          <ProviderInstanceIcon
-            driverKind={selected.driverKind}
-            displayName={selected.displayName}
-            size="compact"
-          />
-        )
-      }
-      title={
-        <span className="flex items-center gap-2">
-          <span className="truncate">
-            {model?.name ?? (selection ? formatModelSlugName(selection.model) : gt`Unavailable`)}
-          </span>
-          {effort ? <span className="shrink-0 text-muted-foreground">{effort}</span> : null}
-        </span>
-      }
-      disabled={disabled || !selection || !configured.length}
+  const unavailableModel = disabled || !selection || !configured.length;
+  const pill = (
+    <button
+      type="button"
+      // oxlint-disable-next-line t3code/no-styled-raw-controls -- The model pill sits inline under the Duet's name.
+      className="inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-full bg-(--duet-card) px-2 text-meta text-foreground outline-none enabled:hover:bg-(--duet-card-hover) focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60"
+      aria-label={gt`Model`}
+      disabled={unavailableModel}
       onClick={() => setOpen(true)}
-    />
+    >
+      {selected ? (
+        <ProviderInstanceIcon
+          driverKind={selected.driverKind}
+          displayName={selected.displayName}
+          size="compact"
+        />
+      ) : null}
+      <span className="truncate">
+        {model?.name ?? (selection ? formatModelSlugName(selection.model) : gt`Unavailable`)}
+      </span>
+      {effort ? <span className="shrink-0 text-muted-foreground">{effort}</span> : null}
+    </button>
   );
+  if (unavailableModel)
+    return (
+      <SharedTooltipTrigger
+        render={<span className="flex min-w-0" />}
+        label={gt`Change the model from the current conversation with operating access.`}
+      >
+        {pill}
+      </SharedTooltipTrigger>
+    );
   return (
-    <DuetProfileSection title={gt`Model`}>
-      <DuetProfileCard>
-        {disabled || !selection || !configured.length ? (
-          <SharedTooltipTrigger
-            render={<span className="block" />}
-            label={gt`Change the model from the current conversation with operating access.`}
-          >
-            {row}
-          </SharedTooltipTrigger>
-        ) : (
-          <Popover open={open} onOpenChange={setOpen}>
-            <PopoverTrigger render={row} />
-            {open ? (
-              <PopoverPopup initialFocus={searchInputRef} align="end" padding="none">
-                <ModelPickerContent
-                  environmentId={primaryRef.environmentId}
-                  workspaceCwd={thread?.worktreePath ?? project?.workspaceRoot ?? null}
-                  activeInstanceId={selection.instanceId}
-                  model={selection.model}
-                  lockedProvider={null}
-                  instanceEntries={configured}
-                  modelOptionsByInstance={models}
-                  terminalOpen={false}
-                  searchInputRef={searchInputRef}
-                  onRequestClose={() => setOpen(false)}
-                  onInstanceModelChange={(instanceId, model) => {
-                    useComposerDraftStore.getState().setModelSelection(
-                      primaryRef,
-                      {
-                        instanceId,
-                        model,
-                        ...(instanceId === selection.instanceId &&
-                        model === selection.model &&
-                        selection.options
-                          ? { options: selection.options }
-                          : {}),
-                      },
-                      { explicit: true, replaceOptions: true },
-                    );
-                    void apply(primaryRef);
-                    setOpen(false);
-                  }}
-                />
-              </PopoverPopup>
-            ) : null}
-          </Popover>
-        )}
-      </DuetProfileCard>
-    </DuetProfileSection>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger render={pill} />
+      {open ? (
+        <PopoverPopup initialFocus={searchInputRef} align="start" padding="none">
+          <ModelPickerContent
+            environmentId={primaryRef.environmentId}
+            workspaceCwd={thread?.worktreePath ?? project?.workspaceRoot ?? null}
+            activeInstanceId={selection.instanceId}
+            model={selection.model}
+            lockedProvider={null}
+            instanceEntries={configured}
+            modelOptionsByInstance={models}
+            terminalOpen={false}
+            searchInputRef={searchInputRef}
+            onRequestClose={() => setOpen(false)}
+            onInstanceModelChange={(instanceId, model) => {
+              useComposerDraftStore.getState().setModelSelection(
+                primaryRef,
+                {
+                  instanceId,
+                  model,
+                  ...(instanceId === selection.instanceId &&
+                  model === selection.model &&
+                  selection.options
+                    ? { options: selection.options }
+                    : {}),
+                },
+                { explicit: true, replaceOptions: true },
+              );
+              void apply(primaryRef);
+              setOpen(false);
+            }}
+          />
+        </PopoverPopup>
+      ) : null}
+    </Popover>
   );
 }
 

@@ -108,7 +108,9 @@ vi.mock(import("./CaptainTasksDrawer"), async () => {
 import { render } from "../../../test/render";
 import { appAtomRegistry, AppAtomRegistryProvider } from "../../rpc/atomRegistry";
 import { publishThreadChatBridge } from "../../layout/threadSurfaceBridge";
-import { useRightPanelStore } from "../../rightPanelStore";
+import { selectThreadPanelOpen, useRightPanelStore } from "../../rightPanelStore";
+import { PopoverCreateHandle } from "../ui/popover";
+import { ThreadDetailsCard } from "../chat/ThreadDetailsCard";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { captainDrawerTabAtom, duetSidebarViewAtom } from "./captainBriefTab";
 import { DuetSidebar } from "./DuetSidebar";
@@ -146,7 +148,7 @@ function snapshot(...captains: Captain[]) {
 function setup(threadId: ThreadId, captains: Captain[] = [duet, chorus]) {
   const threadRef: ScopedThreadRef = { environmentId, threadId };
   state.captains = snapshot(...captains);
-  appAtomRegistry.set(duetSidebarViewAtom(threadRef), "profile");
+  appAtomRegistry.set(duetSidebarViewAtom(threadRef), "now");
   return {
     threadRef,
     [Symbol.dispose]: () => {
@@ -168,32 +170,65 @@ it("changes tabs with the keyboard, mounts only the active cards, and opens a do
   const profile = page.getByRole("region", { name: "Duet profile" });
   await expect.element(profile.getByRole("heading", { name: "Maria" })).toBeVisible();
   await expect.element(profile.getByText("Coordinator")).toBeVisible();
-  await expect.element(profile.getByRole("region", { name: "Lineage" })).toBeVisible();
+  await expect.element(profile.getByRole("region", { name: "Solos" })).toBeVisible();
+  await expect.element(profile.getByRole("region", { name: "Workspace" })).toBeVisible();
   await expect
     .element(profile.getByText("Nothing scheduled. Ask Maria", { exact: false }))
     .toBeVisible();
   await expect.element(profile.getByRole("region", { name: "Documents" })).not.toBeInTheDocument();
+  expect(profile.getByRole("tab").elements()).toHaveLength(2);
 
-  const details = profile.getByRole("tab", { name: "Details" });
-  await details.click();
+  const now = profile.getByRole("tab", { name: "Now" });
+  await now.click();
   await userEvent.keyboard("{ArrowRight}");
   const library = profile.getByRole("tab", { name: "Library" });
   await expect.element(library).toHaveAttribute("aria-selected", "true");
   await expect.element(library).toHaveFocus();
   await expect.element(profile.getByText("2 memories")).toBeVisible();
   await expect.element(profile.getByText("Files Maria shares appear here.")).toBeVisible();
-  await expect.element(profile.getByRole("region", { name: "Lineage" })).not.toBeInTheDocument();
+  await expect.element(profile.getByRole("region", { name: "Projects" })).toBeVisible();
+  await expect.element(profile.getByRole("region", { name: "Notifications" })).toBeVisible();
+  await expect.element(profile.getByRole("region", { name: "Solos" })).not.toBeInTheDocument();
 
-  await userEvent.keyboard("{End}");
-  const computer = profile.getByRole("tab", { name: "Computer" });
-  await expect.element(computer).toHaveAttribute("aria-selected", "true");
-  await expect.element(profile.getByRole("region", { name: "Machine" })).toBeVisible();
-  await expect.element(profile.getByRole("region", { name: "Documents" })).not.toBeInTheDocument();
   await userEvent.keyboard("{Home}");
-  await expect.element(details).toHaveAttribute("aria-selected", "true");
+  await expect.element(now).toHaveAttribute("aria-selected", "true");
   await library.click();
   await profile.getByRole("button", { name: /^Notes/ }).click();
   await expect.element(page.getByRole("dialog", { name: "Edit Duet" })).toBeVisible();
+});
+
+it("hosts the chat's details card in Now and falls back without it", async () => {
+  using fixture = setup(duet.primaryThreadId);
+  const handle = PopoverCreateHandle();
+  const anchor = { current: null };
+  await using screen = await render(
+    <AppAtomRegistryProvider>
+      <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
+    </AppAtomRegistryProvider>,
+  );
+  const workspace = page.getByRole("region", { name: "Workspace" });
+  await expect.element(workspace.getByRole("region", { name: "Machine" })).toBeVisible();
+
+  await screen.rerender(
+    <AppAtomRegistryProvider>
+      <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
+      <ThreadDetailsCard threadRef={fixture.threadRef} anchor={anchor} handle={handle}>
+        {(_density, hosted) => <p>{hosted ? "Hosted branch picker" : "Popover branch picker"}</p>}
+      </ThreadDetailsCard>
+    </AppAtomRegistryProvider>,
+  );
+  await expect.element(workspace.getByText("Hosted branch picker")).toBeVisible();
+  await expect.element(workspace.getByRole("region", { name: "Machine" })).not.toBeInTheDocument();
+  expect(
+    selectThreadPanelOpen(
+      useRightPanelStore.getState().threadPanelVisibilityByThreadKey,
+      fixture.threadRef,
+      "popover",
+    ),
+  ).toBe(false);
+
+  await page.getByRole("tab", { name: "Library" }).click();
+  await expect.element(page.getByText("Hosted branch picker")).not.toBeInTheDocument();
 });
 
 it("opens a shared workspace image from the Library", async () => {
@@ -296,7 +331,7 @@ it("names a Chorus as a Chorus", async () => {
   const profile = page.getByRole("region", { name: "Chorus profile" });
   await expect.element(profile.getByRole("heading", { name: "Fleet", level: 2 })).toBeVisible();
   await expect.element(profile.getByRole("region", { name: "Fleet" })).toBeVisible();
-  await expect.element(profile.getByRole("region", { name: "Lineage" })).toBeVisible();
+  await expect.element(profile.getByRole("region", { name: "Solos" })).toBeVisible();
   await expect.element(page.getByRole("region", { name: "Duet profile" })).not.toBeInTheDocument();
 });
 
@@ -312,8 +347,8 @@ it("shows the current Duet link in an earlier conversation", async () => {
   await expect.element(profile.getByRole("heading", { name: "Maria" })).toBeVisible();
   await expect.element(profile.getByText("Earlier conversation", { exact: true })).toBeVisible();
   await expect
-    .element(profile.getByRole("button", { name: /^Maria/ }))
-    .not.toHaveAttribute("aria-current");
+    .element(profile.getByRole("button", { name: /^Back to the current conversation/ }))
+    .toBeVisible();
 });
 
 it("keeps the last known profile offline without writes or live counts", async () => {
@@ -334,11 +369,11 @@ it("keeps the last known profile offline without writes or live counts", async (
   await profile.getByRole("tab", { name: "Library" }).click();
   await expect.element(profile.getByRole("button", { name: /^Notes/ })).toBeDisabled();
   await expect.element(profile.getByText("2 memories")).not.toBeInTheDocument();
-  await profile.getByRole("tab", { name: "Computer" }).click();
+  await profile.getByRole("tab", { name: "Now" }).click();
   await expect.element(profile.getByText(/Live load is unavailable/)).toBeVisible();
 });
 
-it("focuses the role when opened from the portrait", async () => {
+it("focuses the role when opened from the header", async () => {
   using fixture = setup(duet.primaryThreadId);
   await using _screen = await render(
     <AppAtomRegistryProvider>

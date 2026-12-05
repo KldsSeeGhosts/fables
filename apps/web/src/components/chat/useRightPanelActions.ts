@@ -62,7 +62,7 @@ import { previewEnvironment } from "../../state/preview";
 import { useAtomCommand } from "../../state/use-atom-command";
 import type { ChatShortcutCommands } from "./useChatShortcuts";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { duetSidebarViewAtom, openDuetProfile } from "../captains/captainBriefTab";
+import { duetSidebarViewAtom, openDuetProfile, toggleDuetNow } from "../captains/captainBriefTab";
 interface RightPanelActionsInput {
   readonly startTerminal: ReturnType<typeof useChatTerminalActions>["startTerminal"];
   readonly activeThreadRef: ScopedThreadRef | null;
@@ -254,6 +254,10 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
   const activateRightPanelSurfaceStable = useStableCallback(activateRightPanelSurface);
   const toggleThreadPanel = () => {
     if (!activeThreadRef) return;
+    if (isCaptainThreadId(activeThreadRef.threadId)) {
+      toggleDuetNow(activeThreadRef);
+      return;
+    }
     const store = useRightPanelStore.getState();
     if (threadPanelPresentation === "inline") {
       const open = selectThreadPanelOpen(
@@ -406,7 +410,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     if (activeThreadRef === null) return;
     if (isCaptainThreadId(activeThreadRef.threadId)) {
       const view = duetSidebarViewAtom(activeThreadRef);
-      if (appAtomRegistry.get(view) === "tasks") appAtomRegistry.set(view, "profile");
+      if (appAtomRegistry.get(view) === "tasks") appAtomRegistry.set(view, "now");
     }
     toggleThreadSidePane(activeThreadRef, openSidePaneDefaultStable);
   };

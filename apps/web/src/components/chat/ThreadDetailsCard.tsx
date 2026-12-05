@@ -8,6 +8,7 @@ import {
   type RefObject,
 } from "react";
 import type { ScopedThreadRef } from "@t3tools/contracts";
+import { createPortal } from "react-dom";
 import { ScrollArea } from "../ui/scroll-area";
 import { cn } from "../../lib/utils";
 import { Popover, PopoverPopup, PopoverCreateHandle } from "../ui/popover";
@@ -17,6 +18,7 @@ import { useChatCanvas } from "./ChatCanvasContext";
 import { THREAD_DETAILS_CARD_GAP } from "./threadDetailsCardLayout";
 import { observeResize } from "../../lib/observeResize";
 import { requestWorkspaceFocus } from "../../lib/workspaceFocus";
+import { threadDetailsHostedRef, useThreadDetailsSlot } from "../../layout/threadDetailsSlot";
 
 export function ThreadDetailsCard({
   threadRef,
@@ -31,7 +33,8 @@ export function ThreadDetailsCard({
   handle: ReturnType<typeof PopoverCreateHandle>;
   onContextMenu?: MouseEventHandler<HTMLDivElement>;
   onFocusRequest?: () => boolean;
-  children: (density: "full" | "compact" | "essential") => ReactNode;
+  /** `hosted` is true while a Duet's sidebar shows the card in place of the popover. */
+  children: (density: "full" | "compact" | "essential", hosted: boolean) => ReactNode;
 }) {
   const gt = useGT();
   const detailsArea = workspaceAreaProps("details", 3, gt`Thread details`);
@@ -39,7 +42,8 @@ export function ThreadDetailsCard({
   const canvas = useChatCanvas();
   const preferredPlacement = canvas?.preferredDetailsCard ?? null;
   const placement = canvas?.detailsCardPlacement ?? null;
-  const mode = placement ? "inline" : "popover";
+  const slot = useThreadDetailsSlot(threadRef);
+  const mode = slot ? "slot" : placement ? "inline" : "popover";
   const topInset = canvas?.detailsCardTopInset ?? 0;
   const inlineOpen = useRightPanelStore((state) =>
     selectThreadPanelOpen(state.threadPanelVisibilityByThreadKey, threadRef, "inline"),
@@ -56,12 +60,13 @@ export function ThreadDetailsCard({
   // inline flag, which live in three stores, so no single write site sees the
   // card leave popover mode. A flag left set would reopen the popover unasked
   // when the card returns to popover mode.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes the popover flag in the right panel store when the derived mode turns inline
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes the popover flag in the right panel store when the derived mode leaves popover
   useLayoutEffect(() => {
-    if (mode === "inline" && popoverOpen)
+    if (mode !== "popover" && popoverOpen)
       useRightPanelStore.getState().setThreadPanelOpen(threadRef, "popover", false);
   }, [mode, popoverOpen, threadRef]);
   const [contentElement, setContentElement] = useState<HTMLDivElement | null>(null);
+  const hosted = mode === "slot";
   const { environmentId, threadId } = threadRef;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the card's DOM height via ResizeObserver and reports it to the canvas
   useLayoutEffect(() => {
@@ -71,18 +76,20 @@ export function ThreadDetailsCard({
       const frame = element.closest<HTMLElement>("[data-thread-details-frame]");
       const next = element.offsetHeight + (frame ? frame.offsetHeight - frame.clientHeight : 0);
       // Only the laid-out DOM knows the full card height, and the canvas keeps preview
-      // frames clear of it, so it is reported from this measure effect.
+      // frames clear of it, so it is reported from this measure effect. A card in the
+      // sidebar takes no room on the canvas.
       if (cardWidth !== undefined) {
         measureDetailsCard?.({
           threadRef: { environmentId, threadId },
           width: cardWidth,
-          fullContentHeight: next,
+          fullContentHeight: hosted ? 0 : next,
         });
       }
     };
     measure();
+    if (hosted) return;
     return observeResize(element, measure);
-  }, [contentElement, cardWidth, measureDetailsCard, environmentId, threadId]);
+  }, [contentElement, cardWidth, measureDetailsCard, environmentId, threadId, hosted]);
   const card = (
     <div
       className={cn(
@@ -98,7 +105,7 @@ export function ThreadDetailsCard({
     >
       <ScrollArea scrollFade orientation="vertical" className="min-h-0 min-w-0">
         <div ref={setContentElement} className="min-w-0 overflow-x-clip">
-          {children(density)}
+          {children(density, false)}
         </div>
       </ScrollArea>
     </div>
@@ -132,7 +139,26 @@ export function ThreadDetailsCard({
         useRightPanelStore.getState().setThreadPanelOpen(threadRef, "popover", open);
       }}
     >
-      {placement && inlineOpen ? (
+      {slot
+        ? createPortal(
+            <div
+              {...detailsArea}
+              ref={threadDetailsHostedRef(threadRef)}
+              data-workspace-focus-key={`details:${threadRef.environmentId}:${threadRef.threadId}`}
+              data-density={density}
+              data-thread-details-panel="slot"
+              data-thread-details-frame
+              className="min-w-0"
+              onContextMenu={onContextMenu}
+            >
+              <div ref={setContentElement} className="min-w-0">
+                {children(density, true)}
+              </div>
+            </div>,
+            slot,
+          )
+        : null}
+      {mode === "inline" && placement && inlineOpen ? (
         <aside
           {...detailsArea}
           data-workspace-focus-key={`details:${threadRef.environmentId}:${threadRef.threadId}`}
