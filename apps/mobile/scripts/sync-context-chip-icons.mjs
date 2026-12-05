@@ -5,7 +5,7 @@ import * as NodeURL from "node:url";
 import {
   CHORUS_EMBLEM_SVG,
   DUET_EMBLEM_SVG,
-} from "../../../packages/client-runtime/src/state/nightSky.ts";
+} from "../../../packages/client-runtime/src/state/nightSkyArt.ts";
 
 const scriptDirectory = NodePath.dirname(NodeURL.fileURLToPath(import.meta.url));
 const appDirectory = NodePath.resolve(scriptDirectory, "..");
