@@ -1341,7 +1341,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       const index = state.indexByKey(position.rowId);
       const row = index === undefined ? undefined : state.elementAtIndex(index);
       const element = listRef.current?.getScrollableNode();
-      if (row && element) {
+      if (row && element?.checkVisibility()) {
         const measured = {
           ...position,
           offsetWithinRow: element.getBoundingClientRect().top - row.getBoundingClientRect().top,
@@ -1665,8 +1665,18 @@ const ConversationTimeline = memo(function ConversationTimeline({
       !citationPositioning &&
       !restoringThreadPosition,
   );
+  const detachedThreadKey = useRef<string | null>(null);
   // Stable so the list attaches once per mount, not on every render.
   const setTimelineList = useStableCallback((list: LegendListRef | null) => {
+    if (list && detachedThreadKey.current === listIdentityKey) {
+      // Activity reconnects the list's effects without changing its thread identity.
+      const position = readTimelinePosition(listIdentityKey);
+      if (position?.atEnd === false) {
+        setListState((current) => ({ ...current, rememberedPosition: position }));
+        setPositionedThreadKey(null);
+      }
+    }
+    detachedThreadKey.current = null;
     listRef.current = list;
     const scrollNode: HTMLElement | null = list?.getScrollableNode() ?? null;
     registerTimeline?.(scrollNode);
@@ -1717,6 +1727,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     scheduleContentSizeChanged();
     return () => {
       rememberPositionOnUnmount();
+      if (list) detachedThreadKey.current = listIdentityKey;
       stopKeepingEndOnResize?.();
       stopListeningToContentSize?.();
       stopPreservingReadingPosition?.();
