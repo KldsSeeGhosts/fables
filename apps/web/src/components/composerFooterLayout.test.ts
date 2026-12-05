@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { type ContextStripCompaction, resolveContextStripCompaction } from "./BranchToolbar.logic";
 import {
   type RestingComposerControlsLayout,
+  resolveDuetDockedComposerFadeHeight,
   resolveRestingComposerControlsLayout,
   resolveRestingComposerControlsMinimumWidth,
   resolveRestingComposerControlsNarrowestWidth,
@@ -259,5 +260,12 @@ describe("resolveRestingComposerControlsLayout with icon-only controls", () => {
     expect(
       resolveRestingComposerControlsLayout({ ...tray, hostWidth: minimumWidth - 1 }).visible,
     ).toBe(false);
+  });
+});
+
+describe("duet docked composer fade", () => {
+  it("matches calc(100% + 4.5rem) for fractional and non-default root sizes", () => {
+    expect(resolveDuetDockedComposerFadeHeight(132, 16)).toBe(204);
+    expect(resolveDuetDockedComposerFadeHeight(132, 14.5)).toBeCloseTo(197.25);
   });
 });

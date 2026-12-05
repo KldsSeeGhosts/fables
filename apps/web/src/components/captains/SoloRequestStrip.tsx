@@ -8,11 +8,10 @@ import {
   togglePendingUserInputOptionSelection,
 } from "@t3tools/client-runtime/state/pending-user-input";
 import {
-  createSoloRequestCardsAtom,
-  selectSoloRequestTargets,
+  getSoloRequestCardsAtom,
   SOLO_REQUEST_KIND_LABEL,
   type SoloRequestCard,
-} from "@t3tools/client-runtime/state/captains";
+} from "@t3tools/client-runtime/state/solo-requests";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -24,7 +23,6 @@ import {
 } from "@t3tools/client-runtime/state/thread-requests";
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { useNavigate } from "@tanstack/react-router";
-import { Atom } from "effect/reactivity";
 import { T, useGT, useMessages } from "gt-react";
 import { BotIcon, ChevronRightIcon, MessageCircleQuestionIcon, ShieldIcon } from "lucide-react";
 import { useRef, useState } from "react";
@@ -43,7 +41,7 @@ import { ApprovalText } from "../chat/ApprovalText";
 import { ComposerPendingApprovalActions } from "../chat/ComposerPendingApprovalActions";
 import { Button, InlineButton } from "../ui/button";
 import { Input } from "../ui/input";
-import { useCaptainAssignments } from "./captainsDirectory";
+import { useCaptainAssignmentsAtom } from "./captainsDirectory";
 
 export function SoloRequestStrip({
   parent,
@@ -55,10 +53,12 @@ export function SoloRequestStrip({
   readonly duet?: boolean;
 }) {
   const gt = useGT();
-  const assignments = useCaptainAssignments();
-  const children = useAtomValue(environmentThreadShells.childThreadInputsAtom(parent));
-  const cardsAtom = createSoloRequestCardsAtom({
-    targets: Atom.make(selectSoloRequestTargets({ parent, captainId, assignments, children })),
+  const assignments = useCaptainAssignmentsAtom();
+  const cardsAtom = getSoloRequestCardsAtom({
+    parent,
+    captainId,
+    children: environmentThreadShells.childThreadInputsAtom(parent),
+    assignments,
     viaEnvironmentId: parent.environmentId,
     connectionPhase: environmentPresentations.connectionPhaseAtom,
     pendingRequests: orchestrationEnvironment.v2.pendingRequests,
