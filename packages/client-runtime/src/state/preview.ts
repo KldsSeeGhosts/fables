@@ -1,18 +1,26 @@
-import { HtmlPreviewColor, WS_METHODS, type ScopedThreadRef } from "@t3tools/contracts";
+import {
+  HtmlPreviewColor,
+  WS_METHODS,
+  type HtmlPreviewTheme,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
 import type { HtmlRenderTheme } from "@t3tools/shared/htmlRender";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { Atom } from "effect/reactivity";
+import { Atom, AtomRegistry } from "effect/reactivity";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
+import { subscribe } from "../rpc/client.ts";
+import { parseThreadKey, threadKey } from "./entities.ts";
 import {
   createAtomCommandScheduler,
   createEnvironmentRpcCommand,
   createEnvironmentRpcQueryAtomFamily,
   createEnvironmentRpcSubscriptionAtomFamily,
+  createEnvironmentSubscriptionAtomFamily,
 } from "./runtime.ts";
 
-const idleHtmlPreviewTheme = Atom.make(null);
 const isHtmlPreviewColor = Schema.is(HtmlPreviewColor);
 
 export function createPreviewEnvironmentAtoms<R, E>(
@@ -20,10 +28,47 @@ export function createPreviewEnvironmentAtoms<R, E>(
 ) {
   const lifecycleScheduler = createAtomCommandScheduler();
   const statusScheduler = createAtomCommandScheduler();
-  const htmlPreviewTheme = createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+  const selectedTheme = Atom.family((_key: string) => Atom.make<HtmlPreviewTheme | null>(null));
+  const htmlPreviewThemeSubscription = createEnvironmentSubscriptionAtomFamily(runtime, {
     label: "environment-data:preview:html-theme",
-    tag: WS_METHODS.subscribeHtmlPreviewTheme,
-    idleTtlMs: 10_000,
+    idleTtlMs: 0,
+    subscribe: ({
+      key,
+      threadId,
+    }: {
+      readonly key: string;
+      readonly threadId: ScopedThreadRef["threadId"];
+    }) =>
+      Stream.unwrap(
+        Effect.map(AtomRegistry.AtomRegistry, (registry) =>
+          AtomRegistry.toStream(registry, selectedTheme(key)).pipe(
+            Stream.changesWith((left, right) => JSON.stringify(left) === JSON.stringify(right)),
+            Stream.switchMap((theme) =>
+              theme === null
+                ? Stream.empty
+                : subscribe(WS_METHODS.subscribeHtmlPreviewTheme, { threadId, theme }),
+            ),
+          ),
+        ),
+      ),
+  });
+  const htmlPreviewTheme = Atom.family((key: string) => {
+    const { environmentId, threadId } = parseThreadKey(key);
+    // Keep the thread warm, not every theme it has used. The server uses the newest subscription.
+    return Atom.writable(
+      (get) => {
+        get(selectedTheme(key));
+        return get(htmlPreviewThemeSubscription({ environmentId, input: { key, threadId } }));
+      },
+      (ctx, theme: HtmlRenderTheme) => {
+        ctx.set(selectedTheme(key), {
+          appearance: theme.appearance,
+          colors: Object.fromEntries(
+            Object.entries(theme.variables).filter(([, value]) => isHtmlPreviewColor(value)),
+          ),
+        });
+      },
+    ).pipe(Atom.setIdleTTL(10_000));
   });
   const lifecycleConcurrency = {
     mode: "serial" as const,
@@ -31,21 +76,7 @@ export function createPreviewEnvironmentAtoms<R, E>(
       JSON.stringify([environmentId, input.threadId]),
   };
   return {
-    htmlPreviewTheme: (ref: ScopedThreadRef | null, theme: HtmlRenderTheme) =>
-      ref === null
-        ? idleHtmlPreviewTheme
-        : htmlPreviewTheme({
-            environmentId: ref.environmentId,
-            input: {
-              threadId: ref.threadId,
-              theme: {
-                appearance: theme.appearance,
-                colors: Object.fromEntries(
-                  Object.entries(theme.variables).filter(([, value]) => isHtmlPreviewColor(value)),
-                ),
-              },
-            },
-          }),
+    htmlPreviewTheme: (ref: ScopedThreadRef) => htmlPreviewTheme(threadKey(ref)),
     list: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:preview:list",
       tag: WS_METHODS.previewList,

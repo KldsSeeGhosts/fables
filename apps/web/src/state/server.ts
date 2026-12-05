@@ -36,6 +36,8 @@ export const serverEnvironment = createServerEnvironmentAtoms(connectionAtomRunt
   usageLimitSources: true,
   hostPressure: true,
   usageLimitsCommand: true,
+  // The Duet warm cache owns background mailbox reads and releases them on disconnect.
+  captainPeerMailboxIdleTtlMs: 0,
 });
 export const environmentUpdateStatesAtom = environmentAtomList(
   "web-environment-update-states",

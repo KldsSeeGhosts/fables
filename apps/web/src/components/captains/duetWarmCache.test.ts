@@ -3,6 +3,7 @@ import {
   type EnvironmentConnectionPhase,
 } from "@t3tools/client-runtime/connection";
 import type { EnvironmentCatalogState } from "@t3tools/client-runtime/state/connections";
+import { threadKey } from "@t3tools/client-runtime/state/entities";
 import {
   CaptainId,
   EnvironmentId,
@@ -100,6 +101,11 @@ function setup(input?: {
       ),
     ),
   );
+  const threads = Atom.family((_key: string) =>
+    Atom.make<{ readonly deletedAt: string | null; readonly archivedAt: string | null } | null>(
+      null,
+    ),
+  );
   const mounted: ScopedThreadRef[] = [];
   const unmounted: ScopedThreadRef[] = [];
   const cache = createWebDuetWarmCache({
@@ -107,6 +113,7 @@ function setup(input?: {
     catalogValueAtom: catalog,
     connectionPhase: phases,
     captainsLive: captains,
+    threadShell: (ref) => threads(threadKey(ref)),
     mount: (ref) => {
       mounted.push(ref);
       return () => {
@@ -121,7 +128,7 @@ function setup(input?: {
     registry.dispose();
     vi.useRealTimers();
   });
-  return { cache, registry, catalog, phases, captains, mounted, unmounted };
+  return { cache, registry, catalog, phases, captains, threads, mounted, unmounted };
 }
 
 it("touches captain atoms once, caps them by recency, and releases them after the idle TTL", () => {
@@ -166,8 +173,11 @@ it("rejects and evicts threads whose environment leaves the enabled catalog", ()
   expect(cache.size).toBe(0);
 });
 
-it("keeps only live Duet conversations and evicts on deletion or disconnect", () => {
-  const { cache, registry, phases, captains, mounted, unmounted } = setup();
+it("keeps only live Duet primaries and evicts on delete, archive, rollover, or disconnect", () => {
+  const { cache, registry, phases, captains, threads, mounted, unmounted } = setup({
+    maxEntries: 3,
+  });
+  const timestamp = "2026-01-01T00:00:00.000Z";
 
   expect(cache.touch(chorus)).toBe(false);
   expect(cache.touch(captainRef("missing"))).toBe(false);
@@ -175,12 +185,29 @@ it("keeps only live Duet conversations and evicts on deletion or disconnect", ()
   expect(mounted).toEqual([]);
   expect(cache.touch(scout)).toBe(true);
   expect(cache.touch(first)).toBe(true);
-  registry.set(captains(environmentId), AsyncResult.success(captainsWith(captainFor(scout))));
+  expect(cache.touch(review)).toBe(true);
+  registry.set(threads(threadKey(first)), { deletedAt: timestamp, archivedAt: null });
   expect(unmounted).toEqual([first]);
 
-  registry.set(phases(environmentId), "reconnecting");
+  const rolled = {
+    ...captainFor(scout),
+    primaryThreadId: captainRef("scout-next").threadId,
+    earlierThreadIds: [scout.threadId],
+  };
+  registry.set(
+    captains(environmentId),
+    AsyncResult.success(
+      captainsWith(rolled, { ...captainFor(review), archivedAt: timestamp }, captainFor(first)),
+    ),
+  );
+  expect(unmounted).toEqual([first, scout, review]);
   expect(cache.touch(scout)).toBe(false);
-  expect(unmounted).toEqual([first, scout]);
+  expect(cache.touch(review)).toBe(false);
+  const next = { ...scout, threadId: rolled.primaryThreadId };
+  expect(cache.touch(next)).toBe(true);
+  registry.set(phases(environmentId), "reconnecting");
+  expect(cache.touch(next)).toBe(false);
+  expect(unmounted).toEqual([first, scout, review, next]);
   expect(cache.size).toBe(0);
 });
 

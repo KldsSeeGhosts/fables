@@ -1,7 +1,7 @@
 import { HTML_RENDER_DEFAULT_FONTS, htmlRenderTheme } from "@t3tools/shared/htmlRender";
-import { useAtomMount } from "@effect/atom-react";
+import { RegistryContext } from "@effect/atom-react";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { useSyncExternalStore } from "react";
+import { use, useEffect, useSyncExternalStore } from "react";
 
 import { appearanceFontStack } from "../appearanceFonts";
 import { useServerConfigs } from "../state/entities";
@@ -55,11 +55,15 @@ export function useHtmlRenderTheme() {
 
 export function useThreadHtmlPreviewTheme(threadRef: ScopedThreadRef) {
   const theme = useHtmlRenderTheme();
-  const config = useServerConfigs().get(threadRef.environmentId);
-  useAtomMount(
-    previewEnvironment.htmlPreviewTheme(
-      config?.environment.capabilities.htmlPreviewTheme === true ? threadRef : null,
-      theme,
-    ),
-  );
+  const registry = use(RegistryContext);
+  const enabled =
+    useServerConfigs().get(threadRef.environmentId)?.environment.capabilities.htmlPreviewTheme ===
+    true;
+  const atom = previewEnvironment.htmlPreviewTheme(threadRef);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers the current theme with the environment for thread previews
+  useEffect(() => {
+    if (!enabled) return;
+    registry.set(atom, theme);
+    return registry.mount(atom);
+  }, [atom, enabled, registry, theme]);
 }

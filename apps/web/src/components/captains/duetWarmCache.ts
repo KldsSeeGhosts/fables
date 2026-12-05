@@ -5,6 +5,7 @@ import {
   type DuetThreadWarmCache,
 } from "@t3tools/client-runtime/state/duet-warm-cache";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
   isCaptainThreadId,
   type CaptainSnapshot,
@@ -19,11 +20,14 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
-import { environmentThreadDetails, environmentThreadStateAtom } from "../../state/threads";
+import {
+  environmentThreadDetails,
+  environmentThreadShells,
+  environmentThreadStateAtom,
+} from "../../state/threads";
 
 type CaptainsLiveAtom = Atom.Atom<AsyncResult.AsyncResult<CaptainSnapshot | null, unknown>>;
 
-const WEB_DUET_WARM_CACHE_MAX_ENTRIES = 6;
 const DUET_WARM_CACHE_MAILBOX_SCOPE = "duet-warm-cache";
 
 export interface WebDuetWarmCacheOptions {
@@ -33,6 +37,9 @@ export interface WebDuetWarmCacheOptions {
     environmentId: EnvironmentId,
   ) => Atom.Atom<EnvironmentConnectionPhase | undefined>;
   readonly captainsLive: (environmentId: EnvironmentId) => CaptainsLiveAtom;
+  readonly threadShell: (
+    ref: ScopedThreadRef,
+  ) => Atom.Atom<Pick<EnvironmentThreadShell, "deletedAt" | "archivedAt"> | null>;
   readonly mount: (ref: ScopedThreadRef) => () => void;
   readonly maxEntries?: number;
   readonly idleTtlMs?: number;
@@ -45,7 +52,8 @@ export interface WebDuetWarmCache extends DuetThreadWarmCache {
 export function createWebDuetWarmCache(options: WebDuetWarmCacheOptions): WebDuetWarmCache {
   const { registry } = options;
   const warmableAtom = Atom.family((key: string) => {
-    const { environmentId, threadId } = parseThreadKey(key);
+    const ref = parseThreadKey(key);
+    const { environmentId, threadId } = ref;
     return Atom.make((get) => {
       const { isReady, entries } = get(options.catalogValueAtom);
       const entry = entries.get(environmentId);
@@ -57,13 +65,16 @@ export function createWebDuetWarmCache(options: WebDuetWarmCacheOptions): WebDue
       ) {
         return false;
       }
+      const shell = get(options.threadShell(ref));
+      if (shell?.deletedAt != null || shell?.archivedAt != null) return false;
       const result = get(options.captainsLive(environmentId));
       return (
         AsyncResult.isSuccess(result) &&
         result.value?.captains.some(
           (captain) =>
             captain.kind === "duet" &&
-            (captain.primaryThreadId === threadId || captain.earlierThreadIds.includes(threadId)),
+            captain.archivedAt === null &&
+            captain.primaryThreadId === threadId,
         ) === true
       );
     }).pipe(Atom.setIdleTTL(0));
@@ -136,8 +147,8 @@ function webDuetWarmCache() {
       catalogValueAtom: environmentCatalog.catalogValueAtom,
       connectionPhase: environmentPresentations.connectionPhaseAtom,
       captainsLive: (environmentId) => serverEnvironment.captainsLive({ environmentId, input: {} }),
+      threadShell: environmentThreadShells.quietThreadShellAtom,
       mount: mountDuetThreadAtoms,
-      maxEntries: WEB_DUET_WARM_CACHE_MAX_ENTRIES,
     });
     if (typeof window !== "undefined") {
       window.addEventListener("pagehide", disposeWebDuetWarmCache);

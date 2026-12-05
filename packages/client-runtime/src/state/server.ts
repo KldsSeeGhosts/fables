@@ -1021,6 +1021,7 @@ export function createServerEnvironmentAtoms<R, E>(
     readonly providerCatalogsOnDemand?: boolean;
     readonly providerCatalogDigests?: boolean;
     readonly providerStatusDeltas?: boolean;
+    readonly captainPeerMailboxIdleTtlMs?: number;
     /** Machine refresh replies carry no providers; the config stream already delivers them. */
     readonly omitRefreshedProviders?: boolean;
   },
@@ -1580,6 +1581,9 @@ export function createServerEnvironmentAtoms<R, E>(
     label: "environment-data:server:captain-peer:mailbox",
     tag: WS_METHODS.captainPeerMailbox,
     staleTimeMs: 30_000,
+    ...(options.captainPeerMailboxIdleTtlMs === undefined
+      ? {}
+      : { idleTtlMs: options.captainPeerMailboxIdleTtlMs }),
   });
   const refreshCaptainPeerMailboxes = (
     registry: AtomRegistry.AtomRegistry,

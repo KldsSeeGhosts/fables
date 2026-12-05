@@ -13,7 +13,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { AsyncResult, Atom } from "effect/reactivity";
 import * as Dialog from "../../components/ui/Dialog";
-import { useAtomMount, useAtomSet, useAtomValue } from "@effect/atom-react";
+import { RegistryContext, useAtomMount, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { environmentPresentations } from "../../state/presentation";
 import { retainVisibleThreadCache } from "../../persistence/imperative";
 import { mobilePreferencesAtom } from "../../state/preferences";
@@ -101,6 +101,7 @@ import type { FollowUpBehavior } from "../../lib/followUpBehavior";
 import type { ActiveTurnComposerAction } from "@t3tools/client-runtime/state/composer-dispatch";
 import * as Haptics from "expo-haptics";
 import {
+  use,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -375,13 +376,18 @@ function ThreadViewEffects(props: { readonly threadRef: ScopedThreadRef | null }
   const threadRef = screenIsFocused && appIsActive ? props.threadRef : null;
   const config = useEnvironmentServerConfig(threadRef?.environmentId ?? null);
   const theme = useHtmlRenderTheme();
+  const registry = use(RegistryContext);
+  const themeAtom =
+    threadRef !== null && config?.environment.capabilities.htmlPreviewTheme === true
+      ? previewEnvironment.htmlPreviewTheme(threadRef)
+      : null;
   useAtomMount(threadStreamHaptics(threadRef));
-  useAtomMount(
-    previewEnvironment.htmlPreviewTheme(
-      config?.environment.capabilities.htmlPreviewTheme === true ? threadRef : null,
-      theme,
-    ),
-  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers the focused thread's theme with its preview environment
+  useEffect(() => {
+    if (themeAtom === null) return;
+    registry.set(themeAtom, theme);
+    return registry.mount(themeAtom);
+  }, [registry, theme, themeAtom]);
   return null;
 }
 
