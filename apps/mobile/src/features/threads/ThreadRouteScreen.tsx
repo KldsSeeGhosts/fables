@@ -874,11 +874,6 @@ function ThreadRouteContent(
   const routeEnvironmentRuntime = useRemoteEnvironmentRuntime(environmentId);
   const routeConnectionState =
     routeEnvironmentRuntime?.connectionState ?? (environmentId ? "available" : connectionState);
-  const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
-  useDuetThreadWarmCache(
-    isFocused && tabActive && routeConnectionState === "connected" ? environmentId : null,
-    primaryCaptain === null ? null : routeThreadId,
-  );
   const routeConnectionError = routeEnvironmentRuntime
     ? runtimeConnectionErrorText(routeEnvironmentRuntime, m)
     : null;

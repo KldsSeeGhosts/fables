@@ -63,7 +63,7 @@ it("releases warm streams when changing environments, disconnecting or unmountin
   const registry = AtomRegistry.make();
   using _registry = { [Symbol.dispose]: () => registry.dispose() };
   const root = createRoot(document.createElement("div"));
-  await using _root = { [Symbol.asyncDispose]: () => act(() => root.unmount()) };
+  using _root = { [Symbol.dispose]: () => act(() => root.unmount()) };
 
   function Route(props: {
     readonly environmentId: EnvironmentId | null;

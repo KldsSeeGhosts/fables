@@ -49,7 +49,8 @@ function scanSimpleFileCandidates(source: string): FileCandidate[] | null {
     const raw = line[1]!;
     if (fence !== undefined) {
       const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(raw)?.[1];
-      if (close?.[0] === fence[0] && close.length >= fence.length) fence = undefined;
+      if (close !== undefined && close[0] === fence[0] && close.length >= fence.length)
+        fence = undefined;
       continue;
     }
     if (/^[ \t]*$/.test(raw)) {
