@@ -1857,6 +1857,16 @@ const ConversationTimeline = memo(function ConversationTimeline({
     neighbor?.kind === "message" &&
     neighbor.message.role === "assistant" &&
     row.message.runId === neighbor.message.runId;
+  // A run's first answer carries the byline; the rest of the run reads as the same author.
+  const bylineRowIds = new Set<string>();
+  const bylineRuns = new Set<string>();
+  for (const row of rows) {
+    if (row.kind !== "message" || row.message.role !== "assistant") continue;
+    const runId = row.message.runId;
+    if (runId === null || bylineRuns.has(runId)) continue;
+    bylineRuns.add(runId);
+    bylineRowIds.add(row.id);
+  }
   const renderItem = ({ item, index }: { item: MessagesTimelineRow; index: number }) => (
     <TimelineRowCtx value={sharedState}>
       {gapControls(item.id)}
@@ -1885,6 +1895,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
                 row={item}
                 joinsPrevious={joinsAssistant(item, rows[index - 1])}
                 joinsNext={joinsAssistant(item, rows[index + 1])}
+                byline={bylineRowIds.has(item.id)}
               />
             </AudioPreviewUnmountContext>
           </div>
@@ -2224,10 +2235,12 @@ const TimelineRowContent = memo(function TimelineRowContent({
   row,
   joinsPrevious,
   joinsNext,
+  byline,
 }: {
   row: TimelineRow;
   joinsPrevious: boolean;
   joinsNext: boolean;
+  byline: boolean;
 }) {
   const wakeUpsRail = use(TimelineWakeUpsRailCtx).get(row.id);
   const duetStream = use(DuetStreamContext);
@@ -2341,7 +2354,7 @@ const TimelineRowContent = memo(function TimelineRowContent({
         <UserMessageRow row={row} />
       ) : null}
       {row.kind === "message" && row.message.role === "assistant" ? (
-        <AssistantTimelineRow row={row} joinsPrevious={joinsPrevious} />
+        <AssistantTimelineRow row={row} joinsPrevious={joinsPrevious} byline={byline} />
       ) : null}
       {row.kind === "assistant-meta" ? <AssistantMetaTimelineRow row={row} /> : null}
       {row.kind === "proposed-plan" ? <ProposedPlanTimelineRow row={row} /> : null}

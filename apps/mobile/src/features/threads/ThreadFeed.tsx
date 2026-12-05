@@ -352,6 +352,7 @@ import {
   threadEnvironment,
 } from "../../state/threads";
 import { ThreadWorkflowOpening, useWorkflowOpening } from "./thread-workflow-opening";
+import { AssistantByline, useAssistantBylines, type AssistantBylineInfo } from "./AssistantByline";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useV2ItemSupport } from "../../state/v2-item-support";
 import {
@@ -2171,6 +2172,7 @@ function renderFeedEntry(
     readonly assistantBubbleColor: string;
     readonly duetName: string | undefined;
     readonly onOpenDuetDocument: (file: DuetConversationFile) => void;
+    readonly assistantByline: AssistantBylineInfo | null;
     readonly assistantJoinedAbove: boolean;
     readonly assistantJoinedBelow: boolean;
     readonly duetLayout: boolean;
@@ -2949,6 +2951,7 @@ function renderFeedEntry(
         )}
         {...(enterAnimated ? { entering: FadeIn.duration(220) } : {})}
       >
+        {props.assistantByline ? <AssistantByline byline={props.assistantByline} /> : null}
         {prose.trim().length > 0 ? (
           <View
             className="self-start rounded-[22px] px-[15px] py-[10px]"
@@ -4188,6 +4191,12 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             ),
         )
       : allPresentedRows;
+  // A Duet's answers are its own voice; only ordinary threads name the producing provider.
+  const assistantBylines = useAssistantBylines(
+    scopeThreadRef(props.environmentId, props.threadId),
+    presentedFeed,
+    !duetLayout,
+  );
   const pendingFoldMessageId =
     presentedFeed.findLast((entry) => entry.type === "pending-fold")?.messageId ?? null;
   const jumpRunId =
@@ -4689,6 +4698,10 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                 document: file.document,
               });
             },
+            assistantByline:
+              info.item.type === "message"
+                ? (assistantBylines.get(info.item.message.id) ?? null)
+                : null,
             assistantJoinedAbove: isAssistantBubble(presentedFeed[info.index - 1]),
             assistantJoinedBelow: isAssistantBubble(presentedFeed[info.index + 1]),
             duetLayout,
