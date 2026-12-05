@@ -20,7 +20,7 @@ const captainAvatarSizes = {
   picker: "size-5",
   hero: "size-11",
   profile: "size-14",
-  portrait: "size-24",
+  portrait: "size-20",
 } as const;
 
 type CaptainAvatarSize = keyof typeof captainAvatarSizes;
