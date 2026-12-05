@@ -107,11 +107,13 @@ it("keeps distinct scoped threads with delimiter characters separate", () => {
 
 it("keeps the default bound when given a non-finite entry limit", () => {
   const { cache, unmounted } = setup({ maxEntries: Number.NaN });
-  const refs = ["one", "two", "three", "four", "five"].map((name) => captainRef(name));
+  const refs = ["one", "two", "three", "four", "five", "six", "seven"].map((name) =>
+    captainRef(name),
+  );
 
   for (const ref of refs) cache.touch(ref);
 
-  expect(cache.size).toBe(4);
+  expect(cache.size).toBe(6);
   expect(unmounted).toEqual(refs.slice(0, 1));
   cache.clear();
 });

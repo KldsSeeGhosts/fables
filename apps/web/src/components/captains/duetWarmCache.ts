@@ -23,6 +23,9 @@ import { environmentThreadDetails, environmentThreadStateAtom } from "../../stat
 
 type CaptainsLiveAtom = Atom.Atom<AsyncResult.AsyncResult<CaptainSnapshot | null, unknown>>;
 
+const WEB_DUET_WARM_CACHE_MAX_ENTRIES = 6;
+const DUET_WARM_CACHE_MAILBOX_SCOPE = "duet-warm-cache";
+
 export interface WebDuetWarmCacheOptions {
   readonly registry: AtomRegistry.AtomRegistry;
   readonly catalogValueAtom: Atom.Atom<EnvironmentCatalogState>;
@@ -104,6 +107,12 @@ function mountDuetThreadAtoms(ref: ScopedThreadRef): () => void {
     appAtomRegistry.mount(environmentThreadDetails.timelineVisibleTurnItemsAtom(ref)),
     appAtomRegistry.mount(environmentThreadDetails.statusAtom(ref)),
     appAtomRegistry.mount(environmentThreadDetails.historyAtom(ref)),
+    appAtomRegistry.mount(
+      serverEnvironment.captainPeerMailbox(
+        { environmentId: ref.environmentId, input: { threadId: ref.threadId } },
+        DUET_WARM_CACHE_MAILBOX_SCOPE,
+      ),
+    ),
   ];
   return () => {
     for (const release of releases) release();
@@ -128,6 +137,7 @@ function webDuetWarmCache() {
       connectionPhase: environmentPresentations.connectionPhaseAtom,
       captainsLive: (environmentId) => serverEnvironment.captainsLive({ environmentId, input: {} }),
       mount: mountDuetThreadAtoms,
+      maxEntries: WEB_DUET_WARM_CACHE_MAX_ENTRIES,
     });
     if (typeof window !== "undefined") {
       window.addEventListener("pagehide", disposeWebDuetWarmCache);

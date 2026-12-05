@@ -474,6 +474,7 @@ function CheckoutGitActionsControl({
   const changesStatusRevision = branchChangesStatusRevision(gitStatusForActions) ?? null;
   const changesPreview = useEnvironmentQuery(
     showChanges &&
+      presentation !== "shortcut" &&
       isRepo &&
       canReadFiles &&
       changesStatusRevision !== null &&

@@ -2110,11 +2110,8 @@ export default function ChatView(props: ChatViewProps) {
       !threadRuntimeIsActive(serverThreadShell?.runtime),
     mutationId: workspaceMutationId,
   });
-  // Per thread: opening a thread with workspace changes reads a cached status again.
-  const gitStatusRevision =
-    workspaceRevision.revision === null
-      ? undefined
-      : `${activeThreadKey ?? ""}\u0000${workspaceRevision.revision}`;
+  // Workspace mutations decide when a cached status may be stale; Duets often share one cwd.
+  const gitStatusRevision = workspaceRevision.revision ?? undefined;
   const gitStatusQuery = {
     data: useAtomValue(
       gitStatusAtom

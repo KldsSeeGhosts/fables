@@ -19,9 +19,9 @@ const threadKey = ({ environmentId, threadId }: ScopedThreadRef) =>
   JSON.stringify([environmentId, threadId]);
 
 export function createDuetWarmCache(options: DuetWarmCacheOptions): DuetThreadWarmCache {
-  const entryLimit = options.maxEntries ?? 4;
+  const entryLimit = options.maxEntries ?? 6;
   const idleTime = options.idleTtlMs ?? 45_000;
-  const maxEntries = Number.isFinite(entryLimit) ? Math.max(0, Math.floor(entryLimit)) : 4;
+  const maxEntries = Number.isFinite(entryLimit) ? Math.max(0, Math.floor(entryLimit)) : 6;
   const idleTtlMs = Number.isFinite(idleTime)
     ? Math.max(0, Math.min(idleTime, 2 ** 31 - 1))
     : 45_000;

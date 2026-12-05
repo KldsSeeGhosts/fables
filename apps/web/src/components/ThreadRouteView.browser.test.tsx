@@ -24,8 +24,8 @@ const live = vi.hoisted(() => ({
   unreachable: false,
   phase: "connected",
   listeners: new Set<() => void>(),
-  phaseAtom: undefined as never,
-  unreachableAtom: undefined as never,
+  phaseAtom: undefined as unknown as Atom.Atom<string>,
+  unreachableAtom: undefined as unknown as Atom.Atom<boolean>,
 }));
 
 function resetLive() {

@@ -23,7 +23,7 @@ export function createPreviewEnvironmentAtoms<R, E>(
   const htmlPreviewTheme = createEnvironmentRpcSubscriptionAtomFamily(runtime, {
     label: "environment-data:preview:html-theme",
     tag: WS_METHODS.subscribeHtmlPreviewTheme,
-    idleTtlMs: 0,
+    idleTtlMs: 10_000,
   });
   const lifecycleConcurrency = {
     mode: "serial" as const,
