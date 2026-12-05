@@ -19,6 +19,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Digest from "effect/crypto/Digest";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import * as AssignmentChanges from "../captains/CaptainAssignmentChanges.ts";
 import { ThreadLaunchResult, launchJson } from "../captains/scratchLineageProtocol.ts";
 import type { McpInvocationScope } from "../mcp/McpInvocationContext.ts";
 import {
@@ -67,6 +68,7 @@ const nowIso = DateTime.now.pipe(Effect.map(DateTime.formatIso));
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
+  const invalidateAssignments = yield* AssignmentChanges.makeInvalidator(sql);
   const crypto = yield* Digest.Digest;
   const locks = yield* RcMap.make({ lookup: (_: string) => Semaphore.make(1) });
   const withLock = <A, E, R>(key: string, effect: Effect.Effect<A, E, R>) =>
@@ -120,6 +122,7 @@ const make = Effect.gen(function* () {
           code: "parent_not_active",
           message: "The Duet conversation changed before the Solo launch.",
         });
+      yield* invalidateAssignments;
     },
     Effect.catchTags({ SqlError: storageFailure, SchemaError: storageFailure }),
   );
@@ -134,12 +137,14 @@ const make = Effect.gen(function* () {
     update: { readonly receipt?: Launch; readonly status?: "recorded" | "refused" } = {},
   ) {
     const json = update.receipt === undefined ? null : yield* encodeLaunch(update.receipt);
-    yield* sql`
+    const updated = yield* sql`
       UPDATE duet_solo_launch_intents
       SET receipt_json = COALESCE(receipt_json, ${json}),
         status = COALESCE(${update.status ?? null}, status), checked_at = ${yield* nowIso}
       WHERE command_id = ${commandId} AND status = 'pending'
+      RETURNING command_id
     `;
+    if (updated.length > 0) yield* invalidateAssignments;
   }, Effect.mapError(storageFailure));
 
   const getIntent = Effect.fn("DuetSoloJournal.getIntent")(

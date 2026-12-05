@@ -18,11 +18,10 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
-import * as PubSub from "effect/PubSub";
-import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as AssignmentChanges from "./CaptainAssignmentChanges.ts";
 import { captainUnavailable } from "./CaptainStore.ts";
 
 const decodeAssignment = Schema.decodeUnknownEffect(CaptainAssignmentSummary);
@@ -133,13 +132,7 @@ function executionState(status: string | null): CaptainAssignmentSummary["execut
 
 export const makeCaptainAssignments = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const changes = yield* PubSub.unbounded<void>();
-  const changeFeed = Stream.unwrap(
-    Effect.gen(function* () {
-      const subscription = yield* PubSub.subscribe(changes);
-      return Stream.fromSubscription(subscription);
-    }),
-  );
+  const invalidate = yield* AssignmentChanges.makeInvalidator(sql);
 
   const getRecord = Effect.fnUntraced(function* (input: CaptainAssignmentExecutionInput) {
     const [row] = yield* sql<ResultRow>`
@@ -634,7 +627,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
 
   const record = Effect.fn("CaptainService.recordAssignmentResult")(
     function* (input: CaptainAssignmentRecordInput) {
-      const recorded = yield* sql.withTransaction(
+      return yield* sql.withTransaction(
         Effect.gen(function* () {
           const current = yield* getRecord(input);
           const now = DateTime.formatIso(yield* DateTime.now);
@@ -749,10 +742,8 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           const result = yield* getRecord(input);
           if (result === null) return yield* runNotFound();
           return result;
-        }),
+        }).pipe(Effect.tap(() => invalidate)),
       );
-      yield* PubSub.publish(changes, undefined);
-      return recorded;
     },
     Effect.catchTags({ SqlError: captainUnavailable, SchemaError: captainUnavailable }),
   );
@@ -764,6 +755,5 @@ export const makeCaptainAssignments = Effect.gen(function* () {
     record,
     ownsLocalAssignment,
     linkedResult,
-    changes: changeFeed,
   };
 });

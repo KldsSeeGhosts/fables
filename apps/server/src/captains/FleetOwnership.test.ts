@@ -246,7 +246,17 @@ it.effect(
         earlierThreadIds: [ThreadId.make("captain:migration-owner:old")],
       };
       yield* seedProject(project);
-      yield* store.save(profile);
+      yield* sql`
+        INSERT INTO captains (
+          id, name, role, instructions, avatar, primary_thread_id, earlier_thread_ids,
+          scoped_project_ids, report_policy, coordinator_only, kind, created_at, updated_at
+        ) VALUES (
+          ${profile.id}, ${profile.name}, ${profile.role}, ${profile.instructions},
+          ${JSON.stringify(profile.avatar)}, ${profile.primaryThreadId},
+          ${JSON.stringify(profile.earlierThreadIds)}, ${JSON.stringify(profile.scopedProjectIds)},
+          ${profile.reportPolicy}, 1, ${profile.kind}, ${profile.createdAt}, ${profile.updatedAt}
+        )
+      `;
       for (const [id, status, ordinal] of [
         ["old", "completed", 1],
         ["next", "queued", 2],
@@ -262,8 +272,9 @@ it.effect(
       assert.deepEqual(yield* runMigrations({ toMigrationInclusive: 135 }), [
         [135, "FleetProjectOwnership"],
       ]);
-      yield* store.reconcileFleetProjects(here);
       assert.deepEqual(yield* runs, before);
+      yield* runMigrations();
+      yield* store.reconcileFleetProjects(here);
       assert.deepInclude(yield* store.requireCaptain(profile.id), profile);
       assert.deepInclude((yield* store.listFleetProjects(here, project))[0], {
         projectId: project,

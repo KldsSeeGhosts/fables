@@ -12,12 +12,16 @@ import {
   type CaptainAssignmentRecordInput,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Deferred from "effect/Deferred";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 import * as Sqlite from "../persistence/Sqlite.ts";
+import * as AssignmentChanges from "./CaptainAssignmentChanges.ts";
 import { makeCaptainAssignments } from "./captainAssignments.ts";
 
 const { changesRequested: _changesRequested, ...legacyAssignmentFields } =
@@ -115,6 +119,38 @@ const seedTask = Effect.fnUntraced(function* (parent: string) {
       ${at}, '{"title":"Review the patch"}')
   `;
 });
+
+it.effect("invalidates assignment results only after the outer transaction commits", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* seedCaptain("duet", "captain:duet:1");
+    yield* seedExecution("/checkout");
+    yield* seedTask("captain:duet:1");
+    const assignments = yield* makeCaptainAssignments;
+    const subscribe = yield* AssignmentChanges.makeSubscription;
+    const changes = yield* subscribe;
+    const changed = yield* Deferred.make<void>();
+    yield* changes.pipe(
+      Stream.runForEach(() => Deferred.succeed(changed, undefined)),
+      Effect.forkChild,
+    );
+    yield* sql
+      .withTransaction(
+        assignments.record(produce).pipe(
+          Effect.andThen(TestClock.adjust("1 millis")),
+          Effect.andThen(Deferred.isDone(changed)),
+          Effect.tap((notified) => Effect.sync(() => assert.isFalse(notified))),
+          Effect.andThen(Effect.fail("rollback")),
+        ),
+      )
+      .pipe(Effect.flip);
+    assert.isNull((yield* assignments.execution({ threadId, runId })).record);
+    const retry = yield* sql.withTransaction(assignments.record(produce));
+    yield* Deferred.await(changed);
+    assert.equal(retry.revision, 1);
+    assert.equal((yield* assignments.page(home, {})).assignments[0]?.settlement, "result_produced");
+  }).pipe(Effect.provide(Layer.merge(Sqlite.layerMemory, AssignmentChanges.layer))),
+);
 
 it.effect(
   "keeps the same delivery, owner and attempt after rollover and reopening both databases",
@@ -718,5 +754,62 @@ it.effect("pages active remote-only work under the fourth Duet's earlier convers
       ["task:first-task"],
     );
     assert.isNull(firstDuet.nextCursor);
+  }).pipe(Effect.provide(Sqlite.layerMemory)),
+);
+
+it.effect("keeps every Solo attempt when its group falls after the first page", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* seedCaptain("duet", "captain:duet:1");
+    yield* sql`
+      WITH RECURSIVE counter(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM counter WHERE i < 50)
+      INSERT INTO chorus_routes (
+        message_id, run_id, environment_id, source_captain_id, source_thread_id,
+        duet_id, thread_id, sent_at, last_seen_status
+      )
+      SELECT printf('message-%03d', i), 'route-run-' || i, ${worker}, 'duet', 'captain:duet:1',
+        'destination', 'route-thread-' || i, ${at}, 'queued' FROM counter
+    `;
+    for (const [commandId, status] of [
+      ["older", "failed"],
+      ["newer", "running"],
+    ]) {
+      yield* sql`
+        INSERT INTO duet_solo_launch_intents (
+          command_id, captain_id, retry_key, fingerprint, intent_json, receipt_json, checked_at
+        ) VALUES (${commandId}, 'duet', ${commandId}, 'fingerprint',
+          json_object('sender', json_object('threadId', 'captain:duet:1', 'environmentId', ${home}),
+            'environmentId', ${worker}, 'launchTitle', 'Solo',
+            'lineage', json_object('assignmentId', 'assignment')),
+          json_object('threadId', ${commandId}, 'runId', 'run-' || ${commandId}, 'status', ${status}),
+          ${at})
+      `;
+    }
+    const assignments = yield* makeCaptainAssignments;
+    const first = yield* assignments.page(home, {});
+    assert.deepEqual(first.nextCursor, {
+      open: true,
+      updatedAt: at,
+      id: "local-route:message-050",
+    });
+    const second = yield* assignments.page(home, { cursor: first.nextCursor! });
+    assert.deepEqual(
+      second.assignments.map(({ id }) => id),
+      ["solo:newer"],
+    );
+    assert.deepEqual(
+      second.assignments[0]?.attempts?.map(({ id, execution }) => ({ id, execution })),
+      [
+        { id: "solo:older", execution: "failed" },
+        { id: "solo:newer", execution: "running" },
+      ],
+    );
+    assert.isNull(second.nextCursor);
+    const live = yield* assignments.livePage(home);
+    assert.deepEqual(live.assignments.at(-1), second.assignments[0]);
+    const empty = yield* assignments.page(home, {
+      cursor: { open: true, updatedAt: at, id: "solo:newer" },
+    });
+    assert.deepEqual(empty, { assignments: [], nextCursor: null });
   }).pipe(Effect.provide(Sqlite.layerMemory)),
 );

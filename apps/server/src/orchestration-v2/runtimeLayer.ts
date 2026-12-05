@@ -390,6 +390,7 @@ const layerCaptainProvided = CaptainService.layer.pipe(
       layerManagedProjectFoldersProvided,
       layerScheduledTaskProvided,
       ThreadCommandExecutor.layer,
+      layerEventInfrastructure,
     ).pipe(Layer.provideMerge(layerProjectService)),
   ),
 );

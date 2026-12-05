@@ -3,11 +3,14 @@ import { assert, it, vi } from "@effect/vitest";
 import {
   CaptainId,
   CaptainMemoryId,
+  CaptainSnapshot,
   EnvironmentId,
+  EventId,
   MessageId,
   ProjectId,
   ProviderInstanceId,
   ProviderThreadId,
+  RunId,
   ScheduledTaskError,
   ThreadId,
   type CaptainCreateInput,
@@ -22,11 +25,13 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as EventSink from "../orchestration-v2/EventSink.ts";
+import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ThreadCommandExecutor from "../orchestration-v2/ThreadCommandExecutor.ts";
 import {
   type ThreadLaunchInput,
@@ -34,11 +39,14 @@ import {
 } from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
+import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ScheduledTasks from "../scheduledTasks/ScheduledTaskService.ts";
 import * as CaptainHandoff from "./captainHandoff.ts";
+import * as AssignmentChanges from "./CaptainAssignmentChanges.ts";
 import * as CaptainService from "./CaptainService.ts";
 import * as CaptainStore from "./CaptainStore.ts";
 import { captainDelegationProject, makeCaptainCanWake } from "./captainDelegation.ts";
@@ -47,6 +55,9 @@ import { DUET_CONTEXT_MAX_BYTES, makeReadCaptainTurnContext } from "./captainTur
 const scratch = ProjectId.make("scratch");
 const project = ProjectId.make("project");
 const secondProject = ProjectId.make("project-2");
+const localEnvironment = EnvironmentId.make("local");
+const encodeSnapshot = Schema.encodeEffect(CaptainSnapshot);
+const decodeSnapshot = Schema.decodeEffect(CaptainSnapshot);
 const modelSelection = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" };
 const input = {
   captainId: CaptainId.make("maria"),
@@ -86,9 +97,13 @@ type TestDatabase = Layer.Layer<
 const fixture = ({
   scratchUnavailable = false,
   database = Sqlite.layerMemory,
+  fleet = false,
+  assignmentEvents = Stream.never,
 }: {
   readonly scratchUnavailable?: boolean;
   readonly database?: TestDatabase;
+  readonly fleet?: boolean;
+  readonly assignmentEvents?: ReturnType<EventSink.EventSinkV2Shape["stream"]>;
 } = {}) => {
   const launches = new Map<ThreadId, ThreadLaunchInput>();
   const shellOverrides = new Map<ThreadId, Partial<OrchestrationV2ThreadShell>>();
@@ -101,9 +116,23 @@ const fixture = ({
   const dependencies = Layer.mergeAll(
     CaptainStore.layer,
     ThreadCommandExecutor.layer,
+    OrchestrationEventStore.layer,
+    ProjectStore.layer,
+    fleet
+      ? Layer.mock(ServerEnvironment.ServerEnvironment)({
+          getEnvironmentId: Effect.succeed(localEnvironment),
+          getDescriptor: Effect.succeed({
+            environmentId: localEnvironment,
+            label: "Local",
+            platform: { os: "linux", arch: "x64" },
+            serverVersion: "0.0.0",
+            capabilities: { repositoryIdentity: false },
+          }),
+        })
+      : Layer.empty,
     Layer.mock(EventSink.EventSinkV2)({
       latestSequence: () => Effect.succeed(0),
-      stream: () => Stream.never,
+      stream: () => assignmentEvents,
     }),
     Layer.mock(ThreadLaunchService)({
       launch: (input) =>
@@ -139,6 +168,7 @@ const fixture = ({
         : Effect.succeed({ projectId: scratch }),
     }),
     Layer.mock(ProjectService.ProjectService)({
+      listShells: () => Effect.succeed([]),
       getById: (id) =>
         Effect.succeed(
           id === project || id === secondProject
@@ -168,6 +198,7 @@ const fixture = ({
   const layer = CaptainService.layer.pipe(
     Layer.provideMerge(dependencies),
     Layer.provideMerge(database),
+    Layer.provideMerge(AssignmentChanges.layer),
   );
   return {
     layer,
@@ -313,8 +344,12 @@ it.effect("includes a bounded plain-text assistant excerpt in Captain snapshots"
       const store = yield* CaptainStore.CaptainStore;
       const sql = yield* SqlClient.SqlClient;
       const captain = yield* service.create(input);
-      const empty = yield* store.snapshot({ captainId: captain.id });
-      assert.isNull(empty.captains[0]?.lastAssistantExcerpt);
+      for (const subscription of [{}, { captainId: captain.id }]) {
+        const empty = yield* store.snapshot(subscription);
+        const encoded = yield* encodeSnapshot(empty);
+        const decoded = yield* decodeSnapshot(encoded);
+        assert.notProperty(decoded.captains[0], "lastAssistantExcerpt");
+      }
       const at = "2026-11-24T10:00:00.000Z";
       yield* sql`
         INSERT INTO orchestration_v2_projection_messages (
@@ -1593,36 +1628,133 @@ it.effect("shares one Duet snapshot stream between concurrent subscribers", () =
   }),
 );
 
-it.effect("refreshes live assignments from captain changes without waiting for a poll", () =>
+it.effect("keeps a Duet named __all__ separate from the fleet subscription", () =>
   Effect.gen(function* () {
     const { layer } = fixture();
     yield* Effect.gen(function* () {
       const service = yield* CaptainService.CaptainService;
-      const store = yield* CaptainStore.CaptainStore;
+      const captain = yield* service.create({ ...input, captainId: CaptainId.make("__all__") });
+      yield* service.create(input);
+      const snapshot = Option.getOrThrow(
+        yield* service.subscribe({ captainId: captain.id }).pipe(Stream.runHead),
+      );
+      assert.deepEqual(
+        snapshot.captains.map(({ id }) => id),
+        [captain.id],
+      );
+    }).pipe(Effect.provide(layer));
+  }),
+);
+
+it.effect("adds a project created after startup to an active fleet subscription", () =>
+  Effect.gen(function* () {
+    const { layer } = fixture({ fleet: true });
+    yield* Effect.gen(function* () {
+      const service = yield* CaptainService.CaptainService;
+      const events = yield* OrchestrationEventStore.OrchestrationEventStore;
+      const projects = yield* ProjectStore.ProjectStoreV2;
       const sql = yield* SqlClient.SqlClient;
-      const captain = yield* service.create(input);
+      const initial = yield* Deferred.make<void>();
+      const snapshots = yield* service.subscribe({}).pipe(
+        Stream.tap(() => Deferred.succeed(initial, undefined)),
+        Stream.take(2),
+        Stream.runCollect,
+        Effect.forkChild,
+      );
+      yield* Deferred.await(initial);
+      const at = "2026-11-24T10:00:00.000Z";
+      const event = yield* sql.withTransaction(
+        events
+          .appendProjectEvent({
+            eventId: EventId.make("fleet-created"),
+            aggregateKind: "project",
+            aggregateId: project,
+            occurredAt: at,
+            commandId: null,
+            causationEventId: null,
+            correlationId: null,
+            metadata: {},
+            type: "project.created",
+            payload: {
+              projectId: project,
+              title: "Workspace created after startup",
+              workspaceRoot: "/work/fleet",
+              defaultModelSelection: null,
+              scripts: [],
+              createdAt: at,
+              updatedAt: at,
+            },
+          })
+          .pipe(Effect.tap(projects.apply)),
+      );
+      yield* events.publishCommitted([event]);
+      const pages = yield* Fiber.join(snapshots);
+      assert.deepEqual(pages[0]?.fleetProjects, []);
+      assert.deepEqual(
+        pages[1]?.fleetProjects?.map(({ projectId }) => projectId),
+        [project],
+      );
+    }).pipe(Effect.provide(layer));
+  }),
+);
+
+it.effect("reports the final remote route state after an invalidation burst", () =>
+  Effect.gen(function* () {
+    const listening = yield* Deferred.make<void>();
+    const closed = yield* Deferred.make<void>();
+    const { layer } = fixture({
+      assignmentEvents: Stream.concat(
+        Stream.fromEffect(Deferred.succeed(listening, undefined)).pipe(Stream.drain),
+        Stream.never,
+      ).pipe(Stream.ensuring(Deferred.succeed(closed, undefined))),
+    });
+    yield* Effect.gen(function* () {
+      const service = yield* CaptainService.CaptainService;
+      const store = yield* CaptainStore.CaptainStore;
+      const captain = yield* service.create({ ...input, kind: "chorus" }, true);
       const firstSeen = yield* Deferred.make<unknown>();
-      const collector = yield* service.subscribeAssignments(EnvironmentId.make("local")).pipe(
+      const local = EnvironmentId.make("local");
+      const collector = yield* service.subscribeAssignments(local).pipe(
         Stream.tap((page) => Deferred.succeed(firstSeen, page)),
         Stream.take(2),
         Stream.runCollect,
         Effect.forkChild,
       );
       yield* Deferred.await(firstSeen);
+      yield* Deferred.await(listening);
       const messageId = MessageId.make("live-assignment-message");
-      yield* sql`
-        INSERT INTO chorus_routes (
-          message_id, run_id, environment_id, source_captain_id, source_thread_id, duet_id,
-          thread_id, sent_at, last_seen_status
-        ) VALUES (${messageId}, 'run', 'local', ${captain.id}, ${captain.primaryThreadId},
-          'destination', 'destination-thread', '2026-11-24T12:00:00.000Z', 'queued')
-      `;
-      yield* store.notify(captain.id);
-      yield* TestClock.adjust("300 millis");
+      yield* store.prepareChorusDelivery({
+        sourceCaptainId: captain.id,
+        sourceThreadId: captain.primaryThreadId,
+        sourceEnvironmentId: local,
+        environmentId: EnvironmentId.make("remote"),
+        duetId: CaptainId.make("destination"),
+        requestId: "live-route",
+        expectedMessageId: messageId,
+        retryRequestId: undefined,
+        clientRequestId: undefined,
+        retryKey: null,
+        fingerprint: "live-route",
+      });
+      yield* TestClock.adjust("150 millis");
+      yield* store.checkChorusDelivery("live-route", {
+        messageId,
+        threadId: ThreadId.make("destination-thread"),
+        runId: RunId.make("destination-run"),
+        status: "running",
+        terminal: false,
+        result: null,
+      });
+      yield* TestClock.adjust("500 millis");
+      assert.isDefined(collector.pollUnsafe(), "expected a page before the fallback poll");
       const pages = yield* Fiber.join(collector);
       assert.lengthOf(pages, 2);
       assert.lengthOf(pages[0]?.assignments ?? [], 0);
-      assert.equal(pages[1]?.assignments[0]?.id, `local-route:${messageId}`);
+      assert.include(pages[1]?.assignments[0], { id: "route:live-route", execution: "running" });
+      assert.isTrue(
+        yield* Deferred.isDone(closed),
+        "expected the last subscriber to close the event stream",
+      );
     }).pipe(Effect.provide(layer));
   }),
 );

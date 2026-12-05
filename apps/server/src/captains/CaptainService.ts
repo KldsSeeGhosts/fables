@@ -5,6 +5,7 @@ import {
   EventId,
   type ThreadId,
   type CaptainCreateInput,
+  type Captain,
   CaptainId,
   type EnvironmentId,
   type CaptainResetInput,
@@ -13,6 +14,7 @@ import {
   type CaptainUpdateDocumentInput,
   type OrchestrationV2CreationSource,
   type OrchestrationV2Run,
+  type OrchestrationV2DomainEvent,
   type CaptainDelegatedTasksInput,
   type CaptainHandoffFacts,
   OrchestrationV2SubagentJson,
@@ -46,9 +48,11 @@ import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.t
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
+import { OrchestrationEventStore } from "../persistence/OrchestrationEventStore.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
+import * as AssignmentChanges from "./CaptainAssignmentChanges.ts";
 import * as CaptainHandoff from "./captainHandoff.ts";
 import * as CaptainStore from "./CaptainStore.ts";
 import { makeCaptainAssignments } from "./captainAssignments.ts";
@@ -77,14 +81,17 @@ const RESET_BLOCKING_RUN_STATUSES = [
   "running",
 ] as const satisfies ReadonlyArray<OrchestrationV2Run["status"]>;
 
-const ASSIGNMENT_EVENT_TYPES = new Set([
-  "thread.created",
-  "thread.deleted",
-  "run.created",
-  "run.updated",
-  "subagent.updated",
-  "runtime-request.updated",
-]);
+const affectsAssignments = (event: OrchestrationV2DomainEvent) =>
+  event.type === "thread.created" ||
+  event.type === "thread.deleted" ||
+  event.type === "thread.metadata-updated" ||
+  event.type === "run.created" ||
+  event.type === "run.updated" ||
+  event.type === "subagent.updated" ||
+  (event.type === "runtime-request.updated" &&
+    event.payload.kind !== "auth_refresh" &&
+    event.payload.kind !== "dynamic_tool_call") ||
+  (event.type === "message.updated" && event.payload.role === "user");
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -100,42 +107,75 @@ const make = Effect.gen(function* () {
   const serverEnvironmentOption = yield* Effect.serviceOption(ServerEnvironment.ServerEnvironment);
   const providersOption = yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry);
   const peer = yield* Effect.serviceOption(PeerMcpClient.PeerMcpClient);
+  const applicationEvents = yield* Effect.serviceOption(OrchestrationEventStore);
   const assignments = yield* makeCaptainAssignments;
+  const subscribeAssignmentChanges = yield* AssignmentChanges.makeSubscription;
   const reconcileLocalFleetProjects = Effect.fnUntraced(function* () {
     if (Option.isNone(serverEnvironmentOption)) return;
     yield* store.reconcileFleetProjects(yield* serverEnvironmentOption.value.getEnvironmentId);
   });
   if (Option.isSome(serverEnvironmentOption)) {
-    yield* reconcileLocalFleetProjects().pipe(
-      Effect.catch((error) =>
-        Effect.logWarning("Could not reconcile fleet projects during startup.", { error }),
-      ),
+    const reconcile = reconcileLocalFleetProjects().pipe(
+      Effect.catch((error) => Effect.logWarning("Could not reconcile fleet projects.", { error })),
     );
+    if (Option.isSome(applicationEvents)) {
+      const events = applicationEvents.value;
+      const afterSequence = yield* events.latestApplicationSequence.pipe(Effect.option);
+      if (Option.isSome(afterSequence)) {
+        yield* events.streamApplicationEvents({ afterSequence: afterSequence.value }).pipe(
+          Stream.filter((event) => "aggregateKind" in event),
+          Stream.runForEach((event) =>
+            (event.type === "project.created" ? reconcile : Effect.void).pipe(
+              Effect.andThen(store.notifyFleet),
+            ),
+          ),
+          Effect.catch((error) => Effect.logWarning("Could not watch fleet projects.", { error })),
+          Effect.forkScoped,
+        );
+      }
+    }
+    yield* reconcile;
   }
+  const saveProfile = (profile: Captain, changesScope = true) =>
+    changesScope && Option.isSome(serverEnvironmentOption)
+      ? sql
+          .withTransaction(
+            store.save(profile).pipe(Effect.tap(() => reconcileLocalFleetProjects())),
+          )
+          .pipe(Effect.catchTags({ SqlError: CaptainStore.captainUnavailable }))
+      : store.save(profile);
+
   const assignmentStreams = yield* RcMap.make({
-    lookup: Effect.fn("CaptainService.assignmentStream")(function* (environmentId: EnvironmentId) {
-      const afterSequence = yield* eventSink.latestSequence();
-      const orchestrationChanges = eventSink.stream({ afterSequence }).pipe(
-        Stream.filter((stored) => ASSIGNMENT_EVENT_TYPES.has(stored.event.type)),
-        Stream.as(undefined),
-        Stream.catch(() => Stream.empty),
-      );
-      const invalidations = Stream.merge(
-        Stream.merge(store.changes.pipe(Stream.as(undefined)), assignments.changes),
-        Stream.merge(orchestrationChanges, Stream.tick("30 seconds").pipe(Stream.drop(1))),
-      );
-      return yield* Stream.merge(
-        Stream.make(undefined),
-        invalidations.pipe(
-          Stream.buffer({ capacity: 1, strategy: "sliding" }),
-          Stream.debounce("250 millis"),
-        ),
+    lookup: (environmentId: EnvironmentId) =>
+      Stream.unwrap(
+        Effect.gen(function* () {
+          const profileChanges = yield* store.subscribeProfileChanges;
+          const assignmentChanges = yield* subscribeAssignmentChanges;
+          const sequence = yield* eventSink.latestSequence().pipe(Effect.option);
+          const orchestrationChanges = Option.isSome(sequence)
+            ? eventSink.stream({ afterSequence: sequence.value }).pipe(
+                Stream.filter(({ event }) => affectsAssignments(event)),
+                Stream.as(undefined),
+                Stream.catch(() => Stream.empty),
+              )
+            : Stream.empty;
+          const changes = Stream.mergeAll(
+            [profileChanges.pipe(Stream.as(undefined)), assignmentChanges, orchestrationChanges],
+            { concurrency: "unbounded" },
+          ).pipe(
+            Stream.buffer({ capacity: 1, strategy: "sliding" }),
+            Stream.debounce("250 millis"),
+          );
+          return Stream.concat(
+            Stream.make(undefined),
+            Stream.merge(changes, Stream.tick("30 seconds").pipe(Stream.drop(1))),
+          );
+        }),
       ).pipe(
         Stream.mapEffect(() => assignments.livePage(environmentId)),
         Stream.changesWith((before, after) => JSON.stringify(before) === JSON.stringify(after)),
         Stream.share({ capacity: 1, strategy: "sliding", replay: 1 }),
-      );
-    }),
+      ),
   });
 
   const validateScope = Effect.fn("CaptainService.validateScope")(function* (
@@ -361,7 +401,7 @@ const make = Effect.gen(function* () {
         ...input,
         creationSource: input.creationSource ?? "web",
       });
-      const captain = yield* store.save({
+      const captain = yield* saveProfile({
         id: input.captainId,
         name,
         role,
@@ -379,7 +419,6 @@ const make = Effect.gen(function* () {
         updatedAt: now,
         archivedAt: null,
       });
-      yield* reconcileLocalFleetProjects();
       yield* store.notify(captain.id);
       return captain;
     },
@@ -411,24 +450,26 @@ const make = Effect.gen(function* () {
       ) {
         avatar = { ...avatar, palette: current.avatar.palette };
       }
-      const captain = yield* store.save({
-        ...current,
-        name: input.name ?? current.name,
-        role: input.role ?? current.role,
-        instructions: input.instructions ?? current.instructions,
-        avatar,
-        reportPolicy: input.reportPolicy ?? current.reportPolicy,
-        coordinatorOnly: input.coordinatorOnly ?? current.coordinatorOnly,
-        inlineEditsEnabled:
-          current.kind === "duet" &&
-          (input.inlineEditsEnabled ?? current.inlineEditsEnabled) === true,
-        scopedProjectIds:
-          scopedProjectIds === undefined
-            ? current.scopedProjectIds
-            : yield* validateScope(scopedProjectIds),
-        updatedAt: yield* timestamp,
-      });
-      yield* reconcileLocalFleetProjects();
+      const captain = yield* saveProfile(
+        {
+          ...current,
+          name: input.name ?? current.name,
+          role: input.role ?? current.role,
+          instructions: input.instructions ?? current.instructions,
+          avatar,
+          reportPolicy: input.reportPolicy ?? current.reportPolicy,
+          coordinatorOnly: input.coordinatorOnly ?? current.coordinatorOnly,
+          inlineEditsEnabled:
+            current.kind === "duet" &&
+            (input.inlineEditsEnabled ?? current.inlineEditsEnabled) === true,
+          scopedProjectIds:
+            scopedProjectIds === undefined
+              ? current.scopedProjectIds
+              : yield* validateScope(scopedProjectIds),
+          updatedAt: yield* timestamp,
+        },
+        scopedProjectIds !== undefined,
+      );
       yield* store.notify(captain.id);
       return captain;
     },
@@ -444,12 +485,11 @@ const make = Effect.gen(function* () {
       }
       if ((current.archivedAt !== null) === archived) return current;
       const now = yield* timestamp;
-      const captain = yield* store.save({
+      const captain = yield* saveProfile({
         ...current,
         archivedAt: archived ? now : null,
         updatedAt: now,
       });
-      yield* reconcileLocalFleetProjects();
       yield* store.notify(captain.id);
       return captain;
     },
@@ -770,7 +810,15 @@ const make = Effect.gen(function* () {
         return yield* invalid("Change the Chorus home in Settings.");
       }
       if (current !== undefined) {
-        yield* handoffLocks.withLock(current.primaryThreadId, store.remove(captainId));
+        const remove = store.remove(captainId);
+        yield* handoffLocks.withLock(
+          current.primaryThreadId,
+          Option.isSome(serverEnvironmentOption)
+            ? sql
+                .withTransaction(remove.pipe(Effect.andThen(reconcileLocalFleetProjects())))
+                .pipe(Effect.catchTags({ SqlError: CaptainStore.captainUnavailable }))
+            : remove,
+        );
       }
     },
     Effect.uninterruptible,
