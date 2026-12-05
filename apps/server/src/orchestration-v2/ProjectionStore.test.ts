@@ -2434,10 +2434,17 @@ const threadWorktreePathsIncludeArchivedOnRequest = Effect.gen(function* () {
     occurredAt: now,
     payload: { ...archivedDeleted, deletedAt: now },
   });
+  assert.deepEqual(yield* store.countArchivedThreadMessages([]), new Map());
   assert.deepEqual(
-    yield* store.countArchivedThreadMessages([archivedId, archivedDeleted.id]),
+    yield* store.countArchivedThreadMessages([
+      archivedId,
+      archivedDeleted.id,
+      ThreadId.make("thread:active"),
+      archivedId,
+    ]),
     new Map([[archivedId, 2]]),
   );
+  assert.deepEqual(yield* store.countArchivedThreadMessages([archivedDeleted.id]), new Map());
 
   assert.deepEqual(yield* store.getThreadWorktreePaths(), [
     { threadId: ThreadId.make("thread:active"), worktreePath: "/worktrees/active" },
@@ -3986,6 +3993,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const store = yield* ProjectionStore.ProjectionStoreV2;
+      const sql = yield* SqlClient.SqlClient;
       const now = yield* DateTime.now;
       const threadId = ThreadId.make("thread:tool-output-window");
       yield* store.apply({
@@ -4081,7 +4089,35 @@ it.effect(
         input: {},
         output: `prefix-${"x".repeat(140_000)}`,
       } satisfies OrchestrationV2TurnItem;
-      const items = [strippedCommand, testCommand, noExitCommand, runningCommand, dynamicTool];
+      const testAlias = {
+        ...testCommand,
+        id: TurnItemId.make("item:tool-output-window:test-alias"),
+        ordinal: 6,
+        input: "npm t",
+        output: `${largeOutput}\nTests: 3 failed\n`,
+      };
+      const whitespaceCommand = {
+        ...strippedCommand,
+        id: TurnItemId.make("item:tool-output-window:whitespace"),
+        ordinal: 7,
+        output: "\u00a0\u1680\u2028\u2029\u202f\u3000\ufeff\t\n".repeat(5_000),
+      };
+      const nulCommand = {
+        ...whitespaceCommand,
+        id: TurnItemId.make("item:tool-output-window:embedded-nul"),
+        ordinal: 8,
+        output: `${whitespaceCommand.output}\0visible`,
+      };
+      const items = [
+        strippedCommand,
+        testCommand,
+        noExitCommand,
+        runningCommand,
+        dynamicTool,
+        testAlias,
+        whitespaceCommand,
+        nulCommand,
+      ];
       for (const [index, payload] of items.entries()) {
         yield* store.apply({
           id: EventId.make(`event:tool-output-window:item:${index}`),
@@ -4106,12 +4142,19 @@ it.effect(
       assert.isTrue(
         projectedDynamic?.type === "dynamic_tool" ? projectedDynamic.outputOmitted : false,
       );
-      for (const retained of [testCommand, noExitCommand, runningCommand]) {
+      for (const retained of [testCommand, testAlias, noExitCommand, runningCommand]) {
+        const item = byId.get(retained.id);
+        assert.isTrue(
+          item?.type === "command_execution" && item.output === retained.output,
+          retained.id,
+        );
+      }
+      for (const original of [whitespaceCommand, nulCommand]) {
+        const item = byId.get(original.id);
+        assert.isUndefined(item?.type === "command_execution" ? item.output : "x");
         assert.equal(
-          byId.get(retained.id)?.type === "command_execution"
-            ? (byId.get(retained.id) as typeof retained).output
-            : undefined,
-          largeOutput,
+          item?.type === "command_execution" ? item.outputOmitted : "not a command",
+          original.output.trim().length > 0 ? true : undefined,
         );
       }
 
@@ -4129,18 +4172,20 @@ it.effect(
         buildBoundedThreadStreamSnapshot(window),
         buildBoundedThreadStreamSnapshot({ ...window, projection: restored }),
       );
+      const detail = yield* store.getTurnItem({ threadId, itemId: strippedCommand.id });
+      assert.equal(detail?.type === "command_execution" ? detail.output : undefined, largeOutput);
       const full = yield* store.getThreadSnapshot(threadId);
+      const fullItem = full.projection.turnItems.find((item) => item.id === strippedCommand.id);
       assert.equal(
-        full.projection.turnItems.find((item) => item.id === strippedCommand.id)?.type ===
-          "command_execution"
-          ? (
-              full.projection.turnItems.find(
-                (item) => item.id === strippedCommand.id,
-              ) as typeof strippedCommand
-            ).output
-          : undefined,
+        fullItem?.type === "command_execution" ? fullItem.output : undefined,
         largeOutput,
       );
+
+      yield* sql`UPDATE orchestration_v2_projection_turn_items SET payload_json = '{'
+        WHERE turn_item_id = ${strippedCommand.id}`;
+      const error = yield* Effect.flip(store.getThreadSnapshotWindow(threadId, { rowLimit: 10 }));
+      assert.equal(error._tag, "ProjectionStoreReadError");
+      assert.nestedPropertyVal(error, "cause.cause._tag", "SchemaError");
     }).pipe(Effect.provide(layerTest)),
 );
 

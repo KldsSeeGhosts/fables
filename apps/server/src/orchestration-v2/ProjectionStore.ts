@@ -3547,49 +3547,31 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           ),
       );
 
-    // JavaScript's trim whitespace, as a GLOB character class. SQLite's trim only knows spaces.
-    const jsNonWhitespaceGlob = `*[^${"\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"}]*`;
-    const commandCannotRunTests = sql`
-      lower(json_extract(item.payload_json, '$.input')) NOT LIKE '%test%'
-      AND lower(json_extract(item.payload_json, '$.input')) NOT LIKE '%jest%'
-      AND lower(json_extract(item.payload_json, '$.input')) NOT LIKE '%mocha%'
-      AND lower(json_extract(item.payload_json, '$.input')) NOT LIKE '%ava%'
-      AND lower(json_extract(item.payload_json, '$.input')) NOT LIKE '%rspec%'
-      AND lower(json_extract(item.payload_json, '$.input')) NOT LIKE '%phpunit%'
-    `;
-    const terminalLargeWireDroppedOutput = sql`
-      item.status IN ('completed', 'failed', 'cancelled', 'interrupted')
-      AND json_type(item.payload_json, '$.output') = 'text'
-      AND octet_length(json_extract(item.payload_json, '$.output')) > 32768
-    `;
-    /**
-     * Wire projection discards these bodies after deriving only the flags preserved here.
-     * Test-command output stays whole because its tail can carry the failed-test count;
-     * output without a reported exit code decides failure textually and also stays whole.
-     */
+    const jsNonWhitespaceGlob = `*[^${JAVASCRIPT_TRIM_WHITESPACE}]*`;
+    const turnItemOutput = sql`json_extract(item.payload_json, '$.output')`;
+    const withoutOutput = sql`json_remove(item.payload_json, '$.output')`;
+    // Failed commands may carry a test count in their output tail. Commands with no exit code
+    // need output for failure detection. Only a known zero exit code skips both wire checks.
     const boundedWireTurnItemPayloadJson = sql`
       CASE
+        WHEN item.type NOT IN ('handoff', 'command_execution', 'dynamic_tool')
+          OR item.status NOT IN ('completed', 'failed', 'cancelled', 'interrupted')
+          THEN item.payload_json
+        WHEN NOT json_valid(item.payload_json) THEN item.payload_json
         WHEN item.type = 'handoff' THEN json_remove(item.payload_json, '$.summary')
-        WHEN item.type = 'command_execution'
-          AND ${terminalLargeWireDroppedOutput}
-          AND json_type(item.payload_json, '$.exitCode') = 'integer'
-          AND ${commandCannotRunTests}
-          AND json_extract(item.payload_json, '$.output') GLOB ${jsNonWhitespaceGlob}
-          THEN json_set(json_remove(item.payload_json, '$.output'), '$.outputOmitted', json('true'))
-        WHEN item.type = 'command_execution'
-          AND ${terminalLargeWireDroppedOutput}
-          AND json_type(item.payload_json, '$.exitCode') = 'integer'
-          AND ${commandCannotRunTests}
-          THEN json_remove(item.payload_json, '$.output')
-        WHEN item.type = 'dynamic_tool'
-          AND ${terminalLargeWireDroppedOutput}
-          AND length(json_extract(item.payload_json, '$.output')) > 131072
-          AND json_extract(item.payload_json, '$.output') GLOB ${jsNonWhitespaceGlob}
-          THEN json_set(json_remove(item.payload_json, '$.output'), '$.outputOmitted', json('true'))
-        WHEN item.type = 'dynamic_tool'
-          AND ${terminalLargeWireDroppedOutput}
-          AND length(json_extract(item.payload_json, '$.output')) > 131072
-          THEN json_remove(item.payload_json, '$.output')
+        WHEN json_type(item.payload_json, '$.output') = 'text' AND (
+          (item.type = 'command_execution'
+            AND json_type(item.payload_json, '$.exitCode') = 'integer'
+            AND json_extract(item.payload_json, '$.exitCode') = 0
+            AND octet_length(${turnItemOutput}) > 32768)
+          OR (item.type = 'dynamic_tool' AND length(${turnItemOutput}) > 131072)
+        ) THEN CASE
+          -- GLOB stops at a NUL byte, which JavaScript's trim counts as content.
+          WHEN ${turnItemOutput} GLOB ${jsNonWhitespaceGlob}
+            OR instr(${turnItemOutput}, char(0)) > 0
+            THEN json_set(${withoutOutput}, '$.outputOmitted', json('true'))
+          ELSE ${withoutOutput}
+        END
         ELSE item.payload_json
       END
     `;
@@ -3647,7 +3629,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                           )
                         )
                       )
-                      AND json_extract(item.payload_json, '$.inputIntent') = 'queued_turn'
+                      AND CASE WHEN item.type = 'user_message' AND json_valid(item.payload_json)
+                        THEN json_extract(item.payload_json, '$.inputIntent') = 'queued_turn'
+                        ELSE 0 END
                       AND (run.status = 'queued' OR json_extract(run.payload_json, '$.startedAt') IS NULL)
                     )
                     AND (
@@ -3733,7 +3717,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                     SELECT ordinal, payload_json
                     FROM eligible
                     WHERE type = 'user_message'
-                      AND json_extract(payload_json, '$.inputIntent') IN ('turn_start', 'queued_turn')
+                      AND (CASE WHEN type = 'user_message' AND json_valid(payload_json)
+                        THEN json_extract(payload_json, '$.inputIntent') END) IN ('turn_start', 'queued_turn')
                       AND ${window.userTurnLimit ?? null} IS NOT NULL
                     ORDER BY ordinal DESC
                     LIMIT ${THREAD_HISTORY_MAX_RAW_TURNS + 2}
@@ -3745,7 +3730,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 ), user_anchors AS (
                   SELECT ordinal
                   FROM turn_anchors
-                  WHERE json_extract(payload_json, '$.createdBy') = 'user'
+                  WHERE (CASE WHEN json_valid(payload_json)
+                    THEN json_extract(payload_json, '$.createdBy') END) = 'user'
                   ORDER BY ordinal DESC
                   LIMIT ${(window.userTurnLimit ?? 0) + 2}
                 ), boundary AS (
@@ -4948,7 +4934,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               `
               : sql<PayloadRow>`
                 -- Megabytes on a long thread, and projectContextHandoffForWire drops both.
-                SELECT json_remove(payload_json, '$.history', '$.delivery') AS payload_json
+                SELECT CASE WHEN json_valid(payload_json)
+                  THEN json_remove(payload_json, '$.history', '$.delivery')
+                  ELSE payload_json END AS payload_json
                 FROM orchestration_v2_projection_context_handoffs AS handoff
                 WHERE handoff.thread_id = ${threadId}
                   AND (
@@ -10372,7 +10360,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         if (threadIds.length === 0) return new Map<ThreadId, number>();
         const rows = yield* sql<{ readonly thread_id: string; readonly count: number }>`
           SELECT message.thread_id AS thread_id, COUNT(*) AS count
-          FROM json_each(${encodeIdList(threadIds)}) AS wanted
+          FROM json_each(${encodeIdList([...new Set(threadIds)])}) AS wanted
           CROSS JOIN orchestration_v2_projection_threads AS thread
             ON thread.thread_id = wanted.value
           CROSS JOIN orchestration_v2_projection_messages AS message
