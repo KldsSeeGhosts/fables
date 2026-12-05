@@ -15,7 +15,20 @@ layer("153_DuetHotPathIndexes", (it) => {
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       yield* runMigrations({ toMigrationInclusive: 152 });
+      yield* sql`
+        INSERT INTO duet_solo_launch_intents
+          (command_id, captain_id, retry_key, fingerprint, intent_json, receipt_json)
+        VALUES
+          ('bad-intent', 'captain-1', 'key-1', 'hash', '{', '{"threadId":"child"}'),
+          ('bad-receipt', 'captain-1', 'key-2', 'hash', '{"environmentId":"home"}', '{'),
+          ('pending', 'captain-1', 'key-3', 'hash', '{"environmentId":"home"}', NULL)
+      `;
       assert.deepEqual(yield* runMigrations(), [[153, "DuetHotPathIndexes"]]);
+      assert.deepEqual(yield* runMigrations(), []);
+      const rows = yield* sql<{ readonly count: number }>`
+        SELECT COUNT(*) AS count FROM duet_solo_launch_intents
+      `;
+      assert.equal(rows[0]?.count, 3);
 
       const indexes = yield* sql<{ readonly name: string }>`
         SELECT name FROM sqlite_master
@@ -69,8 +82,9 @@ layer("153_DuetHotPathIndexes", (it) => {
         EXPLAIN QUERY PLAN
         SELECT solo.command_id
         FROM orchestration_v2_projection_subagents task
-        JOIN duet_solo_launch_intents solo
-          ON json_extract(solo.receipt_json, '$.threadId') = json_extract(task.payload_json, '$.remoteChild.threadId')
+        LEFT JOIN duet_solo_launch_intents solo
+          ON json_valid(solo.receipt_json) AND json_valid(solo.intent_json)
+          AND json_extract(solo.receipt_json, '$.threadId') = json_extract(task.payload_json, '$.remoteChild.threadId')
           AND solo.captain_id = 'captain-1'
           AND json_extract(solo.intent_json, '$.environmentId') = json_extract(task.payload_json, '$.remoteChild.environmentId')
           AND json_extract(solo.receipt_json, '$.runId') IS json_extract(task.payload_json, '$.remoteChild.runId')

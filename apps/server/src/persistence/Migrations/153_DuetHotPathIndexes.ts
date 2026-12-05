@@ -31,5 +31,6 @@ export default Effect.gen(function* () {
       (json_extract(intent_json, '$.environmentId')),
       (json_extract(receipt_json, '$.runId'))
     )
+    WHERE json_valid(receipt_json) AND json_valid(intent_json)
   `;
 });
