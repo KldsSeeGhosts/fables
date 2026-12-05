@@ -96,11 +96,69 @@ Fleet (horizon), Caelestia (orbit) and Chorus (night sky) are kept from today. T
 
 - `packages/client-runtime/src/state/captainPalette.ts`: `DuetEmblem` and `DUET_EMBLEM_ORDER`.
   - Keep the existing keys so stored avatars need no migration. Only their art changes (`orb` draws the lantern, and so on, per the table).
-  - Add `paper-boat`, `open-book` and `moth` as new keys. Check the `CaptainAvatar` preset mapping in `@t3tools/contracts` so old presets still resolve.
+  - Add `paper-boat`, `open-book` and `moth` as new keys.
+  - A Duet's emblem is stored as a contract shape (`avatar.preset`) through `DUET_PICKER.emblems`. Eight of the 13 picker shapes are used today. Map the three new emblems to free ones (`cloud`, `pebble`, `drop`, `pill` or `gear`), so no contract change is needed.
 - `packages/client-runtime/src/state/captainCreatures.ts`, `apps/web/src/components/captains/CaptainAvatar.tsx` and `CaptainAvatar.css`: the layered, animated creature stage is replaced by one static SVG per emblem. That also removes the per-pose animation cost.
-- **Palettes.** The new emblems carry their own colours, so the 12-colour palette picker in `CaptainEditorDialog.tsx` no longer tints the emblem. Either drop it or keep it only for accents. This is your call.
+- **Palettes: the picker is removed** (decided Dec 5). Each emblem carries its own colours, so a Duet is chosen by emblem alone.
+  - **Pickers.** Remove the palette choice from `CaptainEditorDialog.tsx`, the palette menu in `CaptainHeaderHero.tsx` (the `PaletteIcon` dropdown) and the mobile `CaptainCreateSheet.tsx`.
+  - **Labels.** Drop `labels.palettes` and its translations.
+  - **Saved Duets.** Nothing to migrate. Every saved Duet keeps its emblem and simply draws in the new art, and its stored colour stops showing.
+  - **Leave the stored fields alone.** Keep `avatar.palette` and `avatar.color` in `@t3tools/contracts` (`captainIdentity.ts`) and the server's merge in `CaptainService.ts`. Older clients still send them, and removing them would make older clients fail to decode.
+    - New clients stop reading the palette.
+    - `color` is still required, so `duetAvatar` writes one fixed value for every Duet.
+    - `captainPaletteFor`'s Chorus check reads `color === "orange"` to spot the old fleet default. Chorus uses the night-sky emblem whatever is stored, so that check can go.
+  - **The one tint that used the palette.** `data-duet-palette` sets `--duet-ink` in `duetShell.css`. Today that only colours the left rule of a morning brief (`[data-duet-brief-body]`, rendered by `MorningBriefs.tsx`) and is set on the sidebar row (`CaptainsShelf.tsx`) and the timeline (`MessagesTimeline.tsx`).
+    - Either give each emblem one accent colour taken from its art, or use the neutral hairline.
+    - Then remove the 12 `[data-duet-palette]` rules, `DUET_PALETTE_ORDER`, `DUET_PALETTE_SWATCH`, `captainPaletteFor` and `duetAvatar`'s palette argument from `captainPalette.ts`.
+    - `DuetTaskContextHeader.tsx` passes `palette` through too.
 - **Labels.** `captainAvatarLabels.ts` on web and mobile gets the new names. Re-run `vp run i18n:generate` for the translations.
 - **Mobile.** `apps/mobile/src/features/captains/DuetCreature.tsx`, `duetOrbMotion.ts` and `CaptainCreateSheet.tsx` need the same swap.
+
+### Making a new emblem
+
+Use the 12 files in [`emblems/`](emblems) as the reference set. A new one should sit in a row of them without standing out.
+
+**Canvas**
+
+- `viewBox="0 0 32 32"`, with `width="32" height="32"`.
+- Keep the drawing inside about 1.5px of the edge, so it holds a 26px circle crop and doesn't clip.
+- Check it at 14px. If the subject isn't readable there, simplify it before adding detail for 96px.
+
+**Colour**
+
+- 2 to 4 flat fills. No gradients, filters, blur, drop shadows or opacity tricks beyond one `opacity` on a secondary shape.
+- Pick from the warm night colours the set already uses:
+  - Warm lights: `#f3c66d`, `#f6d77a`, `#f4e4b4`, `#fbe2a8`.
+  - Cream: `#f2ece1`, `#f4eee4`, `#efe4d2`.
+  - Coral and red: `#e2644e`, `#d85a49`, `#f4a081`.
+  - Pink: `#f08ba1`, `#e9758f`, `#f4c3d6`.
+  - Violet: `#cdb8ff`, `#7660c6`, `#a690e8`.
+  - Night blue: `#2a2e63`, `#2c2459`.
+- Use one lit or warm colour as the focus, the thing that glows, and keep the rest quieter.
+- The colours are fixed in the file and don't change with theme. Check the emblem on both the dark (`#141414`) and light (`#f7f7f7`) sidebar.
+
+**Strokes and glow**
+
+- Mostly filled shapes. Use a stroke for lines that are lines: waves, rays, rings, a book's spine.
+- Stroke widths run from 1 to 2.6px. Use about 2px for a main line and 1 to 1.5px for detail, with `stroke-linecap="round"`.
+- There's no outline around the whole shape.
+- Glow is drawn, not filtered: a lighter inner shape on the lit side (as in [`lantern.svg`](emblems/lantern.svg)), or a few 0.7 to 0.9px white star dots.
+- At most one four-point sparkle (the `M x y l .6 1.7 1.7 .6 -1.7 .6 -.6 1.7 -.6 -1.7 -1.7 -.6 1.7 -.6z` shape in [`night-sky.svg`](emblems/night-sky.svg), scaled to taste).
+
+**Sky backdrop**
+
+- Duet emblems have no backdrop: they sit straight on the sidebar.
+- Only an emblem that is itself a sky (like Chorus's [`night-sky.svg`](emblems/night-sky.svg)) draws its own dark disc as the first shape: `circle r="15"` in a night blue, then the scene on top, then stars and the sparkle last.
+- The separate sky disc ([`sky-disc.svg`](sky-disc.svg)) is only for Solo moons, so they read differently from Duets.
+
+**Registering it so it shows up**
+
+1. Add the file under the web app's emblem art. Today that's the creature definition in `packages/client-runtime/src/state/captainCreatures.ts`; after this redesign it's whichever folder or map holds the static emblem SVGs.
+2. Add its key to `DuetEmblem` and `DUET_EMBLEM_ORDER` in `packages/client-runtime/src/state/captainPalette.ts`. The order is the picker's order.
+3. Map it to a stored shape in `DUET_PICKER.emblems` (same file). Use a free picker shape if one is left. Once all 13 are used, add a new literal to `captainAvatarPickerShapeLiterals` in `@t3tools/contracts` (`captainIdentity.ts`). Older clients decode the preset as a closed set, so check what they do with a shape they don't know before you ship one.
+4. Name it in `captainAvatarLabels.ts` on web and mobile, then run `vp run i18n:generate` and `vp run i18n:check`.
+5. Add it to mobile's emblem drawing (`apps/mobile/src/features/captains/DuetCreature.tsx`), or mobile falls back to its default.
+6. Look at it in the editor picker at 96px, in a sidebar row at 28px and in the chat header at 18px.
 
 ## 3. Solos: a moon on a night-sky disc
 
