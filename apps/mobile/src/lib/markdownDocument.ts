@@ -1162,6 +1162,7 @@ interface CachedPreparedEntry extends NativeMarkdownPrepared {
 
 const STREAMING_PREFIX_CACHE_LIMIT = 32;
 const EXACT_DOCUMENT_CACHE_LIMIT = 256;
+const EXACT_DOCUMENT_MAX_CHARS = 32 * 1024;
 const streamingPrefixCache = new Map<string, CachedPreparedEntry>();
 const exactDocumentCache = new Map<string, CachedPreparedEntry>();
 
@@ -1380,8 +1381,11 @@ export function prepareNativeMarkdown(
   fileEmbedLabel?: (href: string, standalone: boolean) => string | null,
 ): NativeMarkdownPrepared {
   const fileLinkKey = `${fileLink.source}\0${fileLink.flags}`;
-  const exactKey = `${fileLinkKey}\0${markdown}`;
-  const exactHit = getCachedEntry(exactDocumentCache, exactKey, fileEmbedLabel);
+  // Large streamed replies already reuse completed blocks. Don't retain a full copy for each tick.
+  const exactKey =
+    markdown.length <= EXACT_DOCUMENT_MAX_CHARS ? `${fileLinkKey}\0${markdown}` : null;
+  const exactHit =
+    exactKey === null ? undefined : getCachedEntry(exactDocumentCache, exactKey, fileEmbedLabel);
   if (exactHit) return exactHit;
 
   const splitIndex = findSafeStreamingSplitIndex(markdown);
@@ -1398,6 +1402,8 @@ export function prepareNativeMarkdown(
         )
       : prepareNativeMarkdownUncached(markdown, fileLink, fileEmbedLabel);
 
-  touchCache(exactDocumentCache, exactKey, prepared, EXACT_DOCUMENT_CACHE_LIMIT);
+  if (exactKey !== null) {
+    touchCache(exactDocumentCache, exactKey, prepared, EXACT_DOCUMENT_CACHE_LIMIT);
+  }
   return prepared;
 }

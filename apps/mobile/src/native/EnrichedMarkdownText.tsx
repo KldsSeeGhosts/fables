@@ -188,6 +188,7 @@ const enrichedStyleCache = new WeakMap<
   SelectableMarkdownTextProps["textStyle"],
   Map<string, MarkdownStyle>
 >();
+const ENRICHED_STYLE_VARIANT_LIMIT = 8;
 
 function cachedEnrichedStyle(
   style: SelectableMarkdownTextProps["textStyle"],
@@ -206,17 +207,17 @@ function cachedEnrichedStyle(
   const base = enrichedStyle(style, dark, fontScale);
   const markdownStyle = textAlign ? { ...base, paragraph: { ...base.paragraph, textAlign } } : base;
   variants.set(key, markdownStyle);
+  if (variants.size > ENRICHED_STYLE_VARIANT_LIMIT) {
+    const oldest = variants.keys().next().value;
+    if (oldest !== undefined) variants.delete(oldest);
+  }
   return markdownStyle;
 }
 
 type Translate = ReturnType<typeof useGT>;
 
-const accessibilityLabelsCache = new WeakMap<Translate, AccessibilityLabels>();
-
-function cachedAccessibilityLabels(gt: Translate): AccessibilityLabels {
-  const cached = accessibilityLabelsCache.get(gt);
-  if (cached) return cached;
-  const labels: AccessibilityLabels = {
+function translatedAccessibilityLabels(gt: Translate): AccessibilityLabels {
+  return {
     list: {
       bulletPoint: gt`Bullet point`,
       nestedBulletPoint: gt`Nested bullet point`,
@@ -233,16 +234,10 @@ function cachedAccessibilityLabels(gt: Translate): AccessibilityLabels {
       images: gt({ context: "screen reader rotor category" })`Images`,
     },
   };
-  accessibilityLabelsCache.set(gt, labels);
-  return labels;
 }
 
-const selectionMenuConfigCache = new WeakMap<Translate, TextSelectionMenuConfig>();
-
-function cachedSelectionMenuConfig(gt: Translate): TextSelectionMenuConfig {
-  const cached = selectionMenuConfigCache.get(gt);
-  if (cached) return cached;
-  const config: TextSelectionMenuConfig = {
+function translatedSelectionMenuConfig(gt: Translate): TextSelectionMenuConfig {
+  return {
     copy: { label: gt({ context: "verb" })`Copy` },
     copyAsMarkdown: { label: gt`Copy as Markdown` },
     copyImageUrl: {
@@ -250,8 +245,6 @@ function cachedSelectionMenuConfig(gt: Translate): TextSelectionMenuConfig {
       pluralLabels: { other: gt`Copy ${{ count: "{count}" }} Image URLs` },
     },
   };
-  selectionMenuConfigCache.set(gt, config);
-  return config;
 }
 
 const regexListAbsent = Object.freeze({});
@@ -346,10 +339,9 @@ export const MobileEnrichedMarkdownText = memo(function MobileEnrichedMarkdownTe
   const gt = useGT();
   const { themeAppearance, mathRenderingEnabled } = useAppearancePreferences();
   // The library fills in {n}, {content} and {speech} itself when VoiceOver or TalkBack speaks.
-  // Labels are shared per translator: otherwise every row pays the same fifteen message lookups.
-  const accessibilityLabels = cachedAccessibilityLabels(gt);
+  const accessibilityLabels = useMemo(() => translatedAccessibilityLabels(gt), [gt]);
   // The library's built-in selection menu items default to English labels.
-  const selectionMenuConfig = cachedSelectionMenuConfig(gt);
+  const selectionMenuConfig = useMemo(() => translatedSelectionMenuConfig(gt), [gt]);
   const prepared = useMemo(
     () => prepareNativeMarkdown(props.markdown, ENRICHED_INLINE_FILE_LINK_REGEX, fileEmbedLabel),
     [props.markdown, fileEmbedLabel],

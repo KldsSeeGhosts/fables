@@ -394,6 +394,41 @@ describe("MobileEnrichedMarkdownText streaming and link commits", () => {
     });
   });
 
+  it("updates the file label and link handler when the markdown itself is unchanged", () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    root = createRoot(document.createElement("div"));
+    const markdown = "See ![attachment](files/report.pdf)";
+    const oldHandler = vi.fn();
+    const newHandler = vi.fn();
+    act(() => {
+      root!.render(
+        <MobileEnrichedMarkdownText
+          markdown={markdown}
+          textStyle={BASE_TEXT_STYLE}
+          fileEmbedLabel={() => "First label"}
+          onLinkPress={oldHandler}
+        />,
+      );
+    });
+    expect(harness.commits.at(-1)?.markdown).toContain("First label");
+
+    act(() => {
+      root!.render(
+        <MobileEnrichedMarkdownText
+          markdown={markdown}
+          textStyle={BASE_TEXT_STYLE}
+          fileEmbedLabel={() => "New label"}
+          onLinkPress={newHandler}
+        />,
+      );
+    });
+    const commit = harness.commits.at(-1)!;
+    expect(commit.markdown).toContain("New label");
+    commit.onLinkPress?.({ url: "files/report.pdf" });
+    expect(newHandler).toHaveBeenCalledWith("files/report.pdf");
+    expect(oldHandler).not.toHaveBeenCalled();
+  });
+
   it("renders completed history with streaming off and zero post-commit link rebuilds", () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     root = createRoot(document.createElement("div"));

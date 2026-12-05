@@ -155,6 +155,14 @@ describe("prepareNativeMarkdown streaming prefix cache", () => {
     }
   });
 
+  it("does not retain large documents in the exact cache", () => {
+    const markdown = "Build log with no block boundaries. ".repeat(1_200);
+    const first = prepareNativeMarkdown(markdown, ENRICHED_INLINE_FILE_LINK_REGEX);
+    const second = prepareNativeMarkdown(markdown, ENRICHED_INLINE_FILE_LINK_REGEX);
+    expect(second.markdown).toBe(first.markdown);
+    expect(second).not.toBe(first);
+  });
+
   it("cuts remark parse calls and total parsed characters across a multi-chunk stream", () => {
     const paragraphs = [
       "Opening paragraph explaining the hitch in `apps/mobile/src/native/EnrichedMarkdownText.tsx` and why streaming feels jerky on longer formatted replies.",
