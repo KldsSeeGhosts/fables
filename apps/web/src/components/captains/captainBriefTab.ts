@@ -17,12 +17,12 @@ const drawerTab = Atom.family((key: string) =>
 export const captainDrawerTabAtom = (threadRef: ScopedThreadRef) =>
   drawerTab(scopedThreadKey(threadRef));
 
-/** The Duet sidebar opens on the profile; Tasks is a detail view inside it. */
-export type DuetProfileTab = "profile" | "library" | "computer";
+/** The Duet sidebar opens on Now; Tasks is a detail view inside it. */
+export type DuetProfileTab = "now" | "library";
 type DuetSidebarView = DuetProfileTab | "tasks";
 
 const sidebarView = Atom.family((key: string) =>
-  Atom.make<DuetSidebarView>("profile").pipe(
+  Atom.make<DuetSidebarView>("now").pipe(
     Atom.keepAlive,
     Atom.withLabel(`duet-sidebar-view:${key}`),
   ),
@@ -34,7 +34,22 @@ export const duetSidebarViewAtom = (threadRef: ScopedThreadRef) =>
 /** Opens the Duet sidebar on its profile. */
 export function openDuetProfile(threadRef: ScopedThreadRef): void {
   const view = duetSidebarViewAtom(threadRef);
-  if (appAtomRegistry.get(view) === "tasks") appAtomRegistry.set(view, "profile");
+  if (appAtomRegistry.get(view) === "tasks") appAtomRegistry.set(view, "now");
+  useRightPanelStore.getState().open(threadRef, "captain-brief");
+}
+
+/** A Duet's details moved from the canvas to its sidebar; a flag left from before would
+ * draw a second card on the canvas whenever the sidebar closes. */
+export function closeCanvasDetails(threadRef: ScopedThreadRef): void {
+  const store = useRightPanelStore.getState();
+  store.setThreadPanelOpen(threadRef, "inline", false);
+  store.setThreadPanelOpen(threadRef, "popover", false);
+}
+
+/** Shows the Duet sidebar on Now without closing it. */
+export function openDuetNow(threadRef: ScopedThreadRef): void {
+  closeCanvasDetails(threadRef);
+  appAtomRegistry.set(duetSidebarViewAtom(threadRef), "now");
   useRightPanelStore.getState().open(threadRef, "captain-brief");
 }
 

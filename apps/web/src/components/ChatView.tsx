@@ -453,6 +453,7 @@ import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useComposerHandleContext } from "../composerHandleContext";
 import { useLayoutPane, useLayoutPaneFocusedRef } from "../layout/layoutPaneContext";
 import { publishThreadChatBridge } from "../layout/threadSurfaceBridge";
+import { useThreadDetailsHosted } from "../layout/threadDetailsSlot";
 import { runInNewLayoutTab } from "../layout/layoutStore";
 import { clampFileAttachmentUploadBytes } from "@t3tools/client-runtime/state/attachments";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -2478,6 +2479,9 @@ export default function ChatView(props: ChatViewProps) {
     if (workspaceInDetails || isServerThread) openWorkspaceDetailsStable();
     else branchToolbarRef.current?.openBranchPicker();
   });
+  const detailsInDuetSidebar =
+    activeThreadRef !== null && isCaptainThreadId(activeThreadRef.threadId);
+  const duetDetailsShown = useThreadDetailsHosted(activeThreadRef);
   const threadPanelOpen = useRightPanelStore((state) =>
     selectThreadPanelOpen(
       state.threadPanelVisibilityByThreadKey,
@@ -4056,9 +4060,10 @@ export default function ChatView(props: ChatViewProps) {
       </>
     );
 
+  // A Duet's details live in its sidebar's Now tab, so its toggle opens the sidebar.
   const panelToggleControlProps = {
-    threadPanelOpen,
-    threadPanelPresentation,
+    threadPanelOpen: detailsInDuetSidebar ? duetDetailsShown : threadPanelOpen,
+    threadPanelPresentation: detailsInDuetSidebar ? "inline" : threadPanelPresentation,
     threadPanelPopoverHandle,
     threadPanelShortcutLabel: shortcutLabelForCommand(keybindings, "threadPanel.toggle"),
     onToggleThreadPanel: toggleThreadPanelStable,
