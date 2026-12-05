@@ -308,7 +308,14 @@ import {
   type ThreadFeedRow,
 } from "./pending-thread-feed";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
-import { resolveThreadFeedFixedItemSize } from "./thread-feed-item-size";
+import {
+  cachedThreadFeedAverageItemSize,
+  measuredThreadFeedAverageItemSize,
+  rememberThreadFeedAverageItemSize,
+  resolveThreadFeedDrawDistance,
+  resolveThreadFeedFixedItemSize,
+  threadFeedAverageItemSizeKey,
+} from "./thread-feed-item-size";
 import { ThreadHtmlRender } from "./HtmlRenderWebView";
 import { ThreadMcpApp } from "./McpAppWebView";
 import { assetEnvironment, useAssetUrlState, useRefreshAssetUrl } from "../../state/assets";
@@ -4125,6 +4132,24 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     workflowOpening,
   };
   const feedThreadKey = scopedThreadKey(props.environmentId, props.threadId);
+  const averageItemSizeCacheKey =
+    Number.isFinite(contentWidth) && contentWidth > 0 && Number.isFinite(fontScale) && fontScale > 0
+      ? threadFeedAverageItemSizeKey(feedThreadKey, contentWidth, fontScale)
+      : null;
+  const cachedAverageItemSize =
+    averageItemSizeCacheKey === null
+      ? null
+      : cachedThreadFeedAverageItemSize(averageItemSizeCacheKey);
+  const estimatedItemSize = cachedAverageItemSize ?? (duetLayout ? 280 : 180);
+  const rememberMeasuredAverageItemSize = useStableCallback(() => {
+    if (averageItemSizeCacheKey === null) return;
+    const measured = measuredThreadFeedAverageItemSize(
+      listRef.current?.getState().getAverageItemSizes() ?? {},
+    );
+    if (measured !== null) {
+      rememberThreadFeedAverageItemSize(averageItemSizeCacheKey, measured);
+    }
+  });
   const [loadedListKey, setLoadedListKey] = useState<string | null>(null);
   const [landedListKey, setLandedListKey] = useState<string | null>(null);
   const landing = useRef({
@@ -4454,6 +4479,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   };
 
   const handleItemSizeChanged = useStableCallback(() => {
+    rememberMeasuredAverageItemSize();
     if (disclosureMotionRef.current && !disclosureMotionRef.current.playing) {
       settleDisclosureAfterLayout();
     }
@@ -4811,7 +4837,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                 : `message:${entry.message.role}`;
             }}
             getFixedItemSize={getFixedItemSize}
-            drawDistance={500}
+            drawDistance={resolveThreadFeedDrawDistance(settling, jumpToMessageId != null)}
             {...(retainedMediaRowId ? { alwaysRender: { keys: [retainedMediaRowId] } } : {})}
             keyboardShouldPersistTaps="always"
             keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "none"}
@@ -4824,11 +4850,12 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
               ? { estimatedListSize: { height: viewportHeight, width: viewportWidth } }
               : {})}
             scrollToOverflowEnabled
-            estimatedItemSize={180}
+            estimatedItemSize={estimatedItemSize}
             alignItemsAtEnd
             initialScrollAtEnd
             onReady={() => {
               perfProbe?.threadLanding(feedThreadKey, "list-ready");
+              rememberMeasuredAverageItemSize();
               setLoadedListKey(feedThreadKey);
               // Never leave the feed hidden if end following stalls short of the end.
               if (landingFallback.current !== null) clearTimeout(landingFallback.current);
