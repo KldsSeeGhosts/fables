@@ -136,3 +136,52 @@ describe("extractDuetConversationFiles", () => {
     expect(extractDuetConversationFiles(markdown)).toBe(first);
   });
 });
+
+describe("Markdown block and inline syntax", () => {
+  it.each([
+    ["Setext heading", "Report.pdf\n---"],
+    ["list indented before a loose child", "  - item\n\n    [Notes](./NOTES.md)"],
+    ["empty list item with a loose child", "-\n  [Notes](./NOTES.md)"],
+    ["blockquote with lazy continuation", "> Example\n[Notes](./NOTES.md)"],
+    ["HTML comment", "<!--\n\n[Notes](./NOTES.md)\n\n-->"],
+    ["nested fence", "- Example\n  ```md\n\n  AGENTS.md\n\n  ```\n\n  [Notes](./NOTES.md)"],
+    ["emphasis", "_NOTES.md_"],
+    ["nested link", "[outer [inner](./inner.md)](./outer.pdf)"],
+  ])("keeps %s in the conversation", (_syntax, source) => {
+    expect(extractDuetConversationFiles(source)).toEqual({ text: source, files: [] });
+  });
+
+  it("keeps a valid paragraph after a quote and a thematic break", () => {
+    const source = "> Example\n---\n[Notes](./NOTES.md)";
+    expect(extractDuetConversationFiles(source)).toEqual({
+      text: "> Example\n---",
+      files: [{ href: "./NOTES.md", name: "NOTES.md", extension: "md", document: "NOTES.md" }],
+    });
+  });
+
+  it("handles long, indented fences and CommonMark link destinations", () => {
+    const code = "   ````md\n```\nnotes.md\n  `````";
+    const source = "\uFEFF" + code + "\n\n[x](./notes(v2).md)\n\n[x](<./notes final.md>)";
+    expect(extractDuetConversationFiles(source)).toEqual({
+      text: "\uFEFF" + code.trimStart(),
+      files: [
+        { href: "./notes(v2).md", name: "notes(v2).md", extension: "md", document: null },
+        { href: "./notes final.md", name: "notes final.md", extension: "md", document: null },
+      ],
+    });
+  });
+
+  it("keeps cached output immutable and evicts the least recently used input", () => {
+    const source = "[Notes](./NOTES.md)";
+    const cached = extractDuetConversationFiles(source);
+    const recent = extractDuetConversationFiles("[Recent](./recent.md)");
+    for (let index = 0; index < 255; index += 1) {
+      extractDuetConversationFiles(`[Download](./report-${index}.pdf)`);
+    }
+    expect(Object.isFrozen(cached)).toBe(true);
+    expect(Object.isFrozen(cached.files)).toBe(true);
+    expect(Object.isFrozen(cached.files[0])).toBe(true);
+    expect(extractDuetConversationFiles("[Recent](./recent.md)")).toBe(recent);
+    expect(extractDuetConversationFiles(source)).not.toBe(cached);
+  });
+});

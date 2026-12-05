@@ -1,5 +1,5 @@
 import type { CaptainDocumentName } from "@t3tools/contracts";
-import { decodeHtmlEntities, splitLeadingBom } from "../../lib/markdownDocument";
+import { parseMarkdownDocument, splitLeadingBom } from "../../lib/markdownDocument";
 import { resolveMarkdownLinkPresentation } from "../../lib/markdownLinks";
 
 export interface DuetConversationFile {
@@ -21,263 +21,81 @@ function captainDocument(name: string): CaptainDocumentName | null {
   }
 }
 
-interface MarkdownLine {
+interface FileCandidate {
   readonly start: number;
   readonly end: number;
-  readonly text: string;
+  readonly href: string;
 }
 
-interface MarkdownParagraph {
-  readonly start: number;
-  readonly end: number;
-  readonly invalid: boolean;
-}
+const SIMPLE_PATH = /^[a-z0-9./-]+(?::\d+(?::\d+)?)?$/i;
+const SIMPLE_LINK = /^\[([a-z0-9 .,'!?/-]*)\]\(([a-z0-9./-]+(?::\d+(?::\d+)?)?)\)$/i;
+const SIMPLE_PROSE = /^[a-z0-9][a-z0-9 .,!?';/-]*$/i;
 
-interface MarkdownFence {
-  readonly marker: string;
-  readonly length: number;
-}
-
-function markdownLines(source: string): MarkdownLine[] {
-  const lines: MarkdownLine[] = [];
-  let start = 0;
-  let index = 0;
-  while (index < source.length) {
-    const char = source[index];
-    if (char !== "\n" && char !== "\r") {
-      index += 1;
-      continue;
-    }
-    lines.push({ start, end: index, text: source.slice(start, index) });
-    index += char === "\r" && source[index + 1] === "\n" ? 2 : 1;
-    start = index;
-  }
-  if (start < source.length) {
-    lines.push({ start, end: source.length, text: source.slice(start) });
-  }
-  return lines;
-}
-
-function leadingSpaces(line: string): number {
-  let count = 0;
-  while (line[count] === " ") count += 1;
-  return count;
-}
-
-function openingFence(line: string): MarkdownFence | null {
-  const match = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)$/.exec(line);
-  const markerRun = match?.[1];
-  if (!match || !markerRun) return null;
-  if (markerRun[0] === "`" && match[2]!.includes("`")) return null;
-  return { marker: markerRun[0]!, length: markerRun.length };
-}
-
-function closingFence(line: string, fence: MarkdownFence): boolean {
-  const spaces = leadingSpaces(line);
-  if (spaces > 3) return false;
-  let index = spaces;
-  while (line[index] === fence.marker) index += 1;
-  return index - spaces >= fence.length && line.slice(index).trim() === "";
-}
-
-function isAtxHeading(line: string): boolean {
-  return /^ {0,3}#{1,6}(?:[\t ]|$)/.test(line);
-}
-
-/** Root-ish paragraphs split by blank lines, ATX headings, and fenced code blocks. */
-function scanMarkdownParagraphs(source: string): MarkdownParagraph[] {
-  const paragraphs: MarkdownParagraph[] = [];
-  let paragraphStart = -1;
-  let paragraphEnd = -1;
-  let invalid = false;
-  let fence: MarkdownFence | null = null;
-  let listIndent: number | null = null;
-  let listCanEnd = false;
-  const finish = () => {
-    if (paragraphStart === -1) return;
-    paragraphs.push({ start: paragraphStart, end: paragraphEnd, invalid });
-    paragraphStart = -1;
-    paragraphEnd = -1;
-    invalid = false;
+// Lists, HTML, escapes and other block or inline syntax can change the meaning of
+// surrounding lines. Only skip the full parser when every block is unambiguous.
+function scanSimpleFileCandidates(source: string): FileCandidate[] | null {
+  if (/[<\\]|www\./i.test(source)) return null;
+  const candidates: FileCandidate[] = [];
+  let paragraphOpen = false;
+  let candidate: FileCandidate | null = null;
+  let fence: string | undefined;
+  const finishParagraph = () => {
+    if (candidate !== null) candidates.push(candidate);
+    paragraphOpen = false;
+    candidate = null;
   };
 
-  for (const line of markdownLines(source)) {
-    if (fence !== null) {
-      if (closingFence(line.text, fence)) fence = null;
+  for (const line of source.matchAll(/([^\r\n]*)(?:\r\n?|\n|$)/g)) {
+    const raw = line[1]!;
+    if (fence !== undefined) {
+      const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(raw)?.[1];
+      if (close?.[0] === fence[0] && close.length >= fence.length) fence = undefined;
       continue;
     }
-    const opened = openingFence(line.text);
-    if (opened !== null) {
-      finish();
-      fence = opened;
+    if (/^[ \t]*$/.test(raw)) {
+      finishParagraph();
       continue;
     }
-    if (isAtxHeading(line.text)) {
-      finish();
+    const open = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(raw);
+    if (open && (open[1]![0] === "~" || !open[2]!.includes("`"))) {
+      finishParagraph();
+      fence = open[1];
       continue;
     }
-    if (line.text.trim() === "") {
-      finish();
-      if (listIndent !== null) listCanEnd = true;
+    if (/^ {0,3}#{1,6}(?:[ \t]|$)/.test(raw)) {
+      finishParagraph();
       continue;
     }
-    const spaces = leadingSpaces(line.text);
-    const listMarker = /^ {0,3}(?:[-+*]|\d+[.)])[\t ]/.exec(line.text);
-    if (listMarker !== null) {
-      finish();
-      listIndent = spaces + listMarker[0].length;
-      listCanEnd = false;
-      continue;
-    }
-    if (listIndent !== null) {
-      if (listCanEnd && spaces < listIndent) {
-        listIndent = null;
-        listCanEnd = false;
-      } else {
-        finish();
-        continue;
-      }
-    }
-    if (paragraphStart === -1) {
-      paragraphStart = line.start + Math.min(spaces, 3);
-      invalid = spaces > 3 || line.text[spaces] === "\t";
-    }
-    paragraphEnd = line.end;
+
+    const indent = /^ {0,3}/.exec(raw)![0].length;
+    const content = raw.slice(indent);
+    if (content.startsWith("-") || /^\d{1,9}\.(?: |$)/.test(content)) return null;
+    const href = SIMPLE_LINK.exec(content)?.[2] ?? (SIMPLE_PATH.test(content) ? content : null);
+    if (href === null && !SIMPLE_PROSE.test(content)) return null;
+    candidate =
+      !paragraphOpen && href !== null
+        ? { href, start: line.index + indent, end: line.index + raw.length }
+        : null;
+    paragraphOpen = true;
   }
-  finish();
-  return paragraphs;
+  finishParagraph();
+  return candidates;
 }
 
-const MARKDOWN_ESCAPABLE = new Set("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~");
-
-function decodeMarkdownString(value: string): string {
-  return decodeHtmlEntities(
-    value.replace(/\\([\s\S])/g, (escape, char: string) =>
-      MARKDOWN_ESCAPABLE.has(char) ? char : escape,
-    ),
-  );
-}
-
-function skipLinkWhitespace(text: string, start: number): number | null {
-  let index = start;
-  let lineEndings = 0;
-  while (index < text.length) {
-    const char = text[index];
-    if (char === " " || char === "\t") {
-      index += 1;
-      continue;
-    }
-    if (char === "\n" || char === "\r") {
-      index += char === "\r" && text[index + 1] === "\n" ? 2 : 1;
-      lineEndings += 1;
-      if (lineEndings > 1) return null;
-      continue;
-    }
-    break;
+function* parsedFileCandidates(source: string): Iterable<FileCandidate> {
+  for (const paragraph of parseMarkdownDocument(source).children) {
+    if (paragraph.type !== "paragraph" || paragraph.children.length !== 1) continue;
+    const child = paragraph.children[0];
+    const href =
+      child?.type === "link"
+        ? child.url
+        : child?.type === "text" && /^\S+$/.test(child.value)
+          ? child.value
+          : null;
+    const start = paragraph.position?.start.offset;
+    const end = paragraph.position?.end.offset;
+    if (href !== null && start !== undefined && end !== undefined) yield { href, start, end };
   }
-  return index;
-}
-
-function scanLinkLabelEnd(text: string): number | null {
-  let depth = 0;
-  for (let index = 0; index < text.length; index += 1) {
-    const char = text[index];
-    if (char === "\\") {
-      index += 1;
-      continue;
-    }
-    if (char === "[") depth += 1;
-    if (char !== "]") continue;
-    depth -= 1;
-    if (depth === 0) return index;
-    if (depth < 0) return null;
-  }
-  return null;
-}
-
-function scanQuoted(text: string, start: number, closer: string): number | null {
-  for (let index = start + 1; index < text.length; index += 1) {
-    const char = text[index];
-    if (char === "\\") {
-      index += 1;
-      continue;
-    }
-    if (char === "\n" || char === "\r") return null;
-    if (char === closer) return index + 1;
-  }
-  return null;
-}
-
-/** Parses one inline link when it is the paragraph's only content, and returns its destination. */
-function standaloneMarkdownLinkHref(text: string): string | null {
-  if (!text.startsWith("[")) return null;
-  const labelEnd = scanLinkLabelEnd(text);
-  if (labelEnd === null || text[labelEnd + 1] !== "(") return null;
-  let index = skipLinkWhitespace(text, labelEnd + 2);
-  if (index === null) return null;
-
-  let destination: string;
-  if (text[index] === "<") {
-    let end = index + 1;
-    let closed = false;
-    while (end < text.length) {
-      const char = text[end];
-      if (char === "\\") {
-        end += 2;
-        continue;
-      }
-      if (char === "\n" || char === "\r" || char === "<") return null;
-      if (char === ">") {
-        closed = true;
-        break;
-      }
-      end += 1;
-    }
-    if (!closed) return null;
-    destination = text.slice(index + 1, end);
-    index = end + 1;
-  } else {
-    const start = index;
-    let parens = 0;
-    while (index < text.length) {
-      const char = text[index];
-      if (char === "\\") {
-        index += 2;
-        continue;
-      }
-      if (char === " " || char === "\t" || char === "\n" || char === "\r") break;
-      if (char === "(") parens += 1;
-      if (char === ")") {
-        if (parens === 0) break;
-        parens -= 1;
-      }
-      index += 1;
-    }
-    destination = text.slice(start, index);
-  }
-
-  index = skipLinkWhitespace(text, index);
-  if (index === null) return null;
-  if (text[index] !== ")") {
-    const opener = text[index];
-    const closer = opener === "(" ? ")" : opener === "'" ? "'" : opener === '"' ? '"' : null;
-    if (closer === null) return null;
-    const titleEnd = scanQuoted(text, index, closer);
-    if (titleEnd === null) return null;
-    index = skipLinkWhitespace(text, titleEnd);
-    if (index === null || text[index] !== ")") return null;
-  }
-  index += 1;
-  return /^[ \t\r\n]*$/.test(text.slice(index)) ? decodeMarkdownString(destination) : null;
-}
-
-function standaloneBareFileHref(text: string): string | null {
-  const token = decodeMarkdownString(text.trimEnd());
-  return /^\S+$/.test(token) ? token : null;
-}
-
-function standaloneFileHref(text: string): string | null {
-  return standaloneMarkdownLinkHref(text) ?? standaloneBareFileHref(text);
 }
 
 interface ExtractionResult {
@@ -297,21 +115,19 @@ function extractDuetConversationFilesUncached(markdown: string): ExtractionResul
   const kept: string[] = [];
   const seen = new Set<string>();
   let offset = 0;
-  for (const paragraph of scanMarkdownParagraphs(source)) {
-    if (paragraph.invalid) continue;
-    const href = standaloneFileHref(source.slice(paragraph.start, paragraph.end));
-    if (href === null) continue;
+  const candidates = scanSimpleFileCandidates(source) ?? parsedFileCandidates(source);
+  for (const { start, end, href } of candidates) {
     const link = resolveMarkdownLinkPresentation(href);
     if (link.kind !== "file") continue;
     const name = link.path.replaceAll("\\", "/").split("/").at(-1) ?? link.label;
     const extension = name.split(".").at(-1)?.toLowerCase() ?? "";
     if (!/^(?:md|html?|pdf|png|jpe?g|webp|gif|txt|csv|zip)$/.test(extension)) continue;
     if (!seen.has(href)) {
-      files.push({ href, name, extension, document: captainDocument(name) });
+      files.push(Object.freeze({ href, name, extension, document: captainDocument(name) }));
       seen.add(href);
     }
-    kept.push(source.slice(offset, paragraph.start));
-    offset = paragraph.end;
+    kept.push(source.slice(offset, start));
+    offset = end;
   }
   if (files.length === 0) return { text: markdown, files };
   kept.push(source.slice(offset));
@@ -334,7 +150,8 @@ export function extractDuetConversationFiles(markdown: string): ExtractionResult
     extractionCache.set(markdown, cached);
     return cached;
   }
-  const result = extractDuetConversationFilesUncached(markdown);
+  const extraction = extractDuetConversationFilesUncached(markdown);
+  const result = Object.freeze({ text: extraction.text, files: Object.freeze(extraction.files) });
   if (extractionCache.size >= EXTRACTION_CACHE_LIMIT) {
     const oldest = extractionCache.keys().next().value;
     if (oldest !== undefined) extractionCache.delete(oldest);
