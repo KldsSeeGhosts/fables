@@ -1909,6 +1909,10 @@ it("follows a live Duet rollover in a tab and opens a past conversation explicit
       }),
     ),
   );
+  await screen.unmount();
+  expect(isThreadSubscribed(replacement.id)).toBe(true);
+  window.dispatchEvent(new PageTransitionEvent("pagehide"));
+  await vi.waitFor(() => expect(isThreadSubscribed(replacement.id)).toBe(false));
 });
 
 function assertComposerFooterBounds(composer: HTMLElement) {
@@ -1992,7 +1996,10 @@ it("keeps the Duet composer footer in bounds and usable at narrow widths", async
   await vi.waitFor(() => assertComposerFooterBounds(composer));
   const branchLabel = workspace.element().querySelector<HTMLElement>("[data-composer-label]")!;
   expect(branchLabel.clientWidth).toBeLessThan(200);
-  await act(() => (picker.element() as HTMLElement).focus());
+  await expect.element(picker).toBeEnabled();
+  await expect.element(editor).toHaveFocus();
+  picker.element().focus();
+  await expect.element(picker).toHaveFocus();
   await userEvent.tab();
   await expect.element(access).toHaveFocus();
   await userEvent.keyboard("{ArrowDown}");

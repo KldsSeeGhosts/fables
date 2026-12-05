@@ -55,6 +55,7 @@ import type * as Scope from "effect/Scope";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { RpcSchema } from "effect/rpc";
+import { onTestFinished } from "vite-plus/test";
 
 export const ENVIRONMENT_ID = EnvironmentId.make("environment-render");
 export const PROJECT_ID = ProjectId.make("project-render");
@@ -700,6 +701,11 @@ export function installFakeEnvironment(
     readonly holdConfig?: boolean;
   },
 ): Disposable {
+  // This fixture also loads from the connection driver's mock factory.
+  onTestFinished(async () => {
+    const { resetDuetWarmCacheForTests } = await import("../src/components/captains/duetWarmCache");
+    resetDuetWarmCacheForTests();
+  });
   threads = fixtures;
   configGate = options?.holdConfig === true ? Deferred.makeUnsafe<void>() : null;
   baseServerConfig = {

@@ -102,7 +102,7 @@ import { CaptainTaskRing } from "./CaptainTaskRing";
 import { openCaptainTasks, type CaptainDrawerTab } from "./captainBriefTab";
 import { CaptainProfileDialogs, useCaptainProfile } from "./CaptainBriefPanel";
 import { CaptainEditorDialog } from "./CaptainEditorDialog";
-import { useDuetWarmPrewarm } from "./duetWarmCache";
+import { useDuetPrewarm } from "./duetWarmCache";
 import {
   useCaptainAssignments,
   useCaptainDestinations,
@@ -318,7 +318,9 @@ function DuetChannelRow({
     id: rowKey,
     disabled: archived || isChorus,
   });
-  const prewarm = useDuetWarmPrewarm(scopeThreadRef(environmentId, captain.primaryThreadId));
+  const prewarm = useDuetPrewarm(
+    isChorus ? null : scopeThreadRef(environmentId, captain.primaryThreadId),
+  );
   const handleContextMenu = (event: ReactMouseEvent) => {
     event.preventDefault();
     onMenu({ x: event.clientX, y: event.clientY }, contextMenuSourceOf(event));

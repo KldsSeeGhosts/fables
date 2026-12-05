@@ -1,18 +1,21 @@
+import {
+  PrimaryConnectionTarget,
+  type EnvironmentConnectionPhase,
+} from "@t3tools/client-runtime/connection";
 import type { EnvironmentCatalogState } from "@t3tools/client-runtime/state/connections";
 import {
+  CaptainId,
   EnvironmentId,
   ThreadId,
+  type Captain,
   type CaptainSnapshot,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
+import * as Option from "effect/Option";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
-import { afterEach, expect, it, onTestFinished, vi } from "vite-plus/test";
+import { expect, it, onTestFinished, vi } from "vite-plus/test";
 
-import {
-  createDuetPrewarmIntent,
-  createWebDuetWarmCache,
-  resetDuetWarmCacheForTests,
-} from "./duetWarmCache";
+import { createDuetPrewarmIntent, createWebDuetWarmCache } from "./duetWarmCache";
 
 const environmentId = EnvironmentId.make("duet-host");
 const otherEnvironmentId = EnvironmentId.make("other-host");
@@ -27,19 +30,50 @@ const catalogWith = (
 ): EnvironmentCatalogState => ({
   isReady: true,
   entries: new Map(
-    entries.map(([id, enabled]) => [id, { enabled, unsupportedReason: undefined } as never]),
+    entries.map(([environmentId, enabled]) => [
+      environmentId,
+      {
+        enabled,
+        profile: Option.none(),
+        target: new PrimaryConnectionTarget({
+          environmentId,
+          label: environmentId,
+          httpBaseUrl: "http://localhost",
+          wsBaseUrl: "ws://localhost",
+        }),
+      },
+    ]),
   ),
 });
 
-const captainsWith = (threadIds: ReadonlyArray<ScopedThreadRef["threadId"]>) =>
-  ({
-    captains: threadIds.map((threadId) => ({ primaryThreadId: threadId, earlierThreadIds: [] })),
-  }) as unknown as CaptainSnapshot;
-
-afterEach(() => {
-  resetDuetWarmCacheForTests();
-  vi.useRealTimers();
+const captainFor = (ref: ScopedThreadRef, kind: Captain["kind"] = "duet"): Captain => ({
+  id: CaptainId.make(ref.threadId),
+  primaryThreadId: ref.threadId,
+  earlierThreadIds: [],
+  name: ref.threadId,
+  role: "Coordinator",
+  instructions: "",
+  avatar: { preset: "compass", color: "violet" },
+  scopedProjectIds: [],
+  reportPolicy: "context",
+  coordinatorOnly: false,
+  kind,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+  archivedAt: null,
 });
+
+const captainsWith = (...captains: Captain[]): CaptainSnapshot => ({
+  captains,
+  documents: [],
+  memories: [],
+});
+
+const first = captainRef("release");
+const scout = captainRef("scout");
+const review = captainRef("review");
+const remote = captainRef("remote", otherEnvironmentId);
+const chorus = captainRef("chorus");
 
 function setup(input?: {
   readonly catalog?: EnvironmentCatalogState;
@@ -49,14 +83,30 @@ function setup(input?: {
   vi.useFakeTimers();
   const registry = AtomRegistry.make({ timeoutResolution: 1 });
   const catalog = Atom.make(input?.catalog ?? catalogWith([[environmentId, true]]));
-  const first = captainRef("release");
-  const captains = Atom.make(AsyncResult.success(captainsWith([first.threadId])));
+  const phases = Atom.family((_environmentId: EnvironmentId) =>
+    Atom.make<EnvironmentConnectionPhase | undefined>("connected"),
+  );
+  const captains = Atom.family((id: EnvironmentId) =>
+    Atom.make(
+      AsyncResult.success(
+        id === environmentId
+          ? captainsWith(
+              captainFor(first),
+              captainFor(scout),
+              captainFor(review),
+              captainFor(chorus, "chorus"),
+            )
+          : captainsWith(captainFor(remote)),
+      ),
+    ),
+  );
   const mounted: ScopedThreadRef[] = [];
   const unmounted: ScopedThreadRef[] = [];
   const cache = createWebDuetWarmCache({
     registry,
     catalogValueAtom: catalog,
-    captainsLive: () => captains,
+    connectionPhase: phases,
+    captainsLive: captains,
     mount: (ref) => {
       mounted.push(ref);
       return () => {
@@ -69,14 +119,13 @@ function setup(input?: {
   onTestFinished(() => {
     cache.dispose();
     registry.dispose();
+    vi.useRealTimers();
   });
-  return { cache, registry, catalog, captains, mounted, unmounted, first };
+  return { cache, registry, catalog, phases, captains, mounted, unmounted };
 }
 
 it("touches captain atoms once, caps them by recency, and releases them after the idle TTL", () => {
-  const { cache, mounted, unmounted, first } = setup();
-  const scout = captainRef("scout");
-  const review = captainRef("review");
+  const { cache, mounted, unmounted } = setup();
 
   expect(cache.touch(first)).toBe(true);
   expect(cache.touch({ ...first })).toBe(true);
@@ -102,8 +151,7 @@ it("rejects and evicts threads whose environment leaves the enabled catalog", ()
     [environmentId, true],
     [otherEnvironmentId, true],
   ]);
-  const { cache, registry, catalog, mounted, unmounted, first } = setup({ catalog: initial });
-  const remote = captainRef("remote", otherEnvironmentId);
+  const { cache, registry, catalog, mounted, unmounted } = setup({ catalog: initial });
 
   expect(cache.touch(first)).toBe(true);
   expect(cache.touch(remote)).toBe(true);
@@ -118,29 +166,41 @@ it("rejects and evicts threads whose environment leaves the enabled catalog", ()
   expect(cache.size).toBe(0);
 });
 
-it("evicts a thread when the captain snapshot stops owning it", () => {
-  const { cache, registry, captains, unmounted, first } = setup();
+it("keeps only live Duet conversations and evicts on deletion or disconnect", () => {
+  const { cache, registry, phases, captains, mounted, unmounted } = setup();
 
+  expect(cache.touch(chorus)).toBe(false);
+  expect(cache.touch(captainRef("missing"))).toBe(false);
+  expect(cache.touch({ ...first, threadId: ThreadId.make("normal-thread") })).toBe(false);
+  expect(mounted).toEqual([]);
+  expect(cache.touch(scout)).toBe(true);
   expect(cache.touch(first)).toBe(true);
-  registry.set(captains, AsyncResult.success(captainsWith([])));
-
+  registry.set(captains(environmentId), AsyncResult.success(captainsWith(captainFor(scout))));
   expect(unmounted).toEqual([first]);
+
+  registry.set(phases(environmentId), "reconnecting");
+  expect(cache.touch(scout)).toBe(false);
+  expect(unmounted).toEqual([first, scout]);
   expect(cache.size).toBe(0);
 });
 
-it("dispose unmounts warm atoms and test cleanup is repeatable", () => {
-  const { cache, unmounted, first } = setup();
+it("dispose unmounts warm atoms and prevents later touches from recreating them", () => {
+  const { cache, unmounted } = setup();
 
   expect(cache.touch(first)).toBe(true);
   cache.dispose();
   cache.dispose();
 
   expect(unmounted).toEqual([first]);
+  expect(cache.touch(first)).toBe(false);
   expect(cache.size).toBe(0);
 });
 
 it("debounces hover and focus intent and cancels it on leave", () => {
   vi.useFakeTimers();
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   const touches: string[] = [];
   const intent = createDuetPrewarmIntent({
     delayMs: 100,
@@ -159,6 +219,8 @@ it("debounces hover and focus intent and cancels it on leave", () => {
 
   intent.handlers.onPointerEnter();
   intent.handlers.onBlur();
+  intent.handlers.onFocus();
+  intent.cancel();
   vi.advanceTimersByTime(200);
   expect(touches).toEqual(["touch"]);
 });
