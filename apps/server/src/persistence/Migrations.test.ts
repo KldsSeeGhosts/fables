@@ -26,6 +26,7 @@ const nightlyMigrations = [
   [150, "ScheduledTaskPendingOutcome"],
   [151, "CaptainPeerBriefingReads"],
   [152, "ScheduledRunPromptIndex"],
+  [153, "DuetHotPathIndexes"],
 ] as const;
 
 const v2Migrations = migrationManifest.filter(([id]) => id >= 55);
