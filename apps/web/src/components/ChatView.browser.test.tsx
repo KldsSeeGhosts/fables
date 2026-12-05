@@ -2836,6 +2836,13 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   const lineageRow = profile.getByRole("button", { name: /Review the layout, Working/ });
   await expect.element(lineageRow).toBeVisible();
   await expect.element(profile.getByRole("region", { name: "Side chats" })).not.toBeInTheDocument();
+  // Profile's Now tab takes the details card off the canvas; its Solos stand in for Lineage.
+  await vi.waitFor(() => {
+    const cards = document.querySelectorAll("[data-thread-details-panel]");
+    expect(cards).toHaveLength(1);
+    expect(cards[0]!.closest("[data-duet-details-slot]")).not.toBeNull();
+  });
+  expect(details().getByRole("region", { name: "Lineage" }).elements()).toHaveLength(0);
   const chatPane = () => body()!.closest<HTMLElement>("[data-layout-pane-id]")!;
   const profilePane = () => profile.element().closest<HTMLElement>("[data-layout-pane-id]")!;
   await vi.waitFor(() => {
@@ -2881,7 +2888,7 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   try {
     await mouse("mouseMoved", 116);
     await expect.element(resize).toHaveAttribute("aria-valuenow", "240");
-    expect(avatar.getBoundingClientRect().width).toBe(80);
+    expect(avatar.getBoundingClientRect().width).toBe(34);
     expect(profile.element().scrollWidth).toBeLessThanOrEqual(profile.element().clientWidth + 1);
     expect(composerWidth()).toBeGreaterThan(composerAt356);
     await expect.element(lineageRow).toBeVisible();
@@ -2889,7 +2896,7 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
 
     await mouse("mouseMoved", 0);
     await expect.element(resize).toHaveAttribute("aria-valuenow", "356");
-    expect(avatar.getBoundingClientRect().width).toBe(80);
+    expect(avatar.getBoundingClientRect().width).toBe(34);
     await vi.waitFor(() => expect(composerWidth()).toBeCloseTo(composerAt356, 0));
   } finally {
     await mouse("mouseReleased", 0);
@@ -2923,19 +2930,12 @@ it("keeps a Duet's narrow Profile and chat when New tab opens tools by mouse or 
   await expect.element(effort).toHaveAttribute("aria-label", "Reasoning: Low");
   await expect.element(machine).toBeVisible();
 
-  // Hiding Lineage in Details leaves Profile's conversation preview available.
-  await act(() => useRightPanelStore.getState().setThreadPanelOpen(threadRef, "popover", true));
-  await vi.waitFor(() =>
-    expect(document.querySelector("[data-thread-details-panel]")).not.toBeNull(),
-  );
+  // Hiding Lineage from the hosted card's menu leaves Profile's Solos available.
   expect(page.getByRole("region", { name: "Duet profile" }).elements()).toHaveLength(1);
-  await expect.element(detailsLineage()).toBeVisible();
   await details().click({ button: "right" });
   await page.getByRole("menuitemcheckbox", { name: "Lineage", exact: true }).click();
-  await expect.element(detailsLineage()).not.toBeInTheDocument();
   await expect.element(lineageRow).toBeVisible();
   await userEvent.keyboard("{Escape}");
-  await act(() => useRightPanelStore.getState().setThreadPanelOpen(threadRef, "popover", false));
 
   const layout = () => useLayoutStore.getState().layout;
   const originalChat = findLayoutChatForThread(layout(), threadRef)!;

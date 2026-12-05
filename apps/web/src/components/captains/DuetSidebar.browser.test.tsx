@@ -108,7 +108,10 @@ vi.mock(import("./CaptainTasksDrawer"), async () => {
 import { render } from "../../../test/render";
 import { appAtomRegistry, AppAtomRegistryProvider } from "../../rpc/atomRegistry";
 import { publishThreadChatBridge } from "../../layout/threadSurfaceBridge";
-import { useRightPanelStore } from "../../rightPanelStore";
+import { selectThreadPanelOpen, useRightPanelStore } from "../../rightPanelStore";
+import { PopoverCreateHandle } from "../ui/popover";
+import { ThreadDetailsCard } from "../chat/ThreadDetailsCard";
+import { HiddenThreadContext } from "../chat/backgroundThread";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { captainDrawerTabAtom, duetSidebarViewAtom } from "./captainBriefTab";
 import { DuetSidebar } from "./DuetSidebar";
@@ -146,7 +149,7 @@ function snapshot(...captains: Captain[]) {
 function setup(threadId: ThreadId, captains: Captain[] = [duet, chorus]) {
   const threadRef: ScopedThreadRef = { environmentId, threadId };
   state.captains = snapshot(...captains);
-  appAtomRegistry.set(duetSidebarViewAtom(threadRef), "profile");
+  appAtomRegistry.set(duetSidebarViewAtom(threadRef), "now");
   return {
     threadRef,
     [Symbol.dispose]: () => {
@@ -168,32 +171,146 @@ it("changes tabs with the keyboard, mounts only the active cards, and opens a do
   const profile = page.getByRole("region", { name: "Duet profile" });
   await expect.element(profile.getByRole("heading", { name: "Maria" })).toBeVisible();
   await expect.element(profile.getByText("Coordinator")).toBeVisible();
-  await expect.element(profile.getByRole("region", { name: "Lineage" })).toBeVisible();
+  await expect.element(profile.getByRole("region", { name: "Solos" })).toBeVisible();
+  await expect.element(profile.getByRole("region", { name: "Workspace" })).toBeVisible();
   await expect
     .element(profile.getByText("Nothing scheduled. Ask Maria", { exact: false }))
     .toBeVisible();
   await expect.element(profile.getByRole("region", { name: "Documents" })).not.toBeInTheDocument();
+  expect(profile.getByRole("tab").elements()).toHaveLength(2);
 
-  const details = profile.getByRole("tab", { name: "Details" });
-  await details.click();
+  const now = profile.getByRole("tab", { name: "Now" });
+  await now.click();
   await userEvent.keyboard("{ArrowRight}");
   const library = profile.getByRole("tab", { name: "Library" });
   await expect.element(library).toHaveAttribute("aria-selected", "true");
   await expect.element(library).toHaveFocus();
   await expect.element(profile.getByText("2 memories")).toBeVisible();
   await expect.element(profile.getByText("Files Maria shares appear here.")).toBeVisible();
-  await expect.element(profile.getByRole("region", { name: "Lineage" })).not.toBeInTheDocument();
+  await expect.element(profile.getByRole("region", { name: "Projects" })).toBeVisible();
+  await expect.element(profile.getByRole("region", { name: "Notifications" })).toBeVisible();
+  await expect.element(profile.getByRole("region", { name: "Solos" })).not.toBeInTheDocument();
 
-  await userEvent.keyboard("{End}");
-  const computer = profile.getByRole("tab", { name: "Computer" });
-  await expect.element(computer).toHaveAttribute("aria-selected", "true");
-  await expect.element(profile.getByRole("region", { name: "Machine" })).toBeVisible();
-  await expect.element(profile.getByRole("region", { name: "Documents" })).not.toBeInTheDocument();
   await userEvent.keyboard("{Home}");
-  await expect.element(details).toHaveAttribute("aria-selected", "true");
+  await expect.element(now).toHaveAttribute("aria-selected", "true");
   await library.click();
   await profile.getByRole("button", { name: /^Notes/ }).click();
   await expect.element(page.getByRole("dialog", { name: "Edit Duet" })).toBeVisible();
+});
+
+it("hosts the chat's details card in Now and falls back without it", async () => {
+  using fixture = setup(duet.primaryThreadId);
+  const handle = PopoverCreateHandle();
+  const anchor = { current: null };
+  await using screen = await render(
+    <AppAtomRegistryProvider>
+      <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
+    </AppAtomRegistryProvider>,
+  );
+  const workspace = page.getByRole("region", { name: "Workspace" });
+  await expect.element(workspace.getByRole("region", { name: "Machine" })).toBeVisible();
+
+  await screen.rerender(
+    <AppAtomRegistryProvider>
+      <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
+      <ThreadDetailsCard threadRef={fixture.threadRef} anchor={anchor} handle={handle}>
+        {(_density, hosted) => <p>{hosted ? "Hosted branch picker" : "Popover branch picker"}</p>}
+      </ThreadDetailsCard>
+    </AppAtomRegistryProvider>,
+  );
+  await expect.element(workspace.getByText("Hosted branch picker")).toBeVisible();
+  await expect.element(workspace.getByRole("region", { name: "Machine" })).not.toBeInTheDocument();
+  expect(
+    selectThreadPanelOpen(
+      useRightPanelStore.getState().threadPanelVisibilityByThreadKey,
+      fixture.threadRef,
+      "popover",
+    ),
+  ).toBe(false);
+
+  await page.getByRole("tab", { name: "Library" }).click();
+  await expect.element(page.getByText("Hosted branch picker")).not.toBeInTheDocument();
+});
+
+it("fills the slot with one card, preferring a chat on screen, scoped to its environment", async () => {
+  using fixture = setup(duet.primaryThreadId);
+  const handle = PopoverCreateHandle();
+  const anchor = { current: null };
+  useRightPanelStore.getState().setThreadPanelOpen(fixture.threadRef, "inline", true);
+  const card = (label: string, threadRef: ScopedThreadRef = fixture.threadRef) => (
+    <ThreadDetailsCard threadRef={threadRef} anchor={anchor} handle={handle}>
+      {(_density, hosted) => <p>{hosted ? `${label} hosted` : `${label} canvas`}</p>}
+    </ThreadDetailsCard>
+  );
+  const sidebar = <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />;
+  const otherEnvironment = {
+    environmentId: EnvironmentId.make("other-environment"),
+    threadId: fixture.threadRef.threadId,
+  };
+  await using screen = await render(
+    <AppAtomRegistryProvider>
+      {sidebar}
+      <HiddenThreadContext value>{card("Hidden")}</HiddenThreadContext>
+      {card("Visible")}
+      {card("Elsewhere", otherEnvironment)}
+    </AppAtomRegistryProvider>,
+  );
+  const workspace = page.getByRole("region", { name: "Workspace" });
+  await expect.element(workspace.getByText("Visible hosted")).toBeVisible();
+  await expect.element(page.getByText("Hidden hosted")).not.toBeInTheDocument();
+  await expect.element(page.getByText("Elsewhere hosted")).not.toBeInTheDocument();
+  expect(document.querySelectorAll("[data-thread-details-panel='slot']")).toHaveLength(1);
+  await expect.element(workspace.getByRole("region", { name: "Machine" })).not.toBeInTheDocument();
+  expect(
+    selectThreadPanelOpen(
+      useRightPanelStore.getState().threadPanelVisibilityByThreadKey,
+      fixture.threadRef,
+      "inline",
+    ),
+  ).toBe(false);
+
+  // The on-screen chat closes; the kept-mounted one takes the slot over.
+  await screen.rerender(
+    <AppAtomRegistryProvider>
+      {sidebar}
+      <HiddenThreadContext value>{card("Hidden")}</HiddenThreadContext>
+    </AppAtomRegistryProvider>,
+  );
+  await expect.element(workspace.getByText("Hidden hosted")).toBeVisible();
+
+  // No chat left: the sidebar falls back to its read-only workspace.
+  await screen.rerender(<AppAtomRegistryProvider>{sidebar}</AppAtomRegistryProvider>);
+  await expect.element(workspace.getByRole("region", { name: "Machine" })).toBeVisible();
+  expect(document.querySelectorAll("[data-thread-details-panel='slot']")).toHaveLength(0);
+});
+
+it("returns the card to the canvas when the sidebar closes", async () => {
+  using fixture = setup(duet.primaryThreadId);
+  const handle = PopoverCreateHandle();
+  const anchor = { current: null };
+  const card = (
+    <ThreadDetailsCard threadRef={fixture.threadRef} anchor={anchor} handle={handle}>
+      {(_density, hosted) => <p>{hosted ? "Hosted card" : "Canvas card"}</p>}
+    </ThreadDetailsCard>
+  );
+  await using screen = await render(
+    <AppAtomRegistryProvider>
+      <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
+      {card}
+    </AppAtomRegistryProvider>,
+  );
+  await expect.element(page.getByText("Hosted card")).toBeVisible();
+  await screen.rerender(<AppAtomRegistryProvider>{card}</AppAtomRegistryProvider>);
+  await expect.element(page.getByText("Hosted card")).not.toBeInTheDocument();
+  // The canvas card stays closed until the user opens it again.
+  await expect.element(page.getByText("Canvas card")).not.toBeInTheDocument();
+  await screen.rerender(
+    <AppAtomRegistryProvider>
+      <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
+      {card}
+    </AppAtomRegistryProvider>,
+  );
+  await expect.element(page.getByText("Hosted card")).toBeVisible();
 });
 
 it("opens a shared workspace image from the Library", async () => {
@@ -296,7 +413,7 @@ it("names a Chorus as a Chorus", async () => {
   const profile = page.getByRole("region", { name: "Chorus profile" });
   await expect.element(profile.getByRole("heading", { name: "Fleet", level: 2 })).toBeVisible();
   await expect.element(profile.getByRole("region", { name: "Fleet" })).toBeVisible();
-  await expect.element(profile.getByRole("region", { name: "Lineage" })).toBeVisible();
+  await expect.element(profile.getByRole("region", { name: "Solos" })).toBeVisible();
   await expect.element(page.getByRole("region", { name: "Duet profile" })).not.toBeInTheDocument();
 });
 
@@ -312,8 +429,8 @@ it("shows the current Duet link in an earlier conversation", async () => {
   await expect.element(profile.getByRole("heading", { name: "Maria" })).toBeVisible();
   await expect.element(profile.getByText("Earlier conversation", { exact: true })).toBeVisible();
   await expect
-    .element(profile.getByRole("button", { name: /^Maria/ }))
-    .not.toHaveAttribute("aria-current");
+    .element(profile.getByRole("button", { name: /^Back to the current conversation/ }))
+    .toBeVisible();
 });
 
 it("keeps the last known profile offline without writes or live counts", async () => {
@@ -334,11 +451,11 @@ it("keeps the last known profile offline without writes or live counts", async (
   await profile.getByRole("tab", { name: "Library" }).click();
   await expect.element(profile.getByRole("button", { name: /^Notes/ })).toBeDisabled();
   await expect.element(profile.getByText("2 memories")).not.toBeInTheDocument();
-  await profile.getByRole("tab", { name: "Computer" }).click();
+  await profile.getByRole("tab", { name: "Now" }).click();
   await expect.element(profile.getByText(/Live load is unavailable/)).toBeVisible();
 });
 
-it("focuses the role when opened from the portrait", async () => {
+it("focuses the role when opened from the header", async () => {
   using fixture = setup(duet.primaryThreadId);
   await using _screen = await render(
     <AppAtomRegistryProvider>

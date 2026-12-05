@@ -6,6 +6,7 @@ import type {
   ResolvedKeybindingsConfig,
   ThreadId,
 } from "@t3tools/contracts";
+import { isCaptainThreadId } from "@t3tools/contracts";
 
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
@@ -34,6 +35,9 @@ import { OpenInPicker } from "./OpenInPicker";
 import { ThreadDetailsMachineLoad } from "./ThreadDetailsMachineLoad";
 import { ThreadAutomationsPanel } from "./ThreadAutomationsPanel";
 import { useCaptain } from "../captains/useCaptain";
+import { openDuetNow } from "../captains/captainBriefTab";
+import { isThreadDetailsHosted } from "../../layout/threadDetailsSlot";
+import { useStableCallback } from "../../hooks/useStableCallback";
 import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
 import { ThreadRepositorySections } from "./ThreadRepositorySections";
 import { ThreadServersPanel } from "./ThreadServersPanel";
@@ -121,12 +125,26 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
   const gt = useGT();
   const branchToolbarRef = useRef<BranchToolbarHandle>(null);
   const focusBranchOnOpen = useRef(false);
+  const focusBranchOnHost = useRef(false);
   const focusBranch = () => {
     if (props.isGitRepo) branchToolbarRef.current?.focusBranchPicker();
     else requestWorkspaceFocus({ area: "details" });
   };
+  const onHosted = useStableCallback(() => {
+    if (!focusBranchOnHost.current) return;
+    focusBranchOnHost.current = false;
+    focusBranch();
+  });
   useImperativeHandle(ref, () => ({
     openBranch: (presentation) => {
+      if (isCaptainThreadId(props.threadId)) {
+        // A Duet's details live in its sidebar; a lazy or closed sidebar mounts the card later.
+        const threadRef = { environmentId: props.environmentId, threadId: props.threadId };
+        flushSync(() => openDuetNow(threadRef));
+        if (isThreadDetailsHosted(threadRef)) focusBranch();
+        else focusBranchOnHost.current = true;
+        return;
+      }
       focusBranchOnOpen.current =
         presentation === "popover" &&
         !selectThreadPanelOpen(
@@ -211,6 +229,7 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
       threadRef={{ environmentId: props.environmentId, threadId: props.threadId }}
       anchor={props.anchor}
       handle={props.handle}
+      onHosted={onHosted}
       onFocusRequest={() => {
         if (!focusBranchOnOpen.current) return false;
         focusBranchOnOpen.current = false;
@@ -236,7 +255,7 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
         setMenuPosition({ x: event.clientX, y: event.clientY });
       }}
     >
-      {(density) => {
+      {(density, hosted) => {
         const show = {
           environment: density === "full" && visible.environment,
           openIn: density !== "essential" && visible.openIn && props.showOpenInPicker,
@@ -354,9 +373,11 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
                 threadId={props.threadId}
               />
             ) : null,
+          // A Duet's sidebar lists its Solos beside the hosted card.
           relationships:
             density === "full" &&
             !props.draftId &&
+            !hosted &&
             (visible.lineage || (!captain && visible.sideChats)) ? (
               <ThreadRelationshipsPanel
                 environmentId={props.environmentId}
@@ -392,6 +413,8 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
             <div className="group/details-items thread-details-stack flex flex-col gap-1">
               {duet ? (
                 <>
+                  {/* In a Duet's sidebar the agent's steps lead, above the workspace. */}
+                  {hosted ? blocks.tasks : null}
                   {Object.values(show).some(Boolean) ? (
                     <section
                       aria-label={gt`Workspace`}
@@ -557,7 +580,7 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
 
                   {blocks.machineLoad}
                   {blocks.relationships}
-                  {blocks.tasks}
+                  {hosted ? null : blocks.tasks}
                 </>
               ) : (
                 <ThreadDetailsBlocks order={order} blocks={blocks} density={density} />

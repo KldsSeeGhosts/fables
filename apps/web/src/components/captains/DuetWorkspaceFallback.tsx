@@ -6,7 +6,6 @@ import {
 } from "@t3tools/contracts";
 import { useGT, plural, part } from "gt-react";
 import {
-  CodeXmlIcon,
   CpuIcon,
   FolderTreeIcon,
   GitBranchIcon,
@@ -15,12 +14,9 @@ import {
   LaptopIcon,
   MemoryStickIcon,
   MonitorIcon,
-  SlidersHorizontalIcon,
 } from "lucide-react";
 
 import { useDiffPanelStore } from "../../diffPanelStore";
-import { editorLabelForPlatform } from "../../editorLabels";
-import { usePreferredEditor } from "../../editorPreferences";
 import { useThreadChatBridge } from "../../layout/threadSurfaceBridge";
 import { formatBytes } from "../../lib/formatBytes";
 import { cn } from "../../lib/utils";
@@ -41,9 +37,8 @@ import {
   DuetProfileTile,
 } from "./DuetProfileCards";
 
-const EMPTY_EDITORS = [] as const;
-
-export function DuetComputerTab({ threadRef }: { threadRef: ScopedThreadRef }) {
+/** What the Now tab shows when the Duet's chat is not mounted to lend it the live details card. */
+export function DuetWorkspaceFallback({ threadRef }: { threadRef: ScopedThreadRef }) {
   const gt = useGT();
   const { environmentId } = threadRef;
   const environment = useEnvironment(environmentId);
@@ -215,15 +210,11 @@ function Workspace({ threadRef, connected }: { threadRef: ScopedThreadRef; conne
   const thread = useQuietThreadShell(threadRef);
   const project = useProject(thread ? { environmentId, projectId: thread.projectId } : null);
   const bridge = useThreadChatBridge(threadRef);
-  const environment = useEnvironment(environmentId);
-  const [editor] = usePreferredEditor(environment?.serverConfig?.availableEditors ?? EMPTY_EDITORS);
   const path = thread?.worktreePath ?? project?.workspaceRoot;
   const { data: git } = useEnvironmentQuery(
     connected && path ? vcsEnvironment.status({ environmentId, input: { cwd: path } }) : null,
   );
   if (thread === null || path === undefined) return null;
-  const openDetails = () =>
-    useRightPanelStore.getState().setThreadPanelOpen(threadRef, "popover", true);
   const openBranch = bridge?.openWorkspaceBranch;
   const icon = "size-4";
   return (
@@ -264,26 +255,6 @@ function Workspace({ threadRef, connected }: { threadRef: ScopedThreadRef; conne
               useDiffPanelStore.getState().selectGitScope(threadRef, "unstaged");
               useRightPanelStore.getState().open(threadRef, "diff");
             }}
-          />
-        ) : null}
-        {bridge && editor ? (
-          <DuetProfileRow
-            icon={<CodeXmlIcon aria-hidden className={icon} />}
-            title={gt`Open in`}
-            detail={editorLabelForPlatform(editor, navigator.platform)}
-            disabled={!connected}
-            onClick={openDetails}
-          />
-        ) : null}
-        {bridge ? (
-          <DuetProfileRow
-            className="min-h-10"
-            icon={<SlidersHorizontalIcon aria-hidden className={icon} />}
-            title={
-              <span className="text-meta text-muted-foreground">{gt`All workspace controls`}</span>
-            }
-            disabled={!connected}
-            onClick={openDetails}
           />
         ) : null}
       </DuetProfileCard>
