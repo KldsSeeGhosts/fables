@@ -11,7 +11,6 @@ import {
   threadErrorText,
   type ThreadHistoryGapSeam,
 } from "@t3tools/client-runtime/state/threads";
-import { captainForThread } from "@t3tools/client-runtime/state/captains";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import type { ToolCallDiffTarget } from "../../diffPanelStore";
@@ -218,8 +217,6 @@ import { useChildThreadInputs, useQuietThreadShell } from "../../state/entities"
 import { useDeadlinePassed } from "../../hooks/useDeadline";
 import { useClientSettings } from "../../hooks/useSettings";
 import { isDuetShellEnabled } from "../../hooks/duetShell";
-import { captainPaletteFor } from "@t3tools/client-runtime/state/captain-palette";
-import { useCaptains } from "../captains/useCaptain";
 import {
   duetTaskHeaderByRowId,
   duetTimestampDividers,
@@ -646,9 +643,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
     citationThreadRef !== null && captainThreadId !== null
       ? scopeThreadRef(citationThreadRef.environmentId, captainThreadId)
       : null;
-  const captainsQuery = useCaptains(captainRef?.environmentId ?? null);
-  const captain =
-    captainRef === null ? undefined : captainForThread(captainsQuery.data, captainRef.threadId);
   const captainChildInputs = useChildThreadInputs(captainRef);
   const [minimapStripMap] = useState(() => new Map<string, HTMLSpanElement>());
   // The open history belongs to the prompt that opened it; sending closes it.
@@ -829,13 +823,11 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const duetThreadTitles = new Map<string, string>(
     duetChildThreads.map((thread) => [`${thread.environmentId}\0${thread.id}`, thread.title]),
   );
-  const duetPalette = captain ? captainPaletteFor(captain) : null;
   const duetStream: DuetStreamContextValue = {
     enabled: isDuetShell,
     desktopConversation: duetConversation,
     kind: captainRef === null ? "editorial" : "channel",
     captainRef,
-    palette: duetPalette,
     timestampDividers:
       captainRef === null ? new Map<string, string>() : duetTimestampDividers(rows),
     taskHeaders:
@@ -845,12 +837,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     childThreads: duetChildThreadMap,
     threadTitles: duetThreadTitles,
   };
-  const duetStreamAttributes = {
-    "data-duet-stream": duetStream.kind,
-    ...(duetStream.kind === "channel" && duetPalette !== null
-      ? { "data-duet-palette": duetPalette }
-      : {}),
-  };
+  const duetStreamAttributes = { "data-duet-stream": duetStream.kind };
 
   const revealFoldRows = (opening: boolean) =>
     setFoldRevealBaseIds(

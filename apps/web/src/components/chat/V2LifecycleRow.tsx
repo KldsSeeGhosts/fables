@@ -78,6 +78,8 @@ import { formatModelSlugName } from "@t3tools/shared/model";
 import { formatSubagentEffort } from "@t3tools/client-runtime/state/thread-execution";
 import { Spinner } from "../ui/spinner";
 import { DuetSoloRow } from "./DuetSoloRow";
+import { SoloMoon } from "./SoloMoon";
+import { turnItemMoonState } from "@t3tools/client-runtime/state/night-sky";
 import { DuetStreamContext } from "./DuetTaskContextHeader";
 import {
   captainLocalTaskStatus,
@@ -636,14 +638,11 @@ function SubagentTimelineLink(props: {
   // One quiet line: logo, title, what it is doing, model, time, state.
   const content = (
     <>
-      <EnvironmentSubagentAvatar
-        environmentId={props.parentRef.environmentId}
-        providerInstanceId={props.providerInstanceId}
+      <SoloMoon
         driver={props.driver}
-        remote={remote}
-        plain
+        state={turnItemMoonState(status ?? liveStatus)}
         // The tool rows' 24px icon column; the pull-back leaves their 5px gap to the label.
-        className="-me-0.75 size-6"
+        className="-me-0.75 size-6 p-1"
       />
       <span
         className={cn(
@@ -822,15 +821,7 @@ function DuetSubagentTimelineRow({
       status={remote && environment?.connection.phase !== "connected" ? "offline" : taskStatus}
       {...(remote ? { remoteLabel: remote.label } : {})}
       {...(open ? { trigger: trigger(open, { panel }) } : {})}
-      avatar={
-        <EnvironmentSubagentAvatar
-          environmentId={parentRef.environmentId}
-          providerInstanceId={providerInstanceId}
-          driver={driver}
-          remote={remote}
-          plain
-        />
-      }
+      driver={driver}
       model={
         agent?.model ? (
           <SubagentModelLabel

@@ -211,69 +211,17 @@ html:root[data-app-shell="duet"] {
     }
   }
 
-  [data-duet-palette="terracotta"] {
-    --duet-ink-base: #c15f3c;
-    --duet-ink: var(--duet-ink-base);
-  }
+  /* Chorus's patch of night sky: a static violet glow from the top edge. */
+  [data-chorus-sky] {
+    --chorus-sky: #4f48b5;
+    background: radial-gradient(
+      120% 90% at 50% 0%,
+      color-mix(in srgb, var(--chorus-sky) 15%, transparent) 0%,
+      transparent 70%
+    );
 
-  [data-duet-palette="rose"] {
-    --duet-ink-base: #c84a78;
-    --duet-ink: var(--duet-ink-base);
-  }
-
-  [data-duet-palette="cobalt"] {
-    --duet-ink-base: #2f67b3;
-    --duet-ink: var(--duet-ink-base);
-  }
-
-  [data-duet-palette="sage"] {
-    --duet-ink-base: #3f7d4e;
-    --duet-ink: var(--duet-ink-base);
-  }
-
-  [data-duet-palette="ochre"] {
-    --duet-ink-base: #a8761d;
-    --duet-ink: var(--duet-ink-base);
-  }
-
-  [data-duet-palette="plum"] {
-    --duet-ink-base: #7e4fae;
-    --duet-ink: var(--duet-ink-base);
-  }
-
-  [data-duet-palette="coral"] {
-    --duet-ink-base: #d2503f;
-    --duet-ink: var(--duet-ink-base);
-  }
-
-  [data-duet-palette="slate"] {
-    --duet-ink-base: #5b6472;
-    --duet-ink: var(--duet-ink-base);
-  }
-
-  [data-duet-palette="teal"] {
-    --duet-ink-base: #1a7f86;
-    --duet-ink: var(--duet-ink-base);
-  }
-
-  [data-duet-palette="moss"] {
-    --duet-ink-base: #6e7d22;
-    --duet-ink: var(--duet-ink-base);
-  }
-
-  [data-duet-palette="indigo"] {
-    --duet-ink-base: #5b5bd6;
-    --duet-ink: var(--duet-ink-base);
-  }
-
-  [data-duet-palette="berry"] {
-    --duet-ink-base: #a8479e;
-    --duet-ink: var(--duet-ink-base);
-  }
-
-  @variant dark {
-    [data-duet-palette] {
-      --duet-ink: color-mix(in srgb, var(--duet-ink-base) 70%, white);
+    @variant dark {
+      --chorus-sky: #aaa4f6;
     }
   }
 

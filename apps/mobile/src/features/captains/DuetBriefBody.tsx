@@ -2,10 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import {
   captainEmblemOf,
-  captainPaletteFor,
   DUET_EMBLEM_ORDER,
-  DUET_PALETTE_ORDER,
-  DUET_PALETTE_SWATCH,
   duetAvatar,
 } from "@t3tools/client-runtime/state/captain-palette";
 import {
@@ -56,6 +53,8 @@ import { fileRoutePathSegments, resolveFileLinkPath } from "../files/filePath";
 import { resolveMarkdownLinkPresentation } from "../../lib/markdownLinks";
 import { openSettings } from "../settings/settings-navigation";
 import { DuetSoloStatus } from "../threads/SubagentRow";
+import { SoloMoon } from "./SoloMoon";
+import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
 import { useOpenLinkedThreadRead } from "../threads/useOpenLinkedThread";
 import { useOpenDuetSolo } from "../threads/useOpenDuetSolo";
 import {
@@ -328,16 +327,13 @@ export function ProfileSoloRows(props: {
       <ProfileRow
         key={row.key}
         label={row.title}
-        icon={model ? undefined : "robot"}
         leading={
-          model ? (
-            <View
-              className="size-[22px] items-center justify-center rounded-[7px]"
-              style={{ backgroundColor: tokens.background }}
-            >
-              <ProviderIcon provider={model.instanceId} size={14} />
-            </View>
-          ) : undefined
+          <SoloMoon
+            driver={row.subagent?.driver ?? model?.instanceId}
+            state={soloMoonState(row.status)}
+            size={22}
+            disc
+          />
         }
         status={
           <>
@@ -909,9 +905,9 @@ export function DuetProfileEditor(props: {
       !isScratchProject(project, config?.scratchWorkspaceRoot),
   );
   const [emblem, setEmblem] = useState(() => captainEmblemOf(captain.avatar));
-  const [palette, setPalette] = useState(() => captainPaletteFor(captain));
   const [projectIds, setProjectIds] = useState<ReadonlyArray<ProjectId>>(captain.scopedProjectIds);
-  const previewAvatar = duetAvatar(emblem, palette);
+  const previewAvatar =
+    emblem === captainEmblemOf(captain.avatar) ? captain.avatar : duetAvatar(emblem);
   const [name, setName] = useState(captain.name);
   const [role, setRole] = useState(captain.role);
   const [instructions, setInstructions] = useState(captain.instructions);
@@ -933,9 +929,7 @@ export function DuetProfileEditor(props: {
         ...(captain.kind === "duet" && inlineEditsEnabled !== (captain.inlineEditsEnabled ?? false)
           ? { inlineEditsEnabled }
           : {}),
-        ...(emblem !== captainEmblemOf(captain.avatar) || palette !== captainPaletteFor(captain)
-          ? { avatar: previewAvatar }
-          : {}),
+        ...(emblem !== captainEmblemOf(captain.avatar) ? { avatar: previewAvatar } : {}),
         ...(projectIds === captain.scopedProjectIds ? {} : { scopedProjectIds: projectIds }),
       },
     });
@@ -997,7 +991,7 @@ export function DuetProfileEditor(props: {
             />
           ) : null}
           <DuetCreature captain={{ ...captain, avatar: previewAvatar }} size={72} />
-          <Text className="font-t3-medium text-sm">{gt`Creature`}</Text>
+          <Text className="font-t3-medium text-sm">{gt`Emblem`}</Text>
           <View className="flex-row flex-wrap gap-2">
             {DUET_EMBLEM_ORDER.map((entry) => (
               <Pressable
@@ -1010,32 +1004,7 @@ export function DuetProfileEditor(props: {
                 className="size-11 items-center justify-center rounded-xl"
                 style={{ backgroundColor: entry === emblem ? tokens.cardActive : tokens.card }}
               >
-                <DuetCreature
-                  captain={{ ...captain, avatar: duetAvatar(entry, palette) }}
-                  size={30}
-                />
-              </Pressable>
-            ))}
-          </View>
-          <Text className="font-t3-medium text-sm">{gt({ context: "Duet avatar" })`Color`}</Text>
-          <View className="flex-row flex-wrap gap-2">
-            {DUET_PALETTE_ORDER.map((entry) => (
-              <Pressable
-                key={entry}
-                accessibilityRole="radio"
-                accessibilityLabel={labels.palettes[entry]}
-                accessibilityState={{ checked: entry === palette, disabled: !editable }}
-                disabled={!editable}
-                onPress={() => setPalette(entry)}
-                className="size-11 items-center justify-center rounded-full border"
-                style={{
-                  backgroundColor: DUET_PALETTE_SWATCH[entry].bubble,
-                  borderColor: entry === palette ? tokens.foreground : tokens.panelBorder,
-                }}
-              >
-                {entry === palette ? (
-                  <SymbolView name="checkmark" size={15} tintColor={tokens.line} />
-                ) : null}
+                <DuetCreature captain={{ ...captain, avatar: duetAvatar(entry) }} size={30} />
               </Pressable>
             ))}
           </View>

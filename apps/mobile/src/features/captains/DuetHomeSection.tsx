@@ -67,14 +67,6 @@ function useTrailLabel() {
         : m(threadStatusPillLabel(trail.kind));
 }
 
-function useRosterGlance(enabled: boolean) {
-  const [glance, setGlance] = useState(0);
-  const glanceOnce = () => {
-    if (enabled) setGlance((previous) => previous + 1);
-  };
-  return { glance, glanceOnce };
-}
-
 /** Duets above the threads, as desktop's sidebar draws them: creature, name, status or time. */
 /** What waits on one Duet: its oldest request, and every request and result to review. */
 export interface DuetRowWaiting {
@@ -277,7 +269,6 @@ function ChorusMedallion(props: {
   );
   const latestRun = row.activity.primary?.latestRun;
   const creatureState = duetCreatureState({ offline: !ready, kind, latestRun });
-  const { glance, glanceOnce } = useRosterGlance(visibility.visible && creatureState === "idle");
   const status = !ready
     ? fleetChorusStateLabel(row.fleetState!, message)
     : row.activityUnknown
@@ -307,27 +298,14 @@ function ChorusMedallion(props: {
         }}
         disabled={!ready}
         onPress={props.onPress}
-        onPressIn={() => {
-          props.onPressIn?.();
-          glanceOnce();
-        }}
-        onHoverIn={glanceOnce}
-        onFocus={glanceOnce}
+        onPressIn={props.onPressIn}
         className="min-w-24 items-center gap-1.5 rounded-xl px-4 pb-2 pt-2.5"
         style={({ pressed }) => ({
           backgroundColor: props.selected || pressed ? tokens.row : undefined,
         })}
       >
         <View>
-          <DuetCreature
-            captain={row.captain}
-            size={48}
-            state={creatureState}
-            visible={visibility.visible}
-            animateInRoster
-            glance={glance}
-            completedRunId={latestRun?.status === "completed" ? latestRun.runId : undefined}
-          />
+          <DuetCreature captain={row.captain} size={48} state={creatureState} />
           {!ready || kind !== "quiet" ? (
             <Pressable
               accessible={false}
@@ -425,7 +403,6 @@ function DuetChannelRow(props: {
     kind: status === "attention" ? "input" : status === "offline" ? "quiet" : status,
     latestRun: props.latestRun,
   });
-  const { glance, glanceOnce } = useRosterGlance(visible && creatureState === "idle");
   const hasServerPreview = captain.lastAssistantExcerpt !== undefined;
   const preview = useAtomValueWhileVisible(
     !hasServerPreview && !offline && props.hasHistory
@@ -500,27 +477,14 @@ function DuetChannelRow(props: {
             if (event.nativeEvent.actionName === "openRequest") openRequest?.();
           }}
           onPress={props.onPress}
-          onPressIn={() => {
-            props.onPressIn?.();
-            glanceOnce();
-          }}
-          onHoverIn={glanceOnce}
-          onFocus={glanceOnce}
+          onPressIn={props.onPressIn}
           className="mx-2 min-h-[62px] flex-row items-center gap-2.5 rounded-xl px-2 py-2"
           style={({ pressed }) => ({
             backgroundColor: selected || pressed ? tokens.row : undefined,
           })}
         >
           <View>
-            <DuetCreature
-              captain={captain}
-              size={44}
-              state={creatureState}
-              visible={visible}
-              animateInRoster
-              glance={glance}
-              completedRunId={props.completedRunId}
-            />
+            <DuetCreature captain={captain} size={44} state={creatureState} />
             {props.requestCount > 1 ? (
               <View
                 className="absolute -bottom-1 -right-1 h-4 min-w-4 items-center justify-center rounded-full px-0.5"

@@ -315,13 +315,7 @@ function DuetOverviewCard({
       >
         <span className="flex h-full w-full items-start gap-4 p-4">
           <span className="pt-0.5">
-            <CaptainAvatar
-              avatar={captain.avatar}
-              kind={captain.kind}
-              size="hero"
-              state={state}
-              animateOnMount
-            />
+            <CaptainAvatar avatar={captain.avatar} kind={captain.kind} size="hero" state={state} />
           </span>
           <span className="grid min-w-0 flex-1 gap-1.5">
             <span className="grid min-w-0">

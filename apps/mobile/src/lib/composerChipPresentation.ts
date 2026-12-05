@@ -2,11 +2,8 @@ import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments"
 import { imageMimeType } from "@t3tools/shared/image";
 import { videoMimeType } from "@t3tools/shared/video";
 import type { ThreadContextRecord } from "@t3tools/contracts";
-import {
-  captainEmblemOf,
-  captainPaletteFor,
-  DUET_PALETTE_SWATCH,
-} from "@t3tools/client-runtime/state/captain-palette";
+import { captainEmblemOf } from "@t3tools/client-runtime/state/captain-palette";
+import { CHORUS_ACCENT, DUET_EMBLEM_ACCENT } from "@t3tools/client-runtime/state/night-sky";
 import { msg } from "gt-react-native";
 
 import { m, type MessageResolver } from "../i18n/messages";
@@ -148,7 +145,10 @@ export function contextChipPresentation(
   if (kind === "thread" && record?.captain) {
     const { captain } = record;
     return {
-      accent: DUET_PALETTE_SWATCH[captainPaletteFor(captain)].ink,
+      accent:
+        captain.kind === "chorus"
+          ? CHORUS_ACCENT
+          : DUET_EMBLEM_ACCENT[captainEmblemOf(captain.avatar)],
       icon:
         captain.kind === "chorus" ? "captain-chorus" : `captain-${captainEmblemOf(captain.avatar)}`,
     };
@@ -184,6 +184,11 @@ export function contextChipPresentation(
 export type ContextChipIconRef =
   | { readonly kind: "chip"; readonly name: ContextChipIcon }
   | { readonly kind: "file"; readonly name: MarkdownFileIcon };
+
+/** Glyph chips take the chip's ink; file icons and Duet emblems keep their own colours. */
+export function contextChipIconTints(icon: ContextChipIconRef): boolean {
+  return icon.kind === "chip" && !icon.name.startsWith("captain-");
+}
 
 export function contextChipIcon(
   presentation: Pick<ContextChipPresentation, "icon">,

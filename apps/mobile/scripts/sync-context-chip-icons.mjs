@@ -3,12 +3,9 @@ import * as NodeModule from "node:module";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import {
-  captainCreatures,
-  chorusDesign,
-  CREATURE_METRICS,
-  CREATURE_RAYS,
-  rollingWave,
-} from "../../../packages/client-runtime/src/state/captainCreatures.ts";
+  CHORUS_EMBLEM_SVG,
+  DUET_EMBLEM_SVG,
+} from "../../../packages/client-runtime/src/state/nightSky.ts";
 
 const scriptDirectory = NodePath.dirname(NodeURL.fileURLToPath(import.meta.url));
 const appDirectory = NodePath.resolve(scriptDirectory, "..");
@@ -91,35 +88,13 @@ for (const name of lucideIcons) {
 }
 await renderIcon("skill", skillSvg);
 
-const petPath = (pet) => {
-  const [x, y] = pet.perch;
-  return `<path d="${pet.path}" transform="translate(${x - 8} ${y - 8}) scale(.8)"/>`;
-};
-const wavePath = (wave) =>
-  `<svg x="${wave.x}" y="${wave.y}" width="${wave.w}" height="${wave.h}">
-    <path d="${rollingWave(wave).d}" fill="none" stroke="black" stroke-width="${CREATURE_METRICS.sm.wave}" stroke-linecap="round"/>
-  </svg>`;
-const captainIcons = Object.entries(captainCreatures).map(([emblem, creature]) => {
-  const rays = creature.rays
-    ? `<path d="${CREATURE_RAYS}" fill="none" stroke="white" stroke-width="${CREATURE_METRICS.sm.ray}" stroke-linecap="round"/>`
-    : "";
-  const { ring } = creature;
-  const orbit = ring
-    ? `<ellipse cx="${ring.cx}" cy="${ring.cy}" rx="${ring.rx}" ry="${ring.ry}" transform="rotate(${ring.tilt} ${ring.cx} ${ring.cy})" fill="none" stroke="white" stroke-width="${CREATURE_METRICS.sm.ring}"/>`
-    : "";
-  return {
-    token: `captain-${emblem}`,
-    body: `<mask id="ink"><path d="${creature.body}" fill="white"/>${creature.waves.map(wavePath).join("")}</mask>
-      ${rays}${orbit}<path d="${creature.body}" mask="url(#ink)"/>${petPath(creature.pet)}`,
-  };
-});
-captainIcons.push({
-  token: "captain-chorus",
-  body: `<mask id="ink"><circle cx="50" cy="50" r="45" fill="white"/>${wavePath(chorusDesign.wave)}</mask>
-    <circle cx="50" cy="50" r="45" mask="url(#ink)"/>${petPath(chorusDesign.pet)}`,
-});
-for (const { token, body } of captainIcons) {
-  await renderIcon(token, `<svg viewBox="0 0 100 100" fill="white">${body}</svg>`);
+// Duet emblems keep their own colours, so their chips never tint them.
+const captainIcons = [
+  ...Object.entries(DUET_EMBLEM_SVG).map(([emblem, svg]) => [`captain-${emblem}`, svg]),
+  ["captain-chorus", CHORUS_EMBLEM_SVG],
+];
+for (const [token, svg] of captainIcons) {
+  await renderIcon(token, svg.replace(' xmlns="http://www.w3.org/2000/svg"', ""));
 }
 
 // Provider logos, so a model chip can show what the model menu shows. Native chips take images,
@@ -194,7 +169,7 @@ for (const { driverKind, svg } of providerLogos) {
   await renderIcon(`provider-${driverKind}`, svg);
 }
 
-const tokens = [...lucideIcons, "skill", ...captainIcons.map(({ token }) => token)].sort();
+const tokens = [...lucideIcons, "skill", ...captainIcons.map(([token]) => token)].sort();
 const generatedSource = `import type { ImageSourcePropType } from "react-native";\n\nexport const CONTEXT_CHIP_ICON_SOURCES = {\n${tokens
   .map(
     (token) =>

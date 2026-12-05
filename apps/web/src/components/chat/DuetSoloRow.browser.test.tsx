@@ -22,12 +22,12 @@ it("names each Solo state and keeps offline Solos openable by keyboard", async (
           key={status}
           title={label + " release"}
           status={status}
-          avatar={null}
+          driver="codex"
           trigger={{ onClick: open }}
         />
       ))}
-      <DuetSoloRow title="Waiting for thread" status="working" avatar={null} />
-      <DuetSoloRow title="Loading thread" status="unknown" avatar={null} />
+      <DuetSoloRow title="Waiting for thread" status="working" driver="codex" />
+      <DuetSoloRow title="Loading thread" status="unknown" driver="codex" />
     </>,
   );
 
@@ -47,4 +47,32 @@ it("names each Solo state and keeps offline Solos openable by keyboard", async (
     .element(screen.getByRole("button", { name: /Waiting for thread/ }))
     .not.toBeInTheDocument();
   expect(screen.container.querySelector("[data-duet-solo-row=unknown] button")).toBeNull();
+});
+
+it("draws each Solo as a provider-toned moon whose phase follows its state", async () => {
+  await using screen = await render(
+    <>
+      <DuetSoloRow title="Queued" status="scheduled" driver="claudeAgent" />
+      <DuetSoloRow title="Working" status="working" driver="claudeAgent" />
+      <DuetSoloRow title="Waiting" status="needs-input" driver="codex" />
+      <DuetSoloRow title="Done" status="done" driver="pi" />
+      <DuetSoloRow title="Failed" status="failed" driver="pi" />
+      <DuetSoloRow title="Stopped" status="stopped" driver="pi" />
+    </>,
+  );
+  const moons = Array.from(screen.container.querySelectorAll<HTMLElement>("[data-solo-moon]"));
+  expect(moons.map((moon) => moon.dataset.soloMoon)).toEqual([
+    "queued",
+    "working",
+    "waiting",
+    "done",
+    "failed",
+    "queued",
+  ]);
+  expect(moons[5]!.hasAttribute("data-solo-moon-dimmed")).toBe(true);
+  const art = (moon: HTMLElement) =>
+    decodeURIComponent(moon.querySelectorAll("img")[1]!.getAttribute("src")!);
+  expect(art(moons[1]!)).toContain("#e5835f");
+  expect(art(moons[3]!)).toContain("#6fc2b8");
+  expect(moons.every((moon) => moon.getAttribute("aria-hidden") === "true")).toBe(true);
 });

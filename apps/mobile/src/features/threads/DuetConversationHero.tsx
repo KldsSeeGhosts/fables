@@ -115,7 +115,6 @@ export function DuetConversationHero({
             captain={captain}
             state={status.state}
             size={CREATURE_SIZE}
-            animateOnEnter={captain.archivedAt === null}
           />
         </View>
         {kind === "quiet" ? null : (

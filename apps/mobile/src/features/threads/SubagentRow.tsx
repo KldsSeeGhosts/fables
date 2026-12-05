@@ -33,6 +33,8 @@ import {
 } from "../../state/entities";
 import { SUBAGENT_TONE_TEXT_CLASS, SubagentStatusDot } from "./SubagentStatusDot";
 import { useDuetTokens } from "../captains/useDuetTokens";
+import { SoloMoon } from "../captains/SoloMoon";
+import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
 import { resolveSubagentRowPresentation } from "./threadAgentsPresentation";
 
 type SubagentRowSubagent = Pick<
@@ -253,16 +255,7 @@ function DuetSoloRow(props: {
       : gt`${{ title: props.title }} on ${{ machine: remote.label }}`;
   const content = (
     <>
-      <View
-        className="size-[28px] shrink-0 items-center justify-center rounded-lg border"
-        style={{ backgroundColor: tokens.background, borderColor: tokens.hairline }}
-      >
-        {driver === undefined ? (
-          <SymbolView name="robot" size={16} tintColor={tokens.icon} />
-        ) : (
-          <ProviderIcon provider={driver} iconUrl={provider?.iconUrl} size={16} />
-        )}
-      </View>
+      <SoloMoon driver={driver} state={soloMoonState(status)} size={28} disc />
       <Text className="min-w-0 flex-1 font-t3-medium" numberOfLines={1} style={{ fontSize: 15.5 }}>
         {title}
       </Text>

@@ -190,10 +190,17 @@ function stubContextMenu() {
   return show;
 }
 
+/** A row's words without the emblem's count badge. */
+function rowText(element: Element) {
+  const copy = element.cloneNode(true) as Element;
+  copy.querySelectorAll("[data-duet-request-count], [data-chorus-badge]").forEach((badge) => {
+    badge.remove();
+  });
+  return copy.textContent ?? "";
+}
+
 function rowOrder(container: HTMLElement) {
-  return Array.from(container.querySelectorAll("[data-duet-channel-card]")).map(
-    (row) => row.textContent ?? "",
-  );
+  return Array.from(container.querySelectorAll("[data-duet-channel-card]")).map(rowText);
 }
 
 const pointerEvent = (type: string, x: number, y: number, button = 0) =>
@@ -240,7 +247,6 @@ it("renders the compact Duet rows in a non-Salon theme", async () => {
   expect(getComputedStyle(item, "::before").content).toBe("none");
   expect(getComputedStyle(row.element()).boxShadow).toBe("none");
   const avatar = row.element().querySelector<HTMLElement>("[data-captain-avatar]")!;
-  expect(avatar.getAttribute("data-captain-tier")).toBe("sm");
   expect(avatar.className).toContain("size-7");
   expect(getComputedStyle(avatar).backgroundColor).toBe("rgba(0, 0, 0, 0)");
 });
@@ -253,7 +259,7 @@ it("shows an idle channel's scope and compact activity time, with its details on
   await expect.element(row.getByRole("img", { name: "All workspace" })).toBeVisible();
   const avatar = row.element().querySelector("[data-captain-avatar]");
   expect(avatar?.getAttribute("data-captain-state")).toBe("idle");
-  expect(avatar?.querySelector('[data-part="wave"]')).not.toBeNull();
+  expect(avatar?.querySelector("img")).not.toBeNull();
   expect(avatar?.querySelector("[data-captain-mascot-eyes]")).toBeNull();
   expect(screen.container.querySelector("[data-duet-live]")).toBeNull();
 
@@ -286,14 +292,7 @@ it("puts working status beside the Duet name and its project icon below", async 
   expect(lines?.[1]?.querySelector('[data-slot="project-monogram"]')).not.toBeNull();
   const avatar = row.element().querySelector("[data-captain-avatar]")!;
   expect(avatar.getAttribute("data-captain-state")).toBe("working");
-  const motion = (selector: string) =>
-    getComputedStyle(avatar.querySelector(selector)!).animationName;
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  expect(motion('[data-part="orbit-front"]')).toBe(
-    reduced ? "none" : "captain-creature-orbit-front",
-  );
-  expect(motion('[data-part="strip"]')).toBe(reduced ? "none" : "captain-creature-roll");
-  expect(motion('[data-part="body"]')).toBe("none");
+  expect(getComputedStyle(avatar).animationName).toBe("none");
 
   await userEvent.hover(row);
   await expect.element(page.getByText("1 running", { exact: true })).toBeVisible();
@@ -305,7 +304,8 @@ it("gives a question precedence over working with a Needs you status", async () 
   await using screen = await renderList({ attention: 1, working: true, children: [waiting] });
   const row = screen.getByRole("button", { name: "Maria, Needs you, Fix the login flow" });
   await expect.element(row).toBeVisible();
-  expect(row.element().textContent).toBe("MariaNeeds you");
+  expect(rowText(row.element())).toBe("MariaNeeds you");
+  expect(row.element().querySelector("[data-duet-request-count]")?.textContent).toBe("1");
   expect(screen.container.querySelector('[data-captain-state="waiting"]')).not.toBeNull();
   expect(row.element().querySelector('[data-duet-live="input"]')).not.toBeNull();
   expect(
@@ -1018,7 +1018,7 @@ it("leads with the Chorus medallion, and counts what waits on the Duets in their
 
   const cards = screen.container.querySelectorAll("[data-duet-channel-card]");
   expect(cards[0]?.querySelector("[data-duet-request-count]")?.textContent).toBe("2");
-  expect(cards[1]?.querySelector("[data-duet-request-count]")).toBeNull();
+  expect(cards[1]?.querySelector("[data-duet-request-count]")?.textContent).toBe("1");
 
   await userEvent.click(screen.getByRole("button", { name: "Open the oldest request for Chorus" }));
   expect(onOpen).toHaveBeenCalledWith(
@@ -1090,7 +1090,7 @@ it("shows a Chorus that needs input, or whose home is offline, as a medallion ba
   expect(
     waiting.element().querySelector("[data-captain-avatar]")?.getAttribute("data-captain-state"),
   ).toBe("waiting");
-  expect(waiting.element().textContent).toBe("Chorus");
+  expect(rowText(waiting.element())).toBe("Chorus");
 
   await screen.rerender(list("offline"));
   const offline = screen.getByRole("button", { name: /^Chorus, / });

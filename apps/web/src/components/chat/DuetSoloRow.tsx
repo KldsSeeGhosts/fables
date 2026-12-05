@@ -3,18 +3,18 @@ import { mergeProps } from "@base-ui/react/merge-props";
 import { msg, useGT, useMessages } from "gt-react";
 import { ChevronRightIcon, WifiOffIcon } from "lucide-react";
 import type { ComponentPropsWithRef, ReactNode } from "react";
+import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
 
 import { cn } from "~/lib/utils";
+import { SoloMoon } from "./SoloMoon";
 
 const WORKING = {
   label: msg({ context: "Solo row status" })`Working`,
   text: "text-(--duet-working-text,var(--info-foreground))",
-  dot: "bg-(--duet-working,var(--info))",
 };
 const DONE = {
   label: msg({ context: "Solo row status" })`Done`,
   text: "text-(--duet-ready-text,var(--success-foreground))",
-  dot: "bg-(--duet-ready,var(--success))",
 };
 const STATUS = {
   working: WORKING,
@@ -22,31 +22,27 @@ const STATUS = {
   "needs-input": {
     label: msg({ context: "Solo row status" })`Needs you`,
     text: "text-(--duet-needs-input-text,var(--warning-foreground))",
-    dot: "bg-(--duet-needs-input,var(--warning))",
   },
   ready: DONE,
   done: DONE,
   failed: {
     label: msg({ context: "Solo row status" })`Failed`,
     text: "text-error-foreground",
-    dot: "bg-error-foreground",
   },
   stopped: {
     label: msg({ context: "Solo row status" })`Stopped`,
     text: "text-muted-foreground",
-    dot: "bg-dim-foreground",
   },
   offline: {
     label: msg({ context: "Solo row status" })`Offline`,
     text: "text-muted-foreground",
-    dot: "bg-dim-foreground",
   },
 };
 
 export function DuetSoloRow({
   title,
   status,
-  avatar,
+  driver,
   model,
   remoteLabel,
   trigger,
@@ -54,7 +50,8 @@ export function DuetSoloRow({
 }: {
   readonly title: string;
   readonly status: keyof typeof STATUS | "unknown";
-  readonly avatar: ReactNode;
+  /** The provider driver, which picks the moon's tone. */
+  readonly driver: string | null | undefined;
   readonly model?: ReactNode;
   readonly remoteLabel?: string;
   readonly trigger?: ComponentPropsWithRef<"button">;
@@ -70,15 +67,14 @@ export function DuetSoloRow({
   );
   const content = (
     <>
-      <span
-        aria-hidden
-        className={cn(
-          "grid shrink-0 place-items-center rounded-lg bg-background inset-ring inset-ring-foreground/6",
-          visual ? "size-7" : "mx-0.75 size-5.5",
-        )}
-      >
-        {visual ? avatar : null}
-      </span>
+      {visual && status !== "unknown" ? (
+        <SoloMoon driver={driver} state={soloMoonState(status)} disc className="size-7" />
+      ) : (
+        <span
+          aria-hidden
+          className="mx-0.75 grid size-5.5 shrink-0 place-items-center rounded-full bg-background inset-ring inset-ring-foreground/6"
+        />
+      )}
       {visual ? (
         <>
           <span className="min-w-0 flex-1 truncate text-label text-foreground">{title}</span>
@@ -91,11 +87,7 @@ export function DuetSoloRow({
             <span className="hidden shrink-0 @min-[30rem]/duet-timeline:inline">{model}</span>
           ) : null}
           <span className={cn("inline-flex shrink-0 items-center gap-1.5 text-meta", visual.text)}>
-            {status === "offline" ? (
-              <WifiOffIcon aria-hidden className="size-3" />
-            ) : (
-              <span aria-hidden className={cn("size-1.5 rounded-full", visual.dot)} />
-            )}
+            {status === "offline" ? <WifiOffIcon aria-hidden className="size-3" /> : null}
             {label}
           </span>
         </>
