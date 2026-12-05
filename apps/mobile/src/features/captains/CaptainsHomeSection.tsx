@@ -17,8 +17,10 @@ import type { Captain, EnvironmentId, FleetChorusState } from "@t3tools/contract
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { useGT, useMessages, plural, part as gtPart } from "gt-react-native";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { Pressable, View } from "react-native";
+
+import { RegistryContext } from "@effect/atom-react";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -39,6 +41,7 @@ import { duetShellEnabled } from "./duetShell";
 import { useDuetNavigation } from "./useDuetNavigation";
 import { duetNeedsYouQueue } from "./duetNavigation";
 import { useEnvironments } from "../../state/environments";
+import { warmDuetThread } from "../../state/duet-warm-cache";
 
 type CaptainHomeRow = {
   readonly environment: { readonly environmentId: EnvironmentId; readonly label: string };
@@ -63,6 +66,7 @@ export function CaptainsHomeSection(props: {
   const isDuet = duetShellEnabled;
   const duetNavigation = useDuetNavigation();
   const { presentationById } = useEnvironments();
+  const registry = useContext(RegistryContext);
   const navigation = useNavigation();
   const selectDetail = useSelectWorkspaceDetail();
   const visible = useHomeRouteVisible();
@@ -327,6 +331,12 @@ export function CaptainsHomeSection(props: {
             detail={detail}
             fleet={fleetState !== undefined}
             disabled={disabled}
+            onPressIn={() =>
+              warmDuetThread(registry, {
+                environmentId: environment.environmentId,
+                threadId: captain.primaryThreadId,
+              })
+            }
             onPress={() => {
               if (fleetState !== undefined) {
                 openFleet();
@@ -358,6 +368,7 @@ function StandardCaptainRow(props: {
   readonly detail: string | null;
   readonly fleet: boolean;
   readonly disabled: boolean;
+  readonly onPressIn?: () => void;
   readonly onPress: () => void;
 }) {
   const { captain, detail, working, attention, disabled } = props;
@@ -377,7 +388,10 @@ function StandardCaptainRow(props: {
       accessibilityLabel={[captain.name, detail].filter(Boolean).join(", ")}
       onLayout={visibility.onLayout}
       onPress={props.onPress}
-      onPressIn={glanceOnce}
+      onPressIn={() => {
+        props.onPressIn?.();
+        glanceOnce();
+      }}
       onHoverIn={glanceOnce}
       onFocus={glanceOnce}
       className={cn(

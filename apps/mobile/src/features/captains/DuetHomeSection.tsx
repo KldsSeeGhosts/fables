@@ -12,13 +12,15 @@ import type {
   OrchestrationV2ConversationMessage,
 } from "@t3tools/contracts";
 import { truncate } from "@t3tools/shared/String";
+import { RegistryContext } from "@effect/atom-react";
 import type { MenuAction } from "@react-native-menu/menu";
 import { useGT, useMessages, plural, part } from "gt-react-native";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { Pressable, View } from "react-native";
 
 import { Atom } from "effect/reactivity";
 import { environmentThreadDetails } from "../../state/threads";
+import { warmDuetThread } from "../../state/duet-warm-cache";
 import { RelativeTime } from "../../components/RelativeTime";
 import { Menu } from "../../components/ui/Menu";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
@@ -101,8 +103,16 @@ export function DuetHomeSection(props: {
 }) {
   const tokens = useDuetTokens();
   const selectDetail = useSelectWorkspaceDetail();
+  const registry = useContext(RegistryContext);
   const [sectionTop, setSectionTop] = useState(0);
-  const renderRow = ({ environment, captain, activity, activityUnknown }: DuetHomeRow) => {
+  const warmRow = (row: DuetHomeRow) => {
+    warmDuetThread(registry, {
+      environmentId: row.environment.environmentId,
+      threadId: row.captain.primaryThreadId,
+    });
+  };
+  const renderRow = (row: DuetHomeRow) => {
+    const { environment, captain, activity, activityUnknown } = row;
     const scope = duetRowProjects(environment.environmentId, captain, props.projects);
     const waiting = (props.navigation?.byDuet ?? NO_WAITING).get(
       duetWaitingKey(environment.environmentId, captain.id),
@@ -137,6 +147,7 @@ export function DuetHomeSection(props: {
         scope={scope}
         machine={props.showsEnvironment || activityUnknown === true ? environment.label : undefined}
         openRequest={openRequest}
+        onPressIn={() => warmRow(row)}
         onPress={() => {
           selectDetail({
             name: "Thread",
@@ -213,6 +224,7 @@ export function DuetHomeSection(props: {
           waiting={props.navigation?.byDuet.get(
             duetWaitingKey(chorus.environment.environmentId, chorus.captain.id),
           )}
+          onPressIn={() => warmRow(chorus)}
           onPress={props.onOpenFleet}
         />
       )}
@@ -245,6 +257,7 @@ function ChorusMedallion(props: {
   readonly sectionTop: number;
   readonly selected: boolean;
   readonly waiting: DuetRowWaiting | undefined;
+  readonly onPressIn?: () => void;
   readonly onPress: () => void;
 }) {
   const { row, tokens } = props;
@@ -294,7 +307,10 @@ function ChorusMedallion(props: {
         }}
         disabled={!ready}
         onPress={props.onPress}
-        onPressIn={glanceOnce}
+        onPressIn={() => {
+          props.onPressIn?.();
+          glanceOnce();
+        }}
         onHoverIn={glanceOnce}
         onFocus={glanceOnce}
         className="min-w-24 items-center gap-1.5 rounded-xl px-4 pb-2 pt-2.5"
@@ -396,6 +412,7 @@ function DuetChannelRow(props: {
   /** The machine, named in the long-press details when it matters. */
   readonly machine: string | undefined;
   readonly openRequest: (() => void) | undefined;
+  readonly onPressIn?: () => void;
   readonly onPress: () => void;
 }) {
   const { captain, scope, selected, tokens, status, openRequest } = props;
@@ -483,7 +500,10 @@ function DuetChannelRow(props: {
             if (event.nativeEvent.actionName === "openRequest") openRequest?.();
           }}
           onPress={props.onPress}
-          onPressIn={glanceOnce}
+          onPressIn={() => {
+            props.onPressIn?.();
+            glanceOnce();
+          }}
           onHoverIn={glanceOnce}
           onFocus={glanceOnce}
           className="mx-2 min-h-[62px] flex-row items-center gap-2.5 rounded-xl px-2 py-2"

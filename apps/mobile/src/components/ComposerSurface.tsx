@@ -19,7 +19,7 @@ import { compactEditorInsets } from "../features/threads/compactEditorInsets";
 import {
   useDeviceType,
   useDuoBottomBarInset,
-  useNativeLayoutMetrics,
+  useWindowSafeAreaInsets,
 } from "../native/native-layout-metrics";
 import type { ScaledTextRole } from "../features/settings/appearance/useScaledTextRole";
 import { MOBILE_TYPOGRAPHY } from "../lib/typography";
@@ -278,14 +278,14 @@ export function useComposerChrome() {
  */
 export function useComposerBottomInset() {
   const insets = useSafeAreaInsets();
-  const windowMetrics = useNativeLayoutMetrics();
+  const windowInsets = useWindowSafeAreaInsets();
   const { layout } = useAdaptiveWorkspaceLayout();
   const bottomBarInset = useDuoBottomBarInset();
   const hasSidebarTabBar = useSidebarWorkspaceTabs() === "picker";
   // A pushed screen temporarily inherits the outgoing tab bar's safe area.
   // Use the window edge so hiding that bar cannot move the composer mid-push.
   const bottomSafeArea =
-    Platform.OS === "ios" ? (windowMetrics?.safeArea.bottom ?? insets.bottom) : insets.bottom;
+    Platform.OS === "ios" ? (windowInsets?.bottom ?? insets.bottom) : insets.bottom;
   // The pill already adds its own gutter; iPad and Duo align its edge with the native bar.
   const alignedBottomInset =
     bottomBarInset ??

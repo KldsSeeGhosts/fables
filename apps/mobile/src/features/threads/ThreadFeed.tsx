@@ -266,11 +266,9 @@ import {
   resolveMarkdownLinkPresentation,
 } from "../../lib/markdownLinks";
 import {
-  createThreadFeedCache,
   feedEntryHistoryEndOrdinal,
   threadFeedCompactionLabels,
   failedFeedRunIds,
-  deriveThreadFeedPresentation,
   threadFeedRunIsUnsettled,
   isContextCompactionActivityGroup,
   isContextHandoffActivityGroup,
@@ -285,7 +283,10 @@ import {
 } from "../../lib/threadActivity";
 import { historyGapSeamsByRow } from "@t3tools/client-runtime/state/threads";
 import type { ThreadContentPresentation } from "./threadContentPresentation";
-import { type ThreadWorkGroupScrollPosition } from "./thread-feed-scroll-position";
+import {
+  shouldRevealInitialThreadFeed,
+  type ThreadWorkGroupScrollPosition,
+} from "./thread-feed-scroll-position";
 import {
   collapsedWorkLogHeight,
   ThreadDisclosureChevron,
@@ -297,7 +298,6 @@ import {
 } from "./thread-work-log";
 import {
   appendGuestPendingMessages,
-  appendPendingThreadMessages,
   createPendingTurnAppender,
   createThreadFeedGrouping,
   isCompactionCommandFeedEntry,
@@ -305,7 +305,16 @@ import {
   type ThreadFeedRow,
 } from "./pending-thread-feed";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
-import { resolveThreadFeedFixedItemSize } from "./thread-feed-item-size";
+import { useThreadFeedPresentation } from "./thread-feed-presentation";
+import {
+  cachedThreadFeedAverageItemSize,
+  measuredThreadFeedAverageItemSize,
+  rememberThreadFeedAverageItemSize,
+  resolveThreadFeedDrawDistance,
+  resolveThreadFeedFixedItemSize,
+  threadFeedAverageItemSizeKey,
+  touchThreadFeedAverageItemSize,
+} from "./thread-feed-item-size";
 import { ThreadHtmlRender } from "./HtmlRenderWebView";
 import { ThreadMcpApp } from "./McpAppWebView";
 import { assetEnvironment, useAssetUrlState, useRefreshAssetUrl } from "../../state/assets";
@@ -375,7 +384,13 @@ import {
   THREAD_FEED_MAINTAIN_SCROLL_AT_END_THRESHOLD,
 } from "./threadFeedEndFollow";
 import { useMessageTimeFormatter } from "./useMessageTimeFormatter";
+import { useStableCallback } from "../../lib/useStableCallback";
 import { perfProbe, type PerfProbe } from "../development/perf-probe-hooks";
+import {
+  initialThreadFeedViewport,
+  rememberThreadFeedViewport,
+  threadFeedViewportKey,
+} from "./thread-feed-viewport";
 
 const linkedThreadEnvironmentIds = (markdown: string, environmentId: EnvironmentId) =>
   hasThreadLinks(markdown)
@@ -3285,39 +3300,6 @@ function UserMessageMarkdownContent(props: UserMessageContentProps) {
   );
 }
 
-// A hook's return value is frozen to the compiler, so ThreadFeed's later
-// hooks can't drag this derivation into an uncached scope.
-function useThreadFeedPresentation(
-  props: ThreadFeedProps,
-  expandedTurnIds: ReadonlySet<RunId>,
-  expandedWorkGroups: Record<string, boolean>,
-  revealedMessageId: MessageId | null,
-) {
-  const [feedCache] = useState(createThreadFeedCache);
-  const messages = useMessages();
-  const locale = useLocale();
-  return appendPendingThreadMessages(
-    deriveThreadFeedPresentation(
-      props.feed,
-      props.latestRun,
-      expandedTurnIds,
-      new Set(
-        Object.entries(expandedWorkGroups)
-          .filter(([, expanded]) => expanded)
-          .map(([groupId]) => groupId),
-      ),
-      props.activeWorkStartedAt,
-      props.runlessWorkActive ?? false,
-      feedCache,
-      { toolCallVisibility: props.toolCallVisibility ?? "showAll", revealedMessageId },
-      messages,
-      locale,
-    ),
-    props.feed,
-    props.queuedMessages,
-  );
-}
-
 type DisclosureLayout = {
   /** Each row's top relative to the anchor row's top, before the toggle. */
   positions: ReadonlyMap<string, number>;
@@ -3403,10 +3385,6 @@ function DisclosureRow(props: {
   );
 }
 
-// A thread switch remounts the feed. Starting from the last split pane's size lays rows out once,
-// instead of at width 0 and again when the new feed's own layout reports the same width.
-let lastSplitViewport: { windowWidth: number; width: number; height: number } | null = null;
-
 function PerfContentMark(props: {
   readonly probe: PerfProbe;
   readonly thread: string;
@@ -3447,23 +3425,25 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   if (!focused && retainedMediaRowId !== null) setRetainedMediaRowId(null);
   const { themeAppearance } = useAppearancePreferences();
   const copyFeedbackTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight, fontScale } = useWindowDimensions();
   const { appearance } = useAppearancePreferences();
   const workRowSizing = deriveThreadWorkLogSizing({
     baseFontSize: appearance.baseFontSize,
     fontScale,
   });
   const settledPaneWidth = useWorkspaceSettledContentWidth();
-  const splitLayout = (props.layoutVariant ?? "compact") !== "compact";
-  const [initialSplitViewport] = useState(() =>
-    splitLayout && lastSplitViewport?.windowWidth === windowWidth ? lastSplitViewport : null,
-  );
-  const [measuredViewportWidth, setViewportWidth] = useState(() =>
-    splitLayout ? (initialSplitViewport?.width ?? 0) : windowWidth,
-  );
-  const viewportWidth =
-    settledPaneWidth !== null ? Math.round(settledPaneWidth) : measuredViewportWidth;
-  const [viewportHeight, setViewportHeight] = useState(() => initialSplitViewport?.height ?? 0);
+  const layout = props.layoutVariant ?? "compact";
+  const splitLayout = layout !== "compact";
+  const viewportContext = { layout, windowWidth, windowHeight, paneWidth: settledPaneWidth };
+  const viewportKey = threadFeedViewportKey(viewportContext);
+  const [viewportState, setViewport] = useState(() => ({
+    key: viewportKey,
+    ...initialThreadFeedViewport(viewportContext),
+  }));
+  const viewport =
+    viewportState.key === viewportKey ? viewportState : initialThreadFeedViewport(viewportContext);
+  const viewportWidth = settledPaneWidth !== null ? Math.round(settledPaneWidth) : viewport.width;
+  const viewportHeight = viewport.height;
   const [disclosureLayout, setDisclosureLayout] = useState<DisclosureLayout | null>(null);
   const disclosureMotionRef = useRef<DisclosureLayout | null>(null);
   const disclosureMotionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -4118,6 +4098,33 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     workflowOpening,
   };
   const feedThreadKey = scopedThreadKey(props.environmentId, props.threadId);
+  const averageItemSizeCacheKey =
+    Number.isFinite(contentWidth) && contentWidth > 0 && Number.isFinite(fontScale) && fontScale > 0
+      ? threadFeedAverageItemSizeKey(feedThreadKey, contentWidth, fontScale)
+      : null;
+  const cachedAverageItemSize =
+    averageItemSizeCacheKey === null
+      ? null
+      : cachedThreadFeedAverageItemSize(averageItemSizeCacheKey);
+  const estimatedItemSize = cachedAverageItemSize ?? (duetLayout ? 280 : 180);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- promotes estimates read by the committed list, not by speculative renders
+  useEffect(() => {
+    if (averageItemSizeCacheKey !== null) touchThreadFeedAverageItemSize(averageItemSizeCacheKey);
+  }, [averageItemSizeCacheKey]);
+  const measuredAverageGeometry = useRef(averageItemSizeCacheKey);
+  const rememberMeasuredAverageItemSize = useStableCallback(() => {
+    if (
+      averageItemSizeCacheKey === null ||
+      measuredAverageGeometry.current !== averageItemSizeCacheKey
+    )
+      return;
+    const state = listRef.current?.getState();
+    if (!state || state.dataKey !== feedThreadKey) return;
+    const measured = measuredThreadFeedAverageItemSize(state.getAverageItemSizes());
+    if (measured !== null) {
+      rememberThreadFeedAverageItemSize(averageItemSizeCacheKey, measured);
+    }
+  });
   const [loadedListKey, setLoadedListKey] = useState<string | null>(null);
   const [landedListKey, setLandedListKey] = useState<string | null>(null);
   const landing = useRef({
@@ -4125,10 +4132,15 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     confirmedKey: null as string | null,
     revealedKey: null as string | null,
   });
-  // LegendList reports ready, and shows its rows, while rows measured during its initial scroll can
-  // still leave it hundreds of points short of the end; isAtEnd stays true through that.
-  const settling = props.feed.length > 0 && landedListKey !== feedThreadKey;
   const landingFallback = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const markLanded = () => {
+    if (landingFallback.current !== null) {
+      clearTimeout(landingFallback.current);
+      landingFallback.current = null;
+      perfProbe?.threadLanding(feedThreadKey, "landing-confirmed");
+    }
+    setLandedListKey(feedThreadKey);
+  };
   const revealLandedViewport = () => {
     const state = landing.current;
     if (
@@ -4146,44 +4158,6 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     // A short list can report ready before React attaches the enclosing view's ref.
     if (viewport !== null) revealLandedViewport();
   };
-  const reportMetrics = (ready: boolean) => {
-    const state = listRef.current?.getState();
-    if (!state) return;
-    const atConfirmedEnd = settling && ready && state.distanceFromEnd <= 2;
-    if (settling && ready && (atConfirmedEnd || !state.isFollowingEnd || props.jumpToMessageId)) {
-      if (landingFallback.current !== null) {
-        clearTimeout(landingFallback.current);
-        landingFallback.current = null;
-        perfProbe?.threadLanding(feedThreadKey, "landing-confirmed");
-      }
-      if (atConfirmedEnd && !props.jumpToMessageId) {
-        landing.current.confirmedKey = feedThreadKey;
-        revealLandedViewport();
-      }
-      setLandedListKey(feedThreadKey);
-    }
-    // Offset 0 before the first positioning, and the gaps while rows measure in, are not the
-    // user leaving the end; only a scroll away stops end following.
-    onIsAtEndChange?.(settling || state.isAtEnd || state.isFollowingEnd);
-  };
-  const handleMetricsChange = () => reportMetrics(loadedListKey === feedThreadKey);
-  const handleScroll = () => handleMetricsChange();
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to the list's end state to report it to the parent
-  useLayoutEffect(() => {
-    const state = listRef.current?.getState();
-    if (!state) return;
-    handleMetricsChange();
-    const stops = [
-      state.listen("isAtEnd", handleMetricsChange),
-      state.listen("isFollowingEnd", handleMetricsChange),
-      state.listen("totalSize", handleMetricsChange),
-      state.listen("footerSize", handleMetricsChange),
-      state.listen("headerSize", handleMetricsChange),
-    ];
-    return () => {
-      for (const stop of stops) stop();
-    };
-  }, [listRef, handleMetricsChange]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the landing fallback timer when the feed unmounts
   useEffect(
     () => () => {
@@ -4206,7 +4180,17 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const [appendPendingTurn] = useState(createPendingTurnAppender);
   const allPresentedRows = appendGuestPendingMessages(
     appendPendingTurn(
-      useThreadFeedPresentation(props, expandedTurnIds, expandedWorkGroups, revealedMessageId),
+      useThreadFeedPresentation(
+        props.feed,
+        props.latestRun,
+        props.activeWorkStartedAt,
+        props.runlessWorkActive ?? false,
+        props.toolCallVisibility,
+        props.queuedMessages,
+        expandedTurnIds,
+        expandedWorkGroups,
+        revealedMessageId,
+      ),
       { zen: props.toolCallVisibility === "zen" },
       m,
     ),
@@ -4260,6 +4244,40 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     workflowOpeningMessageId: workflowOpening?.messageId,
     setupAnchorIndex: props.worktreeSetup || props.preparingWorktree ? setupAnchorIndex : undefined,
   });
+  // Ready can fire while measured row heights still leave the list short of its target.
+  const settling = groupedFeed.length > 0 && landedListKey !== feedThreadKey;
+  const reportMetrics = (ready: boolean) => {
+    const state = listRef.current?.getState();
+    if (!state) return;
+    if (settling && shouldRevealInitialThreadFeed(ready, !!props.jumpToMessageId, state)) {
+      if (state.distanceFromEnd <= 2) {
+        landing.current.confirmedKey = feedThreadKey;
+        revealLandedViewport();
+      }
+      markLanded();
+    }
+    // Offset 0 before the first positioning, and the gaps while rows measure in, are not the
+    // user leaving the end; only a scroll away stops end following.
+    onIsAtEndChange?.(settling || state.isAtEnd || state.isFollowingEnd);
+  };
+  const handleMetricsChange = () => reportMetrics(loadedListKey === feedThreadKey);
+  const handleScroll = () => handleMetricsChange();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to the list's end state to report it to the parent
+  useLayoutEffect(() => {
+    const state = listRef.current?.getState();
+    if (!state) return;
+    handleMetricsChange();
+    const stops = [
+      state.listen("isAtEnd", handleMetricsChange),
+      state.listen("isFollowingEnd", handleMetricsChange),
+      state.listen("totalSize", handleMetricsChange),
+      state.listen("footerSize", handleMetricsChange),
+      state.listen("headerSize", handleMetricsChange),
+    ];
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, [listRef, handleMetricsChange]);
   const gapSeamsByRow = historyGapSeamsByRow(props.historyControls?.gaps, groupedFeed, (row) =>
     row.type === "guest-pending" || row.type === "pending-fold"
       ? undefined
@@ -4290,7 +4308,10 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     const positioning =
       index === -1 ? undefined : list.scrollToIndex({ index, viewPosition: 0.2, animated: false });
     void Promise.resolve(positioning).then(() => {
-      if (!cancelled && listRef.current === list) props.onJumpedToMessage?.();
+      if (!cancelled && listRef.current === list) {
+        markLanded();
+        props.onJumpedToMessage?.();
+      }
     });
     return () => {
       cancelled = true;
@@ -4304,11 +4325,16 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   }, [jumpToMessageId, jumpIndex]);
 
   const handleViewportLayout = (event: LayoutChangeEvent) => {
-    const nextWidth = Math.round(event.nativeEvent.layout.width);
-    const nextHeight = Math.round(event.nativeEvent.layout.height);
-    if (splitLayout) lastSplitViewport = { windowWidth, width: nextWidth, height: nextHeight };
-    setViewportWidth((current) => (Math.abs(current - nextWidth) > 1 ? nextWidth : current));
-    setViewportHeight((current) => (Math.abs(current - nextHeight) > 1 ? nextHeight : current));
+    const width = Math.round(event.nativeEvent.layout.width);
+    const height = Math.round(event.nativeEvent.layout.height);
+    rememberThreadFeedViewport(viewportContext, { width, height });
+    setViewport((current) =>
+      current.key === viewportKey &&
+      Math.abs(current.width - width) <= 1 &&
+      Math.abs(current.height - height) <= 1
+        ? current
+        : { key: viewportKey, width, height },
+    );
   };
 
   const anchoredEndSpace = resolveChatListAnchoredEndSpace(
@@ -4318,7 +4344,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     { anchorOffset: anchorTopInset + CHAT_LIST_ANCHOR_OFFSET },
   );
   const failedRunIds = failedFeedRunIds(props.feed, props.latestRun);
-  const terminalAssistantMessageIds = (() => {
+  const terminalAssistantMessageIds = useMemo(() => {
     const terminalIdsByTurn = new Map<RunId, string>();
     for (const entry of props.feed) {
       if (entry.type === "message" && entry.message.role === "assistant" && entry.message.runId) {
@@ -4326,7 +4352,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       }
     }
     return new Set(terminalIdsByTurn.values());
-  })();
+  }, [props.feed]);
   // An interrupted run unfolds; a run that is no longer latest folds back.
   const [previousLatestRun, setPreviousLatestRun] = useState(props.latestRun);
   if (previousLatestRun !== props.latestRun) {
@@ -4437,11 +4463,12 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     }
   };
 
-  const handleItemSizeChanged = () => {
+  const handleItemSizeChanged = useStableCallback(() => {
+    rememberMeasuredAverageItemSize();
     if (disclosureMotionRef.current && !disclosureMotionRef.current.playing) {
       settleDisclosureAfterLayout();
     }
-  };
+  });
 
   const onCopyWorkRow = (rowId: string, value: string) => {
     copyTextWithHaptic(value, {
@@ -4573,14 +4600,22 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   // after the commit that hands it rows at the new geometry; clearing earlier
   // re-caches old sizes.
   const { textSizeKey } = workRowSizing;
-  const previousRowGeometry = useRef({ textSizeKey, gapRowsKey });
+  const previousRowGeometry = useRef({ textSizeKey, gapRowsKey, averageItemSizeCacheKey });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears LegendList size caches after the commit that brings new row geometry
   useLayoutEffect(() => {
     const previous = previousRowGeometry.current;
-    if (previous.textSizeKey === textSizeKey && previous.gapRowsKey === gapRowsKey) return;
-    previousRowGeometry.current = { textSizeKey, gapRowsKey };
+    if (
+      previous.textSizeKey === textSizeKey &&
+      previous.gapRowsKey === gapRowsKey &&
+      previous.averageItemSizeCacheKey === averageItemSizeCacheKey
+    )
+      return;
+    previousRowGeometry.current = { textSizeKey, gapRowsKey, averageItemSizeCacheKey };
+    // LegendList averages retain samples for offscreen rows until its size cache is cleared.
+    measuredAverageGeometry.current = null;
     listRef.current?.clearCaches({ mode: "sizes" });
-  }, [textSizeKey, gapRowsKey, listRef, previousRowGeometry]);
+    measuredAverageGeometry.current = averageItemSizeCacheKey;
+  }, [textSizeKey, gapRowsKey, averageItemSizeCacheKey, listRef, previousRowGeometry]);
 
   const renderItem = (info: { item: GroupedThreadFeedRow; index: number }) => (
     <DisclosureRow
@@ -4724,7 +4759,6 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   // LegendList bottom-aligns the header when it has no rows, under the composer.
   const emptyHistoryControls =
     showEmptyState && !props.preparingWorktree ? props.historyControls : undefined;
-
   return (
     <PresentationSource identifier={fileShareSourceIdentifier} style={{ flex: 1 }}>
       <View className="flex-1" onLayout={handleViewportLayout}>
@@ -4781,7 +4815,6 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             viewabilityConfig={THREAD_MEDIA_VIEWABILITY_CONFIG}
             keyExtractor={(entry) => entry.id}
             getItemType={(entry) => {
-              // Same container as the live fold that replaces it.
               if (entry.type === "pending-fold") return "run-fold";
               if (entry.type !== "message") return entry.type;
               if (isCompactionCommandFeedEntry(entry)) return "message:compaction";
@@ -4797,7 +4830,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                 : `message:${entry.message.role}`;
             }}
             getFixedItemSize={getFixedItemSize}
-            drawDistance={500}
+            drawDistance={resolveThreadFeedDrawDistance(settling, jumpToMessageId != null)}
             {...(retainedMediaRowId ? { alwaysRender: { keys: [retainedMediaRowId] } } : {})}
             keyboardShouldPersistTaps="always"
             keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "none"}
@@ -4805,16 +4838,17 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             // as a user scroll and drops end following before the keyboard closes.
             scrollsChildToFocus={false}
             keyboardLiftBehavior={props.sendingWithKeyboard ? "persistent" : "whenAtEnd"}
-            // Seed the initial viewport before native onLayout.
+            // Seed row geometry, but wait for native layout before positioning the list.
             {...(viewportHeight > 0 && viewportWidth > 0
               ? { estimatedListSize: { height: viewportHeight, width: viewportWidth } }
               : {})}
             scrollToOverflowEnabled
-            estimatedItemSize={180}
+            estimatedItemSize={estimatedItemSize}
             alignItemsAtEnd
             initialScrollAtEnd
             onReady={() => {
               perfProbe?.threadLanding(feedThreadKey, "list-ready");
+              rememberMeasuredAverageItemSize();
               setLoadedListKey(feedThreadKey);
               // Never leave the feed hidden if end following stalls short of the end.
               if (landingFallback.current !== null) clearTimeout(landingFallback.current);

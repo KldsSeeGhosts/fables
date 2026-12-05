@@ -64,6 +64,7 @@ import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppText as Text } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
 import { scopedThreadKey } from "../../lib/scopedEntities";
+import { useThreadHistoryControls } from "./useThreadHistoryControls";
 import { useDelayedStatus } from "../../lib/useDelayedStatus";
 import { useStableCallback } from "../../lib/useStableCallback";
 import { connectionRetryLabel } from "./floating-working-status";
@@ -85,10 +86,8 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
-import {
-  useDuetThreadWarmCache,
-  useSelectedThreadDetailState,
-} from "../../state/use-thread-detail";
+import { useDuetThreadWarmCache } from "../../state/duet-warm-cache";
+import { useSelectedThreadDetailState } from "../../state/use-thread-detail";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { GitActionProgressOverlay } from "./GitActionProgressOverlay";
 import {
@@ -124,7 +123,6 @@ import {
 import { resolveMergeBackTargetThreadId } from "@t3tools/client-runtime/state/thread-relationships";
 import { resolveLatestMergeBackRun } from "@t3tools/client-runtime/state/thread-workflows";
 import { threadEnvironment } from "../../state/threads";
-import { threadErrorText } from "@t3tools/client-runtime/state/threads";
 import { workspacePreparationRetryRunIds } from "@t3tools/client-runtime/state/turn-item-presentation";
 import { useProjects } from "../../state/entities";
 import {
@@ -477,10 +475,10 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
   const routeConnectionState =
     routeEnvironmentRuntime?.connectionState ?? (environmentId ? "available" : connectionState);
   const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
-  useDuetThreadWarmCache(
-    isFocused && tabActive && routeConnectionState === "connected" ? environmentId : null,
-    primaryCaptain === null ? null : routeThreadId,
-  );
+  useDuetThreadWarmCache(environmentId, primaryCaptain === null ? null : routeThreadId, {
+    active: isFocused && tabActive,
+    connected: routeConnectionState === "connected",
+  });
   const routeThreadKey =
     environmentId !== null && threadIdRaw !== null
       ? scopedThreadKey(environmentId, ThreadId.make(threadIdRaw))
@@ -737,78 +735,32 @@ function ThreadRouteContent(
     label: "load earlier thread history",
     reportFailure: false,
   });
-  const historyControls = (() => {
-    const history = selectedThreadDetailState.history;
-    if (!selectedThread) {
-      return undefined;
-    }
-    // History ordinals restart in each earlier Duet conversation.
-    const gaps = captain ? [] : (history.gaps ?? []);
-    if (history.hasMoreHistory || history.error !== null || gaps.length > 0) {
-      return {
-        hasMoreHistory: history.hasMoreHistory,
-        loading: history.loading,
-        error: history.error === null ? null : threadErrorText(history.error, m),
-        gaps,
-        onLoadGap: (gapSeamItemId: string) =>
-          loadEarlierHistory({
-            environmentId: selectedThread.environmentId,
-            input: { threadId: selectedThread.id, gapSeamItemId },
-          }),
-        onLoadEarlier: () => {
-          void loadEarlierHistory({
-            environmentId: selectedThread.environmentId,
-            input: { threadId: selectedThread.id },
-          });
-        },
-        onLoadThrough: (throughEntryId: string) => {
-          void loadEarlierHistory({
-            environmentId: selectedThread.environmentId,
-            input: {
-              threadId: selectedThread.id,
-              throughEntryId,
-              ...(captain ? {} : { detach: true }),
-            },
-          });
-        },
-      };
-    }
-    const oldestExpanded = captainEarlier.oldestExpanded;
-    if (oldestExpanded?.state) {
-      const earlierHistory = oldestExpanded.state.history;
-      if (earlierHistory.hasMoreHistory || earlierHistory.error !== null) {
-        return {
-          hasMoreHistory: earlierHistory.hasMoreHistory,
-          loading: earlierHistory.loading,
-          error: earlierHistory.error === null ? null : threadErrorText(earlierHistory.error, m),
-          onLoadEarlier: () => {
-            void loadEarlierHistory({
-              environmentId: oldestExpanded.ref.environmentId,
-              input: { threadId: oldestExpanded.ref.threadId },
-            });
-          },
-          onLoadThrough: (throughEntryId: string) => {
-            void loadEarlierHistory({
-              environmentId: oldestExpanded.ref.environmentId,
-              input: { threadId: oldestExpanded.ref.threadId, throughEntryId },
-            });
-          },
-        };
+  const historyControls = useThreadHistoryControls({
+    threadRef: selectedThread
+      ? { environmentId: selectedThread.environmentId, threadId: selectedThread.id }
+      : null,
+    isCaptain: captain !== null,
+    history: selectedThreadDetailState.history,
+    oldestExpanded: captainEarlier.oldestExpanded
+      ? {
+          ref: captainEarlier.oldestExpanded.ref,
+          history: captainEarlier.oldestExpanded.state.history,
+        }
+      : null,
+    earlier: {
+      failed: captainEarlier.failed,
+      unexpandedCount: captainEarlier.unexpandedCount,
+      loading: captainEarlier.loading,
+    },
+    loadEarlierHistory,
+    earlierConversationAction: () => {
+      if (captainEarlier.failed) {
+        captainEarlier.retry();
+      } else {
+        captainEarlier.expand();
       }
-    }
-    if (captainEarlier.failed || captainEarlier.unexpandedCount > 0 || captainEarlier.loading) {
-      return {
-        hasMoreHistory: true,
-        loading: captainEarlier.loading,
-        error: captainEarlier.failed ? gt`Could not load earlier conversation.` : null,
-        label: captainEarlier.failed ? gt`Retry` : gt`Show earlier conversation`,
-        loadingLabel: gt`Loading earlier conversation…`,
-        onLoadEarlier: captainEarlier.failed ? captainEarlier.retry : captainEarlier.expand,
-        onLoadThrough: captainEarlier.failed ? captainEarlier.retry : captainEarlier.expand,
-      };
-    }
-    return undefined;
-  })();
+    },
+  });
   const navigation = useNavigation();
   const routeKey = useRoute().key;
   const selectDetail = useSelectWorkspaceDetail();

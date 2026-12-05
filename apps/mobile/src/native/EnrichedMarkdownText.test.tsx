@@ -1,6 +1,10 @@
 import { act, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+vi.hoisted(() => {
+  (globalThis as { __DEV__?: boolean }).__DEV__ = false;
+});
+
 import type {
   LinkPillContent,
   MarkdownLinkOccurrence,
@@ -187,6 +191,9 @@ vi.mock("../lib/markdownLinkIcons", () => ({
 }));
 vi.mock("../components/ui/Dialog", () => ({ alert: vi.fn() }));
 vi.mock("../lib/copyTextWithHaptic", () => ({ copyTextWithHaptic: vi.fn() }));
+vi.mock("../lib/composerContextClipboard", () => ({
+  attachComposerContextClipboard: vi.fn(),
+}));
 vi.mock("./HighlightedCodeBlock", () => ({ HighlightedCodeBlock: () => null }));
 vi.mock("./MermaidCodeBlock", () => ({ MermaidCodeBlock: () => null }));
 
@@ -385,6 +392,41 @@ describe("MobileEnrichedMarkdownText streaming and link commits", () => {
       postCommitRecreateTriggers: 0,
       unchangedLinkStyleChurn: 0,
     });
+  });
+
+  it("updates the file label and link handler when the markdown itself is unchanged", () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    root = createRoot(document.createElement("div"));
+    const markdown = "See ![attachment](files/report.pdf)";
+    const oldHandler = vi.fn();
+    const newHandler = vi.fn();
+    act(() => {
+      root!.render(
+        <MobileEnrichedMarkdownText
+          markdown={markdown}
+          textStyle={BASE_TEXT_STYLE}
+          fileEmbedLabel={() => "First label"}
+          onLinkPress={oldHandler}
+        />,
+      );
+    });
+    expect(harness.commits.at(-1)?.markdown).toContain("First label");
+
+    act(() => {
+      root!.render(
+        <MobileEnrichedMarkdownText
+          markdown={markdown}
+          textStyle={BASE_TEXT_STYLE}
+          fileEmbedLabel={() => "New label"}
+          onLinkPress={newHandler}
+        />,
+      );
+    });
+    const commit = harness.commits.at(-1)!;
+    expect(commit.markdown).toContain("New label");
+    commit.onLinkPress?.({ url: "files/report.pdf" });
+    expect(newHandler).toHaveBeenCalledWith("files/report.pdf");
+    expect(oldHandler).not.toHaveBeenCalled();
   });
 
   it("renders completed history with streaming off and zero post-commit link rebuilds", () => {

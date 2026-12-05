@@ -12,6 +12,14 @@ export function resolveThreadWorkGroupInitialScroll(
   return index >= 0 && position ? { index, viewOffset: -position.offsetWithinRow } : undefined;
 }
 
+export function shouldRevealInitialThreadFeed(
+  ready: boolean,
+  hasMessageJump: boolean,
+  state: { readonly distanceFromEnd: number; readonly isFollowingEnd: boolean },
+): boolean {
+  return ready && !hasMessageJump && (state.distanceFromEnd <= 2 || !state.isFollowingEnd);
+}
+
 export function resolveThreadFeedSubmissionAnchor<AnchorId>(input: {
   readonly currentAnchorMessageId: AnchorId | null;
   readonly submittedMessageId: AnchorId;

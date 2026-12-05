@@ -1,5 +1,5 @@
 import { HeaderHeightContext } from "@react-navigation/elements";
-import { use, useState } from "react";
+import { use, useEffect, useState } from "react";
 import { Platform, useWindowDimensions } from "react-native";
 
 import { useAdaptiveWorkspaceLayout } from "../../features/layout/adaptive-workspace-context";
@@ -9,7 +9,10 @@ import type { AppBarSearch } from "./AppBar.types";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { IOS_NAV_BAR_HEIGHT } from "../../lib/layoutMetrics";
-import { useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
+import {
+  useNativeColumnLayoutMetrics,
+  useWindowSafeAreaInsets,
+} from "../../native/native-layout-metrics";
 import { useToolbarLayout } from "./useToolbarLayout";
 
 /**
@@ -37,15 +40,57 @@ export function useBarOverlap(): number {
   return Platform.OS === "android" ? 0 : barInset;
 }
 
-/** Reserve the expanded bar's space even while UIKit minimizes it during a scroll. */
-export function useExpandedBarOverlap(overlap: number): number {
-  const { width, height } = useWindowDimensions();
-  const [expanded, setExpanded] = useState({ width, height, overlap });
-  if (expanded.width !== width || expanded.height !== height || overlap > expanded.overlap) {
-    setExpanded({ width, height, overlap });
-    return overlap;
+const EXPANDED_BAR_OVERLAP_CACHE_LIMIT = 8;
+const expandedBarOverlapCache = new Map<string, number>();
+
+function rememberExpandedBarOverlap(key: string, overlap: number): void {
+  const cached = expandedBarOverlapCache.get(key) ?? 0;
+  if (overlap <= cached) return;
+  expandedBarOverlapCache.delete(key);
+  expandedBarOverlapCache.set(key, overlap);
+  if (expandedBarOverlapCache.size > EXPANDED_BAR_OVERLAP_CACHE_LIMIT) {
+    const oldest = expandedBarOverlapCache.keys().next().value;
+    if (oldest !== undefined) expandedBarOverlapCache.delete(oldest);
   }
-  return expanded.overlap;
+}
+
+/**
+ * Reserve the expanded bar's space even while UIKit minimizes it during a scroll. The measured
+ * overlap is cached per window size across remounts, so a warm-opened screen starts at the
+ * expanded measurement instead of jumping when the bar finishes laying out.
+ */
+export function useExpandedBarOverlap(overlap: number, scope: string | null): number {
+  const { width, height } = useWindowDimensions();
+  const safeAreaTop = useWindowSafeAreaInsets()?.top ?? 0;
+  const key =
+    Platform.OS === "ios" && scope !== null
+      ? `${scope}:${Math.round(width)}x${Math.round(height)}:${safeAreaTop}`
+      : null;
+  const [expanded, setExpanded] = useState(() => ({
+    key,
+    observed: overlap,
+    peak: key === null ? 0 : Math.max(expandedBarOverlapCache.get(key) ?? 0, overlap),
+  }));
+  let peak = expanded.peak;
+  if (expanded.key !== key) {
+    // UIKit can keep reporting the old height for the first render after a resize.
+    peak =
+      key === null
+        ? 0
+        : Math.max(
+            expandedBarOverlapCache.get(key) ?? 0,
+            overlap === expanded.observed ? 0 : overlap,
+          );
+    setExpanded({ key, observed: overlap, peak });
+  } else if (key !== null && overlap !== expanded.observed) {
+    peak = Math.max(peak, overlap);
+    setExpanded({ key, observed: overlap, peak });
+  }
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the module-level overlap cache in step with the measured bar so later remounts seed from it
+  useEffect(() => {
+    if (key !== null) rememberExpandedBarOverlap(key, peak);
+  }, [key, peak]);
+  return peak || overlap;
 }
 
 /**
