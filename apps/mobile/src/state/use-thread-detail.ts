@@ -1,4 +1,4 @@
-import { useAtomValue } from "@effect/atom-react";
+import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import type { PendingThreadRequests } from "@t3tools/client-runtime/state/thread-requests";
 import type { EnvironmentThreadStructure } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentThread } from "@t3tools/client-runtime/state/shell";
@@ -9,15 +9,10 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useMemo } from "react";
 
-import {
-  DUET_WARM_CACHE_TTL_MS,
-  pruneDuetWarmCacheEntries,
-  updateDuetWarmCacheEntries,
-  type DuetWarmCacheEntry,
-} from "./duetThreadWarmCache";
-import { environmentThreadDetails, useEnvironmentThread } from "./threads";
+import { createDuetThreadWarmCache } from "./duetThreadWarmCache";
+import { environmentThreadDetails, environmentThreads, useEnvironmentThread } from "./threads";
 import { useThreadSelection } from "./use-thread-selection";
 
 const EMPTY_THREAD_PROJECTION_ATOM = Atom.make<EnvironmentThread | null>(null).pipe(
@@ -30,46 +25,24 @@ const EMPTY_VISIBLE_TURN_ITEMS_ATOM = Atom.make<
   OrchestrationV2ThreadProjection["visibleTurnItems"]
 >(Object.freeze([])).pipe(Atom.withLabel("mobile-thread-visible-turn-items:empty"));
 
-/**
- * Keeps the last few open Duet detail atoms subscribed briefly after route switches. The hook only
- * warms thread data; composer drafts stay keyed by their own composer draft key.
- */
-export function useDuetThreadWarmCache(ref: ScopedThreadRef | null) {
-  const environmentId = ref?.environmentId ?? null;
-  const threadId = ref?.threadId ?? null;
-  const [entries, setEntries] = useState<ReadonlyArray<DuetWarmCacheEntry>>([]);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records route visits and expires their warm detail subscriptions
+export function useDuetThreadWarmCache(
+  environmentId: EnvironmentId | null,
+  threadId: ThreadId | null,
+) {
+  const registry = useContext(RegistryContext);
+  const cache = useMemo(() => {
+    if (environmentId === null) return null;
+    return createDuetThreadWarmCache((id) =>
+      registry.mount(environmentThreads.stateAtom(environmentId, id)),
+    );
+  }, [registry, environmentId]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- release held thread atoms when their route scope ends
+  useEffect(() => () => cache?.clear(), [cache]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keep the detail stream warm across in-place route changes
   useEffect(() => {
-    if (environmentId === null || threadId === null) return;
-    const visit = { environmentId, threadId };
-    const nowMs = Date.now();
-    queueMicrotask(() =>
-      setEntries((current) => updateDuetWarmCacheEntries(current, visit, nowMs)),
-    );
-    const timer = setTimeout(
-      () => setEntries((current) => pruneDuetWarmCacheEntries(current, Date.now())),
-      DUET_WARM_CACHE_TTL_MS + 20,
-    );
-    return () => clearTimeout(timer);
-  }, [environmentId, threadId]);
-  const warm = [
-    useAtomValue(
-      entries[0] === undefined
-        ? EMPTY_THREAD_STRUCTURE_ATOM
-        : environmentThreadDetails.quietThreadAtom(entries[0].ref),
-    ),
-    useAtomValue(
-      entries[1] === undefined
-        ? EMPTY_THREAD_STRUCTURE_ATOM
-        : environmentThreadDetails.quietThreadAtom(entries[1].ref),
-    ),
-    useAtomValue(
-      entries[2] === undefined
-        ? EMPTY_THREAD_STRUCTURE_ATOM
-        : environmentThreadDetails.quietThreadAtom(entries[2].ref),
-    ),
-  ];
-  return warm;
+    if (threadId !== null) cache?.visit(threadId);
+  }, [cache, threadId]);
 }
 
 export interface ThreadDetailTarget {

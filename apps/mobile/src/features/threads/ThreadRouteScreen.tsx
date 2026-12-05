@@ -70,6 +70,7 @@ import { connectionRetryLabel } from "./floating-working-status";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { useThreadShell } from "../../state/entities";
 import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../native/native-glass";
+import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { connectionTone } from "../connection/connectionTone";
 import { runtimeConnectionErrorText } from "../connection/environmentStatusText";
 import {
@@ -465,7 +466,6 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
       ? null
       : { environmentId, threadId: routeThreadId };
   const primaryCaptain = useCaptainOfThread(environmentId, routeThreadId);
-  useDuetThreadWarmCache(primaryCaptain === null ? null : routeRef);
   const replacementThreadId = useCaptainPrimaryReplacement(environmentId, routeThreadId);
   const routeRollover = useCaptainThreadRouteRollover({
     thread: routeRef,
@@ -476,6 +476,11 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
   });
   const routeConnectionState =
     routeEnvironmentRuntime?.connectionState ?? (environmentId ? "available" : connectionState);
+  const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
+  useDuetThreadWarmCache(
+    isFocused && tabActive && routeConnectionState === "connected" ? environmentId : null,
+    primaryCaptain === null ? null : routeThreadId,
+  );
   const routeThreadKey =
     environmentId !== null && threadIdRaw !== null
       ? scopedThreadKey(environmentId, ThreadId.make(threadIdRaw))
@@ -869,6 +874,11 @@ function ThreadRouteContent(
   const routeEnvironmentRuntime = useRemoteEnvironmentRuntime(environmentId);
   const routeConnectionState =
     routeEnvironmentRuntime?.connectionState ?? (environmentId ? "available" : connectionState);
+  const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
+  useDuetThreadWarmCache(
+    isFocused && tabActive && routeConnectionState === "connected" ? environmentId : null,
+    primaryCaptain === null ? null : routeThreadId,
+  );
   const routeConnectionError = routeEnvironmentRuntime
     ? runtimeConnectionErrorText(routeEnvironmentRuntime, m)
     : null;
