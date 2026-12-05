@@ -4888,7 +4888,6 @@ export default function ChatView(props: ChatViewProps) {
           listenForShortcuts={!embedded && !backgroundThread}
           gitCwd={gitCwd}
           name={activeProject?.title ?? ""}
-          workspaceMutationId={workspaceRevision.revision}
           activeThreadRef={activeThreadRef}
           {...(draftId ? { draftId } : {})}
         />
