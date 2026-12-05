@@ -2434,7 +2434,17 @@ const threadWorktreePathsIncludeArchivedOnRequest = Effect.gen(function* () {
     occurredAt: now,
     payload: { ...archivedDeleted, deletedAt: now },
   });
-  assert.deepEqual(yield* store.countArchivedThreadMessages(), new Map([[archivedId, 2]]));
+  assert.deepEqual(yield* store.countArchivedThreadMessages([]), new Map());
+  assert.deepEqual(
+    yield* store.countArchivedThreadMessages([
+      archivedId,
+      archivedDeleted.id,
+      ThreadId.make("thread:active"),
+      archivedId,
+    ]),
+    new Map([[archivedId, 2]]),
+  );
+  assert.deepEqual(yield* store.countArchivedThreadMessages([archivedDeleted.id]), new Map());
 
   assert.deepEqual(yield* store.getThreadWorktreePaths(), [
     { threadId: ThreadId.make("thread:active"), worktreePath: "/worktrees/active" },
@@ -3976,6 +3986,207 @@ it.effect("SQL snapshot windows keep cards for requests still pending", () =>
       for (const id of pendingCardIds) assert.notInclude(visibleIds, id);
     }
   }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect(
+  "SQL snapshot windows strip only wire-dropped tool output without changing the wire",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* ProjectionStore.ProjectionStoreV2;
+      const sql = yield* SqlClient.SqlClient;
+      const now = yield* DateTime.now;
+      const threadId = ThreadId.make("thread:tool-output-window");
+      yield* store.apply({
+        id: EventId.make("event:tool-output-window:thread"),
+        type: "thread.created",
+        threadId,
+        occurredAt: now,
+        payload: {
+          createdBy: "user",
+          creationSource: "web",
+          id: threadId,
+          projectId: ProjectId.make("project:tool-output-window"),
+          title: "Tool output window",
+          providerInstanceId,
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+          activeProviderThreadId: null,
+          lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
+          forkedFrom: null,
+          createdAt: now,
+          updatedAt: now,
+          archivedAt: null,
+          settledOverride: null,
+          settledAt: null,
+          lastVisitedAt: null,
+          deletedAt: null,
+        },
+      });
+      const itemBase = {
+        threadId,
+        runId: null,
+        nodeId: null,
+        providerThreadId: null,
+        providerTurnId: null,
+        nativeItemRef: null,
+        parentItemId: null,
+        title: null,
+        startedAt: now,
+        completedAt: now,
+        updatedAt: now,
+      } as const;
+      const largeOutput = `prefix-${"x".repeat(40_000)}`;
+      const strippedCommand = {
+        ...itemBase,
+        id: TurnItemId.make("item:tool-output-window:stripped-command"),
+        ordinal: 1,
+        status: "completed",
+        type: "command_execution",
+        input: "printf large",
+        output: largeOutput,
+        exitCode: 0,
+      } satisfies OrchestrationV2TurnItem;
+      const testCommand = {
+        ...itemBase,
+        id: TurnItemId.make("item:tool-output-window:test-command"),
+        ordinal: 2,
+        status: "failed",
+        type: "command_execution",
+        input: "npx jest suite",
+        output: largeOutput,
+        exitCode: 1,
+      } satisfies OrchestrationV2TurnItem;
+      const noExitCommand = {
+        ...itemBase,
+        id: TurnItemId.make("item:tool-output-window:no-exit-command"),
+        ordinal: 3,
+        status: "completed",
+        type: "command_execution",
+        input: "printf large",
+        output: largeOutput,
+      } satisfies OrchestrationV2TurnItem;
+      const runningCommand = {
+        ...itemBase,
+        id: TurnItemId.make("item:tool-output-window:running-command"),
+        ordinal: 4,
+        status: "running",
+        type: "command_execution",
+        input: "printf large",
+        output: largeOutput,
+        exitCode: 0,
+        completedAt: null,
+      } satisfies OrchestrationV2TurnItem;
+      const dynamicTool = {
+        ...itemBase,
+        id: TurnItemId.make("item:tool-output-window:dynamic-tool"),
+        ordinal: 5,
+        status: "completed",
+        type: "dynamic_tool",
+        toolName: "large_blob",
+        input: {},
+        output: `prefix-${"x".repeat(140_000)}`,
+      } satisfies OrchestrationV2TurnItem;
+      const testAlias = {
+        ...testCommand,
+        id: TurnItemId.make("item:tool-output-window:test-alias"),
+        ordinal: 6,
+        input: "npm t",
+        output: `${largeOutput}\nTests: 3 failed\n`,
+      };
+      const whitespaceCommand = {
+        ...strippedCommand,
+        id: TurnItemId.make("item:tool-output-window:whitespace"),
+        ordinal: 7,
+        output: "\u00a0\u1680\u2028\u2029\u202f\u3000\ufeff\t\n".repeat(5_000),
+      };
+      const nulCommand = {
+        ...whitespaceCommand,
+        id: TurnItemId.make("item:tool-output-window:embedded-nul"),
+        ordinal: 8,
+        output: `${whitespaceCommand.output}\0visible`,
+      };
+      const items = [
+        strippedCommand,
+        testCommand,
+        noExitCommand,
+        runningCommand,
+        dynamicTool,
+        testAlias,
+        whitespaceCommand,
+        nulCommand,
+      ];
+      for (const [index, payload] of items.entries()) {
+        yield* store.apply({
+          id: EventId.make(`event:tool-output-window:item:${index}`),
+          type: "turn-item.updated",
+          threadId,
+          occurredAt: now,
+          payload,
+        });
+      }
+
+      const window = yield* store.getThreadSnapshotWindow(threadId, { rowLimit: 10 });
+      const byId = new Map(window.projection.turnItems.map((item) => [item.id, item]));
+      const projectedCommand = byId.get(strippedCommand.id);
+      assert.isUndefined(
+        projectedCommand?.type === "command_execution" ? projectedCommand.output : "x",
+      );
+      assert.isTrue(
+        projectedCommand?.type === "command_execution" ? projectedCommand.outputOmitted : false,
+      );
+      const projectedDynamic = byId.get(dynamicTool.id);
+      assert.isUndefined(projectedDynamic?.type === "dynamic_tool" ? projectedDynamic.output : "x");
+      assert.isTrue(
+        projectedDynamic?.type === "dynamic_tool" ? projectedDynamic.outputOmitted : false,
+      );
+      for (const retained of [testCommand, testAlias, noExitCommand, runningCommand]) {
+        const item = byId.get(retained.id);
+        assert.isTrue(
+          item?.type === "command_execution" && item.output === retained.output,
+          retained.id,
+        );
+      }
+      for (const original of [whitespaceCommand, nulCommand]) {
+        const item = byId.get(original.id);
+        assert.isUndefined(item?.type === "command_execution" ? item.output : "x");
+        assert.equal(
+          item?.type === "command_execution" ? item.outputOmitted : "not a command",
+          original.output.trim().length > 0 ? true : undefined,
+        );
+      }
+
+      const restored = {
+        ...window.projection,
+        turnItems: window.projection.turnItems.map(
+          (item) => items.find((original) => original.id === item.id) ?? item,
+        ),
+        visibleTurnItems: window.projection.visibleTurnItems.map((row) => ({
+          ...row,
+          item: items.find((original) => original.id === row.sourceItemId) ?? row.item,
+        })),
+      };
+      assert.deepEqual(
+        buildBoundedThreadStreamSnapshot(window),
+        buildBoundedThreadStreamSnapshot({ ...window, projection: restored }),
+      );
+      const detail = yield* store.getTurnItem({ threadId, itemId: strippedCommand.id });
+      assert.equal(detail?.type === "command_execution" ? detail.output : undefined, largeOutput);
+      const full = yield* store.getThreadSnapshot(threadId);
+      const fullItem = full.projection.turnItems.find((item) => item.id === strippedCommand.id);
+      assert.equal(
+        fullItem?.type === "command_execution" ? fullItem.output : undefined,
+        largeOutput,
+      );
+
+      yield* sql`UPDATE orchestration_v2_projection_turn_items SET payload_json = '{'
+        WHERE turn_item_id = ${strippedCommand.id}`;
+      const error = yield* Effect.flip(store.getThreadSnapshotWindow(threadId, { rowLimit: 10 }));
+      assert.equal(error._tag, "ProjectionStoreReadError");
+      assert.nestedPropertyVal(error, "cause.cause._tag", "SchemaError");
+    }).pipe(Effect.provide(layerTest)),
 );
 
 it.effect("SQL snapshot windows leave handoff bodies in SQLite without changing the wire", () =>

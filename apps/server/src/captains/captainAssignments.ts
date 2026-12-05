@@ -260,7 +260,8 @@ export const makeCaptainAssignments = Effect.gen(function* () {
         FROM conversations conversation
         JOIN orchestration_v2_projection_subagents task ON task.thread_id = conversation.thread_id
         LEFT JOIN duet_solo_launch_intents solo
-          ON json_extract(solo.receipt_json, '$.threadId') = json_extract(task.payload_json, '$.remoteChild.threadId')
+          ON json_valid(solo.receipt_json) AND json_valid(solo.intent_json)
+          AND json_extract(solo.receipt_json, '$.threadId') = json_extract(task.payload_json, '$.remoteChild.threadId')
           AND solo.captain_id = conversation.captain_id
           AND json_extract(solo.intent_json, '$.environmentId') = json_extract(task.payload_json, '$.remoteChild.environmentId')
           AND json_extract(solo.receipt_json, '$.runId') IS json_extract(task.payload_json, '$.remoteChild.runId')
