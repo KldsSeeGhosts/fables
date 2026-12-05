@@ -2289,7 +2289,7 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
   }
 });
 
-it("restores a pooled Duet timeline where the reader left it", async () => {
+it("restores a revisited Duet timeline where the reader left it", async () => {
   await using _viewport = await appViewport(1400, 900);
   useLayoutStore.getState().reset();
   using _layout = { [Symbol.dispose]: () => useLayoutStore.getState().reset() };
@@ -2361,8 +2361,8 @@ it("restores a pooled Duet timeline where the reader left it", async () => {
   await expect.element(screen.getByText(`Answer 0 for ${scout.id}.`)).toBeVisible();
   await open(atlas.id);
   await expect.element(scrollToEnd).toBeVisible();
-  expect(scroller()).toBe(atlasScroller);
-  await vi.waitFor(() => expect(atlasScroller.scrollTop).toBeCloseTo(readingOffset, 0));
+  const revisitedScroller = scroller();
+  await vi.waitFor(() => expect(revisitedScroller.scrollTop).toBeCloseTo(readingOffset, 0));
 });
 
 it("opens, swaps and closes Duet Solos beside the chat, or opens one in a full tab", async () => {
