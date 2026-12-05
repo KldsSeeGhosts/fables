@@ -6,6 +6,7 @@ import type {
   ResolvedKeybindingsConfig,
   ThreadId,
 } from "@t3tools/contracts";
+import { isCaptainThreadId } from "@t3tools/contracts";
 
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
@@ -34,6 +35,7 @@ import { OpenInPicker } from "./OpenInPicker";
 import { ThreadDetailsMachineLoad } from "./ThreadDetailsMachineLoad";
 import { ThreadAutomationsPanel } from "./ThreadAutomationsPanel";
 import { useCaptain } from "../captains/useCaptain";
+import { openDuetNow } from "../captains/captainBriefTab";
 import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
 import { ThreadRepositorySections } from "./ThreadRepositorySections";
 import { ThreadServersPanel } from "./ThreadServersPanel";
@@ -127,6 +129,14 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
   };
   useImperativeHandle(ref, () => ({
     openBranch: (presentation) => {
+      if (isCaptainThreadId(props.threadId)) {
+        // A Duet's details live in its sidebar, which mounts the card a frame later.
+        flushSync(() =>
+          openDuetNow({ environmentId: props.environmentId, threadId: props.threadId }),
+        );
+        requestAnimationFrame(focusBranch);
+        return;
+      }
       focusBranchOnOpen.current =
         presentation === "popover" &&
         !selectThreadPanelOpen(
@@ -236,7 +246,7 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
         setMenuPosition({ x: event.clientX, y: event.clientY });
       }}
     >
-      {(density) => {
+      {(density, hosted) => {
         const show = {
           environment: density === "full" && visible.environment,
           openIn: density !== "essential" && visible.openIn && props.showOpenInPicker,
@@ -354,9 +364,11 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
                 threadId={props.threadId}
               />
             ) : null,
+          // A Duet's sidebar lists its Solos beside the hosted card.
           relationships:
             density === "full" &&
             !props.draftId &&
+            !hosted &&
             (visible.lineage || (!captain && visible.sideChats)) ? (
               <ThreadRelationshipsPanel
                 environmentId={props.environmentId}
@@ -391,6 +403,8 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
             <div className="group/details-items thread-details-stack flex flex-col gap-1">
               {duet ? (
                 <>
+                  {/* In a Duet's sidebar the agent's steps lead, above the workspace. */}
+                  {hosted ? blocks.tasks : null}
                   {Object.values(show).some(Boolean) || visible.usage || visible.context ? (
                     <section
                       aria-label={gt`Workspace`}
@@ -548,7 +562,7 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
 
                   {blocks.machineLoad}
                   {blocks.relationships}
-                  {blocks.tasks}
+                  {hosted ? null : blocks.tasks}
                 </>
               ) : (
                 <ThreadDetailsBlocks order={order} blocks={blocks} density={density} />

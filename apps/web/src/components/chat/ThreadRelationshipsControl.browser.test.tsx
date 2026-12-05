@@ -1028,7 +1028,6 @@ it("groups a Duet's Solos by attention, work, and recent outcomes, then opens Al
           archivedAt: null,
         }}
         isCurrent
-        status="quiet"
         statusLabel="Quiet"
         unavailable={false}
         onOpenTasks={openTasks}

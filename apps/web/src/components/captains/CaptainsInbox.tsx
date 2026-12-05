@@ -159,7 +159,7 @@ function LaterNeedsYou({
 }
 
 /** One request waiting on the user, from a Captain's conversation or its delegated thread. */
-function CaptainInboxCard({
+export function CaptainInboxCard({
   item,
   captain,
   onReview,
