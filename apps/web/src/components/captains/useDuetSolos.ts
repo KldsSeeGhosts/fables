@@ -1,4 +1,5 @@
 import { selectDuetSolos } from "@t3tools/client-runtime/state/captain-tasks";
+import { isOrchestrationV2WorkActive } from "@t3tools/contracts";
 import { presentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { Captain, ScopedThreadRef } from "@t3tools/contracts";
 
@@ -14,7 +15,19 @@ export function useDuetSolos(ref: ScopedThreadRef, captain: Captain | undefined)
   const { environmentId, threadId } = ref;
   const projection = useQuietThreadProjection(captain === undefined ? null : ref)?.projection;
   const connectedShells = useQuietThreadShellsWhen(captain !== undefined);
-  const archived = useArchivedThreadSnapshots(captain === undefined ? [] : [environmentId]);
+  const needsArchivedShells =
+    captain !== undefined &&
+    (projection?.subagents ?? []).some(
+      (agent) =>
+        isOrchestrationV2WorkActive(agent.status) &&
+        agent.childThreadId !== null &&
+        !connectedShells.some(
+          (shell) => shell.environmentId === environmentId && shell.id === agent.childThreadId,
+        ),
+    );
+  const archived = useArchivedThreadSnapshots(
+    captain === undefined || !needsArchivedShells ? [] : [environmentId],
+  );
   const archivedShells = archived.snapshots.find((entry) => entry.environmentId === environmentId)
     ?.snapshot.threads;
   const reopened = useReopenedRemoteTasks(ref);

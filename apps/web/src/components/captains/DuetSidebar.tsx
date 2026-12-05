@@ -162,7 +162,6 @@ function DuetProfilePanel({
         </>
       ) : (
         <DuetProfile
-          key={`${threadRef.environmentId}:${captain.id}`}
           captain={captain}
           threadRef={threadRef}
           isCurrent={current !== undefined}
@@ -379,6 +378,7 @@ function DuetProfile({
               {view === "profile" ? (
                 <>
                   <ProfileModel
+                    key={`${primaryRef.environmentId}:${primaryRef.threadId}`}
                     primaryRef={primaryRef}
                     disabled={unavailable || !isCurrent || !canOperate}
                   />
@@ -433,7 +433,9 @@ function DuetProfile({
           </Tabs.Root>
         </div>
       </ScrollArea>
-      <CaptainProfileDialogs profile={profile} />
+      {profile.editing !== null || profile.error !== null || profile.confirmDelete ? (
+        <CaptainProfileDialogs profile={profile} />
+      ) : null}
     </section>
   );
 }
@@ -488,16 +490,18 @@ function ProfileModel({
           m,
         ).detail
       : null;
-  const models = new Map(
-    configured.map((entry) => [
-      entry.instanceId,
-      getAppModelOptionsForInstance(
-        settings,
-        entry,
-        selection?.instanceId === entry.instanceId ? selection.model : null,
-      ),
-    ]),
-  );
+  const models = open
+    ? new Map(
+        configured.map((entry) => [
+          entry.instanceId,
+          getAppModelOptionsForInstance(
+            settings,
+            entry,
+            selection?.instanceId === entry.instanceId ? selection.model : null,
+          ),
+        ]),
+      )
+    : new Map();
   const row = (
     <DuetProfileRow
       icon={
