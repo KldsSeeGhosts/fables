@@ -75,6 +75,56 @@ describe("useThreadHistoryControls", () => {
     expect(seen[2]?.loading).toBe(true);
   });
 
+  it("ignores a retained history action after switching threads and uses the current captain mode", async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    using _globals = { [Symbol.dispose]: () => vi.unstubAllGlobals() };
+
+    const history = historyMeta();
+    const loadEarlierHistory = vi.fn(async () => null);
+    const nextEnvironmentId = EnvironmentId.make("env-2");
+    const nextThreadId = ThreadId.make("thread-2");
+    const seen: Array<ThreadFeedHistoryControls | undefined> = [];
+    function Probe(props: { switched: boolean }) {
+      const controls = useThreadHistoryControls({
+        threadRef: props.switched
+          ? { environmentId: nextEnvironmentId, threadId: nextThreadId }
+          : { environmentId, threadId },
+        isCaptain: props.switched,
+        history,
+        oldestExpanded: null,
+        earlier: { failed: false, unexpandedCount: 0, loading: false },
+        loadEarlierHistory,
+        earlierConversationAction: () => {},
+      });
+      useLayoutEffect(() => {
+        seen.push(controls);
+      });
+      return null;
+    }
+
+    const root = createRoot(document.createElement("div"));
+    using _root = { [Symbol.dispose]: () => act(() => root.unmount()) };
+    const render = (switched: boolean) =>
+      act(async () => root.render(<Probe switched={switched} />));
+
+    await render(false);
+    seen[0]?.onLoadThrough("first");
+    await render(true);
+    seen[0]?.onLoadThrough("stale");
+    seen[1]?.onLoadThrough("second");
+    await act(async () => root.render(null));
+    seen[1]?.onLoadThrough("unmounted");
+    expect(loadEarlierHistory.mock.calls).toEqual([
+      [{ environmentId, input: { threadId, throughEntryId: "first", detach: true } }],
+      [
+        {
+          environmentId: nextEnvironmentId,
+          input: { threadId: nextThreadId, throughEntryId: "second" },
+        },
+      ],
+    ]);
+  });
+
   it("returns undefined when nothing earlier can be loaded", async () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     using _globals = { [Symbol.dispose]: () => vi.unstubAllGlobals() };

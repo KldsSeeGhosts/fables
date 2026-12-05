@@ -1,5 +1,6 @@
 import { createContext, use, useState, type ReactNode } from "react";
 import { Platform } from "react-native";
+import { SafeAreaInsetsContext, type EdgeInsets } from "react-native-safe-area-context";
 import { deriveDeviceType, isDuoDevice, type DeviceType } from "../lib/device-type";
 import type { NativeLayoutMetrics } from "../lib/reserved-regions";
 import { NativeLayoutObserver } from "./NativeLayoutObserver";
@@ -7,6 +8,7 @@ import { NativeLayoutObserver } from "./NativeLayoutObserver";
 const IS_PAD = Platform.OS === "ios" && Platform.isPad;
 
 const NativeLayoutContext = createContext<NativeLayoutMetrics | null>(null);
+const WindowSafeAreaInsetsContext = createContext<EdgeInsets | null>(null);
 // Separate from the metrics so device checks skip every resize and safe-area update.
 const DeviceTypeContext = createContext<DeviceType>(
   deriveDeviceType({ isPad: IS_PAD, metrics: null }),
@@ -41,6 +43,7 @@ export function currentNativeLayoutMetrics() {
 }
 
 export function NativeLayoutMetricsProvider(props: { readonly children: ReactNode }) {
+  const windowSafeAreaInsets = use(SafeAreaInsetsContext);
   const [metrics, setMetrics] = useState<NativeLayoutMetrics | null>(null);
   const [metricsDeadline] = useState(() => Date.now() + NATIVE_METRICS_TIMEOUT_MS);
   const publish = (next: NativeLayoutMetrics) => {
@@ -54,7 +57,9 @@ export function NativeLayoutMetricsProvider(props: { readonly children: ReactNod
       <NativeLayoutContext value={metrics}>
         <DeviceTypeContext value={deviceType}>
           <NativeLayoutObserver onChange={publish} />
-          {props.children}
+          <WindowSafeAreaInsetsContext value={windowSafeAreaInsets}>
+            {props.children}
+          </WindowSafeAreaInsetsContext>
         </DeviceTypeContext>
       </NativeLayoutContext>
     </NativeLayoutMetricsDeadlineContext>
@@ -63,6 +68,11 @@ export function NativeLayoutMetricsProvider(props: { readonly children: ReactNod
 
 export function useNativeLayoutMetrics() {
   return use(NativeLayoutContext);
+}
+
+/** Insets from the root provider, before navigators add their bars. */
+export function useWindowSafeAreaInsets() {
+  return use(WindowSafeAreaInsetsContext);
 }
 
 /** Epoch ms after which a consumer still waiting for the first metrics gives up. */

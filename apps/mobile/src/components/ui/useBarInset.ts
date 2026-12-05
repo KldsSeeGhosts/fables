@@ -9,7 +9,10 @@ import type { AppBarSearch } from "./AppBar.types";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { IOS_NAV_BAR_HEIGHT } from "../../lib/layoutMetrics";
-import { useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
+import {
+  useNativeColumnLayoutMetrics,
+  useWindowSafeAreaInsets,
+} from "../../native/native-layout-metrics";
 import { useToolbarLayout } from "./useToolbarLayout";
 
 /**
@@ -56,25 +59,38 @@ function rememberExpandedBarOverlap(key: string, overlap: number): void {
  * overlap is cached per window size across remounts, so a warm-opened screen starts at the
  * expanded measurement instead of jumping when the bar finishes laying out.
  */
-export function useExpandedBarOverlap(overlap: number): number {
+export function useExpandedBarOverlap(overlap: number, scope: string | null): number {
   const { width, height } = useWindowDimensions();
-  const key = `${Math.round(width)}x${Math.round(height)}`;
+  const safeAreaTop = useWindowSafeAreaInsets()?.top ?? 0;
+  const key =
+    Platform.OS === "ios" && scope !== null
+      ? `${scope}:${Math.round(width)}x${Math.round(height)}:${safeAreaTop}`
+      : null;
   const [expanded, setExpanded] = useState(() => ({
     key,
-    overlap: Math.max(expandedBarOverlapCache.get(key) ?? 0, overlap),
+    observed: overlap,
+    peak: key === null ? 0 : Math.max(expandedBarOverlapCache.get(key) ?? 0, overlap),
   }));
-  let resolved = expanded.overlap;
-  if (expanded.key !== key || overlap > expanded.overlap) {
-    resolved = Math.max(expanded.key === key ? expanded.overlap : 0, overlap);
-    const cached = expandedBarOverlapCache.get(key) ?? 0;
-    resolved = Math.max(resolved, cached);
-    setExpanded({ key, overlap: resolved });
+  let peak = expanded.peak;
+  if (expanded.key !== key) {
+    // UIKit can keep reporting the old height for the first render after a resize.
+    peak =
+      key === null
+        ? 0
+        : Math.max(
+            expandedBarOverlapCache.get(key) ?? 0,
+            overlap === expanded.observed ? 0 : overlap,
+          );
+    setExpanded({ key, observed: overlap, peak });
+  } else if (key !== null && overlap !== expanded.observed) {
+    peak = Math.max(peak, overlap);
+    setExpanded({ key, observed: overlap, peak });
   }
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the module-level overlap cache in step with the measured bar so later remounts seed from it
   useEffect(() => {
-    rememberExpandedBarOverlap(key, resolved);
-  }, [key, resolved]);
-  return resolved;
+    if (key !== null) rememberExpandedBarOverlap(key, peak);
+  }, [key, peak]);
+  return peak || overlap;
 }
 
 /**

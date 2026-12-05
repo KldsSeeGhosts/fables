@@ -81,6 +81,7 @@ const reactTests = [
   "src/features/threads/thread-feed-presentation.test.tsx",
   "src/features/threads/useThreadHistoryControls.test.tsx",
   "src/components/ui/useExpandedBarOverlap.test.tsx",
+  "src/components/ComposerBottomInset.test.tsx",
   "src/features/threads/useSidebarRowThreadKey.test.tsx",
   "src/features/threads/ThreadScreenHost.test.tsx",
   "src/features/threads/useThreadListV2.test.tsx",

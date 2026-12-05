@@ -5,8 +5,9 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { useExpandedBarOverlap } from "./useBarInset";
 
 const windowDimensions = { width: 390, height: 844 };
+const isAndroid = vi.hoisted(() => process.env.T3_MOBILE_TEST_PLATFORM === "android");
 vi.mock("react-native", () => ({
-  Platform: { OS: "ios" },
+  Platform: { OS: isAndroid ? "android" : "ios" },
   useWindowDimensions: () => windowDimensions,
 }));
 vi.mock("@react-navigation/elements", () => ({ HeaderHeightContext: null }));
@@ -24,16 +25,17 @@ vi.mock("./useToolbarLayout", () => ({
 }));
 vi.mock("../../native/native-layout-metrics", () => ({
   useNativeColumnLayoutMetrics: () => null,
+  useWindowSafeAreaInsets: () => null,
 }));
 
 describe("useExpandedBarOverlap", () => {
-  it("seeds remounts from the measured overlap and resets on dimension changes", async () => {
+  it("seeds iOS remounts from the measured overlap and resets on dimension changes", async () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     using _globals = { [Symbol.dispose]: () => vi.unstubAllGlobals() };
 
     const seen: Array<number> = [];
     function Probe(props: { overlap: number }) {
-      const resolved = useExpandedBarOverlap(props.overlap);
+      const resolved = useExpandedBarOverlap(props.overlap, "thread");
       useLayoutEffect(() => {
         seen.push(resolved);
       });
@@ -54,7 +56,7 @@ describe("useExpandedBarOverlap", () => {
     expect(seen.at(-1)).toBe(88);
     // A transient minimized measurement never shrinks the reservation.
     await render(30);
-    expect(seen.at(-1)).toBe(88);
+    expect(seen.at(-1)).toBe(isAndroid ? 30 : 88);
 
     // Warm remount at the same window size seeds from the cached measurement.
     act(() => root.unmount());
@@ -62,25 +64,26 @@ describe("useExpandedBarOverlap", () => {
     await act(async () => {
       remount.render(<Probe overlap={30} />);
     });
-    expect(seen.at(-1)).toBe(88);
+    expect(seen.at(-1)).toBe(isAndroid ? 30 : 88);
 
-    // A dimension change reseeds from that size's own measurement, not the old one.
-    act(() => remount.unmount());
+    // Dimensions can change one render before UIKit reports the new bar height.
     windowDimensions.width = 834;
-    const rotated = createRoot(container);
     await act(async () => {
-      rotated.render(<Probe overlap={52} />);
+      remount.render(<Probe overlap={30} />);
     });
-    expect(seen.at(-1)).toBe(52);
+    await act(async () => {
+      remount.render(<Probe overlap={22} />);
+    });
+    expect(seen.at(-1)).toBe(22);
 
     // Rotating back restores the original size's cached measurement.
-    act(() => rotated.unmount());
+    act(() => remount.unmount());
     windowDimensions.width = 390;
     using _root = { [Symbol.dispose]: () => act(() => restored.unmount()) };
     const restored = createRoot(container);
     await act(async () => {
       restored.render(<Probe overlap={30} />);
     });
-    expect(seen.at(-1)).toBe(88);
+    expect(seen.at(-1)).toBe(isAndroid ? 30 : 88);
   });
 });

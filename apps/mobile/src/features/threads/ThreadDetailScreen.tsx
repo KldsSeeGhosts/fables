@@ -600,7 +600,13 @@ function ThreadDetailBody(
   const [screenWidth, setScreenWidth] = useState<number | null>(null);
   const settledPaneWidth = useWorkspaceSettledContentWidth();
   const navigationHeaderHeight = useBarOverlap();
-  const expandedHeaderOverlap = useExpandedBarOverlap(navigationHeaderHeight);
+  const columnMetrics = useNativeColumnLayoutMetrics();
+  const expandedHeaderOverlap = useExpandedBarOverlap(
+    navigationHeaderHeight,
+    props.scrollUnderHeader
+      ? `${layoutVariant}:${deviceType}:${columnMetrics === null ? "stack" : "column"}`
+      : null,
+  );
   const heroHeight = useDuetConversationHeroHeight();
   const topOverlayInset = props.showDuetHero ? heroHeight : 0;
   const promptTopInset =
@@ -628,7 +634,6 @@ function ThreadDetailBody(
       );
     },
   );
-  const columnMetrics = useNativeColumnLayoutMetrics();
   const nativeMetrics = usesNativeWorkspaceColumns ? columnMetrics : screenMetrics;
   const controlInsets = deriveBottomControlInsets(nativeMetrics);
   const contentSideInsets = cachedContentSideInsets(nativeMetrics);
@@ -731,9 +736,8 @@ function ThreadDetailBody(
     // A warm open already renders at the cached resting height. Committing a measurement within
     // its noise as the cached value keeps the derived bottom inset bit-identical, so the feed's
     // props do not change, while the key still counts as measured for later editing states.
-    const seeded = canUseRestingComposerHeight()
-      ? cachedRestingComposerHeight(composerHeightKey)
-      : null;
+    const resting = !ownedInputFocusedRef.current && canUseRestingComposerHeight();
+    const seeded = resting ? cachedRestingComposerHeight(composerHeightKey) : null;
     const effectiveHeight =
       seeded !== null && composerHeightWithinNoise(seeded, height) ? seeded : height;
     setComposerHeight((current) =>
@@ -741,7 +745,6 @@ function ThreadDetailBody(
         ? current
         : { key: composerHeightKey, height: effectiveHeight },
     );
-    const resting = !ownedInputFocusedRef.current && canUseRestingComposerHeight();
     if (composerHeightSettle.current !== null) clearTimeout(composerHeightSettle.current);
     composerHeightSettle.current = setTimeout(() => {
       composerHeightSettle.current = null;
