@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import {
   parseScopedThreadKey,
   scopedThreadKey,
@@ -10,23 +11,29 @@ import {
   trackCaptainRouteRollover,
 } from "@t3tools/client-runtime/state/captains";
 import { visibilityParentKey } from "@t3tools/client-runtime/state/threads";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import { isCaptainThreadId, type ScopedThreadRef } from "@t3tools/contracts";
 import * as Option from "effect/Option";
+import { Atom } from "effect/reactivity";
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { T } from "gt-react";
-import { useEffect, useState } from "react";
+import { Activity, useEffect, useState } from "react";
 
 import ChatView from "./ChatView";
 import { useCaptain, useCaptainPrimaryReplacement } from "./captains/useCaptain";
 import { BackgroundThreadContext, HiddenThreadContext } from "./chat/backgroundThread";
 import { useComposerDraftStore } from "../composerDraftStore";
-import { useLayoutPane } from "../layout/layoutPaneContext";
+import { useStableCallback } from "../hooks/useStableCallback";
+import {
+  LayoutPaneContext,
+  useLayoutPane,
+  type LayoutPaneState,
+} from "../layout/layoutPaneContext";
 import { useLayoutStore } from "../layout/layoutStore";
 import { useAnyEnvironmentHiding, useQuietThreadShell } from "../state/entities";
 import { Button } from "./ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
 
-import { environmentUnreachableAtom } from "../state/presentation";
+import { environmentPresentations, environmentUnreachableAtom } from "../state/presentation";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { useEnvironmentShellStatus } from "../state/shell";
 import { environmentThreadShells, threadFamilies, useEnvironmentThread } from "../state/threads";
@@ -36,6 +43,123 @@ import {
   resolveThreadRouteRenderState,
   type ThreadRouteTarget,
 } from "../threadRoutes";
+
+const DUET_ACTIVITY_POOL_CAP = 6;
+const NO_CONNECTION_PHASE_ATOM = Atom.make<EnvironmentConnectionPhase | undefined>(undefined);
+
+interface DuetActivityPoolEntry {
+  readonly key: string;
+  readonly threadRef: ScopedThreadRef;
+  readonly lastTouched: number;
+}
+
+function removeDuetActivityPoolEntry(
+  entries: ReadonlyArray<DuetActivityPoolEntry>,
+  key: string,
+): ReadonlyArray<DuetActivityPoolEntry> {
+  return entries.some((entry) => entry.key === key)
+    ? entries.filter((entry) => entry.key !== key)
+    : entries;
+}
+
+function touchDuetActivityPoolEntry(
+  entries: ReadonlyArray<DuetActivityPoolEntry>,
+  threadRef: ScopedThreadRef,
+): ReadonlyArray<DuetActivityPoolEntry> {
+  const key = threadKey(threadRef);
+  const existing = entries.find((entry) => entry.key === key);
+  const newestTouch = entries.reduce((newest, entry) => Math.max(newest, entry.lastTouched), 0);
+  if (existing?.lastTouched === newestTouch) return entries;
+  const lastTouched = newestTouch + 1;
+  let next: ReadonlyArray<DuetActivityPoolEntry> = existing
+    ? entries.map((entry) => (entry.key === key ? { ...entry, lastTouched } : entry))
+    : [
+        ...entries,
+        {
+          key,
+          threadRef: { environmentId: threadRef.environmentId, threadId: threadRef.threadId },
+          lastTouched,
+        },
+      ];
+  if (next.length > DUET_ACTIVITY_POOL_CAP) {
+    const oldest = next.reduce((oldest, entry) =>
+      entry.lastTouched < oldest.lastTouched ? entry : oldest,
+    );
+    next = removeDuetActivityPoolEntry(next, oldest.key);
+  }
+  return next;
+}
+
+function updateDuetActivityPool(
+  entries: ReadonlyArray<DuetActivityPoolEntry>,
+  activeRef: ScopedThreadRef | null,
+  evictKey: string | null,
+): ReadonlyArray<DuetActivityPoolEntry> {
+  const withoutEvicted =
+    evictKey === null ? entries : removeDuetActivityPoolEntry(entries, evictKey);
+  return activeRef === null
+    ? withoutEvicted
+    : touchDuetActivityPoolEntry(withoutEvicted, activeRef);
+}
+
+function DuetActivityPoolEntryView({
+  entry,
+  active,
+  pane,
+  earlierConversationJustEnded,
+  evict,
+}: {
+  readonly entry: DuetActivityPoolEntry;
+  readonly active: boolean;
+  readonly pane: LayoutPaneState;
+  readonly earlierConversationJustEnded: ScopedThreadRef["threadId"] | undefined;
+  readonly evict: (key: string) => void;
+}) {
+  const shell = useQuietThreadShell(entry.threadRef);
+  const captain = useCaptain(entry.threadRef);
+  const environmentUnreachable = useAtomValue(
+    environmentUnreachableAtom(entry.threadRef.environmentId),
+  );
+  const connectionPhase = useAtomValue(
+    environmentPresentations.connectionPhaseAtom(entry.threadRef.environmentId),
+  );
+  const invalid =
+    shell?.deletedAt != null ||
+    shell?.archivedAt != null ||
+    captain?.archivedAt != null ||
+    environmentUnreachable ||
+    (connectionPhase !== undefined && connectionPhase !== "connected");
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drops a retained Duet as soon as its thread or environment is no longer valid
+  useEffect(() => {
+    if (invalid) evict(entry.key);
+  }, [entry.key, evict, invalid]);
+  const chat = (
+    <ChatView
+      environmentId={entry.threadRef.environmentId}
+      threadId={entry.threadRef.threadId}
+      earlierConversationJustEnded={active ? earlierConversationJustEnded : undefined}
+      routeKind="server"
+    />
+  );
+  return (
+    <div
+      data-duet-activity-entry=""
+      data-active={active ? "true" : undefined}
+      inert={!active}
+      className={
+        active
+          ? "flex min-h-0 min-w-0 flex-1 flex-col"
+          : "invisible absolute inset-0 flex min-h-0 min-w-0 flex-col"
+      }
+    >
+      <Activity mode={active ? "visible" : "hidden"}>
+        <LayoutPaneContext value={active ? pane : { ...pane, visible: false, focused: false }}>
+          {active ? chat : <HiddenThreadContext value>{chat}</HiddenThreadContext>}
+        </LayoutPaneContext>
+      </Activity>
+    </div>
+  );
+}
 
 /**
  * Keeps the family of an open thread the shell leaves out (an older settled thread) in the shell
@@ -68,7 +192,8 @@ export function ThreadRouteView({
   background?: boolean;
 }) {
   const navigate = useNavigate();
-  const { visible } = useLayoutPane();
+  const layoutPane = useLayoutPane();
+  const { visible } = layoutPane;
   const scrolledOff = useLayoutStore(
     (state) => tabId !== null && state.scrolledOffTabIds.has(tabId),
   );
@@ -117,6 +242,11 @@ export function ThreadRouteView({
   const shellStatus = useEnvironmentShellStatus(serverThreadRef?.environmentId ?? null);
   const environmentUnreachable = useAtomValue(
     environmentUnreachableAtom(serverThreadRef?.environmentId ?? null),
+  );
+  const connectionPhase = useAtomValue(
+    serverThreadRef === null
+      ? NO_CONNECTION_PHASE_ATOM
+      : environmentPresentations.connectionPhaseAtom(serverThreadRef.environmentId),
   );
   const bootstrapComplete = isThreadRouteSnapshotAuthoritative(shellStatus);
   const draftThread = useComposerDraftStore((store) =>
@@ -187,6 +317,48 @@ export function ThreadRouteView({
     draftThreadExists: draftThread !== null,
     environmentUnreachable,
   });
+  const duetRouteCanRender =
+    target.kind === "server" &&
+    isCaptainThreadId(target.threadRef.threadId) &&
+    (renderState === "ready" || (renderState === "loading" && serverThreadShell !== null));
+  const duetRouteInvalid =
+    serverThreadShell?.deletedAt != null ||
+    serverThreadShell?.archivedAt != null ||
+    currentCaptain?.archivedAt != null ||
+    environmentUnreachable ||
+    (connectionPhase !== undefined && connectionPhase !== "connected");
+  const activeDuetRef =
+    duetRouteCanRender && !duetRouteInvalid && nextHandoffKey === null ? target.threadRef : null;
+  const rolloverEvictKey =
+    serverThreadRef !== null && routeRollover.followedFrom !== undefined
+      ? threadKey({
+          environmentId: serverThreadRef.environmentId,
+          threadId: routeRollover.followedFrom,
+        })
+      : null;
+  const [duetActivityPool, setDuetActivityPool] = useState<ReadonlyArray<DuetActivityPoolEntry>>(
+    [],
+  );
+  const nextDuetActivityPool = updateDuetActivityPool(
+    duetActivityPool,
+    activeDuetRef,
+    rolloverEvictKey,
+  );
+  if (nextDuetActivityPool !== duetActivityPool) setDuetActivityPool(nextDuetActivityPool);
+  const evictDuetActivityPoolEntry = useStableCallback((key: string) => {
+    setDuetActivityPool((entries) => removeDuetActivityPoolEntry(entries, key));
+  });
+  const activeDuetPoolKey = activeDuetRef === null ? null : threadKey(activeDuetRef);
+  const duetActivityViews = nextDuetActivityPool.map((entry) => (
+    <DuetActivityPoolEntryView
+      key={entry.key}
+      entry={entry}
+      active={entry.key === activeDuetPoolKey}
+      pane={layoutPane}
+      earlierConversationJustEnded={routeRollover.followedFrom}
+      evict={evictDuetActivityPoolEntry}
+    />
+  ));
   let view: React.ReactNode = null;
   let redirect: React.ReactNode = null;
   if (target.kind === "draft") {
@@ -249,21 +421,23 @@ export function ThreadRouteView({
     // Before the shell bootstraps, a listed visible thread can still look off-shell.
     if (bootstrapComplete && unlistedThread !== null) redirect = <Navigate to="/" replace />;
   } else if (renderState === "ready" || (renderState === "loading" && serverThreadShell !== null)) {
-    view = (
-      <ChatView
-        key={nextHandoffKey?.key}
-        environmentId={target.threadRef.environmentId}
-        threadId={target.threadRef.threadId}
-        earlierConversationJustEnded={routeRollover.followedFrom}
-        routeKind="server"
-      />
-    );
+    view =
+      activeDuetRef === null ? (
+        <ChatView
+          key={nextHandoffKey?.key}
+          environmentId={target.threadRef.environmentId}
+          threadId={target.threadRef.threadId}
+          earlierConversationJustEnded={routeRollover.followedFrom}
+          routeKind="server"
+        />
+      ) : null;
   }
 
   return (
     <BackgroundThreadContext value={background}>
       <HiddenThreadContext value={background || !visible || scrolledOff}>
         {view}
+        {duetActivityViews}
       </HiddenThreadContext>
       {background || !focused ? null : redirect}
     </BackgroundThreadContext>
