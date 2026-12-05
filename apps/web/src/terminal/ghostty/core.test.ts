@@ -18,6 +18,7 @@ import { GHOSTTY_CELL_WIDE, GhosttyTerminalCore, ghosttyCellText } from "./core"
 import { loadGhosttyRuntime } from "./runtime";
 import { terminalNavigationShortcutData } from "../../keybindings";
 
+vi.mock("@pierre/diffs/worker/worker.js?worker", () => ({ default: vi.fn() }));
 vi.mock("./vendor/ghostty-vt.wasm?url", async () => ({
   default: (await import("./vendor/ghostty-vt.wasm?inline")).default,
 }));
