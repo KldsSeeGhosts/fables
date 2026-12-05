@@ -378,13 +378,14 @@ html:root[data-app-shell="duet"] {
   }
 
   /* A trailing spacer lifts the centred hero group to about 45% of the canvas. */
-  [data-chat-composer-overlay]:has([data-chat-hero])::after {
+  [data-chat-composer-overlay][data-chat-composer-layout="hero"]::after {
     content: "";
     flex: 0 1 10%;
   }
 
   /* Pills sit 12px under the composer row rather than after its 18px bottom spacer. */
-  [data-chat-composer-overlay] > :has(> * > [data-chat-hero-starters]) {
+  [data-chat-composer-overlay][data-chat-composer-layout="hero"]
+    > .chat-composer-lane.max-h-\[45\%\] {
     margin-block-start: -6px;
   }
 }

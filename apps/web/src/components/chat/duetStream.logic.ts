@@ -131,7 +131,7 @@ export function duetTimestampDividers(
     result = new Map();
     for (let index = 0; index < dividerByIndex.length; index += 1) {
       const divider = dividerByIndex[index];
-      if (divider !== null) result.set(rows[index]!.id, divider);
+      if (divider != null) result.set(rows[index]!.id, divider);
     }
   }
   entry.rows = rows;
@@ -264,7 +264,7 @@ export function duetTaskHeaderByRowId(
     result = new Map();
     for (let index = 0; index < headerByIndex.length; index += 1) {
       const header = headerByIndex[index];
-      if (header !== null) result.set(rows[index]!.id, header);
+      if (header != null) result.set(rows[index]!.id, header);
     }
   }
   entry.rows = rows;

@@ -1543,8 +1543,13 @@ export function LayoutSurfaceHost({
   // Browser webviews float over their slots: after anything that may move a
   // pane (a layout change, a switch, the overview, pane motion), they follow,
   // from this very frame. After the motion above, so they start where it does.
+  const browserSurfacePlaced = surfaceSlots.some(({ content }) =>
+    content.surfaceId.startsWith("browser:"),
+  );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Reposition external browser surfaces after committed pane geometry and transforms change.
-  useLayoutEffect(() => kickBrowserSurfaceTracking({ now: true }));
+  useLayoutEffect(() => {
+    if (browserSurfacePlaced) kickBrowserSurfaceTracking({ now: true });
+  });
   const paneStyleById = new Map([
     ...shown.workspaces.flatMap((candidate) => {
       if (candidate.columns.length === 0) return [];

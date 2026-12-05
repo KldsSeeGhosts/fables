@@ -26,7 +26,7 @@ vi.mock(import("../../lib/archivedThreadsState"), () => ({
     return { snapshots: [], error: null, isLoading: false, refresh: () => {} };
   },
 }));
-vi.mock(import("../../state/entities"), () => ({
+vi.mock("../../state/entities", () => ({
   useQuietThreadProjection: () => ({ projection: { subagents: state.subagents } }) as never,
   useQuietThreadShellsWhen: () => state.connectedShells,
   useReopenedRemoteTasks: () => new Set(),
