@@ -202,6 +202,12 @@ import {
   type TimelineListOpening,
   type TimelineViewport,
 } from "./timelineViewport";
+import {
+  readMeasuredTimelineItemSize,
+  resolveTimelineDrawDistance,
+  resolveTimelineEstimatedItemSize,
+  writeMeasuredTimelineItemSize,
+} from "./timelineItemSizeEstimate";
 import { ThreadActivityAnnouncer } from "./ThreadActivityAnnouncer";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { Text } from "../ui/text";
@@ -1134,6 +1140,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const [timelineViewportElement, setTimelineViewportElement] = useState<HTMLDivElement | null>(
     null,
   );
+  const [timelineViewportWidth, setTimelineViewportWidth] = useState(0);
   // The pane header's height over the viewport, measured with the viewport.
   const [topInset, setTopInset] = useState(0);
   const {
@@ -1153,6 +1160,17 @@ const ConversationTimeline = memo(function ConversationTimeline({
       : null,
     viewport: timelineViewportElement,
     onManualNavigation: navigateTimeline,
+  });
+  const rowItemTypes = new Set(rows.map((row) => getItemType(row)));
+  const measuredItemSize = readMeasuredTimelineItemSize(listIdentityKey, timelineViewportWidth);
+  const estimatedItemSize = resolveTimelineEstimatedItemSize(
+    measuredItemSize,
+    duetConversation || captainRef !== null,
+  );
+  const drawDistance = resolveTimelineDrawDistance({
+    settling: settlingListIdentity !== null,
+    findActive,
+    citationPending: citationRequest !== null,
   });
   const [findListReady, setFindListReady] = useState(false);
   const handleListLoad = () => {
@@ -1320,6 +1338,29 @@ const ConversationTimeline = memo(function ConversationTimeline({
     });
   });
 
+  const measuredItemSizeFrameRef = useRef<number | null>(null);
+  const scheduleMeasuredItemSizeWrite = useStableCallback(() => {
+    if (measuredItemSizeFrameRef.current !== null) return;
+    const identityKey = listIdentityKey;
+    const viewportWidth = timelineViewportWidth;
+    const itemTypes = rowItemTypes;
+    measuredItemSizeFrameRef.current = requestAnimationFrame(() => {
+      measuredItemSizeFrameRef.current = null;
+      const state = listRef.current?.getState?.();
+      if (!state) return;
+      writeMeasuredTimelineItemSize(
+        identityKey,
+        viewportWidth,
+        state.getAverageItemSizes(),
+        itemTypes,
+      );
+    });
+  });
+  const handleItemSizeChanged = useStableCallback(() => {
+    scheduleMeasuredItemSizeWrite();
+    scheduleMinimapRefresh();
+  });
+
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the minimap skips refreshes until the restore commits, and the restore can land without a scroll event
   useLayoutEffect(() => {
     if (!restoringThreadPosition) scheduleMinimapRefresh();
@@ -1383,6 +1424,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
   };
 
   const measureTimelineGutter = (viewportElement: HTMLElement) => {
+    const viewportWidth = Math.round(viewportElement.clientWidth);
+    setTimelineViewportWidth((current) => (current === viewportWidth ? current : viewportWidth));
     const lane = viewportElement.querySelector<HTMLElement>("[data-timeline-root]");
     // ChatCanvas can shift the lane off center, so measure the gutter the minimap sits in.
     const sideGutter = lane
@@ -1740,6 +1783,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
         cancelAnimationFrame(minimapRefreshFrameRef.current);
         minimapRefreshFrameRef.current = null;
       }
+      if (measuredItemSizeFrameRef.current !== null) {
+        cancelAnimationFrame(measuredItemSizeFrameRef.current);
+        measuredItemSizeFrameRef.current = null;
+      }
       listRef.current = null;
       registerTimeline?.(null);
     };
@@ -1975,7 +2022,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
                     keyExtractor={keyExtractor}
                     getItemType={getItemType}
                     renderItem={renderItem}
-                    estimatedItemSize={90}
+                    estimatedItemSize={estimatedItemSize}
+                    drawDistance={drawDistance}
                     initialScrollAtEnd={
                       !findActive && citationRequest === null && rememberedPosition?.atEnd !== false
                     }
@@ -1995,7 +2043,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
                     showsHorizontalScrollIndicator={false}
                     immediateWebShrinks={workingHistoryCollapsing}
                     onScroll={handleScroll}
-                    onItemSizeChanged={scheduleMinimapRefresh}
+                    onItemSizeChanged={handleItemSizeChanged}
                     onMetricsChange={scheduleMinimapRefresh}
                     // Keyboard scrolling only moves the focused element; F6 and clicks land here.
                     tabIndex={-1}
