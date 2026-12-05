@@ -12,9 +12,14 @@ import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 
 import type { EnvironmentConnectionPhase } from "../connection/presentation.ts";
-import { presentThreadShell } from "./models.ts";
+import type { CaptainAssignmentIndex } from "./captains.ts";
+import { presentThreadShell, type EnvironmentThreadShell } from "./models.ts";
 import { v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
-import { createSoloRequestCardsAtom, selectSoloRequestTargets } from "./soloRequests.ts";
+import {
+  createSoloRequestCardsAtom,
+  getSoloRequestCardsAtom,
+  selectSoloRequestTargets,
+} from "./soloRequests.ts";
 
 const environmentId = EnvironmentId.make("duet-host");
 const parent = { environmentId, threadId: ThreadId.make("captain:release:0") };
@@ -145,4 +150,78 @@ it("reports a failed relay without a parent request summary and clears it on a n
     AsyncResult.success({ model: "gpt-5.4", runtimeRequests: [], turnItems: [] }),
   );
   expect(registry.get(cards)).toEqual([]);
+});
+
+it("reuses the cards atom without keeping its request streams alive after unmount", async () => {
+  type Snapshot = typeof OrchestrationV2RpcSchemas.subscribePendingRequests.output.Type;
+  const stopStream = vi.fn();
+  const snapshot = Atom.make((get): AsyncResult.AsyncResult<Snapshot, string> => {
+    get.addFinalizer(stopStream);
+    return AsyncResult.initial();
+  }).pipe(Atom.setIdleTTL(0));
+  const phase = Atom.make<EnvironmentConnectionPhase | undefined>(undefined);
+  const connected = Atom.make<EnvironmentConnectionPhase>("connected");
+  const children = Atom.make<ReadonlyArray<EnvironmentThreadShell>>([]);
+  const assignments = Atom.make<CaptainAssignmentIndex | null>(null);
+  const pendingRequests = vi.fn(() => snapshot);
+  const linkedPendingRequests = vi.fn(() => snapshot);
+  const input = {
+    parent,
+    captainId,
+    children,
+    assignments,
+    connectionPhase: (id: EnvironmentId) => (id === environmentId ? connected : phase),
+    pendingRequests,
+    linkedPendingRequests,
+  };
+
+  const cards = getSoloRequestCardsAtom(input);
+  expect(getSoloRequestCardsAtom({ ...input })).toBe(cards);
+  expect(getSoloRequestCardsAtom({ ...input, captainId: CaptainId.make("other") })).not.toBe(cards);
+  expect(getSoloRequestCardsAtom({ ...input, viaEnvironmentId: worker.environmentId })).not.toBe(
+    cards,
+  );
+  expect(
+    getSoloRequestCardsAtom({
+      ...input,
+      parent: { ...parent, threadId: ThreadId.make("captain:release:1") },
+    }),
+  ).not.toBe(cards);
+
+  const registry = AtomRegistry.make();
+  const unmount = registry.mount(cards);
+  expect(registry.get(cards)).toEqual([]);
+  expect(linkedPendingRequests).not.toHaveBeenCalled();
+
+  registry.set(assignments, {
+    byEnvironment: new Map([
+      [environmentId, new Map([[captainId, [{ ...assignment, cardKey: assignment.id }]]])],
+    ]),
+    needsYou: new Map(),
+    partial: new Map(),
+  });
+  expect(registry.get(cards)).toEqual([]);
+  expect(linkedPendingRequests).toHaveBeenCalledExactlyOnceWith({
+    environmentId,
+    input: worker,
+  });
+
+  registry.set(phase, "connected");
+  expect(registry.get(cards)).toEqual([]);
+  expect(pendingRequests).toHaveBeenCalledExactlyOnceWith({
+    environmentId: worker.environmentId,
+    input: { threadId: worker.threadId },
+  });
+  expect(linkedPendingRequests).toHaveBeenCalledOnce();
+
+  unmount();
+  try {
+    await new Promise<void>((resolve) => {
+      registry.schedulerAsync.makeDispatcher().scheduleTask(() => resolve(), 0);
+    });
+    expect(stopStream).toHaveBeenCalledOnce();
+    expect(getSoloRequestCardsAtom({ ...input })).toBe(cards);
+  } finally {
+    registry.dispose();
+  }
 });
