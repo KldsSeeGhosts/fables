@@ -4,12 +4,18 @@ import {
   type DuetThreadWarmCache,
 } from "@t3tools/client-runtime/state/duet-warm-cache";
 import { EMPTY_ENVIRONMENT_THREAD_STATE } from "@t3tools/client-runtime/state/threads";
-import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
-import { AsyncResult, type AtomRegistry } from "effect/reactivity";
-import { useContext, useEffect, useEffectEvent } from "react";
+import {
+  isCaptainThreadId,
+  type EnvironmentId,
+  type ScopedThreadRef,
+  type ThreadId,
+} from "@t3tools/contracts";
+import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
+import { useContext, useEffect } from "react";
 import { AppState } from "react-native";
 
-import { connectedEnvironmentIdsAtom } from "./presentation";
+import { environmentPresentations } from "./presentation";
+import { serverEnvironment } from "./server";
 import { environmentThreads } from "./threads";
 
 export const DUET_WARM_CACHE_MAX_ENTRIES = 6;
@@ -18,6 +24,30 @@ export const DUET_WARM_CACHE_IDLE_TTL_MS = 45_000;
 type Registry = AtomRegistry.AtomRegistry;
 
 const caches = new WeakMap<Registry, DuetThreadWarmCache>();
+
+const activeDuetThreads = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make((get) => {
+    const host = get(environmentPresentations.presentationAtom(environmentId));
+    if (
+      host?.entry.enabled !== true ||
+      host.connection.phase !== "connected" ||
+      host.serverConfig?.environment.capabilities.captains !== true
+    ) {
+      return null;
+    }
+    const snapshot = AsyncResult.getOrElse(
+      get(serverEnvironment.captainsLive({ environmentId, input: {} })),
+      () => null,
+    );
+    return snapshot === null
+      ? null
+      : new Set(
+          snapshot.captains
+            .filter(({ archivedAt }) => archivedAt === null)
+            .map(({ primaryThreadId }) => primaryThreadId),
+        );
+  }).pipe(Atom.setIdleTTL(0)),
+);
 
 function threadState(registry: Registry, ref: ScopedThreadRef) {
   return AsyncResult.getOrElse(
@@ -36,15 +66,22 @@ function cacheFor(registry: Registry): DuetThreadWarmCache {
     idleTtlMs: DUET_WARM_CACHE_IDLE_TTL_MS,
     mount: (ref) => {
       const atom = environmentThreads.stateAtom(ref.environmentId, ref.threadId);
-      const release = registry.mount(atom);
-      const unsubscribe = registry.subscribe(atom, (result) => {
+      const release = registry.subscribe(atom, (result) => {
         const state = AsyncResult.getOrElse(result, () => EMPTY_ENVIRONMENT_THREAD_STATE);
         if (state.status === "deleted") cache.evict(ref);
       });
-      return () => {
-        unsubscribe();
+      try {
+        const unsubscribe = registry.subscribe(activeDuetThreads(ref.environmentId), (threads) => {
+          if (!threads?.has(ref.threadId)) cache.evict(ref);
+        });
+        return () => {
+          unsubscribe();
+          release();
+        };
+      } catch (error) {
         release();
-      };
+        throw error;
+      }
     },
   });
   caches.set(registry, cache);
@@ -57,11 +94,17 @@ function cacheFor(registry: Registry): DuetThreadWarmCache {
  * render, while keeping them warm here would recompute timelines for every background stream tick.
  */
 export function warmDuetThread(registry: Registry, ref: ScopedThreadRef): boolean {
-  const cache = cacheFor(registry);
-  if (!cache.touch(ref)) return false;
-  // An already-deleted thread cannot emit the deletion that would evict it later.
-  if (threadState(registry, ref).status === "deleted") cache.evict(ref);
-  return true;
+  if (AppState.currentState !== "active" || !isCaptainThreadId(ref.threadId)) return false;
+  try {
+    if (!registry.get(activeDuetThreads(ref.environmentId))?.has(ref.threadId)) return false;
+    const cache = cacheFor(registry);
+    if (!cache.touch(ref)) return false;
+    if (threadState(registry, ref).status !== "deleted") return true;
+  } catch {
+    // A stale press handler can outlive its registry on Fast Refresh.
+  }
+  evictDuetThread(registry, ref);
+  return false;
 }
 
 export function evictDuetThread(registry: Registry, ref: ScopedThreadRef): boolean {
@@ -73,29 +116,15 @@ export function resetDuetWarmCache(registry: Registry): void {
   caches.get(registry)?.clear();
 }
 
-/** App-lifetime cache cleanup: backgrounding and lost environment connections stop warm streams. */
 export function installDuetWarmCacheLifecycle(registry: Registry): () => void {
   const cache = cacheFor(registry);
   const appState = AppState.addEventListener("change", (nextState) => {
     if (nextState !== "active") cache.clear();
   });
 
-  let connected = new Set(registry.get(connectedEnvironmentIdsAtom));
-  const unsubscribe = registry.subscribe(
-    connectedEnvironmentIdsAtom,
-    (environmentIds) => {
-      const next = new Set(environmentIds);
-      for (const environmentId of connected) {
-        if (!next.has(environmentId)) cache.evictEnvironment(environmentId);
-      }
-      connected = next;
-    },
-    { immediate: true },
-  );
-
   return () => {
     appState.remove();
-    unsubscribe();
+    cache.clear();
   };
 }
 
@@ -114,16 +143,14 @@ export function useDuetThreadWarmCache(
   const registry = useContext(RegistryContext);
   const active = options?.active ?? true;
   const connected = options?.connected ?? true;
-  const refreshOnRouteEnd = useEffectEvent((ref: ScopedThreadRef) => {
-    // A disconnect lifecycle eviction must win. A blur or unmount refreshes the idle timer.
-    if (connected) warmDuetThread(registry, ref);
-  });
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- retains the route's Duet stream after navigation instead of clearing it on unmount
   useEffect(() => {
     if (!active || !connected || environmentId === null || threadId === null) return;
     const ref = { environmentId, threadId };
     warmDuetThread(registry, ref);
-    return () => refreshOnRouteEnd(ref);
+    return () => {
+      warmDuetThread(registry, ref);
+    };
   }, [registry, environmentId, threadId, active, connected]);
 }
