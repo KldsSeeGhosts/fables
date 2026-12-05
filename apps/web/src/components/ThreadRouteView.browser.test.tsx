@@ -7,6 +7,7 @@ import {
   useParams,
   type AnyRouter,
 } from "@tanstack/react-router";
+import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { CaptainId, EnvironmentId, ThreadId, type Captain } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
@@ -24,7 +25,7 @@ const live = vi.hoisted(() => ({
   unreachable: false,
   phase: "connected",
   listeners: new Set<() => void>(),
-  phaseAtom: undefined as unknown as Atom.Atom<string>,
+  phaseAtom: undefined as unknown as Atom.Atom<EnvironmentConnectionPhase | undefined>,
   unreachableAtom: undefined as unknown as Atom.Atom<boolean>,
 }));
 
@@ -33,7 +34,7 @@ function resetLive() {
   live.shells = new Map();
   live.unreachable = false;
   live.phase = "connected";
-  live.phaseAtom = Atom.make("connected");
+  live.phaseAtom = Atom.make<EnvironmentConnectionPhase | undefined>("connected");
   live.unreachableAtom = Atom.make(false);
 }
 
