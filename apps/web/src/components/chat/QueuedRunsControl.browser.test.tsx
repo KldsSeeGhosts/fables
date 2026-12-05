@@ -278,6 +278,41 @@ it("links queued assistant quotes to their source and preserves the citation whe
   );
 });
 
+it("folds a queued Duet work handoff to its brief", async () => {
+  setup();
+  const id = "captain-peer-handoff-message:a61096c7-e114-4c49-8354-000000000001";
+  const text =
+    "Work handoff from Fleet on Acme Mac (source thread thread:lead).\n\nFix the staging deploy.";
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: [
+      {
+        run: { id: "run:handoff", userMessageId: id },
+        text,
+        attachments: [],
+        message: {
+          id,
+          role: "user",
+          createdAt: DateTime.makeUnsafe("2026-10-27T12:00:00.000Z"),
+          text,
+          createdBy: "system",
+          creationSource: "server",
+          senderThreadId: "thread:lead",
+        },
+      },
+    ],
+  };
+  const onOpenThread = vi.fn();
+  await using _screen = await renderQueue({ onOpenThread });
+  const row = page.getByRole("button", { name: /Release lead/ });
+  await expect.element(row).toHaveAttribute("aria-expanded", "false");
+  expect(row.element().textContent).toContain("Fix the staging deploy.");
+  await expect.element(page.getByText(/Work handoff from/)).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Open thread" }).click({ force: true });
+  expect(onOpenThread).toHaveBeenCalledExactlyOnceWith("thread:lead", "environment:test");
+});
+
 it("shows who sent a queued message and folds automation and agent prompts", async () => {
   setup();
   const message = (id: string, fields: Record<string, unknown>) => ({

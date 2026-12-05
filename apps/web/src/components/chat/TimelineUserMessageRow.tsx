@@ -66,6 +66,7 @@ import {
   PencilIcon,
   LinkIcon,
   Redo2Icon,
+  HandshakeIcon,
 } from "lucide-react";
 import { Button, InlineButton } from "../ui/button";
 import { FreshSessionRow, HandoffNote, ModelSwitchNote } from "./V2LifecycleRow";
@@ -643,10 +644,17 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
   const revealFoldRef = findRevealRef(() => setExpanded(true));
   const senderShell = useQuietThreadShell(folded ? senderRef : null);
   const senderTitle = senderShell?.title.trim() || row.message.linkedSender?.title.trim();
-  const senderLabel =
-    senderTitle || gt({ context: "sender of a message from another agent" })`Agent`;
   // Only an environment this client is connected to can open the sender's thread there.
   const linkedSenderEnvironment = useEnvironment(row.message.linkedSender?.environmentId ?? null);
+  const senderName =
+    senderTitle || gt({ context: "sender of a message from another agent" })`Agent`;
+  // A handoff from another machine names it, so two Duets with one name stay apart.
+  const senderLabel =
+    userMessage.handoff && linkedSenderEnvironment !== null
+      ? gt({
+          context: "sender of a work handoff and the machine it was sent from",
+        })`${{ sender: senderName }} on ${{ machine: linkedSenderEnvironment.label }}`
+      : senderName;
   const canOpenSender =
     senderRef !== null &&
     (row.message.linkedSender === undefined || linkedSenderEnvironment !== null);
@@ -1083,6 +1091,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
     <div
       className="group/user-row @container relative flex flex-col items-end gap-1"
       data-user-message-attribution={folded ? "agent" : undefined}
+      data-user-message-handoff={userMessage.handoff ? "" : undefined}
     >
       {userMessage.attribution === "t3code" ? (
         <p className={USER_MESSAGE_ATTRIBUTION_CLASS_NAME} data-user-message-attribution="t3code">
@@ -1146,7 +1155,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
         )}
         {folded ? (
           <FoldedMessageHeader
-            icon={MessagesSquareIcon}
+            icon={userMessage.handoff ? HandshakeIcon : MessagesSquareIcon}
             label={senderLabel}
             fitLabel={!senderTitle}
             summary={foldSummary}

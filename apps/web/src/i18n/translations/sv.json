@@ -11940,6 +11940,7 @@
   "f58539dda26ef3a3": "Tråd flyttad",
   "bec2ae5558e973aa": "från en annan dator",
   "071df873d735b899": "Agent",
+  "ffb9fa419447a79f": [["sender"], " på ", ["machine"]],
   "a15d535be88d2ed9": "Ögonblicksbilden är för stor för att kopieras.",
   "dfcaa7a8efd41b6e": "Du",
   "62ded9fcbceb5b7b": [["name"], " (gäst)"],

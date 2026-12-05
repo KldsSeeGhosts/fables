@@ -334,7 +334,6 @@ import {
   resolveThreadLink,
   useEnvironmentPreviewTunnelOff,
   useLiveThreadLinkLabels,
-  useQuietThreadShell,
   useThreadChipIcons,
 } from "../../state/entities";
 import { useEnvironmentPresentation } from "../../state/presentation";
@@ -374,6 +373,7 @@ import {
   ThreadMarkdownImageView,
 } from "./ThreadMarkdownImage";
 import { INLINE_SVG_DATA_URL } from "../../lib/svgDataUrl";
+import { AgentMessageFoldHeader } from "./AgentMessageFoldHeader";
 import { ZoomableImagePressable } from "./ZoomableImagePressable";
 import { openSettings } from "../settings/settings-navigation";
 import { loopbackUrlForDevice } from "../browser/browserTabs";
@@ -1763,77 +1763,6 @@ function useMarkdownStyles(userBubbleColor: string, duetLayout: boolean): Markdo
   };
 }
 
-/** Messages from other agents fold to one line so the user's own messages stay easy to find. */
-function AgentMessageFoldHeader(props: {
-  readonly environmentId: EnvironmentId;
-  readonly senderThreadId?: ThreadId;
-  /** A linked environment's sender title, for when this client cannot reach it. */
-  readonly senderTitle?: string;
-  readonly summary: string;
-  readonly expanded: boolean;
-  readonly onToggle: () => void;
-  readonly iconSubtleColor: ColorValue;
-  readonly bubbleForeground?: string;
-}) {
-  const senderShell = useQuietThreadShell(
-    props.senderThreadId ? scopeThreadRef(props.environmentId, props.senderThreadId) : null,
-  );
-  const gt = useGT();
-  const label = senderShell?.title.trim() || props.senderTitle?.trim() || gt`Agent`;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={gt`${{ label }}: ${{ summary: props.summary }}`}
-      accessibilityHint={
-        props.expanded ? gt`Double tap to hide the message.` : gt`Double tap to show the message.`
-      }
-      accessibilityState={{ expanded: props.expanded }}
-      hitSlop={4}
-      className="min-h-10 flex-row items-center gap-1.5 px-3.5 py-2"
-      onPress={() => {
-        void Haptics.selectionAsync();
-        props.onToggle();
-      }}
-    >
-      <SymbolView
-        name="bubble.left.and.bubble.right"
-        size={14}
-        weight="medium"
-        {...(props.bubbleForeground
-          ? { tintColor: props.bubbleForeground }
-          : { tintColorClassName: "accent-user-bubble-foreground-muted" })}
-        type="monochrome"
-      />
-      <Text
-        numberOfLines={1}
-        className={cn(
-          "max-w-[50%] shrink-0 font-t3-medium text-sm",
-          !props.bubbleForeground && "text-user-bubble-foreground-muted",
-        )}
-        style={{ color: props.bubbleForeground }}
-      >
-        {label}
-      </Text>
-      <Text
-        numberOfLines={1}
-        className={cn(
-          "min-w-0 shrink text-sm",
-          !props.bubbleForeground && "text-user-bubble-foreground",
-        )}
-        style={{ color: props.bubbleForeground }}
-      >
-        {props.summary}
-      </Text>
-      <ThreadDisclosureChevron
-        expanded={props.expanded}
-        collapsedDirection="down"
-        size={11}
-        tintColor={props.bubbleForeground ?? props.iconSubtleColor}
-      />
-    </Pressable>
-  );
-}
-
 function OpenSenderThreadButton(props: {
   readonly environmentId: EnvironmentId;
   readonly senderThreadId: ThreadId;
@@ -2739,6 +2668,9 @@ function renderFeedEntry(
                   environmentId={senderRef?.environmentId ?? props.environmentId}
                   senderThreadId={senderRef?.threadId}
                   {...(message.linkedSender ? { senderTitle: message.linkedSender.title } : {})}
+                  {...(presentation.handoff
+                    ? { handoff: { linked: message.linkedSender !== undefined } }
+                    : {})}
                   summary={composerFileLinksToPlainText(
                     replaceComposerContextReferences(presentation.text, (ref) => ref.label)
                       .split(/\r?\n/)

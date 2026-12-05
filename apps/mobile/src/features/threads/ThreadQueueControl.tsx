@@ -79,7 +79,7 @@ function QueuedRunSender(props: {
   readonly message: QueuedRunMessage;
 }) {
   const gt = useGT();
-  const { attribution, scheduledTaskId } = resolveUserMessagePresentation(props.message);
+  const { attribution, scheduledTaskId, handoff } = resolveUserMessagePresentation(props.message);
   const senderThreadId = attribution === "agent" ? props.message.senderThreadId : undefined;
   // A linked environment's agent sent it from a thread there.
   const linkedSender = attribution === "agent" ? props.message.linkedSender : undefined;
@@ -100,7 +100,9 @@ function QueuedRunSender(props: {
         }
       : attribution === "agent"
         ? {
-            icon: "bubble.left.and.bubble.right" as const,
+            icon: handoff
+              ? ("arrow.uturn.forward" as const)
+              : ("bubble.left.and.bubble.right" as const),
             label: senderShell?.title.trim() || linkedSender?.title.trim() || gt`Agent`,
           }
         : attribution === "t3code"
@@ -296,8 +298,14 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
           isGuestMessage: context?.guest !== undefined,
           text,
         });
+        const presentation =
+          message === undefined ? undefined : resolveUserMessagePresentation(message);
+        // A handoff's first line is for the recipient agent; the sender row names who sent it.
+        const displayText = presentation?.handoff
+          ? (presentation.text.trim().split(/\r?\n/, 1)[0] ?? "")
+          : controls.displayText;
         const title =
-          controls.displayText || (attachments.length > 0 ? gt`Attachments` : gt`Queued message`);
+          displayText || (attachments.length > 0 ? gt`Attachments` : gt`Queued message`);
         return (
           <View key={run.id} className="flex-row items-center border-b border-border bg-sheet">
             <QueueRowSwipeable
