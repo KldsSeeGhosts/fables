@@ -25,7 +25,10 @@ const live = vi.hoisted(() => ({
   unreachable: false,
   phase: "connected",
   listeners: new Set<() => void>(),
-  phaseAtom: undefined as unknown as Atom.Atom<EnvironmentConnectionPhase | undefined>,
+  phaseAtom: undefined as unknown as Atom.Writable<
+    EnvironmentConnectionPhase | undefined,
+    EnvironmentConnectionPhase | undefined
+  >,
   unreachableAtom: undefined as unknown as Atom.Atom<boolean>,
 }));
 
