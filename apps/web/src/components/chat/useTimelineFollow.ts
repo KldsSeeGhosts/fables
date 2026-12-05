@@ -75,6 +75,7 @@ function createVisitScrollState(
       readonly offset: number;
     } | null,
     anchorScrollRestoreFrame: null as number | null,
+    scrollToEndFrame: null as number | null,
   };
 }
 type VisitScrollState = ReturnType<typeof createVisitScrollState>;
@@ -313,13 +314,17 @@ export function useTimelineFollow(input: TimelineFollowInput) {
     // Stops a running position restore; follow itself is re-armed below.
     viewportRef.current?.navigate({ releasesFollow: false });
     followStore.dispatch(visit, { type: "followEnd" });
-    visitScroll().showScrollDebouncer.cancel();
+    const scroll = visitScroll();
+    scroll.showScrollDebouncer.cancel();
     setShowScrollToBottom(false);
     setTimelineAnchor(releaseChatTimelineAnchor);
     // The anchored end space must be gone before the scroll measures, or the
     // list lands short of the real end.
-    requestAnimationFrame(() => {
+    if (scroll.scrollToEndFrame !== null) cancelAnimationFrame(scroll.scrollToEndFrame);
+    scroll.scrollToEndFrame = requestAnimationFrame(() => {
+      scroll.scrollToEndFrame = null;
       const list = legendListRef.current;
+      const viewport = viewportRef.current;
       // The list is reused across threads; a frame that outlived its visit
       // would scroll the next thread.
       if (!list || readCurrentVisit() !== visit) return;
@@ -331,7 +336,10 @@ export function useTimelineFollow(input: TimelineFollowInput) {
         settleListScroll(
           list,
           measuredEndOffset,
-          () => readCurrentFollow().mode !== "following" || legendListRef.current !== list,
+          () =>
+            readCurrentFollow().mode !== "following" ||
+            legendListRef.current !== list ||
+            viewportRef.current !== viewport,
         ),
       );
     });
@@ -361,6 +369,7 @@ export function useTimelineFollow(input: TimelineFollowInput) {
    * viewport's navigation exactly as long as the scroll node exists.
    */
   const attachTimelineViewport = (viewport: TimelineViewport) => {
+    const list = legendListRef.current;
     viewportRef.current = viewport;
     const unsubscribe = viewport.subscribe(handleNavigationStable);
     const controller = createPageScrollController({
@@ -375,8 +384,17 @@ export function useTimelineFollow(input: TimelineFollowInput) {
       if (pageScrollControllerRef.current === controller) pageScrollControllerRef.current = null;
       if (viewportRef.current === viewport) viewportRef.current = null;
       const scroll = visitScrollRef.current;
-      scroll?.releaseAnchorScrollHold?.();
-      if (scroll) scroll.releaseAnchorScrollHold = null;
+      list?.cancelScroll();
+      if (scroll) {
+        scroll.showScrollDebouncer.cancel();
+        if (scroll.scrollToEndFrame !== null) cancelAnimationFrame(scroll.scrollToEndFrame);
+        if (scroll.anchorScrollRestoreFrame !== null)
+          cancelAnimationFrame(scroll.anchorScrollRestoreFrame);
+        scroll.scrollToEndFrame = null;
+        scroll.anchorScrollRestoreFrame = null;
+        scroll.pendingAnchorScrollRestore = null;
+        if (scroll.settledAnchor === null) stopAnchorPositioning(scroll);
+      }
     };
   };
 
@@ -389,15 +407,19 @@ export function useTimelineFollow(input: TimelineFollowInput) {
     stopAnchorPositioning(scroll);
     scroll.positionedAnchor = messageId;
     // The positioning scroll moves up when the anchor sits above the view.
-    const releaseHold = viewportRef.current?.holdProgrammaticScroll() ?? (() => {});
+    const viewport = viewportRef.current;
+    const releaseHold = viewport?.holdProgrammaticScroll() ?? (() => {});
     scroll.releaseAnchorScrollHold = releaseHold;
     const isPositioning = () =>
-      scroll.positionedAnchor === messageId && listShowsMessage(legendListRef.current, messageId);
+      viewportRef.current === viewport &&
+      scroll.positionedAnchor === messageId &&
+      listShowsMessage(legendListRef.current, messageId);
     // Releasing is idempotent, so an attempt that is no longer current (the
     // thread switched, the user navigated) always lets go of its own hold.
     const abandon = () => {
       releaseHold();
-      if (scroll.positionedAnchor === messageId) stopAnchorPositioning(scroll);
+      if (viewportRef.current === viewport && scroll.positionedAnchor === messageId)
+        stopAnchorPositioning(scroll);
     };
     const positionAnchor = (remainingAttempts: number) => {
       requestAnimationFrame(() => {

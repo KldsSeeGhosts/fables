@@ -11,12 +11,12 @@ import {
   trackCaptainRouteRollover,
 } from "@t3tools/client-runtime/state/captains";
 import { visibilityParentKey } from "@t3tools/client-runtime/state/threads";
-import { isCaptainThreadId, type ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { T } from "gt-react";
-import { Activity, useEffect, useState } from "react";
+import { Activity, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import ChatView from "./ChatView";
 import { useCaptain, useCaptainPrimaryReplacement } from "./captains/useCaptain";
@@ -93,28 +93,32 @@ function touchDuetActivityPoolEntry(
 function updateDuetActivityPool(
   entries: ReadonlyArray<DuetActivityPoolEntry>,
   activeRef: ScopedThreadRef | null,
-  evictKey: string | null,
+  hiddenKeys: ReadonlySet<string>,
 ): ReadonlyArray<DuetActivityPoolEntry> {
-  const withoutEvicted =
-    evictKey === null ? entries : removeDuetActivityPoolEntry(entries, evictKey);
+  const visibleEntries = entries.some((entry) => hiddenKeys.has(entry.key))
+    ? entries.filter((entry) => !hiddenKeys.has(entry.key))
+    : entries;
   return activeRef === null
-    ? withoutEvicted
-    : touchDuetActivityPoolEntry(withoutEvicted, activeRef);
+    ? visibleEntries
+    : touchDuetActivityPoolEntry(visibleEntries, activeRef);
 }
 
 function DuetActivityPoolEntryView({
   entry,
   active,
+  routeHidden,
   pane,
   earlierConversationJustEnded,
   evict,
 }: {
   readonly entry: DuetActivityPoolEntry;
   readonly active: boolean;
+  readonly routeHidden: boolean;
   readonly pane: LayoutPaneState;
   readonly earlierConversationJustEnded: ScopedThreadRef["threadId"] | undefined;
   readonly evict: (key: string) => void;
 }) {
+  const rootRef = useRef<HTMLDivElement>(null);
   const shell = useQuietThreadShell(entry.threadRef);
   const captain = useCaptain(entry.threadRef);
   const environmentUnreachable = useAtomValue(
@@ -124,25 +128,28 @@ function DuetActivityPoolEntryView({
     environmentPresentations.connectionPhaseAtom(entry.threadRef.environmentId),
   );
   const invalid =
-    shell?.deletedAt != null ||
-    shell?.archivedAt != null ||
-    captain?.archivedAt != null ||
+    shell === null ||
+    shell.deletedAt !== null ||
+    shell.archivedAt !== null ||
+    captain?.kind !== "duet" ||
+    captain.archivedAt !== null ||
     environmentUnreachable ||
-    (connectionPhase !== undefined && connectionPhase !== "connected");
+    connectionPhase !== "connected";
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drops a retained Duet as soon as its thread or environment is no longer valid
   useEffect(() => {
     if (invalid) evict(entry.key);
   }, [entry.key, evict, invalid]);
-  const chat = (
-    <ChatView
-      environmentId={entry.threadRef.environmentId}
-      threadId={entry.threadRef.threadId}
-      earlierConversationJustEnded={active ? earlierConversationJustEnded : undefined}
-      routeKind="server"
-    />
-  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases focus on the outgoing chat before input can reach it again
+  useLayoutEffect(() => {
+    if (active) return;
+    const root = rootRef.current;
+    const focused = root?.ownerDocument.activeElement;
+    if (focused instanceof HTMLElement && root?.contains(focused)) focused.blur();
+  }, [active]);
+  if (invalid) return null;
   return (
     <div
+      ref={rootRef}
       data-duet-activity-entry=""
       data-active={active ? "true" : undefined}
       inert={!active}
@@ -153,8 +160,17 @@ function DuetActivityPoolEntryView({
       }
     >
       <Activity mode={active ? "visible" : "hidden"}>
-        <LayoutPaneContext value={active ? pane : { ...pane, visible: false, focused: false }}>
-          {active ? chat : <HiddenThreadContext value>{chat}</HiddenThreadContext>}
+        <LayoutPaneContext
+          value={active ? pane : { ...pane, visible: false, focused: false, related: false }}
+        >
+          <HiddenThreadContext value={!active || routeHidden}>
+            <ChatView
+              environmentId={entry.threadRef.environmentId}
+              threadId={entry.threadRef.threadId}
+              earlierConversationJustEnded={active ? earlierConversationJustEnded : undefined}
+              routeKind="server"
+            />
+          </HiddenThreadContext>
         </LayoutPaneContext>
       </Activity>
     </div>
@@ -317,43 +333,39 @@ export function ThreadRouteView({
     draftThreadExists: draftThread !== null,
     environmentUnreachable,
   });
-  const duetRouteCanRender =
+  const serverRouteCanRender =
     target.kind === "server" &&
-    isCaptainThreadId(target.threadRef.threadId) &&
+    !hiddenByTagFilter &&
+    !offShellBlocked &&
     (renderState === "ready" || (renderState === "loading" && serverThreadShell !== null));
-  const duetRouteInvalid =
-    serverThreadShell?.deletedAt != null ||
-    serverThreadShell?.archivedAt != null ||
-    currentCaptain?.archivedAt != null ||
-    environmentUnreachable ||
-    (connectionPhase !== undefined && connectionPhase !== "connected");
   const activeDuetRef =
-    duetRouteCanRender && !duetRouteInvalid && nextHandoffKey === null ? target.threadRef : null;
-  const rolloverEvictKey =
-    serverThreadRef !== null && routeRollover.followedFrom !== undefined
-      ? threadKey({
-          environmentId: serverThreadRef.environmentId,
-          threadId: routeRollover.followedFrom,
-        })
+    serverRouteCanRender &&
+    serverThreadShell !== null &&
+    serverThreadShell.archivedAt === null &&
+    serverThreadShell.deletedAt === null &&
+    currentCaptain?.kind === "duet" &&
+    currentCaptain.archivedAt === null &&
+    !environmentUnreachable &&
+    connectionPhase === "connected" &&
+    nextHandoffKey === null
+      ? target.threadRef
       : null;
   const [duetActivityPool, setDuetActivityPool] = useState<ReadonlyArray<DuetActivityPoolEntry>>(
     [],
   );
-  const nextDuetActivityPool = updateDuetActivityPool(
-    duetActivityPool,
-    activeDuetRef,
-    rolloverEvictKey,
-  );
+  const nextDuetActivityPool = updateDuetActivityPool(duetActivityPool, activeDuetRef, hiddenKeys);
   if (nextDuetActivityPool !== duetActivityPool) setDuetActivityPool(nextDuetActivityPool);
   const evictDuetActivityPoolEntry = useStableCallback((key: string) => {
     setDuetActivityPool((entries) => removeDuetActivityPoolEntry(entries, key));
   });
   const activeDuetPoolKey = activeDuetRef === null ? null : threadKey(activeDuetRef);
+  const routeHidden = background || !visible || scrolledOff;
   const duetActivityViews = nextDuetActivityPool.map((entry) => (
     <DuetActivityPoolEntryView
       key={entry.key}
       entry={entry}
       active={entry.key === activeDuetPoolKey}
+      routeHidden={routeHidden}
       pane={layoutPane}
       earlierConversationJustEnded={routeRollover.followedFrom}
       evict={evictDuetActivityPoolEntry}
@@ -420,7 +432,7 @@ export function ThreadRouteView({
   } else if (offShellBlocked) {
     // Before the shell bootstraps, a listed visible thread can still look off-shell.
     if (bootstrapComplete && unlistedThread !== null) redirect = <Navigate to="/" replace />;
-  } else if (renderState === "ready" || (renderState === "loading" && serverThreadShell !== null)) {
+  } else if (serverRouteCanRender) {
     view =
       activeDuetRef === null ? (
         <ChatView
@@ -435,7 +447,7 @@ export function ThreadRouteView({
 
   return (
     <BackgroundThreadContext value={background}>
-      <HiddenThreadContext value={background || !visible || scrolledOff}>
+      <HiddenThreadContext value={routeHidden}>
         {view}
         {duetActivityViews}
       </HiddenThreadContext>

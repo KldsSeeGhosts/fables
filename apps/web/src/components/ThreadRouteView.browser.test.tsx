@@ -9,36 +9,38 @@ import {
 } from "@tanstack/react-router";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { CaptainId, EnvironmentId, ThreadId, type Captain } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
+import { userEvent } from "vite-plus/test/browser";
 import { act, render } from "../../test/render";
 import { AppAtomRegistryProvider, appAtomRegistry } from "../rpc/atomRegistry";
 import { ThreadRouteView } from "./ThreadRouteView";
 
 const live = vi.hoisted(() => ({
-  captain: undefined as Captain | undefined,
+  captains: [] as Captain[],
   shells: new Map<
     string,
     { readonly deletedAt: string | null; readonly archivedAt: string | null }
   >(),
-  unreachable: false,
-  phase: "connected",
   listeners: new Set<() => void>(),
+  shortcuts: [] as ThreadId[],
   phaseAtom: undefined as unknown as Atom.Writable<
     EnvironmentConnectionPhase | undefined,
     EnvironmentConnectionPhase | undefined
   >,
-  unreachableAtom: undefined as unknown as Atom.Atom<boolean>,
+  unreachableAtom: undefined as unknown as Atom.Writable<boolean, boolean>,
+  hiddenKeysAtom: undefined as unknown as Atom.Writable<ReadonlySet<string>, ReadonlySet<string>>,
 }));
 
 function resetLive() {
-  live.captain = undefined;
+  live.captains = [];
   live.shells = new Map();
-  live.unreachable = false;
-  live.phase = "connected";
+  live.shortcuts = [];
   live.phaseAtom = Atom.make<EnvironmentConnectionPhase | undefined>("connected");
   live.unreachableAtom = Atom.make(false);
+  live.hiddenKeysAtom = Atom.make<ReadonlySet<string>>(new Set<string>());
 }
 
 function notifyLive() {
@@ -53,28 +55,33 @@ vi.mock(import("./captains/useCaptain"), async (original) => {
       live.listeners.delete(listener);
     };
   };
-  const read = () => live.captain;
+  const read = () => live.captains;
   const useLive = () => useSyncExternalStore(subscribe, read, read);
   return {
     ...(await original()),
-    useCaptain: (ref) => {
-      const captain = useLive();
-      return captain?.primaryThreadId === ref?.threadId ? captain : undefined;
-    },
+    useCaptain: (ref) => useLive().find((captain) => captain.primaryThreadId === ref?.threadId),
     useCaptainPrimaryReplacement: (ref) => {
-      const captain = useLive();
-      return ref !== null && captain?.earlierThreadIds.includes(ref.threadId)
-        ? captain.primaryThreadId
-        : undefined;
+      const captains = useLive();
+      return ref === null
+        ? undefined
+        : captains.find((captain) => captain.earlierThreadIds.includes(ref.threadId))
+            ?.primaryThreadId;
     },
   };
 });
 
 vi.mock(import("./ChatView"), async () => {
   const { useLayoutPane } = await import("../layout/layoutPaneContext");
+  const { useEffect } = await import("react");
   return {
     default: (props) => {
       const pane = useLayoutPane();
+      const { threadId } = props;
+      useEffect(() => {
+        const onKeyDown = () => live.shortcuts.push(threadId);
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+      }, [threadId]);
       return (
         <div
           data-thread-id={props.threadId}
@@ -82,6 +89,7 @@ vi.mock(import("./ChatView"), async () => {
           data-pane-focused={pane.focused ? "true" : "false"}
         >
           <p>{props.threadId}</p>
+          <input aria-label="Draft" />
           {"earlierConversationJustEnded" in props &&
           props.earlierConversationJustEnded !== undefined ? (
             <p>{`Ended: ${props.earlierConversationJustEnded}`}</p>
@@ -117,6 +125,18 @@ vi.mock(import("../state/shell"), async (original) => ({
   ...(await original()),
   useEnvironmentShellStatus: () => "live",
 }));
+vi.mock(import("../state/threads"), async (original) => {
+  const actual = await original();
+  return {
+    ...actual,
+    environmentThreadShells: {
+      ...actual.environmentThreadShells,
+      get hiddenThreadKeysAtom() {
+        return live.hiddenKeysAtom;
+      },
+    },
+  };
+});
 vi.mock(import("../state/presentation"), async (original) => {
   const actual = await original();
   return {
@@ -156,7 +176,7 @@ const thread = createRoute({
 
 function makeCaptain(primaryThreadId: ThreadId, earlierThreadIds: ThreadId[] = []): Captain {
   return {
-    id: CaptainId.make("maria"),
+    id: CaptainId.make(primaryThreadId),
     primaryThreadId,
     earlierThreadIds,
     name: "Maria",
@@ -205,12 +225,13 @@ function chatElement(container: HTMLElement, threadId: ThreadId) {
 it("follows a live rollover on a plain route, evicts the ended conversation, and allows explicit navigation back", async () => {
   resetLive();
   const captain = makeCaptain(original);
-  live.captain = captain;
-  const { router, screen } = await renderThreadRouter(original);
+  live.captains = [captain];
+  const { router, screen: rendered } = await renderThreadRouter(original);
+  await using screen = rendered;
   await expect.element(screen.getByText(original, { exact: true })).toBeVisible();
 
   await act(() => {
-    live.captain = { ...captain, primaryThreadId: replacement, earlierThreadIds: [original] };
+    live.captains = [{ ...captain, primaryThreadId: replacement, earlierThreadIds: [original] }];
     notifyLive();
   });
   await expect.element(screen.getByText(replacement, { exact: true })).toBeVisible();
@@ -223,7 +244,6 @@ it("follows a live rollover on a plain route, evicts the ended conversation, and
   await expect
     .element(screen.getByText(`Ended: ${original}`, { exact: true }))
     .not.toBeInTheDocument();
-  await screen.unmount();
 });
 
 it("keeps up to six Duets with inactive entries inert and their pane context quiet", async () => {
@@ -231,7 +251,9 @@ it("keeps up to six Duets with inactive entries inert and their pane context qui
   const names = ["atlas", "nova", "sage", "echo", "ye", "chorus", "scout"].map((name) =>
     ThreadId.make(`captain:${name}:0`),
   );
-  const { router, screen } = await renderThreadRouter(names[0]!);
+  live.captains = names.map((id) => makeCaptain(id));
+  const { router, screen: rendered } = await renderThreadRouter(names[0]!);
+  await using screen = rendered;
   for (const threadId of names.slice(1)) {
     await navigateToThread(router, threadId);
     await expect.element(screen.getByText(threadId, { exact: true })).toBeVisible();
@@ -253,33 +275,89 @@ it("keeps up to six Duets with inactive entries inert and their pane context qui
   const active = entries.find((entry) => entry.dataset.active === "true");
   expect(active?.hasAttribute("inert")).toBe(false);
   expect(active?.querySelector<HTMLElement>("[data-thread-id]")?.dataset.paneVisible).toBe("true");
-  await screen.unmount();
 });
 
-it("evicts a pooled Duet when its thread is deleted or its environment disconnects", async () => {
+it("restores the same chat and draft while the hidden chat stops handling input", async () => {
+  resetLive();
+  live.captains = [makeCaptain(original), makeCaptain(replacement)];
+  const { router, screen: rendered } = await renderThreadRouter(original);
+  await using screen = rendered;
+  const draft = screen.getByRole("textbox", { name: "Draft" });
+  const originalInput = draft.element();
+  await draft.fill("unfinished note");
+
+  await navigateToThread(router, replacement);
+  expect(draft.element()).not.toBe(originalInput);
+  expect(originalInput).not.toHaveFocus();
+  await draft.click();
+  await userEvent.keyboard("x");
+  expect(live.shortcuts).toEqual([replacement]);
+
+  await navigateToThread(router, original);
+  expect(draft.element()).toBe(originalInput);
+  await expect.element(draft).toHaveValue("unfinished note");
+  await expect.element(draft).not.toHaveFocus();
+});
+
+it("evicts inactive Duets on deletion, archive, rollover, removal, and disconnect", async () => {
   resetLive();
   const first = ThreadId.make("captain:first:0");
   const second = ThreadId.make("captain:second:0");
-  const { router, screen } = await renderThreadRouter(first);
-  await navigateToThread(router, second);
+  const third = ThreadId.make("captain:third:0");
+  const fourth = ThreadId.make("captain:fourth:0");
+  const active = ThreadId.make("captain:active:0");
+  live.captains = [first, second, third, fourth, active].map((id) => makeCaptain(id));
+  const { router, screen: rendered } = await renderThreadRouter(first);
+  await using screen = rendered;
+  for (const id of [second, third, fourth, active]) await navigateToThread(router, id);
   expect(chatElement(screen.container, first)).not.toBeNull();
 
   await act(() => {
-    live.shells.set(first, { deletedAt: "2026-01-01T00:00:00.000Z", archivedAt: null });
+    const timestamp = "2026-01-01T00:00:00.000Z";
+    live.shells.set(first, { deletedAt: timestamp, archivedAt: null });
+    live.captains = live.captains
+      .filter((captain) => captain.primaryThreadId !== fourth)
+      .map((captain) =>
+        captain.primaryThreadId === second
+          ? { ...captain, archivedAt: timestamp }
+          : captain.primaryThreadId === third
+            ? { ...captain, primaryThreadId: replacement, earlierThreadIds: [third] }
+            : captain,
+      );
     notifyLive();
   });
-  await vi.waitFor(() => expect(chatElement(screen.container, first)).toBeNull());
-  expect(chatElement(screen.container, second)).not.toBeNull();
+  for (const id of [first, second, third, fourth]) {
+    expect(chatElement(screen.container, id)).toBeNull();
+  }
 
   await act(() => {
     appAtomRegistry.set(live.phaseAtom, "reconnecting");
-    live.captain = makeCaptain(second);
-    live.shells.set(second, { deletedAt: null, archivedAt: null });
-    notifyLive();
   });
-  await vi.waitFor(() =>
-    expect(screen.container.querySelector("[data-duet-activity-entry]")).toBeNull(),
+  expect(screen.container.querySelector("[data-duet-activity-entry]")).toBeNull();
+  expect(chatElement(screen.container, active)).not.toBeNull();
+
+  await act(() => appAtomRegistry.set(live.phaseAtom, "connected"));
+  expect(screen.container.querySelector("[data-duet-activity-entry]")).not.toBeNull();
+  await act(() => {
+    appAtomRegistry.set(live.phaseAtom, undefined);
+    appAtomRegistry.set(live.unreachableAtom, true);
+  });
+  expect(screen.container.querySelector("[data-duet-activity-entry]")).toBeNull();
+});
+
+it("does not render a pooled Duet blocked by the tag filter", async () => {
+  resetLive();
+  live.captains = [makeCaptain(original), makeCaptain(replacement)];
+  const { router, screen: rendered } = await renderThreadRouter(original);
+  await using screen = rendered;
+  await navigateToThread(router, replacement);
+  await act(() =>
+    appAtomRegistry.set(
+      live.hiddenKeysAtom,
+      new Set([threadKey(scopeThreadRef(environmentId, original))]),
+    ),
   );
-  expect(chatElement(screen.container, second)).not.toBeNull();
-  await screen.unmount();
+  expect(chatElement(screen.container, original)).toBeNull();
+  await navigateToThread(router, original);
+  expect(chatElement(screen.container, original)).toBeNull();
 });

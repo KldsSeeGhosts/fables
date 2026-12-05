@@ -1923,6 +1923,7 @@ function assertComposerFooterBounds(composer: HTMLElement) {
     .filter((control) => control.checkVisibility({ checkVisibilityCSS: true }))
     .map((control) => control.getBoundingClientRect());
   const bounds = composer.getBoundingClientRect();
+  expect(row.querySelectorAll("[data-chat-composer-resting-controls]")).toHaveLength(1);
   expect(controls.length).toBeGreaterThanOrEqual(2);
   expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth + 1);
   const center = (rect: DOMRect) => (rect.top + rect.bottom) / 2;
@@ -2122,7 +2123,7 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
     const turn = threadId === chorus.id ? chorus.runs.length - 1 : 0;
     const answer = screen.getByText(`Answer ${turn} for ${threadId}.`, { exact: true });
     await expect.element(answer).toBeVisible();
-    const frame = screen.getByTitle("Wide report");
+    const frame = screen.getByRole("region", { name: "Conversation" }).getByTitle("Wide report");
     await expect.element(frame).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Duet profile" }).query()).toBeNull();
     const lane = answer.element().closest<HTMLElement>(".chat-content-lane")!;
@@ -2213,7 +2214,9 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
   await expect.element(profile).toBeVisible();
   const previewRow = profileLayout.frame.element().closest<HTMLElement>(".html-preview-lane")!;
   const profileScroller = previewRow.closest<HTMLElement>(".messages-timeline-scroll")!;
-  const minimap = screen.getByTestId("timeline-minimap");
+  const minimap = screen
+    .getByRole("region", { name: "Conversation" })
+    .getByTestId("timeline-minimap");
   const assertProfileBounds = () => {
     const canvas = profileLayout.canvas.getBoundingClientRect();
     const preview = previewRow.getBoundingClientRect();
@@ -2284,6 +2287,82 @@ it("fits live HTML to Duet and Chorus panes without widening their messages", as
       await vi.waitFor(() => assertComposerFooterBounds(composer));
     }
   }
+});
+
+it("restores a pooled Duet timeline where the reader left it", async () => {
+  await using _viewport = await appViewport(1400, 900);
+  useLayoutStore.getState().reset();
+  using _layout = { [Symbol.dispose]: () => useLayoutStore.getState().reset() };
+  const atlas = threadWithHistory("captain:reading-atlas:0", 35);
+  const scout = threadWithHistory("captain:reading-scout:0", 1);
+  using _environment = installFakeEnvironment([atlas, scout], { supportsCaptains: true });
+  const captains = [atlas, scout].map(
+    (thread) =>
+      ({
+        id: CaptainId.make(thread.id),
+        primaryThreadId: thread.id,
+        earlierThreadIds: [],
+        name: thread.id,
+        role: "Coordinator",
+        instructions: "",
+        avatar: { preset: "compass", color: "violet" },
+        scopedProjectIds: [],
+        reportPolicy: "context",
+        coordinatorOnly: false,
+        kind: "duet",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+        archivedAt: null,
+      }) satisfies Captain,
+  );
+  using _captains = answerRpc(WS_METHODS.captainsSubscribe, () =>
+    Stream.concat(Stream.succeed({ captains, documents: [], memories: [] }), Stream.never),
+  );
+  appAtomRegistry.reset();
+  using _registry = { [Symbol.dispose]: () => appAtomRegistry.reset() };
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  setDuetShellForTest(true);
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${atlas.id}`] }),
+  );
+  await router.load();
+  await using screen = await render(<AppRoot router={router} />, {
+    container: appContainer(),
+    // AppRoot brings its own router.
+    router: false,
+  });
+  const open = (threadId: ThreadId) =>
+    act(() =>
+      router.navigate({
+        to: "/$environmentId/$threadId",
+        params: { environmentId: ENVIRONMENT_ID, threadId },
+      }),
+    );
+  const scroller = () =>
+    screen
+      .getByRole("region", { name: "Conversation" })
+      .element()
+      .querySelector<HTMLElement>(".messages-timeline-scroll")!;
+  await vi.waitFor(() => expect(scroller().scrollTop).toBeGreaterThan(500));
+  const atlasScroller = scroller();
+  await act(() => atlasScroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -1 })));
+  const readingOffset = 250;
+  await act(() => {
+    atlasScroller.scrollTop = readingOffset;
+  });
+  const scrollToEnd = screen.getByRole("button", { name: "Scroll to end" });
+  await expect.element(scrollToEnd).toBeVisible();
+  await vi.waitFor(() => expect(atlasScroller.scrollTop).toBeCloseTo(readingOffset, 0));
+
+  await open(scout.id);
+  await expect.element(screen.getByText(`Answer 0 for ${scout.id}.`)).toBeVisible();
+  await open(atlas.id);
+  await expect.element(scrollToEnd).toBeVisible();
+  expect(scroller()).toBe(atlasScroller);
+  await vi.waitFor(() => expect(atlasScroller.scrollTop).toBeCloseTo(readingOffset, 0));
 });
 
 it("opens, swaps and closes Duet Solos beside the chat, or opens one in a full tab", async () => {

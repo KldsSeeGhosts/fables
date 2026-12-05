@@ -360,24 +360,16 @@ function InComposerHost({
   ...layer
 }: ComponentProps<"div"> & { host: HTMLElement }) {
   const homeRef = useRef<HTMLSpanElement>(null);
-  const nodeRef = useRef<Element | null>(null);
   const [placedIn, setPlacedIn] = useState<HTMLElement | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Move the div into the host's DOM, then mount the children there.
   useLayoutEffect(() => {
     const home = homeRef.current;
-    let node = nodeRef.current;
-    if (!node) {
-      node = home?.firstElementChild ?? null;
-      nodeRef.current = node;
-    }
+    const node = home?.firstElementChild;
     if (!home || !node) return;
     host.append(node);
     setPlacedIn(host);
-    // A hidden <Activity> leaves the div in the host, as it left a portal's children.
-    return () =>
-      queueMicrotask(() => {
-        if (!home.isConnected) node.remove();
-      });
+    // Activity can later delete the hidden span without running this cleanup again.
+    return () => home.append(node);
   }, [host]);
   return (
     <span ref={homeRef} hidden>
