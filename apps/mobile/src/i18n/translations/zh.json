@@ -10443,6 +10443,8 @@
   "8a2e5ce51e8c2260": "离线",
   "bea10e2423904a6e": "已停止",
   "65b2d5a63653048e": "Pending",
+  "d4878a71907a1c38": "Solo",
+  "1e18736c5a0b0c8f": ["位于 ", ["environment"]],
   "b37d89e938083a50": [["title"], " on ", ["machine"]],
   "719f205ae8d6b991": [["title"], ", ", ["status"], ". Open Solo"],
   "82da957e7e4f0b27": "无法停止工作流",

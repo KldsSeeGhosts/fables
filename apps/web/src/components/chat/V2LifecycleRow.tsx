@@ -2,6 +2,7 @@ import { T, msg, useGT, useMessages, type Msg } from "gt-react";
 import { runStopReasonLabel } from "@t3tools/client-runtime/contract-labels";
 import { ThreadHoverCardPopup } from "../ThreadHoverCard";
 import { AgentElapsed } from "./AgentElapsed";
+import { selectActiveRightPanelSurface, useRightPanelStore } from "../../rightPanelStore";
 import { projectedSubagentsToRuntime } from "@t3tools/client-runtime/state/subagentRuntime";
 import { use, type ComponentPropsWithRef, type ReactNode } from "react";
 import { useThreadShell, useProject, useQuietThreadShell } from "../../state/entities";
@@ -728,6 +729,13 @@ function SubagentTimelineLink(props: {
               open={open}
               panel={panel}
               historical={props.event !== undefined}
+              elapsed={
+                props.event ? (
+                  <span className="tabular-nums">{props.event.timestamp}</span>
+                ) : (
+                  <SubagentElapsed agent={timing} />
+                )
+              }
             />
           ) : open === null ? (
             <div data-v2-item-type="subagent" aria-description={statusLabel} className={className}>
@@ -788,6 +796,7 @@ function DuetSubagentTimelineRow({
   open,
   panel,
   historical,
+  elapsed,
   ...tooltipProps
 }: ComponentPropsWithRef<"button"> & {
   readonly parentRef: ScopedThreadRef;
@@ -801,7 +810,13 @@ function DuetSubagentTimelineRow({
   readonly open: ((intent: SideThreadOpenIntent) => void) | null;
   readonly panel: boolean;
   readonly historical: boolean;
+  readonly elapsed: ReactNode;
 }) {
+  const selected = useRightPanelStore((state) => {
+    if (threadId === null) return false;
+    const surface = selectActiveRightPanelSurface(state.byThreadKey, parentRef);
+    return surface?.kind === "thread" && surface.threadId === threadId;
+  });
   const shell = useQuietThreadShell(
     threadId === null ? null : scopeThreadRef(parentRef.environmentId, threadId),
   );
@@ -822,6 +837,8 @@ function DuetSubagentTimelineRow({
       {...(remote ? { remoteLabel: remote.label } : {})}
       {...(open ? { trigger: trigger(open, { panel }) } : {})}
       driver={driver}
+      elapsed={elapsed}
+      selected={selected}
       model={
         agent?.model ? (
           <SubagentModelLabel

@@ -76,3 +76,39 @@ it("draws each Solo as a provider-toned moon whose phase follows its state", asy
   expect(art(moons[3]!)).toContain("#6fc2b8");
   expect(moons.every((moon) => moon.getAttribute("aria-hidden") === "true")).toBe(true);
 });
+
+it("lays a Solo card out as a title over its Solo, provider, model and time", async () => {
+  await using screen = await render(
+    <>
+      <DuetSoloRow
+        title="Inspect the nightly"
+        status="done"
+        driver="codex"
+        model="GPT-6.2 Sol"
+        elapsed={<span>4m 10s</span>}
+        trigger={{}}
+        selected
+      />
+      <DuetSoloRow title="Build installers" status="working" driver="claudeAgent" trigger={{}} />
+    </>,
+  );
+  const done = screen.getByRole("button", { name: "Inspect the nightly, Done. Open Solo" });
+  await expect.element(done).toHaveAttribute("aria-current", "true");
+  const lines = done.element().querySelectorAll(":scope > span.grid > span");
+  expect(lines[0]?.textContent).toBe("Inspect the nightly");
+  // One element per meta part: the CSS separator goes between elements, so a part that renders
+  // nothing leaves no dangling dot.
+  expect([...(lines[1]?.children ?? [])].map((part) => part.textContent)).toEqual([
+    "Solo",
+    "Codex",
+    "GPT-6.2 Sol",
+    "4m 10s",
+  ]);
+  const working = screen.getByRole("button", { name: "Build installers, Working. Open Solo" });
+  expect(working.element().getAttribute("aria-current")).toBeNull();
+  expect(
+    [...(working.element().querySelectorAll(":scope > span.grid > span")[1]?.children ?? [])].map(
+      (part) => part.textContent,
+    ),
+  ).toEqual(["Solo", "Claude"]);
+});

@@ -11480,6 +11480,8 @@
   "8a2e5ce51e8c2260": "Hors ligne",
   "bea10e2423904a6e": "Stopped",
   "65b2d5a63653048e": "En attente",
+  "d4878a71907a1c38": "Solo",
+  "1e18736c5a0b0c8f": ["sur ", ["environment"]],
   "b37d89e938083a50": [["title"], " on ", ["machine"]],
   "719f205ae8d6b991": [["title"], ", ", ["status"], ". Open Solo"],
   "82da957e7e4f0b27": "Impossible d’arrêter le workflow",
