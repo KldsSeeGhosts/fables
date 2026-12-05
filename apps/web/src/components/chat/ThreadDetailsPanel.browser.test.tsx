@@ -209,7 +209,7 @@ import { setAppearanceMode, setTheme } from "../../hooks/useTheme";
 import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { PopoverCreateHandle } from "../ui/popover";
-import { CaptainHeaderTitleMenu } from "./CaptainHeaderHero";
+import { CaptainHeaderTitleMenu, DuetHeaderStatusProvider } from "./CaptainHeaderHero";
 import { ChatCanvasContext } from "./ChatCanvasContext";
 import { resolveChatCanvasLayout } from "./chatCanvasLayout";
 import { ThreadDetailsPanel } from "./ThreadDetailsPanel";
@@ -433,18 +433,18 @@ it.each([
     try {
       using fixture = setup({ workspaceRoot: "/work/plain", folder: "/work/plain" });
       useRightPanelStore.getState().setThreadPanelOpen(threadRef, placement, true);
+      const captainThreadRef = { ...threadRef, threadId: captain.primaryThreadId };
       await using screen = await render(
         <>
-          <CaptainHeaderTitleMenu
-            captain={captain}
-            threadRef={{
-              environmentId: threadRef.environmentId,
-              threadId: captain.primaryThreadId,
-            }}
-            layoutTabId={null}
-            onOpenThread={() => {}}
-            onContextMenu={() => {}}
-          />
+          <DuetHeaderStatusProvider enabled threadRef={captainThreadRef}>
+            <CaptainHeaderTitleMenu
+              captain={captain}
+              threadRef={captainThreadRef}
+              layoutTabId={null}
+              onOpenThread={() => {}}
+              onContextMenu={() => {}}
+            />
+          </DuetHeaderStatusProvider>
           <Panel fixture={fixture} inline={placement === "inline"} />
         </>,
       );
