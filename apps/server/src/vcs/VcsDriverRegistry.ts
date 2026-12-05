@@ -209,8 +209,8 @@ export const make = Effect.gen(function* () {
   );
 
   // Like an unreadable one, a work tree Git redirects elsewhere reads as none; resolve says why.
-  const detectOrNone: VcsDriverRegistry["Service"]["detect"] = (input) =>
-    detect(input).pipe(
+  const detectOrNone: VcsDriverRegistry["Service"]["detect"] = (input, options) =>
+    detect(input, options).pipe(
       Effect.catchTags({ VcsRepositoryDetectionError: () => Effect.succeed(null) }),
     );
 

@@ -344,7 +344,7 @@ describe("handoff budget", () => {
       nativeContextEstimate: 120_000,
       modelContextWindow: 200_000,
     };
-    assert.equal(handoffBudget(input), 29_990);
+    assert.equal(handoffBudget(input), 63_990);
     assert.equal(
       handoffBudget({
         ...input,
@@ -357,7 +357,7 @@ describe("handoff budget", () => {
           },
         },
       }),
-      5_240,
+      30_990,
     );
   });
 

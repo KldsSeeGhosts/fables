@@ -25,6 +25,7 @@ const nightlyMigrations = [
   [149, "WorkflowRunReferenceLookup"],
   [150, "ScheduledTaskPendingOutcome"],
   [151, "CaptainPeerBriefingReads"],
+  [152, "ScheduledRunPromptIndex"],
 ] as const;
 
 const v2Migrations = migrationManifest.filter(([id]) => id >= 55);
