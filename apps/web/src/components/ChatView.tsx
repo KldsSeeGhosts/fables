@@ -367,7 +367,10 @@ import { NativeChildWorkDialog } from "./chat/NativeChildWorkDialog";
 import { ProviderSubagentBar } from "./chat/ProviderSubagentBar";
 import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { pendingApprovalSlotLabel } from "./chat/MessagesTimeline.logic";
-import { resolveScrollToEndClearance } from "./composerFooterLayout";
+import {
+  resolveDuetDockedComposerFadeHeight,
+  resolveScrollToEndClearance,
+} from "./composerFooterLayout";
 import { ChatHeader, type HiddenTerminalChip } from "./chat/ChatHeader";
 import { useSideChat } from "./chat/useSideChat";
 import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
@@ -415,6 +418,7 @@ import type { ComposerBannerStackItem } from "./chat/ComposerBannerStack";
 import { modelFallbackBannerItem } from "./chat/ComposerUsageLimits";
 import { useCaptain, useCaptainPrimaryReplacement } from "./captains/useCaptain";
 import { useCaptainEarlierConversations } from "./captains/useCaptainEarlierConversations";
+import { touchDuetWarmCache } from "./captains/duetWarmCache";
 import { ComposerSurface } from "./chat/ComposerSurface";
 import { resolveThreadSyncPhase } from "../threadSync";
 import { hasAvailableCompactionProvider } from "./chat/compaction.logic";
@@ -745,6 +749,19 @@ export default function ChatView(props: ChatViewProps) {
     captain,
     followedFrom: routeKind === "server" ? props.earlierConversationJustEnded : undefined,
   });
+  const warmDuetEnvironmentId =
+    !embedded && routeThreadDetailRef !== null && isCaptainThreadId(routeThreadDetailRef.threadId)
+      ? routeThreadDetailRef.environmentId
+      : null;
+  const warmDuetThreadId =
+    !embedded && routeThreadDetailRef !== null && isCaptainThreadId(routeThreadDetailRef.threadId)
+      ? routeThreadDetailRef.threadId
+      : null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the active Duet's external detail subscription warm after the route leaves it
+  useEffect(() => {
+    if (warmDuetEnvironmentId === null || warmDuetThreadId === null) return;
+    touchDuetWarmCache({ environmentId: warmDuetEnvironmentId, threadId: warmDuetThreadId });
+  }, [warmDuetEnvironmentId, warmDuetThreadId]);
   const threadHistoryControls = (() => {
     // History ordinals restart in each earlier Duet conversation.
     const gaps = captain ? [] : (serverThreadHistory.gaps ?? []);
@@ -1020,7 +1037,9 @@ export default function ChatView(props: ChatViewProps) {
   const [composerReservedHeight, setComposerReservedHeight] = useState(0);
   const composerReservedHeightRef = useRef(0);
   const composerExpandedHeightRef = useRef(0);
+  const composerMeasurementModeRef = useRef<string | null>(null);
   const [scrollToEndClearance, setScrollToEndClearance] = useState(0);
+  const scrollToEndClearanceRef = useRef(0);
   const fanoutSelectionsAtom = draftFanoutSelectionsAtom(routeThreadKey);
   const { sendInFlight: sendInFlightRef } = draftSendState(routeThreadKey);
   const multipleModelSelections = useAtomValue(fanoutSelectionsAtom);
@@ -2002,16 +2021,7 @@ export default function ChatView(props: ChatViewProps) {
   const timelineEmpty = timelineEntries.length === 0 && !hasStreamedTimelineRows;
   const displayedTimelineKey = activeThreadKey ?? routeThreadKey;
   const deferredChat = use(DeferredChatContext);
-  const [timelineInstance, setTimelineInstance] = useState({
-    threadKey: displayedTimelineKey,
-    revision: 0,
-  });
-  if (timelineInstance.threadKey !== displayedTimelineKey) {
-    setTimelineInstance({
-      threadKey: displayedTimelineKey,
-      revision: timelineInstance.revision + (deferredChat ? 1 : 0),
-    });
-  }
+  const timelineInstanceKey = deferredChat ? displayedTimelineKey : "shared";
   const displayedThreadRef = parseScopedThreadKey(displayedTimelineKey);
   const {
     worktreeSetup,
@@ -2780,9 +2790,13 @@ export default function ChatView(props: ChatViewProps) {
   const publishComposerOverlayHeight = (height: number) => {
     const nextHeight = Math.ceil(height);
     if (nextHeight <= 0) return;
+    const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
     const fadeHeight =
       duetComposerDesktop && !heroLayout && composerOverlayElement
-        ? Number.parseFloat(getComputedStyle(composerOverlayElement, "::before").height)
+        ? resolveDuetDockedComposerFadeHeight(
+            nextHeight,
+            Number.isFinite(rootFontSize) ? rootFontSize : 16,
+          )
         : 0;
     const timelineInset = Math.max(nextHeight, Math.ceil(fadeHeight) || 0);
     if (composerTimelineInsetRef.current !== timelineInset) {
@@ -2825,23 +2839,35 @@ export default function ChatView(props: ChatViewProps) {
             ),
           })
         : nextHeight;
-    setScrollToEndClearance(clearance);
+    if (scrollToEndClearanceRef.current !== clearance) {
+      scrollToEndClearanceRef.current = clearance;
+      setScrollToEndClearance(clearance);
+    }
   };
   const publishComposerOverlayHeightStable = useStableCallback(publishComposerOverlayHeight);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the composer overlay element before paint for a new thread or composer mount
+  const composerMeasurementMode = `${composerMounted ? "composer" : "subagent"}:${
+    duetComposerDesktop ? "duet" : "plain"
+  }:${heroLayout ? "hero" : "docked"}`;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the composer overlay element before paint when its element or hero/docked measurement mode changes
   useLayoutEffect(() => {
-    if (!composerOverlayElement) return;
+    if (!composerOverlayElement) {
+      composerMeasurementModeRef.current = null;
+      composerTimelineInsetRef.current = 0;
+      composerReservedHeightRef.current = 0;
+      composerExpandedHeightRef.current = 0;
+      scrollToEndClearanceRef.current = 0;
+      // oxlint-disable-next-line react/set-state-in-effect -- an unmounted overlay reserves no timeline space
+      setComposerTimelineInset(0);
+      setComposerReservedHeight(0);
+      setScrollToEndClearance(0);
+      return;
+    }
+    composerMeasurementModeRef.current = composerMeasurementMode;
     composerTimelineInsetRef.current = 0;
     composerReservedHeightRef.current = 0;
     composerExpandedHeightRef.current = 0;
     publishComposerOverlayHeightStable(composerOverlayElement.getBoundingClientRect().height);
-  }, [
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- A thread switch or a composer mount/unmount must re-measure the overlay for the new timeline.
-    activeThreadKey,
-    composerMounted,
-    composerOverlayElement,
-    publishComposerOverlayHeightStable,
-  ]);
+  }, [composerMeasurementMode, composerOverlayElement, publishComposerOverlayHeightStable]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- observes the composer overlay element's size before paint and publishes its height
   useLayoutEffect(() => {
@@ -4181,7 +4207,7 @@ export default function ChatView(props: ChatViewProps) {
             >
               <WorkspaceMutationIdContext value={workspaceMutationId}>
                 <ThreadTimeline
-                  key={timelineInstance.revision}
+                  key={timelineInstanceKey}
                   pendingApprovals={pendingApprovals}
                   childThreadApprovals={childThreadApprovals}
                   heldApprovalRequestIds={heldApprovalRequestIds}

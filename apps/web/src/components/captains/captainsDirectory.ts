@@ -42,6 +42,11 @@ const createPermissions = environmentAtomList("captain-shelf:create", (environme
 const fleetChorusResults = environmentAtomList("captain-shelf:fleet-chorus", (environmentId) =>
   serverEnvironment.fleetChorusLive({ environmentId, input: {} }),
 );
+const captainAssignmentsIndexAtom = Atom.family((environmentIds: string) =>
+  Atom.make((get) =>
+    selectCaptainAssignments(get(serverEnvironment.captainAssignmentsLiveAcross(environmentIds))),
+  ).pipe(Atom.setIdleTTL(0), Atom.withLabel(`captain-shelf:assignments-index:${environmentIds}`)),
+);
 
 function useReadableCaptainEnvironments() {
   const { environments } = useEnvironments();
@@ -78,14 +83,15 @@ export function useFleetSnapshots(): ReadonlyArray<FleetEnvironmentSnapshot> {
  * Assignment summaries from every readable server that tracks them, joined by receipt.
  * Null when none does, so callers keep their shell-based views on older servers.
  */
-export function useCaptainAssignments(enabled = true): CaptainAssignmentIndex | null {
+export function useCaptainAssignmentsAtom(enabled = true) {
   const { supporting } = useReadableCaptainEnvironments();
-  const live = useAtomValue(
-    serverEnvironment.captainAssignmentsLiveAcross(
-      JSON.stringify(enabled ? supporting.map(({ environmentId }) => environmentId) : []),
-    ),
+  return captainAssignmentsIndexAtom(
+    JSON.stringify(enabled ? supporting.map(({ environmentId }) => environmentId) : []),
   );
-  return selectCaptainAssignments(live);
+}
+
+export function useCaptainAssignments(enabled = true): CaptainAssignmentIndex | null {
+  return useAtomValue(useCaptainAssignmentsAtom(enabled));
 }
 
 /** The one fleet Chorus projection, chosen from the connected servers that understand it. */

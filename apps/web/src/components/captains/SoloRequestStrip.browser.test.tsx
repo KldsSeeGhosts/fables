@@ -49,7 +49,7 @@ vi.mock("../../state/threads", () => ({
   },
 }));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: (command: unknown) => command }));
-vi.mock("./captainsDirectory", () => ({ useCaptainAssignments: () => assignments }));
+vi.mock("./captainsDirectory", () => ({ useCaptainAssignmentsAtom: () => assignmentsAtom }));
 
 import { SoloRequestStrip } from "./SoloRequestStrip";
 
@@ -165,6 +165,7 @@ const assignments: CaptainAssignmentIndex = {
   needsYou: new Map(),
   partial: new Map(),
 };
+const assignmentsAtom = Atom.make(assignments);
 
 it("answers the Solo's approval and question from the parent and follows server resolution", async () => {
   approve.mockReset();

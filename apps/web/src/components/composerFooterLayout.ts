@@ -193,6 +193,15 @@ export function resolveRestingComposerControlsLayout(
   };
 }
 
+const DUET_DOCKED_COMPOSER_FADE_REM = 4.5;
+
+export function resolveDuetDockedComposerFadeHeight(
+  overlayHeight: number,
+  rootFontSizePx: number,
+): number {
+  return overlayHeight + DUET_DOCKED_COMPOSER_FADE_REM * rootFontSizePx;
+}
+
 export function resolveScrollToEndClearance(input: {
   overlayHeight: number;
   mainSurfaceTop: number;
