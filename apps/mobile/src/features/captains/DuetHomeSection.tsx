@@ -33,6 +33,7 @@ import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspace
 import { threadStatusPillLabel } from "../threads/thread-list-v2-items";
 import { CaptainTaskRing } from "./CaptainTaskRing";
 import { DuetCreature } from "./DuetCreature";
+import { DuetEmblemMotion } from "./DuetEmblemMotion";
 import {
   duetCreatureState,
   duetRowProjects,
@@ -65,6 +66,12 @@ function useTrailLabel() {
       : trail.kind === "quiet"
         ? null
         : m(threadStatusPillLabel(trail.kind));
+}
+
+/** A press-in counter; each press plays one short emblem lift. */
+function useEmblemGlance() {
+  const [glance, setGlance] = useState(0);
+  return { glance, glanceOnce: () => setGlance((previous) => previous + 1) };
 }
 
 /** Duets above the threads, as desktop's sidebar draws them: creature, name, status or time. */
@@ -269,6 +276,7 @@ function ChorusMedallion(props: {
   );
   const latestRun = row.activity.primary?.latestRun;
   const creatureState = duetCreatureState({ offline: !ready, kind, latestRun });
+  const { glance, glanceOnce } = useEmblemGlance();
   const status = !ready
     ? fleetChorusStateLabel(row.fleetState!, message)
     : row.activityUnknown
@@ -298,14 +306,24 @@ function ChorusMedallion(props: {
         }}
         disabled={!ready}
         onPress={props.onPress}
-        onPressIn={props.onPressIn}
+        onPressIn={() => {
+          props.onPressIn?.();
+          glanceOnce();
+        }}
         className="min-w-24 items-center gap-1.5 rounded-xl px-4 pb-2 pt-2.5"
         style={({ pressed }) => ({
           backgroundColor: props.selected || pressed ? tokens.row : undefined,
         })}
       >
         <View>
-          <DuetCreature captain={row.captain} size={48} state={creatureState} />
+          <DuetEmblemMotion
+            active={visibility.visible}
+            state={creatureState}
+            size={48}
+            glance={glance}
+          >
+            <DuetCreature captain={row.captain} size={48} state={creatureState} />
+          </DuetEmblemMotion>
           {!ready || kind !== "quiet" ? (
             <Pressable
               accessible={false}
@@ -403,6 +421,7 @@ function DuetChannelRow(props: {
     kind: status === "attention" ? "input" : status === "offline" ? "quiet" : status,
     latestRun: props.latestRun,
   });
+  const { glance, glanceOnce } = useEmblemGlance();
   const hasServerPreview = captain.lastAssistantExcerpt !== undefined;
   const preview = useAtomValueWhileVisible(
     !hasServerPreview && !offline && props.hasHistory
@@ -477,14 +496,25 @@ function DuetChannelRow(props: {
             if (event.nativeEvent.actionName === "openRequest") openRequest?.();
           }}
           onPress={props.onPress}
-          onPressIn={props.onPressIn}
+          onPressIn={() => {
+            props.onPressIn?.();
+            glanceOnce();
+          }}
           className="mx-2 min-h-[62px] flex-row items-center gap-2.5 rounded-xl px-2 py-2"
           style={({ pressed }) => ({
             backgroundColor: selected || pressed ? tokens.row : undefined,
           })}
         >
           <View>
-            <DuetCreature captain={captain} size={44} state={creatureState} />
+            <DuetEmblemMotion
+              active={visible}
+              state={creatureState}
+              archived={captain.archivedAt !== null}
+              size={44}
+              glance={glance}
+            >
+              <DuetCreature captain={captain} size={44} state={creatureState} />
+            </DuetEmblemMotion>
             {props.requestCount > 1 ? (
               <View
                 className="absolute -bottom-1 -right-1 h-4 min-w-4 items-center justify-center rounded-full px-0.5"
