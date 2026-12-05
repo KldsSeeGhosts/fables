@@ -4,6 +4,7 @@ import {
   SourceControlProviderKind,
 } from "@t3tools/contracts";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { CLI_RELEASE_REPOSITORY } from "@t3tools/shared/cliRelease";
 import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -36,7 +37,6 @@ import { toastManager } from "./ui/toast";
 // Separate keys so a count written by another tab can never undo a dismissal.
 const SENT_KEY = "t3code:github-star-prompt:sent";
 const DISMISSED_KEY = "t3code:github-star-prompt:dismissed";
-const REPOSITORY = "pingdotgg/t3code";
 const PROMPTS_BEFORE_ASKING = 5;
 const IDLE_MS = 30_000;
 // User-driven actions (send, navigate, type, scroll) start with one of these; touch fires pointerdown.
@@ -168,7 +168,7 @@ function showStarPrompt(environmentId: EnvironmentId) {
   const openInBrowser = () => {
     close();
     void readLocalApi()
-      ?.shell.openExternal(`https://github.com/${REPOSITORY}`)
+      ?.shell.openExternal(`https://github.com/${CLI_RELEASE_REPOSITORY}`)
       .catch(() => undefined);
   };
   const starInPlace = async () => {
@@ -260,7 +260,7 @@ const starInput = (environmentId: EnvironmentId) => ({
   input: {
     provider: SourceControlProviderKind.make("github"),
     host: "github.com",
-    repository: REPOSITORY,
+    repository: CLI_RELEASE_REPOSITORY,
   },
 });
 
