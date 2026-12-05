@@ -1544,4 +1544,34 @@ describe("rightPanelStore", () => {
     expect(surfaceIds()).toEqual(["terminal:term-1", "diff", "browser:tab-a", "browser:tab-b"]);
     expect(store.getUserActionRevision(refA)).toBe(revision);
   });
+
+  it("moves a singleton surface between threads without changing its user action revisions", () => {
+    const store = useRightPanelStore.getState();
+    store.open(refA, "captain-brief");
+    store.activateSurface(refA, "captain-brief");
+    store.open(refB, "captain-brief");
+    store.close(refB);
+    const revisionA = store.getUserActionRevision(refA);
+    const revisionB = store.getUserActionRevision(refB);
+
+    store.retargetSurface(refA, refB, "captain-brief");
+
+    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
+      isOpen: false,
+      activeSurfaceId: null,
+      surfaces: [],
+    });
+    expect(
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refB),
+    ).toMatchObject({
+      isOpen: true,
+      activeSurfaceId: "captain-brief",
+      surfaces: [{ id: "captain-brief", kind: "captain-brief" }],
+    });
+    expect(
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refB).surfaces,
+    ).toHaveLength(1);
+    expect(store.getUserActionRevision(refA)).toBe(revisionA);
+    expect(store.getUserActionRevision(refB)).toBe(revisionB);
+  });
 });

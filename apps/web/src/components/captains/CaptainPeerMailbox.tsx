@@ -9,10 +9,11 @@ import type {
 } from "@t3tools/contracts";
 import { T, Var, useGT } from "gt-react";
 import { HandshakeIcon, InboxIcon, NotebookPenIcon, SendIcon } from "lucide-react";
-import { useEffect, useEffectEvent, useState, useSyncExternalStore, useRef } from "react";
+import { useEffect, useState, useSyncExternalStore, useRef } from "react";
 
 import { randomUUID } from "~/lib/utils";
 import { useStableCallback } from "~/hooks/useStableCallback";
+import { useViewScope } from "~/hooks/useViewScope";
 import { useLayoutPane } from "~/layout/layoutPaneContext";
 import { useLinkedEnvironments } from "~/state/peerLinks";
 import {
@@ -505,17 +506,36 @@ export function CaptainPeerInbox({
   const mailboxAtom = useVisibleCaptainPeerMailbox(threadRef, peerMessagingEnabled);
   const mailbox = useEnvironmentQuery(mailboxAtom);
   const { refresh, isPending } = useEnvironmentQueryRefresh(mailboxAtom);
-  const poll = useEffectEvent(() => {
+  const refreshMailbox = useStableCallback(() => {
     if (mailboxAtom !== null && documentIsVisible() && !isPending()) refresh();
   });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls live mail only while a supported Duet pane and the document are visible
+  const ownerKey = JSON.stringify([threadRef.environmentId, threadRef.threadId, captainId]);
+  const { scope, isCurrent } = useViewScope(ownerKey);
+  const [openScope, setOpenScope] = useState<typeof scope | null>(null);
+  const open = openScope === scope;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- refreshes the external mailbox query when a visible supported pane reactivates it
+  useEffect(() => {
+    if (mailboxAtom !== null) refreshMailbox();
+  }, [mailboxAtom, refreshMailbox]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Peer deliveries from another client do not invalidate this query.
   useEffect(() => {
     if (mailboxAtom === null) return;
-    const timer = setInterval(() => poll(), 5_000);
-    return () => clearInterval(timer);
-  }, [mailboxAtom]);
-  const [open, setOpen] = useState(false);
-  const close = useStableCallback(() => setOpen(false));
+    const timer = window.setInterval(refreshMailbox, 5_000);
+    window.addEventListener("focus", refreshMailbox);
+    document.addEventListener("visibilitychange", refreshMailbox);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshMailbox);
+      document.removeEventListener("visibilitychange", refreshMailbox);
+    };
+  }, [mailboxAtom, refreshMailbox]);
+  const changeOpen = useStableCallback((nextOpen: boolean) => {
+    setOpenScope(nextOpen ? scope : null);
+    if (nextOpen) refreshMailbox();
+  });
+  const sent = () => {
+    if (isCurrent()) setOpenScope(null);
+  };
   const { contacts, byThread } = useCaptainPeerContacts(threadRef, open && mailboxAtom !== null);
   if (!peerMessagingEnabled) return null;
 
@@ -529,7 +549,7 @@ export function CaptainPeerInbox({
   const unreadLabel = gt`${{ unreadCount }} unread`;
 
   return (
-    <Popover onOpenChange={setOpen} open={open}>
+    <Popover key={ownerKey} onOpenChange={changeOpen} open={open}>
       <PopoverTrigger
         render={<Button size="icon-sm" variant="ghost" />}
         aria-label={gt`Inbox`}
@@ -580,7 +600,7 @@ export function CaptainPeerInbox({
           )}
         </div>
         <div className="mt-3">
-          <CaptainPeerSendForm contacts={contacts} onSent={close} threadRef={threadRef} />
+          <CaptainPeerSendForm contacts={contacts} onSent={sent} threadRef={threadRef} />
         </div>
       </PopoverPopup>
     </Popover>

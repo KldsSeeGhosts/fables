@@ -1,6 +1,7 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
+import type { MessageResolver } from "../../i18n/messages";
 import {
   duetTaskHeaderByRowId,
   duetTimestampDividers,
@@ -73,6 +74,55 @@ describe("duet task headers and inline thread links", () => {
     );
   });
 
+  it("keeps divider and task header maps stable when appended rows add no output", () => {
+    const captain = {
+      environmentId: EnvironmentId.make("cache-env"),
+      threadId: ThreadId.make("captain:cache:0"),
+    };
+    const child = ThreadId.make("cache-child");
+    const first = messageRow(
+      "cache-first",
+      "2026-01-10T10:00:00.000Z",
+      `start [child](#/threads/cache-env/${child})`,
+    );
+    const dividerRows = [first];
+    const dividers = duetTimestampDividers(dividerRows);
+    expect(
+      duetTimestampDividers([
+        ...dividerRows,
+        messageRow("cache-close", "2026-01-10T10:05:00.000Z"),
+      ]),
+    ).toBe(dividers);
+
+    const headers = duetTaskHeaderByRowId(dividerRows, captain, new Set([child]));
+    expect(
+      duetTaskHeaderByRowId(
+        [...dividerRows, messageRow("cache-unlinked", "2026-01-10T10:06:00.000Z", "done")],
+        captain,
+        new Set([child]),
+      ),
+    ).toBe(headers);
+  });
+
+  it("drops old scan contexts even when their row objects are still reachable", () => {
+    const rows = [messageRow("cache-eviction", "2026-01-10T10:00:00.000Z", firstLink)];
+    const children = new Set([firstChild]);
+    const dividers = duetTimestampDividers(rows, 1);
+    const headers = duetTaskHeaderByRowId(rows, captainRef, children);
+    for (let index = 2; index <= 6; index += 1) {
+      duetTimestampDividers(rows, index);
+      duetTaskHeaderByRowId(
+        rows,
+        { ...captainRef, threadId: ThreadId.make(`captain:${index}:0`) },
+        children,
+      );
+    }
+    expect(duetTimestampDividers(rows, 1)).toEqual(dividers);
+    expect(duetTimestampDividers(rows, 1)).not.toBe(dividers);
+    expect(duetTaskHeaderByRowId(rows, captainRef, children)).toEqual(headers);
+    expect(duetTaskHeaderByRowId(rows, captainRef, children)).not.toBe(headers);
+  });
+
   it("rewrites thread links to inline drill-down hrefs", () => {
     const rewritten = inlineDuetThreadLinks(
       `Finished ${firstLink}`,
@@ -86,6 +136,16 @@ describe("duet task headers and inline thread links", () => {
       environmentId,
       threadId: firstChild,
     });
+  });
+
+  it("rewrites an unlabeled link again when its translated fallback changes", () => {
+    const source = `<t3-thread://v2/env-1/${firstChild}>`;
+    const titles = new Map<string, string>();
+    const spanish = (() => "Conversación") as unknown as MessageResolver;
+    expect(inlineDuetThreadLinks(source, environmentId, titles)).toContain("[○ Thread]");
+    expect(inlineDuetThreadLinks(source, environmentId, titles, spanish)).toContain(
+      "[○ Conversación]",
+    );
   });
 });
 
@@ -142,5 +202,12 @@ describe("extractDuetDocumentCards", () => {
     const extracted = extractDuetDocumentCards(markdown);
     expect(extracted.text).toBe("Example:\n\n```text\n\nnotes.md\n\nDIGEST.md\n\n```");
     expect(extracted.documents.map((document) => document.title)).toEqual(["report.md"]);
+  });
+});
+
+describe("duet stream memoization", () => {
+  it("reuses document extraction results for unchanged markdown", () => {
+    const markdown = "[Report](docs/report-cache.md)";
+    expect(extractDuetDocumentCards(markdown)).toBe(extractDuetDocumentCards(markdown));
   });
 });

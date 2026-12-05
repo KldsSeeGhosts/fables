@@ -7,6 +7,7 @@ import type { ThreadRouteTarget } from "../threadRoutes";
 import {
   findLayoutTab,
   findLayoutTabByContent,
+  findLayoutSurfaceTabs,
   isLayoutGhostTab,
   openLayoutGhostChat,
   selectFocusedTab,
@@ -17,6 +18,8 @@ import {
 import { saveLayoutNow, useLayoutStore } from "./layoutStore";
 import { usePaneSiblingTabs } from "./PaneTabs";
 import { useLayoutRouteSync } from "./useLayoutRouteSync";
+import { useLayoutSurfaceSync } from "./surfaceSync";
+import { selectThreadRightPanelState, useRightPanelStore } from "../rightPanelStore";
 
 const duetShell = vi.hoisted(() => ({ enabled: true }));
 vi.mock(import("../hooks/duetShell"), () => ({
@@ -106,6 +109,52 @@ const storage = chat("storage");
 const layout = () => useLayoutStore.getState().layout;
 const tab = (content: LayoutTabContent, state: LayoutState = layout()) =>
   findLayoutTabByContent(state, content);
+
+it("retargets the same brief tab over a hidden brief and stops following when closed", async () => {
+  using _store = setup();
+  const alpha = chat("captain:brief-alpha:0");
+  const beta = chat("captain:brief-beta:0");
+  const from = alpha.target.threadRef;
+  const to = beta.target.threadRef;
+  const store = useRightPanelStore.getState();
+  const getPanel = (ref: typeof from) =>
+    selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, ref);
+  const briefTabs = (ref: typeof from) =>
+    findLayoutSurfaceTabs(layout(), ref).filter(
+      ({ tab }) => tab.content.kind === "surface" && tab.content.surfaceId === "captain-brief",
+    );
+  function RoutedWithSurfaceSync({ thread }: { thread: ThreadRouteTarget }) {
+    useLayoutSurfaceSync();
+    return <RoutedPane thread={thread} />;
+  }
+  useLayoutStore.getState().openTab(beta);
+  await using screen = await render(<RoutedWithSurfaceSync thread={beta.target} />);
+  await act(() => store.open(to, "captain-brief"));
+  expect(briefTabs(to)).toHaveLength(1);
+
+  await screen.rerender(<RoutedWithSurfaceSync thread={storage.target} />);
+  expect(briefTabs(to)).toHaveLength(0);
+  expect(getPanel(to)).toMatchObject({ isOpen: false, surfaces: [{ id: "captain-brief" }] });
+
+  await screen.rerender(<RoutedWithSurfaceSync thread={alpha.target} />);
+  await act(() => store.open(from, "captain-brief"));
+  const reusedId = briefTabs(from)[0]?.tab.id;
+  expect(reusedId).toBeDefined();
+
+  await screen.rerender(<RoutedWithSurfaceSync thread={beta.target} />);
+  expect(briefTabs(to).map(({ tab }) => tab.id)).toEqual([reusedId]);
+  expect(briefTabs(from)).toHaveLength(0);
+  expect(getPanel(to)).toMatchObject({ isOpen: true, surfaces: [{ id: "captain-brief" }] });
+
+  await screen.rerender(<RoutedWithSurfaceSync thread={alpha.target} />);
+  expect(briefTabs(from).map(({ tab }) => tab.id)).toEqual([reusedId]);
+  await act(() => store.closeSurface(from, "captain-brief"));
+  await screen.rerender(<RoutedWithSurfaceSync thread={beta.target} />);
+  expect(briefTabs(to)).toHaveLength(0);
+  await act(() => store.open(to, "captain-brief"));
+  expect(briefTabs(to)).toHaveLength(1);
+  await act(() => store.closeSurface(to, "captain-brief"));
+});
 
 it("drops the temporary tab when an unrelated sidebar thread opened from a Duet task returns to the Duet", async () => {
   using _store = setup();

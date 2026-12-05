@@ -294,6 +294,27 @@ function chatThreadRef(target: ThreadRouteTarget): ScopedThreadRef | null {
   return draft ? scopeThreadRef(draft.environmentId, draft.threadId) : null;
 }
 
+function retargetCaptainBriefCompanion(from: ScopedThreadRef, to: ScopedThreadRef): void {
+  if (!isCaptainThreadId(from.threadId) || !isCaptainThreadId(to.threadId)) return;
+  const store = useRightPanelStore.getState();
+  const panel = selectThreadRightPanelState(store.byThreadKey, from);
+  if (!panel.isOpen || !panel.surfaces.some((surface) => surface.id === "captain-brief")) return;
+  const layout = useLayoutStore.getState();
+  const briefTab = (ref: ScopedThreadRef) =>
+    findLayoutSurfaceTabs(layout.layout, ref).find(
+      ({ tab }) => tab.content.kind === "surface" && tab.content.surfaceId === "captain-brief",
+    );
+  if (briefTab(to)) return;
+  const source = briefTab(from);
+  if (!source) return;
+  layout.replaceTabContent(source.tab.id, {
+    kind: "surface",
+    threadRef: to,
+    surfaceId: "captain-brief",
+  });
+  store.retargetSurface(from, to, "captain-brief");
+}
+
 /**
  * Run an open (a sidebar click, a route) so a thread's terminal and side panes follow its chat:
  * a chat it swaps off a pane hides them, shells and browsers still running, unless the open only
@@ -308,6 +329,9 @@ export function followLayoutCompanions(open: () => void): void {
     const from = chatThreadRef(swap.from);
     const to = chatThreadRef(swap.to);
     if (from && to && scopedThreadKey(from) === scopedThreadKey(to)) continue;
+    if (from && to && (!swap.focusOnly || useLayoutStore.getState().singleViewPanes)) {
+      retargetCaptainBriefCompanion(from, to);
+    }
     if (from && !swap.focusOnly) hideCompanionsOf(from);
     if (to) showCompanionsOf(to);
   }

@@ -1,5 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import { type Captain, type CaptainDocumentName, type EnvironmentId } from "@t3tools/contracts";
+import {
+  type Captain,
+  type CaptainDocumentName,
+  type EnvironmentId,
+  type ThreadId,
+} from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
 import { useState } from "react";
 
@@ -17,14 +22,17 @@ import {
 import { Button } from "../ui/button";
 import { CaptainEditorDialog } from "./CaptainEditorDialog";
 import { captainCommandError } from "./useCaptain";
+import { useViewScope } from "../../hooks/useViewScope";
 
 export function useCaptainProfile({
   captain,
   environmentId,
+  threadId,
   onDelete,
 }: {
   captain: Captain;
   environmentId: EnvironmentId;
+  threadId?: ThreadId;
   onDelete: () => void;
 }) {
   const gt = useGT();
@@ -36,14 +44,26 @@ export function useCaptainProfile({
   const archive = useAtomCommand(serverEnvironment.archiveCaptain, { reportFailure: false });
   const restore = useAtomCommand(serverEnvironment.unarchiveCaptain, { reportFailure: false });
   const deleteCaptain = useAtomCommand(serverEnvironment.deleteCaptain, { reportFailure: false });
-  const [editing, setEditing] = useState<{
-    section: CaptainProfileSection;
-    focus: CaptainProfileFocus | undefined;
-  } | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [applied, setApplied] = useState<Captain | null>(null);
+  const { scope, isCurrent } = useViewScope(JSON.stringify([environmentId, captain.id, threadId]));
+  const emptyState = () => ({
+    scope,
+    editing: null as {
+      section: CaptainProfileSection;
+      focus: CaptainProfileFocus | undefined;
+    } | null,
+    confirmDelete: false,
+    pending: false,
+    error: null as string | null,
+    applied: null as Captain | null,
+  });
+  const [state, setState] = useState(emptyState);
+  if (state.scope !== scope) setState(emptyState());
+  const { editing, confirmDelete, pending, error, applied } = state;
+  const updateState = (changes: Partial<Omit<typeof state, "scope">>) => {
+    setState((currentState) =>
+      currentState.scope === scope ? { ...currentState, ...changes } : currentState,
+    );
+  };
   const current = applied && applied.updatedAt > captain.updatedAt ? applied : captain;
   const archived = current.archivedAt !== null;
 
@@ -53,43 +73,54 @@ export function useCaptainProfile({
     scopedProjectIds?: Captain["scopedProjectIds"];
     reportPolicy?: Captain["reportPolicy"];
   }) => {
-    if (!canUpdate || pending) return null;
-    setPending(true);
-    setError(null);
+    if (!isCurrent() || !canUpdate || pending) return null;
+    updateState({ pending: true, error: null });
     const result = await update({ environmentId, input: { captainId: captain.id, ...changes } });
-    setPending(false);
+    if (!isCurrent()) return null;
     if (result._tag === "Failure") {
       const message = captainCommandError(result, gt`Could not update Duet.`);
-      setError(message);
+      updateState({ pending: false, error: message });
       return message;
     }
-    setApplied(result.value);
+    updateState({ pending: false, applied: result.value });
     return null;
   };
 
   const changeArchive = async () => {
-    if (pending || current.kind === "chorus" || !(archived ? canRestore : canArchive)) return;
-    setPending(true);
-    setError(null);
+    if (
+      !isCurrent() ||
+      pending ||
+      current.kind === "chorus" ||
+      !(archived ? canRestore : canArchive)
+    )
+      return;
+    updateState({ pending: true, error: null });
     const result = await (archived ? restore : archive)({
       environmentId,
       input: { captainId: captain.id },
     });
-    setPending(false);
-    if (result._tag === "Failure")
-      setError(captainCommandError(result, gt`Could not update Duet.`));
-    else setApplied(result.value);
+    if (!isCurrent()) return;
+    updateState(
+      result._tag === "Failure"
+        ? { pending: false, error: captainCommandError(result, gt`Could not update Duet.`) }
+        : { pending: false, applied: result.value },
+    );
   };
 
   const remove = async () => {
-    if (!canDelete || pending || current.kind === "chorus") return;
-    setPending(true);
-    setError(null);
+    if (!isCurrent() || !canDelete || pending || current.kind === "chorus") return;
+    updateState({ pending: true, error: null });
     const result = await deleteCaptain({ environmentId, input: { captainId: captain.id } });
-    setPending(false);
-    if (result._tag === "Failure")
-      setError(captainCommandError(result, gt`Could not delete Duet.`));
-    else onDelete();
+    if (!isCurrent()) return;
+    if (result._tag === "Failure") {
+      updateState({
+        pending: false,
+        error: captainCommandError(result, gt`Could not delete Duet.`),
+      });
+    } else {
+      updateState({ pending: false });
+      onDelete();
+    }
   };
 
   return {
@@ -105,24 +136,22 @@ export function useCaptainProfile({
     canArchive: current.kind !== "chorus" && (archived ? canRestore : canArchive),
     canDelete: current.kind !== "chorus" && canDelete,
     save,
+    isCurrent,
     changeArchive,
     remove,
     edit: (section: CaptainProfileSection = "profile", focus?: CaptainProfileFocus) =>
-      setEditing({ section, focus }),
-    stopEditing: () => setEditing(null),
+      updateState({ editing: { section, focus } }),
+    stopEditing: () => updateState({ editing: null }),
     apply: (profile: Captain) => {
-      setApplied(profile);
-      setEditing(null);
+      updateState({ applied: profile, editing: null });
     },
     requestDelete: () => {
-      setError(null);
-      setConfirmDelete(true);
+      updateState({ error: null, confirmDelete: true });
     },
     cancelDelete: () => {
-      setError(null);
-      setConfirmDelete(false);
+      updateState({ error: null, confirmDelete: false });
     },
-    dismissError: () => setError(null),
+    dismissError: () => updateState({ error: null }),
   };
 }
 

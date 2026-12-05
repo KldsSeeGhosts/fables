@@ -110,6 +110,10 @@ function unwrapEnsureSshEnvironmentResult(result: unknown) {
   return result as Awaited<ReturnType<DesktopBridge["ensureSshEnvironment"]>>;
 }
 
+let localEnvironmentBootstrapsCache: ReturnType<
+  DesktopBridge["getLocalEnvironmentBootstraps"]
+> | null = null;
+
 contextBridge.exposeInMainWorld("desktopBridge", {
   getDatabaseMigrationProgress: () =>
     ipcRenderer.invoke(IpcChannels.GET_DATABASE_MIGRATION_PROGRESS_CHANNEL),
@@ -157,11 +161,17 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     return Array.isArray(result) ? result.filter((tag) => typeof tag === "string") : [];
   },
   getLocalEnvironmentBootstraps: () => {
+    if (localEnvironmentBootstrapsCache !== null) return localEnvironmentBootstrapsCache;
     const result = ipcRenderer.sendSync(IpcChannels.GET_LOCAL_ENVIRONMENT_BOOTSTRAPS_CHANNEL);
     if (!Array.isArray(result)) {
       return [];
     }
-    return result as ReturnType<DesktopBridge["getLocalEnvironmentBootstraps"]>;
+    const bootstraps = result as ReturnType<DesktopBridge["getLocalEnvironmentBootstraps"]>;
+    localEnvironmentBootstrapsCache = bootstraps;
+    queueMicrotask(() => {
+      localEnvironmentBootstrapsCache = null;
+    });
+    return bootstraps;
   },
   getLocalEnvironmentBearerToken: () =>
     ipcRenderer.invoke(IpcChannels.GET_LOCAL_ENVIRONMENT_BEARER_TOKEN_CHANNEL),

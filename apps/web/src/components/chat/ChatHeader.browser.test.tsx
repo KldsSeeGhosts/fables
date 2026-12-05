@@ -12,6 +12,7 @@ const captainState = vi.hoisted(() => ({ enabled: false }));
 const captainConnection = vi.hoisted(() => ({ disconnected: false }));
 const workingThreads = vi.hoisted(() => new Set<string>());
 const reasoningThreads = vi.hoisted(() => new Set<string>());
+const resetConversation = vi.hoisted(() => vi.fn());
 vi.mock(import("../../hooks/duetShell"), () => ({
   isDuetShellEnabled: () => duetShell.enabled,
 }));
@@ -90,6 +91,25 @@ vi.mock(import("../../state/use-orchestration-command"), async (importOriginal) 
 vi.mock(import("~/hooks/useThreadActionMenu"), () => ({
   useThreadActionMenu: () => ({ openMenu, closeMenu: () => {}, readMenu: () => null }),
 }));
+vi.mock(import("../captains/CaptainResetButton"), async () => {
+  const { createElement } = await import("react");
+  return {
+    CaptainResetDialog: ({ onReset, onClose }) =>
+      createElement(
+        "button",
+        {
+          type: "button",
+          onClick: () => {
+            void resetConversation().then((threadId: ThreadId) => {
+              onClose();
+              onReset(threadId);
+            });
+          },
+        },
+        "Confirm reset",
+      ),
+  };
+});
 
 import { act, fakeTimers, render, stubGlobal } from "../../../test/render";
 import { showLayoutTabMenu } from "../../layout/PaneTabs";
@@ -127,7 +147,7 @@ function header(title: string) {
   );
 }
 
-function duetHeader(threadId: string, title: string) {
+function duetHeader(threadId: string, title: string, onOpenThread = (_threadId: ThreadId) => {}) {
   return (
     <div data-chat-column className="w-full max-w-[900px]">
       <ChatPaneHeader reserveNativeControlsInset={false}>
@@ -138,7 +158,7 @@ function duetHeader(threadId: string, title: string) {
           isServerThread
           activeProject={null}
           parentThreadLink={null}
-          onOpenThread={() => {}}
+          onOpenThread={onOpenThread}
           rightPanelOpen={false}
         />
       </ChatPaneHeader>
@@ -726,6 +746,33 @@ it("resets a Duet's live status when switching to another Duet", async () => {
     duetShell.enabled = false;
     captainState.enabled = false;
     workingThreads.clear();
+  }
+});
+
+it("ignores a reset that completes after switching away and back", async () => {
+  duetShell.enabled = true;
+  captainState.enabled = true;
+  const opened = vi.fn();
+  const reset = Promise.withResolvers<ThreadId>();
+  resetConversation.mockReturnValueOnce(reset.promise);
+  const maria = () => duetHeader("captain:maria:0", "Maria", opened);
+  try {
+    await using screen = await render(maria());
+    await screen.getByRole("button", { name: "Duet menu for Maria" }).click();
+    await page.getByRole("menuitem", { name: "New conversation" }).click();
+    await screen.getByRole("button", { name: "Confirm reset" }).click();
+    await screen.rerender(duetHeader("captain:james:0", "James", opened));
+    await expect
+      .element(screen.getByRole("button", { name: "Confirm reset" }))
+      .not.toBeInTheDocument();
+    await screen.rerender(maria());
+
+    await act(() => reset.resolve(ThreadId.make("captain:maria:1")));
+    expect(opened).not.toHaveBeenCalled();
+  } finally {
+    resetConversation.mockReset();
+    duetShell.enabled = false;
+    captainState.enabled = false;
   }
 });
 

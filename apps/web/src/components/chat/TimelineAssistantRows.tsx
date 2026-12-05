@@ -49,6 +49,7 @@ export function AssistantTimelineRow({
 }) {
   const ctx = use(TimelineRowCtx);
   const gt = useGT();
+  const resolve = useMessages();
   // The timeline holds a streaming message's row while only its text grows.
   const liveText = useAssistantMessageText(
     row.message.streaming ? ctx.threadRef : null,
@@ -58,7 +59,7 @@ export function AssistantTimelineRow({
   const duetStream = use(DuetStreamContext);
   const duetChannel = duetStream.enabled && duetStream.kind === "channel";
   const linkedText = duetChannel
-    ? inlineDuetThreadLinks(text, ctx.activeThreadEnvironmentId, duetStream.threadTitles)
+    ? inlineDuetThreadLinks(text, ctx.activeThreadEnvironmentId, duetStream.threadTitles, resolve)
     : text;
   const extracted = duetChannel
     ? extractDuetDocumentCards(linkedText, { includeMedia: duetStream.desktopConversation })

@@ -129,6 +129,7 @@ function resetCommands() {
 function seed(registry: AtomRegistry.AtomRegistry, messages: CaptainPeerMessage[]) {
   registry.set(mailbox, AsyncResult.success({ messages }));
   registry.set(contactsAtom, [chorus, scout]);
+  return vi.spyOn(registry, "refresh").mockImplementation(() => {});
 }
 
 it("renders staged outgoing handoff approval and wires approve and dismiss", async () => {
@@ -279,9 +280,9 @@ it("sends a direct handoff to a non-Chorus Duet", async () => {
   expect(target.input.id).toMatch(/^[0-9a-f-]{36}$/u);
 });
 
-it("refreshes only in a visible, supported Duet pane", async () => {
+it("refreshes on open, foregrounding, and while visible so incoming peer mail is detected", async () => {
   const registry = AtomRegistry.make();
-  seed(registry, []);
+  const refresh = seed(registry, []);
   const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
   using _visibility = visibility;
   const inbox = (visible: boolean) => (
@@ -305,32 +306,42 @@ it("refreshes only in a visible, supported Duet pane", async () => {
   );
   using _timers = fakeTimers();
   await using screen = await render(inbox(true));
-  using refresh = vi.spyOn(registry, "refresh");
 
-  await act(() => vi.advanceTimersByTime(5_000));
   expect(refresh).toHaveBeenCalledTimes(1);
+  await screen.getByRole("button", { name: "Inbox" }).click();
+  expect(refresh.mock.calls.length).toBeGreaterThan(1);
+  const opened = refresh.mock.calls.length;
 
   await act(() => {
     visibility.mockReturnValue("hidden");
     document.dispatchEvent(new Event("visibilitychange"));
+    vi.advanceTimersByTime(5_000);
   });
-  await act(() => vi.advanceTimersByTime(15_000));
-  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(refresh).toHaveBeenCalledTimes(opened);
 
-  await screen.rerender(inbox(false));
   await act(() => {
     visibility.mockReturnValue("visible");
     document.dispatchEvent(new Event("visibilitychange"));
   });
-  await act(() => vi.advanceTimersByTime(15_000));
-  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(refresh).toHaveBeenCalledTimes(opened + 1);
+
+  await act(() => window.dispatchEvent(new Event("focus")));
+  expect(refresh).toHaveBeenCalledTimes(opened + 2);
+
+  await act(() => vi.advanceTimersByTime(5_000));
+  expect(refresh).toHaveBeenCalledTimes(opened + 3);
+
+  await screen.rerender(inbox(false));
+  await act(() => window.dispatchEvent(new Event("focus")));
+  await act(() => vi.advanceTimersByTime(5_000));
+  expect(refresh).toHaveBeenCalledTimes(opened + 3);
 
   await act(() => registry.set(peerMessaging, false));
-  await screen.rerender(inbox(true));
-  await act(() => vi.advanceTimersByTime(15_000));
-  expect(refresh).toHaveBeenCalledTimes(1);
+  await act(() => window.dispatchEvent(new Event("focus")));
+  expect(refresh).toHaveBeenCalledTimes(opened + 3);
 
   await act(() => registry.set(peerMessaging, true));
-  await act(() => vi.advanceTimersByTime(5_000));
-  expect(refresh).toHaveBeenCalledTimes(2);
+  await screen.rerender(inbox(true));
+  await act(() => window.dispatchEvent(new Event("focus")));
+  expect(refresh).toHaveBeenCalledTimes(opened + 5);
 });

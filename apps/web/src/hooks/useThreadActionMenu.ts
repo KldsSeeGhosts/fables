@@ -83,6 +83,7 @@ export function useThreadActionMenu(input: {
   readonly leadingItems?: () => readonly ContextMenuItem<string>[];
   readonly onLeadingAction?: (id: string) => void;
   readonly onNewSideChat?: (() => void) | undefined;
+  readonly isCurrent?: () => boolean;
 }) {
   const {
     threadRef,
@@ -93,6 +94,7 @@ export function useThreadActionMenu(input: {
     leadingItems,
     onLeadingAction,
     onNewSideChat,
+    isCurrent,
   } = input;
   const router = useRouter();
   const projects = useProjects();
@@ -182,7 +184,7 @@ export function useThreadActionMenu(input: {
     });
     const run = async (action: ThreadActionMenuId) => {
       const api = readLocalApi();
-      if (!api) return;
+      if (!api || isCurrent?.() === false) return;
       if (
         threadActionRequiresOperate(action) &&
         !(isThreadTriageAction(action)
@@ -205,7 +207,7 @@ export function useThreadActionMenu(input: {
                 timestampFormat,
                 threadRef.environmentId,
               );
-        if (!preset) return;
+        if (!preset || isCurrent?.() === false) return;
         const result = await snoozeThread(threadRef, preset.snoozedUntil);
         if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
           failureToast(m(msg("Failed to snooze thread")), squashAtomCommandFailure(result));
@@ -355,7 +357,7 @@ export function useThreadActionMenu(input: {
             const confirmed = await settlePromise(() =>
               api.dialogs.confirm(m(msg`Archive thread "${{ title: thread.title }}"?`)),
             );
-            if (confirmed._tag === "Failure" || !confirmed.value) return;
+            if (confirmed._tag === "Failure" || !confirmed.value || isCurrent?.() === false) return;
           }
           let didArchive = false;
           const result = await archiveThread(threadRef, {
@@ -387,7 +389,7 @@ export function useThreadActionMenu(input: {
                 }),
               ),
             );
-            if (confirmed._tag === "Failure" || !confirmed.value) return;
+            if (confirmed._tag === "Failure" || !confirmed.value || isCurrent?.() === false) return;
           }
           const deleted = await deleteThread(threadRef);
           if (
@@ -435,7 +437,7 @@ export function useThreadActionMenu(input: {
         ),
       ];
       const clicked = await settlePromise(() => api.contextMenu.show(menuItems, position, source));
-      if (clicked._tag === "Failure" || clicked.value === null) return;
+      if (clicked._tag === "Failure" || clicked.value === null || isCurrent?.() === false) return;
       if (clicked.value === NEW_SIDE_CHAT_MENU_ID) {
         onNewSideChat?.();
         return;

@@ -32,6 +32,7 @@ import { Badge } from "../ui/badge";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { toastManager } from "../ui/toast";
 import { useThreadActionMenu } from "~/hooks/useThreadActionMenu";
+import { useViewScope } from "~/hooks/useViewScope";
 import { readLocalApi } from "~/localApi";
 import { useAtomValue } from "@effect/atom-react";
 import { primaryServerKeybindingsAtom } from "../../state/server";
@@ -77,7 +78,11 @@ import {
 import { useProject, useQuietThreadShell } from "../../state/entities";
 import { useLayoutStore } from "../../layout/layoutStore";
 import { isDuetShellEnabled } from "../../hooks/duetShell";
-import { CaptainHeaderHero, CaptainHeaderTitleMenu } from "./CaptainHeaderHero";
+import {
+  CaptainHeaderHero,
+  CaptainHeaderTitleMenu,
+  DuetHeaderStatusProvider,
+} from "./CaptainHeaderHero";
 import { DuetHeaderTitle, type HiddenTerminalChip } from "./DuetHeaderTitle";
 export type { HiddenTerminalChip } from "./DuetHeaderTitle";
 
@@ -253,6 +258,7 @@ export const ChatHeader = memo(function ChatHeader({
       }
     });
   };
+  const { isCurrent } = useViewScope(JSON.stringify([activeThreadEnvironmentId, activeThreadId]));
   const { openMenu, closeMenu } = useThreadActionMenu({
     threadRef: isServerThread ? activeThreadRef : null,
     projectCwd: activeProjectCwd,
@@ -262,6 +268,7 @@ export const ChatHeader = memo(function ChatHeader({
     leadingItems: layoutMenuItems,
     onLeadingAction: runLayoutMenuAction,
     onNewSideChat,
+    isCurrent,
   });
   const openMenuFromTitle = (event: ReactMouseEvent<HTMLButtonElement>) => {
     if (isTrailingDoubleClick(event.detail)) return;
@@ -307,6 +314,7 @@ export const ChatHeader = memo(function ChatHeader({
           contextMenuSourceOf(event),
         )
         .then((action) => {
+          if (!isCurrent()) return;
           if (action === "project-settings") onOpenProjectSettings?.();
           else if (action !== null) runLayoutMenuAction(action);
         });
@@ -374,225 +382,56 @@ export const ChatHeader = memo(function ChatHeader({
   const tabless = duet;
   const openCaptainThread = (threadId: ThreadId) => onOpenThread(threadId);
   const captainHero = duet && isServerThread && captain != null;
-  const captainComponentKey = `${activeThreadEnvironmentId}:${activeThreadId}`;
   return (
-    <div
-      className="flex min-w-0 flex-1 self-stretch"
-      data-captain-header-root={captainHero ? "" : undefined}
-    >
-      {captainHero ? (
-        <CaptainHeaderHero
-          key={captainComponentKey}
-          captain={captain}
-          threadRef={activeThreadRef}
-        />
-      ) : null}
+    <DuetHeaderStatusProvider enabled={captainHero} threadRef={activeThreadRef}>
       <div
-        className={cn(
-          "flex min-w-0 flex-1 items-center self-stretch",
-          trailingInset == null && (rightPanelOpen ? "pr-10" : "pr-24"),
-        )}
-        style={trailingInset == null ? undefined : { paddingInlineEnd: trailingInset }}
-        onContextMenu={handleHeaderContextMenu}
+        className="flex min-w-0 flex-1 self-stretch"
+        data-captain-header-root={captainHero ? "" : undefined}
       >
-        {tabless ? (
-          <>
-            <DuetHeaderTitle
-              captain={captain}
-              customTitle={
-                captainHero ? (
-                  <CaptainHeaderTitleMenu
-                    key={captainComponentKey}
-                    captain={captain}
-                    threadRef={activeThreadRef}
-                    layoutTabId={layoutTabId}
-                    onOpenThread={openCaptainThread}
-                    onPointerDown={handleTabPointerDown}
-                    onAuxClick={handleTabAuxClick}
-                    onContextMenu={handleHeaderContextMenu}
-                  />
-                ) : null
-              }
-              project={activeProject}
-              title={displayTitle}
-              layoutTabId={layoutTabId}
-              environmentId={activeThreadEnvironmentId}
-              threadId={activeThreadId}
-              parentThreadLink={parentThreadLink}
-              hiddenTerminal={hiddenTerminal}
-              renamingTitle={renamingTitle}
-              onOpenThread={onOpenThread}
-              onPointerDown={handleTabPointerDown}
-              onAuxClick={handleTabAuxClick}
-              onDoubleClick={canOperateThread ? handleTitleDoubleClick : undefined}
-              onClick={isServerThread ? openMenuFromTitle : undefined}
-              onRenameBlur={handleRenameBlur}
-              onRenameFocus={handleRenameFocus}
-              onRenameKeyDown={handleRenameKeyDown}
-            />
-            {activeThreadLinkOrigin ? (
-              <SharedTooltipTrigger
-                render={<Badge variant="info" size="sm" />}
-                label={
-                  <>
-                    <T>
-                      Started by an agent on <Var>{activeThreadLinkOrigin}</Var> through a linked
-                      environment.
-                    </T>
-                  </>
-                }
-                side="top"
-              >
-                <T>
-                  From <Var>{activeThreadLinkOrigin}</Var>
-                </T>
-              </SharedTooltipTrigger>
-            ) : null}
-            {captainHero && captain.archivedAt === null && activeThreadLinkOrigin == null ? (
-              <CaptainPeerInbox
-                captainId={captain.id}
-                key={captainComponentKey}
-                threadRef={activeThreadRef}
-              />
-            ) : null}
-            {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
-          </>
-        ) : (
-          <>
-            <PaneNotch>
-              <LayoutPaneTabStrip>
-                {siblingTabs.before.map((tab) => (
-                  <LayoutPaneTab key={tab.id} tab={tab} />
-                ))}
-                {parentThreadLink && !parentTabShown ? (
-                  <ParentThreadTab
-                    environmentId={activeThreadEnvironmentId}
-                    link={parentThreadLink}
-                    onOpenThread={onOpenThread}
-                  />
-                ) : null}
-                {renamingTitle !== null ? (
-                  <div
-                    className={cn(
-                      PANE_TAB_CLASS,
-                      "max-w-full shrink-0 inset-ring inset-ring-ring/50 focus-within:inset-ring-ring",
-                    )}
-                  >
-                    {tabIcon}
-                    <input
-                      autoFocus
-                      dir="auto"
-                      aria-label={gt`Thread title`}
-                      className="min-w-24 max-w-full bg-transparent outline-none [field-sizing:content]"
-                      defaultValue={renamingTitle}
-                      onBlur={handleRenameBlur}
-                      onFocus={handleRenameFocus}
-                      onKeyDown={handleRenameKeyDown}
+        {captainHero ? <CaptainHeaderHero captain={captain} /> : null}
+        <div
+          className={cn(
+            "flex min-w-0 flex-1 items-center self-stretch",
+            trailingInset == null && (rightPanelOpen ? "pr-10" : "pr-24"),
+          )}
+          style={trailingInset == null ? undefined : { paddingInlineEnd: trailingInset }}
+          onContextMenu={handleHeaderContextMenu}
+        >
+          {tabless ? (
+            <>
+              <DuetHeaderTitle
+                captain={captain}
+                customTitle={
+                  captainHero ? (
+                    <CaptainHeaderTitleMenu
+                      captain={captain}
+                      threadRef={activeThreadRef}
+                      layoutTabId={layoutTabId}
+                      onOpenThread={openCaptainThread}
+                      onPointerDown={handleTabPointerDown}
+                      onAuxClick={handleTabAuxClick}
+                      onContextMenu={handleHeaderContextMenu}
                     />
-                  </div>
-                ) : (
-                  <span className={LAYOUT_TAB_SLOT_CLASS}>
-                    <SharedTooltipTrigger
-                      render={
-                        isServerThread ? (
-                          <PaneTabButton
-                            ref={titleButtonRef}
-                            data-layout-pane-tab={layoutTabId ?? undefined}
-                            type="button"
-                            aria-label={gt`Thread actions for ${{ title: activeThreadTitle }}`}
-                            aria-haspopup="menu"
-                            onClick={openMenuFromTitle}
-                            onAuxClick={handleTabAuxClick}
-                            onPointerDown={handleTabPointerDown}
-                            onDoubleClick={canOperateThread ? handleTitleDoubleClick : undefined}
-                          />
-                        ) : (
-                          <div
-                            className={PANE_TAB_CLASS}
-                            data-layout-pane-tab={layoutTabId ?? undefined}
-                            onAuxClick={handleTabAuxClick}
-                            onPointerDown={handleTabPointerDown}
-                          />
-                        )
-                      }
-                      label={tabTooltip}
-                      side="bottom"
-                      className="whitespace-pre-line"
-                    >
-                      <span className={LAYOUT_TAB_ICON_CLASS}>{tabIcon}</span>
-                      <h2
-                        className={cn(
-                          "min-w-0",
-                          PANE_TAB_TITLE_CLASS,
-                          ghostShown && PANE_GHOST_TAB_TITLE_CLASS,
-                        )}
-                        dir={textDirection(displayTitle)}
-                      >
-                        {displayTitle}
-                      </h2>
-                    </SharedTooltipTrigger>
-                    {layoutTabId !== null ? (
-                      <LayoutTabCloseButton tabId={layoutTabId} title={activeThreadTitle} />
-                    ) : null}
-                  </span>
-                )}
-                {siblingTabs.after.map((tab) => (
-                  <LayoutPaneTab key={tab.id} tab={tab} />
-                ))}
-                {hiddenTerminal ? (
-                  // The hidden terminal keeps a tab like any other pane tab.
-                  <span className={LAYOUT_TAB_SLOT_CLASS}>
-                    <SharedTooltipTrigger
-                      render={
-                        <button
-                          type="button"
-                          data-hidden-terminal-chip=""
-                          className={cn(
-                            PANE_TAB_CLASS,
-                            "cursor-pointer text-left text-muted-foreground hover:surface-ghost-hover hover:text-foreground",
-                          )}
-                          onClick={hiddenTerminal.onShow}
-                          onPointerDown={(event) =>
-                            beginLayoutContentDrag(event, {
-                              kind: "surface",
-                              threadRef: scopeThreadRef(activeThreadEnvironmentId, activeThreadId),
-                              surface: {
-                                id: THREAD_TERMINAL_SURFACE_ID,
-                                kind: "thread-terminal",
-                              },
-                            })
-                          }
-                        />
-                      }
-                      label={
-                        <>
-                          {hiddenTerminal.shortcutLabel
-                            ? gt`Show the terminal (${{ shortcut: hiddenTerminal.shortcutLabel }})`
-                            : gt`Show the terminal`}
-                          <br />
-                          {activeThreadTitle}
-                          <br />
-                          {hiddenTerminal.running ? gt`Process running` : gt`Idle`}
-                        </>
-                      }
-                      side="bottom"
-                    >
-                      <SquareTerminal
-                        aria-hidden
-                        className={cn(
-                          "size-3.5 shrink-0",
-                          hiddenTerminal.running && "text-success-foreground",
-                        )}
-                      />
-                      <span className="min-w-0 truncate">
-                        <T>Terminal</T>
-                      </span>
-                    </SharedTooltipTrigger>
-                  </span>
-                ) : null}
-              </LayoutPaneTabStrip>
-              {layoutTabId !== null ? <LayoutNewTabButton tabId={layoutTabId} /> : null}
-              {renamingTitle === null && activeThreadLinkOrigin ? (
+                  ) : null
+                }
+                project={activeProject}
+                title={displayTitle}
+                layoutTabId={layoutTabId}
+                environmentId={activeThreadEnvironmentId}
+                threadId={activeThreadId}
+                parentThreadLink={parentThreadLink}
+                hiddenTerminal={hiddenTerminal}
+                renamingTitle={renamingTitle}
+                onOpenThread={onOpenThread}
+                onPointerDown={handleTabPointerDown}
+                onAuxClick={handleTabAuxClick}
+                onDoubleClick={canOperateThread ? handleTitleDoubleClick : undefined}
+                onClick={isServerThread ? openMenuFromTitle : undefined}
+                onRenameBlur={handleRenameBlur}
+                onRenameFocus={handleRenameFocus}
+                onRenameKeyDown={handleRenameKeyDown}
+              />
+              {activeThreadLinkOrigin ? (
                 <SharedTooltipTrigger
                   render={<Badge variant="info" size="sm" />}
                   label={
@@ -610,19 +449,182 @@ export const ChatHeader = memo(function ChatHeader({
                   </T>
                 </SharedTooltipTrigger>
               ) : null}
-            </PaneNotch>
-            {captain && !duet ? (
-              <CaptainHeaderActions
-                captain={captain}
-                threadRef={activeThreadRef}
-                onOpen={openCaptainThread}
-              />
-            ) : null}
-            {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
-          </>
-        )}
+              {captainHero && captain.archivedAt === null && activeThreadLinkOrigin == null ? (
+                <CaptainPeerInbox captainId={captain.id} threadRef={activeThreadRef} />
+              ) : null}
+              {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
+            </>
+          ) : (
+            <>
+              <PaneNotch>
+                <LayoutPaneTabStrip>
+                  {siblingTabs.before.map((tab) => (
+                    <LayoutPaneTab key={tab.id} tab={tab} />
+                  ))}
+                  {parentThreadLink && !parentTabShown ? (
+                    <ParentThreadTab
+                      environmentId={activeThreadEnvironmentId}
+                      link={parentThreadLink}
+                      onOpenThread={onOpenThread}
+                    />
+                  ) : null}
+                  {renamingTitle !== null ? (
+                    <div
+                      className={cn(
+                        PANE_TAB_CLASS,
+                        "max-w-full shrink-0 inset-ring inset-ring-ring/50 focus-within:inset-ring-ring",
+                      )}
+                    >
+                      {tabIcon}
+                      <input
+                        autoFocus
+                        dir="auto"
+                        aria-label={gt`Thread title`}
+                        className="min-w-24 max-w-full bg-transparent outline-none [field-sizing:content]"
+                        defaultValue={renamingTitle}
+                        onBlur={handleRenameBlur}
+                        onFocus={handleRenameFocus}
+                        onKeyDown={handleRenameKeyDown}
+                      />
+                    </div>
+                  ) : (
+                    <span className={LAYOUT_TAB_SLOT_CLASS}>
+                      <SharedTooltipTrigger
+                        render={
+                          isServerThread ? (
+                            <PaneTabButton
+                              ref={titleButtonRef}
+                              data-layout-pane-tab={layoutTabId ?? undefined}
+                              type="button"
+                              aria-label={gt`Thread actions for ${{ title: activeThreadTitle }}`}
+                              aria-haspopup="menu"
+                              onClick={openMenuFromTitle}
+                              onAuxClick={handleTabAuxClick}
+                              onPointerDown={handleTabPointerDown}
+                              onDoubleClick={canOperateThread ? handleTitleDoubleClick : undefined}
+                            />
+                          ) : (
+                            <div
+                              className={PANE_TAB_CLASS}
+                              data-layout-pane-tab={layoutTabId ?? undefined}
+                              onAuxClick={handleTabAuxClick}
+                              onPointerDown={handleTabPointerDown}
+                            />
+                          )
+                        }
+                        label={tabTooltip}
+                        side="bottom"
+                        className="whitespace-pre-line"
+                      >
+                        <span className={LAYOUT_TAB_ICON_CLASS}>{tabIcon}</span>
+                        <h2
+                          className={cn(
+                            "min-w-0",
+                            PANE_TAB_TITLE_CLASS,
+                            ghostShown && PANE_GHOST_TAB_TITLE_CLASS,
+                          )}
+                          dir={textDirection(displayTitle)}
+                        >
+                          {displayTitle}
+                        </h2>
+                      </SharedTooltipTrigger>
+                      {layoutTabId !== null ? (
+                        <LayoutTabCloseButton tabId={layoutTabId} title={activeThreadTitle} />
+                      ) : null}
+                    </span>
+                  )}
+                  {siblingTabs.after.map((tab) => (
+                    <LayoutPaneTab key={tab.id} tab={tab} />
+                  ))}
+                  {hiddenTerminal ? (
+                    // The hidden terminal keeps a tab like any other pane tab.
+                    <span className={LAYOUT_TAB_SLOT_CLASS}>
+                      <SharedTooltipTrigger
+                        render={
+                          <button
+                            type="button"
+                            data-hidden-terminal-chip=""
+                            className={cn(
+                              PANE_TAB_CLASS,
+                              "cursor-pointer text-left text-muted-foreground hover:surface-ghost-hover hover:text-foreground",
+                            )}
+                            onClick={hiddenTerminal.onShow}
+                            onPointerDown={(event) =>
+                              beginLayoutContentDrag(event, {
+                                kind: "surface",
+                                threadRef: scopeThreadRef(
+                                  activeThreadEnvironmentId,
+                                  activeThreadId,
+                                ),
+                                surface: {
+                                  id: THREAD_TERMINAL_SURFACE_ID,
+                                  kind: "thread-terminal",
+                                },
+                              })
+                            }
+                          />
+                        }
+                        label={
+                          <>
+                            {hiddenTerminal.shortcutLabel
+                              ? gt`Show the terminal (${{ shortcut: hiddenTerminal.shortcutLabel }})`
+                              : gt`Show the terminal`}
+                            <br />
+                            {activeThreadTitle}
+                            <br />
+                            {hiddenTerminal.running ? gt`Process running` : gt`Idle`}
+                          </>
+                        }
+                        side="bottom"
+                      >
+                        <SquareTerminal
+                          aria-hidden
+                          className={cn(
+                            "size-3.5 shrink-0",
+                            hiddenTerminal.running && "text-success-foreground",
+                          )}
+                        />
+                        <span className="min-w-0 truncate">
+                          <T>Terminal</T>
+                        </span>
+                      </SharedTooltipTrigger>
+                    </span>
+                  ) : null}
+                </LayoutPaneTabStrip>
+                {layoutTabId !== null ? <LayoutNewTabButton tabId={layoutTabId} /> : null}
+                {renamingTitle === null && activeThreadLinkOrigin ? (
+                  <SharedTooltipTrigger
+                    render={<Badge variant="info" size="sm" />}
+                    label={
+                      <>
+                        <T>
+                          Started by an agent on <Var>{activeThreadLinkOrigin}</Var> through a
+                          linked environment.
+                        </T>
+                      </>
+                    }
+                    side="top"
+                  >
+                    <T>
+                      From <Var>{activeThreadLinkOrigin}</Var>
+                    </T>
+                  </SharedTooltipTrigger>
+                ) : null}
+              </PaneNotch>
+              {captain && !duet ? (
+                <CaptainHeaderActions
+                  key={JSON.stringify([activeThreadEnvironmentId, activeThreadId, captain.id])}
+                  captain={captain}
+                  threadRef={activeThreadRef}
+                  onOpen={openCaptainThread}
+                />
+              ) : null}
+              {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
+            </>
+          )}
+        </div>
       </div>
-    </div>
+    </DuetHeaderStatusProvider>
   );
 });
 

@@ -27,12 +27,15 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import {
+  createContext,
+  useContext,
   useRef,
   useState,
   type FocusEvent as ReactFocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from "react";
 
 import {
@@ -116,6 +119,46 @@ function avatarStateFor(archived: boolean, statusState: DuetOrbState): CaptainAv
   return archived ? "archived" : statusState;
 }
 
+type DuetHeaderStatus = ReturnType<typeof useDuetThreadStatus>;
+const DuetHeaderStatusContext = createContext<DuetHeaderStatus | null>(null);
+
+/** Computes the header's Duet status once for the hero and title menu. */
+function DuetHeaderStatusProviderInner({
+  threadRef,
+  children,
+}: {
+  readonly threadRef: ScopedThreadRef;
+  readonly children: ReactNode;
+}) {
+  const status = useDuetThreadStatus(threadRef);
+  return (
+    <DuetHeaderStatusContext.Provider value={status}>{children}</DuetHeaderStatusContext.Provider>
+  );
+}
+
+/** Computes the header's Duet status once for the hero and title menu. */
+export function DuetHeaderStatusProvider({
+  enabled,
+  threadRef,
+  children,
+}: {
+  readonly enabled: boolean;
+  readonly threadRef: ScopedThreadRef;
+  readonly children: ReactNode;
+}) {
+  return enabled ? (
+    <DuetHeaderStatusProviderInner threadRef={threadRef}>{children}</DuetHeaderStatusProviderInner>
+  ) : (
+    children
+  );
+}
+
+function useCaptainHeaderStatus(): DuetHeaderStatus {
+  const status = useContext(DuetHeaderStatusContext);
+  if (status === null) throw new Error("Duet header status provider is missing");
+  return status;
+}
+
 export function CaptainHeaderTitleMenu({
   captain,
   threadRef,
@@ -135,10 +178,11 @@ export function CaptainHeaderTitleMenu({
 }) {
   const gt = useGT();
   const navigate = useNavigate();
-  const status = useDuetThreadStatus(threadRef);
+  const status = useCaptainHeaderStatus();
   const profile = useCaptainProfile({
     captain,
     environmentId: threadRef.environmentId,
+    threadId: threadRef.threadId,
     onDelete: () => void navigate({ to: "/captains" }),
   });
   const labels = useCaptainAvatarLabels();
@@ -147,6 +191,15 @@ export function CaptainHeaderTitleMenu({
   const maximizedTabId = useLayoutStore((state) => state.maximizedTabId);
   const [renaming, setRenaming] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const ownerKey = `${threadRef.environmentId}:${threadRef.threadId}:${captain.id}`;
+  const [owner, setOwner] = useState(ownerKey);
+  if (owner !== ownerKey) {
+    setOwner(ownerKey);
+    setMenuOpen(false);
+    setRenaming(false);
+    setResetting(false);
+  }
   const renameSettledRef = useRef(false);
   const { current, archived, pending, canUpdate } = profile;
   const avatarState = avatarStateFor(archived, status.state);
@@ -221,7 +274,7 @@ export function CaptainHeaderTitleMenu({
           />
         </div>
       ) : (
-        <Menu>
+        <Menu open={menuOpen} onOpenChange={setMenuOpen}>
           <MenuTrigger
             render={
               <button
@@ -348,13 +401,19 @@ export function CaptainHeaderTitleMenu({
           </MenuPopup>
         </Menu>
       )}
-      <CaptainProfileDialogs profile={profile} />
+      {profile.editing !== null || profile.error !== null || profile.confirmDelete ? (
+        <CaptainProfileDialogs profile={profile} />
+      ) : null}
       {resetting ? (
         <CaptainResetDialog
           captain={current}
           environmentId={threadRef.environmentId}
-          onClose={() => setResetting(false)}
-          onReset={onOpenThread}
+          onClose={() => {
+            if (profile.isCurrent()) setResetting(false);
+          }}
+          onReset={(threadId) => {
+            if (profile.isCurrent()) onOpenThread(threadId);
+          }}
         />
       ) : null}
     </div>
@@ -437,14 +496,8 @@ function CaptainHeaderLiveStatus({ status }: { status: ReturnType<typeof useDuet
 }
 
 /** A Duet channel's centred creature and stabilized live status pill. */
-export function CaptainHeaderHero({
-  captain,
-  threadRef,
-}: {
-  captain: Captain;
-  threadRef: ScopedThreadRef;
-}) {
-  const status = useDuetThreadStatus(threadRef);
+export function CaptainHeaderHero({ captain }: { captain: Captain }) {
+  const status = useCaptainHeaderStatus();
   const avatarState = avatarStateFor(captain.archivedAt !== null, status.state);
 
   return (

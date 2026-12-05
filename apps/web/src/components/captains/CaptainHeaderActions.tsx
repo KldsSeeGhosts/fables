@@ -84,6 +84,7 @@ export function CaptainHeaderActions({
   const profile = useCaptainProfile({
     captain,
     environmentId,
+    threadId: threadRef.threadId,
     onDelete: () => {
       setOpen(false);
       void navigate({ to: "/captains" });
@@ -266,13 +267,18 @@ export function CaptainHeaderActions({
           ) : null}
         </PopoverPopup>
       </Popover>
-      <CaptainProfileDialogs profile={profile} />
+      {profile.editing !== null || profile.error !== null || profile.confirmDelete ? (
+        <CaptainProfileDialogs profile={profile} />
+      ) : null}
       {resetting ? (
         <CaptainResetDialog
           captain={current}
           environmentId={environmentId}
-          onClose={() => setResetting(false)}
+          onClose={() => {
+            if (profile.isCurrent()) setResetting(false);
+          }}
           onReset={(threadId) => {
+            if (!profile.isCurrent()) return;
             setResetting(false);
             onOpen(threadId);
           }}

@@ -234,6 +234,38 @@ it("opens a shared workspace image from the Library", async () => {
   );
 });
 
+it("closes the previous Duet's Library popover when the brief retargets", async () => {
+  const scout = {
+    ...duet,
+    id: CaptainId.make("scout"),
+    name: "Scout",
+    primaryThreadId: ThreadId.make("captain:scout:2"),
+    earlierThreadIds: [ThreadId.make("captain:scout:1")],
+  };
+  using fixture = setup(duet.primaryThreadId, [duet, scout]);
+  const scoutRef = { environmentId, threadId: scout.primaryThreadId };
+  const sidebar = (threadRef: ScopedThreadRef) => (
+    <AppAtomRegistryProvider>
+      <DuetSidebar threadRef={threadRef} onClose={() => {}} />
+    </AppAtomRegistryProvider>
+  );
+  appAtomRegistry.set(duetSidebarViewAtom(scoutRef), "library");
+  await using screen = await render(sidebar(fixture.threadRef));
+  await page.getByRole("tab", { name: "Library" }).click();
+  await page.getByRole("button", { name: /^Earlier conversations/ }).click();
+  await expect.element(page.getByRole("dialog", { name: "Earlier conversations" })).toBeVisible();
+
+  await screen.rerender(sidebar(scoutRef));
+
+  await expect.element(page.getByRole("heading", { name: "Scout" })).toBeVisible();
+  await expect
+    .element(page.getByRole("tab", { name: "Library" }))
+    .toHaveAttribute("aria-selected", "true");
+  await expect
+    .element(page.getByRole("dialog", { name: "Earlier conversations" }))
+    .not.toBeInTheDocument();
+});
+
 it("navigates to Tasks inside the sidebar and back to the profile", async () => {
   using fixture = setup(duet.primaryThreadId);
   const tasksTab = captainDrawerTabAtom(fixture.threadRef);
