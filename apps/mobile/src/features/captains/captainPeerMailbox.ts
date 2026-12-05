@@ -8,7 +8,7 @@ import type {
   ScopedThreadRef,
 } from "@t3tools/contracts";
 import type { useGT } from "gt-react-native";
-import { use } from "react";
+import { use, useEffect, useEffectEvent } from "react";
 
 import { useAppActive } from "../../lib/appState";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
@@ -34,6 +34,15 @@ export function useCaptainPeerMailbox(threadRef: ScopedThreadRef | null, enabled
         })
       : null;
   const mailbox = useEnvironmentQuery(atom);
+  const refresh = useEffectEvent(() => {
+    if (atom !== null && !mailbox.isPending) mailbox.refresh();
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- incoming messages have no server push signal
+  useEffect(() => {
+    if (atom === null) return;
+    const timer = setInterval(() => refresh(), 5_000);
+    return () => clearInterval(timer);
+  }, [atom]);
   return mailbox;
 }
 

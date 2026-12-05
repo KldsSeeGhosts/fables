@@ -31,7 +31,7 @@ import { CaptainOverviewRecap } from "./CaptainOverviewRecap";
 import {
   CaptainOverviewTaskRow,
   overviewTaskKey,
-  captainOverviewTasks,
+  useCaptainOverviewTasks,
   type OverviewTask,
 } from "./CaptainOverviewTasks";
 import { CaptainEnvironmentNotices } from "./captainSheetSupport";
@@ -174,7 +174,7 @@ export function CaptainsOverviewScreen() {
     environments
       .find(({ environmentId }) => environmentId === entry.environmentId)
       ?.captains.find(({ id }) => id === entry.captainId)?.name;
-  const { inFlight, finished } = captainOverviewTasks(active, assignments);
+  const { inFlight, finished } = useCaptainOverviewTasks(active, assignments, visible);
   const settled = environments.every((environment) => environment.status === "ready");
   const now = new Date(nowMs);
   const hour = now.getHours();
