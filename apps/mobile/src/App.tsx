@@ -52,6 +52,7 @@ import { RootStack, rootPathnameFromState, workspaceLocationFromState } from "./
 import { I18nProvider } from "./i18n/I18nProvider";
 import { DEFAULT_LOCALE } from "./i18n/locales";
 import { appAtomRegistry } from "./state/atom-registry";
+import { installDuetWarmCacheLifecycle } from "./state/duet-warm-cache";
 import { subscribeComposerDraftModelReconciliation } from "./state/use-composer-drafts";
 import { environmentThreadShells, threadEnvironment } from "./state/threads";
 import { environmentShell, firstUsableHostReadyAtom, shellCachesReadAtom } from "./state/shell";
@@ -222,6 +223,7 @@ const appServiceDisposers = [
   installAppShortcuts(linkToAppPath),
   installAppUpdateChecks(),
   installShowcaseCapture(rootPathnameFromState),
+  installDuetWarmCacheLifecycle(appAtomRegistry),
 ];
 disposeOnFoundationReplace(typeof module === "undefined" ? undefined : module.hot, () => {
   for (const dispose of appServiceDisposers) dispose();

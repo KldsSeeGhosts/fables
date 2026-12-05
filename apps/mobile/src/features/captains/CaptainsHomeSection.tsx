@@ -17,8 +17,10 @@ import type { Captain, EnvironmentId, FleetChorusState } from "@t3tools/contract
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { useGT, useMessages, plural, part as gtPart } from "gt-react-native";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { Pressable, View } from "react-native";
+
+import { RegistryContext } from "@effect/atom-react";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -39,9 +41,11 @@ import { duetShellEnabled } from "./duetShell";
 import { useDuetNavigation } from "./useDuetNavigation";
 import { duetNeedsYouQueue } from "./duetNavigation";
 import { useEnvironments } from "../../state/environments";
+import { warmDuetThread } from "../../state/duet-warm-cache";
 
 type CaptainHomeRow = {
   readonly environment: { readonly environmentId: EnvironmentId; readonly label: string };
+  readonly environmentConnected?: boolean;
   readonly captain: Captain;
   readonly own: ReadonlyArray<EnvironmentThreadShell>;
   readonly activity: ReturnType<typeof captainThreadActivity>;
@@ -63,6 +67,7 @@ export function CaptainsHomeSection(props: {
   const isDuet = duetShellEnabled;
   const duetNavigation = useDuetNavigation();
   const { presentationById } = useEnvironments();
+  const registry = useContext(RegistryContext);
   const navigation = useNavigation();
   const selectDetail = useSelectWorkspaceDetail();
   const visible = useHomeRouteVisible();
@@ -73,6 +78,10 @@ export function CaptainsHomeSection(props: {
   const { fleet } = props;
   const openLinkedThreadRead = useOpenLinkedThreadRead();
   const assignments = useCaptainAssignments();
+  const warmCaptain = (environmentId: EnvironmentId, captain: Captain) => {
+    if (presentationById.get(environmentId)?.connection.phase !== "connected") return;
+    warmDuetThread(registry, { environmentId, threadId: captain.primaryThreadId });
+  };
   if (props.hidden) return null;
   const remoteAttention = captainAssignmentAttention(assignments);
   const byConversation = captainShellsByConversation(shells);
@@ -91,6 +100,8 @@ export function CaptainsHomeSection(props: {
           ) ?? 0;
         return {
           environment,
+          environmentConnected:
+            presentationById.get(environment.environmentId)?.connection.phase === "connected",
           captain,
           activityUnknown:
             duetNavigation &&
@@ -125,6 +136,8 @@ export function CaptainsHomeSection(props: {
             environmentId: homeEnvironmentId,
             label: fleet.status.home?.label ?? "",
           },
+          environmentConnected:
+            presentationById.get(homeEnvironmentId)?.connection.phase === "connected",
           captain: homeCaptain?.captain ?? fleetChorusCaptain(fleet.status),
           own: homeCaptain?.own ?? [],
           activity:
@@ -327,6 +340,7 @@ export function CaptainsHomeSection(props: {
             detail={detail}
             fleet={fleetState !== undefined}
             disabled={disabled}
+            onPressIn={() => warmCaptain(environment.environmentId, captain)}
             onPress={() => {
               if (fleetState !== undefined) {
                 openFleet();
@@ -358,6 +372,7 @@ function StandardCaptainRow(props: {
   readonly detail: string | null;
   readonly fleet: boolean;
   readonly disabled: boolean;
+  readonly onPressIn?: () => void;
   readonly onPress: () => void;
 }) {
   const { captain, detail, working, attention, disabled } = props;
@@ -377,7 +392,10 @@ function StandardCaptainRow(props: {
       accessibilityLabel={[captain.name, detail].filter(Boolean).join(", ")}
       onLayout={visibility.onLayout}
       onPress={props.onPress}
-      onPressIn={glanceOnce}
+      onPressIn={() => {
+        props.onPressIn?.();
+        glanceOnce();
+      }}
       onHoverIn={glanceOnce}
       onFocus={glanceOnce}
       className={cn(

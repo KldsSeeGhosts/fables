@@ -85,10 +85,8 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
-import {
-  useDuetThreadWarmCache,
-  useSelectedThreadDetailState,
-} from "../../state/use-thread-detail";
+import { useDuetThreadWarmCache } from "../../state/duet-warm-cache";
+import { useSelectedThreadDetailState } from "../../state/use-thread-detail";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { GitActionProgressOverlay } from "./GitActionProgressOverlay";
 import {
@@ -477,10 +475,10 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
   const routeConnectionState =
     routeEnvironmentRuntime?.connectionState ?? (environmentId ? "available" : connectionState);
   const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
-  useDuetThreadWarmCache(
-    isFocused && tabActive && routeConnectionState === "connected" ? environmentId : null,
-    primaryCaptain === null ? null : routeThreadId,
-  );
+  useDuetThreadWarmCache(environmentId, primaryCaptain === null ? null : routeThreadId, {
+    active: isFocused && tabActive,
+    connected: routeConnectionState === "connected",
+  });
   const routeThreadKey =
     environmentId !== null && threadIdRaw !== null
       ? scopedThreadKey(environmentId, ThreadId.make(threadIdRaw))

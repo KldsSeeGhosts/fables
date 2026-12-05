@@ -35,10 +35,11 @@ const { nativeMotion, activeNativeLoops, withTiming, cancelAnimation, svg } = vi
     ({ children }: { children?: ReactNode }) =>
       createElement(tag, {}, children),
 }));
-const { formatPreview, selectDetail, quietThreadReads } = vi.hoisted(() => ({
+const { formatPreview, selectDetail, quietThreadReads, warmDuetThread } = vi.hoisted(() => ({
   formatPreview: vi.fn<(markdown: string) => string>(),
   selectDetail: vi.fn(),
   quietThreadReads: { value: 0 },
+  warmDuetThread: vi.fn(),
 }));
 
 vi.mock("@t3tools/client-runtime/markdown-preview", async (importOriginal) => {
@@ -184,6 +185,7 @@ const threadSnapshots = Atom.family((_threadId: ThreadId) =>
 const quietThread = Atom.family((threadId: ThreadId) =>
   Atom.map(threadSnapshots(threadId), (snapshot) => snapshot).pipe(Atom.setIdleTTL(0)),
 );
+vi.mock("../../state/duet-warm-cache", () => ({ warmDuetThread }));
 vi.mock("../../state/threads", () => ({
   environmentThreadDetails: {
     quietThreadAtom: ({ threadId }: { threadId: ThreadId }) => {
@@ -397,6 +399,31 @@ function threadSnapshot(captain: Captain, text: string): EnvironmentThreadStruct
     },
   };
 }
+
+it("warms a connected Home Duet on press-in before opening it", async () => {
+  await using roster = mountRoster();
+  warmDuetThread.mockClear();
+  selectDetail.mockClear();
+  const captain = captains[0]!;
+
+  await roster.render([{ ...rosterRow(captain), environmentConnected: false }]);
+  await act(() => roster.press(captain.name));
+  expect(warmDuetThread).not.toHaveBeenCalled();
+
+  await roster.render([{ ...rosterRow(captain), environmentConnected: true }]);
+  await act(() => roster.press(captain.name));
+  expect(warmDuetThread).toHaveBeenCalledExactlyOnceWith(roster.registry, {
+    environmentId,
+    threadId: captain.primaryThreadId,
+  });
+  expect(selectDetail).not.toHaveBeenCalled();
+
+  await act(() => roster.open(captain.name));
+  expect(selectDetail).toHaveBeenCalledExactlyOnceWith({
+    name: "Thread",
+    params: { environmentId, threadId: captain.primaryThreadId },
+  });
+});
 
 it("uses a server assistant excerpt without subscribing to the thread detail", async () => {
   await using roster = mountRoster();
