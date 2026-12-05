@@ -135,8 +135,19 @@ export class InvalidThreadHistoryCursorError extends Schema.TaggedError<InvalidT
   }
 }
 
+// Bounded projections are immutable once decoded; rows and their nested items are reused across
+// the selection, trimming, and verification passes.
+const jsonByteLengths = new WeakMap<object, number>();
+
 function bytesOfJson(value: unknown): number {
-  return Buffer.byteLength(JSON.stringify(value), "utf8");
+  if (typeof value !== "object" || value === null) {
+    return Buffer.byteLength(JSON.stringify(value), "utf8");
+  }
+  const cached = jsonByteLengths.get(value);
+  if (cached !== undefined) return cached;
+  const bytes = Buffer.byteLength(JSON.stringify(value), "utf8");
+  jsonByteLengths.set(value, bytes);
+  return bytes;
 }
 
 export function projectedRowEncodedBytes(row: HistoryRow): number {
