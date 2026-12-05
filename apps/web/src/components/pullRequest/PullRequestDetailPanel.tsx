@@ -1804,37 +1804,39 @@ export function PullRequestDetailPanel({
       </TooltipProvider>
     );
 
-  const headerBranches = detail ? (
-    <span className="flex min-w-0 flex-1 basis-full items-center gap-1.5 font-mono text-caption text-dim-foreground @md/pr-header:ml-auto @md/pr-header:basis-0 @md/pr-header:justify-end">
-      <PullRequestBaseBranch
-        baseBranch={detail.baseBranch}
-        freshness={freshness}
-        stacked={isStackedPullRequest}
-        pending={actionPending}
-        onUpdate={(method) => void perform("update-branch", undefined, method)}
-        iconClassName="size-3"
-      />
-      <ArrowLeftIcon
-        aria-label={gt({
-          context:
-            "screen reader label for an arrow between the base branch, read before it, and the head branch, read after it",
-        })`receives changes from`}
-        className="size-3 shrink-0"
-      />
-      <PullRequestCopyableCode
-        key={detail.headBranch}
-        className="min-w-12 rounded-kbd bg-secondary px-1.5 py-px text-muted-foreground"
-        value={detail.headBranch}
-        target={{
-          target: "branch name",
-          unavailableMessage: msg("Clipboard API is unavailable while copying branch name."),
-          failureMessage: msg("Failed to copy branch name to the clipboard."),
-        }}
-        copyLabel={gt`Copy ${select({ term: changeRequestTermKind(terminology) }, { mr: "merge request", cr: "change request", other: "pull request" })} branch`}
-        copiedLabel={gt`Branch name copied`}
-      />
-    </span>
-  ) : null;
+  const headerBranches = (hidden: boolean) =>
+    detail ? (
+      <span className="flex min-w-0 flex-1 basis-full items-center gap-1.5 font-mono text-caption text-dim-foreground @md/pr-header:ml-auto @md/pr-header:basis-0 @md/pr-header:justify-end">
+        <PullRequestBaseBranch
+          baseBranch={detail.baseBranch}
+          freshness={freshness}
+          stacked={isStackedPullRequest}
+          pending={actionPending}
+          onUpdate={(method) => void perform("update-branch", undefined, method)}
+          hidden={hidden}
+          iconClassName="size-3"
+        />
+        <ArrowLeftIcon
+          aria-label={gt({
+            context:
+              "screen reader label for an arrow between the base branch, read before it, and the head branch, read after it",
+          })`receives changes from`}
+          className="size-3 shrink-0"
+        />
+        <PullRequestCopyableCode
+          key={detail.headBranch}
+          className="min-w-12 rounded-kbd bg-secondary px-1.5 py-px text-muted-foreground"
+          value={detail.headBranch}
+          target={{
+            target: "branch name",
+            unavailableMessage: msg("Clipboard API is unavailable while copying branch name."),
+            failureMessage: msg("Failed to copy branch name to the clipboard."),
+          }}
+          copyLabel={gt`Copy ${select({ term: changeRequestTermKind(terminology) }, { mr: "merge request", cr: "change request", other: "pull request" })} branch`}
+          copiedLabel={gt`Branch name copied`}
+        />
+      </span>
+    ) : null;
 
   if (detailQuery.isPending && !detail) {
     return (
@@ -2059,7 +2061,9 @@ export function PullRequestDetailPanel({
                 <span className="shrink-0">
                   <RelativeTime timestamp={detail.updatedAt} />
                 </span>
-                <span className="hidden min-w-0 flex-1 @2xl/pr-header:flex">{headerBranches}</span>
+                <span className="hidden min-w-0 flex-1 @2xl/pr-header:flex">
+                  {headerBranches(!condensed)}
+                </span>
               </div>
             ) : null}
           </div>
@@ -2105,7 +2109,7 @@ export function PullRequestDetailPanel({
                   <span className="shrink-0">
                     <RelativeTime timestamp={detail.updatedAt} />
                   </span>
-                  {headerBranches}
+                  {headerBranches(condensed)}
                 </div>
               </div>
             ) : null}

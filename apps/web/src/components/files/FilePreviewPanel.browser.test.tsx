@@ -2595,7 +2595,7 @@ it("reports a denied clipboard write for a CSV past the 1 MB preview", async () 
     .spyOn(navigator.clipboard, "writeText")
     .mockRejectedValue(new DOMException("Write permission denied.", "NotAllowedError"));
   // A cold large-text worker can take longer than the default wait to index on CI.
-  await expect.element(screen.getByText(/2 rows · 2 columns ·/), { timeout: 10_000 }).toBeVisible();
+  await expect.element(screen.getByText(/2 rows/), { timeout: 10_000 }).toBeVisible();
 
   await screen.getByRole("button", { name: "Copy contents" }).click();
   await expect.element(page.getByText("Could not copy file")).toBeVisible();

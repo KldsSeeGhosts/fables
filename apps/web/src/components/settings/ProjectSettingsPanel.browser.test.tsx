@@ -154,6 +154,7 @@ const instanceId = ProviderInstanceId.make("codex");
 const environments = [primaryId, remoteId].map((environmentId) => ({
   environmentId,
   label: environmentId,
+  entry: { enabled: true },
   connection: { phase: "connected" },
   serverConfig: {
     keybindings: DEFAULT_RESOLVED_KEYBINDINGS,
@@ -679,16 +680,16 @@ describe("project settings scope", () => {
     }));
     await using _screen = await mountSettings({});
 
-    await userEvent.click(page.getByLabelText("Project scope: All projects"));
-    const match = page.getByRole("option", { name: /^Préprod/ });
+    await userEvent.click(scopeMenu());
+    const match = page.getByRole("button", { name: /^Préprod/ });
     await expect.element(match).toBeVisible();
-    await page.getByPlaceholder("Search projects").fill("Pre\u0301prod");
+    await page.getByPlaceholder("Find a project or environment").fill("Pre\u0301prod");
 
-    await expect.element(page.getByRole("option", { name: /^Project 0/ })).not.toBeInTheDocument();
+    await expect.element(page.getByRole("button", { name: /^Project 0/ })).not.toBeInTheDocument();
     await expect.element(match).toBeVisible();
 
-    await page.getByPlaceholder("Search projects").fill("Pre");
-    await expect.element(page.getByRole("option", { name: /^Pre\u0301vu/ })).toBeVisible();
+    await page.getByPlaceholder("Find a project or environment").fill("Pre");
+    await expect.element(page.getByRole("button", { name: /^Pre\u0301vu/ })).toBeVisible();
   });
 
   it("offers every environment while no project is selected", async () => {

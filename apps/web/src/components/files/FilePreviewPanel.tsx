@@ -1854,7 +1854,23 @@ function FilePreviewPanelContent({
               ) : null}
               {canToggleRendered && renderedMode && foldActions ? (
                 <FileSurfaceAction
-                  label={rendered ? gt`Show source` : gt`Show preview`}
+                  label={
+                    rendered
+                      ? renderedMode === "mermaid"
+                        ? gt`Show Mermaid source`
+                        : renderedMode === "markdown"
+                          ? gt`Show markdown source`
+                          : renderedMode === "table"
+                            ? gt`Show source`
+                            : gt`Show HTML source`
+                      : renderedMode === "mermaid"
+                        ? gt`Show rendered diagram`
+                        : renderedMode === "markdown"
+                          ? gt`Show rendered markdown`
+                          : renderedMode === "table"
+                            ? gt`Show table`
+                            : gt`Show rendered page`
+                  }
                   pressed={!rendered}
                   onPress={() => setRendered(!rendered)}
                 >

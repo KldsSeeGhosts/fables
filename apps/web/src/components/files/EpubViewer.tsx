@@ -303,30 +303,38 @@ export default function EpubViewer(props: {
           <RotateCcwIcon className="size-3.5" />
         </FileSurfaceAction>
       </div>
-      {page ? (
-        <ReadingFrame
-          key={index}
-          page={page}
-          name={`${props.name}: ${chapterLabel(index)}`}
-          location={location}
-          zoom={zoom}
-          navigate={setLocation}
-        />
-      ) : result && "message" in result ? (
-        <div
-          role="alert"
-          className="flex flex-1 flex-col items-center justify-center gap-1 px-6 text-center"
-        >
-          <p className="text-label">
-            <T>No preview for this file</T>
-          </p>
-          <p className="max-w-sm text-meta text-muted-foreground">
-            {previewFailureText(result, messages)}
-          </p>
-        </div>
-      ) : (
-        <FileSurfaceLoading />
-      )}
+      <div
+        ref={reader}
+        role="region"
+        aria-label={props.name}
+        tabIndex={-1}
+        className="flex min-h-0 flex-1 flex-col outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
+        {page ? (
+          <ReadingFrame
+            key={index}
+            page={page}
+            name={`${props.name}: ${chapterLabel(index)}`}
+            location={location}
+            zoom={zoom}
+            navigate={setLocation}
+          />
+        ) : result && "message" in result ? (
+          <div
+            role="alert"
+            className="flex flex-1 flex-col items-center justify-center gap-1 px-6 text-center"
+          >
+            <p className="text-label">
+              <T>No preview for this file</T>
+            </p>
+            <p className="max-w-sm text-meta text-muted-foreground">
+              {previewFailureText(result, messages)}
+            </p>
+          </div>
+        ) : (
+          <FileSurfaceLoading />
+        )}
+      </div>
     </div>
   );
 }

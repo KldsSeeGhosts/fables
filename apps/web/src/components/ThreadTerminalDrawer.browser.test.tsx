@@ -396,7 +396,7 @@ it("switches terminals from a click anywhere on an inactive terminal tab", async
       onActiveTerminalChange={onActiveTerminalChange}
     />,
   );
-  const label = screen.getByRole("button", { name: "Terminal 1", exact: true }).element();
+  const label = screen.getByRole("tab", { name: "Terminal 1", exact: true }).element();
   const tab = label.parentElement!;
   const { width, height } = tab.getBoundingClientRect();
   await userEvent.click(tab, { position: { x: width - 3, y: height / 2 } });

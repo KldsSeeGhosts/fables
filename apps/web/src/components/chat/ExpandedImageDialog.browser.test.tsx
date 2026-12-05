@@ -100,7 +100,7 @@ describe("ExpandedImageDialog", () => {
     const opener = screen.getByRole("button", { name: "Open preview" });
 
     await userEvent.click(opener);
-    await expect.element(page.getByRole("button", { name: "Close image preview" })).toHaveFocus();
+    await expect.element(page.getByRole("button", { name: /close image preview/i })).toHaveFocus();
     await userEvent.keyboard("{Escape}");
 
     expect(onStop).not.toHaveBeenCalled();

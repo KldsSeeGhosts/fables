@@ -2090,13 +2090,17 @@ export default function ThreadTerminalDrawer({
                       data-active-tab={isActive}
                       data-tab-key={terminalId}
                       data-terminal-tab-status={status}
+                      onClick={(event) => {
+                        if (event.target === event.currentTarget)
+                          onActiveTerminalChange(terminalId);
+                      }}
                       onPointerDown={
                         mode === "pane" && layoutTabId !== null
                           ? (event) => beginLayoutTabDrag(event, layoutTabId)
                           : undefined
                       }
                       className={cn(
-                        "group/tab flex h-7 shrink-0 items-center gap-1.75 rounded-control px-2.5 text-label",
+                        "group/tab flex h-7 shrink-0 cursor-pointer items-center gap-1.75 rounded-control px-2.5 text-label",
                         isActive
                           ? "text-strong-foreground"
                           : isOnScreen
@@ -2127,10 +2131,10 @@ export default function ThreadTerminalDrawer({
                                 type="button"
                                 role="tab"
                                 aria-selected={isActive}
-                                aria-label={[tabTitle, threadTitle, statusLabel]
+                                aria-label={[terminalLabel, threadTitle, statusLabel]
                                   .filter(Boolean)
                                   .join(", ")}
-                                className="flex min-w-0 cursor-pointer items-center rounded-kbd outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring"
+                                className="flex min-w-0 flex-1 cursor-pointer items-center self-stretch rounded-kbd outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring"
                                 onClick={() => onActiveTerminalChange(terminalId)}
                               />
                             }
