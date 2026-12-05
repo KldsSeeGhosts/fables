@@ -16,7 +16,7 @@ import { useNavigate } from "@tanstack/react-router";
 import * as Option from "effect/Option";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { CheckIcon, ChevronDownIcon, GlobeIcon, LockIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import { useOpenLink } from "~/browser/useOpenLink";
 import { m, type MessageResolver } from "~/i18n/messages";
@@ -211,6 +211,7 @@ export function PublishRepositoryDialog(props: PublishRepositoryDialogProps) {
   const [publishResult, setPublishResult] = useState<SourceControlPublishRepositoryResult | null>(
     null,
   );
+  const activePublish = useRef<symbol | null>(null);
   const sourceControlScope = { environmentId: props.environmentId, cwd: props.gitCwd };
   const publishRepositoryAction = useSourceControlPublishRepositoryAction(sourceControlScope);
   const discoveredProviders = sourceControlDiscovery.data?.sourceControlProviders;
@@ -245,6 +246,10 @@ export function PublishRepositoryDialog(props: PublishRepositoryDialogProps) {
   const providerOption =
     PUBLISH_PROVIDER_OPTIONS.find((option) => option.value === provider) ??
     PUBLISH_PROVIDER_OPTIONS[0]!;
+  const publishedProviderOption =
+    PUBLISH_PROVIDER_OPTIONS.find(
+      (option) => option.value === publishResult?.repository.provider,
+    ) ?? providerOption;
   const providerReady = readinessByProvider(provider).ready;
 
   const signedInProvider = discoveredProviders?.find((entry) => entry.kind === provider);
@@ -262,6 +267,8 @@ export function PublishRepositoryDialog(props: PublishRepositoryDialogProps) {
 
   const submit = () => {
     if (!canSubmit) return;
+    const attempt = Symbol();
+    activePublish.current = attempt;
     setPublishError(null);
     void (async () => {
       const result = await publishRepositoryAction.run({
@@ -271,6 +278,8 @@ export function PublishRepositoryDialog(props: PublishRepositoryDialogProps) {
         remoteName: remoteName.trim() || "origin",
         protocol,
       });
+      if (activePublish.current !== attempt) return;
+      activePublish.current = null;
       if (result._tag === "Failure") {
         if (!isAtomCommandInterrupted(result)) {
           const error = squashAtomCommandFailure(result);
@@ -285,6 +294,7 @@ export function PublishRepositoryDialog(props: PublishRepositoryDialogProps) {
   const handleOpenChange = (open: boolean) => {
     props.onOpenChange(open);
     if (open) return;
+    activePublish.current = null;
     setOwnerOverride(null);
     setRepositoryName("");
     setRemoteName("origin");
@@ -321,14 +331,14 @@ export function PublishRepositoryDialog(props: PublishRepositoryDialogProps) {
               </DialogTitle>
               <DialogDescription>
                 {publishResult.status === "pushed"
-                  ? gt`${{ branch: publishResult.branch }} is now live on ${{ provider: providerOption.label }}.`
+                  ? gt`${{ branch: publishResult.branch }} is now live on ${{ provider: publishedProviderOption.label }}.`
                   : gt`Remote "${{ remote: publishResult.remoteName }}" is set up. Make a commit and push it to share your code.`}
               </DialogDescription>
             </DialogHeader>
             <DialogPanel>
               <div className="flex items-center gap-2 rounded-control surface-well px-3 py-2">
                 <CheckIcon className="size-3.5 shrink-0 text-success-foreground" aria-hidden />
-                <providerOption.Icon className="size-3.5 shrink-0 text-muted-foreground" />
+                <publishedProviderOption.Icon className="size-3.5 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 flex-1 truncate font-mono text-meta text-foreground">
                   {publishResult.repository.nameWithOwner}
                 </span>
@@ -343,7 +353,7 @@ export function PublishRepositoryDialog(props: PublishRepositoryDialogProps) {
                 }}
               >
                 <T>
-                  Open on <Var>{providerOption.label}</Var>
+                  Open on <Var>{publishedProviderOption.label}</Var>
                 </T>
               </Button>
               <Button size="standard" onClick={() => handleOpenChange(false)}>

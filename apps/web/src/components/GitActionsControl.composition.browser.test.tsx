@@ -13,6 +13,7 @@ import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { act, render } from "../../test/render";
+import { reviewEnvironment } from "../state/review";
 import { PublishRepositoryDialog } from "./PublishRepositoryDialog";
 import { GitActionsControl } from "./GitActionsControl";
 
@@ -27,6 +28,22 @@ vi.mock("~/state/session", async (importOriginal) => ({
   readEnvironmentScope: () => true,
   useEnvironmentScope: () => true,
 }));
+
+vi.mock(import("../state/filesystem"), async (original) => ({
+  ...(await original()),
+  useFilesystemReadAccess: () => ({ canReadFiles: true, isPending: false, error: null }),
+}));
+
+vi.mock(import("../state/server"), async (original) => {
+  const { Atom } = await import("effect/reactivity");
+  const { compileResolvedKeybindingsConfig } = await import("@t3tools/shared/keybindings");
+  return {
+    ...(await original()),
+    primaryServerKeybindingsAtom: Atom.make(
+      compileResolvedKeybindingsConfig([{ key: "alt+shift+g", command: "git.commitPush" }]),
+    ),
+  };
+});
 
 vi.mock("~/state/query", () => ({
   useEnvironmentQuery: () => ({
@@ -72,6 +89,11 @@ function setup() {
   publish.run.mockReturnValue(new Promise(() => {}));
 }
 
+async function fillRepository(owner: string, name: string) {
+  await page.getByPlaceholder("owner").fill(owner);
+  await page.getByRole("textbox", { name: "Repository" }).fill(name);
+}
+
 it("keeps composition Enter in the repository path from publishing", async () => {
   setup();
   await using _screen = await render(
@@ -84,11 +106,8 @@ it("keeps composition Enter in the repository path from publishing", async () =>
       offeredProviders={undefined}
     />,
   );
-  // The redesigned dialog asks for the owner and the name on one page.
-  await page.getByPlaceholder("owner").fill("octo");
+  await fillRepository("octo", "repo");
   const path = page.getByRole("textbox", { name: "Repository" });
-  await expect.element(path).toHaveFocus();
-  await path.fill("repo");
 
   for (const nativeEvent of [{ isComposing: true }, { keyCode: 229 }]) {
     const event = new KeyboardEvent("keydown", {
@@ -122,10 +141,9 @@ it("keeps the submitted provider in the publish summary", async () => {
     />
   );
   await using screen = await render(ui());
-  await page.getByRole("radio", { name: "GitLab", exact: true }).click();
-  await page.getByRole("button", { name: "Next", exact: true }).click();
-  await page.getByRole("textbox", { name: "Repository" }).fill("demo/new-repository");
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByRole("button", { name: "GitLab", exact: true }).click();
+  await fillRepository("demo", "new-repository");
+  await userEvent.keyboard("{Enter}");
   expect(publish.run).toHaveBeenCalledWith(expect.objectContaining({ provider: "gitlab" }));
   offeredProviders = { gitlab: false };
   await screen.rerender(ui());
@@ -173,9 +191,8 @@ it("does not show a dismissed attempt's failure after reopening", async () => {
     );
   }
   await using _screen = await render(<Harness />);
-  await page.getByRole("button", { name: "Next" }).click();
-  await page.getByRole("textbox", { name: "Repository" }).fill("octo/repo");
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await fillRepository("octo", "repo");
+  await userEvent.keyboard("{Enter}");
   expect(publish.run).toHaveBeenCalledOnce();
 
   await userEvent.keyboard("{Escape}");
@@ -186,9 +203,55 @@ it("does not show a dismissed attempt's failure after reopening", async () => {
   });
 
   await page.getByRole("button", { name: "Reopen" }).click();
-  await page.getByRole("button", { name: "Next" }).click();
   await expect.element(page.getByRole("textbox", { name: "Repository" })).toBeVisible();
   expect(page.getByRole("alert").query()).toBeNull();
+});
+
+it("runs the Git shortcut without reading the visible Changes preview", async () => {
+  setup();
+  commit.status = {
+    isRepo: true,
+    hasPrimaryRemote: true,
+    isDefaultRef: false,
+    refName: "feature/review",
+    hasWorkingTreeChanges: true,
+    workingTree: { files: [], insertions: 1, deletions: 0 },
+    hasUpstream: true,
+    aheadCount: 0,
+    behindCount: 0,
+    pr: null,
+  };
+  commit.run.mockReset();
+  commit.run.mockReturnValue(new Promise(() => {}));
+  using preview = vi.spyOn(reviewEnvironment, "diffPreview");
+  const ui = (presentation: "shortcut" | "toolbar") => (
+    <GitActionsControl
+      threadRef={{ environmentId: EnvironmentId.make("test"), threadId: ThreadId.make("test") }}
+      target={{ key: "repo", cwd: "/repo", name: "Repo" }}
+      presentation={presentation}
+    />
+  );
+  await using screen = await render(ui("shortcut"));
+  await act(() =>
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "G",
+        code: "KeyG",
+        altKey: true,
+        shiftKey: true,
+        cancelable: true,
+      }),
+    ),
+  );
+  expect(commit.run).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ action: "commit_push" }),
+  );
+  expect(preview).not.toHaveBeenCalled();
+
+  await screen.rerender(ui("toolbar"));
+  expect(preview).toHaveBeenCalledWith(
+    expect.objectContaining({ input: expect.objectContaining({ sourceKind: "branch-range" }) }),
+  );
 });
 
 it("keeps edits to a retry selection when branch status arrives after the failure", async () => {
