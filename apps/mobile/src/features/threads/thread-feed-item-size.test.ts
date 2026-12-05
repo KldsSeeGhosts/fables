@@ -8,6 +8,7 @@ import {
   THREAD_FEED_DRAW_DISTANCE,
   THREAD_FEED_SETTLING_DRAW_DISTANCE,
   threadFeedAverageItemSizeKey,
+  touchThreadFeedAverageItemSize,
 } from "./thread-feed-item-size";
 
 describe("thread feed draw distance", () => {
@@ -37,14 +38,15 @@ describe("thread feed average item size cache", () => {
     ).toBe(150);
   });
 
-  it("evicts the least recently written entry beyond 32 entries", () => {
+  it("evicts the least recently used entry beyond 32 entries", () => {
     for (let index = 0; index < 32; index += 1) {
       rememberThreadFeedAverageItemSize(`lru:${index}`, 100 + index);
     }
+    touchThreadFeedAverageItemSize("lru:0");
     rememberThreadFeedAverageItemSize("lru:evict", 200);
 
-    expect(cachedThreadFeedAverageItemSize("lru:0")).toBeNull();
-    expect(cachedThreadFeedAverageItemSize("lru:1")).toBe(101);
+    expect(cachedThreadFeedAverageItemSize("lru:0")).toBe(100);
+    expect(cachedThreadFeedAverageItemSize("lru:1")).toBeNull();
     expect(cachedThreadFeedAverageItemSize("lru:evict")).toBe(200);
   });
 

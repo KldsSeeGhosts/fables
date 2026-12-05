@@ -18,6 +18,7 @@ import { summarizeToolGroup } from "@t3tools/client-runtime/work-log/presentatio
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
+import type { MessageResolver } from "../i18n/messages";
 import {
   buildThreadFeed,
   workEntryRowLabel,
@@ -2399,6 +2400,30 @@ describe("streamed feed updates", () => {
     for (const [index, rows] of streamed.entries()) {
       expect(values(rows), `step ${index}`).toEqual(values(fresh[index]!));
     }
+  });
+
+  it("rebuilds a cached prefix when the message resolver changes without a locale change", () => {
+    const step = steps.find(({ latestRun }) => latestRun.status === "completed")!;
+    const feed = buildThreadFeed(step.items.map(row));
+    const cache = createThreadFeedCache();
+    const expanded = new Set<RunId>();
+    const presentWith = (label: string) =>
+      deriveThreadFeedPresentation(
+        feed,
+        step.latestRun,
+        expanded,
+        new Set(),
+        null,
+        false,
+        cache,
+        undefined,
+        (() => label) as MessageResolver,
+        "en",
+      ).flatMap((entry) => (entry.type === "run-fold" ? [entry.label] : []));
+    expect(presentWith("Before")).toContain("Before");
+    const labels = presentWith("After");
+    expect(labels).toContain("After");
+    expect(labels).not.toContain("Before");
   });
 
   it("hides a delegation once its child reaches back into the earlier run", () => {

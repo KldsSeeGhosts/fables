@@ -82,6 +82,11 @@ export function cachedThreadFeedAverageItemSize(key: string): number | null {
   return averageItemSizeCache.get(key) ?? null;
 }
 
+export function touchThreadFeedAverageItemSize(key: string): void {
+  const size = averageItemSizeCache.get(key);
+  if (size !== undefined) touchAverageItemSize(key, size);
+}
+
 export function rememberThreadFeedAverageItemSize(key: string, size: number): void {
   if (!Number.isFinite(size) || size <= 0) return;
   touchAverageItemSize(key, clampAverageItemSize(size));

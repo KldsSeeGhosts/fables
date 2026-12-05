@@ -313,6 +313,7 @@ import {
   resolveThreadFeedDrawDistance,
   resolveThreadFeedFixedItemSize,
   threadFeedAverageItemSizeKey,
+  touchThreadFeedAverageItemSize,
 } from "./thread-feed-item-size";
 import { ThreadHtmlRender } from "./HtmlRenderWebView";
 import { ThreadMcpApp } from "./McpAppWebView";
@@ -4106,11 +4107,20 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       ? null
       : cachedThreadFeedAverageItemSize(averageItemSizeCacheKey);
   const estimatedItemSize = cachedAverageItemSize ?? (duetLayout ? 280 : 180);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- promotes estimates read by the committed list, not by speculative renders
+  useEffect(() => {
+    if (averageItemSizeCacheKey !== null) touchThreadFeedAverageItemSize(averageItemSizeCacheKey);
+  }, [averageItemSizeCacheKey]);
+  const measuredAverageGeometry = useRef(averageItemSizeCacheKey);
   const rememberMeasuredAverageItemSize = useStableCallback(() => {
-    if (averageItemSizeCacheKey === null) return;
-    const measured = measuredThreadFeedAverageItemSize(
-      listRef.current?.getState().getAverageItemSizes() ?? {},
-    );
+    if (
+      averageItemSizeCacheKey === null ||
+      measuredAverageGeometry.current !== averageItemSizeCacheKey
+    )
+      return;
+    const state = listRef.current?.getState();
+    if (!state || state.dataKey !== feedThreadKey) return;
+    const measured = measuredThreadFeedAverageItemSize(state.getAverageItemSizes());
     if (measured !== null) {
       rememberThreadFeedAverageItemSize(averageItemSizeCacheKey, measured);
     }
@@ -4590,14 +4600,22 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   // after the commit that hands it rows at the new geometry; clearing earlier
   // re-caches old sizes.
   const { textSizeKey } = workRowSizing;
-  const previousRowGeometry = useRef({ textSizeKey, gapRowsKey });
+  const previousRowGeometry = useRef({ textSizeKey, gapRowsKey, averageItemSizeCacheKey });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears LegendList size caches after the commit that brings new row geometry
   useLayoutEffect(() => {
     const previous = previousRowGeometry.current;
-    if (previous.textSizeKey === textSizeKey && previous.gapRowsKey === gapRowsKey) return;
-    previousRowGeometry.current = { textSizeKey, gapRowsKey };
+    if (
+      previous.textSizeKey === textSizeKey &&
+      previous.gapRowsKey === gapRowsKey &&
+      previous.averageItemSizeCacheKey === averageItemSizeCacheKey
+    )
+      return;
+    previousRowGeometry.current = { textSizeKey, gapRowsKey, averageItemSizeCacheKey };
+    // LegendList averages retain samples for offscreen rows until its size cache is cleared.
+    measuredAverageGeometry.current = null;
     listRef.current?.clearCaches({ mode: "sizes" });
-  }, [textSizeKey, gapRowsKey, listRef, previousRowGeometry]);
+    measuredAverageGeometry.current = averageItemSizeCacheKey;
+  }, [textSizeKey, gapRowsKey, averageItemSizeCacheKey, listRef, previousRowGeometry]);
 
   const renderItem = (info: { item: GroupedThreadFeedRow; index: number }) => (
     <DisclosureRow
