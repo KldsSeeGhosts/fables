@@ -1,4 +1,4 @@
-import type { Root } from "hast";
+import type { Element, Root } from "hast";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement, Fragment } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -23,7 +23,7 @@ const staticOptions = {
   components: {},
   variant: "",
   isIsland: () => false,
-  staticElement: (node) => node,
+  staticElement: (node: Element) => node,
 } as const;
 
 describe("renderHastWithIslands", () => {
