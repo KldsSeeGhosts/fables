@@ -88,11 +88,15 @@ export function useCaptainEnvironments(
   });
 }
 
-/**
- * Assignment summaries from every readable server that tracks them, joined by receipt.
- * Null when none does, so the sheets keep their shell-based rows on older servers.
- */
-export function useCaptainAssignments(enabled = true): CaptainAssignmentIndex | null {
+const captainAssignmentsAtom = Atom.family((environmentIdsKey: string) =>
+  Atom.map(
+    serverEnvironment.captainAssignmentsLiveAcross(environmentIdsKey),
+    selectCaptainAssignments,
+  ).pipe(Atom.withLabel(`mobile:captain-assignments:${environmentIdsKey}`)),
+);
+
+/** The stable assignment-index atom shared by strips that subscribe without selecting locally. */
+export function useCaptainAssignmentsAtom(enabled = true) {
   const { environments } = useEnvironments();
   const readable = useEnvironmentsWithScope(environments, AuthOrchestrationReadScope);
   const supporting = environments.filter(
@@ -102,12 +106,17 @@ export function useCaptainAssignments(enabled = true): CaptainAssignmentIndex | 
       readable.has(environment.environmentId) &&
       environment.serverConfig?.environment.capabilities.captains === true,
   );
-  const live = useAtomValue(
-    serverEnvironment.captainAssignmentsLiveAcross(
-      JSON.stringify(supporting.map(({ environmentId }) => environmentId)),
-    ),
+  return captainAssignmentsAtom(
+    JSON.stringify(supporting.map(({ environmentId }) => environmentId)),
   );
-  return selectCaptainAssignments(live);
+}
+
+/**
+ * Assignment summaries from every readable server that tracks them, joined by receipt.
+ * Null when none does, so the sheets keep their shell-based rows on older servers.
+ */
+export function useCaptainAssignments(enabled = true): CaptainAssignmentIndex | null {
+  return useAtomValue(useCaptainAssignmentsAtom(enabled));
 }
 
 function useLiveFleetChorus() {

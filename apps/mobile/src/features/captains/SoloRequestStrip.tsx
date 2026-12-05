@@ -7,11 +7,10 @@ import {
   togglePendingUserInputOptionSelection,
 } from "@t3tools/client-runtime/state/pending-user-input";
 import {
-  createSoloRequestCardsAtom,
-  selectSoloRequestTargets,
+  getSoloRequestCardsAtom,
   SOLO_REQUEST_KIND_LABEL,
   type SoloRequestCard,
-} from "@t3tools/client-runtime/state/captains";
+} from "@t3tools/client-runtime/state/solo-requests";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -21,9 +20,8 @@ import {
   seedUserInputDraftAnswers,
   type ThreadPendingUserInput,
 } from "@t3tools/client-runtime/state/thread-requests";
-import { Atom } from "effect/reactivity";
 import { T, useGT, useMessages, plural, part as gtPart } from "gt-react-native";
-import { useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { ScrollView, TextInput, View } from "react-native";
 import Animated, { useAnimatedStyle, type DerivedValue } from "react-native-reanimated";
 
@@ -38,7 +36,7 @@ import { environmentPresentations } from "../../state/presentation";
 import { environmentThreadShells, threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useOpenDuetNeedsYouEntry } from "./DuetNeedsYouSection";
-import { useCaptainAssignments } from "./useCaptainsDirectory";
+import { useCaptainAssignmentsAtom } from "./useCaptainsDirectory";
 
 export function SoloRequestStrip({
   parent,
@@ -50,27 +48,18 @@ export function SoloRequestStrip({
   readonly maxHeight: DerivedValue<number>;
 }) {
   const gt = useGT();
-  const { environmentId, threadId } = parent;
-  const assignments = useCaptainAssignments();
-  const children = useAtomValue(environmentThreadShells.childThreadInputsAtom(parent));
-  const cardsAtom = useMemo(
-    () =>
-      createSoloRequestCardsAtom({
-        targets: Atom.make(
-          selectSoloRequestTargets({
-            parent: { environmentId, threadId },
-            captainId,
-            assignments,
-            children,
-          }),
-        ),
-        viaEnvironmentId: environmentId,
-        connectionPhase: environmentPresentations.connectionPhaseAtom,
-        pendingRequests: orchestrationEnvironment.v2.pendingRequests,
-        linkedPendingRequests: orchestrationEnvironment.v2.linkedPendingRequests,
-      }),
-    [environmentId, threadId, captainId, assignments, children],
-  );
+  const { environmentId } = parent;
+  const assignments = useCaptainAssignmentsAtom();
+  const cardsAtom = getSoloRequestCardsAtom({
+    parent,
+    captainId,
+    children: environmentThreadShells.childThreadInputsAtom(parent),
+    assignments,
+    viaEnvironmentId: environmentId,
+    connectionPhase: environmentPresentations.connectionPhaseAtom,
+    pendingRequests: orchestrationEnvironment.v2.pendingRequests,
+    linkedPendingRequests: orchestrationEnvironment.v2.linkedPendingRequests,
+  });
   const cards = useAtomValue(cardsAtom);
   const heightStyle = useAnimatedStyle(() => ({ maxHeight: Math.min(330, maxHeight.value / 2) }));
   if (cards.length === 0) return null;
