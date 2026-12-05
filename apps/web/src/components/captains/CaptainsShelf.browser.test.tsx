@@ -290,6 +290,12 @@ it("puts working status beside the Duet name and its project icon below", async 
   expect(lines?.[0]?.textContent).toBe("MariaWorking");
   expect(lines?.[1]?.querySelector('[aria-label="Fables"]')).not.toBeNull();
   expect(lines?.[1]?.querySelector('[data-slot="project-monogram"]')).not.toBeNull();
+  // The running Solo leads the second line as a mini-moon, before the project icons.
+  const moons = lines?.[1]?.querySelectorAll<HTMLElement>(
+    "[data-duet-solo-moons] [data-solo-moon]",
+  );
+  expect([...(moons ?? [])].map((moon) => moon.dataset.soloMoon)).toEqual(["working"]);
+  expect(lines?.[1]?.firstElementChild?.hasAttribute("data-duet-solo-moons")).toBe(true);
   const avatar = row.element().querySelector("[data-captain-avatar]")!;
   expect(avatar.getAttribute("data-captain-state")).toBe("working");
   expect(getComputedStyle(avatar).animationName).toBe("none");
@@ -308,6 +314,12 @@ it("gives a question precedence over working with a Needs you status", async () 
   expect(row.element().querySelector("[data-duet-request-count]")?.textContent).toBe("1");
   expect(screen.container.querySelector('[data-captain-state="waiting"]')).not.toBeNull();
   expect(row.element().querySelector('[data-duet-live="input"]')).not.toBeNull();
+  expect(
+    row
+      .element()
+      .querySelector("[data-duet-solo-moons] [data-solo-moon]")
+      ?.getAttribute("data-solo-moon"),
+  ).toBe("waiting");
   expect(
     screen.container
       .querySelector('[data-sidebar-row="shelf:captains"] [data-duet-live="needs-input"]')

@@ -98,6 +98,8 @@ import {
 } from "../sidebar/SidebarThreadRow";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CaptainAvatar } from "./CaptainAvatar";
+import { SoloMoon, useProviderInstanceDriver } from "../chat/SoloMoon";
+import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
 import { CaptainTaskRing } from "./CaptainTaskRing";
 import { openCaptainTasks, type CaptainDrawerTab } from "./captainBriefTab";
 import { CaptainProfileDialogs, useCaptainProfile } from "./CaptainBriefPanel";
@@ -236,6 +238,45 @@ function DuetScopeIcons({
         </span>
       ) : null}
     </span>
+  );
+}
+
+/** The Duet's Solos as mini-moons; the row's status and accessible name keep the words. */
+function DuetSoloMoons({
+  environmentId,
+  solos,
+  offline,
+}: {
+  environmentId: EnvironmentId;
+  solos: CaptainShelfActivity["solos"];
+  offline: boolean;
+}) {
+  if (solos.length === 0) return null;
+  return (
+    <span data-duet-solo-moons="" aria-hidden className="flex shrink-0 items-center gap-1">
+      {solos.map((solo) => (
+        <ShelfSoloMoon key={solo.id} environmentId={environmentId} solo={solo} offline={offline} />
+      ))}
+    </span>
+  );
+}
+
+function ShelfSoloMoon({
+  environmentId,
+  solo,
+  offline,
+}: {
+  environmentId: EnvironmentId;
+  solo: CaptainShelfActivity["solos"][number];
+  offline: boolean;
+}) {
+  const driver = useProviderInstanceDriver(environmentId, solo.providerInstanceId);
+  return (
+    <SoloMoon
+      driver={driver}
+      state={soloMoonState(offline ? "offline" : solo.status)}
+      className="size-3.5"
+    />
   );
 }
 
@@ -461,7 +502,14 @@ function DuetChannelRow({
                   <span className="min-w-0 truncate text-meta text-muted-foreground">{scope}</span>
                 </>
               ) : (
-                <DuetScopeIcons scoped={scoped} total={projectCount} />
+                <>
+                  <DuetSoloMoons
+                    environmentId={environmentId}
+                    solos={activity.solos}
+                    offline={offline}
+                  />
+                  <DuetScopeIcons scoped={scoped} total={projectCount} />
+                </>
               )}
             </span>
           </span>

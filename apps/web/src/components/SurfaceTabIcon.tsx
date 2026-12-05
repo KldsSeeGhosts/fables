@@ -52,6 +52,9 @@ import { useEnvironmentQuery } from "~/state/query";
 
 import { IssueGlyph, issueStatePresentation } from "./issue/issuePresentation";
 import { PierreEntryIcon } from "./chat/PierreEntryIcon";
+import { SoloMoon, useProviderInstanceDriver } from "./chat/SoloMoon";
+import { captainLocalTaskStatus } from "@t3tools/client-runtime/state/captain-tasks";
+import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
 import { FaviconImage } from "./preview/PreviewFaviconIcon";
 import { resolvePullRequestReferenceHost } from "./pullRequest/pullRequestDetail.logic";
 import { resolvePullRequestState } from "./pullRequest/pullRequestPresentation";
@@ -198,11 +201,13 @@ function sideChatTabState(shell: EnvironmentThreadShell | null) {
 
 // Static dots: a side chat tab can stay open for a whole run.
 function SideChatTabIcon(props: { environmentId: EnvironmentId | null; threadId: ThreadId }) {
-  const state = sideChatTabState(
-    useQuietThreadShell(
-      props.environmentId === null ? null : scopeThreadRef(props.environmentId, props.threadId),
-    ),
+  const shell = useQuietThreadShell(
+    props.environmentId === null ? null : scopeThreadRef(props.environmentId, props.threadId),
   );
+  if (shell?.lineage.relationshipToParent === "subagent" && shell.lineage.sideChat !== true) {
+    return <SoloTabMoon shell={shell} />;
+  }
+  const state = sideChatTabState(shell);
   return (
     <>
       <MessagesSquare className="size-3.5 shrink-0" />
@@ -216,6 +221,18 @@ function SideChatTabIcon(props: { environmentId: EnvironmentId | null; threadId:
         />
       )}
     </>
+  );
+}
+
+/** A Solo's tab draws its moon, whose phase already shows running or waiting. */
+function SoloTabMoon({ shell }: { shell: EnvironmentThreadShell }) {
+  const driver = useProviderInstanceDriver(shell.environmentId, shell.providerInstanceId);
+  return (
+    <SoloMoon
+      driver={driver}
+      state={soloMoonState(captainLocalTaskStatus(shell, null))}
+      className="size-3.5"
+    />
   );
 }
 

@@ -7,7 +7,11 @@ import {
   type SoloMoonState,
 } from "@t3tools/client-runtime/state/night-sky";
 
+import { useAtomValue } from "@effect/atom-react";
+import type { EnvironmentId } from "@t3tools/contracts";
+
 import { cn } from "~/lib/utils";
+import { serverEnvironment } from "../../state/server";
 
 const SKY_DISC_URI = svgDataUri(SKY_DISC_SVG);
 const moonUris = new Map<string, string>();
@@ -59,4 +63,21 @@ export function SoloMoon({
       {disc ? <span className="relative grid size-full place-items-center">{moon}</span> : moon}
     </span>
   );
+}
+
+/**
+ * The driver behind a provider instance, which picks a moon's tone. Selects one string, so a row
+ * re-renders only when it changes. An instance the environment no longer lists falls back to its
+ * id, which is the driver for default instances.
+ */
+export function useProviderInstanceDriver(
+  environmentId: EnvironmentId,
+  instanceId: string | null | undefined,
+): string | null {
+  const driver = useAtomValue(
+    serverEnvironment.providersValueAtom(environmentId),
+    (providers) =>
+      providers?.find((provider) => provider.instanceId === instanceId)?.driver ?? null,
+  );
+  return driver ?? instanceId ?? null;
 }
