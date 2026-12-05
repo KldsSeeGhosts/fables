@@ -728,8 +728,18 @@ function ThreadDetailBody(
   );
   const handleComposerHeightChange = (height: number) => {
     if (!Number.isFinite(height) || height <= 0) return;
+    // A warm open already renders at the cached resting height. Committing a measurement within
+    // its noise as the cached value keeps the derived bottom inset bit-identical, so the feed's
+    // props do not change, while the key still counts as measured for later editing states.
+    const seeded = canUseRestingComposerHeight()
+      ? cachedRestingComposerHeight(composerHeightKey)
+      : null;
+    const effectiveHeight =
+      seeded !== null && composerHeightWithinNoise(seeded, height) ? seeded : height;
     setComposerHeight((current) =>
-      current?.key === composerHeightKey ? current : { key: composerHeightKey, height },
+      current?.key === composerHeightKey
+        ? current
+        : { key: composerHeightKey, height: effectiveHeight },
     );
     const resting = !ownedInputFocusedRef.current && canUseRestingComposerHeight();
     if (composerHeightSettle.current !== null) clearTimeout(composerHeightSettle.current);

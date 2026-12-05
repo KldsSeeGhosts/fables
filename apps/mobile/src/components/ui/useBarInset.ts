@@ -1,5 +1,5 @@
 import { HeaderHeightContext } from "@react-navigation/elements";
-import { use, useState } from "react";
+import { use, useEffect, useState } from "react";
 import { Platform, useWindowDimensions } from "react-native";
 
 import { useAdaptiveWorkspaceLayout } from "../../features/layout/adaptive-workspace-context";
@@ -37,15 +37,44 @@ export function useBarOverlap(): number {
   return Platform.OS === "android" ? 0 : barInset;
 }
 
-/** Reserve the expanded bar's space even while UIKit minimizes it during a scroll. */
+const EXPANDED_BAR_OVERLAP_CACHE_LIMIT = 8;
+const expandedBarOverlapCache = new Map<string, number>();
+
+function rememberExpandedBarOverlap(key: string, overlap: number): void {
+  const cached = expandedBarOverlapCache.get(key) ?? 0;
+  if (overlap <= cached) return;
+  expandedBarOverlapCache.delete(key);
+  expandedBarOverlapCache.set(key, overlap);
+  if (expandedBarOverlapCache.size > EXPANDED_BAR_OVERLAP_CACHE_LIMIT) {
+    const oldest = expandedBarOverlapCache.keys().next().value;
+    if (oldest !== undefined) expandedBarOverlapCache.delete(oldest);
+  }
+}
+
+/**
+ * Reserve the expanded bar's space even while UIKit minimizes it during a scroll. The measured
+ * overlap is cached per window size across remounts, so a warm-opened screen starts at the
+ * expanded measurement instead of jumping when the bar finishes laying out.
+ */
 export function useExpandedBarOverlap(overlap: number): number {
   const { width, height } = useWindowDimensions();
-  const [expanded, setExpanded] = useState({ width, height, overlap });
-  if (expanded.width !== width || expanded.height !== height || overlap > expanded.overlap) {
-    setExpanded({ width, height, overlap });
-    return overlap;
+  const key = `${Math.round(width)}x${Math.round(height)}`;
+  const [expanded, setExpanded] = useState(() => ({
+    key,
+    overlap: Math.max(expandedBarOverlapCache.get(key) ?? 0, overlap),
+  }));
+  let resolved = expanded.overlap;
+  if (expanded.key !== key || overlap > expanded.overlap) {
+    resolved = Math.max(expanded.key === key ? expanded.overlap : 0, overlap);
+    const cached = expandedBarOverlapCache.get(key) ?? 0;
+    resolved = Math.max(resolved, cached);
+    setExpanded({ key, overlap: resolved });
   }
-  return expanded.overlap;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the module-level overlap cache in step with the measured bar so later remounts seed from it
+  useEffect(() => {
+    rememberExpandedBarOverlap(key, resolved);
+  }, [key, resolved]);
+  return resolved;
 }
 
 /**

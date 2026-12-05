@@ -17,6 +17,7 @@ import { useSidebarWorkspaceTabs } from "../features/layout/workspace/useSystemW
 import { useAndroidFloatingTabs } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { compactEditorInsets } from "../features/threads/compactEditorInsets";
 import {
+  currentNativeLayoutMetrics,
   useDeviceType,
   useDuoBottomBarInset,
   useNativeLayoutMetrics,
@@ -285,7 +286,11 @@ export function useComposerBottomInset() {
   // A pushed screen temporarily inherits the outgoing tab bar's safe area.
   // Use the window edge so hiding that bar cannot move the composer mid-push.
   const bottomSafeArea =
-    Platform.OS === "ios" ? (windowMetrics?.safeArea.bottom ?? insets.bottom) : insets.bottom;
+    Platform.OS === "ios"
+      ? (windowMetrics?.safeArea.bottom ??
+        currentNativeLayoutMetrics()?.safeArea.bottom ??
+        insets.bottom)
+      : insets.bottom;
   // The pill already adds its own gutter; iPad and Duo align its edge with the native bar.
   const alignedBottomInset =
     bottomBarInset ??
