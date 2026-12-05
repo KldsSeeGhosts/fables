@@ -1122,14 +1122,14 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
             : !mediaOnly &&
                 !fileCardsOnly &&
                 !audioOnly &&
-                "surface-bubble duet-user-bubble in-data-duet-conversation:max-w-[85%] in-data-duet-conversation:rounded-3xl in-data-duet-conversation:rounded-ee-lg",
+                "surface-bubble duet-user-bubble in-data-chat-bubbles:max-w-[85%] in-data-chat-bubbles:rounded-3xl in-data-chat-bubbles:rounded-ee-lg",
           (mediaAboveText || row.groupedWithPrevious || steerLabelAbove) &&
-            "in-data-duet-conversation:rounded-se-lg",
+            "in-data-chat-bubbles:rounded-se-lg",
           !folded &&
             !mediaOnly &&
             !fileCardsOnly &&
             !audioOnly &&
-            "px-3.5 py-2.5 in-data-duet-conversation:px-3.75",
+            "px-3.5 py-2.5 in-data-chat-bubbles:px-3.75",
           folded && expanded && "w-full",
         )}
         data-user-message-bubble=""

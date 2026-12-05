@@ -38,7 +38,7 @@ import { useRightPanelStore } from "../../rightPanelStore";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const DUET_ASSISTANT_BUBBLE =
-  "duet-assistant-bubble in-data-duet-conversation:w-fit in-data-duet-conversation:max-w-full in-data-duet-conversation:rounded-3xl in-data-duet-conversation:rounded-es-lg in-data-duet-conversation:bg-(--duet-assistant-bubble,var(--muted)) in-data-duet-conversation:px-3.75 in-data-duet-conversation:py-2.5";
+  "duet-assistant-bubble in-data-chat-bubbles:w-fit in-data-chat-bubbles:max-w-full in-data-chat-bubbles:rounded-3xl in-data-chat-bubbles:rounded-es-lg in-data-chat-bubbles:bg-(--duet-assistant-bubble,var(--muted)) in-data-chat-bubbles:px-3.75 in-data-chat-bubbles:py-2.5";
 
 export function AssistantTimelineRow({
   row,
@@ -99,7 +99,7 @@ export function AssistantTimelineRow({
         <DuetTaskContextHeader captainRef={duetStream.captainRef} childThreadId={taskHeaderId} />
       ) : null}
       <div
-        className="relative min-w-0 px-1 py-0.5 in-data-duet-conversation:p-0"
+        className="relative min-w-0 px-1 py-0.5 in-data-chat-bubbles:p-0"
         onClickCapture={openInlineThread}
       >
         <MessageAuthorHeading>Fables</MessageAuthorHeading>
@@ -108,10 +108,7 @@ export function AssistantTimelineRow({
           data-thread-find-text="true"
           className={
             messageText
-              ? cn(
-                  DUET_ASSISTANT_BUBBLE,
-                  joinsPrevious && "in-data-duet-conversation:rounded-ss-lg",
-                )
+              ? cn(DUET_ASSISTANT_BUBBLE, joinsPrevious && "in-data-chat-bubbles:rounded-ss-lg")
               : undefined
           }
         >

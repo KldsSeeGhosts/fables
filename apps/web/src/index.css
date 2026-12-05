@@ -3684,7 +3684,8 @@ html[data-theme-id] :is(.chat-markdown, .composer-tiptap) .chat-markdown-codeblo
    secondary tokens are substantially darker than those visible pixels. */
 html[data-theme-id="t3-chat"] {
   @variant light {
-    & .chat-markdown :not(pre) > code {
+    /* A user bubble draws its own code ink on its accent fill. */
+    & .chat-markdown :not(pre) > code:not(:where(.duet-user-bubble *)) {
       background-color: var(--message-surface);
       border-color: transparent;
       color: var(--contrast-message-foreground);
@@ -6922,17 +6923,39 @@ body {
   }
 }
 
-[data-duet-conversation] :is(.duet-user-bubble, .duet-assistant-bubble) .chat-markdown {
+[data-chat-bubbles] :is(.duet-user-bubble, .duet-assistant-bubble) .chat-markdown {
   @apply duet-bubble-text;
   overflow-wrap: anywhere;
 }
 
-[data-duet-conversation] .duet-user-bubble .chat-markdown {
+[data-chat-bubbles] .duet-user-bubble .chat-markdown {
+  line-height: 1.55;
+}
+
+[data-chat-bubbles] .duet-assistant-bubble {
+  max-width: 88%;
+
+  & .chat-markdown {
+    line-height: 1.65;
+  }
+
+  /* Status and kind tones are tuned for the page; deepen them toward the ink so chips stay
+     legible on the bubble's own fill. */
+  & :is([data-slot="context-chip"], .chat-markdown-file-link) {
+    --context-chip-message-ink: color-mix(
+      in srgb,
+      var(--context-chip-accent, currentColor) 35%,
+      var(--foreground)
+    );
+  }
+}
+
+[data-chat-bubbles] .duet-user-bubble .chat-markdown {
   --chat-muted-foreground: var(--duet-bubble-ink);
   color: var(--duet-bubble-ink);
 }
 
-[data-duet-conversation] .duet-user-bubble .chat-markdown a {
+[data-chat-bubbles] .duet-user-bubble .chat-markdown a {
   color: var(--duet-bubble-ink);
   font-weight: 500;
   text-decoration: underline 1px currentcolor;
@@ -6940,17 +6963,14 @@ body {
   background-image: none;
 }
 
-[data-duet-conversation] .duet-assistant-bubble .chat-markdown a {
-  color: var(--duet-link, var(--chat-link-foreground));
+[data-chat-bubbles] .duet-assistant-bubble .chat-markdown a {
+  /* A touch of ink keeps theme link tones readable on tinted bubble fills. */
+  color: color-mix(in srgb, var(--duet-link, var(--chat-link-foreground)) 80%, var(--foreground));
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
-[data-duet-conversation]
-  :is(.duet-user-bubble, .duet-assistant-bubble)
-  .chat-markdown
-  :not(pre)
-  > code {
+[data-chat-bubbles] :is(.duet-user-bubble, .duet-assistant-bubble) .chat-markdown :not(pre) > code {
   padding: 1px 5px;
   border-radius: 5px;
   background: color-mix(in srgb, currentColor 7%, transparent);
@@ -6958,7 +6978,7 @@ body {
   font-size: 0.8125rem;
 }
 
-[data-duet-conversation] .duet-user-bubble {
+[data-chat-bubbles] .duet-user-bubble {
   --bubble-fill: var(--duet-user-bubble);
   --duet-bubble-ink: var(--duet-user-bubble-foreground, var(--on-accent));
   --duet-bubble-muted-ink: var(--duet-user-bubble-foreground, var(--on-accent-muted));

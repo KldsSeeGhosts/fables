@@ -9,11 +9,14 @@ import {
   contextChipPresentation,
 } from "./composerChipPresentation";
 import {
+  accentBubbleColors,
   flattenThemeColor,
   getMobileThemeVariables,
   MOBILE_THEME_IDS,
+  themeColorContrastRatio,
   type MobileThemeVariables,
 } from "./mobileTheme";
+import { getMobileThemeRuntimeVariables } from "./mobileThemeVariables";
 
 describe("composerChipSizeSuffix", () => {
   it("shows a file chip's size in the app language", () => {
@@ -142,4 +145,32 @@ describe("contextChipPresentation", () => {
   it("draws a mentioned machine as a machine, not the generic file chip", () => {
     expect(contextChipPresentation("environment")).toEqual({ accent: "#3f9a4f", icon: "server" });
   });
+});
+
+describe("pull request chips on chat bubbles", () => {
+  // Salon's rust user bubble once drew a PR reference in its green open-state tone.
+  it.each(["ksg-salon", ...MOBILE_THEME_IDS] as const)(
+    "keeps an open PR chip readable on both bubbles in %s",
+    (themeId) => {
+      for (const appearance of ["light", "dark"] as const) {
+        const theme = getMobileThemeRuntimeVariables(themeId, appearance, "ios");
+        const screen = theme["--color-screen"];
+        const userBubble = flattenThemeColor(theme["--color-primary"], screen);
+        const assistantBubble = flattenThemeColor(theme["--color-user-bubble"], screen);
+        const accent = contextChipPresentation("pull-request", {
+          pullRequest: { state: "open" },
+        }).accent;
+        // The user bubble paints every chip in its own ink.
+        const userInk = accentBubbleColors(userBubble).foreground;
+        expect(themeColorContrastRatio(userInk, userBubble), `${appearance} user`).toBeGreaterThan(
+          4.5,
+        );
+        const assistantInk = contextChipAccent(accent, theme, theme["--color-md-body"])!;
+        expect(
+          themeColorContrastRatio(assistantInk, assistantBubble),
+          `${appearance} assistant`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    },
+  );
 });

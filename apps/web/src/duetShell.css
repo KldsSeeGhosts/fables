@@ -47,6 +47,11 @@ html:root[data-app-shell="duet"] {
   --duet-details-tray-shadow: 0 1px 2px rgb(0 0 0 / 8%);
   --duet-details-card-fill: var(--card);
   --duet-details-card-shadow: var(--duet-details-tray-shadow);
+
+  /* The light message surface is nearly the page colour; tint it so the bubble separates. */
+  @variant light {
+    --duet-assistant-bubble: color-mix(in srgb, var(--foreground) 5%, var(--background));
+  }
 }
 
 html:root[data-app-shell="duet"] {
