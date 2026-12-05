@@ -96,8 +96,18 @@ a theme stylesheet. Published and local themes can use their Custom CSS.
 
 The user bubble defaults to the palette's `messageAction` role. When overriding
 `--duet-user-bubble`, pair it with `--duet-user-bubble-foreground` and
-`--duet-user-bubble-chip-tint` so text stays readable on the bubble and its chips. Creature identity
-colors come from each Duet's saved color.
+`--duet-user-bubble-chip-tint` so text stays readable on the bubble and its chips. In light
+appearances `--duet-assistant-bubble` tints the message surface toward the foreground, because the
+light message surface is nearly the page color.
+
+The bubble styles apply to every chat column through `data-chat-bubbles`, ordinary threads included.
+`data-duet-conversation` only drives the Duet layout and composer, so do not hang bubble colors off
+it. Chips, links and inline code inside a bubble take the bubble's ink, not their kind or status
+tone, which can vanish on an accent fill.
+
+Duet emblems, the Chorus sky and Solo moons are fixed art in
+[`nightSky.ts`](../../packages/client-runtime/src/state/nightSky.ts) and ignore the theme. A Duet's
+stored avatar color is still written for older clients but no longer drawn.
 
 Mobile uses the theme variables from the active appearance, including Android
 Material You. [Duet tokens](../../apps/mobile/src/features/captains/duetTokens.ts)
