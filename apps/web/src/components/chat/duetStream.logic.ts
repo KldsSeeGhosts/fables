@@ -37,15 +37,25 @@ function commonRowPrefix(
   return index;
 }
 
-function scanCacheEntry<T extends { readonly rows: ReadonlyArray<TimelineRowLike> }>(
+function scanCacheEntry<
+  T extends { readonly rows: ReadonlyArray<TimelineRowLike>; readonly key: string | number },
+>(
   cache: T[],
+  key: T["key"],
   rows: ReadonlyArray<TimelineRowLike>,
   create: () => T,
 ): { entry: T; prefix: number } {
   let bestIndex = -1;
-  let bestPrefix = -1;
+  let bestPrefix = 0;
   for (let index = 0; index < cache.length; index += 1) {
-    const prefix = commonRowPrefix(cache[index]!.rows, rows);
+    const entry = cache[index]!;
+    if (entry.key !== key) continue;
+    if (entry.rows === rows) {
+      bestIndex = index;
+      bestPrefix = rows.length;
+      break;
+    }
+    const prefix = commonRowPrefix(entry.rows, rows);
     if (prefix > bestPrefix) {
       bestIndex = index;
       bestPrefix = prefix;
@@ -77,31 +87,27 @@ function cachedText<Value>(cache: Map<string, Value>, key: string, compute: () =
 
 type TimestampDividerScan = {
   rows: ReadonlyArray<TimelineRowLike>;
-  readonly gapMs: number;
+  readonly key: number;
   previousMsByIndex: Array<number | null>;
   dividerByIndex: Array<string | null>;
   result: Map<string, string>;
 };
 
-const timestampDividerScansByGap = new Map<number, TimestampDividerScan[]>();
+const timestampDividerScans: TimestampDividerScan[] = [];
 
 /** Rows that open a centered timestamp: the first message, then messages over fifteen minutes apart. */
 export function duetTimestampDividers(
   rows: ReadonlyArray<TimelineRowLike>,
   gapMs = DUET_TIMESTAMP_GAP_MS,
 ): ReadonlyMap<string, string> {
-  let scans = timestampDividerScansByGap.get(gapMs);
-  if (scans === undefined) {
-    scans = [];
-    timestampDividerScansByGap.set(gapMs, scans);
-  }
-  const { entry, prefix } = scanCacheEntry(scans, rows, () => ({
+  const { entry, prefix } = scanCacheEntry(timestampDividerScans, gapMs, rows, () => ({
     rows: [],
-    gapMs,
+    key: gapMs,
     previousMsByIndex: [],
     dividerByIndex: [],
     result: new Map(),
   }));
+  if (entry.rows === rows) return entry.result;
   let previousMs = prefix === 0 ? null : entry.previousMsByIndex[prefix - 1]!;
   const previousMsByIndex = entry.previousMsByIndex.slice(0, prefix);
   const dividerByIndex = entry.dividerByIndex.slice(0, prefix);
@@ -146,20 +152,6 @@ const sameCalendarDay = (left: Date, right: Date) =>
   left.getMonth() === right.getMonth() &&
   left.getDate() === right.getDate();
 
-const duetDividerDayFormatters = new Map<boolean, Intl.DateTimeFormat>();
-function duetDividerDayFormatter(sameYear: boolean): Intl.DateTimeFormat {
-  let formatter = duetDividerDayFormatters.get(sameYear);
-  if (formatter === undefined) {
-    formatter = new Intl.DateTimeFormat(undefined, {
-      month: "short",
-      day: "numeric",
-      ...(sameYear ? {} : { year: "numeric" }),
-    });
-    duetDividerDayFormatters.set(sameYear, formatter);
-  }
-  return formatter;
-}
-
 /** The centered stream divider's compact, day-aware form. */
 export function formatDuetTimestampDivider(
   isoDate: string,
@@ -176,7 +168,11 @@ export function formatDuetTimestampDivider(
   yesterday.setDate(now.getDate() - 1);
   if (sameCalendarDay(date, yesterday)) return resolve(msg`Yesterday ${{ time }}`);
   const sameYear = date.getFullYear() === now.getFullYear();
-  const day = duetDividerDayFormatter(sameYear).format(date);
+  const day = new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+    ...(sameYear ? {} : { year: "numeric" }),
+  }).format(date);
   return `${day} ${time}`;
 }
 
@@ -200,10 +196,6 @@ function duetTaskThreadLink(
   return null;
 }
 
-/**
- * Assistant rows that open a task context header. A repeated link stays in the same group; the
- * header returns when the first linked child changes.
- */
 type TaskHeaderScan = {
   rows: ReadonlyArray<TimelineRowLike>;
   readonly key: string;
@@ -212,8 +204,12 @@ type TaskHeaderScan = {
   result: Map<string, ThreadId>;
 };
 
-const taskHeaderScans = new Map<string, TaskHeaderScan[]>();
+const taskHeaderScans: TaskHeaderScan[] = [];
 
+/**
+ * Assistant rows that open a task context header. A repeated link stays in the same group; the
+ * header returns when the first linked child changes.
+ */
 export function duetTaskHeaderByRowId(
   rows: ReadonlyArray<TimelineRowLike>,
   captainRef: ScopedThreadRef,
@@ -224,18 +220,14 @@ export function duetTaskHeaderByRowId(
     captainRef.threadId,
     [...childThreadIds].toSorted(),
   ]);
-  let scans = taskHeaderScans.get(key);
-  if (scans === undefined) {
-    scans = [];
-    taskHeaderScans.set(key, scans);
-  }
-  const { entry, prefix } = scanCacheEntry(scans, rows, () => ({
+  const { entry, prefix } = scanCacheEntry(taskHeaderScans, key, rows, () => ({
     rows: [],
     key,
     previousByIndex: [],
     headerByIndex: [],
     result: new Map(),
   }));
+  if (entry.rows === rows) return entry.result;
   let previous = prefix === 0 ? null : entry.previousByIndex[prefix - 1]!;
   const previousByIndex = entry.previousByIndex.slice(0, prefix);
   const headerByIndex = entry.headerByIndex.slice(0, prefix);
@@ -298,21 +290,19 @@ const markdownLabel = (label: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
+const inlineThreadLinkCaches = new WeakMap<ReadonlyMap<string, string>, Map<string, string>>();
+
 /**
  * Rewrites thread links as ordinary inline links for the channel stream. Their click is handled
  * by the assistant bubble, so they never become chips inside a Duet reply.
  */
-const inlineThreadLinkCaches = new WeakMap<
-  ReadonlyMap<string, string>,
-  Map<EnvironmentId, Map<string, string>>
->();
-
 export function inlineDuetThreadLinks(
   markdown: string,
   messageEnvironmentId: EnvironmentId,
   titleByThreadKey: ReadonlyMap<string, string>,
   resolve: MessageResolver = m,
 ): string {
+  const fallback = resolve(msg("Thread"));
   const rewrite = () =>
     replaceThreadLinks(markdown, (link, writtenLabel) => {
       const ref = threadLinkCandidates(link, messageEnvironmentId)[0];
@@ -320,21 +310,15 @@ export function inlineDuetThreadLinks(
       const title =
         (writtenLabel ? markdownLabel(writtenLabel) : "") ||
         titleByThreadKey.get(scopedKey(ref)) ||
-        resolve(msg("Thread"));
-      return `[○ ${markdownLabel(title) || resolve(msg("Thread"))}](${duetInlineThreadHref(ref)})`;
+        fallback;
+      return `[○ ${markdownLabel(title) || fallback}](${duetInlineThreadHref(ref)})`;
     });
-  if (resolve !== m) return rewrite();
-  let byEnvironment = inlineThreadLinkCaches.get(titleByThreadKey);
-  if (byEnvironment === undefined) {
-    byEnvironment = new Map();
-    inlineThreadLinkCaches.set(titleByThreadKey, byEnvironment);
+  let cache = inlineThreadLinkCaches.get(titleByThreadKey);
+  if (cache === undefined) {
+    cache = new Map();
+    inlineThreadLinkCaches.set(titleByThreadKey, cache);
   }
-  let byMarkdown = byEnvironment.get(messageEnvironmentId);
-  if (byMarkdown === undefined) {
-    byMarkdown = new Map();
-    byEnvironment.set(messageEnvironmentId, byMarkdown);
-  }
-  return cachedText(byMarkdown, markdown, rewrite);
+  return cachedText(cache, JSON.stringify([messageEnvironmentId, fallback, markdown]), rewrite);
 }
 
 const DUET_CAPTAIN_DOCUMENT_NAMES = ["DIGEST.md", "NOTES.md", "AGENTS.md", "CREW.md"] as const;
@@ -440,10 +424,6 @@ function parseStandaloneDocumentParagraph(
   return bareCaptain === null ? null : documentReference(trimmed, null, key, options);
 }
 
-/**
- * Standalone document paragraphs become cards in the channel stream. The paragraphs are removed
- * from the markdown so a card does not repeat its own one-line link.
- */
 type DocumentCardExtraction = {
   readonly text: string;
   readonly documents: ReadonlyArray<DuetDocumentReference>;
@@ -456,6 +436,10 @@ const documentCardCaches: Array<Map<string, DocumentCardExtraction>> = [
   new Map(),
 ];
 
+/**
+ * Standalone document paragraphs become cards in the channel stream. The paragraphs are removed
+ * from the markdown so a card does not repeat its own one-line link.
+ */
 export function extractDuetDocumentCards(
   markdown: string,
   options: DocumentCardOptions = {},

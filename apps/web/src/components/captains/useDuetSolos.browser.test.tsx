@@ -56,7 +56,7 @@ const captain = {
 const threadRef = { environmentId, threadId: captain.primaryThreadId } as const;
 
 function Probe() {
-  useDuetSolos(threadRef, captain);
+  useDuetSolos(threadRef, captain, { activeOnly: true });
   return null;
 }
 

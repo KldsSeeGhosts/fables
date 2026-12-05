@@ -11,35 +11,40 @@ import {
 } from "../../state/entities";
 import { useCaptainAssignments } from "./captainsDirectory";
 
-export function useDuetSolos(ref: ScopedThreadRef, captain: Captain | undefined) {
+export function useDuetSolos(
+  ref: ScopedThreadRef,
+  captain: Captain | undefined,
+  { activeOnly = false }: { readonly activeOnly?: boolean } = {},
+) {
   const { environmentId, threadId } = ref;
   const projection = useQuietThreadProjection(captain === undefined ? null : ref)?.projection;
   const connectedShells = useQuietThreadShellsWhen(captain !== undefined);
+  const reopened = useReopenedRemoteTasks(ref);
+  const subagents = (projection?.subagents ?? []).map((agent) =>
+    reopened.has(agent.id) ? { ...agent, status: "running" as const, startedAt: null } : agent,
+  );
   const needsArchivedShells =
     captain !== undefined &&
-    (projection?.subagents ?? []).some(
-      (agent) =>
-        isOrchestrationV2WorkActive(agent.status) &&
-        agent.childThreadId !== null &&
-        !connectedShells.some(
-          (shell) => shell.environmentId === environmentId && shell.id === agent.childThreadId,
-        ),
-    );
+    (!activeOnly ||
+      subagents.some(
+        (agent) =>
+          isOrchestrationV2WorkActive(agent.status) &&
+          agent.childThreadId !== null &&
+          !connectedShells.some(
+            (shell) => shell.environmentId === environmentId && shell.id === agent.childThreadId,
+          ),
+      ));
   const archived = useArchivedThreadSnapshots(
     captain === undefined || !needsArchivedShells ? [] : [environmentId],
   );
   const archivedShells = archived.snapshots.find((entry) => entry.environmentId === environmentId)
     ?.snapshot.threads;
-  const reopened = useReopenedRemoteTasks(ref);
   const assignments = useCaptainAssignments(captain !== undefined);
   if (captain === undefined) return null;
   const shells = [
     ...(archivedShells ?? []).map((shell) => presentThreadShell(environmentId, shell)),
     ...connectedShells,
   ];
-  const subagents = (projection?.subagents ?? []).map((agent) =>
-    reopened.has(agent.id) ? { ...agent, status: "running" as const, startedAt: null } : agent,
-  );
   return selectDuetSolos({
     captain,
     shells,

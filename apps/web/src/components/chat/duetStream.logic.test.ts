@@ -103,6 +103,25 @@ describe("duet task headers and inline thread links", () => {
     ).toBe(headers);
   });
 
+  it("drops old scan contexts even when their row objects are still reachable", () => {
+    const rows = [messageRow("cache-eviction", "2026-01-10T10:00:00.000Z", firstLink)];
+    const children = new Set([firstChild]);
+    const dividers = duetTimestampDividers(rows, 1);
+    const headers = duetTaskHeaderByRowId(rows, captainRef, children);
+    for (let index = 2; index <= 6; index += 1) {
+      duetTimestampDividers(rows, index);
+      duetTaskHeaderByRowId(
+        rows,
+        { ...captainRef, threadId: ThreadId.make(`captain:${index}:0`) },
+        children,
+      );
+    }
+    expect(duetTimestampDividers(rows, 1)).toEqual(dividers);
+    expect(duetTimestampDividers(rows, 1)).not.toBe(dividers);
+    expect(duetTaskHeaderByRowId(rows, captainRef, children)).toEqual(headers);
+    expect(duetTaskHeaderByRowId(rows, captainRef, children)).not.toBe(headers);
+  });
+
   it("rewrites thread links to inline drill-down hrefs", () => {
     const rewritten = inlineDuetThreadLinks(
       `Finished ${firstLink}`,
@@ -116,6 +135,17 @@ describe("duet task headers and inline thread links", () => {
       environmentId,
       threadId: firstChild,
     });
+  });
+
+  it("rewrites an unlabeled link again when its translated fallback changes", () => {
+    const source = `<t3-thread://v2/env-1/${firstChild}>`;
+    const titles = new Map<string, string>();
+    expect(inlineDuetThreadLinks(source, environmentId, titles, () => "Thread")).toContain(
+      "[○ Thread]",
+    );
+    expect(inlineDuetThreadLinks(source, environmentId, titles, () => "Conversación")).toContain(
+      "[○ Conversación]",
+    );
   });
 });
 
