@@ -162,6 +162,16 @@ html:root[data-app-shell="duet"] {
     margin-block-start: 0.375rem;
   }
 
+  /* Flat cards keep their own padding; the gap between cards is margin alone. */
+  .thread-details-stack > [data-thread-details-card] ~ [data-thread-details-card="flat"] {
+    padding-block-start: 0.125rem;
+  }
+
+  /* A card whose rows all render nothing (no usage or context yet) draws no empty frame. */
+  .thread-details-stack > [data-thread-details-card="flat"]:has(> :only-child:empty) {
+    display: none;
+  }
+
   [data-preview-panel-mode] {
     border-color: var(--duet-hairline);
     background-color: var(--background);

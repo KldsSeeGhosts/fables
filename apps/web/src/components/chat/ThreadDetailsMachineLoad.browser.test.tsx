@@ -92,6 +92,20 @@ describe("ThreadDetailsMachineLoad", () => {
     expect(card.element().scrollWidth).toBeLessThanOrEqual(width);
   });
 
+  it("draws as one card with its heading inside and no tray when flat", async () => {
+    state.phase = "connected";
+    state.sample = sample(0.42);
+    await using screen = await render(
+      <ThreadDetailsMachineLoad environmentId={environmentId} flat />,
+    );
+    const card = screen.getByRole("region", { name: "Machine load" }).element();
+    expect(card.getAttribute("data-thread-details-card")).toBe("flat");
+    expect(card.className).toContain("surface-composer");
+    expect(card.className).not.toContain("surface-tray");
+    expect(card.querySelector(".surface-composer")).toBeNull();
+    expect(card.querySelectorAll("[data-usage-meter-track]")).toHaveLength(3);
+  });
+
   it("hides the sample held across a reconnect until a fresh one arrives", async () => {
     state.phase = "connected";
     state.sample = sample(0.42);

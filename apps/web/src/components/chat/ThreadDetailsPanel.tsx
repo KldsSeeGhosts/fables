@@ -363,6 +363,7 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
                 threadId={props.threadId}
                 showLineage={visible.lineage}
                 showSideChats={!captain && visible.sideChats}
+                flat={duet}
               />
             ) : null,
           tasks:
@@ -383,7 +384,7 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
               />
             ) : null,
           machineLoad: visible.machineLoad ? (
-            <ThreadDetailsMachineLoad environmentId={props.environmentId} />
+            <ThreadDetailsMachineLoad environmentId={props.environmentId} flat={duet} />
           ) : null,
         };
         return (
@@ -391,13 +392,13 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
             <div className="group/details-items thread-details-stack flex flex-col gap-1">
               {duet ? (
                 <>
-                  {Object.values(show).some(Boolean) || visible.usage || visible.context ? (
+                  {Object.values(show).some(Boolean) ? (
                     <section
                       aria-label={gt`Workspace`}
-                      data-thread-details-card
-                      className="surface-tray rounded-pane p-1"
+                      data-thread-details-card="flat"
+                      className="surface-composer rounded-pane p-0.5"
                     >
-                      <div className="surface-composer rounded-lg p-0.5">
+                      <div>
                         {show.environment ? (
                           <div className="flex min-w-0 items-center">
                             <div className="min-w-0 flex-1">
@@ -514,6 +515,14 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
                           />
                         ) : null}
                       </div>
+                    </section>
+                  ) : null}
+                  {visible.usage || visible.context ? (
+                    <section
+                      aria-label={gt`Context`}
+                      data-thread-details-card="flat"
+                      className="surface-composer rounded-pane p-0.5"
+                    >
                       <div className="grid grid-cols-[1rem_minmax(0,max-content)_minmax(min-content,1fr)] gap-x-1.5 ps-3 pe-2">
                         {visible.usage ? (
                           <ThreadDetailsUsage

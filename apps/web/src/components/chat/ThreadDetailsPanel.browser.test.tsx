@@ -425,7 +425,7 @@ it.each([
   ["dark", "inline"],
   ["dark", "popover"],
 ] as const)(
-  "matches the Duet menu and paints a workspace tray in %s %s",
+  "matches the Duet menu and paints a workspace card in %s %s",
   async (mode, placement) => {
     setDuetShellForTest(true);
     setTheme("ksg-salon");
@@ -458,7 +458,7 @@ it.each([
           : panel.element().querySelector('[data-thread-details-panel="popover"]')!;
       const { background, border, boxShadow } = getComputedStyle(surface);
       const workspace = panel.getByRole("region", { name: "Workspace" });
-      const trayBackground = getComputedStyle(workspace.element()).backgroundColor;
+      const workspaceFill = getComputedStyle(workspace.element()).backgroundImage;
 
       await screen.getByRole("button", { name: "Duet menu for Maria" }).click();
       const menu = page.getByRole("menu");
@@ -467,11 +467,10 @@ it.each([
       expect(background).toBe(menuStyle.background);
       expect(border).toBe(menuStyle.border);
       expect(boxShadow).toBe(menuStyle.boxShadow);
-      expect(trayBackground).not.toBe("rgba(0, 0, 0, 0)");
-      const card = workspace.element().querySelector(".surface-composer")!;
-      const cardFill = getComputedStyle(card).backgroundImage;
-      expect(cardFill).toContain("linear-gradient");
-      expect(cardFill).not.toContain(trayBackground);
+      // The workspace is one card on the panel, with no tray around it.
+      expect(workspaceFill).toContain("linear-gradient");
+      expect(workspace.element().closest(".surface-tray")).toBeNull();
+      expect(workspace.element().querySelector(".surface-composer")).toBeNull();
     } finally {
       setTheme("system");
       setAppearanceMode("system");

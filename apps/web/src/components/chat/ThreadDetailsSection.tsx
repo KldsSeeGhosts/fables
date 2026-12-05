@@ -15,6 +15,7 @@ export function ThreadDetailsSection({
   summary,
   action,
   variant = "card",
+  flat = false,
   ...props
 }: Omit<ComponentProps<"section">, "className" | "style" | "title" | "aria-labelledby"> & {
   title: string;
@@ -22,6 +23,8 @@ export function ThreadDetailsSection({
   summary?: ReactNode;
   action?: ReactNode;
   variant?: "card" | "workspace" | "usage" | "profile" | "static";
+  /** Draws a framed section as one card, heading inside, with no tray around it. */
+  flat?: boolean;
 }) {
   const contentId = useId();
   const [isCollapsed, setCollapsed] = useLocalStorage(
@@ -41,9 +44,9 @@ export function ThreadDetailsSection({
     <section
       {...props}
       aria-label={title}
-      data-thread-details-card={framed || undefined}
+      data-thread-details-card={framed ? (flat ? "flat" : "") : undefined}
       className={cn(
-        framed && "surface-tray rounded-pane p-1",
+        framed && (flat ? "surface-composer rounded-pane p-0.5" : "surface-tray rounded-pane p-1"),
         profile && "border-t border-border/60 pt-2",
         variant === "usage" && "contents",
       )}
@@ -110,7 +113,7 @@ export function ThreadDetailsSection({
           hidden={card && isCollapsed}
           className={cn(
             variant === "usage" ? "contents" : "flex flex-col",
-            framed && "surface-composer rounded-lg p-0.5",
+            framed && !flat && "surface-composer rounded-lg p-0.5",
             card && "empty:hidden",
             card && isCollapsed && "hidden",
           )}
