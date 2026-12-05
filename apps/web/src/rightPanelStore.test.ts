@@ -1497,6 +1497,8 @@ describe("rightPanelStore", () => {
     const store = useRightPanelStore.getState();
     store.open(refA, "captain-brief");
     store.activateSurface(refA, "captain-brief");
+    store.open(refB, "captain-brief");
+    store.close(refB);
     const revisionA = store.getUserActionRevision(refA);
     const revisionB = store.getUserActionRevision(refB);
 
@@ -1514,6 +1516,9 @@ describe("rightPanelStore", () => {
       activeSurfaceId: "captain-brief",
       surfaces: [{ id: "captain-brief", kind: "captain-brief" }],
     });
+    expect(
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refB).surfaces,
+    ).toHaveLength(1);
     expect(store.getUserActionRevision(refA)).toBe(revisionA);
     expect(store.getUserActionRevision(refB)).toBe(revisionB);
   });

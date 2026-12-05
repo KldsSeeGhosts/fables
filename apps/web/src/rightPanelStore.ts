@@ -1581,7 +1581,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
           const surface = current.surfaces.find((entry) => entry.id === surfaceId);
           if (!current.isOpen || surface === undefined) return state;
           const target = state.byThreadKey[toKey] ?? EMPTY_THREAD_STATE;
-          if (target.surfaces.some((entry) => entry.id === surfaceId)) return state;
+          const targetSurface = target.surfaces.find((entry) => entry.id === surfaceId);
           const fromUpdate = updateThread(state, fromKey, (thread) => {
             const surfaces = thread.surfaces.filter((entry) => entry.id !== surfaceId);
             return {
@@ -1602,7 +1602,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
               current.activeSurfaceId === surfaceId
                 ? surfaceId
                 : (thread.activeSurfaceId ?? surfaceId),
-            surfaces: [surface, ...thread.surfaces],
+            surfaces: targetSurface === undefined ? [surface, ...thread.surfaces] : thread.surfaces,
           }));
         }),
       show: (ref) =>

@@ -307,13 +307,11 @@ function retargetCaptainBriefCompanion(from: ScopedThreadRef, to: ScopedThreadRe
   );
   if (tabs.length === 0) return;
   for (const location of tabs) {
-    useLayoutStore
-      .getState()
-      .replaceTabContent(location.tab.id, {
-        kind: "surface",
-        threadRef: to,
-        surfaceId: "captain-brief",
-      });
+    useLayoutStore.getState().replaceTabContent(location.tab.id, {
+      kind: "surface",
+      threadRef: to,
+      surfaceId: "captain-brief",
+    });
   }
   store.retargetSurface(from, to, "captain-brief");
 }
