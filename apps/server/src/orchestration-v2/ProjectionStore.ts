@@ -3548,6 +3548,52 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           ),
       );
 
+    // JavaScript's trim whitespace, as a GLOB character class. SQLite's trim only knows spaces.
+    const jsNonWhitespaceGlob = `*[^${"\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"}]*`;
+    const commandCannotRunTests = sql`
+      lower(json_extract(item.payload_json, '$.input')) NOT LIKE '%test%'
+      AND lower(json_extract(item.payload_json, '$.input')) NOT LIKE '%mocha%'
+      AND lower(json_extract(item.payload_json, '$.input')) NOT LIKE '%ava%'
+      AND lower(json_extract(item.payload_json, '$.input')) NOT LIKE '%rspec%'
+      AND lower(json_extract(item.payload_json, '$.input')) NOT LIKE '%phpunit%'
+    `;
+    const terminalLargeWireDroppedOutput = sql`
+      item.status IN ('completed', 'failed', 'cancelled', 'interrupted')
+      AND json_type(item.payload_json, '$.output') = 'text'
+      AND octet_length(json_extract(item.payload_json, '$.output')) > 32768
+    `;
+    /**
+     * Wire projection discards these bodies after deriving only the flags preserved here.
+     * Test-command output stays whole because its tail can carry the failed-test count;
+     * output without a reported exit code decides failure textually and also stays whole.
+     */
+    const boundedWireTurnItemPayloadJson = sql`
+      CASE
+        WHEN item.type = 'handoff' THEN json_remove(item.payload_json, '$.summary')
+        WHEN item.type = 'command_execution'
+          AND ${terminalLargeWireDroppedOutput}
+          AND json_type(item.payload_json, '$.exitCode') = 'integer'
+          AND ${commandCannotRunTests}
+          AND json_extract(item.payload_json, '$.output') GLOB ${jsNonWhitespaceGlob}
+          THEN json_set(json_remove(item.payload_json, '$.output'), '$.outputOmitted', json('true'))
+        WHEN item.type = 'command_execution'
+          AND ${terminalLargeWireDroppedOutput}
+          AND json_type(item.payload_json, '$.exitCode') = 'integer'
+          AND ${commandCannotRunTests}
+          THEN json_remove(item.payload_json, '$.output')
+        WHEN item.type = 'dynamic_tool'
+          AND ${terminalLargeWireDroppedOutput}
+          AND length(json_extract(item.payload_json, '$.output')) > 131072
+          AND json_extract(item.payload_json, '$.output') GLOB ${jsNonWhitespaceGlob}
+          THEN json_set(json_remove(item.payload_json, '$.output'), '$.outputOmitted', json('true'))
+        WHEN item.type = 'dynamic_tool'
+          AND ${terminalLargeWireDroppedOutput}
+          AND length(json_extract(item.payload_json, '$.output')) > 131072
+          THEN json_remove(item.payload_json, '$.output')
+        ELSE item.payload_json
+      END
+    `;
+
     // Share selection so counting discarded ancestry preserves payload-read positions.
     const retainedWindowRows = Effect.fn("ProjectionStore.retainedWindowRows")(function* (
       threadId: ThreadId,
@@ -4217,7 +4263,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 -- CROSS JOIN keeps the sorted IDs as the outer loop, so SQLite
                 -- skips sorting again once the payloads are attached. Carry the
                 -- rowid through selection to avoid a second string-key index lookup.
-                SELECT item.payload_json, tail.turn_item_id AS work_last_id,
+                SELECT ${boundedWireTurnItemPayloadJson} AS payload_json, tail.turn_item_id AS work_last_id,
                   deferred.last_ordinal AS work_last_ordinal, deferred.item_count AS work_item_count
                 FROM retained
                 CROSS JOIN orchestration_v2_projection_turn_items AS item

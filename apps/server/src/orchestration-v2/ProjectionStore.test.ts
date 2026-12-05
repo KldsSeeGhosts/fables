@@ -3978,6 +3978,169 @@ it.effect("SQL snapshot windows keep cards for requests still pending", () =>
   }).pipe(Effect.provide(layerTest)),
 );
 
+it.effect(
+  "SQL snapshot windows strip only wire-dropped tool output without changing the wire",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* ProjectionStore.ProjectionStoreV2;
+      const now = yield* DateTime.now;
+      const threadId = ThreadId.make("thread:tool-output-window");
+      yield* store.apply({
+        id: EventId.make("event:tool-output-window:thread"),
+        type: "thread.created",
+        threadId,
+        occurredAt: now,
+        payload: {
+          createdBy: "user",
+          creationSource: "web",
+          id: threadId,
+          projectId: ProjectId.make("project:tool-output-window"),
+          title: "Tool output window",
+          providerInstanceId,
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+          activeProviderThreadId: null,
+          lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
+          forkedFrom: null,
+          createdAt: now,
+          updatedAt: now,
+          archivedAt: null,
+          settledOverride: null,
+          settledAt: null,
+          lastVisitedAt: null,
+          deletedAt: null,
+        },
+      });
+      const itemBase = {
+        threadId,
+        runId: null,
+        nodeId: null,
+        providerThreadId: null,
+        providerTurnId: null,
+        nativeItemRef: null,
+        parentItemId: null,
+        title: null,
+        startedAt: now,
+        completedAt: now,
+        updatedAt: now,
+      } as const;
+      const largeOutput = `prefix-${"x".repeat(40_000)}`;
+      const strippedCommand = {
+        ...itemBase,
+        id: TurnItemId.make("item:tool-output-window:stripped-command"),
+        ordinal: 1,
+        status: "completed",
+        type: "command_execution",
+        input: "printf large",
+        output: largeOutput,
+        exitCode: 0,
+      } satisfies OrchestrationV2TurnItem;
+      const testCommand = {
+        ...itemBase,
+        id: TurnItemId.make("item:tool-output-window:test-command"),
+        ordinal: 2,
+        status: "failed",
+        type: "command_execution",
+        input: "vp test run suite",
+        output: largeOutput,
+        exitCode: 1,
+      } satisfies OrchestrationV2TurnItem;
+      const noExitCommand = {
+        ...itemBase,
+        id: TurnItemId.make("item:tool-output-window:no-exit-command"),
+        ordinal: 3,
+        status: "completed",
+        type: "command_execution",
+        input: "printf large",
+        output: largeOutput,
+      } satisfies OrchestrationV2TurnItem;
+      const runningCommand = {
+        ...itemBase,
+        id: TurnItemId.make("item:tool-output-window:running-command"),
+        ordinal: 4,
+        status: "running",
+        type: "command_execution",
+        input: "printf large",
+        output: largeOutput,
+        exitCode: 0,
+        completedAt: null,
+      } satisfies OrchestrationV2TurnItem;
+      const dynamicTool = {
+        ...itemBase,
+        id: TurnItemId.make("item:tool-output-window:dynamic-tool"),
+        ordinal: 5,
+        status: "completed",
+        type: "dynamic_tool",
+        toolName: "large_blob",
+        input: {},
+        output: `prefix-${"x".repeat(140_000)}`,
+      } satisfies OrchestrationV2TurnItem;
+      const items = [strippedCommand, testCommand, noExitCommand, runningCommand, dynamicTool];
+      for (const [index, payload] of items.entries()) {
+        yield* store.apply({
+          id: EventId.make(`event:tool-output-window:item:${index}`),
+          type: "turn-item.updated",
+          threadId,
+          occurredAt: now,
+          payload,
+        });
+      }
+
+      const window = yield* store.getThreadSnapshotWindow(threadId, { rowLimit: 10 });
+      const byId = new Map(window.projection.turnItems.map((item) => [item.id, item]));
+      const projectedCommand = byId.get(strippedCommand.id);
+      assert.isUndefined(
+        projectedCommand?.type === "command_execution" ? projectedCommand.output : "x",
+      );
+      assert.isTrue(
+        projectedCommand?.type === "command_execution" ? projectedCommand.outputOmitted : false,
+      );
+      const projectedDynamic = byId.get(dynamicTool.id);
+      assert.isUndefined(projectedDynamic?.type === "dynamic_tool" ? projectedDynamic.output : "x");
+      assert.isTrue(
+        projectedDynamic?.type === "dynamic_tool" ? projectedDynamic.outputOmitted : false,
+      );
+      for (const retained of [testCommand, noExitCommand, runningCommand]) {
+        assert.equal(
+          byId.get(retained.id)?.type === "command_execution"
+            ? (byId.get(retained.id) as typeof retained).output
+            : undefined,
+          largeOutput,
+        );
+      }
+
+      const restored = {
+        ...window.projection,
+        turnItems: window.projection.turnItems.map(
+          (item) => items.find((original) => original.id === item.id) ?? item,
+        ),
+        visibleTurnItems: window.projection.visibleTurnItems.map((row) => ({
+          ...row,
+          item: items.find((original) => original.id === row.sourceItemId) ?? row.item,
+        })),
+      };
+      assert.deepEqual(
+        buildBoundedThreadStreamSnapshot(window),
+        buildBoundedThreadStreamSnapshot({ ...window, projection: restored }),
+      );
+      const full = yield* store.getThreadSnapshot(threadId);
+      assert.equal(
+        full.projection.turnItems.find((item) => item.id === strippedCommand.id)?.type ===
+          "command_execution"
+          ? (
+              full.projection.turnItems.find(
+                (item) => item.id === strippedCommand.id,
+              ) as typeof strippedCommand
+            ).output
+          : undefined,
+        largeOutput,
+      );
+    }).pipe(Effect.provide(layerTest)),
+);
+
 it.effect("SQL snapshot windows leave handoff bodies in SQLite without changing the wire", () =>
   Effect.gen(function* () {
     const store = yield* ProjectionStore.ProjectionStoreV2;
