@@ -305,6 +305,8 @@ vi.mock("../features/settings/appearance/AppearancePreferencesProvider", () => (
   useAppearancePreferences: () => ({
     appearance: { baseFontSize: 14 },
     themeAppearance: "dark",
+    themeId: "default",
+    themeVariables: new Proxy({}, { get: () => "#000000" }),
     fontFamilies: { regular: "System", medium: "System", bold: "System" },
     monoFontFamily: "ui-monospace",
   }),
