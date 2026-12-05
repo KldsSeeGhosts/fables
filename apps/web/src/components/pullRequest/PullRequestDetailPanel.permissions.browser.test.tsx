@@ -678,6 +678,8 @@ it("closes the base-branch freshness popover when scrolling swaps the header", a
     scroller = scroller.parentElement;
   }
   const popover = page.getByText("Changes can be cleanly merged.");
+  // KSG grows a collapsed description into spare viewport room, so expand it before the body can scroll.
+  await userEvent.click(screen.getByRole("button", { name: "Read more", exact: true }));
   const scrollTo = (top: number) =>
     act(() => {
       scroller!.scrollTop = top;

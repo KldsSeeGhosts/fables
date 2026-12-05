@@ -1804,7 +1804,7 @@ export function PullRequestDetailPanel({
       </TooltipProvider>
     );
 
-  const headerBranches = (hidden: boolean) =>
+  const headerBranches = (hidden: boolean, compact = false) =>
     detail ? (
       <span className="flex min-w-0 flex-1 basis-full items-center gap-1.5 font-mono text-caption text-dim-foreground @md/pr-header:ml-auto @md/pr-header:basis-0 @md/pr-header:justify-end">
         <PullRequestBaseBranch
@@ -1815,6 +1815,7 @@ export function PullRequestDetailPanel({
           onUpdate={(method) => void perform("update-branch", undefined, method)}
           hidden={hidden}
           iconClassName="size-3"
+          compact={compact}
         />
         <ArrowLeftIcon
           aria-label={gt({
@@ -2061,9 +2062,7 @@ export function PullRequestDetailPanel({
                 <span className="shrink-0">
                   <RelativeTime timestamp={detail.updatedAt} />
                 </span>
-                <span className="hidden min-w-0 flex-1 @2xl/pr-header:flex">
-                  {headerBranches(!condensed)}
-                </span>
+                <span className="flex min-w-0 flex-1">{headerBranches(!condensed, true)}</span>
               </div>
             ) : null}
           </div>
