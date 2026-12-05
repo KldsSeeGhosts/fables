@@ -1867,9 +1867,7 @@ function FilePreviewPanelContent({
                         ? gt`Show rendered diagram`
                         : renderedMode === "markdown"
                           ? gt`Show rendered markdown`
-                          : renderedMode === "table"
-                            ? gt`Show table`
-                            : gt`Show rendered page`
+                          : gt`Show preview`
                   }
                   pressed={!rendered}
                   onPress={() => setRendered(!rendered)}
