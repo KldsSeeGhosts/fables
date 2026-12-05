@@ -52,6 +52,7 @@ function createDuetLiveStatusStore() {
 
   return {
     update(next: DuetLiveStatusInput) {
+      if (input?.resetKey !== next.resetKey) machine = initialDuetLiveStatusMachine;
       input = next;
       evaluate();
     },
@@ -72,6 +73,7 @@ function createDuetLiveStatusStore() {
 type DuetLiveStatusStore = ReturnType<typeof createDuetLiveStatusStore>;
 
 function useDuetLiveStatus(
+  resetKey: string,
   visible: boolean,
   retainOnHide: boolean,
   label: string,
@@ -80,8 +82,8 @@ function useDuetLiveStatus(
   const [store] = useState<DuetLiveStatusStore>(() => createDuetLiveStatusStore());
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the timer-backed label machine in step with the thread's status input while mounted
   useEffect(() => {
-    store.update({ visible, retainOnHide, label, waiting });
-  }, [store, visible, retainOnHide, label, waiting]);
+    store.update({ resetKey, visible, retainOnHide, label, waiting });
+  }, [store, resetKey, visible, retainOnHide, label, waiting]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases the label machine's timer when the header status unmounts
   useEffect(() => () => store.dispose(), [store]);
   return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
@@ -132,6 +134,7 @@ export function useDuetThreadStatus(threadRef: ScopedThreadRef) {
     messages,
   );
   const live = useDuetLiveStatus(
+    `${threadRef.environmentId}:${threadRef.threadId}`,
     state === "working" || state === "waiting",
     state === "idle",
     label,

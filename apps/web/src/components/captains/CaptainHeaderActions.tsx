@@ -266,7 +266,9 @@ export function CaptainHeaderActions({
           ) : null}
         </PopoverPopup>
       </Popover>
-      <CaptainProfileDialogs profile={profile} />
+      {profile.editing !== null || profile.error !== null || profile.confirmDelete ? (
+        <CaptainProfileDialogs profile={profile} />
+      ) : null}
       {resetting ? (
         <CaptainResetDialog
           captain={current}

@@ -9,7 +9,7 @@ import type {
 } from "@t3tools/contracts";
 import { T, Var, useGT } from "gt-react";
 import { HandshakeIcon, InboxIcon, NotebookPenIcon, SendIcon } from "lucide-react";
-import { useEffect, useEffectEvent, useState, useSyncExternalStore, useRef } from "react";
+import { useEffect, useState, useSyncExternalStore, useRef } from "react";
 
 import { randomUUID } from "~/lib/utils";
 import { useStableCallback } from "~/hooks/useStableCallback";
@@ -117,9 +117,11 @@ function PeerMessageBadge({ intent }: { intent: CaptainPeerIntent }) {
 function CaptainPeerApprovalActions({
   message,
   threadRef,
+  onAction,
 }: {
   readonly message: CaptainPeerMessage;
   readonly threadRef: ScopedThreadRef;
+  readonly onAction: () => void;
 }) {
   const gt = useGT();
   const approve = useAtomCommand(serverEnvironment.captainPeerApprove, { reportFailure: false });
@@ -150,6 +152,7 @@ function CaptainPeerApprovalActions({
         title: result._tag === "Failure" ? captainCommandError(result, fallback) : fallback,
       });
     }
+    onAction();
   });
 
   return (
@@ -184,6 +187,10 @@ export function useCaptainPeerApprovalBannerItems({
 }): ReadonlyArray<ComposerBannerStackItem> {
   const mailboxAtom = useVisibleCaptainPeerMailbox(threadRef, enabled);
   const mailbox = useEnvironmentQuerySelector(mailboxAtom, selectEnvironmentQueryData);
+  const { refresh, isPending } = useEnvironmentQueryRefresh(mailboxAtom);
+  const refreshMailbox = useStableCallback(() => {
+    if (mailboxAtom !== null && documentIsVisible() && !isPending()) refresh();
+  });
   const pending = (mailbox?.messages ?? EMPTY_MESSAGES).filter(
     (message) => message.status === "pending_approval",
   );
@@ -211,7 +218,13 @@ export function useCaptainPeerApprovalBannerItems({
         </span>
       ),
       description: message.text,
-      actions: <CaptainPeerApprovalActions message={message} threadRef={threadRef} />,
+      actions: (
+        <CaptainPeerApprovalActions
+          message={message}
+          threadRef={threadRef}
+          onAction={refreshMailbox}
+        />
+      ),
     };
   });
 }
@@ -221,11 +234,13 @@ function CaptainPeerMessageRow({
   message,
   threadRef,
   contact,
+  onAction,
 }: {
   readonly message: CaptainPeerMessage;
   readonly threadRef: ScopedThreadRef;
   readonly contact: CaptainPeerContact | undefined;
   readonly incoming: boolean;
+  readonly onAction: () => void;
 }) {
   const gt = useGT();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
@@ -267,6 +282,7 @@ function CaptainPeerMessageRow({
         ),
       });
     }
+    onAction();
   });
 
   return (
@@ -316,7 +332,7 @@ function CaptainPeerMessageRow({
           </Button>
         ) : null}
         {!incoming && message.status === "pending_approval" ? (
-          <CaptainPeerApprovalActions message={message} threadRef={threadRef} />
+          <CaptainPeerApprovalActions message={message} threadRef={threadRef} onAction={onAction} />
         ) : null}
         {canRefresh ? (
           <Button
@@ -505,17 +521,39 @@ export function CaptainPeerInbox({
   const mailboxAtom = useVisibleCaptainPeerMailbox(threadRef, peerMessagingEnabled);
   const mailbox = useEnvironmentQuery(mailboxAtom);
   const { refresh, isPending } = useEnvironmentQueryRefresh(mailboxAtom);
-  const poll = useEffectEvent(() => {
+  const refreshMailbox = useStableCallback(() => {
     if (mailboxAtom !== null && documentIsVisible() && !isPending()) refresh();
   });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls live mail only while a supported Duet pane and the document are visible
+  const [open, setOpen] = useState(false);
+  const ownerKey = `${threadRef.environmentId}:${threadRef.threadId}:${captainId}`;
+  const [owner, setOwner] = useState(ownerKey);
+  if (owner !== ownerKey) {
+    setOwner(ownerKey);
+    setOpen(false);
+  }
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- refreshes the external mailbox query when a visible supported pane reactivates it
+  useEffect(() => {
+    if (mailboxAtom !== null) refreshMailbox();
+  }, [mailboxAtom, refreshMailbox]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- listens for browser focus and visibility returning, then refreshes the external mailbox query
   useEffect(() => {
     if (mailboxAtom === null) return;
-    const timer = setInterval(() => poll(), 5_000);
-    return () => clearInterval(timer);
-  }, [mailboxAtom]);
-  const [open, setOpen] = useState(false);
+    window.addEventListener("focus", refreshMailbox);
+    document.addEventListener("visibilitychange", refreshMailbox);
+    return () => {
+      window.removeEventListener("focus", refreshMailbox);
+      document.removeEventListener("visibilitychange", refreshMailbox);
+    };
+  }, [mailboxAtom, refreshMailbox]);
+  const changeOpen = useStableCallback((nextOpen: boolean) => {
+    setOpen(nextOpen);
+    if (nextOpen) refreshMailbox();
+  });
   const close = useStableCallback(() => setOpen(false));
+  const sent = useStableCallback(() => {
+    refreshMailbox();
+    close();
+  });
   const { contacts, byThread } = useCaptainPeerContacts(threadRef, open && mailboxAtom !== null);
   if (!peerMessagingEnabled) return null;
 
@@ -529,7 +567,7 @@ export function CaptainPeerInbox({
   const unreadLabel = gt`${{ unreadCount }} unread`;
 
   return (
-    <Popover onOpenChange={setOpen} open={open}>
+    <Popover onOpenChange={changeOpen} open={open}>
       <PopoverTrigger
         render={<Button size="icon-sm" variant="ghost" />}
         aria-label={gt`Inbox`}
@@ -574,13 +612,14 @@ export function CaptainPeerInbox({
                 incoming={isIncoming(message)}
                 key={message.id}
                 message={message}
+                onAction={refreshMailbox}
                 threadRef={threadRef}
               />
             ))
           )}
         </div>
         <div className="mt-3">
-          <CaptainPeerSendForm contacts={contacts} onSent={close} threadRef={threadRef} />
+          <CaptainPeerSendForm contacts={contacts} onSent={sent} threadRef={threadRef} />
         </div>
       </PopoverPopup>
     </Popover>
