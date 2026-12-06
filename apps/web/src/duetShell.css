@@ -359,19 +359,12 @@ html:root[data-app-shell="duet"] {
 :is(html:root, html:root[data-app-shell]) [data-duet-profile-now] {
   --duet-now-line: color-mix(in srgb, var(--foreground) 9%, transparent);
 
-  > * + *,
-  [data-thread-details-panel="slot"] .thread-details-stack > * + * {
-    margin-block-start: 0.875rem;
-    border-block-start: 1px solid var(--duet-now-line);
-    padding-block-start: 0.875rem;
-  }
-
   /* Rows keep their own padding, so the flattened cards bleed out to line text up with titles. */
   [data-duet-profile-card],
   [data-thread-details-panel="slot"] [data-thread-details-card] {
     margin-inline: -0.5rem;
     border-color: transparent;
-    border-radius: 0.75rem;
+    border-radius: 0;
     background: none;
     box-shadow: none;
     padding: 0;
@@ -379,5 +372,20 @@ html:root[data-app-shell="duet"] {
 
   [data-thread-details-panel="slot"] .thread-details-stack {
     gap: 0;
+  }
+
+  /* After the card rule, which matches with the same weight and would hide these lines. */
+  > * + *,
+  [data-thread-details-panel="slot"] .thread-details-stack > * + * {
+    margin-block-start: 0.875rem;
+    border-block-start: 1px solid var(--duet-now-line);
+    padding-block-start: 0.875rem;
+  }
+
+  /* A bled card draws its line inset, so it matches the section lines above it. */
+  [data-thread-details-panel="slot"] .thread-details-stack > [data-thread-details-card] + * {
+    border-block-start: 0;
+    background: linear-gradient(var(--duet-now-line) 0 0) top center / calc(100% - 1rem) 1px
+      no-repeat;
   }
 }
