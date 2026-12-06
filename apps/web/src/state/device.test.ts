@@ -1,9 +1,11 @@
 import { EnvironmentId } from "@t3tools/contracts";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import { needsDeviceSetup } from "../components/chat/useRightPanelActions";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { deviceEnvironment, readLoadedDeviceState } from "./device";
+
+vi.mock("@pierre/diffs/worker/worker.js?worker", () => ({ default: vi.fn() }));
 
 describe("device state demand gating", () => {
   it("reads null without mounting device.subscribeState when unloaded", () => {

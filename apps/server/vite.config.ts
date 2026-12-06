@@ -215,6 +215,7 @@ export default mergeConfig(
       fileParallelism: false,
       sequence: { sequencer: WeightedShardSequencer },
       setupFiles: [
+        "../../packages/shared/src/testing/longTempDir.ts",
         "./src/testUtils/gitConfig.setup.ts",
         "./src/testUtils/managedServiceEnv.setup.ts",
       ],

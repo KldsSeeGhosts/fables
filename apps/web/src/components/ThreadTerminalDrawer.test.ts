@@ -9,6 +9,8 @@ import {
 
 import { synchronizeTerminalOutput } from "./ThreadTerminalDrawer";
 
+vi.mock("@pierre/diffs/worker/worker.js?worker", () => ({ default: vi.fn() }));
+
 it("retains visible output and selection until a replacement subscription receives its snapshot", () => {
   const terminal = {
     resetAndWrite: vi.fn(),

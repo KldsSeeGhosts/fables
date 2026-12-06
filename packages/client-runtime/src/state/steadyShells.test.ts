@@ -345,12 +345,12 @@ describe("stepSteadyShells", () => {
     expect(shown(state, B)).toBe(freshB);
 
     // The supervisor gives up on a dead one, which then catches up within the window.
-    state = stepSteadyShells(confirming, [shell(A, oldA, "connecting"), arrivedB], 2_500, resumed);
+    state = stepSteadyShells(confirming, [shell(A, oldA, "connecting"), arrivedB], 2_100, resumed);
     expect(state.releaseAt).toBe(1_800 + WINDOW);
     state = stepSteadyShells(
       state,
       [shell(A, freshA, "synchronizing", 2), arrivedB],
-      3_200,
+      2_200,
       resumed,
     );
     expect(shown(state, A)).toBe(freshA);
@@ -388,12 +388,10 @@ describe("stepSteadyShells", () => {
   });
 
   it("shows sockets kept open in the background that answer late in two updates", () => {
-    // iOS lab, 13 hosts: sockets stayed open in the background, and host data came this long
-    // after the app returned. Hosts 1-3 answered on the old socket. The supervisor then gave up
-    // on the rest: some shells synchronize at once, others read live until the replacement
-    // opens. Each replacement catches up a second later. All hosts but the last have a new chat.
+    // Hosts 1–3 answer on their old sockets. Hosts 4–6 reconnect before the first release,
+    // and hosts 7–12 reconnect during the trailing window. Host 13 still has its original rows.
     const gates = [
-      3_230, 3_740, 4_130, 4_350, 4_940, 5_130, 5_780, 7_010, 7_220, 7_570, 7_880, 8_830, 14_500,
+      3_230, 3_370, 3_540, 2_350, 2_540, 2_630, 5_780, 6_010, 6_220, 6_570, 6_880, 7_330, 14_500,
     ];
     const hosts = gates.map((_, index) => EnvironmentId.make(`host-${index}`));
     const old = hosts.map((_, index) => thread(`old-${index}`));
@@ -438,7 +436,7 @@ describe("stepSteadyShells", () => {
       }
       change();
       step(time);
-      // Hosts 1-6 were complete when the update came 3 s after Host 1's answer.
+      // Hosts 1–6 have caught up at the first release.
       if (time < firstUpdate + TRAILING && time >= firstUpdate) {
         expect(hosts.map((host) => shown(state, host)?.threads.length)).toEqual(
           hosts.map((_, index) => (index < 6 ? 2 : 1)),

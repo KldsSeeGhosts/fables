@@ -3,11 +3,16 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as HostProcess from "../HostProcess.ts";
 
-// Windows runner temp paths use 8.3 names; canonicalize to long names before equality checks.
-if (HostProcess.Platform.defaultValue() === "win32") {
+// Match the paths reported by child processes when macOS uses /var or Windows uses 8.3 names.
+const platform = HostProcess.Platform.defaultValue();
+if (platform === "darwin" || platform === "win32") {
   try {
-    const longForm = NodeFS.realpathSync.native(NodeOS.tmpdir());
-    process.env.TEMP = longForm;
-    process.env.TMP = longForm;
+    const canonical = NodeFS.realpathSync.native(NodeOS.tmpdir());
+    if (platform === "darwin") {
+      process.env.TMPDIR = canonical;
+    } else {
+      process.env.TEMP = canonical;
+      process.env.TMP = canonical;
+    }
   } catch {}
 }

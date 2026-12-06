@@ -318,7 +318,7 @@ export default function PdfViewer(props: {
       .then(async (bytes) => {
         controller.signal.throwIfAborted();
         setRetrying(false);
-        timeout ??= startTimeout();
+        if (timeout === undefined) timeout = startTimeout();
         task = openPdf(bytes);
         task.onPassword = (updatePassword: (password: string) => void, reason: number) => {
           if (controller.signal.aborted) return;

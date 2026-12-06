@@ -18,6 +18,8 @@ import {
   type GhosttyTerminalSurfaceOptions,
 } from "./surface";
 
+vi.mock("@pierre/diffs/worker/worker.js?worker", () => ({ default: vi.fn() }));
+
 vi.mock("./vendor/ghostty-vt.wasm?url", async () => ({
   default: (await import("./vendor/ghostty-vt.wasm?inline")).default,
 }));
