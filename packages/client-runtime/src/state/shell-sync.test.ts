@@ -609,6 +609,7 @@ describe("environment shell cold start", () => {
     compactShell: true,
     compactIds: true,
     acceptShellDeltas: true,
+    acceptThreadProgress: true,
   };
 
   const makeColdStart = Effect.fn("test.makeColdStartShell")(function* (
@@ -970,8 +971,8 @@ describe("environment shell cold start", () => {
       const first = yield* Queue.take(h.subscriptions);
       expect(first.input).toEqual({
         ...FAMILY_FLAGS,
+        ...SHELL_WIRE_FLAGS,
         requestCompletionMarker: true,
-        acceptThreadProgress: true,
       });
       yield* Queue.offerAll(first.events, [
         { kind: "snapshot", snapshot: { ...v2ShellSnapshot, snapshotSequence: HTTP_SEQUENCE + 1 } },
@@ -1189,8 +1190,8 @@ describe("environment shell cold start", () => {
         const wrongSub = yield* Queue.take(wrong.subscriptions);
         expect(wrongSub.input).toEqual({
           ...FAMILY_FLAGS,
+          ...SHELL_WIRE_FLAGS,
           requestCompletionMarker: true,
-          acceptThreadProgress: true,
         });
         yield* Queue.offerAll(wrongSub.events, [
           { kind: "snapshot", snapshot: { ...v2ShellSnapshot, snapshotSequence: 99 } },
@@ -1229,8 +1230,8 @@ describe("environment shell cold start", () => {
         yield* Deferred.succeed(preMismatch.releaseLoad, undefined);
         const liveSub = yield* Queue.take(preMismatch.subscriptions);
         expect(liveSub.input).toEqual({
+          ...SHELL_WIRE_FLAGS,
           requestCompletionMarker: true,
-          acceptThreadProgress: true,
         });
         yield* Queue.offerAll(liveSub.events, [
           { kind: "snapshot", snapshot: { ...v2ShellSnapshot, snapshotSequence: 42 } },
@@ -1251,8 +1252,8 @@ describe("environment shell cold start", () => {
         const firstSub = yield* Queue.take(lateMismatch.subscriptions);
         expect(firstSub.input).toEqual({
           ...FAMILY_FLAGS,
+          ...SHELL_WIRE_FLAGS,
           requestCompletionMarker: true,
-          acceptThreadProgress: true,
         });
         yield* Queue.offerAll(firstSub.events, [
           { kind: "snapshot", snapshot: { ...v2ShellSnapshot, snapshotSequence: 55 } },
@@ -1273,8 +1274,8 @@ describe("environment shell cold start", () => {
         } as never);
         const reloadedSub = yield* Queue.take(lateMismatch.subscriptions);
         expect(reloadedSub.input).toEqual({
+          ...SHELL_WIRE_FLAGS,
           requestCompletionMarker: true,
-          acceptThreadProgress: true,
         });
         yield* Queue.offerAll(reloadedSub.events, [
           { kind: "snapshot", snapshot: { ...v2ShellSnapshot, snapshotSequence: 56 } },
