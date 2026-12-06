@@ -1164,9 +1164,19 @@ describe("workspace browser preview refresh", () => {
     using _native = vi.spyOn(navigator, "pdfViewerEnabled", "get").mockReturnValue(true);
     localStorage.setItem("t3code.fileExplorerOpen", "true");
     const isPdf = relativePath.endsWith(".pdf");
-    const mediaType = isPdf ? "application/pdf" : "text/html";
-    const v1Url = `data:${mediaType},v1`;
-    const v2Url = `data:${mediaType},v2`;
+    const documentUrl = (version: string) =>
+      isPdf
+        ? URL.createObjectURL(new Blob([`%PDF-1.4 ${version}`], { type: "application/pdf" }))
+        : `data:text/html,${version}`;
+    const v1Url = documentUrl("v1");
+    const v2Url = documentUrl("v2");
+    using _urls = {
+      [Symbol.dispose]() {
+        if (!isPdf) return;
+        URL.revokeObjectURL(v1Url);
+        URL.revokeObjectURL(v2Url);
+      },
+    };
     if (!isPdf) {
       state.file = {
         relativePath,

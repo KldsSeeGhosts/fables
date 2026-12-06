@@ -177,6 +177,16 @@ vi.mock(import("~/rpc/requestLatencyState"), async (original) => ({
   trackRpcRequestSent: () => {},
 }));
 
+function discardStashAfterTest(): Disposable {
+  return {
+    [Symbol.dispose]() {
+      for (const entry of usePromptStashStore.getState().entries) {
+        usePromptStashStore.getState().takeEntry(entry.id);
+      }
+    },
+  };
+}
+
 async function appViewport(width = 1400, height = 900) {
   const previous = { width: window.innerWidth, height: window.innerHeight };
   await page.viewport(width, height);
@@ -389,6 +399,7 @@ it("opens a linked Linear issue from an inactive thread's sidebar badge", async 
 });
 
 it("a machine chip stashed in one thread restores with its machine in another", async () => {
+  using _stash = discardStashAfterTest();
   await using _viewport = await appViewport();
   const other = threadWithHistory("thread-stash-restore", 1);
   const asking = threadWithQuestion("thread-stash-question", "Which file should change?");
@@ -448,6 +459,7 @@ it("a machine chip stashed in one thread restores with its machine in another", 
 });
 
 it("a question that opens while a stashed file is checked keeps a machine stash", async () => {
+  using _stash = discardStashAfterTest();
   await using _viewport = await appViewport();
   const thread = threadWithHistory("thread-stash-late-question", 1);
   const asking = threadWithQuestion("thread-stash-late-question", "Which file should change?");
@@ -501,7 +513,6 @@ it("a question that opens while a stashed file is checked keeps a machine stash"
     expect(document.body.textContent).toContain("Stashed machines can't go in an answer"),
   );
   expect(usePromptStashStore.getState().entries).toHaveLength(1);
-  usePromptStashStore.getState().takeEntry("stash-late-question");
 });
 
 it("imports Pi conversations through the environment RPC and can retry a changed project", async () => {
@@ -681,6 +692,7 @@ it("floats the docked composer over the conversation in the Duet shell", async (
 });
 
 it("leaving for a new draft while a stashed file is checked keeps the stash entry", async () => {
+  using _stash = discardStashAfterTest();
   const thread = threadWithHistory("thread-stash-leave", 1);
   using _environment = installFakeEnvironment([thread]);
   __setClientSettingsForTests({
@@ -1230,6 +1242,7 @@ it("retains each thread's diff selection when returning from another thread or S
 });
 
 it("a stashed prompt ending in a file chip restores with the chip", async () => {
+  using _stash = discardStashAfterTest();
   await using _viewport = await appViewport();
   using _environment = installFakeEnvironment([]);
   __setClientSettingsForTests({
@@ -3309,6 +3322,7 @@ it("the alternate steer shortcut sends the first queued message from an empty co
 });
 
 it("keeps an edited queued message open when moving it to the stash fails", async () => {
+  using _stash = discardStashAfterTest();
   const name = "stash-queued-edit-refused";
   const history = threadWithHistory(name, 2);
   const thread = {
@@ -3323,13 +3337,6 @@ it("keeps an edited queued message open when moving it to the stash fails", asyn
     acceptCommands: true,
     holdCommand: (command) => command.type === "queued-run.cancel",
   });
-  using _stash = {
-    [Symbol.dispose]: () => {
-      for (const entry of usePromptStashStore.getState().entries) {
-        usePromptStashStore.getState().takeEntry(entry.id);
-      }
-    },
-  };
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",

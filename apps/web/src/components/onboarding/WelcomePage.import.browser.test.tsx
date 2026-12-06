@@ -454,9 +454,8 @@ it("checks an agent again once its install command finishes in the setup termina
   ]);
   await using _screen = await mountWelcome();
   // An older server cannot install Claude Code itself, so its install step opens the terminal.
-  await vi.waitFor(() => button("Set up"));
-  await click("Set up");
-  await click("Open terminal");
+  await vi.waitFor(() => button("Install"));
+  await click("Install");
   await vi.waitFor(() => expect(state.writeTerminal).toHaveBeenCalledOnce());
   const { terminalId } = state.openTerminal.mock.calls[0]![0].input;
   const runningTerminalIds = state.runningTerminalIds as Atom.Writable<ReadonlyArray<string>>;

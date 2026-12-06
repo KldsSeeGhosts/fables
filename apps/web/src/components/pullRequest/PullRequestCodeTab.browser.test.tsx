@@ -336,13 +336,17 @@ async function expectFileHeaderShown(
   container: HTMLElement,
   path: string,
 ) {
-  const header = screen.getByText(path, { exact: true }).first();
-  await expect.element(header).toBeInTheDocument();
-  await vi.waitFor(() => {
+  return vi.waitFor(() => {
+    const header = screen
+      .getByText(path, { exact: true })
+      .elements()
+      .find((element) => element.checkVisibility());
+    if (!header) throw new Error(`No visible file header for ${path}`);
     const bounds = container.querySelector(".diff-render-surface")!.getBoundingClientRect();
-    const { top, bottom } = header.element().getBoundingClientRect();
+    const { top, bottom } = header.getBoundingClientRect();
     expect(top).toBeGreaterThanOrEqual(bounds.top);
     expect(bottom).toBeLessThanOrEqual(bounds.bottom);
+    return header;
   });
 }
 
@@ -387,9 +391,12 @@ it("keeps an unfinished inline comment when a background refresh changes another
   const container = document.createElement("div");
   container.className = "flex h-[700px] w-[900px]";
   await using screen = await render(reviewTab(0), { container });
-  const header = screen.getByText("early-0.ts", { exact: true }).first();
-  await expect.element(header).toBeVisible();
-  const root = header.element().getRootNode() as ShadowRoot;
+  await expectFileHeaderShown(screen, container, "early-0.ts");
+  const root = screen
+    .getByText("early-0.ts", { exact: true })
+    .elements()
+    .find((element) => element.getRootNode() instanceof ShadowRoot)!
+    .getRootNode() as ShadowRoot;
   await userEvent.click(root.querySelector<HTMLElement>('[data-column-number="1"]')!);
   const input = () => screen.getByRole("textbox", { name: "Comment on lines early-0.ts:1" });
   await input().fill("Unsent review note");
@@ -453,8 +460,8 @@ it("keeps an unsent reply to a review conversation when a background refresh cha
   const container = document.createElement("div");
   container.className = "flex h-[700px] w-[900px]";
   await using screen = await render(reviewTab(0), { container });
-  await screen.getByRole("button", { name: "Reply", exact: true }).click();
   const input = () => screen.getByRole("textbox", { name: "Reply to this conversation" });
+  await input().click();
   await input().fill("Unsent reply");
 
   mocks.refreshed = true;
@@ -463,13 +470,13 @@ it("keeps an unsent reply to a review conversation when a background refresh cha
   await expect.element(screen.getByText("4 files", { exact: true })).toBeVisible();
   await expect.element(input()).toHaveValue("Unsent reply");
 
-  // A reply the user cancelled stays closed through the next refresh.
+  // A collapsed reply keeps its draft without reopening the editor during a refresh.
   await screen.getByRole("button", { name: "Cancel", exact: true }).click();
   mocks.refreshed = false;
   await screen.rerender(reviewTab(2));
   await expect.element(screen.getByText("3 files", { exact: true })).toBeVisible();
-  await expect.element(screen.getByRole("button", { name: "Reply", exact: true })).toBeVisible();
-  await expect.element(input()).not.toBeInTheDocument();
+  await expect.element(input()).toHaveAttribute("readonly");
+  await expect.element(input()).toHaveValue("Unsent reply");
 });
 
 it("keeps an unsaved edit to a review comment when a background refresh changes the diff", async () => {
