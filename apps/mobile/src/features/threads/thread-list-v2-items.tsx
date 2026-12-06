@@ -2575,10 +2575,10 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
                 : snoozedRow
                   ? rowAppearance.mutedForegroundClassName
                   : rowAppearance.tertiaryForegroundClassName,
-              )}
-            >
-              {timeLabel}
-            </Text>
+            )}
+          >
+            {timeLabel}
+          </Text>
         </View>
       </RowPressable>
     );

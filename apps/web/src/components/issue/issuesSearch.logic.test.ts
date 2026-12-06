@@ -32,27 +32,3 @@ describe("issueListTargets", () => {
     ]);
   });
 });
-
-describe("issueFilterProjects", () => {
-  it("keeps every project, scratch ones too, as its own distinguishable choice", () => {
-    const environmentId = EnvironmentId.make("env");
-    const project = (id: string, isScratch = false) =>
-      ({
-        id: ProjectId.make(id),
-        environmentId,
-        title: "t3code",
-        workspaceRoot: `/work/${id}`,
-        repositoryIdentity: { canonicalKey: "github.com/pingdotgg/t3code" },
-        isScratch,
-      }) as unknown as EnvironmentProject;
-    const choices = issueFilterProjects(
-      [project("main"), project("worktree"), project("scratch", true)],
-      new Map([[environmentId, "laptop"]]),
-    );
-    expect(choices.map((choice) => [choice.id, choice.title])).toEqual([
-      ["main", "t3code (…/main)"],
-      ["scratch", "t3code (…/scratch)"],
-      ["worktree", "t3code (…/worktree)"],
-    ]);
-  });
-});

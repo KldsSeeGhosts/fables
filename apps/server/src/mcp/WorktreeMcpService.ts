@@ -577,7 +577,7 @@ const make = Effect.gen(function* () {
               ? "Handoff recorded. Changing the workspace detaches this provider session, so the current turn ends shortly after this call; the queued continuation prompt then starts the next turn inside the worktree with the conversation preserved. The worktree is not removed automatically when the thread is deleted."
               : "Handoff recorded. Changing the workspace detaches this provider session, so the current turn ends shortly after this call; the conversation continues inside the worktree when the thread receives its next message. Pass continuationPrompt to resume automatically. The worktree is not removed automatically when the thread is deleted."
           }${
-            setupPermission === "agent-below-full-access"
+            setupWaitsForFullAccess
               ? " Project setup scripts do not run for a handoff from a thread below Full access."
               : ""
           }`,

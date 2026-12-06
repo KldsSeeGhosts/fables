@@ -143,20 +143,20 @@ function LocalSpeechModel({
       <div className="flex flex-col gap-2.5 @min-[28rem]/voice-models:flex-row @min-[28rem]/voice-models:items-start @min-[28rem]/voice-models:gap-4">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-sm font-medium leading-5">{model.name}</span>
+            <span className="text-body  leading-5">{model.name}</span>
             {recommended && (
-              <Badge variant="outline">
+              <Badge variant="secondary">
                 <StarIcon className="mr-1 size-3" />
                 {gt`Recommended`}
               </Badge>
             )}
           </div>
           {model.description ? (
-            <p className="mt-0.5 text-xs leading-normal text-muted-foreground">
+            <p className="mt-0.5 text-meta leading-normal text-muted-foreground">
               {model.description}
             </p>
           ) : null}
-          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums">
+          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-meta text-muted-foreground tabular-nums">
             {languages.length > 1 ? (
               <span>
                 {gt`${plural({ count: languages.length }, { one: part`${{ count: languages.length }} language`, other: part`${{ count: languages.length }} languages` })}`}
@@ -167,7 +167,7 @@ function LocalSpeechModel({
             <span>{formatSize(install.size)}</span>
           </div>
           {install.linkedFrom && (
-            <p className="mt-0.5 break-all text-2xs text-muted-foreground">
+            <p className="mt-0.5 break-all text-micro text-muted-foreground">
               <T>
                 Using your file at <Var>{install.linkedFrom}</Var>
               </T>
@@ -188,7 +188,7 @@ function LocalSpeechModel({
                   style={{ width: `${progress}%` }}
                 />
               </div>
-              <p className="mt-1 text-2xs text-muted-foreground">
+              <p className="mt-1 text-micro text-muted-foreground">
                 {install.state === "verifying"
                   ? gt`Verifying download…`
                   : gt`${{ percent: Math.round(progress) }}% downloaded`}
@@ -196,7 +196,7 @@ function LocalSpeechModel({
             </div>
           )}
           {error && (
-            <p role="alert" className="mt-1 text-xs text-destructive">
+            <p role="alert" className="mt-1 text-meta text-destructive">
               {error}
             </p>
           )}
@@ -205,7 +205,7 @@ function LocalSpeechModel({
           {downloading ? (
             <Button
               size="icon-sm"
-              variant="outline"
+              variant="secondary"
               aria-label={gt`Cancel ${{ name: model.name }} download`}
               disabled={!canManage}
               onClick={() => void run("cancel")}
@@ -215,7 +215,7 @@ function LocalSpeechModel({
           ) : install.state === "downloadable" ? (
             <Button
               size="sm"
-              variant="outline"
+              variant="secondary"
               disabled={!canManage || requesting}
               onClick={() => void run("download")}
             >
@@ -228,7 +228,7 @@ function LocalSpeechModel({
               <T>Selected</T>
             </Button>
           ) : (
-            <Button size="sm" variant="outline" onClick={onSelect}>
+            <Button size="sm" variant="secondary" onClick={onSelect}>
               <T>Use model</T>
             </Button>
           )}
@@ -237,7 +237,7 @@ function LocalSpeechModel({
               render={
                 <Button
                   size="icon-sm"
-                  variant="outline"
+                  variant="secondary"
                   disabled={!canManage || requesting}
                   aria-label={removeLabel}
                   onClick={() => void run("remove")}
@@ -325,7 +325,7 @@ function WordTimingRow({
         downloading ? (
           <Button
             size="icon-sm"
-            variant="outline"
+            variant="secondary"
             aria-label={gt`Cancel word timing download`}
             disabled={!canManage}
             onClick={() => void run("cancel")}
@@ -337,7 +337,7 @@ function WordTimingRow({
             render={
               <Button
                 size="icon-sm"
-                variant="outline"
+                variant="secondary"
                 disabled={!canManage || requesting}
                 aria-label={gt`Delete the word timing model`}
                 onClick={() => void run("remove")}
@@ -350,7 +350,7 @@ function WordTimingRow({
         ) : (
           <Button
             size="sm"
-            variant="outline"
+            variant="secondary"
             disabled={!canManage || requesting}
             onClick={() => void run("download")}
           >
@@ -405,12 +405,12 @@ function LocalSpeechModelLink({
           onChange={(event) => setPath(event.target.value)}
         />
         {error && (
-          <p role="alert" className="mt-1 text-xs text-destructive">
+          <p role="alert" className="mt-1 text-meta text-destructive">
             {error}
           </p>
         )}
       </div>
-      <Button type="submit" size="sm" variant="outline" disabled={linking || !path.trim()}>
+      <Button type="submit" size="sm" variant="secondary" disabled={linking || !path.trim()}>
         <T>Use existing</T>
       </Button>
     </form>
@@ -500,7 +500,7 @@ function LocalSpeechModelBrowser({
         tabIndex={0}
       >
         {shown.length === 0 && (
-          <p className="px-3 py-3 text-sm text-muted-foreground">
+          <p className="px-3 py-3 text-body text-muted-foreground">
             <T>No models match.</T>
           </p>
         )}
@@ -949,7 +949,7 @@ export function ReadAloudSettingsSection() {
             control={
               <Button
                 size="sm"
-                variant="outline"
+                variant="secondary"
                 onClick={() =>
                   state.id === "read-aloud-preview" && state.status !== "error"
                     ? readAloudController.stop()

@@ -235,7 +235,12 @@ export function useCommandPaletteThreadItems(input: {
   readonly hasInteractedWithResults?: boolean;
   readonly includeAllThreads: boolean;
 }) {
-  const { activeThread, threadSearchQuery, includeAllThreads } = input;
+  const {
+    activeThread,
+    threadSearchQuery,
+    includeAllThreads,
+    hasInteractedWithResults = false,
+  } = input;
   const messages = useMessages();
   const navigate = useNavigate();
   const messageSearch = useConnectedThreadSearch(threadSearchQuery);

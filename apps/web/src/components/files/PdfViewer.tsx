@@ -254,6 +254,7 @@ function PdfPage(props: {
 export default function PdfViewer(props: {
   src: string;
   title: string;
+  isLocalFile?: boolean;
   positionKey?: string;
   initialView?: PdfViewState;
   onViewChange?: (view: PdfViewState) => void;
@@ -306,12 +307,9 @@ export default function PdfViewer(props: {
         void task?.destroy();
       }, 30_000);
     let timeout = startTimeout();
-    void readBoundedDocument(
-      src,
-      controller.signal,
-      50 * 1024 * 1024,
-      revision > 0 ? "reload" : "default",
-    )
+    void readBoundedDocument(src, controller.signal, 50 * 1024 * 1024, {
+      cache: revision > 0 ? "reload" : "default",
+    })
       .then(async (bytes) => {
         controller.signal.throwIfAborted();
         setRetrying(false);

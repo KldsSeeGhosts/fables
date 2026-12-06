@@ -58,6 +58,36 @@ export function useOpenThreadFamily(threadRef: ScopedThreadRef | null, missing: 
 }
 
 /** Each layout tab retains ChatView across route swaps; only the focused tab owns the URL. */
+/**
+ * The load error of an unloaded thread, or null. Each retry clears the error while it runs, so
+ * the failure stays until a retry succeeds or the thread changes.
+ */
+export function useThreadLoadFailure(
+  threadRef: ScopedThreadRef | null,
+  renderState: ThreadRouteRenderState,
+  error: Option.Option<string>,
+): string | null {
+  const key = threadRef === null ? null : scopedThreadKey(threadRef);
+  const [last, setLast] = useState<{ key: string; error: string } | null>(null);
+  const next =
+    renderState === "failed" && key !== null && Option.isSome(error)
+      ? last?.key === key && last.error === error.value
+        ? last
+        : { key, error: error.value }
+      : renderState === "loading" && last?.key === key
+        ? last
+        : null;
+  if (next !== last) setLast(next);
+  return next?.error ?? null;
+}
+
+/**
+ * Unkeyed so navigating between server threads reuses one ChatView. Rendered by the `_chat`
+ * layout, since an element only survives a route swap when the same parent renders it. Draft
+ * promotion runs in the draft store; this only follows the redirect it leaves behind.
+ * `background` keeps the thread mounted, inert and in place under Settings or Usage.
+ */
+
 export function ThreadRouteView({
   target,
   tabId = null,

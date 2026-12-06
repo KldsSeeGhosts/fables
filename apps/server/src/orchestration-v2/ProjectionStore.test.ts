@@ -11721,7 +11721,6 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         [undefined],
       );
     }),
-
   );
 
   it.effect(

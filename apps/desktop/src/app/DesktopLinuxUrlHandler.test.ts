@@ -90,8 +90,8 @@ const layerHandler = (
           ),
         ),
         Layer.succeed(DesktopAssets.DesktopAssets, {
-          resolveAppIconPath: () => Effect.succeed(Option.none()),
-    iconPaths: Effect.succeed({
+          resolveAppIconPath: () => Effect.succeedNone,
+          iconPaths: Effect.succeed({
             png: Option.fromUndefinedOr(input.iconSource),
             ico: Option.none(),
             icns: Option.none(),

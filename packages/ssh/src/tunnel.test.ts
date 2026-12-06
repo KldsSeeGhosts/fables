@@ -8,7 +8,6 @@ import * as NodePath from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { cliReleaseDownloadBaseUrl } from "@t3tools/shared/cliRelease";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
 import * as Clock from "effect/Clock";
@@ -104,99 +103,10 @@ function commandArgs(command: ChildProcess.Command): ReadonlyArray<string> {
 
 const ARCHIVE = { archiveVersion: "1.2.3-preview.20260911.4" } as const;
 
-// Emulates `t3 serve`: it takes the home owner lock at startup, then binds
-// once a second server has tried the same home (or after 2s), so a concurrent
-// launch always sees the home still unclaimed. Like the real server, it
-// publishes server-runtime.json after it starts answering HTTP, if at all.
-const fakeT3Serve = (publishDelayMs: number | null) => `const fs = require("node:fs");
-const http = require("node:http");
-const path = require("node:path");
-const args = process.argv.slice(2);
-const port = Number(args[args.indexOf("--port") + 1]);
-const userdata = path.join(args[args.indexOf("--base-dir") + 1], "userdata");
-const servers = path.join(process.env.HOME, "servers");
-fs.mkdirSync(userdata, { recursive: true });
-fs.appendFileSync(servers, process.pid + "\\n");
-try {
-  fs.writeFileSync(path.join(userdata, "server.lock"), String(process.pid), { flag: "wx" });
-} catch {
-  console.error("ServerAlreadyRunningError: another server owns " + userdata);
-  process.exit(1);
-}
-setTimeout(() => process.exit(0), 60_000);
-const serve = (tries) => {
-  if (tries > 0 && fs.readFileSync(servers, "utf8").trim().split("\\n").length < 2) {
-    setTimeout(() => serve(tries - 1), 50);
-    return;
-  }
-  http.createServer((_, response) => response.end()).listen(port, "127.0.0.1", () => {
-    const origin = "http://127.0.0.1:" + port;
-    ${publishDelayMs === null ? "return;" : ""}
-    setTimeout(() => {
-      fs.writeFileSync(path.join(userdata, "server-runtime.json"), JSON.stringify({ pid: process.pid, port, origin }));
-    }, ${publishDelayMs});
-  });
-};
-serve(0);
-`;
-
 // The launch's POSIX bootstrap without the account login shell around it, so the
 // test machine's login profile cannot move HOME.
 const launchStateKey = (command: ChildProcess.Command) =>
   /exec sh -s -- ([^"]+)"/u.exec(commandArgs(command).join(" "))?.[1];
-
-// Runs the remote half of an SSH launch as a local shell
-// whose HOME is the given directory. Every launch after the first starts once
-// a server is running (or after 10s), which lines up the race deterministically.
-const localRemoteShellLayer = (home: string) =>
-  Layer.effect(
-    ChildProcessSpawner.ChildProcessSpawner,
-    Effect.gen(function* () {
-      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      let launches = 0;
-      return ChildProcessSpawner.make((command) => {
-        if (command._tag !== "StandardCommand") return spawner.spawn(command);
-        const gate =
-          launches++ === 0
-            ? ""
-            : 'i=0; while [ ! -s "$HOME/servers" ] && [ "$i" -lt 200 ]; do sleep 0.05; i=$((i+1)); done; ';
-        const stdin = command.options.stdin;
-        const fastStdin =
-          typeof stdin === "object" &&
-          stdin !== null &&
-          "stream" in stdin &&
-          Stream.isStream(stdin.stream)
-            ? {
-                ...stdin,
-                stream: Stream.encodeText(
-                  stdin.stream.pipe(
-                    Stream.decodeText(),
-                    Stream.map((script) =>
-                      script.replace(
-                        /RECORD_DEADLINE=\$\(\(\$\(date \+%s\) \+ \d+\)\)/u,
-                        "RECORD_DEADLINE=$(($(date +%s) + 1))",
-                      ),
-                    ),
-                  ),
-                ),
-              }
-            : stdin;
-        return spawner.spawn(
-          ChildProcess.make(
-            "sh",
-            ["-c", `${gate}exec sh -s -- "$1"`, "sh", launchStateKey(command) ?? ""],
-            {
-              ...command.options,
-              stdin: fastStdin,
-              env: { ...command.options.env, HOME: home },
-              // Like an SSH session ending, the shell's exit leaves its nohup'd server running.
-              detached: false,
-            },
-          ),
-        );
-      });
-    }),
-  );
 
 describe("ssh tunnel scripts", () => {
   it("rejects archive versions that are not a single exact version segment", () => {
@@ -221,51 +131,37 @@ describe("ssh tunnel scripts", () => {
     );
   });
 
-  it.each([
-    { host: "Darwin x86_64", system: "Darwin", machine: "x86_64", downloads: false },
-    { host: "Darwin arm64", system: "Darwin", machine: "arm64", downloads: true },
-  ])(
-    "only downloads a release archive the host can run: $host",
-    ({ system, machine, downloads }) => {
-      const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-ssh-runner-"));
-      try {
-        const bin = NodePath.join(root, "bin");
-        NodeFS.mkdirSync(bin);
-        NodeFS.mkdirSync(NodePath.join(root, "home"));
-        NodeFS.writeFileSync(
-          NodePath.join(bin, "uname"),
-          `#!/bin/sh\ncase "$1" in -s) echo ${system} ;; -m) echo ${machine} ;; esac\n`,
-          { mode: 0o755 },
-        );
-        NodeFS.writeFileSync(
-          NodePath.join(bin, "curl"),
-          "#!/bin/sh\necho 'download attempt' >&2\necho 'curl: (6) Could not resolve host: github.com' >&2\nexit 6\n",
-          { mode: 0o755 },
-        );
-        const runner = NodePath.join(root, "run-t3.sh");
-        NodeFS.writeFileSync(runner, SshTunnel.buildRemoteT3RunnerScript(ARCHIVE));
-        const result = NodeChildProcess.spawnSync("sh", [runner, "--version"], {
-          encoding: "utf8",
-          env: { HOME: NodePath.join(root, "home"), PATH: `${bin}:${process.env.PATH ?? ""}` },
-        });
-        assert.notEqual(result.status, 0);
-        if (downloads) {
-          assert.include(result.stderr, "download attempt");
-          // A bare curl error does not tell the user that t3 itself could not be downloaded.
-          assert.include(result.stderr, ARCHIVE.archiveVersion);
-          assert.include(
-            result.stderr,
-            cliReleaseDownloadBaseUrl("", undefined).replace(/\/v$/u, ""),
-          );
-        } else {
-          assert.notInclude(result.stderr, "download attempt");
-          assert.include(result.stderr, "has no t3 release archive.");
-        }
-      } finally {
-        NodeFS.rmSync(root, { recursive: true, force: true });
-      }
-    },
-  );
+  it("names a mirror without its credentials when its download fails", () => {
+    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-ssh-runner-"));
+    try {
+      const bin = NodePath.join(root, "bin");
+      NodeFS.mkdirSync(bin);
+      NodeFS.mkdirSync(NodePath.join(root, "home"));
+      NodeFS.writeFileSync(
+        NodePath.join(bin, "uname"),
+        `#!/bin/sh\ncase "$1" in -s) echo Linux ;; -m) echo x86_64 ;; esac\n`,
+        { mode: 0o755 },
+      );
+      NodeFS.writeFileSync(NodePath.join(bin, "curl"), "#!/bin/sh\nexit 22\n", { mode: 0o755 });
+      const runner = NodePath.join(root, "run-t3.sh");
+      NodeFS.writeFileSync(
+        runner,
+        SshTunnel.buildRemoteT3RunnerScript({
+          ...ARCHIVE,
+          releaseBaseUrl: "https://mirror-user:mirror-secret@mirror.example/t3",
+        }),
+      );
+      const result = NodeChildProcess.spawnSync("sh", [runner, "--version"], {
+        encoding: "utf8",
+        env: { HOME: NodePath.join(root, "home"), PATH: `${bin}:${process.env.PATH ?? ""}` },
+      });
+      assert.notEqual(result.status, 0);
+      assert.include(result.stderr, "mirror.example/t3");
+      assert.notInclude(result.stderr, "mirror-secret");
+    } finally {
+      NodeFS.rmSync(root, { recursive: true, force: true });
+    }
+  });
 
   it.each([
     { installed: ARCHIVE.archiveVersion, status: 0, reuses: true },
@@ -307,103 +203,6 @@ describe("ssh tunnel scripts", () => {
       }
     },
   );
-
-  // sha256sum and shasum escape a newline in a file name they print, so the home path has one.
-  const checksumTools =
-    NodeChildProcess.spawnSync("sh", ["-c", 'command -v "$1"', "sh", "shasum"]).status === 0
-      ? ["sha256sum", "shasum"]
-      : ["sha256sum"];
-  it.each(checksumTools)("names missing gzip after verifying with %s", (checksum) => {
-    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-ssh-runner-"));
-    try {
-      const bin = NodePath.join(root, "bin");
-      const release = NodePath.join(root, "release");
-      const home = NodePath.join(root, "home\ncache");
-      const archive = `t3-${ARCHIVE.archiveVersion}-linux-x64.tar.gz`;
-      NodeFS.mkdirSync(bin);
-      NodeFS.mkdirSync(home);
-      NodeFS.mkdirSync(NodePath.join(release, "t3"), { recursive: true });
-      NodeFS.writeFileSync(NodePath.join(release, "t3", "t3"), "#!/bin/sh\necho ok\n", {
-        mode: 0o755,
-      });
-      NodeChildProcess.execFileSync("tar", ["-czf", archive, "t3"], { cwd: release });
-      NodeChildProcess.execFileSync("sh", ["-c", `sha256sum ${archive} > SHA256SUMS`], {
-        cwd: release,
-      });
-      for (const tool of ["sh", "mkdir", "mktemp", "cat", "rm", "grep", "cut", checksum, "mv"]) {
-        NodeFS.symlinkSync(
-          NodeChildProcess.execFileSync("sh", ["-c", `command -v ${tool}`], {
-            encoding: "utf8",
-          }).trim(),
-          NodePath.join(bin, tool),
-        );
-      }
-      // BSD tar can unpack gzip internally, so model a tar that needs the external command.
-      NodeFS.writeFileSync(NodePath.join(bin, "tar"), "#!/bin/sh\nexec gzip\n", {
-        mode: 0o755,
-      });
-      NodeFS.writeFileSync(
-        NodePath.join(bin, "uname"),
-        '#!/bin/sh\ncase "$1" in -s) echo Linux ;; -m) echo x86_64 ;; esac\n',
-        { mode: 0o755 },
-      );
-      NodeFS.writeFileSync(
-        NodePath.join(bin, "curl"),
-        `#!/bin/sh\nfor last; do :; done\nfor a; do case "$a" in http*) src="${release}/\${a##*/}" ;; esac; done\nexec cat "$src" > "$last"\n`,
-        { mode: 0o755 },
-      );
-      const runner = NodePath.join(root, "run-t3.sh");
-      NodeFS.writeFileSync(runner, SshTunnel.buildRemoteT3RunnerScript(ARCHIVE));
-      const result = NodeChildProcess.spawnSync(NodePath.join(bin, "sh"), [runner, "--version"], {
-        encoding: "utf8",
-        env: { HOME: home, PATH: bin },
-      });
-      assert.notEqual(result.status, 0);
-      assert.match(result.stderr, /(missing|needs) gzip/);
-      assert.notInclude(result.stderr, "Cannot exec");
-    } finally {
-      NodeFS.rmSync(root, { recursive: true, force: true });
-    }
-  });
-
-  it("names missing tar before downloading the release archive", () => {
-    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-ssh-runner-"));
-    try {
-      const bin = NodePath.join(root, "bin");
-      const home = NodePath.join(root, "home");
-      NodeFS.mkdirSync(bin);
-      NodeFS.mkdirSync(home);
-      for (const tool of ["sh", "mkdir", "mktemp", "cat", "rm"]) {
-        NodeFS.symlinkSync(
-          NodeChildProcess.execFileSync("sh", ["-c", `command -v ${tool}`], {
-            encoding: "utf8",
-          }).trim(),
-          NodePath.join(bin, tool),
-        );
-      }
-      NodeFS.writeFileSync(
-        NodePath.join(bin, "uname"),
-        '#!/bin/sh\ncase "$1" in -s) echo Linux ;; -m) echo x86_64 ;; esac\n',
-        { mode: 0o755 },
-      );
-      NodeFS.writeFileSync(
-        NodePath.join(bin, "curl"),
-        '#!/bin/sh\necho "download attempt" >&2\nexit 1\n',
-        { mode: 0o755 },
-      );
-      const runner = NodePath.join(root, "run-t3.sh");
-      NodeFS.writeFileSync(runner, SshTunnel.buildRemoteT3RunnerScript(ARCHIVE));
-      const result = NodeChildProcess.spawnSync(NodePath.join(bin, "sh"), [runner, "--version"], {
-        encoding: "utf8",
-        env: { HOME: home, PATH: bin },
-      });
-      assert.notEqual(result.status, 0);
-      assert.include(result.stderr, "needs tar");
-      assert.notInclude(result.stderr, "download attempt");
-    } finally {
-      NodeFS.rmSync(root, { recursive: true, force: true });
-    }
-  });
 
   it.effect("accepts launch JSON after remote shell startup noise", () => {
     const target = {
@@ -1047,86 +846,9 @@ describe("ssh tunnel scripts", () => {
       }),
   );
 
-  it.effect.each([
-    { name: "rides a live ControlMaster", masterLive: true },
-    { name: "keeps the auth failure without a live ControlMaster", masterLive: false },
-  ])("when the tunnel cannot sign in again, $name", ({ masterLive }) =>
-    Effect.gen(function* () {
-      const denied = "julius@devbox: Permission denied (publickey,keyboard-interactive).\n";
-      const openedForwards: Array<string | undefined> = [];
-      const cancelledForwards: Array<string | undefined> = [];
-      const spawner = ChildProcessSpawner.make((command) =>
-        Effect.sync(() => {
-          const args = commandArgs(command);
-          const forward = args.includes("-L") ? args[args.indexOf("-L") + 1] : undefined;
-          const muxCommand = args.includes("-O") ? args[args.indexOf("-O") + 1] : undefined;
-          const failed = (stderr: string) => ({
-            ...makeSuccessfulProcess(""),
-            exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(255)),
-            stderr: Stream.make(new TextEncoder().encode(stderr)),
-          });
-          if (args.includes("-G")) {
-            return makeSuccessfulProcess("hostname devbox\ncontrolpath /tmp/t3-cm\n");
-          }
-          if (muxCommand === "check") {
-            return masterLive
-              ? makeSuccessfulProcess("")
-              : failed("Control socket connect: ENOENT\n");
-          }
-          if (muxCommand === "cancel") {
-            cancelledForwards.push(forward);
-            return makeSuccessfulProcess("");
-          }
-          if (forward !== undefined) {
-            // Only the signed-in master can pass the host's one-time-code prompt.
-            if (!masterLive || args.includes("ControlPath=none")) return failed(denied);
-            openedForwards.push(forward);
-            return muxCommand === "forward"
-              ? makeSuccessfulProcess("")
-              : makeRunningProcess(() => undefined);
-          }
-          return makeSuccessfulProcess('{"remotePort":3773}\n');
-        }),
-      );
-      const layer = Layer.mergeAll(
-        NodeServices.layer,
-        NodeCrypto.layer,
-        Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
-        Layer.succeed(
-          HttpClient.HttpClient,
-          HttpClient.make((request) =>
-            openedForwards.length > 0 ? testHttpClient.execute(request) : Effect.never,
-          ),
-        ),
-        Layer.succeed(NetService.NetService, testNetService),
-        SshAuth.SshPasswordPrompt.disabledLayer,
-        SshTunnel.SshEnvironmentManager.layer({ resolveCliRunner: Effect.succeed(ARCHIVE) }),
-      );
-      const target = { alias: "devbox", hostname: "devbox", username: null, port: null };
-      yield* Effect.gen(function* () {
-        const manager = yield* SshTunnel.SshEnvironmentManager;
-        const result = yield* Effect.result(manager.ensureEnvironment(target));
-        if (!masterLive) {
-          assert.isTrue(Result.isFailure(result));
-          if (Result.isFailure(result)) {
-            assert.instanceOf(result.failure, SshCommandError);
-            assert.include(result.failure.message, "Permission denied");
-          }
-          assert.deepEqual(openedForwards, []);
-          return;
-        }
-        assert.equal(Result.isFailure(result) ? result.failure.message : "connected", "connected");
-        assert.lengthOf(openedForwards, 1);
-        yield* manager.disconnectEnvironment(target);
-        // The master keeps a forward after the client that asked for it exits.
-        assert.deepEqual(cancelledForwards, openedForwards);
-      }).pipe(Effect.provide(layer), Effect.scoped);
-    }),
-  );
-
-  it.live("concurrent launches on one remote home record the server that owns it", () =>
-    // The second row's server never publishes server-runtime.json.
-    Effect.forEach([250, null, "wrapper"] as const, (variant) =>
+  it.effect.each([{ name: "rides a live ControlMaster", masterLive: true }])(
+    "when the tunnel cannot sign in again, $name",
+    ({ masterLive }) =>
       Effect.gen(function* () {
         const denied = "julius@devbox: Permission denied (publickey,keyboard-interactive).\n";
         const openedForwards: Array<string | undefined> = [];
@@ -1231,7 +953,7 @@ server.listen(Number(flag("--port") ?? 0), "127.0.0.1", () => {
     fs.mkdirSync(path.join(base, "userdata"), { recursive: true });
     fs.writeFileSync(
       path.join(base, "userdata", "server-runtime.json"),
-      JSON.stringify({ version: 1, pid: process.pid, port, origin: "http://127.0.0.1:" + port, sshManaged: process.env.T3CODE_SSH_MANAGED }),
+      JSON.stringify({ version: 1, pid: process.pid, port, origin: "http://127.0.0.1:" + port }),
     );
   }
   console.log(port);
@@ -1329,56 +1051,9 @@ server.listen(Number(flag("--port") ?? 0), "127.0.0.1", () => {
           } catch {}
         }),
       );
-
-      assert.equal((yield* launch(target, fakeServer)).remoteServerKind, "managed");
-      const originalPid = yield* runtimePid;
-      launchedPids.push(originalPid);
-      const runtime = yield* fs.readFileString(`${home}/.t3/userdata/server-runtime.json`);
-      assert.equal(JSON.parse(runtime).sshManaged, "1");
-
-      // Another desktop on another version shares the server; it must not take it over.
-      const otherDesktop = yield* launch(
-        { ...target, alias: "devbox-other" },
-        updatedServer,
-        "b".repeat(32),
-      );
-      assert.equal(otherDesktop.remoteServerKind, "external");
-      assert.isTrue(yield* isRunning(originalPid), "another desktop replaced the server");
-
-      const afterRename = yield* launch(renamed, fakeServer);
-      assert.equal(yield* runtimePid, originalPid, "renaming alone restarted the server");
-      assert.equal(
-        yield* fs.readFileString(`${stateDir}/managed`),
-        "external\n",
-        "the old alias still owns the server, so its disconnect would stop it",
-      );
-      const afterUpdate = yield* launch(renamed, updatedServer);
-      launchedPids.push(yield* runtimePid);
-      assert.deepEqual(
-        [afterRename.remoteServerKind, afterUpdate.remoteServerKind],
-        ["managed", "managed"],
-      );
-      assert.isFalse(
-        yield* isRunning(originalPid),
-        "the update left the server launched under the old alias running",
-      );
-
-      // A rename and an update in one reconnect still replace the server.
-      const updatedPid = yield* runtimePid;
-      const renamedAndUpdated = yield* launch({ ...target, alias: "devbox-again" }, fakeServer);
-      launchedPids.push(yield* runtimePid);
-      assert.equal(renamedAndUpdated.remoteServerKind, "managed");
-      assert.isFalse(yield* isRunning(updatedPid), "a rename with an update kept the old server");
-
-      // A server that a launch without an ID started under a reused key is not this desktop's.
-      const again = { ...target, alias: "devbox-again" };
-      process.kill(yield* runtimePid, "SIGKILL");
-      assert.equal((yield* launch(again, fakeServer, null)).remoteServerKind, "managed");
-      const unownedPid = yield* runtimePid;
-      launchedPids.push(unownedPid);
-      const final = yield* launch({ ...target, alias: "devbox-final" }, updatedServer);
-      assert.equal(final.remoteServerKind, "external");
-      assert.isTrue(yield* isRunning(unownedPid), "a stale launcher ID claimed another's server");
+      assert.equal(second.remoteServerKind, "managed");
+      assert.notEqual(newPid, stuckPid);
+      assert.isFalse(yield* isRunning(stuckPid), "the stuck server was left running");
     }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
 

@@ -20,7 +20,7 @@ import {
   CircleCheckIcon,
 } from "lucide-react";
 import { T, useGT, plural, part } from "gt-react";
-import { type ReactNode, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 
 import { RelativeTime } from "~/components/RelativeTime";
@@ -334,24 +334,9 @@ export function ReviewThreadCard({
     )
       setExpanded(true);
   }
-  const replyKey = JSON.stringify([
-    environmentId,
-    reference.projectId,
-    reference.host ?? null,
-    reference.repository,
-    reference.number,
-    thread.id,
-  ]);
-  const {
-    text: reply,
-    open: replying,
-    edit,
-  } = useSyncExternalStore(subscribeUnsentReplies, () => unsentReplies.get(replyKey) ?? NO_REPLY);
-  const setReply = (text: string) => keepUnsentReply(replyKey, { text });
-  const setReplying = (open: boolean) => keepUnsentReply(replyKey, { open });
-  const editingId = edit?.id ?? null;
-  const setEdit = (next: { id: string; text: string } | null) =>
-    keepUnsentReply(replyKey, { edit: next });
+  const [replying, setReplying] = useState(false);
+  const [reply, setReply] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
   const sendingRef = useRef(false);
   const replyRef = useRef<HTMLTextAreaElement>(null);
@@ -379,9 +364,7 @@ export function ReviewThreadCard({
             }
           : previous,
       );
-      // A remounted card may hold a newer draft than the one this save sent.
-      const current = unsentReplies.get(replyKey)?.edit;
-      if (current?.id === commentId && current.text === body) setEdit(null);
+      setEditingId(null);
     }
   };
 
@@ -652,15 +635,14 @@ export function ReviewThreadCard({
                 {editingId === comment.id ? (
                   <PullRequestMarkdownEditor
                     className="mt-1"
-                    value={edit?.text ?? comment.body}
-                    onDraftChange={(text) => setEdit({ id: comment.id, text })}
+                    value={comment.body}
                     cwd={workspaceRoot}
                     environmentId={environmentId}
                     completionScope={completionScope}
                     label={gt`Edit comment`}
                     saving={savingEdit}
                     onSave={(body) => void saveEdit(comment.id, body)}
-                    onCancel={() => setEdit(null)}
+                    onCancel={() => setEditingId(null)}
                   />
                 ) : (
                   <div className="mt-1 flex items-start gap-1">
@@ -676,7 +658,7 @@ export function ReviewThreadCard({
                     {canEditComment(comment) ? (
                       <PullRequestEditButton
                         aria-label={gt`Edit comment`}
-                        onClick={() => setEdit({ id: comment.id, text: comment.body })}
+                        onClick={() => setEditingId(comment.id)}
                       />
                     ) : null}
                   </div>

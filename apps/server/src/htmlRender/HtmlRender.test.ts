@@ -1,6 +1,9 @@
+import * as Exit from "effect/Exit";
+import * as PreviewBrowserHost from "../preview/PreviewBrowserHost.ts";
+import * as Deferred from "effect/Deferred";
 // @effect-diagnostics nodeBuiltinImport:off - plain local servers stand in for LAN services.
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { describe, expect, it } from "@effect/vitest";
+import { assert, describe, expect, it } from "@effect/vitest";
 import { EnvironmentId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -153,6 +156,7 @@ describe("HtmlRender", () => {
       const url = NodeURL.pathToFileURL(image).href;
       const hosted = "file://server/share/remote.png";
       const reference = yield* htmlRender.publish({
+        localImages: true,
         threadId: ThreadId.make("thread-mobile-render"),
         title: "Mobile render",
         height: 320,
@@ -203,12 +207,13 @@ describe("HtmlRender", () => {
       ].join("\n");
       yield* fileSystem.writeFileString(file, source);
       const input = {
+        localImages: true,
         threadId: ThreadId.make("thread-relative-images"),
         title: "Shots",
         height: 320,
       };
 
-      const reference = yield* htmlRender.publish({ ...input, path: file });
+      const reference = yield* htmlRender.publish({ localImages: true, ...input, path: file });
       const stored = yield* fileSystem.readFileString(
         path.join(config.attachmentsDir, `${reference.attachmentId}.html`),
       );
@@ -222,7 +227,7 @@ describe("HtmlRender", () => {
       expect(stored).toContain(`<image href="${svg}#mark"/>`);
       for (const markup of kept) expect(stored).toContain(markup);
 
-      const prepared = yield* htmlRender.prepare(source);
+      const prepared = yield* htmlRender.prepare(source, true);
       expect(prepared).toContain('<img loading="lazy" src="shots/wide%20shot.png">');
       expect(prepared).toContain('srcset="./shots/wide%20shot.png 2x, ../shared.png 1x,');
       expect(prepared).toContain('url("shots/wide%20shot.png")');
@@ -239,6 +244,7 @@ describe("HtmlRender", () => {
       const file = path.join(directory, "page.html");
       const image = path.join(directory, "shot.png");
       const input = {
+        localImages: true,
         path: file,
         threadId: ThreadId.make("thread-relative-image-errors"),
         title: "Shots",
@@ -286,6 +292,7 @@ describe("HtmlRender", () => {
 
       const error = yield* htmlRender
         .publish({
+          localImages: true,
           threadId: ThreadId.make("thread-relative-image-links"),
           path: file,
           title: "Shots",
@@ -622,7 +629,9 @@ describe("HtmlRender", () => {
           .readDirectory(config.attachmentsDir, { recursive: true })
           .pipe(Effect.map((names) => names.filter((name) => name.endsWith(".html"))));
 
-        const publishing = yield* htmlRender.publish({ threadId, ...page }).pipe(Effect.forkChild);
+        const publishing = yield* htmlRender
+          .publish({ localImages: true, threadId, ...page })
+          .pipe(Effect.forkChild);
         yield* Deferred.await(measuring);
         expect(yield* storedPages).toHaveLength(1);
         yield* Fiber.interrupt(publishing);
@@ -649,7 +658,7 @@ describe("HtmlRender", () => {
           const path = yield* Path.Path;
           const file = yield* fileSystem.makeTempFileScoped({ prefix: "t3-browser-spawn-" });
           const outcome = yield* HtmlRender.HtmlRender.use((htmlRender) =>
-            htmlRender.preview({ html: "<p>x</p>" }).pipe(Effect.flip),
+            htmlRender.preview({ localImages: true, html: "<p>x</p>" }).pipe(Effect.flip),
           ).pipe(
             Effect.provide(layerHtmlRender(path.join(file, "chrome-headless-shell"))),
             Effect.exit,
@@ -714,7 +723,7 @@ fs.createReadStream(null, { fd: 3 }).on("end", quit).on("data", (chunk) => {
           );
 
           const preview = yield* HtmlRender.HtmlRender.use((htmlRender) =>
-            htmlRender.preview({ html: "<p>x</p>" }),
+            htmlRender.preview({ localImages: true, html: "<p>x</p>" }),
           ).pipe(Effect.provide(layerHtmlRender(executable)));
           const logged = preview.consoleMessages[0]?.text ?? "";
           expect(logged.isWellFormed()).toBe(true);
@@ -742,7 +751,9 @@ fs.createReadStream(null, { fd: 3 }).on("end", quit).on("data", (chunk) => {
           const { error, baseDir } = yield* Effect.gen(function* () {
             const { baseDir } = yield* ServerConfig.ServerConfig;
             const htmlRender = yield* HtmlRender.HtmlRender;
-            const error = yield* htmlRender.preview({ html: "<p>x</p>" }).pipe(Effect.flip);
+            const error = yield* htmlRender
+              .preview({ localImages: true, html: "<p>x</p>" })
+              .pipe(Effect.flip);
             return { error, baseDir };
           }).pipe(
             Effect.provide(layerHtmlRender(executable)),
@@ -770,7 +781,7 @@ fs.createReadStream(null, { fd: 3 }).on("end", quit).on("data", (chunk) => {
           );
 
           const error = yield* HtmlRender.HtmlRender.use((htmlRender) =>
-            htmlRender.preview({ html: "<p>hello</p>" }),
+            htmlRender.preview({ localImages: true, html: "<p>hello</p>" }),
           ).pipe(
             Effect.flip,
             Effect.provide(layerHtmlRender(executable)),
@@ -790,6 +801,7 @@ fs.createReadStream(null, { fd: 3 }).on("end", quit).on("data", (chunk) => {
         const htmlRender = yield* HtmlRender.HtmlRender;
         for (const appearance of [undefined, "dark", "light"] as const) {
           const preview = yield* htmlRender.preview({
+            localImages: true,
             appearance,
             html: [
               "<style>h1{color:#18181b}@media(prefers-color-scheme:dark){h1{color:#fafafa}}</style>",
@@ -829,7 +841,7 @@ fs.createReadStream(null, { fd: 3 }).on("end", quit).on("data", (chunk) => {
           '<!doctype html><img src="shot.png"><img src="missing.png"><script>addEventListener("load", () => console.log("Image width:", document.images[0].naturalWidth));</script>',
         );
 
-        const preview = yield* htmlRender.preview({ path: file });
+        const preview = yield* htmlRender.preview({ localImages: true, path: file });
         expect(preview.consoleMessages).toContainEqual({ level: "log", text: "Image width: 1" });
         expect(preview.missingImages).toEqual(["missing.png"]);
       }).pipe(Effect.scoped, Effect.provide(layerHtmlRender(executable)));
@@ -864,9 +876,14 @@ fs.createReadStream(null, { fd: 3 }).on("end", quit).on("data", (chunk) => {
           'matchMedia("(prefers-color-scheme: light)").matches);</script>',
         ].join("");
         const matchesViewer = { level: "log", text: "#f5e8fe #98329b true" };
-        const preview = yield* htmlRender.preview({ threadId, html });
+        const preview = yield* htmlRender.preview({ localImages: true, threadId, html });
         expect(preview.consoleMessages).toContainEqual(matchesViewer);
-        const override = yield* htmlRender.preview({ threadId, html, appearance: "dark" });
+        const override = yield* htmlRender.preview({
+          localImages: true,
+          threadId,
+          html,
+          appearance: "dark",
+        });
         expect(override.consoleMessages).not.toContainEqual(matchesViewer);
         expect(override.consoleMessages[0]?.text.endsWith(" false")).toBe(true);
         expect(viewers.previewTheme(ThreadId.make("other-thread"))).toBeUndefined();

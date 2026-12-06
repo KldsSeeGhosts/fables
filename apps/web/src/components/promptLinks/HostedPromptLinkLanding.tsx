@@ -1,3 +1,4 @@
+import { parseNewThreadLink } from "@t3tools/client-runtime/prompt-links";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import {
   type LinkedPrompt,

@@ -149,6 +149,7 @@ describe("applyShellStreamEvent", () => {
   });
 
   it("resolved null clears identity only for the marked root", () => {
+    const otherIdentity = { ...repositoryIdentity, canonicalKey: "github.com/example/other" };
     const otherProject = {
       ...v2Project,
       id: ProjectId.make("project-other"),

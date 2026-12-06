@@ -1,3 +1,7 @@
+import * as ScratchLineage from "../src/captains/ScratchLineage.ts";
+import * as FleetChorusService from "../src/captains/FleetChorusService.ts";
+import * as CaptainStore from "../src/captains/CaptainStore.ts";
+import * as CaptainService from "../src/captains/CaptainService.ts";
 // @effect-diagnostics nodeBuiltinImport:off - Measures real local HTTP, SSE, and WebSocket sockets.
 import * as NodeHttp from "node:http";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -291,6 +295,7 @@ const CLIENT_SHELL_SUBSCRIPTION = {
   omitOlderSettled: true,
   compactShell: true,
   compactIds: true,
+  acceptThreadProgress: false,
   acceptShellDeltas: true,
 } satisfies Required<
   Omit<
@@ -299,6 +304,7 @@ const CLIENT_SHELL_SUBSCRIPTION = {
   >
 >;
 const CLIENT_SERVER_CONFIG_OPT_INS = {
+  cpaManagerUsageLimits: true,
   omitKeybindings: false,
   keybindingsOverridesOnly: true,
   keybindingsDefaultsDigest: KEYBINDINGS_DEFAULTS_DIGEST,
@@ -1307,6 +1313,10 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
       );
 
       const layerUnusedServices = Layer.mergeAll(
+        Layer.mock(ScratchLineage.ScratchLineage)({}),
+        Layer.mock(FleetChorusService.FleetChorusService)({}),
+        Layer.mock(CaptainStore.CaptainStore)({}),
+        Layer.mock(CaptainService.CaptainService)({}),
         Layer.succeed(BuiltInDrivers.SourceControlDrivers, []),
         Layer.mock(DocumentText.DocumentText)({}),
         Layer.mock(ServerSecretStore.ServerSecretStore)({}),

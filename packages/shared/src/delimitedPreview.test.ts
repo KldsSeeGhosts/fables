@@ -7,7 +7,6 @@ import {
 } from "./delimitedPreview.ts";
 
 describe("delimited file previews", () => {
-
   it("classifies number, date and text columns from body cells", () => {
     expect(
       delimitedColumnKinds(

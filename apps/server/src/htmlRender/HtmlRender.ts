@@ -465,6 +465,7 @@ const afterDoctype = (text: string, from: number) => {
 
 const inlineLocalImages = Effect.fn("HtmlRender.inlineLocalImages")(function* (
   html: string,
+  localImages: boolean,
   imageDirectory?: string,
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
@@ -740,18 +741,25 @@ const make = Effect.gen(function* () {
       : Effect.succeed({ html: input.html, imageDirectory: undefined });
 
   // The bootstrap goes in first so its head scan never runs over inlined image data.
-  const inline = Effect.fn("HtmlRender.inline")(function* (html: string, imageDirectory?: string) {
+  const inline = Effect.fn("HtmlRender.inline")(function* (
+    html: string,
+    localImages: boolean,
+    imageDirectory?: string,
+  ) {
     yield* rejectViewportHeight(html);
-    return yield* inlineLocalImages(injectHtmlRenderBootstrap(html), imageDirectory).pipe(
-      Effect.provideContext(services),
-    );
+    return yield* inlineLocalImages(
+      injectHtmlRenderBootstrap(html),
+      localImages,
+      imageDirectory,
+    ).pipe(Effect.provideContext(services));
   });
 
   const prepare = Effect.fn("HtmlRender.prepare")(function* (
     html: string,
+    localImages: boolean,
     imageDirectory?: string,
   ) {
-    const inlined = yield* inline(html, imageDirectory);
+    const inlined = yield* inline(html, localImages, imageDirectory);
     if (inlined.missing.length > 0) {
       return yield* new HtmlRenderImagesNotFoundError({ paths: inlined.missing });
     }
@@ -767,7 +775,7 @@ const make = Effect.gen(function* () {
     },
   ) {
     const source = yield* readSource(input);
-    const html = yield* prepare(source.html, source.imageDirectory);
+    const html = yield* prepare(source.html, input.localImages, source.imageDirectory);
     // The `-html` id suffix makes the asset route serve it as a sandboxed text/html document.
     const attachmentId = createAttachmentId(input.threadId, "html");
     const filePath =
@@ -836,7 +844,7 @@ const make = Effect.gen(function* () {
       input.threadId === undefined ? undefined : threadViewers.previewTheme(input.threadId);
     const appearance = input.appearance ?? viewerTheme?.appearance ?? "dark";
     const source = yield* readSource(input);
-    const inlined = yield* inline(source.html, source.imageDirectory);
+    const inlined = yield* inline(source.html, input.localImages, source.imageDirectory);
     const executable = yield* previewBrowser.executable;
     const baseTheme = htmlRenderTheme(
       appearance === "light" ? T3_CODE_LIGHT_THEME_COLORS : T3_CODE_DARK_THEME_COLORS,

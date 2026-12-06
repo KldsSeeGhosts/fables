@@ -25,7 +25,12 @@ import {
 } from "./keybindings.ts";
 import { EditorId, FileManagerRevealKind, RemoteOpenTarget } from "./editor.ts";
 import { ManagedPolicySummary } from "./managedPolicy.ts";
-import { ModelCapabilities, ModelCapabilityProfiles, ProviderOptionDescriptor, ProviderOptionSelections } from "./model.ts";
+import {
+  ModelCapabilities,
+  ModelCapabilityProfiles,
+  ProviderOptionDescriptor,
+  ProviderOptionSelections,
+} from "./model.ts";
 import { RuntimeMode } from "./providerPolicy.ts";
 import { HostPressure } from "./resourceTelemetry.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";

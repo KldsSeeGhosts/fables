@@ -2076,7 +2076,7 @@ export default function ChatView(props: ChatViewProps) {
   const isEmptyThreadHero =
     isServerThread &&
     !embedded &&
-    timelineRows.length === 0 &&
+    timelineEntries.length === 0 &&
     captainEarlier.expandedCount === 0 &&
     captainEarlier.unexpandedCount === 0 &&
     !isWorking &&

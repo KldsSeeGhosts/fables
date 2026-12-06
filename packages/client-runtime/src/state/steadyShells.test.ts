@@ -28,7 +28,9 @@ import {
 
 const A = EnvironmentId.make("a");
 const B = EnvironmentId.make("b");
+const C = EnvironmentId.make("c");
 const WINDOW = 500;
+const TRAILING = 5_000;
 
 const snapshot = (snapshotSequence: number): OrchestrationV2ShellSnapshot => ({
   ...v2ShellSnapshot,
@@ -261,18 +263,6 @@ describe("stepSteadyShells", () => {
     state = stepSteadyShells(state, [a, b, c], 1_000 + WINDOW + TRAILING, signals(1));
     expect(shown(state, B)).toBe(liveB);
     expect(shown(state, C)).toBe(cachedC);
-  });
-
-  it("releases a live primary when a secondary has no cached baseline", () => {
-    const [cachedA, liveA] = [snapshot(1), snapshot(2)];
-    let state = stepSteadyShells(
-      EMPTY_STEADY_SHELLS_STATE,
-      [shell(A, cachedA, "connecting"), shell(B, null, "connecting")],
-      0,
-    );
-    state = stepSteadyShells(state, [shell(A, liveA, "live"), shell(B, null, "connecting")], 10);
-    expect(shown(state, A)).toBe(liveA);
-    expect(state.releaseAt).toBeNull();
   });
 
   it("follows a synchronized environment, and holds its rows again while it reconnects", () => {

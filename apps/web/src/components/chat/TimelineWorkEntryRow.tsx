@@ -856,6 +856,10 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
                   environmentId={ctx.activeThreadEnvironmentId}
                   onImageExpand={expandImage}
                   source={ctx.turnItemSource}
+                  fallbackBody={expandedBody}
+                  fileRead={toolGroupAction(workEntry) === "read"}
+                  workspaceRoot={ctx.workspaceRoot}
+                  cwd={ctx.workspaceRoot}
                   showImages={toolGroupAction(workEntry) !== "read"}
                 />
               ) : null}

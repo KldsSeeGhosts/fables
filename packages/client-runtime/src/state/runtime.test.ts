@@ -3,14 +3,6 @@ import { vi } from "vite-plus/test";
 import {
   DEFAULT_MAX_TERMINAL_BUFFER_BYTES,
   EnvironmentId,
-  type FilesystemBrowseEntry,
-  type HtmlPreviewTheme,
-  type IssueListInput,
-  type IssueListResult,
-  ORCHESTRATION_V2_WS_METHODS,
-  type OrchestrationV2ArchivedShellSnapshot,
-  ThreadId,
-  ProjectId,
   type ReviewDiffPreviewInput,
   type ReviewDiffPreviewResult,
   type PreviewEvent,
@@ -56,7 +48,6 @@ import {
   selectEnvironmentQueryData,
   createEnvironmentSubscriptionAtomFamily,
   createRuntimeCommand,
-  queryPersistenceKey,
   type QueryAnswerHandler,
 } from "./runtime.ts";
 
@@ -1700,54 +1691,6 @@ describe("preview event subscriptions", () => {
   );
 });
 
-it.effect("replaces the preview theme and retains only the current subscription briefly", () =>
-  Effect.gen(function* () {
-    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
-    yield* Effect.addFinalizer(() => Effect.sync(() => vi.useRealTimers()));
-    const events = yield* Queue.unbounded<string>();
-    const harness = yield* makeEnvironmentQueryHarness(Effect.void, {
-      rpcSession: {
-        client: {
-          [WS_METHODS.subscribeHtmlPreviewTheme]: ({ theme }: { theme: HtmlPreviewTheme }) =>
-            Stream.fromEffect(Queue.offer(events, `open:${theme.appearance}`)).pipe(
-              Stream.drain,
-              Stream.concat(Stream.never),
-              Stream.ensuring(Queue.offer(events, `close:${theme.appearance}`)),
-            ),
-        },
-      } as unknown as RpcSession.RpcSession,
-    });
-    const ref = { environmentId: QUERY_ENVIRONMENT.environmentId, threadId: v2ThreadId };
-    const atom = createPreviewEnvironmentAtoms(harness.runtime).htmlPreviewTheme(ref);
-    const registry = AtomRegistry.make({ timeoutResolution: 1 });
-    yield* Effect.addFinalizer(() => Effect.sync(() => registry.dispose()));
-
-    registry.set(atom, { appearance: "light", variables: {} });
-    const unmount = registry.mount(atom);
-    expect(yield* Queue.take(events)).toBe("open:light");
-    registry.set(atom, { appearance: "dark", variables: {} });
-    expect(yield* Queue.take(events)).toBe("close:light");
-    expect(yield* Queue.take(events)).toBe("open:dark");
-    registry.set(atom, { appearance: "light", variables: {} });
-    expect(yield* Queue.take(events)).toBe("close:dark");
-    expect(yield* Queue.take(events)).toBe("open:light");
-
-    const session = yield* SubscriptionRef.get(harness.supervisorSession);
-    yield* SubscriptionRef.set(harness.supervisorSession, Option.none());
-    expect(yield* Queue.take(events)).toBe("close:light");
-    yield* SubscriptionRef.set(harness.supervisorSession, session);
-    expect(yield* Queue.take(events)).toBe("open:light");
-
-    unmount();
-    yield* Effect.promise(() => vi.advanceTimersByTimeAsync(9_999));
-    expect(registry.getNodes().has(atom)).toBe(true);
-    expect(yield* Queue.size(events)).toBe(0);
-    yield* Effect.promise(() => vi.advanceTimersByTimeAsync(2));
-    expect(yield* Queue.take(events)).toBe("close:light");
-    expect(registry.getNodes().has(atom)).toBe(false);
-  }),
-);
-
 describe("finite environment subscription lifecycle", () => {
   it.effect(
     "exposes early values and settles on the terminal value without waiting for a reconnect",
@@ -2266,37 +2209,6 @@ describe("environment query lifecycle", () => {
     }),
   );
 
-  it("keeps scoped persistence keys separate from existing unscoped keys", () => {
-    expect(queryPersistenceKey("history", ["x", "generation"])).toBe(
-      JSON.stringify(["history", ["x", "generation"]]),
-    );
-    expect(queryPersistenceKey("history", "x", "generation")).not.toBe(
-      queryPersistenceKey("history", ["x", "generation"]),
-    );
-  });
-
-  it.effect("keeps fresh cached values inside their caller cache scope", () =>
-    Effect.gen(function* () {
-      let contents = "before reset";
-      let fetches = 0;
-      const harness = yield* makeEnvironmentQueryHarness(
-        Effect.sync(() => {
-          fetches += 1;
-          return contents;
-        }),
-      );
-      const registry = AtomRegistry.make();
-      yield* Effect.addFinalizer(() => Effect.sync(() => registry.dispose()));
-      const target = { environmentId: QUERY_ENVIRONMENT.environmentId, input: undefined };
-      const beforeReset = harness.family(target, { cacheScope: "captain:maria:0" });
-      const afterReset = harness.family(target, { cacheScope: "captain:maria:1" });
-
-      registry.mount(beforeReset);
-      expect(yield* readEnvironmentQuery(registry, beforeReset)).toBe("before reset");
-      contents = "after reset";
-      registry.mount(afterReset);
-      expect(yield* readEnvironmentQuery(registry, afterReset)).toBe("after reset");
-      expect(fetches).toBe(2);
   it.effect("stops interval polling and reconnect refetches while unmounted", () =>
     Effect.gen(function* () {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });

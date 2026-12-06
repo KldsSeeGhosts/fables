@@ -1,3 +1,5 @@
+import { ClientServerSettingsPatch } from "./settings.ts";
+import { ClientSettingsPatch } from "./settings.ts";
 import { describe, expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 
@@ -27,6 +29,8 @@ import {
   withIdleCompaction,
 } from "./settings.ts";
 
+const decodeClientSettingsPatch = Schema.decodeUnknownSync(ClientSettingsPatch);
+const decodeClientServerSettingsPatch = Schema.decodeUnknownSync(ClientServerSettingsPatch);
 const decodeClientSettings = Schema.decodeUnknownSync(ClientSettingsSchema);
 const encodeClientSettings = Schema.encodeSync(ClientSettingsSchema);
 const decodeServerSettings = Schema.decodeUnknownSync(ServerSettings);

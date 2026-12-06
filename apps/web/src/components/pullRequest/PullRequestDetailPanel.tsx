@@ -462,15 +462,7 @@ export function PullRequestDetailPanel({
   useEnvironmentQuery(pullRequestEnvironment.changeBreakdown({ environmentId, input: reference }));
   const [threadPickerOpen, setThreadPickerOpen] = useState(false);
   const [openReviewRequest, setOpenReviewRequest] = useState(0);
-  const {
-    canWriteSourceControl,
-    detailQuery,
-    activityQuery,
-    activity,
-    sharedSummary,
-    coreDetail,
-    detail,
-  } = usePullRequestDetail(environmentId, reference, matchingListEntry);
+  const backgroundThread = use(BackgroundThreadContext);
   const revealAnchor = parsePullRequestAnchor(revealUrl);
   const [selectedTab, setTab] = useState<PullRequestDetailTab>(
     () => linkedTab(revealAnchor) ?? initialTab,
@@ -575,9 +567,7 @@ export function PullRequestDetailPanel({
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a clicked link lives in the panel store and selects its tab even when the panel is already mounted
   useEffect(() => {
-    // oxlint-disable-next-line react/set-state-in-effect -- link navigation selects the PR tab and commit scope
     followLink();
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- each clicked link is a navigation request
   }, [revealUrl]);
   // Hidden Code tabs must not fetch later pull requests' diffs.
   const mountedTabs =
@@ -696,7 +686,6 @@ export function PullRequestDetailPanel({
       }),
   });
   const paneFocusedRef = useLayoutPaneFocusedRef();
-  const backgroundThread = use(BackgroundThreadContext);
   const copyFromShortcut = useEffectEvent((event: KeyboardEvent) => {
     if (
       !paneFocusedRef.current ||
@@ -922,7 +911,6 @@ export function PullRequestDetailPanel({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a linked comment missing from cached activity asks the host once before the link settles
   useEffect(() => {
     readHostForReveal();
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- each load that misses the linked item is checked against the host read
   }, [revealMissedAt, revealReadFailed, revealUrl]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a host read outliving the panel must not settle a later link
   useEffect(
@@ -1494,7 +1482,6 @@ export function PullRequestDetailPanel({
       findingsFetchAbortRef.current?.abort();
       findingsFetchAbortRef.current = null;
     };
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- switching pull requests cancels any pending activity fetch for the previous PR
   }, [tabScopeKey]);
 
   const startFixFindings = () => {
@@ -1524,10 +1511,7 @@ export function PullRequestDetailPanel({
     void (async () => {
       const activityAtom = pullRequestEnvironment.activity({ environmentId, input: reference });
       const fetched = await executeAtomQuery(appAtomRegistry, activityAtom, {
-        refresh: shouldRefreshPullRequestActivityRead(
-          appAtomRegistry.get(activityAtom),
-          PULL_REQUEST_ACTIVITY_STALE_TIME_MS,
-        ),
+        refresh: shouldRefreshPullRequestActivityRead(appAtomRegistry.get(activityAtom), 30_000),
         reportFailure: false,
         signal: controller.signal,
       });

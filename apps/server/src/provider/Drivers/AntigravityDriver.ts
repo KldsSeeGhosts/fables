@@ -421,6 +421,10 @@ export const AntigravityDriver: ProviderDriver<
       gatewayUrl: settings.gatewayUrl,
       gatewayModels: settings.gatewayModels,
     };
+    const gatewayModelOptions =
+      auth.authMethod === "gateway" && auth.gatewayModels
+        ? { gatewayModels: auth.gatewayModels }
+        : {};
     const authConfigIssue = antigravityAuthConfigIssue(auth);
     const processEnvironment = yield* withVendorCliInstallPath(
       yield* mergeProviderInstanceEnvironment(environment),

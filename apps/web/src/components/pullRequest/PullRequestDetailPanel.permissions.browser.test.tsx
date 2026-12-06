@@ -1,6 +1,3 @@
-import * as Cause from "effect/Cause";
-import { AsyncResult } from "effect/reactivity";
-import { PULL_REQUEST_ACTIVITY_STALE_TIME_MS } from "@t3tools/client-runtime/state/pull-requests";
 import { scopedProjectKey } from "@t3tools/client-runtime/environment";
 import {
   AuthOrchestrationOperateScope,
@@ -14,10 +11,13 @@ import {
 import * as Cause from "effect/Cause";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
+import appCss from "~/index.css?inline";
+import { BackgroundThreadContext } from "~/components/chat/backgroundThread";
 import { ToastProvider } from "~/components/ui/toast";
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { readPendingWorkspaceDefault } from "~/lib/draftWorkspaceDefaults";
-import { act, render } from "../../../test/render";
+import { isMacPlatform } from "~/lib/utils";
+import { act, fakeTimers, render } from "../../../test/render";
 
 const { command, newThread, permissions, prepareThread, reads, shown } = vi.hoisted(() => ({
   command: vi.fn(),
@@ -51,7 +51,7 @@ vi.mock(import("./usePullRequestDetail"), async (original) => ({
   usePullRequestDetail: (() => ({
     canWriteSourceControl: permissions.checkout,
     detailQuery: { isPending: false, refresh: reads.refreshDetail },
-    activityQuery: { isPending: false, refresh: vi.fn(), error: null, dataUpdatedAt: 100 },
+    activityQuery: { isPending: false, refresh: vi.fn(), error: null },
     activity: null,
     sharedSummary: shown.detail,
     coreDetail: shown.detail,
@@ -204,13 +204,7 @@ const detail: PullRequestDetailView = {
 
 const environmentId = EnvironmentId.make("environment");
 const draftId = DraftId.make("conflicts-draft");
-const panel = (
-  attach = false,
-  reference = detail,
-  shortcutsEnabled = false,
-  tabOnPage = false,
-  revealUrl?: string,
-) => (
+const panel = (attach = false, reference = detail, shortcutsEnabled = false, tabOnPage = false) => (
   <PullRequestDetailPanel
     environmentId={environmentId}
     reference={reference}
@@ -226,7 +220,6 @@ const panel = (
       isDesktop: false,
     })}
     {...(attach ? { composerDraftTarget: draftId } : {})}
-    {...(revealUrl === undefined ? {} : { revealUrl })}
   />
 );
 
@@ -237,13 +230,8 @@ function setup() {
   reads.refreshDetail.mockReset();
   shown.detail = detail;
   command.mockReset();
-  executeQuery.mockReset();
   newThread.mockReset();
   prepareThread.mockReset();
-  appAtomRegistry.set(
-    pullRequestEnvironment.activity({ environmentId, input: detail }),
-    AsyncResult.initial(false),
-  );
   useComposerDraftStore.setState({ draftsByThreadKey: {} });
   useRightPanelStore.setState({ byThreadKey: {} });
   useGuideRunStore.setState(useGuideRunStore.getInitialState());
@@ -262,6 +250,19 @@ it.each([AuthSourceControlWriteScope, AuthOrchestrationOperateScope])(
     await expect.element(resolve).toBeDisabled();
   },
 );
+
+it("can still add conflict resolution to an existing composer without checkout scopes", async () => {
+  setup();
+  permissions.checkout = false;
+  permissions.operate = false;
+  await using screen = await render(panel(true));
+  const resolve = screen.getByRole("button", { name: "Resolve conflicts" });
+  await expect.element(resolve).toBeEnabled();
+  await act(() => resolve.click());
+  const draft = useComposerDraftStore.getState().getComposerDraft(draftId);
+  expect(draft?.prompt).toContain("conflicts");
+  expect(draft?.prompt).toContain(detail.url);
+});
 
 it("keeps a merge and a review on the head the reader was shown until they load new commits", async () => {
   setup();
@@ -642,19 +643,29 @@ it("stops a detail-panel checkout handoff when its loading toast is dismissed", 
   });
 });
 
-it("does not request a host refresh for a missing reveal anchor while the thread is hidden", async () => {
+it("closes the base-branch freshness popover when scrolling swaps the header", async () => {
   setup();
-  command.mockResolvedValue({ _tag: "Success", value: undefined });
-  const revealUrl = `${detail.url}#issuecomment-999`;
-  const view = (background: boolean) => (
-    <BackgroundThreadContext value={background}>
-      {panel(false, detail, false, false, revealUrl)}
-    </BackgroundThreadContext>
+  const staleDetail: PullRequestDetailView = {
+    ...detail,
+    number: 42,
+    url: "https://github.com/owner/repo/pull/42",
+    mergeability: "mergeable",
+    baseComparison: "behind",
+    behindBy: 3,
+    body: Array.from({ length: 80 }, (_, line) => `Line ${line}`).join("\n\n"),
+    capabilities: { ...detail.capabilities, updateMethods: ["merge"] },
+    viewerPermissions: { ...detail.viewerPermissions, updateMethods: ["merge"] },
+  };
+  shown.detail = staleDetail;
+  const style = document.createElement("style");
+  style.textContent = appCss;
+  document.head.append(style);
+  using _style = { [Symbol.dispose]: () => style.remove() };
+  await using screen = await render(
+    <div className="flex h-[600px] flex-col">{panel(false, staleDetail)}</div>,
   );
-
-  await using screen = await render(view(true));
-  await act(async () => {
-    await Promise.resolve();
+  const triggers = screen.getByRole("button", {
+    name: "This branch is out-of-date with main by 3 commits.",
   });
   const condensedTrigger = triggers.nth(0);
   const expandedTrigger = triggers.nth(1);
@@ -674,63 +685,30 @@ it("does not request a host refresh for a missing reveal anchor while the thread
       scroller!.scrollTop = top;
     });
 
-  await using screen = await render(<ToastProvider>{panel(true)}</ToastProvider>);
-  const openActions = () =>
-    screen.getByRole("button", { name: "More pull request actions" }).click();
+  await userEvent.click(expandedTrigger);
+  await expect.element(popover).toBeVisible();
 
-  // First click: activity fetch fails -> error toast shown, no empty handoff written, action stays retryable.
-  await openActions();
-  await page.getByRole("menuitem", { name: "Fix findings in this thread" }).click();
-  await expect.element(page.getByText("Could not load pull request activity")).toBeVisible();
-  await expect.element(page.getByText("Host rate limited")).toBeVisible();
-  expect(useComposerDraftStore.getState().getComposerDraft(draftId)?.prompt ?? "").toBe("");
+  await scrollTo(scroller!.scrollHeight);
+  await vi.waitFor(() => expect(expandedButton.closest("[inert]")).not.toBeNull());
+  await expect.element(popover).not.toBeInTheDocument();
+  await userEvent.hover(screen.getByText("Line 79"));
 
-  // Second click with expired cached success: forces a refresh instead of reusing stale cached activity.
-  appAtomRegistry.set(
-    activityAtom,
-    AsyncResult.success(emptyActivity, { timestamp: now - PULL_REQUEST_ACTIVITY_STALE_TIME_MS }),
-  );
-  await openActions();
-  const retryItem = page.getByRole("menuitem", { name: "Fix findings in this thread" });
-  await expect.element(retryItem).toBeVisible();
-  await retryItem.click();
-  await vi.waitFor(() => {
-    const draft = useComposerDraftStore.getState().getComposerDraft(draftId);
-    expect(draft?.prompt).toContain(detail.url);
-    expect(draft?.reviewComments).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          filePath: "src/app.ts",
-          text: "reviewer: fix null guard",
-        }),
-      ]),
-    );
-  });
-  expect(executeQuery).toHaveBeenNthCalledWith(
-    2,
-    appAtomRegistry,
-    activityAtom,
-    expect.objectContaining({ refresh: true }),
-  );
+  await scrollTo(0);
+  await vi.waitFor(() => expect(expandedButton.closest("[inert]")).toBeNull());
+  await expect.element(popover).not.toBeInTheDocument();
 
-  // Third click with fresh cached success: reuses the fresh cache without forcing refresh.
-  appAtomRegistry.set(
-    activityAtom,
-    AsyncResult.success(emptyActivity, {
-      timestamp: now - PULL_REQUEST_ACTIVITY_STALE_TIME_MS + 1,
-    }),
-  );
-  useComposerDraftStore.setState({ draftsByThreadKey: {} });
-  await openActions();
-  await page.getByRole("menuitem", { name: "Fix findings in this thread" }).click();
-  await vi.waitFor(() => {
-    const draft = useComposerDraftStore.getState().getComposerDraft(draftId);
-    expect(draft?.prompt).toContain(detail.url);
-  });
-  expect(executeQuery).toHaveBeenNthCalledWith(
-    3,
-    appAtomRegistry,
-    activityAtom,
-    expect.objectContaining({ refresh: false }),
-  );
+  await scrollTo(scroller!.scrollHeight);
+  await vi.waitFor(() => expect(condensedButton.closest("[inert]")).toBeNull());
+  await expect.element(condensedTrigger).toBeVisible();
+  await userEvent.click(condensedTrigger);
+  await expect.element(popover).toBeVisible();
+
+  await scrollTo(0);
+  await vi.waitFor(() => expect(condensedButton.closest("[inert]")).not.toBeNull());
+  await expect.element(popover).not.toBeInTheDocument();
+  await userEvent.hover(screen.getByText("Line 0"));
+
+  await scrollTo(scroller!.scrollHeight);
+  await vi.waitFor(() => expect(condensedButton.closest("[inert]")).toBeNull());
+  await expect.element(popover).not.toBeInTheDocument();
 });

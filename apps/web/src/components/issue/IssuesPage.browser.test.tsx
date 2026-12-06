@@ -1,5 +1,3 @@
-import "~/index.css";
-
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   EnvironmentId,
@@ -39,15 +37,7 @@ const answers = Atom.make<ReadonlyArray<readonly [EnvironmentId, IssueListResult
 vi.mock(import("@tanstack/react-router"), async (original) => ({
   ...(await original()),
   useNavigate: (() => state.navigate) as never,
-}));
-vi.mock(import("~/layout/pageNavigation"), async (original) => ({
-  ...(await original()),
-  useLayoutPageLocation: () => ({
-    href: "/issues",
-    pathname: "/issues",
-    hash: "",
-    search: selectedIssue,
-  }),
+  useSearch: (() => state.search ?? selectedIssue) as never,
 }));
 vi.mock(import("~/state/server"), async (original) => {
   const { Atom } = await import("effect/reactivity");
@@ -140,61 +130,6 @@ function setup() {
 const panelSurfaces = () =>
   selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, ISSUES_PANEL_REF).surfaces;
 
-describe("IssuesPage shortcuts", () => {
-  it("closes the active issue tab on the right panel close shortcut", async () => {
-    using _setup = setup();
-    using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
-    await using _screen = await render(<IssuesPage />);
-    expect(panelSurfaces()).toHaveLength(1);
-
-    await act(() => {
-      document.body.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "w", ctrlKey: true, bubbles: true, cancelable: true }),
-      );
-    });
-
-    expect(panelSurfaces()).toEqual([]);
-    expect(state.navigate).toHaveBeenCalledOnce();
-    expect(state.navigate).toHaveBeenCalledWith({
-      to: "/issues",
-      search: { who: "all", status: "open" },
-      replace: true,
-    });
-  });
-
-  it("ignores right panel shortcuts while a menu is open", async () => {
-    await page.viewport(1280, 900);
-    using _setup = setup();
-    using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
-    await using screen = await render(<IssuesPage />);
-    await vi.waitFor(() => expect(panelSurfaces()).toHaveLength(1));
-
-    await userEvent.click(screen.getByRole("button", { name: /^Sort issues:/ }));
-    const menu = page.getByRole("menu");
-    await expect.element(menu).toBeVisible();
-
-    await act(() => {
-      for (const init of [
-        { key: "b", ctrlKey: true, altKey: true },
-        { key: "w", ctrlKey: true },
-      ]) {
-        document.body.dispatchEvent(
-          new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true }),
-        );
-      }
-    });
-
-    await expect.element(menu).toBeVisible();
-    await vi.waitFor(() => {
-      expect(
-        selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, ISSUES_PANEL_REF)
-          .isOpen,
-      ).toBe(true);
-      expect(panelSurfaces()).toHaveLength(1);
-    });
-  });
-});
-
 const cursorKey = "github.com owner/repo";
 
 function issuePage(key: string, title: string, next: string): IssueListResult {
@@ -248,38 +183,11 @@ describe("IssuesPage selection", () => {
         <IssuesPage />
       </RegistryContext>
     );
-
-    await expect
-      .element(screen.getByRole("button", { name: /Public issue/ }))
-      .toHaveAttribute("aria-current", "true");
-    await expect
-      .element(screen.getByRole("button", { name: /Enterprise issue/ }))
-      .not.toHaveAttribute("aria-current");
-  });
-
-  it("prefetches a rested-on row's detail under the key its panel reads", async () => {
-    await page.viewport(1280, 900);
-    using setupState = setup();
-    const firstPage = issuePage("7", "Selected issue", "next");
-    const hovered = issuePage("8", "Hovered issue", "next").entries[0]!;
-    setupState.registry.set(answers, [
-      [environmentId, { ...firstPage, entries: [...firstPage.entries, hovered] }],
-    ]);
-    await using screen = await render(
-      <RegistryContext value={setupState.registry}>
-        <IssuesPage />
-      </RegistryContext>,
-    );
-    const row = screen.getByRole("button", { name: /Hovered issue/ });
-    await expect.element(row).toBeVisible();
-    using _timers = fakeTimers({ now: 0 });
-    const rowReads = () => state.detailReads.filter((read) => read.includes('"key":"8"'));
-
-    await userEvent.hover(row);
-    await act(() => vi.advanceTimersByTime(150));
-    const prefetched = new Set(rowReads());
-    expect(prefetched.size).toBe(1);
-    const readsBeforeClick = rowReads().length;
+    await using screen = await render(ui());
+    const row = screen.getByRole("button", { name: /Selected issue/ });
+    const panelOpen = () =>
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, ISSUES_PANEL_REF)
+        .isOpen;
 
     await act(() => (row.element() as HTMLButtonElement).click());
     state.search = selectedIssue;

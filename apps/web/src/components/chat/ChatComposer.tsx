@@ -22,7 +22,6 @@ function createPromptCursorClamper() {
   };
 }
 
-
 import type { Captain } from "@t3tools/contracts";
 import { copySnapshot } from "./copySnapshot";
 import { VoiceInputSetup } from "./VoiceInputSetup";
@@ -3166,9 +3165,9 @@ export function ChatComposer(props: ChatComposerProps) {
   const promptLengthItem = composerPromptLengthBannerItem(
     {
       message:
-        providerInputSubmissionError ??
+        providerInputSubmissionError?.message ??
         composerSubmissionError ??
-        (promptLengthDismissed ? null : (promptLengthMessage?.message ?? null)),
+        (promptLengthDismissed ? null : promptLengthMessage),
       prompt,
       onStash: () => void stashCurrentPromptStable(),
       onDismiss: () => {

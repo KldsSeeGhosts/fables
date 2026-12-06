@@ -324,10 +324,12 @@ await Effect.runPromise(
       Effect.provide(
         PeerMcpClient.layer.pipe(
           Layer.provide(FetchHttpClient.layer),
-          Layer.provide(Layer.succeed(ServerEnvironment.ServerEnvironment, {
-            getEnvironmentId: Effect.succeed(original.descriptor.environmentId),
-            getDescriptor: Effect.succeed(original.descriptor),
-          })),
+          Layer.provide(
+            Layer.succeed(ServerEnvironment.ServerEnvironment, {
+              getEnvironmentId: Effect.succeed(original.descriptor.environmentId),
+              getDescriptor: Effect.succeed(original.descriptor),
+            }),
+          ),
           Layer.provide(
             Layer.mock(PeerLinks.PeerLinks)({
               resolve: () =>

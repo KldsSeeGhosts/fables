@@ -1,3 +1,4 @@
+import * as Clock from "effect/Clock";
 import { describe, expect, it } from "@effect/vitest";
 import {
   DEFAULT_SERVER_SETTINGS,

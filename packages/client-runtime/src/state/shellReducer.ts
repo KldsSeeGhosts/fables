@@ -55,6 +55,15 @@ function replaceAt<T>(items: ReadonlyArray<T>, index: number, item: T): Readonly
   return next;
 }
 
+function removeThread(
+  threads: OrchestrationV2ShellSnapshot["threads"],
+  threadId: OrchestrationV2ThreadShell["id"],
+) {
+  return threads.some((thread) => thread.id === threadId)
+    ? threads.filter((thread) => thread.id !== threadId)
+    : threads;
+}
+
 function retainRepositoryIdentity(
   previous: OrchestrationProjectShell | undefined,
   next: OrchestrationProjectShell,
@@ -180,7 +189,7 @@ export function applyShellStreamEvent(
         return { ...snapshot, snapshotSequence: event.sequence };
       }
       const withoutThread = (threads: OrchestrationV2ShellSnapshot["threads"]) =>
-        threads.filter((thread) => thread.id !== event.thread.id);
+        removeThread(threads, event.thread.id);
       return {
         ...snapshot,
         threads:
@@ -227,15 +236,15 @@ export function applyShellStreamEvent(
       return {
         ...snapshot,
         threads: upsertById(snapshot.threads, patched),
-        archivedThreads: snapshot.archivedThreads.filter((thread) => thread.id !== event.threadId),
+        archivedThreads: removeThread(snapshot.archivedThreads, event.threadId),
         snapshotSequence: event.sequence,
       };
     }
     case "thread.removed":
       return {
         ...snapshot,
-        threads: snapshot.threads.filter((thread) => thread.id !== event.threadId),
-        archivedThreads: snapshot.archivedThreads.filter((thread) => thread.id !== event.threadId),
+        threads: removeThread(snapshot.threads, event.threadId),
+        archivedThreads: removeThread(snapshot.archivedThreads, event.threadId),
         snapshotSequence: event.sequence,
       };
     default:

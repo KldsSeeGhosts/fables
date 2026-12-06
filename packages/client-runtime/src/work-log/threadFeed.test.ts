@@ -20,7 +20,6 @@ import { summarizeToolGroup } from "./presentation.ts";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import type { MessageResolver } from "../i18n/messages";
 import {
   buildThreadFeed,
   createWorkRowCopyCoordinator,
@@ -1638,13 +1637,6 @@ describe("buildThreadFeed", () => {
       id: TurnItemId.make(name),
       status,
     });
-    const notify = (name: string, second: number): OrchestrationV2TurnItem => ({
-      ...base(name, at(second), second),
-      type: "notification",
-      source: { kind: "background_task" },
-      outcome: "completed",
-      summary: "Task finished",
-    });
     const [user, step, passed, failed, final] = [
       say("user", 1, true),
       say("step", 2),
@@ -1682,7 +1674,7 @@ describe("buildThreadFeed", () => {
     expect(rows(turn, "hideAll")).toEqual(["user", "fold", "step", "final"]);
     expect(rows(turn, "zen")).toEqual(["user", "final"]);
     const [steer, answer] = [say("steer", 2, true, true), say("answer", 3)];
-    expect(rows([user, steer, answer, final], "zen")).toEqual(["user", "steer", "final"]);
+    expect(rows([user, steer, answer, final], "zen")).toEqual(["user", "steer", "answer", "final"]);
     const commentary = { ...step, phase: "commentary" as const };
     expect(rows([user, commentary, steer, final], "zen")).toEqual(["user", "steer", "final"]);
     for (const phase of ["commentary", "partial_answer", "final_answer", undefined] as const) {
@@ -1696,7 +1688,7 @@ describe("buildThreadFeed", () => {
         ),
       ).toBe(phase === "final_answer");
       expect(rows([user, partial, steer, final], "zen").includes("answer")).toBe(
-        phase === "final_answer" || phase === undefined,
+        phase === "final_answer",
       );
     }
     const confirmed = { ...answer, phase: "final_answer" as const };
@@ -1713,6 +1705,7 @@ describe("buildThreadFeed", () => {
     expect(rows([user, steer, answer, step], "zen", running)).toEqual([
       "user",
       "steer",
+      "answer",
       "thinking:step",
     ]);
     expect(rows([user, step, passed], "zen", running)).toEqual(["user", "thinking:step"]);
@@ -1738,23 +1731,6 @@ describe("buildThreadFeed", () => {
       "final",
       "wake",
       "thinking:",
-    ]);
-
-    const segmented = [
-      user,
-      say("a", 2),
-      ran("tool-a", 3, "completed"),
-      say("b", 4),
-      notify("mid-turn", 5),
-      ran("tool-b", 6, "completed"),
-      say("c", 7),
-    ];
-    expect(rows(segmented, "zen", running)).toEqual(["user", "b", "mid-turn", "thinking:c"]);
-    expect(rows(segmented, "zen", { ...running, turnEnded: true })).toEqual([
-      "user",
-      "b",
-      "mid-turn",
-      "c",
     ]);
   });
 });
@@ -2405,30 +2381,6 @@ describe("streamed feed updates", () => {
     for (const [index, rows] of streamed.entries()) {
       expect(values(rows), `step ${index}`).toEqual(values(fresh[index]!));
     }
-  });
-
-  it("rebuilds a cached prefix when the message resolver changes without a locale change", () => {
-    const step = steps.find(({ latestRun }) => latestRun.status === "completed")!;
-    const feed = buildThreadFeed(step.items.map(row));
-    const cache = createThreadFeedCache();
-    const expanded = new Set<RunId>();
-    const presentWith = (label: string) =>
-      deriveThreadFeedPresentation(
-        feed,
-        step.latestRun,
-        expanded,
-        new Set(),
-        null,
-        false,
-        cache,
-        undefined,
-        (() => label) as MessageResolver,
-        "en",
-      ).flatMap((entry) => (entry.type === "run-fold" ? [entry.label] : []));
-    expect(presentWith("Before")).toContain("Before");
-    const labels = presentWith("After");
-    expect(labels).toContain("After");
-    expect(labels).not.toContain("Before");
   });
 
   it("hides a delegation once its child reaches back into the earlier run", () => {

@@ -1,7 +1,4 @@
-import {
-  handleHighlightedPinKeyDown,
-  useSetEnvironmentPinned,
-} from "../hooks/useEnvironmentPin";
+import { handleHighlightedPinKeyDown, useSetEnvironmentPinned } from "../hooks/useEnvironmentPin";
 import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
 import { shortcutLabelForCommand } from "../keybindings";
 import { primaryServerKeybindingsAtom } from "../state/server";

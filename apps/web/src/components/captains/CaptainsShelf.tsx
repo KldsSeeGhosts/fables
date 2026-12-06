@@ -44,7 +44,7 @@ import {
 } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import * as Schema from "effect/Schema";
-import { T, useGT, useMessages, Var, plural, part as gtPart } from "gt-react";
+import { msg, T, useGT, useMessages, Var, plural, part as gtPart } from "gt-react";
 import {
   ClockIcon,
   EllipsisIcon,
@@ -376,7 +376,9 @@ function DuetChannelRow({
   );
   const message = useMessages();
   const requestStatus =
-    requestKind === undefined ? undefined : message(SIDEBAR_STATUSES[requestKind]?.label ?? msg("Needs you"));
+    requestKind === undefined
+      ? undefined
+      : message(SIDEBAR_STATUSES[requestKind]?.label ?? msg("Needs you"));
   const rowStatus =
     waiting && !isChorus ? gt({ context: "Duet status" })`Needs you` : (requestStatus ?? status);
   const projectCount = captain.scopedProjectIds.length;

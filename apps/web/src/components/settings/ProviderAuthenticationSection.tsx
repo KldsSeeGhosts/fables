@@ -548,7 +548,7 @@ export function ProviderAuthCredentialsForm({
   const [values, setValues] = useState<Record<string, string>>({});
   return (
     <form
-      className="grid gap-2 py-2 text-sm leading-normal"
+      className="grid gap-2 py-2 text-body leading-normal"
       onSubmit={(event) => {
         event.preventDefault();
         void onSubmit(values).then((sent) => {
@@ -570,7 +570,7 @@ export function ProviderAuthCredentialsForm({
           />
         </label>
       ))}
-      <Button type="submit" size="sm" variant="outline" className="w-fit" disabled={disabled}>
+      <Button type="submit" size="sm" variant="secondary" className="w-fit" disabled={disabled}>
         {submitLabel ?? <T>Connect</T>}
       </Button>
     </form>

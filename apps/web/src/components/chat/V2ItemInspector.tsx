@@ -1,3 +1,4 @@
+import { fileReadNotFoundText } from "./V2ItemInspector.logic";
 import { T, Var, useGT } from "gt-react";
 import type { ToolCallDiffTarget } from "../../diffPanelStore";
 import type {
@@ -222,7 +223,7 @@ export function TurnItemDetailStatus(props: {
   }
   if (props.error) {
     return (
-      <div className="text-destructive text-xs">
+      <div className="text-destructive text-meta">
         <T>
           Couldn&apos;t load output: <Var>{props.error}</Var>
         </T>
@@ -269,7 +270,7 @@ export function FetchedToolOutput(props: {
     props.source,
   );
   const excerpt =
-    props.fileRead && !props.showsViewedImage && output.images.length === 0
+    props.fileRead && props.showImages !== false && output.images.length === 0
       ? fileReadExcerpt(item)
       : null;
   if (excerpt) return <FileReadResult excerpt={excerpt} workspaceRoot={props.workspaceRoot} />;
@@ -303,7 +304,7 @@ function WebSearchResultLink(props: {
       href={props.href}
       target="_blank"
       rel="noreferrer"
-      className="inline-flex items-center gap-1 font-medium text-foreground hover:underline"
+      className="inline-flex items-center gap-1 text-label text-foreground hover:underline"
       onClick={(event) => {
         if (
           resolveLinkTarget({
@@ -396,7 +397,7 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
   const fileSearchFailure = item.type === "file_search" ? fileSearchFailureText(item) : null;
   const outputState = fetched.output;
   return (
-    <div className="space-y-2 text-xs" data-v2-item-inspector={item.type}>
+    <div className="space-y-2 text-meta" data-v2-item-inspector={item.type}>
       {item.type === "reasoning" && item.text ? (
         <div className="rounded-control border border-transparent surface-timeline-inspector p-2 italic text-muted-foreground">
           <ChatMarkdown

@@ -1,3 +1,4 @@
+import type { AttachPreviewFile } from "../media/mediaContent";
 import { MessageSquarePlusIcon } from "lucide-react";
 import { MediaActions, type MediaActionSource, useMediaActions } from "../media/MediaActions";
 import { memo, useRef, useState, type ReactNode, type KeyboardEvent } from "react";

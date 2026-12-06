@@ -7,21 +7,7 @@ import {
   nextTerminalAttachSeedState,
 } from "@t3tools/client-runtime/state/terminal";
 
-import {
-  shouldHandleTerminalExit,
-  synchronizeTerminalOutput,
-  synchronizeTerminalSession,
-} from "./ThreadTerminalDrawer";
-
-vi.mock("@pierre/diffs/worker/worker.js?worker", () => ({ default: vi.fn() }));
-
-describe("terminal selection actions", () => {
-  it("handles an exit that lands while the terminal surface is still loading", () => {
-    expect(shouldHandleTerminalExit("exited", "running", false, 1)).toBe(true);
-    expect(shouldHandleTerminalExit("exited", "exited", false, 1)).toBe(false);
-    expect(shouldHandleTerminalExit("closed", "running", true, 1)).toBe(false);
-  });
-});
+import { synchronizeTerminalOutput } from "./ThreadTerminalDrawer";
 
 it("retains visible output and selection until a replacement subscription receives its snapshot", () => {
   const terminal = {

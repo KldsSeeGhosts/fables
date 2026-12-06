@@ -52,33 +52,6 @@ const command = (id: string, fields: Partial<WorkLogEntry> = {}) =>
     toolLifecycleStatus: "inProgress",
     ...fields,
   });
-const notice = work("notice", { itemType: "system_notice", tone: "info", label: "Heads up" });
-const steer = message("steer", "user", { inputIntent: "steer" });
-const time = (clock: string) => DateTime.makeUnsafe(`2026-01-01T${clock}.000Z`);
-const inAttempt = (
-  entry: TimelineEntry,
-  id: string,
-  status: TimelineAttempt["status"],
-  completed?: string,
-): TimelineEntry => ({
-  ...entry,
-  attempt: {
-    id: RunAttemptId.make(id),
-    runId: run,
-    attemptOrdinal: 1,
-    rootNodeId: `${id}-root` as TimelineAttempt["rootNodeId"],
-    status,
-    startedAt: null,
-    completedAt: completed === undefined ? null : time(completed),
-  },
-});
-const completedAt = (entry: TimelineEntry, clock: string) =>
-  ({
-    ...entry,
-    projectedItem: {
-      item: { type: "assistant_message", status: "completed", completedAt: time(clock) },
-    },
-  }) as TimelineEntry;
 
 describe("turnDetail", () => {
   it.each<{
@@ -189,10 +162,10 @@ describe("nextTurnDetailAnnouncement", () => {
 
   it.each<{ level: ScreenReaderAnnouncements; spoken: ReadonlyArray<string> }>([
     { level: "status", spoken: [] },
-    { level: "messages", spoken: ["Fables: first", "Fables: second"] },
+    { level: "messages", spoken: ["T3 Code: first", "T3 Code: second"] },
     {
       level: "everything",
-      spoken: ["Running git", "Fables: first", "Reading a.ts", "Fables: second"],
+      spoken: ["Running git", "T3 Code: first", "Reading a.ts", "T3 Code: second"],
     },
   ])("says each message and step once at the $level level", ({ level, spoken }) => {
     expect(speak(level, turn)).toEqual(spoken);
@@ -205,6 +178,6 @@ describe("nextTurnDetailAnnouncement", () => {
         frame("Running git", [said("first")]),
         frame("Reading a.ts", [said("first"), said("second", true, true)]),
       ]),
-    ).toEqual(["Fables: second", "Reading a.ts"]);
+    ).toEqual(["T3 Code: second", "Reading a.ts"]);
   });
 });

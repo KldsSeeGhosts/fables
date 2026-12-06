@@ -1,3 +1,4 @@
+import { ReadAloudButton } from "./ReadAloudButton";
 import {
   MESSAGE_HEADING_LEVEL,
   MessageAuthorHeading,

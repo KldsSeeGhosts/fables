@@ -373,8 +373,8 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
                     triggerKind={props.triggerKind}
                     resolvedTheme={props.resolvedTheme}
                     isActive={props.activeItemId === item.id}
+                    onPointerHighlight={onPointerHighlight}
                     onDescriptionDismissedChange={setDescriptionDismissed}
-                    onHighlight={props.onHighlightedItemChange}
                     onSelect={props.onSelect}
                   />
                 ))}

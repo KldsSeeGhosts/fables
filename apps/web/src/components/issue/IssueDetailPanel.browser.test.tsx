@@ -133,8 +133,6 @@ vi.mock(import("~/state/issues"), async (original) => {
     },
   };
 });
-
-import { RightPanelSheet } from "../../../test/RightPanelSheet";
 import { IssueDetailPanel } from "./IssueDetailPanel";
 
 const reference = {
@@ -182,29 +180,10 @@ describe("IssueDetailPanel", () => {
     await using _screen = await render(
       <IssueDetailPanel environmentId={"env-1" as never} reference={reference} />,
     );
-    const openComposer = page.getByRole("button", { name: "Add a comment", exact: true });
-    const composer = page.getByRole("dialog", { name: "Add a comment" });
-    const field = composer.getByRole("textbox", { name: "Add a comment" });
-    const send = composer.getByRole("button", { name: "Comment", exact: true });
-
-    await openComposer.click();
-    await composer.getByRole("button", { name: "Internal note" }).click();
-    await page.getByRole("menuitemradio", { name: "Reply to customer" }).click();
-    await userEvent.fill(field, "We have shipped a fix.");
-    await send.click();
-    await expect.element(composer).not.toBeInTheDocument();
-    await openComposer.click();
-    await expect
-      .element(composer.getByRole("button", { name: "Internal note" }))
-      .toBeInTheDocument();
-    await userEvent.fill(field, "Customer confirmed on a call.");
-    await send.click();
-    await vi.waitFor(() =>
-      expect(
-        state.comment.mock.calls.map(
-          ([value]) => (value as { input: { audience?: string } }).input.audience,
-        ),
-      ).toEqual(["public", "internal"]),
+    const input = page.getByRole("textbox", { name: "Issue title" });
+    const editDescriptionButton = page.getByRole("button", { name: "Edit description" });
+    await act(() =>
+      (page.getByRole("button", { name: "Edit title" }).element() as HTMLElement).click(),
     );
     await userEvent.clear(input);
     await userEvent.type(input, "Renamed issue");
@@ -229,25 +208,20 @@ describe("IssueDetailPanel", () => {
     );
     const body = "The billing portal is available again.";
     await using screen = await render(panel("SUP-12"));
-    const openComposer = screen.getByRole("button", { name: "Add a comment", exact: true });
-    const composer = page.getByRole("dialog", { name: "Add a comment" });
-    const field = composer.getByRole("textbox", { name: "Add a comment" });
-    const send = composer.getByRole("button", { name: "Comment", exact: true });
-    const internal = composer.getByRole("button", { name: "Internal note" });
-    const reply = composer.getByRole("button", { name: "Reply to customer" });
+    const field = screen.getByRole("textbox", { name: "Add a comment" });
+    const send = screen.getByRole("button", { name: "Comment", exact: true });
+    const internal = screen.getByRole("button", { name: "Internal note" });
+    const reply = screen.getByRole("button", { name: "Reply to customer" });
 
-    await openComposer.click();
     await userEvent.fill(field, body);
     await internal.click();
     await page.getByRole("menuitemradio", { name: "Reply to customer" }).click();
 
     await screen.rerender(panel("SUP-13"));
-    await openComposer.click();
     await expect.element(field).toHaveValue("");
     await expect.element(internal).toBeInTheDocument();
 
     await screen.rerender(panel("SUP-12"));
-    await openComposer.click();
     await expect.element(field).toHaveValue(body);
     await expect.element(reply).toBeInTheDocument();
     await send.click();
@@ -255,8 +229,6 @@ describe("IssueDetailPanel", () => {
     await expect.element(field).toHaveValue(body);
 
     await send.click();
-    await expect.element(composer).not.toBeInTheDocument();
-    await openComposer.click();
     await expect.element(field).toHaveValue("");
     await expect.element(field).toHaveFocus();
     await expect.element(internal).toBeInTheDocument();

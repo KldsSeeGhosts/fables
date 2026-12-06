@@ -1982,9 +1982,10 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
     const deduped = (
       input.acceptShellDeltas === true ? guarded : skipUnchangedThreadShells(guarded)
     ).pipe(dedupeShellEnrichment);
-    const progress = input.acceptThreadProgress === true && input.acceptShellDeltas !== true
-      ? compactShellThreadProgress(deduped)
-      : deduped;
+    const progress =
+      input.acceptThreadProgress === true && input.acceptShellDeltas !== true
+        ? compactShellThreadProgress(deduped)
+        : deduped;
     return applyShellStreamWireOptions(progress, {
       compactShell: input.compactShell === true,
       compactIds: input.compactIds === true,
@@ -2583,30 +2584,29 @@ export const layerWsRpc = (
           .refreshStatus(cwd)
           .pipe(Effect.ignoreCause({ log: true }), Effect.forkDetach, Effect.asVoid);
 
-      const getOrchestrationV2ArchivedShellSnapshot = Effect.fnUntraced(function* (
-        input: OrchestrationV2GetArchivedShellSnapshotInput,
-      ) {
-        const { threads, projects, snapshotSequence } = yield* loadShellSnapshotParts({
-          sql,
-          readThreads: threadManagement.readShellSnapshot({ location: "archive" }),
-          listProjects: projectStore.listShells(),
-          latestSequence: applicationEvents.latestApplicationSequence,
-        });
-        const messageCountByThread = yield* threadManagement.countArchivedThreadMessages(
-          threads.archivedThreads.map((thread) => thread.id),
-        );
-        return {
-          schemaVersion: threads.schemaVersion,
-          snapshotSequence,
-          projects,
-          threads: threads.archivedThreads.map((thread) => ({
-            ...thread,
-            messageCount: messageCountByThread.get(thread.id) ?? 0,
-          })),
-          ...(input.compactShell === true ? { compactShell: true as const } : {}),
-          ...(input.compactIds === true ? { idTable: true as const } : {}),
-        } as const;
-      },
+      const getOrchestrationV2ArchivedShellSnapshot = Effect.fnUntraced(
+        function* (input: OrchestrationV2GetArchivedShellSnapshotInput) {
+          const { threads, projects, snapshotSequence } = yield* loadShellSnapshotParts({
+            sql,
+            readThreads: threadManagement.readShellSnapshot({ location: "archive" }),
+            listProjects: projectStore.listShells(),
+            latestSequence: applicationEvents.latestApplicationSequence,
+          });
+          const messageCountByThread = yield* threadManagement.countArchivedThreadMessages(
+            threads.archivedThreads.map((thread) => thread.id),
+          );
+          return {
+            schemaVersion: threads.schemaVersion,
+            snapshotSequence,
+            projects,
+            threads: threads.archivedThreads.map((thread) => ({
+              ...thread,
+              messageCount: messageCountByThread.get(thread.id) ?? 0,
+            })),
+            ...(input.compactShell === true ? { compactShell: true as const } : {}),
+            ...(input.compactIds === true ? { idTable: true as const } : {}),
+          } as const;
+        },
         Effect.flatMap((snapshot) =>
           enrichProjectShells(snapshot.projects).pipe(
             Effect.map(({ projects }) => ({ ...snapshot, projects })),
@@ -3788,7 +3788,8 @@ export const layerWsRpc = (
               ? serverSettings.updateSettings(nextPatch)
               : serverSettings.updateProviderInstance(providerInstanceMutation, nextPatch);
             const redacted = yield* redactClientSettings(settings);
-            return sparseResult === true && settingsDefaultsDigest === SERVER_SETTINGS_DEFAULTS_DIGEST
+            return sparseResult === true &&
+              settingsDefaultsDigest === SERVER_SETTINGS_DEFAULTS_DIGEST
               ? { ...redacted, sparseWire: true as const }
               : redacted;
           }),

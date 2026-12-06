@@ -22,7 +22,7 @@ import type {
   FleetChorusHome,
   ScopedThreadRef,
 } from "@t3tools/contracts";
-import { T, useGT, useLocale, useMessages, plural, part } from "gt-react";
+import { msg, T, useGT, useLocale, useMessages, plural, part } from "gt-react";
 import { GitForkIcon, MessageCircleQuestionIcon, PlusIcon, ShieldAlertIcon } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
 
@@ -280,7 +280,8 @@ function DuetOverviewCard({
     working: working || runningCount > 0,
   });
   const replyKind = rowStatus === "done" || rowStatus === "failed" ? rowStatus : null;
-  const replyLabel = replyKind === null ? null : message(SIDEBAR_STATUSES[replyKind].label);
+  const replyLabel =
+    replyKind === null ? null : message(SIDEBAR_STATUSES[replyKind]?.label ?? msg("Needs you"));
   const status =
     latestTask?.title ??
     (attention > 0

@@ -1,3 +1,23 @@
+const layerPullRequestsTest = McpHttpServer.layerPullRequestsToolkit.pipe(
+  Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+  Layer.provideMerge(McpToolAccessTestkit.liveThreadsLayer),
+  Layer.provide(
+    Layer.mergeAll(
+      Layer.mock(WorkspaceFolders.WorkspaceFolders)({}),
+      Layer.mock(ProjectService.ProjectService)({}),
+      Layer.mock(PullRequestReviewGuideService.PullRequestReviewGuideService)({}),
+      Layer.mock(PullRequestService.PullRequestService)({}),
+      Layer.mock(GitManager.GitManager)({}),
+      Layer.mock(Orchestrator.OrchestratorV2)({}),
+      Layer.mock(ProjectionStore.ProjectionStoreV2)({}),
+      ServerSettings.layerTest(),
+      NodeServices.layer,
+      NodeCrypto.layer,
+    ),
+  ),
+);
+
+import { PullRequestsToolkit } from "./toolkits/pullRequests/tools.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
@@ -1720,6 +1740,7 @@ it.effect("uses the authenticated Duet profile to list Chorus read tools and hid
         Layer.provide(ServerSettings.layerTest({ linkedEnvironmentsEnabled: true })),
         Layer.provide(Layer.succeedContext(captainLayer)),
         Layer.provide(
+          Layer.mock(WorkspaceFolders.WorkspaceFolders)({}),
           Layer.mock(McpSessionRegistry.McpSessionRegistry)({
             resolve: (token) => Effect.succeed(scopes.get(token)),
           }),

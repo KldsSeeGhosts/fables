@@ -1,3 +1,4 @@
+import type { DeviceServiceState, ServerSettings } from "@t3tools/contracts";
 import { msg } from "gt-react";
 import { errorDisplayMessage, thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";

@@ -10,7 +10,10 @@ import {
 import { foldPullRequestCompletionSearch } from "@t3tools/shared/pullRequestComposerTrigger";
 import * as Schema from "effect/Schema";
 
-import { pullRequestFilterProjects, type PullRequestProjectFilterGroup } from "./pullRequestProjectFilter.ts";
+import {
+  pullRequestFilterProjects,
+  type PullRequestProjectFilterGroup,
+} from "./pullRequestProjectFilter.ts";
 import { combinePullRequestFilters, parsePullRequestQuery } from "./pullRequestQuery.ts";
 import { SavedViewIdentity } from "./savedViews.ts";
 

@@ -200,8 +200,9 @@ export function ReopenClosedViewShortcut() {
         };
       }
       // A threadless surface's owner is its project, or nothing to lose.
-      const shellLive = appAtomRegistry.get(environmentShell.stateValueAtom(ref.environmentId)).status === "live";
-    const threadlessProject = threadlessSurfacesProjectRef(ref);
+      const shellLive =
+        appAtomRegistry.get(environmentShell.stateValueAtom(ref.environmentId)).status === "live";
+      const threadlessProject = threadlessSurfacesProjectRef(ref);
       return {
         environmentKnown: catalog.entries.has(ref.environmentId),
         catalogReady: catalog.isReady,

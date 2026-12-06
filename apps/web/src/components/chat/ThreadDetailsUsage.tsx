@@ -27,7 +27,6 @@ import { usePrimarySettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useEnvironmentScope } from "../../state/session";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
-import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { cn } from "../../lib/utils";
 import { observeResize } from "../../lib/observeResize";
@@ -262,12 +261,12 @@ export function ThreadDetailsContext({
   }
   const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
   const used = maxTokens !== null ? Math.max(0, Math.min(100, usage.usedPercentage ?? 0)) : null;
-  const usedTokens = formatContextWindowTokens(usage.usedTokens);
+  const usedTokens = formatContextWindowTokens(usage.usedTokens, locale);
   const contextLabel =
     maxTokens !== null
       ? used !== null
-        ? gt`Context: ${{ used: usedTokens }} / ${{ max: formatContextWindowTokens(maxTokens) }} tokens, ${{ percent: Math.round(used) }}% used`
-        : gt`Context: ${{ used: usedTokens }} / ${{ max: formatContextWindowTokens(maxTokens) }} tokens used`
+        ? gt`Context: ${{ used: usedTokens }} / ${{ max: formatContextWindowTokens(maxTokens, locale) }} tokens, ${{ percent: Math.round(used) }}% used`
+        : gt`Context: ${{ used: usedTokens }} / ${{ max: formatContextWindowTokens(maxTokens, locale) }} tokens used`
       : gt`Context: ${{ usedTokens }} tokens used`;
   return (
     <ThreadDetailsSection title={gt`Context window`} variant="usage">
