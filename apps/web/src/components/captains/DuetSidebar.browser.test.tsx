@@ -1,6 +1,7 @@
 import "~/index.css";
 
 import {
+  AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   CaptainId,
   EnvironmentId,
@@ -59,8 +60,10 @@ vi.mock(import("../../state/session"), async (importOriginal) => {
   return {
     ...actual,
     useEnvironmentScope: ((id, scope) =>
-      scope === AuthOrchestrationReadScope ||
-      actual.useEnvironmentScope(id, scope)) as typeof actual.useEnvironmentScope,
+      id === environmentId &&
+      (scope === AuthOrchestrationReadScope ||
+        (scope === AuthOrchestrationOperateScope &&
+          !state.readOnly))) as typeof actual.useEnvironmentScope,
   };
 });
 vi.mock(import("../../state/query"), async (importOriginal) => {

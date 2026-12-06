@@ -1,3 +1,4 @@
+import { NodeId, RuntimeRequestId } from "@t3tools/contracts";
 // An in-process environment for app render scenarios: a fetch stub for its HTTP API and a
 // session that answers the shell, thread and config subscriptions from fixtures. Other RPCs
 // stay pending so nothing retries on timers. Everything above the wire is the app's own.

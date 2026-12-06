@@ -1,3 +1,5 @@
+import { RelayClientTracer, withRelayClientTracing } from "@t3tools/shared/relayTracing";
+import * as Option from "effect/Option";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Effect's Crypto has no createHmac.
 import * as NodeCrypto from "node:crypto";
 
@@ -29,6 +31,9 @@ import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as CaptainStore from "../captains/CaptainStore.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as ScheduledTaskService from "./ScheduledTaskService.ts";
+
+const drainPendingDispatch = (workers: Map<string, Effect.Effect<void>>) =>
+  waitForSpan(workers.get("webhook-coalescing")!, "ScheduledTaskService.dispatchPendingWebhook");
 
 const decodeUpsertInput = Schema.decodeUnknownEffect(ScheduledTaskUpsertInput);
 

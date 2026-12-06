@@ -1,3 +1,8 @@
+import {
+  ENVIRONMENT_THEMES_STORAGE_KEY,
+  getDefaultThemeColors,
+  publishedThemeDefinitions,
+} from "./themePalette";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import indexHtml from "../index.html?raw";

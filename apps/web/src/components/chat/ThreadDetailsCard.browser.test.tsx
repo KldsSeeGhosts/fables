@@ -5,7 +5,7 @@ import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import { act, render } from "../../../test/render";
 import { setAppearanceMode, setTheme } from "../../hooks/useTheme";
-import { selectThreadPanelOpen, useRightPanelStore } from "../../rightPanelStore";
+import { useRightPanelStore } from "../../rightPanelStore";
 import { PopoverCreateHandle } from "../ui/popover";
 import { ChatCanvasContext } from "./ChatCanvasContext";
 import { resolveChatCanvasLayout } from "./chatCanvasLayout";
@@ -61,13 +61,6 @@ async function wideViewport(): Promise<AsyncDisposable> {
     [Symbol.asyncDispose]: () => page.viewport(previous.width, previous.height),
   };
 }
-
-const popoverOpen = (threadRef: ScopedThreadRef) =>
-  selectThreadPanelOpen(
-    useRightPanelStore.getState().threadPanelVisibilityByThreadKey,
-    threadRef,
-    "popover",
-  );
 
 function Card({
   threadRef,

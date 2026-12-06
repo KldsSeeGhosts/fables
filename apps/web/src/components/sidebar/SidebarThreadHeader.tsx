@@ -1,3 +1,4 @@
+import { HistoryIcon } from "lucide-react";
 import { useGT } from "gt-react";
 import { FolderPlusIcon, SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
 import {

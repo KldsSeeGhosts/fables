@@ -1,3 +1,6 @@
+import { EXACT_PHRASE_GAP, PHRASE_WORD_ACCENTS } from "@t3tools/shared/paletteSearch";
+import { NodeId, TurnItemId } from "@t3tools/contracts";
+import * as TestClock from "effect/testing/TestClock";
 import { assert, it } from "@effect/vitest";
 import {
   EnvironmentId,
@@ -156,6 +159,7 @@ const message = (
     readonly createdBy?: "user" | "agent";
     readonly runId?: RunId;
     readonly retryOfRunId?: RunId;
+    readonly scheduledTaskId?: string;
   } = {},
 ): OrchestrationV2DomainEvent => ({
   id: EventId.make(`message:${id}`),

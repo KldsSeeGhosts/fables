@@ -1594,6 +1594,7 @@ export default function DiffPanel({
             filteredItems={filteredBaseRefItems}
             value={selectedBaseRef ?? AUTOMATIC_BASE_REF}
             onOpenChange={(open) => {
+              setBaseRefPickerOpen(open);
               if (!open) setBaseRefQuery("");
             }}
             onValueChange={(value) => {

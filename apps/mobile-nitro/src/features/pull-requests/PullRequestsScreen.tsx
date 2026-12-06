@@ -39,6 +39,7 @@ import { useSelectedSplitDetail } from "../../navigation/rootNavigation.ts";
 import { useIsSplitExpanded, useSplitRole } from "../../navigation/splitView.ts";
 import type { DetailRoutes } from "../../routes.ts";
 import { forgeEnvironmentsAtom } from "../../state/forge.ts";
+import { projectGroupsAtom } from "../../state/projects.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { environmentProjects } from "../../state/threads.ts";
 import { ContextMenu } from "../../ui/ContextMenu.tsx";
@@ -258,7 +259,7 @@ export function PullRequestsScreen() {
   const projects = pullRequestProjectChoices(allProjects, {
     environmentId,
     controls,
-    environmentLabels: new Map(environments.map((item) => [item.environmentId, item.label])),
+    groups: useAtomValue(projectGroupsAtom),
     servesPullRequests: (id) =>
       environments.find((environment) => environment.environmentId === id)?.pullRequests === true,
   });

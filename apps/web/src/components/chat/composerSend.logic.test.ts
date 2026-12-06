@@ -4,13 +4,10 @@ import { describe, expect, it } from "vite-plus/test";
 import type { ComposerThreadDraftState } from "../../composerDraftStore";
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
 import {
-  approvalRedirectNotice,
   composerDraftContentChanged,
   approvalsForComposerRedirect,
   composerDraftChangedSinceSend,
-  loadBalancingSendWarning,
   multipleModelSendBlock,
-  referencedThreadContexts,
 } from "./composerSend.logic";
 
 const local = EnvironmentId.make("local");

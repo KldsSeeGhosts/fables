@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import {
-  createCsvPreviewDetector,
-  delimitedColumnKinds,
-  filePreviewDelimiter,
-  parseDelimitedPreview,
-} from "./delimitedPreview.ts";
+import { delimitedColumnKinds, parseDelimitedPreview } from "./delimitedPreview.ts";
 
 describe("delimited file previews", () => {
   it("classifies number, date and text columns from body cells", () => {

@@ -2289,11 +2289,12 @@ const ConversationTimeline = memo(function ConversationTimeline({
                   data-sidebar-slide-track="end"
                   data-pane-slide-track="lane"
                 >
-                  {onCiteAssistantText && citationThreadRef ? (
+                  {(onCiteAssistantText || readFromHere) && citationThreadRef ? (
                     <AssistantSelectionToolbar
                       viewport={timelineViewportElement}
                       threadRef={citationThreadRef}
-                      onCite={onCiteAssistantText}
+                      {...(onCiteAssistantText ? { onCite: onCiteAssistantText } : {})}
+                      {...(readFromHere ? { readFromHere } : {})}
                     />
                   ) : null}
                   <LegendList<MessagesTimelineRow>
@@ -2325,7 +2326,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
                     immediateWebShrinks={workingHistoryCollapsing}
                     onScroll={handleScroll}
                     onItemSizeChanged={handleItemSizeChanged}
-                    onMetricsChange={scheduleMinimapRefresh}
+                    onMetricsChange={handleListMetricsChange}
                     // Keyboard scrolling only moves the focused element; F6 and clicks land here.
                     tabIndex={-1}
                     data-workspace-focus-default

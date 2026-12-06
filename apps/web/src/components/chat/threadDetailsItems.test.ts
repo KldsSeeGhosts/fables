@@ -5,8 +5,6 @@ import {
   resolveThreadDetailsOrder,
   resolveThreadDetailsVisibility,
   shouldShowComposerWorkspace,
-  setThreadDetailsItem,
-  THREAD_DETAILS_ITEMS,
 } from "./threadDetailsItems";
 
 describe("thread details items", () => {

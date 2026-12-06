@@ -6,7 +6,7 @@ import JSZip from "jszip";
 import "~/index.css";
 import { act, render } from "../../../../test/render";
 import Spreadsheet from "./Spreadsheet";
-import { paintHeaders, paintSelection, shiftGrid } from "./sheet-paint";
+
 import { createWorkerClient } from "./worker-rpc";
 import type { SheetMethods } from "./sheet-protocol";
 

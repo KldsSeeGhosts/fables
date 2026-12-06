@@ -2,6 +2,7 @@ import type { ResponseStreamingMode } from "@t3tools/contracts";
 import {
   advanceScan,
   EMPTY_SCAN,
+  extendsPrefix,
   readyBoundary,
   type AssistantTextScan,
 } from "@t3tools/shared/assistantStreaming";

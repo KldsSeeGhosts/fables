@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import {
-  ComposerContextId,
-  EnvironmentId,
-  GuestMessageId,
-  ScheduledTaskId,
-  ThreadId,
-} from "@t3tools/contracts";
+import { ComposerContextId, EnvironmentId, GuestMessageId, ThreadId } from "@t3tools/contracts";
 import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT } from "@t3tools/shared/composerContextReferences";
 
 import { resolveUserMessageFileCards, resolveUserMessagePresentation } from "./userMessage.ts";

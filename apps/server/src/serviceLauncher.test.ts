@@ -1,3 +1,5 @@
+import { isExactServiceVersion } from "./cloud/serviceProtocol.ts";
+import { stateDirOwned } from "./serviceLauncher.ts";
 // @effect-diagnostics-next-line nodeBuiltinImport:off - observes the children the launcher spawns with Node built-ins.
 import type * as NodeChildProcess from "node:child_process";
 // @effect-diagnostics-next-line nodeBuiltinImport:off - the free-space probe is a plain Promise callback.
@@ -1779,9 +1781,9 @@ if (context.update?.status === "pending") {
       }),
   );
 
-  it.effect.each(["wal", "delete"] as const)(
+  it.effect.each(["wal", "delete", "wal-crash"] as const)(
     "protects a %s-mode snapshot until its authorized trial, then restores its final state",
-    (journalMode) =>
+    (scenario) =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;

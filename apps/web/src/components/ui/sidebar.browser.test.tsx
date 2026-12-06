@@ -1,3 +1,4 @@
+import { Sidebar, useSidebar } from "./sidebar";
 import { page, userEvent } from "vite-plus/test/browser";
 import { expect, it } from "vite-plus/test";
 

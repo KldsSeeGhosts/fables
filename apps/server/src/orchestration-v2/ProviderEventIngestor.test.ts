@@ -1,3 +1,8 @@
+import { type ServerProvider } from "@t3tools/contracts";
+import { type ProviderInstance } from "@t3tools/provider-core/server/driver";
+import { UsageLimitResetFallback } from "../usage/UsageLimitSources.ts";
+import * as ProviderUsageAnalytics from "../telemetry/ProviderUsageAnalytics.ts";
+import * as Schema from "effect/Schema";
 import { assert, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -56,6 +61,8 @@ import {
   routeProviderEvent,
   selectInheritedBackgroundTurnItems,
 } from "./RunExecutionService.ts";
+
+const isProviderEvent = Schema.is(ProviderAdapter.ProviderAdapterV2Event);
 
 const layerTestDatabase = SqlitePersistence.layerMemory;
 const layerTestStores = Layer.merge(
@@ -337,7 +344,7 @@ it.effect("takes a hub's reset for an unreset usage_limit, then refreshes the sn
         generateTranscriptionPostProcessing: () => Effect.die("unused"),
       },
       snapshot: {
-        refreshUsage: Deferred.succeed(refreshed, undefined).pipe(Effect.asVoid),
+        refreshUsage: () => Deferred.succeed(refreshed, undefined).pipe(Effect.asVoid),
         getSnapshot: Effect.succeed({
           auth: { status: "authenticated", endpoint: "http://hub.test:8317" },
         } as ServerProvider),

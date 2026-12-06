@@ -1,3 +1,4 @@
+import { TextGenerationError } from "@t3tools/contracts";
 import { encodeSpeechPcmRequest } from "@t3tools/shared/speech";
 // @effect-diagnostics nodeBuiltinImport:off globalFetch:off globalFetchInEffect:off - real HTTP streaming boundary test.
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
@@ -583,6 +584,10 @@ effectIt.effect("tells the client why transcript cleanup failed", () =>
     const { handler, dispose } = HttpRouter.toWebHandler(
       HttpApiBuilder.layer(HttpApi.make("environment").add(EnvironmentVoiceHttpApi)).pipe(
         Layer.provide(speechHttpApiLayer),
+        Layer.provide(Layer.mock(OpenRouterSignIn.OpenRouterSignIn)({})),
+        Layer.provide(Layer.mock(MathSpeech.MathSpeech)({})),
+        Layer.provide(Layer.mock(ServerEnvironment.ServerEnvironment)({})),
+        Layer.provide(Layer.mock(LocalSpeechSynthesis.LocalSpeechSynthesis)({})),
         Layer.provide(principal(AuthOrchestrationOperateScope)),
         Layer.provide(Layer.mock(SpeechService.SpeechService)({})),
         Layer.provide(failingCleanup),

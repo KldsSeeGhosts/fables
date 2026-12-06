@@ -479,11 +479,7 @@ export function useThreadActions() {
       failureTitle: m(msg("Failed to undo archive")),
     });
 
-    if (
-      !hadLayoutChat &&
-      shouldNavigateToDraft &&
-      router.state.location.href === requestingRouteHref
-    ) {
+    if (!hadLayoutChat && shouldNavigateToDraft && !navigatedDuringArchive) {
       const navigationResult = await settlePromise(() =>
         handleNewThread(scopeProjectRef(thread.environmentId, thread.projectId)),
       );

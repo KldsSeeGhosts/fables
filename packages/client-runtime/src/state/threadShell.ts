@@ -14,7 +14,7 @@ import {
   type OrchestrationV2ThreadShell,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
+
 import { Atom } from "effect/reactivity";
 import { sameData } from "./sameData.ts";
 

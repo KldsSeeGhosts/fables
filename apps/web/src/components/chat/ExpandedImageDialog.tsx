@@ -617,6 +617,13 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
             >
               <DownloadIcon aria-hidden="true" />
             </MediaBarButton>
+            {onAttachFile ? (
+              <AttachPreviewFileButton
+                source={actionsSource}
+                disabled={unavailable || editing}
+                onAttach={onAttachFile}
+              />
+            ) : null}
             {openExternally ? (
               <MediaBarButton label={openExternally.label} onClick={openExternally.run}>
                 <ExternalLinkIcon aria-hidden="true" />

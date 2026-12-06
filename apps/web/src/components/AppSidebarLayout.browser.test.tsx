@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import type { ReactNode } from "react";
 
 import "~/index.css";
-import { act, render } from "../../test/render";
+import { render } from "../../test/render";
 import { __setClientSettingsForTests } from "../hooks/useSettings";
 
 vi.mock(import("../state/server"), async (original) => {

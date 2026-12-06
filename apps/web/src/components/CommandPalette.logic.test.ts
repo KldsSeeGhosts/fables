@@ -1,4 +1,3 @@
-import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { EnvironmentId, ProjectId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import type { Thread } from "../types";
@@ -731,7 +730,15 @@ describe("buildThreadActionItems", () => {
     const items = buildThreadActionItems({
       threads: [
         makeThread({ id: parentId, title: "Parent" }),
-        makeThread({ id: delegatedId, title: "Delegated task" }),
+        makeThread({
+          id: delegatedId,
+          title: "Delegated task",
+          delegatedFrom: {
+            environmentId: LOCAL_ENVIRONMENT_ID,
+            threadId: parentId,
+            title: "Parent",
+          },
+        }),
         makeThread({
           id: ThreadId.make("subagent"),
           title: "Subagent",
@@ -751,9 +758,6 @@ describe("buildThreadActionItems", () => {
           },
         }),
       ],
-      delegatedUnderParent: new Set([
-        threadKey({ environmentId: LOCAL_ENVIRONMENT_ID, threadId: delegatedId }),
-      ]),
       projectByKey: new Map(),
       icon: null,
       runThread: async () => undefined,

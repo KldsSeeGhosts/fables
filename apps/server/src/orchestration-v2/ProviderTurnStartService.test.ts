@@ -1,8 +1,5 @@
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
-import {
-  serializeAssistantCitation,
-  expandAssistantCitationsForProvider,
-} from "@t3tools/shared/assistantCitations";
+
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as EffectAcpErrors from "effect-acp/errors";

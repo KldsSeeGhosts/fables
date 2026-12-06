@@ -212,7 +212,10 @@ export function ReopenClosedViewShortcut() {
             drafts.getDraftThreadByRef(ref) !== null ||
             (entry.kind === "chat" &&
               entry.draftId !== undefined &&
-              drafts.getDraftSession(entry.draftId) !== null),
+              drafts.getDraftSession(entry.draftId) !== null) ||
+            (ownerFamilies.has(scopedThreadKey(ref))
+              ? familyRow(ownerFamilies, ref) !== null
+              : shellLive),
         sideChatExists:
           entry.kind !== "panel-tab" ||
           entry.surface.kind !== "thread" ||
@@ -246,6 +249,7 @@ export function ReopenClosedViewShortcut() {
         if (
           isGlobalPullRequests(ref) ||
           isGlobalIssues(ref) ||
+          isThreadlessSurfacesRef(ref) ||
           ownerFamilies.has(key) ||
           readThreadShell(ref) !== null ||
           useComposerDraftStore.getState().getDraftThreadByRef(ref) !== null

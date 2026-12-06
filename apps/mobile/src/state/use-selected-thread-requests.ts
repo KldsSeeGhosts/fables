@@ -9,7 +9,6 @@ import {
 } from "./question-attachments";
 import {
   appendUnsentQuestionAttachments,
-  moveQuestionAttachmentsToThread,
   resolveQuestionImagePreparations,
 } from "./question-attachment-preparation";
 import { scopedThreadKey } from "../lib/scopedEntities";

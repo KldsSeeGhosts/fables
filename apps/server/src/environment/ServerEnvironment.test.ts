@@ -1,3 +1,4 @@
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { ORCHESTRATION_PROTOCOL_VERSION } from "@t3tools/contracts";
@@ -194,6 +195,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("ServerEnvironmen
             ServerEnvironment.layer.pipe(
               Layer.provide(layerEmptySecretStore),
               Layer.provide(ServerConfig.layer({ ...config, ...overrides })),
+              Layer.provide(ServerSettings.layerTest()),
             ),
           ),
           Effect.provideService(HostProcess.Environment, {

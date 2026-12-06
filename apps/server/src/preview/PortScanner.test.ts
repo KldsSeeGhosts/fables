@@ -1,3 +1,6 @@
+import * as Scope from "effect/Scope";
+import * as Exit from "effect/Exit";
+import { CONFIGURED_LOCAL_SERVER_URLS_MAX_ITEMS } from "@t3tools/contracts";
 import { it as effectIt } from "@effect/vitest";
 import { type DiscoveredLocalServer } from "@t3tools/contracts";
 import * as ProcessGroup from "@t3tools/provider-core/server/processGroup";

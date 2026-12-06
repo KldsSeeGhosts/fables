@@ -99,7 +99,7 @@ export function ComposerBannerStack({
 
 const SUBPIXEL_ROUNDING = 0.001;
 
-function NoticeText({
+export function NoticeText({
   children,
   className,
   detailsLabel,

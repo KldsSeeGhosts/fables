@@ -92,11 +92,7 @@ vi.mock("../../components/ui/NativePresentation", () => ({
 vi.mock("../../state/mediaActions", () => ({ useMediaActions: () => ({ actions: [] }) }));
 vi.mock("../../state/assets", () => ({ useAssetUrlState: vi.fn() }));
 
-import { RegistryContext } from "@effect/atom-react";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { AtomRegistry } from "effect/reactivity";
-import { fetch } from "expo/fetch";
-import { parse } from "react-native-svg";
 
 import { FilePreviewGallery } from "../../components/ui/FilePreviewGallery";
 import type { FilePreviewSource } from "../../components/ui/FilePreviewModal.types";

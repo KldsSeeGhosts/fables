@@ -937,9 +937,7 @@ function ThreadRouteContent(
     delegatedFrom === null
       ? null
       : scopeThreadRef(delegatedFrom.environmentId, delegatedFrom.threadId);
-  // The title it had at delegation, until this client sees the parent itself.
   const delegatedFromThread = useThreadShell(delegatedFromRef);
-  // A linked environment's delegated task names its parent; other linked work its origin.
   const headerOriginLabel =
     delegatedFrom !== null
       ? gt`Subagent of ${{ title: delegatedFromThread?.title ?? delegatedFrom.title }}`
@@ -1463,18 +1461,6 @@ function ThreadRouteContent(
         )
       : null;
   // Transient states go in the header subtitle so the composer's status slot doesn't jump.
-  const headerSubtitle = [
-    selectedThreadProject?.title ?? null,
-    selectedEnvironmentConnection?.environmentLabel ?? null,
-    // A linked environment's delegated task names its parent; other linked work its origin.
-    delegatedFrom !== null
-      ? gt`Subagent of ${{ title: delegatedFromThread?.title ?? delegatedFrom.title }}`
-      : selectedThread?.linkOrigin
-        ? gt`From ${{ origin: selectedThread.linkOrigin.label }}`
-        : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
   const threadStatusLabel = useDelayedStatus(
     selectedThread === null ? "" : scopedThreadKey(selectedThread.environmentId, selectedThread.id),
     connectionStatusLabel !== null ? connectionStatusLabel : threadSyncLabel,
@@ -1525,9 +1511,12 @@ function ThreadRouteContent(
         <ThreadScreenBinding
           header={
             props.inspectorPresentation ? null : (
-              <ThreadHeader
+              <ThreadRouteHeader
                 title={selectedThread.title}
-                subtitle={threadStatusLabel ?? headerSubtitle}
+                project={selectedThreadProject}
+                environmentLabel={selectedEnvironmentConnection?.environmentLabel ?? null}
+                statusLabel={threadStatusLabel}
+                originLabel={headerOriginLabel}
                 gitControls={threadGitControlProps}
                 hasThreadCwd={selectedThreadCwd !== null}
                 cwd={requiresWorktreePath ? selectedThreadWorktreePath : selectedThreadCwd}

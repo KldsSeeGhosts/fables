@@ -1,3 +1,4 @@
+import { useNowMinute } from "../../hooks/useNowMinute";
 /* oxlint-disable t3code/no-styled-raw-controls, t3code/no-dot-separated-text -- upstream workflow inbox rows and metadata have not yet been re-themed to KSG control primitives. */
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -1411,7 +1412,8 @@ function InboxRowItem({
 }
 
 function RunPhase({ node }: { readonly node: WorkflowRunNode }) {
-  const phase = useWorkflowRunPhase(node);
+  const nowMs = Date.parse(`${useNowMinute()}:00.000Z`);
+  const phase = useWorkflowRunPhase(node, nowMs);
   return (
     <>
       <span className={cn("w-28 shrink-0 truncate text-meta", WORKFLOW_TONE_TEXT[phase.tone])}>

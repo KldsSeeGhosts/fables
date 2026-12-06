@@ -14,7 +14,6 @@ import {
   BotIcon,
   ScanIcon,
   PlugIcon,
-  createLucideIcon,
   CalendarClockIcon,
   FileDiffIcon,
   FolderTreeIcon,

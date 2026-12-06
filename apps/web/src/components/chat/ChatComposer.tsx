@@ -170,6 +170,7 @@ import {
   reconcileAttachmentContextReferences,
   useRetainedContextPayloads,
 } from "./composerContextUndo";
+import { ReadAloudBar } from "./ReadAloudBar";
 import { ComposerBanner } from "./ComposerBanner";
 import { captainMentionRecord } from "@t3tools/client-runtime/composerThreadItems";
 import { ComposerSurface } from "./ComposerSurface";
@@ -4489,6 +4490,7 @@ export function ChatComposer(props: ChatComposerProps) {
       ) : null}
       <ComposerBanner.Dock>
         <ComposerBannerStack items={shelfItems} />
+        <ReadAloudBar />
       </ComposerBanner.Dock>
       {showComposerAttachAction ? (
         <ComposerAttachInput

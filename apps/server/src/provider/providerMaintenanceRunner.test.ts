@@ -1,3 +1,10 @@
+import * as ProviderInstanceRegistry from "./ProviderInstanceRegistry.ts";
+import * as TextGenerators from "../textGeneration/TextGenerators.ts";
+import * as TextGeneration from "../textGeneration/TextGeneration.ts";
+import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import { type ProviderInstance } from "@t3tools/provider-core/server/driver";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, it, assert } from "@effect/vitest";
 import {
   ProviderDriverKind,
@@ -34,6 +41,23 @@ import {
   makeProviderMaintenanceCapabilities,
   type ProviderMaintenanceCapabilities,
 } from "@t3tools/provider-core/server/maintenanceResolver";
+
+function layerFailingLatestLookupAfterFirst() {
+  let lookups = 0;
+  return Layer.succeed(ProviderLatestVersions.ProviderLatestVersions, {
+    cached: (_key, lookup) =>
+      Effect.gen(function* () {
+        lookups += 1;
+        if (lookups > 1) {
+          return yield* Effect.die("latest lookup failed");
+        }
+        return yield* lookup;
+      }),
+    lastKnown: () => Effect.succeed(null),
+    invalidate: () => Effect.void,
+    invalidateAll: Effect.void,
+  });
+}
 const isServerProviderUpdateError = Schema.is(ServerProviderUpdateError);
 class ManagedInstallError extends Schema.TaggedError<ManagedInstallError>()("ManagedInstallError", {
   detail: Schema.String,

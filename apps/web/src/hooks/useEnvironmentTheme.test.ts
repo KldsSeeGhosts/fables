@@ -15,12 +15,9 @@ vi.mock(import("./useTheme"), () => ({ refreshTheme }) as never);
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import {
   getThemeDefinition,
-  installCustomTheme,
-  invalidateCustomThemes,
   publishedThemeDefinitions,
   themeAllowsSidebarArtwork,
 } from "../themePalette";
-import { startEnvironmentThemeRepaint } from "./useEnvironmentTheme";
 
 const NIGHTFALL_THEME = {
   id: "nightfall",

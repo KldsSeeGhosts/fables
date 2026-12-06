@@ -330,7 +330,7 @@ function claudeMessageInputTokens(usage: {
   );
 }
 
-function claudeProviderTurnTokenUsage(
+export function claudeProviderTurnTokenUsage(
   usage: {
     readonly iterations?: SDKAssistantMessage["message"]["usage"]["iterations"] | undefined;
     readonly input_tokens?: number | null | undefined;

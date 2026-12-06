@@ -6,7 +6,7 @@ import {
   getProviderStatusDismissalKey,
   isProviderStatusBannerDismissedForSession,
   shouldShowProviderStatusBanner,
-  welcomeSetupFor,
+  hasProviderSetup,
 } from "./ProviderStatusBanner";
 
 const provider: ServerProvider = {
@@ -105,16 +105,20 @@ describe("banner dismissal", () => {
   });
 });
 
-describe("welcomeSetupFor", () => {
-  it("sends a CLI that was never installed, or a signed-out one, to Welcome when the server can set it up", () => {
-    const canSetUp = { canInstall: true, canAuthenticate: true };
-    const missing = { installed: false, status: "error", auth: { status: "unknown" } } as const;
-    const signedOut = { status: "error", auth: { status: "unauthenticated" } } as const;
-    expect(welcomeSetupFor({ ...provider, ...missing, setup: canSetUp })).toBe("install");
-    expect(welcomeSetupFor({ ...provider, ...signedOut, setup: canSetUp })).toBe("signIn");
-    // An older server keeps the usual banner with its PATH advice.
-    expect(welcomeSetupFor({ ...provider, ...missing })).toBe(null);
-    expect(welcomeSetupFor({ ...provider, ...signedOut })).toBe(null);
-    expect(welcomeSetupFor({ ...provider, setup: canSetUp })).toBe(null);
+describe("provider setup", () => {
+  it("offers setup for a provider with install or authentication support", () => {
+    expect(hasProviderSetup(provider)).toBe(false);
+    expect(
+      hasProviderSetup({
+        ...provider,
+        setup: { canInstall: true, canAuthenticate: false },
+      }),
+    ).toBe(true);
+    expect(
+      hasProviderSetup({
+        ...provider,
+        setup: { canInstall: false, canAuthenticate: true },
+      }),
+    ).toBe(true);
   });
 });

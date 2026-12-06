@@ -244,14 +244,11 @@ const make = Effect.gen(function* () {
   const readStream = <A>(
     input: PeerLinkThreadInput,
     route: string,
+    params: Record<string, string>,
     decode: (data: string) => Option.Option<A>,
   ) =>
     Stream.unwrap(
-      open(input, PEER_LINK_THREAD_STREAM_ROUTE, {
-        ...(input.acceptCompactTurnItems === true ? { compactTurnItems: "1" } : {}),
-        ...(input.acceptDedupedBodies === true ? { dedupeBodies: "1" } : {}),
-        compactIds: "1",
-      }).pipe(
+      open(input, route, params).pipe(
         Effect.map(({ label, response }) =>
           response.stream.pipe(
             Stream.timeoutOrElse({
@@ -278,11 +275,18 @@ const make = Effect.gen(function* () {
 
   return PeerThreadRelay.of({
     subscribe: (input) =>
-      readStream(input, PEER_LINK_THREAD_STREAM_ROUTE, (data) =>
-        Option.filter(decodeStreamItem(data), (item) => item.kind !== "unknown-event"),
+      readStream(
+        input,
+        PEER_LINK_THREAD_STREAM_ROUTE,
+        {
+          ...(input.acceptCompactTurnItems === true ? { compactTurnItems: "1" } : {}),
+          ...(input.acceptDedupedBodies === true ? { dedupeBodies: "1" } : {}),
+          compactIds: "1",
+        },
+        (data) => Option.filter(decodeStreamItem(data), (item) => item.kind !== "unknown-event"),
       ).pipe(Stream.withSpan("PeerThreadRelay.subscribe")),
     pendingRequests: (input) =>
-      readStream(input, PEER_LINK_THREAD_PENDING_REQUESTS_ROUTE, decodePendingRequests).pipe(
+      readStream(input, PEER_LINK_THREAD_PENDING_REQUESTS_ROUTE, {}, decodePendingRequests).pipe(
         Stream.withSpan("PeerThreadRelay.pendingRequests"),
       ),
     historyPage: Effect.fn("PeerThreadRelay.historyPage")((input) =>

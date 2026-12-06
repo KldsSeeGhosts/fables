@@ -3945,13 +3945,57 @@ const make = Effect.gen(function* () {
       scheduleSettle();
     });
     void broadcastViewport(tab).catch(constVoid);
-    // Accept the stream and deliver control before waiting on Chromium. A cold
-    // desktop guest can stall capture until its host makes it paintable again.
-    yield* Effect.promise(() => startScreencast(1)).pipe(
-      Effect.andThen(
-        Effect.suspend(() => (screencastStarted ? Effect.void : Effect.promise(pushStill))),
-      ),
-      Effect.forkScoped,
+    if (!streamPaused) {
+      const generationBeforeStart = liveFrameGeneration;
+      yield* Effect.forkScoped(
+        Effect.promise(async () => {
+          await startScreencast(1);
+          if (!viewerClosed && !streamPaused && liveFrameGeneration === generationBeforeStart) {
+            await pushStill(false);
+          }
+        }),
+      );
+    }
+    const setPaused: ServerBrowserViewer["setPaused"] = Effect.fn("ServerBrowser.setPaused")(
+      (paused: boolean) =>
+        Effect.promise(async () => {
+          if (viewerClosed || streamPaused === paused) return;
+          streamPaused = paused;
+          viewer.paused = paused;
+          streamGeneration += 1;
+          const currentStreamGeneration = streamGeneration;
+          if (paused) {
+            if (settleTimer !== null) {
+              clearTimeout(settleTimer);
+              settleTimer = null;
+            }
+            motion = false;
+            mayHaveDropped = false;
+            recentFrames.length = 0;
+            screencastScale = 1;
+            lastFrameData = null;
+            const stopping = viewer.pause();
+            const releasing =
+              tab.control.controller === viewer.id
+                ? tab.control
+                    .human(viewer.id, () => releaseViewerInput(viewer, session))
+                    .catch(constVoid)
+                : Promise.resolve();
+            await Promise.all([stopping, releasing]);
+            return;
+          }
+          lastFrameData = null;
+          const generationBeforeStart = liveFrameGeneration;
+          await startScreencast(1);
+          if (
+            !viewerClosed &&
+            !streamPaused &&
+            streamGeneration === currentStreamGeneration &&
+            liveFrameGeneration === generationBeforeStart
+          ) {
+            void pushStill(false);
+          }
+        }),
     );
     return {
       output,

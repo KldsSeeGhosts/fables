@@ -43,7 +43,6 @@ import {
   selectThreadPanelOpen,
   type RightPanelSurface,
   useRightPanelStore,
-  withPullRequestUrlHost,
 } from "../../rightPanelStore";
 import { requestWorkspaceContentFocus, requestWorkspaceFocus } from "../../lib/workspaceFocus";
 import { setActivePreviewTab } from "../../previewStateStore";

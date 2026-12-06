@@ -1,3 +1,4 @@
+import * as FileSystem from "effect/FileSystem";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodePath from "@effect/platform-node/NodePath";
@@ -13,7 +14,6 @@ import {
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   AuthProvidersManageScope,
-  AuthSettingsWriteScope,
   type ManagedPolicySummary,
   type WorkflowRun,
   type WorkflowStep,
@@ -22,15 +22,8 @@ import {
   captainPrimaryThreadId,
   AuthSourceControlWriteScope,
   AuthTerminalOperateScope,
-  CheckpointId,
-  CheckpointRef,
-  CheckpointScopeId,
-  NodeId,
   ORCHESTRATION_PROTOCOL_VERSION,
   ORCHESTRATION_PROTOCOL_QUERY_PARAM,
-  ORCHESTRATION_V2_WS_METHODS,
-  OrchestrationV2ThreadFamily,
-  OrchestrationV2WorktreeThreadIds,
   EnvironmentId,
   EventId,
   GitManagerError,
@@ -42,7 +35,6 @@ import {
   TurnItemId,
   ProviderDriverKind,
   ProviderInstanceId,
-  ProviderSessionId,
   ProviderThreadId,
   RunId,
   WS_METHODS,
@@ -51,36 +43,20 @@ import {
   WsSubscribeServerConfigRpc,
   isListedThreadLineage,
   OrchestrationV2ThreadStreamItem,
-  SERVER_SETTINGS_DEFAULTS_DIGEST,
   ServerConfigStreamEvent,
-  ServerSettingsUpdateResult,
-  applyServerProviderDeltas,
-  applyServerSettingsWirePatch,
-  expandCompactServerConfig,
-  expandProviderModelCapabilities,
   type AuthAccessStreamEvent,
   type OrchestrationV2AppThread,
-  type OrchestrationV2Checkpoint,
-  type OrchestrationV2CheckpointScope,
   type OrchestrationV2DomainEvent,
-  type OrchestrationV2ProviderSession,
-  type OrchestrationV2SearchThreadInput,
   type OrchestrationV2ShellSnapshot,
   type OrchestrationV2StoredEvent,
-  type OrchestrationV2Subagent,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2ThreadShell,
   type OrchestrationProjectShell,
-  type ProviderOptionDescriptor,
   type ServerProvider,
   UsageLimitSourceId,
   type UsageLimitSourceSnapshot,
 } from "@t3tools/contracts";
-import {
-  DEFAULT_RESOLVED_KEYBINDINGS,
-  KEYBINDINGS_DEFAULTS_DIGEST,
-  mergeWithDefaultKeybindings,
-} from "@t3tools/shared/keybindings";
+
 import { SOCKET_FRAME_PARTS_QUERY_PARAM } from "@t3tools/shared/socketFrameParts";
 import * as Deferred from "effect/Deferred";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
@@ -91,7 +67,7 @@ import * as Cause from "effect/Cause";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Path from "effect/Path";
+
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";

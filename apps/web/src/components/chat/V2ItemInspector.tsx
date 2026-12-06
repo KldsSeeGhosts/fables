@@ -280,7 +280,6 @@ export function FetchedToolOutput(props: {
     return <p className={cn(monoClassName, "wrap-anywhere text-destructive")}>{missingFile}</p>;
   }
 
-  const showFallback = !(props.fileRead && item.status === "failed" && output.pending);
   return (
     <div className={cn("mt-1.5 space-y-1.5", monoClassName)}>
       {props.showImages !== false ? (

@@ -3647,7 +3647,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
             // Publish startup before draining any events replayed during subscription.
             eventsActivated = true;
             sessionStarted.openUnsafe();
-            if (session.processEventDrainRunning) runFork(drainProcessEvents(session, processPid));
+            if (session.processEventDrainRunning) runFork(drainProcessEvents(session, process));
           }),
         ),
       ),
@@ -4494,7 +4494,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
                 setBehind(false);
                 return resyncStream(input, listener, stopsBehind(registerCleanup));
               }),
-            { maxHistoryBytes },
+            { maxHistoryBytes: input.maxHistoryBytes },
           ),
         ),
       ),

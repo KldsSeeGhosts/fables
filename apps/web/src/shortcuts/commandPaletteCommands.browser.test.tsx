@@ -1,3 +1,6 @@
+import { dispatchCommandPalette } from "../commandPaletteStore";
+import { openCommandPalette } from "../commandPaletteBus";
+import { page } from "vite-plus/test/browser";
 import { compileResolvedKeybindingsConfig } from "@t3tools/shared/keybindings";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";

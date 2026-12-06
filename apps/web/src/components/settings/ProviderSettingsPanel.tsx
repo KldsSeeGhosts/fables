@@ -329,17 +329,7 @@ export function ProviderSettingsPanel(target: ProviderSettingsTarget) {
     <SettingsPageContainer className="@container/providers max-w-[808px]">
       {target.resumeEnvironmentId ? (
         <div>
-          <Button
-            variant="secondary"
-            size="sm"
-            render={
-              <Link
-                to="/welcome"
-                hash="setup"
-                search={{ resumeEnvironmentId: target.resumeEnvironmentId }}
-              />
-            }
-          >
+          <Button variant="secondary" size="sm" render={<Link to="/welcome" hash="setup" />}>
             <T>Back to setup</T>
           </Button>
         </div>

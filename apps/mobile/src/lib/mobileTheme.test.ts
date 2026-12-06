@@ -13,7 +13,6 @@ import { getMobileThemeRuntimeVariables } from "./mobileThemeVariables";
 
 import {
   accentBubbleColors,
-  createMobileThemeSelectionPatch,
   createMobileThemeVariables,
   DEFAULT_MOBILE_THEME_ID,
   flattenThemeColor,

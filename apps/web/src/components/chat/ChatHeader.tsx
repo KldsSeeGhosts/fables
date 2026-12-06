@@ -6,10 +6,7 @@ import {
 } from "@t3tools/contracts";
 import { contextMenuSourceOf } from "~/contextMenuSource";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import {
-  resolveProjectDisplayTitle,
-  selectProjectGroupingSettings,
-} from "@t3tools/client-runtime/state/project-grouping";
+
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import {
   isAtomCommandInterrupted,

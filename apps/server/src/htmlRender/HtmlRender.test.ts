@@ -1,3 +1,6 @@
+import * as Stream from "effect/Stream";
+import { HtmlRenderBrowserError } from "./headlessChrome.ts";
+import * as Fiber from "effect/Fiber";
 import * as Exit from "effect/Exit";
 import * as PreviewBrowserHost from "../preview/PreviewBrowserHost.ts";
 import * as Deferred from "effect/Deferred";
@@ -213,7 +216,7 @@ describe("HtmlRender", () => {
         height: 320,
       };
 
-      const reference = yield* htmlRender.publish({ localImages: true, ...input, path: file });
+      const reference = yield* htmlRender.publish({ ...input, path: file });
       const stored = yield* fileSystem.readFileString(
         path.join(config.attachmentsDir, `${reference.attachmentId}.html`),
       );

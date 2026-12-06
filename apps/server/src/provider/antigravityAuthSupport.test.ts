@@ -1,3 +1,8 @@
+import { resolveAntigravityInstanceDirectories } from "./antigravityAuthSupport.ts";
+import * as Layer from "effect/Layer";
+import { ProviderInstanceId } from "@t3tools/contracts";
+import * as NodePath from "@effect/platform-node/NodePath";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { describe, expect, it } from "@effect/vitest";

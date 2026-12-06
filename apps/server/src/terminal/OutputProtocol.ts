@@ -174,6 +174,56 @@ const RESYNC_NOTICE = "[Live terminal output was skipped; showing retained histo
 // so a PTY that delivers one line per callback (ConPTY) is not sent one frame per line.
 const OUTPUT_WINDOW_NANOS = 2_000_000n;
 
+function coalesceBatch<A extends TerminalEvent | TerminalAttachStreamEvent>(
+  batch: [A, ...A[]],
+): Arr.NonEmptyReadonlyArray<A> {
+  if (batch.length === 1) return batch;
+  const coalesced: A[] = [];
+  let index = 0;
+  while (index < batch.length) {
+    const first = batch[index]!;
+    if (first.type !== "output") {
+      coalesced.push(first);
+      index += 1;
+      continue;
+    }
+    let end = index + 1;
+    while (end < batch.length) {
+      const candidate = batch[end]!;
+      if (
+        candidate.type !== "output" ||
+        candidate.threadId !== first.threadId ||
+        candidate.terminalId !== first.terminalId
+      ) {
+        break;
+      }
+      end += 1;
+    }
+    if (end === index + 1) {
+      coalesced.push(first);
+    } else {
+      const chunks: string[] = [];
+      let sequence = first.sequence;
+      for (let cursor = index; cursor < end; cursor += 1) {
+        const entry = batch[cursor]!;
+        if (entry.type === "output") {
+          chunks.push(entry.data);
+          if (entry.sequence !== undefined) {
+            sequence = entry.sequence;
+          }
+        }
+      }
+      coalesced.push({
+        ...first,
+        data: chunks.join(""),
+        ...(sequence !== undefined ? { sequence } : {}),
+      } as A);
+    }
+    index = end;
+  }
+  return coalesced as [A, ...A[]];
+}
+
 type Listener<A> = (event: A) => Effect.Effect<void>;
 // Acquisition must register cleanup synchronously with installing the listener.
 type Subscribe<A, E> = (

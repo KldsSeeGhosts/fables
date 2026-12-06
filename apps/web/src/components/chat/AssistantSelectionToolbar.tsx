@@ -6,7 +6,7 @@ import {
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { msg, useGT } from "gt-react";
-import { CopyIcon, TextQuoteIcon } from "lucide-react";
+import { CopyIcon, TextQuoteIcon, Volume2Icon } from "lucide-react";
 import { use, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
@@ -210,7 +210,7 @@ export function AssistantSelectionToolbar({
     return true;
   };
   const citeStable = useStableCallback(cite);
-  const citable = selection !== null && !tooLong && !backgroundThread;
+  const citable = selection !== null && !tooLong && !backgroundThread && onCite !== undefined;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers the foreground selection's cite action for the chat keyboard shortcut and releases it on cleanup
   useEffect(() => {
     if (!citable) return;
@@ -222,6 +222,14 @@ export function AssistantSelectionToolbar({
   }, [citable, citeStable]);
 
   if (!selection || backgroundThread) return null;
+  const { messageId } = selection.citation;
+  const readable = readFromHere?.canRead(messageId) === true;
+  const read = () => {
+    const { range } = selection.sourceAnchor;
+    readFromHere?.read(messageId, range.startContainer, range.startOffset);
+    window.getSelection()?.removeAllRanges();
+    dismiss();
+  };
   const copy = () => {
     const text = window.getSelection()?.toString() || selection.citation.text;
     // The native copy runs the chat's copy handlers, so markdown and citations copy like Mod+C.
@@ -268,25 +276,35 @@ export function AssistantSelectionToolbar({
       }}
     >
       {/* Cite is the toolbar's primary action, so it sits on the selected fill. */}
-      <span className={tooLong ? "flex" : "flex rounded-row surface-selected-soft"}>
-        <Button
-          variant="ghost"
-          size="xs"
-          disabled={tooLong}
-          aria-label={tooLong ? gt`Selection is too long to cite` : gt`Cite selection in composer`}
-          aria-keyshortcuts={citeShortcut ?? undefined}
-          onClick={cite}
-        >
-          <TextQuoteIcon aria-hidden="true" />
-          {tooLong ? gt`Shorten selection` : gt`Cite in composer`}
-          {!tooLong && citeShortcut ? <Kbd>{citeShortcut}</Kbd> : null}
-        </Button>
-      </span>
-      <span aria-hidden="true" className="h-4 w-px shrink-0 bg-divider" />
+      {onCite ? (
+        <span className={tooLong ? "flex" : "flex rounded-row surface-selected-soft"}>
+          <Button
+            variant="ghost"
+            size="xs"
+            disabled={tooLong}
+            aria-label={
+              tooLong ? gt`Selection is too long to cite` : gt`Cite selection in composer`
+            }
+            aria-keyshortcuts={citeShortcut ?? undefined}
+            onClick={cite}
+          >
+            <TextQuoteIcon aria-hidden="true" />
+            {tooLong ? gt`Shorten selection` : gt`Cite in composer`}
+            {!tooLong && citeShortcut ? <Kbd>{citeShortcut}</Kbd> : null}
+          </Button>
+        </span>
+      ) : null}
+      {onCite ? <span aria-hidden="true" className="h-4 w-px shrink-0 bg-divider" /> : null}
       <Button variant="ghost" size="xs" onClick={copy}>
         <CopyIcon aria-hidden="true" />
         {gt({ context: "verb, copies text to the clipboard" })`Copy`}
       </Button>
+      {readable ? (
+        <Button variant="ghost" size="xs" onClick={read}>
+          <Volume2Icon aria-hidden="true" />
+          {gt`Read from here`}
+        </Button>
+      ) : null}
     </div>,
     document.body,
   );

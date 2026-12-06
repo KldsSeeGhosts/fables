@@ -166,7 +166,7 @@ export const make = Effect.gen(function* () {
       Effect.gen(function* () {
         const { cwd, kind } = parseDetectionCacheKey(key);
         const driver = yield* get(kind);
-        const handle = yield* detectWithDriver(kind, driver, cwd);
+        const handle = yield* detectWithDriver(kind, driver, cwd, false);
         if (handle === null) return null;
         const disk = yield* readDiskState(cwd, handle.repository);
         return { handle, gitEntries: disk?.gitEntries ?? [] };

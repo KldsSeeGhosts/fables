@@ -91,9 +91,10 @@ export function useComposerLocalCommands(threadRef: ScopedThreadRef, hasThread: 
     offersUsageLimits:
       provider !== null &&
       hasProviderUsageLimits(
-        provider.driver,
+        provider,
         config?.providers ?? [],
         config?.usageLimitSources ?? [],
+        picks.selection?.model ?? null,
       ),
     hasCompactableConversation: hasThread && shell?.latestUserMessageAt != null,
     codexFeedback: hasThread && provider?.driver === "codex",

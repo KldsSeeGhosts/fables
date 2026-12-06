@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
-import { render, stubGlobal } from "../../../test/render";
+import { act, render, stubGlobal } from "../../../test/render";
 import { SidebarProvider } from "../ui/sidebar";
 import { SidebarUpdatePill } from "./SidebarUpdatePill";
 import type { UpdateEverythingRow } from "./updateEverything.logic";
@@ -87,6 +87,10 @@ function nightlyUpdate(releaseNotes: DesktopUpdateState["releaseNotes"]): Deskto
     canRetry: false,
   };
 }
+
+const RELEASE_NOTES: DesktopUpdateState["releaseNotes"] = [
+  { version: "0.0.50-nightly.2", items: ["Faster sidebar."], totalItems: 1 },
+];
 
 function setup(
   update: DesktopUpdateState | null,

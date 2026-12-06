@@ -343,7 +343,7 @@ export function ServerBrowserSurface(props: {
     noFrameTimerRef.current = setTimeout(() => {
       noFrameTimerRef.current = null;
       setFramesStalled(true);
-      onNoFrames?.();
+      noFrames();
     }, NO_FRAME_TIMEOUT_MS);
   });
   const viewportChanged = useEffectEvent((viewport: PreviewStreamViewport) =>

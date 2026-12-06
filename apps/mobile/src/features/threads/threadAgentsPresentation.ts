@@ -22,12 +22,7 @@ import {
   type SubagentPillSegment,
   type ThreadTurnSubagents,
 } from "@t3tools/client-runtime/state/thread-subagents";
-import type {
-  EnvironmentId,
-  OrchestrationV2Subagent,
-  ServerProvider,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { OrchestrationV2Subagent, ServerProvider } from "@t3tools/contracts";
 import { copySorted } from "@t3tools/shared/Array";
 import { resolveSelectableModel } from "@t3tools/shared/model";
 import { msg } from "gt-react-native";

@@ -95,41 +95,6 @@ export function useIncrementalTimelineRows(
   return project(identity, locale, input, resolve);
 }
 
-function createStableRowsProjector() {
-  let currentIdentity = "";
-  let currentSource: MessagesTimelineRow[] | null = null;
-  let currentStable: StableMessagesTimelineRowsState = { byId: new Map(), result: [] };
-  const cachedBySource = new WeakMap<
-    MessagesTimelineRow[],
-    { readonly identity: string; readonly stable: StableMessagesTimelineRowsState }
-  >();
-  return (rows: MessagesTimelineRow[], identity: string): MessagesTimelineRow[] => {
-    if (currentIdentity === identity && currentSource === rows) {
-      return currentStable.result;
-    }
-    if (currentIdentity !== identity) {
-      if (currentSource && currentSource.length > 0) {
-        cachedBySource.set(currentSource, { identity: currentIdentity, stable: currentStable });
-      }
-      const restored = cachedBySource.get(rows);
-      if (restored && restored.identity === identity) {
-        currentIdentity = identity;
-        currentSource = rows;
-        currentStable = restored.stable;
-        return currentStable.result;
-      }
-    }
-    const stable = computeStableMessagesTimelineRows(
-      rows,
-      currentIdentity === identity ? currentStable : { byId: new Map(), result: [] },
-    );
-    currentIdentity = identity;
-    currentSource = rows;
-    currentStable = stable;
-    return stable.result;
-  };
-}
-
 export function useStableRows(
   rows: MessagesTimelineRow[],
   identity: string,

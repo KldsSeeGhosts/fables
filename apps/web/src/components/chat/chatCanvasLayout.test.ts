@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 import { resolveChatCanvasLayout, type ChatCanvasPreview } from "./chatCanvasLayout";
-import { resizePreviewMiniPlayer } from "../preview/previewMiniPlayerLayout";
+
 import {
   DUET_THREAD_DETAILS_CARD_MARGINS,
   THREAD_DETAILS_CARD_GAP,
-  resolveThreadDetailsCardDensity,
   resolveThreadDetailsCardLayout,
 } from "./threadDetailsCardLayout";
 

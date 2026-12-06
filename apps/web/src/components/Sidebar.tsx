@@ -98,7 +98,6 @@ import {
   type ScopedThreadRef,
   type ThreadId,
 } from "@t3tools/contracts";
-import { type OlderSettledScope } from "@t3tools/client-runtime/state/threads";
 
 import {
   CheckIcon,
@@ -1072,7 +1071,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     projectByKey,
     projectDisplayNameByKey,
     projectGroupByScopeKey,
-    projectIconFallbacksByKey,
     projectScopeItems: lookupProjectScopeItems,
   } = useSidebarLookups();
   const delegatedFromLinkedEnvironments = useDelegatedUnderParent();

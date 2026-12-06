@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { readFilePreviewSize } from "@t3tools/client-runtime/file-preview";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
-import { FileWarning, RotateCw } from "lucide-react";
+
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 
 import { T, useGT, useMessages } from "gt-react";

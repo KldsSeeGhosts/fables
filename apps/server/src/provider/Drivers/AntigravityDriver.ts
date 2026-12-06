@@ -66,9 +66,9 @@ import {
 } from "../antigravityAuthSupport.ts";
 import {
   antigravityModelOptions,
+  antigravityThinkingConfig,
   antigravityServesT3Code,
   antigravitySessionMode,
-  legacyAntigravityFamily,
   makeAntigravityAcpRuntime,
   OPEN_MODEL_ACCESS_RELEASE,
   type AntigravityAcpRuntimeInput,
@@ -570,18 +570,40 @@ export const AntigravityDriver: ProviderDriver<
       return antigravityManagedMaintenanceCapabilities(state, updateManagedRuntime);
     });
     const classifyModels = (draft: ServerProviderDraft) =>
-      Effect.all([currentCatalog, managedRuntimeState, updateChecksEnabled]).pipe(
-        Effect.map(([catalog, state, checksEnabled]) =>
-          withVersionAdvisory(
-            stampIdentity(
-              gatewayModelOptions.gatewayModels
-                ? ModelCatalog.applyModelCatalog(draft, catalog)
-                : applyAntigravityNativeCatalog(draft, catalog),
-            ),
-            checksEnabled ? state : undefined,
-            updateManagedRuntime,
-          ),
-        ),
+      Effect.all([
+        currentCatalog,
+        managedRuntimeState,
+        installation.latestVersion,
+        updateChecksEnabled,
+      ]).pipe(
+        Effect.map(([catalog, state, manifestLatestVersion, checksEnabled]) => {
+          const snapshot = stampIdentity(
+            gatewayModelOptions.gatewayModels
+              ? ModelCatalog.applyModelCatalog(draft, catalog)
+              : applyAntigravityNativeCatalog(draft, catalog),
+          );
+          // A discarded failed check keeps the ready draft, so keep the observation that produced
+          // it; an accepted missing-runtime result marks the draft not installed.
+          const observation = draft.installed ? activeObservation : undefined;
+          const canInstall =
+            installation.supported &&
+            settings.binaryPath.trim() === "" &&
+            !(observation?.pathCompatible ?? false);
+          return withVersionAdvisory({
+            snapshot: {
+              ...snapshot,
+              setup: {
+                ...snapshot.setup,
+                canAuthenticate: snapshot.setup?.canAuthenticate ?? true,
+                canInstall,
+              },
+            },
+            state: checksEnabled ? state : undefined,
+            manifestLatestVersion: checksEnabled ? manifestLatestVersion : null,
+            activeObservation: observation,
+            runManagedUpdate: updateManagedRuntime,
+          });
+        }),
       );
 
     const prepareSpawn = Effect.fn("AntigravityDriver.prepareSpawn")(function* (

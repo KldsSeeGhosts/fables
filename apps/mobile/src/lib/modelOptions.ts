@@ -364,6 +364,47 @@ export function buildModelOptions(
   projectId: ProjectId | null,
   includeHidden = false,
 ): ReadonlyArray<ModelOption> {
+  if (!config) {
+    return computeModelOptions(
+      config,
+      fallbackModelSelection,
+      providerInstanceId,
+      projectId,
+      includeHidden,
+    );
+  }
+  let byArguments = modelOptionsCache.get(config);
+  if (!byArguments) {
+    byArguments = new Map();
+    modelOptionsCache.set(config, byArguments);
+  }
+  const key = JSON.stringify([
+    fallbackModelSelection,
+    providerInstanceId ?? null,
+    projectId,
+    includeHidden,
+  ]);
+  let options = byArguments.get(key);
+  if (!options) {
+    options = computeModelOptions(
+      config,
+      fallbackModelSelection,
+      providerInstanceId,
+      projectId,
+      includeHidden,
+    );
+    byArguments.set(key, options);
+  }
+  return options;
+}
+
+function computeModelOptions(
+  config: T3ServerConfig | null | undefined,
+  fallbackModelSelection: ModelSelection | null,
+  providerInstanceId: ModelSelection["instanceId"] | undefined,
+  projectId: ProjectId | null,
+  includeHidden = false,
+): ReadonlyArray<ModelOption> {
   if (fallbackModelSelection && config) {
     fallbackModelSelection = resolveProviderModelSelection(
       fallbackModelSelection,

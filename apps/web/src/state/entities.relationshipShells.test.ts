@@ -64,9 +64,7 @@ describe("selectThreadRelationshipShells", () => {
       shell("unrelated"),
     ];
     expect(
-      selectThreadRelationshipShells(threadId, null as Projection, threads).map(
-        (thread) => thread.id,
-      ),
+      selectThreadRelationshipShells(threadId, null, threads).map((thread) => thread.id),
     ).toEqual(["current", "parent", "sibling"]);
   });
 });

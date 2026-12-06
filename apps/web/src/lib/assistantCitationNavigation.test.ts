@@ -14,8 +14,6 @@ import {
   assistantCitationNavigation,
   assistantCitationScopeFromLocation,
   revealSideChatCitation,
-  selectAssistantCitationHref,
-  selectAssistantCitationKey,
 } from "./assistantCitationNavigation";
 
 const citation: AssistantCitation = {

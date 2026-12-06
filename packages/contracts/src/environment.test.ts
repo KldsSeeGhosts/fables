@@ -1,4 +1,3 @@
-import { RepositoryIdentityLocator } from "./environment.ts";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -6,8 +5,6 @@ import { ExecutionEnvironmentDescriptor } from "./environment.ts";
 
 const decodeDescriptor = Schema.decodeUnknownSync(ExecutionEnvironmentDescriptor);
 const encodeDescriptor = Schema.encodeSync(ExecutionEnvironmentDescriptor);
-const encodeLocator = Schema.encodeUnknownSync(RepositoryIdentityLocator);
-const decodeLocator = Schema.decodeUnknownSync(RepositoryIdentityLocator);
 
 const descriptor = {
   environmentId: "environment-1",

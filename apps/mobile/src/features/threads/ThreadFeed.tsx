@@ -6,7 +6,6 @@ import {
   type ThreadHistoryAutoLoadGap,
   type ThreadHistoryAutoLoadState,
   type ThreadHistoryAutoLoadViewport,
-  type ThreadHistoryGapSeam,
 } from "@t3tools/client-runtime/state/threads";
 import {
   ThreadFeedLoadEarlierControl,
@@ -18,9 +17,9 @@ import { msg, T, useGT, useLocale, useMessages } from "gt-react-native";
 import { m } from "../../i18n/messages";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { toServerClock } from "@t3tools/client-runtime/clock";
-import { readAloudController } from "../read-aloud/playback";
+
 import { ReadAloudButton } from "../read-aloud/ReadAloudButton";
-import { ReadAloudMarkdownText } from "../read-aloud/ReadAloudMarkdownText";
+
 import {
   markReadAloudUserScroll,
   readAloudFeedScrolled,
@@ -437,7 +436,6 @@ const WIDE_MARKDOWN_BLOCK_OPTIONS = {
 
 const TURN_FOLD_HEIGHT = 42;
 // Rows re-measure within a few frames of a width change.
-const REFLOW_ANCHOR_TTL_MS = 1_000;
 const FEED_PADDING_TOP = 12;
 const VIEWED_IMAGE_GAP = 8;
 const USER_BUBBLE_HORIZONTAL_PADDING = 3.5 * 3.5;

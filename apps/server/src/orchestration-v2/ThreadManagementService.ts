@@ -2105,7 +2105,7 @@ const make = Effect.gen(function* () {
                   runtimeRequests,
                   turnItems: [
                     ...turnItems.map(projectTurnItemForDetail),
-                    ...files.map(projectTurnItemForWire),
+                    ...files.map((item) => projectTurnItemForWire(item)),
                   ],
                 };
               }),

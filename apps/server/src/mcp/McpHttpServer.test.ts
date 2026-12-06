@@ -1739,8 +1739,8 @@ it.effect("uses the authenticated Duet profile to list Chorus read tools and hid
       ).pipe(
         Layer.provide(ServerSettings.layerTest({ linkedEnvironmentsEnabled: true })),
         Layer.provide(Layer.succeedContext(captainLayer)),
+        Layer.provide(Layer.mock(WorkspaceFolders.WorkspaceFolders)({})),
         Layer.provide(
-          Layer.mock(WorkspaceFolders.WorkspaceFolders)({}),
           Layer.mock(McpSessionRegistry.McpSessionRegistry)({
             resolve: (token) => Effect.succeed(scopes.get(token)),
           }),

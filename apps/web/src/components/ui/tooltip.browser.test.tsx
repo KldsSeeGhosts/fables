@@ -1,3 +1,4 @@
+import { commands } from "vite-plus/test/browser";
 import {
   Combobox,
   ComboboxItem,

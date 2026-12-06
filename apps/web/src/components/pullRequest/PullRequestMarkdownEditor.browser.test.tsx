@@ -49,7 +49,6 @@ vi.mock(import("~/state/pullRequests"), async (original) => ({
   }),
 }));
 
-import { RightPanelSheet } from "../../../test/RightPanelSheet";
 import { PullRequestMarkdownEditor } from "./PullRequestMarkdownEditor";
 
 const secondary = EnvironmentId.make("secondary");

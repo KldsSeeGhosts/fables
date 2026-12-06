@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { surfaceShortcutActionForKey, surfaceShortcutTargetsTypingContext } from "./RightPanelTabs";
-import { resolvePullRequestTabLink } from "./SurfaceTabIcon";
+import { surfaceShortcutActionForKey } from "./RightPanelTabs";
 
 vi.mock("@pierre/diffs/worker/worker.js?worker", () => ({ default: vi.fn() }));
 

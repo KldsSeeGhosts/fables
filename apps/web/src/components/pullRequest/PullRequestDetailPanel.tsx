@@ -20,7 +20,7 @@ import {
   PullRequestStateBadge,
 } from "./PullRequestDetailActions";
 import { PullRequestActionsMenu } from "./PullRequestActionsMenu";
-import { projectChangeRequestUrl } from "@t3tools/client-runtime/change-request-links";
+
 import { normalizeThreadPullRequestKey } from "@t3tools/client-runtime/thread-pull-requests";
 import { pullRequestCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import { copyThreadReference } from "~/lib/copyThreadReference";
@@ -131,6 +131,7 @@ import { PullRequestComposer } from "./PullRequestComposer";
 import { PullRequestSummaryTab } from "./PullRequestSummaryTab";
 import { PullRequestTimelineTab } from "./PullRequestTimelineTab";
 import {
+  pullRequestTabUsesActivity,
   buildAddSelectionToAgentHandoff,
   buildAskAboutGuideStopHandoff,
   buildAskAboutPullRequestHandoff,
@@ -161,7 +162,6 @@ import {
   isPullRequestConflicting,
   resolveBaseFreshness,
   resolvePullRequestMergeMethod,
-  pullRequestTabUsesActivity,
   type PullRequestChatSubject,
   type PullRequestFinding,
   shouldLoadPullRequestActivity,
@@ -503,7 +503,6 @@ export function PullRequestDetailPanel({
     sharedSummary,
     coreDetail,
     detail,
-    observedAt,
   } = usePullRequestDetail(environmentId, reference, matchingListEntry, { loadActivity });
   const codeTabAvailable = detail === null || detail.capabilities.diff;
   const isTabAvailable = (value: PullRequestDetailTab) =>
@@ -565,8 +564,10 @@ export function PullRequestDetailPanel({
     // These name a tab, not a place in it.
     if (revealAnchor?.kind === "code" || revealAnchor?.kind === "commits") settleReveal(revealUrl);
   });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a clicked link lives in the panel store and selects its tab even when the panel is already mounted
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a clicked link selects its tab in an open panel
   useEffect(() => {
+    if (revealUrl === undefined) return;
+    // oxlint-disable-next-line react/set-state-in-effect -- link navigation selects the PR tab and commit scope
     followLink();
   }, [revealUrl]);
   // Hidden Code tabs must not fetch later pull requests' diffs.
@@ -588,7 +589,9 @@ export function PullRequestDetailPanel({
   const codeIntentTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A rest timer still pending when the panel unmounts must not read for a closed panel.
   useEffect(() => () => clearTimeout(codeIntentTimer.current), []);
-  const intendCodeTab = () => {
+  const intendTab = (next: PullRequestDetailTab) => {
+    if (pullRequestTabUsesActivity(next)) setActivityIntentKey(pullRequestKey);
+    if (next !== "code") return;
     void loadCodeTab();
     setCodeIntentKey(pullRequestKey);
   };
@@ -910,7 +913,8 @@ export function PullRequestDetailPanel({
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a linked comment missing from cached activity asks the host once before the link settles
   useEffect(() => {
-    readHostForReveal();
+    if (revealMissedAt !== null && revealUrl !== undefined) readHostForReveal();
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- each load may settle the linked item
   }, [revealMissedAt, revealReadFailed, revealUrl]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a host read outliving the panel must not settle a later link
   useEffect(
@@ -1482,6 +1486,7 @@ export function PullRequestDetailPanel({
       findingsFetchAbortRef.current?.abort();
       findingsFetchAbortRef.current = null;
     };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- switching pull requests cancels the previous read
   }, [tabScopeKey]);
 
   const startFixFindings = () => {
@@ -2231,14 +2236,14 @@ export function PullRequestDetailPanel({
                     item.value === "code"
                       ? () => {
                           clearTimeout(codeIntentTimer.current);
-                          codeIntentTimer.current = setTimeout(intendCodeTab, 150);
+                          codeIntentTimer.current = setTimeout(() => intendTab(item.value), 150);
                         }
                       : undefined
                   }
                   onPointerLeave={
                     item.value === "code" ? () => clearTimeout(codeIntentTimer.current) : undefined
                   }
-                  onFocus={item.value === "code" ? intendCodeTab : undefined}
+                  onFocus={() => intendTab(item.value)}
                 >
                   <item.icon aria-hidden className="hidden @max-[4.25em]/pr-tab:block" />
                   <span className="@max-[4.25em]/pr-tab:sr-only">{item.label}</span>

@@ -23,8 +23,10 @@ layer("153_DuetHotPathIndexes", (it) => {
           ('bad-receipt', 'captain-1', 'key-2', 'hash', '{"environmentId":"home"}', '{'),
           ('pending', 'captain-1', 'key-3', 'hash', '{"environmentId":"home"}', NULL)
       `;
-      assert.deepEqual(yield* runMigrations(), [[153, "DuetHotPathIndexes"]]);
-      assert.deepEqual(yield* runMigrations(), []);
+      assert.deepEqual(yield* runMigrations({ toMigrationInclusive: 153 }), [
+        [153, "DuetHotPathIndexes"],
+      ]);
+      assert.deepEqual(yield* runMigrations({ toMigrationInclusive: 153 }), []);
       const rows = yield* sql<{ readonly count: number }>`
         SELECT COUNT(*) AS count FROM duet_solo_launch_intents
       `;

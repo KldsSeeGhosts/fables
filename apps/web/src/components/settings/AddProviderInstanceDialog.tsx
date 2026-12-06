@@ -35,7 +35,7 @@ import { managedInstanceLocks, useManagedPolicy } from "../../state/managedPolic
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { ChatGptConnectionButton } from "./ChatGptConnectionButton";
+
 import { Dialog } from "../ui/dialog";
 import { Badge } from "../ui/badge";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";

@@ -1,4 +1,3 @@
-import { resolveSubagentStopTarget } from "@t3tools/client-runtime/state/thread-subagents";
 import { describe, expect, it } from "vite-plus/test";
 import {
   summarizeDuetSolos,
@@ -13,13 +12,9 @@ import { type OrchestrationV2SubagentWorkflow } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
 import {
-  nextWorkflowSelection,
-  orderAgentsSheetRows,
   resolveSubagentRowPresentation,
   resolveThreadAgentsPillSegment,
   threadAgentsSheetList,
-  workflowMemberDetail,
-  workflowMemberMetadata,
   workflowRail,
 } from "./threadAgentsPresentation";
 

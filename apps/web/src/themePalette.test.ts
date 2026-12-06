@@ -1,3 +1,15 @@
+import {
+  getStandardThemeColors,
+  parseThemeHalves,
+  publishedThemeDefinitions,
+  GROVE_THEME,
+  updateThemeColorFamily,
+  getDefaultThemeColors,
+} from "./themePalette";
+import { appAtomRegistry } from "./rpc/atomRegistry";
+import { CONTEXT_CHIP_ACCENTS, contextChipColorVariable } from "./lib/contextChipAccents";
+import { BUILT_IN_THEMES } from "@t3tools/shared/themePalettes";
+import { converter } from "culori/fn";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
