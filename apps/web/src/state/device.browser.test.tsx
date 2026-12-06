@@ -207,6 +207,8 @@ it("reports a failed first device load and retries it", async () => {
   await expect.element(screen.getByRole("alert").getByText("Device access denied")).toBeVisible();
 
   await screen.getByRole("button", { name: "Retry" }).click();
-  await expect.element(screen.getByRole("button", { name: "Refresh devices" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("status").getByRole("button", { name: "Refresh devices" }))
+    .toBeVisible();
   expect(screen.container.querySelector('[role="alert"]')).toBeNull();
 });
