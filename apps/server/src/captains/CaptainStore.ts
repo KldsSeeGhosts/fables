@@ -1910,6 +1910,95 @@ const make = Effect.gen(function* () {
     Effect.tap(() => PubSub.publish(changes, { kind: "fleet" })),
   );
 
+  const checkProjectProvision = Effect.fn("CaptainStore.checkProjectProvision")(
+    function* (input: {
+      readonly environmentId: EnvironmentId;
+      readonly captainId: CaptainId;
+      readonly threadId: ThreadId;
+      readonly projectId: ProjectId;
+      readonly workspaceRoot: string;
+      readonly expectedRevision?: number;
+    }) {
+      const captain = yield* findPrimary(input.threadId);
+      if (
+        captain?.id !== input.captainId ||
+        captain.kind !== "duet" ||
+        captain.archivedAt !== null
+      ) {
+        return yield* new CaptainError({
+          code: "locked",
+          message: "Only the active Duet conversation can provision its project.",
+        });
+      }
+      const [registered] = yield* sql<{ readonly workspace_root: string }>`
+        SELECT workspace_root FROM projection_projects
+        WHERE project_id = ${input.projectId} AND deleted_at IS NULL AND archived_at IS NULL
+      `;
+      if (registered?.workspace_root !== input.workspaceRoot) {
+        return yield* new CaptainError({
+          code: "conflict",
+          message: "The project workspace changed or is no longer active.",
+        });
+      }
+      const [competitor] = yield* sql<{ readonly id: CaptainId }>`
+        SELECT c.id FROM captains c
+        WHERE c.kind = 'duet' AND c.archived_at IS NULL AND c.id != ${input.captainId}
+          AND (
+            EXISTS (SELECT 1 FROM json_each(c.scoped_project_ids) WHERE value = ${input.projectId})
+            OR EXISTS (
+              SELECT 1 FROM orchestration_v2_projection_threads t
+              WHERE t.thread_id = c.primary_thread_id AND t.project_id = ${input.projectId}
+                AND t.deleted_at IS NULL
+            )
+          )
+        LIMIT 1
+      `;
+      yield* reconcileFleetProjects(input.environmentId);
+      const [project] = yield* listFleetProjects(input.environmentId, input.projectId);
+      if (
+        competitor !== undefined ||
+        project === undefined ||
+        project.replicaOf !== null ||
+        (project.owner !== null &&
+          (project.owner.environmentId !== input.environmentId ||
+            project.owner.captainId !== captain.id)) ||
+        (input.expectedRevision !== undefined && project.revision !== input.expectedRevision)
+      ) {
+        return yield* new CaptainError({
+          code: "conflict",
+          message:
+            "Project ownership or Duet coverage prevents this grant. Review Fleet ownership before retrying.",
+        });
+      }
+      return { captain, project };
+    },
+    transact,
+    Effect.catchTags({ SqlError: captainUnavailable }),
+  );
+
+  const grantProvisionedProject = Effect.fn("CaptainStore.grantProvisionedProject")(
+    function* (input: Parameters<typeof checkProjectProvision>[0]) {
+      const { captain, project } = yield* checkProjectProvision(input);
+      if (!captain.scopedProjectIds.includes(input.projectId)) {
+        yield* save({
+          ...captain,
+          scopedProjectIds: [...captain.scopedProjectIds, input.projectId],
+          updatedAt: DateTime.formatIso(yield* DateTime.now),
+        });
+      }
+      return project.owner === null
+        ? yield* changeFleetProjectOwnership(input.environmentId, {
+            _tag: "assign",
+            projectId: input.projectId,
+            expectedRevision: project.revision,
+            owner: { captainId: captain.id, environmentId: input.environmentId },
+          })
+        : project;
+    },
+    transact,
+    Effect.catchTags({ SqlError: captainUnavailable }),
+  );
+
   const recordFleetEnvironmentCapabilities = Effect.fn(
     "CaptainStore.recordFleetEnvironmentCapabilities",
   )(
@@ -2205,6 +2294,8 @@ const make = Effect.gen(function* () {
     reconcileFleetProjects,
     listFleetProjects: readOnReader(listFleetProjects),
     changeFleetProjectOwnership,
+    checkProjectProvision,
+    grantProvisionedProject,
     recordFleetEnvironmentCapabilities,
     listFleetEnvironmentCapabilities: readOnReader(listFleetEnvironmentCapabilities),
     snapshot,

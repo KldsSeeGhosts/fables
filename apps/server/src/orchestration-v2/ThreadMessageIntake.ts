@@ -2,6 +2,7 @@ import { remapComposerContextAttachments } from "@t3tools/shared/composerContext
 import { appendUserInputAttachmentPaths } from "../provider/userInputAttachments.ts";
 import {
   AuthProvidersManageScope,
+  AuthSourceControlWriteScope,
   type ChatAttachment,
   type OrchestrationV2Command,
 } from "@t3tools/contracts";
@@ -15,6 +16,7 @@ import * as Orchestrator from "./Orchestrator.ts";
 
 import * as AttachmentClaims from "./AttachmentClaims.ts";
 import { isProviderSignOutPrompt } from "./CommandPolicy.ts";
+import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ThreadLaunch from "./ThreadLaunchService.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 
@@ -130,7 +132,7 @@ export const withQueuedAttachmentsOnSignOutText = Effect.fn(
  */
 export const dispatchCommand = Effect.fn("ThreadMessageIntake.dispatchCommand")(function* (
   incoming: OrchestrationV2Command,
-  sender: { readonly managesProviders: boolean },
+  sender: { readonly managesProviders: boolean; readonly writesSourceControl?: boolean },
 ) {
   const command =
     incoming.type === "message.dispatch"
@@ -139,6 +141,22 @@ export const dispatchCommand = Effect.fn("ThreadMessageIntake.dispatchCommand")(
         ? yield* withQueuedAttachmentsOnSignOutText(incoming)
         : incoming;
   const threads = yield* ThreadManagement.ThreadManagementService;
+  if (
+    command.type === "runtime-request.respond" &&
+    !sender.writesSourceControl &&
+    (command.decision === "accept" ||
+      command.decision === "acceptForSession" ||
+      command.decision === "acceptAlways")
+  ) {
+    const projection = yield* ProjectionStore.ProjectionStoreV2;
+    const { item } = yield* projection.getRuntimeResponseContext(
+      command.threadId,
+      command.requestId,
+    );
+    if (item?.type === "approval_request" && item.requiresSourceControlWrite === true) {
+      return yield* rpcAuthorizationError(AuthSourceControlWriteScope);
+    }
+  }
   if (command.type === "runtime-request.respond" && command.attachmentsByQuestionId) {
     const config = yield* ServerConfig.ServerConfig;
     const incomingByQuestionId = command.attachmentsByQuestionId;
