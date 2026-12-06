@@ -9,6 +9,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -16,6 +17,8 @@ import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as CaptainStore from "./CaptainStore.ts";
+import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
+import { soloRepositoryMatch } from "./captainDelegation.ts";
 
 export const fleetProjectProbeTool = "fleet_project_probe";
 export const FleetProjectProbeInput = Schema.Struct({
@@ -23,6 +26,7 @@ export const FleetProjectProbeInput = Schema.Struct({
   fleetProjectId: Schema.optionalKey(FleetProjectId),
   captainId: Schema.optionalKey(CaptainId),
   verifyWorkspace: Schema.optionalKey(Schema.Boolean),
+  verifyRepository: Schema.optionalKey(Schema.Boolean),
   verifyIosSimulatorSdk: Schema.optionalKey(Schema.Boolean),
 });
 const FleetProjectSummary = FleetProjectRecord.mapFields(
@@ -37,7 +41,18 @@ export const FleetProjectProbeResult = Schema.Struct({
   project: Schema.NullOr(FleetProjectSummary),
   ambiguous: Schema.Boolean,
   activeDuet: Schema.Boolean,
-  workspace: Schema.NullOr(Schema.Struct({ baseRevision: Schema.NullOr(Schema.String) })),
+  workspace: Schema.NullOr(
+    Schema.Struct({
+      baseRevision: Schema.NullOr(Schema.String),
+      repository: Schema.optionalKey(
+        Schema.Struct({
+          workspaceRoot: Schema.String,
+          repositoryKey: Schema.String,
+          repositoryScope: Schema.optionalKey(Schema.String),
+        }),
+      ),
+    }),
+  ),
   iosSimulatorSdk: Schema.NullOr(Schema.String),
 });
 
@@ -82,7 +97,25 @@ export const readFleetProjectProbe = Effect.fn("FleetProjectProbe.read")(functio
               Effect.timeout("2 seconds"),
               Effect.orElseSucceed(() => null),
             );
-      workspace = { baseRevision };
+      const resolver = yield* Effect.serviceOption(
+        RepositoryIdentityResolver.RepositoryIdentityResolver,
+      );
+      const paths = yield* Effect.serviceOption(Path.Path);
+      const repository =
+        input.verifyRepository === true &&
+        Option.isSome(resolver) &&
+        Option.isSome(paths) &&
+        !(yield* store.hasCompetingProjectCoverage(project.projectId))
+          ? yield* soloRepositoryMatch(project.workspaceRoot, resolver.value, paths.value)
+          : undefined;
+      workspace = {
+        baseRevision,
+        ...(repository === undefined
+          ? {}
+          : {
+              repository: { workspaceRoot: project.workspaceRoot, ...repository },
+            }),
+      };
     }
   }
   let iosSimulatorSdk = null;

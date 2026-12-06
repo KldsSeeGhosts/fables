@@ -3114,6 +3114,111 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
     }),
   );
 
+  it.effect("requires source-control write access to accept a protected app approval", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const eventSink = yield* EventSink.EventSinkV2;
+      const now = yield* DateTime.now;
+      const threadId = ThreadId.make("runtime-forge-approval");
+      const providerSessionId = ProviderSessionId.make("runtime-forge-session");
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make("runtime-forge-approval-create"),
+        createdBy: "user",
+        creationSource: "web",
+        threadId,
+        projectId: ProjectId.make("runtime-forge-approval-project"),
+        title: "Forge approval",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: process.cwd(),
+      });
+      const { itemId, requestId } = yield* seedPendingQuestion(threadId, null, {
+        type: "live",
+        providerSessionId,
+      });
+      const projection = yield* orchestrator.getThreadProjection(threadId);
+      const item = projection.turnItems.find((item) => item.id === itemId);
+      const request = projection.runtimeRequests.find((request) => request.id === requestId);
+      if (item?.type !== "user_input_request" || request === undefined) {
+        return yield* Effect.die("The pending approval fixture was not projected.");
+      }
+      yield* eventSink.write({
+        commandId: CommandId.make("runtime-forge-approval-seed"),
+        events: [
+          {
+            id: EventId.make("runtime-forge-approval-session"),
+            type: "provider-session.attached",
+            threadId,
+            driver,
+            occurredAt: now,
+            payload: {
+              id: providerSessionId,
+              driver,
+              providerInstanceId: modelSelection.instanceId,
+              status: "running",
+              cwd: process.cwd(),
+              model: modelSelection.model,
+              capabilities: CodexProviderCapabilitiesV2,
+              createdAt: now,
+              updatedAt: now,
+              lastError: null,
+            },
+          },
+          {
+            id: EventId.make("runtime-forge-approval-item"),
+            type: "turn-item.updated",
+            threadId,
+            occurredAt: now,
+            payload: {
+              ...item,
+              type: "approval_request",
+              requestId,
+              requestKind: "mcp-elicitation",
+              requiresSourceControlWrite: true,
+            },
+          },
+          {
+            id: EventId.make("runtime-forge-approval-request"),
+            type: "runtime-request.updated",
+            threadId,
+            occurredAt: now,
+            payload: { ...request, kind: "mcp-elicitation" },
+          },
+        ],
+      });
+      const response = {
+        type: "runtime-request.respond",
+        threadId,
+        requestId,
+        decision: "accept",
+      } as const;
+      const refused = yield* orchestrator
+        .dispatch({
+          ...response,
+          commandId: CommandId.make("runtime-forge-unprivileged-response"),
+        })
+        .pipe(Effect.flip);
+      assert.propertyVal(refused, "cause", "Approving this request requires source-control:write.");
+      assert.equal(
+        (yield* orchestrator.getThreadProjection(threadId)).runtimeRequests[0]?.status,
+        "pending",
+      );
+      yield* orchestrator
+        .dispatch({
+          ...response,
+          commandId: CommandId.make("runtime-forge-privileged-response"),
+        })
+        .pipe(Effect.provideService(Orchestrator.CanApproveSourceControl, true));
+      assert.equal(
+        (yield* orchestrator.getThreadProjection(threadId)).runtimeRequests[0]?.status,
+        "resolved",
+      );
+    }),
+  );
+
   it.effect("reports an answer that never reaches its provider without reopening it", () =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;

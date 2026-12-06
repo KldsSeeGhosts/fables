@@ -1,7 +1,7 @@
 import {
   CaptainMemoryId,
   OrchestratorMcpFailure,
-  type CaptainError,
+  CaptainError,
   type EnvironmentId,
   type ProjectId,
   type CaptainAssignmentExecutionInput,
@@ -20,6 +20,7 @@ import { captainDigestNewLines } from "../../../captains/captainDigest.ts";
 import * as CaptainHonchoMemory from "../../../captains/CaptainHonchoMemory.ts";
 import * as CaptainPeerMessages from "../../../captains/CaptainPeerMessages.ts";
 import * as CaptainStore from "../../../captains/CaptainStore.ts";
+import * as DuetProjectProvisioning from "../../../captains/DuetProjectProvisioning.ts";
 import { incomingRouteKey, type FleetRouteBinding } from "../../../captains/chorusRouteProtocol.ts";
 import { fleetProjectForRouting } from "../../../captains/fleetProjectProbe.ts";
 import * as RemoteChorusRoutes from "../../../captains/remoteChorusRoutes.ts";
@@ -30,7 +31,7 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpClientInput from "../../McpClientInput.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
-import { readCaller } from "../../threadAccess.ts";
+import { assertLiveCaller, readCaller } from "../../threadAccess.ts";
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as PeerLinks from "../../../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../../../peer/PeerMcpClient.ts";
@@ -114,6 +115,9 @@ export const layer = McpToolAccess.toLayer(
   CaptainToolkit,
   Effect.gen(function* () {
     const store = yield* Effect.serviceOption(CaptainStore.CaptainStore);
+    const provisioning = yield* Effect.serviceOption(
+      DuetProjectProvisioning.DuetProjectProvisioning,
+    );
     const briefs = yield* Effect.serviceOption(CaptainBriefService.CaptainBriefService);
     const honcho = yield* Effect.serviceOption(CaptainHonchoMemory.CaptainHonchoMemory);
     const peerMessages = yield* Effect.serviceOption(CaptainPeerMessages.CaptainPeerMessages);
@@ -793,6 +797,90 @@ export const layer = McpToolAccess.toLayer(
             .readIncomingChorusRoute({ senderSessionId: client.sessionId, messageId })
             .pipe(Effect.mapError(failed));
           return { route };
+        }),
+      ),
+      duet_project_provision: McpToolAccess.actsAsCaller((input) =>
+        Effect.gen(function* () {
+          if (Option.isNone(store) || Option.isNone(provisioning))
+            return yield* duetStateUnavailable();
+          const captains = store.value;
+          const denied = new CaptainError({
+            code: "locked",
+            message:
+              "Project provisioning requires the active Duet's own primary conversation in default mode.",
+          });
+          const active = Effect.gen(function* () {
+            const context = yield* readCaller().pipe(Effect.tap(assertLiveCaller));
+            const { scope, caller, limits } = context;
+            if (
+              scope.thread === undefined ||
+              scope.thread.subagent === true ||
+              scope.client !== undefined ||
+              caller === undefined ||
+              caller.linkOrigin != null ||
+              caller.activeRunId === null ||
+              limits.interactionMode !== "default" ||
+              (scope.threadCredentialIsLive !== undefined && !(yield* scope.threadCredentialIsLive))
+            )
+              return yield* denied;
+            const captain = yield* captains.findPrimary(scope.thread.threadId);
+            if (captain?.kind !== "duet" || captain.archivedAt !== null) return yield* denied;
+            return {
+              captain,
+              approvalContext: [caller.activeRunId, scope.thread.providerSessionId] as const,
+            };
+          }).pipe(Effect.mapError(() => denied));
+          const caller = yield* active.pipe(
+            Effect.mapError(
+              (error) =>
+                new OrchestratorMcpFailure({ code: "capability_denied", message: error.message }),
+            ),
+          );
+          const recheck = active.pipe(
+            Effect.flatMap((current) =>
+              current.captain.id === caller.captain.id &&
+              current.captain.primaryThreadId === caller.captain.primaryThreadId &&
+              current.approvalContext.every(
+                (value, index) => value === caller.approvalContext[index],
+              )
+                ? Effect.void
+                : Effect.fail(denied),
+            ),
+          );
+          return yield* provisioning.value
+            .provision(
+              input,
+              caller,
+              ({ message, state, requiresSourceControlWrite }) =>
+                Effect.gen(function* () {
+                  if (!(yield* McpClientInput.supportsVerifiedApproval)) {
+                    return yield* new CaptainError({
+                      code: "locked",
+                      message:
+                        "This provider cannot show a verified T3 Code approval. Use Customize Duet to manage the scope.",
+                    });
+                  }
+                  const response = yield* McpClientInput.askApproval({
+                    key: "duet-project-provision",
+                    message,
+                    state,
+                    verifiedOnly: true,
+                    ...(requiresSourceControlWrite ? { requiresSourceControlWrite: true } : {}),
+                  });
+                  return response === "accepted";
+                }),
+              recheck,
+            )
+            .pipe(
+              Effect.mapError((error) =>
+                error.code === "locked"
+                  ? new OrchestratorMcpFailure({
+                      code: "capability_denied",
+                      message: error.message,
+                    })
+                  : failed(error),
+              ),
+            );
         }),
       ),
       captain_peer_directory: McpToolAccess.readsAsCaller(({ environmentId }) =>

@@ -1481,3 +1481,74 @@ it.effect(
     );
   },
 );
+
+it.effect("creates and recovers only the exact repository from a Duet's approved request", () =>
+  Effect.gen(function* () {
+    const calls: GitHubRest.GitHubRestInput[] = [];
+    const repository = {
+      full_name: "acme/cast",
+      html_url: "https://github.com/acme/cast",
+      ssh_url: "git@github.com:acme/cast.git",
+      description: "Created by T3 Code (request request-1)",
+      private: true,
+      permissions: { admin: true },
+    };
+    let remote: typeof repository | undefined;
+    const provider = yield* makeProvider({
+      rest: (input) =>
+        Effect.suspend(() => {
+          calls.push(input);
+          switch (input.path) {
+            case "user":
+              return Effect.succeed(restResponse({ login: "alice" }));
+            case "orgs/acme/repos":
+              assert.equal(input.method, "POST");
+              assert.deepEqual(input.body, {
+                name: "cast",
+                private: true,
+                description: repository.description,
+              });
+              remote = repository;
+              return Effect.succeed(restResponse(remote, 201));
+            case "repos/acme/cast":
+              return remote === undefined
+                ? Effect.fail(
+                    new GitHubRequestPolicy.GitHubApiNotFoundError({
+                      host: "github.com",
+                      operation: "getRepository",
+                    }),
+                  )
+                : Effect.succeed(restResponse(remote));
+            default:
+              return Effect.die(`Unexpected GitHub request ${input.path}`);
+          }
+        }),
+    });
+    const input = {
+      cwd: "/project",
+      repository: "https://github.com/acme/cast",
+      visibility: "private",
+      provisioning: { id: "request-1", recoverOnly: false },
+    } as const;
+    const created = yield* provider.createRepository(input);
+    const retry = { ...input, provisioning: { ...input.provisioning, recoverOnly: true } };
+    assert.deepEqual(yield* provider.createRepository(retry), created);
+    for (const changed of [
+      { ...repository, description: "An existing repo" },
+      { ...repository, full_name: "another/cast" },
+      { ...repository, private: false },
+      { ...repository, permissions: { admin: false } },
+    ]) {
+      remote = changed;
+      const error = yield* Effect.flip(provider.createRepository(retry));
+      assert.include(error.message, "cannot recover");
+    }
+    remote = undefined;
+    yield* Effect.flip(provider.createRepository(retry));
+    assert.lengthOf(
+      calls.filter(({ method }) => method === "POST"),
+      1,
+    );
+    assert.isTrue(calls.every(({ host }) => host === "github.com"));
+  }),
+);

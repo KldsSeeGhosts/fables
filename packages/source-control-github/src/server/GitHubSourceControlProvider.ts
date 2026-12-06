@@ -454,6 +454,9 @@ const RawRepositorySchema = Schema.Struct({
   html_url: TrimmedNonEmptyString,
   ssh_url: TrimmedNonEmptyString,
   default_branch: Schema.optional(Schema.NullOr(Schema.String)),
+  description: Schema.optional(Schema.NullOr(Schema.String)),
+  private: Schema.optional(Schema.Boolean),
+  permissions: Schema.optional(Schema.Struct({ admin: Schema.optional(Schema.Boolean) })),
 });
 const decodeRawRepository = decodeJsonResult(RawRepositorySchema);
 const decodeRepositoryId = decodeJsonResult(Schema.Struct({ id: Schema.Number }));
@@ -1280,6 +1283,46 @@ export const make = Effect.gen(function* () {
           input.repository,
           (environment.GH_HOST ?? "github.com").toLowerCase(),
         );
+        const marker =
+          input.provisioning === undefined
+            ? undefined
+            : `Created by T3 Code (request ${input.provisioning.id})`;
+        if (marker !== undefined && locator === null) {
+          return yield* failure(
+            "Provisioning requires an exact repository owner and name.",
+            input.repository,
+          );
+        }
+        const verify = (repository: Schema.Schema.Type<typeof RawRepositorySchema>) =>
+          repository.full_name.toLowerCase() ===
+            `${locator?.owner}/${locator?.name}`.toLowerCase() &&
+          repository.html_url.toLowerCase() ===
+            `https://${locator?.host}/${repository.full_name}`.toLowerCase() &&
+          repository.description === marker &&
+          repository.private === (input.visibility === "private");
+        if (marker !== undefined && locator !== null) {
+          const existing = yield* readRepository(locator).pipe(
+            Effect.catchIf(
+              (error) => isGitHubApiNotFoundError(error.cause),
+              () => Effect.succeed(null),
+            ),
+          );
+          if (existing !== null) {
+            if (!verify(existing) || existing.permissions?.admin !== true) {
+              return yield* failure(
+                "GitHub already has a repository at this address that this request cannot recover.",
+                input.repository,
+              );
+            }
+            return repositoryCloneUrls(existing);
+          }
+          if (input.provisioning?.recoverOnly === true) {
+            return yield* failure(
+              "The repository created by this request is no longer available.",
+              input.repository,
+            );
+          }
+        }
         const viewer = locator === null ? null : yield* readViewerLogin(locator.host);
         const owner = locator?.owner ?? viewer;
         const name = locator?.name ?? input.repository.trim();
@@ -1293,13 +1336,23 @@ export const make = Effect.gen(function* () {
             allowReserve: true,
             path:
               isViewer || owner === null ? "user/repos" : `orgs/${encodeURIComponent(owner)}/repos`,
-            body: { name, private: input.visibility === "private" },
+            body: {
+              name,
+              private: input.visibility === "private",
+              ...(marker === undefined ? {} : { description: marker }),
+            },
           },
           `No organization named ${owner ?? "that"} that this account can create repositories in.`,
         );
         const decoded = decodeRawRepository(response.body);
         if (Result.isFailure(decoded)) {
           return yield* failure("GitHub returned an invalid repository.", decoded.failure);
+        }
+        if (marker !== undefined && !verify(decoded.success)) {
+          return yield* failure(
+            "GitHub did not confirm the exact repository and visibility requested.",
+            input.repository,
+          );
         }
         return repositoryCloneUrls(decoded.success);
       },

@@ -435,6 +435,19 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
         : undefined;
     return {
       ...limited,
+      ...(limited.thread === undefined
+        ? {}
+        : {
+            threadCredentialIsLive: registry
+              .resolve(token)
+              .pipe(
+                Effect.map(
+                  (current) =>
+                    current?.thread.providerSessionId === limited.thread?.providerSessionId &&
+                    current?.capabilities.has("orchestration") === true,
+                ),
+              ),
+          }),
       captain: captainProfile !== undefined,
       chorus: captainProfile?.kind === "chorus",
       linkedEnvironments,

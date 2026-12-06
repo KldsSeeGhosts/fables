@@ -44,6 +44,7 @@ import {
   AuthOrchestrationOperateScope,
   AuthTerminalOperateScope,
   AuthProvidersManageScope,
+  AuthSourceControlWriteScope,
   type AuthEnvironmentScope,
   ProviderDriverKind,
   type ScheduledTaskListResult,
@@ -2181,7 +2182,13 @@ export const layerWsRpc = (
                             currentSession.scopes.includes(AuthProvidersManageScope),
                         },
                       )
-                  ).pipe(Effect.provide(intakeContext)),
+                  ).pipe(
+                    Effect.provide(intakeContext),
+                    Effect.provideService(
+                      Orchestrator.CanApproveSourceControl,
+                      currentSession.scopes.includes(AuthSourceControlWriteScope),
+                    ),
+                  ),
                 )
                 .pipe(
                   Effect.tap((result) =>
