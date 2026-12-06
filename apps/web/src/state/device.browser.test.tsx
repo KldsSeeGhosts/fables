@@ -18,29 +18,43 @@ import { usePreviewMiniPlayerStore } from "../previewMiniPlayerStore";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { deviceEnvironment, useDeviceState } from "./device";
 
-vi.mock(import("./presentation"), async (original) => ({
-  ...(await original()),
-  environmentSummaries: {
-    ...(await original()).environmentSummaries,
-    connectedEnvironmentIdsAtom: Atom.make([EnvironmentId.make("device-loading")]),
-  },
-}));
-vi.mock(import("./server"), async (original) => ({
-  ...(await original()),
-  environmentServerConfigsAtom: Atom.make(
-    new Map([
-      [
-        EnvironmentId.make("device-loading"),
-        {
-          settings: {
-            enableDeviceSupport: true,
-            enableAgentDeviceAccess: true,
-          },
-        } as never,
-      ],
-    ]),
-  ),
-}));
+vi.mock(import("./presentation"), async (original) => {
+  const [actual, { Atom }, { EnvironmentId }] = await Promise.all([
+    original(),
+    import("effect/reactivity"),
+    import("@t3tools/contracts"),
+  ]);
+  return {
+    ...actual,
+    environmentSummaries: {
+      ...actual.environmentSummaries,
+      connectedEnvironmentIdsAtom: Atom.make([EnvironmentId.make("device-loading")]),
+    },
+  };
+});
+vi.mock(import("./server"), async (original) => {
+  const [actual, { Atom }, { EnvironmentId }] = await Promise.all([
+    original(),
+    import("effect/reactivity"),
+    import("@t3tools/contracts"),
+  ]);
+  return {
+    ...actual,
+    environmentServerConfigsAtom: Atom.make(
+      new Map([
+        [
+          EnvironmentId.make("device-loading"),
+          {
+            settings: {
+              enableDeviceSupport: true,
+              enableAgentDeviceAccess: true,
+            },
+          } as never,
+        ],
+      ]),
+    ),
+  };
+});
 vi.mock(import("../hooks/useSettings"), () => ({
   getClientSettings: (() => ({ browserAutoShowFloatingPreview: true })) as never,
   useClientSettings: ((
