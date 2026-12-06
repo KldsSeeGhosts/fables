@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as TestClock from "effect/testing/TestClock";
 import * as NodeFS from "node:fs";
 import * as NodeURL from "node:url";
 import { onTestFinished, vi } from "vite-plus/test";
@@ -192,7 +193,7 @@ describe("offline pull request cache", () => {
         const sqlite = yield* Effect.promise(() => sqliteDatabase());
         const database = yield* MobileDatabase.make;
         const now = 1_700_000_000_000;
-        using _now = vi.spyOn(Date, "now").mockReturnValue(now);
+        yield* TestClock.setTime(now);
 
         const insert = sqlite.prepare(
           `INSERT INTO client_cache (environment_id, kind, cache_key, schema_version, payload, updated_at)

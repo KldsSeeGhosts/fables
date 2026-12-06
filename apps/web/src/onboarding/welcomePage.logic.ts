@@ -4,7 +4,7 @@ import {
   type ManagedPolicySummary,
   type ProviderInstanceConfig,
   ProviderDriverKind,
-  type ProviderInstanceId,
+  ProviderInstanceId,
   resolveProjectProviderInstanceEnabled,
   type ServerProvider,
   type ServerSettings,
@@ -56,12 +56,14 @@ export function groupWelcomeAgents(
   const available: ServerProvider[] = [];
   let checking = providers == null;
   let readyCount = 0;
+  const devReplayInstanceId = ProviderInstanceId.make("devReplay");
   for (const provider of providers ?? []) {
     if (!isAllowed(provider)) continue;
     const state = welcomeAgentState(provider, settings);
-    if (state === "ready") readyCount += 1;
+    const devReplay = provider.instanceId === devReplayInstanceId;
+    if (state === "ready" && !devReplay) readyCount += 1;
     if (state === "checking") checking = true;
-    if (isFoundState(state)) found.push({ provider, state });
+    if (isFoundState(state) && !devReplay) found.push({ provider, state });
     else available.push(provider);
   }
   const byName = (a: ServerProvider, b: ServerProvider) => nameOf(a).localeCompare(nameOf(b));

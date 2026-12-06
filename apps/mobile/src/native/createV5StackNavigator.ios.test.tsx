@@ -40,11 +40,6 @@ vi.mock("@react-navigation/native", () => ({
   usePreventRemoveContext: () => ({ preventedRoutes: {} }),
 }));
 vi.mock("@react-navigation/native-stack", () => ({ NativeStackView: () => null }));
-vi.mock("gt-react-native", () => ({
-  msg: (copy: string) => copy,
-  useGT: () => (copy: string) => copy,
-  useMessages: () => (copy: unknown) => String(copy),
-}));
 vi.mock("./V5StackHeader.ios", () => ({ V5StackHeader: () => null }));
 vi.mock("./NativeColumnContent.ios", () => ({
   NativeColumnContent: ({ children }: { children?: ReactNode }) => children,

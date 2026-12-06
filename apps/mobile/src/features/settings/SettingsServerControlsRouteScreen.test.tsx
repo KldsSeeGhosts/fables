@@ -44,6 +44,9 @@ vi.mock("../../state/preferences", () => ({
   mobilePreferencesAtom: {},
   saveMobilePreferences: {},
 }));
+vi.mock("../captains/useCaptainsDirectory", () => ({
+  useFleetChorusStatus: () => ({ fleet: null, refresh: () => {} }),
+}));
 vi.mock("./components/AutoSettleDaysField", () => ({ AutoSettleDaysField: () => null }));
 vi.mock("./components/IssueTrackerSection", () => ({ IssueTrackerSection: () => null }));
 vi.mock("./components/SourceControlProvidersSection", () => ({

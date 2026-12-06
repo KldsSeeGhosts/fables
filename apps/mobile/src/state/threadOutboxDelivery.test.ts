@@ -73,6 +73,17 @@ const harness = vi.hoisted(() => ({
 
 vi.mock("react-native", () => ({ Alert: { alert: vi.fn() } }));
 
+vi.mock("../components/ui/Dialog", () => ({ alert: vi.fn() }));
+vi.mock("expo", () => ({
+  requireOptionalNativeModule: () => null,
+  requireNativeModule: () => ({}),
+}));
+vi.mock("expo-constants", () => ({ default: { expoConfig: { extra: {} } } }));
+vi.mock("expo-crypto", () => ({
+  randomUUID: () => "00000000-0000-4000-8000-000000000000",
+  getRandomBytes: (length: number) => new Uint8Array(length),
+}));
+
 vi.mock("expo-file-system", () => ({
   Directory: harness.draftFile.Directory,
   File: harness.draftFile.File,
@@ -94,6 +105,8 @@ vi.mock("../lib/attachmentUpload", () => ({
 vi.mock("./composer-attachment-uploads", () => ({ uploadComposerAttachmentShared: vi.fn() }));
 
 vi.mock("./projects", () => ({ environmentProjects: {} }));
+
+vi.mock("./orchestration", () => ({ orchestrationEnvironment: { threadLinkMetadata: vi.fn() } }));
 
 vi.mock("./workspace", () => ({ workspaceConnections: {} }));
 

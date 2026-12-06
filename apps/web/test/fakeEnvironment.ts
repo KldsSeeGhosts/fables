@@ -28,6 +28,7 @@ import {
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2ProviderThread,
   type OrchestrationV2Run,
+  OrchestrationV2ShellHttpSnapshot,
   type OrchestrationV2ShellStreamItem,
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadProjection,
@@ -503,6 +504,17 @@ let pendingDispatches: Array<{
 }> = [];
 let pendingAssetUrls: Array<Deferred.Deferred<AssetCreateUrlResult>> = [];
 let sequence = 1;
+const encodeShell = Schema.encodeSync(Schema.toCodecJson(OrchestrationV2ShellHttpSnapshot));
+
+function shellSnapshot() {
+  return {
+    schemaVersion: 1 as const,
+    snapshotSequence: sequence,
+    projects,
+    threads: threads.filter((thread) => !thread.olderSettled && !thread.deleted).map(shellOf),
+    archivedThreads: [],
+  };
+}
 const configSnapshot = () => ({
   version: 1 as const,
   type: "snapshot" as const,
@@ -579,15 +591,7 @@ const handlers: Record<string, (input: never) => unknown> = {
       [
         {
           kind: "snapshot",
-          snapshot: {
-            schemaVersion: 1,
-            snapshotSequence: sequence,
-            projects,
-            threads: threads
-              .filter((thread) => !thread.olderSettled && !thread.deleted)
-              .map(shellOf),
-            archivedThreads: [],
-          },
+          snapshot: shellSnapshot(),
         },
         { kind: "synchronized" },
       ],
@@ -746,6 +750,10 @@ export function installFakeEnvironment(
       workspaceRoot: `/workspace/${extra.title}`,
     })),
   ];
+  sequence += 1;
+  if (shellSubscriber !== null) {
+    Effect.runSync(Queue.offer(shellSubscriber, { kind: "snapshot", snapshot: shellSnapshot() }));
+  }
   holdCommand = options?.holdCommand ?? (() => false);
   globalThis.fetch = async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input), window.location.href);
@@ -760,7 +768,10 @@ export function installFakeEnvironment(
         expiresAt: "2099-01-01T00:00:00.000Z",
       });
     }
-    // Snapshot endpoints fall back to the socket, which serves the same fixtures.
+    if (url.pathname === "/api/orchestration/shell") {
+      return json(encodeShell(shellSnapshot()));
+    }
+    // Thread snapshots fall back to the socket, which serves the same fixtures.
     if (/^\/(api|oauth|\.well-known)\//.test(url.pathname)) return json({}, 404);
     return realFetch(input, init);
   };

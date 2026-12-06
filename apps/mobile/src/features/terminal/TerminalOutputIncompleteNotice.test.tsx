@@ -5,10 +5,6 @@ import { expect, it, vi } from "vite-plus/test";
 vi.mock("react-native", () => ({
   View: (props: { readonly children?: ReactNode }) => <div>{props.children}</div>,
 }));
-vi.mock("gt-react-native", () => ({
-  useGT: () => (text: string, values?: Record<string, string>) =>
-    text.replace(/\{(\w+)\}/g, (_, key: string) => values?.[key] ?? ""),
-}));
 vi.mock("../../components/ui/Notice", () => ({
   Notice: (props: {
     readonly message: string;

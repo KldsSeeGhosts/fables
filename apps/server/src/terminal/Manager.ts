@@ -515,6 +515,7 @@ function snapshot(
     cols: session.cols,
     rows: session.rows,
     ...(session.startupError === null ? {} : { error: session.startupError }),
+    ...(session.exitedWhileOutputPaused ? { outputIncomplete: { skippedBytes: 0 } } : {}),
   };
 }
 
@@ -602,6 +603,7 @@ function snapshotForAttach(
     label: terminalWireLabel(session),
     updatedAt: session.updatedAt,
     sequence: session.eventSequence,
+    ...(session.shellInstanceId === null ? {} : { shellInstanceId: session.shellInstanceId }),
     sessionGeneration: session.sessionGeneration,
     incremental: true,
     cols: session.cols,

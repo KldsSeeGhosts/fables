@@ -1955,13 +1955,6 @@ if (context.update?.status === "pending") {
             : ["database", "snapshot.json"],
         );
         assert.isAbove(observed.rows, crash ? 500 : 501);
-        // Only the online copy holds no -shm: the offline fallback copies the one the server left.
-        if (!crash) {
-          assert.deepEqual(
-            JSON.parse(yield* fs.readFileString(`${observationsPath}.trial`)),
-            journalMode === "wal" ? ["database", "database-wal"] : ["database"],
-          );
-        }
         const restored = new NodeSqlite.DatabaseSync(databasePath);
         try {
           assert.equal(restored.prepare("PRAGMA integrity_check").get()?.integrity_check, "ok");

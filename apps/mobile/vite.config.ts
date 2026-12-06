@@ -15,6 +15,7 @@ const reactTests = [
   "src/features/captains/useCaptainEarlierConversations.test.tsx",
   "src/features/threads/ThreadRouteScreen.rollover.test.tsx",
   "src/features/threads/AgentMessageFoldHeader.test.tsx",
+  "src/features/threads/PendingUserInputCard.test.tsx",
   "src/features/threads/ComposerAttachmentButton.test.tsx",
   "src/features/browser/LocalPreviewRouteScreen.test.tsx",
   "src/features/settings/ReadAloudSection.test.tsx",

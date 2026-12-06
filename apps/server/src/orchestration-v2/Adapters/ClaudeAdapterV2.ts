@@ -6718,7 +6718,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
       isClaudeEnvTruthy(launchEnvString("DISABLE_AUTO_COMPACT")) ||
       launchArgSettings?.autoCompactEnabled === false
     ) {
-      return "";
+      return null;
     }
     const { contents, readEnv } = yield* readSettingsSnapshot(cwd, launchArgSettings);
     // With auto-compaction off Claude never compacts, so there is no threshold to report.
@@ -6726,7 +6726,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
       isClaudeEnvTruthy(readEnv("DISABLE_COMPACT")) ||
       isClaudeEnvTruthy(readEnv("DISABLE_AUTO_COMPACT"))
     ) {
-      return "";
+      return null;
     }
     const compactSources = [
       launchArgSettings,
@@ -6735,7 +6735,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
     const explicitEnabled = compactSources.find(
       (entry) => typeof entry?.autoCompactEnabled === "boolean",
     );
-    if (explicitEnabled?.autoCompactEnabled === false) return "";
+    if (explicitEnabled?.autoCompactEnabled === false) return null;
     if (adapterOptions.settings.autoCompactWindow !== "")
       return adapterOptions.settings.autoCompactWindow;
     const validWindow = (value: unknown) => {

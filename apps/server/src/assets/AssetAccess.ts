@@ -1140,17 +1140,20 @@ export const resolveAsset = Effect.fn("AssetAccess.resolveAsset")(function* (
       claims.mcpAppDocumentId !== undefined
         ? yield* signer.sign(`mcp-app-document:${encodedPayload}`).pipe(Effect.option)
         : Option.none();
-    return {
-      kind: "file",
-      path: attachmentPath,
-      ...(claims.download ? { download: true } : {}),
-      ...(claims.fileName !== undefined ? { fileName: claims.fileName } : {}),
-      ...(claims.mimeType !== undefined ? { mimeType: claims.mimeType } : {}),
-      ...(claims.renderIntent === "mcp-app" ? { renderIntent: "mcp-app" as const } : {}),
-      ...(Option.isSome(mcpAppDocumentProof)
-        ? { mcpAppDocumentProof: mcpAppDocumentProof.value }
-        : {}),
-    } satisfies ResolvedAsset;
+    return yield* resolveImageVariant(
+      {
+        kind: "file",
+        path: attachmentPath,
+        ...(claims.download ? { download: true } : {}),
+        ...(claims.fileName !== undefined ? { fileName: claims.fileName } : {}),
+        ...(claims.mimeType !== undefined ? { mimeType: claims.mimeType } : {}),
+        ...(claims.renderIntent === "mcp-app" ? { renderIntent: "mcp-app" as const } : {}),
+        ...(Option.isSome(mcpAppDocumentProof)
+          ? { mcpAppDocumentProof: mcpAppDocumentProof.value }
+          : {}),
+      },
+      claims.imageVariant,
+    );
   }
 
   if (claims.kind === "project-favicon") {

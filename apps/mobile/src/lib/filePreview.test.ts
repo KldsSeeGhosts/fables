@@ -57,6 +57,7 @@ const audio = vi.hoisted(() => ({
   navigate: vi.fn(),
   query: vi.fn(),
 }));
+vi.mock("react-native-worklets", () => ({ scheduleOnUI: vi.fn() }));
 vi.mock("../features/read-aloud/ReadAloudButton", () => ({
   ReadAloudButton: () => null,
   useReadAloudHighlight: () => null,
@@ -248,6 +249,10 @@ vi.mock("react-native-reanimated", () => {
     FadeIn: transition,
     FadeInDown: transition,
     FadeInUp: transition,
+    Easing: { bezier: () => Object.assign((t: number) => t, { factory: () => (t: number) => t }) },
+    makeMutable: (value: unknown) => ({ value }),
+    useDerivedValue: (derive: () => unknown) => ({ value: derive() }),
+    useReducedMotion: () => true,
   };
 });
 vi.mock("react-native-safe-area-context", () => ({
@@ -329,6 +334,10 @@ vi.mock("./attachmentDownload", () => ({}));
 vi.mock("./uuid", () => ({}));
 vi.mock("../features/threads/thread-context-divider", () => ({}));
 vi.mock("../features/threads/thread-handoff-row", () => ({ ThreadModelSwitchDivider: () => null }));
+vi.mock("../features/threads/AssistantByline", () => ({
+  AssistantByline: () => null,
+  useAssistantBylines: () => new Map(),
+}));
 vi.mock("../features/threads/ThreadGuestShareBar", () => ({ useThreadGuestShare: () => null }));
 vi.mock("../features/threads/SecretRequestCard", () => ({}));
 vi.mock("../features/threads/LinkRequestCard", () => ({ LinkRequestCard: () => null }));

@@ -1723,7 +1723,7 @@ describe("pull request panel context beside a thread", () => {
       ).toEqual({ ...legacy(15046), host: "github.com" });
     });
 
-    it("reuses the legacy reference only for the same pull request on the same host", () => {
+    it("keeps the current link host even when there is a matching legacy reference", () => {
       const linkedPullRequest = legacy(15046);
       const onHost = (host: string) =>
         threadPullRequestPanelTarget({
@@ -1731,7 +1731,7 @@ describe("pull request panel context beside a thread", () => {
           pullRequests: [link(15046, { host, url: `https://${host}/pingdotgg/t3code/pull/15046` })],
           linkedPullRequest,
         });
-      expect(onHost("github.com")).toBe(linkedPullRequest);
+      expect(onHost("github.com")).toEqual({ ...linkedPullRequest, host: "github.com" });
       expect(onHost("github.example.com")).toMatchObject({ host: "github.example.com" });
     });
 
