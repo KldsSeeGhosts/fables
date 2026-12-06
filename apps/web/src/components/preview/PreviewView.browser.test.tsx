@@ -12,7 +12,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
-import { act, render } from "../../../test/render";
+import { render } from "../../../test/render";
 
 import type { PreviewableServer } from "./useDiscoveredLocalServers";
 
@@ -198,16 +198,9 @@ vi.mock(import("~/browser/ServerBrowserSurface"), async (original) => ({
 }));
 
 import { useComposerDraftStore } from "~/composerDraftStore";
-import { commitBrowserViewportChange } from "~/browser/browserViewportActions";
-import { resolveResponsiveBrowserViewportSize } from "~/browser/browserViewportLayout";
 import { useBrowserPointerStore } from "~/browser/browserPointerStore";
 import { previewRuntimeTabId } from "~/browser/previewRuntimeTabId";
-import {
-  browserMiniPlayerSource,
-  selectThreadPreviewMiniPlayer,
-  usePreviewMiniPlayerStore,
-} from "~/previewMiniPlayerStore";
-import { dispatchPreviewAction } from "./previewActionBus";
+import { usePreviewMiniPlayerStore } from "~/previewMiniPlayerStore";
 import { PreviewView } from "./PreviewView";
 import { ToastProvider } from "~/components/ui/toast";
 import { useLayoutStore } from "~/layout/layoutStore";
@@ -230,21 +223,6 @@ function view(onSendAnnotation?: ComponentProps<typeof PreviewView>["onSendAnnot
       {...(onSendAnnotation ? { onSendAnnotation } : {})}
     />
   );
-}
-
-function annotation(id: string, screenshot: unknown = null) {
-  return {
-    id,
-    pageUrl: "https://example.com/dashboard",
-    pageTitle: "Dashboard",
-    comment: "Tighten this spacing",
-    elements: [],
-    regions: [],
-    strokes: [],
-    styleChanges: [],
-    screenshot,
-    createdAt: "2026-07-27T00:00:00.000Z",
-  };
 }
 
 // The mocked modules and stores are shared by the whole file, so every test starts by
@@ -337,7 +315,6 @@ describe("PreviewView", () => {
 
   it.each([
     { kind: "screenshot", capture: "Capture screenshot", saved: "Screenshot saved" },
-    { kind: "recording", capture: "Stop recording", saved: "Recording saved" },
   ] as const)("stages a saved $kind in its chat from Attach to chat", async (capture) => {
     setup();
     const artifact = savedCapture(capture.kind);

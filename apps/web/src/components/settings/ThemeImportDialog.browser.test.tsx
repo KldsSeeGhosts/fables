@@ -1,32 +1,16 @@
-import type { ClientSettings } from "@t3tools/contracts";
-import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 
-import { act, render } from "../../../test/render";
-import {
-  __resetClientSettingsPersistenceForTests,
-  updateClientSettings,
-} from "../../hooks/useSettings";
-import { I18nProvider } from "../../i18n/I18nProvider";
-import { startI18n, whenLocaleReady } from "../../i18n/runtime";
-import { ensureLocalApi } from "../../localApi";
+import { render } from "../../../test/render";
+import { __resetClientSettingsPersistenceForTests } from "../../hooks/useSettings";
 import {
   CUSTOM_THEMES_STORAGE_KEY,
   getCustomThemes,
-  installCustomTheme,
   invalidateCustomThemes,
-  parseThemeFile,
   themeColorToHex,
-  THEME_FILE_VERSION,
 } from "../../themePalette";
-import { importOpenVsxThemeExtension, type OpenVsxThemeExtension } from "../../openVsxThemes";
-import { AppRouteModal } from "../AppRouteModal";
-import { SharedTooltipProvider } from "../ui/shared-tooltip";
 import { ThemeImportDialog } from "./ThemeImportDialog";
-import { ThemeLibrary } from "./ThemeSettings";
-import { useThemeEditorStore } from "./themeEditorStore";
 
 const searchOpenVsxThemes = vi.hoisted(() => vi.fn());
 

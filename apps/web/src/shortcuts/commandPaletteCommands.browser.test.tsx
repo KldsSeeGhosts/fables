@@ -1,14 +1,9 @@
 import { compileResolvedKeybindingsConfig } from "@t3tools/shared/keybindings";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { page, userEvent } from "vite-plus/test/browser";
+import { userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../test/render";
-import { openCommandPalette } from "../commandPaletteBus";
-import {
-  dispatchCommandPalette,
-  useCommandPaletteMount,
-  useCommandPaletteStore,
-} from "../commandPaletteStore";
+import { useCommandPaletteMount, useCommandPaletteStore } from "../commandPaletteStore";
 import { Dialog, DialogPopup } from "../components/ui/dialog";
 import { useThemeEditorStore } from "../components/settings/themeEditorStore";
 import { installCommandPaletteCommands } from "./commandPaletteCommands";

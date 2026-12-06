@@ -41,10 +41,16 @@ export function AssistantSelectionToolbar({
   viewport,
   threadRef,
   onCite,
+  readFromHere,
 }: {
   viewport: HTMLElement | null;
   threadRef: ScopedThreadRef;
-  onCite: (citation: AssistantCitation, sourceAnchor: AssistantCitationSourceAnchor) => boolean;
+  onCite?: (citation: AssistantCitation, sourceAnchor: AssistantCitationSourceAnchor) => boolean;
+  /** Reads a reply aloud from the start of the selection. */
+  readFromHere?: {
+    readonly canRead: (messageId: MessageId) => boolean;
+    readonly read: (messageId: MessageId, node: Node, offset: number) => void;
+  };
 }) {
   const backgroundThread = use(BackgroundThreadContext);
   const [selection, setSelection] = useState<{
@@ -197,7 +203,7 @@ export function AssistantSelectionToolbar({
     setSelection(null);
   };
   const cite = () => {
-    if (!selection || tooLong || !onCite(selection.citation, selection.sourceAnchor)) return false;
+    if (!selection || tooLong || !onCite?.(selection.citation, selection.sourceAnchor)) return false;
     window.getSelection()?.removeAllRanges();
     dismiss();
     return true;

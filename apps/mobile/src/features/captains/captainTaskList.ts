@@ -10,7 +10,7 @@ import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import {
   subagentThreadTarget,
   type SubagentThreadTarget,
-} from "../threads/threadAgentsPresentation";
+} from "@t3tools/client-runtime/state/thread-subagents";
 
 export function captainTaskLatestFinishMs(rows: ReadonlyArray<CaptainTaskRow>): number | null {
   let latest: number | null = null;

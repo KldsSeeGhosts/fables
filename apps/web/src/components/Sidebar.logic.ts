@@ -1,11 +1,18 @@
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { threadKey as threadEntityKey } from "@t3tools/client-runtime/state/entities";
 import {
   resolveThreadConnectionStatus,
   resolveThreadWorkingStartedAt,
 } from "@t3tools/client-runtime/state/models";
-import { isShownUnderParent, movedThreadCopyKeys } from "@t3tools/client-runtime/state/threads";
+import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
+import {
+  filterVisibleThreadListThreads,
+  type ThreadListSection,
+} from "@t3tools/client-runtime/state/thread-list";
+import {
+  resolveThreadListStatus,
+  type ThreadListStatusInput,
+} from "@t3tools/client-runtime/state/thread-status";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { threadPullRequestSearchTerms } from "@t3tools/shared/threadPullRequests";
 import * as React from "react";
@@ -17,17 +24,10 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { defaultAnimateLayoutChanges, type AnimateLayoutChanges } from "@dnd-kit/sortable";
 import {
-  threadSearchMatchKey,
-  threadSearchSubject,
-  type ThreadSearchShell,
-} from "@t3tools/client-runtime/state/thread-search";
-import { foldSearchQuery, rankSearchItems, scoreThreadSearch } from "@t3tools/shared/paletteSearch";
-import {
   type ContextMenuItem,
   type EnvironmentId,
   type ResolvedKeybindingsConfig,
   type ScopedThreadRef,
-  type ThreadId,
 } from "@t3tools/contracts";
 import type { SidebarProjectSortOrder, SidebarThreadSortOrder } from "@t3tools/contracts/settings";
 import type { AsyncResult } from "effect/reactivity";
@@ -206,18 +206,7 @@ export const animateSidebarLayoutChanges: AnimateLayoutChanges = (args) =>
 
 // Snoozed rows cannot accept drops without a wake time. Working rows only drag out as chat context.
 
-export type SidebarSection = "pinned" | "active" | "working" | "snoozed" | "settled";
-
-export function resolveSidebarThreadSection(input: {
-  readonly snoozed: boolean;
-  readonly settled: boolean;
-  readonly pinned: boolean;
-}): SidebarSection {
-  if (input.snoozed) return "snoozed";
-  if (input.settled) return "settled";
-  if (input.pinned) return "pinned";
-  return "active";
-}
+export type SidebarSection = ThreadListSection;
 
 const SIDEBAR_MARKER_PREFIX = "sidebar-marker-";
 
@@ -596,41 +585,6 @@ export async function deleteSelectedThreadEntries<
   }
 
   return { deletedThreadKeys, firstFailure };
-}
-
-/**
- * `delegatedUnderParent` holds the tasks linked environments run for a thread
- * the sidebar lists, by thread key; they show under that thread, as subagents do.
- */
-export function filterSidebarV2VisibleThreads<
-  T extends Pick<SidebarThreadSummary, "archivedAt" | "environmentId" | "id" | "lineage"> & {
-    projectId: string;
-    handoff?: SidebarThreadSummary["handoff"];
-  },
->(
-  threads: readonly T[],
-  scopedProjectKeys: ReadonlySet<string> | null,
-  delegatedUnderParent: ReadonlySet<string>,
-): T[] {
-  const listed = threads.filter(
-    (thread) =>
-      thread.archivedAt === null &&
-      !isShownUnderParent(
-        { environmentId: thread.environmentId, threadId: thread.id },
-        thread.lineage,
-        delegatedUnderParent,
-      ) &&
-      (scopedProjectKeys === null ||
-        scopedProjectKeys.has(`${thread.environmentId}:${thread.projectId}`)),
-  );
-  // Only a continuation the sidebar lists hides its source; otherwise both would vanish.
-  const movedCopies = movedThreadCopyKeys(listed);
-  return listed.filter(
-    (thread) =>
-      !movedCopies.has(
-        threadEntityKey({ environmentId: thread.environmentId, threadId: thread.id }),
-      ),
-  );
 }
 
 export function buildBulkTitleRegenerationContextMenuItem(input: {
@@ -1023,11 +977,11 @@ export function resolveSidebarRowStatus(
 
 /** What the window title says the open thread is doing, in the words its announcer uses. */
 export function resolveWindowTitleThreadStatus(
-  thread: SidebarThreadStatusInput,
+  thread: ThreadListStatusInput,
   resolve: MessageResolver = m,
 ): string | null {
   // A guest waiting doesn't hide that the agent is still working.
-  switch (resolveSidebarThreadStatus({ ...thread, pendingGuestMessageCount: 0 })) {
+  switch (resolveThreadListStatus({ ...thread, pendingGuestMessageCount: 0 })) {
     case "approval":
       return resolve(THREAD_STATUS_TEXT.approval);
     case "input":
@@ -1043,31 +997,7 @@ export function resolveWindowTitleThreadStatus(
   }
 }
 
-/**
- * The dot on a closed boring-sidebar folder: the most urgent state among its
- * hidden threads. Waiting threads stay quiet, like their rows.
- */
-export function resolveSidebarFolderDot(
-  threads: ReadonlyArray<ThreadStatusInput & SidebarThreadStatusInput>,
-): "attention" | "failed" | "unread" | "working" | null {
-  const statuses = new Set(threads.map(resolveSidebarRowStatus));
-  if (
-    statuses.has("input") ||
-    statuses.has("approval") ||
-    statuses.has("request") ||
-    statuses.has("limited")
-  ) {
-    return "attention";
-  }
-  if (statuses.has("failed")) return "failed";
-  // Rows show Done only for ready threads, so the dot follows the same rule.
-  const hasUnread = threads.some(
-    (thread) => resolveSidebarRowStatus(thread) === "ready" && hasUnseenCompletion(thread),
-  );
-  if (hasUnread) return "unread";
-  if (statuses.has("working") || statuses.has("preparing")) return "working";
-  return null;
-}
+export { resolveProjectFolderDot as resolveSidebarFolderDot } from "@t3tools/client-runtime/state/thread-list";
 
 /**
  * Keys the old per-project sidebar saved folder open state under, most
@@ -1179,47 +1109,6 @@ export {
 
 export { pinOrderKeyBetween } from "@t3tools/client-runtime/state/thread-sort";
 export { sortPinnedThreadsByOrderKey as sortPinnedThreadsForSidebar } from "@t3tools/client-runtime/state/thread-sort";
-
-const EMPTY_CONTENT_MATCH_KEYS: ReadonlySet<string> = new Set<string>();
-
-/**
- * Sidebar search results: title, branch, and pull request matches ranked as
- * the command palette ranks them, then threads listed only because their
- * messages match, in `contentMatchKeys` order.
- */
-export function searchSidebarThreads<
-  T extends ThreadSearchShell & {
-    readonly environmentId: EnvironmentId;
-    readonly id: ThreadId;
-  },
->(
-  threads: readonly T[],
-  query: string,
-  contentMatchKeys: ReadonlySet<string> = EMPTY_CONTENT_MATCH_KEYS,
-  now = Date.now(),
-): { readonly titleMatches: T[]; readonly contentMatches: T[] } {
-  const normalizedQuery = foldSearchQuery(query);
-  if (normalizedQuery.length === 0) return { titleMatches: [], contentMatches: [] };
-  const titleMatches = rankSearchItems(threads, (thread, options) =>
-    scoreThreadSearch(normalizedQuery, threadSearchSubject(thread, null), now, {
-      ...options,
-      picks: false,
-    }),
-  ).map(({ item }) => item);
-  const listed = new Set(titleMatches);
-  // In the order the server ranked their messages, as the palette lists them.
-  const threadByKey = new Map(
-    threads.map((thread) => [
-      threadSearchMatchKey({ environmentId: thread.environmentId, threadId: thread.id }),
-      thread,
-    ]),
-  );
-  const contentMatches = [...contentMatchKeys].flatMap((key) => {
-    const thread = threadByKey.get(key);
-    return thread && !listed.has(thread) ? [thread] : [];
-  });
-  return { titleMatches, contentMatches };
-}
 
 export function pullRequestMatchesSearchQuery(
   pullRequest: Parameters<typeof threadPullRequestSearchTerms>[0],
@@ -1533,7 +1422,7 @@ export function sortSidebarV2ProjectGroups<
 ): TProject[] {
   return sortLogicalProjectsForSidebar(
     projects,
-    filterSidebarV2VisibleThreads(threads, null, delegatedUnderParent),
+    filterVisibleThreadListThreads(threads, { delegatedUnderParent }),
     sortOrder,
   );
 }

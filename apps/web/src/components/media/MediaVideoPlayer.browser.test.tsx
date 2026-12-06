@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 
 import { act, render, stubGlobal, type Screen } from "../../../test/render";
 import { MediaVideoPlayer } from "./MediaVideoPlayer";
@@ -7,18 +7,6 @@ import { MediaVideoPlayer } from "./MediaVideoPlayer";
 // requests these fake URLs; the test fires the media events itself.
 class HiddenIntersectionObserver {
   observe() {}
-  disconnect() {}
-}
-
-class VisibleIntersectionObserver {
-  constructor(private readonly callback: IntersectionObserverCallback) {}
-  observe(target: Element) {
-    this.callback(
-      [{ target, isIntersecting: true } as IntersectionObserverEntry],
-      this as unknown as IntersectionObserver,
-    );
-  }
-  unobserve() {}
   disconnect() {}
 }
 

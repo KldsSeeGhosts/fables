@@ -513,6 +513,7 @@ export function IssueDetailPanel({
   const scrollRef = useRef<HTMLDivElement>(null);
   const restoringScroll = useRef(false);
   const editTitleButtonRef = useRef<HTMLButtonElement>(null);
+  const titleFormRef = useRef<HTMLFormElement>(null);
   const editDescriptionButtonRef = useRef<HTMLButtonElement>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- restores the issue scroller before paint, including when detail loads after a remount
   useLayoutEffect(() => {

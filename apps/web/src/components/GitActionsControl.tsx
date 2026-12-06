@@ -218,7 +218,7 @@ const inlineSuccessExpiresAt = () => Date.now() + GIT_ACTION_SUCCESS_VISIBLE_MS;
 
 type RefreshVcsStatus = (target: {
   readonly environmentId: ScopedThreadRef["environmentId"];
-  readonly input: { readonly cwd: string };
+  readonly input: { readonly cwd: string; readonly omitResult?: boolean };
 }) => Promise<unknown>;
 
 function requestVcsStatusRefresh(
@@ -229,7 +229,7 @@ function requestVcsStatusRefresh(
   if (environmentId === null || cwd === null) {
     return;
   }
-  void refresh({ environmentId, input: { cwd } });
+  void refresh({ environmentId, input: { cwd, omitResult: true } });
 }
 const RUNNING_SOURCE_CONTROL_ACTIONS = ["runStackedAction", "pull", "publishRepository"] as const;
 
@@ -602,7 +602,7 @@ function CheckoutGitActionsControl({
       return false;
     const actionStatus = statusOverride ?? gitStatusForActions;
     const actionBranch = actionStatus?.refName ?? null;
-    const actionIsDefaultBranch = featureBranch ? false : isDefaultRef;
+    const actionIsDefaultBranch = featureBranch ? false : (actionStatus?.isDefaultRef ?? false);
     const actionCanCommit =
       action === "commit" || action === "commit_push" || action === "commit_push_pr";
     const includesCommit =

@@ -38,6 +38,29 @@ function TimelineAction({ shared }: { shared: boolean }) {
   );
 }
 
+it("allows pointer selection in a path tooltip opened by a direct trigger", async () => {
+  const path = "/tmp/reports/quarterly-summary.png";
+  await using screen = await render(
+    <div className="p-20">
+      <Tooltip>
+        <TooltipTrigger>Quarterly summary</TooltipTrigger>
+        <TooltipPopup variant="path">{path}</TooltipPopup>
+      </Tooltip>
+    </div>,
+  );
+
+  await userEvent.hover(screen.getByRole("button", { name: "Quarterly summary" }));
+  const filename = page.getByText("quarterly-summary.png", { exact: true });
+  await expect.element(filename).toBeVisible();
+  const popup = filename.element().closest<HTMLElement>('[data-slot="tooltip-popup"]')!;
+  await userEvent.tripleClick(popup);
+  expect(window.getSelection()?.toString()).toBe(path);
+  await expect.element(filename).toBeVisible();
+
+  await commands.resetPointer();
+  await expect.element(filename).not.toBeInTheDocument();
+});
+
 it.each([
   { shared: false, focus: "mouse", keptOpen: false },
   { shared: false, focus: "keyboard", keptOpen: true },

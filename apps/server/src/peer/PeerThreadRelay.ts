@@ -8,6 +8,7 @@ import {
   PEER_LINK_THREAD_ITEM_ROUTE,
   PEER_LINK_THREAD_STREAM_ROUTE,
   type PeerLinkError,
+  type PeerLinkSubscribeThreadInput,
   type PeerLinkThreadHistoryInput,
   type PeerLinkThreadInput,
   type PeerLinkThreadItemInput,
@@ -47,7 +48,7 @@ export class PeerThreadRelay extends Context.Service<
   {
     /** A snapshot of the thread, then its live items, until the client or the peer ends it. */
     readonly subscribe: (
-      input: PeerLinkThreadInput,
+      input: PeerLinkSubscribeThreadInput,
     ) => Stream.Stream<OrchestrationV2ThreadStreamItem, PeerLinkThreadReadError>;
     readonly pendingRequests: (
       input: PeerLinkThreadInput,
@@ -246,7 +247,11 @@ const make = Effect.gen(function* () {
     decode: (data: string) => Option.Option<A>,
   ) =>
     Stream.unwrap(
-      open(input, route, {}).pipe(
+      open(input, PEER_LINK_THREAD_STREAM_ROUTE, {
+        ...(input.acceptCompactTurnItems === true ? { compactTurnItems: "1" } : {}),
+        ...(input.acceptDedupedBodies === true ? { dedupeBodies: "1" } : {}),
+        compactIds: "1",
+      }).pipe(
         Effect.map(({ label, response }) =>
           response.stream.pipe(
             Stream.timeoutOrElse({
@@ -282,7 +287,7 @@ const make = Effect.gen(function* () {
       ),
     historyPage: Effect.fn("PeerThreadRelay.historyPage")((input) =>
       readJson(
-        open(input, PEER_LINK_THREAD_HISTORY_ROUTE, { cursor: input.cursor }),
+        open(input, PEER_LINK_THREAD_HISTORY_ROUTE, { cursor: input.cursor, compactIds: "1" }),
         decodeHistoryPage,
       ),
     ),

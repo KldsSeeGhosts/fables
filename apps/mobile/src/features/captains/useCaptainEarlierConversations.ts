@@ -22,7 +22,7 @@ import {
   buildThreadFeed,
   createThreadFeedCache,
   type ThreadFeedEntry,
-} from "../../lib/threadActivity";
+} from "@t3tools/client-runtime/work-log/thread-feed";
 
 export function useCaptainThreadRouteRollover(input: {
   readonly thread: ScopedThreadRef | null;

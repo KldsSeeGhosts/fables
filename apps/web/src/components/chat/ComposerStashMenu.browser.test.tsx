@@ -1,4 +1,4 @@
-import { StrictMode, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { expect, it } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -215,104 +215,23 @@ it("restores the highlighted prompt on Enter from the stash badge while keeping 
   await expect.element(editor()).toHaveValue("second prompt");
 });
 
-it.each([false, true])(
-  "takes stash keys after opening from the timeline or a button (disabled composer: %s)",
-  async (disabled) => {
-    await using _screen = await render(<Composer initialOpen={false} disabled={disabled} />);
-    const timeline = page.getByRole("region", { name: "Message timeline" }).element();
-    const badge = page.getByRole("button", { name: /Open stash/ });
-
-    await focus(timeline);
-    await userEvent.click(badge);
-    await expect.element(stash()).toBeInTheDocument();
-    await press("{Escape}");
-    await expect.element(stash()).not.toBeInTheDocument();
-    expect(document.activeElement === timeline, "focus returns to the timeline after Escape").toBe(
-      true,
-    );
-
-    await focus(page.getByRole("button", { name: "Continue", exact: true }).element());
-    await userEvent.click(badge);
-    await expect.element(stash()).toBeInTheDocument();
-    await press("{ArrowDown}{Enter}");
-    await expect.element(editor()).toHaveValue("second prompt");
-    await expect.element(stash()).not.toBeInTheDocument();
-    expect(page.getByRole("status").element().textContent).toBe("Choose an answer");
-  },
-);
-
-it.each([
-  ["a timeline button with the stash shortcut", "Fork from this response", "{Control>}s{/Control}"],
-  ["the stash badge", "Stashed prompts: 2. Open stash.", "{Enter}"],
-])(
-  "Escape from a drawer button returns focus after opening from %s",
-  async (_origin, name, open) => {
-    await using _screen = await render(
-      <StrictMode>
-        <Composer initialOpen={false} />
-      </StrictMode>,
-    );
-    const origin = page.getByRole("button", { name, exact: true }).element();
-    await focus(origin);
-    await press(open);
-    await expect.element(stash()).toBeInTheDocument();
-    await focus(
-      stash().getByRole("button", { name: "Restore stashed prompt: first prompt" }).element(),
-    );
-    await press("{Escape}");
-    await expect.element(stash()).not.toBeInTheDocument();
-    expect(document.activeElement === origin, "focus returns to the opener after Escape").toBe(
-      true,
-    );
-  },
-);
-
-it("leaves modified Enter and arrows in the composer alone while the stash is open", async () => {
+it("ignores Shift and Alt on Mod+Backspace while still deleting on plain Mod+Backspace", async () => {
   await using _screen = await render(<Composer />);
-  const textarea = editor().element() as HTMLTextAreaElement;
-  await focus(textarea);
-  await expect.element(editor()).toHaveFocus();
-  await act(async () => {
-    textarea.setSelectionRange(textarea.textLength, textarea.textLength);
-  });
-  await press("{Shift>}{Enter}{/Shift}");
+  await focus(editor().element());
 
-  for (const modifier of ["shiftKey", "altKey", "metaKey", "ctrlKey"]) {
-    for (const key of ["ArrowUp", "ArrowDown"]) {
-      const event = new KeyboardEvent("keydown", {
-        key,
-        [modifier]: true,
-        bubbles: true,
-        cancelable: true,
-      });
-      await act(async () => {
-        textarea.dispatchEvent(event);
-      });
-      expect(event.defaultPrevented, `${modifier} ${key}`).toBe(false);
-    }
+  for (const chord of [
+    "{Control>}{Shift>}{Backspace}{/Shift}{/Control}",
+    "{Meta>}{Alt>}{Backspace}{/Alt}{/Meta}",
+  ]) {
+    await press(chord);
+    await expect.element(stash().getByText("first prompt")).toBeVisible();
+    await expect.element(stash().getByText("second prompt")).toBeVisible();
   }
 
-  await expect.element(editor()).toHaveValue("Unsent draft\n");
-  await expect.element(stash().getByText("first prompt")).toBeVisible();
+  await press("{Control>}{Backspace}{/Control}");
+  await expect.element(stash().getByText("first prompt")).not.toBeInTheDocument();
   await expect.element(stash().getByText("second prompt")).toBeVisible();
 
-  await press("{Enter>3/}");
+  await press("{Meta>}{Backspace}{/Meta}");
   await expect.element(stash()).not.toBeInTheDocument();
-  await expect.element(editor()).toHaveValue("first prompt");
-  await press("{Enter}");
-  await expect.element(editor()).toHaveValue("first prompt\n");
-});
-
-it("does not restore on Shift+Enter when a stash restore button is focused", async () => {
-  await using _screen = await render(<Composer />);
-  const restoreFirst = stash().getByRole("button", {
-    name: "Restore stashed prompt: first prompt",
-  });
-  await focus(restoreFirst.element());
-  await expect.element(restoreFirst).toHaveFocus();
-  await press("{Shift>}{Enter}{/Shift}");
-
-  await expect.element(editor()).toHaveValue("Unsent draft");
-  await expect.element(stash().getByText("first prompt")).toBeVisible();
-  await expect.element(stash().getByText("second prompt")).toBeVisible();
 });

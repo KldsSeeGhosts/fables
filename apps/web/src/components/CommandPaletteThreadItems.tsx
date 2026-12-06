@@ -27,7 +27,7 @@ import {
   deriveProviderInstanceEntries,
   type ProviderInstanceEntry,
 } from "../providerInstances";
-import { useDelegatedUnderParent, useVisibleThreadShells } from "../state/entities";
+import { useVisibleThreadShells } from "../state/entities";
 import {
   useEnvironmentProviders,
   useEnvironments,
@@ -162,12 +162,11 @@ function useThreadActionItems(input: {
   const messages = useMessages();
   const gt = useGT();
   const threads = useVisibleThreadShells();
-  const delegatedUnderParent = useDelegatedUnderParent();
   const { environments } = useEnvironments();
   const { projectEnvironmentLocationById } = useEnvironmentLookups();
   const providerEntryByEnvironmentAndInstanceId = useProviderEntryByEnvironmentAndInstanceId();
   const { projectByKey } = useProjectLookups();
-  const recentThreads = useRecentThreads(activeThread, delegatedUnderParent);
+  const recentThreads = useRecentThreads(activeThread, new Set());
   // Read the clock before formatting so the compiler can cache the item list on the minute.
   const nowMinute = useNowMinute();
   const nowMs = Date.parse(`${nowMinute}:00.000Z`);
@@ -175,7 +174,6 @@ function useThreadActionItems(input: {
     {
       threads: includeAllThreads ? threads : recentThreads,
       nowMs,
-      delegatedUnderParent,
       ...(environments.length > 1
         ? {
             environmentLabelOf: (thread: (typeof threads)[number]) =>
@@ -234,6 +232,7 @@ function useThreadActionItems(input: {
 export function useCommandPaletteThreadItems(input: {
   readonly activeThread: PaletteActiveThread | null;
   readonly threadSearchQuery: string;
+  readonly hasInteractedWithResults?: boolean;
   readonly includeAllThreads: boolean;
 }) {
   const { activeThread, threadSearchQuery, includeAllThreads } = input;
@@ -325,6 +324,7 @@ export function useCommandPaletteThreadItems(input: {
     messageSearch.query,
     rankedMessageItems.map((item) => item.value),
     PALETTE_MESSAGE_LIMIT,
+    { locked: hasInteractedWithResults || messageSearch.isSettled },
   );
   if (order !== shownOrder) setShownOrder(order);
   const messageItemByValue = new Map(rankedMessageItems.map((item) => [item.value, item]));

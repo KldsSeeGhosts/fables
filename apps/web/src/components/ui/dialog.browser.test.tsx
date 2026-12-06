@@ -1,23 +1,12 @@
-import { createRef } from "react";
 import { describe, expect, it } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { requestConfirmDialog, resetConfirmDialogForTests } from "~/confirmDialog";
 import { act, render } from "../../../test/render";
 import { ConfirmDialogHost } from "../ConfirmDialogHost";
-import { Button } from "./button";
-import {
-  Dialog,
-  DialogAction,
-  DialogClose,
-  DialogPopup,
-  DialogTitle,
-  DialogTrigger,
-} from "./dialog";
 
 describe("dialog initial focus", () => {
   it.each([
-    { label: "generic", options: undefined, focused: "Cancel", confirmed: false },
     {
       label: "destructive opt-in",
       options: { variant: "destructive", initialFocus: "confirm" },

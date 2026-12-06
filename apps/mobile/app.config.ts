@@ -99,12 +99,12 @@ if (
 
 const DEVELOPMENT_ASSETS = {
   appIcon: fromRepoRoot(BRAND_ASSET_PATHS.developmentIosIconPng),
+  splashIcon: undefined,
+  androidSplashIcon: undefined,
   iosIcon: fromRepoRoot(BRAND_ASSET_PATHS.developmentIconComposerProject),
-  splashIcon: fromRepoRoot(BRAND_ASSET_PATHS.developmentIosIconPng),
   androidAdaptiveForeground,
   androidAdaptiveBackgroundColor: "#347FF8",
   androidAdaptiveBackgroundImage: "./assets/android-icon-background-dev.png",
-  androidSplashIcon: "./assets/android-splash-icon-dev.png",
   androidMonochromeIcon: "./assets/android-icon-mark.png",
   androidNotificationIcon: "./assets/android-notification-icon.png",
   androidNotificationColor: "#00639B",
@@ -129,12 +129,12 @@ const PREVIEW_ASSETS = {
 
 const RELEASE_ASSETS = {
   appIcon: fromRepoRoot(BRAND_ASSET_PATHS.productionIosIconPng),
+  splashIcon: undefined,
+  androidSplashIcon: undefined,
   iosIcon: fromRepoRoot(BRAND_ASSET_PATHS.productionIconComposerProject),
-  splashIcon: fromRepoRoot(BRAND_ASSET_PATHS.productionIosIconPng),
   androidAdaptiveForeground,
   androidAdaptiveBackgroundColor: "#000000",
   androidAdaptiveBackgroundImage: undefined,
-  androidSplashIcon: "./assets/android-splash-icon-prod.png",
   androidMonochromeIcon: "./assets/android-icon-mark.png",
   androidNotificationIcon: "./assets/android-notification-icon.png",
   androidNotificationColor: "#FFFFFF",
@@ -490,7 +490,7 @@ const config: ExpoConfig = {
       {
         microphonePermission: "Allow Fables to use your microphone for voice input.",
         recordAudioAndroid: true,
-        enableBackgroundPlayback: false,
+        enableBackgroundPlayback: true,
         enableBackgroundRecording: false,
       },
     ],
@@ -514,20 +514,23 @@ const config: ExpoConfig = {
     [
       "expo-splash-screen",
       {
-        image: variant.assets.splashIcon,
-        resizeMode: "contain",
+        ...(variant.assets.splashIcon
+          ? { image: variant.assets.splashIcon, resizeMode: "contain", imageWidth: 220 }
+          : {}),
         backgroundColor: "#ffffff",
-        imageWidth: 220,
         dark: {
-          image: variant.assets.splashIcon,
+          ...(variant.assets.splashIcon ? { image: variant.assets.splashIcon } : {}),
           backgroundColor: "#0a0a0a",
         },
-        android: {
-          // Android 12+ masks the central two thirds of the 288dp canvas; adaptive layers avoid clipped corners.
-          image: variant.assets.androidSplashIcon,
-          imageWidth: 288,
-          dark: { image: variant.assets.androidSplashIcon },
-        },
+        ...(variant.assets.androidSplashIcon
+          ? {
+              android: {
+                image: variant.assets.androidSplashIcon,
+                imageWidth: 288,
+                dark: { image: variant.assets.androidSplashIcon },
+              },
+            }
+          : {}),
       },
     ],
     [

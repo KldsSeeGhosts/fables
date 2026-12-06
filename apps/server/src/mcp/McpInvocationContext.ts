@@ -92,6 +92,13 @@ export const SENDER_THREAD_HEADER = "t3-sender-thread";
  */
 export const SENDER_CAPTAIN_KIND_HEADER = "t3-sender-captain-kind";
 
+/**
+ * `T3-Link-Label: <URI-encoded name>`: a linked environment's current name. The
+ * session keeps the name it had when it paired, so a rename reaches here this way.
+ * Read only from a linked client.
+ */
+export const LINK_LABEL_HEADER = "t3-link-label";
+
 export interface ClientModes {
   readonly runtimeMode: RuntimeMode;
   readonly interactionMode: ProviderInteractionMode;
@@ -221,6 +228,8 @@ export class ListedWhen extends Context.Service<
   ListedWhen,
   (scope: McpInvocationScope | undefined) => boolean
 >()("t3/mcp/McpInvocationContext/ListedWhen") {}
+export const pendingUploadOwner = (scope: McpInvocationScope): string =>
+  scope.thread?.threadId ?? scope.requestNamespace;
 
 /**
  * `McpSchema.EnabledWhen` for tools a delegated child must not see or call.

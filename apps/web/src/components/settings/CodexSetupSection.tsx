@@ -1,8 +1,9 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m as resolveMessage } from "~/i18n/messages";
 import { useAtomValue } from "@effect/atom-react";
-import { AuthProvidersManageScope, ProviderDriverKind } from "@t3tools/contracts";
-import { readPreparedConnection, useEnvironmentScope } from "../../state/session";
+import * as Option from "effect/Option";
+import { AuthProvidersManageScope } from "@t3tools/contracts";
+import { useEnvironmentScope, usePreparedConnection } from "../../state/session";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -32,11 +33,6 @@ import {
 import { T, useGT, useMessages } from "gt-react";
 
 import { ensureLocalApi } from "../../localApi";
-import { managedInstanceLocks, useManagedPolicy } from "../../state/managedPolicy";
-import { ManagedControl } from "../ManagedPolicy";
-import { useEnvironmentHttpBaseUrl } from "../../state/environments";
-import { environmentPresentations } from "../../state/presentation";
-import { primaryEnvironmentIdAtom } from "../../state/primaryEnvironment";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -66,37 +62,6 @@ function renderSettingsRow(props: ComponentProps<typeof SettingsRow>) {
 
 const noop = () => undefined;
 
-const isLoopbackUrl = (url: string | null) => url !== null && isLoopbackHost(new URL(url).hostname);
-
-// A loopback server can receive the provider's callback itself, unless the
-// desktop shell offers to catch it on the client.
-const prefersClientCallback = (local: boolean) => !local || window.desktopBridge !== undefined;
-
-/**
- * How a sign-in started now reaches the provider. Read at use time, because a
- * sign-in can start minutes after the click that asked for it (once an install
- * finishes), and the primary environment may have connected in between.
- */
-function readSignInRouting(environmentId: EnvironmentId) {
-  const local = isLoopbackUrl(readPreparedConnection(environmentId)?.httpBaseUrl ?? null);
-  const clientCallback = prefersClientCallback(local);
-  const primaryEnvironmentId = appAtomRegistry.get(primaryEnvironmentIdAtom);
-  const primaryAuthEnvironmentId =
-    !local &&
-    primaryEnvironmentId !== null &&
-    appAtomRegistry.get(environmentPresentations.presentationAtom(primaryEnvironmentId))?.connection
-      .phase === "connected" &&
-    isLoopbackUrl(readPreparedConnection(primaryEnvironmentId)?.httpBaseUrl ?? null) &&
-    (window.desktopBridge !== undefined || isLoopbackHost(window.location.hostname))
-      ? primaryEnvironmentId
-      : null;
-  return {
-    clientCallback,
-    remoteWeb: clientCallback && !window.desktopBridge,
-    primaryAuthEnvironmentId,
-  };
-}
-
 interface CodexSetupSectionProps {
   readonly environmentId: EnvironmentId;
   readonly instanceId: ProviderInstanceId;
@@ -109,7 +74,6 @@ interface CodexSetupSectionProps {
   readonly existingCliDisabled?: boolean;
   readonly presentation?: "settings" | "onboarding";
   readonly autoStart?: boolean;
-  readonly displayName?: string | undefined;
   readonly onAutoStartConsumed?: () => void;
   readonly onModeChange: (mode: "managed" | "existing") => void;
   readonly onSignInCancelled?: (() => void) | undefined;
@@ -118,20 +82,6 @@ interface CodexSetupSectionProps {
 /** Provider settings run the environment-owned Codex setup flow. */
 export function CodexSetupSection(props: CodexSetupSectionProps) {
   const gt = useGT();
-  const m = useMessages();
-  const [requested, setRequested] = useState(false);
-  // A policy that owns Codex's launch settings also rules out ChatGPT's own runtime.
-  const codexLocks = managedInstanceLocks(
-    useManagedPolicy(props.environmentId),
-    ProviderDriverKind.make("codex"),
-    m,
-  );
-  const chatGptDenial = codexLocks?.configKeys.has("setupMode") ? codexLocks.reason : undefined;
-  const existingState = getOnboardingProviderState(props.provider);
-  const existingReady = props.enabled && existingState === "ready";
-  const existingAuthenticated = props.provider?.auth.status === "authenticated";
-  const existingChecking = existingState === "checking";
-  const existingSummary = getProviderSummary(props.provider, m);
   const content =
     props.mode === "existing" && props.presentation === "onboarding" ? (
       <CodexWelcomeCard
@@ -226,11 +176,8 @@ export function CodexSetupSection(props: CodexSetupSectionProps) {
       <ManagedCodexSetup
         key={`${props.environmentId}:${props.instanceId}`}
         {...props}
-        autoStart={requested || props.autoStart === true}
-        onAutoStartConsumed={() => {
-          setRequested(false);
-          props.onAutoStartConsumed?.();
-        }}
+        autoStart={props.autoStart === true}
+        onAutoStartConsumed={() => props.onAutoStartConsumed?.()}
       />
     );
   return content;
@@ -283,9 +230,6 @@ function ManagedCodexSetup({
   autoStart,
   onAutoStartConsumed,
   allowExistingCli = true,
-  existingCliDisabled,
-  presentation,
-  displayName,
   onSignInCancelled,
   renderRow = renderSettingsRow,
 }: CodexSetupSectionProps & {
@@ -318,8 +262,7 @@ function ManagedCodexSetup({
   const hasSavedAccount = auth?.methods?.some((method) => method.id.startsWith("chatgpt-profile:"));
   const url = auth?.interaction?.type === "browser" ? auth.interaction.url : auth?.authorizationUrl;
   const installation = installQuery.data;
-  const httpBaseUrl = useEnvironmentHttpBaseUrl(environmentId);
-  const local = isLoopbackUrl(httpBaseUrl);
+  const local = isLocalConnection(Option.getOrNull(usePreparedConnection(environmentId)));
   const options = { reportFailure: false, reportDefect: false };
   const startAuth = useAtomCommand(serverEnvironment.startProviderAuth, options);
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, options);
@@ -524,7 +467,7 @@ function ManagedCodexSetup({
     if (returnUrl.pathname === "/settings/providers")
       returnUrl.searchParams.set("instanceId", instanceId);
     const { clientCallback, remoteWeb, primaryAuthEnvironmentId } =
-      readSignInRouting(environmentId);
+      readChatGptSignInRouting(environmentId);
     if (primaryAuthEnvironmentId) {
       const attemptId = `${handoffId}:${++handoffSequence.current}`;
       await run(
@@ -708,7 +651,6 @@ function ManagedCodexSetup({
     <Button
       size="sm"
       variant={remoteWeb ? "default" : "secondary"}
-      className={presentation === "onboarding" ? "min-w-44" : undefined}
       disabled={
         handoffQuery.data?.phase === "finished"
           ? pending || !transferFailed
@@ -730,9 +672,7 @@ function ManagedCodexSetup({
             ? remoteWeb
               ? gt`Open ChatGPT sign-in`
               : gt`Open sign-in page`
-            : presentation === "onboarding"
-              ? gt`Open sign-in page`
-              : gt`Signing in...`}
+            : gt`Signing in...`}
     </Button>
   );
   const callbackCompletion =

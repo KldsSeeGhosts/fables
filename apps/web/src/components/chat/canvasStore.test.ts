@@ -3,17 +3,14 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   chatCanvasDrawnKey,
   createChatCanvasStore,
-  selectCanvasMeasurements,
   resolveChatCanvasModel,
   type ChatCanvasMeasurements,
 } from "./canvasStore";
-import type { ChatCanvasPreview } from "./chatCanvasLayout";
 
 const threadRef = {
   environmentId: EnvironmentId.make("environment-1"),
   threadId: ThreadId.make("thread-1"),
 };
-const otherThreadRef = { ...threadRef, threadId: ThreadId.make("thread-2") };
 const measurements = (width: number, height = 900): ChatCanvasMeasurements => ({
   width,
   height,
@@ -27,12 +24,6 @@ const measurements = (width: number, height = 900): ChatCanvasMeasurements => ({
   timelineGutter: 0,
   findBar: null,
 });
-const preview: ChatCanvasPreview = {
-  key: "browser:one",
-  width: 320,
-  position: null,
-  source: { width: 1600, height: 1000 },
-};
 
 describe("chat canvas model", () => {
   it("shows the details card inline only where the canvas fits it beside the chat", () => {

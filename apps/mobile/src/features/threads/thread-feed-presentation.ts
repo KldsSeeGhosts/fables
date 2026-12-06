@@ -8,7 +8,7 @@ import {
   deriveThreadFeedPresentation,
   type ThreadFeedEntry,
   type ThreadFeedLatestRun,
-} from "../../lib/threadActivity";
+} from "@t3tools/client-runtime/work-log/thread-feed";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
 import { appendPendingThreadMessages } from "./pending-thread-feed";
 

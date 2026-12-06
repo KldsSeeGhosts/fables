@@ -2,13 +2,11 @@
 // session that answers the shell, thread and config subscriptions from fixtures. Other RPCs
 // stay pending so nothing retries on timers. Everything above the wire is the app's own.
 import {
-  type AssetCreateUrlResult,
   AuthStandardClientScopes,
   EnvironmentId,
   EventId,
   ExecutionEnvironmentDescriptor,
   MessageId,
-  NodeId,
   OrchestrationV2DispatchCommandError,
   ORCHESTRATION_PROTOCOL_VERSION,
   ORCHESTRATION_V2_WS_METHODS,
@@ -16,7 +14,6 @@ import {
   ProviderDriverKind,
   ProviderInstanceId,
   RunId,
-  RuntimeRequestId,
   ServerConfig,
   ThreadId,
   TurnItemId,
@@ -121,6 +118,7 @@ const makeServerConfig = (
   supportsThreadStop = false,
   supportsCaptainPeerMessaging = false,
   settings: Record<string, unknown> = {},
+  scratchWorkspaceRoot?: string,
 ): ServerConfig => ({
   ...decodeServerConfig({
     environment: {
@@ -136,6 +134,7 @@ const makeServerConfig = (
     },
     auth,
     cwd: "/workspace/render",
+    ...(scratchWorkspaceRoot !== undefined ? { scratchWorkspaceRoot } : {}),
     keybindingsConfigPath: "/workspace/.t3/keybindings.json",
     keybindings: [],
     issues: [],
@@ -257,6 +256,8 @@ export interface FakeThread {
   readonly olderSettled?: true;
   /** Makes this a thread whose snooze has ended, which the sidebar marks Woke until it is visited. */
   readonly woke?: true;
+  /** Makes this a thread deleted on the server: the shell leaves it out and its detail says so. */
+  readonly deleted?: true;
   readonly id: ThreadId;
   readonly title: string;
   readonly branch?: string;
@@ -266,6 +267,9 @@ export interface FakeThread {
   readonly providerThreads?: ReadonlyArray<OrchestrationV2ProviderThread>;
   readonly issues?: OrchestrationV2ThreadShell["issues"];
   readonly pullRequests?: OrchestrationV2ThreadShell["pullRequests"];
+  /** Makes this a thread a linked environment's agent started, delegated from that thread. */
+  readonly linkOrigin?: OrchestrationV2ThreadShell["linkOrigin"];
+  readonly delegatedFrom?: OrchestrationV2ThreadShell["delegatedFrom"];
   readonly runs: ReadonlyArray<OrchestrationV2Run>;
   readonly items: ReadonlyArray<OrchestrationV2TurnItem>;
   readonly subagents?: OrchestrationV2ThreadProjection["subagents"];
@@ -386,6 +390,8 @@ function shellOf(thread: FakeThread): OrchestrationV2ThreadShell {
     activeProviderThreadId: thread.providerThreads?.[0]?.id ?? null,
     ...(thread.issues === undefined ? {} : { issues: thread.issues }),
     ...(thread.pullRequests === undefined ? {} : { pullRequests: thread.pullRequests }),
+    ...(thread.linkOrigin === undefined ? {} : { linkOrigin: thread.linkOrigin }),
+    ...(thread.delegatedFrom === undefined ? {} : { delegatedFrom: thread.delegatedFrom }),
     lineage: {
       rootThreadId: parentOf(thread) ?? thread.id,
       parentThreadId: parentOf(thread) ?? null,
@@ -441,6 +447,8 @@ function projectionOf(thread: FakeThread): OrchestrationV2ThreadProjection {
       activeProviderThreadId: shell.activeProviderThreadId,
       lineage: shell.lineage,
       forkedFrom: null,
+      ...(shell.linkOrigin === undefined ? {} : { linkOrigin: shell.linkOrigin }),
+      ...(shell.delegatedFrom === undefined ? {} : { delegatedFrom: shell.delegatedFrom }),
       createdBy: shell.createdBy,
       creationSource: shell.creationSource,
       createdAt: AT,
@@ -449,7 +457,7 @@ function projectionOf(thread: FakeThread): OrchestrationV2ThreadProjection {
       settledOverride: shell.settledOverride,
       settledAt: shell.settledAt,
       lastVisitedAt: AT,
-      deletedAt: null,
+      deletedAt: thread.deleted ? AT : null,
     },
     runs: [...thread.runs],
     attempts: [],
@@ -491,20 +499,20 @@ let pendingDispatches: Array<{
   readonly command: OrchestrationV2Command;
   readonly reply: Deferred.Deferred<never, OrchestrationV2DispatchCommandError>;
 }> = [];
-let pendingAssetUrls: Array<Deferred.Deferred<AssetCreateUrlResult>> = [];
 let sequence = 1;
-let configGate: Deferred.Deferred<void> | null = null;
-const awaitConfig = Effect.suspend(() =>
-  configGate === null ? Effect.void : Deferred.await(configGate),
-);
+const configSnapshot = () => ({
+  version: 1 as const,
+  type: "snapshot" as const,
+  config: serverConfig(),
+});
+let configSubscriber: Queue.Queue<ReturnType<typeof configSnapshot>> | null = null;
 const subscribeConfig = () =>
-  Stream.unwrap(
-    awaitConfig.pipe(
-      Effect.as(
-        subscribe([{ version: 1 as const, type: "snapshot" as const, config: serverConfig() }]),
-      ),
-    ),
-  );
+  subscribe([configSnapshot()], (queue) => {
+    configSubscriber = queue;
+    return () => {
+      if (configSubscriber === queue) configSubscriber = null;
+    };
+  });
 let vcsStatusSubscriber: Queue.Queue<VcsStatusStreamEvent> | null = null;
 
 const subscribe = <A>(first: ReadonlyArray<A>, register?: (queue: Queue.Queue<A>) => () => void) =>
@@ -549,13 +557,6 @@ const handlers: Record<string, (input: never) => unknown> = {
       pendingDispatches.push({ command, reply });
       return Deferred.await(reply);
     }),
-  // Held like any other unanswered call, until `answerAssetUrls`.
-  [WS_METHODS.assetsCreateUrl]: () =>
-    Effect.suspend(() => {
-      const reply = Deferred.makeUnsafe<AssetCreateUrlResult>();
-      pendingAssetUrls.push(reply);
-      return Deferred.await(reply);
-    }),
   [WS_METHODS.subscribeTerminalMetadata]: () =>
     subscribe<TerminalMetadataStreamEvent>([{ type: "snapshot", terminals: [] }], (queue) => {
       terminalMetadataSubscriber = queue;
@@ -572,7 +573,9 @@ const handlers: Record<string, (input: never) => unknown> = {
             schemaVersion: 1,
             snapshotSequence: sequence,
             projects,
-            threads: threads.filter((thread) => !thread.olderSettled).map(shellOf),
+            threads: threads
+              .filter((thread) => !thread.olderSettled && !thread.deleted)
+              .map(shellOf),
             archivedThreads: [],
           },
         },
@@ -635,9 +638,9 @@ const client = new Proxy(handlers, {
 
 const session: EnvironmentConnectionLease["session"] = {
   client: client as unknown as WsRpcProtocolClient,
-  initialConfig: awaitConfig.pipe(Effect.map(serverConfig)),
+  initialConfig: Effect.sync(serverConfig),
   subscribeServerConfig: subscribeConfig,
-  ready: awaitConfig,
+  ready: Effect.void,
   probe: Effect.void,
   inboundFrames: Effect.succeed(0),
   awaitingReply: Effect.succeed(false),
@@ -698,7 +701,7 @@ export function installFakeEnvironment(
     readonly holdCommand?: (command: OrchestrationV2Command) => boolean;
     readonly providers?: ReadonlyArray<unknown>;
     readonly settings?: Record<string, unknown>;
-    readonly holdConfig?: boolean;
+    readonly scratchWorkspaceRoot?: string;
   },
 ): Disposable {
   // This fixture also loads from the connection driver's mock factory.
@@ -707,7 +710,6 @@ export function installFakeEnvironment(
     resetDuetWarmCacheForTests();
   });
   threads = fixtures;
-  configGate = options?.holdConfig === true ? Deferred.makeUnsafe<void>() : null;
   baseServerConfig = {
     ...makeServerConfig(
       options?.providers ?? [CODEX_PROVIDER],
@@ -717,9 +719,13 @@ export function installFakeEnvironment(
       options?.supportsThreadStop,
       options?.supportsCaptainPeerMessaging,
       options?.settings,
+      options?.scratchWorkspaceRoot,
     ),
     keybindings: options?.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS,
   };
+  if (configSubscriber !== null) {
+    Effect.runSync(Queue.offer(configSubscriber, configSnapshot()));
+  }
   dispatched = [];
   acceptCommands = options?.acceptCommands === true;
   projects = [
@@ -758,18 +764,9 @@ export function installFakeEnvironment(
       acceptCommands = false;
       projects = [project];
       holdCommand = () => false;
-      configGate = null;
       pendingDispatches = [];
-      pendingAssetUrls = [];
     },
   };
-}
-
-export async function releaseConfig(): Promise<void> {
-  const gate = configGate;
-  if (gate === null) throw new Error("No held config");
-  configGate = null;
-  await Effect.runPromise(Deferred.succeed(gate, undefined));
 }
 
 /** Answers the oldest unanswered command with the server's rejection. */
@@ -786,21 +783,6 @@ export async function rejectPendingCommand(message: string): Promise<void> {
       }),
     ),
   );
-}
-
-export function hasPendingAssetUrl(): boolean {
-  return pendingAssetUrls.length > 0;
-}
-
-/** Answers every held asset URL request, as a server that still has the file. */
-export async function answerAssetUrls(): Promise<void> {
-  const replies = pendingAssetUrls;
-  pendingAssetUrls = [];
-  for (const reply of replies) {
-    await Effect.runPromise(
-      Deferred.succeed(reply, { relativeUrl: "/api/assets/fake", expiresAt: 4_102_444_800_000 }),
-    );
-  }
 }
 
 /** Commands the app dispatched to the environment, oldest first. */

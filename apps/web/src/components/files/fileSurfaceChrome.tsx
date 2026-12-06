@@ -1,7 +1,8 @@
 import { FileWarning, RotateCw } from "lucide-react";
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
+import { useFormattingLocale } from "~/i18n/I18nProvider";
 import {
   Empty,
   EmptyContent,
@@ -217,6 +218,7 @@ export function FileSurfaceState(props: {
   readonly action?: ReactNode;
   readonly role?: "status" | "alert";
 }) {
+  const action = props.onLoadAnyway ?? props.onRetry;
   return (
     <Empty size="compact" role={props.role ?? "status"} className="min-h-0">
       <EmptyHeader>

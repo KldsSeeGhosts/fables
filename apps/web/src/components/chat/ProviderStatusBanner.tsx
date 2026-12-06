@@ -4,7 +4,9 @@ import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { RefreshIcon } from "../ui/refresh-icon";
 import {
+  AuthProvidersManageScope,
   type EnvironmentId,
+  isManagedDriverAllowed,
   type ProviderInstanceId,
   type ServerProvider,
 } from "@t3tools/contracts";
@@ -12,6 +14,7 @@ import { msg, T, useGT } from "gt-react";
 import { BotOffIcon, CircleAlertIcon, KeyRoundIcon, TriangleAlertIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import { m, type MessageResolver } from "../../i18n/messages";
+import { welcomeGuidesInstance } from "../../onboarding/welcomePage.logic";
 import { formatProviderDriverKindLabel } from "../../providerModels";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 
@@ -99,6 +102,17 @@ export function hasProviderSetup(status: ServerProvider): boolean {
   );
 }
 
+/**
+ * What the Welcome page can do for a provider the server can set up: install a CLI that was never
+ * installed, or sign in a signed-out one. Null for every other state, which keeps its usual banner.
+ */
+export function welcomeSetupFor(status: ServerProvider): "install" | "signIn" | null {
+  if (!status.installed) return status.setup?.canInstall === true ? "install" : null;
+  return status.auth.status === "unauthenticated" && status.setup?.canAuthenticate === true
+    ? "signIn"
+    : null;
+}
+
 /** Components pass `useMessages()` so the message follows a language switch. */
 export function getProviderStatusMessage(
   status: ServerProvider,
@@ -160,6 +174,65 @@ export function providerStatusBannerItem({
   }
 
   const providerName = status.displayName?.trim() || formatProviderDriverKindLabel(status.driver);
+  const setup = canManageProviders ? welcomeSetupFor(status) : null;
+  // Welcome sets up only its first-class rows; another instance opens its own provider settings.
+  const openSetup = () => {
+    const policy = appAtomRegistry.get(
+      serverEnvironment.configValueAtom(environmentId),
+    )?.managedPolicy;
+    const allowed = (
+      appAtomRegistry.get(serverEnvironment.providersValueAtom(environmentId)) ?? []
+    ).filter((provider) => isManagedDriverAllowed(policy, provider.driver));
+    const instanceId = status.instanceId;
+    if (welcomeGuidesInstance(allowed, instanceId)) {
+      void navigate({
+        to: "/welcome",
+        search: { setup: instanceId },
+        hash: `agents:${environmentId}`,
+      });
+    } else {
+      void navigate({ to: "/settings/providers", search: { environmentId, instanceId } });
+    }
+  };
+  if (setup !== null) {
+    const computer =
+      environments.find((environment) => environment.environmentId === environmentId)?.label ??
+      gt`this computer`;
+    return (
+      <div className="pointer-events-auto mx-auto w-fit max-w-[calc(100%-2rem)] pt-3">
+        <Alert role="status" surface="glass" controlAlignment="first-line">
+          <InfoIcon />
+          <AlertTitle>
+            {setup === "install"
+              ? gt`${{ provider: providerName }} is not set up on ${{ computer }}`
+              : gt`${{ provider: providerName }} is not signed in on ${{ computer }}`}
+          </AlertTitle>
+          <AlertDescription>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span>
+                {setup === "install"
+                  ? gt`Install it and sign in. It takes about a minute.`
+                  : gt`Sign in to use it here.`}
+              </span>
+              <Button size="xs" onClick={openSetup}>
+                {gt`Set up ${{ provider: providerName }}`}
+              </Button>
+            </div>
+          </AlertDescription>
+          <AlertAction>
+            <Button
+              aria-label={gt`Dismiss ${{ provider: providerName }} setup`}
+              onClick={onDismiss}
+              size="icon-xs"
+              variant="ghost-muted"
+            >
+              <XIcon />
+            </Button>
+          </AlertAction>
+        </Alert>
+      </div>
+    );
+  }
   const isUnauthenticated = status.status === "error" && status.auth.status === "unauthenticated";
   const incompatible = getIncompatibleVersion(status);
   const hasNoModels =

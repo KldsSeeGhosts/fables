@@ -9,5 +9,4 @@ export interface ThreadRouteSearch {
 export const Route = createFileRoute("/_chat/$environmentId/$threadId")({
   validateSearch: (raw: Record<string, unknown>): ThreadRouteSearch =>
     typeof raw.request === "string" && raw.request.length > 0 ? { request: raw.request } : {},
-  component: () => null,
 });

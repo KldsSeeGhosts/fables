@@ -148,6 +148,9 @@ function RetentionControl({
   const [submitted, setSubmitted] = useState<{ days: number | null } | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const row = useRef<HTMLDivElement>(null);
+  const [edited, setEdited] = useState(false);
+  // Base UI NumberField keeps unparseable text (""/"+") internally, so Escape remounts it.
+  const [resetKey, setResetKey] = useState(0);
   if (savedValue !== value) {
     setSavedValue(value);
     setSubmitted(null);
@@ -192,6 +195,27 @@ function RetentionControl({
         if (menuOpen.current || event.currentTarget.contains(event.relatedTarget)) return;
         if (edited.current) commit();
         else if (value === null && pending.current === null) setCustomRequested(false);
+      }}
+      onKeyDown={(event) => {
+        if (
+          event.key !== "Escape" ||
+          event.nativeEvent.isComposing ||
+          event.keyCode === 229 ||
+          (!held && !edited && typeof enabling !== "string")
+        ) {
+          return;
+        }
+        // An unhandled Escape closes the settings page.
+        event.preventDefault();
+        event.stopPropagation();
+        setDraft(pending?.days ?? value);
+        setHeld(false);
+        setEdited(false);
+        setEnabling((current) => (typeof current === "string" ? null : current));
+        if (edited && typeof enabling !== "string") {
+          refocusInput.current = event.target instanceof HTMLInputElement;
+          setResetKey((current) => current + 1);
+        }
       }}
     >
       <Select

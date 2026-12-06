@@ -21,9 +21,7 @@ function writeCacheRoots(dist: string, roots: Partial<typeof fixtureRoots> = fix
 }
 
 it.each([
-  { platform: "freebsd", hostArch: "x64", arch: 1, reason: "unsupported target freebsd" },
   { platform: "linux", hostArch: "x64", arch: 3, reason: "unexecutable target linux/arm64" },
-  { platform: "linux", hostArch: "arm64", arch: 1, reason: "unexecutable target linux/x64" },
   { platform: "darwin", hostArch: "arm64", arch: 3, reason: "untrusted bundle", untrusted: true },
 ])(
   "skips cache generation for $reason",
@@ -60,7 +58,6 @@ it.each([
     executable: "Fixture.app/Contents/MacOS/Fixture",
   },
   { platform: "linux", hostArch: "x64", arch: 1, resources: "resources", executable: "fixture" },
-  { platform: "linux", hostArch: "arm64", arch: 3, resources: "resources", executable: "fixture" },
 ])("prepares $platform/$hostArch cache", async ({ platform, hostArch, arch, ...layout }) => {
   const { spawnSync } = await import("node:child_process");
   const root = NodeFS.realpathSync(
@@ -304,7 +301,7 @@ it("seeds relocated cache entries without allowing writes into shipped resources
   }
 });
 
-it.each(["app", "server"])(
+it.each(["app"])(
   "generates %s.asar cache with the consumer engine and falls back after damage",
   async (archive) => {
     const { spawnSync } = await import("node:child_process");

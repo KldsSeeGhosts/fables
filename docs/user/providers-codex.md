@@ -2,7 +2,7 @@
 
 Use your ChatGPT plan or an existing Codex CLI login to run Codex in Fables.
 
-## Connect with ChatGPT
+## Set up Codex
 
 Connect in **Settings → Providers** (select your target environment first for remote machines). Fables manages the Codex runtime and signs you in via OpenAI.
 
@@ -19,7 +19,7 @@ If provider status checks time out on a slower machine, set `T3CODE_CODEX_PROBE_
 
 ## Use multiple accounts
 
-Add another ChatGPT account in **Settings → Providers**, or configure multiple CLI logins with a **shadow home** so work and personal accounts can continue the same threads:
+Configure multiple CLI logins with a **shadow home** so work and personal accounts can continue the same threads:
 
 ```bash
 mkdir -p ~/.codex_personal
@@ -38,6 +38,16 @@ CODEX_HOME=~/.codex_personal codex login
 - Use a separate **CODEX_HOME path** (no shadow home) if you want completely isolated sessions.
 
 To switch accounts mid-thread, pick another compatible Codex instance sharing the same **CODEX_HOME path** from the model picker.
+
+## Connect a ChatGPT account
+
+T3 Code can also run its own Codex runtime on a ChatGPT account connection. Open **Settings → Providers → Add provider → Codex** and choose **Connect a ChatGPT account instead**. Connections you made earlier keep working as before.
+
+- Manage shared usage and credits through **Manage usage** in T3 Code.
+- **Remote sign-in**: If sign-in doesn't return automatically, paste the full `localhost` redirect URL into the sign-in panel.
+- **Speed options**: Fast and Ultrafast speeds are not available on this connection. Use the Codex CLI sign-in for them.
+- **Use existing CLI** on the connection's settings switches it to the Codex CLI.
+- Disconnecting stops running threads while preserving history.
 
 ## Features and options
 

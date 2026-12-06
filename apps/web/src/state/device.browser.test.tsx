@@ -1,18 +1,12 @@
 import { RegistryContext } from "@effect/atom-react";
-import {
-  EnvironmentAuthorizationError,
-  EnvironmentId,
-  ThreadId,
-  type DeviceServiceState,
-} from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, type DeviceServiceState } from "@t3tools/contracts";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import { useEffect } from "react";
 
 import { act, render } from "../../test/render";
-import { DevicePanel } from "../components/device/DevicePanel";
 import {
   startAgentOpenedPreviews,
   resetDeviceSessionBaselinesForTests,
@@ -27,6 +21,22 @@ vi.mock(import("./presentation"), async (original) => ({
     ...(await original()).environmentSummaries,
     connectedEnvironmentIdsAtom: Atom.make([EnvironmentId.make("device-loading")]),
   },
+}));
+vi.mock(import("./server"), async (original) => ({
+  ...(await original()),
+  environmentServerConfigsAtom: Atom.make(
+    new Map([
+      [
+        EnvironmentId.make("device-loading"),
+        {
+          settings: {
+            enableDeviceSupport: true,
+            enableAgentDeviceAccess: true,
+          },
+        } as never,
+      ],
+    ]),
+  ),
 }));
 vi.mock(import("../hooks/useSettings"), () => ({
   getClientSettings: (() => ({ browserAutoShowFloatingPreview: true })) as never,

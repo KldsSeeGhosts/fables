@@ -355,7 +355,7 @@ function DuetChannelRow({
     : archived || offline
       ? "quiet"
       : activity.status;
-  const statusStyle = statusKind === "quiet" ? null : SIDEBAR_STATUSES[statusKind];
+  const statusStyle = statusKind === "quiet" ? null : (SIDEBAR_STATUSES[statusKind] ?? null);
   const rowKey = duetRowKey(environmentId, captain);
   const isChorus = captain.kind === "chorus";
   const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -376,7 +376,7 @@ function DuetChannelRow({
   );
   const message = useMessages();
   const requestStatus =
-    requestKind === undefined ? undefined : message(SIDEBAR_STATUSES[requestKind].label);
+    requestKind === undefined ? undefined : message(SIDEBAR_STATUSES[requestKind]?.label ?? msg("Needs you"));
   const rowStatus =
     waiting && !isChorus ? gt({ context: "Duet status" })`Needs you` : (requestStatus ?? status);
   const projectCount = captain.scopedProjectIds.length;
@@ -760,7 +760,7 @@ const CaptainShelfRow = memo(function CaptainShelfRow({
         ? gt({ context: "Duet status" })`Working`
         : activity.status === "quiet"
           ? gt`Ready`
-          : message(SIDEBAR_STATUSES[activity.status].label);
+          : message(SIDEBAR_STATUSES[activity.status]?.label ?? msg("Working"));
   const reachability = fleetState === undefined ? null : fleetChorusStateLabel(fleetState, message);
   const rowStatus = fleetState === "ready" ? status : (reachability ?? status);
   const avatarState = archived
@@ -1029,8 +1029,8 @@ function ChorusMedallion({
         ? gt({ context: "Duet status" })`Working`
         : kind === "quiet"
           ? gt`Ready`
-          : message(SIDEBAR_STATUSES[kind].label);
-  const StatusIcon = kind === "quiet" ? null : SIDEBAR_STATUSES[kind].Icon;
+          : message(SIDEBAR_STATUSES[kind]?.label ?? msg("Working"));
+  const StatusIcon = kind === "quiet" ? null : (SIDEBAR_STATUSES[kind]?.Icon ?? null);
   const badge =
     fleetState === "offline" ? (
       <span

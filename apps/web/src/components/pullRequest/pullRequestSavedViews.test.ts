@@ -1,12 +1,11 @@
 import { EnvironmentId, ProjectId } from "@t3tools/contracts";
-import { savedViewNameError } from "@t3tools/client-runtime/saved-views";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   pullRequestListPreferences,
   type PullRequestListPreferences,
 } from "./pullRequestListPreferences";
-import { pullRequestSavedViewPatch, pullRequestViewMatches } from "./pullRequestSavedViews";
+import { pullRequestSavedViewPatch } from "./pullRequestSavedViews";
 
 const preferences = {
   involvement: "reviewing",
@@ -22,7 +21,6 @@ const preferences = {
   labels: ["bug", "priority"],
   sort: "updated",
 } as const satisfies PullRequestListPreferences;
-const view = { id: "review", name: "PRs Requesting My Review", preferences };
 
 describe("saved PR views", () => {
   it("replaces all filters while preserving the selected PR", () => {

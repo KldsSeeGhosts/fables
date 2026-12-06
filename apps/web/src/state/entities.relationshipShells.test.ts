@@ -6,8 +6,6 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { selectThreadRelationshipShells } from "./entities";
 
-type Projection = Parameters<typeof selectThreadRelationshipShells>[1];
-
 const shell = (id: string, parentThreadId: string | null = null) =>
   ({
     id,

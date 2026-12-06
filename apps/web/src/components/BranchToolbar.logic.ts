@@ -11,7 +11,7 @@ import type { environmentLifetimeDescriptor } from "@t3tools/client-runtime/envi
 import type { ThreadStructureRuntime } from "@t3tools/client-runtime/state/shell";
 import * as Schema from "effect/Schema";
 import { msg } from "gt-react";
-import { sanitizeNewRefName } from "@t3tools/shared/git";
+import { foldRefSearchText, sanitizeNewRefName } from "@t3tools/shared/git";
 import { workspaceRelativeFilePath } from "@t3tools/shared/path";
 import { toSortableTimestamp } from "@t3tools/client-runtime/state/thread-sort";
 import { m, type MessageResolver } from "../i18n/messages";
@@ -34,6 +34,7 @@ export interface EnvironmentOption {
   projectId: ProjectId | null;
   label: string;
   isPrimary: boolean;
+  pinned?: boolean;
   machine: EnvironmentMachineKind;
   lifetimeDescriptor?: ReturnType<typeof environmentLifetimeDescriptor>;
 }
@@ -426,7 +427,8 @@ export function shouldIncludeBranchPickerItem(input: {
   createBranchItemValue: string | null;
   checkoutPullRequestItemValue: string | null;
 }): boolean {
-  const { itemValue, normalizedQuery, createBranchItemValue, checkoutPullRequestItemValue } = input;
+  const { itemValue, createBranchItemValue, checkoutPullRequestItemValue } = input;
+  const normalizedQuery = foldRefSearchText(input.normalizedQuery);
 
   if (normalizedQuery.length === 0) {
     return true;
@@ -440,7 +442,7 @@ export function shouldIncludeBranchPickerItem(input: {
     return true;
   }
 
-  const lowerItemValue = itemValue.toLowerCase();
+  const lowerItemValue = foldRefSearchText(itemValue);
   if (lowerItemValue.includes(normalizedQuery)) {
     return true;
   }

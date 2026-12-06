@@ -20,6 +20,8 @@ export interface ProviderMaintenanceCapabilities {
   /** Separates installer release channels that share an update command. */
   readonly latestVersionCacheKey?: string;
   /** Compare native release revisions when the provider does not use plain semver. */
+  /** Fail closed when the live version lookup cannot verify what an unpinned updater would install. */
+  readonly requireVerifiedLatestVersion?: boolean;
   readonly compareVersions?: (current: string, latest: string) => number;
   /** Resolved executable path for advisories when no update command is proven. */
   readonly installPath?: string;

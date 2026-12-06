@@ -22,7 +22,7 @@ import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 
 import { m } from "../../i18n/messages";
-import { buildThreadFeed, deriveThreadFeedPresentation } from "../../lib/threadActivity";
+import { buildThreadFeed, deriveThreadFeedPresentation } from "@t3tools/client-runtime/work-log/thread-feed";
 import { makeRawThreadShell } from "../../test-fixtures";
 import {
   createDuetConversationActivityAtom,

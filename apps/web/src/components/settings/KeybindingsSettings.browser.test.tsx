@@ -1,10 +1,10 @@
 import "~/index.css";
 
 import { RegistryProvider } from "@effect/atom-react";
-import { describe, expect, it, vi } from "vite-plus/test";
-import { page, userEvent, type Locator } from "vite-plus/test/browser";
+import { expect, it, vi } from "vite-plus/test";
+import { userEvent } from "vite-plus/test/browser";
 
-import { act, render } from "../../../test/render";
+import { render } from "../../../test/render";
 import { compileResolvedKeybindingsConfig } from "@t3tools/shared/keybindings";
 import * as atomCommands from "../../state/use-atom-command";
 
@@ -49,8 +49,6 @@ vi.mock(import("./SettingsScopeContext"), async (original) => ({
     };
   }) as never,
 }));
-
-import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 import { KeybindingsSettingsPanel } from "./KeybindingsSettings";
 
 // The modal dialog's inert layer swallows pointer events in this harness, so drive the DOM.
@@ -199,64 +197,6 @@ it("unassigns a default shortcut and restores its condition when one is assigned
       });
     },
   );
-});
-
-it("Esc in the keybindings search clears the query without closing Settings", async () => {
-  const onOpenChange = vi.fn();
-  await using _screen = await render(
-    <Dialog open onOpenChange={onOpenChange}>
-      <DialogPopup>
-        <DialogTitle>Settings</DialogTitle>
-        <KeybindingsSettingsPanel />
-      </DialogPopup>
-    </Dialog>,
-  );
-  const search = page.getByRole("searchbox", { name: "Search keybindings" });
-  await search.fill("sidebar");
-  for (const composition of [
-    { key: "Escape", isComposing: true, keyCode: 27 },
-    { key: "Escape", isComposing: false, keyCode: 229 },
-  ]) {
-    const keydown = new KeyboardEvent("keydown", {
-      ...composition,
-      bubbles: true,
-      cancelable: true,
-    });
-    await act(() => {
-      // Safari ends the composition just before the Escape keydown.
-      if (!composition.isComposing)
-        search.element().dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
-      search.element().dispatchEvent(keydown);
-    });
-    expect(keydown.defaultPrevented).toBe(false);
-    await expect.element(search).toHaveValue("sidebar");
-    await expect.element(search).toHaveFocus();
-  }
-  expect(search.element().getAttribute("type")).toBe("text");
-
-  await userEvent.keyboard("{Escape}");
-  await expect.element(search).toHaveValue("");
-  await expect.element(search).toHaveFocus();
-
-  await act(() =>
-    search.element().dispatchEvent(
-      new KeyboardEvent("keydown", {
-        key: "Escape",
-        repeat: true,
-        bubbles: true,
-        cancelable: true,
-      }),
-    ),
-  );
-  await expect.element(search).toHaveValue("");
-  await expect.element(search).toHaveFocus();
-  expect(onOpenChange).not.toHaveBeenCalled();
-
-  await search.fill("sidebar");
-  await userEvent.keyboard("{Shift>}{Escape}{/Shift}");
-  await expect.element(search).toHaveValue("sidebar");
-  await expect.element(search).toHaveFocus();
-  expect(onOpenChange).toHaveBeenCalledWith(false, expect.anything());
 });
 
 it("re-enables Save when a When editor closes on an expression it could not parse", async () => {

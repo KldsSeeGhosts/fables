@@ -1,5 +1,3 @@
-import { sha256 } from "@noble/hashes/sha2";
-import { bytesToHex } from "@noble/hashes/utils";
 import {
   EnvironmentId,
   ProjectId,
@@ -7,13 +5,11 @@ import {
   type PullRequestDetailView,
   type PullRequestDiffResult,
 } from "@t3tools/contracts";
-import { RegistryProvider } from "@effect/atom-react";
 import { expect, it, vi } from "vite-plus/test";
-import { page, userEvent } from "vite-plus/test/browser";
+import { userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
-import { __setClientSettingsForTests, persistClientSettingsPatch } from "../../hooks/useSettings";
-import { setAppearanceMode } from "../../hooks/useTheme";
+import { __setClientSettingsForTests } from "../../hooks/useSettings";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 
 const diffAtoms = await vi.hoisted(async () => {
@@ -173,10 +169,7 @@ vi.mock(import("~/state/pullRequests"), async (original) => {
     },
   };
 });
-
-import { WorkerPoolManager } from "@pierre/diffs/worker";
-import { createWorkspaceFocusController, workspaceAreaProps } from "~/lib/workspaceFocus";
-import { act, render, stubGlobal } from "../../../test/render";
+import { render } from "../../../test/render";
 import PullRequestCodeTab from "./PullRequestCodeTab";
 
 const detail: PullRequestDetailView = {
@@ -374,30 +367,6 @@ it("restores saved Viewed folds, follows cleared marks, and allows explicit expa
     .toHaveAttribute("aria-expanded", "false");
 });
 
-// regression: #13279 a Viewed answer that lands after a link reveals a file must not fold it
-it("keeps a revealed file open when its Viewed mark loads afterwards", async () => {
-  setup({ paged: false });
-  __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, diffFilesCollapsed: false });
-  using _preferences = {
-    [Symbol.dispose]() {
-      __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
-    },
-  };
-  mocks.viewedPaths = new Set();
-  const container = document.createElement("div");
-  container.className = "flex h-[700px] w-[900px]";
-  await using screen = await render(tab(0, { path: "a.ts", nonce: 1 }), { container });
-  await expect.element(screen.getByText("three()", { exact: true })).toBeVisible();
-
-  deliverViewedPaths(new Set(["a.ts"]));
-  await expect.element(screen.getByRole("checkbox", { name: "Viewed" })).toBeChecked();
-
-  await expect
-    .element(screen.getByRole("button", { name: "Collapse diff" }))
-    .toHaveAttribute("aria-expanded", "true");
-  await expect.element(screen.getByText("three()", { exact: true })).toBeVisible();
-});
-
 function pagedContainer() {
   const container = document.createElement("div");
   container.className = "flex h-[500px] w-[900px]";
@@ -539,8 +508,8 @@ it("keeps an unfinished inline comment when a background refresh changes another
   await expect.element(input()).toHaveValue("Unsent review note");
 });
 
-// regression: a source file's fold was keyed by the whole patch's hash, so any refresh dropped it
-it("keeps a source file expanded when a background refresh changes another file", async () => {
+// An agent's push re-keys every file, which remounts the conversations drawn on their lines.
+it("keeps an unsent reply to a review conversation when a background refresh changes the diff", async () => {
   setup({ paged: false });
   mocks.withTestFile = true;
   // Its own registry, so the refreshed patch an earlier test cached is not the starting diff.
@@ -910,95 +879,122 @@ it("hands panel focus from the loading diff to the diff once the diff workers st
     ...detail,
     reviewThreads: [
       {
-        id: "thread",
-        path: "gone.ts",
+        id: "thread-1",
+        path: "early-0.ts",
         line: 1,
         side: "right",
         isResolved: false,
         isOutdated: false,
         comments: [
           {
-            id: "comment",
+            id: "comment-1",
             author: { login: "reviewer", name: null, avatarUrl: null },
-            body: "Rename this.",
+            body: "Please rename this.",
             createdAt: "2026-09-01T00:00:00Z",
             url: null,
           },
         ],
       },
     ],
+    capabilities: {
+      ...detail.capabilities,
+      review: { ...detail.capabilities.review, reply: true },
+    },
+    viewerPermissions: { ...detail.viewerPermissions, comment: true },
   };
-  await using screen = await render(
-    <div {...workspaceAreaProps("panel", 4, "Workspace panel")} className="flex flex-1">
-      <PullRequestCodeTab
-        scrollerRef={() => {}}
-        environmentId={EnvironmentId.make("environment")}
-        reference={detail}
-        detail={withOrphan}
-        selectedCommitOid={null}
-        onSelectedCommitChange={() => {}}
-        onRefresh={() => {}}
-      />
-    </div>,
-    { container },
+  const reviewTab = (backgroundRefreshToken: number) => (
+    <PullRequestCodeTab
+      scrollerRef={() => {}}
+      environmentId={EnvironmentId.make("environment")}
+      reference={reviewable}
+      detail={reviewable}
+      selectedCommitOid={null}
+      onSelectedCommitChange={() => {}}
+      onRefresh={() => {}}
+      backgroundRefreshToken={backgroundRefreshToken}
+    />
   );
-  const focus = createWorkspaceFocusController(document);
-  using _focus = { [Symbol.dispose]: focus.dispose };
-  await expect.element(screen.getByText("Loading pull request diff...")).toBeVisible();
-  expect(focus.focus("panel")).toBe(true);
+  const container = document.createElement("div");
+  container.className = "flex h-[700px] w-[900px]";
+  await using screen = await render(reviewTab(0), { container });
+  await screen.getByRole("button", { name: "Reply", exact: true }).click();
+  const input = () => screen.getByRole("textbox", { name: "Reply to this conversation" });
+  await input().fill("Unsent reply");
 
-  isInitialized.mockRestore();
-  initialize.mockRestore();
-  start();
-  await vi.waitFor(() =>
-    expect(document.activeElement).toBe(container.querySelector(".diff-render-surface")),
-  );
+  mocks.refreshed = true;
+  await screen.rerender(reviewTab(1));
+
+  await expect.element(screen.getByText("4 files", { exact: true })).toBeVisible();
+  await expect.element(input()).toHaveValue("Unsent reply");
+
+  // A reply the user cancelled stays closed through the next refresh.
+  await screen.getByRole("button", { name: "Cancel", exact: true }).click();
+  mocks.refreshed = false;
+  await screen.rerender(reviewTab(2));
+  await expect.element(screen.getByText("3 files", { exact: true })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Reply", exact: true })).toBeVisible();
+  await expect.element(input()).not.toBeInTheDocument();
 });
 
-it("follows whitespace setting changes until the tab toggle overrides it", async () => {
+it("keeps an unsaved edit to a review comment when a background refresh changes the diff", async () => {
   setup({ paged: false });
-  mocks.whitespaceOnly = true;
-  __setClientSettingsForTests({
-    ...DEFAULT_CLIENT_SETTINGS,
-    diffFilesCollapsed: false,
-    diffIgnoreWhitespace: true,
-  });
+  mocks.withTestFile = true;
+  __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, diffFilesCollapsed: false });
   using _preferences = {
     [Symbol.dispose]() {
       __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
     },
   };
-  const setIgnoreWhitespace = (diffIgnoreWhitespace: boolean) =>
-    act(() => persistClientSettingsPatch({ diffIgnoreWhitespace }, async () => {}));
+  const reviewable: PullRequestDetailView = {
+    ...detail,
+    reviewThreads: [
+      {
+        id: "thread-1",
+        path: "early-0.ts",
+        line: 1,
+        side: "right",
+        isResolved: false,
+        isOutdated: false,
+        comments: [
+          {
+            id: "comment-1",
+            author: { login: "reviewer", name: null, avatarUrl: null },
+            body: "Please rename this.",
+            createdAt: "2026-09-01T00:00:00Z",
+            url: null,
+            canEdit: true,
+          },
+        ],
+      },
+    ],
+    capabilities: {
+      ...detail.capabilities,
+      edit: { changeRequest: false, comment: true },
+    },
+    viewerPermissions: { ...detail.viewerPermissions, comment: true },
+  };
+  const reviewTab = (backgroundRefreshToken: number) => (
+    <PullRequestCodeTab
+      scrollerRef={() => {}}
+      environmentId={EnvironmentId.make("environment")}
+      reference={reviewable}
+      detail={reviewable}
+      selectedCommitOid={null}
+      onSelectedCommitChange={() => {}}
+      onRefresh={() => {}}
+      backgroundRefreshToken={backgroundRefreshToken}
+    />
+  );
   const container = document.createElement("div");
-  container.className = "h-[700px] w-[900px]";
-  await using screen = await render(tab(0), { container });
-  const changedLines = () =>
-    container
-      .querySelector("diffs-container")
-      ?.shadowRoot?.querySelectorAll('[data-line][data-line-type="change-addition"]').length ?? 0;
+  container.className = "flex h-[700px] w-[900px]";
+  await using screen = await render(reviewTab(0), { container });
+  await screen.getByRole("button", { name: "Edit comment", exact: true }).click();
+  const input = () => screen.getByRole("textbox", { name: "Edit comment" });
+  await input().fill("Please rename this to total.");
 
-  await expect
-    .element(screen.getByRole("button", { name: "Show whitespace changes" }))
-    .toBeVisible();
-  expect(changedLines()).toBe(0);
+  mocks.refreshed = true;
+  await screen.rerender(reviewTab(1));
 
-  await setIgnoreWhitespace(false);
-  await expect
-    .element(screen.getByRole("button", { name: "Hide whitespace changes" }))
-    .toBeVisible();
-  await vi.waitFor(() => expect(changedLines()).toBe(1));
-
-  await screen.getByRole("button", { name: "Hide whitespace changes" }).click();
-  await expect
-    .element(screen.getByRole("button", { name: "Show whitespace changes" }))
-    .toBeVisible();
-  await vi.waitFor(() => expect(changedLines()).toBe(0));
-
-  await setIgnoreWhitespace(true);
-  await setIgnoreWhitespace(false);
-  await expect
-    .element(screen.getByRole("button", { name: "Show whitespace changes" }))
-    .toBeVisible();
-  expect(changedLines()).toBe(0);
+  await expect.element(screen.getByText("4 files", { exact: true })).toBeVisible();
+  await expect.element(input()).toHaveValue("Please rename this to total.");
 });

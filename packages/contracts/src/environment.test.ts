@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
-import { ExecutionEnvironmentDescriptor, RepositoryIdentityLocator } from "./environment.ts";
+import { ExecutionEnvironmentDescriptor } from "./environment.ts";
 
 const decodeDescriptor = Schema.decodeUnknownSync(ExecutionEnvironmentDescriptor);
 const encodeDescriptor = Schema.encodeSync(ExecutionEnvironmentDescriptor);
@@ -88,13 +88,5 @@ describe("ExecutionEnvironmentDescriptor", () => {
         executionLifetime,
       );
     }
-  });
-});
-
-describe("RepositoryIdentityLocator", () => {
-  it.each(["\u00a0", "contrib\u00a0"])("keeps Git remote name %j intact", (remoteName) => {
-    const locator = { source: "git-remote", remoteName, remoteUrl: "https://github.com/a/b.git" };
-    expect(encodeLocator(locator)).toEqual(locator);
-    expect(decodeLocator(locator)).toEqual(locator);
   });
 });

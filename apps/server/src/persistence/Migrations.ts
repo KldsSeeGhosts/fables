@@ -162,6 +162,12 @@ import Migration0151 from "./Migrations/151_CaptainPeerBriefingReads.ts";
 import Migration0152 from "./Migrations/152_ScheduledRunPromptIndex.ts";
 import Migration0153 from "./Migrations/153_DuetHotPathIndexes.ts";
 import Migration0154 from "./Migrations/154_DuetProjectProvisioning.ts";
+import Migration0155 from "./Migrations/155_RunRestartContinuationIndex.ts";
+import Migration0156 from "./Migrations/156_PendingSettleScripts.ts";
+import Migration0157 from "./Migrations/157_CleanMessageSearchIndex.ts";
+import Migration0158 from "./Migrations/158_WorkflowRunResultPreviews.ts";
+import Migration0159 from "./Migrations/159_DropCommandReceiptSequenceIndex.ts";
+import Migration0160 from "./Migrations/160_StripStoredToolOutputImageBytes.ts";
 
 const migrationEntries = [
   [1, "OrchestrationEvents", Migration0001],
@@ -318,6 +324,12 @@ const migrationEntries = [
   [152, "ScheduledRunPromptIndex", Migration0152],
   [153, "DuetHotPathIndexes", Migration0153],
   [154, "DuetProjectProvisioning", Migration0154],
+  [155, "RunRestartContinuationIndex", Migration0155],
+  [156, "PendingSettleScripts", Migration0156],
+  [157, "CleanMessageSearchIndex", Migration0157],
+  [158, "WorkflowRunResultPreviews", Migration0158],
+  [159, "DropCommandReceiptSequenceIndex", Migration0159],
+  [160, "StripStoredToolOutputImageBytes", Migration0160],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);

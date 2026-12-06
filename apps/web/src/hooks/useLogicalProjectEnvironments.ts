@@ -78,8 +78,11 @@ export function useLogicalProjectEnvironments(
     }
   }
   envs.sort((a, b) => {
+    const aPinned = a.pinned === true;
+    const bPinned = b.pinned === true;
+    if (aPinned !== bPinned) return aPinned ? -1 : 1;
     if (a.isPrimary !== b.isPrimary) return a.isPrimary ? -1 : 1;
-    return a.label.localeCompare(b.label);
+    return a.label.localeCompare(b.label) || a.environmentId.localeCompare(b.environmentId);
   });
   const preparedConnections = useAtomValue(
     preparedConnectionsAtom(environmentIdsKey(envs.map((env) => env.environmentId))),

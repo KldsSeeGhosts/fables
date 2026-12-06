@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import type { RunId } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import type { ThreadFeedEntry } from "../../lib/threadActivity";
+import type { ThreadFeedEntry } from "@t3tools/client-runtime/work-log/thread-feed";
 import { useThreadFeedPresentation } from "./thread-feed-presentation";
 
 const messages = {};

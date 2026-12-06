@@ -36,7 +36,7 @@ import { relativeTime } from "../../lib/time";
 import { useEnvironmentServerConfig } from "../../state/entities";
 import { useLinkedThreadReach } from "../../state/linkedThread";
 import { environmentThreadDetails } from "../../state/threads";
-import { subagentThreadTarget } from "../threads/threadAgentsPresentation";
+import { subagentThreadTarget } from "@t3tools/client-runtime/state/thread-subagents";
 import { useOpenLinkedThreadRead } from "../threads/useOpenLinkedThread";
 import { CAPTAIN_TASK_STATUS_LABELS } from "./captainLabels";
 import type { CaptainOverviewRow } from "./captainOverview";

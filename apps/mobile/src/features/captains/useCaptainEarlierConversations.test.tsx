@@ -10,7 +10,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { deriveThreadFeedPresentation } from "../../lib/threadActivity";
+import { deriveThreadFeedPresentation } from "@t3tools/client-runtime/work-log/thread-feed";
 import { ThreadFeedPlaceholder } from "../threads/ThreadFeedPlaceholder";
 
 vi.mock("react-native", () => ({

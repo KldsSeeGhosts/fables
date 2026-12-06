@@ -36,6 +36,7 @@ import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as Socket from "effect/socket/Socket";
 
 import { RouteDeliveryResult, routeDeliveryTool } from "../src/captains/chorusRouteProtocol.ts";
+import * as ServerEnvironment from "../src/environment/ServerEnvironment.ts";
 import * as PeerLinks from "../src/peer/PeerLinks.ts";
 import * as PeerMcpClient from "../src/peer/PeerMcpClient.ts";
 import { PersistedServerRuntimeState } from "../src/serverRuntimeState.ts";
@@ -323,6 +324,10 @@ await Effect.runPromise(
       Effect.provide(
         PeerMcpClient.layer.pipe(
           Layer.provide(FetchHttpClient.layer),
+          Layer.provide(Layer.succeed(ServerEnvironment.ServerEnvironment, {
+            getEnvironmentId: Effect.succeed(original.descriptor.environmentId),
+            getDescriptor: Effect.succeed(original.descriptor),
+          })),
           Layer.provide(
             Layer.mock(PeerLinks.PeerLinks)({
               resolve: () =>

@@ -1,7 +1,7 @@
 import type { LegendListAverageItemSize } from "@legendapp/list/react-native";
 
 import { THREAD_WORK_ROW_MIN_HEIGHT } from "../../lib/layout";
-import type { ThreadFeedEntry } from "../../lib/threadActivity";
+import type { ThreadFeedEntry } from "@t3tools/client-runtime/work-log/thread-feed";
 
 // Content-driven rows must be measured by LegendList: returning a fixed size
 // makes the list skip native measurement entirely.

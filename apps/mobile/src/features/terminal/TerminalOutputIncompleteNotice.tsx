@@ -4,7 +4,7 @@ import { useState } from "react";
 import { View } from "react-native";
 
 import { Notice as NoticeView } from "../../components/ui/Notice";
-import { formatBytes } from "../../lib/formatBytes";
+import { formatBytes } from "@t3tools/shared/formatBytes";
 
 /** A persistent line above a terminal whose server skipped output to keep up. */
 export function TerminalOutputIncompleteNotice(props: { readonly notice: Notice | null }) {

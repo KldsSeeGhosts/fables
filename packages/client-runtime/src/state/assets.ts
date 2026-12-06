@@ -91,10 +91,8 @@ export type AssetUrlState =
       readonly imageDimensions?: AssetImageDimensions;
       readonly imageSize?: AssetImageSize;
       readonly fileRevision?: string;
+      readonly mcpAppDocumentProof?: string;
     };
-
-export const MISSING_FILE_ACCESS_MESSAGE =
-  "This connection cannot read host files. Pair again with a new link to view it.";
 
 export function blockedAssetUrlState(
   resource: AssetResource | null,
@@ -138,6 +136,9 @@ export function assetUrlStateFromResult(
       : {}),
     ...(result.value.imageSize !== undefined ? { imageSize: result.value.imageSize } : {}),
     ...(result.value.fileRevision !== undefined ? { fileRevision: result.value.fileRevision } : {}),
+    ...(result.value.mcpAppDocumentProof !== undefined
+      ? { mcpAppDocumentProof: result.value.mcpAppDocumentProof }
+      : {}),
   };
 }
 

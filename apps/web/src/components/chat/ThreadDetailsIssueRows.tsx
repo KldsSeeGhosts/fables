@@ -1,13 +1,13 @@
 import { threadIssueKeyOf, type ScopedThreadRef, type ThreadIssueLink } from "@t3tools/contracts";
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { useGT, useLocale, plural, part } from "gt-react";
 import { MessageSquareIcon } from "lucide-react";
-import { useState, type MouseEvent } from "react";
+import type { MouseEvent } from "react";
 
 import { cn } from "~/lib/utils";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { useServerConfigs } from "~/state/entities";
 import { useLinkedIssueDetail } from "~/state/issues";
+import { setThreadDetailsExpanded, useThreadDetailsExpanded } from "~/threadDetailsExpandedStore";
 
 import {
   IssueGlyph,
@@ -224,9 +224,7 @@ export function ThreadDetailsIssueRows({
   /** Runs the open itself, for a caller that must show the thread first. */
   openWith?: (open: () => void) => void;
 }) {
-  const [expandedThread, setExpandedThread] = useState<string | null>(null);
-  const threadKey = scopedThreadKey(threadRef);
-  const expanded = expandedThread === threadKey;
+  const expanded = useThreadDetailsExpanded(compact ? threadRef : null, "issues");
   const hasMore = variant === "compact" && links.length > 1;
   const visibleLinks = hasMore && !expanded ? links.slice(0, 1) : links;
   const rows = visibleLinks.map((link) => (

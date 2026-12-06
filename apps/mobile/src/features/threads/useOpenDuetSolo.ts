@@ -4,7 +4,7 @@ import { rootStackState } from "../../lib/root-stack-reset";
 import { drillIntoDuetThread } from "../layout/workspace/workspace-detail-selection";
 import { startOpeningDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { linkedThreadRouteParams } from "./linkedThreadRoute";
-import type { SubagentThreadTarget } from "./threadAgentsPresentation";
+import type { SubagentThreadTarget } from "@t3tools/client-runtime/state/thread-subagents";
 
 export function useOpenDuetSolo() {
   const navigation = useNavigation();
