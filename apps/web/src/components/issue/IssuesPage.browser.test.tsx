@@ -37,7 +37,12 @@ const answers = Atom.make<ReadonlyArray<readonly [EnvironmentId, IssueListResult
 vi.mock(import("@tanstack/react-router"), async (original) => ({
   ...(await original()),
   useNavigate: (() => state.navigate) as never,
-  useSearch: (() => state.search ?? selectedIssue) as never,
+  useLocation: (() => ({
+    href: "/issues",
+    pathname: "/issues",
+    hash: "",
+    search: state.search ?? selectedIssue,
+  })) as never,
 }));
 vi.mock(import("~/state/server"), async (original) => {
   const { Atom } = await import("effect/reactivity");

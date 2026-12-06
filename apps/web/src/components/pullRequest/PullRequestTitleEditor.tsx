@@ -90,6 +90,7 @@ export function PullRequestTitleEditor({
  */
 export function WorkItemTitleEditor({
   editButtonRef,
+  editorRef,
   title,
   canEdit,
   draft,
@@ -100,6 +101,7 @@ export function WorkItemTitleEditor({
   onSave,
 }: {
   editButtonRef?: RefObject<HTMLButtonElement | null> | undefined;
+  editorRef?: RefObject<HTMLDivElement | null> | undefined;
   title: string;
   canEdit: boolean;
   draft: string | null;
@@ -141,6 +143,7 @@ export function WorkItemTitleEditor({
   }
   return (
     <div
+      ref={editorRef}
       className="space-y-2"
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.nativeEvent.isComposing || event.keyCode === 229) {

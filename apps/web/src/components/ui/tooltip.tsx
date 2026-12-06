@@ -207,9 +207,12 @@ function TooltipPopup({
             variant === "thread" && "rounded-card",
             // One wrap width for prose on a 16px line, so a one-line tooltip is a whole 26px;
             // code dumps get more room and break anywhere.
-            variant === "code"
-              ? "max-w-120 wrap-anywhere text-left font-mono text-caption leading-relaxed"
+            variant === "code" || variant === "path"
+              ? "wrap-anywhere text-left font-mono text-caption leading-relaxed"
               : "max-w-80 wrap-anywhere whitespace-normal leading-4",
+            variant === "code" && "max-w-120",
+            variant === "path" &&
+              "max-w-[min(30rem,var(--available-width))] data-open:pointer-events-auto",
             className,
           )}
           data-slot="tooltip-popup"

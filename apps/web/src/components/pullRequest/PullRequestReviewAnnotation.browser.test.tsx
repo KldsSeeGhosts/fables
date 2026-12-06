@@ -53,7 +53,7 @@ it("leaves IME keys in a review reply to the composition", async () => {
     ),
   };
   const reply = () => screen.getByRole("textbox", { name: "Reply to this conversation" });
-  await screen.getByRole("button", { name: "Reply", exact: true }).click();
+  await reply().click();
   await reply().fill("Draft");
 
   for (const composing of [{ isComposing: true }, { keyCode: 229 }]) {
@@ -79,11 +79,11 @@ it("leaves IME keys in a review reply to the composition", async () => {
   expect(onReply).not.toHaveBeenCalled();
 
   await userEvent.keyboard("{Escape}");
-  await expect.element(reply()).not.toBeInTheDocument();
+  await expect.element(reply()).toHaveAttribute("readonly");
+  await expect.element(reply()).toHaveValue("Draft");
   expect(heard).toEqual([]);
 
-  await screen.getByRole("button", { name: "Reply", exact: true }).click();
-  await reply().fill("Draft");
+  await reply().click();
   await userEvent.keyboard("{Control>}{Enter}{/Control}");
   expect(onReply).toHaveBeenCalledExactlyOnceWith("Draft");
 });

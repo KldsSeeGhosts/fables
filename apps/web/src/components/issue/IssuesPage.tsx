@@ -519,9 +519,18 @@ export function IssuesPage() {
           search.key,
         ])
       : null;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- opens the URL-linked issue in the right panel store
+  const urlNamedIssue = useRef(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mirrors issue selection from this pane's URL into the right panel store
   useEffect(() => {
-    if (!visible || rightPanelRef === null || linkedSelectionKey === null) return;
+    if (!visible || rightPanelRef === null) return;
+    const wasNamed = urlNamedIssue.current;
+    urlNamedIssue.current = linkedSelectionKey !== null;
+    if (linkedSelectionKey === null) {
+      const store = useRightPanelStore.getState();
+      const active = selectActiveRightPanelSurface(store.byThreadKey, rightPanelRef);
+      if (wasNamed && active?.kind === "issue") store.close(rightPanelRef);
+      return;
+    }
     openLinkedIssue();
   }, [linkedSelectionKey, rightPanelRef, visible]);
 

@@ -513,6 +513,7 @@ export function IssueDetailPanel({
   const scrollRef = useRef<HTMLDivElement>(null);
   const restoringScroll = useRef(false);
   const editTitleButtonRef = useRef<HTMLButtonElement>(null);
+  const titleEditorRef = useRef<HTMLDivElement>(null);
   const editDescriptionButtonRef = useRef<HTMLButtonElement>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- restores the issue scroller before paint, including when detail loads after a remount
   useLayoutEffect(() => {
@@ -622,7 +623,12 @@ export function IssueDetailPanel({
       return;
     }
     refreshIssueLists(environmentId);
-    if (patch.title !== undefined) cancelEditing("title");
+    if (patch.title !== undefined) {
+      const active = document.activeElement;
+      if (active === document.body || titleEditorRef.current?.contains(active))
+        cancelEditing("title");
+      else setTitleDraft(null);
+    }
     if (patch.body !== undefined) cancelEditing("body");
   };
 
@@ -764,6 +770,7 @@ export function IssueDetailPanel({
         <div className="col-span-2 flex min-w-0 flex-col gap-1.5 px-4 pt-1.5 pb-2.5">
           <WorkItemTitleEditor
             editButtonRef={editTitleButtonRef}
+            editorRef={titleEditorRef}
             title={detail.title}
             canEdit={canEdit}
             draft={titleDraft}

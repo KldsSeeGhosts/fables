@@ -96,7 +96,7 @@ it("fits the width, then finds split and rotated text and jumps to its page", as
     });
 
     const find = screen.getByRole("searchbox", { name: "Find in PDF" });
-    await expect.element(find).not.toBeInTheDocument();
+    await expect.element(find).toBeVisible();
     region.focus();
     await userEvent.keyboard("{ControlOrMeta>}f{/ControlOrMeta}");
     await expect.element(find).toHaveFocus();
@@ -137,8 +137,8 @@ it("fits the width, then finds split and rotated text and jumps to its page", as
     selection.removeAllRanges();
 
     await userEvent.keyboard("{Escape}");
-    await expect.element(find).not.toBeInTheDocument();
-    await expect.element(screen.getByRole("region", { name: "Planning PDF" })).toHaveFocus();
+    await expect.element(find).toHaveValue("");
+    region.focus();
     await userEvent.keyboard("{ControlOrMeta>}f{/ControlOrMeta}");
     await expect.element(find).toHaveFocus();
     await expect.element(find).toHaveValue("");

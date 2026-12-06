@@ -782,7 +782,7 @@ function RightPanelTab(
                   if (surface.kind === "device" && canRename) onStartRename(surface.id);
                 }}
                 className={cn(
-                  "cursor-pointer flex min-w-0 items-center outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-ring",
+                  "cursor-pointer flex min-w-0 items-center outline-none before:absolute before:inset-0 before:-z-10 before:rounded-[inherit] focus-visible:inset-ring-2 focus-visible:inset-ring-ring",
                   active && surface.kind === "diff" && "shrink-0",
                 )}
                 aria-label={
