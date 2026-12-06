@@ -4,6 +4,8 @@ import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vite-plus/test";
 
+vi.mock("@react-navigation/native", () => ({ useIsFocused: () => true }));
+
 vi.mock("react-native", () => ({
   Pressable: ({
     children,

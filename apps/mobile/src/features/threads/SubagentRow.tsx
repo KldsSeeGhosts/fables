@@ -23,7 +23,8 @@ import {
 } from "@t3tools/contracts";
 import { isActiveSubagentStatus } from "@t3tools/client-runtime/state/subagentRuntime";
 import { msg, T, useGT, useMessages, Var } from "gt-react-native";
-import type { ReactNode } from "react";
+import { use, type ReactNode } from "react";
+import { useIsFocused } from "@react-navigation/native";
 import { Pressable, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -43,6 +44,8 @@ import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
 import { resolveSubagentRowPresentation } from "./threadAgentsPresentation";
 import { subagentCardElapsed } from "./subagent-card-presentation";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
+import { ThreadMediaVisibleContext } from "./threadMediaVisibility";
+import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 
 type SubagentRowSubagent = Pick<
   OrchestrationV2Subagent,
@@ -287,9 +290,13 @@ function DuetSoloRow(props: {
       ? props.title
       : gt`${{ title: props.title }} on ${{ machine: remote.label }}`;
   const done = status === "ready" || status === "done";
+  const focused = useIsFocused();
+  const feedVisible = use(ThreadMediaVisibleContext);
+  const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
+  const visible = focused && feedVisible && tabActive;
   const content = (
     <>
-      <SoloMoon driver={driver} state={soloMoonState(status)} size={40} disc />
+      <SoloMoon driver={driver} state={soloMoonState(status)} size={40} disc active={visible} />
       <View className="min-w-0 flex-1 gap-[2px]">
         <Text className="font-t3-semibold" numberOfLines={1} style={{ fontSize: 15.5 }}>
           {props.title}

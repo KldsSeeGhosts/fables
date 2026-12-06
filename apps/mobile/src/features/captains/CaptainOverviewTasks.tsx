@@ -1,4 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
+import { useViewabilityAmount } from "@legendapp/list/react-native";
+import { useState } from "react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   captainOverviewTaskIsInFlight,
@@ -154,8 +156,11 @@ function TaskRow(props: {
   readonly detail: string | null;
   readonly activityMs: number;
   readonly nowMs: number;
+  readonly visible: boolean;
   readonly onOpen: (() => void) | null;
 }) {
+  const [inViewport, setInViewport] = useState(false);
+  useViewabilityAmount((token) => setInViewport(token.sizeVisible > 0));
   const m = useMessages();
   const status = props.stateLabel ?? m(CAPTAIN_TASK_STATUS_LABELS[props.status]);
   const elapsed = relativeTime(new Date(props.activityMs).toISOString(), props.nowMs, m);
@@ -170,7 +175,13 @@ function TaskRow(props: {
       onPress={props.onOpen ?? undefined}
       className="min-h-14 flex-row items-center gap-3 rounded-xl px-2 py-2 active:bg-subtle"
     >
-      <SoloMoon driver={props.driver} state={soloMoonState(props.status)} size={28} disc />
+      <SoloMoon
+        driver={props.driver}
+        state={soloMoonState(props.status)}
+        size={28}
+        disc
+        active={props.visible && inViewport}
+      />
       <View className="min-w-0 flex-1 gap-0.5">
         <Text className="font-t3-medium text-sm text-foreground" numberOfLines={2}>
           {props.title}
@@ -188,6 +199,7 @@ function DelegationRow(props: {
   readonly captainRow: CaptainOverviewRow;
   readonly subagent: OrchestrationV2Subagent;
   readonly nowMs: number;
+  readonly visible: boolean;
 }) {
   const navigation = useNavigation();
   const gt = useGT();
@@ -212,6 +224,7 @@ function DelegationRow(props: {
       detail={captainTaskDetail({ status, subagent }) ?? subagent.remoteChild?.label ?? null}
       activityMs={captainTaskActivityMs({ status, subagent })}
       nowMs={props.nowMs}
+      visible={props.visible}
       onOpen={
         target === null
           ? null
@@ -234,6 +247,7 @@ function AssignmentRow(props: {
   readonly captainRow: CaptainOverviewRow;
   readonly assignment: CaptainAssignmentCard;
   readonly nowMs: number;
+  readonly visible: boolean;
 }) {
   const navigation = useNavigation();
   const m = useMessages();
@@ -256,6 +270,7 @@ function AssignmentRow(props: {
       detail={null}
       activityMs={Date.parse(assignment.updatedAt) || props.nowMs}
       nowMs={props.nowMs}
+      visible={props.visible}
       onOpen={
         target === null
           ? null
@@ -277,17 +292,19 @@ function AssignmentRow(props: {
 export function CaptainOverviewTaskRow(props: {
   readonly task: OverviewTask;
   readonly nowMs: number;
+  readonly visible: boolean;
 }) {
-  const { task, nowMs } = props;
-  if ("subagent" in task) return <DelegationRow {...task} nowMs={nowMs} />;
-  if ("assignment" in task) return <AssignmentRow {...task} nowMs={nowMs} />;
-  return <ThreadTaskRow {...task} nowMs={nowMs} />;
+  const { task, nowMs, visible } = props;
+  if ("subagent" in task) return <DelegationRow {...task} nowMs={nowMs} visible={visible} />;
+  if ("assignment" in task) return <AssignmentRow {...task} nowMs={nowMs} visible={visible} />;
+  return <ThreadTaskRow {...task} nowMs={nowMs} visible={visible} />;
 }
 
 function ThreadTaskRow(props: {
   readonly captainRow: CaptainOverviewRow;
   readonly thread: EnvironmentThreadShell;
   readonly nowMs: number;
+  readonly visible: boolean;
 }) {
   const navigation = useNavigation();
   const { thread, nowMs } = props;
@@ -305,6 +322,7 @@ function ThreadTaskRow(props: {
       detail={captainTaskDetail({ status, thread })}
       activityMs={captainTaskActivityMs({ status, thread })}
       nowMs={nowMs}
+      visible={props.visible}
       onOpen={() =>
         navigation.dispatch(
           StackActions.push("Thread", { environmentId: thread.environmentId, threadId: thread.id }),

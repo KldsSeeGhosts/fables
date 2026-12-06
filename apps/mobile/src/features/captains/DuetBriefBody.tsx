@@ -66,7 +66,10 @@ import { duetProfileModel } from "./duetProfileModel";
 import { captainTaskSections } from "./captainTaskList";
 import { DuetConversationFileCard } from "./DuetConversationFileCard";
 import { extractDuetConversationFiles } from "./duetConversationFiles";
-import { DuetCreature, DuetProfilePortrait } from "./DuetCreature";
+import { DuetCreature } from "./DuetCreature";
+import { DuetEmblemMotion } from "./DuetEmblemMotion";
+import { LayeredDuetEmblem } from "./LayeredDuetEmblem";
+import { NightSkyViewportItem } from "./NightSkyScrollView";
 import { useDuetProfileStatus } from "./DuetProfileChrome";
 import { useCaptainArchivedShells, useDuetSolos } from "./useDuetSolos";
 import { CaptainScratchLineageSection } from "./CaptainScratchLineageSection";
@@ -327,12 +330,17 @@ export function ProfileSoloRows(props: {
         key={row.key}
         label={row.title}
         leading={
-          <SoloMoon
-            driver={row.subagent?.driver ?? model?.instanceId}
-            state={soloMoonState(row.status)}
-            size={22}
-            disc
-          />
+          <NightSkyViewportItem>
+            {(active) => (
+              <SoloMoon
+                active={active}
+                driver={row.subagent?.driver ?? model?.instanceId}
+                state={soloMoonState(props.hostAvailable ? row.status : "offline")}
+                size={22}
+                disc
+              />
+            )}
+          </NightSkyViewportItem>
         }
         status={
           <>
@@ -381,7 +389,21 @@ function DuetLineageConversation(props: {
   return (
     <ProfileRow
       current={props.current}
-      leading={<DuetCreature captain={captain} size={34} state={props.state ?? "idle"} />}
+      leading={
+        <NightSkyViewportItem>
+          {(active) => (
+            <DuetEmblemMotion
+              active={active && props.current === true}
+              state={props.state ?? "idle"}
+              size={34}
+              archived={captain.archivedAt !== null}
+              glanceOnEnter
+            >
+              <DuetCreature captain={captain} size={34} state={props.state ?? "idle"} />
+            </DuetEmblemMotion>
+          )}
+        </NightSkyViewportItem>
+      }
       label={shell?.title ?? props.fallbackTitle}
       subtitle={props.current ? gt`Current conversation` : undefined}
       timestamp={shell?.updatedAt}
@@ -527,7 +549,19 @@ export function DuetBriefBody(props: {
     <>
       <View className="flex-row items-center gap-3 pb-3 pt-1">
         <View className="relative">
-          <DuetProfilePortrait captain={captain} state={status.state} size={56} />
+          <NightSkyViewportItem>
+            {(active) => (
+              <LayeredDuetEmblem
+                captain={captain}
+                state={status.state}
+                size={56}
+                active={active}
+                archived={captain.archivedAt !== null}
+                appear
+                idleRepeat
+              />
+            )}
+          </NightSkyViewportItem>
           {status.badge ? (
             <View
               accessibilityElementsHidden
@@ -1049,7 +1083,17 @@ export function DuetProfileEditor(props: {
               disabled={!editable}
             />
           ) : null}
-          <DuetCreature captain={{ ...captain, avatar: previewAvatar }} size={72} />
+          <NightSkyViewportItem>
+            {(active) => (
+              <LayeredDuetEmblem
+                captain={{ ...captain, avatar: previewAvatar }}
+                size={72}
+                active={active}
+                appear
+                idleRepeat
+              />
+            )}
+          </NightSkyViewportItem>
           <Text className="font-t3-medium text-sm">{gt`Emblem`}</Text>
           <View className="flex-row flex-wrap gap-2">
             {DUET_EMBLEM_ORDER.map((entry) => (

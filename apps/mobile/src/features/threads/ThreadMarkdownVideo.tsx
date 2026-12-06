@@ -8,7 +8,8 @@ import {
   type MediaVideoPreviewSource,
 } from "../../lib/videoPreviewSource";
 
-export const ThreadMediaVisibleContext = createContext(false);
+import { ThreadMediaVisibleContext } from "./threadMediaVisibility";
+export { ThreadMediaVisibleContext } from "./threadMediaVisibility";
 /** Asks the feed to keep this row out of list recycling while its media holds playback state. */
 export const ThreadMediaRetainContext = createContext<(retained: boolean) => void>(() => {});
 

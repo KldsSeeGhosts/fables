@@ -577,7 +577,7 @@ const setReduceMotion = (reduced: boolean) =>
     new CustomEvent("reduceMotionChanged", { detail: reduced }),
   );
 
-it("hovers only visible working Home Duets and lifts once per press", async () => {
+it("animates only visible working Home Duets and plays the idle emblem signature once per press", async () => {
   await using roster = mountRoster();
   const [idle, working, offline] = captains;
   const rows = [
@@ -602,7 +602,7 @@ it("hovers only visible working Home Duets and lifts once per press", async () =
     );
 
     await act(() => roster.press(idle!.name));
-    expect(withTiming).toHaveBeenLastCalledWith(1, expect.objectContaining({ duration: 520 }));
+    expect(withTiming).toHaveBeenLastCalledWith(1800, expect.objectContaining({ duration: 1800 }));
     await act(() => roster.press(offline!.name));
     expect(withTiming).toHaveBeenCalledTimes(2);
 

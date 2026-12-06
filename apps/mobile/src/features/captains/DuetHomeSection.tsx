@@ -32,8 +32,8 @@ import { useAtomValueWhileVisible } from "../home/home-route-visibility";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { threadStatusPillLabel } from "../threads/thread-list-v2-items";
 import { CaptainTaskRing } from "./CaptainTaskRing";
-import { DuetCreature } from "./DuetCreature";
-import { DuetEmblemMotion } from "./DuetEmblemMotion";
+import { LayeredDuetEmblem } from "./LayeredDuetEmblem";
+import { ChorusSkyMotion, NightSkyCountBadge } from "./ChorusSkyMotion";
 import {
   duetCreatureState,
   duetRowProjects,
@@ -294,6 +294,18 @@ function ChorusMedallion(props: {
           : tokens.placeholder;
   return (
     <View className="items-center pb-1 pt-2" onLayout={visibility.onLayout}>
+      <ChorusSkyMotion
+        ready={ready}
+        visible={visibility.visible}
+        foreground={tokens.foreground}
+        activity={
+          latestRun?.status === "running" || latestRun?.status === "completed"
+            ? `${latestRun.runId}:${latestRun.status}`
+            : creatureState === "working"
+              ? "routing"
+              : null
+        }
+      />
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ selected: props.selected, disabled: !ready }}
@@ -316,14 +328,14 @@ function ChorusMedallion(props: {
         })}
       >
         <View>
-          <DuetEmblemMotion
+          <LayeredDuetEmblem
+            captain={row.captain}
             active={visibility.visible}
             state={creatureState}
             size={48}
             glance={glance}
-          >
-            <DuetCreature captain={row.captain} size={48} state={creatureState} />
-          </DuetEmblemMotion>
+            idleRepeat
+          />
           {!ready || kind !== "quiet" ? (
             <Pressable
               accessible={false}
@@ -332,30 +344,38 @@ function ChorusMedallion(props: {
               onPress={openRequest}
               disabled={openRequest === undefined}
               hitSlop={8}
-              className="absolute h-[18px] min-w-[18px] items-center justify-center rounded-full px-0.5"
+              className="absolute h-[18px] min-w-[18px] "
               style={{
                 right: -4,
                 bottom: -4,
-                backgroundColor: waiting ? tokens.needsInput : tokens.sidebar,
-                borderWidth: 2,
-                borderColor: tokens.sidebar,
               }}
             >
-              {waiting && count > 1 ? (
-                <Text
-                  allowFontScaling={false}
-                  className="font-t3-bold"
-                  style={{ fontSize: 10, color: tokens.badgeForeground }}
-                >
-                  {String(count)}
-                </Text>
-              ) : (
-                <SymbolView
-                  name={kind === "quiet" ? "wifi.slash" : CHORUS_BADGE[kind]}
-                  size={11}
-                  tintColor={waiting ? tokens.badgeForeground : badgeColor}
-                />
-              )}
+              <NightSkyCountBadge
+                active={visibility.visible && waiting}
+                count={Math.max(count, 1)}
+                className="h-[18px] min-w-[18px] items-center justify-center rounded-full px-0.5"
+                style={{
+                  backgroundColor: waiting ? tokens.needsInput : tokens.sidebar,
+                  borderWidth: 2,
+                  borderColor: tokens.sidebar,
+                }}
+              >
+                {waiting && count > 1 ? (
+                  <Text
+                    allowFontScaling={false}
+                    className="font-t3-bold"
+                    style={{ fontSize: 10, color: tokens.badgeForeground }}
+                  >
+                    {String(count)}
+                  </Text>
+                ) : (
+                  <SymbolView
+                    name={kind === "quiet" ? "wifi.slash" : CHORUS_BADGE[kind]}
+                    size={11}
+                    tintColor={waiting ? tokens.badgeForeground : badgeColor}
+                  />
+                )}
+              </NightSkyCountBadge>
             </Pressable>
           ) : null}
         </View>
@@ -506,17 +526,18 @@ function DuetChannelRow(props: {
           })}
         >
           <View>
-            <DuetEmblemMotion
+            <LayeredDuetEmblem
+              captain={captain}
               active={visible}
               state={creatureState}
               archived={captain.archivedAt !== null}
               size={44}
               glance={glance}
-            >
-              <DuetCreature captain={captain} size={44} state={creatureState} />
-            </DuetEmblemMotion>
+            />
             {props.requestCount > 1 ? (
-              <View
+              <NightSkyCountBadge
+                active={visible}
+                count={props.requestCount}
                 className="absolute -bottom-1 -right-1 h-4 min-w-4 items-center justify-center rounded-full px-0.5"
                 style={{
                   backgroundColor: tokens.needsInput,
@@ -531,7 +552,7 @@ function DuetChannelRow(props: {
                 >
                   {String(props.requestCount)}
                 </Text>
-              </View>
+              </NightSkyCountBadge>
             ) : null}
           </View>
           <View className="min-w-0 flex-1 gap-0.5">

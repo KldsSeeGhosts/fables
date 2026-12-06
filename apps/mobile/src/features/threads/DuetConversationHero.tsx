@@ -124,7 +124,12 @@ export function DuetConversationHero({
             size={CREATURE_SIZE}
             glanceOnEnter
           >
-            <DuetProfilePortrait captain={captain} state={status.state} size={CREATURE_SIZE} />
+            <DuetProfilePortrait
+              captain={captain}
+              state={status.state}
+              size={CREATURE_SIZE}
+              archived={captain.archivedAt !== null}
+            />
           </DuetEmblemMotion>
         </View>
         {kind === "quiet" ? null : (

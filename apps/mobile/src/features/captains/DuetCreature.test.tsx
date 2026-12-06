@@ -37,7 +37,7 @@ it("draws every emblem from its static art", () => {
   }
 });
 
-it("draws Chorus as the night sky and dims it offline", () => {
+it("draws Chorus as the night sky and greys it offline", () => {
   const html = markup(
     <DuetCreature
       captain={{
@@ -49,6 +49,8 @@ it("draws Chorus as the night sky and dims it offline", () => {
       state="offline"
     />,
   );
-  expect(html).toContain(attr(CHORUS_EMBLEM_SVG));
+  expect(html).toContain(attr(CHORUS_EMBLEM_SVG.slice(0, CHORUS_EMBLEM_SVG.indexOf("#2c2459"))));
+  expect(html).not.toContain("#2c2459");
+  expect(html).toContain("#2a2a2a");
   expect(html).toContain('data-opacity="0.55"');
 });

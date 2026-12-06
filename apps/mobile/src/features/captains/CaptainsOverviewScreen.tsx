@@ -355,7 +355,7 @@ export function CaptainsOverviewScreen() {
                   </View>
                 );
               case "task":
-                return <CaptainOverviewTaskRow task={item.task} nowMs={nowMs} />;
+                return <CaptainOverviewTaskRow task={item.task} nowMs={nowMs} visible={visible} />;
               case "recap":
                 return <CaptainOverviewRecap row={item.row} onOpen={() => openDuet(item.row)} />;
             }

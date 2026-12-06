@@ -18,7 +18,7 @@ import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
-import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
+import { NightSkyScrollView } from "./NightSkyScrollView";
 import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
 import { useEnvironments } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
@@ -120,7 +120,7 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
                   />
                 ) : null}
               </View>
-              <ScreenScrollView
+              <NightSkyScrollView
                 className="flex-1"
                 contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: 8 }}
               >
@@ -145,7 +145,7 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
                   onOpenLineage={() => profileNavigation.navigate("Lineage")}
                   closeSheet={closeSheet}
                 />
-              </ScreenScrollView>
+              </NightSkyScrollView>
               <View style={{ paddingBottom: Math.max(insets.bottom, 10) }}>
                 <DuetNewConversationButton
                   environmentId={environmentId}
@@ -184,7 +184,7 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
                 </Text>
                 <View className="w-[44px]" />
               </View>
-              <ScreenScrollView
+              <NightSkyScrollView
                 className="flex-1"
                 contentContainerStyle={{
                   paddingHorizontal: 14,
@@ -198,7 +198,7 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
                   machine={host?.label}
                   closeSheet={closeSheet}
                 />
-              </ScreenScrollView>
+              </NightSkyScrollView>
             </View>
           )}
         </ProfileStack.Screen>
@@ -221,7 +221,7 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
           )}
         </View>
       </View>
-      <ScreenScrollView
+      <NightSkyScrollView
         className="flex-1"
         automaticallyAdjustKeyboardInsets={page === "edit"}
         keyboardShouldPersistTaps="handled"
@@ -246,7 +246,7 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
         ) : page === "edit" ? (
           <DuetProfileEditor environmentId={environmentId} captain={captain} editable={editable} />
         ) : null}
-      </ScreenScrollView>
+      </NightSkyScrollView>
     </View>
   );
 }

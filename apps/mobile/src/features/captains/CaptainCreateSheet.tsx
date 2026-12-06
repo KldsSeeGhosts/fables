@@ -23,7 +23,7 @@ import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/
 import { Button } from "../../components/ui/Button";
 import { Chip } from "../../components/ui/Chip";
 import { ScreenContent } from "../../components/ui/ScreenContent";
-import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
+import { NightSkyScrollView, NightSkyViewportItem } from "./NightSkyScrollView";
 import { SelectionRow } from "../../components/ui/SelectionRow";
 import { SheetHeader } from "../../components/ui/SheetHeader";
 import { useSheetContentBottomInset } from "../../components/ui/useBarInset";
@@ -41,6 +41,7 @@ import { setComposerDraftText } from "../../state/use-composer-drafts";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { useCaptainAvatarLabels } from "./captainAvatarLabels";
 import { DuetCreature } from "./DuetCreature";
+import { LayeredDuetEmblem } from "./LayeredDuetEmblem";
 import { useDuetTokens } from "./useDuetTokens";
 import {
   buildDuetFirstPrompt,
@@ -182,7 +183,7 @@ export function CaptainCreateSheet() {
     <View collapsable={false} className="flex-1 bg-sheet">
       <SheetHeader title={gt`New Duet`} onClose={() => navigation.goBack()} />
       <ScreenContent>
-        <ScreenScrollView
+        <NightSkyScrollView
           className="flex-1"
           contentInsetAdjustmentBehavior="automatic"
           automaticallyAdjustKeyboardInsets
@@ -191,7 +192,17 @@ export function CaptainCreateSheet() {
         >
           <View className="gap-4 px-4 pt-3">
             <View className="items-center gap-3 pt-1">
-              <DuetCreature captain={{ id: captainId, avatar }} size={72} />
+              <NightSkyViewportItem>
+                {(active) => (
+                  <LayeredDuetEmblem
+                    captain={{ id: captainId, avatar }}
+                    size={72}
+                    active={active}
+                    appear
+                    idleRepeat
+                  />
+                )}
+              </NightSkyViewportItem>
             </View>
             <View className="gap-1.5">
               <Text className="font-t3-medium text-sm text-foreground">{gt`Name`}</Text>
@@ -367,7 +378,7 @@ export function CaptainCreateSheet() {
               onPress={() => void save()}
             />
           </View>
-        </ScreenScrollView>
+        </NightSkyScrollView>
       </ScreenContent>
     </View>
   );
