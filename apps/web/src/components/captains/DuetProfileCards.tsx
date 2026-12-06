@@ -26,6 +26,7 @@ export function DuetProfileSection({
 export function DuetProfileCard({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
+      data-duet-profile-card
       className={cn(
         "overflow-hidden rounded-2xl bg-(--duet-card) [--duet-card-line:color-mix(in_srgb,var(--foreground)_6%,transparent)]",
         className,
