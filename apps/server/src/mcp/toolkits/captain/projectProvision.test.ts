@@ -96,7 +96,7 @@ const decodeResult = Schema.decodeUnknownEffect(
 );
 
 const withFixtures = <A, E>(
-  test: (fixture: Effect.Success<ReturnType<typeof fixture>>) => Effect.Effect<A, E>,
+  test: (services: Effect.Success<ReturnType<typeof fixture>>) => Effect.Effect<A, E>,
 ) =>
   Effect.scoped(
     Effect.gen(function* () {
