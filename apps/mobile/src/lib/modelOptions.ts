@@ -241,7 +241,7 @@ export function isModelSelectionUnavailable(
   )
     return true;
   const { model } = resolveModelSelectionAlias(selection, provider.models);
-  return !provider.models.some(({ slug }) => slug === model);
+  return findSelectedModel(provider, model) === undefined;
 }
 
 export function describeUnavailableModelSelection(
