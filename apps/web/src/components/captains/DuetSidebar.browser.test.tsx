@@ -4,10 +4,13 @@ import {
   AuthOrchestrationReadScope,
   CaptainId,
   EnvironmentId,
+  ProviderInstanceId,
   ThreadId,
   type Captain,
   type CaptainSnapshot,
+  type ModelSelection,
   type ScopedThreadRef,
+  type ServerProvider,
 } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -17,6 +20,9 @@ const state = vi.hoisted(() => ({
   connection: "connected" as "connected" | "offline",
   readOnly: false,
   transcript: [] as Array<{ item: { id: string; type: string; text: string; streaming: boolean } }>,
+  /** The Duet's saved model, read from its primary thread. */
+  primaryModel: null as ModelSelection | null,
+  providers: null as ReadonlyArray<ServerProvider> | null,
 }));
 
 vi.mock(import("./useCaptain"), async (importOriginal) => ({
@@ -33,11 +39,21 @@ vi.mock(import("./useCaptain"), async (importOriginal) => ({
 vi.mock(import("../../state/environments"), async (importOriginal) => ({
   ...(await importOriginal()),
   useEnvironment: (() => ({ connection: { phase: state.connection } })) as never,
+  useEnvironmentProviders: (() =>
+    new Map(state.providers === null ? [] : [[environmentId, state.providers]])) as never,
 }));
-vi.mock(import("../../state/entities"), async (importOriginal) => ({
-  ...(await importOriginal()),
-  useTimelineVisibleTurnItems: (ref) => (ref === null ? [] : state.transcript) as never,
-}));
+vi.mock(import("../../state/entities"), async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    useTimelineVisibleTurnItems: (ref) => (ref === null ? [] : state.transcript) as never,
+    useQuietThreadShell: ((ref) => {
+      const shell = actual.useQuietThreadShell(ref);
+      if (state.primaryModel === null || ref?.threadId !== duet.primaryThreadId) return shell;
+      return { ...shell, title: duet.name, modelSelection: state.primaryModel };
+    }) as typeof actual.useQuietThreadShell,
+  };
+});
 vi.mock(import("../../state/session"), async (importOriginal) => {
   const actual = await importOriginal();
   return {
@@ -111,6 +127,7 @@ import { publishThreadChatBridge } from "../../layout/threadSurfaceBridge";
 import { selectThreadPanelOpen, useRightPanelStore } from "../../rightPanelStore";
 import { PopoverCreateHandle } from "../ui/popover";
 import { ThreadDetailsCard } from "../chat/ThreadDetailsCard";
+import { HiddenThreadContext } from "../chat/backgroundThread";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { captainDrawerTabAtom, duetSidebarViewAtom } from "./captainBriefTab";
 import { DuetSidebar } from "./DuetSidebar";
@@ -156,6 +173,8 @@ function setup(threadId: ThreadId, captains: Captain[] = [duet, chorus]) {
       state.connection = "connected";
       state.readOnly = false;
       state.transcript = [];
+      state.primaryModel = null;
+      state.providers = null;
     },
   };
 }
@@ -229,6 +248,87 @@ it("hosts the chat's details card in Now and falls back without it", async () =>
 
   await page.getByRole("tab", { name: "Library" }).click();
   await expect.element(page.getByText("Hosted branch picker")).not.toBeInTheDocument();
+});
+
+it("fills the slot with one card, preferring a chat on screen, scoped to its environment", async () => {
+  using fixture = setup(duet.primaryThreadId);
+  const handle = PopoverCreateHandle();
+  const anchor = { current: null };
+  useRightPanelStore.getState().setThreadPanelOpen(fixture.threadRef, "inline", true);
+  const card = (label: string, threadRef: ScopedThreadRef = fixture.threadRef) => (
+    <ThreadDetailsCard threadRef={threadRef} anchor={anchor} handle={handle}>
+      {(_density, hosted) => <p>{hosted ? `${label} hosted` : `${label} canvas`}</p>}
+    </ThreadDetailsCard>
+  );
+  const sidebar = <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />;
+  const otherEnvironment = {
+    environmentId: EnvironmentId.make("other-environment"),
+    threadId: fixture.threadRef.threadId,
+  };
+  await using screen = await render(
+    <AppAtomRegistryProvider>
+      {sidebar}
+      <HiddenThreadContext value>{card("Hidden")}</HiddenThreadContext>
+      {card("Visible")}
+      {card("Elsewhere", otherEnvironment)}
+    </AppAtomRegistryProvider>,
+  );
+  const workspace = page.getByRole("region", { name: "Workspace" });
+  await expect.element(workspace.getByText("Visible hosted")).toBeVisible();
+  await expect.element(page.getByText("Hidden hosted")).not.toBeInTheDocument();
+  await expect.element(page.getByText("Elsewhere hosted")).not.toBeInTheDocument();
+  expect(document.querySelectorAll("[data-thread-details-panel='slot']")).toHaveLength(1);
+  await expect.element(workspace.getByRole("region", { name: "Machine" })).not.toBeInTheDocument();
+  expect(
+    selectThreadPanelOpen(
+      useRightPanelStore.getState().threadPanelVisibilityByThreadKey,
+      fixture.threadRef,
+      "inline",
+    ),
+  ).toBe(false);
+
+  // The on-screen chat closes; the kept-mounted one takes the slot over.
+  await screen.rerender(
+    <AppAtomRegistryProvider>
+      {sidebar}
+      <HiddenThreadContext value>{card("Hidden")}</HiddenThreadContext>
+    </AppAtomRegistryProvider>,
+  );
+  await expect.element(workspace.getByText("Hidden hosted")).toBeVisible();
+
+  // No chat left: the sidebar falls back to its read-only workspace.
+  await screen.rerender(<AppAtomRegistryProvider>{sidebar}</AppAtomRegistryProvider>);
+  await expect.element(workspace.getByRole("region", { name: "Machine" })).toBeVisible();
+  expect(document.querySelectorAll("[data-thread-details-panel='slot']")).toHaveLength(0);
+});
+
+it("returns the card to the canvas when the sidebar closes", async () => {
+  using fixture = setup(duet.primaryThreadId);
+  const handle = PopoverCreateHandle();
+  const anchor = { current: null };
+  const card = (
+    <ThreadDetailsCard threadRef={fixture.threadRef} anchor={anchor} handle={handle}>
+      {(_density, hosted) => <p>{hosted ? "Hosted card" : "Canvas card"}</p>}
+    </ThreadDetailsCard>
+  );
+  await using screen = await render(
+    <AppAtomRegistryProvider>
+      <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
+      {card}
+    </AppAtomRegistryProvider>,
+  );
+  await expect.element(page.getByText("Hosted card")).toBeVisible();
+  await screen.rerender(<AppAtomRegistryProvider>{card}</AppAtomRegistryProvider>);
+  await expect.element(page.getByText("Hosted card")).not.toBeInTheDocument();
+  // The canvas card stays closed until the user opens it again.
+  await expect.element(page.getByText("Canvas card")).not.toBeInTheDocument();
+  await screen.rerender(
+    <AppAtomRegistryProvider>
+      <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
+      {card}
+    </AppAtomRegistryProvider>,
+  );
+  await expect.element(page.getByText("Hosted card")).toBeVisible();
 });
 
 it("opens a shared workspace image from the Library", async () => {
@@ -415,4 +515,58 @@ it("explains a conversation that has no Duet", async () => {
   );
   await expect.element(page.getByText("This conversation has no Duet profile.")).toBeVisible();
   expect(document.querySelector("[data-duet-profile]")).toBeNull();
+});
+
+it("names a saved combined Antigravity model by its family and thinking level", async () => {
+  using fixture = setup(duet.primaryThreadId);
+  const instanceId = ProviderInstanceId.make("antigravity_work");
+  state.primaryModel = { instanceId, model: "gemini-3.1-pro-low" };
+  state.providers = [
+    {
+      instanceId,
+      driver: "antigravity",
+      displayName: "Antigravity Work",
+      enabled: true,
+      installed: true,
+      status: "ready",
+      auth: { status: "authenticated" },
+      checkedAt: "2026-11-24T00:00:00.000Z",
+      slashCommands: [],
+      skills: [],
+      models: [
+        {
+          slug: "gemini-3.1-pro",
+          name: "Gemini 3.1 Pro",
+          isCustom: false,
+          capabilities: {
+            optionDescriptors: [
+              {
+                id: "thinkingLevel",
+                label: "Thinking",
+                type: "select",
+                role: "reasoning",
+                options: [
+                  { id: "low", label: "Low" },
+                  { id: "high", label: "High", isDefault: true },
+                ],
+              },
+            ],
+          },
+          selectionAliases: [
+            { model: "gemini-3.1-pro-low", options: [{ id: "thinkingLevel", value: "low" }] },
+          ],
+        },
+      ],
+    } as unknown as ServerProvider,
+  ];
+  await using _screen = await render(
+    <AppAtomRegistryProvider>
+      <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
+    </AppAtomRegistryProvider>,
+  );
+  const pill = page.getByRole("region", { name: "Duet profile" }).getByRole("button", {
+    name: "Model",
+  });
+  await expect.element(pill.getByText("Gemini 3.1 Pro", { exact: true })).toBeVisible();
+  await expect.element(pill.getByText("Low", { exact: true })).toBeVisible();
 });

@@ -6,6 +6,7 @@ import {
   type OrchestrationV2Actor,
   type OrchestrationV2CreationSource,
   type OrchestrationV2IdleCompaction,
+  type OrchestrationV2LinkedSender,
   type OrchestrationV2UserMessageInputIntent,
   ScheduledTaskId,
 } from "@t3tools/contracts";
@@ -32,6 +33,11 @@ export const IDLE_COMPACTION_TITLES = {
 
 const LEGACY_AUTOMATION_PREFIX = /^\[Triggered by schedule task: [^\r\n]+\]\r?\n\r?\n/;
 const LEGACY_AUTOMATION_MESSAGE_ID = /^scheduled-task-message:(.+):\d+:(?:scheduled|manual)$/;
+// The server names a Duet work handoff's message after its peer mail; the text leads with a line
+// for the recipient agent, which people see as the row's sender instead.
+const PEER_HANDOFF_MESSAGE_ID = /^captain-peer-handoff-message:[0-9a-f-]{36}$/;
+const PEER_HANDOFF_HEADER =
+  /^Work handoff from [^\r\n]* \(source thread [^\s)]+\)\.(?: The user approved this handoff in T3 Code\.)?\r?\n\r?\n/;
 
 export function resolveUserMessageFileCards(message: {
   readonly text: string;
@@ -66,6 +72,8 @@ export function resolveUserMessagePresentation(message: {
   readonly createdBy?: OrchestrationV2Actor;
   readonly creationSource?: OrchestrationV2CreationSource;
   readonly scheduledTaskId?: ScheduledTaskId | undefined;
+  readonly senderThreadId?: string | undefined;
+  readonly linkedSender?: OrchestrationV2LinkedSender | undefined;
   readonly context?: { readonly guest?: GuestMessageAttribution | undefined } | undefined;
 }): {
   readonly text: string;
@@ -73,9 +81,24 @@ export function resolveUserMessagePresentation(message: {
   readonly scheduledTaskId: ScheduledTaskId | undefined;
   /** Set when `attribution` is "guest". */
   readonly guestName?: string;
+  /** An "agent" message that is another Duet's work handoff. */
+  readonly handoff?: true;
 } {
   if (message.role !== "user") {
     return { text: message.text, attribution: null, scheduledTaskId: undefined };
+  }
+  if (
+    message.createdBy === "system" &&
+    message.creationSource === "server" &&
+    (message.senderThreadId !== undefined || message.linkedSender !== undefined) &&
+    PEER_HANDOFF_MESSAGE_ID.test(message.id ?? "")
+  ) {
+    return {
+      text: message.text.replace(PEER_HANDOFF_HEADER, ""),
+      attribution: "agent",
+      scheduledTaskId: undefined,
+      handoff: true,
+    };
   }
   // The stored text names the guest for the agent; people see the guest's own words.
   const guest = message.context?.guest;

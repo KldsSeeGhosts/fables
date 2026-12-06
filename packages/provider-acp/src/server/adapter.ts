@@ -579,6 +579,10 @@ export interface AcpAdapterV2Flavor {
    * `reasoningEffort` is its `effortLevel`).
    */
   readonly ownedModelOptionIds?: ReadonlyArray<string>;
+  readonly ownsModelOption?: (
+    id: string,
+    configOptions: ReadonlyArray<EffectAcpSchema.SessionConfigOption>,
+  ) => boolean;
   readonly lockSessionModeToPolicy?: true;
   readonly sessionModeForPolicy?: (
     policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
@@ -9804,7 +9808,11 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           );
           const optionSelections = [...explicitSelections, ...implicitSelections].flatMap(
             (selection) => {
-              if (flavor.ownedModelOptionIds?.includes(selection.id) === true) return [];
+              if (
+                flavor.ownedModelOptionIds?.includes(selection.id) ||
+                flavor.ownsModelOption?.(selection.id, configOptions)
+              )
+                return [];
               if (!withinCeiling(selection)) return [];
               return [
                 selection.value === ACP_EMPTY_OPTION_VALUE

@@ -1,4 +1,5 @@
 import { RegistryContext } from "@effect/atom-react";
+import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
 import type { EnvironmentThreadStructure } from "@t3tools/client-runtime/state/models";
 import {
   CaptainId,
@@ -16,25 +17,27 @@ import { expect, it, vi } from "vite-plus/test";
 
 import { v2Projection } from "../../../../../packages/client-runtime/src/state/orchestrationV2TestFixtures";
 import { createScrollVisibility } from "../../lib/scroll-visibility";
-import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { makeThreadShellFixture } from "../../test-fixtures";
 import { CaptainsHomeSection } from "./CaptainsHomeSection";
-import { DuetProfilePortrait } from "./DuetCreature";
+import { DuetEmblemMotion } from "./DuetEmblemMotion";
+import { SoloMoon } from "./SoloMoon";
 import { DuetHomeSection, type DuetHomeRow } from "./DuetHomeSection";
 import { resolveHomeFleetChorus } from "./fleetChorusHome";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const { nativeMotion, activeNativeLoops, withTiming, cancelAnimation, svg } = vi.hoisted(() => ({
-  nativeMotion: { app: new EventTarget(), accessibility: new EventTarget(), active: true },
-  activeNativeLoops: new Set<object>(),
-  withTiming: vi.fn((value: number, _config: { duration: number }) => value),
-  cancelAnimation: vi.fn(),
-  svg:
-    (tag: string) =>
-    ({ children }: { children?: ReactNode }) =>
-      createElement(tag, {}, children),
-}));
+const { nativeMotion, activeNativeLoops, workingClock, withTiming, cancelAnimation, svg } =
+  vi.hoisted(() => ({
+    nativeMotion: { app: new EventTarget(), accessibility: new EventTarget(), active: true },
+    activeNativeLoops: new Set<object>(),
+    workingClock: { running: false },
+    withTiming: vi.fn((value: number, _config: { duration: number }) => value),
+    cancelAnimation: vi.fn(),
+    svg:
+      (tag: string) =>
+      ({ children }: { children?: ReactNode }) =>
+        createElement(tag, {}, children),
+  }));
 const { formatPreview, selectDetail, quietThreadReads, warmDuetThread } = vi.hoisted(() => ({
   formatPreview: vi.fn<(markdown: string) => string>(),
   selectDetail: vi.fn(),
@@ -140,6 +143,7 @@ vi.mock("react-native-reanimated", () => ({
   makeMutable: value,
   useSharedValue: <T,>(initial: T) => useState(() => value(initial))[0],
   useAnimatedStyle: () => ({}),
+  useDerivedValue: (compute: () => number) => ({ get: compute }),
   useReducedMotion: () => false,
   interpolate: () => 0,
   Easing: { linear: (t: number) => t, bezier: () => ({ factory: () => (t: number) => t }) },
@@ -147,9 +151,14 @@ vi.mock("react-native-reanimated", () => ({
   withTiming,
   cancelAnimation,
 }));
-vi.mock("react-native-worklets", () => ({ scheduleOnUI: vi.fn() }));
+vi.mock("react-native-worklets", () => ({
+  scheduleOnUI: (worklet: () => void) => {
+    workingClock.running = worklet.name === "startWorkingClock";
+  },
+}));
 vi.mock("react-native-svg", () => ({
   default: svg("svg"),
+  SvgXml: svg("svgXml"),
   ...Object.fromEntries(
     [
       "Circle",
@@ -561,140 +570,102 @@ it("shows the Done status on the row until the reply is visited", async () => {
   expect(roster.text(captain.name)).not.toContain("Done");
 });
 
-it("animates eligible Home Duets and cancels motion when the row or app stops being visible", async () => {
+const setAppActive = (active: boolean) => {
+  nativeMotion.active = active;
+  nativeMotion.app.dispatchEvent(new Event("change"));
+};
+const setReduceMotion = (reduced: boolean) =>
+  nativeMotion.accessibility.dispatchEvent(
+    new CustomEvent("reduceMotionChanged", { detail: reduced }),
+  );
+
+it("animates only visible working Home Duets and plays the idle emblem signature once per press", async () => {
   await using roster = mountRoster();
-  const [idle, working, archived, offline] = captains;
+  const [idle, working, offline] = captains;
   const rows = [
     rosterRow(idle!),
     rosterRow(working!, true),
-    rosterRow({ ...archived!, archivedAt: archived!.updatedAt }),
     { ...rosterRow(offline!, true), activityUnknown: true },
   ];
-  const setActive = (active: boolean) => {
-    nativeMotion.active = active;
-    nativeMotion.app.dispatchEvent(new Event("change"));
-  };
-  const setReduced = (reduced: boolean) =>
-    nativeMotion.accessibility.dispatchEvent(
-      new CustomEvent("reduceMotionChanged", { detail: reduced }),
-    );
   try {
     await roster.render(rows);
-    expect(roster.labels()).toEqual([
-      expect.stringMatching(new RegExp(`^${working!.name}, Working`)),
-      expect.stringMatching(new RegExp(`^${idle!.name}, Ready`)),
-      expect.stringMatching(new RegExp(`^${offline!.name}, Offline`)),
-    ]);
-    expect(withTiming).not.toHaveBeenCalled();
+    expect(workingClock.running).toBe(false);
     await act(() => {
       roster.layoutSection(20, 300);
-      roster.layoutRow(idle!.name, 44, 60);
-      roster.layoutRow(working!.name, 104, 60);
-      roster.layoutRow(offline!.name, 164, 60);
+      roster.layoutRow(working!.name, 0, 60);
+      roster.layoutRow(idle!.name, 60, 60);
+      roster.layoutRow(offline!.name, 120, 60);
       roster.viewport.layout(120, 0);
     });
-    expect(withTiming).not.toHaveBeenCalled();
-    expect(activeNativeLoops.size).toBe(0);
+    expect(workingClock.running).toBe(true);
+    expect(withTiming).toHaveBeenCalledExactlyOnceWith(
+      1,
+      expect.objectContaining({ duration: 600 }),
+    );
+
     await act(() => roster.press(idle!.name));
-    expect(withTiming).toHaveBeenCalledTimes(1);
-    await act(() => roster.viewport.update(124, 180));
-    expect(cancelAnimation).toHaveBeenCalled();
-    expect(activeNativeLoops.size).toBe(2);
-    expect(withTiming).toHaveBeenCalledTimes(1);
-    await act(() => roster.viewport.update(184, 120));
-    expect(activeNativeLoops.size).toBe(0);
+    expect(withTiming).toHaveBeenLastCalledWith(1800, expect.objectContaining({ duration: 1800 }));
+    await act(() => roster.press(offline!.name));
+    expect(withTiming).toHaveBeenCalledTimes(2);
+
+    await act(() => roster.viewport.update(200, 120));
+    expect(workingClock.running).toBe(false);
     await act(() => roster.viewport.update(0, 120));
-    expect(activeNativeLoops.size).toBe(0);
-    expect(withTiming).toHaveBeenCalledTimes(1);
-
-    await act(() => roster.viewport.update(124, 180));
-    expect(activeNativeLoops.size).toBeGreaterThan(0);
+    expect(workingClock.running).toBe(true);
     await roster.render(rows, false);
-    expect(activeNativeLoops.size).toBe(0);
+    expect(workingClock.running).toBe(false);
     await roster.render(rows);
-    expect(activeNativeLoops.size).toBeGreaterThan(0);
+    expect(workingClock.running).toBe(true);
 
-    await act(() => setActive(false));
-    expect(activeNativeLoops.size).toBe(0);
-    await act(() => setReduced(true));
-    await act(() => setActive(true));
-    expect(activeNativeLoops.size).toBe(0);
-    await act(() => setReduced(false));
-    expect(activeNativeLoops.size).toBeGreaterThan(0);
-
-    await act(() => setReduced(true));
-    expect(activeNativeLoops.size).toBe(0);
+    await act(() => setAppActive(false));
+    expect(workingClock.running).toBe(false);
+    await act(() => setReduceMotion(true));
+    await act(() => setAppActive(true));
+    expect(workingClock.running).toBe(false);
+    withTiming.mockClear();
+    await act(() => roster.press(idle!.name));
+    expect(withTiming).not.toHaveBeenCalled();
+    await act(() => setReduceMotion(false));
+    expect(workingClock.running).toBe(true);
   } finally {
-    await act(() => setActive(true));
+    await act(() => setAppActive(true));
   }
 });
 
-it("loops while Chorus works, reacts once to other states, and holds still offline", async () => {
-  await using roster = mountRoster();
-  const captain = { ...captains[0]!, kind: "chorus" as const, name: "Chorus" };
-  const ready = { ...rosterRow(captain), fleetState: "ready" as const };
-  await roster.render([ready]);
-  await act(() => {
-    roster.layoutSection(0, 160);
-    roster.layoutRow(captain.name, 0, 100);
-    roster.viewport.update(100, 120);
-  });
-  expect(withTiming).not.toHaveBeenCalled();
-  await act(() => roster.viewport.update(0, 120));
-  await act(() => roster.press(captain.name));
-  expect(withTiming).toHaveBeenCalledExactlyOnceWith(1, expect.objectContaining({ duration: 520 }));
+it("lets a Home Duet's hover land when its turn ends, then stops the clock", async () => {
+  vi.useFakeTimers();
+  try {
+    await using roster = mountRoster();
+    const captain = captains[0]!;
+    await roster.render([rosterRow(captain, true)]);
+    await act(() => {
+      roster.layoutSection(0, 300);
+      roster.layoutRow(captain.name, 0, 60);
+      roster.viewport.layout(120, 0);
+    });
+    expect(workingClock.running).toBe(true);
 
-  await roster.render([{ ...ready, activity: { ...ready.activity, working: true } }]);
-  expect(activeNativeLoops.size).toBeGreaterThan(0);
-  const reply = {
-    runId: RunId.make("chorus-reply"),
-    requestedAt: null,
-    startedAt: null,
-    assistantMessageId: null,
-    completedAt: "2026-11-01T00:00:00.000Z",
-  };
-  const primary = makeThreadShellFixture({ latestRun: { ...reply, status: "completed" } });
-  const completed = { ...ready, activity: { ...ready.activity, primary } };
-  await roster.render([completed]);
-  expect(activeNativeLoops.size).toBe(0);
-  expect(withTiming).toHaveBeenLastCalledWith(1, expect.objectContaining({ duration: 620 }));
-  await roster.render([completed]);
-  expect(withTiming).toHaveBeenCalledTimes(2);
-
-  await roster.render([{ ...ready, activity: { ...ready.activity, attention: 1 } }]);
-  expect(withTiming).toHaveBeenLastCalledWith(1, expect.objectContaining({ duration: 1600 }));
-  await roster.render([
-    {
-      ...ready,
-      activity: {
-        ...ready.activity,
-        primary: makeThreadShellFixture({ latestRun: { ...reply, status: "failed" } }),
-      },
-    },
-  ]);
-  expect(withTiming).toHaveBeenLastCalledWith(1, expect.objectContaining({ duration: 420 }));
-
-  await roster.render([{ ...ready, fleetState: "offline" }]);
-  await act(() => roster.press(captain.name));
-  expect(withTiming).toHaveBeenCalledTimes(4);
+    await roster.render([rosterRow(captain)]);
+    expect(withTiming).toHaveBeenLastCalledWith(0, expect.objectContaining({ duration: 420 }));
+    expect(workingClock.running).toBe(true);
+    await act(() => vi.advanceTimersByTime(420));
+    expect(workingClock.running).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
-it("lifts the idle conversation creature on entry and stops when Reduce Motion is enabled", async () => {
+it("lifts the conversation emblem on each entry and holds it still under Reduce Motion", async () => {
   const root = createRoot(document.createElement("div"));
   withTiming.mockClear();
   cancelAnimation.mockClear();
-  const captain = captains[0]!;
-  const render = (active: boolean) =>
-    act(async () => {
+  const render = (active: boolean, state: "idle" | "working" | "offline" = "idle") =>
+    act(() =>
       root.render(
-        <NativeWorkspaceTabActivityContext value={{ active, isActive: () => active }}>
-          <DuetProfilePortrait captain={captain} state="idle" animateOnEnter />
-        </NativeWorkspaceTabActivityContext>,
-      );
-    });
-  const reduceMotion = (enabled: boolean) =>
-    nativeMotion.accessibility.dispatchEvent(
-      new CustomEvent("reduceMotionChanged", { detail: enabled }),
+        <DuetEmblemMotion active={active} state={state} size={32} glanceOnEnter>
+          <span />
+        </DuetEmblemMotion>,
+      ),
     );
   try {
     await render(false);
@@ -704,15 +675,63 @@ it("lifts the idle conversation creature on entry and stops when Reduce Motion i
       1,
       expect.objectContaining({ duration: 520 }),
     );
-    await act(() => reduceMotion(true));
-    expect(cancelAnimation).toHaveBeenCalledTimes(1);
-    await render(false);
     await render(true);
     expect(withTiming).toHaveBeenCalledTimes(1);
-    await act(() => reduceMotion(false));
-    expect(withTiming).toHaveBeenCalledTimes(2);
+    await render(true, "working");
+    await render(true);
+    expect(withTiming.mock.calls.map(([to, { duration }]) => [to, duration])).toEqual([
+      [1, 520],
+      [1, 600],
+      [0, 420],
+    ]);
+    withTiming.mockClear();
+
+    await act(() => setReduceMotion(true));
+    expect(cancelAnimation).toHaveBeenCalled();
     await render(false);
-    expect(cancelAnimation).toHaveBeenCalledTimes(2);
+    await render(true, "working");
+    expect(withTiming).not.toHaveBeenCalled();
+    expect(workingClock.running).toBe(false);
+
+    await act(() => setReduceMotion(false));
+    expect(workingClock.running).toBe(true);
+    expect(withTiming).toHaveBeenLastCalledWith(1, expect.objectContaining({ duration: 600 }));
+    await render(true, "offline");
+    expect(workingClock.running).toBe(false);
+  } finally {
+    await act(() => root.unmount());
+  }
+});
+
+it("shares the native clock across visible working and waiting Solo moons", async () => {
+  const root = createRoot(document.createElement("div"));
+  const render = (status: "working" | "needs-input" | "stopped", visible: boolean) =>
+    act(() =>
+      root.render(
+        <>
+          <SoloMoon driver="codex" state={soloMoonState(status)} size={28} active={visible} disc />
+          <SoloMoon driver="pi" state={soloMoonState(status)} size={16} active={visible} />
+        </>,
+      ),
+    );
+  try {
+    await render("working", false);
+    expect(workingClock.running).toBe(false);
+    await render("working", true);
+    expect(workingClock.running).toBe(true);
+    expect(withTiming).toHaveBeenCalledWith(700, expect.objectContaining({ duration: 700 }));
+    await render("needs-input", true);
+    expect(workingClock.running).toBe(true);
+    await render("stopped", true);
+    expect(workingClock.running).toBe(false);
+    expect(withTiming).toHaveBeenCalledWith(300, expect.objectContaining({ duration: 300 }));
+    await render("needs-input", true);
+    await act(() => setReduceMotion(true));
+    expect(workingClock.running).toBe(false);
+    await act(() => setReduceMotion(false));
+    expect(workingClock.running).toBe(true);
+    await render("needs-input", false);
+    expect(workingClock.running).toBe(false);
   } finally {
     await act(() => root.unmount());
   }

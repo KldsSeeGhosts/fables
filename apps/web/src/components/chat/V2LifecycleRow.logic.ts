@@ -1,5 +1,11 @@
-import type { OrchestrationV2Subagent } from "@t3tools/contracts";
+import type {
+  OrchestrationV2RemoteTaskChild,
+  OrchestrationV2Subagent,
+  ThreadId,
+} from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+
+import type { RightPanelSurface } from "../../rightPanelStore";
 
 const ACTIVE_SUBAGENT_STATUSES = new Set<OrchestrationV2Subagent["status"]>([
   "pending",
@@ -17,5 +23,20 @@ export function subagentResumedSince(
   const notifiedAtMillis = Date.parse(notifiedAt);
   return (
     !Number.isNaN(notifiedAtMillis) && DateTime.toEpochMillis(agent.startedAt) > notifiedAtMillis
+  );
+}
+
+/** A Solo is selected while its tab is the one open beside the Duet; a linked Solo opens as a linked-thread tab. */
+export function soloPanelSelected(
+  surface: RightPanelSurface | null,
+  threadId: ThreadId | null,
+  remote: Pick<OrchestrationV2RemoteTaskChild, "environmentId" | "threadId"> | undefined,
+): boolean {
+  if (threadId !== null) return surface?.kind === "thread" && surface.threadId === threadId;
+  return (
+    remote !== undefined &&
+    surface?.kind === "linked-thread" &&
+    surface.environmentId === remote.environmentId &&
+    surface.threadId === remote.threadId
   );
 }

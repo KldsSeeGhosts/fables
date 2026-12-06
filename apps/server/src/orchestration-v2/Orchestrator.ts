@@ -252,6 +252,11 @@ const isMessageQuestionAnswer = Schema.is(
   Schema.Union([TrimmedNonEmptyString, Schema.NonEmptyArray(TrimmedNonEmptyString)]),
 );
 
+export const CanApproveSourceControl = Context.Reference<boolean>(
+  "t3/orchestration-v2/CanApproveSourceControl",
+  { defaultValue: () => false },
+);
+
 export class OrchestratorDispatchError extends Schema.TaggedError<OrchestratorDispatchError>()(
   "OrchestratorDispatchError",
   {
@@ -12517,6 +12522,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
 
       const approvalTurnItem = context.item;
+      if (
+        approvalTurnItem?.type === "approval_request" &&
+        approvalTurnItem.requiresSourceControlWrite === true &&
+        (command.decision === "accept" ||
+          command.decision === "acceptForSession" ||
+          command.decision === "acceptAlways") &&
+        !(yield* CanApproveSourceControl)
+      ) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: "Approving this request requires source-control:write.",
+        });
+      }
       const resolvedNodeStatus =
         command.decision === "decline" || command.decision === "cancel"
           ? ("cancelled" as const)

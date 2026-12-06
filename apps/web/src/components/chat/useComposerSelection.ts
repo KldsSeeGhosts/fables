@@ -17,6 +17,7 @@ import type { deriveThreadStructureRuntime } from "@t3tools/client-runtime/state
 import { type SetStateAction } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { toastManager } from "../ui/toast";
+import { resolveProviderModelSelection } from "@t3tools/shared/model";
 import { resolveAppModelSelectionForInstance } from "../../modelSelection";
 import {
   draftModelSelectionApplies,
@@ -182,8 +183,10 @@ export function useComposerSelection(input: ComposerSelectionInput) {
       draft?.activeProvider ??
       activeRuntime?.providerInstanceId ??
       activeThread.modelSelection.instanceId;
-    const shownSelection =
-      draft?.modelSelectionByProvider[shownInstanceId] ?? activeThread.modelSelection;
+    const shownSelection = resolveProviderModelSelection(
+      draft?.modelSelectionByProvider[shownInstanceId] ?? activeThread.modelSelection,
+      providerStatuses,
+    );
     if (
       !resolvedModel ||
       (instanceId === shownInstanceId &&

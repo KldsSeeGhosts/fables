@@ -36,16 +36,65 @@ import { DuetStreamContext, DuetTaskContextHeader } from "./DuetTaskContextHeade
 import { DuetDocumentCard } from "./DuetDocumentCard";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { useAtomValue } from "@effect/atom-react";
+import { PROVIDER_DISPLAY_NAMES, type ProviderDriverKind } from "@t3tools/contracts";
+import { formatModelSlugName } from "@t3tools/shared/model";
+import { serverEnvironment } from "../../state/server";
+import { getTriggerDisplayModelName } from "./providerIconUtils";
+import { SoloMoon } from "./SoloMoon";
+import type { HandoffTimelineRun } from "./V2LifecycleRow";
 
 const DUET_ASSISTANT_BUBBLE =
-  "duet-assistant-bubble in-data-duet-conversation:w-fit in-data-duet-conversation:max-w-full in-data-duet-conversation:rounded-3xl in-data-duet-conversation:rounded-es-lg in-data-duet-conversation:bg-(--duet-assistant-bubble,var(--muted)) in-data-duet-conversation:px-3.75 in-data-duet-conversation:py-2.5";
+  "duet-assistant-bubble in-data-chat-bubbles:w-fit in-data-chat-bubbles:max-w-full in-data-chat-bubbles:rounded-3xl in-data-chat-bubbles:rounded-es-lg in-data-chat-bubbles:bg-(--duet-assistant-bubble,var(--muted)) in-data-chat-bubbles:px-3.75 in-data-chat-bubbles:py-2.5";
+
+/** The provider moon is an identity mark here, not a status, so it always draws full. */
+const BYLINE_MOON = { phase: "done", dimmed: false } as const;
+
+/**
+ * Who answered: the provider and model of the run that produced the message, as persisted on the
+ * run, so a later provider switch does not relabel earlier answers.
+ */
+function AssistantByline({ run }: { run: HandoffTimelineRun }) {
+  const ctx = use(TimelineRowCtx);
+  const resolved = useAtomValue(
+    serverEnvironment.providersValueAtom(ctx.activeThreadEnvironmentId),
+    (providers) => {
+      const provider = providers?.find(
+        (candidate) => candidate.instanceId === run.providerInstanceId,
+      );
+      const model = provider?.models.find(
+        (candidate) => candidate.slug === run.modelSelection.model,
+      );
+      return `${provider?.driver ?? ""}\n${model ? getTriggerDisplayModelName(model, provider?.driver) : ""}`;
+    },
+  );
+  const [providerDriver = "", modelName = ""] = resolved.split("\n");
+  // An instance the environment no longer lists keeps its id, which names default instances.
+  const driver = providerDriver || run.providerInstanceId;
+  const name = PROVIDER_DISPLAY_NAMES[driver as ProviderDriverKind] ?? run.providerInstanceId;
+  return (
+    <div
+      data-assistant-byline={driver}
+      className="mb-1.5 flex min-w-0 items-center gap-1.5 px-1 text-meta in-data-chat-bubbles:px-0.5"
+    >
+      <SoloMoon driver={driver} state={BYLINE_MOON} className="size-4" />
+      <span className="shrink-0 font-semibold text-foreground">{name}</span>
+      <span className="min-w-0 truncate text-muted-foreground">
+        {modelName || formatModelSlugName(run.modelSelection.model)}
+      </span>
+    </div>
+  );
+}
 
 export function AssistantTimelineRow({
   row,
   joinsPrevious,
+  byline,
 }: {
   row: Extract<TimelineRow, { kind: "message" }>;
   joinsPrevious: boolean;
+  /** The first answer of its run outside a Duet channel, which names who produced it. */
+  byline: boolean;
 }) {
   const ctx = use(TimelineRowCtx);
   const gt = useGT();
@@ -73,6 +122,10 @@ export function AssistantTimelineRow({
       : extracted.text;
   const textRef = useCarriedTextFade(row.message.id, Boolean(row.message.streaming));
   const taskHeaderId = duetChannel ? duetStream.taskHeaders.get(row.id) : undefined;
+  const bylineRun =
+    byline && !duetChannel && row.message.runId !== null
+      ? ctx.runs.find((run) => run.id === row.message.runId)
+      : undefined;
   const openInlineThread = (event: React.MouseEvent<HTMLDivElement>) => {
     if (!duetChannel) return;
     const target = event.target instanceof Element ? event.target.closest("a") : null;
@@ -99,19 +152,17 @@ export function AssistantTimelineRow({
         <DuetTaskContextHeader captainRef={duetStream.captainRef} childThreadId={taskHeaderId} />
       ) : null}
       <div
-        className="relative min-w-0 px-1 py-0.5 in-data-duet-conversation:p-0"
+        className="relative min-w-0 px-1 py-0.5 in-data-chat-bubbles:p-0"
         onClickCapture={openInlineThread}
       >
         <MessageAuthorHeading>Fables</MessageAuthorHeading>
+        {bylineRun ? <AssistantByline run={bylineRun} /> : null}
         <div
           ref={textRef}
           data-thread-find-text="true"
           className={
             messageText
-              ? cn(
-                  DUET_ASSISTANT_BUBBLE,
-                  joinsPrevious && "in-data-duet-conversation:rounded-ss-lg",
-                )
+              ? cn(DUET_ASSISTANT_BUBBLE, joinsPrevious && "in-data-chat-bubbles:rounded-ss-lg")
               : undefined
           }
         >

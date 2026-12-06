@@ -1,11 +1,8 @@
-import {
-  captainPaletteFor,
-  DUET_PALETTE_SWATCH,
-} from "@t3tools/client-runtime/state/captain-palette";
+import { captainEmblemOf } from "@t3tools/client-runtime/state/captain-palette";
+import { CHORUS_ACCENT, DUET_EMBLEM_ACCENT } from "@t3tools/client-runtime/state/night-sky";
 import type { Captain } from "@t3tools/contracts";
-import { useId } from "react";
 import { StyleSheet, View } from "react-native";
-import Svg, { Circle, Defs, RadialGradient, Stop } from "react-native-svg";
+import Svg, { Circle } from "react-native-svg";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { SpinningStatusRing } from "./CaptainTaskRing";
@@ -16,57 +13,32 @@ export function CaptainOrb(props: {
   readonly size?: number;
   readonly working?: boolean;
   readonly attention?: number;
-  readonly motion?: {
-    readonly visible: boolean;
-    readonly glance: number;
-    readonly completedRunId: string | undefined;
-  };
+  /** Spins the working ring while the row is on screen. */
+  readonly visible?: boolean;
 }) {
   const size = props.size ?? 36;
-  const swatch = DUET_PALETTE_SWATCH[captainPaletteFor(props.captain)];
-  const gradientId = `captain-orb-${useId().replace(/[^A-Za-z0-9_-]/g, "-")}-gradient`;
   const attention = props.attention ?? 0;
-  const state = attention > 0 ? "waiting" : props.working ? "working" : "idle";
+  const accent =
+    props.captain.kind === "chorus"
+      ? CHORUS_ACCENT
+      : DUET_EMBLEM_ACCENT[captainEmblemOf(props.captain.avatar)];
   return (
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}
     >
-      <View style={StyleSheet.absoluteFill}>
-        <Svg width={size} height={size} viewBox="0 0 40 40">
-          <Defs>
-            <RadialGradient id={gradientId} cx="35%" cy="30%" r="75%">
-              <Stop offset="0" stopColor={swatch.tint} />
-              <Stop offset="1" stopColor={swatch.bubble} />
-            </RadialGradient>
-          </Defs>
-          <Circle cx="20" cy="20" r={props.working ? 15.5 : 18} fill={`url(#${gradientId})`} />
-        </Svg>
-      </View>
-      <DuetCreature
-        captain={props.captain}
-        size={size * 0.625}
-        {...(props.motion === undefined
-          ? {}
-          : {
-              state,
-              visible: props.motion.visible,
-              glance: props.motion.glance,
-              completedRunId: props.motion.completedRunId,
-              attention: true,
-            })}
-      />
+      <DuetCreature captain={props.captain} size={size * (props.working ? 0.72 : 0.86)} />
       {props.working ? (
         <View style={StyleSheet.absoluteFill} pointerEvents="none">
-          <SpinningStatusRing visible={props.motion?.visible === true && state === "working"}>
+          <SpinningStatusRing visible={props.visible === true && attention === 0}>
             <Svg width={size} height={size} viewBox="0 0 40 40">
               <Circle
                 cx="20"
                 cy="20"
                 r="18.5"
                 fill="none"
-                stroke={swatch.ink}
+                stroke={accent}
                 strokeWidth="1.6"
                 strokeDasharray="4 3"
                 strokeLinecap="round"

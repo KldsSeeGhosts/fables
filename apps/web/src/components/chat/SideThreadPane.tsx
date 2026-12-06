@@ -42,6 +42,8 @@ import { toastManager } from "../ui/toast";
 import { BackgroundThreadContext } from "./backgroundThread";
 import { closeThreadFindIn } from "./threadFindStore";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { useCaptain } from "../captains/useCaptain";
+import { SoloPaneHeader } from "./SoloPaneHeader";
 
 /**
  * A side chat or a subagent as a tab: the thread's own chat, which decides its bottom, the
@@ -95,6 +97,7 @@ export default function SideThreadPane(props: {
   const kind = sideThreadKindOf(thread) ?? "subagent";
   const isSideChat = kind === "side-chat";
   const canOperate = useEnvironmentScope(parentRef.environmentId, AuthOrchestrationOperateScope);
+  const parentDuet = useCaptain(parentRef);
   const deleteThread = useAtomCommand(threadEnvironment.delete, { reportFailure: false });
   const confirmThreadDelete = useClientSettings((settings) => settings.confirmThreadDelete);
   const [deleting, setDeleting] = useState(false);
@@ -213,6 +216,9 @@ export default function SideThreadPane(props: {
             {sideChatActions}
           </div>
         )
+      ) : null}
+      {parentDuet !== undefined && !isSideChat && shell !== null && renderState !== "missing" ? (
+        <SoloPaneHeader shell={shell} title={title} />
       ) : null}
       {renderState === "missing" ? (
         <p className="p-3 text-meta text-muted-foreground">

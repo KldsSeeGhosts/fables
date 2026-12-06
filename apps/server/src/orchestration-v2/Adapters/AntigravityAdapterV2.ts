@@ -28,6 +28,8 @@ import {
   antigravityPermissionMode,
   antigravityRuntimeModeForSessionMode,
   antigravitySteersWithPrompt,
+  antigravityThinkingConfig,
+  isAntigravityNativeThinkingId,
   applyAntigravityAcpModelSelection,
   buildAntigravityPrompt,
   type AntigravityAcpRuntimeInput,
@@ -314,9 +316,10 @@ export function makeAntigravityAcpAdapterFlavor(
     // `agy acp` reads a prompt sent mid-turn as a steer; cancel-and-restart killed its subagents.
     steersWithPrompt: antigravitySteersWithPrompt,
     ...(options.onSessionEvent === undefined ? {} : { onSessionEvent: options.onSessionEvent }),
-    ...(options.gatewayModels
-      ? { ownedModelOptionIds: [ANTIGRAVITY_GATEWAY_EFFORT_OPTION_ID] }
-      : {}),
+    ownsModelOption: (id, configOptions) =>
+      options.gatewayModels
+        ? id === ANTIGRAVITY_GATEWAY_EFFORT_OPTION_ID
+        : isAntigravityNativeThinkingId(id, antigravityThinkingConfig(configOptions)?.id),
     applyModelSelection: Effect.fn("AntigravityAdapterV2.applyModelSelection")(function* ({
       runtime,
       startResult,
@@ -328,10 +331,11 @@ export function makeAntigravityAcpAdapterFlavor(
         model:
           modelSelection.model === ANTIGRAVITY_DEFAULT_MODEL ? undefined : modelSelection.model,
         defaultModel,
+        legacyModels: startResult.sessionSetupResult.models,
+        modelOptions: modelSelection.options,
         ...(options.gatewayModels
           ? {
               gatewayModels: options.gatewayModels,
-              legacyModels: startResult.sessionSetupResult.models,
               reasoningEffort: getModelSelectionStringOptionValue(
                 modelSelection,
                 ANTIGRAVITY_GATEWAY_EFFORT_OPTION_ID,

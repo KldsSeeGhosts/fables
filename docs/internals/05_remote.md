@@ -95,12 +95,14 @@ side lists and revokes it in Sharing & access like any other session, and owns i
   [`PeerThreadRelay`](../../apps/server/src/peer/PeerThreadRelay.ts) proxies the same stream format
   read-only so there is no second transcript schema to maintain.
 - **Captain peer mail reaches the recipient's current primary conversation.** The
-  [mail service](../../apps/server/src/captains/CaptainPeerMessages.ts) requires explicit user
-  confirmation and stores inbound mail by captain ID so it survives a conversation rollover.
-  Remote delivery requires a full-access peer link with an environment ID bound at pairing.
-  Re-link older grants before sending peer mail. On an upgraded receiver, approved handoffs queue
-  a turn in the recipient's conversation and unread notes appear in its next briefing. Delivery
-  of the same message ID can be retried without starting a second turn.
+  [mail service](../../apps/server/src/captains/CaptainPeerMessages.ts) stores inbound mail by
+  captain ID so it survives a conversation rollover. An agent's work handoff is delivered without
+  a per-message confirmation, so the sender's caller, route and link checks are its only gate;
+  agent notes still wait for the person's confirmation. Remote delivery requires a full-access
+  peer link with an environment ID bound at pairing. Re-link older grants before sending peer
+  mail. On an upgraded receiver, handoffs queue a turn in the recipient's conversation and unread
+  notes appear in its next briefing. Delivery of the same message ID can be retried without
+  starting a second turn.
 
 ## Hosted web is a client
 

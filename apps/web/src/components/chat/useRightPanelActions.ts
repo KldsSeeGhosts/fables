@@ -38,6 +38,7 @@ import {
 import { useDiffPanelStore } from "../../diffPanelStore";
 import { type ThreadPanelPresentation } from "../../rightPanelLayout";
 import {
+  selectActiveRightPanel,
   selectThreadPanelOpen,
   type RightPanelSurface,
   useRightPanelStore,
@@ -62,7 +63,27 @@ import { previewEnvironment } from "../../state/preview";
 import { useAtomCommand } from "../../state/use-atom-command";
 import type { ChatShortcutCommands } from "./useChatShortcuts";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { duetSidebarViewAtom, openDuetProfile, toggleDuetNow } from "../captains/captainBriefTab";
+import {
+  closeCanvasDetails,
+  duetSidebarViewAtom,
+  openDuetProfile,
+} from "../captains/captainBriefTab";
+/** The Duet sidebar's Now tab hosts the thread details card, so a Duet's details toggle shows it.
+ * It lives here, not in captainBriefTab, which layout/openRules reaches back into. */
+function toggleDuetNow(threadRef: ScopedThreadRef): void {
+  closeCanvasDetails(threadRef);
+  const view = duetSidebarViewAtom(threadRef);
+  const showing =
+    selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, threadRef) ===
+    "captain-brief";
+  const onNow = appAtomRegistry.get(view) === "now";
+  appAtomRegistry.set(view, "now");
+  if (showing && !onNow) return;
+  toggleThreadSurfaceTab(threadRef, "captain-brief", () =>
+    useRightPanelStore.getState().toggle(threadRef, "captain-brief"),
+  );
+}
+
 interface RightPanelActionsInput {
   readonly startTerminal: ReturnType<typeof useChatTerminalActions>["startTerminal"];
   readonly activeThreadRef: ScopedThreadRef | null;

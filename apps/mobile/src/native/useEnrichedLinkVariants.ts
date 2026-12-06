@@ -8,7 +8,11 @@ import { Image } from "react-native";
 import type { LinkPillContent, MarkdownStyle } from "react-native-enriched-markdown";
 import type { ComposerContextRecord } from "@t3tools/contracts";
 import type { MessageResolver } from "../i18n/messages";
-import { contextChipAccent, contextChipPresentation } from "../lib/composerChipPresentation";
+import {
+  contextChipAccent,
+  contextChipIconTints,
+  contextChipPresentation,
+} from "../lib/composerChipPresentation";
 import { CONTEXT_CHIP_ICON_SOURCES } from "../lib/contextChipIcons.generated";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { contextChipIconSource } from "../lib/contextChipIconSource";
@@ -37,7 +41,7 @@ function chipCustomization(
   return {
     label: chip.label,
     icon: contextChipIconSource(chip.icon),
-    chip: { accent: chip.accent, tintsIcon: chip.icon.kind === "chip" },
+    chip: { accent: chip.accent, tintsIcon: contextChipIconTints(chip.icon) },
   };
 }
 

@@ -26,6 +26,7 @@ import { Platform, StyleSheet } from "react-native";
 import {
   composerChipSizeSuffix,
   contextChipIcon,
+  contextChipIconTints,
   contextChipAccent,
   contextChipLabel,
   contextChipPresentation,
@@ -265,7 +266,7 @@ function AndroidEditor({
                     : fileDisplayName(token.value),
           detail: token.type === "context" ? composerChipSizeSuffix(record, messages, locale) : "",
           iconUri: model ? modelChipIconUri(model) : contextChipIconUri(icon),
-          tintsIcon: model ? modelChipIcon(model).tintsIcon : icon.kind === "chip",
+          tintsIcon: model ? modelChipIcon(model).tintsIcon : contextChipIconTints(icon),
         };
       }),
     );

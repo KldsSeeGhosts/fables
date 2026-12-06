@@ -15,7 +15,7 @@ import {
   LinkIcon,
   MaximizeIcon,
   MessageSquarePlusIcon,
-  PaletteIcon,
+  ShapesIcon,
   PanelBottomIcon,
   PanelRightIcon,
   PencilIcon,
@@ -54,19 +54,13 @@ import { useCaptainAvatarLabels } from "../captains/captainAvatarLabels";
 import { CaptainProfileDialogs, useCaptainProfile } from "../captains/CaptainBriefPanel";
 import {
   captainEmblemOf,
-  captainPaletteFor,
   DUET_EMBLEM_ORDER,
-  DUET_PALETTE_ORDER,
-  DUET_PICKER,
   duetAvatar,
-  normalizeCaptainAvatar,
 } from "@t3tools/client-runtime/state/captain-palette";
 import { CaptainResetDialog } from "../captains/CaptainResetButton";
 import { duetStatusDotClass, type DuetProfileStatus } from "../captains/DuetProfileCards";
 import {
   Menu,
-  MenuGroup,
-  MenuGroupLabel,
   MenuItem,
   MenuItemLabel,
   MenuPopup,
@@ -213,7 +207,6 @@ export function CaptainHeaderTitleMenu({
     if (layoutTabId != null && isLayoutTabMenuId(id)) runLayoutTabMenuAction(id, layoutTabId);
   };
   const emblem = captainEmblemOf(current.avatar);
-  const palette = captainPaletteFor(current);
 
   const changeAvatar = async (avatar: Captain["avatar"]) => {
     const error = await profile.save({ avatar });
@@ -256,7 +249,6 @@ export function CaptainHeaderTitleMenu({
             kind={current.kind}
             size="row"
             state={avatarState}
-            celebrate={status.celebrating}
           />
           <input
             autoFocus
@@ -293,7 +285,6 @@ export function CaptainHeaderTitleMenu({
               kind={current.kind}
               size="row"
               state={avatarState}
-              celebrate={status.celebrating}
             />
             <span className="min-w-0 truncate" dir={textDirection(current.name)}>
               {current.name}
@@ -322,62 +313,30 @@ export function CaptainHeaderTitleMenu({
               <StickyNoteIcon aria-hidden />
               <T>Memory</T>
             </MenuItem>
-            <MenuSub>
-              <MenuSubTrigger disabled={!canUpdate || pending}>
-                <PaletteIcon aria-hidden />
-                <T>Change icon</T>
-              </MenuSubTrigger>
-              <MenuSubPopup>
-                <MenuGroup>
-                  <MenuGroupLabel>
-                    <T>Creature</T>
-                  </MenuGroupLabel>
+            {current.kind === "chorus" ? null : (
+              <MenuSub>
+                <MenuSubTrigger disabled={!canUpdate || pending}>
+                  <ShapesIcon aria-hidden />
+                  <T>Change emblem</T>
+                </MenuSubTrigger>
+                <MenuSubPopup>
                   <MenuRadioGroup
                     value={emblem}
                     onValueChange={(value) => {
                       const next = DUET_EMBLEM_ORDER.find((entry) => entry === value);
-                      if (next && next !== emblem) {
-                        void changeAvatar({
-                          ...normalizeCaptainAvatar(current.avatar, current.kind),
-                          preset: DUET_PICKER.emblems[next],
-                        });
-                      }
+                      if (next && next !== emblem) void changeAvatar(duetAvatar(next));
                     }}
                   >
                     {DUET_EMBLEM_ORDER.map((entry) => (
                       <MenuRadioItem key={entry} value={entry} closeOnClick>
-                        <CaptainAvatar avatar={duetAvatar(entry, palette)} size="row" />
+                        <CaptainAvatar avatar={duetAvatar(entry)} size="header" />
                         <span className="min-w-0 truncate">{labels.emblems[entry]}</span>
                       </MenuRadioItem>
                     ))}
                   </MenuRadioGroup>
-                </MenuGroup>
-                <MenuSeparator />
-                <MenuGroup>
-                  <MenuGroupLabel>
-                    <T>Color</T>
-                  </MenuGroupLabel>
-                  <MenuRadioGroup
-                    value={palette}
-                    onValueChange={(value) => {
-                      const next = DUET_PALETTE_ORDER.find((entry) => entry === value);
-                      if (next && next !== palette) void changeAvatar(duetAvatar(emblem, next));
-                    }}
-                  >
-                    {DUET_PALETTE_ORDER.map((entry) => (
-                      <MenuRadioItem key={entry} value={entry} closeOnClick>
-                        <CaptainAvatar
-                          avatar={duetAvatar(emblem, entry)}
-                          kind={current.kind}
-                          size="row"
-                        />
-                        <span className="min-w-0 truncate">{labels.palettes[entry]}</span>
-                      </MenuRadioItem>
-                    ))}
-                  </MenuRadioGroup>
-                </MenuGroup>
-              </MenuSubPopup>
-            </MenuSub>
+                </MenuSubPopup>
+              </MenuSub>
+            )}
             <MenuItem disabled={archived} onClick={() => setResetting(true)}>
               <MessageSquarePlusIcon aria-hidden />
               <T>New conversation</T>
@@ -507,8 +466,8 @@ export function CaptainHeaderHero({ captain }: { captain: Captain }) {
           avatar={captain.avatar}
           kind={captain.kind}
           size="hero"
+          captainId={captain.id}
           state={avatarState}
-          celebrate={status.celebrating}
         />
         <CaptainHeaderLiveStatus status={status} />
       </div>

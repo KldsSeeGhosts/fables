@@ -1,5 +1,7 @@
 import {
   Captain,
+  DuetProjectProvisionInput,
+  DuetProjectProvisionResult,
   CaptainAssignmentExecution,
   CaptainAssignmentExecutionInput,
   CaptainAssignmentRecordInput,
@@ -270,7 +272,7 @@ export const CaptainToolkit = Toolkit.make(
   Tool.make("captain_peer_send", {
     ...writeOptions,
     description:
-      "Send one exact message to a captain only when the user asks. Notes share facts in the next briefing. Approved handoffs start a turn to do work. Agent sends require in-app confirmation. Send directly to a Duet or ask Chorus when routing is unclear. Never reply or forward automatically.",
+      "Send one exact message to a captain only when the user asks. A handoff starts or queues the recipient's turn with no extra confirmation. Notes need in-app confirmation, then join its next briefing. Send directly to a Duet or ask Chorus when routing is unclear. Never reply or forward automatically.",
     parameters: CaptainPeerCompose,
     success: CaptainPeerReceipt,
   })
@@ -353,6 +355,20 @@ export const CaptainToolkit = Toolkit.make(
     success: CaptainAssignmentResultRecord,
     dependencies: [...writeOptions.dependencies, CaptainService.CaptainService],
   }).annotate(McpSchema.EnabledWhen, McpInvocationContext.captainOnly),
+  Tool.make("duet_project_provision", {
+    ...writeOptions,
+    description:
+      "Ask the user in T3 Code to add one project to your Duet's workspace scope. Use use_registered for an existing project, register_checkout for an existing unregistered Git checkout, create_local for a new empty local Git repo, or create_github for a new empty github.com repo and local checkout. Creation needs a new absolute path with an existing parent. Use linkedWorkspace on use_registered only to verify an existing Fleet replica. Clone and fork are separate operations. Wait for app approval and use the returned projectId for work. Reuse the same clientRequestId and arguments for an interrupted request.",
+    parameters: DuetProjectProvisionInput,
+    success: DuetProjectProvisionResult,
+  })
+    .annotate(McpSchema.EnabledWhen, McpInvocationContext.captainOnly)
+    .annotate(
+      McpInvocationContext.ListedWhen,
+      (scope) => scope?.chorus !== true && scope?.thread?.subagent !== true,
+    )
+    .annotate(Tool.Destructive, true)
+    .annotate(Tool.OpenWorld, true),
   Tool.make("captain_read", {
     ...options,
     description: "Read your Duet profile, workspace scope and report policy.",

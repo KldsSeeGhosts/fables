@@ -2,9 +2,8 @@ import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { type ScopedThreadRef } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
-import { toggleThreadSurfaceTab } from "../../layout/openRules";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { selectActiveRightPanel, useRightPanelStore } from "../../rightPanelStore";
+import { useRightPanelStore } from "../../rightPanelStore";
 
 export type CaptainDrawerTab = "today" | "all" | "scheduled";
 
@@ -39,22 +38,17 @@ export function openDuetProfile(threadRef: ScopedThreadRef): void {
   useRightPanelStore.getState().open(threadRef, "captain-brief");
 }
 
-/** The Duet sidebar's Now tab hosts the thread details card, so a Duet's details toggle shows it. */
-export function toggleDuetNow(threadRef: ScopedThreadRef): void {
-  const view = duetSidebarViewAtom(threadRef);
-  const showing =
-    selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, threadRef) ===
-    "captain-brief";
-  const onNow = appAtomRegistry.get(view) === "now";
-  appAtomRegistry.set(view, "now");
-  if (showing && !onNow) return;
-  toggleThreadSurfaceTab(threadRef, "captain-brief", () =>
-    useRightPanelStore.getState().toggle(threadRef, "captain-brief"),
-  );
+/** A Duet's details moved from the canvas to its sidebar; a flag left from before would
+ * draw a second card on the canvas whenever the sidebar closes. */
+export function closeCanvasDetails(threadRef: ScopedThreadRef): void {
+  const store = useRightPanelStore.getState();
+  store.setThreadPanelOpen(threadRef, "inline", false);
+  store.setThreadPanelOpen(threadRef, "popover", false);
 }
 
 /** Shows the Duet sidebar on Now without closing it. */
 export function openDuetNow(threadRef: ScopedThreadRef): void {
+  closeCanvasDetails(threadRef);
   appAtomRegistry.set(duetSidebarViewAtom(threadRef), "now");
   useRightPanelStore.getState().open(threadRef, "captain-brief");
 }

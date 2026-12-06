@@ -15,7 +15,6 @@ import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { useGT, useMessages, T } from "gt-react";
 import { useId, useRef, useState } from "react";
 
-import { isDuetShellEnabled } from "../../hooks/duetShell";
 import { resolveProjectDefaultProviderModelSelection } from "../../providerInstances";
 import { useProjects } from "../../state/entities";
 import { useEnvironment } from "../../state/environments";
@@ -42,13 +41,9 @@ import { useCaptainAvatarLabels } from "./captainAvatarLabels";
 import { CaptainAvatar, randomCaptainAvatar } from "./CaptainAvatar";
 import {
   captainEmblemOf,
-  captainPaletteOf,
   DUET_EMBLEM_ORDER,
-  DUET_PALETTE_ORDER,
-  DUET_PALETTE_SWATCH,
   DUET_PICKER,
   duetAvatar,
-  normalizeCaptainAvatar,
 } from "@t3tools/client-runtime/state/captain-palette";
 import { CaptainReportPolicyPicker } from "./CaptainReportPolicyPicker";
 import { CaptainScope } from "./CaptainScope";
@@ -89,7 +84,6 @@ export function CaptainEditorDialog({
 }) {
   const gt = useGT();
   const templates = duetStarterTemplates(useMessages());
-  const isDuet = isDuetShellEnabled();
   const fieldId = useId();
   const roleInputRef = useRef<HTMLInputElement>(null);
   const [environmentId, setEnvironmentId] = useState(destination.id);
@@ -101,10 +95,10 @@ export function CaptainEditorDialog({
   const [role, setRole] = useState(captain?.role ?? "");
   const [instructions, setInstructions] = useState(captain?.instructions ?? "");
   const [initialDuetAvatar] = useState(randomCaptainAvatar);
-  const [avatarDraft, setAvatar] = useState<Avatar | undefined>(() =>
-    captain ? normalizeCaptainAvatar(captain.avatar, captain.kind) : undefined,
-  );
-  const avatar: Avatar = avatarDraft ?? (isChorus ? duetAvatar("orb", "plum") : initialDuetAvatar);
+  // A saved Duet keeps its stored avatar, colour included, until its emblem changes.
+  const [avatarDraft, setAvatar] = useState<Avatar | undefined>(undefined);
+  const avatar: Avatar =
+    avatarDraft ?? captain?.avatar ?? (isChorus ? duetAvatar("orb") : initialDuetAvatar);
   const [reportPolicy, setReportPolicy] = useState<CaptainReportPolicy>(
     captain?.reportPolicy ?? "react",
   );
@@ -128,9 +122,8 @@ export function CaptainEditorDialog({
   const projects = useProjects().filter((project) => project.environmentId === environmentId);
   const hostAvailable = useEnvironment(environmentId)?.connection.phase === "connected";
   const canSave = hostAvailable && (captain === undefined ? canCreate : canUpdate);
-  const { emblems: emblemLabels, palettes: paletteLabels } = useCaptainAvatarLabels();
+  const { emblems: emblemLabels } = useCaptainAvatarLabels();
   const avatarEmblem = captainEmblemOf(avatar);
-  const avatarPalette = captainPaletteOf(avatar);
 
   const save = async () => {
     if (!canSave || saving || !name.trim()) return;
@@ -262,13 +255,7 @@ export function CaptainEditorDialog({
               {onboarding ? (
                 <>
                   <div className="flex flex-col items-center gap-3">
-                    <CaptainAvatar
-                      key={`${avatarEmblem}:${avatarPalette}`}
-                      avatar={avatar}
-                      kind={kind}
-                      size="profile"
-                      animateOnMount
-                    />
+                    <CaptainAvatar avatar={avatar} kind={kind} size="portrait" idleRepeat />
                     <Input
                       id={`${fieldId}-name`}
                       aria-label={gt`Name`}
@@ -281,22 +268,24 @@ export function CaptainEditorDialog({
                       onChange={(event) => setName(event.target.value)}
                     />
                   </div>
-                  <div className="grid gap-3">
+                  {isChorus ? null : (
                     <div className="grid gap-1.5">
-                      <span className="text-label">{isDuet ? <T>Creature</T> : <T>Emblem</T>}</span>
+                      <span className="text-label">
+                        <T>Emblem</T>
+                      </span>
                       <ToggleGroup
                         aria-label={gt`Avatar emblem`}
                         variant="default"
                         size="compact"
                         detached
                         className="flex w-full flex-wrap"
-                        value={[avatar.preset]}
+                        value={[DUET_PICKER.emblems[avatarEmblem]]}
                         disabled={saving}
                         onValueChange={(value) => {
                           const emblem = DUET_EMBLEM_ORDER.find(
                             (entry) => DUET_PICKER.emblems[entry] === value[0],
                           );
-                          if (emblem) setAvatar({ ...avatar, preset: DUET_PICKER.emblems[emblem] });
+                          if (emblem && emblem !== avatarEmblem) setAvatar(duetAvatar(emblem));
                         }}
                       >
                         {DUET_EMBLEM_ORDER.map((emblem) => (
@@ -306,48 +295,12 @@ export function CaptainEditorDialog({
                             aria-label={emblemLabels[emblem]}
                             title={emblemLabels[emblem]}
                           >
-                            <CaptainAvatar
-                              avatar={{ ...avatar, preset: DUET_PICKER.emblems[emblem] }}
-                              size="picker"
-                            />
+                            <CaptainAvatar avatar={duetAvatar(emblem)} size="picker" />
                           </Toggle>
                         ))}
                       </ToggleGroup>
                     </div>
-                    <div className="grid gap-1.5">
-                      <span className="text-label">
-                        <T>Color</T>
-                      </span>
-                      <ToggleGroup
-                        aria-label={gt`Avatar color`}
-                        variant="default"
-                        size="compact"
-                        detached
-                        className="flex w-full flex-wrap"
-                        value={[avatarPalette]}
-                        disabled={saving}
-                        onValueChange={(value) => {
-                          const palette = DUET_PALETTE_ORDER.find((entry) => entry === value[0]);
-                          if (palette) setAvatar(duetAvatar(avatarEmblem, palette));
-                        }}
-                      >
-                        {DUET_PALETTE_ORDER.map((palette) => (
-                          <Toggle
-                            key={palette}
-                            value={palette}
-                            aria-label={paletteLabels[palette]}
-                            title={paletteLabels[palette]}
-                          >
-                            <span
-                              aria-hidden
-                              className="size-3.5 rounded-full ring-1 ring-border"
-                              style={{ backgroundColor: DUET_PALETTE_SWATCH[palette].ink }}
-                            />
-                          </Toggle>
-                        ))}
-                      </ToggleGroup>
-                    </div>
-                  </div>
+                  )}
                   <div className="grid gap-1.5">
                     <span id={`${fieldId}-template`} className="text-label">
                       <T>Start from</T>
@@ -549,13 +502,7 @@ export function CaptainEditorDialog({
                   ) : null}
                   <div className="flex items-start gap-3">
                     <div className="flex size-16 shrink-0 items-center justify-center">
-                      <CaptainAvatar
-                        key={`${avatarEmblem}:${avatarPalette}`}
-                        avatar={avatar}
-                        kind={kind}
-                        size="profile"
-                        animateOnMount
-                      />
+                      <CaptainAvatar avatar={avatar} kind={kind} size="profile" idleRepeat />
                     </div>
                     <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-2">
                       <div className="grid min-w-0 gap-1.5">
@@ -592,22 +539,24 @@ export function CaptainEditorDialog({
                       </div>
                     </div>
                   </div>
-                  <div className="grid gap-3">
+                  {isChorus ? null : (
                     <div className="grid gap-1.5">
-                      <span className="text-label">{isDuet ? <T>Creature</T> : <T>Emblem</T>}</span>
+                      <span className="text-label">
+                        <T>Emblem</T>
+                      </span>
                       <ToggleGroup
                         aria-label={gt`Avatar emblem`}
                         variant="default"
                         size="compact"
                         detached
                         className="flex w-full flex-wrap"
-                        value={[avatar.preset]}
+                        value={[DUET_PICKER.emblems[avatarEmblem]]}
                         disabled={saving}
                         onValueChange={(value) => {
                           const emblem = DUET_EMBLEM_ORDER.find(
                             (entry) => DUET_PICKER.emblems[entry] === value[0],
                           );
-                          if (emblem) setAvatar({ ...avatar, preset: DUET_PICKER.emblems[emblem] });
+                          if (emblem && emblem !== avatarEmblem) setAvatar(duetAvatar(emblem));
                         }}
                       >
                         {DUET_EMBLEM_ORDER.map((emblem) => (
@@ -617,48 +566,12 @@ export function CaptainEditorDialog({
                             aria-label={emblemLabels[emblem]}
                             title={emblemLabels[emblem]}
                           >
-                            <CaptainAvatar
-                              avatar={{ ...avatar, preset: DUET_PICKER.emblems[emblem] }}
-                              size="picker"
-                            />
+                            <CaptainAvatar avatar={duetAvatar(emblem)} size="picker" />
                           </Toggle>
                         ))}
                       </ToggleGroup>
                     </div>
-                    <div className="grid gap-1.5">
-                      <span className="text-label">
-                        <T>Color</T>
-                      </span>
-                      <ToggleGroup
-                        aria-label={gt`Avatar color`}
-                        variant="default"
-                        size="compact"
-                        detached
-                        className="flex w-full flex-wrap"
-                        value={[avatarPalette]}
-                        disabled={saving}
-                        onValueChange={(value) => {
-                          const palette = DUET_PALETTE_ORDER.find((entry) => entry === value[0]);
-                          if (palette) setAvatar(duetAvatar(avatarEmblem, palette));
-                        }}
-                      >
-                        {DUET_PALETTE_ORDER.map((palette) => (
-                          <Toggle
-                            key={palette}
-                            value={palette}
-                            aria-label={paletteLabels[palette]}
-                            title={paletteLabels[palette]}
-                          >
-                            <span
-                              aria-hidden
-                              className="size-3.5 rounded-full ring-1 ring-border"
-                              style={{ backgroundColor: DUET_PALETTE_SWATCH[palette].ink }}
-                            />
-                          </Toggle>
-                        ))}
-                      </ToggleGroup>
-                    </div>
-                  </div>
+                  )}
                   <div className="grid gap-1.5">
                     <label htmlFor={`${fieldId}-instructions`} className="text-label">
                       <T>Instructions</T>

@@ -8,7 +8,6 @@ import { ChevronRightIcon, MessageCircle } from "lucide-react";
 
 import { useRightPanelStore } from "../../rightPanelStore";
 import { useQuietThreadShell } from "../../state/entities";
-import type { DuetPalette } from "@t3tools/client-runtime/state/captain-palette";
 import { useCaptainTaskStatusLabel } from "../captains/CaptainTaskRing";
 import { captainThreadTaskStatus } from "@t3tools/client-runtime/state/captain-tasks";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
@@ -19,7 +18,6 @@ export interface DuetStreamContextValue {
   readonly desktopConversation: boolean;
   readonly kind: DuetStreamKind;
   readonly captainRef: ScopedThreadRef | null;
-  readonly palette: DuetPalette | null;
   readonly timestampDividers: ReadonlyMap<string, string>;
   readonly taskHeaders: ReadonlyMap<string, ThreadId>;
   readonly childThreads: ReadonlyMap<ThreadId, EnvironmentThreadShell>;
@@ -31,7 +29,6 @@ const DUET_STREAM_CONTEXT_DEFAULT: DuetStreamContextValue = {
   desktopConversation: false,
   kind: "editorial",
   captainRef: null,
-  palette: null,
   timestampDividers: new Map(),
   taskHeaders: new Map(),
   childThreads: new Map(),

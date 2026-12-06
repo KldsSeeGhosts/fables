@@ -108,7 +108,7 @@ function DuetRow(props: {
       {fleetState === undefined ? null : (
         <View className="absolute bottom-3 left-0 top-3 w-0.5 rounded-full bg-warning-foreground" />
       )}
-      <DuetCreature captain={captain} size={35} state={creatureState} visible={false} />
+      <DuetCreature captain={captain} size={35} state={creatureState} />
       <View className="min-w-0 flex-1 gap-0.5">
         <View className="flex-row flex-wrap items-center gap-x-2 gap-y-0.5">
           <Text
@@ -355,7 +355,7 @@ export function CaptainsOverviewScreen() {
                   </View>
                 );
               case "task":
-                return <CaptainOverviewTaskRow task={item.task} nowMs={nowMs} />;
+                return <CaptainOverviewTaskRow task={item.task} nowMs={nowMs} visible={visible} />;
               case "recap":
                 return <CaptainOverviewRecap row={item.row} onOpen={() => openDuet(item.row)} />;
             }

@@ -36,6 +36,8 @@ import { ThreadDetailsMachineLoad } from "./ThreadDetailsMachineLoad";
 import { ThreadAutomationsPanel } from "./ThreadAutomationsPanel";
 import { useCaptain } from "../captains/useCaptain";
 import { openDuetNow } from "../captains/captainBriefTab";
+import { isThreadDetailsHosted } from "../../layout/threadDetailsSlot";
+import { useStableCallback } from "../../hooks/useStableCallback";
 import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
 import { ThreadRepositorySections } from "./ThreadRepositorySections";
 import { ThreadServersPanel } from "./ThreadServersPanel";
@@ -123,18 +125,24 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
   const gt = useGT();
   const branchToolbarRef = useRef<BranchToolbarHandle>(null);
   const focusBranchOnOpen = useRef(false);
+  const focusBranchOnHost = useRef(false);
   const focusBranch = () => {
     if (props.isGitRepo) branchToolbarRef.current?.focusBranchPicker();
     else requestWorkspaceFocus({ area: "details" });
   };
+  const onHosted = useStableCallback(() => {
+    if (!focusBranchOnHost.current) return;
+    focusBranchOnHost.current = false;
+    focusBranch();
+  });
   useImperativeHandle(ref, () => ({
     openBranch: (presentation) => {
       if (isCaptainThreadId(props.threadId)) {
-        // A Duet's details live in its sidebar, which mounts the card a frame later.
-        flushSync(() =>
-          openDuetNow({ environmentId: props.environmentId, threadId: props.threadId }),
-        );
-        requestAnimationFrame(focusBranch);
+        // A Duet's details live in its sidebar; a lazy or closed sidebar mounts the card later.
+        const threadRef = { environmentId: props.environmentId, threadId: props.threadId };
+        flushSync(() => openDuetNow(threadRef));
+        if (isThreadDetailsHosted(threadRef)) focusBranch();
+        else focusBranchOnHost.current = true;
         return;
       }
       focusBranchOnOpen.current =
@@ -221,6 +229,7 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
       threadRef={{ environmentId: props.environmentId, threadId: props.threadId }}
       anchor={props.anchor}
       handle={props.handle}
+      onHosted={onHosted}
       onFocusRequest={() => {
         if (!focusBranchOnOpen.current) return false;
         focusBranchOnOpen.current = false;
@@ -375,6 +384,7 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
                 threadId={props.threadId}
                 showLineage={visible.lineage}
                 showSideChats={!captain && visible.sideChats}
+                flat={duet}
               />
             ) : null,
           tasks:
@@ -395,7 +405,7 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
               />
             ) : null,
           machineLoad: visible.machineLoad ? (
-            <ThreadDetailsMachineLoad environmentId={props.environmentId} />
+            <ThreadDetailsMachineLoad environmentId={props.environmentId} flat={duet} />
           ) : null,
         };
         return (
@@ -405,13 +415,13 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
                 <>
                   {/* In a Duet's sidebar the agent's steps lead, above the workspace. */}
                   {hosted ? blocks.tasks : null}
-                  {Object.values(show).some(Boolean) || visible.usage || visible.context ? (
+                  {Object.values(show).some(Boolean) ? (
                     <section
                       aria-label={gt`Workspace`}
-                      data-thread-details-card
-                      className="surface-tray rounded-pane p-1"
+                      data-thread-details-card="flat"
+                      className="surface-composer rounded-pane p-0.5"
                     >
-                      <div className="surface-composer rounded-lg p-0.5">
+                      <div>
                         {show.environment ? (
                           <div className="flex min-w-0 items-center">
                             <div className="min-w-0 flex-1">
@@ -528,6 +538,14 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
                           />
                         ) : null}
                       </div>
+                    </section>
+                  ) : null}
+                  {visible.usage || visible.context ? (
+                    <section
+                      aria-label={gt`Context`}
+                      data-thread-details-card="flat"
+                      className="surface-composer rounded-pane p-0.5"
+                    >
                       <div className="grid grid-cols-[1rem_minmax(0,max-content)_minmax(min-content,1fr)] gap-x-1.5 ps-3 pe-2">
                         {visible.usage ? (
                           <ThreadDetailsUsage

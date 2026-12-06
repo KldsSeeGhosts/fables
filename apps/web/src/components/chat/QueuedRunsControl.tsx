@@ -31,6 +31,7 @@ import {
   ChevronDownIcon,
   Clock3Icon,
   MessagesSquareIcon,
+  HandshakeIcon,
   PencilIcon,
   XIcon,
 } from "lucide-react";
@@ -651,9 +652,11 @@ function QueuedMessage(props: {
     props.message?.linkedSender?.environmentId ?? null,
   );
   const senderTitle = senderShell?.title.trim() || props.message?.linkedSender?.title.trim();
+  // A handoff's first line is for the recipient agent; people see the sender in the label.
+  const previewText = presentation?.handoff ? presentation.text.trim() : props.previewText;
   const summaryText =
     attribution === "automation" || attribution === "agent"
-      ? assistantCitationsToPlainText(props.previewText).trim()
+      ? assistantCitationsToPlainText(previewText).trim()
       : "";
   const fold =
     attribution === "automation"
@@ -665,7 +668,7 @@ function QueuedMessage(props: {
         }
       : attribution === "agent"
         ? {
-            icon: MessagesSquareIcon,
+            icon: presentation?.handoff ? HandshakeIcon : MessagesSquareIcon,
             label:
               senderTitle ||
               gt({ context: "fallback name of the agent that sent a message" })`Agent`,
@@ -766,9 +769,9 @@ function QueuedMessage(props: {
               </SharedTooltipTrigger>
             ) : null}
             {/* In full, like a sent turn: a queued message is read before it is sent. */}
-            {props.previewText ? (
+            {previewText ? (
               <QueuedMessageText
-                text={props.previewText}
+                text={previewText}
                 className={
                   fold && expanded
                     ? "min-w-0 whitespace-pre-wrap wrap-anywhere"

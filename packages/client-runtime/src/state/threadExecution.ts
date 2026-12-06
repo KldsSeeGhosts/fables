@@ -38,6 +38,7 @@ import {
   getProviderOptionCurrentLabel,
   getProviderOptionStatedValue,
   resolveSelectableModel,
+  resolveModelSelectionAlias,
   withLegacyUltracodeEffort,
 } from "@t3tools/shared/model";
 import { unsentManualContinuationSource } from "@t3tools/shared/orchestrationV2ManualContinuation";
@@ -340,8 +341,12 @@ export function formatModelSelectionEffort(
   models: ReadonlyArray<ServerProviderModel> = [],
   reportedSelection?: ModelSelection | null,
 ): string | null {
+  selection = resolveModelSelectionAlias(selection, models);
   const caps = models.find((model) => model.slug === selection.model)?.capabilities;
   if (!caps) return null;
+  const reported = reportedSelection
+    ? resolveModelSelectionAlias(reportedSelection, models)
+    : reportedSelection;
   const options = withLegacyUltracodeEffort(caps.optionDescriptors, selection.options);
   const current = options ? { ...selection, options } : selection;
   const selectDescriptors = (caps.optionDescriptors ?? []).filter(
@@ -357,14 +362,14 @@ export function formatModelSelectionEffort(
     }),
   ];
   for (const descriptor of reasoningDescriptors) {
-    const value = getProviderOptionStatedValue(descriptor.id, current, reportedSelection);
+    const value = getProviderOptionStatedValue(descriptor.id, current, reported);
     if (value === undefined && descriptor.id !== "variant") continue;
     if (typeof value === "boolean") continue;
     // Bypass picker normalization so an obsolete choice cannot become a catalog default.
     const label = getProviderOptionCurrentLabel(
       { ...descriptor, currentValue: value },
       current,
-      reportedSelection,
+      reported,
     );
     if (label) return label;
   }
@@ -384,7 +389,10 @@ export function formatSubagentEffort(input: {
     selection.model.trim();
   if (selectionSlug !== modelSlug) return null;
   if (provider.models.some((model) => model.slug === modelSlug)) {
-    return formatModelSelectionEffort({ ...selection, model: modelSlug }, provider.models);
+    return formatModelSelectionEffort(
+      { ...resolveModelSelectionAlias(selection, provider.models), model: modelSlug },
+      provider.models,
+    );
   }
   return readSelectedEffortValue(selection);
 }

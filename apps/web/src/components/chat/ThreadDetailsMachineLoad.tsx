@@ -39,8 +39,10 @@ export function useMachineLoad(environmentId: EnvironmentId) {
 /** CPU, memory and disk on the machine the thread runs on, colored by whether work there stalls. */
 export function ThreadDetailsMachineLoad({
   environmentId,
+  flat = false,
 }: {
   readonly environmentId: EnvironmentId;
+  readonly flat?: boolean;
 }) {
   const gt = useGT();
   const { snapshot, pressure } = useMachineLoad(environmentId);
@@ -54,7 +56,7 @@ export function ThreadDetailsMachineLoad({
       ? null
       : toneOf(worstHostPressureLevel({ ...pressure, memory: "none", disk: "none" }));
   return (
-    <ThreadDetailsSection title={gt`Machine load`} variant="static">
+    <ThreadDetailsSection title={gt`Machine load`} variant="static" flat={flat}>
       <div className="grid grid-cols-[1rem_minmax(0,1fr)_max-content] gap-x-1.5 px-2">
         <UsageRow
           meterBelow

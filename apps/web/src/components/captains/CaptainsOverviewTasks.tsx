@@ -20,7 +20,9 @@ import { useLinkedThreadOpener } from "../../state/linkedThreadView";
 import { useQuietThreadProjection } from "../../state/entities";
 import { Badge } from "../ui/badge";
 import { ContentButton } from "../ui/button";
-import { CaptainTaskRing, useCaptainTaskStatusLabel } from "./CaptainTaskRing";
+import { useCaptainTaskStatusLabel } from "./CaptainTaskRing";
+import { SoloMoon, useProviderInstanceDriver } from "../chat/SoloMoon";
+import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
 import {
   captainOverviewTaskIsInFlight,
   captainSubagentTaskStatus,
@@ -35,6 +37,7 @@ const elapsedAt = (epochMs: number, nowMs: number, resolve: ReturnType<typeof us
 
 function OverviewTaskRow({
   status,
+  driver,
   title,
   captainName,
   elapsed,
@@ -44,6 +47,8 @@ function OverviewTaskRow({
   onOpen,
 }: {
   readonly status: CaptainTaskStatus;
+  /** The Solo's provider driver; null draws the neutral moon. */
+  readonly driver: string | null;
   readonly title: string;
   readonly captainName: string;
   readonly elapsed: string;
@@ -61,10 +66,10 @@ function OverviewTaskRow({
         variant="inset-row-multiline"
         data-duet-overview-task-row=""
         disabled={disabled}
-        className="min-h-11 items-start"
+        className="min-h-11 items-center"
         onClick={onOpen}
       >
-        <CaptainTaskRing status={status} className="mt-1 size-4" />
+        <SoloMoon driver={driver} state={soloMoonState(status)} disc size={28} className="size-7" />
         <span className="sr-only">{statusLabel}</span>
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-2">
@@ -99,9 +104,11 @@ function OverviewLocalTaskRow({
 }) {
   const messages = useMessages();
   const status = captainThreadTaskStatus(thread);
+  const driver = useProviderInstanceDriver(thread.environmentId, thread.providerInstanceId);
   return (
     <OverviewTaskRow
       status={status}
+      driver={driver}
       title={thread.title}
       captainName={captainName}
       elapsed={elapsedAt(captainTaskActivityMs({ status, thread }), nowMs, messages)}
@@ -154,6 +161,7 @@ function OverviewRemoteSubagentRow({
   return (
     <OverviewTaskRow
       status={status}
+      driver={task.driver}
       title={title}
       captainName={captainName}
       elapsed={elapsedAt(captainTaskActivityMs({ status, subagent: task }), nowMs, messages)}
@@ -182,6 +190,7 @@ function OverviewFinishedLocalRow({
   return (
     <OverviewTaskRow
       status={status}
+      driver={task.driver}
       title={task.title ?? gt`Subagent`}
       captainName={captainName}
       elapsed={elapsedAt(captainTaskActivityMs({ status, subagent: task }), nowMs, messages)}
@@ -299,6 +308,7 @@ function OverviewAssignmentRow({
   return (
     <OverviewTaskRow
       status={captainAssignmentTaskStatus(state)}
+      driver={null}
       stateLabel={captainAssignmentStateLabel(state, messages)}
       title={title}
       captainName={captainName}

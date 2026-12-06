@@ -1411,6 +1411,8 @@ export function ThreadRelationshipsPanel(props: {
   readonly showLineage?: boolean;
   readonly showSideChats?: boolean;
   readonly presentation?: "profile";
+  /** Draws Lineage as one card with no tray. */
+  readonly flat?: boolean;
 }) {
   const {
     ref,
@@ -1865,6 +1867,7 @@ export function ThreadRelationshipsPanel(props: {
         <ThreadDetailsSection
           title={gt({ context: "thread details section: parent and child agents" })`Lineage`}
           variant={profile ? "profile" : "card"}
+          flat={props.flat ?? false}
           summary={
             runningAgents > 0
               ? gt({ context: "running agents" })`${{ count: runningAgents }} running`

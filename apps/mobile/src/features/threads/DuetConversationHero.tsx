@@ -1,12 +1,16 @@
 import { useAtomValue } from "@effect/atom-react";
+import { useIsFocused } from "@react-navigation/native";
 import type { Captain, ScopedThreadRef } from "@t3tools/contracts";
+import { use } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useGT, useMessages } from "gt-react-native";
 import { AppText } from "../../components/ui/AppText";
+import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { connectedEnvironmentIdsAtom } from "../../state/presentation";
 import { environmentThreadDetails, environmentThreadShells } from "../../state/threads";
 
 import { DuetProfilePortrait } from "../captains/DuetCreature";
+import { DuetEmblemMotion } from "../captains/DuetEmblemMotion";
 import { useDuetStatusAppearance } from "../captains/DuetProfileChrome";
 import { useDuetTokens } from "../captains/useDuetTokens";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
@@ -85,6 +89,8 @@ export function DuetConversationHero({
   const height = useDuetConversationHeroHeight();
   const { themeAppearance } = useAppearancePreferences();
   const circle = CIRCLE_STYLE[themeAppearance === "dark" ? "dark" : "light"];
+  const focused = useIsFocused();
+  const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
   return (
     <View
       pointerEvents="box-none"
@@ -110,13 +116,23 @@ export function DuetConversationHero({
             shadowOffset: { width: 0, height: 4 },
           }}
         >
-          <DuetProfilePortrait
+          <DuetEmblemMotion
             key={captain.id}
-            captain={captain}
+            active={focused && tabActive}
             state={status.state}
+            archived={captain.archivedAt !== null}
             size={CREATURE_SIZE}
-            animateOnEnter={captain.archivedAt === null}
-          />
+            glanceOnEnter
+            manageOpacity
+          >
+            <DuetProfilePortrait
+              captain={captain}
+              state={status.state}
+              size={CREATURE_SIZE}
+              opacityManaged
+              archived={captain.archivedAt !== null}
+            />
+          </DuetEmblemMotion>
         </View>
         {kind === "quiet" ? null : (
           <View

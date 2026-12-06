@@ -15,6 +15,7 @@ import {
   normalizeCustomModelSlug,
   readCustomModelEntries,
   resolveSelectableModel,
+  resolveProviderModelSelection,
 } from "@t3tools/shared/model";
 import { getComposerProviderState } from "./components/chat/composerProviderState";
 import { type ClientSettings, UnifiedSettings } from "@t3tools/contracts/settings";
@@ -67,6 +68,7 @@ export interface AppModelOption {
   shortName?: string;
   subProvider?: string;
   aliases?: ReadonlyArray<string>;
+  selectionAliases?: ServerProvider["models"][number]["selectionAliases"];
   badge?: "new";
   isCustom: boolean;
   isDefault?: boolean;
@@ -106,6 +108,7 @@ function toAppModelOption(
   if (shortName) option.shortName = shortName;
   if (model.subProvider) option.subProvider = model.subProvider;
   if (model.aliases) option.aliases = model.aliases;
+  if (model.selectionAliases) option.selectionAliases = model.selectionAliases;
   if (model.badge) option.badge = model.badge;
   if (model.isDefault) option.isDefault = true;
   if (model.isLegacy) option.isLegacy = true;
@@ -298,6 +301,7 @@ export function resolveEffectiveDefaultModelSelection(
   providers: ReadonlyArray<ServerProvider>,
   selection: ModelSelection,
 ): ModelSelection {
+  selection = resolveProviderModelSelection(selection, providers);
   const model = resolveAppModelSelectionForInstance(
     selection.instanceId,
     settings,
@@ -406,10 +410,13 @@ export function resolveAppModelSelectionState(
   // Project-scoped entries; snapshots alone carry only the environment's enabled flag.
   scopedEntries?: ReadonlyArray<ProviderInstanceEntry>,
 ): ModelSelection {
-  const selection = settings.textGenerationModelSelection ?? {
-    instanceId: DEFAULT_TEXT_GENERATION_INSTANCE_ID,
-    model: DEFAULT_TEXT_GENERATION_MODEL,
-  };
+  const selection = resolveProviderModelSelection(
+    settings.textGenerationModelSelection ?? {
+      instanceId: DEFAULT_TEXT_GENERATION_INSTANCE_ID,
+      model: DEFAULT_TEXT_GENERATION_MODEL,
+    },
+    providers,
+  );
   const supportedProviders = providers.filter(
     (provider) => provider.supportsTextGeneration !== false,
   );

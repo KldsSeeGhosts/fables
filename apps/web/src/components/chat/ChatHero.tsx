@@ -97,11 +97,24 @@ export function ChatHeroGreeting({
       {duet ? (
         captain ? (
           <div className="mb-2">
-            <CaptainAvatar avatar={captain.avatar} kind={captain.kind} size="hero" state="idle" />
+            <CaptainAvatar
+              avatar={captain.avatar}
+              kind={captain.kind}
+              size="hero"
+              captainId={captain.id}
+              state="idle"
+            />
           </div>
         ) : null
       ) : captain ? (
-        <CaptainAvatar avatar={captain.avatar} kind={captain.kind} size="profile" state="idle" />
+        <CaptainAvatar
+          avatar={captain.avatar}
+          kind={captain.kind}
+          size="profile"
+          captainId={captain.id}
+          idleRepeat
+          state="idle"
+        />
       ) : (
         <ChatHeroMark />
       )}

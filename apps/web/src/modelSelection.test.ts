@@ -649,6 +649,81 @@ describe("instance-scoped model selection", () => {
     }
   });
 
+  it("shows a saved Antigravity route as its family and sends the saved thinking level", () => {
+    const instanceId = ProviderInstanceId.make("native-pro");
+    const driver = ProviderDriverKind.make("antigravity");
+    const family = "fixture-hydrogen";
+    const route = `${family}-high`;
+    const id = "thought_level";
+    const model = {
+      slug: family,
+      name: "Fixture Hydrogen",
+      isCustom: false,
+      isDefault: true,
+      aliases: [ANTIGRAVITY_DEFAULT_MODEL],
+      selectionAliases: [{ model: route, options: [{ id, value: "high" }] }],
+      capabilities: {
+        optionDescriptors: [
+          {
+            id,
+            type: "select",
+            label: "Thinking Level",
+            role: "reasoning",
+            options: [
+              { id: "low", label: "Low" },
+              { id: "medium", label: "Medium" },
+              { id: "high", label: "High" },
+            ],
+            currentValue: "low",
+          },
+        ],
+      },
+    } satisfies ServerProvider["models"][number];
+    const providers = [{ ...provider({ provider: driver, instanceId }), models: [model] }];
+    const settings = settingsWithProviderInstances();
+    const [entry] = deriveProviderInstanceEntries(providers);
+    expect(getAppModelOptionsForInstance(settings, entry!, route).map(({ slug }) => slug)).toEqual([
+      family,
+    ]);
+
+    for (const { saved, draft, expected, explicit } of [
+      { saved: route, draft: false, expected: "high", explicit: undefined },
+      { saved: route, draft: true, expected: "high", explicit: undefined },
+      { saved: route, draft: false, expected: "medium", explicit: "medium" },
+      { saved: route, draft: true, expected: "high", explicit: "xhigh" },
+      { saved: ANTIGRAVITY_DEFAULT_MODEL, draft: false, expected: "low", explicit: undefined },
+    ]) {
+      const selection = createModelSelection(
+        instanceId,
+        saved,
+        explicit ? [{ id, value: explicit }] : undefined,
+      );
+      const state = deriveEffectiveComposerModelState({
+        threadStarted: !draft,
+        draft: draft
+          ? { activeProvider: instanceId, modelSelectionByProvider: { [instanceId]: selection } }
+          : null,
+        providers,
+        selectedProvider: driver,
+        selectedInstanceId: instanceId,
+        threadModelSelection: draft ? null : selection,
+        projectModelSelection: null,
+        settings,
+      });
+      expect(state.selectedModel).toBe(family);
+      const composer = getComposerProviderState({
+        provider: driver,
+        model: state.selectedModel,
+        models: [model],
+        modelOptions: state.modelOptions?.[instanceId],
+      });
+      expect(composer.promptEffort).toBe(expected);
+      expect(composer.modelOptionsForDispatch).toEqual(
+        saved === ANTIGRAVITY_DEFAULT_MODEL ? undefined : [{ id, value: expected }],
+      );
+    }
+  });
+
   it("does not borrow a default model while a new Antigravity account has no catalog", () => {
     const driver = ProviderDriverKind.make("antigravity");
     const instanceId = ProviderInstanceId.make("antigravity_work");

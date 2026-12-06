@@ -24,13 +24,14 @@ import {
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
-import { BotIcon, ChevronRightIcon, MessageCircleQuestionIcon, ShieldIcon } from "lucide-react";
+import { ChevronRightIcon, MessageCircleQuestionIcon, ShieldIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { cn } from "~/lib/utils";
-import { useQuietThreadShell } from "../../state/entities";
 import { ComposerRequestCard, DUET_REQUEST_CLASS } from "../chat/ComposerRequestCard";
-import { EnvironmentSubagentAvatar } from "../chat/V2LifecycleRow";
+import { SoloMoon } from "../chat/SoloMoon";
+
+const WAITING_MOON = { phase: "waiting", dimmed: false } as const;
 import { useLinkedThreadOpener } from "../../state/linkedThreadView";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { environmentPresentations } from "../../state/presentation";
@@ -105,7 +106,6 @@ function SoloRequest({
   const m = useMessages();
   const navigate = useNavigate();
   const { thread, request } = card;
-  const selection = useQuietThreadShell(duet ? thread : null)?.modelSelection;
   const linked = useLinkedThreadOpener(
     parent,
     thread.environmentId === parent.environmentId ? undefined : { ...thread, label: card.title },
@@ -174,20 +174,8 @@ function SoloRequest({
     >
       {duet ? (
         <div className="flex min-w-0 items-center gap-2">
-          <span
-            aria-hidden
-            className="grid size-5.5 shrink-0 place-items-center rounded-item bg-background inset-ring inset-ring-foreground/6"
-          >
-            {selection ? (
-              <EnvironmentSubagentAvatar
-                environmentId={thread.environmentId}
-                providerInstanceId={selection.instanceId}
-                plain
-              />
-            ) : (
-              <BotIcon className="size-3.5 text-dim-foreground" />
-            )}
-          </span>
+          {/* A request is always the gold waiting moon, whichever provider asks. */}
+          <SoloMoon driver={null} state={WAITING_MOON} className="size-5.5 p-0.5" />
           <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
             {request.kind === "user_input" ? (
               <span className="text-meta text-muted-foreground">

@@ -197,7 +197,7 @@ export function CaptainInboxCard({
               <CaptainAvatar
                 avatar={captain.avatar}
                 kind={captain.kind}
-                size="picker"
+                size="chip"
                 state="waiting"
               />
               <span className="truncate">{captain.name}</span>
@@ -319,8 +319,8 @@ function DuetOverviewCard({
               avatar={captain.avatar}
               kind={captain.kind}
               size="hero"
+              captainId={captain.id}
               state={state}
-              animateOnMount
             />
           </span>
           <span className="grid min-w-0 flex-1 gap-1.5">

@@ -27,6 +27,7 @@ import { AnimatedLegendList } from "@legendapp/list/reanimated";
 import {
   getProviderOptionCurrentLabel,
   getProviderOptionCurrentValue,
+  resolveProviderModelSelection,
 } from "@t3tools/shared/model";
 import {
   useNavigation,
@@ -1599,7 +1600,13 @@ export function ExistingThreadSettingsRouteScreen({
     selectedEnvironmentRuntime?.serverConfig ?? null,
     selectedThreadCwd,
   );
-  const modelSelection = draftSettings.modelSelection ?? selectedThread.modelSelection;
+  const storedSelection = resolveProviderModelSelection(
+    selectedThread.modelSelection,
+    serverConfig?.providers ?? [],
+  );
+  const modelSelection = draftSettings.modelSelection
+    ? resolveProviderModelSelection(draftSettings.modelSelection, serverConfig?.providers ?? [])
+    : storedSelection;
   const lockedProviderInstanceId = threadAllowsProviderSwitch({
     thread: selectedThread,
     projection: structure?.projection,
@@ -1634,10 +1641,7 @@ export function ExistingThreadSettingsRouteScreen({
       onPromptChange={(text) => setComposerDraftText(draftKey, text)}
       reportedModelSelection={reportedModelSelection}
       onSelectModel={(option) => {
-        const selection = withStoredThreadModelOptions(
-          option.selection,
-          selectedThread.modelSelection,
-        );
+        const selection = withStoredThreadModelOptions(option.selection, storedSelection);
         rememberModelOptions(selection.instanceId, selection.model, selection.options ?? []);
         updateModelSelection(selection);
       }}

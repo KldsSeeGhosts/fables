@@ -168,6 +168,8 @@ export interface McpInvocationScope {
   readonly issuedAt: number;
   readonly requestNamespace: string;
   readonly thread: McpThreadCaller | undefined;
+  /** The transport can recheck a thread credential after a tool has waited for approval. */
+  readonly threadCredentialIsLive?: Effect.Effect<boolean>;
   readonly client: McpClientCaller | undefined;
   /** False while the Linked environments beta is off here; `/mcp` reads it per request. */
   readonly linkedEnvironments?: boolean;

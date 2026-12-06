@@ -16,9 +16,15 @@ import {
   subagentCardDetail,
 } from "@t3tools/client-runtime/state/subagent-display";
 import { formatSubagentEffort } from "@t3tools/client-runtime/state/thread-execution";
-import type { EnvironmentId, OrchestrationV2Subagent } from "@t3tools/contracts";
+import {
+  PROVIDER_DISPLAY_NAMES,
+  type EnvironmentId,
+  type OrchestrationV2Subagent,
+} from "@t3tools/contracts";
+import { isActiveSubagentStatus } from "@t3tools/client-runtime/state/subagentRuntime";
 import { msg, T, useGT, useMessages, Var } from "gt-react-native";
-import type { ReactNode } from "react";
+import { use, type ReactNode } from "react";
+import { useIsFocused } from "@react-navigation/native";
 import { Pressable, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -33,7 +39,13 @@ import {
 } from "../../state/entities";
 import { SUBAGENT_TONE_TEXT_CLASS, SubagentStatusDot } from "./SubagentStatusDot";
 import { useDuetTokens } from "../captains/useDuetTokens";
+import { SoloMoon } from "../captains/SoloMoon";
+import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
 import { resolveSubagentRowPresentation } from "./threadAgentsPresentation";
+import { subagentCardElapsed } from "./subagent-card-presentation";
+import { useVisibleSecondClock } from "./use-visible-second-clock";
+import { ThreadMediaVisibleContext } from "./threadMediaVisibility";
+import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 
 type SubagentRowSubagent = Pick<
   OrchestrationV2Subagent,
@@ -49,7 +61,8 @@ type SubagentRowSubagent = Pick<
   | "progress"
   | "result"
   | "remoteChild"
->;
+> &
+  Partial<Pick<OrchestrationV2Subagent, "startedAt" | "completedAt">>;
 
 export function SubagentRow(props: {
   readonly environmentId: EnvironmentId;
@@ -135,12 +148,14 @@ export function DuetSoloStatus(props: {
   readonly variant?: "text";
   /** Replaces the status word, such as with the model when a section heading names the status. */
   readonly label?: string | undefined;
+  /** The Solo card shows its moon, so the status is the word alone. */
+  readonly plain?: boolean;
 }) {
   const tokens = useDuetTokens();
   const { label, dot, text } = useDuetSoloStatus(props.status);
   return (
     <View className="shrink-0 flex-row items-center gap-1.5">
-      {props.status === "offline" ? (
+      {props.plain && props.status !== "offline" ? null : props.status === "offline" ? (
         <SymbolView
           accessibilityElementsHidden
           name="wifi.slash"
@@ -246,41 +261,68 @@ function DuetSoloRow(props: {
     : child
       ? captainLocalTaskStatus(child, subagent)
       : captainSubagentTaskStatus(subagent);
-  const statusLabel = useDuetSoloStatus(status).label;
+  const { label: statusLabel, text: statusColor } = useDuetSoloStatus(status);
+  const messages = useMessages();
+  const nowMs = useVisibleSecondClock(isActiveSubagentStatus(subagent.status));
+  const elapsed = subagentCardElapsed(
+    [
+      {
+        status: subagent.status,
+        startedAt: subagent.startedAt ?? null,
+        completedAt: subagent.completedAt ?? null,
+      },
+    ],
+    nowMs,
+    messages,
+  );
+  const providerName = driver === undefined ? undefined : PROVIDER_DISPLAY_NAMES[driver];
+  const meta = [
+    gt({ context: "Solo card meta" })`Solo`,
+    providerName,
+    modelLabel,
+    elapsed,
+    remote === undefined ? null : gt`on ${{ environment: remote.label }}`,
+  ]
+    .filter((part) => !!part)
+    .join(" · ");
   const title =
     remote === undefined
       ? props.title
       : gt`${{ title: props.title }} on ${{ machine: remote.label }}`;
+  const done = status === "ready" || status === "done";
+  const focused = useIsFocused();
+  const feedVisible = use(ThreadMediaVisibleContext);
+  const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
+  const visible = focused && feedVisible && tabActive;
   const content = (
     <>
-      <View
-        className="size-[28px] shrink-0 items-center justify-center rounded-lg border"
-        style={{ backgroundColor: tokens.background, borderColor: tokens.hairline }}
-      >
-        {driver === undefined ? (
-          <SymbolView name="robot" size={16} tintColor={tokens.icon} />
-        ) : (
-          <ProviderIcon provider={driver} iconUrl={provider?.iconUrl} size={16} />
-        )}
-      </View>
-      <Text className="min-w-0 flex-1 font-t3-medium" numberOfLines={1} style={{ fontSize: 15.5 }}>
-        {title}
-      </Text>
-      {modelLabel !== null ? (
-        <Text
-          className="max-w-[82px] shrink"
-          numberOfLines={1}
-          style={{ fontSize: 12, color: tokens.cardMuted }}
-        >
-          {modelLabel}
+      <SoloMoon driver={driver} state={soloMoonState(status)} size={40} disc active={visible} />
+      <View className="min-w-0 flex-1 gap-[2px]">
+        <Text className="font-t3-semibold" numberOfLines={1} style={{ fontSize: 15.5 }}>
+          {props.title}
         </Text>
-      ) : null}
-      <DuetSoloStatus status={status} />
+        <Text numberOfLines={1} style={{ fontSize: 12.5, color: tokens.cardMuted }}>
+          {meta}
+        </Text>
+      </View>
+      {done ? (
+        <View className="shrink-0 overflow-hidden rounded-full px-2 py-[2px]">
+          <View
+            className="absolute inset-0"
+            style={{ backgroundColor: tokens.ready, opacity: 0.12 }}
+          />
+          <Text className="font-t3-medium" style={{ fontSize: 12.5, color: statusColor }}>
+            {statusLabel}
+          </Text>
+        </View>
+      ) : (
+        <DuetSoloStatus status={status} plain />
+      )}
       {props.onOpen ? <SymbolView name="chevron.right" size={15} tintColor={tokens.icon} /> : null}
     </>
   );
   const rowClass =
-    "min-h-[48px] w-full flex-row items-center gap-[10px] rounded-[14px] pl-[8px] pr-[12px]";
+    "min-h-[60px] w-full flex-row items-center gap-[12px] rounded-[18px] py-[10px] pl-[10px] pr-[14px]";
   const style = {
     backgroundColor: tokens.card,
     ...(status === "needs-input" ? { borderWidth: 1, borderColor: tokens.needsInputRing } : {}),

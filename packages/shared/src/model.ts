@@ -7,6 +7,7 @@ import {
   ProviderInstanceId,
   type ProviderOptionDescriptor,
   type ProviderOptionSelection,
+  type ServerProviderModel,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -27,6 +28,7 @@ export interface SelectableModelOption {
   slug: string;
   name: string;
   aliases?: ReadonlyArray<string> | undefined;
+  selectionAliases?: ServerProviderModel["selectionAliases"];
 }
 
 export function createModelCapabilities(input: {
@@ -501,6 +503,13 @@ export function resolveSelectableModel(
     return direct.slug;
   }
 
+  const selectionAlias = options.find((option) =>
+    option.selectionAliases?.some((alias) => alias.model === trimmed),
+  );
+  if (selectionAlias) {
+    return selectionAlias.slug;
+  }
+
   const byName = options.find((option) => option.name.toLowerCase() === trimmed.toLowerCase());
   if (byName) {
     return byName.slug;
@@ -520,6 +529,45 @@ export function resolveSelectableModel(
 
   const resolved = options.find((option) => option.slug === normalized);
   return resolved ? resolved.slug : null;
+}
+
+/** Resolve an old model ID and carry its implied options into the selected model. */
+export function resolveModelSelectionAlias(
+  selection: ModelSelection,
+  models: ReadonlyArray<Pick<ServerProviderModel, "slug" | "selectionAliases" | "capabilities">>,
+): ModelSelection {
+  if (models.some(({ slug }) => slug === selection.model)) return selection;
+  for (const model of models) {
+    const alias = model.selectionAliases?.find((entry) => entry.model === selection.model);
+    if (!alias) continue;
+    const options = (selection.options ?? []).filter(
+      ({ id }) => !alias.options.some((option) => option.id === id),
+    );
+    for (const implied of alias.options) {
+      const saved = selection.options?.find(({ id }) => id === implied.id);
+      const descriptor = model.capabilities?.optionDescriptors?.find(({ id }) => id === implied.id);
+      const supported =
+        descriptor?.type === "select"
+          ? descriptor.options.some(({ id }) => id === saved?.value)
+          : typeof saved?.value === "boolean";
+      options.push(saved && supported ? saved : implied);
+    }
+    return { ...selection, model: model.slug, options };
+  }
+  return selection;
+}
+
+export function resolveProviderModelSelection(
+  selection: ModelSelection,
+  providers: ReadonlyArray<{
+    readonly instanceId: ProviderInstanceId;
+    readonly models: ReadonlyArray<
+      Pick<ServerProviderModel, "slug" | "selectionAliases" | "capabilities">
+    >;
+  }>,
+): ModelSelection {
+  const provider = providers.find(({ instanceId }) => instanceId === selection.instanceId);
+  return provider ? resolveModelSelectionAlias(selection, provider.models) : selection;
 }
 
 function trimOrNull<T extends string>(value: T | null | undefined): T | null {

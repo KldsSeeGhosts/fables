@@ -4,14 +4,18 @@ import { scheduleOnUI } from "react-native-worklets";
 
 import { readReduceMotionEnabled, subscribeReduceMotion, useAppActive } from "./appState";
 
-export function useStatusMotionAllowed(): boolean {
+export function useStatusMotionEnvironment() {
   const initialPreference = useReducedMotion();
   // Reanimated's hook reads the startup value. Listen for changes while the app is open.
   const reduced = useSyncExternalStore(subscribeReduceMotion, () =>
     readReduceMotionEnabled(initialPreference),
   );
   const active = useAppActive();
-  return active && !reduced;
+  return { active, allowed: active && !reduced };
+}
+
+export function useStatusMotionAllowed(): boolean {
+  return useStatusMotionEnvironment().allowed;
 }
 
 export const statusMotionEase = Easing.bezier(0.2, 0.8, 0.2, 1);
@@ -51,14 +55,16 @@ function subscribeWorkingClock() {
   };
 }
 
-export function useRepeatingStatusProgress(enabled: boolean, duration: number, alternate = false) {
+export function useRepeatingStatusProgress(enabled: boolean, duration?: number, alternate = false) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the UI clock for visible working views and stops it after the last one leaves
   useEffect(() => (enabled ? subscribeWorkingClock() : undefined), [enabled]);
 
   // Batch updates across rows at 30 Hz to limit Fabric commits while the list scrolls.
   return useDerivedValue(() => {
     if (!enabled) return 0;
-    const phase = workingTime.get() / duration;
+    const elapsed = workingTime.get();
+    if (duration === undefined) return elapsed;
+    const phase = elapsed / duration;
     if (!alternate) return phase % 1;
     const cycle = phase % 2;
     return breatheEase.factory()(cycle <= 1 ? cycle : 2 - cycle);

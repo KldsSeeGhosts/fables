@@ -373,13 +373,6 @@ function StandardCaptainRow(props: {
 }) {
   const { captain, detail, working, attention, disabled } = props;
   const visibility = useScrollRowVisibility(props.viewport, props.sectionTop, props.visible);
-  const [glance, setGlance] = useState(0);
-  const canGlance =
-    visibility.visible && !disabled && !working && attention === 0 && captain.archivedAt === null;
-  if (!canGlance && glance !== 0) setGlance(0);
-  const glanceOnce = () => {
-    if (canGlance) setGlance((previous) => previous + 1);
-  };
   return (
     <Pressable
       accessibilityRole="button"
@@ -388,12 +381,7 @@ function StandardCaptainRow(props: {
       accessibilityLabel={[captain.name, detail].filter(Boolean).join(", ")}
       onLayout={visibility.onLayout}
       onPress={props.onPress}
-      onPressIn={() => {
-        props.onPressIn?.();
-        glanceOnce();
-      }}
-      onHoverIn={glanceOnce}
-      onFocus={glanceOnce}
+      onPressIn={props.onPressIn}
       className={cn(
         "flex-row items-center gap-3 rounded-xl px-2 py-2 active:bg-subtle",
         props.fleet && "border-l-2 border-warning-border pl-1.5",
@@ -403,11 +391,7 @@ function StandardCaptainRow(props: {
         captain={captain}
         working={working}
         attention={attention}
-        motion={{
-          visible: visibility.visible && !disabled && captain.archivedAt === null,
-          glance,
-          completedRunId: props.completedRunId,
-        }}
+        visible={visibility.visible && !disabled && captain.archivedAt === null}
       />
       <View className="min-w-0 flex-1">
         <Text className="font-t3-medium text-base text-foreground" numberOfLines={1}>

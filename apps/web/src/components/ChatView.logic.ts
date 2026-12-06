@@ -583,7 +583,12 @@ export function getAntigravitySendBlockReason(
   if (
     provider.status === "ready" &&
     slug !== ANTIGRAVITY_DEFAULT_MODEL &&
-    !provider.models.some((entry) => entry.slug === slug || entry.aliases?.includes(slug))
+    !provider.models.some(
+      (entry) =>
+        entry.slug === slug ||
+        entry.aliases?.includes(slug) ||
+        entry.selectionAliases?.some((alias) => alias.model === slug),
+    )
   ) {
     return resolve(msg("That Antigravity model is no longer available. Choose another model."));
   }

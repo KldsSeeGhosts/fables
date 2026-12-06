@@ -1,7 +1,9 @@
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
-import { subagentResumedSince } from "./V2LifecycleRow.logic";
+import { linkedThreadSurface } from "../../linkedThreadSurface";
+import { soloPanelSelected, subagentResumedSince } from "./V2LifecycleRow.logic";
 
 const failedAt = "2026-10-09T12:21:00.000Z";
 const beforeFailure = DateTime.makeUnsafe("2026-10-09T12:05:00.000Z");
@@ -28,5 +30,33 @@ describe("subagentResumedSince", () => {
     expect(subagentResumedSince({ status: "failed", startedAt: beforeFailure }, failedAt)).toBe(
       false,
     );
+  });
+});
+
+describe("soloPanelSelected", () => {
+  const local = ThreadId.make("local-solo");
+  const remote = {
+    environmentId: EnvironmentId.make("environment-linked"),
+    threadId: ThreadId.make("linked-solo"),
+  };
+  const linkedTab = (threadId: ThreadId) =>
+    linkedThreadSurface({
+      viaEnvironmentId: EnvironmentId.make("environment-local"),
+      environmentId: remote.environmentId,
+      threadId,
+      label: "Studio",
+      title: null,
+    });
+
+  it("selects a local Solo whose thread tab is open", () => {
+    const surface = { id: `thread:${local}` as const, kind: "thread" as const, threadId: local };
+    expect(soloPanelSelected(surface, local, undefined)).toBe(true);
+    expect(soloPanelSelected(surface, ThreadId.make("other"), undefined)).toBe(false);
+  });
+
+  it("selects a linked Solo whose linked-thread tab is open", () => {
+    expect(soloPanelSelected(linkedTab(remote.threadId), null, remote)).toBe(true);
+    expect(soloPanelSelected(linkedTab(ThreadId.make("other")), null, remote)).toBe(false);
+    expect(soloPanelSelected(null, null, remote)).toBe(false);
   });
 });

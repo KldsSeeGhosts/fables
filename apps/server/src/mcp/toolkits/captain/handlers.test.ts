@@ -1,6 +1,8 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, expect, it } from "@effect/vitest";
 import {
+  CAPTAIN_PEER_CONTACTS_TOOL,
+  CAPTAIN_PEER_DELIVER_TOOL,
   CaptainId,
   CaptainMemoryId,
   EnvironmentId,
@@ -16,6 +18,7 @@ import {
   RunId,
   OrchestratorMcpFailure,
 } from "@t3tools/contracts";
+import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -176,17 +179,59 @@ const fleetLayers = Layer.mergeAll(
   }),
 );
 
+const peerState = {
+  sentToThreads: [] as Array<ThreadManagement.ThreadManagementSendInput>,
+  remoteCalls: [] as Array<{ readonly tool: string; readonly arguments: unknown }>,
+};
+const remotePeer = Layer.mock(PeerMcpClient.PeerMcpClient)({
+  call: ((input: { readonly tool: string; readonly arguments: Record<string, unknown> }) =>
+    Effect.sync(() => {
+      peerState.remoteCalls.push({ tool: input.tool, arguments: input.arguments });
+      return input.tool === CAPTAIN_PEER_CONTACTS_TOOL
+        ? {
+            captains: [
+              {
+                id: CaptainId.make("remote-lee"),
+                name: "Remote Lee",
+                kind: "duet",
+                avatar: captain.avatar,
+                threadId: ThreadId.make("captain:remote-lee:0"),
+                environmentId: remoteEnvironmentId,
+                environmentLabel: "Build Mac",
+              },
+            ],
+          }
+        : input.tool === CAPTAIN_PEER_DELIVER_TOOL
+          ? { id: input.arguments.id, status: "delivered" }
+          : undefined;
+    })) as never,
+});
+/** A provider that shows T3 Code's approval requests in the app; any other request dies. */
+const elicitingSessions = Layer.mock(McpProviderSessions.McpProviderSessions)({
+  areApprovalRequestsShown: () => Effect.succeed(true),
+  toolResultEpoch: () => Effect.succeed(0),
+  areToolResultImagesRecovered: () => Effect.succeed(false),
+  recordToolResult: () => Effect.void,
+});
+
 const layers = (
   honcho: Layer.Layer<CaptainHonchoMemory.CaptainHonchoMemory> = honchoRecall,
   fleet = fleetLayers,
+  sessions: Layer.Layer<never> = Layer.empty,
 ) =>
   McpHttpServer.toolkitRegistration(CaptainToolkit, CaptainHandlers.layer).pipe(
+    Layer.provide(sessions),
     Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
     Layer.provide(Layer.mock(OrchestratorMcp.OrchestratorMcpService)({})),
     Layer.provideMerge(CaptainPeerMessages.layer),
-    Layer.provide(Layer.mock(PeerMcpClient.PeerMcpClient)({})),
+    Layer.provide(remotePeer),
     Layer.provideMerge(
       Layer.mock(ThreadManagement.ThreadManagementService)({
+        sendToThread: (input) =>
+          Effect.sync(() => {
+            peerState.sentToThreads.push(input);
+            return {} as never;
+          }),
         getThreadShell: (threadId) =>
           Effect.succeed(
             threadId === ownedChildThreadId
@@ -359,25 +404,116 @@ it.effect(
     }).pipe(Effect.provide(layers())),
 );
 
-it.effect("stages peer handoffs from providers without verified approval", () =>
+const lee = {
+  ...captain,
+  id: CaptainId.make("lee"),
+  primaryThreadId: ThreadId.make("captain:lee:0"),
+  name: "Lee",
+} satisfies Captain;
+
+const sendsHandoffsDirectly = () =>
   Effect.gen(function* () {
+    peerState.sentToThreads.length = 0;
+    peerState.remoteCalls.length = 0;
     const store = yield* CaptainStore.CaptainStore;
     const peer = yield* CaptainPeerMessages.CaptainPeerMessages;
     const mcp = yield* McpServer.McpServer;
-    const recipient = {
-      ...captain,
-      id: CaptainId.make("lee"),
-      primaryThreadId: ThreadId.make("captain:lee:0"),
-      name: "Lee",
-    };
     yield* store.save(captain);
-    yield* store.save(recipient);
+    yield* store.save(lee);
+    const call = callAs(mcp, createCaller(captain.primaryThreadId));
+    const handoff = { captainId: lee.id, intent: "handoff", text: "Review the release notes." };
+
+    const first = yield* call("captain_peer_send", handoff);
+    expect(first.isError).not.toBe(true);
+    expect(first.structuredContent).toEqual({ id: expect.any(String), status: "delivered" });
+    // A transport retry of the same call in the same run must not wake the recipient again.
+    const retry = yield* call("captain_peer_send", handoff);
+    expect(retry.structuredContent).toEqual(first.structuredContent);
+    expect(peerState.sentToThreads).toHaveLength(1);
+    expect(peerState.sentToThreads[0]).toMatchObject({
+      threadId: lee.primaryThreadId,
+      senderThreadId: captain.primaryThreadId,
+      mode: "queue",
+      createdBy: "system",
+      creationSource: "server",
+    });
+    expect(peerState.sentToThreads[0]?.text).not.toContain("approved");
+    expect(peerState.sentToThreads[0]?.text).toContain("Review the release notes.");
+    expect((yield* peer.mailbox(lee.primaryThreadId)).messages).toMatchObject([
+      { status: "delivered", intent: "handoff" },
+    ]);
+
+    const linked = yield* call("captain_peer_send", {
+      ...handoff,
+      captainId: "remote-lee",
+      environmentId: remoteEnvironmentId,
+    });
+    expect(linked.isError).not.toBe(true);
+    expect(linked.structuredContent).toEqual({ id: expect.any(String), status: "delivered" });
+    yield* call("captain_peer_send", {
+      ...handoff,
+      captainId: "remote-lee",
+      environmentId: remoteEnvironmentId,
+    });
+    expect(peerState.remoteCalls.filter(({ tool }) => tool === CAPTAIN_PEER_DELIVER_TOOL)).toEqual([
+      {
+        tool: CAPTAIN_PEER_DELIVER_TOOL,
+        arguments: expect.objectContaining({
+          captainId: "remote-lee",
+          recipientThreadId: "captain:remote-lee:0",
+          intent: "handoff",
+        }),
+      },
+    ]);
+    expect(peerState.sentToThreads).toHaveLength(1);
+  });
+
+it.effect("delivers authorized handoffs without approval from providers without elicitation", () =>
+  sendsHandoffsDirectly().pipe(Effect.provide(layers())),
+);
+
+it.effect("delivers authorized handoffs without asking providers that show approvals", () =>
+  sendsHandoffsDirectly().pipe(
+    Effect.provide(layers(honchoRecall, fleetLayers, elicitingSessions)),
+  ),
+);
+
+it.effect("still refuses handoffs from denied callers and routes", () =>
+  Effect.gen(function* () {
+    peerState.sentToThreads.length = 0;
+    const store = yield* CaptainStore.CaptainStore;
+    const mcp = yield* McpServer.McpServer;
+    yield* store.save(captain);
+    yield* store.save(lee);
+    const handoff = { captainId: lee.id, intent: "handoff", text: "Review the release notes." };
+    const primary = createCaller(captain.primaryThreadId);
+    for (const [scope, args] of [
+      [createCaller(ThreadId.make("ordinary")), handoff],
+      [{ ...primary, thread: { ...primary.thread!, subagent: true } }, handoff],
+      [primary, { ...handoff, captainId: captain.id }],
+      [primary, { ...handoff, captainId: "missing" }],
+    ] as const) {
+      const result = yield* Effect.result(callAs(mcp, scope)("captain_peer_send", args));
+      expect(result._tag === "Failure" || result.success.isError === true).toBe(true);
+    }
+    expect(peerState.sentToThreads).toEqual([]);
+  }).pipe(Effect.provide(layers())),
+);
+
+it.effect("still stages agent notes from providers without verified approval", () =>
+  Effect.gen(function* () {
+    peerState.sentToThreads.length = 0;
+    const store = yield* CaptainStore.CaptainStore;
+    const peer = yield* CaptainPeerMessages.CaptainPeerMessages;
+    const mcp = yield* McpServer.McpServer;
+    yield* store.save(captain);
+    yield* store.save(lee);
 
     const call = callAs(mcp, createCaller(captain.primaryThreadId));
     const result = yield* call("captain_peer_send", {
-      captainId: recipient.id,
-      intent: "handoff",
-      text: "Review the release notes.",
+      captainId: lee.id,
+      intent: "note",
+      text: "The release notes are ready.",
     });
     expect(result.isError).not.toBe(true);
     expect(result.structuredContent).toEqual({
@@ -385,9 +521,10 @@ it.effect("stages peer handoffs from providers without verified approval", () =>
       status: "pending_approval",
     });
     expect((yield* peer.mailbox(captain.primaryThreadId)).messages).toMatchObject([
-      { status: "pending_approval", text: "Review the release notes." },
+      { status: "pending_approval", text: "The release notes are ready." },
     ]);
-    expect((yield* peer.mailbox(recipient.primaryThreadId)).messages).toEqual([]);
+    expect((yield* peer.mailbox(lee.primaryThreadId)).messages).toEqual([]);
+    expect(peerState.sentToThreads).toEqual([]);
   }).pipe(Effect.provide(layers())),
 );
 

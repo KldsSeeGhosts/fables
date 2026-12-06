@@ -2,6 +2,7 @@ import { T, msg, useGT, useMessages, type Msg } from "gt-react";
 import { runStopReasonLabel } from "@t3tools/client-runtime/contract-labels";
 import { ThreadHoverCardPopup } from "../ThreadHoverCard";
 import { AgentElapsed } from "./AgentElapsed";
+import { selectActiveRightPanelSurface, useRightPanelStore } from "../../rightPanelStore";
 import { projectedSubagentsToRuntime } from "@t3tools/client-runtime/state/subagentRuntime";
 import { use, type ComponentPropsWithRef, type ReactNode } from "react";
 import { useThreadShell, useProject, useQuietThreadShell } from "../../state/entities";
@@ -78,6 +79,8 @@ import { formatModelSlugName } from "@t3tools/shared/model";
 import { formatSubagentEffort } from "@t3tools/client-runtime/state/thread-execution";
 import { Spinner } from "../ui/spinner";
 import { DuetSoloRow } from "./DuetSoloRow";
+import { SoloMoon } from "./SoloMoon";
+import { turnItemMoonState } from "@t3tools/client-runtime/state/night-sky";
 import { DuetStreamContext } from "./DuetTaskContextHeader";
 import {
   captainLocalTaskStatus,
@@ -85,7 +88,7 @@ import {
 } from "@t3tools/client-runtime/state/captain-tasks";
 import { useEnvironment } from "../../state/environments";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
-import { subagentResumedSince } from "./V2LifecycleRow.logic";
+import { soloPanelSelected, subagentResumedSince } from "./V2LifecycleRow.logic";
 import { Button, InlineButton } from "../ui/button";
 import { T3Wordmark } from "../T3Wordmark";
 
@@ -636,14 +639,12 @@ function SubagentTimelineLink(props: {
   // One quiet line: logo, title, what it is doing, model, time, state.
   const content = (
     <>
-      <EnvironmentSubagentAvatar
-        environmentId={props.parentRef.environmentId}
-        providerInstanceId={props.providerInstanceId}
+      <SoloMoon
         driver={props.driver}
-        remote={remote}
-        plain
+        state={turnItemMoonState(status ?? liveStatus)}
+        size={24}
         // The tool rows' 24px icon column; the pull-back leaves their 5px gap to the label.
-        className="-me-0.75 size-6"
+        className="-me-0.75 size-6 p-1"
       />
       <span
         className={cn(
@@ -729,6 +730,13 @@ function SubagentTimelineLink(props: {
               open={open}
               panel={panel}
               historical={props.event !== undefined}
+              elapsed={
+                props.event ? (
+                  <span className="tabular-nums">{props.event.timestamp}</span>
+                ) : (
+                  <SubagentElapsed agent={timing} />
+                )
+              }
             />
           ) : open === null ? (
             <div data-v2-item-type="subagent" aria-description={statusLabel} className={className}>
@@ -789,6 +797,7 @@ function DuetSubagentTimelineRow({
   open,
   panel,
   historical,
+  elapsed,
   ...tooltipProps
 }: ComponentPropsWithRef<"button"> & {
   readonly parentRef: ScopedThreadRef;
@@ -802,7 +811,12 @@ function DuetSubagentTimelineRow({
   readonly open: ((intent: SideThreadOpenIntent) => void) | null;
   readonly panel: boolean;
   readonly historical: boolean;
+  readonly elapsed: ReactNode;
 }) {
+  const selected = useRightPanelStore((state) => {
+    const surface = selectActiveRightPanelSurface(state.byThreadKey, parentRef);
+    return soloPanelSelected(surface, threadId, remote);
+  });
   const shell = useQuietThreadShell(
     threadId === null ? null : scopeThreadRef(parentRef.environmentId, threadId),
   );
@@ -822,15 +836,9 @@ function DuetSubagentTimelineRow({
       status={remote && environment?.connection.phase !== "connected" ? "offline" : taskStatus}
       {...(remote ? { remoteLabel: remote.label } : {})}
       {...(open ? { trigger: trigger(open, { panel }) } : {})}
-      avatar={
-        <EnvironmentSubagentAvatar
-          environmentId={parentRef.environmentId}
-          providerInstanceId={providerInstanceId}
-          driver={driver}
-          remote={remote}
-          plain
-        />
-      }
+      driver={driver}
+      elapsed={elapsed}
+      selected={selected}
       model={
         agent?.model ? (
           <SubagentModelLabel

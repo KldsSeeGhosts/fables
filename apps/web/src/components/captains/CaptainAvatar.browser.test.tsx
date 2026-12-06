@@ -1,287 +1,177 @@
-import { CaptainAvatar } from "./CaptainAvatar";
+import { CaptainAvatar, type CaptainAvatarState } from "./CaptainAvatar";
+import { ChorusSkyMotion } from "./ChorusSkyMotion";
+import { SoloMoon } from "../chat/SoloMoon";
+import { duetAvatar } from "@t3tools/client-runtime/state/captain-palette";
+import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
 import { expect, it, vi } from "vite-plus/test";
 import { render } from "../../../test/render";
+import "~/index.css";
 
-const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-const part = (root: ParentNode, name: string) =>
-  root.querySelector<HTMLElement>(`[data-part="${name}"]`)!;
-const motion = (element: Element) => getComputedStyle(element).animationName;
+const avatarIn = (root: ParentNode) => root.querySelector<HTMLElement>("[data-captain-avatar]")!;
 
-it("draws the emblem's matte body, white wave and pet without a face or a highlight", async () => {
+it("draws a stored shape as its static emblem art", async () => {
   await using screen = await render(
     <CaptainAvatar avatar={{ preset: "drop", color: "purple" }} size="hero" state="working" />,
   );
-  const avatar = screen.container.querySelector<HTMLElement>("[data-captain-avatar]")!;
-
-  expect(avatar.getAttribute("data-captain-state")).toBe("working");
-  expect(avatar.getAttribute("data-duet-palette")).toBe("plum");
-  expect(avatar.getAttribute("data-captain-tier")).toBe("lg");
-  expect(
-    avatar.querySelector("[data-captain-creature]")?.getAttribute("data-captain-creature"),
-  ).toBe("heart-wave");
-  const stops = [...avatar.querySelectorAll("[data-captain-creature-body] radialGradient stop")];
-  expect(stops.map((stop) => stop.getAttribute("stop-color"))).toEqual([
-    "#9068b9",
-    "#7e4fae",
-    "#653f8b",
-  ]);
-  expect(part(avatar, "wave").tagName).toBe("SPAN");
-  expect(part(avatar, "wave").querySelector("path")?.getAttribute("stroke")).toBe(
-    "var(--creature-white)",
-  );
-  for (const name of ["perch", "orbit-front", "orbit-back"]) {
-    expect(part(avatar, name)).not.toBeNull();
-  }
-  expect(avatar.querySelector("[data-captain-mascot-eyes]")).toBeNull();
-  expect(avatar.querySelector("animate")).toBeNull();
+  const avatar = avatarIn(screen.container);
+  expect(avatar.getAttribute("data-captain-emblem")).toBe("paper-boat");
+  expect(avatar.getAttribute("aria-hidden")).toBe("true");
+  const image = avatar.querySelector("img")!;
+  expect(image.getAttribute("src")).toMatch(/^data:image\/svg\+xml/);
+  expect(image.getAttribute("alt")).toBe("");
+  expect(getComputedStyle(avatar).animationName).toBe("none");
 });
 
-it("draws sidebar sizes in the small tier without rim or contact shadow", async () => {
+it("draws Chorus as the night sky whatever its stored avatar", async () => {
   await using screen = await render(
-    <CaptainAvatar avatar={{ preset: "circle", color: "blue" }} size="sidebar" />,
+    <CaptainAvatar avatar={{ preset: "circle", color: "orange" }} kind="chorus" />,
   );
-  const avatar = screen.container.querySelector<HTMLElement>("[data-captain-avatar]")!;
-
-  expect(avatar.getAttribute("data-captain-tier")).toBe("sm");
-  expect(avatar.querySelector('[data-part="ground"]')).toBeNull();
-  expect(avatar.querySelectorAll("[data-captain-creature-body] path")).toHaveLength(1);
-  expect(getComputedStyle(avatar).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  expect(avatarIn(screen.container).getAttribute("data-captain-emblem")).toBe("night-sky");
 });
 
-it("orbits the pet and rolls the wave while working, moving only by transform and opacity", async () => {
-  await using screen = await render(
-    <CaptainAvatar avatar={{ preset: "circle", color: "blue" }} state="working" />,
-  );
-  const avatar = screen.container.querySelector<HTMLElement>("[data-captain-avatar]")!;
-  const reduced = reducedMotion();
-  const strip = part(avatar, "strip");
-  const front = part(avatar, "orbit-front");
-
-  expect(motion(strip)).toBe(reduced ? "none" : "captain-creature-roll");
-  expect(motion(front)).toBe(reduced ? "none" : "captain-creature-orbit-front");
-  expect(motion(part(avatar, "orbit-back"))).toBe(reduced ? "none" : "captain-creature-orbit-back");
-  expect(motion(part(avatar, "body"))).toBe("none");
-  if (!reduced) {
-    expect(getComputedStyle(strip).animationDuration).toBe("3.2s");
-    expect(getComputedStyle(front).animationDuration).toBe("4.8s");
-  }
-  const animated = [...avatar.querySelectorAll("*")].filter(
-    (element) => getComputedStyle(element).animationIterationCount === "infinite",
-  );
-  if (!reduced) expect(animated.length).toBeLessThanOrEqual(5);
-
-  const keyframes = [...document.styleSheets]
-    .flatMap((sheet) => [...sheet.cssRules])
-    .filter(
-      (rule): rule is CSSKeyframesRule =>
-        rule instanceof CSSKeyframesRule &&
-        (rule.name.startsWith("captain-creature-") || rule.name.startsWith("captain-avatar-")),
-    );
-  expect(keyframes.length).toBeGreaterThan(0);
-  for (const rule of keyframes) {
-    for (const frame of rule.cssRules) {
-      const style = (frame as CSSKeyframeRule).style;
-      for (const property of style) expect(["transform", "opacity"]).toContain(property);
-    }
-  }
-});
-
-it("pauses working motion outside the scroll viewport or in a hidden document", async () => {
-  await using screen = await render(
-    <div data-testid="avatar-viewport" style={{ height: 40, overflow: "auto" }}>
-      <CaptainAvatar avatar={{ preset: "circle", color: "blue" }} state="working" />
-      <div style={{ height: 100 }} />
-    </div>,
-  );
-  if (reducedMotion()) return;
-  using visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
-  document.dispatchEvent(new Event("visibilitychange"));
-
-  const viewport = screen.getByTestId("avatar-viewport").element();
-  const avatar = viewport.querySelector<HTMLElement>("[data-captain-avatar]")!;
-  Object.assign(avatar.style, {
-    display: "block",
-    position: "relative",
-    width: "24px",
-    height: "24px",
-  });
-  const layer = part(avatar, "orbit-front");
-  const playState = () => getComputedStyle(layer).animationPlayState;
-  viewport.scrollTop = 0;
-  await vi.waitFor(() => expect(playState()).toBe("running"));
-
-  viewport.scrollTop = 100;
-  await vi.waitFor(() => expect(playState()).toBe("paused"));
-  expect(getComputedStyle(layer).willChange).toBe("auto");
-
-  viewport.scrollTop = 0;
-  await vi.waitFor(() => expect(playState()).toBe("running"));
-
-  visibility.mockReturnValue("hidden");
-  document.dispatchEvent(new Event("visibilitychange"));
-  expect(playState()).toBe("paused");
-
-  visibility.mockReturnValue("visible");
-  document.dispatchEvent(new Event("visibilitychange"));
-  expect(playState()).toBe("running");
-});
-
-it.each([
-  ["waiting", "perch-needs", "captain-creature-call"],
-  ["failed", "fallen", "captain-creature-fall"],
-  ["offline", "perch-offline", null],
-] as const)("holds the %s pet after one call", async (state, pet, name) => {
-  await using screen = await render(
-    <CaptainAvatar avatar={{ preset: "circle", color: "blue" }} size="hero" state={state} />,
-  );
-  const avatar = screen.container.querySelector<HTMLElement>("[data-captain-avatar]")!;
-  const layer = part(avatar, pet);
-
-  expect(getComputedStyle(part(avatar, "perch")).opacity).toBe("0");
-  if (reducedMotion() || name === null) {
-    expect(getComputedStyle(layer).opacity).toBe("1");
-    return;
-  }
-  expect(motion(layer)).toBe(name);
-  expect(getComputedStyle(layer).animationIterationCount).toBe("1");
-});
-
-it("greys an offline creature and flattens its wave, unlike an archived one", async () => {
+it("dims an offline emblem and greys an archived one", async () => {
   await using screen = await render(
     <>
-      <CaptainAvatar avatar={{ preset: "circle", color: "blue" }} size="hero" state="offline" />
-      <CaptainAvatar avatar={{ preset: "circle", color: "blue" }} size="hero" state="archived" />
+      <CaptainAvatar avatar={{ preset: "circle", color: "purple" }} state="offline" />
+      <CaptainAvatar avatar={{ preset: "circle", color: "purple" }} state="archived" />
     </>,
   );
   const [offline, archived] =
     screen.container.querySelectorAll<HTMLElement>("[data-captain-avatar]");
-
-  expect(getComputedStyle(part(offline!, "rig")).filter).toBe("grayscale(1)");
-  expect(getComputedStyle(part(offline!, "wave")).transform).not.toBe("none");
-  expect(getComputedStyle(part(archived!, "wave")).transform).toBe("none");
-  expect(part(archived!, "perch-offline")).toBeNull();
+  expect(getComputedStyle(offline!).opacity).toBe("0.55");
+  expect(getComputedStyle(offline!).filter).toContain("saturate(0.25)");
+  expect(getComputedStyle(archived!).filter).toContain("grayscale");
 });
 
-it("plays Done once while celebrate is set", async () => {
-  await using screen = await render(
-    <CaptainAvatar avatar={{ preset: "circle", color: "blue" }} state="idle" celebrate />,
+const loops = (node: Element) =>
+  node
+    .getAnimations({ subtree: true })
+    .filter((animation) => animation.effect?.getTiming().iterations === Infinity);
+
+it("sweeps on hover, runs one phased beacon per layer while working and settles when work ends", async () => {
+  using _focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  const row = (state: CaptainAvatarState) => (
+    <button type="button">
+      <CaptainAvatar
+        avatar={duetAvatar("prism")}
+        captainId="duet-beacon"
+        size="sidebar"
+        state={state}
+      />
+      Beacon
+    </button>
   );
-  const avatar = screen.container.querySelector<HTMLElement>("[data-captain-avatar]")!;
-
-  expect(avatar.getAttribute("data-captain-pose")).toBe("done");
-  if (reducedMotion()) {
-    expect(getComputedStyle(part(avatar, "perch-done")).opacity).toBe("1");
-    return;
-  }
-  expect(motion(part(avatar, "perch-done"))).toBe("captain-creature-done-pet");
-  expect(motion(part(avatar, "rig"))).toBe("captain-creature-celebrate");
-});
-
-it("draws the light sea inside black chrome on a light page", async () => {
-  await using screen = await render(
-    <div className="black-chrome">
-      <CaptainAvatar avatar={{ preset: "pentagon", color: "red" }} />
-      <div data-chrome-scope="">
-        <CaptainAvatar avatar={{ preset: "pentagon", color: "red" }} />
-      </div>
-    </div>,
+  await using screen = await render(row("idle"));
+  const avatar = avatarIn(screen.container);
+  await vi.waitFor(() =>
+    expect(avatar.style.getPropertyValue("--visible-animation-state")).toBe("running"),
   );
-  const [lightSea, darkSea] =
-    screen.container.querySelectorAll<SVGPathElement>('[data-part="sea"] path');
-  expect(getComputedStyle(lightSea!).stroke).toBe("rgb(20, 20, 19)");
-  expect(getComputedStyle(darkSea!).stroke).toBe("rgb(236, 236, 236)");
+  expect(avatar.getAnimations({ subtree: true })).toHaveLength(0);
+  await screen.getByRole("button", { name: "Beacon" }).hover();
+  const beam = avatar.querySelector<HTMLElement>('[data-sky-layer="beam-right"]')!;
+  expect(beam.getAnimations()[0]?.effect?.getTiming().duration).toBe(1100);
+
+  await screen.rerender(row("working"));
+  expect(loops(avatar)).toHaveLength(4);
+  expect(beam.getAnimations()[0]?.effect?.getTiming().delay).toBeLessThan(0);
+  await screen.rerender(row("waiting"));
+  expect(loops(avatar)).toHaveLength(0);
+  const nod = avatar.querySelector<HTMLElement>("[data-emblem-moment]")!;
+  expect(nod.getAnimations()[0]?.effect?.getTiming().duration).toBe(420);
+  await screen.rerender(row("offline"));
+  expect(loops(avatar)).toHaveLength(0);
+  expect(nod.getAnimations()).toHaveLength(0);
+  expect(beam.getAnimations()).toHaveLength(0);
 });
 
-it("stays still while idle", async () => {
-  await using screen = await render(
-    <CaptainAvatar avatar={{ preset: "circle", color: "blue" }} state="idle" />,
-  );
-  const avatar = screen.container.querySelector<HTMLElement>("[data-captain-avatar]")!;
-
-  for (const element of avatar.querySelectorAll("*")) {
-    expect(motion(element)).toBe("none");
-  }
-  expect(getComputedStyle(part(avatar, "perch")).opacity).toBe("1");
-});
-
-it.each([
-  ["duet", "orbit-front", "perch-working", "fallen"],
-  ["chorus", "comet", "perch-working", "fail-arc"],
-] as const)(
-  "mounts %s layers only for the pose that needs them",
-  async (kind, moving, still, failed) => {
-    const avatar = (state: "idle" | "working" | "failed") => (
-      <CaptainAvatar avatar={{ preset: "circle", color: "blue" }} kind={kind} state={state} />
+it("takes the Duet loops off the compositor when hidden, reduced or forced colors are active", async () => {
+  using focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  const query = window.matchMedia.bind(window);
+  const reduce = query("(prefers-reduced-motion: reduce)");
+  const forced = query("(forced-colors: active)");
+  let reduced = false;
+  let highContrast = false;
+  Object.defineProperty(reduce, "matches", { get: () => reduced });
+  Object.defineProperty(forced, "matches", { get: () => highContrast });
+  using _media = vi
+    .spyOn(window, "matchMedia")
+    .mockImplementation((text) =>
+      text === reduce.media ? reduce : text === forced.media ? forced : query(text),
     );
-    await using screen = await render(avatar("idle"));
-    const root = screen.container.querySelector("[data-captain-avatar]")!;
-    const hasBox = (layer: string) => part(root, layer).getClientRects().length > 0;
-
-    expect(hasBox("perch")).toBe(true);
-    expect(part(root, moving)).toBeNull();
-    expect(part(root, still)).toBeNull();
-    expect(part(root, failed)).toBeNull();
-
-    await screen.rerender(avatar("working"));
-    expect(hasBox(moving)).toBe(!reducedMotion());
-    expect(hasBox(still)).toBe(reducedMotion());
-    expect(part(root, failed)).toBeNull();
-
-    await screen.rerender(avatar("failed"));
-    expect(part(root, moving)).toBeNull();
-    expect(part(root, still)).toBeNull();
-    expect(hasBox(failed)).toBe(true);
-  },
-);
-
-it("draws Chorus as a Plum night sky with clouds, wave and sparkle, and no eyes", async () => {
-  await using screen = await render(
-    <CaptainAvatar
-      avatar={{ preset: "circle", color: "orange" }}
-      kind="chorus"
-      size="hero"
-      state="working"
-    />,
+  const view = (offscreen: boolean) => (
+    <div className={offscreen ? "fixed top-[200vh]" : undefined}>
+      <CaptainAvatar avatar={duetAvatar("paper-boat")} size="hero" state="working" />
+      <CaptainAvatar avatar={duetAvatar("paper-boat")} size="header" state="working" />
+    </div>
   );
-  const avatar = screen.container.querySelector<HTMLElement>("[data-captain-avatar]")!;
-  const reduced = reducedMotion();
+  await using screen = await render(view(false));
+  const [hero, header] = screen.container.querySelectorAll("[data-captain-avatar]");
+  await vi.waitFor(() => expect(loops(hero!)).toHaveLength(4));
+  expect(loops(header!)).toHaveLength(0);
+  await screen.rerender(view(true));
+  await vi.waitFor(() => expect(loops(hero!)).toHaveLength(0));
+  await screen.rerender(view(false));
+  await vi.waitFor(() => expect(loops(hero!)).toHaveLength(4));
 
-  expect(avatar.hasAttribute("data-captain-chorus")).toBe(true);
-  expect(avatar.getAttribute("data-duet-palette")).toBe("plum");
-  for (const name of ["sky", "cloud-far", "cloud-middle", "cloud-near", "wave", "perch"]) {
-    expect(part(avatar, name)).not.toBeNull();
-  }
-  expect(motion(part(avatar, "comet"))).toBe(reduced ? "none" : "captain-creature-comet");
-  expect(motion(part(avatar, "cloud-near"))).toBe(reduced ? "none" : "captain-creature-billow-a");
-  expect(motion(part(avatar, "cloud-far"))).toBe("none");
+  reduced = true;
+  reduce.dispatchEvent(new Event("change"));
+  expect(loops(hero!)).toHaveLength(0);
+  reduced = false;
+  reduce.dispatchEvent(new Event("change"));
+  expect(loops(hero!)).toHaveLength(4);
+  highContrast = true;
+  forced.dispatchEvent(new Event("change"));
+  expect(loops(hero!)).toHaveLength(0);
+
+  highContrast = false;
+  forced.dispatchEvent(new Event("change"));
+  expect(loops(hero!)).toHaveLength(4);
+  focus.mockReturnValue(false);
+  window.dispatchEvent(new Event("blur"));
+  expect(loops(hero!)).toHaveLength(0);
 });
 
-it.each([
-  ["failed", "fail-arc"],
-  ["offline", "moon"],
-] as const)("shows Chorus's %s weather", async (state, layer) => {
-  await using screen = await render(
-    <CaptainAvatar
-      avatar={{ preset: "circle", color: "purple", palette: "plum" }}
-      kind="chorus"
-      size="hero"
-      state={state}
-    />,
+it("winks the Chorus stars and transitions Solo moons without giving stopped or tiny working moons a loop", async () => {
+  using _focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  const scene = (
+    online: boolean,
+    activity: string | null,
+    status: "working" | "needs-input" | "stopped",
+  ) => (
+    <>
+      <div className="relative h-28 w-64">
+        <ChorusSkyMotion online={online} activity={activity} />
+      </div>
+      <SoloMoon driver="codex" state={soloMoonState(status)} size={56} disc className="size-14" />
+      <SoloMoon driver="codex" state={soloMoonState(status)} className="size-4" />
+    </>
   );
-  const avatar = screen.container.querySelector<HTMLElement>("[data-captain-avatar]")!;
-  await vi.waitFor(() => expect(getComputedStyle(part(avatar, layer)).opacity).toBe("1"), {
-    timeout: 3000,
-  });
-});
-
-it("uses the one-shot mount animation only when requested", async () => {
-  await using screen = await render(
-    <CaptainAvatar avatar={{ preset: "triangle", color: "blue" }} animateOnMount />,
-  );
-  const avatar = screen.container.querySelector("[data-captain-avatar]");
-
-  expect(avatar?.getAttribute("data-captain-animate-on-mount")).toBe("true");
+  await using screen = await render(scene(true, null, "working"));
+  const patch = screen.container.querySelector("[data-chorus-shooting-star]")!.parentElement!
+    .parentElement!;
+  const [disc, mini] = screen.container.querySelectorAll("[data-solo-moon]");
+  await vi.waitFor(() => expect(loops(disc!)).toHaveLength(2));
+  expect(loops(patch)).toHaveLength(3);
+  expect(loops(mini!)).toHaveLength(0);
+  const terminator = disc!.querySelector('[data-moon-layer="terminator"]')!;
   expect(
-    avatar?.querySelector("[data-captain-creature]")?.getAttribute("data-captain-creature"),
-  ).toBe("prism");
+    terminator.getAnimations().map((animation) => animation.effect?.getTiming().duration),
+  ).toEqual([700, 3600]);
+
+  await screen.rerender(scene(true, "routing", "needs-input"));
+  expect(
+    patch.querySelector("[data-chorus-shooting-star]")!.getAnimations()[0]?.effect?.getTiming()
+      .duration,
+  ).toBe(900);
+  await vi.waitFor(() => expect(loops(mini!)).toHaveLength(1));
+  expect(
+    mini!.querySelector('[data-moon-layer="spark"]')!.getAnimations()[0]?.effect?.getTiming()
+      .duration,
+  ).toBe(2800);
+
+  await screen.rerender(scene(false, null, "stopped"));
+  expect(loops(patch)).toHaveLength(0);
+  expect(loops(mini!)).toHaveLength(0);
+  expect(loops(disc!)).toHaveLength(0);
+  expect(disc!.hasAttribute("data-solo-moon-dimmed")).toBe(true);
 });

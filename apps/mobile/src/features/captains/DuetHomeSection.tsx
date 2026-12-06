@@ -32,7 +32,8 @@ import { useAtomValueWhileVisible } from "../home/home-route-visibility";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { threadStatusPillLabel } from "../threads/thread-list-v2-items";
 import { CaptainTaskRing } from "./CaptainTaskRing";
-import { DuetCreature } from "./DuetCreature";
+import { LayeredDuetEmblem } from "./LayeredDuetEmblem";
+import { ChorusSkyMotion, NightSkyCountBadge } from "./ChorusSkyMotion";
 import {
   duetCreatureState,
   duetRowProjects,
@@ -67,12 +68,10 @@ function useTrailLabel() {
         : m(threadStatusPillLabel(trail.kind));
 }
 
-function useRosterGlance(enabled: boolean) {
+/** A press-in counter; each press plays one short emblem lift. */
+function useEmblemGlance() {
   const [glance, setGlance] = useState(0);
-  const glanceOnce = () => {
-    if (enabled) setGlance((previous) => previous + 1);
-  };
-  return { glance, glanceOnce };
+  return { glance, glanceOnce: () => setGlance((previous) => previous + 1) };
 }
 
 /** Duets above the threads, as desktop's sidebar draws them: creature, name, status or time. */
@@ -270,14 +269,10 @@ function ChorusMedallion(props: {
   const openRequest = useOpenDuetNeedsYouEntry(request, row.environment.environmentId, false);
   const kind = ready ? (request?.kind ?? trail.kind) : "quiet";
   const waiting = kind === "approval" || kind === "input";
-  const visibility = useScrollRowVisibility(
-    props.viewport,
-    props.sectionTop,
-    props.visible && ready && !row.activityUnknown,
-  );
+  const visibility = useScrollRowVisibility(props.viewport, props.sectionTop, props.visible);
   const latestRun = row.activity.primary?.latestRun;
   const creatureState = duetCreatureState({ offline: !ready, kind, latestRun });
-  const { glance, glanceOnce } = useRosterGlance(visibility.visible && creatureState === "idle");
+  const { glance, glanceOnce } = useEmblemGlance();
   const status = !ready
     ? fleetChorusStateLabel(row.fleetState!, message)
     : row.activityUnknown
@@ -295,6 +290,18 @@ function ChorusMedallion(props: {
           : tokens.placeholder;
   return (
     <View className="items-center pb-1 pt-2" onLayout={visibility.onLayout}>
+      <ChorusSkyMotion
+        ready={ready}
+        visible={visibility.visible}
+        foreground={tokens.foreground}
+        activity={
+          latestRun?.status === "running" || latestRun?.status === "completed"
+            ? `${latestRun.runId}:${latestRun.status}`
+            : creatureState === "working"
+              ? "routing"
+              : null
+        }
+      />
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ selected: props.selected, disabled: !ready }}
@@ -311,22 +318,19 @@ function ChorusMedallion(props: {
           props.onPressIn?.();
           glanceOnce();
         }}
-        onHoverIn={glanceOnce}
-        onFocus={glanceOnce}
         className="min-w-24 items-center gap-1.5 rounded-xl px-4 pb-2 pt-2.5"
         style={({ pressed }) => ({
           backgroundColor: props.selected || pressed ? tokens.row : undefined,
         })}
       >
         <View>
-          <DuetCreature
+          <LayeredDuetEmblem
             captain={row.captain}
-            size={48}
+            active={visibility.visible && !row.activityUnknown}
             state={creatureState}
-            visible={visibility.visible}
-            animateInRoster
+            size={48}
             glance={glance}
-            completedRunId={latestRun?.status === "completed" ? latestRun.runId : undefined}
+            idleRepeat
           />
           {!ready || kind !== "quiet" ? (
             <Pressable
@@ -336,30 +340,38 @@ function ChorusMedallion(props: {
               onPress={openRequest}
               disabled={openRequest === undefined}
               hitSlop={8}
-              className="absolute h-[18px] min-w-[18px] items-center justify-center rounded-full px-0.5"
+              className="absolute h-[18px] min-w-[18px] "
               style={{
                 right: -4,
                 bottom: -4,
-                backgroundColor: waiting ? tokens.needsInput : tokens.sidebar,
-                borderWidth: 2,
-                borderColor: tokens.sidebar,
               }}
             >
-              {waiting && count > 1 ? (
-                <Text
-                  allowFontScaling={false}
-                  className="font-t3-bold"
-                  style={{ fontSize: 10, color: tokens.badgeForeground }}
-                >
-                  {String(count)}
-                </Text>
-              ) : (
-                <SymbolView
-                  name={kind === "quiet" ? "wifi.slash" : CHORUS_BADGE[kind]}
-                  size={11}
-                  tintColor={waiting ? tokens.badgeForeground : badgeColor}
-                />
-              )}
+              <NightSkyCountBadge
+                active={visibility.visible && waiting && !row.activityUnknown}
+                count={Math.max(count, 1)}
+                className="h-[18px] min-w-[18px] items-center justify-center rounded-full px-0.5"
+                style={{
+                  backgroundColor: waiting ? tokens.needsInput : tokens.sidebar,
+                  borderWidth: 2,
+                  borderColor: tokens.sidebar,
+                }}
+              >
+                {waiting && count > 1 ? (
+                  <Text
+                    allowFontScaling={false}
+                    className="font-t3-bold"
+                    style={{ fontSize: 10, color: tokens.badgeForeground }}
+                  >
+                    {String(count)}
+                  </Text>
+                ) : (
+                  <SymbolView
+                    name={kind === "quiet" ? "wifi.slash" : CHORUS_BADGE[kind]}
+                    size={11}
+                    tintColor={waiting ? tokens.badgeForeground : badgeColor}
+                  />
+                )}
+              </NightSkyCountBadge>
             </Pressable>
           ) : null}
         </View>
@@ -425,7 +437,7 @@ function DuetChannelRow(props: {
     kind: status === "attention" ? "input" : status === "offline" ? "quiet" : status,
     latestRun: props.latestRun,
   });
-  const { glance, glanceOnce } = useRosterGlance(visible && creatureState === "idle");
+  const { glance, glanceOnce } = useEmblemGlance();
   const hasServerPreview = captain.lastAssistantExcerpt !== undefined;
   const preview = useAtomValueWhileVisible(
     !hasServerPreview && !offline && props.hasHistory
@@ -504,25 +516,24 @@ function DuetChannelRow(props: {
             props.onPressIn?.();
             glanceOnce();
           }}
-          onHoverIn={glanceOnce}
-          onFocus={glanceOnce}
           className="mx-2 min-h-[62px] flex-row items-center gap-2.5 rounded-xl px-2 py-2"
           style={({ pressed }) => ({
             backgroundColor: selected || pressed ? tokens.row : undefined,
           })}
         >
           <View>
-            <DuetCreature
+            <LayeredDuetEmblem
               captain={captain}
-              size={44}
+              active={visible}
               state={creatureState}
-              visible={visible}
-              animateInRoster
+              archived={captain.archivedAt !== null}
+              size={44}
               glance={glance}
-              completedRunId={props.completedRunId}
             />
             {props.requestCount > 1 ? (
-              <View
+              <NightSkyCountBadge
+                active={visible}
+                count={props.requestCount}
                 className="absolute -bottom-1 -right-1 h-4 min-w-4 items-center justify-center rounded-full px-0.5"
                 style={{
                   backgroundColor: tokens.needsInput,
@@ -537,7 +548,7 @@ function DuetChannelRow(props: {
                 >
                   {String(props.requestCount)}
                 </Text>
-              </View>
+              </NightSkyCountBadge>
             ) : null}
           </View>
           <View className="min-w-0 flex-1 gap-0.5">

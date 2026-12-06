@@ -66,6 +66,7 @@ import {
   OPEN_MODEL_ACCESS_RELEASE,
   type AntigravityAcpRuntimeInput,
 } from "../acp/AntigravityAcpSupport.ts";
+import { antigravityNativeModelList } from "../acp/AntigravityNativeModels.ts";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import type { ServerProviderDraft } from "@t3tools/provider-core/server/snapshotProbe";
 import {
@@ -82,6 +83,7 @@ import { makeAcpNativeLoggerFactory } from "@t3tools/provider-acp/server/nativeL
 import { ProviderDriverError } from "../Errors.ts";
 import {
   AntigravityProbeIncompatibility,
+  applyAntigravityNativeCatalog,
   makeAntigravityProvider,
 } from "../AntigravityProvider.ts";
 import { makeAntigravityUsageProbe } from "../antigravityUsageLimits.ts";
@@ -342,7 +344,11 @@ export const AntigravityDriver: ProviderDriver<
       Effect.all([currentCatalog, managedRuntimeState, updateChecksEnabled]).pipe(
         Effect.map(([catalog, state, checksEnabled]) =>
           withVersionAdvisory(
-            stampIdentity(ModelCatalog.applyModelCatalog(draft, catalog)),
+            stampIdentity(
+              gatewayModelOptions.gatewayModels
+                ? ModelCatalog.applyModelCatalog(draft, catalog)
+                : applyAntigravityNativeCatalog(draft, catalog),
+            ),
             checksEnabled ? state : undefined,
             updateManagedRuntime,
           ),
@@ -663,10 +669,26 @@ export const AntigravityDriver: ProviderDriver<
       }).pipe(Effect.forkScoped);
       // Thinking levels differ per model and are reported only for the selected one.
       const configOptions = started.sessionSetupResult.configOptions ?? [];
-      const current = configOptions.find((option) => option.id === "model")?.currentValue;
-      if (antigravityThinkingConfig(configOptions) !== undefined && typeof current === "string") {
-        for (const model of [...antigravityModelOptions(configOptions), { value: current }]) {
-          yield* runtime.setModel(model.value).pipe(Effect.ignore);
+      const hasThinking = antigravityThinkingConfig(configOptions) !== undefined;
+      const { config, families } = antigravityNativeModelList(
+        configOptions,
+        started.sessionSetupResult.models,
+        hasThinking,
+      );
+      const current = config?.currentValue;
+      if (current !== undefined) {
+        const models = gatewayModelOptions.gatewayModels
+          ? hasThinking
+            ? antigravityModelOptions(configOptions).map(({ value }) => value)
+            : []
+          : families.flatMap(({ modelId, routes }) =>
+              modelId !== undefined && routes.length === 0 ? [modelId] : [],
+            );
+        for (const model of [
+          ...models.filter((id) => id !== current),
+          ...(models.length ? [current] : []),
+        ]) {
+          yield* runtime.setModel(model).pipe(Effect.ignore);
         }
       }
       yield* runtime.drainEvents;

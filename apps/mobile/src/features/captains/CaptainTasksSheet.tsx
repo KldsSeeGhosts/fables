@@ -52,7 +52,9 @@ import { DuetCreature } from "./DuetCreature";
 import type { DuetTokens } from "./duetTokens";
 import { useDuetTokens } from "./useDuetTokens";
 import { soloRowModelName, SoloRowTime, SoloSpeedBolt } from "./SoloRowMeta";
-import { CaptainTaskRing } from "./CaptainTaskRing";
+import { SoloMoon } from "./SoloMoon";
+import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
+import { useEnvironmentServerConfig } from "../../state/entities";
 import {
   CaptainEnvironmentNotices,
   useCaptainDelegations,
@@ -86,9 +88,8 @@ const RANGES = [
 
 type TaskRowProps = {
   readonly row: CaptainTaskRow;
+  readonly environmentId: EnvironmentId;
   readonly visible: boolean;
-  readonly viewport: ScrollVisibility;
-  readonly offset: number;
   readonly onOpen: () => void;
 };
 
@@ -104,21 +105,15 @@ function useRowStatusLabel(row: CaptainTaskRow) {
 function TaskRow(props: TaskRowProps) {
   const tokens = useDuetTokens();
   const status = useRowStatusLabel(props.row);
-  const visibility = useScrollRowVisibility(
-    props.viewport,
-    props.offset,
-    props.visible && props.row.status === "working",
-  );
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${props.row.title}, ${status}`}
       onPress={props.onOpen}
-      onLayout={visibility.onLayout}
       className="flex-row items-start gap-3 rounded-xl px-3 py-2.5 active:bg-subtle"
     >
       <View className="pt-0.5">
-        <CaptainTaskRing status={props.row.status} visible={visibility.visible} />
+        <TaskMoon row={props.row} environmentId={props.environmentId} active={props.visible} />
       </View>
       <View className="min-w-0 flex-1 gap-0.5">
         <View className="flex-row items-center gap-2">
@@ -137,6 +132,32 @@ function TaskRow(props: TaskRowProps) {
         </View>
       </View>
     </Pressable>
+  );
+}
+
+function TaskRowViewport(props: {
+  viewport: ScrollVisibility;
+  offset: number;
+  visible: boolean;
+  children: (visible: boolean) => React.ReactNode;
+}) {
+  const visibility = useScrollRowVisibility(props.viewport, props.offset, props.visible);
+  return <View onLayout={visibility.onLayout}>{props.children(visibility.visible)}</View>;
+}
+
+function TaskMoon(props: { row: CaptainTaskRow; environmentId: EnvironmentId; active: boolean }) {
+  const instance = props.row.thread?.providerInstanceId;
+  const provider = useEnvironmentServerConfig(props.environmentId)?.providers.find(
+    (candidate) => candidate.instanceId === instance,
+  );
+  return (
+    <SoloMoon
+      driver={props.row.subagent?.driver ?? provider?.driver ?? instance}
+      size={28}
+      disc
+      active={props.active}
+      state={soloMoonState(props.row.status)}
+    />
   );
 }
 
@@ -168,17 +189,11 @@ function DuetTaskRow(
     status === m(CAPTAIN_TASK_STATUS_LABELS[props.row.status])
       ? (soloRowModelName(props.row) ?? status)
       : status;
-  const visibility = useScrollRowVisibility(
-    props.viewport,
-    props.offset,
-    props.visible && props.row.status === "working",
-  );
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${props.row.title}, ${status}`}
       onPress={props.onOpen}
-      onLayout={visibility.onLayout}
       className="min-h-16 flex-row items-start gap-3 py-[11px] pl-4 pr-2.5"
       style={({ pressed }) => ({ backgroundColor: pressed ? tokens.row : undefined })}
     >
@@ -189,7 +204,7 @@ function DuetTaskRow(
         />
       )}
       <View className="pt-0.5">
-        <CaptainTaskRing status={props.row.status} visible={visibility.visible} />
+        <TaskMoon row={props.row} environmentId={props.environmentId} active={props.visible} />
       </View>
       <View className="min-w-0 flex-1">
         <View className="flex-row items-baseline gap-2">
@@ -207,7 +222,7 @@ function DuetTaskRow(
         {props.row.status === "working" ? (
           <View className="flex-row items-center">
             <WorkingStatusShine
-              visible={visibility.visible}
+              visible={props.visible}
               style={{ fontSize: 13, lineHeight: 18, color: tokens.workingText }}
               numberOfLines={1}
             >
@@ -535,6 +550,7 @@ function CaptainTaskGroup(props: TaskGroupProps) {
         ? captainTaskSections(rows).map((section) => (
             <DuetTaskSection
               key={section.kind}
+              environmentId={environmentId}
               section={section}
               // All is the full history, so only Today folds finished Solos.
               finishedExpanded={props.range === "all" || finished.expanded}
@@ -547,18 +563,26 @@ function CaptainTaskGroup(props: TaskGroupProps) {
             />
           ))
         : rows.map((row) => (
-            <View key={row.key}>
-              <TaskRow
-                row={row}
-                visible={props.visible}
-                viewport={props.viewport}
-                offset={layout.offset}
-                onOpen={() => openRow(row)}
-              />
-              {row.assignment ? (
-                <CaptainAssignmentDetails assignment={row.assignment} inset={42} />
-              ) : null}
-            </View>
+            <TaskRowViewport
+              key={row.key}
+              viewport={props.viewport}
+              offset={layout.offset}
+              visible={props.visible}
+            >
+              {(visible) => (
+                <>
+                  <TaskRow
+                    environmentId={environmentId}
+                    row={row}
+                    visible={visible}
+                    onOpen={() => openRow(row)}
+                  />
+                  {row.assignment ? (
+                    <CaptainAssignmentDetails assignment={row.assignment} inset={42} />
+                  ) : null}
+                </>
+              )}
+            </TaskRowViewport>
           ))}
     </View>
   );
@@ -585,6 +609,7 @@ function useDuetFinishedExpanded(key: string) {
 }
 
 function DuetTaskSection(props: {
+  readonly environmentId: EnvironmentId;
   readonly section: ReturnType<typeof captainTaskSections>[number];
   readonly finishedExpanded: boolean;
   readonly onToggleFinished: (() => void) | undefined;
@@ -646,20 +671,28 @@ function DuetTaskSection(props: {
         </DuetSectionHeading>
       )}
       {rows.map((row, index) => (
-        <View key={row.key}>
-          <DuetTaskRow
-            row={row}
-            section={section.kind === "running" ? "working" : "finished"}
-            first={index === 0}
-            visible={props.visible}
-            viewport={props.viewport}
-            offset={layout.offset}
-            onOpen={() => props.onOpen(row)}
-          />
-          {row.assignment ? (
-            <CaptainAssignmentDetails assignment={row.assignment} inset={44} />
-          ) : null}
-        </View>
+        <TaskRowViewport
+          key={row.key}
+          viewport={props.viewport}
+          offset={layout.offset}
+          visible={props.visible}
+        >
+          {(visible) => (
+            <>
+              <DuetTaskRow
+                environmentId={props.environmentId}
+                row={row}
+                section={section.kind === "running" ? "working" : "finished"}
+                first={index === 0}
+                visible={visible}
+                onOpen={() => props.onOpen(row)}
+              />
+              {row.assignment ? (
+                <CaptainAssignmentDetails assignment={row.assignment} inset={44} />
+              ) : null}
+            </>
+          )}
+        </TaskRowViewport>
       ))}
       {hiddenRunning > 0 ? (
         <Pressable

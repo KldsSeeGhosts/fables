@@ -1,6 +1,7 @@
 import { useGT } from "gt-react";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import {
+  use,
   useLayoutEffect,
   useState,
   type MouseEventHandler,
@@ -8,6 +9,7 @@ import {
   type RefObject,
 } from "react";
 import type { ScopedThreadRef } from "@t3tools/contracts";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { createPortal } from "react-dom";
 import { ScrollArea } from "../ui/scroll-area";
 import { cn } from "../../lib/utils";
@@ -19,6 +21,7 @@ import { THREAD_DETAILS_CARD_GAP } from "./threadDetailsCardLayout";
 import { observeResize } from "../../lib/observeResize";
 import { requestWorkspaceFocus } from "../../lib/workspaceFocus";
 import { threadDetailsHostedRef, useThreadDetailsSlot } from "../../layout/threadDetailsSlot";
+import { HiddenThreadContext } from "./backgroundThread";
 
 export function ThreadDetailsCard({
   threadRef,
@@ -26,6 +29,7 @@ export function ThreadDetailsCard({
   handle,
   onContextMenu,
   onFocusRequest,
+  onHosted,
   children,
 }: {
   threadRef: ScopedThreadRef;
@@ -33,6 +37,8 @@ export function ThreadDetailsCard({
   handle: ReturnType<typeof PopoverCreateHandle>;
   onContextMenu?: MouseEventHandler<HTMLDivElement>;
   onFocusRequest?: () => boolean;
+  /** Called when the card lands in a Duet sidebar's slot. */
+  onHosted?: () => void;
   /** `hosted` is true while a Duet's sidebar shows the card in place of the popover. */
   children: (density: "full" | "compact" | "essential", hosted: boolean) => ReactNode;
 }) {
@@ -42,7 +48,8 @@ export function ThreadDetailsCard({
   const canvas = useChatCanvas();
   const preferredPlacement = canvas?.preferredDetailsCard ?? null;
   const placement = canvas?.detailsCardPlacement ?? null;
-  const slot = useThreadDetailsSlot(threadRef);
+  const slot = useThreadDetailsSlot(threadRef, !use(HiddenThreadContext));
+  const hostedRef = threadDetailsHostedRef(scopedThreadKey(threadRef), onHosted);
   const mode = slot ? "slot" : placement ? "inline" : "popover";
   const topInset = canvas?.detailsCardTopInset ?? 0;
   const inlineOpen = useRightPanelStore((state) =>
@@ -60,11 +67,14 @@ export function ThreadDetailsCard({
   // inline flag, which live in three stores, so no single write site sees the
   // card leave popover mode. A flag left set would reopen the popover unasked
   // when the card returns to popover mode.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes the popover flag in the right panel store when the derived mode leaves popover
+  // A slot takes over from the canvas, so an inline flag left set would reserve canvas room
+  // and draw a second card once the sidebar closes.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes the popover and inline flags in the right panel store when the derived mode leaves them
   useLayoutEffect(() => {
-    if (mode !== "popover" && popoverOpen)
-      useRightPanelStore.getState().setThreadPanelOpen(threadRef, "popover", false);
-  }, [mode, popoverOpen, threadRef]);
+    const store = useRightPanelStore.getState();
+    if (mode !== "popover" && popoverOpen) store.setThreadPanelOpen(threadRef, "popover", false);
+    if (mode === "slot" && inlineOpen) store.setThreadPanelOpen(threadRef, "inline", false);
+  }, [mode, popoverOpen, inlineOpen, threadRef]);
   const [contentElement, setContentElement] = useState<HTMLDivElement | null>(null);
   const hosted = mode === "slot";
   const { environmentId, threadId } = threadRef;
@@ -143,7 +153,7 @@ export function ThreadDetailsCard({
         ? createPortal(
             <div
               {...detailsArea}
-              ref={threadDetailsHostedRef(threadRef)}
+              ref={hostedRef}
               data-workspace-focus-key={`details:${threadRef.environmentId}:${threadRef.threadId}`}
               data-density={density}
               data-thread-details-panel="slot"

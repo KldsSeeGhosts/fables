@@ -74,7 +74,7 @@ it.each(["system", ...BUILT_IN_THEME_IDS])(
   (theme) => {
     const root = document.documentElement;
     const conversation = document.createElement("div");
-    conversation.dataset.duetConversation = "";
+    conversation.dataset.chatBubbles = "";
     const bubble = document.createElement("div");
     bubble.className = "duet-user-bubble";
     const markdown = document.createElement("div");

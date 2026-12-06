@@ -1,3 +1,4 @@
+import { resolveProviderModelSelection } from "@t3tools/shared/model";
 import { msg, T, useGT, useLocale, useMessages, Var } from "gt-react-native";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import * as Dialog from "../../components/ui/Dialog";
@@ -769,8 +770,10 @@ function TaskForm({
   const destinationLabel = useScheduledTaskDestinationLabel(environmentId, draft.threadId);
   const boundThread = useScheduledTaskThread(environmentId, draft.threadId);
   // Bound runs use the thread's current model, so the locked row shows that one.
-  const shownSelection =
+  const storedSelection =
     draft.threadId === null ? draft.modelSelection : (boundThread?.modelSelection ?? null);
+  const shownSelection =
+    storedSelection && resolveProviderModelSelection(storedSelection, config?.providers ?? []);
   const modelOptions = buildModelOptions(config, null, undefined, draft.projectId);
   // Existing webhook tasks keep the option so they can still switch to a timer.
   const webhookDenial = managedCapabilityDenial(config?.managedPolicy, "webhookTasks", m);

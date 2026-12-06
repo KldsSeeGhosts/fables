@@ -4,6 +4,7 @@ import {
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
   type ProviderSendTurnInput,
+  type ProviderOptionSelection,
   type RuntimeMode,
 } from "@t3tools/contracts";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -31,6 +32,10 @@ import {
   unknownRecord,
   type AcpRuntimePolicy,
 } from "@t3tools/provider-acp/server/clientPolicy";
+import {
+  ACP_EMPTY_OPTION_VALUE,
+  ACP_LITERAL_EMPTY_OPTION_VALUE,
+} from "@t3tools/provider-acp/server/sessionConfig";
 import type { AcpSessionModeState } from "@t3tools/provider-acp/server/runtimeModel";
 import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
 import { T3_MCP_TOOL_NAMES } from "@t3tools/shared/t3McpToolPresentation";
@@ -41,6 +46,13 @@ import {
   antigravityHasConfiguredGatewayModel,
 } from "./AntigravityGatewayModels.ts";
 import { TOOL_CALL, TOOL_SEARCH } from "../../mcp/McpToolExposure.ts";
+import {
+  ANTIGRAVITY_NATIVE_THINKING_ID,
+  antigravityCombinedLevel,
+  antigravityLegacyModelOptions,
+  antigravityNativeModelList,
+  resolveAntigravityNativeFamily,
+} from "./AntigravityNativeModels.ts";
 import { normalizeAntigravitySessionUpdate } from "./AntigravityProtocol.ts";
 
 export interface AntigravityAcpRuntimeInput extends Omit<
@@ -290,61 +302,22 @@ export function antigravityModelOptions(configOptions: SessionConfigOptions) {
 export function antigravityThinkingConfig(configOptions: SessionConfigOptions | null | undefined) {
   return selectConfig(
     configOptions ?? [],
-    (option) => option.category === "thought_level" || option.id === "thinking_level",
+    (option) =>
+      option.category === "thought_level" ||
+      option.id === ANTIGRAVITY_NATIVE_THINKING_ID ||
+      option.id === "thought_level",
   );
 }
 
-/**
- * Antigravity 1.4 offers a model family plus a separate thinking level where
- * 1.3 offered combined ids such as `gemini-3.8-flash-high`. T3 keeps the
- * combined ids, so saved selections and flat gateway catalogs resolve alike.
- */
+// Gateway catalogs use flattened routes even when the native control separates thinking.
 export function currentAntigravityModel(configOptions: SessionConfigOptions): string | undefined {
   const model = antigravityModelConfig(configOptions)?.currentValue;
   const level = antigravityThinkingConfig(configOptions)?.currentValue;
   return model && level ? `${model}-${level}` : model;
 }
 
-function splitAntigravityModel(
-  configOptions: SessionConfigOptions,
-  modelId: string,
-): { readonly model: string; readonly thinkingLevel?: string } | undefined {
-  const modelConfig = antigravityModelConfig(configOptions);
-  const families = modelConfig ? selectValues(modelConfig).map((entry) => entry.value) : [];
-  if (families.includes(modelId)) return { model: modelId };
-  if (!antigravityThinkingConfig(configOptions)) return undefined;
-  const family = families
-    .filter((value) => modelId.startsWith(`${value}-`))
-    .toSorted((left, right) => right.length - left.length)[0];
-  return family ? { model: family, thinkingLevel: modelId.slice(family.length + 1) } : undefined;
-}
-
-/**
- * Runtime 1.4 lists `gemini-3.8-flash` where 1.3 listed `gemini-3.8-flash-high`. The agent
- * still accepts the old IDs, so pass them through; the current model may have no thinking option.
- */
-function legacyAntigravityFamily(
-  configOptions: ReadonlyArray<EffectAcpSchema.SessionConfigOption>,
-  model: string,
-) {
-  return antigravityModelOptions(configOptions)
-    .map((option) => option.value)
-    .filter((family) => model.startsWith(`${family}-`))
-    .toSorted((left, right) => right.length - left.length)[0];
-}
-
-function resolveAntigravityModel(input: {
-  readonly configOptions: SessionConfigOptions;
-  readonly model: string | null | undefined;
-  readonly defaultModel?: string | undefined;
-}): string | undefined {
-  if (input.model && input.model !== ANTIGRAVITY_DEFAULT_MODEL) return input.model;
-  const options = antigravityModelOptions(input.configOptions);
-  return input.defaultModel &&
-    (options.some((option) => option.value === input.defaultModel) ||
-      legacyAntigravityFamily(input.configOptions, input.defaultModel) !== undefined)
-    ? input.defaultModel
-    : currentAntigravityModel(input.configOptions);
+export function isAntigravityNativeThinkingId(id: string, nativeId?: string): boolean {
+  return id === nativeId || id === ANTIGRAVITY_NATIVE_THINKING_ID || id === "thought_level";
 }
 
 /** Never replace a saved selection with the default returned by a cold resume. */
@@ -360,10 +333,10 @@ export const applyAntigravityAcpModelSelection = Effect.fn("applyAntigravityAcpM
     readonly gatewayModels?: string | undefined;
     readonly legacyModels?: AcpSessionRuntime.AcpSessionRuntimeStartResult["sessionSetupResult"]["models"];
     readonly reasoningEffort?: string | undefined;
+    readonly modelOptions?: ReadonlyArray<ProviderOptionSelection> | undefined;
     readonly mapError: (cause: EffectAcpErrors.AcpError) => E;
   }): Effect.fn.Return<string | undefined, E> {
     const configOptions = yield* input.runtime.getConfigOptions;
-    const current = currentAntigravityModel(configOptions) ?? input.legacyModels?.currentModelId;
     const requested =
       input.model && input.model !== ANTIGRAVITY_DEFAULT_MODEL ? input.model : undefined;
     const unavailable = (model: string) =>
@@ -372,22 +345,12 @@ export const applyAntigravityAcpModelSelection = Effect.fn("applyAntigravityAcpM
           `Antigravity model '${model}' is unavailable. Select an available model.`,
         ),
       );
-    let resolved = resolveAntigravityModel({
-      configOptions,
-      model: input.model,
-      defaultModel: input.defaultModel,
-    });
-    const options = antigravityModelOptions(configOptions);
     const gatewaySelections = antigravityGatewayModelSelections(input.gatewayModels ?? "");
     if (gatewaySelections.length > 0) {
+      const current = currentAntigravityModel(configOptions) ?? input.legacyModels?.currentModelId;
       const modelConfig = antigravityModelConfig(configOptions);
-      const entries = [
-        ...options,
-        ...(input.legacyModels?.availableModels.map(({ modelId, name }) => ({
-          value: modelId,
-          name,
-        })) ?? []),
-      ];
+      const options = antigravityModelOptions(configOptions);
+      const entries = [...options, ...antigravityLegacyModelOptions(input.legacyModels)];
       const rows = antigravityGatewayModelRows(gatewaySelections, entries);
       const rowFor = (id: string | null | undefined) =>
         rows.find((row) => row.slug === id || row.routes.some(({ value }) => value === id));
@@ -406,7 +369,6 @@ export const applyAntigravityAcpModelSelection = Effect.fn("applyAntigravityAcpM
         if (route === undefined) {
           return yield* Effect.fail(unavailable(`${row.slug} (${effort})`));
         }
-        resolved = route;
         if (modelConfig) {
           // Gateway IDs can be absent from ACP's family list or the current model's levels.
           const select = (value: string) =>
@@ -432,10 +394,10 @@ export const applyAntigravityAcpModelSelection = Effect.fn("applyAntigravityAcpM
           );
         }
         if (input.runtime.setSessionModel) {
-          if (resolved !== current) {
-            yield* input.runtime.setSessionModel(resolved).pipe(Effect.mapError(input.mapError));
+          if (route !== current) {
+            yield* input.runtime.setSessionModel(route).pipe(Effect.mapError(input.mapError));
           }
-          return resolved;
+          return route;
         }
       } else if (
         !requested ||
@@ -445,30 +407,106 @@ export const applyAntigravityAcpModelSelection = Effect.fn("applyAntigravityAcpM
         return yield* Effect.fail(unavailable(requested ?? ANTIGRAVITY_DEFAULT_MODEL));
       }
     }
-    if (resolved === undefined || (!requested && resolved === current)) return current;
-    const legacyFamily = options.some((option) => option.value === resolved)
-      ? undefined
-      : legacyAntigravityFamily(configOptions, resolved);
-    if (legacyFamily !== undefined && !antigravityThinkingConfig(configOptions)) {
-      yield* input.runtime
-        .setConfigOption("model", resolved, { allowUnlistedValue: true })
-        .pipe(Effect.mapError(input.mapError));
-      return legacyFamily;
+    const initialThinking = antigravityThinkingConfig(configOptions);
+    const { config, current, families } = antigravityNativeModelList(
+      configOptions,
+      input.legacyModels,
+      initialThinking !== undefined,
+    );
+    const preferredFamily = input.defaultModel
+      ? resolveAntigravityNativeFamily(families, input.defaultModel)
+      : undefined;
+    const defaultModel = preferredFamily !== undefined ? input.defaultModel : current;
+    if (requested === undefined && families.length === 0) return current;
+    const model = requested ?? defaultModel;
+    if (model === undefined) return undefined;
+    const family = resolveAntigravityNativeFamily(families, model);
+    if (family === undefined) return yield* Effect.fail(unavailable(model));
+
+    const explicitLevel = (id: string, hasEmbeddedLevel: boolean) => {
+      const options = input.modelOptions ?? [];
+      const selection =
+        options.find((option) => option.id === id) ??
+        (hasEmbeddedLevel
+          ? undefined
+          : options.find((option) => isAntigravityNativeThinkingId(option.id)));
+      const value = selection?.value;
+      if (value === ACP_EMPTY_OPTION_VALUE) return "";
+      if (value === ACP_LITERAL_EMPTY_OPTION_VALUE) return ACP_EMPTY_OPTION_VALUE;
+      return typeof value === "string" ? value : undefined;
+    };
+    const selectModel = (id: string) =>
+      config
+        ? config.id === "model"
+          ? input.runtime.setModel(id)
+          : input.runtime.setConfigOption(config.id, id).pipe(Effect.asVoid)
+        : input.runtime.setSessionModel
+          ? input.runtime.setSessionModel(id).pipe(Effect.asVoid)
+          : Effect.fail(
+              EffectAcpErrors.AcpRequestError.invalidParams(
+                "Antigravity did not offer model selection.",
+              ),
+            );
+
+    const preferred = preferredFamily === family ? input.defaultModel : undefined;
+    if (family.routes.length > 0) {
+      const exact = family.routes.find((route) => route.modelId === model)?.modelId;
+      const explicit = explicitLevel(ANTIGRAVITY_NATIVE_THINKING_ID, exact !== undefined);
+      const route =
+        explicit !== undefined
+          ? (family.routes.find(({ level }) => level === explicit)?.modelId ?? exact)
+          : (exact ??
+            family.routes.find((candidate) => candidate.modelId === preferred)?.modelId ??
+            family.modelId ??
+            family.routes.find((candidate) => candidate.modelId === current)?.modelId ??
+            family.routes[0]?.modelId);
+      if (route === undefined)
+        return yield* Effect.fail(unavailable(`${family.slug} (${explicit})`));
+      if (route !== current) yield* selectModel(route).pipe(Effect.mapError(input.mapError));
+      return route;
     }
-    const target = splitAntigravityModel(configOptions, resolved);
-    if (!target) return yield* Effect.fail(unavailable(resolved));
-    yield* input.runtime.setModel(target.model).pipe(Effect.mapError(input.mapError));
-    if (target.thinkingLevel !== undefined) {
-      // Thinking levels vary by family, so read them after the family switch.
-      const levels = antigravityThinkingConfig(yield* input.runtime.getConfigOptions);
-      if (!levels || !selectValues(levels).some((entry) => entry.value === target.thinkingLevel)) {
-        return yield* Effect.fail(unavailable(resolved));
-      }
-      yield* input.runtime
-        .setConfigOption(levels.id, target.thinkingLevel)
-        .pipe(Effect.mapError(input.mapError));
+
+    if (family.modelId === undefined) return yield* Effect.fail(unavailable(model));
+    const switched = family.modelId !== current;
+    if (switched) yield* selectModel(family.modelId).pipe(Effect.mapError(input.mapError));
+    // The target family supplies its own option ID and choices after the model switch.
+    const thinking = switched
+      ? antigravityThinkingConfig(yield* input.runtime.getConfigOptions)
+      : initialThinking;
+    const embedded = antigravityCombinedLevel(model, family.slug);
+    const explicit = explicitLevel(
+      thinking?.id ?? ANTIGRAVITY_NATIVE_THINKING_ID,
+      embedded !== undefined,
+    );
+    const advertised = thinking ? selectValues(thinking).map(({ value }) => value) : [];
+    // A supported explicit pick overrides the level encoded in an older saved model ID.
+    const savedLevel = requested === undefined ? undefined : embedded;
+    const defaultLevel = preferred ? antigravityCombinedLevel(preferred, family.slug) : undefined;
+    if (
+      savedLevel !== undefined &&
+      !advertised.includes(savedLevel) &&
+      (explicit === undefined || !advertised.includes(explicit))
+    ) {
+      return yield* Effect.fail(unavailable(model));
     }
-    return resolved;
+    const level = [explicit, savedLevel, defaultLevel].find(
+      (value) => value !== undefined && advertised.includes(value),
+    );
+    if (level !== undefined && thinking !== undefined && level !== thinking.currentValue) {
+      yield* input.runtime.setConfigOption(thinking.id, level).pipe(
+        Effect.catchTags({
+          AcpRequestError: (error) =>
+            error.code === -32602 && embedded === undefined
+              ? Effect.logDebug("Antigravity rejected the saved thinking level", {
+                  optionId: thinking.id,
+                })
+              : Effect.fail(error),
+        }),
+        Effect.mapError(input.mapError),
+      );
+    }
+    const applied = antigravityThinkingConfig(yield* input.runtime.getConfigOptions)?.currentValue;
+    return applied ? `${family.slug}-${applied}` : family.slug;
   },
 );
 

@@ -242,6 +242,8 @@ export class SourceControlProvider extends Context.Service<
       readonly cwd: string;
       readonly repository: string;
       readonly visibility: SourceControlRepositoryVisibility;
+      /** GitHub can recover a create it accepted before the client received its reply. */
+      readonly provisioning?: { readonly id: string; readonly recoverOnly: boolean };
     }) => Effect.Effect<SourceControlRepositoryCloneUrls, SourceControlProviderError>;
     readonly getDefaultBranch: (input: {
       readonly cwd: string;

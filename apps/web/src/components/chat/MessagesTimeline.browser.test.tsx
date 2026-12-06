@@ -2970,6 +2970,60 @@ describe("MessagesTimeline agent messages", () => {
     expect(screen.buttons("Open thread")).toHaveLength(0);
   });
 
+  it("folds Duet work handoffs into the sender's brief, new and persisted", async () => {
+    setup();
+    const onOpenThread = vi.fn();
+    const brief = "Fix the staging deploy\n\nKeep the **rollback** path working.";
+    const header = "Work handoff from Fleet on Acme Mac (source thread thread-sender).";
+    const handoff = (text: string, id: string, sender: object) =>
+      message(
+        text,
+        { createdBy: "system", creationSource: "server", ...sender },
+        `captain-peer-handoff-message:a61096c7-e114-4c49-8354-${id}`,
+      );
+    await using screen = await renderTimeline(
+      [
+        handoff(`${header}\n\n${brief}`, "000000000001", { senderThreadId: SENDER_THREAD_ID }),
+        // Delivered before this change, from a linked environment this client does not reach.
+        handoff(
+          `${header} The user approved this handoff in T3 Code.\n\nShip the linked fix\n\nDetails.`,
+          "000000000002",
+          {
+            linkedSender: {
+              environmentId: EnvironmentId.make("environment-linked"),
+              threadId: SENDER_THREAD_ID,
+              title: "Fleet",
+            },
+          },
+        ),
+        // A person's own message with the same words stays theirs.
+        message(`${header}\n\n${brief}`, {}, "message-own"),
+      ],
+      { onOpenThread },
+    );
+    const rows = screen.container.querySelectorAll("[data-user-message-handoff]");
+    expect(rows).toHaveLength(2);
+    const [local, linked] = screen.buttons(/^(Agent|Fleet)/);
+    expect(local!.textContent).toContain("Fix the staging deploy");
+    expect(local!.getAttribute("aria-expanded")).toBe("false");
+    expect(linked!.textContent).toContain("Ship the linked fix");
+    expect(rows[0]!.textContent).not.toContain("Keep the");
+    expect(rows[1]!.textContent).not.toContain("approved");
+
+    await click(local!);
+    expect(local!.getAttribute("aria-expanded")).toBe("true");
+    expect(rows[0]!.textContent).toContain("Keep the rollback path working.");
+    expect(rows[0]!.querySelector("strong")?.textContent).toBe("rollback");
+    expect(rows[0]!.textContent).not.toContain("Work handoff from");
+    await click(screen.button("Open thread"));
+    expect(onOpenThread).toHaveBeenCalledWith(SENDER_THREAD_ID, ENVIRONMENT_ID);
+
+    await click(linked!);
+    expect(rows[1]!.textContent).toContain("Details.");
+    expect(rows[1]!.textContent).not.toContain("approved");
+    expect(screen.text()).toContain(`${header}`);
+  });
+
   it("leaves messages sent by Fables as full bubbles", async () => {
     setup();
     await using screen = await renderTimeline([
@@ -4667,4 +4721,40 @@ it("opens adjacent subagent previews without repeating the hover delay", async (
   await userEvent.hover(second);
   await act(() => vi.advanceTimersByTime(1));
   expect(second.element()).toHaveAttribute("data-popup-open");
+});
+
+describe("thread assistant byline", () => {
+  it("names each run's provider once, from the run that produced the answer", async () => {
+    const run = (id: string, ordinal: number, instance: string, model: string) => ({
+      id: RunId.make(id),
+      ordinal,
+      providerInstanceId: ProviderInstanceId.make(instance),
+      modelSelection: { instanceId: ProviderInstanceId.make(instance), model },
+    });
+    // The thread later switched to Claude; the Codex run keeps its Codex byline.
+    const runs = [run("run-a", 1, "codex", "gpt-6.2-sol"), run("run-b", 2, "claudeAgent", "opus")];
+    await using screen = await renderTimeline(
+      [
+        message("Check the feed", { runId: RunId.make("run-a") }, "user-a"),
+        message("First look", { role: "assistant", runId: RunId.make("run-a") }, "a1"),
+        message("Second look", { role: "assistant", runId: RunId.make("run-a") }, "a2"),
+        message("Now ship it", { runId: RunId.make("run-b") }, "user-b"),
+        message("Shipped", { role: "assistant", runId: RunId.make("run-b") }, "b1"),
+        message("Imported", { role: "assistant" }, "no-run"),
+      ],
+      { runs: runs as never },
+    );
+    await expect.element(screen.getByText("Shipped", { exact: true })).toBeVisible();
+    const bylines = [...screen.container.querySelectorAll<HTMLElement>("[data-assistant-byline]")];
+    expect(bylines.map((byline) => byline.dataset.assistantByline)).toEqual([
+      "codex",
+      "claudeAgent",
+    ]);
+    expect(bylines[0]!.textContent).toMatch(/^Codex/);
+    expect(bylines[1]!.textContent).toMatch(/^Claude/);
+    expect(bylines[0]!.querySelector("[data-solo-moon]")?.getAttribute("aria-hidden")).toBe("true");
+    // One byline per run, directly above its first answer bubble.
+    expect(bylines[0]!.nextElementSibling?.textContent).toContain("Second look");
+    expect(bylines[1]!.nextElementSibling?.textContent).toContain("Shipped");
+  });
 });
