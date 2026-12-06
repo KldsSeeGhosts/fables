@@ -69,7 +69,7 @@ function OverviewTaskRow({
         className="min-h-11 items-center"
         onClick={onOpen}
       >
-        <SoloMoon driver={driver} state={soloMoonState(status)} disc className="size-7" />
+        <SoloMoon driver={driver} state={soloMoonState(status)} disc size={28} className="size-7" />
         <span className="sr-only">{statusLabel}</span>
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-2">

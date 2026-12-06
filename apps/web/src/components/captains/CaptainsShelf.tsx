@@ -98,6 +98,7 @@ import {
 } from "../sidebar/SidebarThreadRow";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CaptainAvatar } from "./CaptainAvatar";
+import { ChorusSkyMotion, observeSkyBadge } from "./ChorusSkyMotion";
 import { SoloMoon, useProviderInstanceDriver } from "../chat/SoloMoon";
 import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
 import { CaptainTaskRing } from "./CaptainTaskRing";
@@ -285,6 +286,8 @@ function DuetRequestCount({ count }: { count: number }) {
   return count > 0 ? (
     <span
       aria-hidden
+      key={count}
+      ref={observeSkyBadge}
       data-duet-request-count={count}
       className="absolute -start-1 -bottom-1 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-(--duet-needs-input) px-1 text-micro leading-none text-sidebar tabular-nums ring-2 ring-sidebar"
     >
@@ -455,6 +458,7 @@ function DuetChannelRow({
               avatar={captain.avatar}
               kind={captain.kind}
               size="sidebar"
+              captainId={captain.id}
               state={
                 archived
                   ? "archived"
@@ -994,22 +998,6 @@ type ChorusMedallionProps = {
 const chorusBadge =
   "absolute -end-0.75 -bottom-0.75 flex size-4.5 items-center justify-center rounded-full ring-2 ring-sidebar";
 
-// Star positions from the design's chorus-sky.svg (268×112, stretched to the patch).
-const CHORUS_STARS = [
-  [22, 18, 1],
-  [54, 44, 0.7],
-  [38, 82, 0.8],
-  [232, 24, 1],
-  [210, 62, 0.7],
-  [248, 88, 0.9],
-  [88, 12, 0.6],
-  [182, 14, 0.6],
-] as const;
-
-/**
- * Chorus leads the Duet sidebar in a small patch of static night sky. Its state is a corner badge;
- * words live in the tooltip and accessible name.
- */
 function ChorusMedallion({
   captain,
   environmentId,
@@ -1066,6 +1054,8 @@ function ChorusMedallion({
       </span>
     ) : waiting ? (
       <span
+        key={requestCount}
+        ref={observeSkyBadge}
         data-chorus-badge={kind}
         className={cn(
           chorusBadge,
@@ -1081,19 +1071,18 @@ function ChorusMedallion({
         data-chorus-sky={ready ? "ready" : "dim"}
         className="relative h-28 overflow-hidden rounded-xl"
       >
-        <svg
-          aria-hidden
-          viewBox="0 0 268 112"
-          preserveAspectRatio="none"
-          className={cn(
-            "absolute inset-0 size-full fill-foreground",
-            ready ? "opacity-45" : "opacity-18",
-          )}
-        >
-          {CHORUS_STARS.map(([cx, cy, r]) => (
-            <circle key={`${cx}:${cy}`} cx={cx} cy={cy} r={r} />
-          ))}
-        </svg>
+        <ChorusSkyMotion
+          online={ready}
+          activity={
+            activityUnknown || !ready
+              ? null
+              : activity.working
+                ? `working:${activity.childCount}`
+                : activity.status === "done"
+                  ? "answered"
+                  : null
+          }
+        />
         <Tooltip>
           <TooltipTrigger
             render={
@@ -1113,6 +1102,8 @@ function ChorusMedallion({
                 avatar={captain.avatar}
                 kind={captain.kind}
                 size="profile"
+                captainId={captain.id}
+                idleRepeat
                 state={
                   !ready
                     ? "offline"

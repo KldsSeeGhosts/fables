@@ -466,6 +466,7 @@ export function CaptainHeaderHero({ captain }: { captain: Captain }) {
           avatar={captain.avatar}
           kind={captain.kind}
           size="hero"
+          captainId={captain.id}
           state={avatarState}
         />
         <CaptainHeaderLiveStatus status={status} />

@@ -1,15 +1,21 @@
 interface ObservedAnimation {
   element: HTMLElement | SVGElement;
   intersecting: boolean;
+  onVisibility?: (visible: boolean, motionAllowed: boolean) => void;
 }
 
 const animations = new Map<Element, ObservedAnimation>();
 let observer: IntersectionObserver | null = null;
 let reducedMotion: MediaQueryList | null = null;
+let forcedColors: MediaQueryList | null = null;
 
 function updateAnimation(animation: ObservedAnimation) {
   const running =
     animation.intersecting && document.visibilityState === "visible" && !reducedMotion?.matches;
+  animation.onVisibility?.(
+    animation.intersecting && document.visibilityState === "visible" && document.hasFocus(),
+    !reducedMotion?.matches && !forcedColors?.matches,
+  );
   animation.element.style.setProperty("--visible-animation-state", running ? "running" : "paused");
   animation.element.style.setProperty(
     "--visible-animation-will-change",
@@ -21,7 +27,10 @@ function updateAnimations() {
   for (const animation of animations.values()) updateAnimation(animation);
 }
 
-export function observeVisibleAnimation(element: HTMLElement | SVGElement | null) {
+export function observeVisibleAnimation(
+  element: HTMLElement | SVGElement | null,
+  onVisibility?: (visible: boolean, motionAllowed: boolean) => void,
+) {
   if (element === null) return;
   element.style.setProperty("--visible-animation-state", "paused");
   element.style.setProperty("--visible-animation-will-change", "auto");
@@ -30,6 +39,10 @@ export function observeVisibleAnimation(element: HTMLElement | SVGElement | null
   if (observer === null) {
     reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     reducedMotion.addEventListener("change", updateAnimations);
+    forcedColors = window.matchMedia("(forced-colors: active)");
+    forcedColors.addEventListener("change", updateAnimations);
+    window.addEventListener("focus", updateAnimations);
+    window.addEventListener("blur", updateAnimations);
     document.addEventListener("visibilitychange", updateAnimations);
     observer = new IntersectionObserver((entries, source) => {
       if (source !== observer) return;
@@ -42,7 +55,7 @@ export function observeVisibleAnimation(element: HTMLElement | SVGElement | null
     });
   }
 
-  const animation = { element, intersecting: false };
+  const animation = { element, intersecting: false, ...(onVisibility ? { onVisibility } : {}) };
   animations.set(element, animation);
   observer.observe(element);
 
@@ -57,6 +70,10 @@ export function observeVisibleAnimation(element: HTMLElement | SVGElement | null
       observer = null;
       reducedMotion?.removeEventListener("change", updateAnimations);
       reducedMotion = null;
+      forcedColors?.removeEventListener("change", updateAnimations);
+      forcedColors = null;
+      window.removeEventListener("focus", updateAnimations);
+      window.removeEventListener("blur", updateAnimations);
       document.removeEventListener("visibilitychange", updateAnimations);
     }
   };

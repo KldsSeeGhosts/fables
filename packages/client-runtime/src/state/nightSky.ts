@@ -1,8 +1,38 @@
 import type { OrchestrationV2TurnItemStatus } from "@t3tools/contracts";
 import type { DuetEmblem } from "./captainPalette.ts";
 import type { CaptainTaskStatus } from "./captainTasks.ts";
+import { skyTrack, skyWink, type NightSkyTrack } from "./nightSkyMotion.ts";
 
-export { CHORUS_EMBLEM_SVG, DUET_EMBLEM_SVG, SKY_DISC_SVG } from "./nightSkyArt.ts";
+export {
+  CHORUS_EMBLEM_SVG,
+  DUET_EMBLEM_SVG,
+  NIGHT_SKY_LAYERS,
+  SKY_DISC_SVG,
+  nightSkySvg,
+  type NightSkyEmblem,
+  type NightSkyLayer,
+} from "./nightSkyArt.ts";
+export {
+  CHORUS_PATCH_STARS,
+  CHORUS_SHOOTING_STAR,
+  EMBLEM_MOTION,
+  NIGHT_SKY_BADGE,
+  NIGHT_SKY_EASE,
+  NIGHT_SKY_FADE_MS,
+  NIGHT_SKY_NOD,
+  NIGHT_SKY_REPEAT_MS,
+  NIGHT_SKY_SETTLE_MAX_MS,
+  NIGHT_SKY_SHIVER,
+  emblemMotionPolicy,
+  moonMotionPolicy,
+  nightSkyPhaseOffset,
+  nightSkyPose,
+  nightSkyTrackEnd,
+  skyTrack,
+  skyWink,
+  type NightSkyTrack,
+  type NightSkyTracks,
+} from "./nightSkyMotion.ts";
 
 /** One colour from each emblem's art, for the few places a Duet tints a rule or chip. */
 export const DUET_EMBLEM_ACCENT = {
@@ -135,5 +165,185 @@ export function turnItemMoonState(status: OrchestrationV2TurnItemStatus): SoloMo
     case "idle":
     case "pending":
       return { phase: "queued", dimmed: false };
+  }
+}
+
+export interface SoloMoonLayer {
+  readonly name: string;
+  readonly xml: string;
+  readonly origin: readonly [number, number];
+  readonly opacity: number;
+  readonly entrance?: NightSkyTrack;
+  readonly loop?: NightSkyTrack;
+}
+
+export const SOLO_DISC_WINK = skyWink(6000, 0.6);
+
+export function soloMoonLayers(
+  colors: SoloTone,
+  phase: SoloMoonPhase,
+  large: boolean,
+): readonly SoloMoonLayer[] {
+  const { tone, crater } = colors;
+  const layer = (
+    name: string,
+    body: string,
+    origin: readonly [number, number] = [8, 8],
+    entrance?: NightSkyTrack,
+    loop?: NightSkyTrack,
+    opacity = 1,
+  ): SoloMoonLayer => ({
+    name,
+    xml: svg16(body),
+    origin,
+    opacity,
+    ...(entrance ? { entrance } : {}),
+    ...(loop ? { loop } : {}),
+  });
+  const image = (name: string, entrance: NightSkyTrack): SoloMoonLayer => ({
+    name,
+    xml: soloMoonSvg(colors, phase),
+    origin: [8, 8],
+    opacity: 1,
+    entrance,
+  });
+  const fade = (duration: number) => skyTrack(duration, [[0, { opacity: 0 }], [1]]);
+  const lit = `<path d="M8 1.6a6.4 6.4 0 0 1 0 12.8z" fill="${tone}"/>`;
+  const terminator = `<ellipse cx="8" cy="8" rx="6.4" ry="6.4" fill="${tone}"/>`;
+  switch (phase) {
+    case "queued":
+      return [image("queued", fade(400))];
+    case "working": {
+      const rise = skyTrack(700, [[0, { x: 1.2, opacity: 0 }], [1]]);
+      return [
+        layer("night", `<circle cx="8" cy="8" r="6.4" fill="${crater}"/>`),
+        layer(
+          "terminator",
+          terminator,
+          [8, 8],
+          skyTrack(700, [
+            [0, { sx: 0 }],
+            [1, { sx: 0.53125 }],
+          ]),
+          skyTrack(
+            3600,
+            [
+              [0, { sx: 0.53125 }],
+              [0.5, { sx: 0.74 }],
+              [1, { sx: 0.53125 }],
+            ],
+            "loop",
+          ),
+        ),
+        layer(
+          "lit-half",
+          lit +
+            `<circle cx="10.2" cy="6" r="1.1" fill="${crater}" opacity=".45"/><circle cx="9.4" cy="10.4" r=".8" fill="${crater}" opacity=".4"/>`,
+          [8, 8],
+          rise,
+        ),
+        layer("crater", `<circle cx="4.8" cy="9" r=".9" fill="#000" opacity=".22"/>`),
+      ];
+    }
+    case "waiting": {
+      const crescent = `<path d="M8.6 2a6.2 6.2 0 1 0 5.2 9.5A5.2 5.2 0 0 1 8.6 2z" fill="#e9be6b"/><circle cx="5.2" cy="10.2" r=".8" fill="#000" opacity=".16"/>`;
+      const spark = `<path d="M13 1.2l.45 1.35 1.35.45-1.35.45L13 4.8l-.45-1.35L11.2 3l1.35-.45z" fill="#f6dfa6"/>`;
+      return [
+        layer(
+          "crescent",
+          crescent,
+          [8, 8],
+          skyTrack(650, [[0, { angle: -30, scale: 0.8 }], [1]]),
+          large
+            ? skyTrack(5600, [[0], [0.25, { angle: 4 }], [0.5], [0.75, { angle: -4 }], [1]], "loop")
+            : undefined,
+        ),
+        layer(
+          "spark",
+          spark,
+          [13, 3],
+          skyTrack(455, [[0, { scale: 0 }], [0.64, { scale: 1.35 }], [1]], "out", 195),
+          skyTrack(
+            2800,
+            [
+              [0],
+              [0.73],
+              [0.8, { scale: 0.35, angle: -35 }],
+              [0.91, { scale: 1.25, angle: 8 }],
+              [1],
+            ],
+            "loop",
+          ),
+        ),
+      ];
+    }
+    case "done":
+      return [
+        layer(
+          "waxing",
+          lit,
+          [8, 8],
+          skyTrack(700, [
+            [0, { opacity: 1 }],
+            [0.78, { opacity: 1 }],
+            [1, { opacity: 0 }],
+          ]),
+          undefined,
+          0,
+        ),
+        layer(
+          "terminator",
+          terminator,
+          [8, 8],
+          skyTrack(700, [
+            [0, { sx: 0.53, opacity: 1 }],
+            [0.785, { sx: 1, opacity: 1 }],
+            [1, { opacity: 0 }],
+          ]),
+          undefined,
+          0,
+        ),
+        image(
+          "full",
+          skyTrack(900, [
+            [0, { scale: 1.1, opacity: 0 }],
+            [0.58, { scale: 1.1, opacity: 0 }],
+            [0.78, { scale: 1.07 }],
+            [1],
+          ]),
+        ),
+        layer(
+          "rim-glint",
+          `<path d="M3.2 6.4a5 5 0 0 1 3.4-4.2" fill="none" stroke="#fff" stroke-width=".9" stroke-linecap="round"/>`,
+          [8, 8],
+          skyTrack(
+            350,
+            [
+              [0, { angle: -24, opacity: 0 }],
+              [0.42, { opacity: 0.4 }],
+              [1, { opacity: 0 }],
+            ],
+            "out",
+            550,
+          ),
+          undefined,
+          0,
+        ),
+      ];
+    case "failed":
+      return [
+        layer(
+          "eclipse",
+          `<circle cx="8" cy="8" r="6.4" fill="#5a2622"/><path d="M8 1.6a6.4 6.4 0 0 1 0 12.8a4.4 6.4 0 0 0 0-12.8z" fill="#ef9087" opacity=".6"/><circle cx="6" cy="6.4" r="1.2" fill="#000" opacity=".25"/><circle cx="9.8" cy="10" r=".9" fill="#000" opacity=".22"/>`,
+          [8, 8],
+          skyTrack(600, [[0, { x: -13, opacity: 0 }], [1]]),
+        ),
+        layer(
+          "ring",
+          `<circle cx="8" cy="8" r="6.4" fill="none" stroke="#ef9087" stroke-width=".9"/>`,
+          [8, 8],
+          skyTrack(300, [[0, { opacity: 0 }], [1]], "out", 500),
+        ),
+      ];
   }
 }

@@ -642,6 +642,7 @@ function SubagentTimelineLink(props: {
       <SoloMoon
         driver={props.driver}
         state={turnItemMoonState(status ?? liveStatus)}
+        size={24}
         // The tool rows' 24px icon column; the pull-back leaves their 5px gap to the label.
         className="-me-0.75 size-6 p-1"
       />

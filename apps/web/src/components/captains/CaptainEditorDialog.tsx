@@ -255,7 +255,7 @@ export function CaptainEditorDialog({
               {onboarding ? (
                 <>
                   <div className="flex flex-col items-center gap-3">
-                    <CaptainAvatar avatar={avatar} kind={kind} size="portrait" />
+                    <CaptainAvatar avatar={avatar} kind={kind} size="portrait" idleRepeat />
                     <Input
                       id={`${fieldId}-name`}
                       aria-label={gt`Name`}
@@ -502,7 +502,7 @@ export function CaptainEditorDialog({
                   ) : null}
                   <div className="flex items-start gap-3">
                     <div className="flex size-16 shrink-0 items-center justify-center">
-                      <CaptainAvatar avatar={avatar} kind={kind} size="profile" />
+                      <CaptainAvatar avatar={avatar} kind={kind} size="profile" idleRepeat />
                     </div>
                     <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-2">
                       <div className="grid min-w-0 gap-1.5">

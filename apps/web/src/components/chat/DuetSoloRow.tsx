@@ -76,7 +76,13 @@ export function DuetSoloRow({
   const content = (
     <>
       {visual && status !== "unknown" ? (
-        <SoloMoon driver={driver} state={soloMoonState(status)} disc className="size-10" />
+        <SoloMoon
+          driver={driver}
+          state={soloMoonState(status)}
+          disc
+          size={40}
+          className="size-10"
+        />
       ) : (
         <span
           aria-hidden

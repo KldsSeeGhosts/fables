@@ -274,8 +274,8 @@ function DuetProfile({
             <CaptainAvatar
               avatar={current.avatar}
               kind={current.kind}
-              size="sidebar"
-              className="size-[34px]"
+              size="compactProfile"
+              captainId={current.id}
               state={
                 archived
                   ? "archived"
@@ -804,9 +804,9 @@ function ProfileFleetRow({
       icon={
         <CaptainAvatar
           avatar={captain.avatar}
-          size="picker"
+          size="fleet"
           state={online ? "idle" : "offline"}
-          className={online ? "size-[22px]" : "size-[22px] opacity-42"}
+          className={online ? undefined : "opacity-42"}
         />
       }
       title={captain.name}
