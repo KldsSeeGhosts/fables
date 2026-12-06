@@ -54,12 +54,21 @@ export function DuetCreature(props: {
   readonly size: number;
   readonly state?: DuetCreatureState;
   readonly archived?: boolean;
+  readonly opacityManaged?: boolean;
 }) {
   return (
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={props.archived ? ARCHIVED : props.state === "offline" ? OFFLINE : undefined}
+      style={
+        props.opacityManaged
+          ? undefined
+          : props.archived
+            ? ARCHIVED
+            : props.state === "offline"
+              ? OFFLINE
+              : undefined
+      }
     >
       <MemoDuetEmblemArt
         chorus={props.captain.kind === "chorus"}
@@ -77,6 +86,7 @@ export function DuetProfilePortrait(props: {
   readonly state: DuetCreatureState;
   readonly size?: number;
   readonly archived?: boolean;
+  readonly opacityManaged?: boolean;
 }) {
   return (
     <DuetCreature
@@ -84,6 +94,7 @@ export function DuetProfilePortrait(props: {
       state={props.state}
       size={props.size ?? 96}
       archived={props.archived ?? false}
+      opacityManaged={props.opacityManaged ?? false}
     />
   );
 }

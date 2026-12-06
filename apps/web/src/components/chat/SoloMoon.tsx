@@ -6,7 +6,6 @@ import {
   moonMotionPolicy,
   nightSkySvg,
   nightSkyTrackEnd,
-  skyTrack,
   soloMoonLayers,
   soloMoonSvg,
   soloProviderTone,
@@ -25,6 +24,9 @@ import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { serverEnvironment } from "../../state/server";
 
 const SKY_DISC_URI = svgDataUri(SKY_DISC_SVG);
+const DISC_WITHOUT_STAR = svgDataUri(
+  SKY_DISC_SVG.replace('<circle cx="8.8" cy="12" r=".5" opacity=".6"/>', ""),
+);
 const moonUris = new Map<string, string>();
 const DISC_STAR = svgDataUri(nightSkySvg('<circle cx="8.8" cy="12" r=".5" fill="#fff"/>', 40));
 
@@ -57,11 +59,21 @@ export function SoloMoon({
   const { phase, dimmed } = state;
   const policy = moonMotionPolicy(size, phase, dimmed);
   const staticUri = moonUri(driver, phase);
-  const [phaseSwap, setPhaseSwap] = useState({ current: phase, src: staticUri, previous: "" });
-  if (phaseSwap.current !== phase || phaseSwap.src !== staticUri) {
-    setPhaseSwap({ current: phase, src: staticUri, previous: phaseSwap.src });
+  const [phaseSwap, setPhaseSwap] = useState({
+    src: staticUri,
+    dimmed,
+    previous: "",
+    previousOpacity: 1,
+  });
+  if (phaseSwap.src !== staticUri || phaseSwap.dimmed !== dimmed) {
+    setPhaseSwap({
+      src: staticUri,
+      dimmed,
+      previous: phaseSwap.src,
+      previousOpacity: phaseSwap.dimmed ? 0.5 : 1,
+    });
   }
-  const previous = phaseSwap.current === phase ? phaseSwap.previous : "";
+  const { previous, previousOpacity } = phaseSwap;
   const usesLayers = policy.entrance || policy.loop;
   const layers = usesLayers ? soloMoonLayers(soloProviderTone(driver), phase, size >= 24) : [];
 
@@ -98,16 +110,18 @@ export function SoloMoon({
     }
     const unobserve = observeVisibleAnimation(element, (visible, allowed) => {
       if (!visible) return clear();
+      if (allowed && stage && !stage.hidden) return;
       const first = !entered;
       entered = true;
       if (!allowed) {
         clear();
         if (!first || !previous || !resting) return;
       }
-      const fadeMs = allowed && size >= 24 ? 300 : NIGHT_SKY_FADE_MS;
+      const fadeMs =
+        allowed && (size >= 24 || dimmed || previousOpacity === 0.5) ? 300 : NIGHT_SKY_FADE_MS;
       if (outgoing && first) {
         outgoing.hidden = false;
-        add(playSkyFade(outgoing, 1, 0, fadeMs), () => {
+        add(playSkyFade(outgoing, previousOpacity, 0, fadeMs), () => {
           outgoing.hidden = true;
         });
       }
@@ -115,7 +129,7 @@ export function SoloMoon({
         if (first && previous && resting) add(playSkyFade(resting, 0, dimmed ? 0.5 : 1, fadeMs));
         return;
       }
-      if (!stage || !targets || !resting || animations.size > Number(!!(outgoing && first))) return;
+      if (!stage || !targets || !resting) return;
       const entrance = first && policy.entrance;
       if (!entrance && !policy.loop) return;
       resting.hidden = true;
@@ -157,14 +171,17 @@ export function SoloMoon({
           playNightSkyTrack(discStar, SOLO_DISC_WINK, { repeat: true, after: entranceDuration }),
         );
       if (!policy.loop) {
-        add(playNightSkyTrack(stage, skyTrack(entranceDuration, [[0], [1]], "linear")), clear);
+        void Promise.all(Array.from(animations, (animation) => animation.finished)).then(
+          clear,
+          () => undefined,
+        );
       }
     });
     return () => {
       unobserve?.();
       clear();
     };
-  }, [driver, phase, dimmed, previous, size, usesLayers]);
+  }, [driver, phase, dimmed, previous, previousOpacity, size, usesLayers]);
 
   const base = disc ? "absolute inset-[20%] size-[60%]" : "absolute inset-0 size-full";
   return (
@@ -176,14 +193,20 @@ export function SoloMoon({
       className={cn("relative inline-grid shrink-0 place-items-center", className)}
     >
       {disc ? (
-        <img alt="" draggable={false} src={SKY_DISC_URI} className="absolute inset-0 size-full" />
+        <img
+          alt=""
+          draggable={false}
+          src={policy.discStar ? DISC_WITHOUT_STAR : SKY_DISC_URI}
+          className="absolute inset-0 size-full"
+        />
       ) : null}
       {disc && policy.discStar ? (
         <img
           data-moon-star=""
           alt=""
           src={DISC_STAR}
-          className="absolute inset-0 size-full opacity-0"
+          className="absolute inset-0 size-full opacity-60"
+          style={{ transformOrigin: "22% 30%" }}
         />
       ) : null}
       <span className="relative block size-full">

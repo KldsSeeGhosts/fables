@@ -16,8 +16,7 @@ import { memo, useState } from "react";
 import { View } from "react-native";
 import { SvgXml } from "react-native-svg";
 
-import { useAppActive } from "../../lib/appState";
-import { useRepeatingStatusProgress, useStatusMotionAllowed } from "../../lib/status-motion";
+import { useRepeatingStatusProgress, useStatusMotionEnvironment } from "../../lib/status-motion";
 import {
   NativeSkyLayer,
   useNightSkyMoment,
@@ -86,8 +85,7 @@ function MoonFrame({
 
 function MovingMoon(props: MoonProps & { readonly active: boolean }) {
   const { driver, phase, dimmed, size, active, disc = false } = props;
-  const allowed = useStatusMotionAllowed();
-  const foreground = useAppActive();
+  const { allowed, active: foreground } = useStatusMotionEnvironment();
   const visible = active && foreground;
   const policy = moonMotionPolicy(size, phase, dimmed);
   const enabled = visible && allowed;
@@ -105,7 +103,8 @@ function MovingMoon(props: MoonProps & { readonly active: boolean }) {
   }
   if (!visible && swap.previous) setSwap({ ...swap, previous: "" });
   const entrance = enabled && policy.entrance;
-  const fadeMs = enabled && size >= 24 ? 300 : NIGHT_SKY_FADE_MS;
+  const fadeMs =
+    enabled && (size >= 24 || dimmed || swap.previousOpacity === 0.5) ? 300 : NIGHT_SKY_FADE_MS;
   const shiver = phase === "failed" && entrance ? { ...NIGHT_SKY_SHIVER, delay: 900 } : undefined;
   const entranceMs = entrance
     ? Math.max(

@@ -10,7 +10,12 @@ import { View } from "react-native";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 
 import { useRepeatingStatusProgress, useStatusMotionAllowed } from "../../lib/status-motion";
-import { NativeSkyLayer, useNightSkyMoment, type NativeSkyClip } from "./nightSkyAnimation";
+import {
+  NativeSkyLayer,
+  useNightSkyMoment,
+  sampleNightSkyTrack,
+  type NativeSkyClip,
+} from "./nightSkyAnimation";
 
 const stars = [...CHORUS_PATCH_STARS].sort(([x], [next]) => x - next);
 const winkPeriods: Readonly<Partial<Record<number, number>>> = { 1: 7000, 4: 9000, 6: 11000 };
@@ -26,29 +31,34 @@ export function ChorusSkyMotion(props: {
   const animated = props.visible && allowed && size.width > 0;
   const enabled = animated && props.ready;
   const [before, setBefore] = useState({
+    animated,
     ready: props.ready,
     activity: props.activity,
-    shot: 0,
-    connection: 0,
+    shot: null as string | null,
+    connection: null as string | null,
   });
-  if (before.ready !== props.ready || before.activity !== props.activity) {
+  if (
+    before.animated !== animated ||
+    before.ready !== props.ready ||
+    before.activity !== props.activity
+  ) {
     setBefore({
+      animated,
       ready: props.ready,
       activity: props.activity,
-      shot:
-        enabled && props.activity !== null && props.activity !== before.activity
-          ? before.shot + 1
-          : before.shot,
-      connection:
-        animated && before.ready !== props.ready ? before.connection + 1 : before.connection,
+      shot: enabled ? (props.activity !== before.activity ? props.activity : before.shot) : null,
+      connection: animated
+        ? before.ready === props.ready
+          ? before.connection
+          : props.ready
+            ? "online"
+            : "offline"
+        : null,
     });
   }
   const clock = useRepeatingStatusProgress(enabled);
-  const shoot = useNightSkyMoment(enabled && before.shot > 0 ? before.shot : null, 900);
-  const connect = useNightSkyMoment(
-    animated && before.connection > 0 ? before.connection : null,
-    props.ready ? 720 : 600,
-  );
+  const shoot = useNightSkyMoment(before.shot, 900);
+  const connect = useNightSkyMoment(before.connection, props.ready ? 720 : 600);
   return (
     <View
       accessibilityElementsHidden
@@ -65,7 +75,7 @@ export function ChorusSkyMotion(props: {
         const opacity = props.ready ? 0.45 : 0.18;
         const period = winkPeriods[index];
         const clips: NativeSkyClip[] = [];
-        if (animated && before.connection > 0) {
+        if (animated && before.connection !== null) {
           clips.push({
             track: skyTrack(
               props.ready ? 300 : 600,
@@ -104,7 +114,7 @@ export function ChorusSkyMotion(props: {
           </NativeSkyLayer>
         );
       })}
-      {enabled && before.shot > 0 ? (
+      {enabled && before.shot !== null ? (
         <NativeSkyLayer
           size={size.width}
           units={268}
@@ -139,14 +149,16 @@ export function NightSkyCountBadge({
   count: number;
 }) {
   const motionAllowed = useStatusMotionAllowed();
-  const elapsed = useNightSkyMoment(
-    active && motionAllowed ? count : null,
-    NIGHT_SKY_BADGE.duration,
-  );
+  const [played, setPlayed] = useState({ count: 0, moment: null as number | null });
+  if (active && count !== played.count) {
+    setPlayed({ count, moment: motionAllowed ? count : null });
+  } else if ((!active || !motionAllowed) && played.moment !== null) {
+    setPlayed({ count: played.count, moment: null });
+  }
+  const elapsed = useNightSkyMoment(played.moment, NIGHT_SKY_BADGE.duration);
   const animation = useAnimatedStyle(() => {
-    const t = elapsed.get() / NIGHT_SKY_BADGE.duration;
-    const scale =
-      t < 0 || t >= 1 ? 1 : t < 0.7 ? 0.4 + 0.72 * (t / 0.7) : 1.12 - 0.12 * ((t - 0.7) / 0.3);
+    const time = elapsed.get();
+    const scale = time < 0 ? 1 : sampleNightSkyTrack(NIGHT_SKY_BADGE, time, 1, 1).sx;
     return { transform: [{ scale }] };
   });
   return <Animated.View {...props} style={[style, animation]} />;

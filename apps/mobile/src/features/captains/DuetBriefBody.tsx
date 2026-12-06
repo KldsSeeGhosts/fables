@@ -131,6 +131,7 @@ function ProfileRow(props: {
   readonly current?: boolean;
   readonly disabled?: boolean | undefined;
   readonly onPress?: (() => void) | undefined;
+  readonly onPressIn?: (() => void) | undefined;
 }) {
   const tokens = useDuetTokens();
   const content = (
@@ -214,6 +215,7 @@ function ProfileRow(props: {
       className={rowClass}
       disabled={props.disabled}
       onPress={props.onPress}
+      onPressIn={props.onPressIn}
       style={({ pressed }) => ({
         ...style,
         ...(pressed ? { backgroundColor: tokens.cardHover } : {}),
@@ -386,6 +388,7 @@ function DuetLineageConversation(props: {
   const { captain, environmentId, threadId } = props;
   const shell = useQuietThreadShell(scopeThreadRef(environmentId, threadId));
   const open = useOpenThreadFromSheet(props.closeSheet);
+  const [glance, setGlance] = useState(0);
   return (
     <ProfileRow
       current={props.current}
@@ -398,8 +401,16 @@ function DuetLineageConversation(props: {
               size={34}
               archived={captain.archivedAt !== null}
               glanceOnEnter
+              glance={glance}
+              manageOpacity
             >
-              <DuetCreature captain={captain} size={34} state={props.state ?? "idle"} />
+              <DuetCreature
+                captain={captain}
+                size={34}
+                state={props.state ?? "idle"}
+                archived={captain.archivedAt !== null}
+                opacityManaged
+              />
             </DuetEmblemMotion>
           )}
         </NightSkyViewportItem>
@@ -407,6 +418,7 @@ function DuetLineageConversation(props: {
       label={shell?.title ?? props.fallbackTitle}
       subtitle={props.current ? gt`Current conversation` : undefined}
       timestamp={shell?.updatedAt}
+      onPressIn={() => setGlance((count) => count + 1)}
       onPress={() => open(environmentId, threadId)}
     />
   );

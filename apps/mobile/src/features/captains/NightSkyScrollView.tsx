@@ -11,6 +11,7 @@ import {
   type RefObject,
 } from "react";
 import { View } from "react-native";
+import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { createScrollVisibility, type ScrollVisibility } from "../../lib/scroll-visibility";
 
@@ -22,6 +23,7 @@ const SkyViewport = createContext<{
 
 export function NightSkyScrollView(props: ComponentProps<typeof ScreenScrollView>) {
   const focused = useIsFocused();
+  const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
   const content = useRef<ComponentRef<typeof View>>(null);
   const [viewport] = useState(createScrollVisibility);
   return (
@@ -40,7 +42,7 @@ export function NightSkyScrollView(props: ComponentProps<typeof ScreenScrollView
         props.onLayout?.(event);
       }}
     >
-      <SkyViewport value={{ viewport, content, focused }}>
+      <SkyViewport value={{ viewport, content, focused: focused && tabActive }}>
         <View ref={content} collapsable={false}>
           {props.children}
         </View>

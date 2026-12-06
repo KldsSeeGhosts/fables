@@ -74,7 +74,20 @@ export function observeEmblemStage(
   function playIdle(after = 0) {
     if (!eligible() || working.length || idle.length) return;
     const wink = motion.idle;
-    if (wink && size >= 40 && !picker) idle.push(...layersIn(wink, { repeat: true, phase, after }));
+    if (wink && size >= 40 && !picker) {
+      for (const [name, track] of Object.entries(wink)) {
+        const target = layers.get(name);
+        if (track && target) {
+          idle.push(
+            playNightSkyTrack(target, track, {
+              repeat: true,
+              phase: nightSkyPhaseOffset(`${id}:${name}`),
+              after,
+            }),
+          );
+        }
+      }
+    }
     if (!idleRepeat) return;
     const signature =
       wink && !picker
@@ -122,6 +135,7 @@ export function observeEmblemStage(
       generation++;
       cancel(moment);
       cancel(idle);
+      cancel(working);
       const options = { repeat: true, phase, amplitude: policy.amplitude };
       if (motion.stageWorking) working.push(playNightSkyTrack(stage, motion.stageWorking, options));
       working.push(...layersIn(motion.working, options));
@@ -188,10 +202,11 @@ export function observeEmblemStage(
       }
       if (policy.working && (state === "waiting" || state === "failed")) {
         const target = root.querySelector<HTMLElement>("[data-emblem-moment]")!;
-        void playNightSkyTrack(
+        stateMoment = playNightSkyTrack(
           target,
           state === "waiting" ? NIGHT_SKY_NOD : NIGHT_SKY_SHIVER,
-        ).finished.then(
+        );
+        void stateMoment.finished.then(
           (animation) => animation.cancel(),
           () => undefined,
         );

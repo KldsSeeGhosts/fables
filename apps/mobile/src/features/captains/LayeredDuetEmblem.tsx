@@ -13,16 +13,21 @@ import {
 } from "@t3tools/client-runtime/state/night-sky";
 import type { Captain } from "@t3tools/contracts";
 import { useEffect, useState } from "react";
-import { View } from "react-native";
-import { cancelAnimation, ReduceMotion, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, {
+  cancelAnimation,
+  ReduceMotion,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import {
   statusMotionEase,
   useRepeatingStatusProgress,
-  useStatusMotionAllowed,
+  useStatusMotionEnvironment,
 } from "../../lib/status-motion";
 import { DuetCreature, type DuetCreatureState } from "./DuetCreature";
 import {
   NativeSkyLayer,
+  useDuetStateOpacity,
   useNightSkyMoment,
   useRelativeSkyClock,
   type NativeSkyClip,
@@ -49,7 +54,13 @@ export function LayeredDuetEmblem(props: {
 }) {
   const { captain, size, state = "idle", glance = 0, archived = false } = props;
   const emblem = captain.kind === "chorus" ? "night-sky" : captainEmblemOf(captain.avatar);
-  const allowed = useStatusMotionAllowed();
+  const { active, allowed } = useStatusMotionEnvironment();
+  const opacity = useDuetStateOpacity({
+    state,
+    archived,
+    visible: props.active && active,
+    motionAllowed: allowed,
+  });
   const enabled = allowed && props.active && !archived && state !== "offline" && size >= 40;
   const working = enabled && state === "working";
   const [motion, setMotion] = useState({
@@ -145,16 +156,27 @@ export function LayeredDuetEmblem(props: {
   useEffect(() => () => cancelAnimation(gain), [gain]);
 
   if (!enabled || (!looping && !repeatIdle && !motion.moment)) {
-    return <DuetCreature captain={captain} size={size} state={state} archived={archived} />;
+    return (
+      <Animated.View style={opacity}>
+        <DuetCreature
+          captain={captain}
+          size={size}
+          state={state}
+          archived={archived}
+          opacityManaged
+        />
+      </Animated.View>
+    );
   }
   function clips(
     signature: NightSkyTrack | undefined,
     loop: NightSkyTrack | undefined,
     idle?: NightSkyTrack,
-    burst = motion.moment === "signature" ? signature : undefined,
+    burst?: NightSkyTrack,
   ): NativeSkyClip[] {
     const tracks: NativeSkyClip[] = [];
-    if (burst && motion.moment) tracks.push({ track: burst, clock: moment });
+    const shot = motion.moment === "signature" ? signature : burst;
+    if (shot && motion.moment) tracks.push({ track: shot, clock: moment });
     if (loop && looping) tracks.push({ track: loop, clock, phase, gain, repeat: true });
     if (signature && repeatIdle && !idle) {
       tracks.push({
@@ -169,10 +191,10 @@ export function LayeredDuetEmblem(props: {
     return tracks;
   }
   return (
-    <View
+    <Animated.View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={{ width: size, height: size }}
+      style={[{ width: size, height: size }, opacity]}
     >
       <NativeSkyLayer
         clips={clips(art.stageSignature, art.stageWorking, undefined, stageTrack)}
@@ -196,7 +218,7 @@ export function LayeredDuetEmblem(props: {
           );
         })}
       </NativeSkyLayer>
-    </View>
+    </Animated.View>
   );
 }
 

@@ -269,11 +269,7 @@ function ChorusMedallion(props: {
   const openRequest = useOpenDuetNeedsYouEntry(request, row.environment.environmentId, false);
   const kind = ready ? (request?.kind ?? trail.kind) : "quiet";
   const waiting = kind === "approval" || kind === "input";
-  const visibility = useScrollRowVisibility(
-    props.viewport,
-    props.sectionTop,
-    props.visible && ready && !row.activityUnknown,
-  );
+  const visibility = useScrollRowVisibility(props.viewport, props.sectionTop, props.visible);
   const latestRun = row.activity.primary?.latestRun;
   const creatureState = duetCreatureState({ offline: !ready, kind, latestRun });
   const { glance, glanceOnce } = useEmblemGlance();
@@ -330,7 +326,7 @@ function ChorusMedallion(props: {
         <View>
           <LayeredDuetEmblem
             captain={row.captain}
-            active={visibility.visible}
+            active={visibility.visible && !row.activityUnknown}
             state={creatureState}
             size={48}
             glance={glance}
@@ -351,7 +347,7 @@ function ChorusMedallion(props: {
               }}
             >
               <NightSkyCountBadge
-                active={visibility.visible && waiting}
+                active={visibility.visible && waiting && !row.activityUnknown}
                 count={Math.max(count, 1)}
                 className="h-[18px] min-w-[18px] items-center justify-center rounded-full px-0.5"
                 style={{

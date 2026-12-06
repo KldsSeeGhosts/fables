@@ -1,4 +1,5 @@
 import { RegistryContext } from "@effect/atom-react";
+import { soloMoonState } from "@t3tools/client-runtime/state/night-sky";
 import type { EnvironmentThreadStructure } from "@t3tools/client-runtime/state/models";
 import {
   CaptainId,
@@ -19,6 +20,7 @@ import { createScrollVisibility } from "../../lib/scroll-visibility";
 import { makeThreadShellFixture } from "../../test-fixtures";
 import { CaptainsHomeSection } from "./CaptainsHomeSection";
 import { DuetEmblemMotion } from "./DuetEmblemMotion";
+import { SoloMoon } from "./SoloMoon";
 import { DuetHomeSection, type DuetHomeRow } from "./DuetHomeSection";
 import { resolveHomeFleetChorus } from "./fleetChorusHome";
 
@@ -695,6 +697,40 @@ it("lifts the conversation emblem on each entry and holds it still under Reduce 
     expect(workingClock.running).toBe(true);
     expect(withTiming).toHaveBeenLastCalledWith(1, expect.objectContaining({ duration: 600 }));
     await render(true, "offline");
+    expect(workingClock.running).toBe(false);
+  } finally {
+    await act(() => root.unmount());
+  }
+});
+
+it("shares the native clock across visible working and waiting Solo moons", async () => {
+  const root = createRoot(document.createElement("div"));
+  const render = (status: "working" | "needs-input" | "stopped", visible: boolean) =>
+    act(() =>
+      root.render(
+        <>
+          <SoloMoon driver="codex" state={soloMoonState(status)} size={28} active={visible} disc />
+          <SoloMoon driver="pi" state={soloMoonState(status)} size={16} active={visible} />
+        </>,
+      ),
+    );
+  try {
+    await render("working", false);
+    expect(workingClock.running).toBe(false);
+    await render("working", true);
+    expect(workingClock.running).toBe(true);
+    expect(withTiming).toHaveBeenCalledWith(700, expect.objectContaining({ duration: 700 }));
+    await render("needs-input", true);
+    expect(workingClock.running).toBe(true);
+    await render("stopped", true);
+    expect(workingClock.running).toBe(false);
+    expect(withTiming).toHaveBeenCalledWith(300, expect.objectContaining({ duration: 300 }));
+    await render("needs-input", true);
+    await act(() => setReduceMotion(true));
+    expect(workingClock.running).toBe(false);
+    await act(() => setReduceMotion(false));
+    expect(workingClock.running).toBe(true);
+    await render("needs-input", false);
     expect(workingClock.running).toBe(false);
   } finally {
     await act(() => root.unmount());

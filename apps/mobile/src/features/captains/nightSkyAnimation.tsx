@@ -1,5 +1,5 @@
 import { nightSkyPose, type NightSkyTrack } from "@t3tools/client-runtime/state/night-sky";
-import { memo, useEffect, type ReactNode } from "react";
+import { memo, useEffect, useRef, type ReactNode } from "react";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -35,7 +35,12 @@ export function useNightSkyMoment(key: string | number | null, duration: number)
   return elapsed;
 }
 
-function sample(track: NightSkyTrack, time: number, opacity: number, amount: number) {
+export function sampleNightSkyTrack(
+  track: NightSkyTrack,
+  time: number,
+  opacity: number,
+  amount: number,
+) {
   "worklet";
   const phase = Math.max(0, Math.min(1, (time - track.delay) / track.duration));
   const frames = track.frames;
@@ -115,7 +120,7 @@ function AnimatedSkyLayer({ size, origin, units, opacity, clips, children }: Nat
       if (local >= track.delay + track.duration && (repeat || clip !== clips[clips.length - 1]))
         continue;
       const amount = gain?.get() ?? 1;
-      const pose = sample(track, local, opacity, amount);
+      const pose = sampleNightSkyTrack(track, local, opacity, amount);
       return {
         opacity: opacity + (pose.opacity - opacity) * amount,
         transform: [
@@ -153,4 +158,45 @@ function AnimatedSkyLayer({ size, origin, units, opacity, clips, children }: Nat
       {children}
     </Animated.View>
   );
+}
+
+export function useDuetStateOpacity({
+  state,
+  archived,
+  visible,
+  motionAllowed,
+}: {
+  state: string;
+  archived: boolean;
+  visible: boolean;
+  motionAllowed: boolean;
+}) {
+  const target = archived ? 0.5 : state === "offline" ? 0.55 : 1;
+  const opacity = useSharedValue(target);
+  const previous = useRef({ target, state, visible });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- crossfades state changes on the visible emblem's native layer
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = { target, state, visible };
+    if (archived || !visible || !before.visible) {
+      cancelAnimation(opacity);
+      opacity.set(target);
+    } else if (before.target !== target) {
+      opacity.set(
+        withTiming(target, {
+          duration: motionAllowed ? 400 : 150,
+          easing: easeOut,
+          reduceMotion: ReduceMotion.Never,
+        }),
+      );
+    } else if (before.state !== state && !motionAllowed) {
+      opacity.set(target * 0.75);
+      opacity.set(
+        withTiming(target, { duration: 150, easing: easeOut, reduceMotion: ReduceMotion.Never }),
+      );
+    }
+  }, [state, target, visible, motionAllowed, opacity, archived]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- stops a pending fade when the emblem leaves the tree
+  useEffect(() => () => cancelAnimation(opacity), [opacity]);
+  return useAnimatedStyle(() => ({ opacity: opacity.get() }));
 }

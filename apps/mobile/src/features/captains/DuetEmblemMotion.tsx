@@ -10,9 +10,10 @@ import Animated, {
 import {
   statusMotionEase,
   useRepeatingStatusProgress,
-  useStatusMotionAllowed,
+  useStatusMotionEnvironment,
 } from "../../lib/status-motion";
 import type { DuetCreatureState } from "./DuetCreature";
+import { useDuetStateOpacity } from "./nightSkyAnimation";
 
 const HOVER_RISE_MS = 1400;
 const HOVER_RAMP_MS = 600;
@@ -32,6 +33,7 @@ export function DuetEmblemMotion(props: {
   readonly active: boolean;
   readonly state: DuetCreatureState;
   readonly archived?: boolean;
+  readonly manageOpacity?: boolean;
   readonly size: number;
   /** Bump to play one lift. */
   readonly glance?: number;
@@ -40,7 +42,13 @@ export function DuetEmblemMotion(props: {
   readonly children: ReactNode;
 }) {
   const { size, glance = 0 } = props;
-  const allowed = useStatusMotionAllowed();
+  const { active, allowed } = useStatusMotionEnvironment();
+  const opacity = useDuetStateOpacity({
+    state: props.state,
+    archived: props.archived ?? false,
+    visible: props.manageOpacity === true && props.active && active,
+    motionAllowed: allowed,
+  });
   const enabled = allowed && props.active && props.archived !== true && props.state !== "offline";
   const working = enabled && props.state === "working";
   // A turn that ends on screen keeps the clock for one settle so the hover lands instead of snapping.
@@ -107,7 +115,11 @@ export function DuetEmblemMotion(props: {
       ],
     };
   });
-  return <Animated.View style={style}>{props.children}</Animated.View>;
+  return (
+    <Animated.View style={[style, props.manageOpacity ? opacity : undefined]}>
+      {props.children}
+    </Animated.View>
+  );
 }
 
 function timing(duration: number) {

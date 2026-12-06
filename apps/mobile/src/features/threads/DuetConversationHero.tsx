@@ -123,11 +123,13 @@ export function DuetConversationHero({
             archived={captain.archivedAt !== null}
             size={CREATURE_SIZE}
             glanceOnEnter
+            manageOpacity
           >
             <DuetProfilePortrait
               captain={captain}
               state={status.state}
               size={CREATURE_SIZE}
+              opacityManaged
               archived={captain.archivedAt !== null}
             />
           </DuetEmblemMotion>

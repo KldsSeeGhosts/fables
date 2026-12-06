@@ -46,6 +46,14 @@ const twinkleDip = { scale: 0.35, angle: -35 };
 const twinklePeak = { scale: 1.25, angle: 8 };
 const twinkle = (delay: number, duration = 850) =>
   skyTrack(duration, [[0], [0.32, twinkleDip], [0.65, twinklePeak], [1]], "out", delay);
+const repeatingTwinkle = (duration: number, delay: number) => {
+  const shot = twinkle(delay);
+  const frames = shot.frames.map(([offset, pose]): NightSkyFrame => {
+    const position = (delay + offset * shot.duration) / duration;
+    return pose === undefined ? [position] : [position, pose];
+  });
+  return loop(duration, [[0], ...frames, [1]]);
+};
 const glint = (duration: number) =>
   loop(duration, [[0], [0.78], [0.85, twinkleDip], [0.93, twinklePeak], [1]]);
 
@@ -387,10 +395,10 @@ export const EMBLEM_MOTION: Record<NightSkyEmblem, EmblemMotion> = {
       smile: skyTrack(1600, humFrames),
     },
     working: {
-      "star-1": glint(3200),
-      "star-2": glint(3200),
-      "star-3": glint(3200),
-      sparkle: glint(3200),
+      "star-1": repeatingTwinkle(3200, 0),
+      "star-2": repeatingTwinkle(3200, 250),
+      "star-3": repeatingTwinkle(3200, 500),
+      sparkle: repeatingTwinkle(3200, 150),
       smile: loop(3200, [
         [0],
         [0.11, { sy: 1.6 }],

@@ -4,14 +4,18 @@ import { scheduleOnUI } from "react-native-worklets";
 
 import { readReduceMotionEnabled, subscribeReduceMotion, useAppActive } from "./appState";
 
-export function useStatusMotionAllowed(): boolean {
+export function useStatusMotionEnvironment() {
   const initialPreference = useReducedMotion();
   // Reanimated's hook reads the startup value. Listen for changes while the app is open.
   const reduced = useSyncExternalStore(subscribeReduceMotion, () =>
     readReduceMotionEnabled(initialPreference),
   );
   const active = useAppActive();
-  return active && !reduced;
+  return { active, allowed: active && !reduced };
+}
+
+export function useStatusMotionAllowed(): boolean {
+  return useStatusMotionEnvironment().allowed;
 }
 
 export const statusMotionEase = Easing.bezier(0.2, 0.8, 0.2, 1);

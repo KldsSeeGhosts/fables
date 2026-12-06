@@ -301,3 +301,28 @@ Forced colours (`forced-colors: active`) follow the same rules.
 | `apps/mobile/src/features/captains/SoloMoon.tsx`            | All                         | Phase stack, as on web                                                                                                                    |
 | `CaptainOverviewTasks.tsx`, `CaptainTasksSheet.tsx`         | 28, disc                    | Entrances, working breath, waiting rock                                                                                                   |
 | `SubagentRow.tsx`, `AssistantByline.tsx`                    | 16–22                       | Fade on swap, waiting spark                                                                                                               |
+
+## Production mapping
+
+The reference above is PR #39 at `2f5815abf1b4fd965d62731d3e985d66f5022132`.
+The production work starts at `b89de09c6def3eab28d290a8ed542c781d309003`, which has
+the integrated #36–#38 clients and the shipped iOS sidebar and chat hover.
+
+- Web and Electron share `CaptainAvatar` and `SoloMoon`. The emblem stage uses Web Animations
+  for compositor transforms and opacity and registers with the existing visibility observer.
+  It releases animations when the art leaves the viewport or the window loses focus and
+  restarts a working loop at its Duet's phase offset when it returns.
+- The desktop profile header is 34px and opens with a signature. The 22px fleet rows use
+  the small treatment. The editor's picker chips respond to pointer and keyboard focus.
+  Existing badge and screen reader labels still carry status.
+- Native Home uses the designated art loops at 44 and 48 points, and idle rows play their
+  signature on press. At the end of a turn, native blends the current layer poses to rest
+  over 420ms. The 32-point chat emblem and 34-point lineage row use the shipped whole-emblem
+  hover and entry lift. The 56-point profile and 72-point editor portraits use layered motion.
+- Native Chorus uses the existing compact medallion dimensions. The sky, shooting star
+  and count fit inside that layout. Both clients infer routing and answers from the existing
+  activity status; native can also distinguish successive run IDs in the Home row.
+- The native task sheet's Solo icon uses the same 28-point disc as the overview.
+  Transcript Solo cards use their existing 40-point disc and feed viewability. Assistant
+  bylines use the static completed phase.
+- Orbit's static ring angle comes from #36. The moonlet lap uses the #39 path.
