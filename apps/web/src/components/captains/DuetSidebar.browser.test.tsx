@@ -570,3 +570,77 @@ it("names a saved combined Antigravity model by its family and thinking level", 
   await expect.element(pill.getByText("Gemini 3.1 Pro", { exact: true })).toBeVisible();
   await expect.element(pill.getByText("Low", { exact: true })).toBeVisible();
 });
+
+function scrollParent(element: Element): HTMLElement {
+  let node = element.parentElement;
+  while (node && !/(auto|scroll)/.test(getComputedStyle(node).overflowY)) node = node.parentElement;
+  return node!;
+}
+
+async function expectIdentityPinned(container: HTMLElement) {
+  const profile = page.getByRole("region", { name: "Duet profile" });
+  const header = container.querySelector<HTMLElement>("[data-duet-profile-header]")!;
+  const before = header.getBoundingClientRect();
+  const viewport = scrollParent(profile.getByRole("tablist").element());
+  expect(viewport.scrollHeight).toBeGreaterThan(viewport.clientHeight);
+  viewport.scrollTop = viewport.scrollHeight;
+  await vi.waitFor(() => expect(viewport.scrollTop).toBeGreaterThan(0));
+  const after = header.getBoundingClientRect();
+  expect(after.top).toBe(before.top);
+  expect(after.bottom).toBeLessThanOrEqual(viewport.getBoundingClientRect().top + 1);
+  await expect.element(profile.getByRole("heading", { name: "Maria" })).toBeVisible();
+  await expect.element(profile.getByRole("status")).toHaveTextContent("Unavailable");
+}
+
+it("keeps the name and live status above the scrolling Now panel", async () => {
+  using fixture = setup(duet.primaryThreadId);
+  const handle = PopoverCreateHandle();
+  await using _screen = await render(
+    <AppAtomRegistryProvider>
+      <div data-testid="sidebar" style={{ width: 340, height: 420 }}>
+        <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
+      </div>
+      <ThreadDetailsCard threadRef={fixture.threadRef} anchor={{ current: null }} handle={handle}>
+        {() => <div style={{ height: 1200 }}>Tall hosted card</div>}
+      </ThreadDetailsCard>
+    </AppAtomRegistryProvider>,
+  );
+  await expect.element(page.getByText("Tall hosted card")).toBeInTheDocument();
+  const container = page.getByTestId("sidebar").element() as HTMLElement;
+  // Without a window-controls overlay the name shares the top row with the controls.
+  const header = container.querySelector("[data-duet-profile-header]")!.getBoundingClientRect();
+  const close = page.getByRole("button", { name: "Close" }).element().getBoundingClientRect();
+  expect(header.top + header.height / 2).toBeCloseTo(close.top + close.height / 2, 0);
+  expect(header.right).toBeLessThanOrEqual(close.left);
+  await expectIdentityPinned(container);
+});
+
+it("gives the name its own row under a narrow window-controls overlay", async () => {
+  using fixture = setup(duet.primaryThreadId);
+  const root = document.documentElement;
+  root.classList.add("wco");
+  const handle = PopoverCreateHandle();
+  try {
+    await using _screen = await render(
+      <AppAtomRegistryProvider>
+        <div data-testid="sidebar" style={{ width: 240, height: 420 }}>
+          <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
+        </div>
+        <ThreadDetailsCard threadRef={fixture.threadRef} anchor={{ current: null }} handle={handle}>
+          {() => <div style={{ height: 1200 }}>Tall hosted card</div>}
+        </ThreadDetailsCard>
+      </AppAtomRegistryProvider>,
+    );
+    await expect.element(page.getByText("Tall hosted card")).toBeInTheDocument();
+    const container = page.getByTestId("sidebar").element() as HTMLElement;
+    const box = container.getBoundingClientRect();
+    const header = container.querySelector("[data-duet-profile-header]")!.getBoundingClientRect();
+    const close = page.getByRole("button", { name: "Close" }).element().getBoundingClientRect();
+    expect(header.top).toBeGreaterThanOrEqual(close.bottom);
+    // The name gets the sidebar's full width, not what the caption buttons leave.
+    expect(header.width).toBeGreaterThan(box.width - 30);
+    await expectIdentityPinned(container);
+  } finally {
+    root.classList.remove("wco");
+  }
+});

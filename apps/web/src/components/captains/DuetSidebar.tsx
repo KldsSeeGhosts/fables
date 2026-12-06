@@ -176,7 +176,7 @@ function DuetProfilePanel({
           view={view}
           setView={setView}
           close={close}
-          barClassName={barClassName}
+          trailingEdge={trailingEdge}
         />
       )}
     </div>
@@ -190,7 +190,7 @@ function DuetProfile({
   view,
   setView,
   close,
-  barClassName,
+  trailingEdge,
 }: {
   captain: Captain;
   threadRef: ScopedThreadRef;
@@ -198,7 +198,8 @@ function DuetProfile({
   view: DuetProfileTab;
   setView: (value: DuetProfileTab | "tasks") => void;
   close: React.ReactNode;
-  barClassName: string;
+  /** A window-controls overlay draws its caption buttons over this sidebar's top row. */
+  trailingEdge: boolean;
 }) {
   const gt = useGT();
   const navigate = useNavigate();
@@ -265,87 +266,108 @@ function DuetProfile({
       data-duet-profile
       className="@container/duet-profile flex min-h-0 flex-1 flex-col"
     >
-      {/* Only controls share the window-controls row, so the name never competes with them. */}
-      <div className={barClassName}>
-        <div className="flex shrink-0 items-center gap-0.5 [-webkit-app-region:no-drag]">
-          {profile.canUpdate || unavailable ? (
-            <SharedTooltipTrigger
-              render={<span className="flex" />}
-              label={customize}
-              side="bottom"
-            >
-              <Button
-                variant="ghost"
-                size="icon-pill"
-                aria-label={customize}
-                disabled={unavailable || !profile.canUpdate}
-                onClick={() => profile.edit()}
+      {/* The name and live status stay above the scroll area. Under a window-controls overlay
+          the caption buttons cover most of the top row, so the name takes a row of its own. */}
+      <div
+        className={cn(
+          "grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center",
+          isElectron && "drag-region",
+          trailingEdge && "wco:grid-cols-1",
+        )}
+      >
+        <div
+          data-duet-profile-header
+          className={cn(
+            "flex h-[52px] min-w-0 items-center gap-2.5 ps-3 [-webkit-app-region:no-drag]",
+            trailingEdge && "wco:row-start-2 wco:h-auto wco:pe-3 wco:pb-2",
+          )}
+        >
+          <span className="relative grid shrink-0 place-items-center">
+            <CaptainAvatar
+              avatar={current.avatar}
+              kind={current.kind}
+              size="compactProfile"
+              captainId={current.id}
+              state={
+                archived
+                  ? "archived"
+                  : unavailable
+                    ? "offline"
+                    : status === "working"
+                      ? "working"
+                      : status === "input" || status === "approval"
+                        ? "waiting"
+                        : status === "failed"
+                          ? "failed"
+                          : "idle"
+              }
+            />
+            {badge ? (
+              <span
+                aria-hidden
+                className={cn(
+                  "absolute -end-1 -bottom-0.5 grid size-3.5 place-items-center rounded-full text-white ring-2 ring-background",
+                  badge[1],
+                )}
               >
-                <Settings2Icon />
-              </Button>
-            </SharedTooltipTrigger>
-          ) : null}
-          {close}
+                <BadgeIcon className="size-2.5" />
+              </span>
+            ) : null}
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2
+              dir={textDirection(current.name)}
+              className="truncate text-label leading-5 [--text-label--font-weight:600]"
+            >
+              {current.name}
+            </h2>
+            <p className="truncate" data-duet-profile-status role="status">
+              <DuetProfileStatusLine status={status} muted>
+                {isCurrent ? (
+                  isChorus && !unavailable ? (
+                    <ChorusStatus fallback={profileStatus} machine={environment?.label} />
+                  ) : (
+                    profileStatus
+                  )
+                ) : (
+                  gt`Earlier conversation`
+                )}
+              </DuetProfileStatusLine>
+            </p>
+          </div>
+        </div>
+        <div
+          className={cn(
+            "flex h-[52px] items-center justify-end ps-2 pe-2.5",
+            trailingEdge && "wco:row-start-1",
+            isElectron && trailingEdge && "wco:pe-(--workspace-native-controls-inset)",
+          )}
+        >
+          <div className="flex shrink-0 items-center gap-0.5 [-webkit-app-region:no-drag]">
+            {profile.canUpdate || unavailable ? (
+              <SharedTooltipTrigger
+                render={<span className="flex" />}
+                label={customize}
+                side="bottom"
+              >
+                <Button
+                  variant="ghost"
+                  size="icon-pill"
+                  aria-label={customize}
+                  disabled={unavailable || !profile.canUpdate}
+                  onClick={() => profile.edit()}
+                >
+                  <Settings2Icon />
+                </Button>
+              </SharedTooltipTrigger>
+            ) : null}
+            {close}
+          </div>
         </div>
       </div>
       <ScrollArea scrollFade orientation="vertical" className="min-h-0 flex-1">
         <div className="px-3 pb-6">
-          <div data-duet-profile-header className="flex min-w-0 items-center gap-2.5 px-0.5">
-            <span className="relative grid shrink-0 place-items-center">
-              <CaptainAvatar
-                avatar={current.avatar}
-                kind={current.kind}
-                size="compactProfile"
-                captainId={current.id}
-                state={
-                  archived
-                    ? "archived"
-                    : unavailable
-                      ? "offline"
-                      : status === "working"
-                        ? "working"
-                        : status === "input" || status === "approval"
-                          ? "waiting"
-                          : status === "failed"
-                            ? "failed"
-                            : "idle"
-                }
-              />
-              {badge ? (
-                <span
-                  aria-hidden
-                  className={cn(
-                    "absolute -end-1 -bottom-0.5 grid size-3.5 place-items-center rounded-full text-white ring-2 ring-background",
-                    badge[1],
-                  )}
-                >
-                  <BadgeIcon className="size-2.5" />
-                </span>
-              ) : null}
-            </span>
-            <div className="min-w-0 flex-1">
-              <h2
-                dir={textDirection(current.name)}
-                className="truncate text-body leading-5 [--text-body--font-weight:600]"
-              >
-                {current.name}
-              </h2>
-              <p className="truncate" data-duet-profile-status role="status">
-                <DuetProfileStatusLine status={status} muted>
-                  {isCurrent ? (
-                    isChorus && !unavailable ? (
-                      <ChorusStatus fallback={profileStatus} machine={environment?.label} />
-                    ) : (
-                      profileStatus
-                    )
-                  ) : (
-                    gt`Earlier conversation`
-                  )}
-                </DuetProfileStatusLine>
-              </p>
-            </div>
-          </div>
-          <div className="mt-2.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-0.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-0.5">
             <ProfileModel
               key={scopedThreadKey(primaryRef)}
               primaryRef={primaryRef}
