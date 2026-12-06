@@ -57,3 +57,46 @@ it("explains why Side chat is unavailable instead of running it", async () => {
   expect(item.element().textContent).toContain("Busy elsewhere");
   await expect.element(page.getByRole("menuitem", { name: /^Files/ })).not.toBeInTheDocument();
 });
+
+it("leaves focus on the branch control Workspace focuses after the menu closes", async () => {
+  const startFresh = vi.fn();
+  await using _screen = await render(
+    <div>
+      <ComposerAttachButton
+        conversationActions={{
+          startFresh: { onSelect: startFresh },
+          workspace: { onSelect: () => document.getElementById("branch")?.focus() },
+        }}
+      />
+      <button id="branch" type="button">
+        Branch
+      </button>
+    </div>,
+  );
+  const trigger = page.getByRole("button", { name: "Attachments and conversation actions" });
+  const branch = page.getByRole("button", { name: "Branch" });
+
+  await userEvent.click(trigger);
+  await userEvent.click(page.getByRole("menuitem", { name: "Workspace" }));
+  await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+  await expect.element(branch).toHaveFocus();
+
+  await userEvent.keyboard("{ArrowDown}");
+  await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+  await expect.element(branch).toHaveFocus();
+
+  await userEvent.click(trigger);
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+  await expect.element(trigger).toHaveFocus();
+
+  await userEvent.click(trigger);
+  await userEvent.click(page.getByRole("menuitem", { name: /^Start fresh/ }));
+  expect(startFresh).toHaveBeenCalledOnce();
+  await expect.element(trigger).toHaveFocus();
+
+  await userEvent.click(trigger);
+  await userEvent.click(document.body, { position: { x: 400, y: 400 } });
+  await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+  await expect.element(trigger).toHaveFocus();
+});
