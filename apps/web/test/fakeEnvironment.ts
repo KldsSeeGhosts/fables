@@ -586,8 +586,14 @@ const handlers: Record<string, (input: never) => unknown> = {
         if (terminalMetadataSubscriber === queue) terminalMetadataSubscriber = null;
       };
     }),
-  [ORCHESTRATION_V2_WS_METHODS.subscribeShell]: () =>
-    subscribe<OrchestrationV2ShellStreamItem>(
+  [ORCHESTRATION_V2_WS_METHODS.subscribeShell]: (input: {
+    readonly afterSequence?: number;
+    readonly httpSnapshotFallback?: boolean;
+  }) => {
+    if (input.httpSnapshotFallback && input.afterSequence !== sequence) {
+      return Stream.succeed<OrchestrationV2ShellStreamItem>({ kind: "snapshot-required" });
+    }
+    return subscribe<OrchestrationV2ShellStreamItem>(
       [
         {
           kind: "snapshot",
@@ -601,7 +607,8 @@ const handlers: Record<string, (input: never) => unknown> = {
           if (shellSubscriber === queue) shellSubscriber = null;
         };
       },
-    ),
+    );
+  },
   [ORCHESTRATION_V2_WS_METHODS.subscribeThread]: (input: { readonly threadId: ThreadId }) => {
     const thread = threads.find((candidate) => candidate.id === input.threadId);
     if (!thread) return Stream.never;
