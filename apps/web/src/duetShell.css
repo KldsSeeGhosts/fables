@@ -353,39 +353,32 @@ html:root[data-app-shell="duet"] {
   }
 }
 
-/* A Duet's Now tab is one panel: its sections, and the details card it hosts, sit on the
-   sidebar itself and are split by hairlines instead of each drawing its own card. The :is()
-   matches the Duet shell's own details-stack spacing rule, which would otherwise win. */
-:is(html:root, html:root[data-app-shell]) [data-duet-profile-now] {
+/* A Duet's Now tab is one panel. Its sections, the details card it hosts among them, sit on the
+   sidebar and are split by one hairline each; the components drop their own cards. A section
+   that renders nothing (a details block whose rows are all empty) is skipped, so lines never
+   double or dangle. */
+[data-duet-profile-now],
+[data-duet-now-group] {
   --duet-now-line: color-mix(in srgb, var(--foreground) 9%, transparent);
 
-  /* Rows keep their own padding, so the flattened cards bleed out to line text up with titles. */
-  [data-duet-profile-card],
-  [data-thread-details-panel="slot"] [data-thread-details-card] {
-    margin-inline: -0.5rem;
-    border-color: transparent;
-    border-radius: 0;
-    background: none;
-    box-shadow: none;
-    padding: 0;
-  }
-
-  [data-thread-details-panel="slot"] .thread-details-stack {
-    gap: 0;
-  }
-
-  /* After the card rule, which matches with the same weight and would hide these lines. */
-  > * + *,
-  [data-thread-details-panel="slot"] .thread-details-stack > * + * {
+  > * + * {
     margin-block-start: 0.875rem;
     border-block-start: 1px solid var(--duet-now-line);
     padding-block-start: 0.875rem;
   }
+}
 
-  /* A bled card draws its line inset, so it matches the section lines above it. */
-  [data-thread-details-panel="slot"] .thread-details-stack > [data-thread-details-card] + * {
-    border-block-start: 0;
-    background: linear-gradient(var(--duet-now-line) 0 0) top center / calc(100% - 1rem) 1px
-      no-repeat;
+[data-duet-profile-now] [data-thread-details-panel="slot"] .thread-details-stack {
+  gap: 0;
+
+  > [data-thread-details-hosted]:has(> :last-child > :only-child:empty) {
+    display: none;
+  }
+
+  > [data-thread-details-hosted]:not(:has(> :last-child > :only-child:empty))
+    ~ [data-thread-details-hosted]:not(:has(> :last-child > :only-child:empty)) {
+    margin-block-start: 0.875rem;
+    border-block-start: 1px solid var(--duet-now-line);
+    padding-block-start: 0.875rem;
   }
 }

@@ -19,9 +19,11 @@ const STATUS_LABEL = {
 export function ThreadDetailsTasks({
   plan,
   compact,
+  hosted = false,
 }: {
   readonly plan: TaskListPlan;
   readonly compact: boolean;
+  readonly hosted?: boolean;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -58,6 +60,7 @@ export function ThreadDetailsTasks({
   return (
     <ThreadDetailsSection
       title={gt`Tasks`}
+      hosted={hosted}
       action={
         <Button
           variant="ghost-muted"

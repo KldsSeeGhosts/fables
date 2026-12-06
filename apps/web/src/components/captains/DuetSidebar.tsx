@@ -84,6 +84,7 @@ import { CaptainInboxCard } from "./CaptainsInbox";
 import { useOpenCaptainThread } from "./captainNavigation";
 import { DuetLibraryTab } from "./DuetLibraryTab";
 import {
+  DuetNowPanelContext,
   DuetProfileCard,
   DuetProfileRow,
   DuetProfileSection,
@@ -418,7 +419,7 @@ function DuetProfile({
               className="mt-4 flex flex-col"
             >
               {view === "now" ? (
-                <>
+                <DuetNowPanelContext value>
                   {isCurrent && !unavailable ? (
                     <ProfileNeedsYou
                       captain={current}
@@ -448,7 +449,7 @@ function DuetProfile({
                     profileReadOnly={!profile.canUpdate}
                   />
                   <ProfileWorkspace threadRef={threadRef} />
-                </>
+                </DuetNowPanelContext>
               ) : null}
             </Tabs.Panel>
             <Tabs.Panel
@@ -483,20 +484,22 @@ function DuetProfile({
   );
 }
 
-/** The chat's own details card, hosted here so the sidebar keeps every workspace control. */
+/**
+ * The chat's own details card, hosted here so the sidebar keeps every workspace control. The
+ * card titles its own sections, Workspace among them, so this wrapper is not a region.
+ */
 function ProfileWorkspace({ threadRef }: { threadRef: ScopedThreadRef }) {
-  const gt = useGT();
   const hosted = useThreadDetailsHosted(threadRef);
   const slotRef = threadDetailsSlotRef(scopedThreadKey(threadRef));
   return (
-    <section aria-label={gt`Workspace`} className="min-w-0">
+    <div className="min-w-0" data-duet-profile-workspace>
       <div ref={slotRef} className="min-w-0" data-duet-details-slot />
       {hosted ? null : (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col" data-duet-now-group>
           <DuetWorkspaceFallback threadRef={threadRef} />
         </div>
       )}
-    </section>
+    </div>
   );
 }
 

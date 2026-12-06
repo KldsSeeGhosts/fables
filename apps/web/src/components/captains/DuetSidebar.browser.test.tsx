@@ -127,6 +127,7 @@ import { publishThreadChatBridge } from "../../layout/threadSurfaceBridge";
 import { selectThreadPanelOpen, useRightPanelStore } from "../../rightPanelStore";
 import { PopoverCreateHandle } from "../ui/popover";
 import { ThreadDetailsCard } from "../chat/ThreadDetailsCard";
+import { ThreadDetailsSection } from "../chat/ThreadDetailsSection";
 import { HiddenThreadContext } from "../chat/backgroundThread";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { captainDrawerTabAtom, duetSidebarViewAtom } from "./captainBriefTab";
@@ -190,7 +191,7 @@ it("changes tabs with the keyboard, mounts only the active cards, and opens a do
   await expect.element(profile.getByRole("heading", { name: "Maria" })).toBeVisible();
   await expect.element(profile.getByText("Coordinator")).toBeVisible();
   await expect.element(profile.getByRole("region", { name: "Solos" })).toBeVisible();
-  await expect.element(profile.getByRole("region", { name: "Workspace" })).toBeVisible();
+  await expect.element(profile.getByRole("region", { name: "Machine" })).toBeVisible();
   await expect
     .element(profile.getByText("Nothing scheduled. Ask Maria", { exact: false }))
     .toBeVisible();
@@ -225,7 +226,7 @@ it("hosts the chat's details card in Now and falls back without it", async () =>
       <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
     </AppAtomRegistryProvider>,
   );
-  const workspace = page.getByRole("region", { name: "Workspace" });
+  const workspace = page.getByRole("tabpanel", { name: "Now" });
   await expect.element(workspace.getByRole("region", { name: "Machine" })).toBeVisible();
 
   await screen.rerender(
@@ -273,7 +274,7 @@ it("fills the slot with one card, preferring a chat on screen, scoped to its env
       {card("Elsewhere", otherEnvironment)}
     </AppAtomRegistryProvider>,
   );
-  const workspace = page.getByRole("region", { name: "Workspace" });
+  const workspace = page.getByRole("tabpanel", { name: "Now" });
   await expect.element(workspace.getByText("Visible hosted")).toBeVisible();
   await expect.element(page.getByText("Hidden hosted")).not.toBeInTheDocument();
   await expect.element(page.getByText("Elsewhere hosted")).not.toBeInTheDocument();
@@ -446,9 +447,27 @@ it("shows the current Duet link in an earlier conversation", async () => {
   const profile = page.getByRole("region", { name: "Duet profile" });
   await expect.element(profile.getByRole("heading", { name: "Maria" })).toBeVisible();
   await expect.element(profile.getByText("Earlier conversation", { exact: true })).toBeVisible();
-  await expect
-    .element(profile.getByRole("button", { name: /^Back to the current conversation/ }))
-    .toBeVisible();
+  const back = profile.getByRole("button", { name: /^Back to the current conversation/ });
+  await expect.element(back).toBeVisible();
+  // The way back keeps its fill on the flat Now panel; other cards drop theirs.
+  const fill = (element: Element) => getComputedStyle(element).backgroundColor;
+  const backCard = back.element().closest("[data-duet-profile-card]")!;
+  expect(backCard.getAttribute("data-duet-profile-card")).toBe("");
+  expect(fill(backCard)).not.toBe("rgba(0, 0, 0, 0)");
+  const solos = profile.getByRole("region", { name: "Solos" }).element();
+  const solosCard = solos.querySelector("[data-duet-profile-card]")!;
+  expect(solosCard.getAttribute("data-duet-profile-card")).toBe("flat");
+  expect(fill(solosCard)).toBe("rgba(0, 0, 0, 0)");
+
+  // Library keeps its cards.
+  await profile.getByRole("tab", { name: "Library" }).click();
+  await expect.element(profile.getByRole("region", { name: "Projects" })).toBeVisible();
+  const libraryCards = document.querySelectorAll("[data-duet-profile-card]");
+  expect(libraryCards.length).toBeGreaterThan(0);
+  for (const card of libraryCards) {
+    expect(card.getAttribute("data-duet-profile-card")).toBe("");
+    expect(fill(card)).not.toBe("rgba(0, 0, 0, 0)");
+  }
 });
 
 it("keeps the last known profile offline without writes or live counts", async () => {
@@ -643,4 +662,51 @@ it("gives the name its own row under a narrow window-controls overlay", async ()
   } finally {
     root.classList.remove("wco");
   }
+});
+
+it("draws the hosted card as flat sections split by one line, skipping empty ones", async () => {
+  using fixture = setup(duet.primaryThreadId);
+  const handle = PopoverCreateHandle();
+  await using _screen = await render(
+    <AppAtomRegistryProvider>
+      <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
+      <ThreadDetailsCard threadRef={fixture.threadRef} anchor={{ current: null }} handle={handle}>
+        {() => (
+          <div className="thread-details-stack flex flex-col gap-1">
+            <ThreadDetailsSection title="Empty" variant="static" hosted>
+              <div />
+            </ThreadDetailsSection>
+            <ThreadDetailsSection title="Workspace" variant="static" hosted>
+              <div>Branch row</div>
+            </ThreadDetailsSection>
+            <ThreadDetailsSection title="Context" variant="static" hosted>
+              <div />
+            </ThreadDetailsSection>
+            <ThreadDetailsSection title="Servers" summary="1 running" hosted>
+              <ul>
+                <li>localhost:3000</li>
+              </ul>
+            </ThreadDetailsSection>
+          </div>
+        )}
+      </ThreadDetailsCard>
+    </AppAtomRegistryProvider>,
+  );
+  const now = page.getByRole("tabpanel", { name: "Now" });
+  await expect.element(now.getByText("localhost:3000")).toBeVisible();
+  const line = (element: Element) => getComputedStyle(element).borderTopWidth;
+  // Every Now section after the first starts with one line, the hosted card among them.
+  const nowSections = [...now.element().children];
+  expect(nowSections.map(line)).toEqual(["0px", ...nowSections.slice(1).map(() => "1px")]);
+  await expect.element(now.getByRole("region", { name: "Empty" })).not.toBeInTheDocument();
+  await expect.element(now.getByRole("region", { name: "Context" })).not.toBeInTheDocument();
+  const workspace = now.getByRole("region", { name: "Workspace" }).element();
+  const servers = now.getByRole("region", { name: "Servers" }).element() as HTMLElement;
+  expect([line(workspace), line(servers)]).toEqual(["0px", "1px"]);
+  // Servers keeps its collapse toggle, without the canvas card's drag order or handle.
+  expect(servers.style.order).toBe("");
+  expect(servers.querySelector("[draggable]")).toBeNull();
+  await expect
+    .element(now.getByRole("heading", { name: /^Servers/ }).getByRole("button"))
+    .toHaveAttribute("aria-expanded", "true");
 });

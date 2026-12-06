@@ -1,5 +1,5 @@
 import { setDuetShellForTest } from "../../../test/duetShell";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { scopedThreadKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import "~/index.css";
 
 import {
@@ -7,6 +7,9 @@ import {
   AuthSourceControlWriteScope,
   CaptainId,
   EnvironmentId,
+  NodeId,
+  PlanId,
+  RunId,
   ProjectId,
   ThreadId,
   type Captain,
@@ -208,12 +211,15 @@ import { render } from "../../../test/render";
 import { setAppearanceMode, setTheme } from "../../hooks/useTheme";
 import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
 import { useRightPanelStore } from "../../rightPanelStore";
+import { persistClientSettingsPatch } from "../../hooks/useSettings";
 import { PopoverCreateHandle } from "../ui/popover";
 import { CaptainHeaderTitleMenu, DuetHeaderStatusProvider } from "./CaptainHeaderHero";
 import { ChatCanvasContext } from "./ChatCanvasContext";
 import { resolveChatCanvasLayout } from "./chatCanvasLayout";
 import { ThreadDetailsPanel } from "./ThreadDetailsPanel";
 import { THREAD_DETAILS_CARD_GAP } from "./threadDetailsCardLayout";
+import { threadDetailsSlotRef } from "../../layout/threadDetailsSlot";
+import type { TaskListPlan } from "../../session-logic";
 
 const threadRef: ScopedThreadRef = {
   environmentId: EnvironmentId.make("environment"),
@@ -337,8 +343,10 @@ function Panel({
   onMachines = false,
   inline = true,
   withScripts = false,
+  taskList = null,
 }: {
   fixture: ReturnType<typeof setup>;
+  taskList?: TaskListPlan | null;
   draftId?: DraftId;
   /** Renders an unsent draft in this mode instead of a started thread. */
   draftEnvMode?: "local" | "worktree";
@@ -413,7 +421,7 @@ function Panel({
           contextWindow: null,
           captainContextDiagnostics: null,
         }}
-        taskList={null}
+        taskList={taskList}
       />
     </ChatCanvasContext>
   );
@@ -638,4 +646,90 @@ it("shows no Duet profile in a regular thread", async () => {
   await using _screen = await render(<Panel fixture={fixture} />);
   await expect.element(page.getByRole("region", { name: "Thread details" })).toBeVisible();
   await expect.element(page.getByRole("region", { name: "Duet profile" })).not.toBeInTheDocument();
+});
+
+it("leads a Duet's hosted Now card with Tasks, and splits its flat sections with one line each", async () => {
+  setDuetShellForTest(true);
+  using fixture = setup({ workspaceRoot: "/work/plain", folder: "/work/plain" });
+  const plan: TaskListPlan = {
+    id: PlanId.make("plan"),
+    threadId: threadRef.threadId,
+    runId: RunId.make("run"),
+    nodeId: NodeId.make("node"),
+    kind: "todo_list",
+    status: "active",
+    steps: [
+      { id: "one", text: "Read the review", status: "completed" },
+      { id: "two", text: "Flatten the hosted sections", status: "running" },
+    ],
+  };
+  const keep = async () => {};
+  await persistClientSettingsPatch({ threadDetailsItems: { tasks: true } }, keep);
+  try {
+    await using _screen = await render(
+      <>
+        <div data-duet-profile-now className="flex w-80 flex-col">
+          <section aria-label="Solos">
+            <h3>Solos</h3>
+          </section>
+          <div data-duet-profile-workspace>
+            <div ref={threadDetailsSlotRef(scopedThreadKey(threadRef))} data-duet-details-slot />
+          </div>
+        </div>
+        <Panel fixture={fixture} taskList={plan} />
+      </>,
+    );
+    const slot = page.elementLocator(document.querySelector("[data-duet-details-slot]")!);
+    await expect
+      .element(slot.getByRole("listitem"))
+      .toHaveTextContent("Running: Flatten the hosted sections");
+    const stack = document.querySelector("[data-duet-details-slot] .thread-details-stack")!;
+    const shown = [...stack.children].filter((element) => element.getClientRects().length > 0);
+    // DOM and rendered order agree: no inline flex order moves Tasks below the workspace.
+    expect(shown.map((element) => element.getAttribute("aria-label"))).toEqual([
+      "Tasks",
+      "Workspace",
+      "Usage",
+    ]);
+    const tops = shown.map((element) => element.getBoundingClientRect().top);
+    expect(tops).toEqual(tops.toSorted((a, b) => a - b));
+    expect(shown.map((element) => (element as HTMLElement).style.order)).toEqual(["", "", ""]);
+    // One line above the hosted card, drawn by its wrapper, then one between each section.
+    const wrapper = document.querySelector("[data-duet-profile-workspace]")!;
+    expect(getComputedStyle(wrapper).borderTopWidth).toBe("1px");
+    expect(shown.map((element) => getComputedStyle(element).borderTopWidth)).toEqual([
+      "0px",
+      "1px",
+      "1px",
+    ]);
+    // Flat: no card, tray or drag handle in any section, and each has a visible title.
+    for (const section of shown) {
+      expect(getComputedStyle(section).backgroundImage).toBe("none");
+      expect(section.querySelector(".surface-tray, .surface-composer, [draggable]")).toBeNull();
+    }
+    expect(
+      slot
+        .getByRole("heading", { level: 3 })
+        .elements()
+        .map((h) => h.textContent),
+    ).toEqual(["Tasks", "Workspace", "Usage"]);
+    // Section titles share the Now panel's inset with the Solos title beside them.
+    const titleLeft = (heading: Element) =>
+      heading.getBoundingClientRect().left - stack.getBoundingClientRect().left;
+    const [tasksTitle, workspaceTitle] = slot.getByRole("heading", { level: 3 }).elements();
+    expect(titleLeft(tasksTitle!)).toBeCloseTo(titleLeft(workspaceTitle!), 0);
+
+    // Tasks still collapses.
+    const toggle = slot.getByRole("button", { name: "Tasks", exact: true });
+    await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+    await toggle.click();
+    await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect.element(slot.getByRole("listitem")).not.toBeInTheDocument();
+    await toggle.click();
+    await expect.element(slot.getByRole("listitem")).toBeVisible();
+  } finally {
+    localStorage.removeItem("thread-details:collapsed:Tasks");
+    await persistClientSettingsPatch({ threadDetailsItems: {} }, keep);
+    setDuetShellForTest(false);
+  }
 });

@@ -40,9 +40,11 @@ export function useMachineLoad(environmentId: EnvironmentId) {
 export function ThreadDetailsMachineLoad({
   environmentId,
   flat = false,
+  hosted = false,
 }: {
   readonly environmentId: EnvironmentId;
   readonly flat?: boolean;
+  readonly hosted?: boolean;
 }) {
   const gt = useGT();
   const { snapshot, pressure } = useMachineLoad(environmentId);
@@ -56,7 +58,7 @@ export function ThreadDetailsMachineLoad({
       ? null
       : toneOf(worstHostPressureLevel({ ...pressure, memory: "none", disk: "none" }));
   return (
-    <ThreadDetailsSection title={gt`Machine load`} variant="static" flat={flat}>
+    <ThreadDetailsSection title={gt`Machine load`} variant="static" flat={flat} hosted={hosted}>
       <div className="grid grid-cols-[1rem_minmax(0,1fr)_max-content] gap-x-1.5 px-2">
         <UsageRow
           meterBelow
