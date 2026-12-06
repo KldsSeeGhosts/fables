@@ -7156,7 +7156,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             const nativeRequestId =
               payload.mode === "url"
                 ? payload.elicitationId
-                : `mcp-elicitation:${payload.serverName}`;
+                : `mcp-elicitation:${ownRequest?.id ?? payload.serverName}`;
             const described = describeMcpElicitation(payload);
             const artifacts = yield* buildApprovalRequestArtifacts({
               context,

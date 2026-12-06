@@ -69,6 +69,7 @@ export * from "./previewCapture.ts";
 export * from "./usage.ts";
 export * from "./scheduledTask.ts";
 export * from "./captain.ts";
+export * from "./duetProjectProvision.ts";
 export * from "./captainPeer.ts";
 export {
   AssignmentRestartLineage,

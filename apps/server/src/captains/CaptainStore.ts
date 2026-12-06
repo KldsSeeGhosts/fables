@@ -1910,6 +1910,26 @@ const make = Effect.gen(function* () {
     Effect.tap(() => PubSub.publish(changes, { kind: "fleet" })),
   );
 
+  const hasCompetingProjectCoverage = Effect.fn("CaptainStore.hasCompetingProjectCoverage")(
+    function* (projectId: ProjectId, except?: CaptainId) {
+      const [competitor] = yield* sql<{ readonly id: CaptainId }>`
+        SELECT c.id FROM captains c
+        WHERE c.kind = 'duet' AND c.archived_at IS NULL AND c.id != ${except ?? ""}
+          AND (
+            EXISTS (SELECT 1 FROM json_each(c.scoped_project_ids) WHERE value = ${projectId})
+            OR EXISTS (
+              SELECT 1 FROM orchestration_v2_projection_threads t
+              WHERE t.thread_id = c.primary_thread_id AND t.project_id = ${projectId}
+                AND t.deleted_at IS NULL
+            )
+          )
+        LIMIT 1
+      `;
+      return competitor !== undefined;
+    },
+    Effect.catchTags({ SqlError: captainUnavailable }),
+  );
+
   const checkProjectProvision = Effect.fn("CaptainStore.checkProjectProvision")(
     function* (input: {
       readonly environmentId: EnvironmentId;
@@ -1940,29 +1960,16 @@ const make = Effect.gen(function* () {
           message: "The project workspace changed or is no longer active.",
         });
       }
-      const [competitor] = yield* sql<{ readonly id: CaptainId }>`
-        SELECT c.id FROM captains c
-        WHERE c.kind = 'duet' AND c.archived_at IS NULL AND c.id != ${input.captainId}
-          AND (
-            EXISTS (SELECT 1 FROM json_each(c.scoped_project_ids) WHERE value = ${input.projectId})
-            OR EXISTS (
-              SELECT 1 FROM orchestration_v2_projection_threads t
-              WHERE t.thread_id = c.primary_thread_id AND t.project_id = ${input.projectId}
-                AND t.deleted_at IS NULL
-            )
-          )
-        LIMIT 1
-      `;
-      yield* reconcileFleetProjects(input.environmentId);
+      const competitor = yield* hasCompetingProjectCoverage(input.projectId, input.captainId);
       const [project] = yield* listFleetProjects(input.environmentId, input.projectId);
       if (
-        competitor !== undefined ||
-        project === undefined ||
-        project.replicaOf !== null ||
-        (project.owner !== null &&
+        competitor ||
+        project?.replicaOf != null ||
+        (project?.owner != null &&
           (project.owner.environmentId !== input.environmentId ||
             project.owner.captainId !== captain.id)) ||
-        (input.expectedRevision !== undefined && project.revision !== input.expectedRevision)
+        (input.expectedRevision !== undefined &&
+          (project?.revision ?? 0) !== input.expectedRevision)
       ) {
         return yield* new CaptainError({
           code: "conflict",
@@ -1978,7 +1985,9 @@ const make = Effect.gen(function* () {
 
   const grantProvisionedProject = Effect.fn("CaptainStore.grantProvisionedProject")(
     function* (input: Parameters<typeof checkProjectProvision>[0]) {
+      yield* reconcileFleetProjects(input.environmentId);
       const { captain, project } = yield* checkProjectProvision(input);
+      if (project === undefined) return yield* missing();
       if (!captain.scopedProjectIds.includes(input.projectId)) {
         yield* save({
           ...captain,
@@ -2294,6 +2303,7 @@ const make = Effect.gen(function* () {
     reconcileFleetProjects,
     listFleetProjects: readOnReader(listFleetProjects),
     changeFleetProjectOwnership,
+    hasCompetingProjectCoverage: readOnReader(hasCompetingProjectCoverage),
     checkProjectProvision,
     grantProvisionedProject,
     recordFleetEnvironmentCapabilities,
