@@ -3140,8 +3140,11 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
         providerSessionId,
       });
       const projection = yield* orchestrator.getThreadProjection(threadId);
-      const item = projection.turnItems.find((item) => item.id === itemId)!;
-      const request = projection.runtimeRequests.find((request) => request.id === requestId)!;
+      const item = projection.turnItems.find((item) => item.id === itemId);
+      const request = projection.runtimeRequests.find((request) => request.id === requestId);
+      if (item?.type !== "user_input_request" || request === undefined) {
+        return yield* Effect.die("The pending approval fixture was not projected.");
+      }
       yield* eventSink.write({
         commandId: CommandId.make("runtime-forge-approval-seed"),
         events: [

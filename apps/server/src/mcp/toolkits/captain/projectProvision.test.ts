@@ -27,6 +27,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
+import * as CaptainService from "../../../captains/CaptainService.ts";
 import * as CaptainStore from "../../../captains/CaptainStore.ts";
 import { captainDelegationProject } from "../../../captains/captainDelegation.ts";
 import * as DuetProjectProvisioning from "../../../captains/DuetProjectProvisioning.ts";
@@ -152,9 +153,12 @@ const withFixtures = <A, E>(
         Layer.provide(liveThreadsLayer),
         Layer.provideMerge(McpProviderSessions.layer),
         Layer.provideMerge(DuetProjectProvisioning.layer),
-        Layer.provideMerge(CaptainStore.layer),
+        Layer.provideMerge(
+          Layer.merge(CaptainStore.layer, Layer.mock(CaptainService.CaptainService)({})),
+        ),
         Layer.provideMerge(
           Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
+            namedProjectsRoot: root,
             isScratchProject: () => Effect.succeed(false),
           }),
         ),
@@ -181,6 +185,7 @@ const withFixtures = <A, E>(
         Layer.provideMerge(
           Layer.mock(SourceControlProviderRegistry.SourceControlProviderRegistry)({
             get: () => Effect.succeed(provider),
+            resolveLink: () => undefined,
           }),
         ),
         Layer.provideMerge(
@@ -195,6 +200,8 @@ const withFixtures = <A, E>(
                   access: state.linkedAccess,
                   linkedAt: DateTime.makeUnsafe("2026-01-01"),
                   expiresAt: DateTime.makeUnsafe("2027-01-01"),
+                  lastReachedAt: null,
+                  lastError: null,
                 },
                 url: "http://127.0.0.1:3010",
                 token: "test-link",
@@ -240,7 +247,7 @@ const withFixtures = <A, E>(
                   },
                   iosSimulatorSdk: null,
                 } satisfies typeof FleetProjectProbeResult.Type;
-                return yield* Schema.decodeUnknownEffect(success)(result).pipe(Effect.orDie);
+                return yield* Schema.decodeEffect(success)(result).pipe(Effect.orDie);
               }),
           }),
         ),
@@ -284,10 +291,14 @@ const fixture = Effect.fn("ProjectProvisionTest.fixture")(function* (
   const clientCapabilities = new McpSchema.ClientCapabilities({ elicitation: { form: {} } });
   const client = McpSchema.McpServerClient.of({
     clientId: 1,
-    protocolVersion: "2026-07-28",
+    protocolVersion: "2025-06-18",
     clientInfo,
     clientCapabilities,
-    initializePayload: { protocolVersion: "2026-07-28", clientCapabilities, clientInfo },
+    initializePayload: {
+      protocolVersion: "2025-06-18",
+      capabilities: clientCapabilities,
+      clientInfo,
+    },
     getClient: Effect.succeed({
       elicit: ({ message }: { readonly message: string }) =>
         Effect.gen(function* () {
@@ -306,7 +317,7 @@ const fixture = Effect.fn("ProjectProvisionTest.fixture")(function* (
       Effect.provideService(McpSchema.McpServerClient, client),
       Effect.provideService(McpSchema.McpRequestContext, {
         clientId: 1,
-        protocolVersion: "2026-07-28",
+        protocolVersion: "2025-06-18",
         clientCapabilities,
       }),
     );
