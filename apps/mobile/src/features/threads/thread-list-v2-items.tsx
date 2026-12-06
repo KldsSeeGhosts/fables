@@ -1514,21 +1514,14 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     });
   };
   // VoiceOver cannot focus buttons inside the accessible row.
-  const rowAccessibilityActions = useMemo(
-    () => [
-      ...(prBadgeLabel && !props.preview
-        ? [{ name: "openPullRequests", label: prBadgeLabel }]
-        : []),
-      ...(issueBadgeLabel && !props.preview
-        ? [{ name: "openIssues", label: issueBadgeLabel }]
-        : []),
-      ...(showsWoke && !pendingSync && !props.preview
-        ? [{ name: "dismissWoke", label: gt`Dismiss Woke notification` }]
-        : []),
-      ...(hostPressure ? [{ name: "hostPressure", label: hostPressure.title }] : []),
-    ],
-    [gt, hostPressure, issueBadgeLabel, pendingSync, prBadgeLabel, props.preview, showsWoke],
-  );
+  const rowAccessibilityActions = [
+    ...(prBadgeLabel && !props.preview ? [{ name: "openPullRequests", label: prBadgeLabel }] : []),
+    ...(issueBadgeLabel && !props.preview ? [{ name: "openIssues", label: issueBadgeLabel }] : []),
+    ...(showsWoke && !pendingSync && !props.preview
+      ? [{ name: "dismissWoke", label: gt`Dismiss Woke notification` }]
+      : []),
+    ...(hostPressure ? [{ name: "hostPressure", label: hostPressure.title }] : []),
+  ];
 
   const handleDelete = useCallback(() => onDeleteThread(thread), [onDeleteThread, thread]);
   const handleRename = useCallback(() => onRenameThread(thread), [onRenameThread, thread]);
@@ -2390,27 +2383,15 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
 
   const showsSlimIssues =
     Boolean(firstIssue) && !rowLayout.hidden.some((token) => token.id === "issues");
-  const slimAccessibilityActions = useMemo(
-    () => [
-      ...(showsSlimIssues && issueBadgeLabel && !props.preview
-        ? [{ name: "openIssues", label: issueBadgeLabel }]
-        : []),
-      ...(inFolder && showsWoke && !pendingSync && !props.preview
-        ? [{ name: "dismissWoke", label: gt`Dismiss Woke notification` }]
-        : []),
-      ...(hostPressure ? [{ name: "hostPressure", label: hostPressure.title }] : []),
-    ],
-    [
-      gt,
-      hostPressure,
-      inFolder,
-      issueBadgeLabel,
-      pendingSync,
-      props.preview,
-      showsSlimIssues,
-      showsWoke,
-    ],
-  );
+  const slimAccessibilityActions = [
+    ...(showsSlimIssues && issueBadgeLabel && !props.preview
+      ? [{ name: "openIssues", label: issueBadgeLabel }]
+      : []),
+    ...(inFolder && showsWoke && !pendingSync && !props.preview
+      ? [{ name: "dismissWoke", label: gt`Dismiss Woke notification` }]
+      : []),
+    ...(hostPressure ? [{ name: "hostPressure", label: hostPressure.title }] : []),
+  ];
 
   const rowContent = (close: () => void) =>
     variant === "card" ? (
