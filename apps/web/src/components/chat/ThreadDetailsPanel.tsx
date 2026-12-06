@@ -46,6 +46,7 @@ import {
   ThreadDetailsUsage,
   type ThreadDetailsUsageInput,
 } from "./ThreadDetailsUsage";
+import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { ThreadDetailsTasks } from "./ThreadDetailsTasks";
 import type { TaskListPlan } from "../../session-logic";
 import { ThreadDetailsItemsMenuItems } from "./ThreadDetailsItemsMenu";
@@ -389,7 +390,11 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
             ) : null,
           tasks:
             visible.tasks && props.taskList ? (
-              <ThreadDetailsTasks plan={props.taskList} compact={density !== "full"} />
+              <ThreadDetailsTasks
+                plan={props.taskList}
+                compact={density !== "full"}
+                hosted={duet && hosted}
+              />
             ) : null,
           usage: visible.usage ? (
             <ThreadDetailsUsage {...props.usage} environmentId={props.environmentId} />
@@ -405,7 +410,11 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
               />
             ) : null,
           machineLoad: visible.machineLoad ? (
-            <ThreadDetailsMachineLoad environmentId={props.environmentId} flat={duet} />
+            <ThreadDetailsMachineLoad
+              environmentId={props.environmentId}
+              flat={duet}
+              hosted={duet && hosted}
+            />
           ) : null,
         };
         return (
@@ -416,11 +425,7 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
                   {/* In a Duet's sidebar the agent's steps lead, above the workspace. */}
                   {hosted ? blocks.tasks : null}
                   {Object.values(show).some(Boolean) ? (
-                    <section
-                      aria-label={gt`Workspace`}
-                      data-thread-details-card="flat"
-                      className="surface-composer rounded-pane p-0.5"
-                    >
+                    <DuetDetailsSection title={gt`Workspace`} hosted={hosted}>
                       <div>
                         {show.environment ? (
                           <div className="flex min-w-0 items-center">
@@ -538,14 +543,11 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
                           />
                         ) : null}
                       </div>
-                    </section>
+                    </DuetDetailsSection>
                   ) : null}
                   {visible.usage || visible.context ? (
-                    <section
-                      aria-label={gt`Context`}
-                      data-thread-details-card="flat"
-                      className="surface-composer rounded-pane p-0.5"
-                    >
+                    // The first row already reads "Context"; a visible title covers it and the usage limits.
+                    <DuetDetailsSection title={hosted ? gt`Usage` : gt`Context`} hosted={hosted}>
                       <div className="grid grid-cols-[1rem_minmax(0,max-content)_minmax(min-content,1fr)] gap-x-1.5 ps-3 pe-2">
                         {visible.usage ? (
                           <ThreadDetailsUsage
@@ -562,13 +564,14 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
                           />
                         ) : null}
                       </div>
-                    </section>
+                    </DuetDetailsSection>
                   ) : null}
 
                   {density === "full" && !props.draftId && visible.servers ? (
                     <ThreadServersPanel
                       environmentId={props.environmentId}
                       threadId={props.threadId}
+                      hosted={hosted}
                     />
                   ) : null}
                   {density === "full" && !props.draftId && visible.automations && !captain ? (
@@ -623,5 +626,33 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
         );
       }}
     </ThreadDetailsCard>
+  );
+}
+
+/** A Duet details card's flat block, titled when the Duet's sidebar hosts the card. */
+function DuetDetailsSection({
+  title,
+  hosted,
+  children,
+}: {
+  title: string;
+  hosted: boolean;
+  children: ReactNode;
+}) {
+  if (hosted) {
+    return (
+      <ThreadDetailsSection title={title} variant="static" hosted>
+        {children}
+      </ThreadDetailsSection>
+    );
+  }
+  return (
+    <section
+      aria-label={title}
+      data-thread-details-card="flat"
+      className="surface-composer rounded-pane p-0.5"
+    >
+      {children}
+    </section>
   );
 }

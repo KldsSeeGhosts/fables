@@ -21,7 +21,7 @@ import {
   RotateCcwIcon,
   XIcon,
 } from "lucide-react";
-import { type ComponentProps, type Ref, useLayoutEffect, useRef } from "react";
+import { type ComponentProps, type Ref, useLayoutEffect, useRef, useState } from "react";
 
 import {
   type ComposerFileAttachment,
@@ -809,6 +809,8 @@ export function ComposerAttachButton({
   const hasConversationActions =
     sideChat !== undefined || startFresh !== undefined || workspace !== undefined;
   const hasSessionActions = sideChat !== undefined || startFresh !== undefined;
+  // The open menu keeps focus inside it, so Workspace moves focus only once the menu has closed.
+  const [workspaceSelected, setWorkspaceSelected] = useState(false);
   if (onPickFolder === undefined && !hasConversationActions) {
     if (onOpenPicker === undefined) return null;
     return (
@@ -845,7 +847,13 @@ export function ComposerAttachButton({
     ? gt`Attachments and conversation actions`
     : gt`Attach files or a folder`;
   return (
-    <Menu>
+    <Menu
+      onOpenChangeComplete={(open) => {
+        if (open || !workspaceSelected) return;
+        setWorkspaceSelected(false);
+        workspace?.onSelect();
+      }}
+    >
       <SharedTooltipTrigger
         render={
           <MenuTrigger
@@ -871,7 +879,11 @@ export function ComposerAttachButton({
       >
         {icon}
       </SharedTooltipTrigger>
-      <MenuPopup align="start" {...composerFloatingLayerProps}>
+      <MenuPopup
+        align="start"
+        {...composerFloatingLayerProps}
+        finalFocus={workspaceSelected ? false : undefined}
+      >
         {onOpenPicker !== undefined ? (
           <MenuItem onClick={onOpenPicker}>
             <FileIcon />
@@ -919,7 +931,11 @@ export function ComposerAttachButton({
           <MenuSeparator />
         ) : null}
         {workspace !== undefined ? (
-          <MenuItem onClick={workspace.onSelect}>
+          <MenuItem
+            onClick={() => {
+              setWorkspaceSelected(true);
+            }}
+          >
             <FolderGitIcon />
             <T context="composer menu item, opens the thread's folder and branch">Workspace</T>
           </MenuItem>

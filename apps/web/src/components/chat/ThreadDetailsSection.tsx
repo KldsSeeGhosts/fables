@@ -2,6 +2,7 @@ import { type ComponentProps, type ReactNode, type Ref, useId } from "react";
 import * as Schema from "effect/Schema";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { cn } from "../../lib/utils";
+import { DUET_SECTION_HEADING_CLASS } from "../captains/DuetProfileCards";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 
 const cardOrderSchema = Schema.Array(Schema.String);
@@ -16,6 +17,7 @@ export function ThreadDetailsSection({
   action,
   variant = "card",
   flat = false,
+  hosted = false,
   ...props
 }: Omit<ComponentProps<"section">, "className" | "style" | "title" | "aria-labelledby"> & {
   title: string;
@@ -25,6 +27,11 @@ export function ThreadDetailsSection({
   variant?: "card" | "workspace" | "usage" | "profile" | "static";
   /** Draws a framed section as one card, heading inside, with no tray around it. */
   flat?: boolean;
+  /**
+   * In a Duet sidebar's Now panel: a titled block in the panel's own order, with no tray and
+   * no drag handle. It still collapses.
+   */
+  hosted?: boolean;
 }) {
   const contentId = useId();
   const [isCollapsed, setCollapsed] = useLocalStorage(
@@ -40,19 +47,23 @@ export function ThreadDetailsSection({
   const card = variant === "card";
   const profile = variant === "profile";
   const framed = card || variant === "static";
+  const tray = framed && !hosted;
+  // Sorting only means something among the cards of the canvas's own details card.
+  const sortable = card && !hosted;
   return (
     <section
       {...props}
       aria-label={title}
-      data-thread-details-card={framed ? (flat ? "flat" : "") : undefined}
+      data-thread-details-card={tray ? (flat ? "flat" : "") : undefined}
+      data-thread-details-hosted={framed && hosted ? "" : undefined}
       className={cn(
-        framed && (flat ? "surface-composer rounded-pane p-0.5" : "surface-tray rounded-pane p-1"),
+        tray && (flat ? "surface-composer rounded-pane p-0.5" : "surface-tray rounded-pane p-1"),
         profile && "border-t border-border/60 pt-2",
         variant === "usage" && "contents",
       )}
-      style={card ? { order: Math.max(0, order.indexOf(title)) + 1 } : undefined}
+      style={sortable ? { order: Math.max(0, order.indexOf(title)) + 1 } : undefined}
       onDragOver={
-        card
+        sortable
           ? (event) => {
               if (event.dataTransfer.types.includes("application/x-t3-details-card"))
                 event.preventDefault();
@@ -60,7 +71,7 @@ export function ThreadDetailsSection({
           : undefined
       }
       onDrop={
-        card
+        sortable
           ? (event) => {
               const source = event.dataTransfer.getData("application/x-t3-details-card");
               if (!DEFAULT_ORDER.includes(source) || source === title) return;
@@ -74,7 +85,28 @@ export function ThreadDetailsSection({
           : undefined
       }
     >
-      {card ? (
+      {card && hosted ? (
+        <div className={cn(DUET_SECTION_HEADING_CLASS, "min-h-6")}>
+          <h3 className="flex min-w-0 flex-1">
+            <button
+              type="button"
+              // oxlint-disable-next-line t3code/no-styled-raw-controls -- A collapsible section title sized to the Now panel's other titles.
+              className="flex min-w-0 flex-1 items-center gap-2 rounded-md text-start outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+              aria-expanded={!isCollapsed}
+              aria-controls={contentId}
+              onClick={() => setCollapsed(!isCollapsed)}
+            >
+              <span className="shrink-0">{title}</span>
+              {summary ? <span className="ms-auto truncate">{summary}</span> : null}
+            </button>
+          </h3>
+          {action}
+        </div>
+      ) : variant === "static" && hosted ? (
+        <div className={DUET_SECTION_HEADING_CLASS}>
+          <h3>{title}</h3>
+        </div>
+      ) : card ? (
         <div
           className={cn("flex h-7 items-center gap-1 ps-3", action ? "pe-0" : "pe-1")}
           draggable
@@ -113,7 +145,9 @@ export function ThreadDetailsSection({
           hidden={card && isCollapsed}
           className={cn(
             variant === "usage" ? "contents" : "flex flex-col",
-            framed && !flat && "surface-composer rounded-lg p-0.5",
+            tray && !flat && "surface-composer rounded-lg p-0.5",
+            // Rows keep their own padding, so they bleed to line their text up with the title.
+            framed && hosted && "-mx-1.5",
             card && "empty:hidden",
             card && isCollapsed && "hidden",
           )}

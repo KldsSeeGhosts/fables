@@ -84,6 +84,7 @@ import { CaptainInboxCard } from "./CaptainsInbox";
 import { useOpenCaptainThread } from "./captainNavigation";
 import { DuetLibraryTab } from "./DuetLibraryTab";
 import {
+  DuetNowPanelContext,
   DuetProfileCard,
   DuetProfileRow,
   DuetProfileSection,
@@ -176,7 +177,7 @@ function DuetProfilePanel({
           view={view}
           setView={setView}
           close={close}
-          barClassName={barClassName}
+          trailingEdge={trailingEdge}
         />
       )}
     </div>
@@ -190,7 +191,7 @@ function DuetProfile({
   view,
   setView,
   close,
-  barClassName,
+  trailingEdge,
 }: {
   captain: Captain;
   threadRef: ScopedThreadRef;
@@ -198,7 +199,8 @@ function DuetProfile({
   view: DuetProfileTab;
   setView: (value: DuetProfileTab | "tasks") => void;
   close: React.ReactNode;
-  barClassName: string;
+  /** A window-controls overlay draws its caption buttons over this sidebar's top row. */
+  trailingEdge: boolean;
 }) {
   const gt = useGT();
   const navigate = useNavigate();
@@ -265,10 +267,21 @@ function DuetProfile({
       data-duet-profile
       className="@container/duet-profile flex min-h-0 flex-1 flex-col"
     >
-      <div className={cn(barClassName, "justify-between gap-2 ps-3")}>
+      {/* The name and live status stay above the scroll area. Under a window-controls overlay
+          the caption buttons cover most of the top row, so the name takes a row of its own. */}
+      <div
+        className={cn(
+          "grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center",
+          isElectron && "drag-region",
+          trailingEdge && "wco:grid-cols-1",
+        )}
+      >
         <div
           data-duet-profile-header
-          className="flex min-w-0 items-center gap-2.5 [-webkit-app-region:no-drag]"
+          className={cn(
+            "flex h-[52px] min-w-0 items-center gap-2.5 ps-3 [-webkit-app-region:no-drag]",
+            trailingEdge && "wco:row-start-2 wco:h-auto wco:pe-3 wco:pb-2",
+          )}
         >
           <span className="relative grid shrink-0 place-items-center">
             <CaptainAvatar
@@ -302,7 +315,7 @@ function DuetProfile({
               </span>
             ) : null}
           </span>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <h2
               dir={textDirection(current.name)}
               className="truncate text-label leading-5 [--text-label--font-weight:600]"
@@ -324,25 +337,33 @@ function DuetProfile({
             </p>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-0.5 [-webkit-app-region:no-drag]">
-          {profile.canUpdate || unavailable ? (
-            <SharedTooltipTrigger
-              render={<span className="flex" />}
-              label={customize}
-              side="bottom"
-            >
-              <Button
-                variant="ghost"
-                size="icon-pill"
-                aria-label={customize}
-                disabled={unavailable || !profile.canUpdate}
-                onClick={() => profile.edit()}
+        <div
+          className={cn(
+            "flex h-[52px] items-center justify-end ps-2 pe-2.5",
+            trailingEdge && "wco:row-start-1",
+            isElectron && trailingEdge && "wco:pe-(--workspace-native-controls-inset)",
+          )}
+        >
+          <div className="flex shrink-0 items-center gap-0.5 [-webkit-app-region:no-drag]">
+            {profile.canUpdate || unavailable ? (
+              <SharedTooltipTrigger
+                render={<span className="flex" />}
+                label={customize}
+                side="bottom"
               >
-                <Settings2Icon />
-              </Button>
-            </SharedTooltipTrigger>
-          ) : null}
-          {close}
+                <Button
+                  variant="ghost"
+                  size="icon-pill"
+                  aria-label={customize}
+                  disabled={unavailable || !profile.canUpdate}
+                  onClick={() => profile.edit()}
+                >
+                  <Settings2Icon />
+                </Button>
+              </SharedTooltipTrigger>
+            ) : null}
+            {close}
+          </div>
         </div>
       </div>
       <ScrollArea scrollFade orientation="vertical" className="min-h-0 flex-1">
@@ -394,10 +415,11 @@ function DuetProfile({
               keepMounted
               value="now"
               tabIndex={unavailable ? 0 : -1}
-              className="mt-4 flex flex-col gap-4"
+              data-duet-profile-now
+              className="mt-4 flex flex-col"
             >
               {view === "now" ? (
-                <>
+                <DuetNowPanelContext value>
                   {isCurrent && !unavailable ? (
                     <ProfileNeedsYou
                       captain={current}
@@ -427,7 +449,7 @@ function DuetProfile({
                     profileReadOnly={!profile.canUpdate}
                   />
                   <ProfileWorkspace threadRef={threadRef} />
-                </>
+                </DuetNowPanelContext>
               ) : null}
             </Tabs.Panel>
             <Tabs.Panel
@@ -462,20 +484,22 @@ function DuetProfile({
   );
 }
 
-/** The chat's own details card, hosted here so the sidebar keeps every workspace control. */
+/**
+ * The chat's own details card, hosted here so the sidebar keeps every workspace control. The
+ * card titles its own sections, Workspace among them, so this wrapper is not a region.
+ */
 function ProfileWorkspace({ threadRef }: { threadRef: ScopedThreadRef }) {
-  const gt = useGT();
   const hosted = useThreadDetailsHosted(threadRef);
   const slotRef = threadDetailsSlotRef(scopedThreadKey(threadRef));
   return (
-    <section aria-label={gt`Workspace`} className="min-w-0">
+    <div className="min-w-0" data-duet-profile-workspace>
       <div ref={slotRef} className="min-w-0" data-duet-details-slot />
       {hosted ? null : (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col" data-duet-now-group>
           <DuetWorkspaceFallback threadRef={threadRef} />
         </div>
       )}
-    </section>
+    </div>
   );
 }
 

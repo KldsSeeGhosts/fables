@@ -2038,7 +2038,7 @@ export function DuetProfileLineage(props: {
   return (
     <>
       {props.isCurrent ? null : (
-        <DuetProfileCard>
+        <DuetProfileCard emphasis>
           <DuetProfileRow
             icon={<ArrowLeftIcon aria-hidden className="size-4 rtl:rotate-180" />}
             title={gt`Back to the current conversation`}

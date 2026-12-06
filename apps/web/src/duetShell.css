@@ -352,3 +352,33 @@ html:root[data-app-shell="duet"] {
     margin-block-start: -6px;
   }
 }
+
+/* A Duet's Now tab is one panel. Its sections, the details card it hosts among them, sit on the
+   sidebar and are split by one hairline each; the components drop their own cards. A section
+   that renders nothing (a details block whose rows are all empty) is skipped, so lines never
+   double or dangle. */
+[data-duet-profile-now],
+[data-duet-now-group] {
+  --duet-now-line: color-mix(in srgb, var(--foreground) 9%, transparent);
+
+  > * + * {
+    margin-block-start: 0.875rem;
+    border-block-start: 1px solid var(--duet-now-line);
+    padding-block-start: 0.875rem;
+  }
+}
+
+[data-duet-profile-now] [data-thread-details-panel="slot"] .thread-details-stack {
+  gap: 0;
+
+  > [data-thread-details-hosted]:has(> :last-child > :only-child:empty) {
+    display: none;
+  }
+
+  > [data-thread-details-hosted]:not(:has(> :last-child > :only-child:empty))
+    ~ [data-thread-details-hosted]:not(:has(> :last-child > :only-child:empty)) {
+    margin-block-start: 0.875rem;
+    border-block-start: 1px solid var(--duet-now-line);
+    padding-block-start: 0.875rem;
+  }
+}

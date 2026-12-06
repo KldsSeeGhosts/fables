@@ -1,7 +1,14 @@
 import { ChevronRightIcon } from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
+import { createContext, use, type ComponentProps, type ReactNode } from "react";
 
 import { cn } from "../../lib/utils";
+
+/** True inside a Duet's Now tab, which draws its sections as one panel split by hairlines. */
+export const DuetNowPanelContext = createContext(false);
+
+/** A section title in the Now panel; hosted details sections share it so headings line up. */
+export const DUET_SECTION_HEADING_CLASS =
+  "mb-1.5 flex min-h-4 items-center justify-between gap-2 px-1 text-meta text-muted-foreground";
 
 export function DuetProfileSection({
   title,
@@ -14,7 +21,7 @@ export function DuetProfileSection({
 }) {
   return (
     <section aria-label={title} className="min-w-0">
-      <div className="mb-1.5 flex min-h-4 items-center justify-between gap-2 px-1 text-meta text-muted-foreground">
+      <div className={DUET_SECTION_HEADING_CLASS}>
         <h3>{title}</h3>
         {detail}
       </div>
@@ -23,15 +30,29 @@ export function DuetProfileSection({
   );
 }
 
-export function DuetProfileCard({ className, ...props }: ComponentProps<"div">) {
+/** In the Now panel a card drops its fill and bleeds so row text lines up with section titles. */
+export function DuetProfileCard({
+  className,
+  emphasis = false,
+  ...props
+}: ComponentProps<"div"> & {
+  /** Keeps the fill in the Now panel, for the one action that has to stand out. */
+  emphasis?: boolean;
+}) {
+  const flat = use(DuetNowPanelContext) && !emphasis;
   return (
-    <div
-      className={cn(
-        "overflow-hidden rounded-2xl bg-(--duet-card) [--duet-card-line:color-mix(in_srgb,var(--foreground)_6%,transparent)]",
-        className,
-      )}
-      {...props}
-    />
+    // A filled card clips its rows' hover to its own corners.
+    <DuetNowPanelContext value={flat}>
+      <div
+        data-duet-profile-card={flat ? "flat" : ""}
+        className={cn(
+          "overflow-hidden rounded-2xl [--duet-card-line:color-mix(in_srgb,var(--foreground)_6%,transparent)]",
+          flat ? "-mx-2" : "bg-(--duet-card)",
+          className,
+        )}
+        {...props}
+      />
+    </DuetNowPanelContext>
   );
 }
 
@@ -101,8 +122,11 @@ export function DuetProfileRow({
   ...buttonProps
 }: ProfileRowProps) {
   const showChevron = chevron ?? onClick !== undefined;
+  const flat = use(DuetNowPanelContext);
   const rowClass = cn(
     "relative flex min-h-11 w-full items-center gap-2.5 px-3 py-2 text-start text-foreground",
+    // A flat card has no edge to clip hover to, so each row keeps its own rounded fill.
+    flat && "rounded-xl",
     (subtitle != null || subtitleDetail != null) && "min-h-14",
     separator &&
       "not-first:before:pointer-events-none not-first:before:absolute not-first:before:inset-x-3 not-first:before:top-0 not-first:before:h-px not-first:before:bg-(--duet-card-line)",
