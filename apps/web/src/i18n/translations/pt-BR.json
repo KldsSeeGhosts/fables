@@ -11256,8 +11256,6 @@
   ],
   "247271111f0b1553": ["Entrar em ", ["server"]],
   "03266c0790a8be16": ["Você entrou em ", ["server"]],
-  "f52e87345a345e4a": [["server"], " precisa de login no T3 Code"],
-  "40444c5493b45927": "O agente precisa deste login para usar o servidor. Você vai concluí-lo no seu navegador.",
   "8aecbd38f1facf71": "Aprove o acesso no navegador. Depois ele abre uma página que pode não carregar: copie o endereço dessa página e cole aqui.",
   "2281dc87b05d4a4c": "Iniciando o login…",
   "f91296e641fed934": "Abrir a página de login",
@@ -18142,8 +18140,6 @@
   ],
   "9fcba6ab75be131d": "Remover",
   "5a7141d30e272792": "Instalar",
-  "73076e4b1abe7154": "Modelo do OpenRouter",
-  "3dd684fce2f7fd48": "Pesquisar modelos de transcrição",
   "d6a83a50104ff552": "Não foi possível salvar esta alteração. Verifique sua conexão e tente novamente.",
   "e1a304bf7c2b8eb1": "Chave de API",
   "4c5ece9751576cc4": ["Chave de API da ", ["company"]],
@@ -18169,15 +18165,6 @@
   ],
   "7f4aa5f6eee7e85e": "Salvar e ativar",
   "55ae05e6ccee9daa": "Salvar chave",
-  "a2f4d7c36423bbe5": "Nenhum modelo de transcrição corresponde.",
-  "cba461bbc218917d": [
-    "O OpenRouter não lista mais ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ". O ditado fica desativado até você escolher outro modelo."
-  ],
   "abc5b1602a61a94e": [
     "Conecte-se a ",
     {
@@ -23009,6 +22996,7 @@
     ["tier"],
     " de referência do Handy, não o seu hardware. Selecione idiomas para ver recomendações equilibradas."
   ],
+  "3dd684fce2f7fd48": "Pesquisar modelos de transcrição",
   "23604cafef636979": ["Mais precisos em ", ["language"]],
   "fe315230bfb476ef": "Modelos de transcrição",
   "75aebd806f505fd2": "Não foi possível baixar o modelo",

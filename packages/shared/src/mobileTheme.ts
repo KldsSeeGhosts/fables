@@ -34,59 +34,6 @@ export const MOBILE_THEME_OPTIONS: ReadonlyArray<{
 export type MobileThemeVariable = keyof ReturnType<typeof createMobileThemeVariables>;
 export type MobileThemeVariables = Readonly<Record<MobileThemeVariable, string>>;
 
-function normalizeMobileThemeId(value: unknown): MobileThemeId {
-  return typeof value === "string" && (MOBILE_THEME_IDS as readonly string[]).includes(value)
-    ? (value as MobileThemeId)
-    : DEFAULT_MOBILE_THEME_ID;
-}
-
-export function normalizeMobileThemeMode(value: unknown): MobileThemeMode {
-  return value === "light" || value === "dark" || value === "system" ? value : "system";
-}
-
-export function resolveMobileThemeIds(preferences: {
-  readonly themeId?: unknown;
-  readonly lightThemeId?: unknown;
-  readonly darkThemeId?: unknown;
-}): MobileThemeIds {
-  const legacyThemeId = normalizeMobileThemeId(preferences.themeId);
-  return {
-    light:
-      preferences.lightThemeId === undefined
-        ? legacyThemeId
-        : normalizeMobileThemeId(preferences.lightThemeId),
-    dark:
-      preferences.darkThemeId === undefined
-        ? legacyThemeId
-        : normalizeMobileThemeId(preferences.darkThemeId),
-  };
-}
-
-export function createMobileThemeSelectionPatch(
-  themeIds: MobileThemeIds,
-  activeAppearance: MobileThemeAppearance,
-  selectedAppearance: MobileThemeAppearance,
-  value: MobileThemeId,
-) {
-  const nextThemeIds: MobileThemeIds = {
-    light: selectedAppearance === "light" ? value : themeIds.light,
-    dark: selectedAppearance === "dark" ? value : themeIds.dark,
-  };
-  return {
-    lightThemeId: nextThemeIds.light,
-    darkThemeId: nextThemeIds.dark,
-    themeId: nextThemeIds[activeAppearance],
-  };
-}
-
-export function createMobileThemePairPatch(value: MobileThemeId) {
-  return {
-    lightThemeId: value,
-    darkThemeId: value,
-    themeId: value,
-  };
-}
-
 const OKLCH_PATTERN = /^oklch\(\s*([\d.]+)\s+([\d.]+)\s+(-?[\d.]+)(?:\s*\/\s*([\d.]+))?\s*\)$/;
 
 function linearToSrgb(value: number): number {
@@ -209,12 +156,6 @@ function contrastRatio(
   );
 }
 
-export function themeColorContrastRatio(first: string, second: string): number {
-  const firstChannels = rgbChannels(first);
-  const secondChannels = rgbChannels(second);
-  return firstChannels && secondChannels ? contrastRatio(firstChannels, secondChannels) : 1;
-}
-
 export function themeColorWithContrast(
   accent: string,
   surface: string | ReadonlyArray<string>,
@@ -323,7 +264,7 @@ export function themeColorWithAlpha(color: string, alpha: number): string {
   return rgb ? `rgba(${rgb[1]}, ${rgb[2]}, ${rgb[3]}, ${alpha})` : color;
 }
 
-export function createMobileThemeVariables(
+function createMobileThemeVariables(
   colors: ThemeColors,
   appearance: MobileThemeAppearance,
   groupedCardColor = colors.surface,

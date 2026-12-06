@@ -305,24 +305,6 @@ function caretAt(x: number, y: number) {
   return legacy ? { node: legacy.startContainer, offset: legacy.startOffset } : null;
 }
 
-/** While message `id` is read aloud, marks the word under the pointer as one a click reads from. */
-export function hoverReadAloudWord(id: string, event: MouseEvent) {
-  if (!highlights) return;
-  const word = wordAtPoint(id, event);
-  highlights.hover.clear();
-  if (word) highlights.hover.add(word);
-  hoveredAt = word ? performance.now() : null;
-  const root = roots.get(id);
-  if (root) root.style.cursor = word ? "pointer" : "";
-}
-
-export function clearReadAloudHover(id: string) {
-  highlights?.hover.clear();
-  hoveredAt = null;
-  const root = roots.get(id);
-  if (root) root.style.cursor = "";
-}
-
 /**
  * While message `id` is read aloud, a plain click on one of its words reads from that word.
  * Clicks that select text, follow links, or use controls and code blocks keep their behavior.

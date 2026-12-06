@@ -11286,8 +11286,6 @@
   ],
   "247271111f0b1553": ["Se connecter à ", ["server"]],
   "03266c0790a8be16": ["Connecté à ", ["server"]],
-  "f52e87345a345e4a": [["server"], " nécessite une connexion dans T3 Code"],
-  "40444c5493b45927": "L'agent a besoin de cette connexion pour utiliser le serveur. Vous la terminerez dans votre navigateur.",
   "8aecbd38f1facf71": "Autorisez l’accès dans votre navigateur. Il ouvre ensuite une page qui peut ne pas se charger : copiez l’adresse de cette page et collez-la ici.",
   "2281dc87b05d4a4c": "Démarrage de la connexion…",
   "f91296e641fed934": "Ouvrir la page de connexion",
@@ -18181,8 +18179,6 @@
   ],
   "9fcba6ab75be131d": "Supprimer",
   "5a7141d30e272792": "Installer",
-  "73076e4b1abe7154": "Modèle OpenRouter",
-  "3dd684fce2f7fd48": "Rechercher des modèles de transcription",
   "d6a83a50104ff552": "Impossible d’enregistrer cette modification. Vérifiez votre connexion et réessayez.",
   "e1a304bf7c2b8eb1": "Clé API",
   "4c5ece9751576cc4": ["Clé API ", ["company"]],
@@ -18208,15 +18204,6 @@
   ],
   "7f4aa5f6eee7e85e": "Enregistrer et activer",
   "55ae05e6ccee9daa": "Enregistrer la clé",
-  "a2f4d7c36423bbe5": "Aucun modèle de transcription ne correspond.",
-  "cba461bbc218917d": [
-    "OpenRouter ne liste plus ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ". La dictée reste désactivée jusqu’à ce que vous choisissiez un autre modèle."
-  ],
   "abc5b1602a61a94e": [
     "Connectez-vous à ",
     {
@@ -23101,6 +23088,7 @@
     ["tier"],
     " de référence de Handy, pas sur votre matériel. Sélectionnez des langues pour obtenir des recommandations équilibrées."
   ],
+  "3dd684fce2f7fd48": "Rechercher des modèles de transcription",
   "23604cafef636979": ["Le plus précis en ", ["language"]],
   "fe315230bfb476ef": "Modèles de transcription",
   "75aebd806f505fd2": "Impossible de télécharger le modèle",

@@ -123,10 +123,7 @@ import {
   type SurfaceLauncherAction,
 } from "./SurfaceLauncher";
 
-export {
-  surfaceShortcutActionForKey,
-  surfaceShortcutTargetsTypingContext,
-} from "./SurfaceLauncher";
+export { surfaceShortcutActionForKey } from "./SurfaceLauncher";
 
 export interface RightPanelTabsHandle {
   closeSelectedTabs: () => boolean;

@@ -559,18 +559,18 @@ describe("terminal output stream", () => {
       const pull = yield* Stream.toPull(terminalOutputStream(attach(publisher, "")));
       assert.deepEqual(yield* pull, [snapshot("")]);
 
-      yield* TestClock.adjust("10 millis");
+      yield* TestClock.adjust("2 millis");
       yield* publisher.publish(output("a"));
       assert.deepEqual(yield* pull, [output("a")]);
 
       yield* publisher.publish(output("b"));
       const burst = yield* pull.pipe(Effect.forkChild({ startImmediately: true }));
-      yield* TestClock.adjust("5 millis");
+      yield* TestClock.adjust("1 millis");
       assert.isUndefined(burst.pollUnsafe());
       // Arrivals inside the window never push the deadline back.
       yield* publisher.publish(output("c"));
       yield* publisher.publish(output("d"));
-      yield* TestClock.adjust("5 millis");
+      yield* TestClock.adjust("1 millis");
       assert.deepEqual(yield* Fiber.join(burst), [output("bcd")]);
     }).pipe(Effect.scoped),
   );

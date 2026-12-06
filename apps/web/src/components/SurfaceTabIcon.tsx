@@ -236,7 +236,7 @@ function SoloTabMoon({ shell }: { shell: EnvironmentThreadShell }) {
   );
 }
 
-export function resolvePullRequestTabLink(
+function resolvePullRequestTabLink(
   threads: readonly Pick<EnvironmentThreadShell, "environmentId" | "pullRequests">[],
   environmentId: EnvironmentId | null,
   host: string | null,

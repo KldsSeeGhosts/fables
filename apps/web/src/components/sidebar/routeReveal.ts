@@ -44,7 +44,7 @@ export function observeSidebarDraftPromotion(
   reveal.quietKey = routeKey;
 }
 
-export function completeSidebarRouteReveal(reveal: SidebarRouteReveal): void {
+function completeSidebarRouteReveal(reveal: SidebarRouteReveal): void {
   reveal.pendingKey = null;
   reveal.quietKey = null;
 }

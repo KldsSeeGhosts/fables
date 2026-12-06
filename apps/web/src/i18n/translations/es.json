@@ -11211,8 +11211,6 @@
   ],
   "247271111f0b1553": ["Iniciar sesión en ", ["server"]],
   "03266c0790a8be16": ["Sesión iniciada en ", ["server"]],
-  "f52e87345a345e4a": [["server"], " necesita un inicio de sesión en T3 Code"],
-  "40444c5493b45927": "El agente necesita este inicio de sesión para usar el servidor. Lo terminarás en tu navegador.",
   "8aecbd38f1facf71": "Aprueba el acceso en tu navegador. Después abrirá una página que puede no cargar: copia la dirección de esa página y pégala aquí.",
   "2281dc87b05d4a4c": "Iniciando sesión…",
   "f91296e641fed934": "Abrir la página de inicio de sesión",
@@ -18102,8 +18100,6 @@
   ],
   "9fcba6ab75be131d": "Quitar",
   "5a7141d30e272792": "Instalar",
-  "73076e4b1abe7154": "Modelo de OpenRouter",
-  "3dd684fce2f7fd48": "Buscar modelos de transcripción",
   "d6a83a50104ff552": "No se pudo guardar este cambio. Comprueba tu conexión y vuelve a intentarlo.",
   "e1a304bf7c2b8eb1": "Clave de API",
   "4c5ece9751576cc4": ["Clave de API de ", ["company"]],
@@ -18129,15 +18125,6 @@
   ],
   "7f4aa5f6eee7e85e": "Guardar y activar",
   "55ae05e6ccee9daa": "Guardar clave",
-  "a2f4d7c36423bbe5": "Ningún modelo de transcripción coincide.",
-  "cba461bbc218917d": [
-    "OpenRouter ya no ofrece ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ". El dictado sigue desactivado hasta que elijas otro modelo."
-  ],
   "abc5b1602a61a94e": [
     "Conéctate a ",
     {
@@ -22988,6 +22975,7 @@
     ["tier"],
     " de referencia de Handy, no en tu hardware. Selecciona idiomas para obtener recomendaciones equilibradas."
   ],
+  "3dd684fce2f7fd48": "Buscar modelos de transcripción",
   "23604cafef636979": ["Más preciso en ", ["language"]],
   "fe315230bfb476ef": "Modelos de transcripción",
   "75aebd806f505fd2": "No se pudo descargar el modelo",

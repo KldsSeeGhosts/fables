@@ -20,9 +20,9 @@ const INSTALL_RUNNING = new Set<ProviderInstallState["phase"]>([
 ]);
 const AUTH_RUNNING = new Set<ProviderAuthState["phase"]>(["starting", "waiting", "verifying"]);
 
-export const isInstallRunning = (state: ProviderInstallState | null | undefined) =>
+const isInstallRunning = (state: ProviderInstallState | null | undefined) =>
   state != null && INSTALL_RUNNING.has(state.phase);
-export const isAuthRunning = (state: ProviderAuthState | null | undefined) =>
+const isAuthRunning = (state: ProviderAuthState | null | undefined) =>
   state != null && AUTH_RUNNING.has(state.phase);
 
 /**
@@ -91,10 +91,8 @@ export function setUpInstance(
  * The install a row shows: the one this page's latest start began. Every instance of a driver
  * shares one install stream, and right after a start it can still hold the previous operation.
  */
-export const ownInstallState = (
-  started: ProviderInstallState,
-  current: ProviderInstallState | null,
-) => (current?.operationId === started.operationId ? current : started);
+const ownInstallState = (started: ProviderInstallState, current: ProviderInstallState | null) =>
+  current?.operationId === started.operationId ? current : started;
 
 /** Whether the install that `started` describes ended with the agent installed; `undefined` while it runs. */
 export function installOutcome(

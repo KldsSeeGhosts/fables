@@ -201,38 +201,6 @@ function ToolOutputImages(props: ToolOutputState) {
   ));
 }
 
-export function TurnItemDetailStatus(props: {
-  readonly pending: boolean;
-  readonly error: string | null;
-  readonly unavailable?: boolean;
-}) {
-  const gt = useGT();
-  if (props.pending) {
-    return (
-      <div className="text-muted-foreground text-xs italic">
-        <T>Loading output…</T>
-      </div>
-    );
-  }
-  if (props.unavailable) {
-    return (
-      <div className="text-muted-foreground text-xs italic">
-        {gt`Output is no longer available.`}
-      </div>
-    );
-  }
-  if (props.error) {
-    return (
-      <div className="text-destructive text-meta">
-        <T>
-          Couldn&apos;t load output: <Var>{props.error}</Var>
-        </T>
-      </div>
-    );
-  }
-  return null;
-}
-
 function ToolOutput(props: ToolOutputState) {
   return props.output ? (
     <StructuredValue value={props.output} highlightJson />

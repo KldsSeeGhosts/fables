@@ -18,6 +18,7 @@ import { m } from "../../i18n/messages";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 
+import { ReadAloudMarkdownText } from "../read-aloud/ReadAloudMarkdownText";
 import { ReadAloudButton } from "../read-aloud/ReadAloudButton";
 
 import {
@@ -1683,28 +1684,29 @@ function AssistantMarkdownBlocks(props: {
       }
       if (segment.markdown.trim().length === 0) return null;
       const isLastSegment = segmentIndex === block.segments.length - 1;
-      return (
-        <SelectableMarkdownText
+      const markdownProps = {
+        markdown: renderCodexInlineDirectivesAsMarkdown(
+          withReferenceDefinitions(segment.markdown, definitions),
+        ),
+        streaming: Boolean(props.streaming) && isLastBlock && isLastSegment,
+        skills: props.skills,
+        models: props.models,
+        textStyle: props.markdownStyles.nativeTextStyle,
+        onCiteText: props.onCiteText
+          ? (text: string) =>
+              props.onCiteText?.(text, `${props.citationPath ?? ""}${blockIndex}:${segmentIndex}`)
+          : undefined,
+        ...props.linkHandlers,
+        renderImage: props.renderImage,
+      };
+      return props.readAloud ? (
+        <ReadAloudMarkdownText
           key={`markdown:${offset}`}
-          markdown={renderCodexInlineDirectivesAsMarkdown(
-            withReferenceDefinitions(segment.markdown, definitions),
-          )}
-          streaming={Boolean(props.streaming) && isLastBlock && isLastSegment}
-          skills={props.skills}
-          models={props.models}
-          textStyle={props.markdownStyles.nativeTextStyle}
-          onCiteText={
-            props.onCiteText
-              ? (text) =>
-                  props.onCiteText?.(
-                    text,
-                    `${props.citationPath ?? ""}${blockIndex}:${segmentIndex}`,
-                  )
-              : undefined
-          }
-          {...props.linkHandlers}
-          renderImage={props.renderImage}
+          {...markdownProps}
+          readAloud={props.readAloud}
         />
+      ) : (
+        <SelectableMarkdownText key={`markdown:${offset}`} {...markdownProps} />
       );
     });
   });
@@ -2986,6 +2988,8 @@ function renderFeedEntry(
                 reply={message.projectedItem}
                 onUseArtifactTemplate={props.onUseArtifactTemplate}
                 renderImage={props.renderMarkdownImage}
+                readAloudId={message.streaming ? undefined : readAloudId}
+                readAloudReadable={showAssistantMeta}
                 skills={props.skills}
               />
             </MarkdownImageAvailableWidthContext>
