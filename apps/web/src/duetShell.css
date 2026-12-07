@@ -226,17 +226,26 @@ html:root[data-app-shell="duet"] {
     }
   }
 
-  /* Chorus's band of night sky: a static violet glow around its emblem. */
+  /* Chorus's band of night sky: an even wash from edge to edge under the window
+     controls, brightest around the emblem, fading out before the Duets. */
   [data-chorus-sky] {
     --chorus-sky: #4f48b5;
-    background: radial-gradient(
-      90% 70% at 50% 50%,
-      color-mix(in srgb, var(--chorus-sky) 15%, transparent) 0%,
-      transparent 70%
-    );
+    --chorus-sky-wash: 9%;
+    --chorus-sky-glow: color-mix(in srgb, var(--chorus-sky) 10%, transparent);
+    background:
+      radial-gradient(75% 50% at 50% 55%, var(--chorus-sky-glow), transparent),
+      linear-gradient(
+        to bottom,
+        color-mix(in srgb, var(--chorus-sky) calc(var(--chorus-sky-wash) / 2), transparent),
+        color-mix(in srgb, var(--chorus-sky) var(--chorus-sky-wash), transparent) 1.5rem,
+        color-mix(in srgb, var(--chorus-sky) var(--chorus-sky-wash), transparent) 55%,
+        transparent
+      );
 
     @variant dark {
       --chorus-sky: #aaa4f6;
+      --chorus-sky-wash: 11%;
+      --chorus-sky-glow: color-mix(in srgb, var(--chorus-sky) 9%, transparent);
     }
   }
 

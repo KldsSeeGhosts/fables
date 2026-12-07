@@ -11,7 +11,14 @@ import {
   __setClientSettingsForTests,
 } from "~/hooks/useSettings";
 import { render } from "../../../test/render";
-import { SidebarProvider, SidebarTrigger } from "./sidebar";
+import {
+  SidebarContent,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarTrigger,
+} from "./sidebar";
 
 it("restores collapsed and expanded desktop state after remounting", async () => {
   await page.viewport(1280, 800);
@@ -121,4 +128,33 @@ it("opens the mobile sheet without a transition while panel animations are off",
   const popup = document.querySelector<HTMLElement>('[data-mobile="true"][data-sidebar="sidebar"]');
   expect(popup).not.toBeNull();
   expect(getComputedStyle(popup!).transitionDuration).toBe("0s");
+});
+
+it("never rings the clicked list viewport but still rings its focused rows", async () => {
+  await using screen = await render(
+    <SidebarProvider>
+      <div className="flex h-80 w-64 flex-col">
+        <SidebarContent>
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton>First row</SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarContent>
+      </div>
+    </SidebarProvider>,
+    { router: false /* no routes involved */ },
+  );
+  const viewport = screen.container.querySelector<HTMLElement>("[data-slot=scroll-area-viewport]")!;
+  await userEvent.click(viewport, { position: { x: 120, y: 280 } });
+  // A click focuses the viewport; the next keypress makes it :focus-visible.
+  await userEvent.keyboard("{Shift}");
+  expect(document.activeElement).toBe(viewport);
+  expect(viewport.matches(":focus-visible")).toBe(true);
+  expect(getComputedStyle(viewport).outlineStyle).toBe("none");
+
+  await userEvent.tab();
+  const row = screen.getByRole("button", { name: "First row" }).element();
+  expect(document.activeElement).toBe(row);
+  expect(getComputedStyle(row).boxShadow).toContain("inset");
 });

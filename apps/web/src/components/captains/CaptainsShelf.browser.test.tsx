@@ -617,7 +617,7 @@ async function renderSidebarShelf(rows: Parameters<typeof CaptainShelfList>[0]["
   window.localStorage.removeItem(duetOrderStorageKey);
   vi.mocked(useProjects).mockReturnValue([]);
   const screen = await renderDuet(
-    <div data-testid="sidebar-group" className="w-52 p-(--sidebar-content-inset)">
+    <div data-testid="sidebar-group" className="w-52 bg-sidebar p-(--sidebar-content-inset)">
       <ul>
         <CaptainShelfList
           rows={rows}
@@ -671,7 +671,67 @@ it("spreads the Chorus sky to the sidebar edges under one Fables wordmark", asyn
   const gap = duets.getBoundingClientRect().top - sky.bottom;
   expect(gap).toBeGreaterThanOrEqual(0);
   expect(gap).toBeLessThan(12);
+  // The rotated shooting-star layer must not widen the scrolling sidebar.
+  expect(shelf.group.scrollWidth).toBe(shelf.group.clientWidth);
 });
+
+it("paints the Chorus sky at both sidebar edges in light and dark", async () => {
+  vi.mocked(useCaptainActivity).mockReturnValue(liveChorus());
+  const root = document.documentElement;
+  const wasDark = root.classList.contains("dark");
+  using _mode = { [Symbol.dispose]: () => root.classList.toggle("dark", wasDark) };
+  for (const mode of ["dark", "light"] as const) {
+    root.classList.toggle("dark", mode === "dark");
+    await using shelf = await renderSidebarShelf([
+      {
+        environmentId,
+        captain: chorus,
+        attention: 0,
+        working: false,
+        fleetState: "ready",
+        activityKey: chorusKey,
+      },
+      { environmentId, captain: captainNamed("alpha", "Alpha"), attention: 0, working: false },
+    ]);
+    await expect
+      .element(shelf.screen.getByRole("button", { name: /^Chorus, Ready/ }))
+      .toBeVisible();
+    const pixel = await renderedPixels(shelf.group);
+    const box = shelf.group.getBoundingClientRect();
+    const fables = shelf.group.querySelector("[data-duet-wordmark]")!.getBoundingClientRect();
+    const duets = shelf.group
+      .querySelector('[data-sidebar-row="shelf:captains"]')!
+      .getBoundingClientRect();
+    const unpainted = pixel(box.left + 1, duets.top + 2);
+    for (const y of [box.top + 2, (fables.top + fables.bottom) / 2, fables.bottom + 40]) {
+      const left = pixel(box.left + 1, y);
+      const right = pixel(box.right - 2, y);
+      expect(colorDistance(left, unpainted), `${mode} left edge at ${y}`).toBeGreaterThan(12);
+      expect(colorDistance(right, unpainted), `${mode} right edge at ${y}`).toBeGreaterThan(12);
+      expect(colorDistance(left, right), `${mode} edges match at ${y}`).toBeLessThan(6);
+    }
+  }
+});
+
+async function renderedPixels(element: Element) {
+  const base64 = await page.screenshot({ element, save: false });
+  const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+  const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+  const canvas = new OffscreenCanvas(image.width, image.height);
+  const context = canvas.getContext("2d")!;
+  context.drawImage(image, 0, 0);
+  const box = element.getBoundingClientRect();
+  const scale = image.width / box.width;
+  return (x: number, y: number) =>
+    Array.from(
+      context
+        .getImageData(Math.round((x - box.left) * scale), Math.round((y - box.top) * scale), 1, 1)
+        .data.slice(0, 3),
+    );
+}
+
+const colorDistance = (a: number[], b: number[]) =>
+  a.reduce((sum, value, index) => sum + Math.abs(value - (b[index] ?? 0)), 0);
 
 it("keeps the Fables wordmark above the Duets when no Chorus is pinned", async () => {
   await using shelf = await renderSidebarShelf([

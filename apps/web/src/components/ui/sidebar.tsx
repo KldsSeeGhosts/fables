@@ -873,8 +873,9 @@ function SidebarContent({
         scrollFade
         scrollFadePadding={false}
         // Rows provide keyboard access; exclude the viewport from tab order to flatten VoiceOver's WebKit
-        // interaction boundary.
+        // interaction boundary. A click still focuses it, so a later keypress would ring the whole list.
         viewportTabIndex={-1}
+        focusRing={false}
         className="h-auto min-h-0 flex-1 [&>[data-slot=scroll-area-viewport]]:[--fade-size:0.75rem]"
       >
         <div

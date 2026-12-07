@@ -1079,7 +1079,7 @@ function ChorusMedallion({
       <span
         aria-hidden
         data-chorus-sky={ready ? "ready" : "dim"}
-        className="pointer-events-none absolute inset-0 [mask-image:linear-gradient(to_bottom,transparent,black_1rem,black_60%,transparent)]"
+        className="pointer-events-none absolute inset-0 overflow-hidden [mask-image:linear-gradient(to_bottom,black_70%,transparent)]"
       >
         <ChorusSkyMotion
           online={ready}
