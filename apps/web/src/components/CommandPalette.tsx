@@ -187,6 +187,7 @@ import {
   getCommandPaletteReturnFocus,
   commandPaletteFocus,
   useCommandPaletteMount,
+  useCommandPalettePopupMount,
   useCommandPaletteStore,
 } from "../commandPaletteStore";
 import {
@@ -406,6 +407,11 @@ export function CommandPalette({ children }: { children: ReactNode }) {
   );
 }
 
+function CommandPalettePopupMountMarker() {
+  useCommandPalettePopupMount();
+  return null;
+}
+
 function CommandPaletteDialog(props: {
   readonly mode: SearchOverlayMode;
   readonly session: number;
@@ -463,6 +469,7 @@ function CommandPaletteDialog(props: {
       }}
       onBackdropPointerDown={props.dismiss}
     >
+      <CommandPalettePopupMountMarker />
       {props.mode === "files" ? (
         <ProjectFilePicker setOpen={props.setOpen} escapeLabel={props.overlayEscapeLabel} />
       ) : props.mode === "content" ? (

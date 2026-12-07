@@ -961,6 +961,7 @@ const make = Effect.gen(function* () {
     cwd: string,
     rules: WorktreeCleanupRules,
     solo = false,
+    nestedCheckouts: ReadonlySet<string> = new Set(),
   ) {
     const status = yield* git.execute({
       operation: "StorageCleanup.localChanges",
@@ -981,8 +982,10 @@ const make = Effect.gen(function* () {
     const records = status.stdout.split("\0").filter(Boolean);
     let count = 0;
     for (let i = 0; i < records.length; i++) {
+      const record = records[i]!;
+      if (record[0] === " " && nestedCheckouts.has(record.slice(3))) continue;
       count++;
-      if (/^[RC]|^.[RC]/.test(records[i]!)) i++;
+      if (/^[RC]|^.[RC]/.test(record)) i++;
     }
     if (count > 0) return `has uncommitted changes (${count} ${count === 1 ? "file" : "files"})`;
     const hidden = yield* hiddenTrackedChange(cwd);
@@ -1000,6 +1003,30 @@ const make = Effect.gen(function* () {
       .split("\0")
       .find((entry) => entry !== "" && (solo || !/(^|\/)node_modules\/$/.test(entry)));
     return file === undefined ? null : `has ignored files (${file})`;
+  });
+
+  // Git removes a worktree whose nested checkout's gitlink is gone only with force. Force only
+  // then: status cannot see files inside any other gitlink directory.
+  const nestedGitlinksOnly = Effect.fn("StorageCleanup.nestedGitlinksOnly")(function* (
+    cwd: string,
+    nestedCheckouts: ReadonlySet<string>,
+  ) {
+    if (nestedCheckouts.size === 0) return false;
+    const index = yield* git.execute({
+      operation: "StorageCleanup.nestedGitlinks",
+      cwd,
+      args: ["ls-files", "--stage", "-z"],
+      maxOutputBytes: 16 * 1024 * 1024,
+    });
+    if (index.stdoutTruncated) return false;
+    let nested = false;
+    for (const entry of index.stdout.split("\0")) {
+      if (!entry.startsWith("160000 ")) continue;
+      const file = entry.slice(entry.indexOf("\t") + 1);
+      if (nestedCheckouts.has(file)) nested = true;
+      else if (yield* fs.exists(path.join(cwd, file))) return false;
+    }
+    return nested;
   });
 
   const submoduleRemoval = Effect.fn("StorageCleanup.submoduleRemoval")(
@@ -1352,13 +1379,14 @@ const make = Effect.gen(function* () {
         solo: boolean,
         /** Under the merge and unchanged rules, why this checkout's commits would be lost. */
         unshippedReason: Effect.Effect<string | null, GitCommandError>,
+        nestedCheckouts: ReadonlySet<string> = new Set(),
       ) {
         const reason =
           (yield* worktreePathReason(checkoutPath)) ??
           ((yield* branchChanged(checkoutPath, undefined))
             ? "repository or branch changed"
             : null) ??
-          (yield* localChangesReason(checkoutPath, rules, solo)) ??
+          (yield* localChangesReason(checkoutPath, rules, solo, nestedCheckouts)) ??
           (yield* unshippedReason);
         if (reason !== null) return { keep: reason, force: false, bytes: null };
         const { bytes, reason: measureReason } = yield* measureWorktreeBounded(checkoutPath, true);
@@ -1370,17 +1398,19 @@ const make = Effect.gen(function* () {
         const submodules = yield* submoduleRemoval(checkoutPath, rules);
         if (submodules.reason !== null)
           return { keep: submodules.reason, force: submodules.force, bytes };
-        if (solo && submodules.force)
+        const force =
+          submodules.force || (yield* nestedGitlinksOnly(checkoutPath, nestedCheckouts));
+        if (solo && force)
           return { keep: "Solo worktree requires forced removal", force: false, bytes };
-        if (!solo && rules.worktreeKeepWhen === "tracked-changes" && !submodules.force)
+        if (!solo && rules.worktreeKeepWhen === "tracked-changes" && !force)
           yield* cleanupGit(checkoutPath, ["clean", "-ffdx"], "git clean");
         return {
           keep:
             submodules.reason ??
-            (solo || submodules.force
-              ? yield* localChangesReason(checkoutPath, rules, solo)
+            (solo || force
+              ? yield* localChangesReason(checkoutPath, rules, solo, nestedCheckouts)
               : null),
-          force: submodules.force,
+          force,
           bytes,
         };
       },
@@ -1821,6 +1851,17 @@ const make = Effect.gen(function* () {
                         projectHead === null
                           ? Effect.succeed(null)
                           : unshippedReason(taskFolder, checkout, projectHead),
+                        // Removed before the checkout holding them, which then sees their gitlinks gone.
+                        new Set(
+                          taskFolder.repositories
+                            .filter((nested) => inside(checkout.worktreePath, nested.worktreePath))
+                            .map((nested) =>
+                              path
+                                .relative(checkout.worktreePath, nested.worktreePath)
+                                .split(path.sep)
+                                .join("/"),
+                            ),
+                        ),
                       ),
                     ),
                     Effect.tap(({ bytes }) =>

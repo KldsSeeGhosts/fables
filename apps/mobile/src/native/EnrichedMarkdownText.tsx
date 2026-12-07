@@ -340,6 +340,7 @@ export const MobileEnrichedMarkdownText = memo(function MobileEnrichedMarkdownTe
   const { renderImage, resolveImageSource, fileEmbedLabel } = props;
   const gt = useGT();
   const { themeAppearance, mathRenderingEnabled } = useAppearancePreferences();
+  const mathEnabled = mathRenderingEnabled && !props.userMessage;
   // The library fills in {n}, {content} and {speech} itself when VoiceOver or TalkBack speaks.
   const accessibilityLabels = useMemo(() => translatedAccessibilityLabels(gt), [gt]);
   // The library's built-in selection menu items default to English labels.
@@ -519,7 +520,7 @@ export const MobileEnrichedMarkdownText = memo(function MobileEnrichedMarkdownTe
           block,
           props.textStyle,
           baseMarkdownStyle,
-          mathRenderingEnabled,
+          mathEnabled,
           themeAppearance,
           accessibilityLabels,
           selectionMenuConfig,
@@ -528,7 +529,7 @@ export const MobileEnrichedMarkdownText = memo(function MobileEnrichedMarkdownTe
     [
       accessibilityLabels,
       baseMarkdownStyle,
-      mathRenderingEnabled,
+      mathEnabled,
       props.textStyle,
       renderImage,
       selectionMenuConfig,
@@ -538,12 +539,12 @@ export const MobileEnrichedMarkdownText = memo(function MobileEnrichedMarkdownTe
   const resolveNativeImageSource = useRetryingImageSource(resolveImageSource);
   const md4cFlags = useMemo(
     () => ({
-      latexMath: mathRenderingEnabled,
+      latexMath: mathEnabled,
       hardSoftBreaks: props.preserveSoftBreaks ?? false,
       admonitions: true,
       preserveWindowsPaths: true,
     }),
-    [mathRenderingEnabled, props.preserveSoftBreaks],
+    [mathEnabled, props.preserveSoftBreaks],
   );
   const contextMenuItems = props.onCiteText
     ? [

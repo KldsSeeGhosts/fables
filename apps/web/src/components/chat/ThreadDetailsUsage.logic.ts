@@ -13,6 +13,7 @@ import {
   hubRoutes,
   instanceHubs,
   usageLimitsForModel,
+  sortUsageWindows,
   type LimitPoolWindow,
 } from "@t3tools/shared/usageLimits";
 import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
@@ -33,7 +34,10 @@ export function resolveThreadDetailsLimits(
 ): ThreadDetailsLimits | null {
   const provider = providers.find((entry) => entry.instanceId === providerInstanceId);
   if (!provider) return null;
-  const own = provider.usageLimits;
+  const rawOwn = provider.usageLimits;
+  const orderedWindows = rawOwn ? sortUsageWindows(provider.driver, rawOwn.windows) : undefined;
+  const own =
+    rawOwn && orderedWindows !== rawOwn.windows ? { ...rawOwn, windows: orderedWindows! } : rawOwn;
   if (own && limitsNotice(own) === null) {
     const report = collectProviderUsageLimits(provider.instanceId, providers, sources, now, model);
     return {

@@ -2787,7 +2787,7 @@ function ContextCompactionTimelineRow({
           label
         )}
       </span>
-      {row.failure ? <span className="min-w-0 truncate opacity-80">{row.failure}</span> : null}
+      {row.failure ? <span className="min-w-0 opacity-80">{row.failure}</span> : null}
     </span>
   );
   return (

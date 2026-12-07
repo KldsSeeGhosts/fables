@@ -257,10 +257,11 @@ function CustomSnoozeDialog() {
                         {DURATION_FIELDS.map((field) => (
                           <NumberField
                             size="sm"
-                            key={field.key}
+                            key={`${locale ?? "system"}:${field.key}`}
                             id={`${id}-${field.key}`}
                             min={0}
                             step={1}
+                            {...(locale === undefined ? {} : { locale })}
                             value={duration[field.key]}
                             onValueChange={(value) => {
                               setDuration((current) => ({

@@ -608,6 +608,7 @@ function ThreadSurfacePane({
       previewRuntimeTabId={resolveRuntimeTabId}
       terminalLabelsById={terminalLabels}
       threadTitle={threadTitle}
+      onKeepFile={(relativePath) => useRightPanelStore.getState().keepFile(threadRef, relativePath)}
       onActivate={(active) => {
         // Choosing a side chat's tab puts the keyboard in its message box, even when it shows.
         if (active.kind === "thread") requestSideChatComposerFocus(threadRef, active.id);
@@ -1003,8 +1004,16 @@ function ThreadSurfaceContent({
             {...(attachment ? { attachment } : {})}
             revealLine={surface.kind === "file" ? (surface.revealLine ?? null) : null}
             revealRequestId={surface.kind === "file" ? surface.revealRequestId : 0}
-            onOpenFile={(relativePath) =>
-              useRightPanelStore.getState().openFile(threadRef, relativePath)
+            onOpenFile={(relativePath, tabMode) =>
+              useRightPanelStore
+                .getState()
+                .openFile(
+                  threadRef,
+                  relativePath,
+                  undefined,
+                  tabMode,
+                  tabMode === "preview" ? (paneId ?? undefined) : undefined,
+                )
             }
             onNavigateFolder={(relativePath, folderTrail, keepSource) =>
               useRightPanelStore

@@ -136,6 +136,7 @@ export function AssistantCitationCommentEditor({
           if (
             event.key === "Enter" &&
             !event.shiftKey &&
+            !event.altKey &&
             !event.nativeEvent.isComposing &&
             event.keyCode !== 229
           ) {

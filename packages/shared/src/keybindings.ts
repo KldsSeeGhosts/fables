@@ -13,6 +13,7 @@ import {
 import * as Schema from "effect/Schema";
 
 export {
+  createKeybindingShortcutMatcher,
   duplicateSymbolLetterKey,
   EVENT_CODE_SHORTCUT_KEYS,
   isMacPlatform,

@@ -34,6 +34,7 @@ import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { notePaneDrop } from "../motion/paneDrop";
 import { m, type MessageResolver } from "../i18n/messages";
 import {
+  isPreviewFileSurface,
   rightPanelHostRef,
   selectThreadRightPanelState,
   useRightPanelStore,
@@ -474,6 +475,18 @@ export function commitLayoutDrop(
     return true;
   }
   if (source.kind === "tab") {
+    const content = findLayoutTab(store.layout, (tab) => tab.id === source.tabId)?.tab.content;
+    if (content?.kind === "surface") {
+      const panels = useRightPanelStore.getState();
+      const surface = selectThreadRightPanelState(
+        panels.byThreadKey,
+        rightPanelHostRef(content.threadRef),
+      ).surfaces.find((candidate) => candidate.id === content.surfaceId);
+      // Like reordering a classic panel tab, dropping a transient preview elsewhere keeps it.
+      if (surface && isPreviewFileSurface(surface)) {
+        panels.keepFile(content.threadRef, surface.relativePath);
+      }
+    }
     store.moveTab(source.tabId, destination);
   } else if (
     source.kind === "new-tab" &&

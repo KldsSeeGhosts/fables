@@ -216,6 +216,8 @@ describe("IssueDetailPanel", () => {
 
     await open.click();
     await userEvent.fill(field, body);
+    await userEvent.keyboard("{Control>}{Alt>}{Enter}{/Alt}{/Control}");
+    expect(state.comment).not.toHaveBeenCalled();
     await internal.click();
     await page.getByRole("menuitemradio", { name: "Reply to customer" }).click();
 
