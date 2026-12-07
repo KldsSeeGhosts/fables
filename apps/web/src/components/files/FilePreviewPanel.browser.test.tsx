@@ -33,6 +33,8 @@ const state = vi.hoisted(() => ({
   assetUrlForRevision: null as
     | ((revision: string | null | undefined) => import("~/assets/assetUrls").AssetUrlState)
     | null,
+  assetUrlVersion: 0,
+  assetUrlListeners: new Set<() => void>(),
   assetResources: [] as Array<import("@t3tools/contracts").AssetResource>,
   mintUrl: vi.fn<() => Promise<string | null>>(),
   browserAssetMints: 0,
@@ -83,18 +85,28 @@ vi.mock(import("~/hooks/useTheme"), async (original) => ({
 vi.mock(import("~/hooks/useWorkspaceMutationRefresh"), () => ({
   useWorkspaceMutationRefresh: vi.fn(),
 }));
-vi.mock(import("~/assets/assetUrls"), async (original) => ({
-  ...(await original()),
-  useAssetUrlRefresh: () => state.mintUrl,
-  useAssetUrlState: (
-    _environmentId: unknown,
-    resource: import("@t3tools/contracts").AssetResource | null,
-    revision?: string | null,
-  ) => {
-    if (resource) state.assetResources.push(resource);
-    return state.assetUrlForRevision ? state.assetUrlForRevision(revision) : state.assetUrl;
-  },
-}));
+vi.mock(import("~/assets/assetUrls"), async (original) => {
+  const { useSyncExternalStore } = await import("react");
+  const subscribeToAssetUrlState = (listener: () => void) => {
+    state.assetUrlListeners.add(listener);
+    return () => {
+      state.assetUrlListeners.delete(listener);
+    };
+  };
+  return {
+    ...(await original()),
+    useAssetUrlRefresh: () => state.mintUrl,
+    useAssetUrlState: (
+      _environmentId: unknown,
+      resource: import("@t3tools/contracts").AssetResource | null,
+      revision?: string | null,
+    ) => {
+      useSyncExternalStore(subscribeToAssetUrlState, () => state.assetUrlVersion);
+      if (resource) state.assetResources.push(resource);
+      return state.assetUrlForRevision ? state.assetUrlForRevision(revision) : state.assetUrl;
+    },
+  };
+});
 vi.mock(import("~/browser/previewRuntime"), async (original) => ({
   ...(await original()),
   usePreviewAvailable: () => true,
@@ -233,6 +245,8 @@ function setup() {
   state.primaryEnvironmentId = null;
   state.assetUrl = { _tag: "Loading" };
   state.assetUrlForRevision = null;
+  state.assetUrlVersion = 0;
+  state.assetUrlListeners.clear();
   state.assetResources = [];
   state.openedBrowserUrls = [];
   state.diffWorkersReady = true;
@@ -248,6 +262,11 @@ function setup() {
       }
     },
   };
+}
+
+function emitAssetUrlStateChange() {
+  state.assetUrlVersion += 1;
+  for (const listener of state.assetUrlListeners) listener();
 }
 
 function markdownPreview(
@@ -1269,7 +1288,7 @@ describe("workspace large file preview refresh", () => {
     waitingForRefresh = true;
     await userEvent.click(screen.getByRole("button", { name: "Refresh workspace files" }));
     waitingForRefresh = false;
-    await screen.rerender(filePreview("large.md", workspaceMutationId));
+    await act(emitAssetUrlStateChange);
 
     await expect.element(screen.getByText("Updated large body.")).toBeVisible();
   });
