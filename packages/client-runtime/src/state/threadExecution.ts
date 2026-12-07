@@ -16,6 +16,8 @@ import {
   type ProviderInstanceId,
   type OrchestrationV2NotificationSource,
   type OrchestrationV2PendingBackgroundTask,
+  type OrchestrationV2PlanArtifact,
+  type OrchestrationV2PlanStep,
   type OrchestrationV2ProviderGoal,
   type OrchestrationV2ProviderSession,
   type ProviderOptionDescriptor,
@@ -47,6 +49,7 @@ import * as DateTime from "effect/DateTime";
 
 import {
   threadRuntimeIsActive,
+  type EnvironmentThreadShell,
   type ThreadRunSummary,
   type ThreadRuntimeSummary,
   type ThreadStructure,
@@ -807,6 +810,98 @@ export function presentRunStop(
     requestedAt: DateTime.formatIso(request.startedAt ?? request.updatedAt),
     background: active === null,
   };
+}
+
+// Excludes `waiting`: that is post-terminal checkpoint drain, so its agent turn is over.
+const LIVE_RUN_STATUSES = new Set(["queued", "preparing", "starting", "running"]);
+
+/**
+ * Background work the provider still runs after an earlier run ended. It
+ * stays listed while a later run is live; that live run's own items are its
+ * foreground work, so they never count as background. The provider roster is
+ * not run-tied, so it drops entries naming a live run's item by native id.
+ */
+export function deriveThreadPendingBackgroundTasks(
+  projection: ThreadStructure | null,
+  shell: Pick<EnvironmentThreadShell, "pendingBackgroundTasks" | "runtime"> | null = null,
+) {
+  // The shell tracks work outside the history window but suppresses the roster during a live run.
+  if (shell !== null && shell.runtime?.activeRunId == null && shell.runtime?.status !== "queued") {
+    return shell.pendingBackgroundTasks;
+  }
+  if (projection === null) return [];
+  const sessionError =
+    projection.providerSessions.findLast(
+      (session) => session.providerInstanceId === projection.thread.providerInstanceId,
+    )?.lastError ?? null;
+  const liveRunIds = new Set(
+    projection.runs.filter((run) => LIVE_RUN_STATUSES.has(run.status)).map((run) => run.id),
+  );
+  const foregroundTaskIds = new Set<string>();
+  for (const item of projection.turnItems) {
+    if (item.runId === null || !liveRunIds.has(item.runId)) continue;
+    if (item.nativeItemRef?.nativeId) foregroundTaskIds.add(item.nativeItemRef.nativeId);
+  }
+  const latestRun =
+    usageLimitRunPresentedAsLatest(projection.runs, projection.turnItems, sessionError) ??
+    latestUnheldRun(projection.runs.filter((run) => !liveRunIds.has(run.id)));
+  return derivePendingBackgroundWork({
+    latestRun,
+    providerThreads: projection.providerThreads.map((thread) => ({
+      ...thread,
+      pendingBackgroundTasks: thread.pendingBackgroundTasks?.filter(
+        (task) => !foregroundTaskIds.has(task.taskId),
+      ),
+    })),
+    turnItems: projection.turnItems.filter(
+      (item) => item.runId === null || !liveRunIds.has(item.runId),
+    ),
+    activeProviderThreadId: projection.thread.activeProviderThreadId,
+    hasActiveRun: false,
+    runs: projection.runs,
+    pullRequests: projection.thread.pullRequests,
+  });
+}
+
+export type TaskListPlan = Extract<OrchestrationV2PlanArtifact, { readonly kind: "todo_list" }>;
+
+// Snapshots do not load plans in run order, so the run ordinal decides which list is newest.
+export function findLatestTaskList(
+  projection: Pick<ThreadStructure, "plans" | "runs"> | null,
+): TaskListPlan | null {
+  if (projection === null) return null;
+  const runOrdinals = new Map<RunId | null, number>(
+    projection.runs.map((run) => [run.id, run.ordinal]),
+  );
+  let latest: TaskListPlan | null = null;
+  for (const plan of projection.plans) {
+    if (plan.kind !== "todo_list" || plan.status === "superseded") continue;
+    if (
+      latest === null ||
+      (runOrdinals.get(plan.runId) ?? -1) >= (runOrdinals.get(latest.runId) ?? -1)
+    ) {
+      latest = plan;
+    }
+  }
+  return latest === null || latest.steps.length === 0 ? null : latest;
+}
+
+export function currentTaskListStep(steps: TaskListPlan["steps"]) {
+  return (
+    steps.find((step) => step.status === "running") ??
+    steps.find((step) => step.status === "pending")
+  );
+}
+
+export const TASK_STEP_STATUS_LABELS = {
+  pending: msg({ context: "task step that has not started" })`Pending`,
+  running: msg("Running"),
+  completed: msg("Completed"),
+} satisfies Record<OrchestrationV2PlanStep["status"], string | Msg>;
+
+// Claude's Task tools preserve the provider ID with this prefix in the projection.
+export function providerTaskStepId(step: OrchestrationV2PlanStep): string | undefined {
+  return step.id.startsWith("task-") ? step.id : undefined;
 }
 
 export interface PendingBackgroundWorkItem {

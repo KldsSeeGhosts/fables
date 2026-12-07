@@ -13459,5 +13459,12 @@
   "b69448db9ed41631": "Same as other threads",
   "4adf676eba86b357": "In Duets",
   "33e8919ab260d875": "Choose a different tool-call view for a Duet's current and earlier conversations. Solo and other subagent threads keep the main setting.",
-  "8d545d54c0a9e950": "エージェントが実行するコマンド、編集、検索を非表示にします。「成功したものを非表示」では失敗は表示されます。Zen では最終的な回答だけを表示します。承認、質問、エラーは常に表示されます。"
+  "8d545d54c0a9e950": "エージェントが実行するコマンド、編集、検索を非表示にします。「成功したものを非表示」では失敗は表示されます。Zen では最終的な回答だけを表示します。承認、質問、エラーは常に表示されます。",
+  "9f6da3c4955bdd3a": "未着手",
+  "8e87a705b94895b2": "実行中",
+  "d3287679a6193a80": "実行中",
+  "ae019410a77801db": "エージェントのタスク",
+  "c2629fb544958a55": [["completed"], "/", ["total"], " 件完了"],
+  "6a656536ad95880f": "タスクを折りたたむ",
+  "4cfac1a091aae90a": "すべて完了"
 }

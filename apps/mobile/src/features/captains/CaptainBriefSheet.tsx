@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { captainDocument } from "@t3tools/client-runtime/state/captains";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   captainDigestMarkdownExcerpt,
   captainDigestNewSection,
@@ -102,6 +103,12 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
           : null;
   if (page === undefined && captain !== undefined) {
     const closeSheet = () => navigation.goBack();
+    const conversationId = route.params.conversationThreadId;
+    const earlier = captain.earlierThreadIds.find((threadId) => threadId === conversationId);
+    const agentWorkThread =
+      canRead && hostAvailable
+        ? scopeThreadRef(environmentId, earlier ?? captain.primaryThreadId)
+        : null;
     return (
       <ProfileStack.Navigator
         initialRouteName={route.params.lineage ? "Lineage" : "Profile"}
@@ -129,6 +136,7 @@ export function CaptainBriefSheet({ route }: StaticScreenProps<CaptainBriefParam
                   captain={captain}
                   machine={host?.label}
                   hostAvailable={hostAvailable}
+                  agentWorkThread={agentWorkThread}
                   editable={editable}
                   menu={menu}
                   library={

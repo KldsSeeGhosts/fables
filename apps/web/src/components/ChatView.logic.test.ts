@@ -1,3 +1,4 @@
+import { deriveThreadPendingBackgroundTasks } from "@t3tools/client-runtime/state/thread-execution";
 import { deriveRevertTurnCountByUserMessageId } from "../session-logic";
 import { findRevertCheckpoint } from "@t3tools/client-runtime/state/thread-checkpoints";
 import { rewindFileRestore } from "@t3tools/client-runtime/state/thread-repositories";
@@ -12,7 +13,6 @@ import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
 import {
   planComposerTurn,
   deriveAvailableRevertTurnCounts,
-  deriveThreadPendingBackgroundTasks,
   snapshotComposerSend,
 } from "./ChatView.logic";
 import { resolveThreadErrorBanner } from "./ChatView.logic";

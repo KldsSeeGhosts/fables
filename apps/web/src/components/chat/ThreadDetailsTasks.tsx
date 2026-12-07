@@ -1,19 +1,17 @@
-import type { OrchestrationV2PlanStep } from "@t3tools/contracts";
+import {
+  currentTaskListStep,
+  providerTaskStepId,
+  TASK_STEP_STATUS_LABELS,
+  type TaskListPlan,
+} from "@t3tools/client-runtime/state/thread-execution";
 import { CheckIcon, ChevronDownIcon, CircleDotIcon, CircleIcon } from "lucide-react";
-import { msg, useGT, useMessages, type Msg } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
 import { cn } from "../../lib/utils";
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
-import { type TaskListPlan } from "../../session-logic";
 import { Button } from "../ui/button";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
-
-const STATUS_LABEL = {
-  pending: msg({ context: "task step that has not started" })`Pending`,
-  running: msg("Running"),
-  completed: msg("Completed"),
-} satisfies Record<OrchestrationV2PlanStep["status"], string | Msg>;
 
 /** The agent's latest task list; collapsed, or in a short card, it keeps only the current step. */
 export function ThreadDetailsTasks({
@@ -29,9 +27,7 @@ export function ThreadDetailsTasks({
   const m = useMessages();
   const [expanded, setExpanded] = useState(false);
   const done = plan.steps.filter((step) => step.status === "completed").length;
-  const current =
-    plan.steps.find((step) => step.status === "running") ??
-    plan.steps.find((step) => step.status === "pending");
+  const current = currentTaskListStep(plan.steps);
   const count = (
     <span
       className={cn(
@@ -119,8 +115,13 @@ export function ThreadDetailsTasks({
                     : "text-muted-foreground",
               )}
             >
-              <span className="sr-only">{m(STATUS_LABEL[step.status])}: </span>
-              {step.text}
+              <span className="sr-only">{m(TASK_STEP_STATUS_LABELS[step.status])}: </span>
+              <span>{step.text}</span>
+              {hosted && providerTaskStepId(step) ? (
+                <code className="block break-all text-caption text-muted-foreground">
+                  {providerTaskStepId(step)}
+                </code>
+              ) : null}
             </span>
             {step.durationMs !== undefined ? (
               <span className="shrink-0 text-micro text-muted-foreground/50 tabular-nums">

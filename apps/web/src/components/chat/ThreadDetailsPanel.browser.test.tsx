@@ -219,7 +219,7 @@ import { resolveChatCanvasLayout } from "./chatCanvasLayout";
 import { ThreadDetailsPanel } from "./ThreadDetailsPanel";
 import { THREAD_DETAILS_CARD_GAP } from "./threadDetailsCardLayout";
 import { threadDetailsSlotRef } from "../../layout/threadDetailsSlot";
-import type { TaskListPlan } from "../../session-logic";
+import type { TaskListPlan } from "@t3tools/client-runtime/state/thread-execution";
 
 const threadRef: ScopedThreadRef = {
   environmentId: EnvironmentId.make("environment"),
@@ -664,7 +664,7 @@ it("leads a Duet's hosted Now card with Tasks, and splits its flat sections with
     ],
   };
   const keep = async () => {};
-  await persistClientSettingsPatch({ threadDetailsItems: { tasks: true } }, keep);
+  await persistClientSettingsPatch({ threadDetailsItems: {} }, keep);
   try {
     await using _screen = await render(
       <>

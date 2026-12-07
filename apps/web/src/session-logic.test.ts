@@ -1,4 +1,4 @@
-import { findLatestTaskList } from "./session-logic";
+import { findLatestTaskList } from "@t3tools/client-runtime/state/thread-execution";
 import {
   MessageId,
   RuntimeRequestId,

@@ -48,7 +48,7 @@ import {
 } from "./ThreadDetailsUsage";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { ThreadDetailsTasks } from "./ThreadDetailsTasks";
-import type { TaskListPlan } from "../../session-logic";
+import type { TaskListPlan } from "@t3tools/client-runtime/state/thread-execution";
 import { ThreadDetailsItemsMenuItems } from "./ThreadDetailsItemsMenu";
 import {
   resolveThreadDetailsOrder,
@@ -393,7 +393,7 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
               <ThreadDetailsTasks
                 plan={props.taskList}
                 compact={density !== "full"}
-                hosted={duet && hosted}
+                hosted={hosted}
               />
             ) : null,
           usage: visible.usage ? (

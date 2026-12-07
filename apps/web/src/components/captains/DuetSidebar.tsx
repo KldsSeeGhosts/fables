@@ -80,6 +80,7 @@ import { CaptainTasksDrawer } from "./CaptainTasksDrawer";
 import { captainDrawerTabAtom, duetSidebarViewAtom, type DuetProfileTab } from "./captainBriefTab";
 import { useCaptainEnvironments, useFleetChorus } from "./captainsDirectory";
 import { DuetWorkspaceFallback } from "./DuetWorkspaceFallback";
+import { DuetProfileAgentWork } from "./DuetProfileAgentWork";
 import { CaptainInboxCard } from "./CaptainsInbox";
 import { useOpenCaptainThread } from "./captainNavigation";
 import { DuetLibraryTab } from "./DuetLibraryTab";
@@ -448,6 +449,7 @@ function DuetProfile({
                     profileName={current.name}
                     profileReadOnly={!profile.canUpdate}
                   />
+                  {canRead && !unavailable ? <DuetProfileAgentWork threadRef={threadRef} /> : null}
                   <ProfileWorkspace threadRef={threadRef} />
                 </DuetNowPanelContext>
               ) : null}

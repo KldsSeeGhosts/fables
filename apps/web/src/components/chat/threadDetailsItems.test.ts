@@ -4,10 +4,25 @@ import {
   moveThreadDetailsBlock,
   resolveThreadDetailsOrder,
   resolveThreadDetailsVisibility,
+  setThreadDetailsItem,
   shouldShowComposerWorkspace,
+  THREAD_DETAILS_ITEMS,
 } from "./threadDetailsItems";
 
 describe("thread details items", () => {
+  it("shows agent tasks by default and stores an explicit hide", () => {
+    const tasks = THREAD_DETAILS_ITEMS.find((item) => item.id === "tasks")!;
+    const settings = { threadDetailsItems: {}, threadDetailsUsageEnabled: false };
+    expect(resolveThreadDetailsVisibility(settings).tasks).toBe(true);
+    const hidden = {
+      ...settings,
+      threadDetailsItems: setThreadDetailsItem(settings, tasks, false),
+    };
+    expect(hidden.threadDetailsItems).toEqual({ tasks: false });
+    expect(resolveThreadDetailsVisibility(hidden).tasks).toBe(false);
+    expect(setThreadDetailsItem(hidden, tasks, true)).toEqual({});
+  });
+
   it.each([
     { legacy: false, items: {}, usage: true, context: true },
     { legacy: true, items: {}, usage: true, context: true },

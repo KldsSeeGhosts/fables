@@ -15267,5 +15267,12 @@
   "b69448db9ed41631": "Same as other threads",
   "4adf676eba86b357": "In Duets",
   "33e8919ab260d875": "Choose a different tool-call view for a Duet's current and earlier conversations. Solo and other subagent threads keep the main setting.",
-  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne."
+  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne.",
+  "9f6da3c4955bdd3a": "Oczekuje",
+  "8e87a705b94895b2": "W toku",
+  "d3287679a6193a80": "W toku",
+  "ae019410a77801db": "Zadania agenta",
+  "c2629fb544958a55": [["completed"], " z ", ["total"], " ukończonych"],
+  "6a656536ad95880f": "Zwiń zadania",
+  "4cfac1a091aae90a": "Wszystko ukończone"
 }
