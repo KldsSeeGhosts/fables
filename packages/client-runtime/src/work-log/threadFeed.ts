@@ -1944,7 +1944,7 @@ function zenAnswerMessageIds(
   // Fold rows quote their retained replies, so those survive zen filtering
   // wherever the fold itself is shown.
   for (const id of foldRetainedAssistantIds) answerIds.add(id as MessageId);
-  let candidate: { readonly id: MessageId; readonly runId: RunId | null } | null = null;
+  let candidate: ThreadFeedMessage | null = null;
   const closeSegment = () => {
     if (candidate !== null) answerIds.add(candidate.id);
     candidate = null;
@@ -1957,16 +1957,14 @@ function zenAnswerMessageIds(
     }
     if (entry.type !== "message" || entry.message.role !== "assistant") continue;
     if (entry.message.attemptSuperseded === true || !zenReplyPhase(entry.message)) continue;
-    candidate = { id: entry.message.id, runId: entry.message.runId };
+    candidate = entry.message;
   }
-  if (
-    candidate !== null &&
-    !(
-      answering &&
-      (answeringRunId === null || candidate.runId === null || candidate.runId === answeringRunId)
-    )
-  ) {
-    answerIds.add(candidate.id);
+  if (candidate !== null) {
+    const { id, runId, text } = candidate;
+    const tail = feed.at(-1);
+    const liveReply = tail?.type === "message" && tail.message === candidate && text.trim() !== "";
+    const inActiveRun = runId === null || answeringRunId === null || runId === answeringRunId;
+    if (liveReply || !answering || !inActiveRun) answerIds.add(id);
   }
   return answerIds;
 }
@@ -1978,7 +1976,14 @@ function deriveZenLivePreview(feed: ReadonlyArray<ThreadFeedEntry>): ZenLivePrev
     if (entry.type === "message" && entry.message.role === "assistant") {
       if (entry.message.attemptSuperseded === true) continue;
       const item = entry.message.projectedItem?.item;
-      if (item?.type === "assistant_message" && item.phase === "final_answer") return null;
+      if (
+        (item?.type === "assistant_message" && item.phase === "final_answer") ||
+        (index === feed.length - 1 &&
+          zenReplyPhase(entry.message) &&
+          entry.message.text.trim() !== "")
+      ) {
+        return null;
+      }
       const preview = formatZenLivePreview("assistant", entry.message.text);
       if (preview !== null) return preview;
     } else if (entry.type === "activity-group") {

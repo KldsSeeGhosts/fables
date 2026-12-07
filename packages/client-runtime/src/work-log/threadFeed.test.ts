@@ -1705,6 +1705,12 @@ describe("buildThreadFeed", () => {
     expect(rows([user, steer, answer, step], "zen", running)).toEqual([
       "user",
       "steer",
+      "step",
+      "thinking:",
+    ]);
+    expect(rows([user, steer, answer, commentary], "zen", running)).toEqual([
+      "user",
+      "steer",
       "assistant:step",
     ]);
     const thought = {

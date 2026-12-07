@@ -3633,6 +3633,7 @@ describe("v2 run and attempt history", () => {
       "user",
       "working-indicator-row",
       "steer",
+      "step",
       "live-activity-row",
     ]);
     expect(rows([user, step, passed], "zen", running)).toEqual([
@@ -3706,6 +3707,7 @@ describe("v2 run and attempt history", () => {
       "b",
       "mid-turn",
       "working-indicator-row",
+      "c",
       "live-activity-row",
     ]);
     expect(rows(segmented, "zen", ended)).toEqual(["user", "b", "mid-turn", "c"]);
@@ -3725,6 +3727,7 @@ describe("v2 run and attempt history", () => {
       "steer-reply",
       "steer-notification",
       "working-indicator-row",
+      "after-notification",
       "live-activity-row",
     ]);
   });
@@ -3820,7 +3823,7 @@ describe("v2 run and attempt history", () => {
       const nativeThinking = nativeRows.find((row) => row.type === "thinking");
       expect(nativeThinking?.preview ?? null).toEqual(expectedPreview);
       if (isWorking) expect(deriveZenLivePreview(entries)).toEqual(expectedPreview);
-      expect(webRows.some((row) => row.id === tool.id)).toBe(false);
+      expect(webRows.some((row) => row.kind === "work" || row.kind === "work-live")).toBe(false);
       expect(nativeRows.some((row) => row.type === "activity-group")).toBe(false);
     },
   );

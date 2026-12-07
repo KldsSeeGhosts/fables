@@ -2276,9 +2276,9 @@ function deriveZenAnswerMessageIds(
   answeringRunId: RunId | null,
 ) {
   const answerIds = new Set<MessageId>();
-  let candidate: { readonly id: MessageId; readonly runId: RunId | null } | null = null;
+  let candidate: Extract<TimelineEntry, { kind: "message" }> | null = null;
   const closeSegment = () => {
-    if (candidate !== null) answerIds.add(candidate.id);
+    if (candidate !== null) answerIds.add(candidate.message.id);
     candidate = null;
   };
   for (const entry of entries) {
@@ -2294,16 +2294,13 @@ function deriveZenAnswerMessageIds(
     ) {
       continue;
     }
-    candidate = { id: entry.message.id, runId: entry.message.runId };
+    candidate = entry;
   }
-  if (
-    candidate !== null &&
-    !(
-      answering &&
-      (answeringRunId === null || candidate.runId === null || candidate.runId === answeringRunId)
-    )
-  ) {
-    answerIds.add(candidate.id);
+  if (candidate !== null) {
+    const { id, runId, text } = candidate.message;
+    const liveReply = candidate === entries.at(-1) && text.trim() !== "";
+    const inActiveRun = runId === null || answeringRunId === null || runId === answeringRunId;
+    if (liveReply || !answering || !inActiveRun) answerIds.add(id);
   }
   return answerIds;
 }
@@ -2315,7 +2312,12 @@ export function deriveZenLivePreview(entries: ReadonlyArray<TimelineEntry>): Zen
     if (entry.kind === "message" && entry.message.role === "assistant") {
       if (entry.attempt?.status === "superseded") continue;
       const item = entry.projectedItem?.item;
-      if (item?.type === "assistant_message" && item.phase === "final_answer") return null;
+      if (
+        (item?.type === "assistant_message" && item.phase === "final_answer") ||
+        (index === entries.length - 1 && steerReplyPhase(entry) && entry.message.text.trim() !== "")
+      ) {
+        return null;
+      }
       const preview = formatZenLivePreview("assistant", entry.message.text);
       if (preview !== null) return preview;
     } else if (entry.kind === "work" && entry.entry.itemType === "reasoning") {
