@@ -27,6 +27,11 @@ vi.mock(import("../localApi"), async (original) => ({
   ...(await original()),
   readLocalApi: () => ({ contextMenu: { show: showContextMenu } }) as never,
 }));
+const resetContextMenuMock = () => {
+  showContextMenu.mockReset();
+  showContextMenu.mockImplementation(showContextMenuFallback);
+};
+resetContextMenuMock();
 
 // Chromium starts a gesture scroll, and Electron reports its begin, only for a
 // wheel event the page did not preventDefault; it then scrolls the latched scroller.
@@ -640,7 +645,7 @@ describe("add surface launcher", () => {
 
 describe("preview file tab context menu", () => {
   it("offers Keep open on preview file tabs and omits it on kept file tabs", async () => {
-    showContextMenu.mockReset();
+    resetContextMenuMock();
     const previewFile: RightPanelSurface = {
       id: "file:src/preview.ts",
       kind: "file",
