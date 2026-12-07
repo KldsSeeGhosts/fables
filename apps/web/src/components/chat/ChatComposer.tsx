@@ -1287,6 +1287,7 @@ export function ChatComposer(props: ChatComposerProps) {
   const [isComposerPrimaryActionsCompact, setIsComposerPrimaryActionsCompact] = useState(false);
   const [isComposerModelPickerOpen, setIsComposerModelPickerOpen] = useState(false);
   const isMobileViewport = useMediaQuery("max-sm");
+  const isCoarsePointer = useMediaQuery({ pointer: "coarse" });
   const duetDesktop = duetLayout && !isMobileViewport;
   const isSoftwareKeyboardOpen = useSoftwareKeyboardOpen();
   const [isComposerFocused, setIsComposerFocused] = useState(false);
@@ -4789,7 +4790,11 @@ export function ChatComposer(props: ChatComposerProps) {
                           type="button"
                           tabIndex={-1}
                           aria-label={gt`Use suggested prompt`}
-                          className="pointer-events-auto relative ml-2 inline-flex cursor-pointer rounded align-[1px] pointer-coarse:after:absolute pointer-coarse:after:left-1/2 pointer-coarse:after:top-1/2 pointer-coarse:after:size-full pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 pointer-coarse:after:-translate-x-1/2 pointer-coarse:after:-translate-y-1/2 [&:hover_kbd]:text-foreground"
+                          className={cn(
+                            "pointer-events-auto relative ml-2 inline-flex cursor-pointer rounded align-[1px] [&:hover_kbd]:text-foreground",
+                            isCoarsePointer &&
+                              "after:absolute after:left-1/2 after:top-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2",
+                          )}
                           onPointerDown={(event) => event.preventDefault()}
                           onClick={() => {
                             const accepted = promptSuggestionToAccept(
@@ -4799,15 +4804,18 @@ export function ChatComposer(props: ChatComposerProps) {
                             if (accepted !== null) applyPromptReplacementStable(0, 0, accepted);
                           }}
                         >
-                          <span className="pointer-coarse:hidden">
-                            <Kbd variant="outline">⇥ Tab</Kbd>
-                          </span>
-                          <span
-                            aria-hidden="true"
-                            className="hidden h-5 items-center justify-center rounded-full border border-foreground/15 px-1.5 text-muted-foreground pointer-coarse:inline-flex"
-                          >
-                            <ArrowRightIcon className="size-3.5" />
-                          </span>
+                          {isCoarsePointer ? (
+                            <span
+                              aria-hidden="true"
+                              className="inline-flex h-5 items-center justify-center rounded-full border border-foreground/15 px-1.5 text-muted-foreground"
+                            >
+                              <ArrowRightIcon className="size-3.5" />
+                            </span>
+                          ) : (
+                            <span>
+                              <Kbd variant="outline">⇥ Tab</Kbd>
+                            </span>
+                          )}
                         </button>
                       ) : undefined
                     }

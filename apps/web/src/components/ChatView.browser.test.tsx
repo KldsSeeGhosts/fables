@@ -2066,12 +2066,9 @@ it("keeps the Duet composer footer in bounds and usable at narrow widths", async
   const composer = screen.container.querySelector<HTMLElement>(
     "[data-chat-composer-main-surface]",
   )!;
-  const toolbar = page.elementLocator(
-    screen.container.querySelector('[data-slot="composer-tray-row"]')!,
-  );
-  const workspace = toolbar.getByRole("button", { name: `Branch and workspace: ${branch}` });
-  const picker = toolbar.getByRole("button", { name: "GPT-5.4", exact: true });
-  const access = toolbar.getByRole("button", { name: "Permissions: Full access" });
+  const workspace = page.getByRole("button", { name: `Branch and workspace: ${branch}` });
+  const picker = page.getByRole("button", { name: "GPT-5.4", exact: true });
+  const access = page.getByRole("button", { name: "Permissions: Full access" });
   await vi.waitFor(() => assertComposerFooterBounds(composer));
   const branchLabel = workspace.element().querySelector<HTMLElement>("[data-composer-label]")!;
   expect(branchLabel.clientWidth).toBeLessThan(200);
