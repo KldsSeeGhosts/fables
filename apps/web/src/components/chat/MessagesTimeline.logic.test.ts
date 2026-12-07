@@ -1,5 +1,9 @@
 import { ThreadId, type WorktreeSetupSnapshot } from "@t3tools/contracts";
 import {
+  buildThreadFeed,
+  deriveThreadFeedPresentation,
+} from "@t3tools/client-runtime/work-log/thread-feed";
+import {
   CheckpointRef,
   NodeId,
   ProviderDriverKind,
@@ -3724,6 +3728,102 @@ describe("v2 run and attempt history", () => {
       "live-activity-row",
     ]);
   });
+
+  it.each(["streaming", "flushed", "steered", "settled"] as const)(
+    "shows the Windows Duet's public Neon reply as a Zen message when %s",
+    (stage) => {
+      const text = "Done: the workstation is linked.\n\nThe benchmark is still running.";
+      const { base, runId, threadId, time, visibleTurnItems } = makeStreamingTimelineFixture(text);
+      const prompt = visibleTurnItems[3]!.item;
+      const tool = visibleTurnItems[4]!.item;
+      const reply = visibleTurnItems[5]!.item;
+      if (prompt.type !== "user_message" || reply.type !== "assistant_message") {
+        throw new Error("Expected a prompt and a public reply");
+      }
+      const thought = {
+        ...base("check-status", runId, 9),
+        type: "reasoning",
+        text: "Check whether the benchmark is still active.",
+        streaming: false,
+      } satisfies OrchestrationV2TurnItem;
+      const steer = {
+        ...prompt,
+        ...base("next-steer", runId, 8),
+        messageId: MessageId.make("next-steer"),
+        inputIntent: "steer",
+        text: "Keep running the benchmarks.",
+      } satisfies OrchestrationV2TurnItem;
+      const replyItem =
+        stage === "streaming"
+          ? reply
+          : {
+              ...reply,
+              streaming: false,
+              status: "completed" as const,
+              completedAt: reply.updatedAt,
+            };
+      const items: OrchestrationV2TurnItem[] = [
+        { ...prompt, inputIntent: "steer" },
+        tool,
+        replyItem,
+      ];
+      if (stage === "steered" || stage === "settled") items.push(steer, thought);
+      if (stage === "settled") {
+        items.push({
+          ...replyItem,
+          ...base("next-answer-item", runId, 10),
+          messageId: MessageId.make("next-answer"),
+          text: "The benchmarks finished.",
+        });
+      }
+      const visible = items.map((item, position) => ({
+        position,
+        visibility: "local" as const,
+        sourceThreadId: threadId,
+        sourceItemId: item.id,
+        item,
+      }));
+      const isWorking = stage !== "settled";
+      const run = { runId, status: "running" as const, startedAt: time(5), completedAt: null };
+      const entries = deriveTimelineEntriesFromVisibleTurnItems({
+        visibleTurnItems: visible,
+        optimisticMessages: [],
+      });
+      const webRows = deriveMessagesTimelineRows({
+        timelineEntries: entries,
+        expandedRunIds: new Set(),
+        isWorking,
+        latestRun: isWorking ? run : null,
+        turnDiffSummaries: [],
+        supportsConversationRollback: false,
+        toolCallVisibility: "zen",
+      });
+      const nativeRows = deriveThreadFeedPresentation(
+        buildThreadFeed(visible),
+        isWorking ? run : null,
+        new Set(),
+        new Set(),
+        isWorking ? run.startedAt : null,
+        false,
+        undefined,
+        { toolCallVisibility: "zen", revealedMessageId: null },
+      );
+      expect([
+        webRows.find((row) => row.kind === "message" && row.message.id === reply.messageId),
+        nativeRows.find((row) => row.type === "message" && row.message.id === reply.messageId),
+      ]).toEqual([
+        expect.objectContaining({ message: expect.objectContaining({ text }) }),
+        expect.objectContaining({ message: expect.objectContaining({ text }) }),
+      ]);
+      const expectedPreview =
+        stage === "steered" ? { kind: "reasoning", text: thought.text } : null;
+      const nativeThinking = nativeRows.find((row) => row.type === "thinking");
+      expect(nativeThinking?.preview ?? null).toEqual(expectedPreview);
+      if (isWorking) expect(deriveZenLivePreview(entries)).toEqual(expectedPreview);
+      expect(webRows.some((row) => row.id === tool.id)).toBe(false);
+      expect(nativeRows.some((row) => row.type === "activity-group")).toBe(false);
+    },
+  );
   it("collapses only output from a superseded V2 attempt within the active logical run", () => {
     const runId = "run-steered" as never;
     const supersededAttemptId = "attempt-1" as never;
