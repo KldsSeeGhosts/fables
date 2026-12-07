@@ -1,5 +1,5 @@
 import {
-  deriveThreadPendingBackgroundTasks,
+  deriveDuetPendingBackgroundTasks,
   findLatestTaskList,
   presentPendingBackgroundWork,
 } from "@t3tools/client-runtime/state/thread-execution";
@@ -27,10 +27,7 @@ function AgentWork({ threadRef }: { readonly threadRef: ScopedThreadRef }) {
   const projection = useQuietThreadProjection(threadRef)?.projection ?? null;
   const shell = useQuietThreadShell(threadRef);
   const plan = hosted ? null : findLatestTaskList(projection);
-  const work = presentPendingBackgroundWork(
-    deriveThreadPendingBackgroundTasks(projection, shell),
-    m,
-  );
+  const work = presentPendingBackgroundWork(deriveDuetPendingBackgroundTasks(projection, shell), m);
   return (
     <>
       {plan ? <ThreadDetailsTasks plan={plan} compact={false} hosted /> : null}

@@ -1,6 +1,6 @@
 import {
   currentTaskListStep,
-  deriveThreadPendingBackgroundTasks,
+  deriveDuetPendingBackgroundTasks,
   findLatestTaskList,
   presentPendingBackgroundWork,
   providerTaskStepId,
@@ -21,10 +21,7 @@ export function DuetProfileAgentWork({ threadRef }: { readonly threadRef: Scoped
   const projection = useQuietThreadStructure(threadRef)?.projection ?? null;
   const shell = useQuietThreadShell(threadRef);
   const plan = findLatestTaskList(projection);
-  const work = presentPendingBackgroundWork(
-    deriveThreadPendingBackgroundTasks(projection, shell),
-    m,
-  );
+  const work = presentPendingBackgroundWork(deriveDuetPendingBackgroundTasks(projection, shell), m);
   return (
     <>
       {plan ? <AgentTaskList plan={plan} /> : null}

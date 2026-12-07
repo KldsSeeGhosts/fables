@@ -863,6 +863,25 @@ export function deriveThreadPendingBackgroundTasks(
   });
 }
 
+export function deriveDuetPendingBackgroundTasks(
+  projection: ThreadStructure | null,
+  shell: Pick<EnvironmentThreadShell, "pendingBackgroundTasks" | "runtime"> | null,
+) {
+  const tasks = deriveThreadPendingBackgroundTasks(projection, shell);
+  if (projection === null || tasks.length === 0) return tasks;
+  // The shell can include delegated Solos in its stop roster. Now already lists them in Solos.
+  return tasks.filter(
+    (task) =>
+      task.kind !== "subagent" ||
+      !projection.subagents.some(
+        (subagent) =>
+          subagent.origin === "app_owned" &&
+          (subagent.id === task.taskId ||
+            (task.childThreadId !== undefined && subagent.childThreadId === task.childThreadId)),
+      ),
+  );
+}
+
 export type TaskListPlan = Extract<OrchestrationV2PlanArtifact, { readonly kind: "todo_list" }>;
 
 // Snapshots do not load plans in run order, so the run ordinal decides which list is newest.
