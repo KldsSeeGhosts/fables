@@ -101,6 +101,7 @@ import {
   resolveWorkEntryToolPresentation,
   toolGroupAction,
   type ToolGroupSummaryKind,
+  type ZenLivePreview,
   workEntryViewedImagePath,
   workEntryScheduledTaskConfirmation,
 } from "@t3tools/client-runtime/work-log/presentation";
@@ -1749,17 +1750,22 @@ export function ThreadWorkGroupToggle(props: {
   );
 }
 
-export function ThreadThinkingRow(props: {
+export function ThreadLiveActivityRow(props: {
   readonly rowSizing: ReturnType<typeof deriveThreadWorkLogSizing>;
   readonly iconSubtleColor: ColorValue;
   readonly label?: string;
+  readonly preview?: ZenLivePreview | undefined;
   /** Replaces "Thinking" while the provider has not started a turn. */
   readonly providerStartingLabel?: string | undefined;
   /** The starting provider, whose logo replaces the thinking icon. */
   readonly providerStartingDriver?: string | undefined;
 }) {
   const gt = useGT();
-  const label = props.providerStartingLabel ?? props.label ?? gt`Thinking`;
+  const preview =
+    props.providerStartingLabel === undefined && props.label === undefined
+      ? props.preview
+      : undefined;
+  const label = props.providerStartingLabel ?? props.label ?? preview?.text ?? gt`Thinking`;
   const driver = props.providerStartingDriver;
   return (
     <View
@@ -1769,7 +1775,7 @@ export function ThreadThinkingRow(props: {
       style={{ minHeight: props.rowSizing.estimatedRowHeight }}
     >
       <ShimmeringWorkContent
-        icon="brain"
+        icon={preview?.kind === "assistant" ? { ios: "bubble.left", android: "chat" } : "brain"}
         iconNode={
           driver === undefined ? undefined : (
             <View style={{ opacity: 0.7 }}>

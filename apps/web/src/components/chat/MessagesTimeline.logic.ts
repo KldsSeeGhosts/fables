@@ -37,7 +37,8 @@ import {
   contextCompactionTokenCounts,
   type ToolGroupSummaryKind,
   type ViewedImage,
-  liveThoughtLine,
+  formatZenLivePreview,
+  type ZenLivePreview,
   workEntryHiddenByToolCallVisibility,
 } from "@t3tools/client-runtime/work-log/presentation";
 import {
@@ -2307,18 +2308,20 @@ function deriveZenAnswerMessageIds(
   return answerIds;
 }
 
-export function liveAnswerPreview(entries: ReadonlyArray<TimelineEntry>): string | null {
-  const boundary = lastResponseBoundaryIndex(entries);
-  for (let index = entries.length - 1; index > boundary; index -= 1) {
+export function deriveZenLivePreview(entries: ReadonlyArray<TimelineEntry>): ZenLivePreview | null {
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
     const entry = entries[index]!;
-    const text =
-      entry.kind === "message" && entry.message.role === "assistant"
-        ? entry.message.text
-        : entry.kind === "work" && entry.entry.itemType === "reasoning"
-          ? (entry.entry.detail ?? "")
-          : "";
-    const line = liveThoughtLine(text);
-    if (line !== "") return line;
+    if (timelineEntryIsZenPrompt(entry)) return null;
+    if (entry.kind === "message" && entry.message.role === "assistant") {
+      if (entry.attempt?.status === "superseded") continue;
+      const item = entry.projectedItem?.item;
+      if (item?.type === "assistant_message" && item.phase === "final_answer") return null;
+      const preview = formatZenLivePreview("assistant", entry.message.text);
+      if (preview !== null) return preview;
+    } else if (entry.kind === "work" && entry.entry.itemType === "reasoning") {
+      const preview = formatZenLivePreview("reasoning", entry.entry.detail ?? "");
+      if (preview !== null) return preview;
+    }
   }
   return null;
 }

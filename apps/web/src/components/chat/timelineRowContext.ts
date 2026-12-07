@@ -19,6 +19,7 @@ import {
 } from "@t3tools/contracts";
 import type { AsyncResult, Atom } from "effect/reactivity";
 import type { CommandOutputView } from "@t3tools/client-runtime/state/command-output";
+import type { ZenLivePreview } from "@t3tools/client-runtime/work-log/presentation";
 import type { WorkflowOpening } from "@t3tools/client-runtime/state/subagentRuntime";
 import { createContext, type MouseEvent, type ReactNode } from "react";
 import { type LegendListRef } from "@legendapp/list/react";
@@ -122,7 +123,7 @@ export interface TimelineRowActivityState {
   latestRunId: RunId | null;
   /** The worktree setup of the live turn, drawn as the working row's first rows. */
   worktreeSetup: WorktreeSetupSnapshot | null;
-  liveAnswerPreview: string | null;
+  zenLivePreview: ZenLivePreview | null;
   /** The approval or question the running turn waits on; it pauses the clock. */
   pendingRequest: TimelinePendingRequest | null;
   /** Background work that outlived the latest turn, named on its fold. */

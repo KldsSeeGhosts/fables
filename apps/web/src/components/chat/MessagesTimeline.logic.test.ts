@@ -37,7 +37,7 @@ import {
   computeStableMessagesTimelineRows,
   deriveMessagesTimelineRows,
   timelineTurnFoldRunIdsByEntryId,
-  liveAnswerPreview,
+  deriveZenLivePreview,
   withRunGroupsOpen,
   withTurnFoldOpen,
   deriveMessagesTimelineRowsWithState,
@@ -3566,6 +3566,7 @@ describe("v2 run and attempt history", () => {
         createdAt: at(second),
         runId,
         label: "Ran command",
+        detail: "command output",
         tone: "tool",
         itemType: "command_execution",
         toolLifecycleStatus: status,
@@ -3635,7 +3636,29 @@ describe("v2 run and attempt history", () => {
       "working-indicator-row",
       "live-activity-row",
     ]);
-    expect(liveAnswerPreview([user, step, passed])).toBe("step");
+    const thought: TimelineEntry = {
+      id: "thought",
+      kind: "work",
+      createdAt: at(6),
+      entry: {
+        id: "thought",
+        createdAt: at(6),
+        runId,
+        label: "Thought",
+        tone: "thinking",
+        itemType: "reasoning",
+        detail: "Inspect the setup",
+      },
+    };
+    expect(deriveZenLivePreview([user, thought, step, passed])).toEqual({
+      kind: "assistant",
+      text: "step",
+    });
+    expect(deriveZenLivePreview([user, step, thought, passed])).toEqual({
+      kind: "reasoning",
+      text: "Inspect the setup",
+    });
+    expect(deriveZenLivePreview([user, step, steer, passed])).toBeNull();
     expect(rows(turn, "zen", ended)).toEqual(["user", "final"]);
     const followUp = message("follow-up", "user", 30);
     expect(rows([...turn, followUp], "zen", ended)).toEqual([

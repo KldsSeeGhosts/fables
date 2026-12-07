@@ -539,7 +539,7 @@ export function ThinkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind:
   const {
     isCompacting,
     isPreparingWorktree,
-    liveAnswerPreview,
+    zenLivePreview,
     providerStartingLabel,
     providerStarting,
   } = use(TimelineRowActivityCtx);
@@ -548,15 +548,16 @@ export function ThinkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind:
   // A failed group keeps this disclosure while an approval waits, but nothing is thinking then.
   const live = approvalCtx.pendingApprovals.size === 0;
   const { groupId } = row;
+  const preview = providerStartingLabel === null && row.label === undefined ? zenLivePreview : null;
   const activity = (
     <LiveActivityRow
       label={
         (providerStartingLabel === null ? null : m(providerStartingLabel)) ??
         row.label ??
-        liveAnswerPreview ??
+        preview?.text ??
         gt`Thinking`
       }
-      iconName="brain"
+      iconName={preview?.kind === "assistant" ? "message-circle" : "brain"}
       iconNode={
         providerStarting === null ? undefined : (
           <ProviderStartingIcon
@@ -1083,7 +1084,7 @@ function WorkingWindowView({
     isPreparingWorktree,
     turnEnded,
     pendingRequest,
-    liveAnswerPreview,
+    zenLivePreview,
     providerStartingLabel,
   } = use(TimelineRowActivityCtx);
   const open = window.historyOpen;
@@ -1165,7 +1166,7 @@ function WorkingWindowView({
       <WorkingWindowItemView item={item} itemKey={itemKey} current={item === window.items.at(-1)} />
     </div>
   );
-  const showThinking =
+  const showLiveActivity =
     !turnEnded &&
     !pendingRequest &&
     providerStartingLabel === null &&
@@ -1174,7 +1175,14 @@ function WorkingWindowView({
     !isCompacting &&
     !isPreparingWorktree &&
     !workingWindowHasActiveCompaction(window);
-  if (shown.length === 0 && !showThinking && !leading) return null;
+  if (shown.length === 0 && !showLiveActivity && !leading) return null;
+  const liveActivity = showLiveActivity ? (
+    <LiveActivityRow
+      label={zenLivePreview?.text ?? gt`Thinking`}
+      iconName={zenLivePreview?.kind === "assistant" ? "message-circle" : "brain"}
+      active
+    />
+  ) : null;
   return (
     <WorkGroupViewCtx value={groupView}>
       <div
@@ -1196,7 +1204,7 @@ function WorkingWindowView({
             items={window.items}
             itemKey={itemKey}
             leading={leading}
-            showThinking={showThinking}
+            liveActivity={liveActivity}
             onOverflowChange={onOverflowChange}
           />
         ) : (
@@ -1212,9 +1220,7 @@ function WorkingWindowView({
               />
             ) : null}
             {shown.map(renderItem)}
-            {showThinking ? (
-              <LiveActivityRow label={liveAnswerPreview ?? gt`Thinking`} iconName="brain" active />
-            ) : null}
+            {liveActivity}
           </>
         )}
       </div>
@@ -1226,16 +1232,15 @@ function CollapsedWorkingWindow({
   items,
   itemKey,
   leading,
-  showThinking,
+  liveActivity,
   onOverflowChange,
 }: {
   items: WorkingWindow["items"];
   itemKey: string;
   leading: ReactNode;
-  showThinking: boolean;
+  liveActivity: ReactNode;
   onOverflowChange: (overflows: boolean) => void;
 }) {
-  const gt = useGT();
   const rootRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const spacerRef = useRef<HTMLDivElement>(null);
@@ -1339,7 +1344,7 @@ function CollapsedWorkingWindow({
               />
             </div>
           ))}
-          {showThinking ? <LiveActivityRow label={gt`Thinking`} iconName="brain" active /> : null}
+          {liveActivity}
         </div>
       </ScrollArea>
       {!following ? (

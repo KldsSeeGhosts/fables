@@ -21,6 +21,7 @@ import { commandDisplayText, commandProgramName } from "./commandLabel.ts";
 import {
   commandlessCommandLabel,
   contextCompactionLabel,
+  formatZenLivePreview,
   liveThoughtLine,
   toolItemForDisplay,
   workEntryDisplayIndicatesToolFailure,
@@ -34,6 +35,7 @@ import {
   type ViewedImage,
   type WorkLogPresentationEntry,
   type WorkLogToolLifecycleStatus,
+  type ZenLivePreview,
   workEntryHiddenByToolCallVisibility,
 } from "./presentation.ts";
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
@@ -282,6 +284,7 @@ type ThreadFeedEntryContent =
       readonly createdAt: string;
       readonly runId: RunId | null;
       readonly label?: string;
+      readonly preview?: ZenLivePreview;
       /** Shown instead of "Thinking" while the provider has not started a turn. */
       readonly providerStartingLabel?: string;
       /** The starting provider's driver, whose logo replaces the thinking icon. */
@@ -1968,23 +1971,23 @@ function zenAnswerMessageIds(
   return answerIds;
 }
 
-function liveAnswerPreview(feed: ReadonlyArray<ThreadFeedEntry>): string | null {
+function deriveZenLivePreview(feed: ReadonlyArray<ThreadFeedEntry>): ZenLivePreview | null {
   for (let index = feed.length - 1; index >= 0; index -= 1) {
     const entry = feed[index]!;
-    if (startsResponse(entry)) return null;
-    const texts =
-      entry.type === "message"
-        ? entry.message.role === "assistant"
-          ? [entry.message.text]
-          : []
-        : entry.type === "activity-group"
-          ? entry.activities
-              .filter((activity) => activity.workEntry.itemType === "reasoning")
-              .map((activity) => activity.workEntry.detail ?? "")
-          : [];
-    for (let textIndex = texts.length - 1; textIndex >= 0; textIndex -= 1) {
-      const line = compactWorkEntryText(liveThoughtLine(texts[textIndex]!));
-      if (line !== "") return line;
+    if (startsZenSegment(entry)) return null;
+    if (entry.type === "message" && entry.message.role === "assistant") {
+      if (entry.message.attemptSuperseded === true) continue;
+      const item = entry.message.projectedItem?.item;
+      if (item?.type === "assistant_message" && item.phase === "final_answer") return null;
+      const preview = formatZenLivePreview("assistant", entry.message.text);
+      if (preview !== null) return preview;
+    } else if (entry.type === "activity-group") {
+      for (let cursor = entry.activities.length - 1; cursor >= 0; cursor -= 1) {
+        const { workEntry } = entry.activities[cursor]!;
+        if (workEntry.itemType !== "reasoning") continue;
+        const preview = formatZenLivePreview("reasoning", workEntry.detail ?? "");
+        if (preview !== null) return preview;
+      }
     }
   }
   return null;
@@ -2302,11 +2305,8 @@ export function deriveThreadFeedPresentation(
       thinkingRow(
         activeWorkStartedAt,
         activeRunId,
-        waitingOn > 0
-          ? waitingOnSubagentsLabel(waitingOn, resolve)
-          : zen
-            ? liveAnswerPreview(feed)
-            : null,
+        waitingOn > 0 ? waitingOnSubagentsLabel(waitingOn, resolve) : null,
+        zen && waitingOn === 0 ? deriveZenLivePreview(feed) : null,
         latestRun?.providerStartingLabelMsg === undefined
           ? latestRun?.providerStartingLabel
           : resolve(latestRun.providerStartingLabelMsg),
@@ -2433,13 +2433,17 @@ function thinkingRow(
   createdAt: string,
   runId: RunId | null,
   label: string | null,
+  preview: ZenLivePreview | null,
   providerStartingLabel: string | undefined,
   providerStartingDriver: string | undefined,
 ) {
+  const previewText = preview === null ? "" : compactWorkEntryText(preview.text);
   if (
     cachedThinkingRow?.createdAt !== createdAt ||
     cachedThinkingRow.runId !== runId ||
     (cachedThinkingRow.label ?? null) !== label ||
+    cachedThinkingRow.preview?.kind !== preview?.kind ||
+    (cachedThinkingRow.preview?.text ?? "") !== previewText ||
     cachedThinkingRow.providerStartingLabel !== providerStartingLabel ||
     cachedThinkingRow.providerStartingDriver !== providerStartingDriver
   ) {
@@ -2449,6 +2453,7 @@ function thinkingRow(
       createdAt,
       runId,
       ...(label === null ? {} : { label }),
+      ...(preview === null ? {} : { preview: { kind: preview.kind, text: previewText } }),
       ...(providerStartingLabel === undefined ? {} : { providerStartingLabel }),
       ...(providerStartingLabel === undefined || providerStartingDriver === undefined
         ? {}

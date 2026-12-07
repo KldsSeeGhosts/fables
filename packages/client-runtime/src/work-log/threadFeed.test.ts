@@ -1663,7 +1663,7 @@ describe("buildThreadFeed", () => {
         row.type === "activity-group"
           ? row.activities.map((activity) => activity.projectedItem.item.id).join("+")
           : row.type === "thinking"
-            ? `thinking:${row.label ?? ""}`
+            ? `${row.preview?.kind ?? "thinking"}:${row.preview?.text ?? row.label ?? ""}`
             : row.type === "run-fold"
               ? "fold"
               : row.id,
@@ -1705,9 +1705,25 @@ describe("buildThreadFeed", () => {
     expect(rows([user, steer, answer, step], "zen", running)).toEqual([
       "user",
       "steer",
-      "thinking:step",
+      "assistant:step",
     ]);
-    expect(rows([user, step, passed], "zen", running)).toEqual(["user", "thinking:step"]);
+    const thought = {
+      ...base("thought", at(2), 1),
+      type: "reasoning" as const,
+      text: "Inspect the setup",
+      streaming: false,
+    };
+    expect(rows([user, thought, step, passed], "zen", running)).toEqual(["user", "assistant:step"]);
+    expect(rows([user, step, thought, passed], "zen", running)).toEqual([
+      "user",
+      "reasoning:Inspect the setup",
+    ]);
+    expect(rows([user, step, steer, passed], "zen", running)).toEqual([
+      "user",
+      "step",
+      "steer",
+      "thinking:",
+    ]);
     expect(rows(turn, "zen", { ...running, turnEnded: true })).toEqual(["user", "final"]);
     const nextRun = { ...running, runId: RunId.make("run-2") };
     const followUp = { ...say("follow-up", 6, true), runId: nextRun.runId };

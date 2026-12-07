@@ -184,7 +184,7 @@ import {
   TIMELINE_MINIMAP_TARGET_OFFSET,
   timelineTurnFoldRunIdsByEntryId,
   timelineRowHistoryEndOrdinal,
-  liveAnswerPreview,
+  deriveZenLivePreview,
   type MessagesTimelineRow,
   type TimelineLatestRun,
   turnFoldStartsOpen,
@@ -1821,8 +1821,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
     pendingRequest: isWorking ? pendingRequest : null,
     usageLimit,
     threadErrorMessage,
-    liveAnswerPreview:
-      isWorking && toolCallVisibility === "zen" ? liveAnswerPreview(timelineEntries) : null,
+    zenLivePreview:
+      isWorking && latestRun?.turnEnded !== true && toolCallVisibility === "zen"
+        ? deriveZenLivePreview(timelineEntries)
+        : null,
   };
   // Mounted in both the empty and filled timeline so a thread's first turn
   // starts from a baseline instead of a fresh, silent region.

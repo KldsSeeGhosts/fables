@@ -1093,6 +1093,19 @@ export function liveThoughtLine(markdown: string): string {
   return end ? text.slice(0, end.index + end[0].length) : text;
 }
 
+export interface ZenLivePreview {
+  readonly kind: "assistant" | "reasoning";
+  readonly text: string;
+}
+
+export function formatZenLivePreview(
+  kind: ZenLivePreview["kind"],
+  markdown: string,
+): ZenLivePreview | null {
+  const text = liveThoughtLine(markdown);
+  return text === "" ? null : { kind, text };
+}
+
 /** A running command's time so far, in whole seconds so the ticking label never shows tenths. */
 export function formatRunningFor(elapsedMs: number, resolve: M = mFallback): string {
   const seconds = Math.max(0, Math.floor(elapsedMs / 1_000));

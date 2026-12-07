@@ -748,10 +748,17 @@ const RunFold = memo(function RunFold(props: {
   );
 });
 
-function ThinkingRow(props: { readonly entry: Extract<ThreadFeedEntry, { type: "thinking" }> }) {
+function LiveActivityRow(props: {
+  readonly entry: Extract<ThreadFeedEntry, { type: "thinking" }>;
+}) {
   const theme = useTheme();
   const m = useMessages();
-  const label = props.entry.providerStartingLabel ?? props.entry.label ?? m(msg("Thinking"));
+  const { providerStartingLabel, label: statusLabel } = props.entry;
+  const preview =
+    providerStartingLabel === undefined && statusLabel === undefined
+      ? props.entry.preview
+      : undefined;
+  const label = providerStartingLabel ?? statusLabel ?? preview?.text ?? m(msg("Thinking"));
   return (
     <View
       layout={{
@@ -763,7 +770,11 @@ function ThinkingRow(props: { readonly entry: Extract<ThreadFeedEntry, { type: "
         paddingRight: 16,
       }}
     >
-      <Icon name="brain" size={14} color={theme.iconSubtle} />
+      <Icon
+        name={preview?.kind === "assistant" ? "bubble.left" : "brain"}
+        size={14}
+        color={theme.iconSubtle}
+      />
       <Text fontSize={14} color={theme.working} numberOfLines={1}>
         {label}
       </Text>
@@ -1524,7 +1535,7 @@ export const TimelineEntry = memo(function TimelineEntry(props: { readonly row: 
         />
       );
     case "thinking":
-      return <ThinkingRow entry={entry} />;
+      return <LiveActivityRow entry={entry} />;
     case "work-toggle":
       return <WorkToggle entry={entry} />;
     case "activity-group":

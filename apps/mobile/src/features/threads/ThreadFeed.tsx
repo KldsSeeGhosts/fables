@@ -323,7 +323,7 @@ import {
   ThreadDisclosureChevron,
   THREAD_DISCLOSURE_TRANSITION_MS,
   ThreadWorkGroupToggle,
-  ThreadThinkingRow,
+  ThreadLiveActivityRow,
   ThreadWorkLog,
   WORK_GROUP_TOGGLE_HEIGHT,
 } from "./thread-work-log";
@@ -2266,10 +2266,11 @@ function renderFeedEntry(
 
   if (entry.type === "thinking") {
     return (
-      <ThreadThinkingRow
+      <ThreadLiveActivityRow
         rowSizing={props.workRowSizing}
         iconSubtleColor={iconSubtleColor}
         label={entry.label}
+        preview={entry.preview}
         providerStartingLabel={entry.providerStartingLabel}
         providerStartingDriver={entry.providerStartingDriver}
       />
