@@ -640,6 +640,49 @@ it.each([false, true])(
   },
 );
 
+it("replaces a standalone files explorer in place without changing another pane's preview", async () => {
+  using fixture = setupPullRequestDrop();
+  const originalMode = useLayoutStore.getState().singleViewPanes;
+  using cleanup = new DisposableStack();
+  cleanup.defer(() => useLayoutStore.setState({ singleViewPanes: originalMode }));
+  useLayoutStore.setState({ singleViewPanes: false });
+  await using _screen = await render(<SurfaceSync />);
+
+  const findSurface = (id: string) =>
+    findLayoutSurfaceTabs(useLayoutStore.getState().layout, threadRef).find(
+      ({ tab }) => tab.content.kind === "surface" && tab.content.surfaceId === id,
+    );
+  await act(() => {
+    const panels = useRightPanelStore.getState();
+    panels.openFile(threadRef, "other.ts", undefined, "preview", fixture.chatPaneId);
+    const { workspace } = findLayoutChatForThread(useLayoutStore.getState().layout, threadRef)!;
+    requestLayoutSurfacePlacement(threadRef, {
+      kind: "column",
+      workspaceId: workspace.id,
+      index: workspace.columns.length,
+    });
+    panels.openFile(threadRef, ".");
+  });
+  const explorer = findSurface("files")!;
+  expect(explorer.pane.id).not.toBe(fixture.chatPaneId);
+  await act(() =>
+    useRightPanelStore
+      .getState()
+      .openFile(threadRef, "first.ts", undefined, "preview", explorer.pane.id),
+  );
+  expect(findSurface("files")).toBeUndefined();
+  expect(findSurface("file:first.ts")?.tab.id).toBe(explorer.tab.id);
+  expect(findSurface("file:first.ts")?.pane.id).toBe(explorer.pane.id);
+  expect(findSurface("file:other.ts")?.pane.id).toBe(fixture.chatPaneId);
+  await act(() =>
+    useRightPanelStore
+      .getState()
+      .openFile(threadRef, "next.ts", undefined, "preview", fixture.chatPaneId),
+  );
+  expect(findSurface("file:other.ts")).toBeUndefined();
+  expect(findSurface("file:first.ts")?.pane.id).toBe(explorer.pane.id);
+});
+
 it.each<{ name: string; surface: LayoutDragSurface; hosted?: boolean }>([
   {
     name: "pull request",

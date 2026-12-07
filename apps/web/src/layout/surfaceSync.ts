@@ -420,7 +420,7 @@ function syncThreadSurfaces(
   opened: { byUser: boolean; closing: boolean },
 ) {
   const layout = useLayoutStore.getState().layout;
-  const tabs = findLayoutSurfaceTabs(layout, threadRef).filter(
+  let tabs = findLayoutSurfaceTabs(layout, threadRef).filter(
     (location) => !isTerminalTab(location.tab),
   );
   if (!after.isOpen) {
@@ -431,6 +431,21 @@ function syncThreadSurfaces(
     return;
   }
   const ids = new Set<string>(after.surfaces.map((surface) => surface.id));
+  if (!ids.has("files")) {
+    const explorer = tabs.find(({ tab }) => surfaceIdOf(tab) === "files");
+    const preview = after.surfaces.find(
+      (surface) =>
+        surface.id === after.activeSurfaceId &&
+        isPreviewFileSurface(surface) &&
+        surface.previewPaneId === explorer?.pane.id,
+    );
+    if (explorer && preview && !tabs.some(({ tab }) => surfaceIdOf(tab) === preview.id)) {
+      retargetReplacedSurface(threadRef, "files", preview.id);
+      tabs = findLayoutSurfaceTabs(useLayoutStore.getState().layout, threadRef).filter(
+        ({ tab }) => !isTerminalTab(tab),
+      );
+    }
+  }
   const gone = tabs
     .filter((location) => !ids.has(surfaceIdOf(location.tab) ?? ""))
     .map((location) => location.tab.id);
