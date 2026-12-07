@@ -257,6 +257,7 @@ interface RightPanelStoreState {
     paneId?: string,
   ) => void;
   keepFile: (ref: ScopedThreadRef, relativePath: string) => void;
+  setFilePreviewPane: (ref: ScopedThreadRef, surfaceId: string, paneId: string) => void;
   /** Moves in place; "" opens the root explorer. folderTrail keeps the return path; keepSource opens beside the source. */
   navigateFolder: (
     ref: ScopedThreadRef,
@@ -1460,6 +1461,27 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
               [threadKey]: replacement.current,
             },
           };
+        }),
+      setFilePreviewPane: (ref, surfaceId, paneId) =>
+        set((state) => {
+          const key = scopedThreadKey(rightPanelHostRef(ref));
+          const current = state.byThreadKey[key];
+          const preview = current?.surfaces.find(
+            (surface): surface is FileSurface & { tabMode: "preview" } =>
+              surface.id === surfaceId && isPreviewFileSurface(surface),
+          );
+          if (!preview || preview.previewPaneId === paneId) return state;
+          return automaticUpdate(state, key, (panel) => ({
+            ...panel,
+            surfaces: panel.surfaces.map((surface) => {
+              if (surface === preview) return { ...preview, previewPaneId: paneId };
+              if (isPreviewFileSurface(surface) && surface.previewPaneId === paneId) {
+                const { tabMode: _tabMode, previewPaneId: _previewPaneId, ...kept } = surface;
+                return kept;
+              }
+              return surface;
+            }),
+          }));
         }),
       keepFile: (ref, requestedPath) =>
         set((state) => {

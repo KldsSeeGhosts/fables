@@ -599,6 +599,47 @@ function setupPullRequestDrop() {
   return { chatPaneId, [Symbol.dispose]: () => stack.dispose() };
 }
 
+it.each([false, true])(
+  "reuses previews in the pane that displays them, single-view=%s",
+  async (singleViewPanes) => {
+    using fixture = setupPullRequestDrop();
+    const { chatPaneId } = fixture;
+    const originalMode = useLayoutStore.getState().singleViewPanes;
+    using cleanup = new DisposableStack();
+    cleanup.defer(() => useLayoutStore.setState({ singleViewPanes: originalMode }));
+    useLayoutStore.setState({ singleViewPanes });
+    await using _screen = await render(<SurfaceSync />);
+
+    const findFile = (path: string) =>
+      findLayoutSurfaceTabs(useLayoutStore.getState().layout, threadRef).find(
+        ({ tab }) => tab.content.kind === "surface" && tab.content.surfaceId === `file:${path}`,
+      );
+    const open = (path: string, paneId: string) =>
+      useRightPanelStore.getState().openFile(threadRef, path, undefined, "preview", paneId);
+
+    await act(() => open("first.ts", chatPaneId));
+    const first = findFile("first.ts")!;
+    expect(first.pane.id === chatPaneId).toBe(!singleViewPanes);
+    await act(() => open("next.ts", first.pane.id));
+    expect(findFile("first.ts")).toBeUndefined();
+    expect(findFile("next.ts")?.tab.id).toBe(first.tab.id);
+    expect(findFile("next.ts")?.pane.id).toBe(first.pane.id);
+
+    await act(() =>
+      useLayoutStore.getState().moveTab(first.tab.id, {
+        kind: "column",
+        workspaceId: first.workspace.id,
+        index: first.workspace.columns.length,
+      }),
+    );
+    const movedPaneId = findFile("next.ts")!.pane.id;
+    expect(movedPaneId).not.toBe(first.pane.id);
+    await act(() => open("new.ts", chatPaneId));
+    expect(findFile("next.ts")?.pane.id).toBe(movedPaneId);
+    expect(findFile("new.ts")).toBeDefined();
+  },
+);
+
 it.each<{ name: string; surface: LayoutDragSurface; hosted?: boolean }>([
   {
     name: "pull request",

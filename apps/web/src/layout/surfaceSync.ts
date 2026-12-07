@@ -7,6 +7,7 @@ import { useEffect } from "react";
 import { useComposerDraftStore } from "../composerDraftStore";
 import {
   ISSUES_PANEL_REF,
+  isPreviewFileSurface,
   PULL_REQUESTS_PANEL_REF,
   selectThreadRightPanelState,
   useRightPanelStore,
@@ -272,6 +273,10 @@ function placeSurfaceTabs(
   let placement: LayoutTabPlacement | null = null;
   let sizeAs: LayoutCompanionKind | null = null;
   let replaceTabId: string | null = null;
+  const panels = useRightPanelStore.getState();
+  const preview = selectThreadRightPanelState(panels.byThreadKey, threadRef).surfaces.find(
+    (surface) => surface.id === surfaceIdOf(tabs[0]!) && isPreviewFileSurface(surface),
+  );
   const duetCompanion =
     store.singleViewPanes &&
     chat &&
@@ -318,6 +323,14 @@ function placeSurfaceTabs(
       side: pending.kind === "below" ? "down" : "right",
     };
     sizeAs = pending.kind === "below" ? "terminal" : "panel";
+  }
+  if (!placement && preview && isPreviewFileSurface(preview) && preview.previewPaneId) {
+    const pane = findLayoutPane(layout, preview.previewPaneId);
+    if (pane) {
+      placement = store.singleViewPanes
+        ? { kind: "split", paneId: pane.pane.id, side: "right" }
+        : { kind: "pane", paneId: pane.pane.id };
+    }
   }
   if (!placement) {
     // Next to the thread's other surfaces (its terminal keeps to itself).
@@ -366,6 +379,13 @@ function placeSurfaceTabs(
       for (const tab of tabs) store.markTabUnseen(tab.id);
     }
   });
+  const placedLayout = useLayoutStore.getState().layout;
+  for (const tab of tabs) {
+    const surfaceId = surfaceIdOf(tab);
+    if (surfaceId === null || !surfaceId.startsWith("file:")) continue;
+    const location = findLayoutTab(placedLayout, (entry) => entry.id === tab.id);
+    if (location) panels.setFilePreviewPane(threadRef, surfaceId, location.pane.id);
+  }
 }
 
 function closeTabs(ids: readonly string[]) {
@@ -423,7 +443,7 @@ function syncThreadSurfaces(
     // Shown again after hiding: back together beside the chat, as alt+cmd+B does.
     if (!before.isOpen && tabs.length === 0 && !pendingPlacements.has(scopedThreadKey(threadRef))) {
       const chat = findThreadChat(layout, threadRef);
-      if (chat)
+      if (chat && !missing.some(isPreviewFileSurface))
         pendingPlacements.set(scopedThreadKey(threadRef), layoutSurfacePlacement(chat, false));
     }
     const newTabs = missing.map((surface) =>
@@ -655,8 +675,14 @@ function onLayoutChange(layout: LayoutState, previous: LayoutState) {
   const before = surfaceTabsOf(previous);
   const after = surfaceTabsOf(layout);
   const lostByThread = new Map<string, { threadRef: ScopedThreadRef; surfaceIds: string[] }>();
-  for (const [tabId, content] of before) {
-    if (after.has(tabId)) continue;
+  for (const [tabId, { content, paneId }] of before) {
+    const next = after.get(tabId);
+    if (next) {
+      if (next.paneId !== paneId && content.surfaceId.startsWith("file:")) {
+        useRightPanelStore.getState().keepFile(content.threadRef, content.surfaceId.slice(5));
+      }
+      continue;
+    }
     const key = scopedThreadKey(content.threadRef);
     const entry = lostByThread.get(key) ?? { threadRef: content.threadRef, surfaceIds: [] };
     entry.surfaceIds.push(content.surfaceId);
@@ -670,7 +696,7 @@ function onLayoutChange(layout: LayoutState, previous: LayoutState) {
     const others = surfaceIds.filter((id) => id !== THREAD_TERMINAL_SURFACE_ID);
     if (others.length === 0) continue;
     const remaining = [...after.values()].some(
-      (content) =>
+      ({ content }) =>
         scopedThreadKey(content.threadRef) === key &&
         content.surfaceId !== THREAD_TERMINAL_SURFACE_ID,
     );
@@ -692,15 +718,17 @@ function onLayoutChange(layout: LayoutState, previous: LayoutState) {
   }
 }
 
-function surfaceTabsOf(
-  layout: LayoutState,
-): Map<string, Extract<LayoutTab["content"], { kind: "surface" }>> {
-  const tabs = new Map<string, Extract<LayoutTab["content"], { kind: "surface" }>>();
+function surfaceTabsOf(layout: LayoutState) {
+  const tabs = new Map<
+    string,
+    { content: Extract<LayoutTab["content"], { kind: "surface" }>; paneId: string }
+  >();
   for (const workspace of layout.workspaces) {
     for (const column of workspace.columns) {
       for (const pane of column.panes) {
         for (const tab of pane.tabs) {
-          if (tab.content.kind === "surface") tabs.set(tab.id, tab.content);
+          if (tab.content.kind === "surface")
+            tabs.set(tab.id, { content: tab.content, paneId: pane.id });
         }
       }
     }
