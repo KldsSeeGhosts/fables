@@ -5,11 +5,16 @@ import {
   AuthOrchestrationReadScope,
   CaptainId,
   EnvironmentId,
+  NodeId,
+  PlanId,
   ProviderInstanceId,
+  RunId,
   ThreadId,
   type Captain,
   type CaptainSnapshot,
   type ModelSelection,
+  type OrchestrationV2PendingBackgroundTask,
+  type OrchestrationV2PlanArtifact,
   type ScopedThreadRef,
   type ServerProvider,
 } from "@t3tools/contracts";
@@ -24,6 +29,8 @@ const state = vi.hoisted(() => ({
   /** The Duet's saved model, read from its primary thread. */
   primaryModel: null as ModelSelection | null,
   providers: null as ReadonlyArray<ServerProvider> | null,
+  plan: null as OrchestrationV2PlanArtifact | null,
+  background: [] as ReadonlyArray<OrchestrationV2PendingBackgroundTask>,
 }));
 
 vi.mock(import("./useCaptain"), async (importOriginal) => ({
@@ -48,10 +55,25 @@ vi.mock(import("../../state/entities"), async (importOriginal) => {
   return {
     ...actual,
     useTimelineVisibleTurnItems: (ref) => (ref === null ? [] : state.transcript) as never,
+    useQuietThreadProjection: (ref) => {
+      const detail = actual.useQuietThreadProjection(ref);
+      if (ref?.threadId !== duet.primaryThreadId || state.plan === null) return detail;
+      return {
+        environmentId,
+        projection: { ...makeThreadProjectionFixture(), plans: [state.plan] },
+      };
+    },
     useQuietThreadShell: ((ref) => {
       const shell = actual.useQuietThreadShell(ref);
-      if (state.primaryModel === null || ref?.threadId !== duet.primaryThreadId) return shell;
-      return { ...shell, title: duet.name, modelSelection: state.primaryModel };
+      if (ref?.threadId !== duet.primaryThreadId) return shell;
+      if (state.primaryModel === null && state.background.length === 0) return shell;
+      return {
+        ...(shell ?? makeThreadFixture()),
+        title: duet.name,
+        modelSelection:
+          state.primaryModel ?? shell?.modelSelection ?? makeThreadFixture().modelSelection,
+        pendingBackgroundTasks: state.background,
+      };
     }) as typeof actual.useQuietThreadShell,
   };
 });
@@ -125,6 +147,8 @@ vi.mock(import("./CaptainTasksDrawer"), async () => {
 });
 
 import { render } from "../../../test/render";
+import { persistClientSettingsPatch } from "../../hooks/useSettings";
+import { makeThreadFixture, makeThreadProjectionFixture } from "../../test-fixtures";
 import { appAtomRegistry, AppAtomRegistryProvider } from "../../rpc/atomRegistry";
 import { publishThreadChatBridge } from "../../layout/threadSurfaceBridge";
 import { selectThreadPanelOpen, useRightPanelStore } from "../../rightPanelStore";
@@ -179,9 +203,78 @@ function setup(threadId: ThreadId, captains: Captain[] = [duet, chorus]) {
       state.transcript = [];
       state.primaryModel = null;
       state.providers = null;
+      state.plan = null;
+      state.background = [];
     },
   };
 }
+
+it("shows a tracked provider task in Now without a hosted chat card", async () => {
+  using fixture = setup(duet.primaryThreadId);
+  const plan = {
+    id: PlanId.make("claude-plan"),
+    threadId: fixture.threadRef.threadId,
+    runId: RunId.make("run"),
+    nodeId: NodeId.make("node"),
+    kind: "todo_list",
+    status: "active",
+    steps: [{ id: "task-178", text: "Run the evaluation", status: "running" }],
+  } satisfies OrchestrationV2PlanArtifact;
+  state.plan = plan;
+  const sidebar = () => (
+    <AppAtomRegistryProvider>
+      <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
+    </AppAtomRegistryProvider>
+  );
+  const persist = async () => {};
+  try {
+    await persistClientSettingsPatch({ threadDetailsItems: {} }, persist);
+    await using screen = await render(sidebar());
+    const tasks = screen.getByRole("region", { name: "Tasks", exact: true });
+    await expect
+      .element(tasks.getByRole("listitem"))
+      .toHaveTextContent(/Running.*Run the evaluation.*task-178/s);
+
+    state.plan = { ...plan, steps: [{ ...plan.steps[0]!, status: "completed" }] };
+    await screen.rerender(sidebar());
+    await expect.element(tasks.getByText("All done")).toBeVisible();
+    await tasks.getByRole("button", { name: "Expand tasks, 1 of 1 completed" }).click();
+    await expect.element(tasks.getByRole("listitem")).toHaveTextContent(/Completed.*task-178/s);
+
+    await persistClientSettingsPatch({ threadDetailsItems: { tasks: false } }, persist);
+    await expect.element(tasks).not.toBeInTheDocument();
+    await persistClientSettingsPatch({ threadDetailsItems: {} }, persist);
+    await expect.element(tasks).toBeVisible();
+
+    state.plan = { ...plan, steps: [] };
+    await screen.rerender(sidebar());
+    await expect.element(tasks).not.toBeInTheDocument();
+  } finally {
+    await persistClientSettingsPatch({ threadDetailsItems: {} }, persist);
+  }
+});
+
+it("shows a pending shell job in Now until its roster entry clears", async () => {
+  using fixture = setup(duet.primaryThreadId);
+  state.background = [
+    { taskId: "bg-evaluation-178", kind: "command", description: "pwsh ./evaluate.ps1" },
+  ];
+  const sidebar = () => (
+    <AppAtomRegistryProvider>
+      <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
+    </AppAtomRegistryProvider>
+  );
+  await using screen = await render(sidebar());
+  const work = screen.getByRole("region", { name: "Background work" });
+  await expect.element(work.getByText("pwsh ./evaluate.ps1")).toBeVisible();
+  await expect.element(work.getByText("bg-evaluation-178")).toBeVisible();
+  await expect.element(work.getByText("Running")).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "All tasks 0" })).toBeVisible();
+
+  state.background = [];
+  await screen.rerender(sidebar());
+  await expect.element(work).not.toBeInTheDocument();
+});
 
 it("changes tabs with the keyboard, mounts only the active cards, and opens a document", async () => {
   using fixture = setup(duet.primaryThreadId);
