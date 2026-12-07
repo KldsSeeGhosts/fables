@@ -107,8 +107,22 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
   );
 }
 
+// Desktop shows the wordmark atop the Duet shelf (DuetSidebarWordmark), clear of the
+// traffic lights and Windows overlay; this one is for the narrow sheet only.
 const DUET_WORDMARK_CLASS_NAME =
-  "min-w-0 truncate font-display text-title text-sidebar-foreground max-md:pl-2 [[data-macos-window-controls]_&]:hidden";
+  "min-w-0 truncate font-display text-title text-sidebar-foreground max-md:pl-2 md:hidden [[data-macos-window-controls]_&]:hidden";
+
+export function DuetSidebarWordmark() {
+  return (
+    <div
+      data-duet-wordmark=""
+      data-duet-shelf-wordmark=""
+      className="relative flex h-7 min-w-0 items-center truncate ps-2 font-display text-title text-sidebar-foreground max-md:hidden"
+    >
+      Fables
+    </div>
+  );
+}
 
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   isElectron,

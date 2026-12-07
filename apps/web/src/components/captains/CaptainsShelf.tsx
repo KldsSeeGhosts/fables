@@ -91,6 +91,7 @@ import { RelativeTime } from "../RelativeTime";
 import { ThreadHoverCard, ThreadHoverCardPopup } from "../ThreadHoverCard";
 import { Button, ContentButton } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
+import { DuetSidebarWordmark } from "../sidebar/SidebarChrome";
 import { SidebarHeaderIconButton } from "../sidebar/SidebarThreadHeader";
 import {
   RelativeTimeLabel as SidebarRelativeTimeLabel,
@@ -995,6 +996,7 @@ type ChorusMedallionProps = {
   onOpenThread: (threadRef: ScopedThreadRef, request?: string | null) => void;
   selected: boolean;
   onOpen: () => void;
+  masthead?: ReactNode;
 };
 
 const chorusBadge =
@@ -1011,6 +1013,7 @@ function ChorusMedallion({
   onOpenThread,
   selected,
   onOpen,
+  masthead,
 }: ChorusMedallionProps) {
   const gt = useGT();
   const message = useMessages();
@@ -1068,10 +1071,15 @@ function ChorusMedallion({
       </span>
     ) : null;
   return (
-    <div data-sidebar-row="shelf:chorus" className="px-2.5 pt-1 pb-2">
-      <div
+    // The sky bleeds past the group's inset to the sidebar edges and fades into the list.
+    <div
+      data-sidebar-row="shelf:chorus"
+      className="relative -mx-(--sidebar-content-inset) -mt-(--sidebar-content-inset) px-(--sidebar-content-inset) pt-(--sidebar-content-inset)"
+    >
+      <span
+        aria-hidden
         data-chorus-sky={ready ? "ready" : "dim"}
-        className="relative h-28 overflow-hidden rounded-xl"
+        className="pointer-events-none absolute inset-0 [mask-image:linear-gradient(to_bottom,transparent,black_1rem,black_60%,transparent)]"
       >
         <ChorusSkyMotion
           online={ready}
@@ -1085,6 +1093,9 @@ function ChorusMedallion({
                   : null
           }
         />
+      </span>
+      {masthead}
+      <div className="relative mx-2.5 mt-1 mb-2 h-24 overflow-hidden rounded-xl">
         <Tooltip>
           <TooltipTrigger
             render={
@@ -1573,7 +1584,8 @@ export function CaptainShelfList({
   const rowsList =
     listedRows.length > 0 ? <ul className="space-y-px">{listedRows.map(renderRow)}</ul> : null;
 
-  let medallion: ReactNode = null;
+  const masthead = isDuet ? <DuetSidebarWordmark /> : null;
+  let medallion: ReactNode = masthead;
   if (chorusRow !== undefined) {
     const key = duetRowKey(chorusRow.environmentId, chorusRow.captain);
     const props = {
@@ -1588,6 +1600,7 @@ export function CaptainShelfList({
         activeThread.threadId === chorusRow.captain.primaryThreadId,
       onOpen: () =>
         onOpen(scopeThreadRef(chorusRow.environmentId, chorusRow.captain.primaryThreadId)),
+      masthead,
     };
     medallion =
       chorusRow.activityKey !== undefined && !chorusRow.activityUnknown ? (

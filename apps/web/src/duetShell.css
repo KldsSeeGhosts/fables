@@ -226,11 +226,11 @@ html:root[data-app-shell="duet"] {
     }
   }
 
-  /* Chorus's patch of night sky: a static violet glow from the top edge. */
+  /* Chorus's band of night sky: a static violet glow around its emblem. */
   [data-chorus-sky] {
     --chorus-sky: #4f48b5;
     background: radial-gradient(
-      120% 90% at 50% 0%,
+      90% 70% at 50% 50%,
       color-mix(in srgb, var(--chorus-sky) 15%, transparent) 0%,
       transparent 70%
     );
