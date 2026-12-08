@@ -1,4 +1,10 @@
-import { EnvironmentId, ThreadId, type OrchestrationV2Subagent } from "@t3tools/contracts";
+import {
+  CaptainId,
+  EnvironmentId,
+  ThreadId,
+  type Captain,
+  type OrchestrationV2Subagent,
+} from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
@@ -17,6 +23,7 @@ import {
   foldCaptainFinishedTasks,
   normalizeExpandedDuetKeys,
   pageCaptainWorkingTasks,
+  selectDuetSolos,
   toggleExpandedDuetKey,
 } from "./captainTasks.ts";
 
@@ -28,6 +35,7 @@ const idle = {
   latestRun: null,
   settledAt: null,
   archivedAt: null,
+  pendingBackgroundTasks: [],
 } satisfies Parameters<typeof captainThreadTaskStatus>[0];
 
 const withRun = (status: string) =>
@@ -101,6 +109,32 @@ describe("captainThreadTaskStatus", () => {
       captainThreadTaskStatus({
         ...withRun("completed"),
         hasPendingApprovals: true,
+        archivedAt: "2026-11-25T00:00:00.000Z",
+      }),
+    ).toBe("ready");
+  });
+
+  it("treats an idle thread holding awaited background work as working", () => {
+    const heldRuntime = { status: "idle" } as EnvironmentThreadShell["runtime"];
+    expect(
+      captainThreadTaskStatus({
+        ...withRun("completed"),
+        runtime: heldRuntime,
+        pendingBackgroundTasks: [{ kind: "command", awaited: true, taskId: "release-wait" }],
+      }),
+    ).toBe("working");
+    expect(
+      captainThreadTaskStatus({
+        ...withRun("completed"),
+        runtime: heldRuntime,
+        pendingBackgroundTasks: [{ kind: "command", taskId: "dev-server" }],
+      }),
+    ).toBe("ready");
+    expect(
+      captainThreadTaskStatus({
+        ...withRun("completed"),
+        runtime: heldRuntime,
+        pendingBackgroundTasks: [{ kind: "command", awaited: true, taskId: "release-wait" }],
         archivedAt: "2026-11-25T00:00:00.000Z",
       }),
     ).toBe("ready");
@@ -354,6 +388,63 @@ describe("captainWorkingVisibleCount", () => {
       visible: [...attention, "needs-input", ...work.slice(1)],
       hiddenCount: 0,
     });
+  });
+});
+
+describe("selectDuetSolos", () => {
+  const environmentId = EnvironmentId.make("home");
+  const duetCaptain: Captain = {
+    id: CaptainId.make("duet-1"),
+    name: "Duet",
+    role: "",
+    instructions: "",
+    avatar: { preset: "circle", color: "blue" },
+    scopedProjectIds: [],
+    reportPolicy: "react",
+    coordinatorOnly: false,
+    kind: "duet",
+    primaryThreadId: ThreadId.make("captain:duet-1:1"),
+    earlierThreadIds: [],
+    createdAt: "2026-12-01T00:00:00.000Z",
+    updatedAt: "2026-12-01T00:00:00.000Z",
+    archivedAt: null,
+  } as Captain;
+
+  it("counts a Solo holding its completion on awaited background work as working", () => {
+    const heldSolo: EnvironmentThreadShell = {
+      environmentId,
+      id: ThreadId.make("solo-held"),
+      title: "Held Solo",
+      branch: null,
+      createdAt: "2026-12-07T10:00:00.000Z",
+      updatedAt: "2026-12-07T10:05:00.000Z",
+      archivedAt: null,
+      deletedAt: null,
+      settledAt: null,
+      hasPendingUserInput: false,
+      hasPendingApprovals: false,
+      pendingSubagentRequest: null,
+      connectionPhase: "connected",
+      runtime: { status: "idle", activeRunId: null } as EnvironmentThreadShell["runtime"],
+      latestRun: { status: "completed" } as EnvironmentThreadShell["latestRun"],
+      pendingBackgroundTasks: [{ kind: "command", awaited: true, taskId: "release-wait" }],
+      lineage: {
+        rootThreadId: duetCaptain.primaryThreadId,
+        parentThreadId: duetCaptain.primaryThreadId,
+        relationshipToParent: "subagent",
+      },
+    } as unknown as EnvironmentThreadShell;
+    const selection = selectDuetSolos({
+      captain: duetCaptain,
+      shells: [heldSolo],
+      assignments: null,
+      lineage: { environmentId, threadId: duetCaptain.primaryThreadId, subagents: [] },
+    });
+    expect(selection.rows.map(({ key, status }) => [key, status])).toEqual([
+      ["solo-held", "working"],
+    ]);
+    expect(selection.working).toBe(1);
+    expect(selection.active).toBe(1);
   });
 });
 

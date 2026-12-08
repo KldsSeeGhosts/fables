@@ -9,6 +9,7 @@ import {
   type CaptainAssignmentCard,
   type CaptainAssignmentIndex,
 } from "./captains.ts";
+import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { threadKey } from "./entities.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import { threadRuntimeIsActive } from "./shell.ts";
@@ -38,6 +39,7 @@ type TaskThread = Pick<
   | "hasPendingUserInput"
   | "hasPendingApprovals"
   | "pendingSubagentRequest"
+  | "pendingBackgroundTasks"
   | "runtime"
   | "latestRun"
   | "settledAt"
@@ -87,6 +89,15 @@ export function captainThreadTaskStatus(thread: TaskThread | null | undefined): 
     return "stopped";
   }
   if (thread.settledAt !== null) return "done";
+  // A finished provider turn still holds the thread while awaited background work runs, so its
+  // completed run must not read as ready work for the Duet's Solo count.
+  if (
+    thread.archivedAt === null &&
+    thread.runtime?.status === "idle" &&
+    backgroundWorkHoldsCompletion(thread.pendingBackgroundTasks ?? [])
+  ) {
+    return "working";
+  }
   switch (thread.latestRun?.status) {
     case "completed":
       return "ready";
