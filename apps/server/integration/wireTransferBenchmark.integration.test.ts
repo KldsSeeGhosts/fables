@@ -1317,7 +1317,7 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
         Layer.mock(FleetChorusService.FleetChorusService)({}),
         Layer.mock(CaptainStore.CaptainStore)({}),
         Layer.mock(CaptainService.CaptainService)({}),
-        Layer.succeed(BuiltInDrivers.SourceControlDrivers, []),
+        Layer.mock(BuiltInDrivers.SourceControlDrivers)({ kinds: [], loaded: () => [] }),
         Layer.mock(DocumentText.DocumentText)({}),
         Layer.mock(ServerSecretStore.ServerSecretStore)({}),
         Layer.mock(SecretCheck.SecretCheck)({}),

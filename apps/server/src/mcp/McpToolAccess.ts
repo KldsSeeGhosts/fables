@@ -262,7 +262,7 @@ export const writesThreads = <P, A, E, R>(
               wake: options?.wake ?? false,
             });
             if (isSelf) continue;
-            yield* assertTargetWithinLimits(caller.limits, target);
+            yield* assertTargetWithinLimits(caller.limits, target, caller.scope.client);
             yield* assertSameLink(caller, target);
           }
         }

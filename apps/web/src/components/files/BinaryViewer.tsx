@@ -447,6 +447,7 @@ export default function BinaryViewer(props: {
         <div
           ref={archiveListRef}
           tabIndex={-1}
+          aria-keyshortcuts="Space Shift+Space"
           onKeyDown={selectRenderedContentOnSelectAll}
           className="scrollbar-gutter-both min-h-0 flex-1 overflow-auto outline-none"
         >
@@ -521,6 +522,7 @@ export default function BinaryViewer(props: {
       ) : rows ? (
         <div
           tabIndex={0}
+          aria-keyshortcuts="Space Shift+Space"
           onKeyDown={selectRenderedContentOnSelectAll}
           className="scrollbar-gutter-both min-h-0 flex-1 overflow-auto"
         >
