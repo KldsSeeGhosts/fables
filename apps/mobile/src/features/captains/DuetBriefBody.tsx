@@ -191,12 +191,11 @@ export function ProfileSoloRows(props: {
     const target = resolveTarget(row.target);
     const model = row.thread?.modelSelection ?? row.subagent?.modelSelection;
     return (
-      <ProfileRow
-        key={row.key}
-        label={row.title}
-        leading={
-          <NightSkyViewportItem>
-            {(active) => (
+      <NightSkyViewportItem key={row.key} estimatedHeight={52}>
+        {(active) => (
+          <ProfileRow
+            label={row.title}
+            leading={
               <SoloMoon
                 active={active}
                 driver={row.subagent?.driver ?? model?.instanceId}
@@ -204,36 +203,36 @@ export function ProfileSoloRows(props: {
                 size={22}
                 disc
               />
-            )}
-          </NightSkyViewportItem>
-        }
-        status={
-          <>
-            <DuetSoloStatus
-              status={row.status}
-              variant="text"
-              label={
-                row.status === "working" || soloStatusNamedBySection(row.status, props.section)
-                  ? soloRowModelName(row)
-                  : undefined
-              }
-            />
-            <SoloSpeedBolt row={row} tint={tokens.cardMuted} />
-          </>
-        }
-        subtitle={row.detail ?? undefined}
-        time={<SoloRowTime row={row} />}
-        disabled={!props.hostAvailable && target === null}
-        onPress={
-          target === null
-            ? undefined
-            : () => {
-                if (openDuetSolo(target, row.title)) return;
-                if (target.linked) openLinkedRead(target, target.linked, row.title);
-                else openThread(target.environmentId, target.threadId);
-              }
-        }
-      />
+            }
+            status={
+              <>
+                <DuetSoloStatus
+                  status={row.status}
+                  variant="text"
+                  label={
+                    row.status === "working" || soloStatusNamedBySection(row.status, props.section)
+                      ? soloRowModelName(row)
+                      : undefined
+                  }
+                />
+                <SoloSpeedBolt row={row} tint={tokens.cardMuted} />
+              </>
+            }
+            subtitle={row.detail ?? undefined}
+            time={<SoloRowTime row={row} />}
+            disabled={!props.hostAvailable && target === null}
+            onPress={
+              target === null
+                ? undefined
+                : () => {
+                    if (openDuetSolo(target, row.title)) return;
+                    if (target.linked) openLinkedRead(target, target.linked, row.title);
+                    else openThread(target.environmentId, target.threadId);
+                  }
+            }
+          />
+        )}
+      </NightSkyViewportItem>
     );
   });
 }
