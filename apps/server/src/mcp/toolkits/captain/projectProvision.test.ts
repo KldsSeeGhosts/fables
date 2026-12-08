@@ -185,7 +185,7 @@ const withFixtures = <A, E>(
         Layer.provideMerge(
           Layer.mock(SourceControlProviderRegistry.SourceControlProviderRegistry)({
             get: () => Effect.succeed(provider),
-            resolveLink: () => undefined,
+            resolveLink: () => Effect.undefined,
           }),
         ),
         Layer.provideMerge(
