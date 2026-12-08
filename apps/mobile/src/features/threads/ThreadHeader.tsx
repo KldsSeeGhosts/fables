@@ -10,12 +10,10 @@ import { shellEnvironment } from "../../state/shell";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useAtomSet } from "@effect/atom-react";
-import { Keyboard, Platform, View } from "react-native";
+import { Platform, View } from "react-native";
 
-import { AppText } from "../../components/ui/AppText";
 import { useBarInset } from "../../components/ui/useBarInset";
 import { useDuetTokens } from "../captains/useDuetTokens";
-import { SymbolView } from "../../components/ui/AppSymbol";
 import { DuetConversationHero } from "./DuetConversationHero";
 import { Toolbar } from "../../components/ui/Toolbar";
 import { useDeviceType } from "../../native/native-layout-metrics";
@@ -214,11 +212,10 @@ function DuetConversationHeader(props: {
   const setWorkspaceMenu = useAtomSet(
     duetProfileWorkspaceMenuAtom(scopedThreadKey(thread.environmentId, thread.threadId)),
   );
-  const {
-    active: soloCount,
-    needsInput: solosNeedingInput,
-    working: workingSolos,
-  } = useDuetSoloCounts(thread, captain);
+  const { needsInput: solosNeedingInput, working: workingSolos } = useDuetSoloCounts(
+    thread,
+    captain,
+  );
   const top = useBarInset();
   const hasRightRail = isDuoDevice(useDeviceType());
   const tokens = useDuetTokens();
@@ -233,11 +230,6 @@ function DuetConversationHeader(props: {
     unreadHandoffs > 0
       ? gt`${{ profile: profileLabel }}, ${plural({ count: unreadHandoffs }, { one: part`${{ count: unreadHandoffs }} unread handoff`, other: part`${{ count: unreadHandoffs }} unread handoffs` })}`
       : profileLabel;
-  const solosLabel = gt`${plural({ count: soloCount }, { one: part`${{ count: soloCount }} active Solo`, other: part`${{ count: soloCount }} active Solos` })}`;
-  const solosAccessibilityLabel =
-    solosNeedingInput > 0
-      ? gt`${{ solos: solosLabel }}, ${plural({ count: solosNeedingInput }, { one: part`${{ count: solosNeedingInput }} needs you`, other: part`${{ count: solosNeedingInput }} need you` })}`
-      : solosLabel;
   const openProfile = () => {
     setWorkspaceMenu(props.workspaceMenu);
     navigation.navigate("CaptainBrief", {
@@ -246,48 +238,6 @@ function DuetConversationHeader(props: {
       conversationThreadId: String(thread.threadId),
     });
   };
-  // The Solos count opens the active Solos; the profile stays one tap away behind "•••".
-  const openSolos = () => {
-    if (soloCount === 0) {
-      openProfile();
-      return;
-    }
-    Keyboard.dismiss();
-    navigation.navigate("ThreadAgents", {
-      environmentId: thread.environmentId,
-      threadId: thread.threadId,
-    });
-  };
-  const solos = (
-    <View className="relative">
-      <DuetProfileRoundButton
-        icon="person.2"
-        label={solosAccessibilityLabel}
-        onPress={openSolos}
-        content={
-          <View className="flex-row items-center gap-0.5">
-            <SymbolView name="person.2" size={13} tintColor={tokens.foreground} />
-            <AppText className="font-t3-semibold text-xs">{soloCount}</AppText>
-          </View>
-        }
-      />
-      {solosNeedingInput > 0 ? (
-        <View
-          pointerEvents="none"
-          className="absolute -right-0.5 -top-0.5 min-w-4 items-center rounded-full px-0.5"
-          style={{ backgroundColor: tokens.needsInput }}
-        >
-          <AppText
-            allowFontScaling={false}
-            className="font-t3-bold text-[10px]"
-            style={{ color: tokens.badgeForeground }}
-          >
-            {solosNeedingInput}
-          </AppText>
-        </View>
-      ) : null}
-    </View>
-  );
   const overflow = (
     <View className="relative">
       <DuetProfileRoundButton
@@ -306,9 +256,6 @@ function DuetConversationHeader(props: {
       ) : null}
     </View>
   );
-  const solosIcon =
-    soloCount <= 50 ? `${soloCount}.circle${solosNeedingInput > 0 ? ".fill" : ""}` : "person.2";
-  const solosTint = solosNeedingInput > 0 ? tokens.needsInputText : undefined;
   const profileTint = unreadHandoffs > 0 ? tokens.needsInputText : undefined;
   return (
     <>
@@ -328,12 +275,7 @@ function DuetConversationHeader(props: {
             : undefined
         }
         trailing={
-          Platform.OS === "ios" ? undefined : (
-            <View className="flex-row gap-2">
-              {solos}
-              {overflow}
-            </View>
-          )
+          Platform.OS === "ios" ? undefined : <View className="flex-row gap-2">{overflow}</View>
         }
       />
       {Platform.OS === "ios" ? (
@@ -349,15 +291,6 @@ function DuetConversationHeader(props: {
           />
           <Toolbar placement="bottom">
             <Toolbar.Spacer flexible />
-            {hasRightRail && soloCount === 0 ? null : (
-              <Toolbar.Button
-                accessibilityLabel={solosAccessibilityLabel}
-                axisBehavior="verticalPreferred"
-                icon={solosIcon}
-                tintColor={solosTint}
-                onPress={openSolos}
-              />
-            )}
             <Toolbar.Button
               accessibilityLabel={profileAccessibilityLabel}
               axisBehavior="verticalPreferred"

@@ -14684,28 +14684,6 @@
       }
     ]
   ],
-  "eee7b90a75d1a1d3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " active Solo"],
-        "other": [["count"], " active Solos"]
-      }
-    ]
-  ],
-  "fdf301cec7f6d6df": [
-    ["solos"],
-    ", ",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " needs you"],
-        "other": [["count"], " need you"]
-      }
-    ]
-  ],
   "895fa5806e9d7771": ["Audio · ", ["size"]],
   "b25c8e5689b78802": "Audio",
   "86fd51626c947328": "Wstrzymaj audio",
@@ -15011,6 +14989,18 @@
   "44ac2acedecb3119": "Pokaż pełny skrypt",
   "24eea689f67a94a3": "Workflow uruchomiony",
   "fb9c21fffbf9a7a4": ["Otwórz agentów, ", ["agents"]],
+  "60752185527ab903": [
+    ["agents"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Solo needs you"],
+        "other": [["count"], " Solos need you"]
+      }
+    ]
+  ],
   "da53e8b2e6b0f117": "Otwiera subagentów tej wymiany",
   "bb2de4c542ba09b3": "Ten wątek został usunięty lub nie jest już dostępny.",
   "9ec134e05179b9f0": "Nie udało się załadować rozmowy",

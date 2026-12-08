@@ -25,28 +25,73 @@ import {
 import type { OrchestrationV2Subagent, ServerProvider } from "@t3tools/contracts";
 import { copySorted } from "@t3tools/shared/Array";
 import { resolveSelectableModel } from "@t3tools/shared/model";
-import { msg } from "gt-react-native";
+import { msg, plural, part } from "gt-react-native";
 
 import { m, type MessageResolver } from "../../i18n/messages";
 
 export interface ThreadAgentsPillSegment extends SubagentPillSegment {
   readonly accessibilityHint: string;
+  /** Tints the pill's icon while something it counts waits on the user. */
+  readonly tint?: string | undefined;
+}
+
+/** A Duet's Solos, counted the way its header counted them. */
+export interface DuetSolosCounts {
+  readonly active: number;
+  readonly needsInput: number;
 }
 
 export function resolveThreadAgentsPillSegment(
   input: {
     readonly turn: ThreadTurnSubagents | null;
-    readonly isDuet: boolean;
+    /** The Duet this thread is the conversation of, or null for every other thread. */
+    readonly duet: DuetSolosCounts | null;
+    /** The Duet token the pill's icon takes while a Solo waits on the user. */
+    readonly needsInputTint?: string | undefined;
   },
   resolve: MessageResolver = m,
 ): ThreadAgentsPillSegment | null {
-  const { turn, isDuet } = input;
-  const agents = resolveSubagentPillSegment(isDuet ? duetOtherTurnSubagents(turn) : turn, resolve);
+  const { turn, duet } = input;
+  // A Duet's Solos join the roster the pill counts, so the pill agrees with the sheet it opens.
+  const others = duet === null ? turn : duetOtherTurnSubagents(turn);
+  const solos = duet?.active ?? 0;
+  const live = (others?.liveCount ?? 0) + solos;
+  const total = (others?.subagents.length ?? 0) + solos;
+  // Every active Solo is live, so Solos alone always read as work in progress.
+  const agents =
+    solos > 0
+      ? {
+          label: `${live}/${total}`,
+          accessibilityLabel: resolve(
+            msg`${plural(
+              { total },
+              {
+                one: part`${{ live }} of ${{ total }} agent working`,
+                other: part`${{ live }} of ${{ total }} agents working`,
+              },
+            )}`,
+          ),
+        }
+      : resolveSubagentPillSegment(others, resolve);
   if (agents === null) return null;
+  const opened = resolve(msg`Open agents, ${{ agents: agents.accessibilityLabel }}`);
+  const needsInput = duet?.needsInput ?? 0;
   return {
     label: agents.label,
-    accessibilityLabel: resolve(msg`Open agents, ${{ agents: agents.accessibilityLabel }}`),
+    accessibilityLabel:
+      needsInput > 0
+        ? resolve(
+            msg`${{ agents: opened }}, ${plural(
+              { count: needsInput },
+              {
+                one: part`${{ count: needsInput }} Solo needs you`,
+                other: part`${{ count: needsInput }} Solos need you`,
+              },
+            )}`,
+          )
+        : opened,
     accessibilityHint: resolve(msg("Opens this turn's subagents")),
+    tint: needsInput > 0 ? (input.needsInputTint ?? undefined) : undefined,
   };
 }
 

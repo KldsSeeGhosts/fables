@@ -12536,28 +12536,6 @@
       }
     ]
   ],
-  "eee7b90a75d1a1d3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " active Solo"],
-        "other": [["count"], " active Solos"]
-      }
-    ]
-  ],
-  "fdf301cec7f6d6df": [
-    ["solos"],
-    ", ",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " needs you"],
-        "other": [["count"], " need you"]
-      }
-    ]
-  ],
   "895fa5806e9d7771": ["音频 · ", ["size"]],
   "b25c8e5689b78802": "音频",
   "86fd51626c947328": "暂停音频",
@@ -12820,6 +12798,18 @@
   "44ac2acedecb3119": "显示完整脚本",
   "24eea689f67a94a3": "工作流已开始",
   "fb9c21fffbf9a7a4": ["打开智能体，", ["agents"]],
+  "60752185527ab903": [
+    ["agents"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Solo needs you"],
+        "other": [["count"], " Solos need you"]
+      }
+    ]
+  ],
   "da53e8b2e6b0f117": "打开此轮次的子智能体",
   "bb2de4c542ba09b3": "此会话已被删除或不再可用。",
   "9ec134e05179b9f0": "无法加载对话",
