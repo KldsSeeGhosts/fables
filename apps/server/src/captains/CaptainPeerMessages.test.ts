@@ -437,3 +437,53 @@ it.effect("a newly sent handoff creates the sender's peer: task row", () =>
     }).pipe(Effect.provide(wakeLayer));
   }),
 );
+
+it.effect("re-delivers a lost remote handoff when a status check finds no receipt", () =>
+  Effect.gen(function* () {
+    let delivers = 0;
+    const remoteLayer = makeLayer({
+      call: (call) =>
+        Effect.gen(function* () {
+          if (call.tool === CAPTAIN_PEER_DELIVER_TOOL) {
+            delivers += 1;
+            if (delivers === 1) {
+              return yield* new OrchestratorMcpFailure({
+                code: "orchestration_error",
+                message: "The response did not arrive.",
+              });
+            }
+            return { id: id(900), status: "delivered" } as typeof call.success.Type;
+          }
+          if (call.tool === CAPTAIN_PEER_RECEIPT_TOOL) {
+            return { receipt: null } as typeof call.success.Type;
+          }
+          return {
+            captains: [
+              {
+                id: chorus.id,
+                name: chorus.name,
+                kind: chorus.kind,
+                avatar: chorus.avatar,
+                threadId: chorus.primaryThreadId,
+                environmentId: there,
+                environmentLabel: "Linked",
+              },
+            ],
+          } as typeof call.success.Type;
+        }),
+    });
+    yield* Effect.gen(function* () {
+      const store = yield* CaptainStore.CaptainStore;
+      const service = yield* CaptainPeerMessages.CaptainPeerMessages;
+      yield* store.save(fleet);
+      const input = { ...request(chorus, 900), environmentId: there };
+      assert.equal((yield* service.send(input, actor)).status, "sent");
+      assert.equal((yield* service.refresh(fleet.primaryThreadId, input.id)).status, "delivered");
+      assert.equal(delivers, 2, "a lost delivery is retried on the status check");
+      assert.equal(
+        (yield* service.mailbox(fleet.primaryThreadId)).messages[0]?.status,
+        "delivered",
+      );
+    }).pipe(Effect.provide(remoteLayer));
+  }),
+);

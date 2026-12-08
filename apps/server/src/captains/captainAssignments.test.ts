@@ -1048,3 +1048,44 @@ it.effect("cross-environment handoff shows incoming-peer with the sender's capta
     });
   }).pipe(Effect.provide(Sqlite.layerMemory)),
 );
+
+it.effect("settles a delivered cross-machine handoff on the sender's machine", () =>
+  Effect.gen(function* () {
+    yield* seedCaptain("duet", "captain:duet:1");
+    yield* seedPeerHandoff({
+      id: "remote-sent",
+      status: "sent",
+      sourceEnvironment: home,
+      recipientEnvironment: worker,
+    });
+    yield* seedPeerHandoff({
+      id: "remote-delivered",
+      status: "delivered",
+      sourceEnvironment: home,
+      recipientEnvironment: worker,
+    });
+    yield* seedPeerHandoff({
+      id: "remote-read",
+      status: "read",
+      sourceEnvironment: home,
+      recipientEnvironment: worker,
+    });
+    const assignments = yield* makeCaptainAssignments;
+    const page = yield* assignments.page(home, {}, CaptainId.make("duet"));
+    const byId = new Map(page.assignments.map((assignment) => [assignment.id, assignment]));
+    // Not yet accepted: still queued on the sender's machine.
+    assert.deepInclude(byId.get("peer:remote-sent"), {
+      delivery: "source_queued",
+      execution: "queued",
+    });
+    // Accepted by the recipient: the sender's Task is done, no local run will ever join it.
+    assert.deepInclude(byId.get("peer:remote-delivered"), {
+      delivery: "destination_accepted",
+      execution: "completed",
+    });
+    assert.deepInclude(byId.get("peer:remote-read"), {
+      delivery: "destination_accepted",
+      execution: "completed",
+    });
+  }).pipe(Effect.provide(Sqlite.layerMemory)),
+);
