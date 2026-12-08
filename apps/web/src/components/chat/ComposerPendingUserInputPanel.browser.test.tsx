@@ -80,11 +80,11 @@ it("picks an option with Alt+1 from the answer box while keeping bare digits typ
       {panel(onToggleOption)}
     </>,
   );
-  const optionButton = screen.getByRole("button", { name: /Incremental/ });
-  await expect.element(optionButton.getByText(/^1$/)).toBeVisible();
+  const optionCheckbox = screen.getByRole("checkbox", { name: /Incremental/ });
+  await expect.element(optionCheckbox.getByText(/^1$/)).toBeVisible();
 
   screen.getByLabelText("Answer").element().focus();
-  await expect.element(optionButton.getByText(/^(?:⌥|Alt\+)1$/)).toBeVisible();
+  await expect.element(optionCheckbox.getByText(/^(?:⌥|Alt\+)1$/)).toBeVisible();
 
   await userEvent.keyboard("{Alt>}1{/Alt}");
   expect(onToggleOption.mock.calls).toEqual([["question", "Incremental"]]);
@@ -95,7 +95,7 @@ it("picks an option with Alt+1 from the answer box while keeping bare digits typ
   expect(screen.getByLabelText("Answer").element().textContent).toBe("1");
 
   screen.getByLabelText("Outside").element().focus();
-  await expect.element(optionButton.getByText(/^1$/)).toBeVisible();
+  await expect.element(optionCheckbox.getByText(/^1$/)).toBeVisible();
 });
 
 it.each<{ focus: string; html: string; nested?: boolean; typed: string; toggles: boolean }>([

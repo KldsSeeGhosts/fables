@@ -1809,9 +1809,7 @@ describe("sidebar thread card layout", () => {
         ("reserved" in row ? row.reserved : heights)[index],
       );
       expect(overflowingParts(card), state).toEqual([]);
-      const issueKey = card.querySelector<HTMLElement>(
-        '[aria-label^="Issue ABCDE-1234"] span > span',
-      );
+      const issueKey = card.querySelector<HTMLElement>('[aria-label^="Issue ABCDE-1234"] > span');
       if (issueKey) {
         const button = issueKey.closest("button")!;
         const siblings = [...button.parentElement!.children].filter((child) => child !== button);

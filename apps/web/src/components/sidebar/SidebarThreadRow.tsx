@@ -1494,6 +1494,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         render={
           <InlineButton
             tone="muted"
+            // Keep the former capped width as the starting point. Text labels grow first.
+            className="min-w-0 max-w-max shrink basis-[4.875rem] grow"
             aria-label={issueLabel}
             onPointerEnter={preloadThreadPullRequestsPanel}
             onFocus={preloadThreadPullRequestsPanel}
