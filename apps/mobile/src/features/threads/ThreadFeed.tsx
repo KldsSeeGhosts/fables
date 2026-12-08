@@ -314,6 +314,7 @@ import {
 } from "@t3tools/client-runtime/work-log/thread-feed";
 import type { ThreadContentPresentation } from "./threadContentPresentation";
 import {
+  resolveThreadWorkGroupInitialScroll,
   shouldRevealInitialThreadFeed,
   type ThreadFeedReflowAnchor,
   type ThreadWorkGroupScrollPosition,
@@ -489,6 +490,8 @@ export interface ThreadFeedProps {
   /** A message to scroll to once it is in the feed; see `onJumpedToMessage`. */
   readonly jumpToMessageId?: MessageId | null;
   readonly onJumpedToMessage?: () => void;
+  /** Opens the feed at this row instead of its end, when the first render holds the row. */
+  readonly resumePosition?: ThreadWorkGroupScrollPosition;
   readonly contentInsetEndAdjustment: SharedValue<number>;
   readonly keyboardOffset: number;
   readonly emptyStateKeyboardInset?: number;
@@ -4335,6 +4338,10 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     workflowOpeningMessageId: workflowOpening?.messageId,
     setupAnchorIndex: props.worktreeSetup || props.preparingWorktree ? setupAnchorIndex : undefined,
   });
+  // The list reads its initial scroll once, so later rows cannot move a feed that opened at its end.
+  const [resumeScroll] = useState(() =>
+    resolveThreadWorkGroupInitialScroll(groupedFeed, props.resumePosition),
+  );
   // Ready can fire while measured row heights still leave the list short of its target.
   const settling = groupedFeed.length > 0 && landedListKey !== feedThreadKey;
   const reportMetrics = (ready: boolean) => {
@@ -5174,14 +5181,24 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             scrollToOverflowEnabled
             estimatedItemSize={estimatedItemSize}
             alignItemsAtEnd
-            initialScrollAtEnd
+            {...(resumeScroll
+              ? {
+                  // The position was read from the viewport's top, which the content inset covers.
+                  initialScrollIndex: {
+                    index: resumeScroll.index,
+                    viewOffset: resumeScroll.viewOffset - contentTopInsetOffset,
+                  },
+                }
+              : { initialScrollAtEnd: true })}
             onReady={() => {
               perfProbe?.threadLanding(feedThreadKey, "list-ready");
               rememberMeasuredAverageItemSize();
               setLoadedListKey(feedThreadKey);
+              // A feed that opens at a row has no way to travel to its end, so it has landed.
+              if (resumeScroll) markLanded();
               // Never leave the feed hidden if end following stalls short of the end.
               if (landingFallback.current !== null) clearTimeout(landingFallback.current);
-              if (landedListKey !== feedThreadKey) {
+              if (!resumeScroll && landedListKey !== feedThreadKey) {
                 landingFallback.current = setTimeout(() => {
                   landingFallback.current = null;
                   perfProbe?.threadLanding(feedThreadKey, "fallback");

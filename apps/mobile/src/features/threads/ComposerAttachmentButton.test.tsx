@@ -37,6 +37,7 @@ vi.mock("../../components/ui/Menu", () => ({
 }));
 
 import { ComposerAttachmentButton } from "./ComposerAttachmentButton";
+import type { ComposerMediaSource } from "../../lib/composerImages";
 
 async function mount(props: Partial<Parameters<typeof ComposerAttachmentButton>[0]>) {
   const container = document.createElement("div");
@@ -75,6 +76,7 @@ it("lets a Duet's compact composer reach model and access settings from +", asyn
   const onSideChat = vi.fn();
   await using view = await mount({ onOpenControls, onSideChat, onStartFresh: vi.fn() });
   expect(view.actions()).toEqual([
+    "Take Photo",
     "Photo Library",
     "Choose Files",
     "Side chat",
@@ -88,5 +90,14 @@ it("lets a Duet's compact composer reach model and access settings from +", asyn
 
 it("keeps a standard composer's + to attachments", async () => {
   await using view = await mount({});
-  expect(view.actions()).toEqual(["Photo Library", "Choose Files"]);
+  expect(view.actions()).toEqual(["Take Photo", "Photo Library", "Choose Files"]);
+});
+
+it("routes camera and library picks to their media sources", async () => {
+  const onPickMedia = vi.fn(async (_source: ComposerMediaSource) => {});
+  await using view = await mount({ onPickMedia });
+  await view.press("Take Photo");
+  expect(onPickMedia).toHaveBeenNthCalledWith(1, "camera");
+  await view.press("Photo Library");
+  expect(onPickMedia).toHaveBeenNthCalledWith(2, "library");
 });
