@@ -256,12 +256,17 @@ const CHORUS_BADGE: Record<Exclude<DuetRowTrail["kind"], "quiet">, AppSymbolName
 
 const BAND_FILL = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 } as const;
 
-/** The band fades into the list over its last third, so it never ends in a hard line. */
+/**
+ * The band fades in under the header and into the list over its last third, so neither edge
+ * is a hard line against the sky.
+ */
 function ChorusBandFade() {
   return (
     <Svg width="100%" height="100%">
       <Defs>
         <LinearGradient id="chorusBandFade" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor="white" stopOpacity={0} />
+          <Stop offset="0.15" stopColor="white" stopOpacity={1} />
           <Stop offset="0.7" stopColor="white" stopOpacity={1} />
           <Stop offset="1" stopColor="white" stopOpacity={0} />
         </LinearGradient>
