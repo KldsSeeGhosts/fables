@@ -11640,6 +11640,23 @@
   "5eb1376bd7ae50f5": "Lets this coordinating Duet handle small edits in its own verified worktree.",
   "4418c7b5ebdd31ab": "Chorus recaps can be incomplete when a linked machine is offline or running an older version.",
   "0035166920d5c726": "Routing to a Duet on another machine requires a full-access link. A confirmed route can show an unknown status while that machine is offline. Routed results appear the next time you message Chorus.",
+  "f8abce94738017ae": "Kontext konnte nicht komprimiert werden.",
+  "dc129b197ea3bdce": "Der Provider hat die Kontextnutzung nicht gemeldet.",
+  "4e9d6c79315779ec": [
+    "Kontext: ",
+    ["used"],
+    " / ",
+    ["max"],
+    " Tokens, ",
+    ["percent"],
+    " % genutzt"
+  ],
+  "39baa54ba2d58d5a": ["Kontext: ", ["used"], " Tokens genutzt"],
+  "000eb0d8ff801e9b": "Kontext",
+  "c77a3e5dd75bd426": "k. A.",
+  "a68d5d74846411f7": "Kontext komprimieren",
+  "e8be8dd714d2bc44": "Noch nichts zu komprimieren",
+  "972334b269bdd611": "Komprimieren",
   "40c05a8ba8401bee": "Activity unknown",
   "5d91deb6e6c5cb88": "Bereit",
   "a919f6fb616a2f4c": ["Open the oldest request for ", ["name"]],
@@ -11656,6 +11673,25 @@
       }
     ]
   ],
+  "6db1a671fe0d556c": "Rechnerauslastung",
+  "a249c54a2e2de3b4": "CPU",
+  "74e11fa4858279e7": "Arbeitsspeicher",
+  "b4d3e3d43fd03323": "Festplatte",
+  "76e2fbdd0af19a6b": [["free"], " frei"],
+  "9086c514bf648d6b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " CPU"],
+        "other": [["count"], " CPUs"]
+      }
+    ]
+  ],
+  "84abaaf04253aea5": "Die Arbeit wartet auf eine freie CPU oder auf die Festplatte, daher laufen Agents langsam.",
+  "1c528b5b00db717f": [["available"], " verfügbar"],
+  "2a38ecc77815d9a8": "Agents warten immer wieder, während das System Arbeitsspeicher freigibt.",
+  "b1f5101e4ce5006d": "Wo T3 Code seine Daten und Worktrees speichert",
   "63a6e6f43bf1dfcb": "Nothing is waiting on you.",
   "8e29458dd3fdf5c1": "Genehmigung",
   "ba008f583c9d24bc": "Question",
