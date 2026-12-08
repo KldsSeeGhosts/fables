@@ -352,7 +352,9 @@ export const makeCaptainAssignments = Effect.gen(function* () {
         SELECT 'incoming-peer:' || peer.id,
           substr(peer.source_thread_id, 9, length(rtrim(peer.source_thread_id, '0123456789')) - 9),
           peer.source_thread_id, ${environmentId},
-          peer.recipient_thread_id, prompt.run_id, duet.name, 'destination_accepted', NULL, 1,
+          peer.recipient_thread_id, prompt.run_id, duet.name,
+          CASE WHEN peer.status = 'failed' THEN 'rejected' ELSE 'destination_accepted' END,
+          CASE WHEN peer.status = 'failed' THEN 'failed' ELSE NULL END, 1,
           peer.created_at, peer.source_environment_id, 'peer:' || peer.id, 1, NULL, NULL, NULL
         FROM captain_peer_messages peer
         JOIN conversations conversation ON conversation.thread_id = peer.recipient_thread_id
