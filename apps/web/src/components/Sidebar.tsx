@@ -59,6 +59,7 @@ import {
 import {
   asLaunchingThread,
   createInboxReturnTracker,
+  inboxThreadSortKey,
   isThreadWorking,
 } from "@t3tools/client-runtime/state/thread-inbox";
 import {
@@ -203,7 +204,11 @@ import { threadEnvironment } from "../state/threads";
 import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../state/olderSettledShelf";
 import { useThreadSearch } from "../state/queries";
 import { threadTriagePermitted, useOrchestrationCommand } from "../state/use-orchestration-command";
-import { readEnvironmentScope, useEnvironmentScope } from "../state/session";
+import {
+  readEnvironmentScope,
+  useEnvironmentScope,
+  useEnvironmentsWithScope,
+} from "../state/session";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { canShareWithGuestAtom } from "./chat/guestShareAvailability";
 import { openGuestShareDialog } from "./chat/guestShareDialogState";
@@ -251,7 +256,6 @@ import {
   shouldNavigateAfterThreadPark,
   sidebarListItemId,
   sidebarThreadKeyAtY,
-  sortInboxThreadsByReturn,
   useSnoozeWakeClock,
   threadShortcutContext,
   useThreadJumpHintsVisible,
@@ -437,35 +441,17 @@ function threadShellKey(thread: Pick<SidebarThreadSummary, "environmentId" | "id
 }
 
 const NO_DRAGGED_ORDER: readonly string[] = [];
-const NO_DRAGGED_ORDERS: {
-  readonly settledOrder: readonly string[];
-  readonly activeOrder: readonly string[] | undefined;
-} = { settledOrder: NO_DRAGGED_ORDER, activeOrder: undefined };
-
-function resolveDraggedOrders(input: {
-  readonly drag: { readonly activeKey: string; readonly occurredAt: string };
-  readonly threadByKey: ReadonlyMap<string, EnvironmentThreadShell>;
-  readonly settledThreads: readonly EnvironmentThreadShell[];
-  readonly activeThreads: readonly EnvironmentThreadShell[];
-  readonly workingShelfEnabled: boolean;
-}): typeof NO_DRAGGED_ORDERS {
-  const { drag, threadByKey, settledThreads, activeThreads, workingShelfEnabled } = input;
+function resolveDraggedSettledOrder(
+  drag: { readonly activeKey: string; readonly occurredAt: string },
+  threadByKey: ReadonlyMap<string, EnvironmentThreadShell>,
+  settledThreads: readonly EnvironmentThreadShell[],
+) {
   const thread = threadByKey.get(drag.activeKey);
-  if (thread === undefined) return NO_DRAGGED_ORDERS;
-  const others = (list: readonly EnvironmentThreadShell[]) =>
-    list.filter((candidate) => threadShellKey(candidate) !== drag.activeKey);
-  return {
-    settledOrder: sortSettledThreads([
-      ...others(settledThreads),
-      applySidebarThreadDrop(thread, "settled", drag.occurredAt),
-    ]).map(threadShellKey),
-    activeOrder: workingShelfEnabled
-      ? sortInboxThreadsByReturn(
-          [...others(activeThreads), applySidebarThreadDrop(thread, "active", drag.occurredAt)],
-          inboxReturns.returnedAt,
-        ).map(threadShellKey)
-      : undefined,
-  };
+  if (thread === undefined) return NO_DRAGGED_ORDER;
+  return sortSettledThreads([
+    ...settledThreads.filter((candidate) => threadShellKey(candidate) !== drag.activeKey),
+    applySidebarThreadDrop(thread, "settled", drag.occurredAt),
+  ]).map(threadShellKey);
 }
 
 function routeThreadOnly(
@@ -644,7 +630,6 @@ function useSidebarThreads(input: {
   return {
     ...partition,
     threads,
-    workingShelfEnabled,
     searchableThreads: [
       ...pinnedThreads,
       ...activeThreads,
@@ -694,7 +679,13 @@ function useSidebarThreads(input: {
     activeKeysById: new Map([
       ...threads.map((thread) => [threadShellKey(thread), thread.activeOrderKey ?? null] as const),
       ...activeThreads.map(
-        (thread) => [threadShellKey(thread), activeThreadSortKey(thread)] as const,
+        (thread) =>
+          [
+            threadShellKey(thread),
+            workingShelfEnabled
+              ? inboxThreadSortKey(thread, partition.inboxReturnAt(thread))
+              : activeThreadSortKey(thread),
+          ] as const,
       ),
     ]),
   };
@@ -763,7 +754,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
             };
           },
   });
-  const { draggableThreadKeys, activeReorderableThreadKeys } = resolveSidebarReorderableThreadKeys({
+  const draggableThreadKeys = resolveSidebarReorderableThreadKeys({
     threads: partition.visibleThreads,
     serverConfigs,
     connectedEnvironmentIds: input.connectedEnvironmentIds,
@@ -778,7 +769,6 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
             getId: threadShellKey,
           }),
     draggableThreadKeys,
-    activeReorderableThreadKeys,
     activeThreads:
       optimisticDrop?.section !== "active" || optimisticDrop.order === null
         ? partition.activeThreads
@@ -792,6 +782,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     settledThreads: partition.settledThreads,
     visibleThreads: partition.visibleThreads,
     snoozeNow: preciseNow,
+    inboxReturnAt: inboxObservation.returnedAt,
   };
 }
 
@@ -1562,10 +1553,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     layoutThreadKeysSignature === "" ? [] : layoutThreadKeysSignature.split("\n"),
   );
   const {
-    workingShelfEnabled,
     pinnedThreads,
     draggableThreadKeys,
-    activeReorderableThreadKeys,
     activeThreads,
     workingThreads,
     snoozedThreads,
@@ -2490,34 +2479,39 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ? resolveSidebarDropTarget(sidebarListItems, String(event.active.id), String(event.over.id))
       : null;
     setDragState((current) =>
-      current === null || current.activeKey !== String(event.active.id)
+      current === null ||
+      current.activeKey !== String(event.active.id) ||
+      current.targetSection === (target?.section ?? null)
         ? current
         : { ...current, targetSection: target?.section ?? null },
     );
   };
   const sortableIds = sidebarListItems.map(sidebarListItemId);
   // Keep non-drag orders constant to preserve sorting strategy and row identity during streaming.
-  const { settledOrder: draggedSettledOrder, activeOrder: draggedActiveOrder } =
+  const draggedSettledOrder =
     dragState === null
-      ? NO_DRAGGED_ORDERS
-      : resolveDraggedOrders({
-          drag: dragState,
-          threadByKey,
-          settledThreads,
-          activeThreads,
-          workingShelfEnabled,
-        });
+      ? NO_DRAGGED_ORDER
+      : resolveDraggedSettledOrder(dragState, threadByKey, settledThreads);
   const sidebarSortingStrategy = createSidebarSortingStrategy({
     items: sidebarListItems,
     enabled: !isContextDrag,
     boundaryLabelHeight: SIDEBAR_DRAG_LABEL_HEIGHT,
     settledOrder: draggedSettledOrder,
-    ...(draggedActiveOrder === undefined ? {} : { activeOrder: draggedActiveOrder }),
     settledExpanded: settledShelfExpanded,
     settledVisibleCount,
     routeThreadKey: routeRowThreadKey,
     snoozedThreadCount: snoozedThreads.length,
   });
+  const operableEnvironments = useEnvironmentsWithScope(
+    connectedEnvironmentIds.map((environmentId) => ({ environmentId })),
+    AuthOrchestrationOperateScope,
+  );
+  const reorderableKeys = new Set(
+    [...draggableThreadKeys].filter((key) => {
+      const thread = threadByKey.get(key);
+      return thread && operableEnvironments.has(thread.environmentId);
+    }),
+  );
   // The open thread's row stays in view when it renders, on every navigation and when it
   // changes section. Rows above can still grow after the first paint, so the list re-reveals
   // on resize until the user touches it; after that their scroll position is left alone.
@@ -2576,11 +2570,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             target,
             pinnedOrder: pinnedKeys,
             pinnedKeysById,
-            reorderableKeys: draggableThreadKeys,
+            reorderableKeys,
             activeOrder: activeKeys,
             activeKeysById,
-            activeReorderableKeys: activeReorderableThreadKeys,
-            activeTimeOrdered: workingShelfEnabled,
           }).kind !== "none"
         );
       },
@@ -2594,10 +2586,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (projectFolders !== null) return;
     const activeKey = String(event.active.id);
     const activeSection = sectionByThreadKey.get(activeKey);
+    // dnd-kit publishes `over` in an effect, one commit behind the measured collisions.
+    const overId = event.collisions?.[0]?.id ?? event.over?.id;
     const target =
-      event.over === null
+      overId === undefined
         ? null
-        : resolveSidebarDropTarget(sidebarListItems, activeKey, String(event.over.id));
+        : resolveSidebarDropTarget(sidebarListItems, activeKey, String(overId));
     const activeThread = threadByKey.get(activeKey);
     if (activeSection === undefined || target === null || activeThread === undefined) return;
     const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
@@ -2610,11 +2604,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       target,
       pinnedOrder: pinnedKeys,
       pinnedKeysById,
-      reorderableKeys: draggableThreadKeys,
+      reorderableKeys,
       activeOrder: activeKeys,
       activeKeysById,
-      activeReorderableKeys: activeReorderableThreadKeys,
-      activeTimeOrdered: workingShelfEnabled,
     });
     if (plan.kind === "none") return;
     if (plan.kind === "settle" && settlingThreadKeysRef.current.has(activeKey)) return;
