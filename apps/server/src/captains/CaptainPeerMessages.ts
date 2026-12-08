@@ -33,6 +33,7 @@ import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
+import * as AssignmentChanges from "./CaptainAssignmentChanges.ts";
 import * as CaptainStore from "./CaptainStore.ts";
 
 type LinkedSender = {
@@ -140,6 +141,7 @@ const canTransitionStatus = (
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
+  const invalidateAssignments = yield* AssignmentChanges.makeInvalidator(sql);
   const store = yield* CaptainStore.CaptainStore;
   const environment = yield* ServerEnvironment.ServerEnvironment;
   const threads = yield* ThreadManagement.ThreadManagementService;
@@ -275,7 +277,7 @@ const make = Effect.gen(function* () {
     status: CaptainPeerReceipt["status"],
     linkSessionId: string | null,
   ) {
-    return yield* sql
+    const recorded = yield* sql
       .withTransaction(
         Effect.gen(function* () {
           const existing = yield* find(input.id);
@@ -338,6 +340,8 @@ const make = Effect.gen(function* () {
         }),
       )
       .pipe(Effect.mapError((error) => (isCaptainError(error) ? error : unavailable())));
+    if (recorded.created) yield* invalidateAssignments;
+    return recorded;
   });
 
   const setStatus = Effect.fn("CaptainPeerMessages.setStatus")(function* (
@@ -351,6 +355,7 @@ const make = Effect.gen(function* () {
     if (current !== status) {
       yield* sql`UPDATE captain_peer_messages SET status = ${status}
         WHERE id = ${id} AND status = ${current}`.pipe(Effect.mapError(unavailable));
+      yield* invalidateAssignments;
     }
     const row = yield* find(id);
     if (row === undefined) return yield* missing();
@@ -364,7 +369,10 @@ const make = Effect.gen(function* () {
     const [updated] = yield* sql<{ readonly id: string }>`UPDATE captain_peer_messages
       SET status = ${status} WHERE id = ${id} AND status = 'pending_approval'
       RETURNING id`.pipe(Effect.mapError(unavailable));
-    if (updated !== undefined) return { claimed: true, receipt: { id, status } };
+    if (updated !== undefined) {
+      yield* invalidateAssignments;
+      return { claimed: true, receipt: { id, status } };
+    }
     const row = yield* find(id);
     if (row === undefined) return yield* missing();
     return { claimed: false, receipt: { id, status: row.message.status } };
@@ -671,8 +679,10 @@ const make = Effect.gen(function* () {
           (row.message.status !== "delivered" && row.message.status !== "read")
         )
           return yield* missing();
+        const wasDelivered = row.message.status === "delivered";
         yield* sql`UPDATE captain_peer_messages SET status = 'read', briefing_read_id = NULL
           WHERE id = ${id} AND status IN ('delivered', 'read')`.pipe(Effect.mapError(unavailable));
+        if (wasDelivered) yield* invalidateAssignments;
         return { id, status: "read" as const };
       }),
     );

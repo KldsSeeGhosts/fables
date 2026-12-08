@@ -326,6 +326,39 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           ${environmentId}, 'route:' || route.message_id, 0, NULL, NULL, NULL
         FROM chorus_remote_routes route
         UNION ALL
+        SELECT 'peer:' || peer.id, conversation.captain_id, peer.source_thread_id,
+          peer.recipient_environment_id, peer.recipient_thread_id, prompt.run_id,
+          COALESCE(duet.name, json_extract(peer.message_json, '$.recipientName'), peer.recipient_captain_id),
+          CASE WHEN peer.status = 'failed' THEN 'rejected'
+            WHEN peer.status = 'sent' THEN 'source_queued' ELSE 'destination_accepted' END,
+          -- A remote run is only live on its own machine; the last delivery state reads as queued.
+          CASE WHEN peer.status = 'failed' THEN 'failed'
+            WHEN prompt.run_id IS NOT NULL AND peer.recipient_environment_id = ${environmentId} THEN NULL
+            ELSE 'queued' END,
+          1, peer.created_at, peer.source_environment_id, 'peer:' || peer.id, 0, NULL, NULL, NULL
+        FROM captain_peer_messages peer
+        JOIN conversations conversation ON conversation.thread_id = peer.source_thread_id
+        LEFT JOIN orchestration_v2_projection_messages prompt
+          ON prompt.message_id = 'captain-peer-handoff-message:' || peer.id
+        LEFT JOIN captains duet ON duet.id = peer.recipient_captain_id
+          AND peer.recipient_environment_id = ${environmentId}
+        WHERE peer.source_environment_id = ${environmentId}
+          AND json_extract(peer.message_json, '$.intent') = 'handoff'
+          AND peer.status NOT IN ('pending_approval', 'dismissed')
+        UNION ALL
+        SELECT 'incoming-peer:' || peer.id,
+          conversation.captain_id, peer.source_thread_id, ${environmentId},
+          peer.recipient_thread_id, prompt.run_id, duet.name, 'destination_accepted', NULL, 1,
+          peer.created_at, peer.source_environment_id, 'peer:' || peer.id, 1, NULL, NULL, NULL
+        FROM captain_peer_messages peer
+        JOIN conversations conversation ON conversation.thread_id = peer.recipient_thread_id
+        JOIN captains duet ON duet.id = conversation.captain_id
+        LEFT JOIN orchestration_v2_projection_messages prompt
+          ON prompt.message_id = 'captain-peer-handoff-message:' || peer.id
+        WHERE peer.recipient_environment_id = ${environmentId}
+          AND json_extract(peer.message_json, '$.intent') = 'handoff'
+          AND peer.status NOT IN ('pending_approval', 'dismissed')
+        UNION ALL
         SELECT 'incoming-route:' || route.message_id,
           substr(route.source_thread_id, 9, length(rtrim(route.source_thread_id, '0123456789')) - 9),
           route.source_thread_id, ${environmentId}, route.thread_id,

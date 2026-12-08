@@ -120,6 +120,72 @@ const seedTask = Effect.fnUntraced(function* (parent: string) {
   `;
 });
 
+const peerHandoffMessageId = (id: string) => `captain-peer-handoff-message:${id}`;
+
+const seedPeerHandoff = Effect.fnUntraced(function* (input: {
+  readonly id: string;
+  readonly status: string;
+  readonly intent?: "note" | "handoff";
+  readonly sourceEnvironment?: EnvironmentId;
+  readonly recipientEnvironment?: EnvironmentId;
+  readonly linkSessionId?: string;
+}) {
+  const sql = yield* SqlClient.SqlClient;
+  const sourceEnvironment = input.sourceEnvironment ?? home;
+  const recipientEnvironment = input.recipientEnvironment ?? home;
+  const message = {
+    id: input.id,
+    status: input.status,
+    origin: "peer-mail",
+    sourceEnvironmentId: sourceEnvironment,
+    sourceEnvironmentLabel: "Home",
+    sourceThreadId: "captain:duet:1",
+    sourceTitle: "duet",
+    recipientEnvironmentId: recipientEnvironment,
+    recipientThreadId: "captain:release:1",
+    recipientCaptainId: "release",
+    recipientName: "Release",
+    intent: input.intent ?? "handoff",
+    text: "Ship the rollout.",
+    createdAt: at,
+  };
+  yield* sql`
+    INSERT INTO captain_peer_messages
+      (id, source_environment_id, source_thread_id, recipient_environment_id, recipient_thread_id,
+        recipient_captain_id, link_session_id, status, created_at, message_json)
+    VALUES (${input.id}, ${sourceEnvironment}, ${message.sourceThreadId}, ${recipientEnvironment},
+      ${message.recipientThreadId}, ${message.recipientCaptainId}, ${input.linkSessionId ?? null},
+      ${input.status}, ${at}, ${JSON.stringify(message)})
+  `;
+});
+
+const seedPeerRun = Effect.fnUntraced(function* (
+  thread: string,
+  run: string,
+  status: string,
+  ordinal = 1,
+) {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, provider, status,
+      requested_at, completed_at, payload_json)
+    VALUES (${run}, ${thread}, ${ordinal}, 'codex', ${status}, ${at}, ${at}, '{}')
+  `;
+});
+
+const seedPeerProjectionMessage = Effect.fnUntraced(function* (
+  messageId: string,
+  thread: string,
+  run: string | null,
+) {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    INSERT INTO orchestration_v2_projection_messages (message_id, thread_id, run_id, role,
+      streaming, created_at, updated_at, payload_json)
+    VALUES (${messageId}, ${thread}, ${run}, 'user', 0, ${at}, ${at}, '{}')
+  `;
+});
+
 it.effect("invalidates assignment results only after the outer transaction commits", () =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -811,5 +877,120 @@ it.effect("keeps every Solo attempt when its group falls after the first page", 
       cursor: { open: true, updatedAt: at, id: "solo:newer" },
     });
     assert.deepEqual(empty, { assignments: [], nextCursor: null });
+  }).pipe(Effect.provide(Sqlite.layerMemory)),
+);
+
+it.effect(
+  "tracks a sent handoff through the recipient run's queued, working and finished states",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* seedCaptain("duet", "captain:duet:1");
+      yield* seedCaptain("release", "captain:release:1");
+      yield* sql`UPDATE captains SET name = 'Release' WHERE id = 'release'`;
+      yield* seedPeerHandoff({ id: "handoff-1", status: "sent" });
+      const assignments = yield* makeCaptainAssignments;
+      const card = assignments
+        .page(home, {}, CaptainId.make("duet"))
+        .pipe(Effect.map((page) => page.assignments[0]));
+
+      // Sent: the recipient's queue has not accepted the message yet.
+      assert.deepInclude(yield* card, {
+        id: "peer:handoff-1",
+        captainId: CaptainId.make("duet"),
+        ownerEnvironmentId: home,
+        receiptKey: "peer:handoff-1",
+        destinationProjection: false,
+        sourceThreadId: ThreadId.make("captain:duet:1"),
+        title: "Release",
+        delivery: "source_queued",
+        execution: "queued",
+        runId: null,
+      });
+
+      // Delivered: the queued run owns the handoff message on the recipient thread.
+      yield* seedPeerRun("captain:release:1", "release-run", "queued");
+      yield* seedPeerProjectionMessage(
+        peerHandoffMessageId("handoff-1"),
+        "captain:release:1",
+        "release-run",
+      );
+      yield* sql`UPDATE captain_peer_messages SET status = 'delivered' WHERE id = 'handoff-1'`;
+      assert.deepInclude(yield* card, {
+        delivery: "destination_accepted",
+        execution: "queued",
+        runId: RunId.make("release-run"),
+      });
+
+      // Started.
+      yield* sql`UPDATE orchestration_v2_projection_runs
+      SET status = 'running' WHERE run_id = 'release-run'`;
+      assert.deepInclude(yield* card, { execution: "running" });
+
+      // Send now cancels the queued run and steers the message into the active run, so the card
+      // follows the message to the run that carries it instead of reading the cancelled run.
+      yield* seedPeerRun("captain:release:1", "active-run", "running", 2);
+      yield* sql`UPDATE orchestration_v2_projection_messages
+      SET run_id = 'active-run' WHERE message_id = ${peerHandoffMessageId("handoff-1")}`;
+      yield* sql`UPDATE orchestration_v2_projection_runs
+      SET status = 'cancelled' WHERE run_id = 'release-run'`;
+      assert.deepInclude(yield* card, {
+        runId: RunId.make("active-run"),
+        execution: "running",
+      });
+
+      // Finished.
+      yield* sql`UPDATE orchestration_v2_projection_runs
+      SET status = 'completed' WHERE run_id = 'active-run'`;
+      assert.deepInclude(yield* card, { execution: "completed" });
+    }).pipe(Effect.provide(Sqlite.layerMemory)),
+);
+
+it.effect("stops a handoff whose queued run the recipient removed", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* seedCaptain("duet", "captain:duet:1");
+    yield* seedPeerHandoff({ id: "handoff-2", status: "delivered" });
+    yield* seedPeerRun("captain:release:1", "removed-run", "queued");
+    yield* seedPeerProjectionMessage(
+      peerHandoffMessageId("handoff-2"),
+      "captain:release:1",
+      "removed-run",
+    );
+    const assignments = yield* makeCaptainAssignments;
+    assert.deepInclude((yield* assignments.page(home, {})).assignments[0], {
+      id: "peer:handoff-2",
+      delivery: "destination_accepted",
+      execution: "queued",
+    });
+    yield* sql`UPDATE orchestration_v2_projection_runs
+      SET status = 'cancelled' WHERE run_id = 'removed-run'`;
+    assert.deepInclude((yield* assignments.page(home, {})).assignments[0], {
+      execution: "cancelled",
+    });
+  }).pipe(Effect.provide(Sqlite.layerMemory)),
+);
+
+it.effect("marks a handoff whose delivery failed as rejected", () =>
+  Effect.gen(function* () {
+    yield* seedCaptain("duet", "captain:duet:1");
+    yield* seedPeerHandoff({ id: "handoff-3", status: "failed" });
+    const assignments = yield* makeCaptainAssignments;
+    assert.deepInclude((yield* assignments.page(home, {})).assignments[0], {
+      id: "peer:handoff-3",
+      delivery: "rejected",
+      execution: "failed",
+    });
+  }).pipe(Effect.provide(Sqlite.layerMemory)),
+);
+
+it.effect("leaves notes, staged approvals and dismissed handoffs out of tasks", () =>
+  Effect.gen(function* () {
+    yield* seedCaptain("duet", "captain:duet:1");
+    yield* seedPeerHandoff({ id: "handoff-4", status: "pending_approval" });
+    yield* seedPeerHandoff({ id: "handoff-5", status: "dismissed" });
+    yield* seedPeerHandoff({ id: "note-1", status: "delivered", intent: "note" });
+    const assignments = yield* makeCaptainAssignments;
+    assert.deepStrictEqual((yield* assignments.page(home, {})).assignments, []);
   }).pipe(Effect.provide(Sqlite.layerMemory)),
 );
