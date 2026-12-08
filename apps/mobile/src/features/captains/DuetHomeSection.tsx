@@ -13,10 +13,11 @@ import type {
 } from "@t3tools/contracts";
 import { truncate } from "@t3tools/shared/String";
 import { RegistryContext } from "@effect/atom-react";
+import { MaskedView } from "@expo/ui/community/masked-view";
 import type { MenuAction } from "@react-native-menu/menu";
 import { useGT, useMessages, plural, part } from "gt-react-native";
-import { useContext, useState } from "react";
-import { Pressable, View } from "react-native";
+import { useContext, use, useState } from "react";
+import { Pressable, useWindowDimensions, View } from "react-native";
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
 
 import { Atom } from "effect/reactivity";
@@ -29,6 +30,8 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { useScrollRowVisibility, type ScrollVisibility } from "../../lib/scroll-visibility";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { markStartup } from "../../lib/startupTiming";
+import { usePaneRole } from "../../components/ui/Pane";
+import { NativePrimaryColumnContext } from "../../native/v5-workspace-context";
 import { useAtomValueWhileVisible } from "../home/home-route-visibility";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { threadStatusPillLabel } from "../threads/thread-list-v2-items";
@@ -46,6 +49,7 @@ import {
 } from "./duetHomeRow";
 import type { DuetNeedsYouEntry } from "./duetNavigation";
 import { useOpenDuetNeedsYouEntry } from "./DuetNeedsYouSection";
+import { duetHomeListHorizontalPadding } from "./duetShell";
 import type { DuetTokens } from "./duetTokens";
 import { CHORUS_GLOW, CHORUS_WASH, CHORUS_WASH_TOP } from "./chorusSky";
 import { useChorusSky } from "./useChorusSky";
@@ -250,6 +254,23 @@ const CHORUS_BADGE: Record<Exclude<DuetRowTrail["kind"], "quiet">, AppSymbolName
   failed: "exclamationmark.circle",
 };
 
+const BAND_FILL = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 } as const;
+
+/** The band fades into the list over its last third, so it never ends in a hard line. */
+function ChorusBandFade() {
+  return (
+    <Svg width="100%" height="100%">
+      <Defs>
+        <LinearGradient id="chorusBandFade" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0.7" stopColor="white" stopOpacity={1} />
+          <Stop offset="1" stopColor="white" stopOpacity={0} />
+        </LinearGradient>
+      </Defs>
+      <Rect width="100%" height="100%" fill="url(#chorusBandFade)" />
+    </Svg>
+  );
+}
+
 /** The band's sky: PR 40's wash ramp and centered glow, behind the stars. */
 function ChorusBandWash(props: { readonly color: string }) {
   return (
@@ -257,7 +278,7 @@ function ChorusBandWash(props: { readonly color: string }) {
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       pointerEvents="none"
-      style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+      style={BAND_FILL}
     >
       <Defs>
         <LinearGradient id="chorusBandWash" x1="0" y1="0" x2="0" y2="1">
@@ -319,21 +340,38 @@ function ChorusMedallion(props: {
         : kind === "failed"
           ? tokens.failed
           : tokens.placeholder;
+  // The band bleeds past the list's own padding so its wash reaches the surface's edges.
+  const sidebar = usePaneRole() === "sidebar";
+  const primaryColumn = use(NativePrimaryColumnContext);
+  const { width: viewportWidth } = useWindowDimensions();
+  const gutter = duetHomeListHorizontalPadding({
+    sidebar,
+    sidebarSurface: sidebar && primaryColumn !== null,
+    viewportWidth,
+  });
   return (
-    <View className="items-center pb-1 pt-2" onLayout={visibility.onLayout}>
-      <ChorusBandWash color={sky.color} />
-      <ChorusSkyMotion
-        ready={ready}
-        visible={visibility.visible}
-        foreground={tokens.foreground}
-        activity={
-          latestRun?.status === "running" || latestRun?.status === "completed"
-            ? `${latestRun.runId}:${latestRun.status}`
-            : creatureState === "working"
-              ? "routing"
-              : null
-        }
-      />
+    <View
+      className="items-center pb-1 pt-2"
+      style={{ marginHorizontal: -gutter }}
+      onLayout={visibility.onLayout}
+    >
+      <MaskedView pointerEvents="none" style={BAND_FILL} maskElement={<ChorusBandFade />}>
+        <View style={BAND_FILL}>
+          <ChorusBandWash color={sky.color} />
+          <ChorusSkyMotion
+            ready={ready}
+            visible={visibility.visible}
+            foreground={tokens.foreground}
+            activity={
+              latestRun?.status === "running" || latestRun?.status === "completed"
+                ? `${latestRun.runId}:${latestRun.status}`
+                : creatureState === "working"
+                  ? "routing"
+                  : null
+            }
+          />
+        </View>
+      </MaskedView>
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ selected: props.selected, disabled: !ready }}

@@ -2,12 +2,15 @@ import type { ReactNode } from "react";
 import { Platform, View, type LayoutChangeEvent } from "react-native";
 
 import { useAdaptiveWorkspaceLayout } from "../../features/layout/adaptive-workspace-context";
+import { cn } from "../../lib/cn";
 
 const SURFACE_CLASS_NAMES = {
   sheet: "bg-sheet-solid",
   screen: "bg-screen",
   canvas: "bg-thread-canvas",
   drawer: "bg-drawer",
+  /** The card keeps its shape and lets the surface behind it, such as the Duet home's sky, show. */
+  clear: "",
 } as const;
 
 /**
@@ -39,8 +42,9 @@ export function ScreenContent({
     );
   }
 
+  const clear = surface === "clear";
   return (
-    <View className={fitToContents ? "shrink bg-header" : "flex-1 bg-header"}>
+    <View className={cn(fitToContents ? "shrink" : "flex-1", clear ? undefined : "bg-header")}>
       <View
         className={`overflow-hidden rounded-t-[28px] ${SURFACE_CLASS_NAMES[surface]}`}
         collapsable={false}
