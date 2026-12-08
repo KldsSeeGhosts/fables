@@ -35,7 +35,8 @@ export function captainAssignmentState(
   assignment: Pick<
     CaptainAssignmentSummary,
     "delivery" | "execution" | "settlement" | "changesRequested" | "statusAvailable"
-  >,
+  > &
+    Partial<Pick<CaptainAssignmentSummary, "receiptKey" | "runId">>,
 ) {
   if (assignment.settlement === "reviewed" || assignment.settlement === "integrated") {
     return assignment.settlement;
@@ -50,6 +51,15 @@ export function captainAssignmentState(
     return "failed";
   }
   if (assignment.delivery === "rejected" || assignment.execution === "failed") return "failed";
+  // A delivered remote handoff settles the sender's row with no local run, so its completed
+  // execution is the delivery receipt, not a finished recipient run.
+  if (
+    assignment.execution === "completed" &&
+    assignment.receiptKey?.startsWith("peer:") === true &&
+    assignment.runId === null
+  ) {
+    return "delivered";
+  }
   if (assignment.execution === "completed" || assignment.execution === "cancelled") {
     return assignment.execution;
   }
@@ -241,6 +251,7 @@ export function captainAssignmentTaskStatus(state: CaptainAssignmentState) {
     case "destination_accepted":
       return "scheduled" as const;
     case "completed":
+    case "delivered":
     case "result_produced":
       return "ready" as const;
     // The result needs another pass, so it stays open work rather than done.
@@ -270,6 +281,8 @@ export function captainAssignmentStateLabel(state: CaptainAssignmentState, resol
       return resolve(msg({ context: "delegated work state" })`Needs input`);
     case "completed":
       return resolve(msg("Finished, no result recorded"));
+    case "delivered":
+      return resolve(msg("Delivered"));
     case "failed":
       return resolve(msg({ context: "delegated work state" })`Failed`);
     case "cancelled":

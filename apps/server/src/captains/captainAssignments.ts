@@ -331,9 +331,12 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           COALESCE(duet.name, json_extract(peer.message_json, '$.recipientName'), peer.recipient_captain_id),
           CASE WHEN peer.status = 'failed' THEN 'rejected'
             WHEN peer.status = 'sent' THEN 'source_queued' ELSE 'destination_accepted' END,
-          -- A remote run is only live on its own machine; the last delivery state reads as queued.
+          -- A remote run is only live on its own machine. Once accepted there, the sender's
+          -- Task is done; no local run will ever join this row.
           CASE WHEN peer.status = 'failed' THEN 'failed'
             WHEN prompt.run_id IS NOT NULL AND peer.recipient_environment_id = ${environmentId} THEN NULL
+            WHEN peer.recipient_environment_id <> ${environmentId}
+              AND peer.status IN ('delivered', 'read') THEN 'completed'
             ELSE 'queued' END,
           1, peer.created_at, peer.source_environment_id, 'peer:' || peer.id, 0, NULL, NULL, NULL
         FROM captain_peer_messages peer
@@ -349,7 +352,9 @@ export const makeCaptainAssignments = Effect.gen(function* () {
         SELECT 'incoming-peer:' || peer.id,
           substr(peer.source_thread_id, 9, length(rtrim(peer.source_thread_id, '0123456789')) - 9),
           peer.source_thread_id, ${environmentId},
-          peer.recipient_thread_id, prompt.run_id, duet.name, 'destination_accepted', NULL, 1,
+          peer.recipient_thread_id, prompt.run_id, duet.name,
+          CASE WHEN peer.status = 'failed' THEN 'rejected' ELSE 'destination_accepted' END,
+          CASE WHEN peer.status = 'failed' THEN 'failed' ELSE NULL END, 1,
           peer.created_at, peer.source_environment_id, 'peer:' || peer.id, 1, NULL, NULL, NULL
         FROM captain_peer_messages peer
         JOIN conversations conversation ON conversation.thread_id = peer.recipient_thread_id

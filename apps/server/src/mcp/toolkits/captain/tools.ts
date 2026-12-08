@@ -291,7 +291,7 @@ export const CaptainToolkit = Toolkit.make(
   Tool.make("captain_peer_status", {
     ...writeOptions,
     description:
-      "Check the receipt for a message your conversation sent. Sent means delivery is not yet confirmed; it does not promise a retry. This never resends. Use when the user asks; do not poll.",
+      "Check the delivery receipt for a handoff your conversation sent. If delivery is still unconfirmed, this may retry the same handoff and start or queue the recipient's turn. Use only when the user asks. Do not poll.",
     parameters: Schema.Struct({ id: CaptainPeerMessageId }),
     success: CaptainPeerReceipt,
   })

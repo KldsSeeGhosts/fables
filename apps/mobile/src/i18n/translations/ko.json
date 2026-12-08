@@ -13608,5 +13608,6 @@
   "cf60d69dc03bf548": "페어링 중에 이 경로가 변경되거나 삭제되었습니다.",
   "1f14011de2815e3b": "Could not reorder queued message",
   "80e57cd0062cce7a": ["Move queued message ", ["number"], " up"],
-  "84385049d2e40a79": ["Move queued message ", ["number"], " down"]
+  "84385049d2e40a79": ["Move queued message ", ["number"], " down"],
+  "93d09b982a05c1cd": "Delivered"
 }
