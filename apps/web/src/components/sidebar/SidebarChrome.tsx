@@ -117,7 +117,7 @@ export function DuetSidebarWordmark() {
     <div
       data-duet-wordmark=""
       data-duet-shelf-wordmark=""
-      className="relative flex h-7 min-w-0 items-center truncate ps-2 font-display text-title text-sidebar-foreground max-md:hidden"
+      className="relative flex h-7 min-w-0 items-center justify-center truncate font-display text-title text-sidebar-foreground max-md:hidden"
     >
       Fables
     </div>

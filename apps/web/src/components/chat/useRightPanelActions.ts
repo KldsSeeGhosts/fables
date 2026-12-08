@@ -69,17 +69,17 @@ import {
   duetSidebarViewAtom,
   openDuetProfile,
 } from "../captains/captainBriefTab";
-/** The Duet sidebar's Now tab hosts the thread details card, so a Duet's details toggle shows it.
- * It lives here, not in captainBriefTab, which layout/openRules reaches back into. */
-function toggleDuetNow(threadRef: ScopedThreadRef): void {
+/** The Duet sidebar's Workspace tab hosts the thread details card, so a Duet's details toggle
+ * shows it. It lives here, not in captainBriefTab, which layout/openRules reaches back into. */
+function toggleDuetWorkspace(threadRef: ScopedThreadRef): void {
   closeCanvasDetails(threadRef);
   const view = duetSidebarViewAtom(threadRef);
   const showing =
     selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, threadRef) ===
     "captain-brief";
-  const onNow = appAtomRegistry.get(view) === "now";
-  appAtomRegistry.set(view, "now");
-  if (showing && !onNow) return;
+  const onWorkspace = appAtomRegistry.get(view) === "workspace";
+  appAtomRegistry.set(view, "workspace");
+  if (showing && !onWorkspace) return;
   toggleThreadSurfaceTab(threadRef, "captain-brief", () =>
     useRightPanelStore.getState().toggle(threadRef, "captain-brief"),
   );
@@ -285,7 +285,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
   const toggleThreadPanel = () => {
     if (!activeThreadRef) return;
     if (isCaptainThreadId(activeThreadRef.threadId)) {
-      toggleDuetNow(activeThreadRef);
+      toggleDuetWorkspace(activeThreadRef);
       return;
     }
     const store = useRightPanelStore.getState();

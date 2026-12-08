@@ -226,26 +226,42 @@ html:root[data-app-shell="duet"] {
     }
   }
 
-  /* Chorus's band of night sky: an even wash from edge to edge under the window
-     controls, brightest around the emblem, fading out before the Duets. */
-  [data-chorus-sky] {
+  /* The Duet sidebar's night sky: one wash from the window controls to the footer,
+     deepest under the wordmark and thinning out so the rows below stay calm. */
+  [data-duet-sidebar-sky] {
     --chorus-sky: #4f48b5;
-    --chorus-sky-wash: 9%;
-    --chorus-sky-glow: color-mix(in srgb, var(--chorus-sky) 10%, transparent);
+    --duet-sky-star: color-mix(in srgb, var(--chorus-sky) 70%, var(--foreground));
     background:
-      radial-gradient(75% 50% at 50% 55%, var(--chorus-sky-glow), transparent),
+      radial-gradient(
+        120% 18rem at 50% 0,
+        color-mix(in srgb, var(--chorus-sky) 12%, transparent),
+        transparent
+      ),
       linear-gradient(
         to bottom,
-        color-mix(in srgb, var(--chorus-sky) calc(var(--chorus-sky-wash) / 2), transparent),
-        color-mix(in srgb, var(--chorus-sky) var(--chorus-sky-wash), transparent) 1.5rem,
-        color-mix(in srgb, var(--chorus-sky) var(--chorus-sky-wash), transparent) 55%,
-        transparent
+        color-mix(in srgb, var(--chorus-sky) 8%, transparent),
+        color-mix(in srgb, var(--chorus-sky) 5%, transparent) 30%,
+        color-mix(in srgb, var(--chorus-sky) 3%, transparent) 70%,
+        color-mix(in srgb, var(--chorus-sky) 2%, transparent)
       );
 
     @variant dark {
       --chorus-sky: #aaa4f6;
-      --chorus-sky-wash: 11%;
-      --chorus-sky-glow: color-mix(in srgb, var(--chorus-sky) 9%, transparent);
+      --duet-sky-star: var(--foreground);
+    }
+  }
+
+  /* Chorus sits in the sidebar's sky, so its band only adds a glow around the emblem. */
+  [data-chorus-sky] {
+    --chorus-sky: #4f48b5;
+    background: radial-gradient(
+      75% 50% at 50% 55%,
+      color-mix(in srgb, var(--chorus-sky) 10%, transparent),
+      transparent
+    );
+
+    @variant dark {
+      --chorus-sky: #aaa4f6;
     }
   }
 

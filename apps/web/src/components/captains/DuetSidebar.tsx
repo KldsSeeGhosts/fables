@@ -80,6 +80,7 @@ import { CaptainTasksDrawer } from "./CaptainTasksDrawer";
 import { captainDrawerTabAtom, duetSidebarViewAtom, type DuetProfileTab } from "./captainBriefTab";
 import { useCaptainEnvironments, useFleetChorus } from "./captainsDirectory";
 import { DuetWorkspaceFallback } from "./DuetWorkspaceFallback";
+import { DuetGlanceRow } from "./DuetGlance";
 import { DuetProfileAgentWork } from "./DuetProfileAgentWork";
 import { CaptainInboxCard } from "./CaptainsInbox";
 import { useOpenCaptainThread } from "./captainNavigation";
@@ -256,8 +257,9 @@ function DuetProfile({
   const badge = status in BADGES ? BADGES[status as keyof typeof BADGES] : null;
   const BadgeIcon = badge?.[0] ?? EllipsisIcon;
   const customize = isChorus ? gt`Customize Chorus` : gt`Customize Duet`;
-  const tabLabels = {
-    now: gt({ context: "Duet profile tab" })`Now`,
+  const tabLabels: Record<DuetProfileTab, string> = {
+    now: gt({ context: "Duet profile tab" })`Tasks`,
+    workspace: gt({ context: "Duet profile tab" })`Workspace`,
     library: gt({ context: "Duet profile tab" })`Library`,
   };
   const regionLabel = isChorus ? gt`Chorus profile` : gt`Duet profile`;
@@ -367,6 +369,7 @@ function DuetProfile({
           </div>
         </div>
       </div>
+      <DuetGlanceRow threadRef={threadRef} conversationRef={primaryRef} />
       <ScrollArea scrollFade orientation="vertical" className="min-h-0 flex-1">
         <div className="px-3 pb-6">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-0.5">
@@ -399,14 +402,14 @@ function DuetProfile({
           >
             <Tabs.List
               activateOnFocus
-              className="mt-3 grid grid-cols-2 gap-0.5 rounded-full bg-(--duet-card) p-0.75 [--duet-tab-shadow:0_1px_2px_rgb(0_0_0/8%),0_0_0_1px_color-mix(in_srgb,var(--foreground)_6%,transparent)]"
+              className="mt-3 flex gap-5 border-b border-(--duet-hairline) px-0.5"
               aria-label={regionLabel}
             >
               {(Object.keys(tabLabels) as DuetProfileTab[]).map((tab) => (
                 <Tabs.Tab
                   key={tab}
                   value={tab}
-                  className="h-7 rounded-full px-3 text-meta [--text-meta--font-weight:500] text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring data-active:bg-background data-active:text-foreground data-active:shadow-(--duet-tab-shadow)"
+                  className="-mb-px h-8 border-b-2 border-transparent text-meta [--text-meta--font-weight:500] text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring data-active:border-foreground data-active:text-foreground"
                 >
                   {tabLabels[tab]}
                 </Tabs.Tab>
@@ -429,6 +432,8 @@ function DuetProfile({
                     />
                   ) : null}
                   {isChorus ? <ProfileFleet unavailable={unavailable} /> : null}
+                  {/* The Duet's own work leads, so a Duet that never starts Solos still shows it. */}
+                  {canRead && !unavailable ? <DuetProfileAgentWork threadRef={threadRef} /> : null}
                   <DuetProfileLineage
                     environmentId={environmentId}
                     threadId={threadRef.threadId}
@@ -449,7 +454,18 @@ function DuetProfile({
                     profileName={current.name}
                     profileReadOnly={!profile.canUpdate}
                   />
-                  {canRead && !unavailable ? <DuetProfileAgentWork threadRef={threadRef} /> : null}
+                </DuetNowPanelContext>
+              ) : null}
+            </Tabs.Panel>
+            <Tabs.Panel
+              keepMounted
+              value="workspace"
+              tabIndex={-1}
+              data-duet-profile-workspace-tab
+              className="mt-4 flex flex-col"
+            >
+              {view === "workspace" ? (
+                <DuetNowPanelContext value>
                   <ProfileWorkspace threadRef={threadRef} />
                 </DuetNowPanelContext>
               ) : null}
