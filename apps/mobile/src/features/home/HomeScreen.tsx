@@ -128,7 +128,11 @@ import { createScrollVisibility } from "../../lib/scroll-visibility";
 import { STATUS_ROW_VIEWABILITY } from "../threads/thread-list-v2-items";
 import { CaptainsHomeSection } from "../captains/CaptainsHomeSection";
 import { useHomeFleetChorus } from "../captains/useCaptainsDirectory";
-import { duetShellEnabled } from "../captains/duetShell";
+import {
+  duetHomeListHorizontalPadding,
+  duetShellEnabled,
+  homeListSurfaceClass,
+} from "../captains/duetShell";
 import { DuetThreadsHeader } from "./DuetThreadsHeader";
 import { deriveHomeEmptyState } from "./home-empty-state";
 import type { OpenThread } from "./HostPressurePill";
@@ -207,10 +211,11 @@ function HomeTopContentSpacer() {
   return <View className="h-4" />;
 }
 
-function HomeScrollView(props: ComponentProps<typeof ScrollView>) {
+function HomeScrollView(props: ComponentProps<typeof ScrollView> & { readonly isDuet: boolean }) {
+  const { isDuet, ...scrollView } = props;
   const primaryColumn = use(NativePrimaryColumnContext);
   const sidebarSurface = usePaneRole() === "sidebar" && primaryColumn !== null;
-  if (Platform.OS !== "ios") return <ScrollView {...props} />;
+  if (Platform.OS !== "ios") return <ScrollView {...scrollView} />;
 
   // Register the scroll view explicitly; layout and header siblings hide it from UIKit.
   return (
@@ -222,17 +227,11 @@ function HomeScrollView(props: ComponentProps<typeof ScrollView>) {
       }}
     >
       <ScrollView
-        {...props}
-        // UIKit's scroll-edge material needs the scroll view's own surface color.
-        className={cn(props.className, sidebarSurface ? "bg-drawer" : "bg-screen")}
+        {...scrollView}
+        className={cn(scrollView.className, homeListSurfaceClass({ isDuet, sidebarSurface }))}
       />
     </ScrollViewMarker>
   );
-}
-
-function renderHomeScrollView(props: ScrollViewProps) {
-  // The list passes its content and ref in these props; keep the marker inside the real ScrollView.
-  return <HomeScrollView {...props} />;
 }
 
 export function HomeScreen(props: HomeScreenProps) {
@@ -249,10 +248,13 @@ export function HomeScreen(props: HomeScreenProps) {
   const sidebar = usePaneRole() === "sidebar";
   const sidebarSurface = sidebar && primaryColumn !== null;
   const contentBackground = sidebarSurface ? "bg-drawer" : "bg-screen";
-  const containerClassName = cn(
-    "flex-1",
-    Platform.OS === "android" ? "bg-header" : contentBackground,
-  );
+  // The Duet home's sky paints the whole surface, so no layer of this screen may cover it.
+  const surfaceClassName = isDuet
+    ? undefined
+    : Platform.OS === "android"
+      ? "bg-header"
+      : contentBackground;
+  const containerClassName = cn("flex-1", surfaceClassName);
   const columnMetrics = useNativeColumnLayoutMetrics();
   const activeNewTask = useActiveNewTask();
   const sidebarRowThreadKey = useSidebarRowThreadKey(
@@ -283,6 +285,11 @@ export function HomeScreen(props: HomeScreenProps) {
           minimumPadding: 0,
         })
       : 0;
+  const duetListPadding = duetHomeListHorizontalPadding({
+    sidebar,
+    sidebarSurface,
+    viewportWidth: windowWidth,
+  });
   const iosBottomClearance = Math.max(
     columnMetrics?.safeArea.bottom ?? insets.bottom,
     24,
@@ -813,6 +820,11 @@ export function HomeScreen(props: HomeScreenProps) {
   };
   const v2KeyExtractor = (item: HomeListItem) => item.key;
 
+  // The list passes its content and ref in these props; keep the marker inside the real ScrollView.
+  const renderListScrollView = (listProps: ScrollViewProps) => (
+    <HomeScrollView {...listProps} isDuet={isDuet} />
+  );
+
   // extraData changes invalidate every visible row; put reorder support and the minute clock on items to limit updates.
   const v2ExtraData = {
     listVisible: props.visible,
@@ -1020,10 +1032,10 @@ export function HomeScreen(props: HomeScreenProps) {
 
   return (
     <View className={containerClassName}>
-      <ScreenContent surface="screen">
+      <ScreenContent surface={isDuet ? "clear" : "screen"}>
         <View
           ref={bindContainer}
-          className={cn("flex-1", Platform.OS !== "android" && contentBackground)}
+          className={cn("flex-1", !isDuet && Platform.OS !== "android" && contentBackground)}
         >
           <SwipeableScrollGateProvider enabled={swipeEnabled} activation={swipeRowActivation}>
             <GestureDetector gesture={homeScrollGesture}>
@@ -1047,7 +1059,7 @@ export function HomeScreen(props: HomeScreenProps) {
                 onTouchStart={(event) => trackListTouches(event, true)}
                 onTouchEnd={(event) => trackListTouches(event, false)}
                 onTouchCancel={(event) => trackListTouches(event, false)}
-                renderScrollComponent={Platform.OS === "ios" ? renderHomeScrollView : undefined}
+                renderScrollComponent={Platform.OS === "ios" ? renderListScrollView : undefined}
                 data={homeListItems}
                 renderItem={renderV2Item}
                 keyExtractor={v2KeyExtractor}
@@ -1091,14 +1103,14 @@ export function HomeScreen(props: HomeScreenProps) {
                 {...scrollGateHandlers}
                 scrollEventThrottle={16}
                 contentContainerStyle={{
-                  paddingLeft:
-                    (isDuet ? 0 : (contentSideInsets?.left ?? 0)) +
-                    (sidebarSurface ? (isDuet ? 4 : 8) : 0) +
-                    androidListGutter,
-                  paddingRight:
-                    (isDuet ? 0 : (contentSideInsets?.right ?? 0)) +
-                    (sidebarSurface ? (isDuet ? 4 : 8) : 0) +
-                    androidListGutter,
+                  paddingLeft: isDuet
+                    ? duetListPadding
+                    : (contentSideInsets?.left ?? 0) + (sidebarSurface ? 8 : 0) + androidListGutter,
+                  paddingRight: isDuet
+                    ? duetListPadding
+                    : (contentSideInsets?.right ?? 0) +
+                      (sidebarSurface ? 8 : 0) +
+                      androidListGutter,
                   paddingBottom: listPaddingBottom,
                 }}
               />

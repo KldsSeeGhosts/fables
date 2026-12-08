@@ -44,6 +44,10 @@ const { formatPreview, selectDetail, quietThreadReads, warmDuetThread } = vi.hoi
   quietThreadReads: { value: 0 },
   warmDuetThread: vi.fn(),
 }));
+const { platform, windowWidth } = vi.hoisted(() => ({
+  platform: { current: "ios" as "ios" | "android" },
+  windowWidth: { current: 390 },
+}));
 
 vi.mock("@t3tools/client-runtime/markdown-preview", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@t3tools/client-runtime/markdown-preview")>();
@@ -74,7 +78,13 @@ vi.mock("react-native", () => ({
     },
   },
   Easing: { linear: (t: number) => t },
+  Platform: {
+    get OS() {
+      return platform.current;
+    },
+  },
   useAnimatedValue: () => useState(() => ({ interpolate: () => 0, setValue() {} }))[0],
+  useWindowDimensions: () => ({ width: windowWidth.current, height: 844, scale: 3 }),
   View: ({
     children,
     onLayout,
@@ -226,7 +236,8 @@ vi.mock("./CaptainOrb", () => ({ CaptainOrb: () => null }));
 vi.mock("./CaptainTaskRing", () => ({ CaptainTaskRing: () => null }));
 vi.mock("./DuetNeedsYouSection", () => ({ useOpenDuetNeedsYouEntry: () => vi.fn() }));
 vi.mock("./useDuetNavigation", () => ({ useDuetNavigation: () => true }));
-vi.mock("./duetShell", () => ({
+vi.mock("./duetShell", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./duetShell")>()),
   get duetShellEnabled() {
     return true;
   },

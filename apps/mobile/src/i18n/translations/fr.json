@@ -11552,8 +11552,6 @@
   "0acd6ee8b3fb042c": ["Envoyer à ", ["name"]],
   "d214ea6f26024cf5": "Transfert",
   "2336aeedb9bb9c14": "Note",
-  "53e84f895a14decf": ["Boîte de réception, ", ["count"], " non lu"],
-  "d7fd5405856262ab": "Boîte de réception",
   "0d4b08535380865c": "Impossible de marquer le message comme lu.",
   "e337fdb4b2ee0191": "Impossible d'actualiser la livraison.",
   "75dce4d8be3c28ea": ["De ", ["name"]],
@@ -11562,11 +11560,12 @@
   "44ad75ab8645e4bf": "Actualiser l'état",
   "10da777f9703dcc4": [["name"], " sur ", ["environment"]],
   "514b7a280dc775a7": "Message aux pairs",
-  "db51aae2625809ed": "Écrivez le transfert ou la note…",
-  "d7790867abc7bc2a": ["boîte de réception ", "Duet"],
-  "df4264a13829e7f0": "Chargement des messages…",
+  "571ad1702bfefc8c": "Write a handoff…",
+  "80e06c4149885048": "Send handoff",
+  "cc7a597074e7bc7f": "Handoffs",
+  "176165aa3f23020c": "Loading handoffs…",
   "13540218591f694b": [["count"], " non lu"],
-  "39635ce579070ab4": ["Aucun message ", "Duet", " pour l'instant."],
+  "39fcb3aaac82fc0b": "No handoffs yet.",
   "de491e22da68e077": "En attente d'approbation",
   "93d09b982a05c1cd": "Livré",
   "5fe784fb6801ba4f": "Lu",
@@ -11593,6 +11592,7 @@
   "ee98bb57c3d90cfa": "Duets overview",
   "6237f34ef5f9785d": "Duets",
   "aafaf4807a1eea48": ["Boîte de réception, ", ["count"], " en attente"],
+  "d7fd5405856262ab": "Boîte de réception",
   "9306b81f463c25bd": "Tasks",
   "512c0fd8ae5f4b68": "Archivé",
   "ea09e60b02951917": [
@@ -11644,6 +11644,7 @@
   "aac13e88a6b87131": "Fleet",
   "b700919b0b439148": "Online",
   "33e3838e357369b7": [["online"], " of ", ["total"], " machines online"],
+  "560fc9594d2e79ce": ["Handoffs, ", ["count"], " unread"],
   "ca5e34b82f8a2986": ["· ", ["machine"]],
   "15166c1be00d83be": "Indisponible",
   "9133aab202ae40be": ["Modèle : ", ["model"]],
@@ -13663,6 +13664,18 @@
   "a87c05459518cd4a": "Un message attend encore d’être envoyé depuis cet appareil. Envoyez-le ou supprimez-le d’abord.",
   "7fa8a4d836b4d075": "Cette machine n’a aucune machine associée. Associez-en une dans les Paramètres de l’app de bureau ou du web.",
   "195408eb265c7db4": "Fermer les fichiers",
+  "96509d138cb8fbe6": [
+    ["profile"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " unread handoff"],
+        "other": [["count"], " unread handoffs"]
+      }
+    ]
+  ],
   "eee7b90a75d1a1d3": [
     [
       "count",
@@ -13976,6 +13989,7 @@
   "c090d9a671e29ce6": "Reconnectez cet environnement pour charger la conversation.",
   "b93a0fc300745519": "Impossible de synchroniser les messages",
   "31bba4f1e8eedc76": "Synchronisation des messages…",
+  "df4264a13829e7f0": "Chargement des messages…",
   "ed12ae36a17a12b7": [
     [
       "count",

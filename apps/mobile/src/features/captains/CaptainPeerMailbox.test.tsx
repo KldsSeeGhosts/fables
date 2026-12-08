@@ -146,42 +146,11 @@ vi.mock("../../components/ui/ScreenContent", () => ({
 vi.mock("../../components/ui/ScreenScrollView", () => ({
   ScreenScrollView: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
 }));
-vi.mock("../../components/ui/SegmentedControl", () => ({
-  SegmentedControl: (props: {
-    options: ReadonlyArray<{ value: string; label: string }>;
-    selected: string;
-    onSelect: (value: string) => void;
-  }) => (
-    <div>
-      {props.options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          aria-pressed={option.value === props.selected}
-          onClick={() => props.onSelect(option.value)}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
-  ),
-}));
 vi.mock("../../components/ui/SheetHeader", () => ({ SheetHeader: () => null }));
 vi.mock("../../components/RelativeTime", () => ({ RelativeTime: () => "moments ago" }));
 vi.mock("./CaptainOrb", () => ({ CaptainOrb: () => null }));
-vi.mock("./DuetProfileChrome", () => ({
-  DuetProfileRoundButton: (props: { label: string; onPress: () => void; content?: ReactNode }) => (
-    <button type="button" aria-label={props.label} onClick={props.onPress}>
-      {props.content}
-    </button>
-  ),
-}));
-vi.mock("./useDuetTokens", () => ({
-  useDuetTokens: () => ({ foreground: "black", needsInput: "red", badgeForeground: "white" }),
-}));
 
 const { CaptainPeerApprovalCards } = await import("./CaptainPeerApprovalCard");
-const { CaptainPeerInboxButton } = await import("./CaptainPeerInboxButton");
 const { CaptainPeerInboxSheet } = await import("./CaptainPeerInboxSheet");
 
 const host = EnvironmentId.make("host");
@@ -335,16 +304,12 @@ it("keeps incoming mail through rollover and gates read and remote delivery refr
     }),
     message({ id: outgoingId, status: "delivered" }),
   ]);
-  const inbox = () => (
-    <>
-      <CaptainPeerInboxButton captainId={releaseId} threadRef={threadRef} />
-      <CaptainPeerInboxSheet route={route} />
-    </>
-  );
+  const inbox = () => <CaptainPeerInboxSheet route={route} />;
   state.allowed = false;
   await using view = await mount(inbox());
 
-  expect(view.button("Inbox, 1 unread").textContent).not.toBeNull();
+  expect(view.text()).toContain("1 unread");
+  expect(view.text()).toContain("Note");
   expect(view.text()).toContain("The build is green.");
   expect(view.button("Mark read").disabled).toBe(true);
   expect(view.button("Refresh status").disabled).toBe(true);
@@ -362,13 +327,22 @@ it("keeps incoming mail through rollover and gates read and remote delivery refr
   });
 });
 
-it("sends a direct handoff to a non-Chorus Duet", async () => {
+it("sends a direct handoff to a non-Chorus Duet with no intent picker", async () => {
   setup([]);
   await using view = await mount(<CaptainPeerInboxSheet route={route} />);
 
+  const labels = Array.from(view.container.querySelectorAll("button")).map(
+    (button) => button.textContent ?? button.getAttribute("aria-label") ?? "",
+  );
+  expect(labels).not.toContain("Handoff");
+  expect(labels).not.toContain("Note");
+  expect(view.container.querySelector("textarea")?.getAttribute("placeholder")).toBe(
+    "Write a handoff…",
+  );
+
   await act(() => view.button("Scout on Linux box").click());
   await enterMessage(view.container, "Finish the migration in your checkout.");
-  await act(() => view.button("Send").click());
+  await act(() => view.button("Send handoff").click());
 
   expect(state.send).toHaveBeenCalledTimes(1);
   expect(state.send).toHaveBeenCalledWith({
@@ -397,33 +371,35 @@ async function enterMessage(container: HTMLElement, text: string) {
   return input;
 }
 
-it("keeps a direct note draft on transport and delivery failures", async () => {
+it("keeps a handoff draft on transport and delivery failures", async () => {
   setup([]);
   state.send
     .mockResolvedValueOnce(AsyncResult.fail(new Error("Connection lost")))
     .mockResolvedValueOnce({ _tag: "Success", value: { status: "failed" } });
   await using view = await mount(<CaptainPeerInboxSheet route={route} />);
   await act(() => view.button("Scout on Linux box").click());
-  await act(() => view.button("Note").click());
   const draft = "The migration is ready for review.";
   const input = await enterMessage(view.container, draft);
 
-  await act(() => view.button("Send").click());
+  await act(() => view.button("Send handoff").click());
   expect(input.value).toBe(draft);
   expect(state.alert).toHaveBeenCalledWith("Could not send the message.", expect.any(String));
 
-  await act(() => view.button("Send").click());
+  await act(() => view.button("Send handoff").click());
   expect(input.value).toBe(draft);
   expect(state.goBack).not.toHaveBeenCalled();
   expect(state.alert).toHaveBeenCalledTimes(2);
 
-  await act(() => view.button("Send").click());
+  await act(() => view.button("Send handoff").click());
   expect(state.send.mock.calls.map(([request]) => request.input.id)).toEqual([
     firstId,
     firstId,
     nextId,
   ]);
-  expect(state.send.mock.calls[2]?.[0].input).toMatchObject({ intent: "note", text: draft });
+  expect(state.send.mock.calls[2]?.[0].input).toMatchObject({
+    intent: "handoff",
+    text: draft,
+  });
   expect(state.goBack).toHaveBeenCalledTimes(1);
 });
 

@@ -11523,8 +11523,6 @@
   "0acd6ee8b3fb042c": ["An ", ["name"], " senden"],
   "d214ea6f26024cf5": "Übergabe",
   "2336aeedb9bb9c14": "Notiz",
-  "53e84f895a14decf": ["Posteingang, ", ["count"], " ungelesen"],
-  "d7fd5405856262ab": "Posteingang",
   "0d4b08535380865c": "Die Nachricht konnte nicht als gelesen markiert werden.",
   "e337fdb4b2ee0191": "Die Lieferung konnte nicht aktualisiert werden.",
   "75dce4d8be3c28ea": ["Von ", ["name"]],
@@ -11533,11 +11531,12 @@
   "44ad75ab8645e4bf": "Status aktualisieren",
   "10da777f9703dcc4": [["name"], " auf ", ["environment"]],
   "514b7a280dc775a7": "Peer-Nachricht",
-  "db51aae2625809ed": "Schreiben Sie die Übergabe oder Notiz ...",
-  "d7790867abc7bc2a": ["Duet", "-Posteingang"],
-  "df4264a13829e7f0": "Nachrichten werden geladen…",
+  "571ad1702bfefc8c": "Write a handoff…",
+  "80e06c4149885048": "Send handoff",
+  "cc7a597074e7bc7f": "Handoffs",
+  "176165aa3f23020c": "Loading handoffs…",
   "13540218591f694b": [["count"], " ungelesen"],
-  "39635ce579070ab4": ["Noch keine ", "Duet", "-Nachrichten."],
+  "39fcb3aaac82fc0b": "No handoffs yet.",
   "de491e22da68e077": "Genehmigung ausstehend",
   "93d09b982a05c1cd": "Geliefert",
   "5fe784fb6801ba4f": "Gelesen",
@@ -11564,6 +11563,7 @@
   "ee98bb57c3d90cfa": "Duets overview",
   "6237f34ef5f9785d": "Duets",
   "aafaf4807a1eea48": ["Posteingang, ", ["count"], " wartend"],
+  "d7fd5405856262ab": "Posteingang",
   "9306b81f463c25bd": "Tasks",
   "512c0fd8ae5f4b68": "Archiviert",
   "ea09e60b02951917": [
@@ -11615,6 +11615,7 @@
   "aac13e88a6b87131": "Fleet",
   "b700919b0b439148": "Online",
   "33e3838e357369b7": [["online"], " of ", ["total"], " machines online"],
+  "560fc9594d2e79ce": ["Handoffs, ", ["count"], " unread"],
   "ca5e34b82f8a2986": ["· ", ["machine"]],
   "15166c1be00d83be": "Nicht verfügbar",
   "9133aab202ae40be": ["Modell: ", ["model"]],
@@ -13652,6 +13653,18 @@
   "a87c05459518cd4a": "Auf diesem Gerät wartet noch eine Nachricht auf den Versand. Sende oder verwirf sie zuerst.",
   "7fa8a4d836b4d075": "Dieser Rechner hat keine verknüpften Rechner. Verknüpfe einen in den Einstellungen der Desktop- oder Web-App.",
   "195408eb265c7db4": "Dateien schließen",
+  "96509d138cb8fbe6": [
+    ["profile"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " unread handoff"],
+        "other": [["count"], " unread handoffs"]
+      }
+    ]
+  ],
   "eee7b90a75d1a1d3": [
     [
       "count",
@@ -13965,6 +13978,7 @@
   "c090d9a671e29ce6": "Verbinde diese Umgebung erneut, um die Unterhaltung zu laden.",
   "b93a0fc300745519": "Nachrichten konnten nicht synchronisiert werden",
   "31bba4f1e8eedc76": "Nachrichten werden synchronisiert…",
+  "df4264a13829e7f0": "Nachrichten werden geladen…",
   "ed12ae36a17a12b7": [
     [
       "count",
