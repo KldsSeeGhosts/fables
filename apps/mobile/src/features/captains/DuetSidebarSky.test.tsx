@@ -3,11 +3,14 @@ import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vite-plus/test";
 
+import { getMobileThemeRuntimeVariables } from "../../lib/mobileThemeVariables";
+import { duetSkyStarColor } from "./chorusSky";
 import { DuetSidebarSky } from "./DuetSidebarSky";
+import { resolveDuetTokens } from "./duetTokens";
 
 const { appearance, foreground, slot } = vi.hoisted(() => ({
   appearance: { current: "light" as "light" | "dark" },
-  foreground: { current: "#0a0a0a" },
+  foreground: { current: "" },
   slot: { view: undefined as ((props: SurfaceProps) => ReactNode) | undefined },
 }));
 
@@ -69,6 +72,11 @@ vi.mock("./useDuetTokens", () => ({
   useDuetTokens: () => ({ foreground: foreground.current }),
 }));
 
+const salonForeground = (mode: "light" | "dark") =>
+  resolveDuetTokens("ksg-salon", mode, getMobileThemeRuntimeVariables("ksg-salon", mode, "ios"))
+    .foreground;
+foreground.current = salonForeground("light");
+
 const markup = () => renderToStaticMarkup(<DuetSidebarSky visible />).replaceAll("&quot;", '"');
 
 it("lays the sky over the whole surface without taking a touch or a voice", () => {
@@ -78,6 +86,10 @@ it("lays the sky over the whole surface without taking a touch or a voice", () =
   expect(html).toContain('data-hidden="true/no-hide-descendants"');
 });
 
+it("mixes the light star tint away from the plain foreground", () => {
+  expect(duetSkyStarColor("light", foreground.current)).not.toBe(foreground.current);
+});
+
 it("draws desktop's stars at their percentages, tinted by the sky in light", () => {
   const html = markup();
   expect(html.split('"borderRadius"')).toHaveLength(DUET_SIDEBAR_STARS.length + 1);
@@ -85,17 +97,17 @@ it("draws desktop's stars at their percentages, tinted by the sky in light", () 
     expect(html).toContain(
       `"left":"${left}%","top":"${top}%","width":${diameter},"height":${diameter}`,
     );
-    expect(html).toContain(`"backgroundColor":"#3a3582"`);
+    expect(html).toContain(`"backgroundColor":"${duetSkyStarColor("light", foreground.current)}"`);
   }
 });
 
 it("leaves the stars plain in dark", () => {
   appearance.current = "dark";
-  foreground.current = "#f4f4f5";
+  foreground.current = salonForeground("dark");
   try {
-    expect(markup()).toContain('"backgroundColor":"#f4f4f5"');
+    expect(markup()).toContain(`"backgroundColor":"${foreground.current}"`);
   } finally {
     appearance.current = "light";
-    foreground.current = "#0a0a0a";
+    foreground.current = salonForeground("light");
   }
 });
