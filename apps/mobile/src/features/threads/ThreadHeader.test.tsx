@@ -125,7 +125,7 @@ vi.mock("../captains/useDuetTokens", () => ({
   useDuetTokens: () => ({
     foreground: "rgb(0, 0, 0)",
     needsInput: "rgb(255, 0, 0)",
-    needsInputText: "rgb(255, 0, 0)",
+    needsInputText: "rgb(134, 98, 31)",
     badgeForeground: "rgb(255, 255, 255)",
   }),
 }));
@@ -244,7 +244,7 @@ it("marks unread handoffs with an Android dot and an iOS toolbar tint", async ()
   expect(view.labels()).toContain("Duet 1 profile, 2 unread handoffs");
   // The Android trailing row draws an 8pt dot; iOS has no badge slot, so the toolbar button takes the tint.
   expect(view.unreadDots()).toHaveLength(isAndroid ? 1 : 0);
-  expect(view.profileTint()).toBe(isAndroid ? null : "rgb(255, 0, 0)");
+  expect(view.profileTint()).toBe(isAndroid ? null : "rgb(134, 98, 31)");
 });
 
 it("announces a single unread handoff in the singular", async () => {
