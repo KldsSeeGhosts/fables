@@ -298,6 +298,8 @@ export interface ThreadDetailScreenProps {
   /** Use this for detail reads; it stays null until queued creation reaches the server. */
   readonly selectedThreadDetailRef: ScopedThreadRef | null;
   readonly contentPresentation: ThreadContentPresentation;
+  /** The thread's cached messages are checking in; see `ThreadFeedProps.syncing`. */
+  readonly syncing?: boolean;
   readonly screenTone: StatusTone;
   readonly connectionError: string | null;
   readonly environmentLabel: string | null;
@@ -1902,6 +1904,7 @@ function ThreadDetailBody(
                       : handleEditPendingMessage
                   }
                   contentPresentation={props.contentPresentation}
+                  syncing={props.syncing}
                   threadTitle={props.selectedThread.title}
                   latestRun={props.activityRun}
                   activeWorkStartedAt={props.activeWorkStartedAt}
@@ -1934,6 +1937,15 @@ function ThreadDetailBody(
                   onIsAtEndChange={setIsAtEnd}
                   skills={selectedProviderSkills}
                   onCiteAssistantText={canCiteAssistantText ? handleCiteAssistantText : undefined}
+                  onAttachPreviewFile={
+                    props.canOperateThread &&
+                    !isProviderSubagent &&
+                    !composerSlotHidden &&
+                    !props.isSavingQueuedEdit &&
+                    props.composerDraftKey !== null
+                      ? props.onAttachPreviewFile
+                      : undefined
+                  }
                   onUseArtifactTemplate={handleUseArtifactTemplate}
                 />
               </ColumnWidth>

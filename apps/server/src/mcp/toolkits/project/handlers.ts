@@ -62,9 +62,12 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as OrchestrationMcp from "../../OrchestratorMcpService.ts";
 import { firstLineTitle } from "../../firstLineTitle.ts";
+import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
+import * as SpawnGroup from "../../spawnGroup.ts";
 import {
   assertChorusUsesDelegateTask,
   assertTargetWithinLimits,
+  loadCaller,
   newCommandId,
   readCaller,
   resolveProjectId,
@@ -75,6 +78,7 @@ import * as DuetSoloJournal from "../../../peer/DuetSoloJournal.ts";
 import { soloDenied, soloSender } from "../../../peer/duetSoloProtocol.ts";
 import * as HostResources from "../../../resourceTelemetry/HostResources.ts";
 import * as TaskFolders from "../../../workspace/TaskFolders.ts";
+import { ThreadToolkit } from "../thread/tools.ts";
 import { DuetSoloToolkit, ProjectToolkit } from "./tools.ts";
 
 const isAboveCeilingError = Schema.is(OrchestratorRuntimeModeAboveCeilingError);
@@ -684,18 +688,24 @@ const prepareLaunch = Effect.fn("ProjectMcp.prepareLaunch")(function* (
           ),
         )
   ).pipe(
-    Effect.map((result) => {
-      const thread = result.projection.thread;
-      const run = result.projection.runs.find((run) => run.userMessageId === messageId);
-      return {
-        threadId: thread.id,
-        link: McpInvocationContext.threadLinkFor(scope, thread.id, thread.title),
-        projectId: thread.projectId,
-        modelSelection: thread.modelSelection,
-        runId: run?.id ?? null,
-        status: run?.status ?? null,
-      };
-    }),
+    Effect.flatMap(
+      Effect.fnUntraced(function* (result) {
+        const thread = result.projection.thread;
+        const run = result.projection.runs.find((run) => run.userMessageId === messageId);
+        if (solo === undefined && caller !== undefined && !replaying && !result.resumed)
+          yield* SpawnGroup.groupSpawnedThread(scope, context.threads, caller.id, (group) =>
+            SpawnGroup.joinSpawnGroup(context.threads, thread.id, group),
+          );
+        return {
+          threadId: thread.id,
+          link: McpInvocationContext.threadLinkFor(scope, thread.id, thread.title),
+          projectId: thread.projectId,
+          modelSelection: thread.modelSelection,
+          runId: run?.id ?? null,
+          status: run?.status ?? null,
+        };
+      }),
+    ),
   );
 });
 
@@ -1067,7 +1077,34 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
       );
     }),
   ),
-  t3_thread_launch: launchThread(false),
+  t3_thread_launch: McpToolAccess.afterForwarding(
+    launchThread(false),
+    (input, environmentId, launched) =>
+      Effect.gen(function* () {
+        const { scope, threads, caller } = yield* loadCaller();
+        const forwarding = yield* Effect.serviceOption(PeerForwarding.PeerForwarding);
+        if (
+          caller === undefined ||
+          Option.isNone(forwarding) ||
+          input.delegatedFrom !== undefined ||
+          input.workflowRun !== undefined
+        )
+          return launched;
+        yield* SpawnGroup.groupSpawnedThread(
+          scope,
+          threads,
+          caller.id,
+          (group) =>
+            forwarding.value.call(scope, ThreadToolkit.tools.t3_thread_group, environmentId, {
+              threadId: launched.threadId,
+              action: "group",
+              group,
+            }),
+          `${environmentId}:${launched.threadId}`,
+        );
+        return launched;
+      }).pipe(Effect.orElseSucceed(() => launched)),
+  ),
   chorus_solo_launch: launchThread(true),
   captain_scratch_launch: McpToolAccess.startsThreads(
     (input: typeof ProjectToolkit.tools.captain_scratch_launch.parametersSchema.Type) => input,
@@ -1117,6 +1154,11 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
             code: "invalid_request",
             message: "The project was not found.",
           });
+        if (input.subagentBranches?.length && input.bundle === undefined)
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message: "Subagent branches require a Git bundle.",
+          });
         if (input.worktreePath !== undefined && input.bundle !== undefined)
           return yield* new OrchestratorMcpFailure({
             code: "invalid_request",
@@ -1163,11 +1205,15 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
                 handoffId: input.source.handoffId,
                 fenced: linkOrigin !== undefined && linkOriginIsFenced(linkOrigin),
                 bundle,
+                subagentBranches: input.subagentBranches,
                 uploadOwner: McpInvocationContext.pendingUploadOwner(scope),
               });
+        // A moved thread keeps its group only where Thread groups is on.
+        const { group, ...moved } = input;
         return yield* imports
           .importThread({
-            ...input,
+            ...moved,
+            ...(scope.threadGroups === true && group !== undefined ? { group } : {}),
             ...(worktreePath === undefined ? {} : { worktreePath }),
             runtimeMode: offeredMode,
             interactionMode,

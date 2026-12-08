@@ -2289,6 +2289,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
                   className="relative -mt-[var(--timeline-top-inset,0px)] h-[calc(100%+var(--timeline-top-inset,0px))] min-h-0"
                   {...duetStreamAttributes}
                   data-assistant-citation-viewport="true"
+                  data-thread-find-highlights={findActive ? "" : undefined}
                   data-sidebar-slide-track="end"
                   data-pane-slide-track="lane"
                 >

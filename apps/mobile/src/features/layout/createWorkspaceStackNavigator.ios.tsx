@@ -32,7 +32,7 @@ import { Platform, StyleSheet, View } from "react-native";
 import { Split, Stack, type SplitHostCommands } from "react-native-screens";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { EnvironmentId, ThreadId, isCaptainThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { INSPECTOR_MIN_MAIN_WIDTH, nativeSidebarColumnWidth } from "../../lib/layout";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { WorkspaceTabsProvider, useWorkspaceTabs } from "./workspace/WorkspaceTabsContext";
@@ -95,12 +95,6 @@ const isPullRequestRoute = (route: Route) =>
 
 const isIssueRoute = (route: Route) => route.name.startsWith("Issue");
 
-// Every step of starting a task, from the project picker to the draft thread itself.
-const isNewTaskRoute = (route: Route) =>
-  route.name.startsWith("NewTask") ||
-  route.name.startsWith("AddProject") ||
-  (route.params !== undefined && "draft" in route.params && Boolean(route.params.draft));
-
 /** Beside the list, the first Settings page shows on one native screen that swaps its content. */
 const SETTINGS_DETAIL_SCREEN = "settings-detail";
 
@@ -118,7 +112,6 @@ function ColumnScreen(props: {
     type: "willAppear" | "didAppear" | "willDisappear" | "didDisappear",
     key: string,
   ) => void;
-  readonly onCompose?: () => void;
   readonly navigation: ViewProps["navigation"];
   readonly footer?: ReactNode;
 }) {
@@ -175,7 +168,6 @@ function ColumnScreen(props: {
               options={options}
               canGoBack={!props.primary}
               column={props.primary ? "primary" : "detail"}
-              onCompose={isNewTaskRoute(descriptor.route) ? undefined : props.onCompose}
             />
             <ColumnContent
               primary={sidebar}
@@ -203,7 +195,7 @@ function ColumnScreen(props: {
   );
 }
 
-function EmptyDetailHeader(props: { readonly onCompose: (() => void) | undefined }) {
+function EmptyDetailHeader() {
   const sidebarItem = useWorkspaceSidebarHeaderItem();
   return (
     <V5StackHeader
@@ -214,7 +206,6 @@ function EmptyDetailHeader(props: { readonly onCompose: (() => void) | undefined
       }}
       canGoBack={false}
       column="detail"
-      onCompose={props.onCompose}
     />
   );
 }
@@ -280,10 +271,7 @@ function WorkspaceColumns(
   const settingsOpen = workspaceTabs?.settingsOpen ?? false;
   const openNewTask = startNewTask;
   // The cover detail rail needs room for thread tools above the fixed tabs.
-  // The unfolded Duo keeps compose in its detail bar.
   const compose = useWorkspaceCompose();
-  const detailCompose = deviceType === "duo-unfolded" ? compose?.onPress : undefined;
-  const isDuet = duetShellEnabled;
   // Pages a hidden tab opens as it's shown belong to the tab, so they appear in place.
   const headerOnly = use(NativeWorkspaceTabActivityContext)?.headerOnly === true;
   const [shownPages, setShownPages] = useState({ headerOnly, keys: new Set<string>() });
@@ -332,12 +320,6 @@ function WorkspaceColumns(
           ThreadId.make(threadParams.threadId),
         )
       : null;
-  const selectedDuet =
-    isDuet &&
-    threadParams &&
-    "threadId" in threadParams &&
-    typeof threadParams.threadId === "string" &&
-    isCaptainThreadId(ThreadId.make(threadParams.threadId));
   const handleNativeDismiss = (key: string, native: boolean) => {
     const state = props.navigation.getState();
     const action = native ? nativeWorkspacePopAction(state, key) : null;
@@ -436,14 +418,14 @@ function WorkspaceColumns(
             activityMode={layout.usesSplitView && !activeDetailKey ? "attached" : "detached"}
           >
             <PaneContext value="content">
-              <EmptyDetailHeader onCompose={detailCompose} />
+              <EmptyDetailHeader />
             </PaneContext>
             <ColumnContent column="empty-detail">
               <WorkspaceEmptyDetail
                 tab={settingsOpen ? "settings" : selectedTab}
                 onStartNewTask={
-                  // Duo provides compose in the detail bar; iPad uses the empty-state action.
-                  detailCompose ? undefined : openNewTask
+                  // The Duo's sidebar carries compose; iPad also offers the empty-state action.
+                  deviceType === "duo-unfolded" && compose ? undefined : openNewTask
                 }
               />
             </ColumnContent>
@@ -461,11 +443,6 @@ function WorkspaceColumns(
                 animatesPush={!shownPages.keys.has(route.key)}
                 onDismiss={handleNativeDismiss}
                 onAppearance={followAppearance}
-                onCompose={
-                  isPullRequestRoute(route) || (selectedDuet && route.name === "Thread")
-                    ? undefined
-                    : detailCompose
-                }
                 navigation={props.navigation}
               />
             ) : null;

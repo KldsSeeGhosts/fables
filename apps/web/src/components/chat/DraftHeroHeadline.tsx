@@ -7,6 +7,7 @@ import { useGT, useMessages } from "gt-react";
 import {
   FolderPlusIcon,
   FoldersIcon,
+  ListTreeIcon,
   MessageSquareDashedIcon,
   PinIcon,
   PinOffIcon,
@@ -309,6 +310,13 @@ export function DraftHeroHeadline({
   const isTriageDraftPrompt = useComposerDraftStore((store) =>
     draftId ? isTriagePrompt(store.getComposerDraft(draftId)?.prompt ?? "") : false,
   );
+  const groupName = useComposerDraftStore((store) =>
+    draftId ? (store.getDraftSession(draftId)?.group?.name ?? null) : null,
+  );
+  // A machine with Thread groups off starts the thread ungrouped, so the draft names no group.
+  const sendsToGroup =
+    environments.find((entry) => entry.environmentId === activeProjectRef?.environmentId)
+      ?.serverConfig?.settings.threadGroupsEnabled === true;
   const { openScratchProject, scratchWorkspaceRootFor } = useScratchProject();
   const openProjectDraft = useNewThreadHandler();
   const hasResolvedProject = activeProjectTitle !== null;
@@ -420,6 +428,12 @@ export function DraftHeroHeadline({
           onNoProject={() => void startScratch()}
         />
       </div>
+      {groupName === null || !sendsToGroup ? null : (
+        <p className="flex shrink-0 items-center justify-center gap-1.5 px-2.5 pt-1.5 text-caption text-dim-foreground">
+          <ListTreeIcon aria-hidden className="size-3.5 shrink-0" />
+          <span className="min-w-0 truncate">{gt`In group ${{ name: groupName }}`}</span>
+        </p>
+      )}
     </div>
   );
 }
