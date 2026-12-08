@@ -272,7 +272,7 @@ export const CaptainToolkit = Toolkit.make(
   Tool.make("captain_peer_send", {
     ...writeOptions,
     description:
-      "Send one exact message to a captain only when the user asks. A handoff starts or queues the recipient's turn with no extra confirmation. Notes need in-app confirmation, then join its next briefing. Send directly to a Duet or ask Chorus when routing is unclear. Never reply or forward automatically.",
+      "Send one handoff to a captain only when the user asks. A handoff starts or queues the recipient's turn with no extra confirmation. Send directly to a Duet or ask Chorus when routing is unclear. Never reply or forward automatically.",
     parameters: CaptainPeerCompose,
     success: CaptainPeerReceipt,
   })

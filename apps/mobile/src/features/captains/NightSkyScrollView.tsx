@@ -53,30 +53,48 @@ export function NightSkyScrollView(props: ComponentProps<typeof ScreenScrollView
 
 const subscribeNever = () => () => undefined;
 
-export function NightSkyViewportItem({ children }: { children: (active: boolean) => ReactNode }) {
+export function NightSkyViewportItem({
+  children,
+  estimatedHeight,
+}: {
+  children: (active: boolean) => ReactNode;
+  estimatedHeight?: number;
+}) {
   const viewport = use(SkyViewport);
   const item = useRef<ComponentRef<typeof View>>(null);
   const [bounds, setBounds] = useState<readonly [number, number] | null>(null);
-  const visible = useSyncExternalStore(
+  const visibility = useSyncExternalStore(
     viewport?.focused ? viewport.viewport.subscribe : subscribeNever,
-    () =>
-      viewport?.focused === true &&
-      bounds !== null &&
-      viewport.viewport.isVisible(bounds[0], bounds[1]),
+    () => {
+      if (!viewport?.focused || bounds === null) return "hidden";
+      if (viewport.viewport.isVisible(bounds[0], bounds[1])) return "visible";
+      return estimatedHeight !== undefined && viewport.viewport.isVisible(bounds[0], bounds[1], 192)
+        ? "nearby"
+        : "hidden";
+    },
   );
+  const placeholder = viewport !== null && estimatedHeight !== undefined && visibility === "hidden";
   return (
     <View
       ref={item}
       collapsable={false}
+      style={
+        placeholder
+          ? { height: bounds === null ? estimatedHeight : bounds[1] - bounds[0] }
+          : undefined
+      }
       onLayout={() => {
         const content = viewport?.content.current;
         if (!content) return;
         item.current?.measureLayout(content, (_x, y, _width, height) => {
-          setBounds([y, y + height]);
+          const bottom = y + height;
+          setBounds((current) =>
+            current?.[0] === y && current[1] === bottom ? current : [y, bottom],
+          );
         });
       }}
     >
-      {children(visible)}
+      {placeholder ? null : children(visibility === "visible")}
     </View>
   );
 }

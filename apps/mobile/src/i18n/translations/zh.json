@@ -7489,6 +7489,16 @@
   "d842d00ea0b81447": "分支",
   "b92ed6e2a1ff7185": "工作树",
   "4e224d52b9ff3685": "工作区",
+  "9fec7a4e66b3bef2": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Waiting on a Solo",
+        "other": ["Waiting on ", ["count"], " Solos"]
+      }
+    ]
+  ],
   "63288c286cbe98fd": [
     [
       "count",
@@ -7566,6 +7576,8 @@
   "d6e16bc660376879": ["运行中 · ", ["label"]],
   "82aeb2358dc16045": ["正在等待 ", ["groups"]],
   "1bd9dfcadea4c554": ["正在运行 ", ["groups"]],
+  "c25fc292669a6717": "Waiting on a Solo",
+  "815b149a9b3e6910": "Running a Solo",
   "d0a56145cb89b208": "正在等待子智能体",
   "b20c254fc4f4c948": "正在运行子智能体",
   "70e182db5b885c48": "正在等待命令",
@@ -7573,6 +7585,16 @@
   "40dd065b753f5977": "正在运行监控",
   "e108919aa88baf5d": "正在等待后台任务",
   "dfc487f83a7aa517": "正在运行后台任务",
+  "3ba3c425202c7248": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Solo"],
+        "other": [["count"], " Solos"]
+      }
+    ]
+  ],
   "d76439d85a38e5fe": "正在执行目标",
   "1a1e09aebc2abf9c": "目标已暂停",
   "d65b72af52d06bad": "目标受阻",
@@ -10518,35 +10540,6 @@
   "8b1f4cb0c3f7844e": "Rest of the digest",
   "6b5ca27a4b00e0f3": "Hide recap schedule",
   "4fa286941f255704": "Recap schedule",
-  "cd95fa8d448cef0a": "无法发送消息。",
-  "da60ae0c0d7cae0a": "无法忽略该消息。",
-  "9baacd9e5d0ae962": "批准并发送",
-  "0acd6ee8b3fb042c": ["发送至 ", ["name"]],
-  "d214ea6f26024cf5": "工作交接",
-  "2336aeedb9bb9c14": "笔记",
-  "0d4b08535380865c": "无法将消息标记为已读。",
-  "e337fdb4b2ee0191": "无法刷新交付。",
-  "75dce4d8be3c28ea": ["来自 ", ["name"]],
-  "f85d1855651c0ba7": ["至 ", ["name"]],
-  "2a8a775041a05483": "标记已读",
-  "44ad75ab8645e4bf": "刷新状态",
-  "10da777f9703dcc4": [["name"], " 在 ", ["environment"], " 上"],
-  "514b7a280dc775a7": "同行留言",
-  "571ad1702bfefc8c": "Write a handoff…",
-  "80e06c4149885048": "Send handoff",
-  "cc7a597074e7bc7f": "Handoffs",
-  "176165aa3f23020c": "Loading handoffs…",
-  "13540218591f694b": [["count"], " 未读"],
-  "39fcb3aaac82fc0b": "No handoffs yet.",
-  "de491e22da68e077": "待批准",
-  "93d09b982a05c1cd": "已送达",
-  "5fe784fb6801ba4f": "已读",
-  "58d2f89f470f1f63": "已拒绝",
-  "17b038c752b5018b": ["发送至 ", "Duet"],
-  "c11011e51dd715cf": ["没有其他可用的 ", "Duet", " 或 ", "Chorus", "。"],
-  "46054066a0263f9c": "接受者",
-  "ceea349a8a61679f": ["Duet", " 消息在此环境中不可用。"],
-  "f01b01e00da2f12b": "留言",
   "7273b54814ba5b04": "关联的 Scratch",
   "d7e8ca2140ae6a5d": [["time"], "前最后确认"],
   "dd89e0a64df5716b": "今天",
@@ -10615,7 +10608,6 @@
   "aac13e88a6b87131": "Fleet",
   "b700919b0b439148": "Online",
   "33e3838e357369b7": [["online"], " of ", ["total"], " machines online"],
-  "560fc9594d2e79ce": ["Handoffs, ", ["count"], " unread"],
   "ca5e34b82f8a2986": ["· ", ["machine"]],
   "15166c1be00d83be": "不可用",
   "9133aab202ae40be": ["模型：", ["model"]],
@@ -12524,40 +12516,6 @@
   "a87c05459518cd4a": "此设备上还有一条消息等待发送。请先发送或丢弃它。",
   "7fa8a4d836b4d075": "这台机器没有已关联的机器。请在桌面端或网页端的设置中关联一台。",
   "195408eb265c7db4": "关闭文件",
-  "96509d138cb8fbe6": [
-    ["profile"],
-    ", ",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " unread handoff"],
-        "other": [["count"], " unread handoffs"]
-      }
-    ]
-  ],
-  "eee7b90a75d1a1d3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " active Solo"],
-        "other": [["count"], " active Solos"]
-      }
-    ]
-  ],
-  "fdf301cec7f6d6df": [
-    ["solos"],
-    ", ",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " needs you"],
-        "other": [["count"], " need you"]
-      }
-    ]
-  ],
   "895fa5806e9d7771": ["音频 · ", ["size"]],
   "b25c8e5689b78802": "音频",
   "86fd51626c947328": "暂停音频",
@@ -12820,6 +12778,18 @@
   "44ac2acedecb3119": "显示完整脚本",
   "24eea689f67a94a3": "工作流已开始",
   "fb9c21fffbf9a7a4": ["打开智能体，", ["agents"]],
+  "60752185527ab903": [
+    ["agents"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Solo needs you"],
+        "other": [["count"], " Solos need you"]
+      }
+    ]
+  ],
   "da53e8b2e6b0f117": "打开此轮次的子智能体",
   "bb2de4c542ba09b3": "此会话已被删除或不再可用。",
   "9ec134e05179b9f0": "无法加载对话",

@@ -27,7 +27,11 @@ function AgentWork({ threadRef }: { readonly threadRef: ScopedThreadRef }) {
   const projection = useQuietThreadProjection(threadRef)?.projection ?? null;
   const shell = useQuietThreadShell(threadRef);
   const plan = hosted ? null : findLatestTaskList(projection);
-  const work = presentPendingBackgroundWork(deriveDuetPendingBackgroundTasks(projection, shell), m);
+  const work = presentPendingBackgroundWork(
+    deriveDuetPendingBackgroundTasks(projection, shell),
+    m,
+    "solo",
+  );
   return (
     <>
       {plan ? <ThreadDetailsTasks plan={plan} compact={false} hosted /> : null}

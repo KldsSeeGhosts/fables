@@ -64,11 +64,6 @@ import { DuetBriefAutomations } from "./DuetBriefAutomations";
 import { DuetProfileTabs, PROFILE_PILL_HIT_SLOP, type DuetProfileTab } from "./DuetProfileTabs";
 import { duetProfileModel } from "./duetProfileModel";
 import { captainTaskSections } from "./captainTaskList";
-import {
-  captainPeerMessages,
-  unreadCaptainPeerCount,
-  useCaptainPeerMailbox,
-} from "./captainPeerMailbox";
 import { DuetConversationFileCard } from "./DuetConversationFileCard";
 import { extractDuetConversationFiles } from "./duetConversationFiles";
 import { DuetCreature } from "./DuetCreature";
@@ -191,12 +186,11 @@ export function ProfileSoloRows(props: {
     const target = resolveTarget(row.target);
     const model = row.thread?.modelSelection ?? row.subagent?.modelSelection;
     return (
-      <ProfileRow
-        key={row.key}
-        label={row.title}
-        leading={
-          <NightSkyViewportItem>
-            {(active) => (
+      <NightSkyViewportItem key={row.key} estimatedHeight={52}>
+        {(active) => (
+          <ProfileRow
+            label={row.title}
+            leading={
               <SoloMoon
                 active={active}
                 driver={row.subagent?.driver ?? model?.instanceId}
@@ -204,36 +198,36 @@ export function ProfileSoloRows(props: {
                 size={22}
                 disc
               />
-            )}
-          </NightSkyViewportItem>
-        }
-        status={
-          <>
-            <DuetSoloStatus
-              status={row.status}
-              variant="text"
-              label={
-                row.status === "working" || soloStatusNamedBySection(row.status, props.section)
-                  ? soloRowModelName(row)
-                  : undefined
-              }
-            />
-            <SoloSpeedBolt row={row} tint={tokens.cardMuted} />
-          </>
-        }
-        subtitle={row.detail ?? undefined}
-        time={<SoloRowTime row={row} />}
-        disabled={!props.hostAvailable && target === null}
-        onPress={
-          target === null
-            ? undefined
-            : () => {
-                if (openDuetSolo(target, row.title)) return;
-                if (target.linked) openLinkedRead(target, target.linked, row.title);
-                else openThread(target.environmentId, target.threadId);
-              }
-        }
-      />
+            }
+            status={
+              <>
+                <DuetSoloStatus
+                  status={row.status}
+                  variant="text"
+                  label={
+                    row.status === "working" || soloStatusNamedBySection(row.status, props.section)
+                      ? soloRowModelName(row)
+                      : undefined
+                  }
+                />
+                <SoloSpeedBolt row={row} tint={tokens.cardMuted} />
+              </>
+            }
+            subtitle={row.detail ?? undefined}
+            time={<SoloRowTime row={row} />}
+            disabled={!props.hostAvailable && target === null}
+            onPress={
+              target === null
+                ? undefined
+                : () => {
+                    if (openDuetSolo(target, row.title)) return;
+                    if (target.linked) openLinkedRead(target, target.linked, row.title);
+                    else openThread(target.environmentId, target.threadId);
+                  }
+            }
+          />
+        )}
+      </NightSkyViewportItem>
     );
   });
 }
@@ -400,56 +394,6 @@ function ProfileFleet() {
   );
 }
 
-/** The Duet's inbox entry point in the brief; notes still arrive here from agents. */
-function DuetProfileHandoffs(props: {
-  readonly environmentId: EnvironmentId;
-  readonly captain: Captain;
-}) {
-  const gt = useGT();
-  const navigation = useNavigation();
-  const tokens = useDuetTokens();
-  const { environmentId, captain } = props;
-  const config = useEnvironmentServerConfig(environmentId);
-  const enabled =
-    captain.archivedAt === null && config?.environment.capabilities.captainPeerMessaging === true;
-  const mailbox = useCaptainPeerMailbox(
-    scopeThreadRef(environmentId, captain.primaryThreadId),
-    enabled,
-  );
-  const unreadCount = unreadCaptainPeerCount(
-    captainPeerMessages(mailbox.data),
-    environmentId,
-    captain.id,
-  );
-  if (!enabled) return null;
-  return (
-    <View className="mt-5">
-      <ProfileCard>
-        <ProfileRow
-          icon="envelope.badge"
-          label={gt`Handoffs`}
-          accessibilityLabel={
-            unreadCount > 0 ? gt`Handoffs, ${{ count: unreadCount }} unread` : undefined
-          }
-          trailing={
-            unreadCount > 0 ? (
-              <Text className="font-t3-medium text-xs" style={{ color: tokens.needsInputText }}>
-                {gt`${{ count: unreadCount }} unread`}
-              </Text>
-            ) : undefined
-          }
-          onPress={() =>
-            navigation.navigate("CaptainPeerInbox", {
-              environmentId,
-              threadId: captain.primaryThreadId,
-            })
-          }
-        />
-      </ProfileCard>
-    </View>
-  );
-}
-
 export function DuetBriefBody(props: {
   readonly environmentId: EnvironmentId;
   readonly captain: Captain;
@@ -575,7 +519,6 @@ export function DuetBriefBody(props: {
             hostAvailable={hostAvailable}
             onOpenLineage={props.onOpenLineage}
           />
-          <DuetProfileHandoffs environmentId={environmentId} captain={captain} />
           <DuetContextRow
             environmentId={environmentId}
             captain={captain}

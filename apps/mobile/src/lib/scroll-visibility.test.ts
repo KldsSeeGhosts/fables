@@ -11,6 +11,8 @@ it("tracks rows against an inset, scrolled and resized viewport", () => {
   viewport.layout(260, -40);
   expect(viewport.isVisible(0, 60)).toBe(true);
   expect(viewport.isVisible(220, 280)).toBe(false);
+  expect(viewport.isVisible(220, 280, 20)).toBe(true);
+  expect(viewport.isVisible(240, 300, 20)).toBe(false);
 
   viewport.update(60, 260);
   expect(viewport.isVisible(0, 60)).toBe(false);

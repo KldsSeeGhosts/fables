@@ -14,6 +14,7 @@ import {
   projectedSubagentsToRuntime,
   promptTitle,
   resolveWorkflowOpening,
+  waitingOnSubagentsLabel,
   workflowMemberModelSelection,
 } from "./subagentRuntime.ts";
 import { resolveSubagentMetadata } from "./subagentDisplay.ts";
@@ -280,5 +281,27 @@ describe("promptTitle", () => {
   it("cuts a long prompt without splitting a flag or joined emoji", () => {
     expect(promptTitle(`${"x".repeat(75)}🇺🇸 and more`)).toBe(`${"x".repeat(75)}...`);
     expect(promptTitle(`${"x".repeat(72)}👨‍👩‍👧 and more`)).toBe(`${"x".repeat(72)}...`);
+  });
+});
+
+describe("waitingOnSubagentsLabel", () => {
+  it("uses 'subagent' for count 1 without childNoun", () => {
+    expect(waitingOnSubagentsLabel(1)).toBe("Waiting on a subagent");
+  });
+
+  it("uses 'subagents' for count > 1 without childNoun", () => {
+    expect(waitingOnSubagentsLabel(2)).toBe("Waiting on 2 subagents");
+  });
+
+  it("uses 'Solo' for count 1 with childNoun 'solo'", () => {
+    expect(waitingOnSubagentsLabel(1, undefined, "solo")).toBe("Waiting on a Solo");
+  });
+
+  it("uses 'Solos' for count > 1 with childNoun 'solo'", () => {
+    expect(waitingOnSubagentsLabel(2, undefined, "solo")).toBe("Waiting on 2 Solos");
+  });
+
+  it("uses 'subagents' when childNoun is 'subagent'", () => {
+    expect(waitingOnSubagentsLabel(2, undefined, "subagent")).toBe("Waiting on 2 subagents");
   });
 });

@@ -284,6 +284,11 @@ interface ThreadSwipeableProps {
   readonly dormant?: boolean;
   readonly simultaneousWith?: ComponentProps<typeof ReanimatedSwipeable>["simultaneousWith"];
   readonly threadTitle: string;
+  /**
+   * The row rests over the Duet home's sky, so its containers stay clear until a swipe starts;
+   * the fill returns with the actions so they never bleed through the moving row.
+   */
+  readonly transparentAtRest?: boolean;
 }
 
 const COLLAPSED_ROW_STYLE = { height: 0, overflow: "hidden" } as const;
@@ -489,7 +494,8 @@ export function ThreadSwipeable(props: ThreadSwipeableProps) {
     },
     [content],
   );
-  const { dormant, onSwipeableWillOpen, backgroundColor, containerStyle } = props;
+  const { dormant, onSwipeableWillOpen, backgroundColor, containerStyle, transparentAtRest } =
+    props;
   const handleWillOpen = useCallback(() => {
     if (!dormant && !dismissalRef.current && swipeableRef.current) {
       setActionsFor(content);
@@ -561,10 +567,16 @@ export function ThreadSwipeable(props: ThreadSwipeableProps) {
       </View>
     );
   };
-  const childrenContainerStyle = useMemo(() => ({ backgroundColor }), [backgroundColor]);
+  const childrenContainerStyle = useMemo(
+    () => (transparentAtRest && actionsFor !== content ? undefined : { backgroundColor }),
+    [backgroundColor, transparentAtRest, actionsFor, content],
+  );
   const swipeableContainerStyle = useMemo(
-    () => [{ backgroundColor }, containerStyle],
-    [backgroundColor, containerStyle],
+    () =>
+      transparentAtRest && actionsFor !== content
+        ? containerStyle
+        : [{ backgroundColor }, containerStyle],
+    [backgroundColor, containerStyle, transparentAtRest, actionsFor, content],
   );
 
   return (

@@ -21,7 +21,11 @@ export function DuetProfileAgentWork({ threadRef }: { readonly threadRef: Scoped
   const projection = useQuietThreadStructure(threadRef)?.projection ?? null;
   const shell = useQuietThreadShell(threadRef);
   const plan = findLatestTaskList(projection);
-  const work = presentPendingBackgroundWork(deriveDuetPendingBackgroundTasks(projection, shell), m);
+  const work = presentPendingBackgroundWork(
+    deriveDuetPendingBackgroundTasks(projection, shell),
+    m,
+    "solo",
+  );
   return (
     <>
       {plan ? <AgentTaskList plan={plan} /> : null}

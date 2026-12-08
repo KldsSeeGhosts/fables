@@ -3250,6 +3250,16 @@
   "d842d00ea0b81447": "브랜치",
   "b92ed6e2a1ff7185": "워크트리",
   "4e224d52b9ff3685": "작업 영역",
+  "9fec7a4e66b3bef2": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Waiting on a Solo",
+        "other": ["Waiting on ", ["count"], " Solos"]
+      }
+    ]
+  ],
   "63288c286cbe98fd": [
     [
       "count",
@@ -3338,6 +3348,8 @@
   "d6e16bc660376879": ["실행 중 · ", ["label"]],
   "82aeb2358dc16045": [["groups"], " 대기 중"],
   "1bd9dfcadea4c554": [["groups"], " 실행 중"],
+  "c25fc292669a6717": "Waiting on a Solo",
+  "815b149a9b3e6910": "Running a Solo",
   "d0a56145cb89b208": "서브에이전트 대기 중",
   "b20c254fc4f4c948": "서브에이전트 실행 중",
   "70e182db5b885c48": "명령 대기 중",
@@ -3345,6 +3357,16 @@
   "40dd065b753f5977": "모니터 실행 중",
   "e108919aa88baf5d": "백그라운드 작업 대기 중",
   "dfc487f83a7aa517": "백그라운드 작업 실행 중",
+  "3ba3c425202c7248": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Solo"],
+        "other": [["count"], " Solos"]
+      }
+    ]
+  ],
   "d76439d85a38e5fe": "목표 진행 중",
   "1a1e09aebc2abf9c": "목표 일시 중지됨",
   "d65b72af52d06bad": "목표 차단됨",
@@ -9389,44 +9411,6 @@
   "e0a08b0ddccccbb9": "Memories you save are locked against agent edits.",
   "9f03e39448442453": "Save memory",
   "361f3f7e89ded651": "Add memory",
-  "cd95fa8d448cef0a": "Could not send the message.",
-  "da60ae0c0d7cae0a": "Could not dismiss the message.",
-  "0d4b08535380865c": "Could not mark the message read.",
-  "e337fdb4b2ee0191": "Could not refresh delivery.",
-  "ba4ce8678a6d5918": "Handoff sent.",
-  "255b68a7152ab7e1": "Duet recipient",
-  "514b7a280dc775a7": "Peer message",
-  "571ad1702bfefc8c": "Write a handoff…",
-  "80e06c4149885048": "Send handoff",
-  "d6174dddb3c66c0c": "프로필로 돌아가기",
-  "cc7a597074e7bc7f": "Handoffs",
-  "176165aa3f23020c": "Loading handoffs…",
-  "39fcb3aaac82fc0b": "No handoffs yet.",
-  "d214ea6f26024cf5": "Handoff",
-  "de491e22da68e077": "Pending approval",
-  "93d09b982a05c1cd": "Delivered",
-  "5fe784fb6801ba4f": "읽기",
-  "58d2f89f470f1f63": "Dismissed",
-  "560fc9594d2e79ce": ["Handoffs, ", ["count"], " unread"],
-  "9a9f08132d3a2aa7": "Approve & Send",
-  "2b5b3f883274404c": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "에게 보내기"
-  ],
-  "6b67d75d1ab8e512": [
-    "받는 사람: ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "661d217e254bf7b9": "Mark read",
-  "0b2bd2d207318488": "Refresh status",
-  "17b038c752b5018b": "Send to Duet",
-  "c11011e51dd715cf": "No other Duets or Choruses are available.",
   "f402589617c75c0c": "Duet 깨우기",
   "2ff4d775786d90a5": "Include on its next turn",
   "365f21c9dbc4c80b": "Don’t report back",
@@ -9494,6 +9478,7 @@
   "693b3e934c8ad3bf": "All",
   "5479f0cbeaad1570": "Scheduled",
   "141203d37daae683": "Add a task...",
+  "d6174dddb3c66c0c": "프로필로 돌아가기",
   "acd96e6a7eb5aac9": "Close tasks",
   "6848686ec40ee487": "일시 중지",
   "3d9761e81798fcd8": "재개",
@@ -9680,7 +9665,6 @@
   "1a6dca7355d0156e": "Chorus 프로필",
   "a7a8d45ba2c9e909": "Duet 프로필",
   "6b4aa52b8529dbe8": "Earlier conversation",
-  "13540218591f694b": [["count"], " unread"],
   "699ae24eb15c76a5": ["Ready · home on ", ["machine"]],
   "c64ab020a8d1c210": "모델",
   "15166c1be00d83be": "사용할 수 없음",
@@ -10660,6 +10644,7 @@
   "35645b95fc44cf36": "한도 도달",
   "42b5d2e261922d73": "대체된 시도",
   "c2cd1abeed1da46d": "컨텍스트 압축",
+  "fc1f327d0a0fb984": "Waiting on Solos",
   "0df3925729196cdf": "Waiting on subagents",
   "aab6b48ab6292b77": ["Approve ", ["command"]],
   "93c6e68d3905c385": "Approve command",
@@ -19704,6 +19689,7 @@
       }
     ]
   ],
+  "5fe784fb6801ba4f": "읽기",
   "5a79186d58d2f394": "쓰기",
   "84b785a582146047": "데스크톱 전용",
   "bfbd9339bbb8bc6f": "이 페이지가 데스크톱 앱 안에서 실행될 때 사용할 수 있습니다.",

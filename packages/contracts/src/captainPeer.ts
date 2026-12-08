@@ -33,7 +33,6 @@ export const CaptainPeerDestination = Schema.Struct({
 });
 export const CaptainPeerCompose = Schema.Struct({
   ...CaptainPeerDestination.fields,
-  intent: CaptainPeerIntent,
   text: CaptainPeerText,
 });
 export const CaptainPeerSend = Schema.Struct({

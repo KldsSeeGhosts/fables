@@ -9011,6 +9011,16 @@
   "d842d00ea0b81447": "Gałąź",
   "b92ed6e2a1ff7185": "Worktree",
   "4e224d52b9ff3685": "Obszar roboczy",
+  "9fec7a4e66b3bef2": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Waiting on a Solo",
+        "other": ["Waiting on ", ["count"], " Solos"]
+      }
+    ]
+  ],
   "63288c286cbe98fd": [
     [
       "count",
@@ -9102,6 +9112,8 @@
   "d6e16bc660376879": ["Działa · ", ["label"]],
   "82aeb2358dc16045": ["Oczekiwanie na ", ["groups"]],
   "1bd9dfcadea4c554": ["Uruchomiono ", ["groups"]],
+  "c25fc292669a6717": "Waiting on a Solo",
+  "815b149a9b3e6910": "Running a Solo",
   "d0a56145cb89b208": "Oczekiwanie na subagenta",
   "b20c254fc4f4c948": "Wykonywanie subagenta",
   "70e182db5b885c48": "Oczekiwanie na polecenie",
@@ -9109,6 +9121,16 @@
   "40dd065b753f5977": "Wykonywanie monitora",
   "e108919aa88baf5d": "Oczekiwanie na zadanie w tle",
   "dfc487f83a7aa517": "Wykonywanie zadania w tle",
+  "3ba3c425202c7248": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Solo"],
+        "other": [["count"], " Solos"]
+      }
+    ]
+  ],
   "d76439d85a38e5fe": "Realizowanie celu",
   "1a1e09aebc2abf9c": "Cel wstrzymany",
   "d65b72af52d06bad": "Cel zablokowany",
@@ -12488,35 +12510,6 @@
   "8b1f4cb0c3f7844e": "Rest of the digest",
   "6b5ca27a4b00e0f3": "Hide recap schedule",
   "4fa286941f255704": "Recap schedule",
-  "cd95fa8d448cef0a": "Nie można wysłać wiadomości.",
-  "da60ae0c0d7cae0a": "Nie można odrzucić wiadomości.",
-  "9baacd9e5d0ae962": "Zatwierdź i wyślij",
-  "0acd6ee8b3fb042c": ["Wyślij do ", ["name"]],
-  "d214ea6f26024cf5": "Przekazanie",
-  "2336aeedb9bb9c14": "Notatka",
-  "0d4b08535380865c": "Nie można oznaczyć wiadomości jako przeczytanej.",
-  "e337fdb4b2ee0191": "Nie można odświeżyć dostawy.",
-  "75dce4d8be3c28ea": ["Z ", ["name"], "u"],
-  "f85d1855651c0ba7": ["Do ", ["name"]],
-  "2a8a775041a05483": "Oznacz jako przeczytaną",
-  "44ad75ab8645e4bf": "Odśwież stan",
-  "10da777f9703dcc4": [["name"], " na ", ["environment"]],
-  "514b7a280dc775a7": "Wiadomość rówieśnicza",
-  "571ad1702bfefc8c": "Write a handoff…",
-  "80e06c4149885048": "Send handoff",
-  "cc7a597074e7bc7f": "Handoffs",
-  "176165aa3f23020c": "Loading handoffs…",
-  "13540218591f694b": [["count"], " nieprzeczytane"],
-  "39fcb3aaac82fc0b": "No handoffs yet.",
-  "de491e22da68e077": "Oczekuje na zatwierdzenie",
-  "93d09b982a05c1cd": "Dostarczona",
-  "5fe784fb6801ba4f": "Przeczytana",
-  "58d2f89f470f1f63": "Odrzucona",
-  "17b038c752b5018b": ["Wyślij do ", "Duet"],
-  "c11011e51dd715cf": ["Żadne inne ", "Duet", " ani ", "Chorus", " nie są dostępne."],
-  "46054066a0263f9c": "Odbiorca",
-  "ceea349a8a61679f": ["Wiadomości ", "Duet", " nie są dostępne w tym środowisku."],
-  "f01b01e00da2f12b": "Wiadomości",
   "7273b54814ba5b04": "Linked Scratch",
   "d7e8ca2140ae6a5d": ["Last confirmed ", ["time"], " ago"],
   "dd89e0a64df5716b": "Today",
@@ -12586,7 +12579,6 @@
   "aac13e88a6b87131": "Fleet",
   "b700919b0b439148": "Online",
   "33e3838e357369b7": [["online"], " of ", ["total"], " machines online"],
-  "560fc9594d2e79ce": ["Handoffs, ", ["count"], " unread"],
   "ca5e34b82f8a2986": ["· ", ["machine"]],
   "15166c1be00d83be": "Niedostępny",
   "9133aab202ae40be": ["Model: ", ["model"]],
@@ -14672,40 +14664,6 @@
   "a87c05459518cd4a": "Wiadomość z tego urządzenia nadal czeka na wysłanie. Najpierw ją wyślij lub odrzuć.",
   "7fa8a4d836b4d075": "Ten komputer nie ma powiązanych komputerów. Powiąż jeden w Ustawieniach w aplikacji na komputer lub w przeglądarce.",
   "195408eb265c7db4": "Zamknij pliki",
-  "96509d138cb8fbe6": [
-    ["profile"],
-    ", ",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " unread handoff"],
-        "other": [["count"], " unread handoffs"]
-      }
-    ]
-  ],
-  "eee7b90a75d1a1d3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " active Solo"],
-        "other": [["count"], " active Solos"]
-      }
-    ]
-  ],
-  "fdf301cec7f6d6df": [
-    ["solos"],
-    ", ",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " needs you"],
-        "other": [["count"], " need you"]
-      }
-    ]
-  ],
   "895fa5806e9d7771": ["Audio · ", ["size"]],
   "b25c8e5689b78802": "Audio",
   "86fd51626c947328": "Wstrzymaj audio",
@@ -15011,6 +14969,18 @@
   "44ac2acedecb3119": "Pokaż pełny skrypt",
   "24eea689f67a94a3": "Workflow uruchomiony",
   "fb9c21fffbf9a7a4": ["Otwórz agentów, ", ["agents"]],
+  "60752185527ab903": [
+    ["agents"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Solo needs you"],
+        "other": [["count"], " Solos need you"]
+      }
+    ]
+  ],
   "da53e8b2e6b0f117": "Otwiera subagentów tej wymiany",
   "bb2de4c542ba09b3": "Ten wątek został usunięty lub nie jest już dostępny.",
   "9ec134e05179b9f0": "Nie udało się załadować rozmowy",

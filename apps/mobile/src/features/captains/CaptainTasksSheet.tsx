@@ -141,8 +141,12 @@ function TaskRowViewport(props: {
   visible: boolean;
   children: (visible: boolean) => React.ReactNode;
 }) {
-  const visibility = useScrollRowVisibility(props.viewport, props.offset, props.visible);
-  return <View onLayout={visibility.onLayout}>{props.children(visibility.visible)}</View>;
+  const row = useScrollRowVisibility(props.viewport, props.offset, props.visible, 192);
+  return (
+    <View onLayout={row.onLayout} style={row.nearby ? undefined : { height: row.height ?? 64 }}>
+      {row.nearby ? props.children(row.visible) : null}
+    </View>
+  );
 }
 
 function TaskMoon(props: { row: CaptainTaskRow; environmentId: EnvironmentId; active: boolean }) {

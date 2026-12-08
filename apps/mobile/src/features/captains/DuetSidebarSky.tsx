@@ -3,7 +3,7 @@ import {
   DUET_SIDEBAR_WINK_PERIODS,
   skyWink,
 } from "@t3tools/client-runtime/state/night-sky";
-import { useState } from "react";
+import { createContext, useState } from "react";
 import { StyleSheet, View, type ViewStyle } from "react-native";
 import Animated, { useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
@@ -24,6 +24,13 @@ import { useDuetTokens } from "./useDuetTokens";
 
 /** duetShell.css sets the glow's height in `rem`, which has no unit React Native SVG understands. */
 const GLOW_HEIGHT = 18 * 16;
+
+/**
+ * Whether the enclosing native column already paints this sky (see `NativeColumnContent`).
+ * Chrome nested in that column must skip its own sky, or the wash lands twice and the stars
+ * draw at two scales.
+ */
+export const DuetColumnSkyContext = createContext(false);
 
 /** The Duet home's night sky, over the whole surface from its top controls to its footer. */
 export function DuetSidebarSky(props: { readonly visible: boolean }) {

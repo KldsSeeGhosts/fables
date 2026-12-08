@@ -33,11 +33,17 @@ export function getThreadListV2RowAppearance(
   theme: MobileThemeVariables,
   sidebarPane: boolean,
   selected: boolean,
+  /** The row rests over the Duet home's sky, so an unselected row keeps no fill of its own. */
+  overSky = false,
 ) {
   const selectedBackgroundColor = theme["--color-thread-selected"];
   const style: ViewStyle | undefined = sidebarPane
     ? {
-        backgroundColor: selected ? selectedBackgroundColor : theme["--color-drawer"],
+        backgroundColor: selected
+          ? selectedBackgroundColor
+          : overSky
+            ? undefined
+            : theme["--color-drawer"],
         borderRadius: THREAD_LIST_V2_SIDEBAR_ROW_STYLE.borderRadius,
       }
     : undefined;
@@ -46,7 +52,7 @@ export function getThreadListV2RowAppearance(
     : undefined;
 
   return {
-    className: sidebarPane ? undefined : "bg-screen",
+    className: sidebarPane || overSky ? undefined : "bg-screen",
     interactionClassName: sidebarPane ? "bg-thread-hover" : "bg-row-hover",
     interactionOpacity: selected ? 0 : 1,
     foregroundClassName: sidebarPane ? "text-drawer-foreground" : "text-foreground",

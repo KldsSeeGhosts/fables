@@ -8265,6 +8265,16 @@
   "d842d00ea0b81447": "Branch",
   "b92ed6e2a1ff7185": "Worktree",
   "4e224d52b9ff3685": "Arbeitsbereich",
+  "9fec7a4e66b3bef2": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Waiting on a Solo",
+        "other": ["Waiting on ", ["count"], " Solos"]
+      }
+    ]
+  ],
   "63288c286cbe98fd": [
     [
       "count",
@@ -8346,6 +8356,8 @@
   "d6e16bc660376879": ["Läuft · ", ["label"]],
   "82aeb2358dc16045": ["Wartet auf ", ["groups"]],
   "1bd9dfcadea4c554": ["Führt ", ["groups"], " aus"],
+  "c25fc292669a6717": "Waiting on a Solo",
+  "815b149a9b3e6910": "Running a Solo",
   "d0a56145cb89b208": "Wartet auf einen Subagenten",
   "b20c254fc4f4c948": "Führt einen Subagenten aus",
   "70e182db5b885c48": "Wartet auf einen Befehl",
@@ -8353,6 +8365,16 @@
   "40dd065b753f5977": "Führt einen Monitor aus",
   "e108919aa88baf5d": "Wartet auf eine Hintergrundaufgabe",
   "dfc487f83a7aa517": "Führt eine Hintergrundaufgabe aus",
+  "3ba3c425202c7248": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Solo"],
+        "other": [["count"], " Solos"]
+      }
+    ]
+  ],
   "d76439d85a38e5fe": "Verfolgt das Ziel",
   "1a1e09aebc2abf9c": "Ziel pausiert",
   "d65b72af52d06bad": "Ziel blockiert",
@@ -11517,35 +11539,6 @@
   "8b1f4cb0c3f7844e": "Rest of the digest",
   "6b5ca27a4b00e0f3": "Hide recap schedule",
   "4fa286941f255704": "Recap schedule",
-  "cd95fa8d448cef0a": "Die Nachricht konnte nicht gesendet werden.",
-  "da60ae0c0d7cae0a": "Die Nachricht konnte nicht geschlossen werden.",
-  "9baacd9e5d0ae962": "Genehmigen und senden",
-  "0acd6ee8b3fb042c": ["An ", ["name"], " senden"],
-  "d214ea6f26024cf5": "Übergabe",
-  "2336aeedb9bb9c14": "Notiz",
-  "0d4b08535380865c": "Die Nachricht konnte nicht als gelesen markiert werden.",
-  "e337fdb4b2ee0191": "Die Lieferung konnte nicht aktualisiert werden.",
-  "75dce4d8be3c28ea": ["Von ", ["name"]],
-  "f85d1855651c0ba7": ["An ", ["name"]],
-  "2a8a775041a05483": "Als gelesen markieren",
-  "44ad75ab8645e4bf": "Status aktualisieren",
-  "10da777f9703dcc4": [["name"], " auf ", ["environment"]],
-  "514b7a280dc775a7": "Peer-Nachricht",
-  "571ad1702bfefc8c": "Write a handoff…",
-  "80e06c4149885048": "Send handoff",
-  "cc7a597074e7bc7f": "Handoffs",
-  "176165aa3f23020c": "Loading handoffs…",
-  "13540218591f694b": [["count"], " ungelesen"],
-  "39fcb3aaac82fc0b": "No handoffs yet.",
-  "de491e22da68e077": "Genehmigung ausstehend",
-  "93d09b982a05c1cd": "Geliefert",
-  "5fe784fb6801ba4f": "Gelesen",
-  "58d2f89f470f1f63": "Verworfen",
-  "17b038c752b5018b": ["An ", "Duet", " senden"],
-  "c11011e51dd715cf": ["Es sind keine anderen ", "Duet", " oder ", "Chorus", " verfügbar."],
-  "46054066a0263f9c": "Empfänger",
-  "ceea349a8a61679f": ["Duet", "-Nachrichten sind in dieser Umgebung nicht verfügbar."],
-  "f01b01e00da2f12b": "Nachrichten",
   "7273b54814ba5b04": "Verknüpfte Scratch-Threads",
   "d7e8ca2140ae6a5d": ["Zuletzt bestätigt vor ", ["time"]],
   "dd89e0a64df5716b": "Heute",
@@ -11615,7 +11608,6 @@
   "aac13e88a6b87131": "Fleet",
   "b700919b0b439148": "Online",
   "33e3838e357369b7": [["online"], " of ", ["total"], " machines online"],
-  "560fc9594d2e79ce": ["Handoffs, ", ["count"], " unread"],
   "ca5e34b82f8a2986": ["· ", ["machine"]],
   "15166c1be00d83be": "Nicht verfügbar",
   "9133aab202ae40be": ["Modell: ", ["model"]],
@@ -13653,40 +13645,6 @@
   "a87c05459518cd4a": "Auf diesem Gerät wartet noch eine Nachricht auf den Versand. Sende oder verwirf sie zuerst.",
   "7fa8a4d836b4d075": "Dieser Rechner hat keine verknüpften Rechner. Verknüpfe einen in den Einstellungen der Desktop- oder Web-App.",
   "195408eb265c7db4": "Dateien schließen",
-  "96509d138cb8fbe6": [
-    ["profile"],
-    ", ",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " unread handoff"],
-        "other": [["count"], " unread handoffs"]
-      }
-    ]
-  ],
-  "eee7b90a75d1a1d3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " active Solo"],
-        "other": [["count"], " active Solos"]
-      }
-    ]
-  ],
-  "fdf301cec7f6d6df": [
-    ["solos"],
-    ", ",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " needs you"],
-        "other": [["count"], " need you"]
-      }
-    ]
-  ],
   "895fa5806e9d7771": ["Audio · ", ["size"]],
   "b25c8e5689b78802": "Audio",
   "86fd51626c947328": "Audio pausieren",
@@ -13971,6 +13929,18 @@
   "44ac2acedecb3119": "Vollständiges Skript anzeigen",
   "24eea689f67a94a3": "Workflow gestartet",
   "fb9c21fffbf9a7a4": ["Agenten öffnen, ", ["agents"]],
+  "60752185527ab903": [
+    ["agents"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Solo needs you"],
+        "other": [["count"], " Solos need you"]
+      }
+    ]
+  ],
   "da53e8b2e6b0f117": "Öffnet die Subagenten dieser Runde",
   "bb2de4c542ba09b3": "Dieser Thread wurde gelöscht oder ist nicht mehr verfügbar.",
   "9ec134e05179b9f0": "Unterhaltung konnte nicht geladen werden",

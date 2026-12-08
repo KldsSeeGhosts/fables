@@ -24,6 +24,7 @@ import {
   deriveThreadActivityRun,
   deriveThreadRuntime,
   isBackgroundWorkStopPending,
+  presentPendingBackgroundWork,
   presentRunStop,
   threadRuntimeHasInterruptibleRun,
 } from "./threadExecution.ts";
@@ -440,5 +441,31 @@ describe("isBackgroundWorkStopPending", () => {
     expect(isBackgroundWorkStopPending(accepted, "env:thread", [{ taskId: "next" }], false)).toBe(
       false,
     );
+  });
+});
+
+describe("presentPendingBackgroundWork childNoun", () => {
+  const subagentTasks = [
+    { taskId: "t1", kind: "subagent" as const, awaited: true as const },
+    { taskId: "t2", kind: "subagent" as const, awaited: true as const },
+  ];
+
+  it("uses 'subagent' wording by default for 2 tasks", () => {
+    const result = presentPendingBackgroundWork(subagentTasks);
+    expect(result?.title).toBe("Waiting on 2 subagents");
+  });
+
+  it("uses 'Solo' wording with childNoun 'solo' for 2 tasks", () => {
+    const result = presentPendingBackgroundWork(subagentTasks, undefined, "solo");
+    expect(result?.title).toBe("Waiting on 2 Solos");
+  });
+
+  it("uses 'Solo' wording for a single task with childNoun 'solo'", () => {
+    const result = presentPendingBackgroundWork(
+      [{ taskId: "t1", kind: "subagent" as const, awaited: true as const }],
+      undefined,
+      "solo",
+    );
+    expect(result?.title).toBe("Waiting on a Solo");
   });
 });

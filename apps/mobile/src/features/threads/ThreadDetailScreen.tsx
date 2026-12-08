@@ -1,5 +1,6 @@
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { useDuetTokens } from "../captains/useDuetTokens";
+import { useDuetSoloCounts } from "../captains/useDuetSolos";
 import { ChildThreadApprovals } from "./ChildThreadApprovals";
 import { SoloRequestStrip } from "../captains/SoloRequestStrip";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -33,7 +34,6 @@ import { MissingWorkspaceCard } from "./ThreadWorkspaceSheet";
 import type { useMissingWorkspace } from "./useThreadWorkspace";
 import { UsageLimitRecoveryCard } from "./UsageLimitRecoveryCard";
 import { CaptainHandoffRecoveryCard } from "../captains/CaptainHandoffRecoveryCard";
-import { CaptainPeerApprovalCards } from "../captains/CaptainPeerApprovalCard";
 import { useCaptainOfThread } from "../captains/useCaptainsDirectory";
 import { useDuetConversationHeroHeight } from "./DuetConversationHero";
 import { threadHandoffClosesComposer } from "@t3tools/client-runtime/state/peerLinks";
@@ -675,9 +675,18 @@ function ThreadDetailBody(
   });
   const queuedCount = useThreadQueuedCount(props.selectedThreadDetailRef);
   const turnSubagents = useThreadTurnSubagents(props.selectedThreadDetailRef);
-  // A Duet's Solos open from the header's Solos button, so the pill only shows other agents.
+  // A Duet's Solos count in the pill, so it reads like the Agents sheet the pill opens.
+  const duetSolos = useDuetSoloCounts(
+    { environmentId: props.environmentId, threadId: props.selectedThread.id },
+    duet,
+  );
+  const duetTint = useDuetTokens().needsInputText;
   const agentsSegment = resolveThreadAgentsPillSegment(
-    { turn: turnSubagents, isDuet: duet !== null },
+    {
+      turn: turnSubagents,
+      duet: duet === null ? null : duetSolos,
+      needsInputTint: duetTint,
+    },
     messages,
   );
   const defaultComposerEditorRef = useRef<ComposerEditorHandle>(null);
@@ -1014,6 +1023,7 @@ function ThreadDetailBody(
   const pendingBackgroundWork = presentPendingBackgroundWork(
     props.selectedThread.pendingBackgroundTasks,
     messages,
+    duet != null ? "solo" : undefined,
   );
   const extensionStatus = props.extensionStatuses?.length
     ? {
@@ -2102,13 +2112,6 @@ function ThreadDetailBody(
                     <CaptainHandoffRecoveryCard
                       environmentId={props.environmentId}
                       threadId={props.selectedThread.id}
-                    />
-                    <CaptainPeerApprovalCards
-                      threadRef={duet !== null ? props.selectedThreadDetailRef : null}
-                      enabled={
-                        duet !== null &&
-                        props.serverConfig?.environment.capabilities.captainPeerMessaging === true
-                      }
                     />
                     <View
                       // With the composer closed, the card pads the home indicator itself.

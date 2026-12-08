@@ -330,7 +330,7 @@ it.effect(
         id: "a61096c7-e114-4c49-8354-30d684739c38",
         captainId: captain.id,
         recipientThreadId: captain.primaryThreadId,
-        intent: "note",
+        intent: "handoff",
         text: "A status update.",
       };
       const senderThread = {
@@ -421,7 +421,7 @@ const sendsHandoffsDirectly = () =>
     yield* store.save(captain);
     yield* store.save(lee);
     const call = callAs(mcp, createCaller(captain.primaryThreadId));
-    const handoff = { captainId: lee.id, intent: "handoff", text: "Review the release notes." };
+    const handoff = { captainId: lee.id, text: "Review the release notes." };
 
     const first = yield* call("captain_peer_send", handoff);
     expect(first.isError).not.toBe(true);
@@ -485,7 +485,7 @@ it.effect("still refuses handoffs from denied callers and routes", () =>
     const mcp = yield* McpServer.McpServer;
     yield* store.save(captain);
     yield* store.save(lee);
-    const handoff = { captainId: lee.id, intent: "handoff", text: "Review the release notes." };
+    const handoff = { captainId: lee.id, text: "Review the release notes." };
     const primary = createCaller(captain.primaryThreadId);
     for (const [scope, args] of [
       [createCaller(ThreadId.make("ordinary")), handoff],
@@ -500,7 +500,7 @@ it.effect("still refuses handoffs from denied callers and routes", () =>
   }).pipe(Effect.provide(layers())),
 );
 
-it.effect("still stages agent notes from providers without verified approval", () =>
+it.effect("never stages peer mail for approval", () =>
   Effect.gen(function* () {
     peerState.sentToThreads.length = 0;
     const store = yield* CaptainStore.CaptainStore;
@@ -510,21 +510,22 @@ it.effect("still stages agent notes from providers without verified approval", (
     yield* store.save(lee);
 
     const call = callAs(mcp, createCaller(captain.primaryThreadId));
-    const result = yield* call("captain_peer_send", {
-      captainId: lee.id,
-      intent: "note",
-      text: "The release notes are ready.",
-    });
-    expect(result.isError).not.toBe(true);
-    expect(result.structuredContent).toEqual({
-      id: expect.any(String),
-      status: "pending_approval",
-    });
-    expect((yield* peer.mailbox(captain.primaryThreadId)).messages).toMatchObject([
-      { status: "pending_approval", text: "The release notes are ready." },
-    ]);
-    expect((yield* peer.mailbox(lee.primaryThreadId)).messages).toEqual([]);
-    expect(peerState.sentToThreads).toEqual([]);
+    // The retired note intent is not part of the tool schema. Whether the
+    // transport rejects the extra field or ignores it, nothing is staged.
+    yield* Effect.result(
+      call("captain_peer_send", {
+        captainId: lee.id,
+        intent: "note",
+        text: "The release notes are ready.",
+      }),
+    );
+    const sent = (yield* peer.mailbox(captain.primaryThreadId)).messages;
+    expect(sent.some(({ status }) => status === "pending_approval")).toBe(false);
+    expect(
+      (yield* peer.mailbox(lee.primaryThreadId)).messages.some(
+        ({ status }) => status === "pending_approval",
+      ),
+    ).toBe(false);
   }).pipe(Effect.provide(layers())),
 );
 

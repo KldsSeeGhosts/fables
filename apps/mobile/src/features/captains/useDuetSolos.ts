@@ -53,14 +53,14 @@ const sameSoloCounts = (previous: typeof noSoloCounts, next: typeof noSoloCounts
   previous.working === next.working &&
   previous.needsInput === next.needsInput;
 
-export function useDuetSoloCounts(thread: ScopedThreadRef, captain: Captain) {
+export function useDuetSoloCounts(thread: ScopedThreadRef, captain: Captain | null) {
   const scope = useDuetSoloScope(
     thread.environmentId,
-    captain.archivedAt === null ? thread.threadId : null,
+    captain !== null && captain.archivedAt === null ? thread.threadId : null,
   );
   const select = useCallback(
     (shells: ReadonlyArray<EnvironmentThreadShell>) => {
-      if (scope === null) return noSoloCounts;
+      if (scope === null || captain === null) return noSoloCounts;
       const { active, working, needsInput } = selectDuetSolos({
         captain,
         shells: [...scope.archivedShells, ...shells],
@@ -71,7 +71,11 @@ export function useDuetSoloCounts(thread: ScopedThreadRef, captain: Captain) {
     },
     [captain, scope],
   );
-  return useCaptainDirectoryShellSelection(scope !== null, select, sameSoloCounts);
+  return useCaptainDirectoryShellSelection(
+    scope !== null && captain !== null,
+    select,
+    sameSoloCounts,
+  );
 }
 
 function useDuetSoloScope(environmentId: EnvironmentId, threadId: ThreadId | null) {
