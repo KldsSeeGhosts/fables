@@ -118,6 +118,53 @@ it("keeps delivery and settlement distinct when live status is unavailable", () 
   expect(assignmentEvidenceAvailability({ content: "patch\n" })).toBe("captured");
 });
 
+it("labels a sender-only delivered peer handoff Delivered, still closed", () => {
+  const home = EnvironmentId.make("delivered-home");
+  const remote = EnvironmentId.make("delivered-remote");
+  const duet = CaptainId.make("delivered-duet");
+  const senderOnly = {
+    id: "peer:handoff-delivered",
+    captainId: duet,
+    ownerEnvironmentId: home,
+    sourceThreadId: ThreadId.make("captain:delivered-duet:1"),
+    receiptKey: "peer:handoff-delivered",
+    destinationProjection: false,
+    environmentId: remote,
+    threadId: ThreadId.make("captain:release:1"),
+    runId: null,
+    title: "Handoff to release",
+    delivery: "destination_accepted",
+    execution: "completed",
+    settlement: "none",
+    statusAvailable: true,
+    pendingRequest: null,
+    updatedAt: "2026-12-08T10:00:00.000Z",
+  } satisfies CaptainAssignmentSummary;
+  const index = indexCaptainAssignments([
+    { environmentId: home, page: { assignments: [senderOnly], nextCursor: null }, connected: true },
+  ]);
+  const card = index.byEnvironment.get(home)?.get(duet)?.[0];
+  expect(card).toBeDefined();
+  const state = captainAssignmentState(card!);
+  expect(state).toBe("delivered");
+  expect(captainAssignmentStateLabel(state)).toBe("Delivered");
+  expect(captainAssignmentTaskStatus(state)).toBe("ready");
+  const overview = captainOverviewAssignments(index, home, duet, 3);
+  expect(overview?.inFlight).toEqual([]);
+  expect(overview?.finished).toHaveLength(1);
+  // The same completed execution with a real recipient run stays Finished.
+  const finished = {
+    ...senderOnly,
+    id: "incoming-peer:handoff-delivered",
+    destinationProjection: true,
+    runId: RunId.make("release-run"),
+  } satisfies CaptainAssignmentSummary;
+  expect(captainAssignmentState(finished)).toBe("completed");
+  expect(captainAssignmentStateLabel(captainAssignmentState(finished))).toBe(
+    "Finished, no result recorded",
+  );
+});
+
 it("reuses the assignment index while source pages keep their identity", () => {
   const home = EnvironmentId.make("memo-home");
   const captainId = CaptainId.make("memo-duet");

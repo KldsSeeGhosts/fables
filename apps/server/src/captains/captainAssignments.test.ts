@@ -1089,3 +1089,31 @@ it.effect("settles a delivered cross-machine handoff on the sender's machine", (
     });
   }).pipe(Effect.provide(Sqlite.layerMemory)),
 );
+
+it.effect("projects a recipient handoff failed before its run as rejected and failed", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* seedCaptain("duet", "captain:duet:1");
+    yield* seedCaptain("release", "captain:release:1");
+    yield* sql`UPDATE captains SET name = 'Release' WHERE id = 'release'`;
+    yield* seedPeerHandoff({
+      id: "remote-failed",
+      status: "failed",
+      sourceEnvironment: home,
+      recipientEnvironment: worker,
+    });
+    const assignments = yield* makeCaptainAssignments;
+    const recipientPage = yield* assignments.page(worker, {});
+    assert.deepInclude(recipientPage.assignments[0], {
+      id: "incoming-peer:remote-failed",
+      delivery: "rejected",
+      execution: "failed",
+    });
+    const senderPage = yield* assignments.page(home, {}, CaptainId.make("duet"));
+    assert.deepInclude(senderPage.assignments[0], {
+      id: "peer:remote-failed",
+      delivery: "rejected",
+      execution: "failed",
+    });
+  }).pipe(Effect.provide(Sqlite.layerMemory)),
+);
