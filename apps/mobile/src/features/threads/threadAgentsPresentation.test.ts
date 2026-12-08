@@ -18,8 +18,54 @@ import {
   workflowRail,
 } from "./threadAgentsPresentation";
 
-it("leaves a Duet's Solos to the header's Solos button", () => {
-  expect(resolveThreadAgentsPillSegment({ turn: null, isDuet: true })).toBeNull();
+describe("resolveThreadAgentsPillSegment", () => {
+  const tint = "rgb(134, 98, 31)";
+  // A Duet's Solos are its app-owned delegations; everything else in its turn is another agent.
+  const solo = { id: "solo", status: "running", origin: "app_owned", childThreadId: "solo-thread" };
+  const other = (id: string, status: string) => ({ id, status, origin: "provider_native" });
+  const turn = (subagents: ReadonlyArray<Record<string, unknown>>) =>
+    ({ runId: null, turnActive: true, latestTurn: true, subagents }) as never;
+
+  it("counts a Duet's Solos beside the other agents of its turn", () => {
+    const segment = resolveThreadAgentsPillSegment({
+      turn: turn([solo, other("tool", "running"), other("done", "completed")]),
+      duet: { active: 1, needsInput: 0 },
+      needsInputTint: tint,
+    });
+
+    expect(segment?.label).toBe("2/3");
+    expect(segment?.tint).toBeUndefined();
+  });
+
+  it("tints the icon and says so when a Solo waits on the user", () => {
+    const segment = resolveThreadAgentsPillSegment({
+      turn: turn([solo]),
+      duet: { active: 2, needsInput: 1 },
+      needsInputTint: tint,
+    });
+
+    expect(segment?.label).toBe("2/2");
+    expect(segment?.tint).toBe(tint);
+    expect(segment?.accessibilityLabel).toContain("1 Solo needs you");
+  });
+
+  it("hides a Duet that has neither Solos nor agents to show", () => {
+    expect(resolveThreadAgentsPillSegment({ turn: null, duet: null })).toBeNull();
+    expect(
+      resolveThreadAgentsPillSegment({ turn: null, duet: { active: 0, needsInput: 0 } }),
+    ).toBeNull();
+  });
+
+  it("shows only the other agents when a Duet has no Solos", () => {
+    const segment = resolveThreadAgentsPillSegment({
+      turn: turn([other("tool", "running"), other("done", "completed")]),
+      duet: { active: 0, needsInput: 0 },
+      needsInputTint: tint,
+    });
+
+    expect(segment?.label).toBe("1/2");
+    expect(segment?.tint).toBeUndefined();
+  });
 });
 
 describe("threadAgentsSheetList", () => {

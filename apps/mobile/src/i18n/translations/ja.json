@@ -12905,28 +12905,6 @@
       }
     ]
   ],
-  "eee7b90a75d1a1d3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " active Solo"],
-        "other": [["count"], " active Solos"]
-      }
-    ]
-  ],
-  "fdf301cec7f6d6df": [
-    ["solos"],
-    ", ",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " needs you"],
-        "other": [["count"], " need you"]
-      }
-    ]
-  ],
   "895fa5806e9d7771": ["音声 · ", ["size"]],
   "b25c8e5689b78802": "音声",
   "86fd51626c947328": "音声を一時停止",
@@ -13193,6 +13171,18 @@
   "44ac2acedecb3119": "スクリプト全体を表示",
   "24eea689f67a94a3": "ワークフローを開始しました",
   "fb9c21fffbf9a7a4": ["エージェントを開く、", ["agents"]],
+  "60752185527ab903": [
+    ["agents"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Solo needs you"],
+        "other": [["count"], " Solos need you"]
+      }
+    ]
+  ],
   "da53e8b2e6b0f117": "このターンのサブエージェントを開きます",
   "bb2de4c542ba09b3": "このスレッドは削除されたか、利用できなくなりました。",
   "9ec134e05179b9f0": "会話を読み込めませんでした",

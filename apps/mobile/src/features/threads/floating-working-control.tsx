@@ -280,8 +280,18 @@ export function FloatingWorkingControl(props: {
           className={`${capsuleHeight} flex-row items-center gap-1.5 px-3 active:opacity-70`}
         >
           {hasStatus || hasPreview ? <View className="absolute left-0 h-4 w-px bg-border" /> : null}
-          <SymbolView name="person.2" size={13} tintColorClassName="accent-foreground" />
-          <Text className="font-t3-medium text-xs tabular-nums" numberOfLines={1}>
+          {/* An explicit tint wins over the class, which is how a Duet marks a Solo that needs you. */}
+          <SymbolView
+            name="person.2"
+            size={13}
+            tintColor={agents.tint}
+            tintColorClassName="accent-foreground"
+          />
+          <Text
+            className="font-t3-medium text-xs tabular-nums"
+            style={agents.tint !== undefined ? { color: agents.tint } : undefined}
+            numberOfLines={1}
+          >
             {agents.label}
           </Text>
         </Pressable>
