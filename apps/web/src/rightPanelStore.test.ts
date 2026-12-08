@@ -621,6 +621,21 @@ describe("rightPanelStore", () => {
     });
   });
 
+  it("never floats a Duet's details over the chat", () => {
+    const duet = scopeThreadRef("env-1" as EnvironmentId, ThreadId.make("captain:ye"));
+    const closed = { inlineOpen: false, popoverOpen: false };
+    expect(selectThreadPanelVisibility({}, duet)).toEqual(closed);
+    useRightPanelStore.getState().setThreadPanelOpen(duet, "popover", true);
+    useRightPanelStore.getState().open(duet, "captain-brief");
+    useRightPanelStore.getState().close(duet);
+    expect(
+      selectThreadPanelVisibility(
+        useRightPanelStore.getState().threadPanelVisibilityByThreadKey,
+        duet,
+      ),
+    ).toEqual(closed);
+  });
+
   it("keeps both explicit inline choices across reloads", async () => {
     const store = useRightPanelStore.getState();
     store.toggleThreadPanel(refA, "inline");
