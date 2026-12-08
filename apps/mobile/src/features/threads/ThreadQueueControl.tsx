@@ -47,6 +47,8 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import {
   REMOVE_QUEUED_MESSAGE_ACCESSIBILITY_LABEL,
   buildCancelQueuedRunCommand,
+  buildReorderQueuedRunCommand,
+  type QueuedRunMoveDirection,
   resolveThreadQueueRowControls,
 } from "./threadQueueControlPresentation";
 
@@ -149,6 +151,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
     m,
   );
   const promote = useAtomCommand(threadEnvironment.promoteQueuedRun, "promote queued message");
+  const reorder = useAtomCommand(threadEnvironment.reorderQueuedRun, "reorder queued message");
   const cancel = useAtomCommand(threadEnvironment.cancelQueuedRun, "remove queued message");
   const resume = useAtomCommand(threadEnvironment.resumeThreadQueue, "resume queue");
   const resumeHeldQueue = useAtomCommand(threadEnvironment.resumeThreadQueue, {
@@ -236,6 +239,31 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
     }
   };
 
+  const move = async (runId: RunId, direction: QueuedRunMoveDirection) => {
+    if (busyRef.current) return;
+    const command = buildReorderQueuedRunCommand({
+      direction,
+      environmentId: target.environmentId,
+      queuedRunIds: queuedRuns.map(({ run }) => run.id),
+      runId,
+      threadId: target.threadId,
+    });
+    if (command === null) return;
+    busyRef.current = true;
+    setBusyRunId(runId);
+    void Haptics.selectionAsync();
+    const result = await reorder(command);
+    busyRef.current = false;
+    setBusyRunId(null);
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      const error = squashAtomCommandFailure(result);
+      Dialog.alert(
+        m(msg("Could not reorder queued message")),
+        errorDisplayMessage(error, m) ?? m(msg("Try again.")),
+      );
+    }
+  };
+
   const content = (
     <ScrollView
       nestedScrollEnabled
@@ -295,6 +323,8 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
           editBlocked: editBlockedReason !== null,
           isEditing: editing?.runId === run.id,
           isGuestMessage: context?.guest !== undefined,
+          queueCount: queuedRuns.length,
+          queueIndex: index,
           text,
         });
         const presentation =
@@ -390,6 +420,39 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
                     ) : null}
                   </Pressable>
                 </Menu>
+                {queuedRuns.length > 1 ? (
+                  // Outside the edit row and full row height, so a near miss never opens the editor.
+                  <View className="shrink-0 flex-col justify-center self-stretch">
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={gt`Move queued message ${{ number: index + 1 }} up`}
+                      disabled={!controls.canMoveUp}
+                      onPress={() => void move(run.id, "up")}
+                      hitSlop={{ left: 8, right: 8 }}
+                      className="flex-1 items-center justify-center px-2 active:opacity-70 disabled:opacity-40"
+                    >
+                      <SymbolView
+                        name="chevron.up"
+                        size={13}
+                        tintColorClassName="accent-foreground-muted"
+                      />
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={gt`Move queued message ${{ number: index + 1 }} down`}
+                      disabled={!controls.canMoveDown}
+                      onPress={() => void move(run.id, "down")}
+                      hitSlop={{ left: 8, right: 8 }}
+                      className="flex-1 items-center justify-center px-2 active:opacity-70 disabled:opacity-40"
+                    >
+                      <SymbolView
+                        name="chevron.down"
+                        size={13}
+                        tintColorClassName="accent-foreground-muted"
+                      />
+                    </Pressable>
+                  </View>
+                ) : null}
                 {workflow?.canPromoteToSteer || workflow?.canSendNow ? (
                   // Outside the edit row and full row height, so a near miss never opens the editor.
                   <Pressable
