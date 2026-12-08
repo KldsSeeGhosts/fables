@@ -15,6 +15,7 @@ const isAndroid = vi.hoisted(() => process.env.T3_MOBILE_TEST_PLATFORM === "andr
 const state = vi.hoisted(() => ({
   messages: [] as ReadonlyArray<CaptainPeerMessage>,
   navigate: vi.fn(),
+  solos: { active: 0, needsInput: 0, working: 0 },
 }));
 
 const configAtom = vi.hoisted(() => ({}));
@@ -115,7 +116,7 @@ vi.mock("../captains/DuetProfileChrome", () => ({
   ),
 }));
 vi.mock("../captains/useDuetSolos", () => ({
-  useDuetSoloCounts: () => ({ active: 0, needsInput: 0, working: 0 }),
+  useDuetSoloCounts: () => state.solos,
 }));
 vi.mock("../captains/useDuetCrewOf", () => ({ useDuetCrewOf: () => null }));
 vi.mock("../captains/useCaptainHeaderActions", () => ({
@@ -188,9 +189,10 @@ function incomingHandoff(id: string): CaptainPeerMessage {
   };
 }
 
-function setup(messages: ReadonlyArray<CaptainPeerMessage>) {
+function setup(messages: ReadonlyArray<CaptainPeerMessage>, solos?: typeof state.solos) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   state.messages = messages;
+  state.solos = solos ?? { active: 0, needsInput: 0, working: 0 };
   state.navigate.mockReset();
 }
 
@@ -263,4 +265,12 @@ it("keeps the plain profile label and no dot when nothing is unread", async () =
   expect(view.labels()).toContain("Duet 1 profile");
   expect(view.unreadDots()).toHaveLength(0);
   expect(view.profileTint()).toBeNull();
+});
+
+it("leaves the Solos to the composer's agents pill", async () => {
+  setup([], { active: 2, needsInput: 1, working: 1 });
+  await using view = await mountHeader();
+
+  // The Duet's Solos read from the floating pill, so the rail and header carry only the profile.
+  expect(view.labels()).toEqual(["", "Duet 1 profile"]);
 });
