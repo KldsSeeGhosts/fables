@@ -7,6 +7,7 @@ import {
   useSafeAreaFrame,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
+import { DuetSidebarSky } from "../features/captains/DuetSidebarSky";
 import { duetShellEnabled } from "../features/captains/duetShell";
 import { NativeColumnLayoutMetricsContext } from "./native-layout-metrics";
 import type { NativeLayoutMetrics } from "../lib/reserved-regions";
@@ -22,6 +23,8 @@ export function NativeColumnContent(props: {
   readonly insetTop?: boolean;
   readonly insetHorizontally?: boolean;
   readonly backgroundColor?: ColorValue;
+  /** Paints the Duet sky across the whole column surface, under the rail and the status band. */
+  readonly sky?: boolean;
   /** Shares this column's metrics across workspace tabs; see `WorkspaceColumnMetricsContext`. */
   readonly column?: string;
 }) {
@@ -52,6 +55,7 @@ export function NativeColumnContent(props: {
   };
   return (
     <View className={props.primary ? "flex-1 bg-drawer" : "flex-1 bg-header"}>
+      {props.sky ? <DuetSidebarSky visible /> : null}
       <SafeAreaProvider style={{ flex: 1 }}>
         <SafeAreaView
           edges={{

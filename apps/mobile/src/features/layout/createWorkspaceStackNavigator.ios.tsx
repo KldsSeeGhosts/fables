@@ -179,6 +179,7 @@ function ColumnScreen(props: {
             />
             <ColumnContent
               primary={sidebar}
+              sky={descriptor.route.name === "Home"}
               column={props.primary ? "primary" : undefined}
               insetTop={
                 options.headerShown !== false &&

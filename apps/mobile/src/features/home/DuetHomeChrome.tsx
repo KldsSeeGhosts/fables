@@ -157,87 +157,93 @@ export function DuetHomeChrome(props: {
       className="flex-1"
       style={{
         backgroundColor: tokens.background,
-        paddingTop: Math.max(safeArea.top, 8),
         paddingLeft: safeArea.left,
         paddingRight: safeArea.right,
       }}
     >
       <DuetSidebarSky visible={props.visible} />
-      {sidebar ? (
-        <View className="flex-row items-center gap-2 px-3 py-1">
-          <HomeRoundButton
-            icon="sidebar.left"
-            label={gt`Toggle sidebar`}
-            onPress={togglePrimarySidebar}
-          />
-          <View className="flex-1" />
-          {search}
-          {create}
-          {profile}
-        </View>
-      ) : null}
-      {/* Duet Home hides the brand bar, so it shows a reconnecting or offline workspace here. */}
-      <View
-        className="items-center px-3"
-        style={sidebar || nativeRail ? undefined : { paddingRight: 58 }}
-      >
-        <WorkspaceConnectionTitle brand={null} onPress={openMachines} />
-      </View>
-      {searching && !nativeRail ? (
-        <View className="flex-row items-center gap-2 px-3 pb-2">
-          <AppTextInput
-            accessibilityLabel={searchLabel}
-            placeholder={searchLabel}
-            autoFocus={searchMode === undefined ? searchOpen : searchMode === "active"}
-            onBlur={() => workspace?.dispatch({ type: "expand", tab: "threads" })}
-            value={props.query}
-            onChangeText={props.onQueryChange}
-            className="min-h-[44px] flex-1 py-1"
-          />
-          <HomeRoundButton icon="xmark" label={gt`Close search`} onPress={closeSearch} />
-        </View>
-      ) : null}
-      <View className="flex-1">
-        <View
-          className="flex-1"
-          style={sidebar || searching || nativeRail ? undefined : { paddingRight: 58 }}
-        >
-          {props.children}
-        </View>
-        {!sidebar && !searching && !nativeRail ? (
-          <>
-            <View className="absolute right-2 top-[88px] gap-2">
-              {create}
-              {search}
-            </View>
-            <View className="absolute right-2 gap-2" style={{ bottom }}>
-              {tabs.map((tab) => (
-                <HomeRoundButton
-                  key={tab}
-                  icon={
-                    tab === "threads"
-                      ? { ios: "text.bubble.fill", android: "chat_bubble" }
-                      : NAVIGATION_TAB_ICONS[tab]
-                  }
-                  image={
-                    Platform.OS === "ios"
-                      ? tab === "pullRequests"
-                        ? PULL_REQUEST_ICON
-                        : tab === "issues"
-                          ? ISSUE_ICON
-                          : undefined
-                      : undefined
-                  }
-                  label={m(WORKSPACE_TAB_LABELS[tab])}
-                  selected={tab === "threads"}
-                  onPress={() => selectTab(tab)}
-                />
-              ))}
-              <HomeRoundButton icon="desktopcomputer" label={gt`Machines`} onPress={openMachines} />
-              {profile}
-            </View>
-          </>
+      {/* The sky fills the whole surface, so the status-bar inset pads the content, not the root. */}
+      <View className="flex-1" style={{ paddingTop: Math.max(safeArea.top, 8) }}>
+        {sidebar ? (
+          <View className="flex-row items-center gap-2 px-3 py-1">
+            <HomeRoundButton
+              icon="sidebar.left"
+              label={gt`Toggle sidebar`}
+              onPress={togglePrimarySidebar}
+            />
+            <View className="flex-1" />
+            {search}
+            {create}
+            {profile}
+          </View>
         ) : null}
+        {/* Duet Home hides the brand bar, so it shows a reconnecting or offline workspace here. */}
+        <View
+          className="items-center px-3"
+          style={sidebar || nativeRail ? undefined : { paddingRight: 58 }}
+        >
+          <WorkspaceConnectionTitle brand={null} onPress={openMachines} />
+        </View>
+        {searching && !nativeRail ? (
+          <View className="flex-row items-center gap-2 px-3 pb-2">
+            <AppTextInput
+              accessibilityLabel={searchLabel}
+              placeholder={searchLabel}
+              autoFocus={searchMode === undefined ? searchOpen : searchMode === "active"}
+              onBlur={() => workspace?.dispatch({ type: "expand", tab: "threads" })}
+              value={props.query}
+              onChangeText={props.onQueryChange}
+              className="min-h-[44px] flex-1 py-1"
+            />
+            <HomeRoundButton icon="xmark" label={gt`Close search`} onPress={closeSearch} />
+          </View>
+        ) : null}
+        <View className="flex-1">
+          <View
+            className="flex-1"
+            style={sidebar || searching || nativeRail ? undefined : { paddingRight: 58 }}
+          >
+            {props.children}
+          </View>
+          {!sidebar && !searching && !nativeRail ? (
+            <>
+              <View className="absolute right-2 top-[88px] gap-2">
+                {create}
+                {search}
+              </View>
+              <View className="absolute right-2 gap-2" style={{ bottom }}>
+                {tabs.map((tab) => (
+                  <HomeRoundButton
+                    key={tab}
+                    icon={
+                      tab === "threads"
+                        ? { ios: "text.bubble.fill", android: "chat_bubble" }
+                        : NAVIGATION_TAB_ICONS[tab]
+                    }
+                    image={
+                      Platform.OS === "ios"
+                        ? tab === "pullRequests"
+                          ? PULL_REQUEST_ICON
+                          : tab === "issues"
+                            ? ISSUE_ICON
+                            : undefined
+                        : undefined
+                    }
+                    label={m(WORKSPACE_TAB_LABELS[tab])}
+                    selected={tab === "threads"}
+                    onPress={() => selectTab(tab)}
+                  />
+                ))}
+                <HomeRoundButton
+                  icon="desktopcomputer"
+                  label={gt`Machines`}
+                  onPress={openMachines}
+                />
+                {profile}
+              </View>
+            </>
+          ) : null}
+        </View>
       </View>
     </View>
   );

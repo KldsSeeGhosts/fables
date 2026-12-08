@@ -999,6 +999,8 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
   readonly onSwipeableClose: (methods: SwipeableMethods) => void;
   readonly activationKey?: string;
   readonly simultaneousSwipeGesture?: ComponentProps<typeof ThreadSwipeable>["simultaneousWith"];
+  /** The row rests over the Duet home's sky, so it keeps no fill of its own at rest. */
+  readonly overSky?: boolean;
 }) {
   const { pendingTask, onSelectPendingTask, onDeletePendingTask } = props;
   const { width: windowWidth, fontScale } = useWindowDimensions();
@@ -1016,7 +1018,8 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
   const theme = useUniwindTheme();
   const sidebarPane = props.pane === "sidebar";
   const selected = props.selected ?? false;
-  const rowAppearance = getThreadListV2RowAppearance(theme, sidebarPane, selected);
+  const overSky = props.overSky === true;
+  const rowAppearance = getThreadListV2RowAppearance(theme, sidebarPane, selected, overSky);
   const gt = useGT();
   const m = useMessages();
   const isDraft = pendingTask.kind === "draft";
@@ -1225,6 +1228,7 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
         resetKey={pendingTask.key}
         simultaneousWith={props.simultaneousSwipeGesture}
         threadTitle={pendingTask.title}
+        transparentAtRest={overSky}
       >
         {() => (
           <Menu
@@ -1341,6 +1345,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   readonly simultaneousSwipeGesture?: ComponentProps<typeof ThreadSwipeable>["simultaneousWith"];
   /** A sample row in the layout editor: no swipe actions, context menu, or live lookups. */
   readonly preview?: boolean;
+  /** The row rests over the Duet home's sky, so it keeps no fill of its own at rest. */
+  readonly overSky?: boolean;
 }) {
   const { width: windowWidth } = useWindowDimensions();
   const metrics = useThreadRowMetrics();
@@ -1417,7 +1423,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const theme = useUniwindTheme();
   const sidebarPane = props.pane === "sidebar";
   const selected = props.selected === true;
-  const rowAppearance = getThreadListV2RowAppearance(theme, sidebarPane, selected);
+  const overSky = props.overSky === true;
+  const rowAppearance = getThreadListV2RowAppearance(theme, sidebarPane, selected, overSky);
 
   const rawStatus = resolveThreadListV2Status(thread);
   const status = resolveThreadListV2RowStatus(thread);
@@ -2684,6 +2691,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         resetKey={`${thread.environmentId}:${thread.id}:${variant}:${snoozedRow}:${thread.settledAt}:${thread.unsettledAt}:${thread.snoozedUntil}:${thread.pinnedAt}`}
         simultaneousWith={props.simultaneousSwipeGesture}
         threadTitle={thread.title}
+        transparentAtRest={overSky}
       >
         {(close) => (
           <Menu
