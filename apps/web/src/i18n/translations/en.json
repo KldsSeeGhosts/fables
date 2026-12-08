@@ -3540,6 +3540,16 @@
   "d842d00ea0b81447": "Branch",
   "b92ed6e2a1ff7185": "Worktree",
   "4e224d52b9ff3685": "Workspace",
+  "9fec7a4e66b3bef2": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Waiting on a Solo",
+        "other": ["Waiting on ", ["count"], " Solos"]
+      }
+    ]
+  ],
   "63288c286cbe98fd": [
     [
       "count",
@@ -3633,6 +3643,8 @@
   "d6e16bc660376879": ["Running · ", ["label"]],
   "82aeb2358dc16045": ["Waiting on ", ["groups"]],
   "1bd9dfcadea4c554": ["Running ", ["groups"]],
+  "c25fc292669a6717": "Waiting on a Solo",
+  "815b149a9b3e6910": "Running a Solo",
   "d0a56145cb89b208": "Waiting on a subagent",
   "b20c254fc4f4c948": "Running a subagent",
   "70e182db5b885c48": "Waiting on a command",
@@ -3640,6 +3652,16 @@
   "40dd065b753f5977": "Running a monitor",
   "e108919aa88baf5d": "Waiting on a background task",
   "dfc487f83a7aa517": "Running a background task",
+  "3ba3c425202c7248": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Solo"],
+        "other": [["count"], " Solos"]
+      }
+    ]
+  ],
   "d76439d85a38e5fe": "Pursuing goal",
   "1a1e09aebc2abf9c": "Goal paused",
   "d65b72af52d06bad": "Goal blocked",
@@ -11067,6 +11089,7 @@
   "35645b95fc44cf36": "Limited",
   "42b5d2e261922d73": "Superseded attempt",
   "c2cd1abeed1da46d": "Context compaction",
+  "fc1f327d0a0fb984": "Waiting on Solos",
   "0df3925729196cdf": "Waiting on subagents",
   "aab6b48ab6292b77": ["Approve ", ["command"]],
   "93c6e68d3905c385": "Approve command",

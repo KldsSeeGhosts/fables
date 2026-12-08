@@ -7728,6 +7728,16 @@
   "d842d00ea0b81447": "브랜치",
   "b92ed6e2a1ff7185": "워크트리",
   "4e224d52b9ff3685": "작업 영역",
+  "9fec7a4e66b3bef2": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Waiting on a Solo",
+        "other": ["Waiting on ", ["count"], " Solos"]
+      }
+    ]
+  ],
   "63288c286cbe98fd": [
     [
       "count",
@@ -7805,6 +7815,8 @@
   "d6e16bc660376879": ["실행 중 · ", ["label"]],
   "82aeb2358dc16045": [["groups"], " 대기 중"],
   "1bd9dfcadea4c554": [["groups"], " 실행 중"],
+  "c25fc292669a6717": "Waiting on a Solo",
+  "815b149a9b3e6910": "Running a Solo",
   "d0a56145cb89b208": "서브에이전트 대기 중",
   "b20c254fc4f4c948": "서브에이전트 실행 중",
   "70e182db5b885c48": "명령 대기 중",
@@ -7812,6 +7824,16 @@
   "40dd065b753f5977": "모니터 실행 중",
   "e108919aa88baf5d": "백그라운드 작업 대기 중",
   "dfc487f83a7aa517": "백그라운드 작업 실행 중",
+  "3ba3c425202c7248": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Solo"],
+        "other": [["count"], " Solos"]
+      }
+    ]
+  ],
   "d76439d85a38e5fe": "목표 진행 중",
   "1a1e09aebc2abf9c": "목표 일시 중지됨",
   "d65b72af52d06bad": "목표 차단됨",

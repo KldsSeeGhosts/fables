@@ -4278,6 +4278,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         expandedTurnIds,
         expandedWorkGroups,
         revealedMessageId,
+        props.duet != null ? "solo" : undefined,
       ),
       { zen: props.toolCallVisibility === "zen" },
       m,

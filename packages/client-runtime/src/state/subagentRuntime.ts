@@ -100,7 +100,24 @@ export function isLiveSubagentTurnItem(item: OrchestrationV2TurnItem): boolean {
   return item.type === "subagent" && isOrchestrationV2WorkActive(item.status);
 }
 
-export function waitingOnSubagentsLabel(count: number, resolve: M = mFallback): string {
+export type ChildNoun = "subagent" | "solo";
+
+export function waitingOnSubagentsLabel(
+  count: number,
+  resolve: M = mFallback,
+  childNoun?: ChildNoun,
+): string {
+  if (childNoun === "solo") {
+    return resolve(
+      msg`${plural(
+        { count },
+        {
+          "=1": "Waiting on a Solo",
+          other: part`Waiting on ${{ count }} Solos`,
+        },
+      )}`,
+    );
+  }
   return resolve(
     msg`${plural(
       { count },

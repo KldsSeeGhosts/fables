@@ -3134,6 +3134,16 @@
   "d842d00ea0b81447": "分支",
   "b92ed6e2a1ff7185": "工作树",
   "4e224d52b9ff3685": "工作区",
+  "9fec7a4e66b3bef2": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Waiting on a Solo",
+        "other": ["Waiting on ", ["count"], " Solos"]
+      }
+    ]
+  ],
   "63288c286cbe98fd": [
     [
       "count",
@@ -3222,6 +3232,8 @@
   "d6e16bc660376879": ["运行中 · ", ["label"]],
   "82aeb2358dc16045": ["正在等待 ", ["groups"]],
   "1bd9dfcadea4c554": ["正在运行 ", ["groups"]],
+  "c25fc292669a6717": "Waiting on a Solo",
+  "815b149a9b3e6910": "Running a Solo",
   "d0a56145cb89b208": "正在等待子智能体",
   "b20c254fc4f4c948": "正在运行子智能体",
   "70e182db5b885c48": "正在等待命令",
@@ -3229,6 +3241,16 @@
   "40dd065b753f5977": "正在运行监控",
   "e108919aa88baf5d": "正在等待后台任务",
   "dfc487f83a7aa517": "正在运行后台任务",
+  "3ba3c425202c7248": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Solo"],
+        "other": [["count"], " Solos"]
+      }
+    ]
+  ],
   "d76439d85a38e5fe": "正在执行目标",
   "1a1e09aebc2abf9c": "目标已暂停",
   "d65b72af52d06bad": "目标受阻",
@@ -10419,6 +10441,7 @@
   "35645b95fc44cf36": "受限",
   "42b5d2e261922d73": "已被替代的尝试",
   "c2cd1abeed1da46d": "上下文压缩",
+  "fc1f327d0a0fb984": "Waiting on Solos",
   "0df3925729196cdf": "Waiting on subagents",
   "aab6b48ab6292b77": ["Approve ", ["command"]],
   "93c6e68d3905c385": "Approve command",

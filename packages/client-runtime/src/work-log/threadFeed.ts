@@ -2048,6 +2048,7 @@ export interface ThreadFeedDisplay {
   readonly revealedMessageId: MessageId | null;
   /** Bare commands run in cmd or PowerShell, where `\` separates paths. */
   readonly windowsHost?: boolean;
+  readonly childNoun?: "subagent" | "solo";
 }
 
 const DEFAULT_THREAD_FEED_DISPLAY: ThreadFeedDisplay = {
@@ -2378,7 +2379,7 @@ export function deriveThreadFeedPresentation(
       thinkingRow(
         activeWorkStartedAt,
         activeRunId,
-        waitingOn > 0 ? waitingOnSubagentsLabel(waitingOn, resolve) : null,
+        waitingOn > 0 ? waitingOnSubagentsLabel(waitingOn, resolve, display.childNoun) : null,
         zen && waitingOn === 0 ? deriveZenLivePreview(feed) : null,
         latestRun?.providerStartingLabelMsg === undefined
           ? latestRun?.providerStartingLabel

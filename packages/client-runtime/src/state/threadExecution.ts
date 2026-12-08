@@ -59,6 +59,7 @@ import {
 } from "./models.ts";
 import { commandDisplayText } from "../work-log/commandLabel.ts";
 import { formatSubagentDisplayTitle } from "./subagentDisplay.ts";
+import type { ChildNoun } from "./subagentRuntime.ts";
 import { mFallback, msg, plural, part, type Msg } from "gt-i18n";
 import { markedTextEnglish } from "../errors/translatable.ts";
 import type { M } from "gt-i18n";
@@ -997,6 +998,7 @@ export function isBackgroundWorkStopPending(
 export function presentPendingBackgroundWork(
   tasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask>,
   resolve: M = mFallback,
+  childNoun?: ChildNoun,
 ): PendingBackgroundWorkPresentation | null {
   if (tasks.length === 0) return null;
   const waiting = backgroundWorkHoldsCompletion(tasks);
@@ -1034,13 +1036,19 @@ export function presentPendingBackgroundWork(
       ? waiting
         ? resolve(msg`Waiting · ${{ label: only.label }}`)
         : resolve(msg`Running · ${{ label: only.label }}`)
-      : backgroundWorkSingleTitle(only.kind, waiting, resolve);
+      : backgroundWorkSingleTitle(only.kind, waiting, resolve, childNoun);
     return { title, items, waiting };
   }
   const counts = new Map<BackgroundWorkKind, number>();
   for (const item of items) counts.set(item.kind, (counts.get(item.kind) ?? 0) + 1);
   const groups = joinWithAnd(
-    Array.from(counts, ([kind, count]) => resolve(BACKGROUND_WORK_KINDS[kind].count({ count }))),
+    Array.from(counts, ([kind, count]) =>
+      resolve(
+        kind === "subagent" && childNoun === "solo"
+          ? soloCountLabel(count)
+          : BACKGROUND_WORK_KINDS[kind].count({ count }),
+      ),
+    ),
     resolve,
   );
   return {
@@ -1050,9 +1058,17 @@ export function presentPendingBackgroundWork(
   };
 }
 
-function backgroundWorkSingleTitle(kind: BackgroundWorkKind, waiting: boolean, resolve: M): string {
+function backgroundWorkSingleTitle(
+  kind: BackgroundWorkKind,
+  waiting: boolean,
+  resolve: M,
+  childNoun?: ChildNoun,
+): string {
   switch (kind) {
     case "subagent":
+      if (childNoun === "solo") {
+        return waiting ? resolve(msg("Waiting on a Solo")) : resolve(msg("Running a Solo"));
+      }
       return waiting ? resolve(msg("Waiting on a subagent")) : resolve(msg("Running a subagent"));
     case "command":
       return waiting ? resolve(msg("Waiting on a command")) : resolve(msg("Running a command"));
@@ -1063,6 +1079,16 @@ function backgroundWorkSingleTitle(kind: BackgroundWorkKind, waiting: boolean, r
         ? resolve(msg("Waiting on a background task"))
         : resolve(msg("Running a background task"));
   }
+}
+
+function soloCountLabel(count: number): string | Msg {
+  return msg`${plural(
+    { count },
+    {
+      one: part`${{ count }} Solo`,
+      other: part`${{ count }} Solos`,
+    },
+  )}`;
 }
 
 export interface ProviderGoalPresentation {
