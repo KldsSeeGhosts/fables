@@ -81,6 +81,8 @@ import {
   useCaptainEnvironments,
 } from "./useCaptainsDirectory";
 import { useDuetTokens } from "./useDuetTokens";
+import { DuetContextRow } from "./DuetContextRow";
+import { DuetMachineLoad } from "./DuetMachineLoad";
 import { DuetProfileAgentWork } from "./DuetProfileAgentWork";
 import { ProfileCard, ProfileRow, Section } from "./DuetProfileRows";
 import { soloRowModelName, SoloRowTime, SoloSpeedBolt } from "./SoloRowMeta";
@@ -497,12 +499,22 @@ export function DuetBriefBody(props: {
       <DuetProfileTabs selected={tab} onSelect={setTab} />
       {tab === "now" ? (
         <>
+          {/* The Duet's own work leads; the Solos it delegates follow. */}
+          {props.agentWorkThread ? (
+            <DuetProfileAgentWork threadRef={props.agentWorkThread} />
+          ) : null}
           <ProfileSolos
             environmentId={environmentId}
             captain={captain}
             hostAvailable={hostAvailable}
             onOpenLineage={props.onOpenLineage}
           />
+          <DuetContextRow
+            environmentId={environmentId}
+            captain={captain}
+            hostAvailable={hostAvailable}
+          />
+          <DuetMachineLoad environmentId={environmentId} hostAvailable={hostAvailable} />
           {captain.kind === "chorus" ? <ProfileFleet /> : null}
           <Section title={gt`Scheduled tasks`}>
             <DuetBriefAutomations
@@ -511,9 +523,6 @@ export function DuetBriefBody(props: {
               hostAvailable={hostAvailable}
             />
           </Section>
-          {props.agentWorkThread ? (
-            <DuetProfileAgentWork threadRef={props.agentWorkThread} />
-          ) : null}
           <DuetProfileComputer
             environmentId={environmentId}
             captain={captain}
