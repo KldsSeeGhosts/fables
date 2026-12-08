@@ -994,3 +994,57 @@ it.effect("leaves notes, staged approvals and dismissed handoffs out of tasks", 
     assert.deepStrictEqual((yield* assignments.page(home, {})).assignments, []);
   }).pipe(Effect.provide(Sqlite.layerMemory)),
 );
+
+it.effect("same-machine handoff produces one card owned by the sender Duet", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* seedCaptain("duet", "captain:duet:1");
+    yield* seedCaptain("release", "captain:release:1");
+    yield* sql`UPDATE captains SET name = 'Release' WHERE id = 'release'`;
+    yield* seedPeerHandoff({ id: "local-handoff", status: "delivered" });
+    const assignments = yield* makeCaptainAssignments;
+
+    // The sender sees the handoff in their own Tasks list.
+    const senderPage = yield* assignments.page(home, {}, CaptainId.make("duet"));
+    assert.lengthOf(senderPage.assignments, 1);
+    assert.deepInclude(senderPage.assignments[0], {
+      id: "peer:local-handoff",
+      captainId: CaptainId.make("duet"),
+      ownerEnvironmentId: home,
+      destinationProjection: false,
+    });
+
+    // The recipient does NOT see it in their Tasks list (only in Queued).
+    const recipientPage = yield* assignments.page(home, {}, CaptainId.make("release"));
+    assert.deepStrictEqual(recipientPage.assignments, []);
+  }).pipe(Effect.provide(Sqlite.layerMemory)),
+);
+
+it.effect("cross-environment handoff shows incoming-peer with the sender's captain id", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* seedCaptain("duet", "captain:duet:1");
+    yield* seedCaptain("release", "captain:release:1");
+    yield* sql`UPDATE captains SET name = 'Release' WHERE id = 'release'`;
+    yield* seedPeerHandoff({
+      id: "remote-handoff",
+      status: "delivered",
+      sourceEnvironment: home,
+      recipientEnvironment: worker,
+    });
+    const assignments = yield* makeCaptainAssignments;
+
+    // The recipient's machine shows the incoming handoff, owned by the sender's Duet.
+    // Query without a captain filter to see all rows for this environment.
+    const recipientPage = yield* assignments.page(worker, {});
+    assert.lengthOf(recipientPage.assignments, 1);
+    assert.deepInclude(recipientPage.assignments[0], {
+      id: "incoming-peer:remote-handoff",
+      captainId: CaptainId.make("duet"),
+      ownerEnvironmentId: home,
+      sourceThreadId: ThreadId.make("captain:duet:1"),
+      destinationProjection: true,
+      receiptKey: "peer:remote-handoff",
+    });
+  }).pipe(Effect.provide(Sqlite.layerMemory)),
+);

@@ -347,7 +347,8 @@ export const makeCaptainAssignments = Effect.gen(function* () {
           AND peer.status NOT IN ('pending_approval', 'dismissed')
         UNION ALL
         SELECT 'incoming-peer:' || peer.id,
-          conversation.captain_id, peer.source_thread_id, ${environmentId},
+          substr(peer.source_thread_id, 9, length(rtrim(peer.source_thread_id, '0123456789')) - 9),
+          peer.source_thread_id, ${environmentId},
           peer.recipient_thread_id, prompt.run_id, duet.name, 'destination_accepted', NULL, 1,
           peer.created_at, peer.source_environment_id, 'peer:' || peer.id, 1, NULL, NULL, NULL
         FROM captain_peer_messages peer
@@ -356,6 +357,7 @@ export const makeCaptainAssignments = Effect.gen(function* () {
         LEFT JOIN orchestration_v2_projection_messages prompt
           ON prompt.message_id = 'captain-peer-handoff-message:' || peer.id
         WHERE peer.recipient_environment_id = ${environmentId}
+          AND peer.source_environment_id <> ${environmentId}
           AND json_extract(peer.message_json, '$.intent') = 'handoff'
           AND peer.status NOT IN ('pending_approval', 'dismissed')
         UNION ALL
