@@ -2,7 +2,7 @@ import "./DuetHeaderChrome.css";
 
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { isCaptainThreadId, type ScopedThreadRef } from "@t3tools/contracts";
+import { isCaptainThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import {
   ListFilterIcon,
@@ -23,7 +23,6 @@ import { useLayoutPane } from "../../layout/layoutPaneContext";
 import { useLayoutStore } from "../../layout/layoutStore";
 import type { ThreadPanelPresentation } from "../../rightPanelLayout";
 import { primaryServerKeybindingsAtom } from "../../state/server";
-import { useDuetHandoffsUnreadSignal } from "../captains/CaptainPeerMailbox";
 import { Button } from "../ui/button";
 import { PopoverCreateHandle, PopoverTrigger } from "../ui/popover";
 import { useMobileSidebarSheetMounted } from "../ui/sidebar";
@@ -49,18 +48,10 @@ export interface PanelLayoutControlsProps {
   rightPanel?: RightPanelToggleControl | null | undefined;
 }
 
-/** The right sidebar toggle in Duet's header chrome. It carries the Duet's unread handoffs,
- * since the profile row that shows the count is closed with the sidebar. */
-function DuetRightPanelToggle({
-  control,
-  threadRef,
-}: {
-  control: RightPanelToggleControl;
-  threadRef: ScopedThreadRef | null;
-}) {
+/** The right sidebar toggle in Duet's header chrome. */
+function DuetRightPanelToggle({ control }: { control: RightPanelToggleControl }) {
   const gt = useGT();
   const label = gt`Toggle right panel`;
-  const { count, label: unreadLabel } = useDuetHandoffsUnreadSignal(threadRef);
   const closeFromPanelByPointer = useRef(false);
   return (
     <SharedTooltipTrigger
@@ -75,7 +66,6 @@ function DuetRightPanelToggle({
       <button
         type="button"
         aria-label={label}
-        aria-description={count > 0 && !control.open ? unreadLabel : undefined}
         aria-pressed={control.open}
         onPointerDown={() => {
           closeFromPanelByPointer.current =
@@ -90,15 +80,9 @@ function DuetRightPanelToggle({
         }}
         data-duet-header-icon=""
         data-right-panel-toggle=""
-        className="relative shrink-0 [-webkit-app-region:no-drag]"
+        className="shrink-0 [-webkit-app-region:no-drag]"
       >
         <PanelRightIcon aria-hidden className="size-4" strokeWidth={2.25} />
-        {count > 0 && !control.open ? (
-          <span
-            aria-hidden
-            className="absolute -end-0.5 -top-0.5 size-2 rounded-full bg-(--duet-needs-input,var(--warning-foreground))"
-          />
-        ) : null}
       </button>
     </SharedTooltipTrigger>
   );
@@ -265,7 +249,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
       {duetConversationTabId !== null ? <DuetNewTabControl tabId={duetConversationTabId} /> : null}
       {showThreadPanelControl ? threadPanelControl : null}
       {duet && rightPanel ? (
-        <DuetRightPanelToggle control={rightPanel} threadRef={duetConversationThreadRef} />
+        <DuetRightPanelToggle control={rightPanel} />
       ) : null}
       {closable && layoutTabId !== null ? <DuetClosePaneControl tabId={layoutTabId} /> : null}
     </div>
