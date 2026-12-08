@@ -34,7 +34,11 @@ import { useNavigation } from "@react-navigation/native";
 
 import { duetOverflowMenu } from "../captains/duetConversationMenu";
 import { useCaptainHeaderActions } from "../captains/useCaptainHeaderActions";
-import { CaptainPeerInboxButton } from "../captains/CaptainPeerInboxButton";
+import {
+  captainPeerMessages,
+  unreadCaptainPeerCount,
+  useCaptainPeerMailbox,
+} from "../captains/captainPeerMailbox";
 import { useDuetCrewOf } from "../captains/useDuetCrewOf";
 import {
   useAdaptiveWorkspaceLayout,
@@ -218,7 +222,17 @@ function DuetConversationHeader(props: {
   const top = useBarInset();
   const hasRightRail = isDuoDevice(useDeviceType());
   const tokens = useDuetTokens();
+  const mailbox = useCaptainPeerMailbox(thread, props.peerMessagingEnabled);
+  const unreadHandoffs = unreadCaptainPeerCount(
+    captainPeerMessages(mailbox.data),
+    thread.environmentId,
+    captain.id,
+  );
   const profileLabel = gt`${{ name: captain.name }} profile`;
+  const profileAccessibilityLabel =
+    unreadHandoffs > 0
+      ? gt`${{ profile: profileLabel }}, ${plural({ count: unreadHandoffs }, { one: part`${{ count: unreadHandoffs }} unread handoff`, other: part`${{ count: unreadHandoffs }} unread handoffs` })}`
+      : profileLabel;
   const solosLabel = gt`${plural({ count: soloCount }, { one: part`${{ count: soloCount }} active Solo`, other: part`${{ count: soloCount }} active Solos` })}`;
   const solosAccessibilityLabel =
     solosNeedingInput > 0
@@ -275,7 +289,22 @@ function DuetConversationHeader(props: {
     </View>
   );
   const overflow = (
-    <DuetProfileRoundButton icon="ellipsis" label={profileLabel} onPress={openProfile} />
+    <View className="relative">
+      <DuetProfileRoundButton
+        icon="ellipsis"
+        label={profileAccessibilityLabel}
+        onPress={openProfile}
+      />
+      {unreadHandoffs > 0 ? (
+        <View
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          className="absolute -right-0.5 -top-0.5 size-2 rounded-full"
+          style={{ backgroundColor: tokens.needsInput }}
+        />
+      ) : null}
+    </View>
   );
   const solosIcon =
     soloCount <= 50 ? `${soloCount}.circle${solosNeedingInput > 0 ? ".fill" : ""}` : "person.2";
@@ -300,9 +329,6 @@ function DuetConversationHeader(props: {
         trailing={
           Platform.OS === "ios" ? undefined : (
             <View className="flex-row gap-2">
-              {props.peerMessagingEnabled ? (
-                <CaptainPeerInboxButton captainId={captain.id} threadRef={thread} />
-              ) : null}
               {solos}
               {overflow}
             </View>
@@ -322,11 +348,6 @@ function DuetConversationHeader(props: {
           />
           <Toolbar placement="bottom">
             <Toolbar.Spacer flexible />
-            {props.peerMessagingEnabled ? (
-              <Toolbar.Custom>
-                <CaptainPeerInboxButton captainId={captain.id} threadRef={thread} />
-              </Toolbar.Custom>
-            ) : null}
             {hasRightRail && soloCount === 0 ? null : (
               <Toolbar.Button
                 accessibilityLabel={solosAccessibilityLabel}
@@ -337,7 +358,7 @@ function DuetConversationHeader(props: {
               />
             )}
             <Toolbar.Button
-              accessibilityLabel={profileLabel}
+              accessibilityLabel={profileAccessibilityLabel}
               axisBehavior="verticalPreferred"
               icon="ellipsis"
               separateBackground={!hasRightRail}

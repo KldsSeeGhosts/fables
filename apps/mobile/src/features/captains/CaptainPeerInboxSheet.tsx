@@ -4,7 +4,6 @@ import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime"
 import type {
   CaptainId,
   CaptainPeerContact,
-  CaptainPeerIntent,
   CaptainPeerMessage,
   EnvironmentId,
   ScopedThreadRef,
@@ -22,7 +21,6 @@ import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
-import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { SheetHeader } from "../../components/ui/SheetHeader";
 import { useEnvironmentServerConfig } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
@@ -192,7 +190,6 @@ function SendToDuetForm(props: {
       contact.threadId !== props.threadRef.threadId,
   );
   const [destinationKey, setDestinationKey] = useState<string | null>(null);
-  const [intent, setIntent] = useState<CaptainPeerIntent>("handoff");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
@@ -212,7 +209,7 @@ function SendToDuetForm(props: {
     inFlight.current = true;
     setBusy(true);
     // A lost response can follow delivery. Reuse the ID when retrying the same draft.
-    const key = JSON.stringify([selectedKey, selected.id, intent, trimmed]);
+    const key = JSON.stringify([selectedKey, selected.id, trimmed]);
     const id = lastAttempt.current?.key === key ? lastAttempt.current.id : uuidv4();
     lastAttempt.current = { key, id };
     const result = await send({
@@ -225,7 +222,7 @@ function SendToDuetForm(props: {
         ...(selected.environmentId === props.threadRef.environmentId
           ? {}
           : { environmentId: selected.environmentId }),
-        intent,
+        intent: "handoff",
         text: trimmed,
       },
     });
@@ -290,32 +287,19 @@ function SendToDuetForm(props: {
               })}
             </View>
           </View>
-          <SegmentedControl
-            size="compact"
-            variant="card"
-            role="tab"
-            selected={intent}
-            onSelect={(next) => {
-              if (!inFlight.current) setIntent(next);
-            }}
-            options={[
-              { value: "handoff" as const, label: gt`Handoff` },
-              { value: "note" as const, label: gt`Note` },
-            ]}
-          />
           <TextInput
             multiline
             accessibilityLabel={gt`Peer message`}
             editable={!busy}
             maxLength={2000}
             onChangeText={setText}
-            placeholder={gt`Write the handoff or note…`}
+            placeholder={gt`Write a handoff…`}
             submitBehavior="newline"
             value={text}
             className="min-h-24 text-sm"
           />
           <Button
-            label={gt`Send`}
+            label={gt`Send handoff`}
             icon="arrow.up"
             tone="primary"
             fullWidth
@@ -347,7 +331,7 @@ export function CaptainPeerInboxSheet({ route }: StaticScreenProps<CaptainPeerIn
 
   return (
     <View collapsable={false} className="flex-1 bg-sheet">
-      <SheetHeader title={gt`Duet inbox`} onClose={close} />
+      <SheetHeader title={gt`Handoffs`} onClose={close} />
       <ScreenContent>
         <ScreenScrollView
           automaticallyAdjustKeyboardInsets
@@ -360,7 +344,7 @@ export function CaptainPeerInboxSheet({ route }: StaticScreenProps<CaptainPeerIn
         >
           {config === null ? (
             <Text className="py-8 text-center text-sm text-foreground-muted">
-              {gt`Loading messages…`}
+              {gt`Loading handoffs…`}
             </Text>
           ) : !enabled || captain === null ? (
             <Text className="py-8 text-center text-sm text-foreground-muted">
@@ -387,7 +371,7 @@ export function CaptainPeerInboxSheet({ route }: StaticScreenProps<CaptainPeerIn
               ) : null}
               {messages.length === 0 ? (
                 <Text className="py-4 text-sm text-foreground-muted">
-                  {mailbox.isPending ? gt`Loading messages…` : gt`No Duet messages yet.`}
+                  {mailbox.isPending ? gt`Loading handoffs…` : gt`No handoffs yet.`}
                 </Text>
               ) : (
                 <View className="gap-2">
