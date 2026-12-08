@@ -48,12 +48,17 @@ export function threadDetailsSlotRef(key: string) {
   };
 }
 
+/** The sidebar's glance row hosts the card's usage tiles, claimed like the card itself. */
+export const threadGlanceSlotKey = (threadKey: string) => `glance:${threadKey}`;
+
 /** The slot this card fills, or null when there is none or another card fills it. */
 export function useThreadDetailsSlot(
   threadRef: ScopedThreadRef,
   visible: boolean,
+  slot: "details" | "glance" = "details",
 ): HTMLElement | null {
-  const key = scopedThreadKey(threadRef);
+  const threadKey = scopedThreadKey(threadRef);
+  const key = slot === "glance" ? threadGlanceSlotKey(threadKey) : threadKey;
   const id = useId();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this mounted card as a candidate for the thread's slot and withdraws it on unmount or rescope
   useLayoutEffect(() => {

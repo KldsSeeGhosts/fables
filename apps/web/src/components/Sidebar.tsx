@@ -141,6 +141,7 @@ import { isMacPlatform } from "~/lib/utils";
 import { readLocalApi } from "../localApi";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
+import { DuetSidebarSky } from "./sidebar/DuetSidebarSky";
 import { SidebarFolderDrop } from "./sidebar/SidebarFolderDrop";
 import {
   buildProjectGroups,
@@ -3830,6 +3831,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     ) : null;
   return (
     <SidebarFolderDrop>
+      {isDuet ? <DuetSidebarSky /> : null}
       <SidebarChromeHeader
         isElectron={isElectron}
         onSearch={() => {

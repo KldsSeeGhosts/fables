@@ -17,8 +17,8 @@ const drawerTab = Atom.family((key: string) =>
 export const captainDrawerTabAtom = (threadRef: ScopedThreadRef) =>
   drawerTab(scopedThreadKey(threadRef));
 
-/** The Duet sidebar opens on Now; Tasks is a detail view inside it. */
-export type DuetProfileTab = "now" | "library";
+/** The Duet sidebar opens on its tasks ("now"); the drawer ("tasks") lists every task. */
+export type DuetProfileTab = "now" | "workspace" | "library";
 type DuetSidebarView = DuetProfileTab | "tasks";
 
 const sidebarView = Atom.family((key: string) =>
@@ -46,10 +46,10 @@ export function closeCanvasDetails(threadRef: ScopedThreadRef): void {
   store.setThreadPanelOpen(threadRef, "popover", false);
 }
 
-/** Shows the Duet sidebar on Now without closing it. */
-export function openDuetNow(threadRef: ScopedThreadRef): void {
+/** Shows the Duet sidebar's Workspace tab, which hosts the thread details card. */
+export function openDuetWorkspace(threadRef: ScopedThreadRef): void {
   closeCanvasDetails(threadRef);
-  appAtomRegistry.set(duetSidebarViewAtom(threadRef), "now");
+  appAtomRegistry.set(duetSidebarViewAtom(threadRef), "workspace");
   useRightPanelStore.getState().open(threadRef, "captain-brief");
 }
 
