@@ -9481,17 +9481,6 @@
   "e0a08b0ddccccbb9": "Memories you save are locked against agent edits.",
   "9f03e39448442453": "Save memory",
   "361f3f7e89ded651": "Add memory",
-  "cd95fa8d448cef0a": "Could not send the message.",
-  "da60ae0c0d7cae0a": "Could not dismiss the message.",
-  "d214ea6f26024cf5": "Handoff",
-  "9a9f08132d3a2aa7": "Approve & Send",
-  "2b5b3f883274404c": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "に送信"
-  ],
   "f402589617c75c0c": "Duet を起動する",
   "2ff4d775786d90a5": "Include on its next turn",
   "365f21c9dbc4c80b": "Don’t report back",
