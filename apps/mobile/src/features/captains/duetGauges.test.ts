@@ -5,7 +5,7 @@ import {
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { machineLoadGauges, type MachineLoadGauge } from "./duetMachineLoad";
+import { machineLoadGauges, type MachineLoadGauge } from "./duetGauges";
 
 const GB = 1024 * 1024 * 1024;
 

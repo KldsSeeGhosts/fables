@@ -17,7 +17,7 @@ import {
   v2Projection,
 } from "../../../../../packages/client-runtime/src/state/orchestrationV2TestFixtures";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
-import { duetCompactionState, duetContextWindow } from "./duetContextRow";
+import { duetCompactionState, duetContextWindow } from "./duetContext";
 
 const environmentId = EnvironmentId.make("duet-environment");
 const threadId = v2Projection.thread.id;
