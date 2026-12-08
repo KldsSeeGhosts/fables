@@ -2382,19 +2382,6 @@ export function createServerEnvironmentAtoms<R, E>(
           },
         ]),
     }),
-    captainPeerApprove: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:server:captain-peer:approve",
-      tag: WS_METHODS.captainPeerApprove,
-      concurrency: captainPeerMessageConcurrency,
-      onSettled: (target, registry) => refreshCaptainPeerMessageMailboxes(target, registry, true),
-    }),
-    captainPeerDismiss: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:server:captain-peer:dismiss",
-      tag: WS_METHODS.captainPeerDismiss,
-      concurrency: captainPeerMessageConcurrency,
-      onSettled: ({ environmentId, input }, registry) =>
-        refreshCaptainPeerMailboxes(registry, [{ environmentId, threadId: input.threadId }]),
-    }),
     captainPeerRead: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:captain-peer:read",
       tag: WS_METHODS.captainPeerRead,

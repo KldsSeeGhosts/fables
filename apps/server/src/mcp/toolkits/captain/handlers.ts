@@ -919,35 +919,9 @@ export const layer = McpToolAccess.toLayer(
               .digest(Digest.sha256, new TextEncoder().encode(sendInput))
               .pipe(Effect.orDie),
           );
-          if (input.intent === "note") {
-            if (!(yield* McpClientInput.supportsVerifiedApproval)) {
-              return yield* service
-                .stagePendingApproval({
-                  ...input,
-                  id: yield* random.uuidV4(),
-                  sourceThreadId: threadId,
-                  recipientThreadId: recipient.threadId,
-                })
-                .pipe(Effect.mapError(failed));
-            }
-            const approval = yield* McpClientInput.askApproval({
-              key: "captain-peer-send",
-              state: `captain-peer-send:${digest}`,
-              message: `Send this ${input.intent} to ${recipient.name} on ${recipient.environmentLabel}?\n\n${input.text}`,
-              verifiedOnly: true,
-            });
-            if (approval !== "accepted")
-              return yield* new OrchestratorMcpFailure({
-                code: "capability_denied",
-                message:
-                  approval === "asked"
-                    ? "Waiting for the person's send approval."
-                    : "No verified send approval. No message was sent.",
-              });
-          }
           // A retried handoff call in the same run reuses its id, so the recipient wakes once.
           const id =
-            input.intent === "handoff" && caller.activeRunId !== null
+            caller.activeRunId !== null
               ? `${digest.slice(0, 8)}-${digest.slice(8, 12)}-${digest.slice(12, 16)}-${digest.slice(16, 20)}-${digest.slice(20, 32)}`
               : yield* random.uuidV4();
           return yield* service

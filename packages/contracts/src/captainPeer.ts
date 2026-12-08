@@ -33,7 +33,6 @@ export const CaptainPeerDestination = Schema.Struct({
 });
 export const CaptainPeerCompose = Schema.Struct({
   ...CaptainPeerDestination.fields,
-  intent: CaptainPeerIntent,
   text: CaptainPeerText,
 });
 export const CaptainPeerSend = Schema.Struct({
@@ -92,7 +91,6 @@ export const CaptainPeerReceive = Schema.Struct({
   id: CaptainPeerMessageId,
   captainId: CaptainId,
   recipientThreadId: ThreadId,
-  intent: CaptainPeerIntent,
   text: CaptainPeerText,
 });
 export type CaptainPeerReceive = typeof CaptainPeerReceive.Type;

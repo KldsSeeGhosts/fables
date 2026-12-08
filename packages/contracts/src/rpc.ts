@@ -711,8 +711,6 @@ export const WS_METHODS = {
   captainPeerDirectory: "captains.peerDirectory",
   captainPeerMailbox: "captains.peerMailbox",
   captainPeerSend: "captains.peerSend",
-  captainPeerApprove: "captains.peerApprove",
-  captainPeerDismiss: "captains.peerDismiss",
   captainPeerRead: "captains.peerRead",
   captainPeerRefresh: "captains.peerRefresh",
   captainsCreate: "captains.create",
@@ -2737,16 +2735,6 @@ const WsCaptainPeerSendRpc = Rpc.make(WS_METHODS.captainPeerSend, {
   success: CaptainPeer.CaptainPeerReceipt,
   error: captainPeerError,
 });
-const WsCaptainPeerApproveRpc = Rpc.make(WS_METHODS.captainPeerApprove, {
-  payload: CaptainPeer.CaptainPeerMessageInput,
-  success: CaptainPeer.CaptainPeerReceipt,
-  error: captainPeerError,
-});
-const WsCaptainPeerDismissRpc = Rpc.make(WS_METHODS.captainPeerDismiss, {
-  payload: CaptainPeer.CaptainPeerMessageInput,
-  success: CaptainPeer.CaptainPeerReceipt,
-  error: captainPeerError,
-});
 const WsCaptainPeerReadRpc = Rpc.make(WS_METHODS.captainPeerRead, {
   payload: CaptainPeer.CaptainPeerMessageInput,
   success: CaptainPeer.CaptainPeerReceipt,
@@ -3032,8 +3020,6 @@ export const WsRpcGroup = RpcGroup.make(
   WsCaptainPeerDirectoryRpc,
   WsCaptainPeerMailboxRpc,
   WsCaptainPeerSendRpc,
-  WsCaptainPeerApproveRpc,
-  WsCaptainPeerDismissRpc,
   WsCaptainPeerReadRpc,
   WsCaptainPeerRefreshRpc,
   WsCaptainsCreateRpc,
