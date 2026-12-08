@@ -1022,6 +1022,7 @@ function ThreadDetailBody(
   const pendingBackgroundWork = presentPendingBackgroundWork(
     props.selectedThread.pendingBackgroundTasks,
     messages,
+    duet != null ? "solo" : undefined,
   );
   const extensionStatus = props.extensionStatuses?.length
     ? {

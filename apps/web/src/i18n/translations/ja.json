@@ -3334,6 +3334,16 @@
   "d842d00ea0b81447": "ブランチ",
   "b92ed6e2a1ff7185": "ワークツリー",
   "4e224d52b9ff3685": "ワークスペース",
+  "9fec7a4e66b3bef2": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Waiting on a Solo",
+        "other": ["Waiting on ", ["count"], " Solos"]
+      }
+    ]
+  ],
   "63288c286cbe98fd": [
     [
       "count",
@@ -3422,6 +3432,8 @@
   "d6e16bc660376879": ["実行中 · ", ["label"]],
   "82aeb2358dc16045": [["groups"], " を待っています"],
   "1bd9dfcadea4c554": [["groups"], " を実行中"],
+  "c25fc292669a6717": "Waiting on a Solo",
+  "815b149a9b3e6910": "Running a Solo",
   "d0a56145cb89b208": "サブエージェントを待っています",
   "b20c254fc4f4c948": "サブエージェントを実行中",
   "70e182db5b885c48": "コマンドを待っています",
@@ -3429,6 +3441,16 @@
   "40dd065b753f5977": "モニターを実行中",
   "e108919aa88baf5d": "バックグラウンドタスクを待っています",
   "dfc487f83a7aa517": "バックグラウンドタスクを実行中",
+  "3ba3c425202c7248": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Solo"],
+        "other": [["count"], " Solos"]
+      }
+    ]
+  ],
   "d76439d85a38e5fe": "ゴールに取り組み中",
   "1a1e09aebc2abf9c": "ゴールを一時停止",
   "d65b72af52d06bad": "ゴールがブロックされています",
@@ -10757,6 +10779,7 @@
   "35645b95fc44cf36": "上限",
   "42b5d2e261922d73": "置き換えられた試行",
   "c2cd1abeed1da46d": "コンテキストの圧縮",
+  "fc1f327d0a0fb984": "Waiting on Solos",
   "0df3925729196cdf": "Waiting on subagents",
   "aab6b48ab6292b77": ["Approve ", ["command"]],
   "93c6e68d3905c385": "Approve command",

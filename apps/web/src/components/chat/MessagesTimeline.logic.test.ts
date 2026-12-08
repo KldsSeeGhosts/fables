@@ -7295,6 +7295,49 @@ describe("parent run waiting on foreground subagents", () => {
     };
     expect(liveRow([command], "hideAll")).toEqual(thinking);
   });
+
+  it("uses Solo wording for a Duet thread", () => {
+    const duetRow = deriveMessagesTimelineRows({
+      timelineEntries: deriveTimelineEntriesFromVisibleTurnItems({
+        visibleTurnItems: (
+          [
+            {
+              ...base("user", 0),
+              status: "completed",
+              type: "user_message",
+              messageId: MessageId.make("user"),
+              createdBy: "user",
+              creationSource: "web",
+              inputIntent: "turn_start",
+              text: "Research these in parallel",
+              attachments: [],
+            },
+            child("a", 2),
+            child("b", 3),
+          ] satisfies OrchestrationV2TurnItem[]
+        ).map((item) => ({
+          position: item.ordinal,
+          visibility: "local" as const,
+          sourceThreadId: threadId,
+          sourceItemId: item.id,
+          item,
+        })),
+        optimisticMessages: [],
+      }),
+      latestRun: {
+        runId,
+        status: "running",
+        startedAt: DateTime.formatIso(at(0)),
+        completedAt: null,
+      },
+      isWorking: true,
+      activeTurnStartedAt: DateTime.formatIso(at(0)),
+      turnDiffSummaries: [],
+      supportsConversationRollback: false,
+      childNoun: "solo",
+    }).find((row) => row.id === "live-activity-row");
+    expect(duetRow).toEqual({ ...thinking, label: "Waiting on Solos" });
+  });
 });
 
 describe("subagent continued by a later turn", () => {

@@ -810,6 +810,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     revealedMessageId,
     slashCommands: slashCommandCatalog,
     turnWorkFold,
+    ...(duetConversation ? { childNoun: "solo" as const } : {}),
   });
   // A find match or citation inside the running turn needs its rows, not the window that replaces them.
   const [windowlessCitationKey, setWindowlessCitationKey] = useState<string | null>(null);

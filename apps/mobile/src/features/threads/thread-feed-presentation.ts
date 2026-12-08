@@ -24,6 +24,7 @@ export function useThreadFeedPresentation(
   expandedTurnIds: ReadonlySet<RunId>,
   expandedWorkGroups: Readonly<Record<string, boolean>>,
   revealedMessageId: MessageId | null,
+  childNoun?: "subagent" | "solo",
 ) {
   const [feedCache] = useState(createThreadFeedCache);
   const messages = useMessages();
@@ -38,8 +39,12 @@ export function useThreadFeedPresentation(
     [expandedWorkGroups],
   );
   const display = useMemo(
-    () => ({ toolCallVisibility: toolCallVisibility ?? "showAll", revealedMessageId }),
-    [toolCallVisibility, revealedMessageId],
+    () => ({
+      toolCallVisibility: toolCallVisibility ?? "showAll",
+      revealedMessageId,
+      ...(childNoun !== undefined ? { childNoun } : {}),
+    }),
+    [toolCallVisibility, revealedMessageId, childNoun],
   );
   return useMemo(
     () =>
