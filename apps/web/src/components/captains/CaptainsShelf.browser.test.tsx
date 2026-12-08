@@ -697,7 +697,9 @@ it("paints the Chorus sky at both sidebar edges in light and dark", async () => 
       .querySelector('[data-sidebar-row="shelf:captains"]')!
       .getBoundingClientRect();
     const unpainted = pixel(box.left + 1, duets.top + 2);
-    for (const y of [box.top + 2, (emblem.top + emblem.bottom) / 2, emblem.bottom - 4]) {
+    const sky = shelf.group.querySelector("[data-chorus-sky]")!.getBoundingClientRect();
+    // The band's mask fades its last third out, so the samples stay on the wash it paints.
+    for (const y of [sky.top + 2, (emblem.top + emblem.bottom) / 2, sky.top + sky.height * 0.6]) {
       const left = pixel(box.left + 1, y);
       const right = pixel(box.right - 2, y);
       expect(colorDistance(left, unpainted), `${mode} left edge at ${y}`).toBeGreaterThan(12);

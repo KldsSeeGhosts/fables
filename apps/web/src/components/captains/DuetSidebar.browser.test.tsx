@@ -167,6 +167,8 @@ import { PopoverCreateHandle } from "../ui/popover";
 import { ThreadDetailsCard } from "../chat/ThreadDetailsCard";
 import { ThreadDetailsSection } from "../chat/ThreadDetailsSection";
 import { HiddenThreadContext } from "../chat/backgroundThread";
+import { useThreadDetailsSlot } from "../../layout/threadDetailsSlot";
+import { createPortal } from "react-dom";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { captainDrawerTabAtom, duetSidebarViewAtom } from "./captainBriefTab";
 import { DuetSidebar } from "./DuetSidebar";
@@ -364,6 +366,49 @@ it("hosts the chat's details card in Workspace and falls back without it", async
 
   await page.getByRole("tab", { name: "Library" }).click();
   await expect.element(page.getByText("Hosted branch picker")).not.toBeInTheDocument();
+});
+
+it("keeps the chat's context row above every tab", async () => {
+  using fixture = setup(duet.primaryThreadId);
+  // Stands in for the chat's details panel, which portals its context row into this slot.
+  function ChatContextRow() {
+    const slot = useThreadDetailsSlot(fixture.threadRef, true, "glance");
+    return slot ? createPortal(<p>42% of the context window</p>, slot) : null;
+  }
+  await using _screen = await render(
+    <AppAtomRegistryProvider>
+      <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
+      <ChatContextRow />
+    </AppAtomRegistryProvider>,
+  );
+  for (const tab of ["Tasks", "Workspace", "Library"] as const) {
+    await page.getByRole("tab", { name: tab }).click();
+    const row = document.querySelector<HTMLElement>("[data-duet-context]");
+    expect(row, `${tab} keeps the sidebar's context row`).not.toBeNull();
+    await expect.element(page.elementLocator(row!)).toBeVisible();
+    await expect.element(page.elementLocator(row!)).toHaveTextContent("42% of the context window");
+  }
+});
+
+it("leads Tasks with the Duet's own work, ahead of its Solos", async () => {
+  using fixture = setup(duet.primaryThreadId);
+  appAtomRegistry.set(duetPlan, {
+    id: PlanId.make("claude-plan"),
+    threadId: fixture.threadRef.threadId,
+    runId: RunId.make("run"),
+    nodeId: NodeId.make("node"),
+    kind: "todo_list",
+    status: "active",
+    steps: [{ id: "task-178", text: "Run the evaluation", status: "running" }],
+  } satisfies OrchestrationV2PlanArtifact);
+  await using screen = await render(
+    <AppAtomRegistryProvider>
+      <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
+    </AppAtomRegistryProvider>,
+  );
+  const tasks = screen.getByRole("region", { name: "Tasks", exact: true }).element();
+  const solos = screen.getByRole("region", { name: "Solos" }).element();
+  expect(tasks.compareDocumentPosition(solos) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 it("fills the slot with one card, preferring a chat on screen, scoped to its environment", async () => {

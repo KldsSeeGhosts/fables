@@ -145,13 +145,25 @@ export function ThreadDetailsMachineLoad({
 
 function MachineLoadGauge({ gauge }: { readonly gauge: MachineGauge }) {
   const gt = useGT();
+  // A meter has to report a value, so a gauge the machine never reported keeps its name alone.
+  const meterProps =
+    gauge.fill === null
+      ? {}
+      : {
+          role: "meter" as const,
+          "aria-valuenow": gauge.fill,
+          "aria-valuemin": 0,
+          "aria-valuemax": 100,
+        };
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <div
             tabIndex={0}
+            data-machine-gauge={gauge.key}
             aria-label={gt`${{ label: gauge.label }}: ${{ value: gauge.value }}`}
+            {...meterProps}
             className="flex min-w-0 cursor-default flex-col gap-1 rounded-lg px-1.5 py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           />
         }
