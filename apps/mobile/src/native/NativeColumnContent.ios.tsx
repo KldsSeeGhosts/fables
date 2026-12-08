@@ -7,7 +7,7 @@ import {
   useSafeAreaFrame,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
-import { DuetSidebarSky } from "../features/captains/DuetSidebarSky";
+import { DuetColumnSkyContext, DuetSidebarSky } from "../features/captains/DuetSidebarSky";
 import { duetShellEnabled } from "../features/captains/duetShell";
 import { NativeColumnLayoutMetricsContext } from "./native-layout-metrics";
 import type { NativeLayoutMetrics } from "../lib/reserved-regions";
@@ -31,6 +31,7 @@ export function NativeColumnContent(props: {
   const tabActivity = use(NativeWorkspaceTabActivityContext);
   // The Duet shell draws columns flush on one surface, split from the sidebar by a hairline.
   const duetShell = duetShellEnabled;
+  const columnSky = props.sky === true && duetShell;
   const shared = use(WorkspaceColumnMetricsContext);
   const [measured, setMeasured] = useState<NativeLayoutMetrics | null>(null);
   const onMetrics = (next: NativeLayoutMetrics) => {
@@ -55,7 +56,7 @@ export function NativeColumnContent(props: {
   };
   return (
     <View className={props.primary ? "flex-1 bg-drawer" : "flex-1 bg-header"}>
-      {props.sky ? <DuetSidebarSky visible /> : null}
+      {columnSky ? <DuetSidebarSky visible /> : null}
       <SafeAreaProvider style={{ flex: 1 }}>
         <SafeAreaView
           edges={{
@@ -78,7 +79,9 @@ export function NativeColumnContent(props: {
               <NativeLayoutObserver onChange={onMetrics} />
               <NativeColumnLayoutMetricsContext value={metrics}>
                 <HeaderHeightContext value={metrics?.safeArea.top ?? undefined}>
-                  {props.children}
+                  <DuetColumnSkyContext value={columnSky}>
+                    {props.children}
+                  </DuetColumnSkyContext>
                 </HeaderHeightContext>
               </NativeColumnLayoutMetricsContext>
             </SafeAreaProvider>

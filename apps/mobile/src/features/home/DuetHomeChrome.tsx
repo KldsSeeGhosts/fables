@@ -1,6 +1,6 @@
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
-import { useState, type ReactNode } from "react";
+import { use, useState, type ReactNode } from "react";
 import { Image, Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -12,7 +12,7 @@ import { usePaneRole } from "../../components/ui/Pane";
 import { useHardwareBack } from "../../lib/backHandler";
 import { useDeviceType, useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
 import { useCaptainCreateDestinations } from "../captains/CaptainCreateSheet";
-import { DuetSidebarSky } from "../captains/DuetSidebarSky";
+import { DuetColumnSkyContext, DuetSidebarSky } from "../captains/DuetSidebarSky";
 import { useDuetTokens } from "../captains/useDuetTokens";
 import { useHardwareKeyboardCommand } from "../keyboard/hardwareKeyboardCommands";
 import { useAdaptiveWorkspaceLayout } from "../layout/adaptive-workspace-context";
@@ -49,6 +49,7 @@ export function DuetHomeChrome(props: {
   const tabs = useEnabledNavigationTabs();
   const { startNewTask, togglePrimarySidebar } = useAdaptiveWorkspaceLayout();
   const sidebar = usePaneRole() === "sidebar";
+  const columnSky = use(DuetColumnSkyContext);
   const canCreateDuet = useCaptainCreateDestinations().length > 0;
   const insets = useSafeAreaInsets();
   const column = useNativeColumnLayoutMetrics();
@@ -161,7 +162,8 @@ export function DuetHomeChrome(props: {
         paddingRight: safeArea.right,
       }}
     >
-      <DuetSidebarSky visible={props.visible} />
+      {/* The column's sky already covers this surface; a second one doubles the wash. */}
+      {columnSky ? null : <DuetSidebarSky visible={props.visible} />}
       {/* The sky fills the whole surface, so the status-bar inset pads the content, not the root. */}
       <View className="flex-1" style={{ paddingTop: Math.max(safeArea.top, 8) }}>
         {sidebar ? (
