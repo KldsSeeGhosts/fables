@@ -37,6 +37,7 @@ import {
 import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../connection/catalog";
+import { serverEnvironment } from "./server";
 import { environmentShell } from "./shell";
 import { environmentThreadShells, threadEnvironment } from "./threads";
 
@@ -56,6 +57,7 @@ const liveThreadShells = createEnvironmentThreadShellAtoms({
   catalogValueAtom: environmentCatalog.catalogValueAtom,
   snapshotAtom: liveSnapshotAtom,
   hiddenThreadTagsAtom: () => NO_HIDDEN_TAGS_ATOM,
+  threadGroupsEnabledAtom: serverEnvironment.threadGroupsEnabledAtom,
 });
 
 interface CaptainActivityTarget {

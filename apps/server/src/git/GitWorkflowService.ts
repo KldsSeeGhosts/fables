@@ -35,7 +35,7 @@ import { trimAsciiWhitespace } from "@t3tools/contracts";
 import * as GitManager from "./GitManager.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
-import { canonicalizeHostPath, withWorkspaceLease } from "../workspace/workspaceLease.ts";
+import { canonicalizeHostPath, withGitCheckoutLease } from "../workspace/workspaceLease.ts";
 
 export class GitWorkflowService extends Context.Service<
   GitWorkflowService,
@@ -218,7 +218,7 @@ export const make = Effect.gen(function* () {
   // Nested projects and path aliases must share the checkout's branch-mutation lease.
   const withCheckoutLease = <A, E, R>(rootPath: string, effect: Effect.Effect<A, E, R>) =>
     canonicalizeHostPath(fileSystem, path, rootPath).pipe(
-      Effect.flatMap((cwd) => withWorkspaceLease(cwd, effect)),
+      Effect.flatMap((cwd) => withGitCheckoutLease(cwd, effect)),
     );
 
   const ensureGit = Effect.fn("GitWorkflowService.ensureGit")(function* (

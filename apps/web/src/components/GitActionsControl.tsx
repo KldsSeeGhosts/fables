@@ -1310,7 +1310,13 @@ function CheckoutGitActionsControl({
                     {changesBaseLabel}
                   </SharedTooltipTrigger>
                 ) : null}
-                <span className="ms-auto flex shrink-0 items-baseline gap-2 ps-2 font-mono tabular-nums">
+                <span className="sr-only">
+                  {gt`${{ additions: changesTotals.insertions }} additions, ${{ deletions: changesTotals.deletions }} deletions`}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="ms-auto flex shrink-0 items-baseline gap-2 ps-2 font-mono tabular-nums"
+                >
                   <span
                     className={
                       changesTotals?.insertions ? "text-diff-addition" : "text-muted-foreground"
