@@ -22,6 +22,7 @@ import { CaptainsHomeSection } from "./CaptainsHomeSection";
 import { DuetEmblemMotion } from "./DuetEmblemMotion";
 import { SoloMoon } from "./SoloMoon";
 import { DuetHomeSection, type DuetHomeRow } from "./DuetHomeSection";
+import { DuetColumnSkyContext } from "./DuetSidebarSky";
 import { resolveHomeFleetChorus } from "./fleetChorusHome";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -329,6 +330,57 @@ it("renders a cached Chorus as offline and disabled before any server answers", 
     ).toBe(true);
   } finally {
     await act(() => root.unmount());
+  }
+});
+
+it("skips the Chorus band wash when the column already paints the sky", async () => {
+  const { fleet } = resolveHomeFleetChorus({
+    candidates: [{ environmentId, enabled: true, fleetChorusCapability: undefined }],
+    cached: new Map([
+      [
+        environmentId,
+        { environmentId, label: "Home", threadId: ThreadId.make("captain:chorus:0") },
+      ],
+    ]),
+    denied: new Set(),
+    live: [],
+  });
+  const render = async (columnSky: boolean) => {
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    await act(() =>
+      root.render(
+        <DuetColumnSkyContext value={columnSky}>
+          <CaptainsHomeSection
+            fleet={fleet}
+            hidden={false}
+            viewport={createScrollVisibility()}
+            environmentId={null}
+            projects={[]}
+            selectedThreadKey={null}
+          />
+        </DuetColumnSkyContext>,
+      ),
+    );
+    return { container, root };
+  };
+  const gradients = (html: string) => html.match(/<lineargradient/gi)?.length ?? 0;
+  const ownWash = await render(false);
+  const columnSky = await render(true);
+  try {
+    expect(
+      ownWash.container.querySelector('button[aria-label="Chorus, Home machine offline"]'),
+    ).not.toBeNull();
+    expect(
+      columnSky.container.querySelector('button[aria-label="Chorus, Home machine offline"]'),
+    ).not.toBeNull();
+    // The band wash is the one gradient the column sky replaces; the fade mask stays.
+    expect(gradients(ownWash.container.innerHTML)).toBe(
+      gradients(columnSky.container.innerHTML) + 1,
+    );
+  } finally {
+    await act(() => ownWash.root.unmount());
+    await act(() => columnSky.root.unmount());
   }
 });
 
