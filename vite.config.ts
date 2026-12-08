@@ -831,7 +831,7 @@ export default defineConfig({
         "apps/web/src/components/chat/TimelineV2EventRow.tsx": 14,
         "apps/web/src/components/chat/TimelineWorkEntryRow.tsx": 7,
         "apps/web/src/components/chat/TimelineWorkGroupRows.tsx": 1,
-        "apps/web/src/components/chat/UserMessageContextChips.tsx": 14,
+        "apps/web/src/components/chat/UserMessageContextChips.tsx": 9,
         "apps/web/src/components/settings/DiagnosticsSettings.tsx": 15,
         "apps/web/src/components/settings/ConnectionsSettings.tsx": 2,
         "apps/web/src/components/settings/AuthorizedClientsSettings.tsx": 1,

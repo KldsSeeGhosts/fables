@@ -21,7 +21,7 @@ import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { projectScriptCwd, projectScriptRuntimeEnv } from "@t3tools/shared/projectScripts";
 import { nextTerminalId } from "@t3tools/shared/terminalLabels";
 import { resolveTerminalSessionLabel } from "@t3tools/shared/terminalLabelsCopy";
-import { memo, useEffect } from "react";
+import { lazy, memo, Suspense, useEffect } from "react";
 import { focusActiveDrawerTerminal, focusTerminal } from "../lib/terminalFocus";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import {
@@ -29,8 +29,16 @@ import {
   type RightPanelSurface,
   useRightPanelStore,
 } from "../rightPanelStore";
-import ThreadTerminalDrawer from "./ThreadTerminalDrawer";
+import { preloadChunk, trackRequiredChunkLoad } from "../lib/chunkReloadGuard";
 import { resolveTerminalWorktreePath } from "./ChatView.logic";
+
+const loadThreadTerminalDrawer = () => import("./ThreadTerminalDrawer");
+
+const ThreadTerminalDrawer = lazy(() => trackRequiredChunkLoad(loadThreadTerminalDrawer));
+
+export function preloadThreadTerminalDrawer(): void {
+  preloadChunk(loadThreadTerminalDrawer);
+}
 import { cn, randomUUID } from "~/lib/utils";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { type TerminalContextSelection } from "../lib/terminalContext";
@@ -316,35 +324,37 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
   }
 
   const drawer = (
-    <ThreadTerminalDrawer
-      mode={paneMode ? "pane" : "drawer"}
-      threadRef={threadRef}
-      threadId={threadId}
-      threadTitle={serverThread?.title ?? (draftThread ? gt`New thread` : null)}
-      cwd={cwd}
-      worktreePath={effectiveWorktreePath}
-      runtimeEnv={runtimeEnv}
-      visible={visible}
-      height={terminalUiState.terminalHeight}
-      terminalIds={canOperateTerminal ? terminalUiState.terminalIds : serverOrderedTerminalIds}
-      activeTerminalId={terminalUiState.activeTerminalId}
-      terminalGroups={terminalUiState.terminalGroups}
-      activeTerminalGroupId={terminalUiState.activeTerminalGroupId}
-      onSplitTerminal={splitTerminal}
-      onSplitTerminalVertical={splitTerminalVertical}
-      onNewTerminal={createNewTerminal}
-      newShortcutLabel={visible ? newShortcutLabel : undefined}
-      closeShortcutLabel={visible ? closeShortcutLabel : undefined}
-      keybindings={keybindings}
-      onActiveTerminalChange={activateTerminal}
-      onCloseTerminal={closeTerminal}
-      onHeightChange={setTerminalHeight}
-      onAddTerminalContext={onAddTerminalContext ? handleAddTerminalContext : undefined}
-      terminalLabelsById={terminalLabelsById}
-      terminalStatusById={terminalStatusById}
-      terminalLaunchLocationsById={terminalLaunchLocationsById}
-      attaching={attaching}
-    />
+    <Suspense fallback={null}>
+      <ThreadTerminalDrawer
+        mode={paneMode ? "pane" : "drawer"}
+        threadRef={threadRef}
+        threadId={threadId}
+        threadTitle={serverThread?.title ?? (draftThread ? gt`New thread` : null)}
+        cwd={cwd}
+        worktreePath={effectiveWorktreePath}
+        runtimeEnv={runtimeEnv}
+        visible={visible}
+        height={terminalUiState.terminalHeight}
+        terminalIds={canOperateTerminal ? terminalUiState.terminalIds : serverOrderedTerminalIds}
+        activeTerminalId={terminalUiState.activeTerminalId}
+        terminalGroups={terminalUiState.terminalGroups}
+        activeTerminalGroupId={terminalUiState.activeTerminalGroupId}
+        onSplitTerminal={splitTerminal}
+        onSplitTerminalVertical={splitTerminalVertical}
+        onNewTerminal={createNewTerminal}
+        newShortcutLabel={visible ? newShortcutLabel : undefined}
+        closeShortcutLabel={visible ? closeShortcutLabel : undefined}
+        keybindings={keybindings}
+        onActiveTerminalChange={activateTerminal}
+        onCloseTerminal={closeTerminal}
+        onHeightChange={setTerminalHeight}
+        onAddTerminalContext={onAddTerminalContext ? handleAddTerminalContext : undefined}
+        terminalLabelsById={terminalLabelsById}
+        terminalStatusById={terminalStatusById}
+        terminalLaunchLocationsById={terminalLaunchLocationsById}
+        attaching={attaching}
+      />
+    </Suspense>
   );
   if (paneMode) return drawer;
 
@@ -468,38 +478,42 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
   if (root === null || !cwd) return null;
 
   return (
-    <ThreadTerminalDrawer
-      mode="panel"
-      visible={visible}
-      threadRef={threadRef}
-      threadId={threadRef.threadId}
-      threadTitle={serverThread?.title ?? (draftThread ? gt`New thread` : null)}
-      cwd={cwd}
-      worktreePath={worktreePath}
-      runtimeEnv={runtimeEnv}
-      height={0}
-      terminalIds={surface.terminalIds}
-      activeTerminalId={surface.activeTerminalId}
-      terminalGroups={[
-        {
-          id: surface.id,
-          terminalIds: surface.terminalIds,
-          ...(surface.splitDirection === "vertical" ? { splitDirection: "vertical" as const } : {}),
-        },
-      ]}
-      activeTerminalGroupId={surface.id}
-      onSplitTerminal={onSplitTerminal}
-      onSplitTerminalVertical={onSplitTerminalVertical}
-      onNewTerminal={onNewTerminal}
-      newShortcutLabel={newShortcutLabel}
-      closeShortcutLabel={closeShortcutLabel}
-      onActiveTerminalChange={onActiveTerminalChange}
-      onCloseTerminal={onCloseTerminal}
-      onHeightChange={() => undefined}
-      onAddTerminalContext={onAddTerminalContext}
-      terminalLabelsById={terminalLabelsById}
-      terminalLaunchLocationsById={terminalLaunchLocationsById}
-      keybindings={keybindings}
-    />
+    <Suspense fallback={null}>
+      <ThreadTerminalDrawer
+        mode="panel"
+        visible={visible}
+        threadRef={threadRef}
+        threadId={threadRef.threadId}
+        threadTitle={serverThread?.title ?? (draftThread ? gt`New thread` : null)}
+        cwd={cwd}
+        worktreePath={worktreePath}
+        runtimeEnv={runtimeEnv}
+        height={0}
+        terminalIds={surface.terminalIds}
+        activeTerminalId={surface.activeTerminalId}
+        terminalGroups={[
+          {
+            id: surface.id,
+            terminalIds: surface.terminalIds,
+            ...(surface.splitDirection === "vertical"
+              ? { splitDirection: "vertical" as const }
+              : {}),
+          },
+        ]}
+        activeTerminalGroupId={surface.id}
+        onSplitTerminal={onSplitTerminal}
+        onSplitTerminalVertical={onSplitTerminalVertical}
+        onNewTerminal={onNewTerminal}
+        newShortcutLabel={newShortcutLabel}
+        closeShortcutLabel={closeShortcutLabel}
+        onActiveTerminalChange={onActiveTerminalChange}
+        onCloseTerminal={onCloseTerminal}
+        onHeightChange={() => undefined}
+        onAddTerminalContext={onAddTerminalContext}
+        terminalLabelsById={terminalLabelsById}
+        terminalLaunchLocationsById={terminalLaunchLocationsById}
+        keybindings={keybindings}
+      />
+    </Suspense>
   );
 });

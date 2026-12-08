@@ -20,6 +20,7 @@ import {
   useLayoutTabRenameRequested,
 } from "../layout/PaneTabs";
 import { DUET_PROFILE_DEFAULT_WIDTH, findLayoutTab, type LayoutTab } from "../layout/layoutModel";
+import { preloadRightPanelSurface } from "./chat/rightPanelSurfacePreload";
 import type {
   ContextMenuItem,
   EnvironmentId,
@@ -797,6 +798,8 @@ function RightPanelTab(
                       ? `${title}, ${threadTitle}`
                       : undefined
                 }
+                onPointerEnter={active ? undefined : () => preloadRightPanelSurface(surface.kind)}
+                onFocus={active ? undefined : () => preloadRightPanelSurface(surface.kind)}
                 onClick={(event) => onActivate(surface, event.shiftKey)}
               >
                 <span
