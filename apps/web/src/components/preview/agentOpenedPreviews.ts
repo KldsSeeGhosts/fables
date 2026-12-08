@@ -27,11 +27,13 @@ import {
   previewNavStatus,
   previewStateAtom,
   previewThreadRefsAtom,
+  setActivePreviewTab,
   type ThreadPreviewState,
 } from "../../previewStateStore";
 import {
   type RightPanelSurface,
   selectActiveRightPanelSurface,
+  selectSelectedRightPanelSurface,
   useRightPanelStore,
 } from "../../rightPanelStore";
 import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "../../rightPanelLayout";
@@ -72,28 +74,59 @@ export function revealServerTabs(
  * preview sessions. Server-hosted sessions are only complete once the first
  * list has loaded; before that, a missing session is not a closed one.
  */
-export function followPreviewSessions(threadRef: ScopedThreadRef, state: ThreadPreviewState): void {
+export function followPreviewSessions(
+  threadRef: ScopedThreadRef,
+  state: ThreadPreviewState,
+  previous?: ThreadPreviewState,
+): void {
   if (!state.listLoaded) {
     const config = appAtomRegistry.get(environmentServerConfigsAtom).get(threadRef.environmentId);
     if (!config || config.environment.capabilities.serverBrowser) return;
   }
   const sessions = Object.values(state.sessions);
+  const survivingOpener = (tabId: string) => {
+    if (state.sessions[tabId] || previous?.serverEpoch !== state.serverEpoch) return undefined;
+    const openerId = previous?.sessions[tabId]?.openerTabId;
+    return openerId && state.sessions[openerId] && !state.closingTabIds.has(openerId)
+      ? openerId
+      : undefined;
+  };
   const panel = useRightPanelStore.getState();
   if ((panel.reopeningBrowserByThreadKey[scopedThreadKey(threadRef)] ?? 0) === 0) {
+    const selected = selectSelectedRightPanelSurface(panel.byThreadKey, threadRef);
+    const openerId =
+      selected?.kind === "preview" && selected.resourceId
+        ? survivingOpener(selected.resourceId)
+        : undefined;
     panel.reconcileBrowserSurfaces(
       threadRef,
       sessions.map((session) => session.tabId),
       new Set(
         sessions
-          .filter((session) => session.runtime === "server" && session.reveal === false)
+          .filter(
+            (session) =>
+              state.closingTabIds.has(session.tabId) ||
+              (session.runtime === "server" && session.reveal === false),
+          )
           .map((session) => session.tabId),
       ),
       state.serverEpoch,
+      openerId,
     );
+    const active = selectActiveRightPanelSurface(
+      useRightPanelStore.getState().byThreadKey,
+      threadRef,
+    );
+    if (openerId && active?.kind === "preview" && active.resourceId === openerId) {
+      setActivePreviewTab(threadRef, openerId);
+    }
   }
   const miniPlayer = usePreviewMiniPlayerStore.getState();
   const source = miniPlayer.byThreadKey[scopedThreadKey(threadRef)]?.source;
-  if (source?.kind === "browser" && !state.sessions[source.tabId]) miniPlayer.close(threadRef);
+  if (source?.kind !== "browser" || state.sessions[source.tabId]) return;
+  const openerId = survivingOpener(source.tabId);
+  if (openerId) miniPlayer.open(threadRef, browserMiniPlayerSource(openerId));
+  else miniPlayer.close(threadRef);
 }
 
 /**
@@ -109,7 +142,9 @@ function freshlyRevealedServerTabs(
   if (!previous.listLoaded || previous.sessions === next.sessions) return [];
   return Object.values(next.sessions).filter((session) => {
     if (session.runtime !== "server" || session.reveal !== true) return false;
-    if (previous.suppressedTabIds.has(session.tabId)) return false;
+    if (previous.suppressedTabIds.has(session.tabId) || next.closingTabIds.has(session.tabId)) {
+      return false;
+    }
     const before = previous.sessions[session.tabId];
     const requested = session.revealRequest;
     return requested ? before?.revealRequest?.id !== requested.id : before === undefined;
@@ -131,10 +166,11 @@ function followThread(threadKey: string, threadRef: ScopedThreadRef): () => void
     }
     if (
       before.sessions !== next.sessions ||
+      before.closingTabIds !== next.closingTabIds ||
       before.listLoaded !== next.listLoaded ||
       before.serverEpoch !== next.serverEpoch
     ) {
-      followPreviewSessions(threadRef, next);
+      followPreviewSessions(threadRef, next, before);
     }
   });
 }
