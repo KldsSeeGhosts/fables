@@ -96,7 +96,7 @@ export function DuetHomeChrome(props: {
   const actions: Array<{ id: string; title: string; image?: string; run: () => void }> = sidebar
     ? [
         ...duetActions,
-        { id: "machines", title: gt`Machines`, image: "desktopcomputer", run: openMachines },
+        { id: "machines", title: gt`Environments`, image: "desktopcomputer", run: openMachines },
         ...(systemTabBar
           ? []
           : [
@@ -239,7 +239,7 @@ export function DuetHomeChrome(props: {
                 ))}
                 <HomeRoundButton
                   icon="desktopcomputer"
-                  label={gt`Machines`}
+                  label={gt`Environments`}
                   onPress={openMachines}
                 />
                 {profile}
@@ -305,7 +305,7 @@ export function useDuetHomeRailMenus(): { readonly create: AppBarMenu; readonly 
         ...actions.map(({ id, title, image, run }) => ({ id, title, icon: image, onPress: run })),
         {
           id: "machines",
-          title: gt`Machines`,
+          title: gt`Environments`,
           icon: "desktopcomputer",
           onPress: () => openSettings(navigation, "SettingsEnvironments"),
         },
