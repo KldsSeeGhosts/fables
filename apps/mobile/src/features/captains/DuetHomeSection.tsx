@@ -17,7 +17,7 @@ import { MaskedView } from "@expo/ui/community/masked-view";
 import type { MenuAction } from "@react-native-menu/menu";
 import { useGT, useMessages, plural, part } from "gt-react-native";
 import { useContext, use, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, useWindowDimensions, View } from "react-native";
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
 
 import { Atom } from "effect/reactivity";
@@ -49,7 +49,7 @@ import {
 } from "./duetHomeRow";
 import type { DuetNeedsYouEntry } from "./duetNavigation";
 import { useOpenDuetNeedsYouEntry } from "./DuetNeedsYouSection";
-import { DUET_HOME_LIST_GUTTER } from "./duetShell";
+import { duetHomeListHorizontalPadding } from "./duetShell";
 import type { DuetTokens } from "./duetTokens";
 import { CHORUS_GLOW, CHORUS_WASH, CHORUS_WASH_TOP } from "./chorusSky";
 import { useChorusSky } from "./useChorusSky";
@@ -340,11 +340,15 @@ function ChorusMedallion(props: {
         : kind === "failed"
           ? tokens.failed
           : tokens.placeholder;
-  // The band bleeds past the list's gutter so its wash reaches the sidebar's edges.
-  const gutter =
-    usePaneRole() === "sidebar" && use(NativePrimaryColumnContext) !== null
-      ? DUET_HOME_LIST_GUTTER
-      : 0;
+  // The band bleeds past the list's own padding so its wash reaches the surface's edges.
+  const sidebar = usePaneRole() === "sidebar";
+  const primaryColumn = use(NativePrimaryColumnContext);
+  const { width: viewportWidth } = useWindowDimensions();
+  const gutter = duetHomeListHorizontalPadding({
+    sidebar,
+    sidebarSurface: sidebar && primaryColumn !== null,
+    viewportWidth,
+  });
   return (
     <View
       className="items-center pb-1 pt-2"
