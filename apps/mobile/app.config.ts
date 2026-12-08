@@ -497,7 +497,8 @@ const config: ExpoConfig = {
     [
       "expo-camera",
       {
-        cameraPermission: "Allow Fables to access your camera so you can scan pairing QR codes.",
+        cameraPermission:
+          "Allow Fables to access your camera so you can scan pairing QR codes and add photos to messages.",
         microphonePermission: false,
         barcodeScannerEnabled: true,
         recordAudioAndroid: false,

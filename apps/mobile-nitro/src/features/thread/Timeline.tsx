@@ -16,7 +16,10 @@ import {
   type SubagentThreadTarget,
   subagentThreadTarget,
 } from "@t3tools/client-runtime/state/thread-subagents";
-import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
+import {
+  resolveUserMessageFileCards,
+  resolveUserMessagePresentation,
+} from "@t3tools/client-runtime/user-message";
 import {
   isJsonToolText,
   threadReadTarget,
@@ -101,6 +104,8 @@ import {
   ThreadMovedDivider,
 } from "./ThreadHandoffRow.tsx";
 import { ViewedImages } from "./ViewedImages.tsx";
+import { AttachmentFileCard, isMediaAttachment, UserMessageMedia } from "./MessageAttachments.tsx";
+import { useTimelineEmbedWidth } from "./embedWidth.ts";
 import { type WorktreeSetupCardProps, WorktreeSetupFoldChip } from "./WorktreeSetupCard.tsx";
 
 /** What a row needs from the screen besides its own entry: toggles, copy and history. */
@@ -476,6 +481,8 @@ const UserMessage = memo(function UserMessage(props: {
   const m = useMessages();
   const { threadRef } = useActions();
   const { message } = props.entry;
+  // The embed width already excludes 32 points of gutter; this row uses 72.
+  const mediaWidth = Math.max(0, useTimelineEmbedWidth() - 40);
   if (isThreadMoveMessage(message)) {
     return (
       <ThreadMovedDivider
@@ -500,8 +507,20 @@ const UserMessage = memo(function UserMessage(props: {
   // Null for text that markdown would draw the same, which keeps its plain text node.
   const markdown = text.length > 0 ? userMessageMarkdown(presentation.text, shown) : null;
   const attachments = message.attachments ?? [];
-  const images = attachments.filter(isImage);
-  const files = attachments.filter((attachment) => !isImage(attachment));
+  const standaloneMedia =
+    presentation.attribution !== "agent" && presentation.attribution !== "guest";
+  const media = standaloneMedia ? attachments.filter(isMediaAttachment) : [];
+  const images = standaloneMedia ? [] : attachments.filter(isImage);
+  const files = attachments.filter((attachment) =>
+    standaloneMedia ? !isMediaAttachment(attachment) : !isImage(attachment),
+  );
+  const fileCards = standaloneMedia
+    ? resolveUserMessageFileCards({
+        text: presentation.text,
+        attachments,
+        context: message.context,
+      })
+    : null;
   return (
     <View>
       {modelSwitch ? (
@@ -523,6 +542,9 @@ const UserMessage = memo(function UserMessage(props: {
         ) : presentation.attribution === "guest" ? (
           <GuestMessageName name={presentation.guestName ?? m(msg("Guest"))} />
         ) : null}
+        {media.length > 0 ? (
+          <UserMessageMedia threadRef={threadRef} attachments={media} maxWidth={mediaWidth} />
+        ) : null}
         {images.length > 0 ? (
           <View layout={USER_IMAGES_LAYOUT}>
             {images.map((attachment) => (
@@ -537,7 +559,16 @@ const UserMessage = memo(function UserMessage(props: {
             ))}
           </View>
         ) : null}
-        {text.length > 0 || files.length > 0 || citations.length > 0 ? (
+        {fileCards?.map((attachment) => (
+          <AttachmentFileCard
+            key={attachment.id}
+            threadRef={threadRef}
+            attachment={attachment}
+            maxWidth={mediaWidth}
+            download
+          />
+        ))}
+        {fileCards === null && (text.length > 0 || files.length > 0 || citations.length > 0) ? (
           <View layout={USER_BUBBLE_LAYOUT} style={styles.userBubble}>
             {presentation.attribution === "guest" ? <GuestBubbleTint /> : null}
             {citations.length > 0 ? (

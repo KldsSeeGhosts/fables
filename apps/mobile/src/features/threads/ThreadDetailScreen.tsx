@@ -245,6 +245,7 @@ import {
   type FloatingStatusAction,
   type FloatingWorkingStatus,
 } from "./floating-working-status";
+import { ThreadGoalSheet } from "./ThreadGoalSheet";
 import type { ThreadStatusLineModel } from "./thread-context-divider";
 import {
   derivePendingUserInputMaxHeight,
@@ -977,6 +978,23 @@ function ThreadDetailBody(
     }
   };
   const [goalCommandPending, setGoalCommandPending] = useState(false);
+  const [goalSheetThreadKey, setGoalSheetThreadKey] = useState<string | null>(null);
+  const activeGoal = props.selectedThread.goal;
+  const goal = activeGoal === null ? null : presentProviderGoal(activeGoal, false, messages);
+  const goalControls =
+    activeGoal === null
+      ? null
+      : providerGoalControls({
+          goal: activeGoal,
+          driver: props.serverConfig?.providers.find(
+            (provider) => provider.instanceId === props.selectedThread.modelSelection.instanceId,
+          )?.driver,
+          busy: props.activeThreadBusy,
+        });
+  const goalActionsDisabled = !props.canOperateThread || goalCommandPending;
+  if (goalSheetThreadKey !== null && (goal === null || goalSheetThreadKey !== selectedThreadKey)) {
+    setGoalSheetThreadKey(null);
+  }
   const runGoalCommand = async (command: string) => {
     if (goalCommandPending || !props.canOperateThread) return;
     setGoalCommandPending(true);
@@ -1132,15 +1150,7 @@ function ThreadDetailBody(
         },
       };
     }
-    if (props.selectedThread.goal !== null && contentPresentationKind === "ready") {
-      const goal = presentProviderGoal(props.selectedThread.goal, false, messages);
-      const goalControls = providerGoalControls({
-        goal: props.selectedThread.goal,
-        driver: props.serverConfig?.providers.find(
-          (provider) => provider.instanceId === props.selectedThread.modelSelection.instanceId,
-        )?.driver,
-        busy: props.activeThreadBusy,
-      });
+    if (goal !== null && contentPresentationKind === "ready") {
       const goalAction = (
         label: string,
         accessibilityLabel: string,
@@ -1148,18 +1158,22 @@ function ThreadDetailBody(
       ): FloatingStatusAction => ({
         label,
         accessibilityLabel,
-        disabled: !props.canOperateThread || goalCommandPending,
+        disabled: goalActionsDisabled,
         onPress: () => void runGoalCommand(command),
       });
       return {
         kind: "goal",
         label: goal.title,
         accessibilityLabel: `${goal.title}: ${goal.objective}`,
+        onPress: () => {
+          Keyboard.dismiss();
+          setGoalSheetThreadKey(selectedThreadKey);
+        },
         actions: [
-          ...(goalControls.canResume
+          ...(goalControls?.canResume
             ? [goalAction(gt`Resume`, gt`Resume goal`, "/goal resume")]
             : []),
-          ...(goalControls.canClear ? [goalAction(gt`Clear`, gt`Clear goal`, "/goal clear")] : []),
+          ...(goalControls?.canClear ? [goalAction(gt`Clear`, gt`Clear goal`, "/goal clear")] : []),
         ],
       };
     }
@@ -2425,6 +2439,17 @@ function ThreadDetailBody(
             </Animated.View>
           </ComposerPopoverHost>
         </KeyboardStickyView>
+      ) : null}
+      {goalSheetThreadKey === selectedThreadKey && goal !== null ? (
+        <ThreadGoalSheet
+          presentation={goal}
+          actionsDisabled={goalActionsDisabled}
+          onClose={() => setGoalSheetThreadKey(null)}
+          {...(goalControls?.canResume
+            ? { onResume: () => void runGoalCommand("/goal resume") }
+            : {})}
+          {...(goalControls?.canClear ? { onClear: () => void runGoalCommand("/goal clear") } : {})}
+        />
       ) : null}
     </View>
   );
