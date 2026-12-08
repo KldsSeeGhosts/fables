@@ -90,8 +90,13 @@ vi.mock("../../components/ui/AppBar", () => ({
 }));
 vi.mock("../../components/ui/Toolbar", () => ({
   Toolbar: Object.assign(({ children }: { children?: ReactNode }) => <div>{children}</div>, {
-    Button: (props: { accessibilityLabel?: string; onPress?: () => void }) => (
-      <button type="button" aria-label={props.accessibilityLabel} onClick={props.onPress} />
+    Button: (props: { accessibilityLabel?: string; onPress?: () => void; tintColor?: string }) => (
+      <button
+        type="button"
+        aria-label={props.accessibilityLabel}
+        onClick={props.onPress}
+        data-tint-color={props.tintColor}
+      />
     ),
     Custom: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
     Spacer: () => null,
@@ -219,6 +224,10 @@ async function mountHeader() {
       Array.from(container.querySelectorAll("div")).filter(
         (element) => element.style.backgroundColor === "rgb(255, 0, 0)",
       ),
+    profileTint: () =>
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => (button.getAttribute("aria-label") ?? "").includes("profile"))
+        ?.getAttribute("data-tint-color") ?? null,
     [Symbol.asyncDispose]: async () => {
       await act(() => root.unmount());
       container.remove();
@@ -227,14 +236,15 @@ async function mountHeader() {
   };
 }
 
-it("drops the envelope button and marks unread handoffs where the platform can show a dot", async () => {
+it("marks unread handoffs with an Android dot and an iOS toolbar tint", async () => {
   setup([incomingHandoff("a"), incomingHandoff("b")]);
   await using view = await mountHeader();
 
   expect(view.labels().some((label) => label.includes("Inbox"))).toBe(false);
   expect(view.labels()).toContain("Duet 1 profile, 2 unread handoffs");
-  // The Android trailing row draws an 8pt dot; the native iOS toolbar button has no badge slot.
+  // The Android trailing row draws an 8pt dot; iOS has no badge slot, so the toolbar button takes the tint.
   expect(view.unreadDots()).toHaveLength(isAndroid ? 1 : 0);
+  expect(view.profileTint()).toBe(isAndroid ? null : "rgb(255, 0, 0)");
 });
 
 it("announces a single unread handoff in the singular", async () => {
@@ -252,4 +262,5 @@ it("keeps the plain profile label and no dot when nothing is unread", async () =
   expect(view.labels().some((label) => label.includes("Inbox"))).toBe(false);
   expect(view.labels()).toContain("Duet 1 profile");
   expect(view.unreadDots()).toHaveLength(0);
+  expect(view.profileTint()).toBeNull();
 });

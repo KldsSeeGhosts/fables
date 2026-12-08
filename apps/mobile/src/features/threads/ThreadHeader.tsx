@@ -309,6 +309,7 @@ function DuetConversationHeader(props: {
   const solosIcon =
     soloCount <= 50 ? `${soloCount}.circle${solosNeedingInput > 0 ? ".fill" : ""}` : "person.2";
   const solosTint = solosNeedingInput > 0 ? tokens.needsInputText : undefined;
+  const profileTint = unreadHandoffs > 0 ? tokens.needsInput : undefined;
   return (
     <>
       <AppBar
@@ -361,6 +362,7 @@ function DuetConversationHeader(props: {
               accessibilityLabel={profileAccessibilityLabel}
               axisBehavior="verticalPreferred"
               icon="ellipsis"
+              tintColor={profileTint}
               separateBackground={!hasRightRail}
               onPress={openProfile}
             />
