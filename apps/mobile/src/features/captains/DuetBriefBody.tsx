@@ -80,6 +80,7 @@ import {
   useCaptainsDirectory,
   useCaptainEnvironments,
 } from "./useCaptainsDirectory";
+import { useChorusSky } from "./useChorusSky";
 import { useDuetTokens } from "./useDuetTokens";
 import { DuetContextRow } from "./DuetContextRow";
 import { DuetMachineLoad } from "./DuetMachineLoad";
@@ -410,6 +411,7 @@ export function DuetBriefBody(props: {
 }) {
   const gt = useGT();
   const tokens = useDuetTokens();
+  const sky = useChorusSky();
   const navigation = useNavigation();
   const { environmentId, captain, hostAvailable } = props;
   const [tab, setTab] = useState<DuetProfileTab>("now");
@@ -432,6 +434,15 @@ export function DuetBriefBody(props: {
               />
             )}
           </NightSkyViewportItem>
+          {captain.kind === "chorus" ? (
+            <View
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              pointerEvents="none"
+              className="absolute inset-0 rounded-full"
+              style={{ borderWidth: 1, borderColor: sky.ring }}
+            />
+          ) : null}
           {status.badge ? (
             <View
               accessibilityElementsHidden

@@ -12,8 +12,17 @@ vi.mock("@react-navigation/native", () => ({
     goBack: () => undefined,
   }),
 }));
+const state = vi.hoisted(() => ({
+  appearance: "light" as "light" | "dark",
+}));
+
+vi.mock("../settings/appearance/AppearancePreferencesProvider", () => ({
+  useAppearancePreferences: () => ({ themeAppearance: state.appearance }),
+}));
 vi.mock("react-native", () => ({
-  View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  View: ({ children, style }: { children?: ReactNode; style?: unknown }) => (
+    <div style={style as React.CSSProperties}>{children}</div>
+  ),
   Pressable: (props: {
     children?: ReactNode;
     accessibilityLabel?: string;
@@ -85,8 +94,8 @@ vi.mock("./DuetProfileChrome", () => ({
   useDuetProfileStatus: () => ({
     state: "idle",
     badge: null,
-    dot: "#000000",
-    color: "#000000",
+    dot: "black",
+    color: "black",
     label: "Idle",
   }),
 }));
@@ -121,6 +130,7 @@ vi.mock("./useDuetSolos", () => ({
 }));
 vi.mock("./useDuetTokens", () => ({ useDuetTokens: () => ({}) }));
 
+import { chorusSkyColors } from "./chorusSky";
 import { DuetBriefBody } from "./DuetBriefBody";
 
 const environmentId = EnvironmentId.make("duet-env");
@@ -145,11 +155,14 @@ const agentWorkThread = {
   threadId: ThreadId.make("captain:duet:work"),
 };
 
-function renderBody(agentWork: typeof agentWorkThread | null): string {
-  const markup = renderToStaticMarkup(
+function renderMarkup(
+  agentWork: typeof agentWorkThread | null,
+  bodyCaptain: Captain = captain,
+): string {
+  return renderToStaticMarkup(
     <DuetBriefBody
       environmentId={environmentId}
-      captain={captain}
+      captain={bodyCaptain}
       machine="Studio"
       hostAvailable
       agentWorkThread={agentWork}
@@ -161,7 +174,16 @@ function renderBody(agentWork: typeof agentWorkThread | null): string {
       closeSheet={() => undefined}
     />,
   );
-  return new DOMParser().parseFromString(markup, "text/html").body.textContent ?? "";
+}
+
+function renderBody(
+  agentWork: typeof agentWorkThread | null,
+  bodyCaptain: Captain = captain,
+): string {
+  return (
+    new DOMParser().parseFromString(renderMarkup(agentWork, bodyCaptain), "text/html").body
+      .textContent ?? ""
+  );
 }
 
 it("holds the Duet's own work first, then Solos, the context row and the machine gauges", () => {
@@ -183,4 +205,16 @@ it("keeps Solos on top when the Duet has no work thread of its own", () => {
   const text = renderBody(null);
   expect(text).not.toContain("agent work marker");
   expect(text.indexOf("No Solos yet")).toBeLessThan(text.indexOf("context row marker"));
+});
+
+it("rings the Chorus emblem in its own sky and leaves the Duet's emblem plain", () => {
+  const chorus: Captain = {
+    ...captain,
+    id: CaptainId.make("chorus"),
+    name: "Chorus",
+    kind: "chorus",
+  };
+  const ring = chorusSkyColors("light").ring;
+  expect(renderMarkup(agentWorkThread, chorus)).toContain(ring);
+  expect(renderMarkup(agentWorkThread)).not.toContain(ring);
 });
