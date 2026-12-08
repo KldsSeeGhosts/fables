@@ -408,6 +408,8 @@ it("centers the animated Duet hero and keeps its title menu at the header start"
     expect(screen.container.querySelector('[aria-label="Thread actions for Maria"]')).toBeNull();
     expect(screen.container.querySelector("[data-pane-notch]")).toBeNull();
     expect(screen.container.querySelector("[data-captain-hero-live]")).toBeNull();
+    // Handoffs live in the Duet sidebar, not the header.
+    expect(screen.container.querySelector('button[aria-label="Inbox"]')).toBeNull();
 
     const hero = screen.container.querySelector<HTMLElement>("[data-captain-header-hero]")!;
     expect(hero).not.toBeNull();

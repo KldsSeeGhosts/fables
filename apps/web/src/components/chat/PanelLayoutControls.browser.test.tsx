@@ -15,6 +15,7 @@ import { useLayoutStore } from "../../layout/layoutStore";
 import { ChatPaneHeader, ChatPaneHeaderControls } from "./ChatPaneHeader";
 
 const closeLayoutTabByUser = vi.hoisted(() => vi.fn());
+const handoffs = vi.hoisted(() => ({ count: 0 }));
 
 vi.mock(import("../../layout/layoutActions"), () => ({
   closeLayoutTabByUser,
@@ -22,6 +23,14 @@ vi.mock(import("../../layout/layoutActions"), () => ({
 
 vi.mock(import("../../hooks/duetShell"), () => ({
   isDuetShellEnabled: () => true,
+}));
+
+vi.mock(import("../captains/CaptainPeerMailbox"), () => ({
+  useDuetHandoffsUnreadSignal: () => ({
+    enabled: true,
+    count: handoffs.count,
+    label: `Handoffs, ${handoffs.count} unread`,
+  }),
 }));
 
 import { PanelLayoutControls } from "./PanelLayoutControls";
@@ -241,6 +250,29 @@ it("shows no close icon when the only other pane is the Duet's own Tasks panel",
   await using screen = await render(headerControls({ split: true, tabId: "duet-tab" }));
 
   expect(screen.container.querySelector('button[aria-label="Close"]')).toBeNull();
+});
+
+it("dots the Duet sidebar toggle while the Duet has unread handoffs", async () => {
+  using _unread = { [Symbol.dispose]: () => void (handoffs.count = 0) };
+  using _theme = duetTheme();
+  await using screen = await render(headerControls({ tabId: "duet-tab" }));
+
+  const quiet = screen.getByRole("button", { name: "Toggle right panel" });
+  expect(quiet.element().querySelectorAll("span")).toHaveLength(0);
+  await expect.element(quiet).not.toHaveAttribute("aria-description");
+
+  handoffs.count = 2;
+  await screen.rerender(headerControls({ tabId: "duet-tab" }));
+
+  const toggle = screen.getByRole("button", { name: "Toggle right panel" });
+  await expect.element(toggle).toHaveAttribute("aria-description", "Handoffs, 2 unread");
+  expect(toggle.element().querySelectorAll("span")).toHaveLength(1);
+
+  // The open sidebar's Handoffs row carries the count instead.
+  await screen.rerender(headerControls({ tabId: "duet-tab", rightPanelOpen: true }));
+  const open = screen.getByRole("button", { name: "Toggle right panel" });
+  await expect.element(open).not.toHaveAttribute("aria-description");
+  expect(open.element().querySelectorAll("span")).toHaveLength(0);
 });
 
 function Workspace() {

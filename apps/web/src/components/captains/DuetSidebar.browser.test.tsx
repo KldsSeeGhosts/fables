@@ -11,6 +11,7 @@ import {
   RunId,
   ThreadId,
   type Captain,
+  type CaptainPeerMessage,
   type CaptainSnapshot,
   type ModelSelection,
   type OrchestrationV2PendingBackgroundTask,
@@ -24,6 +25,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 const state = vi.hoisted(() => ({
   captains: null as unknown,
   connection: "connected" as "connected" | "offline",
+  peerMessaging: false,
   readOnly: false,
   transcript: [] as Array<{ item: { id: string; type: string; text: string; streaming: boolean } }>,
   /** The Duet's saved model, read from its primary thread. */
@@ -41,10 +43,25 @@ vi.mock(import("./useCaptain"), async (importOriginal) => ({
     isSuccess: state.captains !== null,
     refresh: () => {},
   })) as never,
+  useCaptain: ((threadRef: ScopedThreadRef | null) => {
+    const snapshot = state.captains as { captains: Captain[] } | null;
+    return threadRef === null || snapshot === null
+      ? undefined
+      : snapshot.captains.find(
+          (captain) =>
+            captain.primaryThreadId === threadRef.threadId ||
+            captain.earlierThreadIds.includes(threadRef.threadId),
+        );
+  }) as never,
 }));
 vi.mock(import("../../state/environments"), async (importOriginal) => ({
   ...(await importOriginal()),
-  useEnvironment: (() => ({ connection: { phase: state.connection } })) as never,
+  useEnvironment: (() => ({
+    connection: { phase: state.connection },
+    ...(state.peerMessaging
+      ? { serverConfig: { environment: { capabilities: { captainPeerMessaging: true } } } }
+      : {}),
+  })) as never,
   useEnvironmentProviders: (() =>
     new Map(state.providers === null ? [] : [[environmentId, state.providers]])) as never,
 }));
@@ -157,7 +174,8 @@ vi.mock(import("./CaptainTasksDrawer"), async () => {
 });
 
 import { act, render } from "../../../test/render";
-import { Atom } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
+import { serverEnvironment } from "../../state/server";
 import { persistClientSettingsPatch } from "../../hooks/useSettings";
 import { makeThreadFixture, makeThreadProjectionFixture } from "../../test-fixtures";
 import { appAtomRegistry, AppAtomRegistryProvider } from "../../rpc/atomRegistry";
@@ -214,6 +232,7 @@ function setup(threadId: ThreadId, captains: Captain[] = [duet, chorus]) {
     [Symbol.dispose]: () => {
       state.captains = null;
       state.connection = "connected";
+      state.peerMessaging = false;
       state.readOnly = false;
       state.transcript = [];
       state.primaryModel = null;
@@ -582,6 +601,71 @@ it("navigates to Tasks inside the sidebar and back to the profile", async () => 
   await expect.element(page.getByRole("region", { name: "Duet profile" })).not.toBeInTheDocument();
   await page.getByRole("button", { name: "Back to profile" }).click();
   await expect.element(page.getByRole("region", { name: "Duet profile" })).toBeVisible();
+});
+
+it("opens Handoffs from the Now tab and back to the profile", async () => {
+  using fixture = setup(duet.primaryThreadId);
+  state.peerMessaging = true;
+  const peerMailbox = Atom.make<
+    AsyncResult.AsyncResult<{ messages: ReadonlyArray<CaptainPeerMessage> }>
+  >(AsyncResult.initial());
+  using _mailbox = vi
+    .spyOn(serverEnvironment, "captainPeerMailbox")
+    .mockReturnValue(peerMailbox as never);
+  appAtomRegistry.set(
+    peerMailbox,
+    AsyncResult.success({
+      messages: [
+        {
+          id: "6fd0b0f2-9a37-4c1e-8f42-1a1b0c9d5e77",
+          status: "delivered",
+          sourceEnvironmentId: environmentId,
+          sourceThreadId: ThreadId.make("captain:scout:2"),
+          sourceTitle: "Scout",
+          sourceEnvironmentLabel: "Linux box",
+          origin: "peer-mail",
+          recipientEnvironmentId: environmentId,
+          recipientThreadId: duet.primaryThreadId,
+          recipientCaptainId: duet.id,
+          recipientName: duet.name,
+          intent: "handoff",
+          text: "Take over the release checklist.",
+          createdAt: "2026-11-30T20:00:00.000Z",
+        } satisfies CaptainPeerMessage,
+      ],
+    }),
+  );
+  const sidebar = (
+    <AppAtomRegistryProvider>
+      <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
+    </AppAtomRegistryProvider>
+  );
+  await using screen = await render(sidebar);
+
+  const row = screen.getByRole("button", { name: "Handoffs, 1 unread" });
+  await expect.element(row).toBeVisible();
+  await expect.element(row.getByText("1 unread")).toBeVisible();
+  await row.click();
+
+  await expect.element(page.getByRole("heading", { name: "Handoffs", level: 2 })).toBeVisible();
+  await expect.element(page.getByText("Take over the release checklist.")).toBeVisible();
+  await page.getByRole("button", { name: "Back to profile" }).click();
+  await expect.element(screen.getByRole("button", { name: "Handoffs, 1 unread" })).toBeVisible();
+});
+
+it("shows no Handoffs row without the peer messaging capability", async () => {
+  using fixture = setup(duet.primaryThreadId);
+  await using _screen = await render(
+    <AppAtomRegistryProvider>
+      <DuetSidebar threadRef={fixture.threadRef} onClose={() => {}} />
+    </AppAtomRegistryProvider>,
+  );
+  expect(
+    page
+      .getByRole("region", { name: "Duet profile" })
+      .getByRole("button", { name: /^Handoffs/ })
+      .elements(),
+  ).toHaveLength(0);
 });
 
 it("names a Chorus as a Chorus", async () => {

@@ -17,9 +17,10 @@ const drawerTab = Atom.family((key: string) =>
 export const captainDrawerTabAtom = (threadRef: ScopedThreadRef) =>
   drawerTab(scopedThreadKey(threadRef));
 
-/** The Duet sidebar opens on its tasks ("now"); the drawer ("tasks") lists every task. */
+/** The Duet sidebar opens on its tasks ("now"); the drawer ("tasks") lists every task, and
+ * "handoffs" its peer mail. */
 export type DuetProfileTab = "now" | "workspace" | "library";
-type DuetSidebarView = DuetProfileTab | "tasks";
+export type DuetSidebarView = DuetProfileTab | "tasks" | "handoffs";
 
 const sidebarView = Atom.family((key: string) =>
   Atom.make<DuetSidebarView>("now").pipe(
