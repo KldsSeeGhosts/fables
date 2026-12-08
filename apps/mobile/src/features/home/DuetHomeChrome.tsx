@@ -12,6 +12,7 @@ import { usePaneRole } from "../../components/ui/Pane";
 import { useHardwareBack } from "../../lib/backHandler";
 import { useDeviceType, useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
 import { useCaptainCreateDestinations } from "../captains/CaptainCreateSheet";
+import { DuetSidebarSky } from "../captains/DuetSidebarSky";
 import { useDuetTokens } from "../captains/useDuetTokens";
 import { useHardwareKeyboardCommand } from "../keyboard/hardwareKeyboardCommands";
 import { useAdaptiveWorkspaceLayout } from "../layout/adaptive-workspace-context";
@@ -161,6 +162,7 @@ export function DuetHomeChrome(props: {
         paddingRight: safeArea.right,
       }}
     >
+      <DuetSidebarSky visible={props.visible} />
       {sidebar ? (
         <View className="flex-row items-center gap-2 px-3 py-1">
           <HomeRoundButton

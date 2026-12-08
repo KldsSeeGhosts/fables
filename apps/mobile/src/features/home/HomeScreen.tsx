@@ -128,7 +128,7 @@ import { createScrollVisibility } from "../../lib/scroll-visibility";
 import { STATUS_ROW_VIEWABILITY } from "../threads/thread-list-v2-items";
 import { CaptainsHomeSection } from "../captains/CaptainsHomeSection";
 import { useHomeFleetChorus } from "../captains/useCaptainsDirectory";
-import { duetShellEnabled } from "../captains/duetShell";
+import { DUET_HOME_LIST_GUTTER, duetShellEnabled } from "../captains/duetShell";
 import { DuetThreadsHeader } from "./DuetThreadsHeader";
 import { deriveHomeEmptyState } from "./home-empty-state";
 import type { OpenThread } from "./HostPressurePill";
@@ -223,8 +223,12 @@ function HomeScrollView(props: ComponentProps<typeof ScrollView>) {
     >
       <ScrollView
         {...props}
-        // UIKit's scroll-edge material needs the scroll view's own surface color.
-        className={cn(props.className, sidebarSurface ? "bg-drawer" : "bg-screen")}
+        // UIKit's scroll-edge material needs the scroll view's own surface color; the Duet home's
+        // sky sits behind the list instead.
+        className={cn(
+          props.className,
+          duetShellEnabled ? undefined : sidebarSurface ? "bg-drawer" : "bg-screen",
+        )}
       />
     </ScrollViewMarker>
   );
@@ -249,10 +253,13 @@ export function HomeScreen(props: HomeScreenProps) {
   const sidebar = usePaneRole() === "sidebar";
   const sidebarSurface = sidebar && primaryColumn !== null;
   const contentBackground = sidebarSurface ? "bg-drawer" : "bg-screen";
-  const containerClassName = cn(
-    "flex-1",
-    Platform.OS === "android" ? "bg-header" : contentBackground,
-  );
+  // The Duet home's sky paints the whole surface, so no layer of this screen may cover it.
+  const surfaceClassName = isDuet
+    ? undefined
+    : Platform.OS === "android"
+      ? "bg-header"
+      : contentBackground;
+  const containerClassName = cn("flex-1", surfaceClassName);
   const columnMetrics = useNativeColumnLayoutMetrics();
   const activeNewTask = useActiveNewTask();
   const sidebarRowThreadKey = useSidebarRowThreadKey(
@@ -1020,10 +1027,10 @@ export function HomeScreen(props: HomeScreenProps) {
 
   return (
     <View className={containerClassName}>
-      <ScreenContent surface="screen">
+      <ScreenContent surface={isDuet ? "clear" : "screen"}>
         <View
           ref={bindContainer}
-          className={cn("flex-1", Platform.OS !== "android" && contentBackground)}
+          className={cn("flex-1", !isDuet && Platform.OS !== "android" && contentBackground)}
         >
           <SwipeableScrollGateProvider enabled={swipeEnabled} activation={swipeRowActivation}>
             <GestureDetector gesture={homeScrollGesture}>
@@ -1093,11 +1100,11 @@ export function HomeScreen(props: HomeScreenProps) {
                 contentContainerStyle={{
                   paddingLeft:
                     (isDuet ? 0 : (contentSideInsets?.left ?? 0)) +
-                    (sidebarSurface ? (isDuet ? 4 : 8) : 0) +
+                    (sidebarSurface ? (isDuet ? DUET_HOME_LIST_GUTTER : 8) : 0) +
                     androidListGutter,
                   paddingRight:
                     (isDuet ? 0 : (contentSideInsets?.right ?? 0)) +
-                    (sidebarSurface ? (isDuet ? 4 : 8) : 0) +
+                    (sidebarSurface ? (isDuet ? DUET_HOME_LIST_GUTTER : 8) : 0) +
                     androidListGutter,
                   paddingBottom: listPaddingBottom,
                 }}
