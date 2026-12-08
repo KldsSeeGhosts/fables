@@ -287,7 +287,11 @@ export function FloatingWorkingControl(props: {
             tintColor={agents.tint}
             tintColorClassName="accent-foreground"
           />
-          <Text className="font-t3-medium text-xs tabular-nums" numberOfLines={1}>
+          <Text
+            className="font-t3-medium text-xs tabular-nums"
+            style={agents.tint !== undefined ? { color: agents.tint } : undefined}
+            numberOfLines={1}
+          >
             {agents.label}
           </Text>
         </Pressable>
