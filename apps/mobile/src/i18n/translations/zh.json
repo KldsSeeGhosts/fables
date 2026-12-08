@@ -10524,8 +10524,6 @@
   "0acd6ee8b3fb042c": ["发送至 ", ["name"]],
   "d214ea6f26024cf5": "工作交接",
   "2336aeedb9bb9c14": "笔记",
-  "53e84f895a14decf": ["收件箱，", ["count"], " 未读"],
-  "d7fd5405856262ab": "收件箱",
   "0d4b08535380865c": "无法将消息标记为已读。",
   "e337fdb4b2ee0191": "无法刷新交付。",
   "75dce4d8be3c28ea": ["来自 ", ["name"]],
@@ -10534,11 +10532,12 @@
   "44ad75ab8645e4bf": "刷新状态",
   "10da777f9703dcc4": [["name"], " 在 ", ["environment"], " 上"],
   "514b7a280dc775a7": "同行留言",
-  "db51aae2625809ed": "写下交接或注释...",
-  "d7790867abc7bc2a": ["Duet", "收件箱"],
-  "df4264a13829e7f0": "正在加载消息…",
+  "571ad1702bfefc8c": "Write a handoff…",
+  "80e06c4149885048": "Send handoff",
+  "cc7a597074e7bc7f": "Handoffs",
+  "176165aa3f23020c": "Loading handoffs…",
   "13540218591f694b": [["count"], " 未读"],
-  "39635ce579070ab4": ["还没有 ", "Duet", " 消息。"],
+  "39fcb3aaac82fc0b": "No handoffs yet.",
   "de491e22da68e077": "待批准",
   "93d09b982a05c1cd": "已送达",
   "5fe784fb6801ba4f": "已读",
@@ -10565,6 +10564,7 @@
   "ee98bb57c3d90cfa": "Duets overview",
   "6237f34ef5f9785d": "Duets",
   "aafaf4807a1eea48": ["收件箱，", ["count"], " 项待处理"],
+  "d7fd5405856262ab": "收件箱",
   "9306b81f463c25bd": "Tasks",
   "512c0fd8ae5f4b68": "已归档",
   "ea09e60b02951917": [
@@ -10615,6 +10615,7 @@
   "aac13e88a6b87131": "Fleet",
   "b700919b0b439148": "Online",
   "33e3838e357369b7": [["online"], " of ", ["total"], " machines online"],
+  "560fc9594d2e79ce": ["Handoffs, ", ["count"], " unread"],
   "ca5e34b82f8a2986": ["· ", ["machine"]],
   "15166c1be00d83be": "不可用",
   "9133aab202ae40be": ["模型：", ["model"]],
@@ -12523,6 +12524,18 @@
   "a87c05459518cd4a": "此设备上还有一条消息等待发送。请先发送或丢弃它。",
   "7fa8a4d836b4d075": "这台机器没有已关联的机器。请在桌面端或网页端的设置中关联一台。",
   "195408eb265c7db4": "关闭文件",
+  "96509d138cb8fbe6": [
+    ["profile"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " unread handoff"],
+        "other": [["count"], " unread handoffs"]
+      }
+    ]
+  ],
   "eee7b90a75d1a1d3": [
     [
       "count",
@@ -12814,6 +12827,7 @@
   "c090d9a671e29ce6": "重新连接此环境以加载对话。",
   "b93a0fc300745519": "无法同步消息",
   "31bba4f1e8eedc76": "正在同步消息…",
+  "df4264a13829e7f0": "正在加载消息…",
   "ed12ae36a17a12b7": [
     [
       "count",

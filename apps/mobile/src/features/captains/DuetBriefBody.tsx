@@ -64,6 +64,11 @@ import { DuetBriefAutomations } from "./DuetBriefAutomations";
 import { DuetProfileTabs, PROFILE_PILL_HIT_SLOP, type DuetProfileTab } from "./DuetProfileTabs";
 import { duetProfileModel } from "./duetProfileModel";
 import { captainTaskSections } from "./captainTaskList";
+import {
+  captainPeerMessages,
+  unreadCaptainPeerCount,
+  useCaptainPeerMailbox,
+} from "./captainPeerMailbox";
 import { DuetConversationFileCard } from "./DuetConversationFileCard";
 import { extractDuetConversationFiles } from "./duetConversationFiles";
 import { DuetCreature } from "./DuetCreature";
@@ -395,6 +400,56 @@ function ProfileFleet() {
   );
 }
 
+/** The Duet's inbox entry point in the brief; notes still arrive here from agents. */
+function DuetProfileHandoffs(props: {
+  readonly environmentId: EnvironmentId;
+  readonly captain: Captain;
+}) {
+  const gt = useGT();
+  const navigation = useNavigation();
+  const tokens = useDuetTokens();
+  const { environmentId, captain } = props;
+  const config = useEnvironmentServerConfig(environmentId);
+  const enabled =
+    captain.archivedAt === null && config?.environment.capabilities.captainPeerMessaging === true;
+  const mailbox = useCaptainPeerMailbox(
+    scopeThreadRef(environmentId, captain.primaryThreadId),
+    enabled,
+  );
+  const unreadCount = unreadCaptainPeerCount(
+    captainPeerMessages(mailbox.data),
+    environmentId,
+    captain.id,
+  );
+  if (!enabled) return null;
+  return (
+    <View className="mt-5">
+      <ProfileCard>
+        <ProfileRow
+          icon="envelope.badge"
+          label={gt`Handoffs`}
+          accessibilityLabel={
+            unreadCount > 0 ? gt`Handoffs, ${{ count: unreadCount }} unread` : undefined
+          }
+          trailing={
+            unreadCount > 0 ? (
+              <Text className="font-t3-medium text-xs" style={{ color: tokens.needsInputText }}>
+                {gt`${{ count: unreadCount }} unread`}
+              </Text>
+            ) : undefined
+          }
+          onPress={() =>
+            navigation.navigate("CaptainPeerInbox", {
+              environmentId,
+              threadId: captain.primaryThreadId,
+            })
+          }
+        />
+      </ProfileCard>
+    </View>
+  );
+}
+
 export function DuetBriefBody(props: {
   readonly environmentId: EnvironmentId;
   readonly captain: Captain;
@@ -520,6 +575,7 @@ export function DuetBriefBody(props: {
             hostAvailable={hostAvailable}
             onOpenLineage={props.onOpenLineage}
           />
+          <DuetProfileHandoffs environmentId={environmentId} captain={captain} />
           <DuetContextRow
             environmentId={environmentId}
             captain={captain}

@@ -12494,8 +12494,6 @@
   "0acd6ee8b3fb042c": ["Wyślij do ", ["name"]],
   "d214ea6f26024cf5": "Przekazanie",
   "2336aeedb9bb9c14": "Notatka",
-  "53e84f895a14decf": ["Skrzynka odbiorcza, ", ["count"], " nieprzeczytane"],
-  "d7fd5405856262ab": "Inbox",
   "0d4b08535380865c": "Nie można oznaczyć wiadomości jako przeczytanej.",
   "e337fdb4b2ee0191": "Nie można odświeżyć dostawy.",
   "75dce4d8be3c28ea": ["Z ", ["name"], "u"],
@@ -12504,11 +12502,12 @@
   "44ad75ab8645e4bf": "Odśwież stan",
   "10da777f9703dcc4": [["name"], " na ", ["environment"]],
   "514b7a280dc775a7": "Wiadomość rówieśnicza",
-  "db51aae2625809ed": "Napisz przekazanie lub notatkę…",
-  "d7790867abc7bc2a": ["skrzynka odbiorcza ", "Duet"],
-  "df4264a13829e7f0": "Ładowanie wiadomości…",
+  "571ad1702bfefc8c": "Write a handoff…",
+  "80e06c4149885048": "Send handoff",
+  "cc7a597074e7bc7f": "Handoffs",
+  "176165aa3f23020c": "Loading handoffs…",
   "13540218591f694b": [["count"], " nieprzeczytane"],
-  "39635ce579070ab4": ["Nie ma jeszcze wiadomości ", "Duet", "."],
+  "39fcb3aaac82fc0b": "No handoffs yet.",
   "de491e22da68e077": "Oczekuje na zatwierdzenie",
   "93d09b982a05c1cd": "Dostarczona",
   "5fe784fb6801ba4f": "Przeczytana",
@@ -12535,6 +12534,7 @@
   "ee98bb57c3d90cfa": "Duets overview",
   "6237f34ef5f9785d": "Duets",
   "aafaf4807a1eea48": ["Inbox, ", ["count"], " waiting"],
+  "d7fd5405856262ab": "Inbox",
   "9306b81f463c25bd": "Tasks",
   "512c0fd8ae5f4b68": "Archived",
   "ea09e60b02951917": [
@@ -12586,6 +12586,7 @@
   "aac13e88a6b87131": "Fleet",
   "b700919b0b439148": "Online",
   "33e3838e357369b7": [["online"], " of ", ["total"], " machines online"],
+  "560fc9594d2e79ce": ["Handoffs, ", ["count"], " unread"],
   "ca5e34b82f8a2986": ["· ", ["machine"]],
   "15166c1be00d83be": "Niedostępny",
   "9133aab202ae40be": ["Model: ", ["model"]],
@@ -14671,6 +14672,18 @@
   "a87c05459518cd4a": "Wiadomość z tego urządzenia nadal czeka na wysłanie. Najpierw ją wyślij lub odrzuć.",
   "7fa8a4d836b4d075": "Ten komputer nie ma powiązanych komputerów. Powiąż jeden w Ustawieniach w aplikacji na komputer lub w przeglądarce.",
   "195408eb265c7db4": "Zamknij pliki",
+  "96509d138cb8fbe6": [
+    ["profile"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " unread handoff"],
+        "other": [["count"], " unread handoffs"]
+      }
+    ]
+  ],
   "eee7b90a75d1a1d3": [
     [
       "count",
@@ -15005,6 +15018,7 @@
   "c090d9a671e29ce6": "Połącz to środowisko ponownie, aby załadować rozmowę.",
   "b93a0fc300745519": "Nie udało się zsynchronizować wiadomości",
   "31bba4f1e8eedc76": "Synchronizowanie wiadomości…",
+  "df4264a13829e7f0": "Ładowanie wiadomości…",
   "ed12ae36a17a12b7": [
     [
       "count",
