@@ -471,6 +471,37 @@ export const CHORUS_PATCH_STARS = [
   [182, 14, 0.6],
 ] as const;
 
+// [left %, top %, diameter px, opacity]: dense under the wordmark, thinning toward the footer
+// so rows further down stay easy to read.
+export const DUET_SIDEBAR_STARS = [
+  [12, 2.5, 2, 0.55],
+  [31, 4, 1.5, 0.4],
+  [70, 3, 2, 0.6],
+  [88, 6, 1.5, 0.45],
+  [22, 9, 1.5, 0.35],
+  [93, 12, 2, 0.4],
+  [6, 15, 1.5, 0.3],
+  [78, 18, 1.5, 0.3],
+  [46, 23, 1.5, 0.25],
+  [16, 30, 1.5, 0.22],
+  [91, 34, 1.5, 0.2],
+  [62, 41, 1.5, 0.18],
+  [8, 49, 1.5, 0.16],
+  [84, 57, 1.5, 0.14],
+  [36, 66, 1.5, 0.12],
+  [72, 76, 1.5, 0.11],
+  [18, 86, 1.5, 0.1],
+  [58, 94, 1.5, 0.1],
+] as const;
+
+/** Slow, staggered winks on a few stars; opacity only, so they stay on the compositor. */
+export const DUET_SIDEBAR_WINK_PERIODS: Readonly<Partial<Record<number, number>>> = {
+  2: 9000,
+  5: 11000,
+  9: 13000,
+  13: 15000,
+};
+
 export const CHORUS_SHOOTING_STAR = skyTrack(900, [
   [0, { x: -48, y: -12, sx: 0.3, opacity: 0 }],
   [0.25, { x: -20, y: -5, sx: 0.7, opacity: 0.85 }],
