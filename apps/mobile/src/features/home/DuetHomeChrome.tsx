@@ -1,6 +1,6 @@
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
-import { useState, type ReactNode } from "react";
+import { use, useState, type ReactNode } from "react";
 import { Image, Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -12,7 +12,7 @@ import { usePaneRole } from "../../components/ui/Pane";
 import { useHardwareBack } from "../../lib/backHandler";
 import { useDeviceType, useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
 import { useCaptainCreateDestinations } from "../captains/CaptainCreateSheet";
-import { DuetSidebarSky } from "../captains/DuetSidebarSky";
+import { DuetColumnSkyContext, DuetSidebarSky } from "../captains/DuetSidebarSky";
 import { useDuetTokens } from "../captains/useDuetTokens";
 import { useHardwareKeyboardCommand } from "../keyboard/hardwareKeyboardCommands";
 import { useAdaptiveWorkspaceLayout } from "../layout/adaptive-workspace-context";
@@ -49,6 +49,7 @@ export function DuetHomeChrome(props: {
   const tabs = useEnabledNavigationTabs();
   const { startNewTask, togglePrimarySidebar } = useAdaptiveWorkspaceLayout();
   const sidebar = usePaneRole() === "sidebar";
+  const columnSky = use(DuetColumnSkyContext);
   const canCreateDuet = useCaptainCreateDestinations().length > 0;
   const insets = useSafeAreaInsets();
   const column = useNativeColumnLayoutMetrics();
@@ -156,88 +157,96 @@ export function DuetHomeChrome(props: {
     <View
       className="flex-1"
       style={{
-        backgroundColor: tokens.background,
-        paddingTop: Math.max(safeArea.top, 8),
+        backgroundColor: columnSky ? undefined : tokens.background,
         paddingLeft: safeArea.left,
         paddingRight: safeArea.right,
       }}
     >
-      <DuetSidebarSky visible={props.visible} />
-      {sidebar ? (
-        <View className="flex-row items-center gap-2 px-3 py-1">
-          <HomeRoundButton
-            icon="sidebar.left"
-            label={gt`Toggle sidebar`}
-            onPress={togglePrimarySidebar}
-          />
-          <View className="flex-1" />
-          {search}
-          {create}
-          {profile}
-        </View>
-      ) : null}
-      {/* Duet Home hides the brand bar, so it shows a reconnecting or offline workspace here. */}
-      <View
-        className="items-center px-3"
-        style={sidebar || nativeRail ? undefined : { paddingRight: 58 }}
-      >
-        <WorkspaceConnectionTitle brand={null} onPress={openMachines} />
-      </View>
-      {searching && !nativeRail ? (
-        <View className="flex-row items-center gap-2 px-3 pb-2">
-          <AppTextInput
-            accessibilityLabel={searchLabel}
-            placeholder={searchLabel}
-            autoFocus={searchMode === undefined ? searchOpen : searchMode === "active"}
-            onBlur={() => workspace?.dispatch({ type: "expand", tab: "threads" })}
-            value={props.query}
-            onChangeText={props.onQueryChange}
-            className="min-h-[44px] flex-1 py-1"
-          />
-          <HomeRoundButton icon="xmark" label={gt`Close search`} onPress={closeSearch} />
-        </View>
-      ) : null}
-      <View className="flex-1">
-        <View
-          className="flex-1"
-          style={sidebar || searching || nativeRail ? undefined : { paddingRight: 58 }}
-        >
-          {props.children}
-        </View>
-        {!sidebar && !searching && !nativeRail ? (
-          <>
-            <View className="absolute right-2 top-[88px] gap-2">
-              {create}
-              {search}
-            </View>
-            <View className="absolute right-2 gap-2" style={{ bottom }}>
-              {tabs.map((tab) => (
-                <HomeRoundButton
-                  key={tab}
-                  icon={
-                    tab === "threads"
-                      ? { ios: "text.bubble.fill", android: "chat_bubble" }
-                      : NAVIGATION_TAB_ICONS[tab]
-                  }
-                  image={
-                    Platform.OS === "ios"
-                      ? tab === "pullRequests"
-                        ? PULL_REQUEST_ICON
-                        : tab === "issues"
-                          ? ISSUE_ICON
-                          : undefined
-                      : undefined
-                  }
-                  label={m(WORKSPACE_TAB_LABELS[tab])}
-                  selected={tab === "threads"}
-                  onPress={() => selectTab(tab)}
-                />
-              ))}
-              <HomeRoundButton icon="desktopcomputer" label={gt`Machines`} onPress={openMachines} />
-              {profile}
-            </View>
-          </>
+      {/* The column's sky owns this surface: a second sky doubles the wash, and an opaque
+          root fill would hide the first. */}
+      {columnSky ? null : <DuetSidebarSky visible={props.visible} />}
+      {/* The sky fills the whole surface, so the status-bar inset pads the content, not the root. */}
+      <View className="flex-1" style={{ paddingTop: Math.max(safeArea.top, 8) }}>
+        {sidebar ? (
+          <View className="flex-row items-center gap-2 px-3 py-1">
+            <HomeRoundButton
+              icon="sidebar.left"
+              label={gt`Toggle sidebar`}
+              onPress={togglePrimarySidebar}
+            />
+            <View className="flex-1" />
+            {search}
+            {create}
+            {profile}
+          </View>
         ) : null}
+        {/* Duet Home hides the brand bar, so it shows a reconnecting or offline workspace here. */}
+        <View
+          className="items-center px-3"
+          style={sidebar || nativeRail ? undefined : { paddingRight: 58 }}
+        >
+          <WorkspaceConnectionTitle brand={null} onPress={openMachines} />
+        </View>
+        {searching && !nativeRail ? (
+          <View className="flex-row items-center gap-2 px-3 pb-2">
+            <AppTextInput
+              accessibilityLabel={searchLabel}
+              placeholder={searchLabel}
+              autoFocus={searchMode === undefined ? searchOpen : searchMode === "active"}
+              onBlur={() => workspace?.dispatch({ type: "expand", tab: "threads" })}
+              value={props.query}
+              onChangeText={props.onQueryChange}
+              className="min-h-[44px] flex-1 py-1"
+            />
+            <HomeRoundButton icon="xmark" label={gt`Close search`} onPress={closeSearch} />
+          </View>
+        ) : null}
+        <View className="flex-1">
+          <View
+            className="flex-1"
+            style={sidebar || searching || nativeRail ? undefined : { paddingRight: 58 }}
+          >
+            {props.children}
+          </View>
+          {!sidebar && !searching && !nativeRail ? (
+            <>
+              <View className="absolute right-2 top-[88px] gap-2">
+                {create}
+                {search}
+              </View>
+              <View className="absolute right-2 gap-2" style={{ bottom }}>
+                {tabs.map((tab) => (
+                  <HomeRoundButton
+                    key={tab}
+                    icon={
+                      tab === "threads"
+                        ? { ios: "text.bubble.fill", android: "chat_bubble" }
+                        : NAVIGATION_TAB_ICONS[tab]
+                    }
+                    image={
+                      Platform.OS === "ios"
+                        ? tab === "pullRequests"
+                          ? PULL_REQUEST_ICON
+                          : tab === "issues"
+                            ? ISSUE_ICON
+                            : undefined
+                        : undefined
+                    }
+                    label={m(WORKSPACE_TAB_LABELS[tab])}
+                    selected={tab === "threads"}
+                    onPress={() => selectTab(tab)}
+                  />
+                ))}
+                <HomeRoundButton
+                  icon="desktopcomputer"
+                  label={gt`Machines`}
+                  onPress={openMachines}
+                />
+                {profile}
+              </View>
+            </>
+          ) : null}
+        </View>
       </View>
     </View>
   );
