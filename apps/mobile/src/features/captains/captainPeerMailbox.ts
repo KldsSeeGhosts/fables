@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useIsFocused } from "@react-navigation/native";
 import type {
-  CaptainId,
   CaptainPeerContact,
   CaptainPeerIntent,
   CaptainPeerMessage,
@@ -73,16 +72,6 @@ export function captainPeerMessages(
   return data?.messages ?? EMPTY_CAPTAIN_PEER_MESSAGES;
 }
 
-export function isIncomingCaptainPeerMessage(
-  message: CaptainPeerMessage,
-  environmentId: ScopedThreadRef["environmentId"],
-  captainId: CaptainId,
-) {
-  return (
-    message.recipientEnvironmentId === environmentId && message.recipientCaptainId === captainId
-  );
-}
-
 export function isOutgoingCaptainPeerMessage(
   message: CaptainPeerMessage,
   threadRef: ScopedThreadRef,
@@ -93,38 +82,6 @@ export function isOutgoingCaptainPeerMessage(
   );
 }
 
-export function unreadCaptainPeerCount(
-  messages: ReadonlyArray<CaptainPeerMessage>,
-  environmentId: ScopedThreadRef["environmentId"],
-  captainId: CaptainId,
-) {
-  return messages.filter(
-    (message) =>
-      message.status === "delivered" &&
-      isIncomingCaptainPeerMessage(message, environmentId, captainId),
-  ).length;
-}
-
 export function captainPeerIntentLabel(intent: CaptainPeerIntent, gt: ReturnType<typeof useGT>) {
   return intent === "handoff" ? gt`Handoff` : gt`Note`;
-}
-
-export function captainPeerStatusLabel(
-  status: CaptainPeerMessage["status"],
-  gt: ReturnType<typeof useGT>,
-) {
-  switch (status) {
-    case "pending_approval":
-      return gt`Pending approval`;
-    case "sent":
-      return gt`Sent`;
-    case "delivered":
-      return gt`Delivered`;
-    case "read":
-      return gt`Read`;
-    case "failed":
-      return gt`Failed`;
-    case "dismissed":
-      return gt`Dismissed`;
-  }
 }

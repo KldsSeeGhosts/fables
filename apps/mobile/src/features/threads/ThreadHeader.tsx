@@ -1,4 +1,4 @@
-import { useGT, useMessages, plural, part } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
 import { AuthOrchestrationOperateScope, EnvironmentId } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
@@ -13,7 +13,6 @@ import { useAtomSet } from "@effect/atom-react";
 import { Platform, View } from "react-native";
 
 import { useBarInset } from "../../components/ui/useBarInset";
-import { useDuetTokens } from "../captains/useDuetTokens";
 import { DuetConversationHero } from "./DuetConversationHero";
 import { Toolbar } from "../../components/ui/Toolbar";
 import { useDeviceType } from "../../native/native-layout-metrics";
@@ -32,11 +31,6 @@ import { useNavigation } from "@react-navigation/native";
 
 import { duetOverflowMenu } from "../captains/duetConversationMenu";
 import { useCaptainHeaderActions } from "../captains/useCaptainHeaderActions";
-import {
-  captainPeerMessages,
-  unreadCaptainPeerCount,
-  useCaptainPeerMailbox,
-} from "../captains/captainPeerMailbox";
 import { useDuetCrewOf } from "../captains/useDuetCrewOf";
 import {
   useAdaptiveWorkspaceLayout,
@@ -154,11 +148,6 @@ export function ThreadHeader(props: {
         captain={profile}
         workspaceMenu={workspaceMenu}
         actions={captainActions}
-        peerMessagingEnabled={
-          isPrimaryConversation &&
-          profile.archivedAt === null &&
-          serverConfig?.environment.capabilities.captainPeerMessaging === true
-        }
         onBack={goBack}
         onReturnToThread={props.onReturnToThread}
       />
@@ -202,7 +191,6 @@ function DuetConversationHeader(props: {
   readonly captain: Captain;
   readonly workspaceMenu: AppBarMenu;
   readonly actions: ReadonlyArray<AppBarAction>;
-  readonly peerMessagingEnabled: boolean;
   readonly onBack: () => void;
   readonly onReturnToThread?: (() => void) | undefined;
 }) {
@@ -218,18 +206,7 @@ function DuetConversationHeader(props: {
   );
   const top = useBarInset();
   const hasRightRail = isDuoDevice(useDeviceType());
-  const tokens = useDuetTokens();
-  const mailbox = useCaptainPeerMailbox(thread, props.peerMessagingEnabled);
-  const unreadHandoffs = unreadCaptainPeerCount(
-    captainPeerMessages(mailbox.data),
-    thread.environmentId,
-    captain.id,
-  );
   const profileLabel = gt`${{ name: captain.name }} profile`;
-  const profileAccessibilityLabel =
-    unreadHandoffs > 0
-      ? gt`${{ profile: profileLabel }}, ${plural({ count: unreadHandoffs }, { one: part`${{ count: unreadHandoffs }} unread handoff`, other: part`${{ count: unreadHandoffs }} unread handoffs` })}`
-      : profileLabel;
   const openProfile = () => {
     setWorkspaceMenu(props.workspaceMenu);
     navigation.navigate("CaptainBrief", {
@@ -239,24 +216,8 @@ function DuetConversationHeader(props: {
     });
   };
   const overflow = (
-    <View className="relative">
-      <DuetProfileRoundButton
-        icon="ellipsis"
-        label={profileAccessibilityLabel}
-        onPress={openProfile}
-      />
-      {unreadHandoffs > 0 ? (
-        <View
-          pointerEvents="none"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          className="absolute -right-0.5 -top-0.5 size-2 rounded-full"
-          style={{ backgroundColor: tokens.needsInput }}
-        />
-      ) : null}
-    </View>
+    <DuetProfileRoundButton icon="ellipsis" label={profileLabel} onPress={openProfile} />
   );
-  const profileTint = unreadHandoffs > 0 ? tokens.needsInputText : undefined;
   return (
     <>
       <AppBar
@@ -292,10 +253,9 @@ function DuetConversationHeader(props: {
           <Toolbar placement="bottom">
             <Toolbar.Spacer flexible />
             <Toolbar.Button
-              accessibilityLabel={profileAccessibilityLabel}
+              accessibilityLabel={profileLabel}
               axisBehavior="verticalPreferred"
               icon="ellipsis"
-              tintColor={profileTint}
               separateBackground={!hasRightRail}
               onPress={openProfile}
             />

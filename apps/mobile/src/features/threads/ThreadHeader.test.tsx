@@ -1,10 +1,4 @@
-import {
-  CaptainId,
-  EnvironmentId,
-  ThreadId,
-  type Captain,
-  type CaptainPeerMessage,
-} from "@t3tools/contracts";
+import { CaptainId, EnvironmentId, ThreadId, type Captain } from "@t3tools/contracts";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
@@ -13,7 +7,6 @@ import { expect, it, vi } from "vite-plus/test";
 const isAndroid = vi.hoisted(() => process.env.T3_MOBILE_TEST_PLATFORM === "android");
 
 const state = vi.hoisted(() => ({
-  messages: [] as ReadonlyArray<CaptainPeerMessage>,
   navigate: vi.fn(),
   solos: { active: 0, needsInput: 0, working: 0 },
 }));
@@ -75,11 +68,6 @@ vi.mock("../../state/peerLinks", () => ({ useLinkedEnvironments: () => new Map()
 vi.mock("../../state/query", () => ({ useEnvironmentQuery: () => ({ data: null }) }));
 vi.mock("../../lib/appState", () => ({ useAppActive: () => true }));
 
-vi.mock("../captains/captainPeerMailbox", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../captains/captainPeerMailbox")>();
-  return { ...actual, useCaptainPeerMailbox: () => ({ data: { messages: state.messages } }) };
-});
-
 vi.mock("../../components/ui/AppText", () => ({
   AppText: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
 }));
@@ -91,13 +79,8 @@ vi.mock("../../components/ui/AppBar", () => ({
 }));
 vi.mock("../../components/ui/Toolbar", () => ({
   Toolbar: Object.assign(({ children }: { children?: ReactNode }) => <div>{children}</div>, {
-    Button: (props: { accessibilityLabel?: string; onPress?: () => void; tintColor?: string }) => (
-      <button
-        type="button"
-        aria-label={props.accessibilityLabel}
-        onClick={props.onPress}
-        data-tint-color={props.tintColor}
-      />
+    Button: (props: { accessibilityLabel?: string; onPress?: () => void }) => (
+      <button type="button" aria-label={props.accessibilityLabel} onClick={props.onPress} />
     ),
     Custom: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
     Spacer: () => null,
@@ -121,14 +104,6 @@ vi.mock("../captains/useDuetSolos", () => ({
 vi.mock("../captains/useDuetCrewOf", () => ({ useDuetCrewOf: () => null }));
 vi.mock("../captains/useCaptainHeaderActions", () => ({
   useCaptainHeaderActions: () => ({ actions: [], current: false }),
-}));
-vi.mock("../captains/useDuetTokens", () => ({
-  useDuetTokens: () => ({
-    foreground: "rgb(0, 0, 0)",
-    needsInput: "rgb(255, 0, 0)",
-    needsInputText: "rgb(134, 98, 31)",
-    badgeForeground: "rgb(255, 255, 255)",
-  }),
 }));
 vi.mock("../layout/AdaptiveWorkspaceLayout", () => ({
   useAdaptiveWorkspaceLayout: () => ({
@@ -170,28 +145,8 @@ const captain: Captain = {
 };
 const gitControls = { environmentId: "duet-env" } as ThreadGitControlsProps;
 
-function incomingHandoff(id: string): CaptainPeerMessage {
-  return {
-    id,
-    status: "delivered",
-    sourceEnvironmentId: EnvironmentId.make("remote"),
-    sourceThreadId: ThreadId.make("captain:scout:0"),
-    sourceTitle: "Scout",
-    sourceEnvironmentLabel: "Linux box",
-    origin: "peer-mail",
-    recipientEnvironmentId: environmentId,
-    recipientThreadId: threadId,
-    recipientCaptainId: captain.id,
-    recipientName: captain.name,
-    intent: "handoff",
-    text: "Take over the release checklist.",
-    createdAt: "2026-12-01T20:00:00.000Z",
-  };
-}
-
-function setup(messages: ReadonlyArray<CaptainPeerMessage>, solos?: typeof state.solos) {
+function setup(solos?: typeof state.solos) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  state.messages = messages;
   state.solos = solos ?? { active: 0, needsInput: 0, working: 0 };
   state.navigate.mockReset();
 }
@@ -222,14 +177,6 @@ async function mountHeader() {
         button.textContent ?? "",
         button.getAttribute("aria-label") ?? "",
       ]),
-    unreadDots: () =>
-      Array.from(container.querySelectorAll("div")).filter(
-        (element) => element.style.backgroundColor === "rgb(255, 0, 0)",
-      ),
-    profileTint: () =>
-      Array.from(container.querySelectorAll("button"))
-        .find((button) => (button.getAttribute("aria-label") ?? "").includes("profile"))
-        ?.getAttribute("data-tint-color") ?? null,
     [Symbol.asyncDispose]: async () => {
       await act(() => root.unmount());
       container.remove();
@@ -238,37 +185,8 @@ async function mountHeader() {
   };
 }
 
-it("marks unread handoffs with an Android dot and an iOS toolbar tint", async () => {
-  setup([incomingHandoff("a"), incomingHandoff("b")]);
-  await using view = await mountHeader();
-
-  expect(view.labels().some((label) => label.includes("Inbox"))).toBe(false);
-  expect(view.labels()).toContain("Duet 1 profile, 2 unread handoffs");
-  // The Android trailing row draws an 8pt dot; iOS has no badge slot, so the toolbar button takes the tint.
-  expect(view.unreadDots()).toHaveLength(isAndroid ? 1 : 0);
-  expect(view.profileTint()).toBe(isAndroid ? null : "rgb(134, 98, 31)");
-});
-
-it("announces a single unread handoff in the singular", async () => {
-  setup([incomingHandoff("a")]);
-  await using view = await mountHeader();
-
-  expect(view.labels().some((label) => label.includes("Inbox"))).toBe(false);
-  expect(view.labels()).toContain("Duet 1 profile, 1 unread handoff");
-});
-
-it("keeps the plain profile label and no dot when nothing is unread", async () => {
-  setup([]);
-  await using view = await mountHeader();
-
-  expect(view.labels().some((label) => label.includes("Inbox"))).toBe(false);
-  expect(view.labels()).toContain("Duet 1 profile");
-  expect(view.unreadDots()).toHaveLength(0);
-  expect(view.profileTint()).toBeNull();
-});
-
 it("leaves the Solos to the composer's agents pill", async () => {
-  setup([], { active: 2, needsInput: 1, working: 1 });
+  setup({ active: 2, needsInput: 1, working: 1 });
   await using view = await mountHeader();
 
   // The Duet's Solos read from the floating pill, so the rail and header carry only the profile.
