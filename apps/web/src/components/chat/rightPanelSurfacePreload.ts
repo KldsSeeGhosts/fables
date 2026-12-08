@@ -1,17 +1,16 @@
 import { preloadChunk } from "../../lib/chunkReloadGuard";
-import type { RightPanelSurface } from "../../rightPanelStore";
 
-export const loadPullRequestDetailPanel = () =>
+const loadPullRequestDetailPanel = () =>
   import("../pullRequest/PullRequestDetailPanel").then((module) => ({
     default: module.PullRequestDetailPanel,
   }));
 
-export const loadIssueDetailPanel = () =>
+const loadIssueDetailPanel = () =>
   import("../issue/IssueDetailPanel").then((module) => ({
     default: module.IssueDetailPanel,
   }));
 
-export const loadThreadPullRequestsPanel = () =>
+const loadThreadPullRequestsPanel = () =>
   import("../pullRequest/ThreadPullRequestsPanel").then((module) => ({
     default: module.ThreadPullRequestsPanel,
   }));
@@ -26,20 +25,4 @@ export function preloadIssueDetailPanel(): void {
 
 export function preloadThreadPullRequestsPanel(): void {
   preloadChunk(loadThreadPullRequestsPanel);
-}
-
-export function preloadRightPanelSurface(kind: RightPanelSurface["kind"]): void {
-  switch (kind) {
-    case "pull-request":
-      preloadPullRequestDetailPanel();
-      return;
-    case "issue":
-      preloadIssueDetailPanel();
-      return;
-    case "pull-requests":
-      preloadThreadPullRequestsPanel();
-      return;
-    default:
-      return;
-  }
 }
