@@ -11,7 +11,7 @@ const loadIssueDetailPanel = () =>
     default: module.IssueDetailPanel,
   }));
 
-const loadThreadPullRequestsPanel = () =>
+export const loadThreadPullRequestsPanel = () =>
   import("../pullRequest/ThreadPullRequestsPanel").then((module) => ({
     default: module.ThreadPullRequestsPanel,
   }));

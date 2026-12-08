@@ -56,6 +56,7 @@ import { useLayoutStore } from "../layout/layoutStore";
 import { shortcutLabelForCommand } from "../keybindings";
 import { readLocalApi } from "../localApi";
 import { randomUUID } from "../lib/utils";
+import { trackRequiredChunkLoad } from "../lib/chunkReloadGuard";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -111,7 +112,7 @@ import { FileSurfaceState } from "./files/fileSurfaceChrome";
 import { addBrowserSurface } from "./preview/addBrowserSurface";
 import { closePreviewSession } from "./preview/closePreviewSession";
 import { getConfiguredPreviewUrls } from "./preview/previewEmptyStateLogic";
-import { PullRequestDetailGhost } from "./pullRequest/PullRequestGhosts";
+import { PullRequestDetailGhost, PullRequestListGhost } from "./pullRequest/PullRequestGhosts";
 import { PullRequestsUnavailableState } from "./pullRequest/PullRequestsUnavailableState";
 import { IssueDetailGhost } from "./issue/IssueDetailGhost";
 import { IssueGlyph } from "./issue/issuePresentation";
@@ -119,7 +120,7 @@ import {
   pullRequestPanelContext,
   threadPullRequestPanelTarget,
 } from "./pullRequest/pullRequestDetail.logic";
-import { ThreadPullRequestsPanel } from "./pullRequest/ThreadPullRequestsPanel";
+import { loadThreadPullRequestsPanel } from "./chat/rightPanelSurfacePreload";
 import { RightPanelTabs } from "./RightPanelTabs";
 import {
   PersistentThreadTerminalDrawer,
@@ -156,6 +157,7 @@ const PullRequestDetailPanel = lazy(() =>
 const IssueDetailPanel = lazy(() =>
   import("./issue/IssueDetailPanel").then((module) => ({ default: module.IssueDetailPanel })),
 );
+const ThreadPullRequestsPanel = lazy(() => trackRequiredChunkLoad(loadThreadPullRequestsPanel));
 
 const EMPTY_PENDING: ReadonlySet<string> = new Set();
 const noop = () => undefined;
@@ -956,7 +958,11 @@ function ThreadSurfaceContent({
       );
 
     case "pull-requests":
-      return <ThreadPullRequestsPanel threadRef={threadRef} />;
+      return (
+        <Suspense fallback={<PullRequestListGhost />}>
+          <ThreadPullRequestsPanel threadRef={threadRef} />
+        </Suspense>
+      );
     case "device":
       return (
         <Suspense fallback={null}>
