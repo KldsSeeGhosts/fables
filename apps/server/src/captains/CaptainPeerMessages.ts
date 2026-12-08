@@ -100,6 +100,11 @@ const changed = () =>
     code: "conflict",
     message: "The recipient's conversation changed. Choose the captain again before sending.",
   });
+const retiredNote = () =>
+  new CaptainError({
+    code: "invalid_request",
+    message: "Duet notes were retired; update Fables or send a handoff",
+  });
 export function validateCaptainPeerRoute(input: {
   readonly sourceEnvironmentId: EnvironmentId;
   readonly sourceThreadId: ThreadId;
@@ -244,6 +249,7 @@ const make = Effect.gen(function* () {
     previous.recipientCaptainId === input.captainId &&
     previous.recipientThreadId === input.recipientThreadId &&
     previous.intent === "handoff" &&
+    input.intent === "handoff" &&
     previous.text === input.text
       ? Effect.succeed({ id: previous.id, status: previous.status })
       : Effect.fail(
@@ -414,7 +420,7 @@ const make = Effect.gen(function* () {
         if (target === environmentId) yield* sourceThread(recipient.threadId);
         return {
           sender,
-          ...(yield* record(input, sender, recipient, status, null)),
+          ...(yield* record({ ...input, intent: "handoff" }, sender, recipient, status, null)),
         };
       }),
     );
@@ -433,6 +439,7 @@ const make = Effect.gen(function* () {
           id: message.id,
           captainId: message.recipientCaptainId,
           recipientThreadId: message.recipientThreadId,
+          intent: "handoff",
           text: message.text,
         },
         sender,
@@ -464,7 +471,12 @@ const make = Effect.gen(function* () {
       const previous = yield* find(input.id);
       if (previous !== undefined) {
         if (previous.linkSessionId !== null) return yield* missing();
-        const receipt = yield* validateReplay(previous.message, input, source, target);
+        const receipt = yield* validateReplay(
+          previous.message,
+          { ...input, intent: "handoff" },
+          source,
+          target,
+        );
         return target === environmentId &&
           previous.message.intent === "handoff" &&
           receipt.status === "sent"
@@ -491,6 +503,7 @@ const make = Effect.gen(function* () {
 
   const receive = Effect.fn("CaptainPeerMessages.receive")(
     function* (input: CaptainPeerReceive, source: LinkedSender) {
+      if (input.intent === "note") return yield* retiredNote();
       const { sender, sessionId, environmentLabel } = source;
       if (sender.environmentId === environmentId || sender.environmentId !== source.environmentId)
         return yield* missing();

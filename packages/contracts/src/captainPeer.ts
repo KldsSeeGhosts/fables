@@ -91,6 +91,7 @@ export const CaptainPeerReceive = Schema.Struct({
   id: CaptainPeerMessageId,
   captainId: CaptainId,
   recipientThreadId: ThreadId,
+  intent: CaptainPeerIntent,
   text: CaptainPeerText,
 });
 export type CaptainPeerReceive = typeof CaptainPeerReceive.Type;

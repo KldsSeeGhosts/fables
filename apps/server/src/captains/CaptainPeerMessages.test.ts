@@ -9,6 +9,7 @@ import {
   OrchestratorMcpFailure,
   ThreadId,
   type Captain,
+  type CaptainPeerReceive,
   type CaptainPeerSend,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -22,6 +23,7 @@ import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as CaptainPeerMessages from "./CaptainPeerMessages.ts";
 import * as CaptainStore from "./CaptainStore.ts";
+import { makeCaptainAssignments } from "./captainAssignments.ts";
 
 const here = EnvironmentId.make("here");
 const there = EnvironmentId.make("there");
@@ -52,6 +54,16 @@ const request = (recipient: Captain, sequence: number): CaptainPeerSend => ({
   recipientThreadId: recipient.primaryThreadId,
   text: "The staging rollout needs an owner.",
 });
+const handoffReceive = (recipient: Captain, sequence: number): CaptainPeerReceive => {
+  const send = request(recipient, sequence);
+  return {
+    id: send.id,
+    captainId: send.captainId,
+    recipientThreadId: send.recipientThreadId,
+    intent: "handoff",
+    text: send.text,
+  };
+};
 const actor = {
   kind: "captain",
   limits: { runtimeMode: "approval-required", interactionMode: "default" },
@@ -190,7 +202,7 @@ it.effect("binds linked receipts to their sender and grant and limits repeat del
       environmentLabel: "Build Mac",
       sender: { environmentId: there, threadId: fleet.primaryThreadId, title: "Fleet" },
     };
-    const input = request(release, 100);
+    const input = handoffReceive(release, 100);
     assert.equal(
       (yield* Effect.flip(service.receive(input, { ...source, environmentId: here }))).code,
       "not_found",
@@ -225,12 +237,14 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const forwarded: string[] = [];
+      const deliverArguments: Array<{ readonly intent?: unknown }> = [];
       const remoteLayer = makeLayer({
         call: (call) =>
           Effect.gen(function* () {
             assert.equal(call.environmentId, there);
             forwarded.push(call.tool);
             if (call.tool === CAPTAIN_PEER_DELIVER_TOOL) {
+              deliverArguments.push(call.arguments as { readonly intent?: unknown });
               assert.equal(call.sender?.threadId, fleet.primaryThreadId);
               assert.equal(call.senderCaptainKind, "duet");
               assert.equal(call.limits.runtimeMode, "approval-required");
@@ -271,6 +285,8 @@ it.effect(
           CAPTAIN_PEER_DELIVER_TOOL,
           CAPTAIN_PEER_RECEIPT_TOOL,
         ]);
+        assert.equal(deliverArguments.length, 1);
+        assert.equal(deliverArguments[0]?.intent, "handoff");
         assert.equal((yield* service.mailbox(fleet.primaryThreadId)).messages[0]?.status, "read");
       }).pipe(Effect.provide(remoteLayer));
     }),
@@ -278,7 +294,11 @@ it.effect(
 
 it.effect("wakes a remote handoff once", () =>
   Effect.gen(function* () {
-    const sentToThreads: Array<{ readonly threadId: ThreadId; readonly commandId: string }> = [];
+    const sentToThreads: Array<{
+      readonly threadId: ThreadId;
+      readonly commandId: string;
+      readonly mode: string;
+    }> = [];
     const wakeLayer = makeLayer({}, sentToThreads);
     yield* Effect.gen(function* () {
       const store = yield* CaptainStore.CaptainStore;
@@ -291,7 +311,7 @@ it.effect("wakes a remote handoff once", () =>
         environmentLabel: "Build Mac",
         sender: { environmentId: there, threadId: fleet.primaryThreadId, title: "Fleet" },
       };
-      const incoming = request(release, 300);
+      const incoming = handoffReceive(release, 300);
       const receipts = yield* Effect.all(
         [service.receive(incoming, source), service.receive(incoming, source)],
         { concurrency: 2 },
@@ -301,6 +321,7 @@ it.effect("wakes a remote handoff once", () =>
         ["delivered", "delivered"],
       );
       assert.equal(sentToThreads.length, 1);
+      assert.equal(sentToThreads[0]?.mode, "queue");
       assert.equal((yield* service.receive(incoming, source)).status, "delivered");
       assert.equal(sentToThreads.length, 1, "a remote replay must not wake a second turn");
     }).pipe(Effect.provide(wakeLayer));
@@ -312,7 +333,7 @@ it.effect("reports a failed remote wake as a terminal receipt without waking on 
     const store = yield* CaptainStore.CaptainStore;
     const service = yield* CaptainPeerMessages.CaptainPeerMessages;
     yield* store.save(release);
-    const incoming = request(release, 500);
+    const incoming = handoffReceive(release, 500);
     const source = {
       sessionId: "linked-wake",
       environmentId: there,
@@ -364,4 +385,55 @@ it.effect("decodes a stored note row written before notes were retired", () =>
     assert.equal(messages.length, 1);
     assert.deepInclude(messages[0], { id: noteId, intent: "note", status: "delivered" });
   }).pipe(Effect.provide(layer)),
+);
+
+it.effect(
+  "rejects a received note with the retired-notes error and does not wake the recipient",
+  () =>
+    Effect.gen(function* () {
+      const sentToThreads: Array<unknown> = [];
+      const wakeLayer = makeLayer({}, sentToThreads);
+      yield* Effect.gen(function* () {
+        const store = yield* CaptainStore.CaptainStore;
+        const service = yield* CaptainPeerMessages.CaptainPeerMessages;
+        yield* store.save(release);
+        const source = {
+          sessionId: "linked-note",
+          environmentId: there,
+          environmentLabel: "Build Mac",
+          sender: { environmentId: there, threadId: fleet.primaryThreadId, title: "Fleet" },
+        };
+        const note: CaptainPeerReceive = { ...handoffReceive(release, 700), intent: "note" };
+        const error = yield* Effect.flip(service.receive(note, source));
+        assert.equal(error.code, "invalid_request");
+        assert.include(error.message, "Duet notes were retired; update Fables or send a handoff");
+        assert.equal(sentToThreads.length, 0);
+        assert.equal((yield* service.mailbox(release.primaryThreadId)).messages.length, 0);
+      }).pipe(Effect.provide(wakeLayer));
+    }),
+);
+
+it.effect("a newly sent handoff creates the sender's peer: task row", () =>
+  Effect.gen(function* () {
+    const sentToThreads: Array<unknown> = [];
+    const wakeLayer = makeLayer({}, sentToThreads);
+    yield* Effect.gen(function* () {
+      const store = yield* CaptainStore.CaptainStore;
+      const service = yield* CaptainPeerMessages.CaptainPeerMessages;
+      const sql = yield* SqlClient.SqlClient;
+      yield* store.save(fleet);
+      yield* store.save(release);
+      const handoff = request(release, 800);
+      assert.equal((yield* service.send(handoff, actor)).status, "delivered");
+      const [row] = yield* sql<{ readonly message_json: string }>`
+        SELECT message_json FROM captain_peer_messages WHERE id = ${handoff.id}`;
+      assert.isDefined(row);
+      const stored = JSON.parse(row?.message_json ?? "{}") as { intent?: unknown };
+      assert.equal(stored.intent, "handoff");
+      const assignments = yield* makeCaptainAssignments;
+      const page = yield* assignments.page(here, {}, fleet.id);
+      assert.lengthOf(page.assignments, 1);
+      assert.equal(page.assignments[0]?.id, `peer:${handoff.id}`);
+    }).pipe(Effect.provide(wakeLayer));
+  }),
 );

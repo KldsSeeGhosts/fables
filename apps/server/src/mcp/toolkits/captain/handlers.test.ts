@@ -330,6 +330,7 @@ it.effect(
         id: "a61096c7-e114-4c49-8354-30d684739c38",
         captainId: captain.id,
         recipientThreadId: captain.primaryThreadId,
+        intent: "handoff",
         text: "A status update.",
       };
       const senderThread = {
@@ -460,6 +461,7 @@ const sendsHandoffsDirectly = () =>
         arguments: expect.objectContaining({
           captainId: "remote-lee",
           recipientThreadId: "captain:remote-lee:0",
+          intent: "handoff",
         }),
       },
     ]);
