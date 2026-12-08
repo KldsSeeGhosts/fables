@@ -618,11 +618,12 @@ const make = Effect.gen(function* () {
         })
         .pipe(Effect.timeout("8 seconds"), Effect.mapError(unavailable));
       if (
-        receipt?.id === id &&
-        receipt.status === "sent" &&
         message.status === "sent" &&
-        message.intent === "handoff"
+        message.intent === "handoff" &&
+        (receipt === null || (receipt.id === id && receipt.status === "sent"))
       ) {
+        // The recipient has no completed delivery for this handoff, so deliver it now.
+        // Receive is idempotent per message id, so a retry cannot wake twice.
         return yield* deliverRemote(message, sender, userLimits);
       }
       return receipt === null ||
